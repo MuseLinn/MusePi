@@ -6,12 +6,11 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 export const name = "musepi-tool-security-scan";
 export const inject = [] as const;
 
-
 /** Provides `security_scan`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(() => (activateCapability("tool", "scan")), "tool-security-scan:scan");
-	ctx.effect!(() => (
-		registerToolProvider("security_scan", session => new SecurityScanTool(session))),
+	ctx.effect!(() => activateCapability("tool", "scan"), "tool-security-scan:scan");
+	ctx.effect!(
+		() => registerToolProvider("security_scan", session => new SecurityScanTool(session)),
 		"tool-security-scan:provide",
 	);
 }

@@ -8,8 +8,8 @@ import * as AIError from "../error";
 import type {
 	Api,
 	AssistantMessage,
-	GenerateContext,
 	FetchImpl,
+	GenerateContext,
 	Message,
 	Model,
 	ProviderSessionState,

@@ -12,6 +12,7 @@
  * `.gui-agent-info-head > .gui-agent-avatar`.
  */
 
+import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t } from "@musepi/client-core";
 import {
 	type BotManagePage,
@@ -20,6 +21,7 @@ import {
 	botManageTitle,
 	parentManagePage,
 } from "@musepi/client-core/src/components/bot-manage/BotManagePages";
+import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { ChevronLeft, ChevronRight, Folder, Sparkles } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -29,7 +31,6 @@ import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText
 import type { ComputerControl } from "../lib/computer-control";
 import type { ComputerPlace } from "../lib/computer-place";
 import { currentFrame, findComputerTool } from "../lib/computer-viewer";
-import type { RpcClient } from "@musepi/client-core";
 import { BotAppearancePicker } from "../plugins/bot-lane/appearance";
 import { joinBotModel, splitBotModel } from "../plugins/bot-lane/bot-model-level";
 import { type BotChoiceOption, BotChoicePicker } from "../plugins/bot-lane/model-picker";
@@ -40,7 +41,6 @@ import { BotComputerPane } from "./BotComputerPane";
 import { BotLibraryPane } from "./BotLibraryPane";
 import { BotPermissionPane } from "./BotPermissionPane";
 import { ComputerWindow } from "./ComputerWindow";
-import { thinkingLabel } from "@musepi/client-ui-settings-form";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 

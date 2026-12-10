@@ -1,11 +1,10 @@
 import { isTopModal, t } from "@musepi/client-core";
 import { hasTask, type WidgetTask } from "@musepi/client-core/src/widgets/task";
+import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useFocusTrap } from "../lib/use-focus-trap";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
-import { Icon } from "@musepi/client-ui-primitives";
-import { GuiSelect } from "@musepi/client-ui-primitives";
 
 /**
  * Widget task modal (kimi 小组件任务 parity): task status toggle, name,

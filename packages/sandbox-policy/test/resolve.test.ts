@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { resolveSandboxPolicy } from "../src/resolve";
-import { asSessionId } from "@musepi/sandbox/src/vendor/session-types";
-import { workspaceWritableRoots, writableRoots } from "@musepi/sandbox/src/roots";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { workspaceWritableRoots, writableRoots } from "@musepi/sandbox/src/roots";
+import { asSessionId } from "@musepi/sandbox/src/vendor/session-types";
+import { resolveSandboxPolicy } from "../src/resolve";
 
 const BASE = { defaultMode: "workspace-write" as const, workspaceRoot: "/work/project" };
 
@@ -48,9 +48,7 @@ describe("resolveSandboxPolicy", () => {
 	test("a relative root is refused, not silently resolved", () => {
 		// The boundary must not depend on where the process was started.
 		expect(() => resolveSandboxPolicy({ defaultMode: "workspace-write", workspaceRoot: "relative/path" })).toThrow();
-		expect(() =>
-			resolveSandboxPolicy(BASE, { session: { id: asSessionId("s1"), cwd: "relative" } }),
-		).toThrow();
+		expect(() => resolveSandboxPolicy(BASE, { session: { id: asSessionId("s1"), cwd: "relative" } })).toThrow();
 	});
 
 	test("extra roots merge and dedupe", () => {
@@ -70,9 +68,11 @@ describe("resolveSandboxPolicy", () => {
 
 describe("writable roots", () => {
 	test("read-only grants nothing, whatever the roots say", () => {
-		const policy = resolveSandboxPolicy(
-			{ defaultMode: "read-only", workspaceRoot: "/work/project", additionalWritableRoots: ["/tmp/a"] },
-		);
+		const policy = resolveSandboxPolicy({
+			defaultMode: "read-only",
+			workspaceRoot: "/work/project",
+			additionalWritableRoots: ["/tmp/a"],
+		});
 		expect(writableRoots(policy)).toEqual([]);
 		expect(workspaceWritableRoots(policy)).toEqual([]);
 	});

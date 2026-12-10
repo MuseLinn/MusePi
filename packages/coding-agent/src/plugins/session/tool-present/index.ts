@@ -9,15 +9,15 @@ export { Config } from "./config";
 export const name = "musepi-tool-present";
 export const inject = [] as const;
 
-
 /** Provides `present`. */
 export function apply(ctx: PluginAPI, config?: Config): void {
 	const maxFiles = config?.maxFiles ?? 8;
-	ctx.effect(() => (activateCapability("tool", "present")), "tool-present:present");
-	ctx.effect(() => (
-		registerToolProvider("present", session => new PresentTool(session, maxFiles), {
-			packageName: "musepi-tool-present",
-		})),
+	ctx.effect(() => activateCapability("tool", "present"), "tool-present:present");
+	ctx.effect(
+		() =>
+			registerToolProvider("present", session => new PresentTool(session, maxFiles), {
+				packageName: "musepi-tool-present",
+			}),
 		"tool-present:provide",
 	);
 }

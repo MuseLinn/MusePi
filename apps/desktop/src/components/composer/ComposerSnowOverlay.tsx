@@ -1,6 +1,6 @@
 import { motionDisabled } from "@musepi/client-core";
-import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { SeasonId } from "@musepi/client-ui-primitives";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 const SNOW_CANVAS_HEIGHT = 108;
 const SNOW_CAP_OVERLAP = 34;

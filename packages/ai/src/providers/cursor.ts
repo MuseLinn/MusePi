@@ -154,7 +154,6 @@ import * as AIError from "../error";
 import type {
 	Api,
 	AssistantMessage,
-	GenerateContext,
 	CursorExecHandlerResult,
 	CursorExecHandlers,
 	CursorExecPairing,
@@ -164,6 +163,7 @@ import type {
 	CursorTodoSnapshotItem,
 	CursorTodoSyncHandler,
 	CursorToolResultHandler,
+	GenerateContext,
 	ImageContent,
 	Message,
 	Model,

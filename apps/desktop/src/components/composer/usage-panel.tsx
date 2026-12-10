@@ -1,8 +1,7 @@
+import { Icon, Reveal } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { Fragment, useState } from "react";
 import { t } from "../../i18n/index.js";
-import { Icon } from "@musepi/client-ui-primitives";
-import { Reveal } from "@musepi/client-ui-primitives";
 
 /** Compact "resets in …" label from a duration in ms (TUI formatDuration
  *  parity): 2h, 3d5h, 12m — coarse but stable for popover width. */

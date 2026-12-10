@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { modLabel, setShortcutPlatform, shortcutLabel, shortcutPlatform, isMac } from "../src/client/shortcuts";
+import { isMac, modLabel, setShortcutPlatform, shortcutLabel, shortcutPlatform } from "../src/client/shortcuts";
 
 /**
  * Shortcut labels follow the platform the HOST declares, not one the package

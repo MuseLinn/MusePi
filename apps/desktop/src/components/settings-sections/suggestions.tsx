@@ -16,8 +16,9 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { t } from "@musepi/client-core";
-import { type ReactNode, useState } from "react";
+import { Icon } from "@musepi/client-ui-primitives";
 import { restrictToYAxis } from "@musepi/client-ui-settings-form";
+import { type ReactNode, useState } from "react";
 import {
 	loadUserSuggestions,
 	resetSuggestions,
@@ -25,7 +26,6 @@ import {
 	type StoredSuggestion,
 	saveSuggestions,
 } from "../../lib/suggestions";
-import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * 预设提示词 (openchamber DraftPresetChips parity): manages the quick

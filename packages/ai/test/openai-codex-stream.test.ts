@@ -12,8 +12,8 @@ import {
 } from "@musepi/pi-ai/providers/openai-codex-responses";
 import type {
 	CodexCompactionRequestContext,
-	GenerateContext,
 	FetchImpl,
+	GenerateContext,
 	Model,
 	ModelSpec,
 	ProviderSessionState,

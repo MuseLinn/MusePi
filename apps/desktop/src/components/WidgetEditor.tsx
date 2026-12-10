@@ -5,10 +5,9 @@ import {
 	type WidgetField,
 	widgetDef,
 } from "@musepi/client-core/src/widgets/registry";
+import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useState } from "react";
-import { Icon } from "@musepi/client-ui-primitives";
-import { GuiSelect } from "@musepi/client-ui-primitives";
 
 /**
  * Board edit panel (kimi 修改 parity): opens from the header 编辑 button.

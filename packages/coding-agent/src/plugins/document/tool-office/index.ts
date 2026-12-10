@@ -10,30 +10,32 @@ export { Config } from "./config";
 export const name = "musepi-tool-office";
 export const inject = [] as const;
 
-
 /** Provides the Office tools; each is admitted after an Office skill loads. */
 export function apply(ctx: PluginAPI, config?: Config): void {
 	const maxChars = config?.maxChars ?? 120000;
 	const maxImages = config?.maxImages ?? 20;
 	const maxBytes = config?.maxBytes ?? 32 * 1024 * 1024;
 	setOfficeActivationSkills(config?.activationSkills ?? []);
-	ctx.effect(() => (activateCapability("tool", "office")), "tool-office:office");
-	ctx.effect(() => (
-		registerToolProvider("office_render", session => new OfficeRenderTool(session, maxImages, maxBytes), {
-			packageName: "musepi-tool-office",
-		})),
+	ctx.effect(() => activateCapability("tool", "office"), "tool-office:office");
+	ctx.effect(
+		() =>
+			registerToolProvider("office_render", session => new OfficeRenderTool(session, maxImages, maxBytes), {
+				packageName: "musepi-tool-office",
+			}),
 		"tool-office:render",
 	);
-	ctx.effect(() => (
-		registerToolProvider("office_convert", session => new OfficeConvertTool(session, maxChars), {
-			packageName: "musepi-tool-office",
-		})),
+	ctx.effect(
+		() =>
+			registerToolProvider("office_convert", session => new OfficeConvertTool(session, maxChars), {
+				packageName: "musepi-tool-office",
+			}),
 		"tool-office:convert",
 	);
-	ctx.effect(() => (
-		registerToolProvider("office_recalculate", session => new OfficeRecalculateTool(session), {
-			packageName: "musepi-tool-office",
-		})),
+	ctx.effect(
+		() =>
+			registerToolProvider("office_recalculate", session => new OfficeRecalculateTool(session), {
+				packageName: "musepi-tool-office",
+			}),
 		"tool-office:recalculate",
 	);
 }

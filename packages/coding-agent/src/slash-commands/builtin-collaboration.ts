@@ -1,7 +1,6 @@
 import { formatCollabWebLink, parseCollabLink } from "@musepi/collab-proto";
 import { Spacer } from "@musepi/pi-tui";
 import { APP_NAME } from "@musepi/pi-utils";
-import { CollabPeerLink } from "../collab/peer";
 import { CollabHost } from "../collab/host";
 import {
 	configuredExposure,
@@ -10,6 +9,7 @@ import {
 	type LanShareUrls,
 	LocalShareManager,
 } from "../collab/local-share";
+import { CollabPeerLink } from "../collab/peer";
 import type { SettingPath, SettingValue } from "../config/settings";
 import { settings } from "../config/settings";
 import { parseExportArgs } from "../export/html/args";

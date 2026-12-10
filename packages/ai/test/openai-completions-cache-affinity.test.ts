@@ -1,7 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { type OpenAICompletionsOptions, streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamSimple } from "@musepi/pi-ai/stream";
-import type { AssistantMessage, GenerateContext, FetchImpl, Model, SimpleStreamOptions, Usage } from "@musepi/pi-ai/types";
+import type {
+	AssistantMessage,
+	FetchImpl,
+	GenerateContext,
+	Model,
+	SimpleStreamOptions,
+	Usage,
+} from "@musepi/pi-ai/types";
 import { buildOpenAICompat } from "@musepi/pi-catalog/compat/openai";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 

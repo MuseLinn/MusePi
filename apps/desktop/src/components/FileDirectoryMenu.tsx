@@ -1,10 +1,10 @@
+import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { FileText, Folder } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { resolveNativeFilePath, type WorkspaceEntry } from "../lib/file-workspace";
-import type { RpcClient } from "@musepi/client-core";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { addFileToChat, addToChatUnavailableReason } from "./composer/add-to-chat";
 import { FadeScroll } from "./FadeScroll";

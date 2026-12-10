@@ -17,6 +17,8 @@ import {
 	useThemePreference,
 	useUiThemePreferences,
 } from "@musepi/client-core";
+import { GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -30,12 +32,9 @@ import {
 	userPunkSeed,
 } from "../../components/avatar-presets";
 import { ColorPickerPanel } from "../../components/ColorPicker";
-import { GuiSelect } from "@musepi/client-ui-primitives";
 import { MockConversationPreview } from "../../components/MockConversationPreview";
-import { Reveal } from "@musepi/client-ui-primitives";
 import { RightRail } from "../../components/RightRail";
 import { ChatSection } from "../../components/settings-sections/chat";
-import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { NumberStepper } from "../../components/settings-sections/shared";
 import {
 	readTurnNavPref,
@@ -100,10 +99,8 @@ import { nativeHighlight } from "../../lib/highlight";
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
 import { THEME_PRESET_LABEL } from "../../lib/theme-preset-labels";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
 import { dispatchUserAvatarChanged } from "../../lib/user-avatar";
-import { Icon } from "@musepi/client-ui-primitives";
 
 const ACCENT_SWATCH: Record<string, string> = {
 	// The "follow theme" swatch paints the ACTIVE theme's own accent, so the

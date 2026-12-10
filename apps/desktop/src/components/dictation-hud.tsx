@@ -1,4 +1,5 @@
 import { setLocale, t } from "@musepi/client-core";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import {
 	TriangleAlert as AlertIcon,
 	Check as CheckIcon,
@@ -8,7 +9,6 @@ import {
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { useState } from "react";
-import { HeightMorph } from "@musepi/client-ui-primitives";
 import { TextMorph } from "./TextMorph";
 
 export type DictationPhase = "hidden" | "recording" | "downloading" | "transcribing" | "inserting" | "done" | "error";

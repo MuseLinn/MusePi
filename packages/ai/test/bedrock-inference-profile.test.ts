@@ -3,7 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { streamBedrock } from "@musepi/pi-ai/providers/amazon-bedrock";
-import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { removeWithRetries } from "../../utils/src/temp";

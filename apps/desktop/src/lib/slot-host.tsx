@@ -59,14 +59,14 @@ import {
 	SCHEDULED_PANEL_SLOT,
 	SIDEBAR_PANEL_SLOT_PREFIX,
 } from "@musepi/client-ui-sidebar/client";
-import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES, slotKindOf } from "@musepi/collab-proto/extension-slots";
 // The session-info projection is slot contract, so it lives with the slot types.
-import type {
-	SessionInfoAgentRow,
-	SessionInfoPluginRow,
-	SessionInfoSlotData,
-} from "@musepi/client-ui-slots";
+import type { SessionInfoAgentRow, SessionInfoPluginRow, SessionInfoSlotData } from "@musepi/client-ui-slots";
+import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES, slotKindOf } from "@musepi/collab-proto/extension-slots";
+
 export type { SessionInfoAgentRow, SessionInfoPluginRow, SessionInfoSlotData };
+
+import type { RpcClient } from "@musepi/client-core";
+import { setContributedScrollbarSkins } from "@musepi/client-ui-theme/skins";
 import type { SlotCatalogEntry, SlotPrefixCatalogEntry } from "@musepi/collab-proto/slot-catalog.generated";
 import type {
 	ConfigFieldDesc,
@@ -123,7 +123,6 @@ import * as ReactDOMClient from "react-dom/client";
 import type { ChatViewProps } from "../components/ChatView";
 import type { ComposerProps } from "../components/Composer";
 import type { ContextPanel } from "../components/ContextPanel";
-import { setContributedScrollbarSkins } from "@musepi/client-ui-theme/skins";
 import { FILE_WORKSPACE_SLOT, FILE_WORKSPACE_SURFACE, type FileWorkspaceHost } from "./file-workspace";
 import { exposeHostModules, registerHostModule } from "./host-modules";
 import {
@@ -133,7 +132,6 @@ import {
 	type ManagedTab,
 	setBrowserSession,
 } from "./managed-browser-host";
-import type { RpcClient } from "@musepi/client-core";
 
 export const hostReactBindings = {
 	...React,
@@ -292,7 +290,6 @@ export {
 };
 
 /** 一条插件读数(卡片从扩展注册表筛出的 plugin-module / extension-module)。 */
-
 
 /** 桌面端实际挂载的槽位(与 daemon 声明对比,诊断未挂载槽位)。
  *  exact 顺序与 collab-proto EXTENSION_SLOT_DECLARATION.exact 对齐。 */
@@ -1164,10 +1161,7 @@ export function SlotComponentHost({
 			 *  the composer slot's fallback IS the real Composer, so its draft lives
 			 *  here. Same technique as the reference's chain overlay. */}
 			{fallback !== undefined && overlay ? (
-				<div
-					data-slot-overlay-fallback={slot}
-					style={{ display: renderable.length === 0 ? "contents" : "none" }}
-				>
+				<div data-slot-overlay-fallback={slot} style={{ display: renderable.length === 0 ? "contents" : "none" }}>
 					{fallback}
 				</div>
 			) : null}

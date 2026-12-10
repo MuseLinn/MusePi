@@ -3,7 +3,7 @@ import { streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
 import { transformRequestBody } from "@musepi/pi-ai/providers/openai-codex/request-transformer";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { createCodexModel } from "./helpers";

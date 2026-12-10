@@ -9,13 +9,14 @@
  * It lives in the column so it disappears the moment a conversation opens: the
  * same `selectedId === null` test that owns the surface owns the intro.
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type ReactNode, useCallback, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { freeBotId, identityFromImport } from "../lib/bot-identity";
 import { pickFile } from "../lib/electron";
-import type { RpcClient } from "@musepi/client-core";
 import { BotSettingsDialog } from "../plugins/bot-lane/settings";
 import { AgentAvatar } from "./AgentAvatar";
 

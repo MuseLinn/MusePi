@@ -58,7 +58,12 @@ function connectErrorFrame(code: string, message: string): Uint8Array {
 	return connectFrame(payload, CONNECT_END_STREAM_FLAG);
 }
 
-async function runTrailerError(context: GenerateContext, code: string, message: string, leadingFrames: Uint8Array[] = []) {
+async function runTrailerError(
+	context: GenerateContext,
+	code: string,
+	message: string,
+	leadingFrames: Uint8Array[] = [],
+) {
 	const authPayload = toBinary(GetUserJwtResponseSchema, create(GetUserJwtResponseSchema, { userJwt: "jwt" }));
 	const trailer = connectErrorFrame(code, message);
 	const fetchImpl = (async (input: string | URL | Request) => {

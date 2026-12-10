@@ -1,4 +1,6 @@
+import type { RpcClient } from "@musepi/client-core";
 import { t, useArchivedSessions } from "@musepi/client-core";
+import { DialogFrame, Icon, Reveal, shortcutLabel } from "@musepi/client-ui-primitives";
 import type { SessionDirectoryInfo, SessionPresence, WorkspaceProject } from "@musepi/pi-wire";
 import {
 	Archive as ArchiveIconData,
@@ -18,8 +20,6 @@ import type { ModeLabelEntry } from "../lib/mode-label";
 import { pathBaseName, projectLabel, projectLabels } from "../lib/project-label";
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
 import type { RemoteHost } from "../lib/remote-hosts";
-import type { RpcClient } from "@musepi/client-core";
-import { shortcutLabel } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import {
 	addSessionDirectory,
@@ -35,18 +35,15 @@ import {
 	type WorkspaceMutationResult,
 } from "../lib/workspace-projects";
 import { fileRootSelection, isRemoteMirrorCwd, resolveWorkspaceRoot, rootSelectionKey } from "../lib/workspace-roots";
-import { Icon } from "@musepi/client-ui-primitives";
 import { UserAccountButton } from "./AppRail";
 import { ContextMenu } from "./ContextMenu";
 import { type CustomGroup, CustomGroups } from "./CustomGroups";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 import { GroupedSessionList } from "./GroupedSessionList";
 import { InstanceButton } from "./InstanceButton";
 import { MemoryModeOptions, type SessionMemoryMode } from "./MemoryModePicker";
 import { MenuPopup } from "./MenuPopup";
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
 import { firstCardFocusable, lastFocusable, ProjectHoverCard } from "./ProjectHoverCard";
-import { Reveal } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
 import { SessionHoverCard } from "./SessionHoverCard";
 import {

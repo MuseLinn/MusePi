@@ -140,7 +140,7 @@ describe("LocalShareManager", () => {
 		expect(Array.isArray(urls.alt)).toBe(true);
 		for (const a of urls.alt ?? []) {
 			expect(a.joinUrl).toMatch(/^ws:\/\/\d+\.\d+\.\d+\.\d+:\d+$/);
-				expect(a.webJoinUrl).toMatch(/^wss:\/\/\d+\.\d+\.\d+\.\d+:\d+$/);
+			expect(a.webJoinUrl).toMatch(/^wss:\/\/\d+\.\d+\.\d+\.\d+:\d+$/);
 		}
 		await manager.stop();
 		expect(manager.relay).toBeNull();

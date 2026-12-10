@@ -13,7 +13,7 @@ import { AgentSession, type AgentSessionEvent } from "@musepi/pi-coding-agent/se
 import type { CustomMessage } from "@musepi/pi-coding-agent/session/messages";
 import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
-import { type CoordinationDetails, ProcessTool, isIrcEnabled } from "@musepi/pi-coding-agent/tools/coordination";
+import { type CoordinationDetails, isIrcEnabled, ProcessTool } from "@musepi/pi-coding-agent/tools/coordination";
 import { executeList } from "@musepi/pi-coding-agent/tools/coordination/messaging";
 import { CheckInboxTool, ListAgentsTool } from "@musepi/pi-coding-agent/tools/coordination/peer-tools";
 import { SendMessageTool } from "@musepi/pi-coding-agent/tools/coordination/send-message";

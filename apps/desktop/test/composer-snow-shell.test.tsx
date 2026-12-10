@@ -2,6 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { resolveSeason, seasonForDate, writeSeasonalEnabled, writeSeasonalMode } from "@musepi/client-ui-primitives";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
@@ -13,7 +14,6 @@ import {
 	shellTopEdgeY,
 } from "../src/components/composer/ComposerSnowOverlay";
 import { ComposerFrame } from "../src/lib/composer-frame";
-import { resolveSeason, seasonForDate, writeSeasonalEnabled, writeSeasonalMode } from "@musepi/client-ui-primitives";
 
 const roots = new Set<Root>();
 

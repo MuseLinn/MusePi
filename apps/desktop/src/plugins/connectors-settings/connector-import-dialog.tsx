@@ -1,10 +1,10 @@
+import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, t } from "@musepi/client-core";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { Check, Square } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { DialogFrame } from "@musepi/client-ui-primitives";
-import type { RpcClient } from "@musepi/client-core";
 import { useExtensionRegistry } from "../../lib/slot-host";
 
 /** One server another agent on this machine has configured. */

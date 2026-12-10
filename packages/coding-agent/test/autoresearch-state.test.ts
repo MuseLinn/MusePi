@@ -11,9 +11,8 @@ import {
 import { AutoresearchStorage, closeAllAutoresearchStorages } from "@musepi/pi-coding-agent/autoresearch/storage";
 import type { ExperimentResult } from "@musepi/pi-coding-agent/autoresearch/types";
 import type {
-	ExtensionAPI,
-	PluginAPI,
 	ExtensionCommandContext,
+	PluginAPI,
 	RegisteredCommand,
 } from "@musepi/pi-coding-agent/extensibility/extensions";
 import * as git from "@musepi/pi-coding-agent/utils/git";

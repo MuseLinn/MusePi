@@ -3,7 +3,15 @@ import { type Dialect, getDialectDefinition, type InbandScanEvent, ThinkingInban
 import { streamGoogleGeminiCli } from "@musepi/pi-ai/providers/google-gemini-cli";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { stream } from "@musepi/pi-ai/stream";
-import type { GenerateContext, FetchImpl, Model, TextContent, ThinkingContent, Tool, ToolCall } from "@musepi/pi-ai/types";
+import type {
+	FetchImpl,
+	GenerateContext,
+	Model,
+	TextContent,
+	ThinkingContent,
+	Tool,
+	ToolCall,
+} from "@musepi/pi-ai/types";
 import { getStreamMarkupHealingPattern, StreamMarkupHealing } from "@musepi/pi-ai/utils/stream-markup-healing";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";

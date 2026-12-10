@@ -1,4 +1,5 @@
 import { t } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import { PanelLeftClose as PanelLeftCloseIconData, PanelLeftOpen as PanelLeftOpenIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
@@ -10,7 +11,6 @@ import {
 	subscribeCapabilityNav,
 } from "../lib/capability-nav";
 import { emitTaskNavAction, readTaskNav, subscribeTaskNav } from "../lib/scheduled-task-nav";
-import { Icon } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "./MenuPopup";
 
 export interface SidebarQuickSession {

@@ -1,4 +1,6 @@
+import type { RpcClient } from "@musepi/client-core";
 import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openExternalUrl } from "../../lib/electron";
@@ -11,7 +13,6 @@ import {
 	writeShowIgnored,
 } from "../../lib/git-prefs";
 import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
-import type { RpcClient } from "@musepi/client-core";
 import {
 	onUserAvatarChanged,
 	readUserAvatarMode,
@@ -19,7 +20,6 @@ import {
 	type UserAvatarMode,
 	writeUserAvatarMode,
 } from "../../lib/user-avatar";
-import { Icon } from "@musepi/client-ui-primitives";
 import { DeviceCode } from "../DeviceCode";
 
 /* Both segment lists are built per render instead of at module load: `t()`

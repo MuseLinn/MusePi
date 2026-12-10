@@ -1,5 +1,6 @@
 import { t } from "@musepi/client-core";
 import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/client-core/src/lib/notification-history";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NotificationFace } from "../../../components/NotificationFace";
@@ -8,7 +9,6 @@ import { noteCopy } from "../../../lib/note-copy";
 import { notificationPreview, notificationRelativeTime } from "../../../lib/notification-format";
 import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
 import { revealScrollbarOnScroll } from "../../../lib/scroll-reveal";
-import { Icon, type IconName } from "@musepi/client-ui-primitives";
 
 /** Glyph per kind — the only element carrying the kind colour, as in the toast stack. */
 const KIND_ICON: Record<NotificationHistoryEntry["severity"], IconName> = {

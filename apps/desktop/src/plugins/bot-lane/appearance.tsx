@@ -16,11 +16,11 @@
  * Actions that MusePi cannot honour (upload, a photo library) are not offered.
  */
 import { t, tLoose } from "@musepi/client-core";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
 import { ColorPickerPanel } from "../../components/ColorPicker";
 import { BOT_TINTS, matchingTint, sameTint, stylesForFamily } from "../../lib/bot-tints";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
 
 export function BotAppearancePicker({
 	preset,

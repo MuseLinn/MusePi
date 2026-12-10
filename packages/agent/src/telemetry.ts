@@ -26,8 +26,8 @@
 import {
 	type Api,
 	type AssistantMessage,
-	type GenerateContext,
 	completeSimple,
+	type GenerateContext,
 	type Message,
 	type Model,
 	type OneshotRetryOptions,

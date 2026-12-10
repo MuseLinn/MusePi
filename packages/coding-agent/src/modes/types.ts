@@ -2,9 +2,9 @@ import type { AgentMessage } from "@musepi/pi-agent-core";
 import type { CompactionOutcome } from "@musepi/pi-agent-core/compaction";
 import type { AssistantMessage, ImageContent, Message, Usage, UsageReport } from "@musepi/pi-ai";
 import type { Component, Container, EditorTheme, Loader, Spacer, Text, TUI } from "@musepi/pi-tui";
-import type { CollabPeerLink } from "../collab/peer";
 import type { CollabHost, CollabWorkspaceContext } from "../collab/host";
 import type { LocalShareManager } from "../collab/local-share";
+import type { CollabPeerLink } from "../collab/peer";
 import type { KeybindingsManager } from "../config/keybindings";
 import type { Settings } from "../config/settings";
 import type {

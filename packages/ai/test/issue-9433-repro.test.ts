@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { GenerateContext, FetchImpl } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 // Issue #9433: the openai-completions consumer threw

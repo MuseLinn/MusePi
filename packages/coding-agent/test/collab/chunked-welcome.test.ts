@@ -12,8 +12,8 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { importRoomKey } from "@musepi/pi-coding-agent/collab/crypto";
-import { CollabPeerLink } from "@musepi/pi-coding-agent/collab/peer";
 import { CollabHost } from "@musepi/pi-coding-agent/collab/host";
+import { CollabPeerLink } from "@musepi/pi-coding-agent/collab/peer";
 import { COLLAB_PROTO, type CollabFrame, parseCollabLink } from "@musepi/pi-coding-agent/collab/protocol";
 import { CollabSocket } from "@musepi/pi-coding-agent/collab/relay-client";
 import type { InteractiveModeContext } from "@musepi/pi-coding-agent/modes/types";

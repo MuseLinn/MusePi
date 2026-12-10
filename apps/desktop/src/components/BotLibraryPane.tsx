@@ -13,11 +13,12 @@
  * 为什么不把每段都做成一行"打开设置"：资料库的全部价值是**就地可读**。
  * 一行带你去别处看的链接，等于这一页什么都没说。
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { ChevronRight, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
 
 interface MemoryFile {
 	name: string;

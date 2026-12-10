@@ -1,5 +1,5 @@
-import { Container, Text } from "@musepi/pi-tui";
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
+import { Container, Text } from "@musepi/pi-tui";
 
 export const name = "thinking-note";
 export const inject = [] as const;

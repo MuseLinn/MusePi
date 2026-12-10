@@ -20,10 +20,11 @@
  * the one place the desktop maps a role to how much of a conversation's work is
  * shown.
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import type { ToolLane } from "@musepi/client-core/src/components/transcript/tool-activity-policy";
 import { useEffect, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
 
 export interface AgentRole {
 	/** Stable role id (never a display string). */

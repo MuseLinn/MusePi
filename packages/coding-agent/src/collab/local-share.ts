@@ -1,21 +1,4 @@
-/**
- * Host-side sharing lifecycle for `/collab lan` and `/collab tunnel`.
- *
- * A LAN share binds the relay server to 0.0.0.0 and points the share link at
- * the machine's routable IPv4, so peers on the same network join without a
- * public relay. A tunnel share adds a pluggable exposure (Cloudflare Tunnel,
- * ngrok, Tailscale Serve, or one a plugin registered) in front of a
- * loopback-bound relay.
- *
- * Both modes serve the client-core `dist/` on the same port so the browser
- * deep link resolves to a real UI (when the build exists). The manager owns
- * the share TTL and reacts to exposure health: a tunnel that dies revokes its
- * link immediately instead of leaving a dead URL on screen.
- */
-import * as fs from "node:fs";
 import { networkInterfaces } from "node:os";
-import * as path from "node:path";
-import { normalizeRelayOrigin } from "@musepi/collab-proto";
 import { settings } from "../config/settings";
 import { ensureLanCertificate } from "./cert";
 import {

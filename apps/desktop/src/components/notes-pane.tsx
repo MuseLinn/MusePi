@@ -15,15 +15,15 @@ import {
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { Check as CheckIconData, Download as DownloadIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
-import type { RpcClient } from "@musepi/client-core";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { Icon, type IconName } from "@musepi/client-ui-primitives";
 
 /**
  * Project knowledge panel (right-panel 项目知识, openchamber v1.19

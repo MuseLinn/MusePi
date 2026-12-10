@@ -14,10 +14,12 @@
  * already lives in. Detail surfaces get the compact settings.extensions /
  * settings.item.* components instead.
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useConfirm } from "../lib/prompt-dialog";
-import type { RpcClient } from "@musepi/client-core";
 import {
 	ConfigFormSlotMount,
 	type ExtensionItem,
@@ -25,8 +27,6 @@ import {
 	SETTINGS_ITEM_SLOT_PREFIX,
 	type SlotComponent,
 } from "../lib/slot-host";
-import { Icon } from "@musepi/client-ui-primitives";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 import { PluginIcon } from "./PluginIcon";
 import { type PluginPackageEntry, sourceLevelLabel } from "./UnifiedPluginsView";
 

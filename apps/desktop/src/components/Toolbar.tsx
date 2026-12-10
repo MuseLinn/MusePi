@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core";
-import type { ReactNode } from "react";
 import { Icon } from "@musepi/client-ui-primitives";
+import type { ReactNode } from "react";
 import { AgentAvatar } from "./AgentAvatar";
 
 /**

@@ -41,9 +41,8 @@ import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import "../i18n/preview";
-import { useSeasonalTouches } from "@musepi/client-ui-primitives";
+import { Icon, useSeasonalTouches } from "@musepi/client-ui-primitives";
 import { agentDisplayName, agentRoleLabel, DEFAULT_AGENT_ROLE } from "../lib/surfaces/agent-role";
-import { Icon } from "@musepi/client-ui-primitives";
 import { AgentAvatar } from "./AgentAvatar";
 import { ComposerFrostCorners, ComposerSnowCap } from "./composer/ComposerSnowOverlay";
 

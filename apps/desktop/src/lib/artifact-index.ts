@@ -1,6 +1,6 @@
+import type { RpcClient } from "@musepi/client-core";
 import { useCallback, useEffect, useState } from "react";
 import type { ArtifactRow } from "../components/ArtifactsPanel";
-import type { RpcClient } from "@musepi/client-core";
 
 /**
  * The workspace's artifact manifests, indexed for the file pane.

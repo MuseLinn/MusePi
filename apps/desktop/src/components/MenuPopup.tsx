@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
+import type { ReactNode } from "react";
 
 /** Menu popup mount duration (must match gui-menu-in/-out keyframes). */
 export const MENU_ANIM_MS = 130;

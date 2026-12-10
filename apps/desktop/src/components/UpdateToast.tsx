@@ -1,4 +1,5 @@
 import { Markdown, t, tLoose, useLocale } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
 	downloadInstaller,
@@ -19,7 +20,6 @@ import {
 	subscribeUpdateUx,
 	UPDATE_ERROR_BODY_KEYS,
 } from "../lib/update-ux";
-import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * OTA update notice (opencode/electron-updater parity): the Electron main

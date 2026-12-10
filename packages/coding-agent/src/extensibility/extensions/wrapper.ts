@@ -10,7 +10,6 @@ import type {
 } from "@musepi/pi-agent-core";
 import type { ComputerSafetyCheck, ImageContent, Static, TextContent, TSchema, VideoContent } from "@musepi/pi-ai";
 import { sanitizeText, untilAborted } from "@musepi/pi-utils";
-import type { Settings } from "../../config/settings";
 import { t } from "../../i18n";
 import type { Theme } from "../../render/theme/theme";
 import { formatApprovalPrompt, resolveApproval, truncateForPrompt } from "../../tools/approval";

@@ -11,7 +11,6 @@ import type { Component } from "@musepi/pi-tui";
 import { ImageProtocol, TERMINAL } from "@musepi/pi-tui";
 import { getProjectDir, isEnoent, logger, prompt } from "@musepi/pi-utils";
 import type { Settings } from "../config/settings";
-import type { SandboxSurface } from "./context";
 import { applyDirenvPreflight, type BashMinimization, type BashResult, executeBash } from "../exec/bash-executor";
 import type { RenderResultOptions } from "../extensibility/custom-tools/types";
 import { InternalUrlRouter } from "../internal-urls";
@@ -42,6 +41,7 @@ import { type BashInteractiveResult, runInteractiveBashPty } from "./bash-intera
 import { checkBashInterception } from "./bash-interceptor";
 import { canUseInteractiveBashPty } from "./bash-pty-selection";
 import { expandInternalUrls, type InternalUrlExpansionOptions } from "./bash-skill-urls";
+import type { SandboxSurface } from "./context";
 import { resolveEvalBackends } from "./eval-backends";
 import { invalidateGithubCacheForBashCommand } from "./gh-cache-invalidation";
 import {
@@ -872,7 +872,7 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 							void reportProgress(latestText, { async: { state: "running", jobId, type: "bash" } });
 						}),
 						sandbox: this.sandbox,
-					onMinimizedSave: originalText => saveBashOriginalArtifact(this.session, originalText),
+						onMinimizedSave: originalText => saveBashOriginalArtifact(this.session, originalText),
 					});
 					const wallTimeMs = performance.now() - wallTimeStart;
 					const finalResult = await this.#buildCompletedResult(result, options.timeoutSec, {

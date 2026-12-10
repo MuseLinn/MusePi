@@ -1,7 +1,7 @@
 import type {
 	AssistantMessage,
-	GenerateContext,
 	CursorExecHandlers,
+	GenerateContext,
 	ImageContent,
 	Message,
 	TextContent,

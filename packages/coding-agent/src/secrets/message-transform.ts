@@ -1,5 +1,12 @@
 import type { AgentMessage } from "@musepi/pi-agent-core";
-import type { AssistantMessage, GenerateContext, ImageContent, Message, TextContent, VideoContent } from "@musepi/pi-ai";
+import type {
+	AssistantMessage,
+	GenerateContext,
+	ImageContent,
+	Message,
+	TextContent,
+	VideoContent,
+} from "@musepi/pi-ai";
 import type { SessionContext } from "../session/session-context";
 import type { JsonValue, SecretObfuscator } from "./obfuscator";
 import { collectJsonRegexSecretValues, mapJsonStrings } from "./placeholder-scan";
@@ -280,7 +287,10 @@ export function obfuscateMessages(obfuscator: SecretObfuscator, messages: Messag
  * Redact outbound provider context. Only conversation messages are rewritten;
  * the static system prompt and tool schemas pass through unchanged.
  */
-export function obfuscateProviderContext(obfuscator: SecretObfuscator | undefined, context: GenerateContext): GenerateContext {
+export function obfuscateProviderContext(
+	obfuscator: SecretObfuscator | undefined,
+	context: GenerateContext,
+): GenerateContext {
 	if (!obfuscator?.hasSecrets()) return context;
 	const messages = obfuscateMessages(obfuscator, context.messages);
 	return messages === context.messages ? context : { ...context, messages };

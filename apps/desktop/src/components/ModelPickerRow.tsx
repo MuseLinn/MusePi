@@ -1,10 +1,10 @@
-import { t } from "@musepi/client-core";
-import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
-import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
+import { t } from "@musepi/client-core";
 import { GuiSelect, type SelectOption } from "@musepi/client-ui-primitives";
 import type { SchemaItem } from "@musepi/client-ui-settings-form";
+import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
+import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
 
 /**
  * 一个"用哪个模型"的设置行：空值跟随各自的默认链，也可以指名一个角色或

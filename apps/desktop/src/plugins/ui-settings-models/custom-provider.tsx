@@ -4,7 +4,10 @@
  * CustomProviderForm. Owns the models.add / models.remove / models.listCustom
  * flows; the form owns its draft and endpoint discovery.
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import {
@@ -14,11 +17,8 @@ import {
 	customProviderDraftFrom,
 	emptyCustomProviderDraft,
 } from "../../components/CustomProviderForm";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 import { reportRequestFailure } from "../../lib/report-request-failure";
-import type { RpcClient } from "@musepi/client-core";
 import { addProviderModels } from "../../lib/rpc-commands";
-import { Icon } from "@musepi/client-ui-primitives";
 
 export interface CustomProvider {
 	name: string;

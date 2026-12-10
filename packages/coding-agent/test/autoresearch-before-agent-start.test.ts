@@ -4,10 +4,9 @@ import { closeAllAutoresearchStorages } from "@musepi/pi-coding-agent/autoresear
 import type {
 	BeforeAgentStartEvent,
 	BeforeAgentStartEventResult,
-	ExtensionAPI,
-	PluginAPI,
 	ExtensionContext,
 	ExtensionHandler,
+	PluginAPI,
 	SessionStartEvent,
 } from "@musepi/pi-coding-agent/extensibility/extensions";
 import * as git from "@musepi/pi-coding-agent/utils/git";

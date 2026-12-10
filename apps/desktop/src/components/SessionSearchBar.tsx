@@ -1,8 +1,7 @@
 import { SearchField, t } from "@musepi/client-core";
+import { Icon, Reveal } from "@musepi/client-ui-primitives";
 import type { ReactNode, RefObject } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Icon } from "@musepi/client-ui-primitives";
-import { Reveal } from "@musepi/client-ui-primitives";
 
 /**
  * Sidebar session search (openchamber SidebarHeader parity): the input row plus

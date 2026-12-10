@@ -6,12 +6,8 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 export const name = "musepi-tool-task";
 export const inject = [] as const;
 
-
 /** Provides `task`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(() => (activateCapability("tool", "task")), "tool-task:task");
-	ctx.effect!(() => (
-		registerToolProvider("task", session => TaskTool.create(session))),
-		"tool-task:provide",
-	);
+	ctx.effect!(() => activateCapability("tool", "task"), "tool-task:task");
+	ctx.effect!(() => registerToolProvider("task", session => TaskTool.create(session)), "tool-task:provide");
 }

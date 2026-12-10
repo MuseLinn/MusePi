@@ -6,13 +6,13 @@ import {
 	t,
 } from "@musepi/client-core";
 import { captureQuoteAnchor, findQuoteRoot } from "@musepi/client-core/src/components/transcript/quote-anchor";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import type { ChatQuoteAnchor, OfficeQuoteAnchor, PdfQuoteAnchor } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { tapFeedback } from "../lib/haptic";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
-import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { MENU_ANIM_MS } from "./MenuPopup";
 
 /** Message a DOM selection came from, so the quote can be anchored back to it. */

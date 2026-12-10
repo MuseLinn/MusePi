@@ -1,9 +1,8 @@
 import { t } from "@musepi/client-core";
+import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { makeProjectActionId, type ProjectAction, resolveProjectActionIcon } from "../lib/project-actions";
-import { Icon } from "@musepi/client-ui-primitives";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /**
  * Editor for the header project-actions menu (openchamber

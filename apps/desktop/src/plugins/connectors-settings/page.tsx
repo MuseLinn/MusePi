@@ -10,17 +10,17 @@
  * uses. The page never renders an authorization URL, token, or static header.
  */
 
+import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, SearchField, t, useLocale } from "@musepi/client-core";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { Copy, CornerDownLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceCode } from "../../components/DeviceCode";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 import { McpServersSection } from "../../components/settings-rows/mcp-servers";
 import { useMcpOAuth } from "../../components/settings-sections/use-mcp-oauth";
 import { copyToClipboard, openExternalUrl } from "../../lib/electron";
 import { tapFeedback } from "../../lib/haptic";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -28,6 +28,7 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 	onApplyPrompt?: (arg: string) => void;
 }
+
 import { morphSurfaceBack, morphSurfaceFrom } from "../../lib/view-transition";
 import { CONNECTOR_BRAND_GLYPHS } from "./connector-brand-icons.generated";
 import { ConnectorImportDialog } from "./connector-import-dialog";

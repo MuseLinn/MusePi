@@ -1,14 +1,14 @@
+import type { RpcClient } from "@musepi/client-core";
 import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import type { DisplayContext, MessageDisplayContext } from "@musepi/client-core/src/messages/display-context";
+import { Icon } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { agentSignalsFromSnapshot, orbStateFromSignals } from "../lib/agent-signals";
 import { useAvatarPreference } from "../lib/avatar-preference";
-import type { RpcClient } from "@musepi/client-core";
 import { subscribeSideSessionEvents } from "../lib/side-session-stores";
 import { useSideSessionStore } from "../lib/use-side-session-store";
-import { Icon } from "@musepi/client-ui-primitives";
 import { AgentAvatar } from "./AgentAvatar";
 import type { AskAnswer, AskRequest } from "./AskCard";
 import { Composer } from "./Composer";

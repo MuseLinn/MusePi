@@ -1,15 +1,13 @@
+import type { RpcClient } from "@musepi/client-core";
 import { fmtDuration, t } from "@musepi/client-core";
+import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openExternalUrl } from "../lib/electron";
 import { useConfirm } from "../lib/prompt-dialog";
 import { channelStateText } from "../lib/remote-access";
-import type { RpcClient } from "@musepi/client-core";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { Icon } from "@musepi/client-ui-primitives";
 import { QrCode } from "../vendor/qrcode";
-import { DialogFrame } from "@musepi/client-ui-primitives";
-import { Reveal } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
 
 type ShareScope = "workspace" | "session";
@@ -729,7 +727,6 @@ export function RemoteAccessDialog({
 												<Icon name="external-link" className="h-3.5 w-3.5" />
 												<span>{t("settings.openShareInBrowser")}</span>
 											</button>
-
 										</div>
 										{currentExposureId === "lan" ? (
 											<div className="gui-collab-pair">

@@ -17,9 +17,9 @@ import { join } from "node:path";
  * usage: bun run gen:slot-catalog
  */
 import { Glob } from "bun";
+import { FIRST_PARTY_PLUGIN_ENTRY_GLOBS } from "../packages/coding-agent/src/extensions/plugin-roots";
 import { EXTENSION_SLOT_DECLARATION, slotKindOf } from "../packages/collab-proto/src/extension-slots";
 import { SLOT_CONTRACTS, SLOT_PREFIX_CONTRACTS } from "../packages/collab-proto/src/slot-contracts";
-import { FIRST_PARTY_PLUGIN_ENTRY_GLOBS } from "../packages/coding-agent/src/extensions/plugin-roots";
 
 const ROOT = join(import.meta.dir, "..");
 const OUTPUT = "packages/collab-proto/src/slot-catalog.generated.ts";

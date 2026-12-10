@@ -39,10 +39,8 @@
  * any text frames from a client are ignored.
  */
 import { createHash } from "node:crypto";
-import * as fs from "node:fs";
 import type { AddressInfo } from "node:net";
 import * as net from "node:net";
-import * as path from "node:path";
 import * as tls from "node:tls";
 import { listenHostFor } from "../daemon/listen-scope";
 import type { RelayControlMessage } from "./protocol";

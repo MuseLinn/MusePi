@@ -18,10 +18,11 @@
  * `DialogFrame` listens on `document` capture and would otherwise close the
  * whole dialog before the list it sits over.
  */
+
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ThinkingSection } from "../../components/ThinkingSelector";
 import { matchesFuzzyQuery } from "../../lib/fuzzy-model-match";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { BotThinkingSuffix } from "./bot-model-level";
 import type { ModelLadder } from "./use-model-ladder";
 

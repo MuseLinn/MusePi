@@ -1,8 +1,8 @@
+import type { AgentTreeProjection } from "@musepi/pi-wire";
+import { projectAgentTree as projectAgentTreeShared, subtreeFirstOrder } from "@musepi/pi-wire";
 import type { AgentMetricsSummary, AgentRef, AgentStatus } from "../../registry/agent-registry";
 import { isMainAgentId, MAIN_AGENT_ID } from "../../registry/agent-registry";
 import type { ObservableSession } from "../session-observer-registry";
-import type { AgentTreeProjection } from "@musepi/pi-wire";
-import { projectAgentTree as projectAgentTreeShared, subtreeFirstOrder } from "@musepi/pi-wire";
 
 export type AgentMetrics = AgentMetricsSummary;
 

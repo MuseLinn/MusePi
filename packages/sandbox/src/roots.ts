@@ -13,40 +13,43 @@
  * @module dsh-sandbox/roots
  */
 
-import { realpathSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { relative } from 'node:path'
-import { HarnessError } from "./vendor/harness-error"
-import type { SandboxExecutionPolicy } from './index.ts'
+import { realpathSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { relative } from "node:path";
+import type { SandboxExecutionPolicy } from "./index.ts";
+import { HarnessError } from "./vendor/harness-error";
 
 /** A workspace root or explicit directory grant cannot be enforced without changing the caller's selected path. */
 export class SandboxInvalidRootError extends HarnessError {
-  /**
-   * @param path - the rejected path, as the caller spelled it.
-   * @param detail - why the path cannot be enforced.
-   * @param subject - the role of the path in the policy, as the message names it.
-   */
-  constructor(path: string, detail: string, subject = 'additional writable directory') {
-    super(`Invalid ${subject} ${JSON.stringify(path)}: ${detail}`, 'SANDBOX_INVALID_ROOT')
-    this.name = 'SandboxInvalidRootError'
-  }
+	/**
+	 * @param path - the rejected path, as the caller spelled it.
+	 * @param detail - why the path cannot be enforced.
+	 * @param subject - the role of the path in the policy, as the message names it.
+	 */
+	constructor(path: string, detail: string, subject = "additional writable directory") {
+		super(`Invalid ${subject} ${JSON.stringify(path)}: ${detail}`, "SANDBOX_INVALID_ROOT");
+		this.name = "SandboxInvalidRootError";
+	}
 }
 
 /** Resolve existing directories, rejecting aliases that differ under the host's path comparison. */
 function additionalRoot(path: string): string {
-  let physical: string
-  let directory: boolean
-  try {
-    physical = realpathSync.native(path)
-    directory = statSync(physical).isDirectory()
-  } catch (error) {
-    throw new SandboxInvalidRootError(path, `cannot read the directory: ${String(error)}`)
-  }
-  if (!directory) throw new SandboxInvalidRootError(path, 'expected an existing directory')
-  if (relative(path, physical) !== '') {
-    throw new SandboxInvalidRootError(path, `use the physical directory path ${JSON.stringify(physical)}; symlinked grants are not supported`)
-  }
-  return physical
+	let physical: string;
+	let directory: boolean;
+	try {
+		physical = realpathSync.native(path);
+		directory = statSync(physical).isDirectory();
+	} catch (error) {
+		throw new SandboxInvalidRootError(path, `cannot read the directory: ${String(error)}`);
+	}
+	if (!directory) throw new SandboxInvalidRootError(path, "expected an existing directory");
+	if (relative(path, physical) !== "") {
+		throw new SandboxInvalidRootError(
+			path,
+			`use the physical directory path ${JSON.stringify(physical)}; symlinked grants are not supported`,
+		);
+	}
+	return physical;
 }
 
 /**
@@ -60,16 +63,16 @@ function additionalRoot(path: string): string {
  *   outcome; inventing a fallback would grant a path the caller never named).
  */
 export function canonicalPath(path: string): string {
-  try {
-    // Node's JavaScript realpath implementation lexically collapses `..`
-    // before resolving a preceding symlink on some platforms. The native
-    // implementation follows the filesystem's component-by-component lookup,
-    // matching chdir/spawn and the enforcement layers this identity feeds.
-    return realpathSync.native(path)
-  } catch {
-    // realpathSync.native failed: the path (or a prefix) is missing or unreadable.
-    return path
-  }
+	try {
+		// Node's JavaScript realpath implementation lexically collapses `..`
+		// before resolving a preceding symlink on some platforms. The native
+		// implementation follows the filesystem's component-by-component lookup,
+		// matching chdir/spawn and the enforcement layers this identity feeds.
+		return realpathSync.native(path);
+	} catch {
+		// realpathSync.native failed: the path (or a prefix) is missing or unreadable.
+		return path;
+	}
 }
 
 /**
@@ -85,9 +88,9 @@ export function canonicalPath(path: string): string {
  * @throws {SandboxInvalidRootError} An extra root cannot be inspected, is not a directory, or uses a symlink.
  */
 export function workspaceWritableRoots(policy: SandboxExecutionPolicy): string[] {
-  if (policy.mode !== 'workspace-write') return []
-  const additional = (policy.additionalWritableRoots ?? []).map(additionalRoot)
-  return [...new Set([canonicalPath(policy.workspaceRoot), ...additional])]
+	if (policy.mode !== "workspace-write") return [];
+	const additional = (policy.additionalWritableRoots ?? []).map(additionalRoot);
+	return [...new Set([canonicalPath(policy.workspaceRoot), ...additional])];
 }
 
 /**
@@ -101,6 +104,6 @@ export function workspaceWritableRoots(policy: SandboxExecutionPolicy): string[]
  * @returns the canonical writable roots; empty exactly under `read-only`.
  */
 export function writableRoots(policy: SandboxExecutionPolicy): string[] {
-  if (policy.mode !== 'workspace-write') return []
-  return [...new Set([...workspaceWritableRoots(policy), canonicalPath('/tmp'), canonicalPath(tmpdir())])]
+	if (policy.mode !== "workspace-write") return [];
+	return [...new Set([...workspaceWritableRoots(policy), canonicalPath("/tmp"), canonicalPath(tmpdir())])];
 }

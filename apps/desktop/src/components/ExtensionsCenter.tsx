@@ -1,4 +1,6 @@
+import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t, useLocale } from "@musepi/client-core";
+import { HeightMorph, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { LocalizedPluginText } from "@musepi/pi-wire";
 import { ChevronDown as ChevronDownIconData, ChevronRight as ChevronRightIconData } from "lucide";
@@ -7,7 +9,6 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { dismissActionToastSource, pushActionToast } from "../lib/action-toast";
 import { readPluginPackages, setPluginManagementEnabled } from "../lib/plugin-management";
 import { useConfirm } from "../lib/prompt-dialog";
-import type { RpcClient } from "@musepi/client-core";
 import {
 	ConfigFormSlotMount,
 	type ExtensionItem,
@@ -19,12 +20,9 @@ import {
 	useExtensionRegistry,
 	useUnhostedSlots,
 } from "../lib/slot-host";
-import { Icon } from "@musepi/client-ui-primitives";
 import { DiagnosticsView } from "./CapabilityCenter";
 import { addTextToChat } from "./composer/add-to-chat";
-import { HeightMorph } from "@musepi/client-ui-primitives";
 import { MarketplaceView } from "./MarketplaceView";
-import { Reveal } from "@musepi/client-ui-primitives";
 import {
 	canToggleExtension,
 	isPluginLaneEntry,

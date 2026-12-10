@@ -8,9 +8,10 @@
  * The main process polls these keys every ten seconds and (re)registers the
  * shortcut, so a change here takes effect without restarting the app.
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t } from "@musepi/client-core";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useCallback, useEffect, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
 
 const SHORTCUT_KEYS = new Set([
 	"Space",

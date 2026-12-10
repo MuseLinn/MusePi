@@ -20,12 +20,12 @@
 
 import type { TranslationKey } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import type { ComputerControl } from "../lib/computer-control";
 import { type ComputerPlace, placeChoices, resolvePlace } from "../lib/computer-place";
 import type { ViewerFrame } from "../lib/computer-viewer";
-import { Icon } from "@musepi/client-ui-primitives";
 import { ControlBar } from "./ComputerControlBar";
 
 export type ComputerTabId = "home" | "browser" | "data" | "files";

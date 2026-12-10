@@ -1,7 +1,6 @@
+import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { tapFeedback } from "../lib/haptic";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Icon } from "@musepi/client-ui-primitives";
 
 export interface ContextMenuItem {
 	label?: string;

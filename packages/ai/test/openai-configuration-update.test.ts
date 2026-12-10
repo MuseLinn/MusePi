@@ -5,7 +5,7 @@ import {
 	planStableOpenAIEffort,
 } from "@musepi/pi-ai/providers/openai-configuration-update";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { GenerateContext, FetchImpl, Model, ProviderSessionState } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model, ProviderSessionState } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import * as piUtils from "@musepi/pi-utils";
 import { createCodexModel } from "./helpers";

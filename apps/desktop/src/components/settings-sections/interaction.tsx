@@ -1,7 +1,7 @@
-import { t } from "@musepi/client-core";
-import type { ReactNode } from "react";
 import type { RpcClient } from "@musepi/client-core";
+import { t } from "@musepi/client-core";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
+import type { ReactNode } from "react";
 
 /** Settings → 交互: TUI interaction-tab parity (input/approvals/
  *  notifications/speech/collab/magic-keywords/startup/power/agent/

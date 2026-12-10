@@ -1,4 +1,4 @@
-import type { TranslationKey } from "@musepi/client-core";
+import type { RpcClient, TranslationKey } from "@musepi/client-core";
 import { SESSION_OUTCOME_LABEL_KEYS, SearchField, Segmented, t, useArchivedSessions } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,7 +15,6 @@ import {
 	cleanupEnabled as readCleanupEnabled,
 	runCleanupOnce,
 } from "../../lib/session-cleanup";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -24,6 +23,7 @@ interface SlotProps {
 	sessionId?: string | null;
 	onOpenSession?: (arg: string) => void;
 }
+
 import { Icon } from "@musepi/client-ui-primitives";
 import {
 	buildSessionViews,

@@ -204,8 +204,11 @@ export class MockModel implements Model<MockApi> {
 	}
 
 	/** A streamFn-compatible callable. Forward to `agentLoop` or pi `stream()`. */
-	stream = (_model: Model<Api>, context: GenerateContext, options?: SimpleStreamOptions): AssistantMessageEventStream =>
-		streamMock(this, context, options);
+	stream = (
+		_model: Model<Api>,
+		context: GenerateContext,
+		options?: SimpleStreamOptions,
+	): AssistantMessageEventStream => streamMock(this, context, options);
 
 	/**
 	 * Append a handler to the internal queue consumed AFTER the constructor

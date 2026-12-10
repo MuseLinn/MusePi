@@ -312,7 +312,9 @@ export class SessionAdvisors {
 	#advisorSharedInstructions: string | undefined;
 	#advisorContextPrompt: string | undefined;
 	#advisorStreamFn: StreamFn | undefined;
-	#transformProviderContext: ((context: GenerateContext, model: Model) => GenerateContext | Promise<GenerateContext>) | undefined;
+	#transformProviderContext:
+		| ((context: GenerateContext, model: Model) => GenerateContext | Promise<GenerateContext>)
+		| undefined;
 	#advisors: ActiveAdvisor[] = [];
 	#advisorConfigs: AdvisorConfig[] | undefined;
 	#advisorStatuses = new Map<string, { name: string; status: AdvisorRuntimeStatus }>();

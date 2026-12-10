@@ -1,15 +1,16 @@
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 import type { McpItem } from "../../components/settings-sections/shared";
 import { tapFeedback } from "../../lib/haptic";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
 interface SlotProps {
 	rpc?: RpcClient | null;
 }
+
 import { useExtensionRegistry } from "../../lib/slot-host";
 
 /** Settings → 智能体 → 钩子: hook-capability extensions (pre/post tool

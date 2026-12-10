@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { streamSimple } from "@musepi/pi-ai/stream";
-import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
 function mockSseFetch(): { fetchMock: FetchImpl; captured: Record<string, unknown> } {

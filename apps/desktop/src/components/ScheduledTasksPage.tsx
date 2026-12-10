@@ -1,4 +1,5 @@
 import { archiveSession, t } from "@musepi/client-core";
+import { DialogFrame, GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { Calendar as CalendarIconData, Kanban as KanbanIconData, ListChecks as ListChecksIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -7,9 +8,6 @@ import { pathBaseName, projectLabels } from "../lib/project-label";
 import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../lib/schedule-target";
 import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "../lib/scheduled-task-nav";
 import type { TaskCenterView } from "../lib/scheduled-task-types";
-import { Icon } from "@musepi/client-ui-primitives";
-import { DialogFrame } from "@musepi/client-ui-primitives";
-import { GuiSelect } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "./MenuPopup";
 import { TaskBoardView, TaskCalendarView } from "./TaskCenterViews";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";

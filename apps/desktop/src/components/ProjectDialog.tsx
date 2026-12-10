@@ -1,9 +1,10 @@
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pickDirectory } from "../lib/electron";
 import { pathBaseName } from "../lib/project-label";
-import type { RpcClient } from "@musepi/client-core";
 import {
 	createProject,
 	directoriesEqual,
@@ -11,8 +12,6 @@ import {
 	updateProject,
 	type WorkspaceMutationResult,
 } from "../lib/workspace-projects";
-import { Icon } from "@musepi/client-ui-primitives";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 import { DirectoryListEditor } from "./DirectoryListEditor";
 import { RemotePathPicker } from "./RemotePathPicker";
 

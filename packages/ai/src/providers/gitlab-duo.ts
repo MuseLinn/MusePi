@@ -1,7 +1,7 @@
 import { buildModel } from "@musepi/pi-catalog/build";
 import * as AIError from "../error";
 import { ANTHROPIC_THINKING, mapAnthropicToolChoice } from "../stream";
-import type { Api, GenerateContext, FetchImpl, Model, ModelSpec, SimpleStreamOptions } from "../types";
+import type { Api, FetchImpl, GenerateContext, Model, ModelSpec, SimpleStreamOptions } from "../types";
 import { AssistantMessageEventStream } from "../utils/event-stream";
 import { createProviderErrorMessage } from "./error-message";
 import type { OpenAICompletionsOptions } from "./openai-completions";

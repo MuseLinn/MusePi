@@ -9,14 +9,15 @@
  * with the machine's own credentials (gh CLI); a missing or unauthenticated
  * gh surfaces a readable error instead of a blank pane.
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { Markdown, SearchField, Segmented, type SegmentedOption, type TranslationKey, t } from "@musepi/client-core";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copyToClipboard, openExternalUrl } from "../lib/electron";
 import { branchToTitle, prVisualState, rollupCheckState } from "../lib/pr-status";
-import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "./FadeScroll";
 import { MenuPopup } from "./MenuPopup";
 

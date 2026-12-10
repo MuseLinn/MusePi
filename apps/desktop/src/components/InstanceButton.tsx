@@ -6,15 +6,16 @@
  * 位置：左侧面板底部栏（顶栏减法后从 header 迁来）——连接状态收起
  * 在侧栏 footer，与设置入口并列成两段布局。
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ConnectionTarget } from "../lib/connection/targets";
 import { projectRuntimeVersions } from "../lib/daemon-version";
 import { checkAppUpdates, getShellVersion } from "../lib/electron";
 import { getHostState, subscribeHost } from "../lib/managed-browser-host";
 import { buildWsUrl, type RemoteHost } from "../lib/remote-hosts";
-import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "./MenuPopup";
 
 export function InstanceButton({

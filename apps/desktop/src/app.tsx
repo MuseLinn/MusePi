@@ -43,6 +43,15 @@ import {
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import "./components/Composer";
+import { ExpectedDisconnects, RpcClient, type StreamEvent } from "@musepi/client-core";
+import { DialogFrame, eventMatches, Icon } from "@musepi/client-ui-primitives";
+import { THINKING_LEVELS } from "@musepi/client-ui-settings-form";
+import {
+	applyScrollbarSkin,
+	readScrollbarStyle,
+	SCROLLBAR_SKINS_CHANGED_EVENT,
+	SCROLLBAR_STYLE_CHANGED_EVENT,
+} from "@musepi/client-ui-theme/skins";
 import type { ExtensionDestination } from "@musepi/pi-coding-agent/extensibility/destinations";
 // Icon DATA, not components: `MorphIcon` consumes an `IconNode` (or a raw `d`
 // string), while `lucide-react` exports components it cannot read — passing one
@@ -70,7 +79,6 @@ import { ConnectDialog } from "./components/ConnectDialog";
 import { ConnectionGate } from "./components/ConnectionGate";
 import type { CreationMessage } from "./components/CreationModeRow";
 import { uploadAttachmentFiles } from "./components/composer/use-attachments";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GettingStartedCard, type GettingStartedStepId } from "./components/GettingStartedCard";
 import { GlobalPauseOverlay } from "./components/GlobalPauseOverlay";
@@ -104,7 +112,6 @@ import { SplitterGrip } from "./components/SplitterGrip";
 import { type BootPhase, StartupSplash, useBootStatus, useSplashHold } from "./components/StartupSplash";
 import { useSessionInfoCardVisibility } from "./components/session-info-card";
 import type { ThinkingLevel } from "./components/ThinkingSelector";
-import { THINKING_LEVELS } from "@musepi/client-ui-settings-form";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { UpdateToast } from "./components/UpdateToast";
 import { type ActionToastInput, pushActionToast } from "./lib/action-toast";
@@ -188,7 +195,6 @@ import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destin
 import { railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
-import { ExpectedDisconnects, RpcClient, type StreamEvent } from "@musepi/client-core";
 import { scheduledRunNote } from "./lib/scheduled-note";
 import { captureSelectionContext, captureSelectionText } from "./lib/selection-capture";
 import { guiClientId, sendRequestIdentity } from "./lib/send-identity";
@@ -219,7 +225,6 @@ import {
 } from "./lib/session-tabs";
 import { computeSettingsShellState } from "./lib/settings-shell";
 import { sfxFor } from "./lib/sfx";
-import { eventMatches } from "@musepi/client-ui-primitives";
 import { applySideSessionEvent } from "./lib/side-session-stores";
 import { sidebarDrawerThreshold } from "./lib/sidebar-drawer";
 import { dockedPane } from "./lib/sidebar-surface";
@@ -246,13 +251,6 @@ import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
 import { morphSurfaceClip, withViewTransition } from "./lib/view-transition";
 import { createProject, type WorkspaceMutationResult } from "./lib/workspace-projects";
-import {
-	applyScrollbarSkin,
-	readScrollbarStyle,
-	SCROLLBAR_SKINS_CHANGED_EVENT,
-	SCROLLBAR_STYLE_CHANGED_EVENT,
-} from "@musepi/client-ui-theme/skins";
-import { Icon } from "@musepi/client-ui-primitives";
 import "./styles/gui.css";
 import "./styles/gui-taskcenter.css";
 

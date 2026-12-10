@@ -361,9 +361,9 @@ export class AstEditTool implements AgentTool<typeof astEditSchema, AstEditToolD
 				const snapshotStore = getFileSnapshotStore(this.session);
 				for (const relativePath of fileList) {
 					const absolutePath = path.resolve(this.session.cwd, relativePath);
-		// A file tool's write never reaches the process sandbox, so the boundary is
-		// enforced here. Only levels that promise one are checked (see the module).
-		assertWritableUnder(absolutePath, this.session.cwd, resolveApprovalMode(this.session.settings).mode);
+					// A file tool's write never reaches the process sandbox, so the boundary is
+					// enforced here. Only levels that promise one are checked (see the module).
+					assertWritableUnder(absolutePath, this.session.cwd, resolveApprovalMode(this.session.settings).mode);
 					try {
 						const fullText = normalizeToLF(await Bun.file(absolutePath).text());
 						const tag = snapshotStore.record(canonicalSnapshotKey(absolutePath), fullText);
@@ -481,9 +481,13 @@ export class AstEditTool implements AgentTool<typeof astEditSchema, AstEditToolD
 							const snapshotStore = getFileSnapshotStore(this.session);
 							for (const relativePath of appliedFileList) {
 								const appliedAbsolutePath = path.resolve(this.session.cwd, relativePath);
-		// Second resolution point (the apply step): a path that resolved before may not be
-		// the one applied, so the boundary is asked again rather than assumed.
-		assertWritableUnder(appliedAbsolutePath, this.session.cwd, resolveApprovalMode(this.session.settings).mode);
+								// Second resolution point (the apply step): a path that resolved before may not be
+								// the one applied, so the boundary is asked again rather than assumed.
+								assertWritableUnder(
+									appliedAbsolutePath,
+									this.session.cwd,
+									resolveApprovalMode(this.session.settings).mode,
+								);
 								try {
 									const fullText = normalizeToLF(await Bun.file(appliedAbsolutePath).text());
 									const freshTag = snapshotStore.record(canonicalSnapshotKey(appliedAbsolutePath), fullText);

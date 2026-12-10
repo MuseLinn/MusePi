@@ -5,11 +5,12 @@
  * start/poll/cancel contract instead of a second copy. The authorization URL
  * stays in hook state and is only handed to the OS opener, never rendered.
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openExternalUrl } from "../../lib/electron";
 import { tapFeedback } from "../../lib/haptic";
-import type { RpcClient } from "@musepi/client-core";
 
 export interface OAuthFlowStatus {
 	flowId: string;

@@ -6,10 +6,11 @@
  * shell session, not a one-shot spawn), and is handled separately.
  */
 import { ptree } from "@musepi/pi-utils";
+import type { ConfinedArgv } from "@musepi/sandbox";
 import { Settings } from "../config/settings";
 import { resolveApprovalMode } from "../tools/approval-mode";
 import { ConfinementRequiredError, needsConfinement, sandboxModeFor } from "../tools/execution/confine";
-import { confineArgv, type ConfinementHost } from "../tools/execution/sandbox-provider";
+import { type ConfinementHost, confineArgv } from "../tools/execution/sandbox-provider";
 
 /**
  * Options for executing shell commands.
@@ -106,7 +107,7 @@ async function sandboxedArgv(
 	}
 	if (!needsConfinement(mode)) return [...argv];
 
-	let confined;
+	let confined: ConfinedArgv;
 	try {
 		confined = await confineArgv(
 			{ sandbox: options?.sandbox },
@@ -118,10 +119,7 @@ async function sandboxedArgv(
 		);
 	} catch (error) {
 		if (error instanceof ConfinementRequiredError) throw error;
-		throw new ConfinementRequiredError(
-			mode,
-			error instanceof Error ? error.message : String(error),
-		);
+		throw new ConfinementRequiredError(mode, error instanceof Error ? error.message : String(error));
 	}
 	return [...confined.argv];
 }

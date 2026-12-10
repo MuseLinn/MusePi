@@ -6,12 +6,8 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 export const name = "musepi-tool-debug";
 export const inject = [] as const;
 
-
 /** Provides `debug`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(() => (activateCapability("tool", "debug")), "tool-debug:debug");
-	ctx.effect!(() => (
-		registerToolProvider("debug", session => DebugTool.createIf(session))),
-		"tool-debug:provide",
-	);
+	ctx.effect!(() => activateCapability("tool", "debug"), "tool-debug:debug");
+	ctx.effect!(() => registerToolProvider("debug", session => DebugTool.createIf(session)), "tool-debug:provide");
 }

@@ -11,12 +11,13 @@
  * 审批记录读的是落盘账本，不是内存 pending 表。区别很重要：pending 是
  * "还没定"，账本是"怎么定的"——而人来看这一块，问的永远是后者。
  */
-import { t } from "@musepi/client-core";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+
 import type { RpcClient } from "@musepi/client-core";
+import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { availableTiers } from "@musepi/pi-coding-agent/tools/approval-tiers";
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 /** The levels a bot may pin. The list itself lives in `approval-tiers`; re-exported
  *  here so existing importers keep working, and so this file cannot drift from it.
@@ -57,7 +58,10 @@ interface BotPermissionPaneProps {
 }
 
 /** Per-level copy. The LEVELS come from the shared list; only the wording is here. */
-const LEVEL_COPY: Record<"always-ask" | "write" | "review" | "yolo", { label: string; detail: string; tone: "strict" | "normal" | "loose" }> = {
+const LEVEL_COPY: Record<
+	"always-ask" | "write" | "review" | "yolo",
+	{ label: string; detail: string; tone: "strict" | "normal" | "loose" }
+> = {
 	"always-ask": {
 		label: t("agents.botManagePermissionAlwaysAsk"),
 		detail: t("agents.botManagePermissionAlwaysAskDetail"),
@@ -94,10 +98,12 @@ function choices(reviewAvailable: boolean): PermissionChoice[] {
 			detail: t("agents.botManagePermissionInheritDetail"),
 			tone: "normal",
 		},
-		...availableTiers(reviewAvailable).map((tier): PermissionChoice => ({
-			value: tier.value,
-			...LEVEL_COPY[tier.value],
-		})),
+		...availableTiers(reviewAvailable).map(
+			(tier): PermissionChoice => ({
+				value: tier.value,
+				...LEVEL_COPY[tier.value],
+			}),
+		),
 	];
 }
 

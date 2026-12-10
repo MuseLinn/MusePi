@@ -1,11 +1,11 @@
+import type { RpcClient } from "@musepi/client-core";
 import { punkAvatarUri, t, tLoose } from "@musepi/client-core";
+import type { IconName } from "@musepi/client-ui-primitives";
+import { Icon } from "@musepi/client-ui-primitives";
 import { type IconInput, MorphIcon } from "morphicons/react";
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type GitUser, readGitUser } from "../lib/git-user";
-import type { RpcClient } from "@musepi/client-core";
 import { onUserAvatarChanged, readUserAvatarPrefs, type UserAvatarPrefs } from "../lib/user-avatar";
-import { Icon } from "@musepi/client-ui-primitives";
-import type { IconName } from "@musepi/client-ui-primitives";
 import { PunkAvatar } from "./avatar-presets";
 import { BrandOrb } from "./BrandOrb";
 import { MenuPopup } from "./MenuPopup";

@@ -6,12 +6,8 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 export const name = "musepi-tool-rewind";
 export const inject = [] as const;
 
-
 /** Provides `rewind`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(() => (activateCapability("tool", "rewind")), "tool-rewind:rewind");
-	ctx.effect!(() => (
-		registerToolProvider("rewind", session => RewindTool.createIf(session))),
-		"tool-rewind:provide",
-	);
+	ctx.effect!(() => activateCapability("tool", "rewind"), "tool-rewind:rewind");
+	ctx.effect!(() => registerToolProvider("rewind", session => RewindTool.createIf(session)), "tool-rewind:provide");
 }

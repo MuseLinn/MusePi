@@ -7,11 +7,11 @@ import { ExponentialYield } from "@musepi/pi-agent-core/utils/yield";
 import { type MinimizerOptions, Shell, type ShellRunResult } from "@musepi/pi-natives";
 import { isCmdShell, isExecutable, type ShellConfig } from "@musepi/pi-utils/procmgr";
 import { Settings, type ShellMinimizerSettings } from "../config/settings";
-import { resolveApprovalMode } from "../tools/approval-mode";
-import { ConfinementRequiredError, needsConfinement, sandboxModeFor } from "../tools/execution/confine";
-import { confineArgv, type ConfinementHost } from "../tools/execution/sandbox-provider";
 import { recordShellMinimization } from "../session/shell-minimizer-stats";
 import { OutputSink } from "../session/streaming-output";
+import { resolveApprovalMode } from "../tools/approval-mode";
+import { ConfinementRequiredError, needsConfinement, sandboxModeFor } from "../tools/execution/confine";
+import { type ConfinementHost, confineArgv } from "../tools/execution/sandbox-provider";
 import { resolveOutputMaxColumns, resolveOutputSinkHeadBytes } from "../tools/output-meta";
 import { getOrCreateSnapshot } from "../utils/shell-snapshot";
 import { loadDirenvEnv } from "./direnv";
@@ -158,7 +158,7 @@ export async function applyDirenvPreflight(
  * would run unconfined — so that case throws instead, matching `execCommand`.
  */
 async function resolveLaunchPrefix(cwd: string, sandboxHost: ConfinementHost): Promise<string[]> {
-	let mode;
+	let mode: ReturnType<typeof sandboxModeFor>;
 	try {
 		const settings = await Settings.init();
 		mode = sandboxModeFor(resolveApprovalMode(settings).mode);
@@ -174,11 +174,10 @@ async function resolveLaunchPrefix(cwd: string, sandboxHost: ConfinementHost): P
 	// executors report "this host cannot enforce the level you chose" rather than leaking the
 	// backend-level `SandboxUnavailableError` from one of them.
 	try {
-		const confined = await confineArgv(
-			sandboxHost,
-			[],
-			{ mode: mode as Exclude<typeof mode, "danger-full-access">, workspaceRoot: cwd },
-		);
+		const confined = await confineArgv(sandboxHost, [], {
+			mode: mode as Exclude<typeof mode, "danger-full-access">,
+			workspaceRoot: cwd,
+		});
 		return [...confined.argv];
 	} catch (error) {
 		if (error instanceof ConfinementRequiredError) throw error;
@@ -517,7 +516,9 @@ export async function executeBash(command: string, options?: BashExecutorOptions
 	// asked for a boundary this host cannot enforce, and swallowing it would hand the command
 	// an empty prefix — the unconfined run the throw exists to prevent. Same contract as
 	// `execCommand`, so the two executors cannot disagree about whether a boundary happened.
-	executionShell.setLaunchPrefix(await resolveLaunchPrefix(commandCwd ?? process.cwd(), { sandbox: options?.sandbox }));
+	executionShell.setLaunchPrefix(
+		await resolveLaunchPrefix(commandCwd ?? process.cwd(), { sandbox: options?.sandbox }),
+	);
 	const ownsPersistentSession = shellSession !== undefined;
 	if (ownsPersistentSession) {
 		shellSessionsInUse.add(sessionKey);

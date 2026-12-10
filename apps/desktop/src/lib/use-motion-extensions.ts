@@ -1,5 +1,5 @@
-import { useEffect } from "react";
 import type { RpcClient } from "@musepi/client-core";
+import { useEffect } from "react";
 import { useExtensionRegistry } from "./slot-host";
 
 /**

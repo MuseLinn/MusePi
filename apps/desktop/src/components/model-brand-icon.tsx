@@ -57,10 +57,10 @@ import XiaomiMiMo from "@lobehub/icons/es/XiaomiMiMo";
 import Yi from "@lobehub/icons/es/Yi";
 import ZenMux from "@lobehub/icons/es/ZenMux";
 import Zhipu from "@lobehub/icons/es/Zhipu";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { memo } from "react";
 import { useBrandIconStyle } from "../lib/brand-icon-style";
-import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * Provider → Lobe Icons brand component mapping. Renders the brand logo

@@ -1,7 +1,8 @@
+import type { RpcClient } from "@musepi/client-core";
 import { SpotlightCard, t } from "@musepi/client-core";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "../../components/FadeScroll";
 import { resolveModeLabel } from "../../lib/mode-label";
 import {
@@ -11,7 +12,6 @@ import {
 	type ModeDefLike,
 	resolveModeView,
 } from "../../lib/resolve-mode-view";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -19,6 +19,7 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 	onCreateChat?: (arg: string) => void;
 }
+
 import { Icon } from "@musepi/client-ui-primitives";
 
 /** Settings → 智能体 → 预设:命名预设(工具集 + 提示词 + settings 覆盖)卡片面板

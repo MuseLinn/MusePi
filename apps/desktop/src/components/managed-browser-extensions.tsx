@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Icon } from "@musepi/client-ui-primitives";
 
 export function ManagedBrowserExtensions(): ReactNode {
 	const [extensions, setExtensions] = useState<ManagedExtensionInfo[] | null>(null);

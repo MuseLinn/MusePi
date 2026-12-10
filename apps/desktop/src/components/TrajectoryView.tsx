@@ -1,4 +1,5 @@
 import { t } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import {
 	ChevronDown as ChevronDownIconData,
 	ChevronRight as ChevronRightIconData,
@@ -16,7 +17,6 @@ import {
 	treeTextOf,
 	treeToolNameOf,
 } from "../lib/message-tree";
-import { Icon } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "./FadeScroll";
 import { durationText, TimelineOverview, type TimelineRange } from "./TimelineOverview";
 import { turnEndEventOf, turnUserEventOf } from "./TurnMapCanvas";

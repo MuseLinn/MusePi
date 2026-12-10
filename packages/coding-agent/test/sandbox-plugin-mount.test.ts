@@ -14,10 +14,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SandboxSurface } from "../src/tools/context";
-import { confineArgv, sandboxAvailable } from "../src/tools/execution/sandbox-provider";
 import { getHostService } from "../src/extensibility/plugins/runtime/host-services";
 import { ensureHostHalfPluginsLoaded, resetHostHalfPluginsLoaded } from "../src/plugins-runtime/loader";
+import type { SandboxSurface } from "../src/tools/context";
+import { confineArgv, sandboxAvailable } from "../src/tools/execution/sandbox-provider";
 import { isolateAgentDirForTest, restoreAgentDirForTest } from "./helpers/isolate-agent-dir";
 
 let agentDir: string;
@@ -60,11 +60,10 @@ describe("the sandbox plugin, through the real host loader", () => {
 		const workspace = mkdtempSync(join(tmpdir(), "plugin-ws-"));
 		const outside = join(tmpdir(), `plugin-outside-${Date.now()}.txt`);
 		try {
-			const confined = await confineArgv(
-				{ sandbox: service },
-				["cmd.exe", "/c", "echo", "probe", ">", outside],
-				{ mode: "workspace-write", workspaceRoot: workspace },
-			);
+			const confined = await confineArgv({ sandbox: service }, ["cmd.exe", "/c", "echo", "probe", ">", outside], {
+				mode: "workspace-write",
+				workspaceRoot: workspace,
+			});
 			const { execFileSync } = await import("node:child_process");
 			let refused = false;
 			try {

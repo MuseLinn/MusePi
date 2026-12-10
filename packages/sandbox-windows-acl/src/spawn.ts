@@ -1,18 +1,10 @@
 /** Restricted-token adapters over the shared Win32 process owner. */
 
-import {
-  spawnInheritedJobProcess,
-  spawnPipedProcess,
-  waitForProcessExit,
-} from "@musepi/win32-process"
-import type {
-  NativePtr,
-  SpawnedJobProcess,
-  SpawnedPipedProcess,
-} from "@musepi/win32-process"
-import type { Win32Bindings } from './ffi.ts'
+import type { NativePtr, SpawnedJobProcess, SpawnedPipedProcess } from "@musepi/win32-process";
+import { spawnInheritedJobProcess, spawnPipedProcess, waitForProcessExit } from "@musepi/win32-process";
+import type { Win32Bindings } from "./ffi.ts";
 
-export { drainPipe } from "@musepi/win32-process"
+export { drainPipe } from "@musepi/win32-process";
 
 /** Restricted-token child with piped stdio resources. */
 export interface SpawnedNative extends SpawnedPipedProcess {}
@@ -27,11 +19,11 @@ export interface SpawnedInherited extends SpawnedJobProcess {}
  * @returns process and caller-owned pipe handles.
  */
 export function spawnSandboxed(
-  api: Win32Bindings,
-  token: NativePtr,
-  options: { command: string; args: readonly string[]; cwd: string },
+	api: Win32Bindings,
+	token: NativePtr,
+	options: { command: string; args: readonly string[]; cwd: string },
 ): SpawnedNative {
-  return spawnPipedProcess(api, { ...options, token })
+	return spawnPipedProcess(api, { ...options, token });
 }
 
 /**
@@ -42,11 +34,11 @@ export function spawnSandboxed(
  * @returns process and Job handles after assignment and resume.
  */
 export function spawnSandboxedInherited(
-  api: Win32Bindings,
-  token: NativePtr,
-  options: { command: string; args: readonly string[]; cwd: string; controlFileDescriptor?: 7 },
+	api: Win32Bindings,
+	token: NativePtr,
+	options: { command: string; args: readonly string[]; cwd: string; controlFileDescriptor?: 7 },
 ): SpawnedInherited {
-  return spawnInheritedJobProcess(api, { ...options, token })
+	return spawnInheritedJobProcess(api, { ...options, token });
 }
 
 /**
@@ -56,5 +48,5 @@ export function spawnSandboxedInherited(
  * @returns direct process exit code.
  */
 export function waitForExit(api: Win32Bindings, process: NativePtr): number {
-  return waitForProcessExit(api, process)
+	return waitForProcessExit(api, process);
 }

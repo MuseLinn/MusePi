@@ -9,6 +9,7 @@
  * streaming "ghost" message until the matching entry lands in the view.
  */
 
+import type { StreamEvent } from "@musepi/client-core";
 import {
 	type AgentEvent,
 	type AgentProgress,
@@ -25,7 +26,6 @@ import { dismissActionToastSource, pushActionToast } from "./action-toast";
 import { dispatchPetActivity } from "./companion-events";
 import { type FetchHistoryPage, loadAlignedHistoryBatch } from "./history-batch";
 import { dispatchNotification, documentUnfocused, type FocusReport, type NotifyContext } from "./notify";
-import type { StreamEvent } from "@musepi/client-core";
 import { sessionNoticeForEvent } from "./session-notice";
 import { sfxFor } from "./sfx";
 

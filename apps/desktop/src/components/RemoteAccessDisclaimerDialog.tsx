@@ -1,7 +1,6 @@
 import { type TranslationKey, t } from "@musepi/client-core";
+import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { Icon } from "@musepi/client-ui-primitives";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "./FadeScroll";
 
 const CORE_RISKS: TranslationKey[] = [

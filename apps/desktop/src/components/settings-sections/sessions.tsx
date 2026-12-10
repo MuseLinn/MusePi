@@ -1,7 +1,8 @@
+import type { RpcClient } from "@musepi/client-core";
 import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
 import {
 	cleanupAction as cleanupActionPref,
 	cleanupCandidates,
@@ -9,7 +10,6 @@ import {
 	cleanupEnabled as cleanupEnabledPref,
 	runCleanupOnce,
 } from "../../lib/session-cleanup";
-import { Icon } from "@musepi/client-ui-primitives";
 
 /** What expiry does to a stale session: snapshot it or drop it. */
 const CLEANUP_ACTION_SEGMENTS: SegmentedOption<"archive" | "delete">[] = [

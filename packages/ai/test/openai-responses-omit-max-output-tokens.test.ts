@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { streamSimple } from "@musepi/pi-ai/stream";
-import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
 const baseModel = getBundledModel("openai", "gpt-4o-mini") as Model<"openai-responses">;

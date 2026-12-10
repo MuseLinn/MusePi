@@ -1,11 +1,10 @@
 import { t } from "@musepi/client-core";
 import { SlidingNumber } from "@musepi/client-core/src/lib/sliding-number";
 import { CountUp } from "@musepi/client-core/src/widgets/count-up";
+import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useId, useState } from "react";
 import { formatTokenCount } from "../lib/format-tokens";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Icon } from "@musepi/client-ui-primitives";
 import { AutoCompactThresholdControl, type CompactionThresholdView } from "./composer/auto-compact-threshold";
 
 /** Snapcompact wire-savings estimate (TUI /context parity) — wire shape

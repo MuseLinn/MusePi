@@ -1,3 +1,4 @@
+import type { RpcClient } from "@musepi/client-core";
 import { BlurText, type ComposerEditorHandle, composerPlaceholder, t } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation";
 import {
@@ -8,6 +9,8 @@ import {
 	messageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
 import { WelcomeBackdrop } from "@musepi/client-ui-brand/welcome-backdrop";
+import { HeightMorph, Icon, modLabel, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import { Plus as PlusIcon, X as XIcon } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
@@ -19,10 +22,7 @@ import { templateTabForChip } from "../lib/creation";
 import { projectName } from "../lib/electron";
 import { type ModeLabelEntry, resolveModeDescription, resolveModeLabel } from "../lib/mode-label";
 import { projectLabels } from "../lib/project-label";
-import type { RpcClient } from "@musepi/client-core";
-import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import { sfxFor } from "../lib/sfx";
-import { modLabel } from "@musepi/client-ui-primitives";
 import type { SketchScene } from "../lib/sketch-scene";
 import {
 	COMPOSER_INPUT_DOCK_SLOT,
@@ -42,7 +42,6 @@ import {
 } from "../lib/suggestions";
 import { clampThinkingChipLevel } from "../lib/thinking-chip";
 import { isUsageCommand } from "../lib/usage-command";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { SttSubmitTrigger } from "../lib/voice";
 import {
 	readWelcomeGreeting,
@@ -50,7 +49,6 @@ import {
 	WELCOME_GREETING_CHANGED_EVENT,
 	WELCOME_GREETING_STORAGE_KEY,
 } from "../lib/welcome-greeting";
-import { Icon } from "@musepi/client-ui-primitives";
 import { AttachMenu } from "./AttachMenu";
 import { CompanionArt, useCompanionArt } from "./CompanionArt";
 import {
@@ -99,12 +97,10 @@ import { attachPaste, isLongPastedText, saveEditedPaste, useLongTextPaste } from
 import { VoiceOverlays } from "./composer/voice-overlays";
 import { useVoiceSetupGate } from "./composer/voice-setup";
 import { autosize } from "./composer-autosize";
-import { HeightMorph } from "@musepi/client-ui-primitives";
 import { MemoryModeChip, type SessionMemoryMode } from "./MemoryModePicker";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";
 import { ONBOARDING_PROVIDER_STEP } from "./OnboardingOverlay";
 import { type ReminderRow, RemindersPanel } from "./RemindersPanel";
-import { Reveal } from "@musepi/client-ui-primitives";
 import { ScreenshotEditorDialog } from "./ScreenshotEditorDialog";
 import {
 	fmtQuotaDuration,
@@ -2021,7 +2017,7 @@ export function HeroComposer({
 							className="gui-suggest-chip gui-liquid-glass gui-suggest-chip--more"
 							title={showMore ? t("general.collapseSuggestions") : t("general.moreSuggestions")}
 							aria-label={showMore ? t("general.collapseSuggestions") : t("general.moreSuggestions")}
-						aria-expanded={showMore}
+							aria-expanded={showMore}
 							onClick={showMore ? collapseSuggestions : expandSuggestions}
 						>
 							<MorphIcon icon={showMore ? XIcon : PlusIcon} size={13} spring="snappy" />

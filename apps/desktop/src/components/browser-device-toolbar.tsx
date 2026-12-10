@@ -3,10 +3,9 @@ import { Maximize2, Monitor, SlidersHorizontal, Smartphone, Tablet } from "lucid
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import "../styles/gui-browser-toolbar.css";
+import { GuiSelect, useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { BrowserDisplayScale } from "../lib/browser-viewport";
 import { clampViewportSize } from "../lib/browser-viewport";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { GuiSelect } from "@musepi/client-ui-primitives";
 
 export const BROWSER_VIEWPORTS = [
 	{ key: "tools.browserViewportFit", width: null, height: null, device: "fit" },

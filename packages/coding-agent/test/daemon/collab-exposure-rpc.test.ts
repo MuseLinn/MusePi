@@ -287,5 +287,4 @@ describe("collab exposure RPC", () => {
 		expect(fresh.lastEnd).toBeUndefined();
 		await server.handle("remote-access.stop", {}, conn);
 	});
-
 });

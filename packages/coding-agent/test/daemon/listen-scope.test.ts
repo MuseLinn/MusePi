@@ -14,7 +14,13 @@
  */
 import { afterEach, describe, expect, it } from "bun:test";
 import * as net from "node:net";
-import { isPrivateAddress, LAN_ENV, listenHostFor, privateConnection, lanRequested } from "../../src/daemon/listen-scope";
+import {
+	isPrivateAddress,
+	LAN_ENV,
+	lanRequested,
+	listenHostFor,
+	privateConnection,
+} from "../../src/daemon/listen-scope";
 
 const servers: net.Server[] = [];
 
@@ -161,7 +167,7 @@ describe("accept-time gate", () => {
 });
 
 describe("lanRequested", () => {
-	it("opens only for the two ways a person writes \"on\"", () => {
+	it('opens only for the two ways a person writes "on"', () => {
 		expect(lanRequested({ MUSEPI_LAN: "1" })).toBe(true);
 		expect(lanRequested({ MUSEPI_LAN: "true" })).toBe(true);
 		expect(lanRequested({ MUSEPI_LAN: "TRUE" })).toBe(true);

@@ -9,5 +9,5 @@ export default function bunPty(ctx: PluginAPI): void {
 	const registry = ctx.get("terminal:backends") as TerminalRegistry | undefined;
 	if (!registry) throw new Error("terminal:backends service unavailable");
 	const unregister = registry.registerBackend("bun-pty", createBunPtyBackend());
-	ctx.effect!(() => (unregister), "terminal-backend:bun-pty");
+	ctx.effect!(() => unregister, "terminal-backend:bun-pty");
 }

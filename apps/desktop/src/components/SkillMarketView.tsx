@@ -1,18 +1,17 @@
+import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { isTopModal, Markdown, SearchField, type TranslationKey, t, useModalFocus } from "@musepi/client-core";
+import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { formatBytes } from "@musepi/pi-utils/format";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useConfirm } from "../lib/prompt-dialog";
-import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import {
 	type InstalledMarketIndex,
 	type InstalledMarketLike,
 	marketEntryInstalled,
 	rememberSkillMarketIcons,
 } from "../lib/skill-market";
-import { Icon } from "@musepi/client-ui-primitives";
-import { GuiSelect } from "@musepi/client-ui-primitives";
 
 /**
  * 技能市场 · 发现 (capability center → 技能 tab, 设计稿 frame 01).

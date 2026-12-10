@@ -102,9 +102,7 @@ describe("compaction-tiers plugin", () => {
 		apply(
 			{
 				compaction: {
-					registerThresholdStrategy: (
-						strategy: Parameters<typeof registerCompactionThresholdStrategy>[0],
-					) => {
+					registerThresholdStrategy: (strategy: Parameters<typeof registerCompactionThresholdStrategy>[0]) => {
 						dispose = registerCompactionThresholdStrategy(strategy);
 						return dispose;
 					},
@@ -135,9 +133,7 @@ function applyPlugin(config?: { capPercent: number }): () => void {
 	apply(
 		{
 			compaction: {
-				registerThresholdStrategy: (
-					strategy: Parameters<typeof registerCompactionThresholdStrategy>[0],
-				) => {
+				registerThresholdStrategy: (strategy: Parameters<typeof registerCompactionThresholdStrategy>[0]) => {
 					dispose = registerCompactionThresholdStrategy(strategy);
 					return dispose;
 				},

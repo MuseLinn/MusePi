@@ -1,3 +1,4 @@
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { BarChart, LineChart } from "@musepi/client-ui-charts/client";
 import { LoaderCircle as LoaderCircleIconData, RefreshCw as RefreshCwIconData } from "lucide";
@@ -6,13 +7,13 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { tapFeedback } from "../../lib/haptic";
 import { workspaceKeyLabels } from "../../lib/project-label";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
 interface SlotProps {
 	rpc?: RpcClient | null;
 }
+
 import { Icon } from "@musepi/client-ui-primitives";
 
 /* ============ 数据与统计: 使用统计 / 索引库 / 钩子 ============ */

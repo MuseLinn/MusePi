@@ -4,8 +4,8 @@ import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses"
 import { streamSimple } from "@musepi/pi-ai/stream";
 import type {
 	AssistantMessage,
-	GenerateContext,
 	FetchImpl,
+	GenerateContext,
 	Model,
 	ModelSpec,
 	OpenAICompat,

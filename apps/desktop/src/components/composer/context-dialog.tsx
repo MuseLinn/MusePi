@@ -1,8 +1,8 @@
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
 import type { ContextBreakdownView } from "../../lib/context-command";
 import { formatTokenCount } from "../../lib/format-tokens";
-import { Icon } from "@musepi/client-ui-primitives";
 import { formatSpend, type SnapcompactSavingsView, type UsageSummaryView } from "../ContextRing";
 import { AutoCompactThresholdControl, type CompactionThresholdView } from "./auto-compact-threshold";
 

@@ -15,9 +15,9 @@
  */
 
 import type { NotificationOrigin } from "@musepi/client-core/src/lib/notification-history";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { originIcon } from "../lib/notification-format";
-import { Icon } from "@musepi/client-ui-primitives";
 
 /** Severity tint applied to the glyph; the glyph SHAPE names the origin. */
 type NotificationFaceKind = "info" | "success" | "warning" | "error";

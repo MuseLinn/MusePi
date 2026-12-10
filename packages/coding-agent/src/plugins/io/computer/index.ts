@@ -8,12 +8,8 @@ export { Config } from "./config";
 export const name = "musepi-computer";
 export const inject = [] as const;
 
-
 /** The computer package provides `computer`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(() => (activateCapability("tool", "computer")), "tool:computer");
-	ctx.effect!(() => (
-		registerToolProvider("computer", session => new ComputerTool(session))),
-		"computer:provide",
-	);
+	ctx.effect!(() => activateCapability("tool", "computer"), "tool:computer");
+	ctx.effect!(() => registerToolProvider("computer", session => new ComputerTool(session)), "computer:provide");
 }

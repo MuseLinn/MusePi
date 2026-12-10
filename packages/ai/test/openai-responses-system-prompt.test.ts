@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "bun:test";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
 import { configureCredentialRedaction } from "@musepi/pi-ai/providers/transform-messages";
-import type { GenerateContext, FetchImpl, Model, ModelSpec } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model, ModelSpec } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 

@@ -4,9 +4,10 @@
  * VoiceActivity) with startDictationOpts (VAD auto-stop + device + language),
  * speak voice/rate options, enumerateMicDevices, and barge-in (duck/pause).
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { isVoiceFrontendStreamEvent, type VoiceGateState } from "@musepi/pi-wire";
 import { getLocaleSnapshot, t } from "../i18n/index.js";
-import type { RpcClient } from "@musepi/client-core";
 
 /* ── 类型（沿用） ─────────────────────────────────────────────── */
 

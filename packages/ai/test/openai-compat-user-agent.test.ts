@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { GenerateContext, FetchImpl, Model, ModelSpec } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model, ModelSpec } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { USER_AGENT } from "@musepi/pi-utils";
 import { resolveOpenAIRequestSetup } from "../src/providers/openai-shared";

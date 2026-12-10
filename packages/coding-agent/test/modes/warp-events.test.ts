@@ -5,11 +5,10 @@ import { VERSION } from "@musepi/pi-utils/dirs";
 import type {
 	AgentEndEvent,
 	AgentStartEvent,
-	ExtensionAPI,
-	PluginAPI,
 	ExtensionContext,
 	InputEvent,
 	MessageStartEvent,
+	PluginAPI,
 	SessionBranchEvent,
 	SessionStartEvent,
 	SessionSwitchEvent,

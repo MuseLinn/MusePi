@@ -61,7 +61,6 @@ import { resolveFileDisplayMode } from "../utils/file-display-mode";
 import { routeWriteThroughBridge } from "./acp-bridge";
 import { resolveToolTier, truncateForPrompt } from "./approval";
 import { resolveApprovalMode } from "./approval-mode";
-import { assertWritableUnder } from "./execution/workspace-boundary";
 import { assertEditableFile } from "./auto-generated-guard";
 import {
 	type ConflictEntry,
@@ -73,6 +72,7 @@ import {
 	spliceConflict,
 } from "./conflict-detect";
 import type { ToolSession } from "./contract";
+import { assertWritableUnder } from "./execution/workspace-boundary";
 import { invalidateFsScanAfterWrite } from "./fs-cache-invalidation";
 import { type OutputMeta, outputMeta } from "./output-meta";
 import { enforcePlanModeWrite, resolvePlanPath, unwrapHashlineHeaderPath } from "./plan-mode-guard";

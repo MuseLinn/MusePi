@@ -34,7 +34,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { AssistantMessage, GenerateContext, FetchImpl, Model, ModelSpec } from "@musepi/pi-ai/types";
+import type { AssistantMessage, FetchImpl, GenerateContext, Model, ModelSpec } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 

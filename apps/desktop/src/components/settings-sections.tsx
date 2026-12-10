@@ -5,13 +5,12 @@
  *  keeps the original import surface — every public symbol is re-exported
  *  here unchanged. */
 
+export { SchemaTabSection, TaskCardStylePreview } from "@musepi/client-ui-settings-form";
 export { TypewriterPreview, useTypewriterSample } from "./MockConversationPreview";
-export { TaskCardStylePreview } from "@musepi/client-ui-settings-form";
 export { BrowserSection } from "./settings-sections/browser";
 export { ChatSection, PrefSegmented, PrefToggle } from "./settings-sections/chat";
 export { GitPrefsRow, GitSection } from "./settings-sections/git";
 export { InteractionSection } from "./settings-sections/interaction";
-export { SchemaTabSection } from "@musepi/client-ui-settings-form";
 export { SessionMemorySection } from "./settings-sections/session-memory";
 export { hitText, NumberStepper } from "./settings-sections/shared";
 export { VoiceSection } from "./settings-sections/voice";

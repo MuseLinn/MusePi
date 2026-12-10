@@ -9,9 +9,10 @@
  * 时间线。房间本身是普通房间，只是成员恰好两个并标了 `dm`（见
  * `groups/store.ts` 的 `isDirectRoom`），所以这里不需要另一套会话机制。
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
 import { AgentAvatar } from "./AgentAvatar";
 
 /** 一个可选作私聊对象的 bot。 */

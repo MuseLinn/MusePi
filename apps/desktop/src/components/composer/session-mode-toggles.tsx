@@ -5,13 +5,13 @@
  * daemon RPC and merges the response back immediately. RPC failures keep
  * the last known state (fail silent).
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { Segmented, type SegmentedOption } from "@musepi/client-core";
+import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { t } from "../../i18n/index.js";
-import type { RpcClient } from "@musepi/client-core";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Icon } from "@musepi/client-ui-primitives";
 import { useModeToggles } from "./use-mode-toggles";
 
 export function SessionModeToggles({ rpc, sessionId }: { rpc: RpcClient; sessionId: string }): ReactNode {

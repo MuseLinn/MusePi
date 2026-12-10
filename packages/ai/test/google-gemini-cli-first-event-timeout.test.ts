@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "bun:test";
 import { streamGoogleGeminiCli } from "@musepi/pi-ai/providers/google-gemini-cli";
-import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const ANTIGRAVITY_DAILY_ENDPOINT = "https://daily-cloudcode-pa.googleapis.com";

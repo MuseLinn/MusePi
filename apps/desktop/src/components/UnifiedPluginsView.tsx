@@ -1,15 +1,14 @@
+import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
+import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { coerceConfigValues } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { type ExternalExecutableProbeResult, externalAgentBinary } from "../lib/external-agent-config";
 import { readPluginPackages } from "../lib/plugin-management";
 import { useConfirm } from "../lib/prompt-dialog";
-import type { RpcClient } from "@musepi/client-core";
 import { type ExtensionItem, useExtensionRegistry } from "../lib/slot-host";
-import { Icon } from "@musepi/client-ui-primitives";
 import { ConfigFormRenderer } from "./ConfigFormRenderer";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
-import { GuiSelect } from "@musepi/client-ui-primitives";
 import { PluginDetailDialog } from "./PluginDetailDialog";
 import { kindGlyph, PluginIcon } from "./PluginIcon";
 import { PluginInstallDialog } from "./PluginInstallDialog";

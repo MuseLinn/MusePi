@@ -6,7 +6,7 @@ import { clearAwsCredentialCache } from "@musepi/pi-ai/providers/aws-credentials
 import type { BedrockMantleOptions } from "@musepi/pi-ai/providers/bedrock-mantle";
 import { getProviderDefinition } from "@musepi/pi-ai/registry";
 import { stream, streamSimple } from "@musepi/pi-ai/stream";
-import type { GenerateContext, FetchImpl, Model, SimpleStreamOptions } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model, SimpleStreamOptions } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { removeWithRetries } from "../../utils/src/temp";
 import { withEnv } from "./helpers";

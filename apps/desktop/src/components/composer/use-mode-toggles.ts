@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
+import { useCallback, useEffect, useState } from "react";
 
 export type VisionMode = "auto" | "on" | "off";
 

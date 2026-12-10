@@ -15,6 +15,7 @@ import {
 	runTimeString,
 	type TaskRunResult,
 } from "@musepi/client-core/src/widgets/task-run";
+import { DialogFrame, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Bot as BotIconData, LoaderCircle as LoaderCircleIconData, Play as PlayIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
@@ -46,12 +47,9 @@ import {
 	upgradeSampleWidget,
 } from "../lib/board-model";
 import { tapFeedback } from "../lib/haptic";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { morphSurfaceBack, morphSurfaceFrom, surfaceName } from "../lib/view-transition";
-import { Icon } from "@musepi/client-ui-primitives";
 import { ContextMenu } from "./ContextMenu";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 import { TaskModal, widgetHasTask } from "./TaskModal";
 import { WidgetEditor } from "./WidgetEditor";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";

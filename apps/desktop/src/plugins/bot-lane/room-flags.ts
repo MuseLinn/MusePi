@@ -7,8 +7,9 @@
  * building `{ id, name, memberIds, pinned }` from scratch would drop the
  * responder, the bulletin and the room's to-do list on every pin.
  */
-import type { GroupIdentity } from "@musepi/pi-coding-agent/groups/store";
+
 import type { RpcClient } from "@musepi/client-core";
+import type { GroupIdentity } from "@musepi/pi-coding-agent/groups/store";
 
 type GroupRpc = RpcClient;
 

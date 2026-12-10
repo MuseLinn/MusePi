@@ -54,8 +54,8 @@ import {
 } from "@musepi/pi-utils";
 import chalk from "@musepi/pi-utils/chalk";
 import { reset as resetCapabilities } from "../capability";
-import type { CollabPeerLink } from "../collab/peer";
 import type { CollabHost } from "../collab/host";
+import type { CollabPeerLink } from "../collab/peer";
 import { KeybindingsManager } from "../config/keybindings";
 import { formatModelString, type ResolvedModelRoleValue } from "../config/model-resolver";
 import { applyProviderGlobalsFromSettings } from "../config/provider-globals";

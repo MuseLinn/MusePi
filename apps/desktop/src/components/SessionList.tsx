@@ -1,8 +1,8 @@
 import { compactAge, type TranslationKey, t } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, ReactNode } from "react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { tapFeedback } from "../lib/haptic";
-import { Icon } from "@musepi/client-ui-primitives";
 import { clearSessionHover, isUserFork, reportSessionHover } from "./SessionHoverCard";
 import { flattenTree, sessionAncestorIds, sessionSortKey, sortSessionTree } from "./session-list-shared";
 

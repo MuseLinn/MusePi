@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { renderDemotedThinking } from "@musepi/pi-ai/dialect";
 import { streamGoogle } from "@musepi/pi-ai/providers/google";
-import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const model: Model<"google-generative-ai"> = buildModel({

@@ -8,13 +8,14 @@
  * `panelId` cannot be lost between two id-keyed literals: the descriptor is the
  * only owner of it, and `RailItem.panelId` is populated straight from it.
  */
+
+import type { IconName } from "@musepi/client-ui-primitives";
+import { iconSpriteData } from "@musepi/client-ui-primitives";
 import { type ExtensionDestination, mergeDestinations } from "@musepi/pi-coding-agent/extensibility/destinations";
 // Icon DATA, not components: `MorphIcon` reads stroke-centreline geometry, so a
 // component cannot be passed (it throws during the first render).
 import { BotMessageSquare, Bot as BotNode } from "lucide";
 import type { RailItem } from "../components/AppRail";
-import type { IconName } from "@musepi/client-ui-primitives";
-import { iconSpriteData } from "@musepi/client-ui-primitives";
 
 /** What the rail reads from a destination — built in or contributed alike.
  *  Narrower than the wire row on purpose: the rail never sees `extensionPath`. */

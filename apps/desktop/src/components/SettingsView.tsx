@@ -1,7 +1,8 @@
+import type { RpcClient, StreamEvent } from "@musepi/client-core";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { resolveActiveSection, type SectionId, type SectionRequest } from "../lib/settings-nav";
 import { useSettingSearchRows } from "../lib/settings-search";
 import {
@@ -13,7 +14,6 @@ import {
 } from "../lib/slot-host";
 import { useProviderCatalog } from "../lib/use-provider-catalog";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { HeightMorph } from "@musepi/client-ui-primitives";
 import { navGroups, SettingsNav } from "./SettingsNav";
 
 /** Entry points address a section by CAPABILITY, the nav addresses it by

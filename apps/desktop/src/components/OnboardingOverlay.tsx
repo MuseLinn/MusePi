@@ -33,6 +33,7 @@ import {
 	useThemePreference,
 	useUiThemePreferences,
 } from "@musepi/client-core";
+import { GuiSelect, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { KeyRound, Languages, Layers, Mic, Sparkles } from "lucide";
 import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
@@ -45,7 +46,6 @@ import { reportRequestFailure } from "../lib/report-request-failure";
 import { addProviderModels, cancelProviderLogin, logoutProvider, submitProviderLoginInput } from "../lib/rpc-commands";
 import { readSessionTabsEnabled, setSessionTabsEnabled } from "../lib/session-tabs";
 import { THEME_PRESET_LABEL } from "../lib/theme-preset-labels";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { ColorPickerPanel } from "./ColorPicker";
 import {
 	type CustomProviderDraft,
@@ -54,22 +54,20 @@ import {
 	emptyCustomProviderDraft,
 } from "./CustomProviderForm";
 import { FadeScroll } from "./FadeScroll";
-import { GuiSelect } from "@musepi/client-ui-primitives";
 import { ImportSessionsSetup } from "./ImportSessionsSetup";
 import { MenuPopup } from "./MenuPopup";
 import { ModelBrandIcon } from "./model-brand-icon";
 import { OnboardingVoiceSetup } from "./OnboardingVoiceSetup";
 import { PersonalizeSetup } from "./PersonalizeSetup";
-import { Reveal } from "@musepi/client-ui-primitives";
 
 /** Exit animation duration (mirrors gui-obo-card-out below). */
 const ONBOARDING_EXIT_MS = 180;
 
-import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "../lib/companion";
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { PROVIDER_LOGIN_TIMEOUT_MS } from "@musepi/client-core";
-import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { Icon } from "@musepi/client-ui-primitives";
+import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "../lib/companion";
+import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { AgentAvatar } from "./AgentAvatar";
 import { CompanionArt, useCompanionDecor } from "./CompanionArt";
 

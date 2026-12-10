@@ -4,8 +4,8 @@ import { streamSimple } from "@musepi/pi-ai/stream";
 import type {
 	AssistantMessage,
 	AssistantMessageEvent,
-	GenerateContext,
 	FetchImpl,
+	GenerateContext,
 	Model,
 	ModelSpec,
 	ProviderResponseMetadata,

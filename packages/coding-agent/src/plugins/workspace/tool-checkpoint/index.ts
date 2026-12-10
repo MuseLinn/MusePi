@@ -6,12 +6,11 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 export const name = "musepi-tool-checkpoint";
 export const inject = [] as const;
 
-
 /** Provides `checkpoint`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(() => (activateCapability("tool", "checkpoint")), "tool-checkpoint:checkpoint");
-	ctx.effect!(() => (
-		registerToolProvider("checkpoint", session => CheckpointTool.createIf(session))),
+	ctx.effect!(() => activateCapability("tool", "checkpoint"), "tool-checkpoint:checkpoint");
+	ctx.effect!(
+		() => registerToolProvider("checkpoint", session => CheckpointTool.createIf(session)),
 		"tool-checkpoint:provide",
 	);
 }

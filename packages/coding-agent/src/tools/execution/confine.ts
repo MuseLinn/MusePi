@@ -19,8 +19,8 @@
  * installed at all.
  */
 
-import type { ApprovalMode } from "../approval";
 import type { SandboxMode } from "@musepi/sandbox";
+import type { ApprovalMode } from "../approval";
 
 /**
  * The file-effect mode an approval level implies.

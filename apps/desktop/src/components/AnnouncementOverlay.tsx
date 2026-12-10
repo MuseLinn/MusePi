@@ -1,3 +1,4 @@
+import type { RpcClient } from "@musepi/client-core";
 import {
 	getLocaleSnapshot,
 	isTopModal,
@@ -14,6 +15,7 @@ import {
 	localizeChangelogMarkdown,
 	parseChangelogHighlights,
 } from "@musepi/client-core/src/lib/changelog-highlights";
+import { Reveal } from "@musepi/client-ui-primitives";
 import { ChevronDown as ChevronDownIconData, ChevronRight as ChevronRightIconData } from "lucide";
 import { ExternalLink, Info, Palette, Sparkles, Trash2, Wrench, X } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
@@ -23,11 +25,9 @@ import { activeCompanionArt } from "../lib/companion";
 import { changelogMatchesAppVersion } from "../lib/daemon-version";
 import { checkAppUpdates, getShellVersion, openExternalUrl } from "../lib/electron";
 import { onboardingPending } from "../lib/onboarding";
-import type { RpcClient } from "@musepi/client-core";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { CompanionArt, useCompanionDecor } from "./CompanionArt";
 import { FadeScroll } from "./FadeScroll";
-import { Reveal } from "@musepi/client-ui-primitives";
 import { RewardOverlay, type RewardPayload } from "./RewardOverlay";
 
 /** Exit animation duration (mirrors gui-obo-card-out in gui-widgets.css). */

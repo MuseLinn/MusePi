@@ -1,8 +1,8 @@
+import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, Segmented, type SegmentedOption, t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { PASTE_IMAGE_MENTION_KEY } from "../../lib/composer-prefs";
-import type { RpcClient } from "@musepi/client-core";
 import { PrefToggle } from "./chat";
 import { SessionsSection } from "./sessions";
 import { PromptsSection } from "./suggestions";

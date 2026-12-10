@@ -28,7 +28,9 @@
  * hosts exist.
  */
 
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { connectionPresentation } from "../lib/connection/presentation";
@@ -36,11 +38,8 @@ import type { CatalogHost } from "../lib/connection/remote-lifecycle";
 import { type ConnectionTarget, stripToken } from "../lib/connection/targets";
 import { useHostCatalog } from "../lib/connection/use-host-catalog";
 import { buildWsUrl, type RemoteHost } from "../lib/remote-hosts";
-import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
 import { ConnectionLocationRow } from "./ConnectionLocationRow";
 import { ConnectionManager } from "./ConnectionManager";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /** Loopback endpoints are forwards, not locations: the daemon answers there,
  *  but it does not run there. */

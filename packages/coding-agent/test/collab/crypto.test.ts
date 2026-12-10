@@ -36,16 +36,16 @@ describe("collab crypto", () => {
 describe("collab link format", () => {
 	const key = generateRoomKey();
 
-/** One token for the whole file: a hand-built secret must be stable across calls. */
-const fileToken = generateWriteToken();
+	/** One token for the whole file: a hand-built secret must be stable across calls. */
+	const fileToken = generateWriteToken();
 
-/** base64url(key ∥ token) — the only secret layout a link carries now. */
-function secretText(roomKey: Uint8Array): string {
-	const joined = new Uint8Array(roomKey.byteLength + fileToken.byteLength);
-	joined.set(roomKey, 0);
-	joined.set(fileToken, roomKey.byteLength);
-	return Buffer.from(joined).toString("base64url");
-}
+	/** base64url(key ∥ token) — the only secret layout a link carries now. */
+	function secretText(roomKey: Uint8Array): string {
+		const joined = new Uint8Array(roomKey.byteLength + fileToken.byteLength);
+		joined.set(roomKey, 0);
+		joined.set(fileToken, roomKey.byteLength);
+		return Buffer.from(joined).toString("base64url");
+	}
 	const roomId = generateRoomId();
 
 	it("refuses a bare link without a relay and resolves one that names its origin", () => {
@@ -173,7 +173,9 @@ function secretText(roomKey: Uint8Array): string {
 	});
 
 	it("parses the scheme-less display form of web deep links", () => {
-		const parsed = parseCollabLink(`relay.example.com/#${formatCollabLink("wss://relay.example.com", roomId, key, fileToken)}`);
+		const parsed = parseCollabLink(
+			`relay.example.com/#${formatCollabLink("wss://relay.example.com", roomId, key, fileToken)}`,
+		);
 		if ("error" in parsed) throw new Error(parsed.error);
 		expect(parsed.wsUrl).toBe(`wss://relay.example.com/r/${roomId}`);
 		expect(Buffer.from(parsed.key)).toEqual(Buffer.from(key));

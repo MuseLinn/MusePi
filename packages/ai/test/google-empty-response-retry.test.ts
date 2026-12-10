@@ -3,7 +3,7 @@ import * as AIError from "@musepi/pi-ai/error";
 import { streamGoogle } from "@musepi/pi-ai/providers/google";
 import { streamGoogleGeminiCli } from "@musepi/pi-ai/providers/google-gemini-cli";
 import { streamGoogleVertex } from "@musepi/pi-ai/providers/google-vertex";
-import type { AssistantMessageEvent, GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { AssistantMessageEvent, FetchImpl, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 // A Gemini turn that finishes with `finishReason: STOP` but carries only an empty text part —

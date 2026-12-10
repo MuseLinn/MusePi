@@ -5,9 +5,9 @@
 import {
 	type AssistantMessage,
 	type AssistantMessageEvent,
-	type GenerateContext,
 	EventStream,
 	type FetchImpl,
+	type GenerateContext,
 	type ImageContent,
 	type Model,
 	type SimpleStreamOptions,
@@ -94,7 +94,11 @@ export interface ProxyStreamOptions extends SimpleStreamOptions {
  * });
  * ```
  */
-export function streamProxy(model: Model, context: GenerateContext, options: ProxyStreamOptions): ProxyMessageEventStream {
+export function streamProxy(
+	model: Model,
+	context: GenerateContext,
+	options: ProxyStreamOptions,
+): ProxyMessageEventStream {
 	const stream = new ProxyMessageEventStream();
 
 	(async () => {

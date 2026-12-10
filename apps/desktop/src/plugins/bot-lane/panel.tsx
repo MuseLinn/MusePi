@@ -1,3 +1,4 @@
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import {
@@ -18,7 +19,6 @@ import { type BotFace, botFace } from "../../lib/bot-face";
 import { freeBotId, identityFromImport } from "../../lib/bot-identity";
 import { pickFile, saveText } from "../../lib/electron";
 import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -27,6 +27,7 @@ interface SlotProps {
 	onOpenSession?: (arg: string) => void;
 	onCloseSession?: (arg: string) => void;
 }
+
 import { type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { withViewTransition } from "../../lib/view-transition";
 import type { OrbState } from "../../vendor/thinking-orbs";

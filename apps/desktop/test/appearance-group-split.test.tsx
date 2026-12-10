@@ -15,9 +15,9 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import AppearanceSettingsPage from "../src/plugins/ui-settings-appearance/page";
 
 interface FakeRow {

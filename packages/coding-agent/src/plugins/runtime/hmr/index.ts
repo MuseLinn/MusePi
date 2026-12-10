@@ -82,8 +82,7 @@ export class HmrPlugin extends Service {
 		const config = this.#config;
 		// `base` anchors relative `root` entries; without a configured root the native roots
 		// stand, because a hand-written list had drifted from what discovery actually loads.
-		const base =
-			typeof config?.base === "string" && config.base.trim() ? path.resolve(config.base) : process.cwd();
+		const base = typeof config?.base === "string" && config.base.trim() ? path.resolve(config.base) : process.cwd();
 		const configuredRoots = list(config?.root).map(root => path.resolve(base, root));
 		const candidates = configuredRoots.length > 0 ? configuredRoots : await resolveExtensionWatchRoots(base);
 		const roots = candidates.filter(root => {

@@ -16,10 +16,7 @@
 
 import { afterAll, describe, expect, it } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as net from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
 	encodeClosePayload,
 	encodeFrame,
@@ -466,11 +463,7 @@ describe("relay server rooms", () => {
 
 		// Directed frame from host → peer 2 only.
 		host.sendBinary(2, new Uint8Array([7, 7]));
-		await peerB.waitFor(
-			() => peerB.messages.filter(m => m.opcode === OP_BINARY).length === 2,
-			2_000,
-			"gb directed",
-		);
+		await peerB.waitFor(() => peerB.messages.filter(m => m.opcode === OP_BINARY).length === 2, 2_000, "gb directed");
 		expect(peerA.messages.filter(m => m.opcode === OP_BINARY)).toHaveLength(1);
 		const directed = envelopeFrom(peerB.messages.filter(m => m.opcode === OP_BINARY)[1]!);
 		expect(directed.targetOrSender).toBe(0);
@@ -527,8 +520,6 @@ describe("relay server rooms", () => {
 		});
 		expect(res.status).toBe(426);
 	});
-
-
 });
 
 // ── Heartbeat ───────────────────────────────────────────────────────────────
@@ -742,8 +733,6 @@ describe("relay server protections", () => {
 		await peer.close();
 		await host.close();
 	});
-
-
 
 	it("bounds un-upgraded sockets per address", async () => {
 		const server = await startServer({ maxPendingConnectionsPerIp: 2 });

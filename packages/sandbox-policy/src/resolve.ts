@@ -19,8 +19,7 @@
 
 import { isAbsolute } from "node:path";
 import type { SandboxExecutionPolicy, SandboxMode } from "@musepi/sandbox";
-import { asSessionId, type SessionId } from "@musepi/sandbox";
-import { SandboxInvalidRootError } from "@musepi/sandbox";
+import { SandboxInvalidRootError, type SessionId } from "@musepi/sandbox";
 
 /** A confined mode: the two that restrict, since `danger-full-access` runs unconfined. */
 export type ConfinedMode = Exclude<SandboxMode, "danger-full-access">;

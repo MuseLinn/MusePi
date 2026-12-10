@@ -1,10 +1,10 @@
 import { t } from "@musepi/client-core";
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { noteCopy } from "../../../lib/note-copy";
 import { fullNotificationStamp, originIcon, originLabel, severityLabel } from "../../../lib/notification-format";
-import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * One note, in full: what it said, the technical context the toast could not

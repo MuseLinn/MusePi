@@ -22,10 +22,10 @@
  *   in prose either way, so the input never has a wrong mode.
  */
 
-import { Markdown, t } from "@musepi/client-core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
+import { Markdown, t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface MemoryEntryView {
 	id: string;

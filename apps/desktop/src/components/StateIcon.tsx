@@ -1,5 +1,5 @@
-import type React from "react";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
+import type React from "react";
 
 /**
  * Spring cross-morph for state-paired sprite icons.

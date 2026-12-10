@@ -1,5 +1,5 @@
-import { createRoot } from "react-dom/client";
 import { setShortcutPlatform } from "@musepi/client-ui-primitives";
+import { createRoot } from "react-dom/client";
 import { App } from "./app";
 import { shellPlatform } from "./lib/electron";
 import { initTooltips } from "./lib/tooltips";

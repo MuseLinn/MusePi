@@ -16,10 +16,10 @@
  * @module dsh-sandbox/escalation
  */
 
-import { HarnessError } from "./vendor/harness-error"
-import { assertNever } from "./vendor/values"
-import { escalationDisplayReason } from './locales.ts'
-import type { SandboxMode } from './index.ts'
+import type { SandboxMode } from "./index.ts";
+import { escalationDisplayReason } from "./locales.ts";
+import { HarnessError } from "./vendor/harness-error";
+import { assertNever } from "./vendor/values";
 
 /**
  * Every {@link SandboxEscalationError} code:
@@ -31,28 +31,28 @@ import type { SandboxMode } from './index.ts'
  * - `SANDBOX_ESCALATION_CANCELLED` — the approval request ended without a decision while the call itself was not cancelled.
  */
 export const SANDBOX_ESCALATION_ERROR_CODES = [
-  'SANDBOX_ESCALATION_INVALID_ARGUMENT',
-  'SANDBOX_ESCALATION_UNAVAILABLE',
-  'SANDBOX_ESCALATION_REJECTED',
-  'SANDBOX_ESCALATION_CANCELLED',
-] as const
+	"SANDBOX_ESCALATION_INVALID_ARGUMENT",
+	"SANDBOX_ESCALATION_UNAVAILABLE",
+	"SANDBOX_ESCALATION_REJECTED",
+	"SANDBOX_ESCALATION_CANCELLED",
+] as const;
 
 /** One code from {@link SANDBOX_ESCALATION_ERROR_CODES}. */
-export type SandboxEscalationErrorCode = typeof SANDBOX_ESCALATION_ERROR_CODES[number]
+export type SandboxEscalationErrorCode = (typeof SANDBOX_ESCALATION_ERROR_CODES)[number];
 
 /** A `sandbox_permissions` request that did not produce a grant; nothing executed. */
 export class SandboxEscalationError extends HarnessError {
-  override readonly code: SandboxEscalationErrorCode
+	override readonly code: SandboxEscalationErrorCode;
 
-  /**
-   * @param message - the model-facing explanation and the safe next step.
-   * @param code - the failure class consumers route on.
-   */
-  constructor(message: string, code: SandboxEscalationErrorCode) {
-    super(message, code)
-    this.name = 'SandboxEscalationError'
-    this.code = code
-  }
+	/**
+	 * @param message - the model-facing explanation and the safe next step.
+	 * @param code - the failure class consumers route on.
+	 */
+	constructor(message: string, code: SandboxEscalationErrorCode) {
+		super(message, code);
+		this.name = "SandboxEscalationError";
+		this.code = code;
+	}
 }
 
 /**
@@ -62,9 +62,9 @@ export class SandboxEscalationError extends HarnessError {
  * registry-global while the effective mode is per-call truth.
  */
 export const WIDER_MODES: Record<string, readonly SandboxMode[]> = {
-  'read-only': ['workspace-write', 'danger-full-access'],
-  'workspace-write': ['danger-full-access'],
-}
+	"read-only": ["workspace-write", "danger-full-access"],
+	"workspace-write": ["danger-full-access"],
+};
 
 /**
  * The closed escalation-target vocabulary — every mode a call could ever
@@ -74,7 +74,7 @@ export const WIDER_MODES: Record<string, readonly SandboxMode[]> = {
  * mode sits below it (a `danger-full-access` default would advertise nothing
  * while a narrower-switched session stays confined with no lever).
  */
-export const ESCALATION_TARGETS: readonly SandboxMode[] = ['workspace-write', 'danger-full-access']
+export const ESCALATION_TARGETS: readonly SandboxMode[] = ["workspace-write", "danger-full-access"];
 
 /**
  * Validate the escalation argument pairing a tool schema cannot express:
@@ -85,16 +85,28 @@ export const ESCALATION_TARGETS: readonly SandboxMode[] = ['workspace-write', 'd
  * @param sandboxPermissions - the raw `sandbox_permissions` argument, if given.
  * @param justification - the raw `justification` argument, if given.
  */
-export function validateEscalationArgs(sandboxPermissions: string | undefined, justification: string | undefined): void {
-  if (sandboxPermissions !== undefined && justification === undefined) {
-    throw new SandboxEscalationError('invalid escalation: sandbox_permissions requires a justification', 'SANDBOX_ESCALATION_INVALID_ARGUMENT')
-  }
-  if (justification !== undefined && sandboxPermissions === undefined) {
-    throw new SandboxEscalationError('invalid escalation: justification is only valid together with sandbox_permissions', 'SANDBOX_ESCALATION_INVALID_ARGUMENT')
-  }
-  if (justification !== undefined && justification.trim().length === 0) {
-    throw new SandboxEscalationError('invalid justification: expected a non-empty sentence', 'SANDBOX_ESCALATION_INVALID_ARGUMENT')
-  }
+export function validateEscalationArgs(
+	sandboxPermissions: string | undefined,
+	justification: string | undefined,
+): void {
+	if (sandboxPermissions !== undefined && justification === undefined) {
+		throw new SandboxEscalationError(
+			"invalid escalation: sandbox_permissions requires a justification",
+			"SANDBOX_ESCALATION_INVALID_ARGUMENT",
+		);
+	}
+	if (justification !== undefined && sandboxPermissions === undefined) {
+		throw new SandboxEscalationError(
+			"invalid escalation: justification is only valid together with sandbox_permissions",
+			"SANDBOX_ESCALATION_INVALID_ARGUMENT",
+		);
+	}
+	if (justification !== undefined && justification.trim().length === 0) {
+		throw new SandboxEscalationError(
+			"invalid justification: expected a non-empty sentence",
+			"SANDBOX_ESCALATION_INVALID_ARGUMENT",
+		);
+	}
 }
 
 /**
@@ -106,7 +118,7 @@ export function validateEscalationArgs(sandboxPermissions: string | undefined, j
  * @returns the marker line, exactly as the model sees it.
  */
 export function sandboxDenialMarker(mode: SandboxMode): string {
-  return `[sandbox: file access denied under ${mode} mode]`
+	return `[sandbox: file access denied under ${mode} mode]`;
 }
 
 /**
@@ -119,7 +131,7 @@ export function sandboxDenialMarker(mode: SandboxMode): string {
  * @returns the hint line, exactly as the model sees it.
  */
 export function escalationHintMarker(subject: string): string {
-  return `[sandbox: escalation available — retry this exact ${subject} once with sandbox_permissions (the narrowest wider mode that suffices) + justification; the approval prompt asks the user]`
+	return `[sandbox: escalation available — retry this exact ${subject} once with sandbox_permissions (the narrowest wider mode that suffices) + justification; the approval prompt asks the user]`;
 }
 
 /**
@@ -130,7 +142,7 @@ export function escalationHintMarker(subject: string): string {
  * @returns the parameter description, exactly as the model sees it.
  */
 export function sandboxPermissionsDescription(subject: string): string {
-  return `The narrowest wider sandbox mode for a one-shot retry of the exact ${subject} the sandbox just denied; the retry asks the user for approval.`
+	return `The narrowest wider sandbox mode for a one-shot retry of the exact ${subject} the sandbox just denied; the retry asks the user for approval.`;
 }
 
 /**
@@ -138,7 +150,7 @@ export function sandboxPermissionsDescription(subject: string): string {
  * to the approval seam's `ApprovalOutcome` so an `ApprovalService.request`
  * return is assignable without this package importing it.
  */
-export type EscalationOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
+export type EscalationOutcome = "allowed-once" | "rejected" | "cancelled" | "unavailable";
 
 /**
  * The minimal approval-request shape {@link approveEscalation} needs —
@@ -148,19 +160,19 @@ export type EscalationOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'una
  * layer infers `A`/`C` as its own `Agent`/`ToolCallId`).
  */
 export interface EscalationApprover<A = object, C = string> {
-  /**
-   * Ask the human to approve one action, resolving to a closed outcome.
-   * @param req - the audit request with optional localized displayReason and presentation lifetime signal.
-   * @returns the human's decision as a closed {@link EscalationOutcome}.
-   */
-  request(req: {
-    agent: A
-    toolName: string
-    callId: C
-    reason: string
-    displayReason?: { readonly en: string; readonly [locale: string]: string }
-    signal?: AbortSignal
-  }): Promise<EscalationOutcome>
+	/**
+	 * Ask the human to approve one action, resolving to a closed outcome.
+	 * @param req - the audit request with optional localized displayReason and presentation lifetime signal.
+	 * @returns the human's decision as a closed {@link EscalationOutcome}.
+	 */
+	request(req: {
+		agent: A;
+		toolName: string;
+		callId: C;
+		reason: string;
+		displayReason?: { readonly en: string; readonly [locale: string]: string };
+		signal?: AbortSignal;
+	}): Promise<EscalationOutcome>;
 }
 
 /**
@@ -171,28 +183,28 @@ export interface EscalationApprover<A = object, C = string> {
  * only judges them.
  */
 export interface EscalationApproval<A = object, C = string> {
-  /** The approval requester (`ctx.approval`), or `undefined` when none is composed. */
-  approver: EscalationApprover<A, C> | undefined
-  /** The calling agent, or `undefined` for an agent-less execution (fails closed). */
-  agent: A | undefined
-  /** The tool-call id the approval prompt attaches to. */
-  callId: C
-  /** The tool name recorded on the approval request. */
-  toolName: string
-  /** The tool-execution abort signal the approval request rides, when present. */
-  signal?: AbortSignal
+	/** The approval requester (`ctx.approval`), or `undefined` when none is composed. */
+	approver: EscalationApprover<A, C> | undefined;
+	/** The calling agent, or `undefined` for an agent-less execution (fails closed). */
+	agent: A | undefined;
+	/** The tool-call id the approval prompt attaches to. */
+	callId: C;
+	/** The tool name recorded on the approval request. */
+	toolName: string;
+	/** The tool-execution abort signal the approval request rides, when present. */
+	signal?: AbortSignal;
 }
 
 /** One escalation request, as {@link approveEscalation} judges it. */
 export interface EscalationRequest {
-  /** The requested target mode (schema-pinned to {@link ESCALATION_TARGETS} when advertised). */
-  requestedMode: string
-  /** The model's one-sentence reason, shown verbatim to the user inside the audit reason. */
-  justification: string
-  /** The call's effective mode (session override ?? composition default); requesting it or a weaker mode needs no approval. */
-  effectiveMode: SandboxMode
-  /** The family's noun for the escalated action in user-facing texts (`command` for bash, `operation` for fs). */
-  subject: string
+	/** The requested target mode (schema-pinned to {@link ESCALATION_TARGETS} when advertised). */
+	requestedMode: string;
+	/** The model's one-sentence reason, shown verbatim to the user inside the audit reason. */
+	justification: string;
+	/** The call's effective mode (session override ?? composition default); requesting it or a weaker mode needs no approval. */
+	effectiveMode: SandboxMode;
+	/** The family's noun for the escalated action in user-facing texts (`command` for bash, `operation` for fs). */
+	subject: string;
 }
 
 /**
@@ -207,58 +219,66 @@ export interface EscalationRequest {
  * @param approval - the approval ingredients the tool holds (see {@link EscalationApproval}).
  * @returns the granted mode, consumed by the one call that asked.
  */
-export async function approveEscalation<A, C>(request: EscalationRequest, approval: EscalationApproval<A, C>): Promise<SandboxMode> {
-  const { requestedMode: mode, effectiveMode, justification, subject } = request
-  if (mode === effectiveMode || (WIDER_MODES[mode] ?? []).includes(effectiveMode)) return effectiveMode
-  // Widening is an EXECUTION check against the call's effective mode —
-  // deliberately not a schema constraint (the enum is the closed target
-  // vocabulary; the effective mode is per-call truth).
-  if (!(WIDER_MODES[effectiveMode] ?? []).includes(mode as SandboxMode)) {
-    throw new SandboxEscalationError(
-      `unsupported sandbox escalation from "${effectiveMode}" to "${mode}"`,
-      'SANDBOX_ESCALATION_INVALID_ARGUMENT',
-    )
-  }
-  if (approval.approver === undefined) {
-    throw new SandboxEscalationError(
-      `sandbox escalation to "${mode}" requires approval, but no approval service is composed`,
-      'SANDBOX_ESCALATION_UNAVAILABLE',
-    )
-  }
-  if (approval.agent === undefined) {
-    throw new SandboxEscalationError(
-      `sandbox escalation to "${mode}" requires approval, but the call has no agent to route it through`,
-      'SANDBOX_ESCALATION_UNAVAILABLE',
-    )
-  }
-  // Self-contained for the audit trail: approval/asked stores this reason,
-  // and the target mode is part of the grant's identity.
-  const outcome = await approval.approver.request({
-    agent: approval.agent,
-    toolName: approval.toolName,
-    callId: approval.callId,
-    reason: `escalate sandbox to ${mode}: ${justification}`,
-    displayReason: escalationDisplayReason(mode, justification),
-    ...approval.signal ? { signal: approval.signal } : {},
-  })
-  switch (outcome) {
-    // The schema enum already pinned `mode` to the closed target vocabulary;
-    // the check above proved it is strictly wider.
-    case 'allowed-once': return mode as SandboxMode
-    case 'rejected':
-      throw new SandboxEscalationError(
-        `the user rejected escalating this ${subject} to "${mode}"; it stays denied, so stop and explain instead of working around it`,
-        'SANDBOX_ESCALATION_REJECTED',
-      )
-    case 'cancelled':
-      // A cancelled call keeps its own cancellation so the registry records it as aborted.
-      approval.signal?.throwIfAborted()
-      throw new SandboxEscalationError(`approval for escalating to "${mode}" was cancelled`, 'SANDBOX_ESCALATION_CANCELLED')
-    case 'unavailable':
-      throw new SandboxEscalationError(
-        `sandbox escalation to "${mode}" requires approval, but no approval channel is available`,
-        'SANDBOX_ESCALATION_UNAVAILABLE',
-      )
-    default: return assertNever(outcome, 'EscalationOutcome')
-  }
+export async function approveEscalation<A, C>(
+	request: EscalationRequest,
+	approval: EscalationApproval<A, C>,
+): Promise<SandboxMode> {
+	const { requestedMode: mode, effectiveMode, justification, subject } = request;
+	if (mode === effectiveMode || (WIDER_MODES[mode] ?? []).includes(effectiveMode)) return effectiveMode;
+	// Widening is an EXECUTION check against the call's effective mode —
+	// deliberately not a schema constraint (the enum is the closed target
+	// vocabulary; the effective mode is per-call truth).
+	if (!(WIDER_MODES[effectiveMode] ?? []).includes(mode as SandboxMode)) {
+		throw new SandboxEscalationError(
+			`unsupported sandbox escalation from "${effectiveMode}" to "${mode}"`,
+			"SANDBOX_ESCALATION_INVALID_ARGUMENT",
+		);
+	}
+	if (approval.approver === undefined) {
+		throw new SandboxEscalationError(
+			`sandbox escalation to "${mode}" requires approval, but no approval service is composed`,
+			"SANDBOX_ESCALATION_UNAVAILABLE",
+		);
+	}
+	if (approval.agent === undefined) {
+		throw new SandboxEscalationError(
+			`sandbox escalation to "${mode}" requires approval, but the call has no agent to route it through`,
+			"SANDBOX_ESCALATION_UNAVAILABLE",
+		);
+	}
+	// Self-contained for the audit trail: approval/asked stores this reason,
+	// and the target mode is part of the grant's identity.
+	const outcome = await approval.approver.request({
+		agent: approval.agent,
+		toolName: approval.toolName,
+		callId: approval.callId,
+		reason: `escalate sandbox to ${mode}: ${justification}`,
+		displayReason: escalationDisplayReason(mode, justification),
+		...(approval.signal ? { signal: approval.signal } : {}),
+	});
+	switch (outcome) {
+		// The schema enum already pinned `mode` to the closed target vocabulary;
+		// the check above proved it is strictly wider.
+		case "allowed-once":
+			return mode as SandboxMode;
+		case "rejected":
+			throw new SandboxEscalationError(
+				`the user rejected escalating this ${subject} to "${mode}"; it stays denied, so stop and explain instead of working around it`,
+				"SANDBOX_ESCALATION_REJECTED",
+			);
+		case "cancelled":
+			// A cancelled call keeps its own cancellation so the registry records it as aborted.
+			approval.signal?.throwIfAborted();
+			throw new SandboxEscalationError(
+				`approval for escalating to "${mode}" was cancelled`,
+				"SANDBOX_ESCALATION_CANCELLED",
+			);
+		case "unavailable":
+			throw new SandboxEscalationError(
+				`sandbox escalation to "${mode}" requires approval, but no approval channel is available`,
+				"SANDBOX_ESCALATION_UNAVAILABLE",
+			);
+		default:
+			return assertNever(outcome, "EscalationOutcome");
+	}
 }

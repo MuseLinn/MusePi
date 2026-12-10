@@ -12,21 +12,23 @@
  * so a key entered here is visible to generate_image immediately and a key
  * added under 模型与供应商 shows up here.
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t } from "@musepi/client-core";
+import { Reveal } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { Reveal } from "@musepi/client-ui-primitives";
 import { reportRequestFailure } from "../../lib/report-request-failure";
 import { logoutProvider } from "../../lib/rpc-commands";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
 interface SlotProps {
 	rpc?: RpcClient | null;
 }
-import { useProviderCatalog, useProviderEvents } from "../../lib/use-provider-catalog";
+
 import { Icon } from "@musepi/client-ui-primitives";
+import { useProviderCatalog, useProviderEvents } from "../../lib/use-provider-catalog";
 
 interface MediaProviderEntry {
 	id: string;

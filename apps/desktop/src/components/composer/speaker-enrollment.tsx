@@ -4,10 +4,8 @@ import { MorphIcon } from "morphicons/react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import "../../i18n/voice";
 import type { RpcClient } from "@musepi/client-core";
+import { DialogFrame, HeightMorph, Reveal } from "@musepi/client-ui-primitives";
 import { quantiseForWire, recordPcm } from "../../lib/voice";
-import { DialogFrame } from "@musepi/client-ui-primitives";
-import { HeightMorph } from "@musepi/client-ui-primitives";
-import { Reveal } from "@musepi/client-ui-primitives";
 
 const PROMPTS = [
 	"Clear ideas sound better when I say them aloud.",

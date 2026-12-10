@@ -1,10 +1,10 @@
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { ComputerPermissionsDialog } from "../../components/ComputerPermissionsDialog";
-import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { ComputerPermissionsSection } from "../../lib/computer-permissions/rows";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

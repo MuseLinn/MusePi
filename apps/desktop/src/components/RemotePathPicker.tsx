@@ -1,9 +1,8 @@
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /**
  * Pick a directory **on `rpc`'s machine**, not on this one.

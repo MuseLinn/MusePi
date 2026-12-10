@@ -24,9 +24,9 @@
  * The row box is the button: clicking anywhere in it is the row's own action.
  */
 
-import type { ReactNode } from "react";
 import type { IconName } from "@musepi/client-ui-primitives";
 import { Icon } from "@musepi/client-ui-primitives";
+import type { ReactNode } from "react";
 
 export interface ConnectionLocationRowProps {
 	/** Leading mark: a presence dot or a kind glyph. */

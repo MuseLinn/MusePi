@@ -1,7 +1,7 @@
+import type { RpcClient } from "@musepi/client-core";
 import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import type { SubagentProgressPayload } from "@musepi/pi-wire";
 import { useCallback, useEffect, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
 import { GuiSessionStore } from "./session-store";
 import { registerSideSessionStore, unregisterSideSessionStore } from "./side-session-stores";
 

@@ -1,5 +1,5 @@
-import { type ReactNode, useState } from "react";
 import { Icon } from "@musepi/client-ui-primitives";
+import { type ReactNode, useState } from "react";
 
 /**
  * Fold state for one waiting card in the composer dock.

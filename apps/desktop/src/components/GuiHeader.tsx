@@ -1,4 +1,6 @@
+import type { RpcClient } from "@musepi/client-core";
 import { t, unarchiveSession, archiveSession as writeArchivedSession } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import { NOTIFICATIONS_BELL_SLOT } from "@musepi/client-ui-shell/client";
 import {
 	MessageSquare as MessageSquareIconData,
@@ -35,7 +37,6 @@ import {
 } from "../lib/project-actions";
 import { pathBaseName } from "../lib/project-label";
 import { usePrompt } from "../lib/prompt-dialog";
-import type { RpcClient } from "@musepi/client-core";
 import {
 	buildSessionMarkdown,
 	finalAssistantText,
@@ -46,7 +47,6 @@ import {
 import type { GuiSessionStore } from "../lib/session-store";
 import { SlotComponentHost } from "../lib/slot-host";
 import { useStore } from "../lib/use-store";
-import { Icon } from "@musepi/client-ui-primitives";
 import { type SessionTabRow, SessionTabsStrip } from "./SessionTabsStrip";
 
 /** Known open-in app ids → built-in oc-icon fallback (shown when the

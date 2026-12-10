@@ -1,3 +1,4 @@
+import type { RpcClient } from "@musepi/client-core";
 import {
 	loadMarketplaceDetailPreference,
 	type MarketplaceCardAction,
@@ -8,7 +9,6 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { MARKETPLACE_COLLECTIONS } from "../lib/marketplace-collections";
 import { useConfirm } from "../lib/prompt-dialog";
-import type { RpcClient } from "@musepi/client-core";
 import { morphSurfaceBack, morphSurfaceFrom } from "../lib/view-transition";
 import { MarketplaceDetailDialog, type MarketplaceDetailEntry } from "./MarketplaceDetailDialog";
 

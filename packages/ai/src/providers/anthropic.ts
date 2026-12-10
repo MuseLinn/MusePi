@@ -26,8 +26,8 @@ import type {
 	Api,
 	AssistantMessage,
 	CacheRetention,
-	GenerateContext,
 	FetchImpl,
+	GenerateContext,
 	ImageContent,
 	Message,
 	Model,
@@ -957,7 +957,10 @@ async function resizeAnthropicManyImageMessage(
 	return message;
 }
 
-async function prepareAnthropicManyImageContext(context: GenerateContext, supportsImages: boolean): Promise<GenerateContext> {
+async function prepareAnthropicManyImageContext(
+	context: GenerateContext,
+	supportsImages: boolean,
+): Promise<GenerateContext> {
 	if (!supportsImages) return context;
 	const imageCount = countAnthropicImageBlocks(context.messages);
 	if (imageCount <= ANTHROPIC_MANY_IMAGE_THRESHOLD) return context;

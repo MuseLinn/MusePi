@@ -373,10 +373,10 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		domain: "外来格式注册表（`ctx.compat`，Track B 兼容面）",
 		anchor: [
 			{ pkg: "@musepi/pi-coding-agent", path: "src/extensibility/plugins/services/compat-service.ts" },
-			'（`CompatService`；provider 表单见 `plugins/compat/format-providers.ts`）',
+			"（`CompatService`；provider 表单见 `plugins/compat/format-providers.ts`）",
 		],
 		declaration: [
-			"同文件头部：`register(provider)` / `describe(id, dir)` / `describeAll(dir)`；进程根上由 `runtime/root-services.ts` 的 `ensureCompatService` 单行按需挂载（读者不因此挂载其它 28 个服务行），root 重置后重建；重复 id 报错不覆盖；Track A 运行时从不读它，会话与 preset 注册表不含此名、挂载门拒绝 `inject: [\"compat\"]`；内建 provider 为 dsh bundle 与四种包声明（`agent-plugins` / `claude-plugin` / `codex-plugin` / `pi-manifest`）",
+			'同文件头部：`register(provider)` / `describe(id, dir)` / `describeAll(dir)`；进程根上由 `runtime/root-services.ts` 的 `ensureCompatService` 单行按需挂载（读者不因此挂载其它 28 个服务行），root 重置后重建；重复 id 报错不覆盖；Track A 运行时从不读它，会话与 preset 注册表不含此名、挂载门拒绝 `inject: ["compat"]`；内建 provider 为 dsh bundle 与四种包声明（`agent-plugins` / `claude-plugin` / `codex-plugin` / `pi-manifest`）',
 		],
 	},
 	{

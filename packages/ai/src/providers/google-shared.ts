@@ -10,8 +10,8 @@ import * as AIError from "../error";
 import type {
 	Api,
 	AssistantMessage,
-	GenerateContext,
 	FetchImpl,
+	GenerateContext,
 	ImageContent,
 	Model,
 	ServiceTier,

@@ -10,10 +10,10 @@ import {
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import "../i18n/voice";
-import { onboardingPending } from "../lib/onboarding";
 import type { RpcClient } from "@musepi/client-core";
-import { SpeakerEnrollment } from "./composer/speaker-enrollment";
 import { GuiSelect } from "@musepi/client-ui-primitives";
+import { onboardingPending } from "../lib/onboarding";
+import { SpeakerEnrollment } from "./composer/speaker-enrollment";
 import { VoiceInputDevicePicker } from "./VoiceInputDevicePicker";
 
 type MicrophonePhase = "unknown" | "granted" | "checking" | "ready" | "denied" | "unavailable";

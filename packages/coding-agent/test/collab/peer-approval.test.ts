@@ -163,7 +163,6 @@ describe("remote peer tool approvals", () => {
 		expect(await first.nextFrame()).toEqual({ t: "approval-request", request });
 		expect(await second.nextFrame()).toEqual({ t: "approval-request", request });
 
-
 		// A later writable peer receives only requests that are still pending.
 		const late = await joinAsPeer(host.link, "writer-late");
 		cleanups.push(() => late.socket.close());

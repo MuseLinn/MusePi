@@ -4,7 +4,10 @@
  * the main view (PrBoardPage), not here. Extracted from ContextPanel.tsx;
  * the panel renders <GitPanel rpc cwd /> only.
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { CodeHighlightProvider, DiffBlock, type TranslationKey, t } from "@musepi/client-core";
+import { Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import {
 	ArrowDown as ArrowDownIconData,
@@ -25,14 +28,11 @@ import { consumeRequestedGitRoot, GIT_ROOT_EVENT } from "../lib/git-root";
 import { invalidateGitStatus, onGitStatusChanged } from "../lib/git-status-cache";
 import { useChatHighlight } from "../lib/highlight";
 import { pathBaseName } from "../lib/project-label";
-import type { RpcClient } from "@musepi/client-core";
 import { useGitWatch } from "../lib/use-git-watch";
 import { directoriesEqual } from "../lib/workspace-projects";
-import { Icon } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "./FadeScroll";
 import { MenuPopup } from "./MenuPopup";
 import { type MonacoDiffContent, MonacoDiffEditor } from "./MonacoDiffEditor";
-import { Reveal } from "@musepi/client-ui-primitives";
 
 /** Structured commit row from the daemon git.log RPC (parsed from
  *  `git log --all --topo-order` with \x1f fields). */

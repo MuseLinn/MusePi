@@ -1,6 +1,6 @@
+import type { RpcClient } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
 import { CompactionThresholdRowEditor } from "./compaction-threshold-editor";
 import { type SchemaItem, SchemaSettings } from "./SchemaSettings";
 import { TaskCardStylePreview } from "./task-card-style-preview";

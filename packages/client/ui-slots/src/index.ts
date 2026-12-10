@@ -80,10 +80,7 @@ export type { SlotKind };
  * At runtime this only tags the contribution — the host owns rendering, and it
  * must not care whether the check happened through the map or through this call.
  */
-export function declareSlotProps<K extends SlotId>(
-	slot: K,
-	contribution: SlotContribution<K>,
-): SlotContribution<K> {
+export function declareSlotProps<K extends SlotId>(slot: K, contribution: SlotContribution<K>): SlotContribution<K> {
 	// The seat must exist in the runtime table: a contribution into a seat the
 	// daemon does not know renders nowhere, and failing here names the seat.
 	if (!Object.hasOwn(EXTENSION_SLOT_DECLARATION.exact, slot)) {

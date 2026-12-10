@@ -5,7 +5,15 @@ import { convertCodexResponsesMessages } from "@musepi/pi-ai/providers/openai-co
 import { convertMessages as convertOpenAICompletionsMessages } from "@musepi/pi-ai/providers/openai-completions";
 import { appendResponsesToolResultMessages, convertResponsesInputContent } from "@musepi/pi-ai/providers/openai-shared";
 import { NON_VISION_IMAGE_PLACEHOLDER } from "@musepi/pi-ai/providers/vision-guard";
-import type { Api, AssistantMessage, GenerateContext, Model, ModelSpec, ToolResultMessage, Usage } from "@musepi/pi-ai/types";
+import type {
+	Api,
+	AssistantMessage,
+	GenerateContext,
+	Model,
+	ModelSpec,
+	ToolResultMessage,
+	Usage,
+} from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import type { ResolvedOpenAICompat } from "@musepi/pi-catalog/types";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamSimple } from "@musepi/pi-ai/stream";
-import type { GenerateContext, FetchImpl, Model, ProviderResponseMetadata } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model, ProviderResponseMetadata } from "@musepi/pi-ai/types";
 import { normalizeProviderResponse, notifyProviderResponse } from "@musepi/pi-ai/utils/provider-response";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 

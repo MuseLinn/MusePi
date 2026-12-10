@@ -7,8 +7,8 @@ import { ExtensionRuntime } from "@musepi/pi-coding-agent/extensibility/extensio
 import { ExtensionRunner } from "@musepi/pi-coding-agent/extensibility/extensions/runner";
 import { adaptThirdPartyCordisPlugin } from "@musepi/pi-coding-agent/extensibility/plugins/compat/third-party-cordis";
 import { MarketplaceManager } from "@musepi/pi-coding-agent/extensibility/plugins/marketplace/manager";
-import { loadSessionPlugins } from "@musepi/pi-coding-agent/extensibility/plugins/runtime/session-loader";
 import { mountPlugin } from "@musepi/pi-coding-agent/extensibility/plugins/runtime/mount";
+import { loadSessionPlugins } from "@musepi/pi-coding-agent/extensibility/plugins/runtime/session-loader";
 import { EventBus } from "../src/utils/event-bus";
 
 const tempDirs: string[] = [];

@@ -1,11 +1,10 @@
+import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t } from "@musepi/client-core";
+import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Check as CheckIconData, Shield as ShieldIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * Approval-mode button (openchamber input permission-picker parity): a

@@ -9,10 +9,7 @@ import { registerToolOwner, registerToolProvider } from "@musepi/pi-coding-agent
  * factory, so the CLI and isolated workers are unaffected.
  */
 export default function read(ctx: PluginAPI): void {
-	ctx.effect!(() => (activateCapability("file", "read")), "file-backend:read");
-	ctx.effect!(() => (
-		registerToolProvider("read", session => new ReadTool(session))),
-		"file-tools:provide:read",
-	);
-	ctx.effect!(() => (registerToolOwner("read", { domain: "file", id: "read" })), "file-tools:own:read");
+	ctx.effect!(() => activateCapability("file", "read"), "file-backend:read");
+	ctx.effect!(() => registerToolProvider("read", session => new ReadTool(session)), "file-tools:provide:read");
+	ctx.effect!(() => registerToolOwner("read", { domain: "file", id: "read" }), "file-tools:own:read");
 }

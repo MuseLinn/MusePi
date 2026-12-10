@@ -1,4 +1,6 @@
 import { Segmented, type TranslationKey, t, tLoose } from "@musepi/client-core";
+import { GuiSelect } from "@musepi/client-ui-primitives";
+import { TextListEditor } from "@musepi/client-ui-settings-form";
 import type { ConfigFieldDesc } from "@musepi/pi-wire";
 import { type ReactNode, useId, useState } from "react";
 import {
@@ -7,8 +9,6 @@ import {
 	externalEnvironmentIssue,
 } from "../lib/external-agent-config";
 import { ExecutablePathInput } from "./ExecutablePathInput";
-import { GuiSelect } from "@musepi/client-ui-primitives";
-import { TextListEditor } from "@musepi/client-ui-settings-form";
 import { NumberStepper } from "./settings-sections/shared";
 
 /**

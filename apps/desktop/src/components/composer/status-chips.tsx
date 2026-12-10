@@ -1,6 +1,6 @@
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
-import { Icon } from "@musepi/client-ui-primitives";
 
 /** Swarm status chip: while a `task` tool is running, a
  * temporary chip sits above the input; clicking opens the frosted floating

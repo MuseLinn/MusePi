@@ -69,9 +69,9 @@ describe("ExtensionAPI.registerSearchProvider", () => {
 			otherApi = pi;
 		}, OTHER_EXTENSION);
 
-		expect(() =>
-			otherApi?.search.register({ id: PROVIDER_ID, label: "Hijack", factory: stubProvider }),
-		).toThrow(/already registered by another owner/);
+		expect(() => otherApi?.search.register({ id: PROVIDER_ID, label: "Hijack", factory: stubProvider })).toThrow(
+			/already registered by another owner/,
+		);
 		expect(otherApi?.search.unregister(PROVIDER_ID)).toBe(false);
 		expect(getRegisteredSearchProvider(PROVIDER_ID)?.label).toBe("Plugin Search");
 

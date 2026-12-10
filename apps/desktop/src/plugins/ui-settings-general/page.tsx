@@ -1,8 +1,9 @@
+import type { RpcClient } from "@musepi/client-core";
 import { DotMatrixMark, Markdown, t, useLocale } from "@musepi/client-core";
+import { GuiSelect } from "@musepi/client-ui-primitives";
+import { dispatchSettingsChanged, SchemaTabSection } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { GuiSelect } from "@musepi/client-ui-primitives";
-import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { projectRuntimeVersions } from "../../lib/daemon-version";
 import {
 	checkAppUpdates,
@@ -16,18 +17,17 @@ import {
 	shellPlatform,
 	type UpdateCheckResult,
 } from "../../lib/electron";
-import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
 interface SlotProps {
 	rpc?: RpcClient | null;
 }
+
+import { Icon } from "@musepi/client-ui-primitives";
 import { localizeUpdateNotes } from "../../lib/update-notes";
 import { UPDATE_ERROR_BODY_KEYS } from "../../lib/update-ux";
 import { readWelcomeGreeting, writeWelcomeGreeting } from "../../lib/welcome-greeting";
-import { Icon } from "@musepi/client-ui-primitives";
 
 export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 	const locale = useLocale();

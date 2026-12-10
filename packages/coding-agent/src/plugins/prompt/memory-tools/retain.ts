@@ -5,9 +5,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** The memory-tools package provides `retain` (write side). */
 export default function retain(ctx: PluginAPI): void {
-	ctx.effect!(() => (activateCapability("memory", "retain")), "memory-tools:retain");
-	ctx.effect!(() => (
-		registerToolProvider("retain", session => MemoryRetainTool.createIf(session))),
+	ctx.effect!(() => activateCapability("memory", "retain"), "memory-tools:retain");
+	ctx.effect!(
+		() => registerToolProvider("retain", session => MemoryRetainTool.createIf(session)),
 		"memory-tools:provide:retain",
 	);
 }

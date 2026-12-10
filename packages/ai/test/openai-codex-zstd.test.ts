@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { streamOpenAICodexResponses } from "@musepi/pi-ai/providers/openai-codex-responses";
-import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { __resetProxyCache } from "@musepi/pi-ai/utils/proxy";
 import { buildModel } from "@musepi/pi-catalog/build";
 import * as piUtils from "@musepi/pi-utils";

@@ -7,7 +7,7 @@ import {
 	streamGoogleGeminiCli,
 } from "@musepi/pi-ai/providers/google-gemini-cli";
 import { getOAuthApiKey } from "@musepi/pi-ai/registry/oauth";
-import type { AssistantMessageEvent, GenerateContext, FetchImpl, Model, TJsonSchema } from "@musepi/pi-ai/types";
+import type { AssistantMessageEvent, FetchImpl, GenerateContext, Model, TJsonSchema } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import type { ModelSpec } from "@musepi/pi-catalog/types";
 

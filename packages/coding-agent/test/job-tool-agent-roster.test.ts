@@ -11,9 +11,9 @@ import { AsyncJobManager } from "@musepi/pi-coding-agent/async";
 import { AgentLifecycleManager } from "@musepi/pi-coding-agent/registry/agent-lifecycle";
 import { AgentRegistry } from "@musepi/pi-coding-agent/registry/agent-registry";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
-import { JobKillTool, JobListTool } from "../src/tools/coordination/job-tools";
+import type { CoordinationDetails } from "../src/tools/coordination";
 import { JobOutputTool } from "../src/tools/coordination/job-output";
-import { type CoordinationDetails } from "../src/tools/coordination";
+import { JobKillTool, JobListTool } from "../src/tools/coordination/job-tools";
 
 const managers: AsyncJobManager[] = [];
 
@@ -191,7 +191,9 @@ describe("hub cancel of a non-job-backed agent registration (#6315)", () => {
 			status: "idle",
 		});
 		lifecycle.adopt("Zombie", { idleTtlMs: 0 });
-		const tool = new JobKillTool(createToolSession({ manager: createManager(), registry, agentId: "Main", lifecycle }));
+		const tool = new JobKillTool(
+			createToolSession({ manager: createManager(), registry, agentId: "Main", lifecycle }),
+		);
 
 		const result = await tool.execute("call", { ids: ["Zombie"] });
 
@@ -216,7 +218,9 @@ describe("hub cancel of a non-job-backed agent registration (#6315)", () => {
 			status: "running",
 		});
 		lifecycle.adopt("Runner", { idleTtlMs: 0 });
-		const tool = new JobKillTool(createToolSession({ manager: createManager(), registry, agentId: "Main", lifecycle }));
+		const tool = new JobKillTool(
+			createToolSession({ manager: createManager(), registry, agentId: "Main", lifecycle }),
+		);
 
 		const result = await tool.execute("call", { ids: ["Runner"] });
 
@@ -238,7 +242,9 @@ describe("hub cancel of a non-job-backed agent registration (#6315)", () => {
 			session: fake.session as never,
 			status: "idle",
 		});
-		const tool = new JobKillTool(createToolSession({ manager: createManager(), registry, agentId: "Main", lifecycle }));
+		const tool = new JobKillTool(
+			createToolSession({ manager: createManager(), registry, agentId: "Main", lifecycle }),
+		);
 
 		const result = await tool.execute("call", { ids: ["OtherKid"] });
 
@@ -250,7 +256,9 @@ describe("hub cancel of a non-job-backed agent registration (#6315)", () => {
 	test("cancel of a truly unknown id still reports not_found", async () => {
 		const registry = new AgentRegistry();
 		const lifecycle = new AgentLifecycleManager(registry);
-		const tool = new JobKillTool(createToolSession({ manager: createManager(), registry, agentId: "Main", lifecycle }));
+		const tool = new JobKillTool(
+			createToolSession({ manager: createManager(), registry, agentId: "Main", lifecycle }),
+		);
 
 		const result = await tool.execute("call", { ids: ["Ghost"] });
 

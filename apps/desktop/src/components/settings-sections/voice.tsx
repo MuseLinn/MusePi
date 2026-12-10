@@ -31,9 +31,11 @@ import { TriangleAlert as TriangleAlertIconData, Volume2 as Volume2IconData } fr
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "../../i18n/voice";
+import type { RpcClient } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
+import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { useAvatarPreference } from "../../lib/avatar-preference";
 import { useConfirm } from "../../lib/prompt-dialog";
-import type { RpcClient } from "@musepi/client-core";
 import { useExtensionRegistry } from "../../lib/slot-host";
 import {
 	createIncrementalSpeaker,
@@ -42,12 +44,10 @@ import {
 	startDictation,
 	type VoiceActivity,
 } from "../../lib/voice";
-import { Icon } from "@musepi/client-ui-primitives";
 import { SpeakerEnrollment } from "../composer/speaker-enrollment";
 import { MockComposer, MockConversationPreview, MockUserRow } from "../MockConversationPreview";
 import { VoiceInputDevicePicker } from "../VoiceInputDevicePicker";
 import { GlobalDictationSettings } from "./global-dictation";
-import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 
 /* ── Speech-model download state (stt/tts .modelStatus / .modelDownload) ──
  *  The RPC contracts (`SttModelRow`/`TtsModelRow`, the status responses, the

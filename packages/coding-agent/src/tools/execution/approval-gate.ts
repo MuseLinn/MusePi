@@ -22,23 +22,12 @@
 
 import type { AgentTool, AgentToolContext } from "@musepi/pi-agent-core";
 import type { ComputerSafetyCheck } from "@musepi/pi-ai";
-import { sanitizeText } from "@musepi/pi-utils";
-import { t } from "../../i18n";
 import type { Settings } from "../../config/settings";
-import {
-	formatApprovalPrompt,
-	type ApprovalMode,
-	type ResolvedApproval,
-	resolveApproval,
-	truncateForPrompt,
-} from "../approval";
+import { type ApprovalMode, type ResolvedApproval, resolveApproval } from "../approval";
 import { resolveApprovalMode, resolveApprovalPolicies } from "../approval-mode";
-import type { ApprovalHost } from "./approval-host";
 
 /** What the gate decided, so the caller can report it without re-deriving. */
-export type ApprovalOutcome =
-	| { decision: "proceed"; params: unknown }
-	| { decision: "deny"; reason: string };
+export type ApprovalOutcome = { decision: "proceed"; params: unknown } | { decision: "deny"; reason: string };
 
 /** Provider safety checks attached to a computer tool call, if any. */
 export function computerSafetyChecks(context: AgentToolContext | undefined): ComputerSafetyCheck[] {
@@ -72,11 +61,7 @@ export function approvalSettingsOf(context: AgentToolContext | undefined): {
 
 /** The first gate: a `deny` on the ORIGINAL input short-circuits before any handler
  *  runs, so an already-denied tool never emits `tool_call`. */
-export function preApproval(
-	tool: AgentTool,
-	params: unknown,
-	context: AgentToolContext | undefined,
-): ResolvedApproval {
+export function preApproval(tool: AgentTool, params: unknown, context: AgentToolContext | undefined): ResolvedApproval {
 	const { mode, policies } = approvalSettingsOf(context);
 	return resolveApproval(tool, approvalArgs(params, context), mode, policies);
 }

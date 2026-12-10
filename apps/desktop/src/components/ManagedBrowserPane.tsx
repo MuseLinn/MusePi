@@ -16,9 +16,12 @@
  * persistent login state; agent operations surface in the activity line and
  * auto-open the panel (ContextPanel listens for agentActivity).
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { dispatchAnnotationResult, resolveAnnotationOverlayTheme } from "@musepi/client-core/src/annotation";
 import { annotationOverlayLabels, widgetHostTheme } from "@musepi/client-core/src/widgets/html";
+import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Eye as EyeIconData, EyeOff as EyeOffIconData, RefreshCw as RefreshCwIconData, X as XIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { KeyboardEvent, ReactNode } from "react";
@@ -84,10 +87,7 @@ import {
 	subscribeHost,
 	takeoverAgentOp,
 } from "../lib/managed-browser-host";
-import type { RpcClient } from "@musepi/client-core";
 import { type SuggestionStepKey, stepSuggestionIndex } from "../lib/suggestion-nav";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Icon } from "@musepi/client-ui-primitives";
 import { BrowserControlOverlay } from "./browser-control-overlay";
 import {
 	BROWSER_VIEWPORTS,

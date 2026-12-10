@@ -88,7 +88,9 @@ function registeredKeys(locale: string): Set<string> {
 			if (!matches()) continue;
 			// Either an inline object literal, or the name of a constant whose
 			// declaration holds the object.
-			const source = body.startsWith("{") ? body : (text.match(new RegExp(`const\\s+${body}\\s*=\\s*\\{([\\s\\S]*?)\\}\\s*as const`))?.[1] ?? "");
+			const source = body.startsWith("{")
+				? body
+				: (text.match(new RegExp(`const\\s+${body}\\s*=\\s*\\{([\\s\\S]*?)\\}\\s*as const`))?.[1] ?? "");
 			for (const match of source.matchAll(/"([^"]+)":/g)) keys.add(match[1]!);
 		}
 	}
@@ -117,7 +119,8 @@ describe("plugin copy i18n", () => {
 		const missing = loose
 			.filter(entry => !zhAll.has(entry.key) || !enAll.has(entry.key))
 			.map(entry => {
-				const where = !zhAll.has(entry.key) && !enAll.has(entry.key) ? "neither" : !zhAll.has(entry.key) ? "zh-CN" : "en-US";
+				const where =
+					!zhAll.has(entry.key) && !enAll.has(entry.key) ? "neither" : !zhAll.has(entry.key) ? "zh-CN" : "en-US";
 				return `${entry.key} (missing ${where})`;
 			});
 		expect(missing).toEqual([]);

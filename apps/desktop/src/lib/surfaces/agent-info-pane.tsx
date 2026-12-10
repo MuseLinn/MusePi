@@ -10,8 +10,12 @@
  * level); everything else is a readout or an entrance to a surface that
  * already exists.
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { fmtCost } from "@musepi/client-core/src/lib/format";
+import { Icon, type IconName, Reveal } from "@musepi/client-ui-primitives";
+import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { ContextUsageProjection } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -19,13 +23,9 @@ import { AgentAvatar } from "../../components/AgentAvatar";
 import { clampLadderValue, LadderSlider } from "../../components/LadderSlider";
 import { ModelSelector } from "../../components/ModelSelector";
 import { ModelBrandIcon } from "../../components/model-brand-icon";
-import { Reveal } from "@musepi/client-ui-primitives";
-import { thinkingLabel } from "@musepi/client-ui-settings-form";
-import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { useAgentIdentity } from "../agent-identity";
 import { agentSignalsFromSnapshot } from "../agent-signals";
 import { pathBaseName } from "../project-label";
-import type { RpcClient } from "@musepi/client-core";
 import type { GuiSessionState } from "../session-store";
 
 interface ThinkingInfo {

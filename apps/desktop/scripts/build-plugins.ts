@@ -53,11 +53,7 @@ export interface BuildPluginsOptions {
  *  `host.tsx`), so the declaration is what this scan follows instead of a file
  *  naming convention — a convention silently misses surfaces, and a missed
  *  surface is compiled again on the daemon's first boot. */
-async function entrypoints(
-	pluginsDir: string,
-	bundledDir: string,
-	packagePluginsDir: string,
-): Promise<string[]> {
+async function entrypoints(pluginsDir: string, bundledDir: string, packagePluginsDir: string): Promise<string[]> {
 	const found = new Set<string>();
 	const addDeclared = async (dir: string): Promise<void> => {
 		let text: string;

@@ -1,13 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import {
-	bwrapProfileArgs,
-	landlockProfileArgs,
-	seatbeltProfileArgs,
-} from "../src/profiles";
-import { asSessionId } from "@musepi/sandbox/src/vendor/session-types";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { asSessionId } from "@musepi/sandbox/src/vendor/session-types";
+import { bwrapProfileArgs, landlockProfileArgs, seatbeltProfileArgs } from "../src/profiles";
 
 /**
  * What each platform's confinement profile actually says.

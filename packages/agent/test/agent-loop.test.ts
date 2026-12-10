@@ -17,7 +17,13 @@ import type {
 	ToolCallContext,
 } from "@musepi/pi-agent-core/types";
 import { ASIDE_MESSAGE_COMMIT, ASIDE_MESSAGE_DISCARD } from "@musepi/pi-agent-core/types";
-import type { AssistantMessage, AssistantMessageEvent, GenerateContext, Message, ToolResultMessage } from "@musepi/pi-ai";
+import type {
+	AssistantMessage,
+	AssistantMessageEvent,
+	GenerateContext,
+	Message,
+	ToolResultMessage,
+} from "@musepi/pi-ai";
 import { createMockModel, type MockResponse } from "@musepi/pi-ai/providers/mock";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { INTENT_FIELD } from "@musepi/pi-wire";

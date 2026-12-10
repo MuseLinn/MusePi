@@ -18,7 +18,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as path from "node:path";
 import { Agent, type AgentMessage } from "@musepi/pi-agent-core";
-import { type Api, type GenerateContext, clearCustomApis, type Model, type ModelSpec, registerCustomApi } from "@musepi/pi-ai";
+import {
+	type Api,
+	clearCustomApis,
+	type GenerateContext,
+	type Model,
+	type ModelSpec,
+	registerCustomApi,
+} from "@musepi/pi-ai";
 import { createMockModel } from "@musepi/pi-ai/providers/mock";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { buildModel } from "@musepi/pi-catalog/build";

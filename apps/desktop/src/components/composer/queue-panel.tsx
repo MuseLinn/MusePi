@@ -2,11 +2,11 @@ import { closestCenter, DndContext, type DragEndEvent, PointerSensor, useSensor,
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { QueuedMessageItem, QueueGroup, QueueSnapshot } from "@musepi/client-core/src/lib/message-queue";
+import { Icon } from "@musepi/client-ui-primitives";
 import { Pause as PauseIconData, Play as PlayIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
-import { Icon } from "@musepi/client-ui-primitives";
 
 /** Pending-message queue with durable ids, pause control and in-group reordering. */
 export function QueuePanel({

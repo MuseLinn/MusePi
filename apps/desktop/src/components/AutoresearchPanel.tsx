@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /**
  * Autoresearch dashboard (desktop adaptation): the TUI extension renders a

@@ -243,7 +243,6 @@ describe("collab peer rpc", () => {
 		expect(res.ok).toBe(false);
 	});
 
-
 	it("ping answers without touching session or disk state", async () => {
 		const peer = await joinAsPeer(host.link, "rpc-test");
 		peerCleanups.push(() => peer.close());
@@ -262,7 +261,6 @@ describe("collab peer rpc", () => {
 		expect(res.ok).toBe(false);
 		expect(String(res.error)).toContain("unknown rpc method");
 	});
-
 
 	it("read-only peers may still read", async () => {
 		const peer = await joinAsPeer(host.link, "rpc-test");
@@ -334,8 +332,6 @@ describe("collab peer rpc: the bot lane", () => {
 			await laneHost.stop("lane test done");
 		}
 	});
-
-
 });
 
 /**
@@ -379,8 +375,6 @@ describe("collab peer rpc: creating identities", () => {
 			await laneHost.stop("upsert test done");
 		}
 	});
-
-
 });
 
 /**
@@ -425,8 +419,6 @@ describe("collab peer rpc: removing identities", () => {
 			await laneHost.stop("delete test done");
 		}
 	});
-
-
 });
 
 /**
@@ -506,6 +498,4 @@ describe("collab peer rpc: the manage surface", () => {
 			await laneHost.stop("manage test done");
 		}
 	});
-
-
 });

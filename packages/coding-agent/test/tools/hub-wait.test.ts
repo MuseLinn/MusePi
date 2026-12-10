@@ -9,7 +9,7 @@ import { AsyncJobManager } from "@musepi/pi-coding-agent/async/job-manager";
 import { IrcBus } from "@musepi/pi-coding-agent/irc/bus";
 import { AgentRegistry } from "@musepi/pi-coding-agent/registry/agent-registry";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
-import { type CoordinationDetails } from "@musepi/pi-coding-agent/tools/coordination";
+import type { CoordinationDetails } from "@musepi/pi-coding-agent/tools/coordination";
 import { JobOutputTool } from "@musepi/pi-coding-agent/tools/coordination/job-output";
 
 const SELF_ID = "Main";
@@ -124,7 +124,10 @@ describe("hub unified wait", () => {
 		});
 
 		const manager = new AsyncJobManager({ onJobComplete: () => {} });
-		const result = await new JobOutputTool(makeSession(manager)).execute("call_4", { awaitMessages: true, timeoutMs: 0 });
+		const result = await new JobOutputTool(makeSession(manager)).execute("call_4", {
+			awaitMessages: true,
+			timeoutMs: 0,
+		});
 		const text = result.content[0]?.type === "text" ? result.content[0].text : "";
 
 		expect(text).toContain("No running background jobs to wait for.");

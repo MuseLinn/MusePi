@@ -5,6 +5,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { dispatchPetChanged } from "../lib/companion-events";
 import { dispatchUserAvatarChanged } from "../lib/user-avatar";
 import "../i18n/companion-style";
+import type { RpcClient } from "@musepi/client-core";
+import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
 import {
 	artFormatForPackage,
 	BUILTIN_AORA_ART_ID,
@@ -28,8 +30,6 @@ import {
 	setCompanionDecorFlag,
 } from "../lib/companion-decor";
 import { tapFeedback } from "../lib/haptic";
-import type { RpcClient } from "@musepi/client-core";
-import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
 import { AVATAR_PRESETS, avatarPresetId } from "./avatar-presets";
 import { CompanionArt } from "./CompanionArt";
 

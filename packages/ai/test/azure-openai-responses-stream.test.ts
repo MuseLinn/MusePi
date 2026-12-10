@@ -3,7 +3,7 @@ import {
 	type AzureOpenAIResponsesOptions,
 	streamAzureOpenAIResponses,
 } from "@musepi/pi-ai/providers/azure-openai-responses";
-import type { GenerateContext, FetchImpl, Model, ModelSpec, Tool } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model, ModelSpec, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const azureModel: Model<"azure-openai-responses"> = buildModel({

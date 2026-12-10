@@ -1,3 +1,4 @@
+import type { RpcClient } from "@musepi/client-core";
 import type { ComposerEditorHandle } from "@musepi/client-core/src/components/composer/composer-editor-types";
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -8,7 +9,6 @@ import {
 	rankAtCandidates,
 } from "../../lib/at-completion";
 import { currentLine, tokenQuery } from "../../lib/completion-trigger";
-import type { RpcClient } from "@musepi/client-core";
 import { rankSlashEntries } from "../../lib/slash-rank";
 import { autosize } from "../composer-autosize";
 import type { SessionListNode } from "../SessionList";

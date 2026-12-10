@@ -3,8 +3,8 @@ import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses"
 import type {
 	AssistantMessageEvent,
 	AssistantMessageEventStream,
-	GenerateContext,
 	FetchImpl,
+	GenerateContext,
 	Model,
 	ProviderSessionState,
 } from "@musepi/pi-ai/types";

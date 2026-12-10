@@ -6,12 +6,8 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 export const name = "musepi-tool-github";
 export const inject = [] as const;
 
-
 /** Provides `github`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(() => (activateCapability("tool", "github")), "tool-github:github");
-	ctx.effect!(() => (
-		registerToolProvider("github", session => GithubTool.createIf(session))),
-		"tool-github:provide",
-	);
+	ctx.effect!(() => activateCapability("tool", "github"), "tool-github:github");
+	ctx.effect!(() => registerToolProvider("github", session => GithubTool.createIf(session)), "tool-github:provide");
 }

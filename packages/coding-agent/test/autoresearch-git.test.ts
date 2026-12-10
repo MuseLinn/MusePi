@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { removeWithRetries } from "@musepi/pi-utils";
 import { ensureAutoresearchBranch } from "../src/autoresearch/git";
-import type { ExtensionAPI, PluginAPI } from "../src/extensibility/extensions";
+import type { PluginAPI } from "../src/extensibility/extensions";
 import * as jj from "../src/utils/jj";
 
 const tempDirs: string[] = [];

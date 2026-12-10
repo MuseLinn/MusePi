@@ -1,10 +1,10 @@
 import { t } from "@musepi/client-core";
 import { diffLayoutPref } from "@musepi/client-core/src/tool-render/parts-shared";
+import { Icon } from "@musepi/client-ui-primitives";
 import type * as Monaco from "monaco-editor";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { loadMonaco, observeMonacoTheme } from "../lib/monaco-runtime";
-import { Icon } from "@musepi/client-ui-primitives";
 
 export interface MonacoDiffContent {
 	original: string;

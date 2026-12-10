@@ -35,7 +35,7 @@ import { createAgentSession } from "@musepi/pi-coding-agent/sdk";
 import type { AgentSession } from "@musepi/pi-coding-agent/session/agent-session";
 import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager";
 import { discoverBundledPluginPaths, discoverBundledPresetPluginPackages } from "../src/discovery/builtin";
-import type { ExtensionAPI, PluginAPI } from "../src/extensibility/extensions/types";
+import type { PluginAPI } from "../src/extensibility/extensions/types";
 import { chatPersonaSections } from "../src/plugins/prompt/preset-chat/index";
 import { creatorPersonaSections } from "../src/plugins/prompt/preset-creator/index";
 import { designPersonaSections } from "../src/plugins/prompt/preset-design/index";

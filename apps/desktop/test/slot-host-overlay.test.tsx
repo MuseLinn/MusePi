@@ -1,6 +1,6 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM globals at evaluation time.
 import { afterEach, describe, expect, test } from "bun:test";
-import { act, createElement, useRef } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SlotComponentHost } from "../src/lib/slot-host";
 

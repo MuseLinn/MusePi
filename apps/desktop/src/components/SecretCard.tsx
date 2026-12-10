@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "@musepi/client-ui-primitives";
 import { FoldHead } from "./DockFold";
 import { useRevealOnHold } from "./use-reveal-on-hold";
 

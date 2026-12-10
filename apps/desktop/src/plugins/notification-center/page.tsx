@@ -11,6 +11,7 @@ import {
 	subscribeNotificationHistory,
 	unreadNotificationHistoryCount,
 } from "@musepi/client-core/src/lib/notification-history";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
@@ -20,7 +21,6 @@ import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { openNotificationSession } from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
 import { openScheduledTask } from "../../lib/scheduled-task-nav";
-import { Icon } from "@musepi/client-ui-primitives";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
 

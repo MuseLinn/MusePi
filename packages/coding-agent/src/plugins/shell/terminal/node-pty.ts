@@ -9,5 +9,5 @@ export default function nodePty(ctx: PluginAPI): void {
 	const registry = ctx.get("terminal:backends") as TerminalRegistry | undefined;
 	if (!registry) throw new Error("terminal:backends service unavailable");
 	const unregister = registry.registerBackend("node-pty", createNodePtyBackend());
-	ctx.effect!(() => (unregister), "terminal-backend:node-pty");
+	ctx.effect!(() => unregister, "terminal-backend:node-pty");
 }

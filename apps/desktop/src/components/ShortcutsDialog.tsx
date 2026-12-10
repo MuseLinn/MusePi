@@ -1,14 +1,14 @@
 import { t } from "@musepi/client-core";
-import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	bindingLabel,
+	DialogFrame,
 	getEntry,
+	Icon,
 	SHORTCUTS,
 	SHORTCUTS_CHANGED_EVENT,
 	type ShortcutEntry,
 } from "@musepi/client-ui-primitives";
-import { Icon } from "@musepi/client-ui-primitives";
-import { DialogFrame } from "@musepi/client-ui-primitives";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 /**
  * Keyboard-shortcuts reference (openchamber `HelpDialog` parity).

@@ -1,4 +1,5 @@
 import { t } from "@musepi/client-core";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import {
 	ChevronLeft,
 	ChevronRight,
@@ -13,7 +14,6 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
 
 type OverflowCommand = "fit-page" | "rotate-backward" | "rotate-forward" | "search" | "open-default";
 

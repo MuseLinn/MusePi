@@ -9,8 +9,9 @@
  * 这是**连接级运行时事实**，不是设置：GUI 一走 daemon 就该忘掉它（daemon
  * 在连接关闭时撤销登记），所以这里也从不写 settings。
  */
-import { getHostState, subscribeHost } from "./managed-browser-host";
+
 import type { RpcClient } from "@musepi/client-core";
+import { getHostState, subscribeHost } from "./managed-browser-host";
 
 interface PushedBridge {
 	rpc: RpcClient;

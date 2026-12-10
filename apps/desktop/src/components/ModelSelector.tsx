@@ -1,22 +1,20 @@
 import { closestCenter, DndContext, type DragEndEvent, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "@musepi/client-ui-primitives/client";
+import type { ThinkingLevel } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { matchesModelQuery } from "../lib/fuzzy-model-match";
 import { tapFeedback } from "../lib/haptic";
 import { reportRequestFailure } from "../lib/report-request-failure";
-import type { RpcClient } from "@musepi/client-core";
 import { setSessionModel } from "../lib/rpc-commands";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Icon } from "@musepi/client-ui-primitives";
 import { ModelBrandIcon } from "./model-brand-icon";
-import { Reveal } from "@musepi/client-ui-primitives";
 import { ThinkingSection } from "./ThinkingSelector";
-import type { ThinkingLevel } from "@musepi/client-ui-settings-form";
 
 export interface WireModel {
 	id: string;

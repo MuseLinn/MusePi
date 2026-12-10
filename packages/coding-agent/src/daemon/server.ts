@@ -77,12 +77,7 @@ import { loadChannelBindings, saveChannelBindings } from "../channels/bindings";
 import { BUILTIN_PLUGINS, loadChannelPlugins } from "../channels/plugins";
 import { type ExposureStatus, exposureRegistry, LAN_EXPOSURE, lanExposureStatus } from "../collab/exposure";
 import { CollabHost } from "../collab/host";
-import {
-	configuredExposure,
-	ensureBuiltinExposures,
-	findLanIpv4,
-	LocalShareManager,
-} from "../collab/local-share";
+import { configuredExposure, ensureBuiltinExposures, findLanIpv4, LocalShareManager } from "../collab/local-share";
 import { PairCodes } from "../collab/pair-codes";
 import { findConfigFile } from "../config";
 import { resolveProviderModelReference } from "../config/model-resolver";

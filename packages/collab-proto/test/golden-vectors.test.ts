@@ -81,9 +81,7 @@ describe("link format golden vectors", () => {
 		const legacySecret = new Uint8Array(KEY32.byteLength + TOKEN16.byteLength);
 		legacySecret.set(KEY32, 0);
 		legacySecret.set(TOKEN16, KEY32.byteLength);
-		expect(link).toBe(
-			`relay.example.com:8443/r/abcdefghij0123456789.${encodeBase64Url(legacySecret)}`,
-		);
+		expect(link).toBe(`relay.example.com:8443/r/abcdefghij0123456789.${encodeBase64Url(legacySecret)}`);
 	});
 
 	it("parseCollabLink round-trips every accepted form", () => {

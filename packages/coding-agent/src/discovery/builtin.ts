@@ -8,7 +8,6 @@ import { getAgentDir, logger, parseFrontmatter, tryParseJson } from "@musepi/pi-
 import { YAML } from "bun";
 import { getManagedSkillsDir, MANAGED_SKILLS_PROVIDER_ID } from "../autolearn/managed-skills";
 import { registerProvider } from "../capability";
-import { FIRST_PARTY_PLUGIN_ROOTS } from "../extensions/plugin-roots";
 import { type ContextFile, contextFileCapability } from "../capability/context-file";
 import { type Extension, type ExtensionManifest, extensionCapability } from "../capability/extension";
 import {
@@ -30,6 +29,7 @@ import { type SlashCommand, slashCommandCapability } from "../capability/slash-c
 import { type SystemPrompt, systemPromptCapability } from "../capability/system-prompt";
 import { type CustomTool, toolCapability } from "../capability/tool";
 import type { LoadContext, LoadResult } from "../capability/types";
+import { FIRST_PARTY_PLUGIN_ROOTS } from "../extensions/plugin-roots";
 import { expandTilde } from "../render/path-utils";
 import {
 	buildRuleFromMarkdown,
@@ -694,9 +694,7 @@ async function readBundledPluginPackages(): Promise<BundledPluginPackage[]> {
 					// packages are promoted to `packages/client`, discovery, packaging
 					// and the generated slot catalog all learn the new root together.
 					// Each entry used to be hard-coded here.
-					...FIRST_PARTY_PLUGIN_ROOTS.map(root =>
-						path.resolve(import.meta.dir, "..", "..", "..", "..", root),
-					),
+					...FIRST_PARTY_PLUGIN_ROOTS.map(root => path.resolve(import.meta.dir, "..", "..", "..", "..", root)),
 					// Keep the pre-move location as a fallback for older checkouts — an
 					// absent root reads as empty.
 					path.resolve(import.meta.dir, "../../../desktop-app/src/plugins"),

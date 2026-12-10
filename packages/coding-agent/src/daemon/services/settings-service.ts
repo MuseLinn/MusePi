@@ -10,8 +10,7 @@
  */
 
 import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
-import { resolveReleaseChannel, VERSION } from "@musepi/pi-utils";
-import { logger } from "@musepi/pi-utils";
+import { logger, resolveReleaseChannel, VERSION } from "@musepi/pi-utils";
 import { isSensitiveSettingPath, type Settings } from "../../config/settings";
 import { settingsRegistry } from "../../config/settings-registry";
 import type { ExtensionSetting } from "../../extensibility/extensions/types";
@@ -34,8 +33,9 @@ function settingOwnerFor(extension: object): string {
 	settingOwners.set(extension, token);
 	return token;
 }
-import { managedBrowserBridgeUrl } from "../../tools/browser/managed-bridge";
+
 import type { Context } from "@deepseek-ai/cordis";
+import { managedBrowserBridgeUrl } from "../../tools/browser/managed-bridge";
 import type { DaemonConnection, DaemonSessionHost } from "../session-host";
 import type { DaemonService } from "./types";
 

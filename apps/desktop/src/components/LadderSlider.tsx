@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
+import { THINKING_LEVELS, thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useId, useRef, useState } from "react";
-import { THINKING_LEVELS, thinkingLabel } from "@musepi/client-ui-settings-form";
 
 /**
  * Pointer and key math for the GUI's ladders — this thinking ladder and the

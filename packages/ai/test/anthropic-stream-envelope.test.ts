@@ -7,7 +7,13 @@ import {
 	type AnthropicRequestOptions,
 } from "@musepi/pi-ai/providers/anthropic-client";
 import type { WebSearchToolResultBlockParam } from "@musepi/pi-ai/providers/anthropic-wire";
-import type { AssistantMessageEvent, GenerateContext, Model, ModelSpec, ProviderSessionState } from "@musepi/pi-ai/types";
+import type {
+	AssistantMessageEvent,
+	GenerateContext,
+	Model,
+	ModelSpec,
+	ProviderSessionState,
+} from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { structuredCloneJSON } from "@musepi/pi-utils";
 import { withEnv } from "./helpers";

@@ -33,9 +33,7 @@ const botMessageSchema = type({
 		.describe(
 			"ask sends and waits for the reply; tell sends and does not wait (the receiver is woken and acts); note leaves a silent message the receiver reads next time it works, without being woken and without starting a turn.",
 		),
-	message: type("string").describe(
-		"What to say. Self-contained: the receiver does not see this conversation.",
-	),
+	message: type("string").describe("What to say. Self-contained: the receiver does not see this conversation."),
 	"context?": type("string").describe(
 		"Optional one-line label for why this was sent (a task name, a decision id), kept with the message.",
 	),

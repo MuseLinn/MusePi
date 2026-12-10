@@ -14,12 +14,13 @@
  * 与审批的关系是分开的：审批管"这个动作要不要问你"，这里管"这个能力开没开"。
  * 两个都关掉才是真的关掉，而这句话在界面上要能读出来。
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ComputerPermissionsSection } from "../lib/computer-permissions/rows";
-import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
 
 interface ComputerCapabilities {
 	/** 屏幕捕获是否可用。 */

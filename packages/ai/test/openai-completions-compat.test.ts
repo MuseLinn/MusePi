@@ -8,8 +8,8 @@ import {
 } from "@musepi/pi-ai/providers/openai-completions";
 import type {
 	AssistantMessage,
-	GenerateContext,
 	FetchImpl,
+	GenerateContext,
 	Model,
 	ModelSpec,
 	OpenAICompat,

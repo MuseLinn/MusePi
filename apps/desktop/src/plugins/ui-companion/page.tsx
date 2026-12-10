@@ -11,10 +11,9 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dispatchPetChanged } from "../../lib/companion-events";
 import "../../i18n/companion-style";
+import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { AoraAvatar } from "../../components/AoraAvatar";
 import { BuiltinCompanionArt, SpriteSheetArt } from "../../components/CompanionArt";
-import { GuiSelect } from "@musepi/client-ui-primitives";
-import { Reveal } from "@musepi/client-ui-primitives";
 import {
 	artFormatForPackage,
 	BUILTIN_AORA_ART_ID,
@@ -46,7 +45,6 @@ import {
 // The card previews (BuiltinCompanionArt's gloss/accessory) still read the
 // decor record; the EDITING controls moved to general.tsx CompanionDecorSection.
 import { type CompanionDecor, companionDecor } from "../../lib/companion-decor";
-import { Icon } from "@musepi/client-ui-primitives";
 
 /** Style picker: the mode gate that decides which creation paths the
  *  appearance section offers. */

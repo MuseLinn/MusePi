@@ -4,8 +4,9 @@
  * Tests that the loader can resolve npm modules from the entry's own package.
  * A plugin is a named Cordis entry; bus events arrive through `ctx.on`.
  */
-import chalk from "@musepi/pi-utils/chalk";
+
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
+import chalk from "@musepi/pi-utils/chalk";
 
 export const name = "chalk-logger";
 export const inject = [] as const;

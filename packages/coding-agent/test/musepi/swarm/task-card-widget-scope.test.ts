@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { visibleWidth } from "@musepi/pi-tui";
-import type { ExtensionAPI, ExtensionUIContext, PluginAPI } from "../../../src/extensibility/extensions/types";
+import type { ExtensionUIContext, PluginAPI } from "../../../src/extensibility/extensions/types";
 import { createTaskCardStyleExtension } from "../../../src/musepi/swarm/task-card-style";
 
 /**

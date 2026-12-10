@@ -52,11 +52,7 @@ export function isWithinWorkspace(candidate: string, workspaceRoot: string): boo
  * not. Only `review` is checked — see the module note for why the other levels need
  * nothing here.
  */
-export function assertWritableUnder(
-	absolutePath: string,
-	workspaceRoot: string,
-	approvalMode: ApprovalMode,
-): void {
+export function assertWritableUnder(absolutePath: string, workspaceRoot: string, approvalMode: ApprovalMode): void {
 	if (approvalMode !== "review") return;
 	if (!isWithinWorkspace(absolutePath, workspaceRoot)) {
 		throw new WorkspaceBoundaryError(absolutePath, workspaceRoot);

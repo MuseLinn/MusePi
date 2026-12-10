@@ -46,7 +46,9 @@ describe("approval subject", () => {
 	test("safety checks come only from a computer call", () => {
 		expect(computerSafetyChecks(contextWith(undefined))).toEqual([]);
 		const checks = [{ provider: "anthropic", reason: "banking" }] as never;
-		expect(computerSafetyChecks(contextWith({ type: "computer", actions: [], pendingSafetyChecks: checks }))).toEqual(checks);
+		expect(computerSafetyChecks(contextWith({ type: "computer", actions: [], pendingSafetyChecks: checks }))).toEqual(
+			checks,
+		);
 	});
 });
 

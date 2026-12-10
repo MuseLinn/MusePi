@@ -6,22 +6,21 @@
  * change broadcast) — those are one-liners that would otherwise have to stay in the
  * app, keeping a second copy of the settings-event bus alive.
  */
-export { SchemaTabSection } from "./schema";
-export { type SchemaItem, SchemaSettings } from "./SchemaSettings";
 
-// Controls a page can place on its own row.
-export { LadderSlider as SettingsLadderSlider } from "./LadderSlider";
-export { LadderSlider as ThinkingLadderSlider } from "./LadderSliderBase";
-export { RollingNumber } from "./RollingNumber";
-export { JsonListEditor, TextListEditor } from "./ValueLists";
-export { TaskCardStylePreview } from "./task-card-style-preview";
+export { APPROVAL_RULE_SAMPLE } from "./approval-rule-sample";
 export { CompactionThresholdRowEditor } from "./compaction-threshold-editor";
-
 // Helpers the app shell calls: the drag-axis restrictors are one-liners, and the
 // settings-change broadcast must stay ONE bus so a write from a plugin page reaches
 // the shell's listeners.
 export { restrictToXAxis, restrictToYAxis } from "./dnd-axis";
-export { dispatchSettingsChanged, onSettingsChanged } from "./settings-events";
+// Controls a page can place on its own row.
+export { LadderSlider as SettingsLadderSlider } from "./LadderSlider";
+export { LadderSlider as ThinkingLadderSlider } from "./LadderSliderBase";
 export { sortOrderedOptions } from "./ordered-options";
-export { APPROVAL_RULE_SAMPLE } from "./approval-rule-sample";
-export { THINKING_LEVELS, thinkingLabel, type ThinkingLevel } from "./thinking-selector-shared";
+export { RollingNumber } from "./RollingNumber";
+export { type SchemaItem, SchemaSettings } from "./SchemaSettings";
+export { SchemaTabSection } from "./schema";
+export { dispatchSettingsChanged, onSettingsChanged } from "./settings-events";
+export { TaskCardStylePreview } from "./task-card-style-preview";
+export { THINKING_LEVELS, type ThinkingLevel, thinkingLabel } from "./thinking-selector-shared";
+export { JsonListEditor, TextListEditor } from "./ValueLists";

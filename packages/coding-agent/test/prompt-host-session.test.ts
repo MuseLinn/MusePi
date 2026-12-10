@@ -187,7 +187,12 @@ describe("complete prompt conflicts", () => {
 				pi => {
 					pi.systemPrompt.section({ name: "composer-ordinary", order: 0, text: "COMPOSER" });
 					pi.on("session_start", () => {
-						pi.systemPrompt.host?.registerSection({ name: "host-complete", order: 0, text: "HOST", complete: true });
+						pi.systemPrompt.host?.registerSection({
+							name: "host-complete",
+							order: 0,
+							text: "HOST",
+							complete: true,
+						});
 					});
 				},
 			],
@@ -211,7 +216,12 @@ describe("complete prompt conflicts", () => {
 				extensions: [
 					pi => {
 						pi.on("session_start", () => {
-							pi.systemPrompt.host?.registerSection({ name: "host-complete", order: 0, text: "HOST", complete: true });
+							pi.systemPrompt.host?.registerSection({
+								name: "host-complete",
+								order: 0,
+								text: "HOST",
+								complete: true,
+							});
 						});
 					},
 				],

@@ -65,7 +65,10 @@ function mapContextImages(context: GenerateContext, mapBlock: (block: ImageConte
  * Attach a broker URL to every image block lacking one. `urlFor` resolves a
  * block (by identity) to its stable URL, or `undefined` to leave it inline.
  */
-export function decorateContextImages(context: GenerateContext, urlFor: (block: ImageContent) => string | undefined): GenerateContext {
+export function decorateContextImages(
+	context: GenerateContext,
+	urlFor: (block: ImageContent) => string | undefined,
+): GenerateContext {
 	return mapContextImages(context, block => {
 		if (block.url || block.providerFile) return block;
 		const url = urlFor(block);

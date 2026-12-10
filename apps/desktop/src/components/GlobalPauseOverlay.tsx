@@ -10,8 +10,8 @@
  * resume.
  */
 import { t } from "@musepi/client-core";
-import { useEffect, useState } from "react";
 import { Icon } from "@musepi/client-ui-primitives";
+import { useEffect, useState } from "react";
 
 /** "mm:ss" hold time; re-rendered by a 1s tick. */
 function formatPauseElapsed(pausedAt: number): string {

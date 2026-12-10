@@ -3,8 +3,8 @@ import { type } from "@musepi/musepi-type";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
 import type {
-	GenerateContext,
 	FetchImpl,
+	GenerateContext,
 	Model,
 	ModelSpec,
 	OpenAICompat,
@@ -157,7 +157,10 @@ function captureCompletionsPayload(
 	return promise;
 }
 
-function captureResponsesPayload(model: Model<"openai-responses">, context: GenerateContext = testContext): Promise<unknown> {
+function captureResponsesPayload(
+	model: Model<"openai-responses">,
+	context: GenerateContext = testContext,
+): Promise<unknown> {
 	const { promise, resolve } = Promise.withResolvers<unknown>();
 	streamOpenAIResponses(model, context, {
 		apiKey: "test-key",

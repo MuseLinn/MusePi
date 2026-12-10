@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-	ConfinementRequiredError,
-	needsConfinement,
-	sandboxModeFor,
-} from "../../../src/tools/execution/confine";
+import { ConfinementRequiredError, needsConfinement, sandboxModeFor } from "../../../src/tools/execution/confine";
 
 /**
  * Which file-effect mode an approval level implies.

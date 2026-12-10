@@ -48,11 +48,7 @@ describe.skipIf(!onWindows)("the sandbox plugin", () => {
 		// Fail closed. Returning the argv unchanged would remove the boundary the mode
 		// promised, which is the one outcome this layer exists to prevent.
 		await expect(
-			confineArgv(
-				{},
-				["cmd.exe", "/c", "echo", "x"],
-				{ mode: "workspace-write", workspaceRoot: process.cwd() },
-			),
+			confineArgv({}, ["cmd.exe", "/c", "echo", "x"], { mode: "workspace-write", workspaceRoot: process.cwd() }),
 		).rejects.toThrow(/not mounted/);
 	});
 
@@ -61,11 +57,10 @@ describe.skipIf(!onWindows)("the sandbox plugin", () => {
 		const workspace = mkdtempSync(join(tmpdir(), "review-ws-"));
 		const outside = join(tmpdir(), `review-outside-${Date.now()}.txt`);
 		try {
-			const confined = await confineArgv(
-				{ sandbox: plugin },
-				["cmd.exe", "/c", "echo", "probe", ">", outside],
-				{ mode: "workspace-write", workspaceRoot: workspace },
-			);
+			const confined = await confineArgv({ sandbox: plugin }, ["cmd.exe", "/c", "echo", "probe", ">", outside], {
+				mode: "workspace-write",
+				workspaceRoot: workspace,
+			});
 			const confinedCode = await run(confined.argv, workspace);
 			const landedUnderSandbox = existsSync(outside);
 
@@ -90,11 +85,10 @@ describe.skipIf(!onWindows)("the sandbox plugin", () => {
 		const workspace = mkdtempSync(join(tmpdir(), "review-inside-"));
 		const inside = join(workspace, "inside.txt");
 		try {
-			const confined = await confineArgv(
-				{ sandbox: plugin },
-				["cmd.exe", "/c", "echo", "probe", ">", inside],
-				{ mode: "workspace-write", workspaceRoot: workspace },
-			);
+			const confined = await confineArgv({ sandbox: plugin }, ["cmd.exe", "/c", "echo", "probe", ">", inside], {
+				mode: "workspace-write",
+				workspaceRoot: workspace,
+			});
 			expect(await run(confined.argv, workspace)).toBe(0);
 			expect(existsSync(inside)).toBe(true);
 		} finally {

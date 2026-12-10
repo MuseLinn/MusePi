@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { streamBedrock } from "@musepi/pi-ai/providers/amazon-bedrock";
 import { crc32 } from "@musepi/pi-ai/providers/aws-eventstream";
-import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 // Caller headers (including `before_provider_headers` extension edits) reach the

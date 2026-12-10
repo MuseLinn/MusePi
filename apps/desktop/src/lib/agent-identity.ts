@@ -7,11 +7,12 @@
  * approvals/working flags are the live state, and the avatar's animation is
  * derived once from the same facts.
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import type { OrbState } from "../vendor/thinking-orbs";
 import { type AgentSignals, orbStateFromSignals } from "./agent-signals";
 import { thinkingOrbStateFromSession } from "./companion";
-import type { RpcClient } from "@musepi/client-core";
 import type { GuiSessionState } from "./session-store";
 import {
 	type AgentRole,

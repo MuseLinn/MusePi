@@ -1,10 +1,12 @@
 import * as clientCore from "@musepi/client-core";
 import * as clientCoreI18n from "@musepi/client-core/src/i18n";
+import * as dialogFrame from "@musepi/client-ui-primitives";
+import * as seasonalTouches from "@musepi/client-ui-primitives";
+import * as useFloatingMenu from "@musepi/client-ui-primitives";
+import * as scrollbarSkins from "@musepi/client-ui-theme/skins";
 import { EXTENSION_HOST_MODULES, type ExtensionHostModuleKey } from "@musepi/collab-proto/extension-host-modules";
 import * as agentAvatar from "../components/AgentAvatar";
 import * as avatars from "../components/avatar-presets";
-import * as dialogFrame from "@musepi/client-ui-primitives";
-import * as scrollbarSkins from "@musepi/client-ui-theme/skins";
 import * as actionToast from "./action-toast";
 import * as agentSignals from "./agent-signals";
 import * as botFace from "./bot-face";
@@ -19,11 +21,9 @@ import * as motionPref from "./motion-pref";
 import * as panelMaximize from "./panel-maximize";
 import * as promptDialog from "./prompt-dialog";
 import * as scheduledTaskNav from "./scheduled-task-nav";
-import * as seasonalTouches from "@musepi/client-ui-primitives";
 import * as suggestions from "./suggestions";
 import * as tooltips from "./tooltips";
 import * as updateUx from "./update-ux";
-import * as useFloatingMenu from "@musepi/client-ui-primitives";
 import * as viewTransition from "./view-transition";
 import * as voice from "./voice";
 

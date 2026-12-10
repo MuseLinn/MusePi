@@ -5,9 +5,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** The memory-tools package provides `learn` (auto-learn capture + skill). */
 export default function learn(ctx: PluginAPI): void {
-	ctx.effect!(() => (activateCapability("memory", "learn")), "memory-tools:learn");
-	ctx.effect!(() => (
-		registerToolProvider("learn", session => LearnTool.createIf(session))),
+	ctx.effect!(() => activateCapability("memory", "learn"), "memory-tools:learn");
+	ctx.effect!(
+		() => registerToolProvider("learn", session => LearnTool.createIf(session)),
 		"memory-tools:provide:learn",
 	);
 }

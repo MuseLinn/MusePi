@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { createModelManager } from "@musepi/pi-catalog/model-manager";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { waferServerlessModelManagerOptions } from "@musepi/pi-catalog/provider-models/openai-compat";

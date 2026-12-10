@@ -12,8 +12,8 @@ import {
 	type AssistantMessage,
 	type AssistantMessageEventStream,
 	type AuthStorage,
-	type GenerateContext,
 	type FetchImpl,
+	type GenerateContext,
 	type Usage,
 	withOAuthAccess,
 } from "@musepi/pi-ai";

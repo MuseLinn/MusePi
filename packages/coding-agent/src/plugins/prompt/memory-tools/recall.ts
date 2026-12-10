@@ -5,9 +5,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** The memory-tools package provides `recall` (read side). */
 export default function recall(ctx: PluginAPI): void {
-	ctx.effect!(() => (activateCapability("memory", "recall")), "memory-tools:recall");
-	ctx.effect!(() => (
-		registerToolProvider("recall", session => MemoryRecallTool.createIf(session))),
+	ctx.effect!(() => activateCapability("memory", "recall"), "memory-tools:recall");
+	ctx.effect!(
+		() => registerToolProvider("recall", session => MemoryRecallTool.createIf(session)),
 		"memory-tools:provide:recall",
 	);
 }

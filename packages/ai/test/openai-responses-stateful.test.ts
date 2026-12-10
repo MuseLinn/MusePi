@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { GenerateContext, FetchImpl, Model, ModelSpec, ProviderSessionState } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model, ModelSpec, ProviderSessionState } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { buildOpenAIResponsesCompat } from "@musepi/pi-catalog/compat/openai";
 import { getBundledModel } from "@musepi/pi-catalog/models";

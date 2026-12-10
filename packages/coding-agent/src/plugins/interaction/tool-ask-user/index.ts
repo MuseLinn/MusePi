@@ -6,12 +6,8 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 export const name = "musepi-tool-ask-user";
 export const inject = [] as const;
 
-
 /** Provides `ask`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(() => (activateCapability("tool", "ask")), "tool-ask-user:ask");
-	ctx.effect!(() => (
-		registerToolProvider("ask", session => AskTool.createIf(session))),
-		"tool-ask-user:provide",
-	);
+	ctx.effect!(() => activateCapability("tool", "ask"), "tool-ask-user:ask");
+	ctx.effect!(() => registerToolProvider("ask", session => AskTool.createIf(session)), "tool-ask-user:provide");
 }

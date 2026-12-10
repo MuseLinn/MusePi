@@ -13,12 +13,13 @@
  * picker never writes configuration); failures render next to the form
  * (never a dialog).
  */
+
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { tapFeedback } from "../lib/haptic";
-import type { RpcClient } from "@musepi/client-core";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "./FadeScroll";
 
 /** One-tap fills for common OpenAI-compatible providers — the object of

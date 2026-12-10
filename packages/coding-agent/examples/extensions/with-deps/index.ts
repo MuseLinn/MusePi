@@ -7,8 +7,8 @@
  * Requires: npm install in this directory
  */
 import { z } from "@musepi/pi-coding-agent";
-import ms from "ms";
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
+import ms from "ms";
 
 export const name = "with-deps";
 export const inject = [] as const;

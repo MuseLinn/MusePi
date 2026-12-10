@@ -18,8 +18,9 @@
  * 2. Use /plan to toggle plan mode on/off
  * 3. Or start in plan mode with --plan flag
  */
-import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
+
 import type { ExtensionContext } from "@musepi/pi-coding-agent";
+import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { Key } from "@musepi/pi-tui";
 
 // Read-only tools for plan mode

@@ -14,9 +14,9 @@ import {
 	type ThinkingLevel,
 } from "@musepi/pi-agent-core";
 import type {
-	GenerateContext,
 	CredentialDisabledEvent,
 	Effort,
+	GenerateContext,
 	Message,
 	Model,
 	ModelUsageHealth,
@@ -3492,7 +3492,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// call site, regardless of whether any user extensions are loaded. See the runner-construction
 		// comment above for the safety invariant this enforces.
 		for (const tool of toolRegistry.values()) {
-			toolRegistry.set(tool.name, new ExtensionToolWrapper(tool, extensionRunner, () => sessionManager?.getSessionId()));
+			toolRegistry.set(
+				tool.name,
+				new ExtensionToolWrapper(tool, extensionRunner, () => sessionManager?.getSessionId()),
+			);
 		}
 		// Cursor's own client owns file edits, so `edit` is not advertised to the
 		// model (commit 8ba0498eb: full-file `write` is used instead). The exec
@@ -3543,7 +3546,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				const writeTool = await logger.time("createTools:write:session", BUILTIN_TOOLS.write, toolSession);
 				if (!writeTool || toolRegistry.has("write")) return builtInRegistryToolNames.has("write");
 				const nativeWrite = wrapToolWithMetaNotice(writeTool);
-				toolRegistry.set(writeTool.name, new ExtensionToolWrapper(nativeWrite, extensionRunner, () => sessionManager?.getSessionId()) as Tool);
+				toolRegistry.set(
+					writeTool.name,
+					new ExtensionToolWrapper(nativeWrite, extensionRunner, () => sessionManager?.getSessionId()) as Tool,
+				);
 				builtInRegistryToolNames.add(writeTool.name);
 				nativeToolsByName.set(writeTool.name, nativeWrite);
 				return true;
@@ -4192,7 +4198,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						blobBroker?.frameSink,
 					)
 				: undefined;
-		const transformProviderContext = async (context: GenerateContext, transformModel: Model): Promise<GenerateContext> => {
+		const transformProviderContext = async (
+			context: GenerateContext,
+			transformModel: Model,
+		): Promise<GenerateContext> => {
 			let transformed = obfuscator ? obfuscateProviderContext(obfuscator, context) : context;
 			if (snapcompactInline) transformed = await snapcompactInline.transform(transformed, transformModel);
 			transformed = clampProviderContextImages(transformed, transformModel);
@@ -4429,7 +4438,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// first, matching the registry's wrap order.
 		const advisorTools: Tool[] = built
 			.filter((tool): tool is Tool => tool != null)
-			.map(tool => new ExtensionToolWrapper(wrapToolWithMetaNotice(tool), extensionRunner, () => sessionManager?.getSessionId()) as Tool);
+			.map(
+				tool =>
+					new ExtensionToolWrapper(wrapToolWithMetaNotice(tool), extensionRunner, () =>
+						sessionManager?.getSessionId(),
+					) as Tool,
+			);
 
 		const advisorWatchdogPrompts = [...watchdogFiles];
 		if (initialActiveRepoContext) {
@@ -4820,7 +4834,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			const [wrapped] = wrapRegisteredTools([registered], extensionRunner);
 			if (!wrapped) return Promise.resolve();
 			const name = registered.definition.name;
-			const liveTool = new ExtensionToolWrapper(wrapToolWithMetaNotice(wrapped), extensionRunner, () => sessionManager?.getSessionId());
+			const liveTool = new ExtensionToolWrapper(wrapToolWithMetaNotice(wrapped), extensionRunner, () =>
+				sessionManager?.getSessionId(),
+			);
 			// Capture ordinary extension precedence while the listener observes this exact registration.
 			// A later same-name registration may replace the extension map before serialized activation runs.
 			const isEffectiveRegistrant = extensionRunner.getRegisteredTool(name) === registered;

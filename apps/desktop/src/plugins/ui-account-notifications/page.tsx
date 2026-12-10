@@ -1,4 +1,6 @@
+import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t } from "@musepi/client-core";
+import { GuiSelect, Reveal } from "@musepi/client-ui-primitives";
 import type { SoundName } from "cuelume";
 import {
 	Bell as BellIconData,
@@ -9,8 +11,6 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { GuiSelect } from "@musepi/client-ui-primitives";
-import { Reveal } from "@musepi/client-ui-primitives";
 import {
 	defaultTemplate,
 	eventEnabled,
@@ -45,13 +45,13 @@ import {
 	soundFor,
 	volumePref,
 } from "../../lib/sfx";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
 interface SlotProps {
 	rpc?: RpcClient | null;
 }
+
 import { Icon } from "@musepi/client-ui-primitives";
 
 /** Sfx/notification event labels are keyed per event id; the ids come from

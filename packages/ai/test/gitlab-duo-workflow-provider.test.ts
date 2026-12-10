@@ -31,8 +31,8 @@ import {
 import { configureCredentialRedaction } from "@musepi/pi-ai/providers/transform-messages";
 import type {
 	AssistantMessage,
-	GenerateContext,
 	FetchImpl,
+	GenerateContext,
 	Message,
 	Model,
 	ProviderSessionState,

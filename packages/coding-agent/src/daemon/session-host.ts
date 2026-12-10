@@ -1725,7 +1725,11 @@ export class DaemonSessionHost {
 					customType: "bot-note",
 					content: body,
 					display: true,
-					details: { fromBotId: input.fromBotId, name: senderName, ...(input.context ? { context: input.context } : {}) },
+					details: {
+						fromBotId: input.fromBotId,
+						name: senderName,
+						...(input.context ? { context: input.context } : {}),
+					},
 				},
 				{ triggerTurn: false },
 			);

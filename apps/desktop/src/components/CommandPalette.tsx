@@ -1,19 +1,17 @@
+import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t, tLoose } from "@musepi/client-core";
 import { tFor } from "@musepi/client-core/src/i18n/index";
 import { TextSearchIndex } from "@musepi/client-core/src/lib/text-search";
+import { HeightMorph, Icon, shortcutLabel } from "@musepi/client-ui-primitives";
 import { ListChecks as ListChecksIconData, Menu as MenuIconData, Rocket as RocketIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { tapFeedback } from "../lib/haptic";
-import type { RpcClient } from "@musepi/client-core";
 import { matchSettingRows, useSettingSearchRows } from "../lib/settings-search";
-import { shortcutLabel } from "@musepi/client-ui-primitives";
 import { useFocusTrap } from "../lib/use-focus-trap";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
-import { Icon } from "@musepi/client-ui-primitives";
-import { HeightMorph } from "@musepi/client-ui-primitives";
 import { MENU_ANIM_MS } from "./MenuPopup";
 import { navGroups } from "./SettingsNav";
 

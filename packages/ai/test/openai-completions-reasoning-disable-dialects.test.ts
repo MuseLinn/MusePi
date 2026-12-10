@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { GenerateContext, FetchImpl, Model, ModelSpec, OpenAICompat, Tool } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model, ModelSpec, OpenAICompat, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 // Each Chat Completions reasoning dialect carries "thinking is on" on a

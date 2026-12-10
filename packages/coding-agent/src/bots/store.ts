@@ -169,8 +169,9 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	const { id, name } = value;
 	if (typeof id !== "string" || typeof name !== "string") return null;
 	const identity: BotIdentity = { id, name };
-	const text = (key: "avatar" | "color" | "preset" | "model" | "workspace" | "title" | "description"): string | undefined =>
-		typeof value[key] === "string" ? (value[key] as string) : undefined;
+	const text = (
+		key: "avatar" | "color" | "preset" | "model" | "workspace" | "title" | "description",
+	): string | undefined => (typeof value[key] === "string" ? (value[key] as string) : undefined);
 	const title = text("title");
 	if (title !== undefined) identity.title = title;
 	const description = text("description");

@@ -20,11 +20,11 @@ import {
 } from "@embedpdf/plugin-viewport/react";
 import { useZoom, ZoomGestureWrapper, ZoomMode, ZoomPluginPackage } from "@embedpdf/plugin-zoom/react";
 import { t } from "@musepi/client-core";
+import { eventMatches } from "@musepi/client-ui-primitives";
 import type { PdfQuoteAnchor } from "@musepi/pi-wire";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { eventMatches } from "@musepi/client-ui-primitives";
 import PdfToolbar from "./PdfToolbar";
 
 const DOCUMENT_ID = "main";

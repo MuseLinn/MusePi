@@ -1,6 +1,9 @@
+import {
+	ThinkingLadderSlider as LadderSlider,
+	type ThinkingLevel,
+	thinkingLabel,
+} from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
-import { ThinkingLadderSlider as LadderSlider } from "@musepi/client-ui-settings-form";
-import { type ThinkingLevel, thinkingLabel } from "@musepi/client-ui-settings-form";
 
 /** Re-exported so every existing `ThinkingLevel` import site keeps one home. */
 export type { ThinkingLevel } from "@musepi/client-ui-settings-form";

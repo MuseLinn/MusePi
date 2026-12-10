@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
+import { useEffect, useState } from "react";
 
 /** What `models.detail` answers about one model's thinking ladder. */
 export interface ModelLadder {

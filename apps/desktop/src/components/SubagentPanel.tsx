@@ -1,3 +1,4 @@
+import type { RpcClient } from "@musepi/client-core";
 import { SessionErrorDock } from "@musepi/client-core";
 import { agentStatusKey } from "@musepi/client-core/src/components/agents/status";
 import { Transcript, type TranscriptProps } from "@musepi/client-core/src/components/transcript/Transcript";
@@ -15,7 +16,6 @@ import {
 	seedAgentTranscript,
 	subscribeAgentTranscripts,
 } from "../lib/agent-transcripts";
-import type { RpcClient } from "@musepi/client-core";
 import { useFocusTrap } from "../lib/use-focus-trap";
 import { AgentAvatar } from "./AgentAvatar";
 

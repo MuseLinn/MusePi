@@ -1,9 +1,8 @@
+import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
+import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { DragEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RpcClient, StreamEvent } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /**
  * Install a plugin from a spec: a package name, a git source, a tarball, or an

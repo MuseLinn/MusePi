@@ -1,21 +1,19 @@
+import type { RpcClient } from "@musepi/client-core";
 import { SearchField, SpotlightCard, type TranslationKey, t } from "@musepi/client-core";
+import { DialogFrame, GuiSelect, HeightMorph, type SelectOption } from "@musepi/client-ui-primitives";
+import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { ChevronDown as ChevronDownIconData, ChevronUp as ChevronUpIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChromaGroup } from "../../components/ChromaGroup";
-import { DialogFrame } from "@musepi/client-ui-primitives";
-import { GuiSelect, type SelectOption } from "@musepi/client-ui-primitives";
-import { HeightMorph } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "../../components/MenuPopup";
 import { ModelSelector } from "../../components/ModelSelector";
 import { ModelBrandIcon } from "../../components/model-brand-icon";
-import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { openExternalUrl } from "../../lib/electron";
 import { usePrompt } from "../../lib/prompt-dialog";
 import { reportRequestFailure } from "../../lib/report-request-failure";
 import { logoutProvider } from "../../lib/rpc-commands";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -24,9 +22,10 @@ interface SlotProps {
 	sessionId?: string | null;
 	settingsSection?: { id: string; close(): void };
 }
+
+import { Icon } from "@musepi/client-ui-primitives";
 import { useProviderCatalog, useProviderEvents } from "../../lib/use-provider-catalog";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
-import { Icon } from "@musepi/client-ui-primitives";
 import { CustomProviderPane } from "./custom-provider";
 
 /**

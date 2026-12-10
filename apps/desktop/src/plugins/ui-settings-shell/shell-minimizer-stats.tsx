@@ -1,7 +1,7 @@
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { formatBytes } from "@musepi/pi-utils/format";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
 
 interface ShellMinimizerFilterStats {
 	filter: string;

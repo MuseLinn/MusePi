@@ -1,12 +1,12 @@
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { SessionSummary } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type ModeLabelEntry, resolveModeLabel } from "../lib/mode-label";
-import type { RpcClient } from "@musepi/client-core";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
-import { Icon } from "@musepi/client-ui-primitives";
 import { type AskOutcome, NeedsMeRecap, NeedsMeSection } from "./NeedsMeCard";
 import { type NeedsMeAsk, type NeedsMeSnapshot, needsMeView } from "./needs-me-card";
 

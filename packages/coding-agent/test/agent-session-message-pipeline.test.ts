@@ -9,8 +9,8 @@ import {
 } from "@musepi/pi-agent-core";
 import {
 	type Api,
-	type GenerateContext,
 	clearCustomApis,
+	type GenerateContext,
 	type ImageContent,
 	type Message,
 	type Model,

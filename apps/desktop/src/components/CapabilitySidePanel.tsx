@@ -1,4 +1,5 @@
 import { t } from "@musepi/client-core";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import {
 	type CapabilityTab,
@@ -6,7 +7,6 @@ import {
 	readCapabilityNav,
 	subscribeCapabilityNav,
 } from "../lib/capability-nav";
-import { Icon, type IconName } from "@musepi/client-ui-primitives";
 
 /**
  * Capability-center SECOND-TIER PANEL — the same rail sidebar slot the home

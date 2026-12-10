@@ -1,6 +1,6 @@
+import type { RpcClient } from "@musepi/client-core";
 import { getLocaleSnapshot, subscribeLocale, t } from "@musepi/client-core";
 import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import type { RpcClient } from "@musepi/client-core";
 
 /** One string per language, English as the fallback when a translation is
  *  absent — a partially translated catalogue still reads. */

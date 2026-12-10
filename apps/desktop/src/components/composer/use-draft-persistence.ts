@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { RpcClient } from "@musepi/client-core";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { attachmentDraftPayload, type ComposerAttachment, parseAttachmentDraft } from "./use-attachments";
 
 /** Per-session chip stash, next to the text draft key: separate so a long

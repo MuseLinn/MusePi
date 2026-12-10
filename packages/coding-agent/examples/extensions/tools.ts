@@ -8,9 +8,10 @@
  * 1. Copy this file to ~/.omp/agent/extensions/ (legacy: ~/.pi/agent/extensions/) or your project's .omp/extensions/
  * 2. Use /tools to open the tool selector
  */
-import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
+
 import type { ExtensionContext } from "@musepi/pi-coding-agent";
 import { getSettingsListTheme } from "@musepi/pi-coding-agent";
+import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { Container, type SettingItem, SettingsList } from "@musepi/pi-tui";
 
 // State persisted to session

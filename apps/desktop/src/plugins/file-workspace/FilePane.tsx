@@ -1,5 +1,7 @@
+import type { RpcClient } from "@musepi/client-core";
 import { highlightToCodeHtml, ImageLightbox, Markdown, Segmented, type SegmentedOption, t } from "@musepi/client-core";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
+import { Icon } from "@musepi/client-ui-primitives";
 import { renderAsync as renderDocx } from "docx-preview";
 import {
 	Eye as EyeIconData,
@@ -83,10 +85,8 @@ import { type OfficeDraft, parseOfficeDraft, serializeOfficeDraft, writeOfficeDr
 import { previewMappingFor } from "../../lib/preview-from-viewer";
 import { pathBaseName } from "../../lib/project-label";
 import { useConfirm } from "../../lib/prompt-dialog";
-import type { RpcClient } from "@musepi/client-core";
 import { captureSelectionContext } from "../../lib/selection-capture";
 import { directoriesEqual } from "../../lib/workspace-projects";
-import { Icon } from "@musepi/client-ui-primitives";
 import "../../styles/gui-file-workspace.css";
 import { MarkdownMetadata } from "./MarkdownMetadata";
 

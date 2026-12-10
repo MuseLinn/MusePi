@@ -12,7 +12,13 @@ import {
 	type ToolCallState,
 } from "@musepi/pi-ai/providers/cursor";
 import { streamCursor as lazyStreamCursor, setCursorProviderModule } from "@musepi/pi-ai/providers/register-builtins";
-import type { AssistantMessage, GenerateContext, CursorExecHandlers, Model, ToolResultMessage } from "@musepi/pi-ai/types";
+import type {
+	AssistantMessage,
+	CursorExecHandlers,
+	GenerateContext,
+	Model,
+	ToolResultMessage,
+} from "@musepi/pi-ai/types";
 import { kCursorExecResolved } from "@musepi/pi-ai/utils/block-symbols";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { buildModel } from "@musepi/pi-catalog/build";
@@ -89,7 +95,10 @@ function cursorAssistant(
 	};
 }
 
-function captureCursorPayload(context: GenerateContext, model: Model<"cursor-agent"> = cursorModel): Promise<AgentRunRequest> {
+function captureCursorPayload(
+	context: GenerateContext,
+	model: Model<"cursor-agent"> = cursorModel,
+): Promise<AgentRunRequest> {
 	const { promise, resolve, reject } = Promise.withResolvers<AgentRunRequest>();
 	streamCursor(model, context, {
 		apiKey: "test-token",

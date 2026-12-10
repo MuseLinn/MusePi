@@ -9,15 +9,15 @@ export { Config } from "./config";
 export const name = "musepi-tool-workflow";
 export const inject = [] as const;
 
-
 /** Provides `workflow`. */
 export function apply(ctx: PluginAPI, config?: Config): void {
 	const maxResultChars = config?.maxResultChars ?? 50000;
-	ctx.effect(() => (activateCapability("tool", "workflow")), "tool-workflow:workflow");
-	ctx.effect(() => (
-		registerToolProvider("workflow", session => new WorkflowTool(session, maxResultChars), {
-			packageName: "musepi-tool-workflow",
-		})),
+	ctx.effect(() => activateCapability("tool", "workflow"), "tool-workflow:workflow");
+	ctx.effect(
+		() =>
+			registerToolProvider("workflow", session => new WorkflowTool(session, maxResultChars), {
+				packageName: "musepi-tool-workflow",
+			}),
 		"tool-workflow:provide",
 	);
 }

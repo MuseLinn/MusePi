@@ -5,29 +5,29 @@
  * @module @deepseek-ai/dsh-scope
  */
 
-import type { Context, Fiber } from '@deepseek-ai/cordis'
-import { Context as CordisContext } from '@deepseek-ai/cordis'
+import type { Context, Fiber } from "@deepseek-ai/cordis";
+import { Context as CordisContext } from "@deepseek-ai/cordis";
 
-export { AnonymousEntries, NamedEntries, ScopedLayers } from "./store.ts"
-export type { ScopeLayer } from "./store.ts"
+export type { ScopeLayer } from "./store.ts";
+export { AnonymousEntries, NamedEntries, ScopedLayers } from "./store.ts";
 
 /** An opaque, identity-compared scope key. */
-export type ScopeKey = object
+export type ScopeKey = object;
 
 /** Context tag written by {@link createScope}. */
-const kScope = Symbol('dsh.scope')
+const kScope = Symbol("dsh.scope");
 
-declare const ScopedBrand: unique symbol
+declare const ScopedBrand: unique symbol;
 
 /**
  * A routing-only event receiver built by {@link scopeTarget}. The type
  * parameter records the subject type for dispatch checking; the carrier does
  * not expose the subject's properties. Event payloads carry the real subject.
  */
-export type Scoped<T extends object> = object & { readonly [ScopedBrand]: T }
+export type Scoped<T extends object> = object & { readonly [ScopedBrand]: T };
 
 /** The key associated with each carrier. Presence distinguishes an unkeyed carrier from a non-carrier. */
-const carrierKeys = new WeakMap<object, ScopeKey | undefined>()
+const carrierKeys = new WeakMap<object, ScopeKey | undefined>();
 
 /**
  * The enclosing scope of each key. One relation powers both directions of
@@ -36,26 +36,26 @@ const carrierKeys = new WeakMap<object, ScopeKey | undefined>()
  * extends UP it (a listener tagged with an ancestor receives events dispatched
  * to a descendant key — {@link scopeTarget}).
  */
-const scopeParents = new WeakMap<ScopeKey, ScopeKey>()
+const scopeParents = new WeakMap<ScopeKey, ScopeKey>();
 
 /** The privileged handle to move one scope key's parent link. */
 export interface ScopeParentBinding {
-  /**
-   * Re-link the bound key to a different parent, with the same cycle check as
-   * the bind. Valid only while nothing produced under the old parent is
-   * retained — the blank-session recompose contract, which the holder upholds
-   * because this relation cannot see what a session logged.
-   * @param parent - the new enclosing scope key.
-   */
-  rebind(parent: ScopeKey): void
+	/**
+	 * Re-link the bound key to a different parent, with the same cycle check as
+	 * the bind. Valid only while nothing produced under the old parent is
+	 * retained — the blank-session recompose contract, which the holder upholds
+	 * because this relation cannot see what a session logged.
+	 * @param parent - the new enclosing scope key.
+	 */
+	rebind(parent: ScopeKey): void;
 }
 
 /** Cycle-checked write shared by the bind and every rebind. */
 function linkScopeParent(key: ScopeKey, parent: ScopeKey): void {
-  for (let cursor: ScopeKey | undefined = parent; cursor !== undefined; cursor = scopeParents.get(cursor)) {
-    if (cursor === key) throw new Error('dsh-scope: scope parent link would form a cycle')
-  }
-  scopeParents.set(key, parent)
+	for (let cursor: ScopeKey | undefined = parent; cursor !== undefined; cursor = scopeParents.get(cursor)) {
+		if (cursor === key) throw new Error("dsh-scope: scope parent link would form a cycle");
+	}
+	scopeParents.set(key, parent);
 }
 
 /**
@@ -70,15 +70,17 @@ function linkScopeParent(key: ScopeKey, parent: ScopeKey): void {
  * @returns the binding that alone may re-link this key.
  */
 export function bindScopeParent(key: ScopeKey, parent: ScopeKey): ScopeParentBinding {
-  if (scopeParents.has(key)) {
-    throw new Error('dsh-scope: scope key is already bound to a parent; re-linking requires the binding returned by the original bind')
-  }
-  linkScopeParent(key, parent)
-  return {
-    rebind(next: ScopeKey): void {
-      linkScopeParent(key, next)
-    },
-  }
+	if (scopeParents.has(key)) {
+		throw new Error(
+			"dsh-scope: scope key is already bound to a parent; re-linking requires the binding returned by the original bind",
+		);
+	}
+	linkScopeParent(key, parent);
+	return {
+		rebind(next: ScopeKey): void {
+			linkScopeParent(key, next);
+		},
+	};
 }
 
 /**
@@ -87,7 +89,7 @@ export function bindScopeParent(key: ScopeKey, parent: ScopeKey): ScopeParentBin
  * @returns its parent key, or `undefined` for a root scope.
  */
 export function scopeParentOf(key: ScopeKey): ScopeKey | undefined {
-  return scopeParents.get(key)
+	return scopeParents.get(key);
 }
 
 /**
@@ -96,25 +98,25 @@ export function scopeParentOf(key: ScopeKey): ScopeKey | undefined {
  * @returns keys nearest-first: `[key, parent, grandparent, …]`.
  */
 export function scopeChainOf(key: ScopeKey | undefined): ScopeKey[] {
-  const chain: ScopeKey[] = []
-  for (let cursor = key; cursor !== undefined; cursor = scopeParents.get(cursor)) chain.push(cursor)
-  return chain
+	const chain: ScopeKey[] = [];
+	for (let cursor = key; cursor !== undefined; cursor = scopeParents.get(cursor)) chain.push(cursor);
+	return chain;
 }
 
 /** A minted registration scope and its quiescent disposal boundaries. */
 export interface Scope {
-  /** Context through which scope-owned registrations are made. */
-  ctx: Context
-  /** Exact Cordis disposer, used when nesting this scope in an ordered composite effect. */
-  rawDispose: () => Promise<void> | void
-  /** Dispose every scope-owned registration; racing calls await the same completion. */
-  dispose(): Promise<void>
+	/** Context through which scope-owned registrations are made. */
+	ctx: Context;
+	/** Exact Cordis disposer, used when nesting this scope in an ordered composite effect. */
+	rawDispose: () => Promise<void> | void;
+	/** Dispose every scope-owned registration; racing calls await the same completion. */
+	dispose(): Promise<void>;
 }
 
 /** Follow a Cordis fiber through asynchronous teardown even if its raw disposer was already claimed. */
 async function quiesceFiber(fiber: Fiber): Promise<void> {
-  await Promise.resolve(fiber.dispose())
-  while (fiber.inertia !== undefined) await fiber.inertia
+	await Promise.resolve(fiber.dispose());
+	while (fiber.inertia !== undefined) await fiber.inertia;
 }
 
 /** Shared no-op plugin used as the backing scope fiber. */
@@ -122,8 +124,8 @@ function scope(): void {}
 
 /** Options accepted by {@link createScope}. */
 export interface CreateScopeOptions {
-  /** Enclosing scope bound via {@link bindScopeParent} before the scope is usable; the binding stays internal. */
-  parent?: ScopeKey
+	/** Enclosing scope bound via {@link bindScopeParent} before the scope is usable; the binding stays internal. */
+	parent?: ScopeKey;
 }
 
 /**
@@ -135,15 +137,15 @@ export interface CreateScopeOptions {
  * @returns the scoped context and exact/shared disposal boundaries.
  */
 export function createScope(ctx: Context, key: ScopeKey, options?: CreateScopeOptions): Scope {
-  if (options?.parent !== undefined) bindScopeParent(key, options.parent)
-  const fiber = ctx.plugin(scope)
-  const scoped: Context = fiber.ctx.extend({ [kScope]: key })
-  let disposing: Promise<void> | undefined
-  return {
-    ctx: scoped,
-    rawDispose: fiber.dispose,
-    dispose: () => (disposing ??= quiesceFiber(fiber)),
-  }
+	if (options?.parent !== undefined) bindScopeParent(key, options.parent);
+	const fiber = ctx.plugin(scope);
+	const scoped: Context = fiber.ctx.extend({ [kScope]: key });
+	let disposing: Promise<void> | undefined;
+	return {
+		ctx: scoped,
+		rawDispose: fiber.dispose,
+		dispose: () => (disposing ??= quiesceFiber(fiber)),
+	};
 }
 
 /**
@@ -152,7 +154,7 @@ export function createScope(ctx: Context, key: ScopeKey, options?: CreateScopeOp
  * @returns its scope key, or `undefined` for an unscoped context.
  */
 export function scopeOf(ctx: Context): ScopeKey | undefined {
-  return (ctx as Context & { [kScope]?: ScopeKey })[kScope]
+	return (ctx as Context & { [kScope]?: ScopeKey })[kScope];
 }
 
 /**
@@ -168,20 +170,20 @@ export function scopeOf(ctx: Context): ScopeKey | undefined {
  * @returns a carrier whose subject remains available only through event arguments.
  */
 export function scopeTarget<T extends object>(base: T, key: ScopeKey | undefined): Scoped<T> {
-  const baseFilter = (base as { [CordisContext.filter]?: (ctx: Context) => boolean })[CordisContext.filter]
-  const carrier = {
-    [CordisContext.filter](ctx: Context): boolean {
-      if (baseFilter !== undefined && !baseFilter.call(base, ctx)) return false
-      const tag = scopeOf(ctx)
-      if (tag === undefined) return true
-      for (let cursor = key; cursor !== undefined; cursor = scopeParents.get(cursor)) {
-        if (cursor === tag) return true
-      }
-      return false
-    },
-  }
-  carrierKeys.set(carrier, key)
-  return carrier as unknown as Scoped<T>
+	const baseFilter = (base as { [CordisContext.filter]?: (ctx: Context) => boolean })[CordisContext.filter];
+	const carrier = {
+		[CordisContext.filter](ctx: Context): boolean {
+			if (baseFilter !== undefined && !baseFilter.call(base, ctx)) return false;
+			const tag = scopeOf(ctx);
+			if (tag === undefined) return true;
+			for (let cursor = key; cursor !== undefined; cursor = scopeParents.get(cursor)) {
+				if (cursor === tag) return true;
+			}
+			return false;
+		},
+	};
+	carrierKeys.set(carrier, key);
+	return carrier as unknown as Scoped<T>;
 }
 
 /**
@@ -190,7 +192,7 @@ export function scopeTarget<T extends object>(base: T, key: ScopeKey | undefined
  * @returns whether {@link scopeTarget} created it.
  */
 export function isScopeCarrier(value: unknown): value is Scoped<object> {
-  return typeof value === 'object' && value !== null && carrierKeys.has(value)
+	return typeof value === "object" && value !== null && carrierKeys.has(value);
 }
 
 /**
@@ -199,6 +201,6 @@ export function isScopeCarrier(value: unknown): value is Scoped<object> {
  * @returns the carrier key, or `undefined` for an unkeyed/non-carrier value.
  */
 export function carrierKeyOf(value: unknown): ScopeKey | undefined {
-  if (!isScopeCarrier(value)) return undefined
-  return carrierKeys.get(value)
+	if (!isScopeCarrier(value)) return undefined;
+	return carrierKeys.get(value);
 }

@@ -1,8 +1,8 @@
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { formatBytes } from "@musepi/pi-utils/format";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 
 export interface SessionArtifactPreviewRequest {
 	sessionId: string;

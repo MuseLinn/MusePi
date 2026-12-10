@@ -1,10 +1,10 @@
 /** Process-realm lazy access to Koffi's CommonJS entry. */
 
-import type koffi from 'koffi'
-import { createLazyRequire } from "@musepi/sandbox"
+import { createLazyRequire } from "@musepi/sandbox";
+import type koffi from "koffi";
 
 /** Koffi runtime export type. */
-export type Koffi = typeof koffi
+export type Koffi = typeof koffi;
 
 /** Load Koffi on the first Win32 native operation. */
-export const requireKoffi = createLazyRequire<Koffi>('koffi', import.meta.url)
+export const requireKoffi = createLazyRequire<Koffi>("koffi", import.meta.url);

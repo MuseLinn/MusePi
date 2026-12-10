@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { isOpenAICompletionsProgressChunk, streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { GenerateContext, FetchImpl, Model, ModelSpec } from "@musepi/pi-ai/types";
+import type { FetchImpl, GenerateContext, Model, ModelSpec } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 

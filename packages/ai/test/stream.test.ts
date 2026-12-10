@@ -7,7 +7,15 @@ import { type } from "@musepi/musepi-type";
 import { Effort } from "@musepi/pi-ai";
 import { __resetVertexTokenCache } from "@musepi/pi-ai/providers/google-auth";
 import { complete, getEnvApiKey, stream } from "@musepi/pi-ai/stream";
-import type { Api, GenerateContext, ImageContent, Model, OptionsForApi, Tool, ToolResultMessage } from "@musepi/pi-ai/types";
+import type {
+	Api,
+	GenerateContext,
+	ImageContent,
+	Model,
+	OptionsForApi,
+	Tool,
+	ToolResultMessage,
+} from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { $which } from "@musepi/pi-utils";

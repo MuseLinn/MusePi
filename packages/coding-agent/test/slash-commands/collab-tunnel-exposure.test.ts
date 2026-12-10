@@ -8,11 +8,7 @@ import {
 	type ExposureStartResult,
 } from "@musepi/pi-coding-agent/collab/exposure";
 import { CollabHost } from "@musepi/pi-coding-agent/collab/host";
-import {
-	findLanIpv4,
-	type LanShareUrls,
-	LocalShareManager,
-} from "@musepi/pi-coding-agent/collab/local-share";
+import { type LanShareUrls, LocalShareManager } from "@musepi/pi-coding-agent/collab/local-share";
 import { resetSettingsForTest, Settings } from "@musepi/pi-coding-agent/config/settings";
 import type { InteractiveModeContext } from "@musepi/pi-coding-agent/modes/types";
 import { initTheme } from "@musepi/pi-coding-agent/render/theme/theme";
@@ -109,7 +105,6 @@ function handshake(port: number, origin: string): Promise<string> {
 		setTimeout(() => finish(buffer.split("\r\n")[0] ?? ""), 2_000).unref?.();
 	});
 }
-
 
 function fakeShareUrls(): LanShareUrls {
 	return {

@@ -51,9 +51,7 @@ describe("first-party plugin roots", () => {
 			.filter(entry => entry.isDirectory())
 			.map(entry => entry.name);
 
-		const discovered = (await discoverBundledPluginPaths({ scope: "all" })).map(entry =>
-			entry.replaceAll("\\", "/"),
-		);
+		const discovered = (await discoverBundledPluginPaths({ scope: "all" })).map(entry => entry.replaceAll("\\", "/"));
 		const foundInClient = discovered.filter(entry => entry.includes("packages/client/"));
 
 		// A promoted package declares itself with a `musepi` manifest; only those are
@@ -71,7 +69,9 @@ describe("first-party plugin roots", () => {
 		}
 
 		expect(pluginNames.length).toBeGreaterThan(0);
-		const missing = pluginNames.filter(name => !foundInClient.some(entry => entry.includes(`packages/client/${name}/`)));
+		const missing = pluginNames.filter(
+			name => !foundInClient.some(entry => entry.includes(`packages/client/${name}/`)),
+		);
 		expect(missing).toEqual([]);
 	});
 });

@@ -17,15 +17,15 @@
  * and the provider boundary carries a keyed placeholder instead of the value.
  */
 
+import type { RpcClient } from "@musepi/client-core";
 import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
 import { formatWhen } from "@musepi/client-core/src/lib/format";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import { KeyRound, Lock, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { HeightMorph } from "@musepi/client-ui-primitives";
 import { tapFeedback } from "../../lib/haptic";
 import { useConfirm } from "../../lib/prompt-dialog";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

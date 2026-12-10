@@ -170,7 +170,11 @@ export class ChatTranscriptBuilder {
 		const previous = this.#waitingPoll;
 		if (!previous) return;
 		this.#waitingPoll = null;
-		if (nextToolName === "job_output" && previous.isDisplaceableBlock() && this.container.isBlockUncommitted(previous)) {
+		if (
+			nextToolName === "job_output" &&
+			previous.isDisplaceableBlock() &&
+			this.container.isBlockUncommitted(previous)
+		) {
 			this.container.removeChild(previous);
 		}
 		previous.seal();
@@ -457,7 +461,11 @@ export class ChatTranscriptBuilder {
 		if (!pending) return;
 		pending.updateResult(message, false, message.toolCallId);
 		this.#pendingTools.delete(message.toolCallId);
-		if (message.toolName === "job_output" && pending instanceof ToolExecutionComponent && pending.isDisplaceableBlock()) {
+		if (
+			message.toolName === "job_output" &&
+			pending instanceof ToolExecutionComponent &&
+			pending.isDisplaceableBlock()
+		) {
 			this.#waitingPoll = pending;
 		} else if (
 			message.toolName === "todo" &&

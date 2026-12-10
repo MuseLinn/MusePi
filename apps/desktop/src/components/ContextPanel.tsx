@@ -9,6 +9,7 @@ import {
 	useSensor,
 	useSensors,
 } from "@dnd-kit/core";
+import type { RpcClient } from "@musepi/client-core";
 import {
 	AgentsPanel,
 	replaceTabs,
@@ -20,6 +21,8 @@ import {
 } from "@musepi/client-core";
 import { fmtCost } from "@musepi/client-core/src/lib/format";
 import { useShellLayout } from "@musepi/client-core/src/lib/responsive-shell";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
+import { restrictToXAxis } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { AgentSnapshot, ContextUsageProjection, PdfQuoteAnchor, WireMessage } from "@musepi/pi-wire";
 import {
@@ -45,7 +48,6 @@ import {
 import { createPortal } from "react-dom";
 import { browserPanelDescriptor, browserTarget, reconcileBrowserPanelTabs } from "../lib/browser-panel-tabs";
 import { containingBlockOrigin } from "../lib/containing-block-origin";
-import { restrictToXAxis } from "@musepi/client-ui-settings-form";
 import {
 	canMoveEditorHistory,
 	type EditorHistoryDirection,
@@ -106,7 +108,6 @@ import {
 	setPanelOccupancy,
 } from "../lib/panel-width";
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
-import type { RpcClient } from "@musepi/client-core";
 import type { GuiSessionState } from "../lib/session-store";
 import {
 	RIGHT_PANEL_SLOT,
@@ -128,7 +129,6 @@ import {
 } from "../lib/surfaces/registry";
 import type { UsePanelTabsResult } from "../lib/use-panel-tabs";
 import { type PointerDragHandlers, usePointerDrag } from "../lib/use-pointer-drag";
-import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { ArtifactsPanel } from "./ArtifactsPanel";
 import { BotManagePane } from "./BotManagePane";
 import { ContextMenu } from "./ContextMenu";

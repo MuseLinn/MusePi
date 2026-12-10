@@ -9,7 +9,14 @@
 import { describe, expect, it } from "bun:test";
 import type { ProxyAssistantMessageEvent } from "@musepi/pi-agent-core/proxy";
 import { type ProxyMessageEventStream, streamProxy } from "@musepi/pi-agent-core/proxy";
-import type { AssistantMessage, AssistantMessageEvent, GenerateContext, FetchImpl, Model, ToolCall } from "@musepi/pi-ai";
+import type {
+	AssistantMessage,
+	AssistantMessageEvent,
+	FetchImpl,
+	GenerateContext,
+	Model,
+	ToolCall,
+} from "@musepi/pi-ai";
 import { getStreamingPartialJson } from "@musepi/pi-ai/utils/block-symbols";
 import { buildModel } from "@musepi/pi-catalog/build";
 

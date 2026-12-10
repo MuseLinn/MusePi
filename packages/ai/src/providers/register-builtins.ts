@@ -49,7 +49,11 @@ import type { OpenAIResponsesOptions } from "./openai-responses";
 // ---------------------------------------------------------------------------
 
 interface LazyProviderModule<TApi extends Api> {
-	stream: (model: Model<TApi>, context: GenerateContext, options: OptionsForApi<TApi>) => AsyncIterable<AssistantMessageEvent>;
+	stream: (
+		model: Model<TApi>,
+		context: GenerateContext,
+		options: OptionsForApi<TApi>,
+	) => AsyncIterable<AssistantMessageEvent>;
 }
 
 interface AnthropicProviderModule {
@@ -133,7 +137,11 @@ interface CursorProviderModule {
 }
 
 interface DevinProviderModule {
-	streamDevin: (model: Model<"devin-agent">, context: GenerateContext, options: DevinOptions) => AssistantMessageEventStream;
+	streamDevin: (
+		model: Model<"devin-agent">,
+		context: GenerateContext,
+		options: DevinOptions,
+	) => AssistantMessageEventStream;
 }
 
 interface BedrockProviderModule {

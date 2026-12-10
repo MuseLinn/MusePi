@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamGoogle } from "@musepi/pi-ai/providers/google";
-import type { AssistantMessageEvent, GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { AssistantMessageEvent, FetchImpl, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const context: GenerateContext = { messages: [{ role: "user", content: "hi", timestamp: 1 }] };

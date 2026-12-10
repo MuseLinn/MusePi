@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as http2 from "node:http2";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { streamCursor } from "@musepi/pi-ai/providers/cursor";
-import type { GenerateContext, CursorToolResultHandler, Model, ToolResultMessage } from "@musepi/pi-ai/types";
+import type { CursorToolResultHandler, GenerateContext, Model, ToolResultMessage } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import {
 	AgentServerMessageSchema,

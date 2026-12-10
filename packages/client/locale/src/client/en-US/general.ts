@@ -283,7 +283,8 @@ export const general = {
 	"general.approvalModeYoloHint": "Auto-approves every tier; user policies can still block",
 	"general.approvalShortReview": "Review",
 	"general.approvalModeReview": "Review for me",
-	"general.approvalModeReviewHint": "Auto-approve reads and writes; hand command execution to the approval model first and come back to you when it is unsure",
+	"general.approvalModeReviewHint":
+		"Auto-approve reads and writes; hand command execution to the approval model first and come back to you when it is unsure",
 	"general.noGoal": "No goal",
 	"general.goal": "Goal",
 	"general.nextMessageBecomesGoal": "The next message becomes the goal objective",

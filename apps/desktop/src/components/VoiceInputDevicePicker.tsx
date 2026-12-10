@@ -1,9 +1,8 @@
 import { t, tLoose } from "@musepi/client-core";
 import { type ReactNode, useEffect, useState } from "react";
 import "../i18n/voice";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
+import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { enumerateMicDevices, getVoiceInputDevice, type MicDevice, setVoiceInputDevice } from "../lib/voice";
-import { Icon } from "@musepi/client-ui-primitives";
 
 type MonitorError = "denied" | "unavailable" | null;
 
