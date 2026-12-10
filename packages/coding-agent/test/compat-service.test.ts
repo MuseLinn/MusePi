@@ -17,7 +17,7 @@ import {
 	HOST_SERVICES,
 	missingServiceDependencies,
 } from "../src/extensibility/plugins/runtime/cordis-entry";
-import { resetHostRoot } from "../src/extensibility/plugins/runtime/host-root";
+import { hostRoot, resetHostRoot } from "../src/extensibility/plugins/runtime/host-root";
 import { ensureCompatService } from "../src/extensibility/plugins/runtime/root-services";
 import { CompatService } from "../src/extensibility/plugins/services/compat-service";
 import { PLUGIN_SERVICE_NAMES } from "../src/extensibility/plugins/services/plugin-carrier";
@@ -63,6 +63,15 @@ describe("compat service", () => {
 		// filesystem round trip per provider for a package that has no path yet.
 		const compat = await ensureCompatService();
 		expect(await compat.describeAll("")).toEqual([]);
+	});
+
+	it("mounts compat alone, not the other root service rows", async () => {
+		// A host reader that only needs a format answer must not pay for
+		// twenty-eight unrelated service fibers. A plugin mount still gets them
+		// through ensureRootServices, which awaits this same compat promise.
+		await ensureCompatService();
+		expect(hostRoot().get("compat", false)).toBeDefined();
+		expect(hostRoot().get("tools", false)).toBeUndefined();
 	});
 
 	it("refuses a duplicate provider id instead of replacing it", async () => {
