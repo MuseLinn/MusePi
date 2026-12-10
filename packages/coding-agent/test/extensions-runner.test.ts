@@ -1611,6 +1611,13 @@ describe("ExtensionRunner", () => {
 
 			const disabled = await discoverAndLoadExtensions([], tempDir.path(), undefined, ["hook:pre:guard:guard.ts"]);
 			expect(disabled.extensions.find(extension => extension.path === hookPath)).toBeUndefined();
+			// Ambient discovery in a source checkout also loads every bundled
+			// plugin. Leave no global provider behind: a later suite that mounts
+			// the same plugin (the host-level fiber runtime) would collide on
+			// the tool/compaction registries.
+			for (const extension of [...loaded.extensions, ...disabled.extensions]) {
+				await disposePluginPrimitives(extension);
+			}
 		});
 
 		it("uses the configured tool_call timeout and fails closed so a hung extension cannot block execution (#3948)", async () => {

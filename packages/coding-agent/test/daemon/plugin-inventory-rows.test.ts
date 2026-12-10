@@ -13,6 +13,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
 import { ExtensionService } from "../../src/daemon/services/extension-service";
+import { disposePluginPrimitives } from "../../src/extensibility/plugins/runtime/cordis-primitives";
 import { isolateAgentDirForTest, restoreAgentDirForTest } from "../helpers/isolate-agent-dir";
 
 type PresetRow = { name: string; entryId: string | null; enabled: boolean; fiberPhase: "active" | "failed" | null };
@@ -88,6 +89,12 @@ describe("extensions.list preset inventory rows", () => {
 	}, 60000);
 
 	afterAll(async () => {
+		// `list()` loads (and applies) every ambient extension to build its
+		// inventory. Dispose them so the global tool/compaction registries do
+		// not collide with a later suite that mounts the same plugins.
+		for (const extension of await service.getExtensions().catch(() => [])) {
+			await disposePluginPrimitives(extension as never);
+		}
 		await Promise.all([
 			restoreAgentDirForTest(agentDir),
 			fs.rm(cwd, { recursive: true, force: true }),
