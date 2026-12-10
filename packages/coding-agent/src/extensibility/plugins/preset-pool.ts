@@ -9,7 +9,7 @@
  */
 import type { PresetPluginRow } from "../../presets/resolve";
 import type { EventBus } from "../../utils/event-bus";
-import type { PresetEntryResolver } from "./preset-registry";
+import type { PresetEntryResolver } from "./preset-runtime";
 import { CordisPresetRuntime, type MountedPresetPlugin } from "./preset-runtime";
 import type { MountContext } from "./runtime/mount";
 

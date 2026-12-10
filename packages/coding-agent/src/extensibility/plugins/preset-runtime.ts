@@ -6,13 +6,12 @@
  * - 生命周期：会话创建时挂载，preset 切换或会话销毁时反向 dispose；effect 随 fiber 回收。
  * - 启停：禁用的行不挂载；`isolate` 通过 `Context.isolate()` 创建服务 realm。
  * - 冲突：同路径的 preset 注册取代普通会话注册，不重复导入；persona 不再有宿主特例，它就是一行插件。
- * - 检视入口：本文件、`preset-registry.ts`、profile preset 解析与 SDK 会话测试。
+ * - 检视入口：本文件、`preset-pool.ts`、profile preset 解析与 SDK 会话测试。
  */
 import type { Context, Fiber } from "@deepseek-ai/cordis";
 import type { PresetPluginRow } from "../../presets/resolve";
 import type { EventBus } from "../../utils/event-bus";
 import type { Extension } from "../extensions/types";
-import type { PresetEntryResolver } from "./preset-registry";
 import { HOST_SERVICES, providedServices, type ServiceRegistry } from "./runtime/cordis-entry";
 import { disposePluginPrimitives } from "./runtime/cordis-primitives";
 import { type MountContext, mountPlugin } from "./runtime/mount";
@@ -21,6 +20,11 @@ export interface MountedPresetPlugin {
 	fiber: Fiber;
 	extension: Extension;
 	row: PresetPluginRow;
+}
+
+/** Resolve a row's package name to the entry paths to mount for it. */
+export interface PresetEntryResolver {
+	resolveEntries(): Promise<Map<string, string[]>>;
 }
 
 export interface PresetMountResult {
