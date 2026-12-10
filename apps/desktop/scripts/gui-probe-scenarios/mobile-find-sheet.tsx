@@ -86,7 +86,10 @@ export default {
 				rowsAreTouchTargets: rows.every(row => row.getBoundingClientRect().height >= 48),
 				// The snippet clamps rather than growing the card.
 				longSnippetClamped:
-					snippetStyle === null ? null : snippetStyle.webkitLineClamp === "2" || snippetStyle.lineClamp === "2",
+					snippetStyle === null
+						? null
+						: snippetStyle.webkitLineClamp === "2" ||
+							snippetStyle.getPropertyValue("line-clamp") === "2",
 				// It also must not overflow its row horizontally.
 				noHorizontalOverflow:
 					card === null
