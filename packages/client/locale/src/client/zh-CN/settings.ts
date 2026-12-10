@@ -848,6 +848,8 @@ export const settings = {
 	"settings.chooseLightDark.info": "选择浅色、深色或跟随系统主题。",
 	"settings.windowTransparency": "窗口透明度",
 	"settings.windowTransparencyDescription": "关闭后玻璃背景变为不透明，隐藏透明度调节。",
+	"settings.composerTint": "输入框底色",
+	"settings.composerTintDescription": "输入的磨砂与边光始终保留；关闭后不再铺一层底色，直接透出背后的内容。",
 	"settings.customAccent": "自定义强调色",
 	"settings.customAccentShort": "自定义",
 	"settings.interfaceFontSize": "界面字体大小",

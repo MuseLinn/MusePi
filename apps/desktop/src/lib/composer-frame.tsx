@@ -605,9 +605,9 @@ export function ComposerFrame({
 		<div
 			// The OUTER tray is the floating glass pane: it is the surface that
 			// floats over the page, so its warp samples the welcome art and the
-			// transcript behind it. The inner card is an opaque concentric
-			// hairline — a child of an opaque box cannot refract, so the
-			// material must live here, not one level down.
+			// transcript behind it. The inner card repeats the material's 1px
+			// edge — a child of the pane cannot refract, so the material itself
+			// must live here, not one level down.
 			className="gui-composer-shell gui-liquid-glass"
 			data-snow={seasonalActive ? "true" : undefined}
 			data-season={seasonalActive ? activeSeason : undefined}

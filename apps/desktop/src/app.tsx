@@ -177,7 +177,7 @@ import {
 import { copyToClipboard, openExternalUrl, openMiniChat } from "./lib/electron";
 import { escapeStopsTurn } from "./lib/escape-stop";
 import { invalidateGitStatuses } from "./lib/git-status-cache";
-import { applyGlass, applyGlassMaterial } from "./lib/glass";
+import { applyComposerTint, applyGlass, applyGlassMaterial, COMPOSER_TINT_KEY } from "./lib/glass";
 import { syncLidSleepToShell } from "./lib/lid-sleep-sync";
 import { watchManagedBrowserBridge } from "./lib/managed-browser-bridge";
 import { applyMotionPreference, readMotionPreference } from "./lib/motion-pref";
@@ -661,6 +661,9 @@ function AppInner(): ReactNode {
 			// Desktop shell: mirror the toggle + theme onto the native window
 			// material (light scheme → bright vibrancy, dark → under-window).
 			applyGlassMaterial(glassEnabled);
+			// 外观 → 输入框底色: the composer tray keeps its frost and rim; this
+			// only decides whether it also lays the thick neutral tint.
+			applyComposerTint(localStorage.getItem(COMPOSER_TINT_KEY) !== "0");
 			applyMotionPreference(readMotionPreference());
 			if (localStorage.getItem("musepi-gui-images") === "0") document.documentElement.classList.add("gui-no-images");
 			else document.documentElement.classList.remove("gui-no-images");

@@ -35,6 +35,17 @@ export function applyGlass(): void {
 
 export type GlassMaterialStyle = "light" | "dark";
 
+/** Composer surface tint (settings → 外观 → 输入框底色). The tray always keeps
+ *  its frost and rim; this decides whether it also lays the thick neutral
+ *  tint. Default ON, so only the explicit "0" turns it off. */
+export const COMPOSER_TINT_KEY = "musepi-gui-composer-tint";
+
+/** Mirror the composer-tint preference onto the root attribute the stylesheet
+ *  reads. Both the startup pass and the settings switch go through here. */
+export function applyComposerTint(enabled: boolean): void {
+	document.documentElement.dataset.composerTint = enabled ? "on" : "off";
+}
+
 /**
  * Mirror the glass state onto the native window material (electron shell).
  * Call whenever the transparency toggle, the theme, or the window's

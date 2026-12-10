@@ -26,6 +26,8 @@ lang: zh-CN
 
 ## 底排控件
 
+- **托盘才是玻璃面，输入卡只复用它的边**（`gui-composer.css`）：外壳浮在页面之上，所以 `.gui-liquid-glass` 挂在外壳。托盘里的子元素弯不到背后的东西（采到的只是托盘自己的填充），所以内层卡只复用材质的 1px 边——上亮带、左右暗线、下暗线，四角不闭合。浅色先把厚 tint 混向 raised 再叠 alpha，82% 落在页面的近白灰上而不是主题的蓝灰；「外观 → 输入框底色」（`data-composer-tint="off"`）会去掉 tint，保留磨砂、边与抬升。
+
 - **footer 控件是输入框托盘上的填充**(`gui-composer.css`):审批、设计风格、圆图标、模型胶囊与发送控件共用**同一套配方**——托盘自身的玻璃上叠 `--glass-bg`,高光边(`--glass-edge-hi` / `--glass-edge-lo`)作 inset box-shadow,`::before` 上对角 `--glass-sheen`,按下走 `--spring-liquid`。它们**不带** `backdrop-filter`:挂在 opaque 托盘里的子元素只能采样托盘自己的填充,弯不到任何东西。**这圈边不是 border**——999px 圆角上真画 1px border 就会渲染出一圈可见环。armed 状态保持同一玻璃面,只让**颜色**承载状态;底排右侧统一 26px 高。欢迎页的建议 chip 落在托盘下方,所以它们本身就是 pane。
 - **一个 class 只有一个归属:`.gui-approval` 属于审批卡片,不属于 footer 胶囊。** 这个 class 同时被审批**卡片**(`ApprovalCard.tsx`,它画 `--color-warning-soft` 是正当的)和 footer 胶囊(`approval-mode-button.tsx`)使用,改这个共享类就会给无边框胶囊底下画出一整个警告色胶囊。所以 footer 胶囊带 `--pill` 修饰类清掉 padding/radius/background(`padding: 0; border-radius: 0; background: transparent`),而不是把共享类改透明。**改共享 class 前先 grep 全部使用点。**
 

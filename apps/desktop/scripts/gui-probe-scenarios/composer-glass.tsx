@@ -34,7 +34,8 @@ const shell = (width = 820): ReactNode => (
 		<div style={STRIPES} />
 		<div className="gui-composer" style={{ width, margin: "80px auto 0" }}>
 			{/* The tray is the pane (it is what floats over the stripes), and the
-			 * inner card is a concentric hairline — exactly the app's structure. */}
+			 * inner card repeats the material's 1px edge — exactly the app's
+			 * structure. */}
 			<div className="gui-composer-shell gui-liquid-glass">
 				<div
 					className="gui-composer-frame"

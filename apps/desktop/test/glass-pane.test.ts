@@ -128,7 +128,7 @@ afterAll(async () => {
 });
 
 describe("floating-glass pane", () => {
-	test("puts the material on the tray and leaves the inner card a hairline", async () => {
+	test("puts the material on the tray and leaves the inner card the edge", async () => {
 		const composer = await page.evaluate(() => {
 			// The tray is the surface that floats over the page, so IT carries the
 			// material. The inner card is a child of the tray: a backdrop-filter
@@ -147,6 +147,7 @@ describe("floating-glass pane", () => {
 				trayEdge: getComputedStyle(tray, "::after").boxShadow,
 				frameWarpCount: frame.querySelectorAll(".gui-liquid-glass-warp").length,
 				frameEdge: getComputedStyle(frame, "::after").content,
+				frameRim: getComputedStyle(frame).boxShadow,
 				frameRadius: getComputedStyle(frame).borderTopLeftRadius,
 			};
 		});
@@ -159,7 +160,39 @@ describe("floating-glass pane", () => {
 		// The inner card is concentric, not a second pane.
 		expect(composer.frameWarpCount).toBe(0);
 		expect(composer.frameEdge).toBe("none");
+		// The inner card repeats the material's EDGE at 1px (lit top band, side
+		// lines, dim bottom) so the field still reads as a glass frame inside the
+		// tray's tint. A closed 1px ring would read as a border instead.
+		expect(composer.frameRim).toContain("inset");
+		expect(composer.frameRim).toContain("0px 1px 0px 0px inset");
+		expect(composer.frameRim).toContain("1px 0px 0px 0px inset");
+		expect(composer.frameRim).not.toContain("0px 0px 0px 1px inset");
 		expect(composer.frameRadius).toBe("12px");
+	});
+
+	test("drops the composer tint on request, keeping frost and rim", async () => {
+		const read = () =>
+			page.evaluate(() => {
+				const tray = document.getElementById("tray")!;
+				const frame = document.getElementById("frame")!;
+				const frost = tray.querySelector<HTMLElement>(".gui-liquid-glass-frost");
+				return {
+					fill: getComputedStyle(tray).backgroundColor,
+					frost: frost ? getComputedStyle(frost).backdropFilter : "none",
+					rim: getComputedStyle(frame).boxShadow,
+				};
+			});
+		await page.evaluate(() => {
+			document.documentElement.dataset.composerTint = "off";
+		});
+		const off = await read();
+		expect(off.fill).toBe("rgba(0, 0, 0, 0)");
+		// 外观 → 输入框底色 removes the fill, not the material's frost or edge.
+		expect(off.frost).toContain("blur");
+		expect(off.rim).toContain("inset");
+		await page.evaluate(() => {
+			delete document.documentElement.dataset.composerTint;
+		});
 	});
 
 	test("paints the tint once", async () => {

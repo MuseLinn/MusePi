@@ -95,7 +95,7 @@ import {
 	setCompanionDecorFlag,
 } from "../../lib/companion-decor";
 import { PET_CHANGED_EVENT } from "../../lib/companion-events";
-import { applyGlassMaterial } from "../../lib/glass";
+import { applyComposerTint, applyGlassMaterial, COMPOSER_TINT_KEY } from "../../lib/glass";
 import { nativeHighlight } from "../../lib/highlight";
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
@@ -333,6 +333,10 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 	const [glassEnabled, setGlassEnabled] = useState<boolean>(
 		() => localStorage.getItem("musepi-gui-glass-enabled") !== "0",
 	);
+	// Composer glass tint (settings → 外观 → 输入框底色). ON = the tray paints the
+	// neutral thick tint; OFF = frost and rim only. The root attribute is what
+	// the stylesheet reads, so the row and App both write it.
+	const [composerTint, setComposerTint] = useState<boolean>(() => localStorage.getItem(COMPOSER_TINT_KEY) !== "0");
 	const [avatarId, setAvatarId] = useState<string>(avatarPresetId);
 	const [punkSeedInput, setPunkSeedInput] = useState<string>(userPunkSeed() ?? "");
 	const [lightCodeTheme, setLightCodeTheme] = useState<string>(
@@ -656,6 +660,27 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							applyGlassMaterial(next);
 						}}
 						aria-label={t("settings.windowTransparency")}
+					>
+						<span className="gui-toggle-knob" />
+					</button>
+				</div>
+				<div className="gui-settings-row">
+					<div>
+						<div className="gui-settings-row-label">{t("settings.composerTint")}</div>
+						<div className="gui-settings-row-desc">{t("settings.composerTintDescription")}</div>
+					</div>
+					<button
+						type="button"
+						role="switch"
+						aria-checked={composerTint}
+						className={`gui-toggle${composerTint ? " gui-toggle--on" : ""}`}
+						onClick={() => {
+							const next = !composerTint;
+							setComposerTint(next);
+							setPref(COMPOSER_TINT_KEY, next ? "1" : "0");
+							applyComposerTint(next);
+						}}
+						aria-label={t("settings.composerTint")}
 					>
 						<span className="gui-toggle-knob" />
 					</button>
