@@ -36,7 +36,7 @@ interface BotLanePluginApi {
 }
 
 export const name = "musepi-bot-lane";
-export const inject = [] as const;
+export const inject = ["destinations", "slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: BotLanePluginApi): void {

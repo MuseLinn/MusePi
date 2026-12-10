@@ -24,7 +24,7 @@ interface GeneralSettingsPluginApi {
 }
 
 export const name = "musepi-ui-settings-general";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: GeneralSettingsPluginApi): void {

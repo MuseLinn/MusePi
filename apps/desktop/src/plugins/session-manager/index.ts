@@ -20,7 +20,7 @@ interface SessionManagerPluginApi {
 }
 
 export const name = "musepi-session-manager";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: SessionManagerPluginApi): void {

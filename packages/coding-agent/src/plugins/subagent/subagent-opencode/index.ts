@@ -17,7 +17,7 @@ import type { Config } from "./config";
 export { Config } from "./config";
 
 export const name = "musepi-subagent-opencode";
-export const inject = ["subagents"] as const;
+export const inject = ["subagents", "rpc"] as const;
 export const provide = [] as const;
 
 function parseOpenCodeEvent(value: unknown): ExternalJsonlEvent | undefined {

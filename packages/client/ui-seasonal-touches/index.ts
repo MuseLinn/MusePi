@@ -20,7 +20,7 @@ interface SeasonalTouchesPluginApi {
 }
 
 export const name = "musepi-ui-seasonal-touches";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: SeasonalTouchesPluginApi): void {

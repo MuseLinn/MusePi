@@ -25,7 +25,7 @@ interface MediaSettingsPluginApi {
 }
 
 export const name = "musepi-ui-settings-media";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: MediaSettingsPluginApi): void {

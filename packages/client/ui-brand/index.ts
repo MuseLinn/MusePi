@@ -25,7 +25,7 @@ interface UiBrandPluginApi {
 }
 
 export const name = "musepi-ui-brand";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: UiBrandPluginApi): void {

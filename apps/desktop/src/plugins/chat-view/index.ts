@@ -16,7 +16,7 @@ interface ChatViewPluginApi {
 }
 
 export const name = "musepi-chat-view";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: ChatViewPluginApi): void {

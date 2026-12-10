@@ -25,7 +25,7 @@ interface AppearanceSettingsPluginApi {
 }
 
 export const name = "musepi-ui-settings-appearance";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: AppearanceSettingsPluginApi): void {

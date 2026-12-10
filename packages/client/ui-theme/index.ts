@@ -23,7 +23,7 @@ interface UiThemePluginApi {
 }
 
 export const name = "musepi-ui-theme";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: UiThemePluginApi): void {

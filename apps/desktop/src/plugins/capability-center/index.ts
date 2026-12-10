@@ -16,7 +16,7 @@ interface CapabilityPluginApi {
 }
 
 export const name = "musepi-capability-center";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: CapabilityPluginApi): void {

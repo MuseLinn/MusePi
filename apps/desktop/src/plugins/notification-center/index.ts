@@ -19,7 +19,7 @@ interface NotificationsPluginApi {
 }
 
 export const name = "musepi-notification-center";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: NotificationsPluginApi): void {

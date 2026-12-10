@@ -2,7 +2,7 @@ import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions
 import { createTaskCardStyleExtension } from "@musepi/pi-coding-agent/musepi/swarm/task-card-style";
 
 export const name = "musepi-task-card-style";
-export const inject = [] as const;
+export const inject = ["settings"] as const;
 export const provide = [] as const;
 
 const registerTaskCardStyle = createTaskCardStyleExtension({ enabled: true });

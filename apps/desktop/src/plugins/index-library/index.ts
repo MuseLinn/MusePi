@@ -25,7 +25,7 @@ interface IndexLibraryPluginApi {
 }
 
 export const name = "musepi-index-library";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: IndexLibraryPluginApi): void {
