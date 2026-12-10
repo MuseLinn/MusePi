@@ -90,7 +90,7 @@ describe("MemoryProtocolHandler", () => {
 	});
 
 	it("advertises memory URLs only while a memory backend is enabled", () => {
-		const settings = Settings.isolated();
+		const settings = Settings.isolated({ "memory.backend": "off" });
 		const session: ToolSession = {
 			cwd: process.cwd(),
 			hasUI: false,
@@ -413,7 +413,7 @@ async function withMnemopiSession(
 	fn: (fixture: MnemopiFixture) => Promise<void>,
 	options: { bank?: string } = {},
 ): Promise<void> {
-	const dbDir = TempDir.createSync(`memory-protocol-mnemopi-${Date.now()}-`);
+	const dbDir = TempDir.createSync(`@memory-protocol-mnemopi-${Date.now()}-`);
 	const bank = options.bank ?? "test-bank";
 	const config = {
 		dbPath: dbDir.join("mnemopi.db"),
