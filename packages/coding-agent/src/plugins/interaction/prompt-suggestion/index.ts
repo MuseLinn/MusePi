@@ -35,7 +35,7 @@ interface SuggestionState {
  * without a composer (print, RPC, TUI) call nothing at all, because they never
  * receive `ctx.showSuggestion`.
  */
-export function apply(pi: PluginAPI): void {
+export function apply(ctx: PluginAPI): void {
 	const states = new WeakMap<object, SuggestionState>();
 	const stateFor = (ctx: ExtensionContext): SuggestionState => {
 		const key = ctx.sessionManager;
@@ -116,16 +116,16 @@ export function apply(pi: PluginAPI): void {
 		}
 	};
 
-	pi.on("agent_end", (event, ctx) => {
+	ctx.on("agent_end", (event, ctx) => {
 		void predict(ctx, event);
 	});
-	pi.on("turn_start", (_event, ctx) => {
+	ctx.on("turn_start", (_event, ctx) => {
 		cancel(ctx);
 	});
-	pi.on("input", (_event, ctx) => {
+	ctx.on("input", (_event, ctx) => {
 		cancel(ctx);
 	});
-	pi.on("session_shutdown", (_event, ctx) => {
+	ctx.on("session_shutdown", (_event, ctx) => {
 		cancel(ctx);
 	});
 }

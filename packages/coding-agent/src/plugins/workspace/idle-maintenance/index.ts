@@ -33,7 +33,7 @@ const MEMORY_MAX_SECONDS = 86_400;
  * A plugin instance can serve several sessions, so state is bucketed by the
  * session's manager; one session's activity never cancels another's timer.
  */
-export function apply(pi: PluginAPI): void {
+export function apply(ctx: PluginAPI): void {
 	const states = new WeakMap<object, IdleState>();
 
 	const stateFor = (ctx: ExtensionContext): IdleState => {
@@ -174,28 +174,28 @@ export function apply(pi: PluginAPI): void {
 		armMemory(ctx, state, scheduledFor);
 	};
 
-	pi.on("agent_end", (_event, ctx) => {
+	ctx.on("agent_end", (_event, ctx) => {
 		arm(ctx);
 	});
-	pi.on("turn_start", (_event, ctx) => {
+	ctx.on("turn_start", (_event, ctx) => {
 		cancel(ctx);
 	});
-	pi.on("input", (_event, ctx) => {
+	ctx.on("input", (_event, ctx) => {
 		cancel(ctx);
 	});
-	pi.on("auto_compaction_start", (_event, ctx) => {
+	ctx.on("auto_compaction_start", (_event, ctx) => {
 		cancel(ctx);
 	});
-	pi.on("session_switch", (_event, ctx) => {
+	ctx.on("session_switch", (_event, ctx) => {
 		cancel(ctx);
 	});
-	pi.on("session_branch", (_event, ctx) => {
+	ctx.on("session_branch", (_event, ctx) => {
 		cancel(ctx);
 	});
-	pi.on("session_tree", (_event, ctx) => {
+	ctx.on("session_tree", (_event, ctx) => {
 		cancel(ctx);
 	});
-	pi.on("session_shutdown", (_event, ctx) => {
+	ctx.on("session_shutdown", (_event, ctx) => {
 		cancel(ctx);
 	});
 }

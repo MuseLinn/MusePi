@@ -21,11 +21,11 @@ export const provide = [] as const;
  * profile can drop the component without touching the built-in tool slate; the
  * maintenance loop only needs the active tool names to detect `new_context`.
  */
-export function apply(pi: PluginAPI): void {
+export function apply(ctx: PluginAPI): void {
 	const enabled = ({ settings }: { settings: { get(key: string): unknown } }) =>
 		settings.get("compaction.experimentalContextManagement") === true;
 
-	pi.on("context", (event, ctx) => {
+	ctx.on("context", (event, ctx) => {
 		const notes = getContextNotes(ctx.sessionManager.getBranch());
 		const rendered = renderContextNotes(ctx.sessionManager.getBranch());
 		if (!notes || rendered.length === 0) return;
@@ -44,7 +44,7 @@ export function apply(pi: PluginAPI): void {
 		};
 	});
 
-	pi.tools.register({
+	ctx.tools.register({
 		name: "context_notes",
 		label: "Context Notes",
 		description: contextNotesDescription,
@@ -90,7 +90,7 @@ export function apply(pi: PluginAPI): void {
 		},
 	});
 
-	pi.on("context", (event, ctx) => {
+	ctx.on("context", (event, ctx) => {
 		const notes = getContextNotes(ctx.sessionManager.getBranch());
 		const rendered = renderContextNotes(ctx.sessionManager.getBranch());
 		if (!notes || rendered.length === 0) return;
@@ -109,7 +109,7 @@ export function apply(pi: PluginAPI): void {
 		};
 	});
 
-	pi.tools.register({
+	ctx.tools.register({
 		name: "new_context",
 		label: "New Context",
 		description: newContextDescription,
