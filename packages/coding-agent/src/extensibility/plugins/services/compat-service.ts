@@ -31,6 +31,17 @@
  *
  * Mounting lives in `runtime/root-services.ts`, the single owner for every
  * root service row. This class only owns the provider map.
+ *
+ * 能力缝声明（兼容底座外来格式）：
+ * - 名称+ns：`compat`（宿主服务，无 RPC ns）。
+ * - 输入：`register(provider)` 一个 `{ id, describe(dir) }`；`describe(id, dir)` 按 id 读；
+ *   `describeAll(dir)` 问全部 provider，只保留答过的。
+ * - 输出：provider 注册表与各自的只读清单；未注册的格式回答 `undefined`，不造假。
+ * - 生命周期：进程根上单独按需挂载一次（`ensureCompatService`），root 重置后重建；
+ *   provider 由所有者或宿主插件在挂载时注册。
+ * - 启停：always-on；内建 provider 无独立开关，宿主插件注册的 provider 随其 fiber 回收。
+ * - 冲突：重复 id 抛错不覆盖；会话与 preset 注册表不含此名，挂载门直接拒绝。
+ *   检视入口：本文件 + `compat/format-providers.ts` + `runtime/root-services.ts`。
  */
 
 import type { Context } from "@deepseek-ai/cordis";
