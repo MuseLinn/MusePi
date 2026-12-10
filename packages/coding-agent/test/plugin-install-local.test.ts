@@ -22,6 +22,7 @@ import { MarketplaceManager } from "@musepi/pi-coding-agent/extensibility/plugin
 import type { InstalledPlugin } from "@musepi/pi-coding-agent/extensibility/plugins/runtime/types";
 import * as piUtils from "@musepi/pi-utils";
 import { removeWithRetries } from "@musepi/pi-utils";
+import { initThemeSync } from "../src/render/theme/theme";
 
 const FAKE_INSTALLED: InstalledPlugin = {
 	name: "kimi-datasource",
@@ -68,6 +69,10 @@ describe("runPluginCommand({ action: 'install', args: [<local>] })", () => {
 		// Swallow CLI output so test logs stay clean.
 		spyOn(console, "log").mockImplementation(() => undefined);
 		spyOn(console, "error").mockImplementation(() => undefined);
+		// The non-JSON branches print through the theme, and `runPluginCommand`
+		// does not initialize it (the command wrapper does). Do it here so one
+		// test can exercise the human-readable path the terminal user sees.
+		initThemeSync();
 	});
 	afterEach(async () => {
 		// Restore every spy installed in beforeEach plus the per-test
@@ -194,5 +199,23 @@ describe("runPluginCommand({ action: 'install', args: [<local>] })", () => {
 			enabled: true,
 		});
 		expect((await manager.list()).map(plugin => plugin.name)).toContain("kimi-datasource");
+	});
+
+	test("prints the capability report -- formats included -- after a link", async () => {
+		// The CLI is the second install surface: without this line a terminal
+		// user learns nothing about what the package brought, while the desktop
+		// dialog already says it. The fixture declares an omp extension, so the
+		// report has both a verdict and a format to speak about.
+		const localPlugin = await createLocalPlugin(tmpRoot);
+		const output: string[] = [];
+		spyOn(console, "log").mockImplementation(message => {
+			output.push(String(message));
+		});
+
+		await runPluginCommand({ action: "link", args: [localPlugin], flags: {} });
+
+		const text = output.join("\n");
+		expect(text).toContain("安装完成");
+		expect(text).toContain("pi/omp");
 	});
 });

@@ -15,12 +15,29 @@ import {
 	getPluginsCacheDir,
 	MarketplaceManager,
 } from "../extensibility/plugins/marketplace/index.js";
+import type { InstalledPlugin } from "../extensibility/plugins/runtime/types";
 import { theme } from "../render/theme/theme";
 import { packPlugin } from "./plugin-pack";
 
 // =============================================================================
 // Types
 // =============================================================================
+
+/**
+ * Print the install-time capability report when the CLI knows the installed
+ * package. Advisory only: a report failure must not turn a completed install
+ * into an error, and JSON output keeps its schema (the daemon carries the full
+ * object; a CLI consumer that needs it reads the plugin record).
+ */
+async function printCapability(plugin: InstalledPlugin): Promise<void> {
+	try {
+		const { describePluginCapability } = await import("../extensibility/plugins/management/capability-report");
+		const report = await describePluginCapability(plugin);
+		console.log(chalk.dim(`  ${report.summary}`));
+	} catch {
+		// Advisory: see the doc comment above.
+	}
+}
 
 export type PluginAction =
 	| "install"
@@ -428,6 +445,7 @@ async function handleInstall(
 					if (result.manifest.description) {
 						console.log(chalk.dim(`  ${result.manifest.description}`));
 					}
+					await printCapability(result);
 				}
 			} catch (err) {
 				console.error(chalk.red(`${theme.status.error} Failed to install ${spec}: ${err}`));
@@ -462,6 +480,7 @@ async function handleInstall(
 					if (result.manifest.description) {
 						console.log(chalk.dim(`  ${result.manifest.description}`));
 					}
+					await printCapability(result);
 				}
 			}
 		} catch (err) {
@@ -609,6 +628,7 @@ async function handleLink(manager: PluginManager, paths: string[], flags: { json
 			console.log(JSON.stringify(result, null, 2));
 		} else {
 			console.log(chalk.green(`${theme.status.success} Linked ${result.name} from ${paths[0]}`));
+			await printCapability(result);
 		}
 	} catch (err) {
 		console.error(chalk.red(`${theme.status.error} Failed to link: ${err}`));
