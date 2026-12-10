@@ -442,7 +442,7 @@ export interface AgentDefinition {
 }
 
 /**
- * Agent type contributed at runtime via `ctx.registerSubagent` — everything
+ * Agent type contributed at runtime via `ctx.subagents.register` — everything
  * in {@link AgentDefinition} except provenance, which is always "extension".
  * External agents omit `systemPrompt`; local agents still require it.
  */
@@ -468,20 +468,20 @@ export interface SubagentDefinition {
 /** Validate and normalize a plugin-owned subagent registration. */
 export function normalizeSubagentDefinition(def: SubagentDefinition): AgentDefinition {
 	const name = typeof def?.name === "string" ? def.name.trim() : "";
-	if (name === "") throw new Error("registerSubagent requires a non-empty name");
+	if (name === "") throw new Error("ctx.subagents.register requires a non-empty name");
 	if (typeof def.description !== "string" || def.description.trim() === "") {
-		throw new Error(`registerSubagent "${name}" requires a non-empty description`);
+		throw new Error(`ctx.subagents.register "${name}" requires a non-empty description`);
 	}
 	if (def.external !== undefined && typeof def.external !== "function") {
-		throw new Error(`registerSubagent "${name}" field "external" must be a function`);
+		throw new Error(`ctx.subagents.register "${name}" field "external" must be a function`);
 	}
 	if (!def.external && (typeof def.systemPrompt !== "string" || def.systemPrompt.trim() === "")) {
-		throw new Error(`registerSubagent "${name}" requires a non-empty systemPrompt`);
+		throw new Error(`ctx.subagents.register "${name}" requires a non-empty systemPrompt`);
 	}
 	for (const key of ["tools", "connectors", "model", "spawns"] as const) {
 		const value = def[key];
 		if (value !== undefined && !Array.isArray(value) && !(key === "spawns" && value === "*")) {
-			throw new Error(`registerSubagent "${name}" field "${key}" must be an array`);
+			throw new Error(`ctx.subagents.register "${name}" field "${key}" must be an array`);
 		}
 	}
 	return { ...def, name, systemPrompt: def.systemPrompt ?? "", source: "extension" };

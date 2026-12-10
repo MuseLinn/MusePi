@@ -22,7 +22,7 @@ Cordis 插件是 MusePi 的插件形态：它扩展宿主或会话的能力，�
 
 ## 代码契约
 
-入口拿到的是宿主 `Context`（`PluginAPI` 是它的类型别名）。能力通过服务命名空间注册：
+入口拿到宿主 `Context`（`PluginAPI` 是它的类型别名），与 dsh 的插件同一形状：具名导出 `name` / `inject` / `provide`，`apply(ctx, config)` 执行；要发布服务就用 `class extends Service`，在构造函数里 `super(ctx, name)`。`inject` 声明**别的插件**要 `provide` 的名字（宿主服务总是可用），发布的名字由 `provide` 声明，消费者用 `ctx.get(name)` 取。
 
 | 命名空间 | 注册什么 |
 | --- | --- |
@@ -32,10 +32,11 @@ Cordis 插件是 MusePi 的插件形态：它扩展宿主或会话的能力，�
 | `ctx.systemPrompt` | 系统提示词区块 |
 | `ctx.slots` | 界面座位与 widget |
 | `ctx.rpc` | 宿主 RPC 方法与 web 路由 |
-| `ctx.subagents` / `ctx.memory` | 子代理与记忆后端提供者 |
+| `ctx.subagents` / `ctx.memory` / `ctx.credentials` | 子代理、记忆后端、本插件的密钥槽 |
 | `ctx.ui` | 消息/思考渲染器、composer 形状、通知通道、主题 token、状态栏段 |
+| `ctx.session` / `ctx.agent` | 会话作用域监听；模型、思考档、服务档、会话名 |
 
-每个 `register` 返回 disposer；`ctx.effect(() => disposer)` 的清理在卸载时反向执行。插件上下文**没有**平铺的 `pi.register*`：那是 foreign 扩展经兼容层拿到的适配面，不会出现在插件里。
+登记归属于插件 fiber：卸载或重载时 fiber 销毁，记录随之消失，所以登记放在 `apply`（实例级）或 `session_start`（会话级）。需要提前撤销的接口返回 disposer（`ctx.subagents.register`、`ctx.search.register`、`ctx.compaction.*`、`ctx.slots.inject`），把它交给 `ctx.effect` 就随插件回收。插件上下文**没有**平铺的 `pi.register*`：那是 foreign 扩展经兼容层拿到的适配面，不会出现在插件里。
 
 ## 作用域
 

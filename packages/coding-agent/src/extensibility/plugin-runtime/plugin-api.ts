@@ -24,7 +24,6 @@ import type { PromptHostSurface, ScopedPromptHostLedger } from "../../prompts/ho
 import type { CompactionMethodProvider } from "../../session/compaction-method-provider";
 import type { CompactionThresholdStrategy } from "../../session/compaction-threshold-strategy";
 import type { CustomMessagePayload } from "../../session/messages";
-import type { SubagentDefinition } from "../../task/types";
 import type { FileDeleteFallbackHandler, FileWriteFallbackHandler } from "../../tools/file-write-fallback";
 import type { EventBus } from "../../utils/event-bus";
 import type { SearchProviderDescriptor } from "../../web/search/registry";
@@ -531,10 +530,8 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	 * Prompt contribution through the `systemPrompt` Cordis service.
 	 *
 	 * The service is installed on the bus every plugin fiber hangs under
-	 * (`ensurePluginServices`), so this is the real thing rather than a second
-	 * implementation: a migrated plugin and a façade-era plugin append to the same
-	 * `promptSections` record. Reading it through `this.cordis` is what lets a plugin move
-	 * off `ctx.prompts` one at a time instead of in one flag day.
+	 * (`ensurePluginServices`), so a legacy extension and a native plugin append to the
+	 * same `promptSections` record; there is no second implementation to keep in step.
 	 */
 	get systemPrompt(): PluginContextNamespaces["systemPrompt"] {
 		const ctx = this.cordis as unknown as { systemPrompt?: PluginContextNamespaces["systemPrompt"] };
@@ -995,14 +992,6 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 
 	registerSkill(skill: ExtensionSkillDeclaration): void {
 		this.skills.register(skill);
-	}
-
-	registerSubagent(def: SubagentDefinition): { name: string } {
-		return this.subagents.register(def);
-	}
-
-	unregisterSubagent(name: string): boolean {
-		return this.subagents.unregister(name);
 	}
 
 	registerSearchProvider(provider: SearchProviderDescriptor): { id: string } {

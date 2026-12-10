@@ -1,28 +1,40 @@
 import { describe, expect, it } from "bun:test";
 import { ExtensionRunner } from "../extensibility/extensions/runner";
+import type { Extension } from "../extensibility/extensions/types";
 import type { ToolSession } from "../tools/index";
 import { resolveEffectiveSubagentPolicy } from "./structured-subagent";
+import { normalizeSubagentDefinition, type SubagentDefinition } from "./types";
 
 /**
- * Extension-registered subagent types: registration validation on the real
- * runner, plus resolution precedence through
+ * Extension-contributed subagent types: definition validation, the runner's live
+ * read of each plugin record, and resolution precedence through
  * `resolveEffectiveSubagentPolicy` with a stub session.
  *
- * The constructor installs three runtime hooks (`eventErrorSink`,
- * `awaitPendingRegistrations`, `handlerExecutor`), so the runner takes a
- * minimal object that carries those fields; registration itself touches no
- * other collaborator.
+ * Registration itself belongs to `ctx.subagents` (the Cordis service); these
+ * cases seed the record that service writes, which is what the runner reads.
  */
-function testRunner(): ExtensionRunner {
+
+/** A plugin record carrying the definitions a mounted plugin registered. */
+function extensionWith(defs: SubagentDefinition[] = []): Extension {
+	const subagents = new Map(
+		defs.map(def => {
+			const agent = normalizeSubagentDefinition(def);
+			return [agent.name, agent] as const;
+		}),
+	);
+	return { path: "test-plugin", resolvedPath: "test-plugin/index.ts", subagents } as unknown as Extension;
+}
+
+function testRunner(...defs: SubagentDefinition[]): ExtensionRunner {
 	const runtime = {
 		eventErrorSink: undefined as unknown,
 		awaitPendingRegistrations: undefined as unknown,
 		handlerExecutor: undefined as unknown,
 	};
-	return new ExtensionRunner([], runtime as never, "/tmp", null as never, null as never);
+	return new ExtensionRunner([extensionWith(defs)], runtime as never, "/tmp", null as never, null as never);
 }
 
-function def(name: string): { name: string; description: string; systemPrompt: string } {
+function def(name: string): SubagentDefinition {
 	return { name, description: `${name} reviewer`, systemPrompt: `You review ${name}.` };
 }
 
@@ -51,36 +63,37 @@ function stubSession(extra: Record<string, unknown> = {}): ToolSession {
 	} as unknown as ToolSession;
 }
 
-describe("registerSubagent", () => {
+describe("normalizeSubagentDefinition", () => {
 	it("validates names and required text", () => {
-		const runner = testRunner();
-		expect(() => runner.registerSubagent({ ...def(""), description: "d", systemPrompt: "s" })).toThrow(
+		expect(() => normalizeSubagentDefinition({ ...def(""), description: "d", systemPrompt: "s" })).toThrow(
 			/non-empty name/,
 		);
-		expect(() => runner.registerSubagent({ ...def("x"), description: "  " })).toThrow(/description/);
-		expect(() => runner.registerSubagent({ ...def("x"), systemPrompt: "" })).toThrow(/systemPrompt/);
-		expect(() => runner.registerSubagent({ ...def("x"), tools: "read" as unknown as string[] })).toThrow(
+		expect(() => normalizeSubagentDefinition({ ...def("x"), description: "  " })).toThrow(/description/);
+		expect(() => normalizeSubagentDefinition({ ...def("x"), systemPrompt: "" })).toThrow(/systemPrompt/);
+		expect(() => normalizeSubagentDefinition({ ...def("x"), tools: "read" as unknown as string[] })).toThrow(
 			/must be an array/,
 		);
 	});
 
-	it("stores source extension and replaces on re-register", () => {
-		const runner = testRunner();
-		expect(runner.registerSubagent(def("rev"))).toEqual({ name: "rev" });
-		expect(runner.listRegisteredSubagents()).toMatchObject([{ name: "rev", source: "extension" }]);
-		runner.registerSubagent({ ...def("rev"), systemPrompt: "v2" });
-		expect(runner.listRegisteredSubagents()).toHaveLength(1);
-		expect(runner.listRegisteredSubagents()[0]?.systemPrompt).toBe("v2");
-		expect(runner.unregisterSubagent("rev")).toBe(true);
-		expect(runner.unregisterSubagent("rev")).toBe(false);
-		expect(runner.listRegisteredSubagents()).toEqual([]);
+	it("stamps extension provenance", () => {
+		expect(normalizeSubagentDefinition(def("rev")).source).toBe("extension");
+	});
+});
+
+describe("listRegisteredSubagents", () => {
+	it("reads each plugin record live and copies the definitions", () => {
+		const runner = testRunner(def("rev"), def("audit"));
+		const listed = runner.listRegisteredSubagents();
+		expect(listed.map(agent => agent.name)).toEqual(["rev", "audit"]);
+		expect(listed.every(agent => agent.source === "extension")).toBe(true);
+		// A copy: the runner never hands out the record's own object.
+		expect(listed[0]).not.toBe(runner.listRegisteredSubagents()[0]);
 	});
 });
 
 describe("resolveEffectiveSubagentPolicy with registered types", () => {
 	it("resolves a registered-only name with extension source", async () => {
-		const runner = testRunner();
-		runner.registerSubagent(def("registered-reviewer-xyz"));
+		const runner = testRunner(def("registered-reviewer-xyz"));
 		const session = stubSession({
 			extensionRunner: runner,
 		});
@@ -95,8 +108,7 @@ describe("resolveEffectiveSubagentPolicy with registered types", () => {
 	});
 
 	it("prefers registered types over same-named files and lists them when unknown", async () => {
-		const runner = testRunner();
-		runner.registerSubagent(def("task"));
+		const runner = testRunner(def("task"));
 		const session = stubSession({ extensionRunner: runner });
 		const policy = await resolveEffectiveSubagentPolicy({
 			session,
@@ -118,8 +130,7 @@ describe("resolveEffectiveSubagentPolicy with registered types", () => {
 	});
 
 	it("applies disabledAgents to registered types", async () => {
-		const runner = testRunner();
-		runner.registerSubagent(def("gated-xyz"));
+		const runner = testRunner(def("gated-xyz"));
 		const session = stubSession({
 			extensionRunner: runner,
 			settings: stubSettings([["task.disabledAgents", ["gated-xyz"]]]),

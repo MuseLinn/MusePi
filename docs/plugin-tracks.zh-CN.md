@@ -37,7 +37,7 @@ musePi 同时服务两类插件作者，两类的诉求不同：
 
 **Track A 类型名是 `PluginAPI`，它就是 Cordis `Context`**：第一方插件声明 `apply(ctx: PluginAPI, config)`，拿到的是真 context——`ctx.*` 服务命名空间，以及 Cordis 自己的 `effect` / `on` / `logger`。配置是第二个参数，不是 `ctx.config`；没有 `ctx.state`（一个 fiber 一个实例，状态收敛到闭包）。别名只是因为本地多处占用了“Context”这个名字。`ExtensionAPI` 是 Track B 兼容面：适配器多出**转发到同一批服务**的平铺 `pi.register*` 别名、`sendMessage`/`exec`/`getActiveTools` 这类会话动作与 `pi.config` 读取面——只有必须维持旧 `export default (pi)` 扩展工作的包才走它。
 
-**外来动词和 MusePi 自己的旧动词是两种承诺。** Track B 保留的是上游 Pi/omp 扩展真正会调用的面（`pi.on`、`pi.registerTool`、`pi.registerCommand`、`pi.exec` 等）。MusePi 为自己更早的插件发明的动词不属于这个承诺：`pi.registerSubagent` / `pi.unregisterSubagent`（已标 deprecated）、`pi.session.on`、`pi.cordis` 都只是原生服务（`ctx.subagents`、`ctx.session`、真 Context）上的薄别名。面向模型的提示词只写 `ctx.subagents`，所以插件编写指引只有一种拼写。
+**外来动词和 MusePi 自己的旧动词是两种承诺。** Track B 保留的是上游 Pi/omp 扩展真正会调用的面（`pi.on`、`pi.registerTool`、`pi.registerCommand`、`pi.exec` 等）。MusePi 为自己更早的插件发明的动词是**移除**而不是别名：`pi.registerSubagent` / `pi.unregisterSubagent` 已删（写 `ctx.subagents.register(def)`，它返回 disposer）；`pi.session.on`、`pi.cordis` 只作为兼容底座自己的管道保留。面向模型的提示词只写服务，所以插件编写指引只有一种拼写。
 
 不叫 `Context` 的原因：该名字已被 `@deepseek-ai/cordis` 的 `Context`（本宿主挂载 fiber 用的真实 Cordis 上下文）与 `@musepi/pi-ai` 的 `Context`（LLM 请求的消息列表）占用，另有多处本地类型同名，插件别名无法在不遮蔽它们的前提下使用。
 
@@ -48,7 +48,7 @@ musePi 同时服务两类插件作者，两类的诉求不同：
 **分层注册表**：解析顺序是 session 层（两条轨道的注册）→ plugin 层（`registerToolProvider`，按插件代际 scope 注册，首个注册成为进程级默认）→ core（`BUILTIN_TOOLS` 工厂表）。近层遮蔽远层；同一个挂载入口再次挂载会加入现有注册（按挂载计数，最后一个挂载释放时名字才离开），不同入口声称同一个名字仍然报错——这与 dsh「同层重复是组合错误，per-agent 变体走该 agent 的 scope」一致（`pluginProvidesTool` 用于判断 plugin 层是否已提供），disposer 只释放自己那一份挂载。`toolLayerOf` 报告某个名字由哪一层回答。
 
 Track A 入口必须使用**具名导出**：`export const name`、`export const inject`、可选的 `export const provide` / `export const Config`、`export function apply(ctx, config)`。不要写 `export default apply` 或 `export default { ... }`：前者会被宿主解析成 legacy bare factory，`name` / `inject` / `provide` 全部失效；后者不是 dsh 的入口约定。MusePi 的 loader 仍兼容旧写法，但新插件一律用具名导出。
-Track A 的 `apply` 收到同一个对象，既是 `pi`（平铺兼容面），也是 `ctx`（dsh 风格服务面）。新插件应使用 `ctx.tools.register`、`ctx.commands.register`、`ctx.settings.register`、`ctx.prompts.register`、`ctx.slots.register`、`ctx.rpc.register`、`ctx.memory.registerBackendProvider`、`ctx.hmr.onChange`；`pi.registerTool` 等平铺方法只作为既有插件的兼容别名保留。
+Track A 的 `apply` 拿到真 Cordis `Context`：能力就是它上面的服务（`ctx.tools`、`ctx.commands`、`ctx.settings`、`ctx.systemPrompt`、`ctx.slots`、`ctx.rpc`、`ctx.memory`、`ctx.hmr` 等）。插件里没有 `pi` 对象，也没有平铺 `pi.register*`；那层只存在于 foreign 扩展的兼容底座。
 
 这套入口形状由测试守护：`packages/coding-agent/test/first-party-plugin-conformance.test.ts` 与 `apps/desktop/test/plugin-conformance.test.ts` 校验每个插件包都有 `name` / `inject` / `apply`、没有 default 导出、不使用平铺 `pi.register*`，且清单里的入口文件真实存在。
 

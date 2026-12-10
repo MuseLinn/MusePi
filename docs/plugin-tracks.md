@@ -106,10 +106,10 @@ working is loaded through it.
 
 **Foreign verbs and MusePi's own legacy verbs are different promises.** Track B keeps what an
 upstream Pi/omp extension actually calls (`pi.on`, `pi.registerTool`, `pi.registerCommand`,
-`pi.exec`, …). Verbs MusePi invented for its own older plugins are not part of that promise:
-`pi.registerSubagent` / `pi.unregisterSubagent` (deprecated), `pi.session.on` and `pi.cordis` are
-thin aliases over the native service (`ctx.subagents`, `ctx.session`, the real Context). The
-model-facing prompt names only `ctx.subagents`, so authoring guidance has one spelling.
+`pi.exec`, …). MusePi's own older verbs were removed rather than aliased: `pi.registerSubagent` /
+`pi.unregisterSubagent` are gone (write `ctx.subagents.register(def)`; it returns the disposer),
+and `pi.session.on` / `pi.cordis` stay only as the compatibility base's own plumbing. The
+model-facing prompt names only the services, so authoring guidance has one spelling.
 
 Why not `Context`: that name is taken by `@deepseek-ai/cordis`'s `Context` (the real Cordis
 context this host mounts fibers with) and by `@musepi/pi-ai`'s `Context` (the message list of an
@@ -146,11 +146,10 @@ write `export default apply` or `export default { ... }`: the first is parsed as
 factory and `name` / `inject` / `provide` all stop working; the second is not dsh's entry
 convention. MusePi's loader still accepts the old forms, but new plugins always use named
 exports.
-Track A's `apply` receives one object that is both `pi` (the flat compatibility surface) and
-`ctx` (the dsh-style service surface). New plugins should use `ctx.tools.register`,
-`ctx.commands.register`, `ctx.settings.register`, `ctx.prompts.register`, `ctx.slots.register`,
-`ctx.rpc.register`, `ctx.memory.registerBackendProvider`, `ctx.hmr.onChange`; flat methods such
-as `pi.registerTool` remain only as compatibility aliases for existing plugins.
+Track A's `apply` receives the real Cordis `Context`: capabilities are the services on it
+(`ctx.tools`, `ctx.commands`, `ctx.settings`, `ctx.systemPrompt`, `ctx.slots`, `ctx.rpc`,
+`ctx.memory`, `ctx.hmr`, …). There is no `pi` object and no flat `pi.register*` in a plugin;
+that surface exists only in the compatibility base for foreign extensions.
 
 This entry shape is guarded by tests: `packages/coding-agent/test/first-party-plugin-conformance.test.ts`
 and `apps/desktop/test/plugin-conformance.test.ts` check that every plugin package has

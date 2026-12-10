@@ -25,22 +25,24 @@ export async function apply(ctx: PluginAPI, config?: Record<string, unknown>): P
 
 ## 服务面
 
-`PluginAPI` 按命名空间暴露注册点。每个 `register` 返回 disposer；`ctx.effect` 内的清理在卸载时反向执行。
+`PluginAPI` 按命名空间暴露注册点。登记归属于插件 fiber：卸载或重载时记录随 fiber 消失；需要提前撤销的接口返回 disposer（`ctx.subagents.register`、`ctx.search.register`、`ctx.compaction.*`、`ctx.slots.inject`），交给 `ctx.effect` 就随插件回收。
 
 | 命名空间 | 注册什么 |
 | --- | --- |
 | `ctx.tools` | 模型可调用的工具（`register`）、工具视图（`registerView`） |
 | `ctx.commands` | 斜杠命令、快捷键 |
 | `ctx.settings` | 需要用户配置的字段 |
-| `ctx.prompts` | 系统提示词区块 |
+| `ctx.systemPrompt` | 系统提示词区块 |
 | `ctx.slots` | 界面座位与 widget |
 | `ctx.rpc` | 宿主 RPC 方法与 web 路由 |
-| `ctx.subagents` | 子代理提供者 |
-| `ctx.memory` | 记忆后端提供者 |
+| `ctx.subagents` / `ctx.memory` / `ctx.credentials` | 子代理、记忆后端、本插件的密钥槽 |
 | `ctx.magicKeywords` | 触发词 |
 | `ctx.skins` | 滚动条皮肤 |
+| `ctx.ui` | 消息/思考渲染器、composer 形状、通知通道、主题 token、状态栏段 |
+| `ctx.session` / `ctx.agent` | 会话作用域监听；模型、思考档、服务档、会话名 |
+| `ctx.files` / `ctx.services` / `ctx.modes` / `ctx.designSystems` / `ctx.mediaProviders` | 文件回退、后台服务、模式、设计系统、媒体提供者 |
 
-平铺的 `pi.register*` 是 legacy 别名，新插件不要用。
+平铺 `pi.*` 只存在于 foreign 扩展（Pi/omp/Claude Code/Codex）的兼容适配面；MusePi 插件里没有它。
 
 ## 作用域
 

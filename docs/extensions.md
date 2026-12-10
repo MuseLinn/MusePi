@@ -21,13 +21,13 @@ For packaged user-facing extension CLIs/features, see [`user-facing-packages.md`
 A new extension is a **Cordis plugin (Track A)** with a named entry and the `ctx.*` namespaces:
 
 ```ts
-import type { ExtensionAPI } from "@musepi/pi-coding-agent";
+import type { PluginAPI } from "@musepi/pi-coding-agent";
 
 export const name = "my-extension";
 export const inject = [] as const;
 
-export function apply(ctx: ExtensionAPI) {
-  // ctx.tools / ctx.commands / ctx.prompts / ctx.slots / ctx.rpc / ctx.memory / ctx.hmr
+export function apply(ctx: PluginAPI) {
+  // ctx.tools / ctx.commands / ctx.settings / ctx.systemPrompt / ctx.slots / ctx.rpc / ctx.memory / ctx.hmr
 }
 ```
 

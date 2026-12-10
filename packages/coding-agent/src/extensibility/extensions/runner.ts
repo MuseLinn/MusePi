@@ -25,7 +25,7 @@ import { removeScopedPromptHostLedger, replayPromptHostLedger } from "../../prom
 import { setExtensionThemeTokens, type Theme, theme } from "../../render/theme/theme";
 import type { AsyncJobSnapshot } from "../../session/agent-session";
 import type { SessionManager } from "../../session/session-manager";
-import { type AgentDefinition, normalizeSubagentDefinition, type SubagentDefinition } from "../../task/types";
+import type { AgentDefinition } from "../../task/types";
 import { addFileDeleteFallback, addFileWriteFallback } from "../../tools/file-write-fallback";
 import { releaseSearchProviders as releaseSearchProvidersForOwner } from "../../web/search/registry";
 import { pluginHostOwner } from "../plugin-runtime/plugin-api";
@@ -1840,8 +1840,6 @@ export class ExtensionRunner {
 			unregisterMcpServer: (name: string) => this.#mcpServers.unregister(name),
 			registerUrlScheme: (def: UrlSchemeDefinition) => this.#urlSchemes.register(def),
 			unregisterUrlScheme: (scheme: string) => this.#urlSchemes.unregister(scheme),
-			registerSubagent: (def: SubagentDefinition) => this.registerSubagent(def),
-			unregisterSubagent: (name: string) => this.unregisterSubagent(name),
 			schedule: {
 				create: (input: ScheduleCreate) => {
 					const record = this.#schedules.create(input);
@@ -1941,27 +1939,12 @@ export class ExtensionRunner {
 		}
 	}
 
-	/** Direct registrations from an initialized extension context. */
-	readonly #subagents = new Map<string, AgentDefinition>();
-
-	/** Register a subagent type for this session's task tool. */
-	registerSubagent(def: SubagentDefinition): { name: string } {
-		const agent = normalizeSubagentDefinition(def);
-		this.#subagents.set(agent.name, agent);
-		return { name: agent.name };
-	}
-
-	unregisterSubagent(name: string): boolean {
-		return this.#subagents.delete(name);
-	}
-
 	/** Read loader-owned registrations live so adopt, reload, and removal need no shadow registry. */
 	listRegisteredSubagents(): AgentDefinition[] {
 		const agents = new Map<string, AgentDefinition>();
 		for (const extension of this.extensions) {
 			for (const [name, definition] of extension.subagents) agents.set(name, definition);
 		}
-		for (const [name, definition] of this.#subagents) agents.set(name, definition);
 		return [...agents.values()].map(def => ({ ...def }));
 	}
 

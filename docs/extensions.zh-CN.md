@@ -21,13 +21,13 @@
 新扩展是**Cordis 插件（Track A）**：具名入口 + `ctx.*` 命名空间：
 
 ```ts
-import type { ExtensionAPI } from "@musepi/pi-coding-agent";
+import type { PluginAPI } from "@musepi/pi-coding-agent";
 
 export const name = "my-extension";
 export const inject = [] as const;
 
-export function apply(ctx: ExtensionAPI) {
-  // ctx.tools / ctx.commands / ctx.prompts / ctx.slots / ctx.rpc / ctx.memory / ctx.hmr
+export function apply(ctx: PluginAPI) {
+  // ctx.tools / ctx.commands / ctx.settings / ctx.systemPrompt / ctx.slots / ctx.rpc / ctx.memory / ctx.hmr
 }
 ```
 

@@ -13,8 +13,8 @@
 | 检查 | 怎么看 |
 | --- | --- |
 | 入口形状 | `name` / `inject` / `provide` / `apply` 四个具名导出是否还在；返回默认函数是别的 agent 的格式 |
-| 服务面命名 | `ctx.tools` / `ctx.commands` / `ctx.settings` / `ctx.prompts` / `ctx.slots` / `ctx.rpc` 是否还叫这些名字 |
-| 平铺注册 | `pi.register*` 是 legacy 别名，新代码不要用；旧代码升级时改成命名空间形式 |
+| 服务面命名 | `ctx.tools` / `ctx.commands` / `ctx.settings` / `ctx.systemPrompt` / `ctx.slots` / `ctx.rpc` 是否还叫这些名字 |
+| 平铺注册 | 平铺 `pi.*` 只存在于 foreign 扩展的兼容适配面；MusePi 插件里没有它，升级时改成 `ctx.<service>` 形式 |
 | 座位名 | 座位可能被改名或合并，查 `cordis_inspect` 的 `slots` provider |
 | 配置字段 | 清单 `musepi.config` 的字段表可能新增或改类型；坏值会被 fail-soft 丢弃并显示 configErrors |
 | 组件声明 | `musepi.components` 的语义与兼容性预检见 `references/components-and-compatibility.md` |

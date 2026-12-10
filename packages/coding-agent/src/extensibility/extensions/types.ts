@@ -680,20 +680,6 @@ export interface ExtensionContext {
 	 * Resolves false for names this session never registered. */
 	unregisterMcpServer(name: string): Promise<boolean>;
 	/**
-	 * Register a subagent type for this session's task tool.
-	 *
-	 * The definition is everything an agent markdown file carries minus
-	 * provenance (`source` is always `"extension"`). Resolution consults
-	 * registered types before filesystem discovery, so an explicit
-	 * registration wins over a same-named file; re-registering a name
-	 * replaces it (hot reload safe). Unload with
-	 * {@link unregisterSubagent}; the map dies with the session.
-	 */
-	registerSubagent(def: SubagentDefinition): { name: string };
-	/** Remove a type registered through {@link registerSubagent}.
-	 * Resolves false for unknown names. */
-	unregisterSubagent(name: string): boolean;
-	/**
 	 * Register an internal-URL scheme for this session: new `scheme://`
 	 * namespaces for read, write and completion.
 	 *
@@ -1991,21 +1977,6 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 	/** Register a tool that the LLM can call. */
 	registerTool<TParams extends TSchema = TSchema, TDetails = unknown>(tool: ToolDefinition<TParams, TDetails>): void;
 	/**
-	 * Register a session-scoped local or external agent for the task tool.
-	 *
-	 * @deprecated MusePi's own verb, not an upstream Pi/omp API: foreign plugins never
-	 * call it. Write `ctx.subagents.register(def)` instead — that is the service, and it
-	 * returns the disposer for this exact registration.
-	 */
-	registerSubagent(def: SubagentDefinition): { name: string };
-	/**
-	 * Remove an agent registered by this extension.
-	 *
-	 * @deprecated Use the disposer `ctx.subagents.register` returns, or
-	 * `ctx.subagents.unregister(name)`.
-	 */
-	unregisterSubagent(name: string): boolean;
-	/**
 	 * Register a web-search provider for this session's `web_search` tool.
 	 *
 	 * The descriptor's `id` must be non-empty, must not use the `auto`/`none`
@@ -3254,7 +3225,7 @@ export interface Extension {
 	 *  merged into the daemon skills.list / extensions center alongside
 	 *  file-discovered skills. */
 	skills: ExtensionSkillDeclaration[];
-	/** Session-scoped task agents declared through registerSubagent. */
+	/** Session-scoped task agents declared through `ctx.subagents.register`. */
 	subagents: Map<string, AgentDefinition>;
 	/** Renderer-side per-tool views contributed by the extension
 	 *  (registerToolView): compiled to ESM by the daemon and dispatched by
