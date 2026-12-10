@@ -15,7 +15,7 @@ MusePi serves two kinds of plugin author, with different needs:
 
 | | **Track A — plugin** | **Track B — extension** |
 |---|---|---|
-| Written for | MusePi's own plugin ecosystem | Extensions already written for Pi / omp / Claude Code / Codex |
+| Written for | MusePi's own plugin ecosystem | JavaScript extensions written for Pi / omp (`export default function (pi)`). Claude Code / Codex compatibility is file-format level (hooks, skills, commands, marketplace, settings) and runs through their own providers, not this adapter |
 | Runtime | cordis (`@deepseek-ai/cordis`); the entry receives the real `Context` | `ExtensionRunner` + the `pi` compatibility adapter, mounted in its own Cordis fiber |
 | Entry shape | `name` / `inject` / `Config` / `apply(ctx, config)` | `export default function (pi)` |
 | Code home | `src/extensibility/plugins/` + `src/daemon/cordis-dynamic-plugins.ts` | `src/extensibility/extensions/` |
@@ -345,9 +345,10 @@ thing as the design targets described above.
 and refuses `export default (pi)` with a structured `entry-shape`. A conformance test walks every
 package and forbids the flat aliases and `ctx.state`.
 
-**The façade exists only in the compatibility base.** `extension-module` entries (Pi / omp /
-Claude Code / Codex) are loaded by `extensions/loader.ts`, which runs them in a fiber with a `pi`
-adapter. The plugin pipeline never constructs that adapter, and the adapter's namespaces ARE the
+**The façade exists only in the compatibility base.** `extension-module` entries (Pi / omp
+JavaScript extensions, `export default function (pi)`) are loaded by `extensions/loader.ts`,
+which runs them in a fiber with a `pi` adapter. Claude Code / Codex do not produce such an entry:
+their plugins, hooks, skills, commands and settings are read as files by separate providers. The plugin pipeline never constructs that adapter, and the adapter's namespaces ARE the
 services read from that fiber: every flat alias delegates to the service, so no seam has a second
 body to keep in step. Caller attribution is Cordis's own — the service instance is a proxy bound
 to the fiber that read it, so `this.ctx` inside the service is the calling plugin's context (the
