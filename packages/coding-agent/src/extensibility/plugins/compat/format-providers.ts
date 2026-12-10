@@ -1,5 +1,5 @@
 /**
- * Foreign package formats as `compat` providers.
+ * **Track B compatibility:** foreign package formats as `compat` providers.
  *
  * The install report answers one question: after the package manager wrote this
  * package, what does this host actually have?  For a MusePi/omp/pi package the

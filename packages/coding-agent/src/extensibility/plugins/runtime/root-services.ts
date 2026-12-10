@@ -9,7 +9,9 @@
  * as the bus and could not be removed.
  *
  * This module is the single mounting owner for root services. `compat` is a
- * row like the other twenty-eight, but its injectability is narrower: it is
+ * row like the other twenty-eight, but it belongs to **Track B** (foreign-format
+ * compatibility, not the dsh-aligned Track A runtime) and its injectability is
+ * narrower: it is
  * not in `PLUGIN_SERVICE_NAMES` (the Track B legacy pool), and only the host
  * registry names it as a host service. A session or preset plugin therefore
  * cannot inject it, while a host-scope plugin can register another foreign

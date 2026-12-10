@@ -1,6 +1,10 @@
 /**
- * `compat` — the host-side registry the compatibility base reports foreign
- * package formats through.
+ * `compat` — **Track B's** host-side registry for foreign package formats.
+ *
+ * Track A (the dsh-aligned cordis plugin system) never reads it: its
+ * dependencies are the services it injects. Compat exists so the host can
+ * report what a package built for another harness declares, and so a future
+ * format plugin can register itself without a call-site change.
  *
  * Reading a foreign package's declaration is a host question, not a plugin
  * capability: the install report and the profile inventory ask "what does this
