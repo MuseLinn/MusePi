@@ -31,6 +31,8 @@ musePi 同时服务两类插件作者，两类的诉求不同：
 
 所以 Claude Code / Codex 是发现与文件格式级支持，不会产生 `extension-module` 入口。
 
+**边界是单向的。** Track A 的运行时——挂载管线、服务行、preset 组合——从不读 `compat`；它的依赖只有自己注入的 Cordis 服务。`compat` 属于 Track B：它是外来声明的宿主注册表（dsh bundle，加上 Agent Plugins / Claude / Codex / pi-omp 包格式），只有宿主诊断（安装报告、profile 的 bundle 清单）读它。需要外来格式答案的 Track A 插件改为问宿主；会话与 preset 注册表拒绝 `inject: ["compat"]`，一致性检查也会让导入该防线或读取 `ctx.compat` 的内置 Track A 插件失败。
+
 **创造模式只面向 Track A**：creator 预设激活的是只读 Cordis 检查环（`cordis_inspect`，外加清单与 `plugin_manager`），模型交付具名导出的 Track A 插件包，经 `install_bundle` 安装；agent 预设是同一类声明行，经 `save_preset` / `validate_preset` 写入与自检。Track B 的会话加载器（`extension_load` / `reload` / `status` / `validate` / `rollback`）是**兼容面**，不属于创造工具集、默认不激活，只在用户明确处理旧扩展时通过扩展管理面（TUI 面板 / GUI 扩展页）显式启用；`/extensions` 只是 TUI 面入口。模型不应把 Track B 入口当成新插件的写法。
 
 **`plugin_manager` 的管理面横跨两轨**：两条轨道分别把启停记在不同的存储里——cordis 行记在 profile 的 bundle 选择与 patch，扩展包记在 `musepi-plugins.lock.json`。只读其中一份的清单会让另一轨的包「装了、在跑、却查不到」，所以 `list_plugins` 是两者的并集，每行带 `track`（`cordis` / `extension`）；`set_plugin` 按 `track` 回到各自的写入路径（`bundles.rows.setEnabled` / `plugins.setEnabled`），不会把 profile patch 写进一个包根本不读的存储。同名包在两边都出现时只列一行，取组合行——bundle 选择是更窄的事实，且只有组合行能表达 `conditional`。
@@ -60,9 +62,9 @@ musePi 同时服务两类插件作者，两类的诉求不同：
 Track A 入口必须使用**具名导出**：`export const name`、`export const inject`、可选的 `export const provide` / `export const Config`、`export function apply(ctx, config)`。不要写 `export default apply` 或 `export default { ... }`：前者会被宿主解析成 legacy bare factory，`name` / `inject` / `provide` 全部失效；后者不是 dsh 的入口约定。MusePi 的 loader 仍兼容旧写法，但新插件一律用具名导出。
 Track A 的 `apply` 拿到真 Cordis `Context`：能力就是它上面的服务（`ctx.tools`、`ctx.commands`、`ctx.settings`、`ctx.systemPrompt`、`ctx.slots`、`ctx.rpc`、`ctx.memory`、`ctx.hmr` 等）。插件里没有 `pi` 对象，也没有平铺 `pi.register*`；那层只存在于 foreign 扩展的兼容底座。一个服务就是一行插件：`inject` 只声明该入口真正读取的名字，没有「默认全量注入」——未声明的读取会在 `apply` 处失败（`cannot get property "tools" without inject`），声明了但无人提供的名字会被挂载门禁带原因拒绝。只有 Track B 的 legacy 入口注入全量，因为适配器是替外来扩展声明的。
 
-有一个服务故意不面向会话插件：`ctx.compat`（`plugins/services/compat-service.ts`）是宿主侧的外来格式检测注册表。每种格式就是一个 provider——一个 `id` 加一个只读的 `describe(dir)`，宿主读取方（安装能力报告、profile 的 bundle 清单）只问注册表，从不直接 import 检测器。没有 provider 的格式回答 `undefined`，调用方早已把它读作「不是这种格式」；没有兜底路径，也没有第二份实现。今天的 provider 是 dsh bundle 检测器，加上安装报告读取的四种包声明（`agent-plugins`、`claude-plugin`、`codex-plugin`、`pi-manifest`），由进程根的单一根服务挂载所有者注册。`compat` 与其他服务一样是根服务行，但不在 `PLUGIN_SERVICE_NAMES` 里，且只有宿主作用域注册表点名它，所以会话与 preset 插件注入不到它，挂载门会拒绝；宿主作用域插件则可以往同一张注册表登记另一种格式——读另一个包声明了什么始终是宿主的问题，将来某种格式有了自己的宿主插件时也不用改调用点。
+**Track B 的兼容报告**由宿主专用服务 `ctx.compat` 提供（`plugins/services/compat-service.ts`），它是外来格式检测器的注册表；Track A 从不读它（§1 的单向边界，由一致性检查守护）。每种格式就是一个 provider——一个 `id` 加一个只读的 `describe(dir)`，宿主读取方（安装能力报告、profile 的 bundle 清单）只问注册表，从不直接 import 检测器。没有 provider 的格式回答 `undefined`，调用方早已把它读作「不是这种格式」；没有兜底路径，也没有第二份实现。今天的 provider 是 dsh bundle 检测器，加上安装报告读取的四种包声明（`agent-plugins`、`claude-plugin`、`codex-plugin`、`pi-manifest`），由进程根的单一根服务挂载所有者注册。`compat` 与其他服务一样是根服务行，但不在 `PLUGIN_SERVICE_NAMES` 里，且只有宿主作用域注册表点名它，所以会话与 preset 插件注入不到它，挂载门会拒绝；宿主作用域插件则可以往同一张注册表登记另一种格式——读另一个包声明了什么始终是宿主的问题，将来某种格式有了自己的宿主插件时也不用改调用点。
 
-这套入口形状由测试守护：`packages/coding-agent/test/first-party-plugin-conformance.test.ts` 与 `apps/desktop/test/plugin-conformance.test.ts` 校验每个插件包都有 `name` / `inject` / `apply`、没有 default 导出、不使用平铺 `pi.register*`，且清单里的入口文件真实存在。
+这套入口形状由测试守护：`packages/coding-agent/test/first-party-plugin-conformance.test.ts` 与 `apps/desktop/test/plugin-conformance.test.ts` 校验每个插件包都有 `name` / `inject` / `apply`、没有 default 导出、不使用平铺 `pi.register*`、不依赖 Track B 的 `compat` 防线，且清单里的入口文件真实存在。
 
 内置命令名（如 `/memory`）默认是保留名：第三方插件注册同名命令会被跳过并告警。宿主内置目录（`bundled-plugins/`、`desktop-plugins/`，以及仓库内的 `packages/*/src/plugins/`）中的插件可以接管保留名——内建实现退化为插件缺席时的回退，命令补全与分发优先使用插件实现。
 

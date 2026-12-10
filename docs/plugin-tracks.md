@@ -43,6 +43,14 @@ MusePi through three mechanisms:
 Claude Code and Codex are supported at discovery/file-format level, never as `extension-module`
 entries.
 
+**The boundary is one-way.** Track A's runtime — the mount pipeline, the service rows, preset
+composition — never reads `compat`; its dependencies are the Cordis services it injects. `compat`
+belongs to Track B: it is the host registry of foreign declarations (the dsh bundle plus the
+Agent Plugins / Claude / Codex / pi-omp package formats), and only host diagnostics (the install
+report, the profile bundle inventory) read it. A Track A plugin that wants a foreign-format answer
+asks the host instead; the session and preset registries refuse `inject: ["compat"]`, and the
+conformance walk fails a bundled Track A plugin that imports the seam or reads `ctx.compat`.
+
 **Creation mode is Track A only**: the creator preset activates a read-only Cordis inspection
 loop (`cordis_inspect`, plus manifest and `plugin_manager`), and the model delivers a named
 Track A plugin package that is installed through `install_bundle`; agent presets are the same
@@ -179,23 +187,25 @@ read fails at `apply` (`cannot get property "tools" without inject`), and a decl
 nothing provides is refused by the mount gate with a reason. Only the Track B legacy path
 injects the whole list, because the adapter declares on the foreign extension's behalf.
 
-One service is deliberately not session-injectable: `ctx.compat` (`plugins/services/compat-service.ts`)
-is the host-side registry of foreign-format detectors. Each format is one provider — an `id` plus
-a read-only `describe(dir)` — and host readers (the install capability report, the profile bundle
-inventory) ask the registry, never import a detector directly. A format with no provider answers
-`undefined`, which callers already read as "not this format"; there is no fallback path and no
-second implementation. Today the providers are the dsh bundle detector and the four package
-declarations the install report reads (`agent-plugins`, `claude-plugin`, `codex-plugin`,
-`pi-manifest`), registered by the single root-services owner when the process root mounts. `compat`
-is a root row like the other services, but it is absent from `PLUGIN_SERVICE_NAMES` and named only
-by the host-scope registry, so session and preset plugins cannot inject it while a host-scope
-plugin can register another format into the same registry — reading what another package declares
-stays a host question, and a format that grows its own host plugin needs no call-site change.
+**Track B's compatibility reports** are served by a host-only service: `ctx.compat`
+(`plugins/services/compat-service.ts`) is the registry of foreign-format detectors. Track A never
+reads it (the one-way boundary in §1, enforced by the conformance walk). Each format is one
+provider — an `id` plus a read-only `describe(dir)` — and host readers (the install capability
+report, the profile bundle inventory) ask the registry, never import a detector directly. A format
+with no provider answers `undefined`, which callers already read as "not this format"; there is no
+fallback path and no second implementation. Today the providers are the dsh bundle detector and
+the four package declarations the install report reads (`agent-plugins`, `claude-plugin`,
+`codex-plugin`, `pi-manifest`), registered by the single root-services owner when the process root
+mounts. `compat` is a root row like the other services, but it is absent from
+`PLUGIN_SERVICE_NAMES` and named only by the host-scope registry, so session and preset plugins
+cannot inject it while a host-scope plugin can register another format into the same registry —
+reading what another package declares stays a host question, and a format that grows its own host
+plugin needs no call-site change.
 
 This entry shape is guarded by tests: `packages/coding-agent/test/first-party-plugin-conformance.test.ts`
 and `apps/desktop/test/plugin-conformance.test.ts` check that every plugin package has
-`name` / `inject` / `apply`, has no default export, does not use flat `pi.register*`, and that
-the entry file a manifest names really exists.
+`name` / `inject` / `apply`, has no default export, does not use flat `pi.register*`, does not
+depend on the Track B `compat` seam, and that the entry file a manifest names really exists.
 
 Built-in command names (such as `/memory`) are reserved by default: a third-party plugin
 registering the same name is skipped with a warning. Plugins in the host's built-in
