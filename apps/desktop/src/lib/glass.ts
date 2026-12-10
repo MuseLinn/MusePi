@@ -35,15 +35,37 @@ export function applyGlass(): void {
 
 export type GlassMaterialStyle = "light" | "dark";
 
-/** Composer surface tint (settings → 外观 → 输入框底色). The tray always keeps
- *  its frost and rim; this decides whether it also lays the thick neutral
- *  tint. Default ON, so only the explicit "0" turns it off. */
-export const COMPOSER_TINT_KEY = "musepi-gui-composer-tint";
+/** Glass tint for every liquid-glass pane (settings → 外观 → 玻璃底色). The
+ *  material always keeps its frost, edge and lift; this decides whether the
+ *  panes also lay their neutral tint. Default ON, so only an explicit "0"
+ *  turns it off. The composer-era key is still read once for upgrades. */
+export const GLASS_TINT_KEY = "musepi-gui-glass-tint";
+const LEGACY_COMPOSER_TINT_KEY = "musepi-gui-composer-tint";
 
-/** Mirror the composer-tint preference onto the root attribute the stylesheet
- *  reads. Both the startup pass and the settings switch go through here. */
-export function applyComposerTint(enabled: boolean): void {
-	document.documentElement.dataset.composerTint = enabled ? "on" : "off";
+/** Read the persisted choice (new key first, then the composer-era fallback). */
+export function readGlassTint(): boolean {
+	try {
+		const stored = localStorage.getItem(GLASS_TINT_KEY) ?? localStorage.getItem(LEGACY_COMPOSER_TINT_KEY);
+		return stored !== "0";
+	} catch {
+		return true;
+	}
+}
+
+/** Mirror the tint preference onto the root attribute the stylesheet reads. */
+export function applyGlassTint(enabled: boolean): void {
+	document.documentElement.dataset.glassTint = enabled ? "on" : "off";
+}
+
+/** Persist the choice and apply it; clears the superseded composer-only key. */
+export function writeGlassTint(enabled: boolean): void {
+	try {
+		localStorage.setItem(GLASS_TINT_KEY, enabled ? "1" : "0");
+		localStorage.removeItem(LEGACY_COMPOSER_TINT_KEY);
+	} catch {
+		// storage unavailable
+	}
+	applyGlassTint(enabled);
 }
 
 /**

@@ -174,28 +174,34 @@ describe("floating-glass pane", () => {
 		expect(composer.frameRadius).toBe("12px");
 	});
 
-	test("drops the composer tint on request, keeping frost and rim", async () => {
+	test("drops the glass tint on request, keeping frost and rim", async () => {
 		const read = () =>
 			page.evaluate(() => {
+				const pane = document.getElementById("pane")!;
 				const tray = document.getElementById("tray")!;
 				const frame = document.getElementById("frame")!;
 				const frost = tray.querySelector<HTMLElement>(".gui-liquid-glass-frost");
 				return {
-					fill: getComputedStyle(tray).backgroundColor,
+					paneFill: getComputedStyle(pane).backgroundColor,
+					trayFill: getComputedStyle(tray).backgroundColor,
 					frost: frost ? getComputedStyle(frost).backdropFilter : "none",
 					rim: getComputedStyle(frame).boxShadow,
 				};
 			});
+		const before = await read();
+		expect(before.paneFill).not.toBe("rgba(0, 0, 0, 0)");
 		await page.evaluate(() => {
-			document.documentElement.dataset.composerTint = "off";
+			document.documentElement.dataset.glassTint = "off";
 		});
 		const off = await read();
-		expect(off.fill).toBe("rgba(0, 0, 0, 0)");
-		// 外观 → 输入框底色 removes the fill, not the material's frost or edge.
+		// 外观 → 玻璃底色 is one switch for the whole family, not just the tray.
+		expect(off.paneFill).toBe("oklab(0 0 0 / 0)");
+		expect(off.trayFill).toBe("oklab(0 0 0 / 0)");
+		// It removes the fill, not the material's frost or edge.
 		expect(off.frost).toContain("blur");
 		expect(off.rim).toContain("inset");
 		await page.evaluate(() => {
-			delete document.documentElement.dataset.composerTint;
+			document.documentElement.removeAttribute("data-glass-tint");
 		});
 	});
 

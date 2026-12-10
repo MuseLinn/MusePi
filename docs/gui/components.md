@@ -44,7 +44,7 @@ The floating pane is one primitive: `liquid-glass.css` paints it, `tokens.css` o
 
 | Layer | Token | Dark | Light |
 | --- | --- | --- | --- |
-| Tint | `--glass-pane-tint` | `bg-raised` 40% | `bg-inset` 45% (grey, never white) |
+| Tint | `--glass-pane-tint` | neutral 0.245, 40% | neutral 0.95, 45% (grey, never white) |
 | Lit edges (1px top/bottom) | `--glass-pane-band` | `fg` 22% | white |
 | Side lines (1px left/right) | `--glass-pane-side` | `fg` 14% | black 24% |
 | Outer hairline (0.5px, outside the bands) | `--glass-pane-hairline` | black 50% | black 20% |
@@ -54,7 +54,7 @@ The floating pane is one primitive: `liquid-glass.css` paints it, `tokens.css` o
 - **Anatomy.** A real warp/frost child carries the blur and the displacement; `::after` paints the spill, lit bands, side lines and outer hairlines, all tapering through the arcs so nothing closes into a ring.
 - **States are tint swaps.** An interactive or hue-tinted pane mixes into `--glass-pane-tint` (hue variants also `--glass-pane-band`); the `-plain` values exist because a property cannot read itself. Focus changes nothing.
 - **One pane per stack.** A child of an opaque box bends only that box's fill, so the material belongs on the surface that floats over the page — the composer TRAY, not its inner card. Controls inside it take a fill and the two-edge rim.
-- **Thickness.** Tint alpha and blur move together; there is no public step ladder yet.
+- **Thickness.** Tint alpha and blur move together; steps mix the shared neutral, and 外观 → 玻璃底色 clears it for every pane.
 - **Fallbacks.** Tint, edges and lift paint without `backdrop-filter`; win32/linux take the blur from the window material, and reduced transparency keeps a solid surface.
 - **Consumers.** The composer tray, welcome suggestion chips, the top bar's capsules and Android/PWA tabs. Capability toolbars zero the fill and `::after`.
 - **Contract.** `glass-pane.test.ts` reads the desktop cascade, `mobile-liquid-glass.test.ts` the mobile entry, and client-core's `liquid-glass.test.tsx` the direct mount.

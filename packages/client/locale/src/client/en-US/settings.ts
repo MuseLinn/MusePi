@@ -904,9 +904,9 @@ export const settings = {
 	"settings.windowTransparency": "Window transparency",
 	"settings.windowTransparencyDescription":
 		"When off, the glass background becomes opaque and the transparency slider is hidden.",
-	"settings.composerTint": "Composer tint",
-	"settings.composerTintDescription":
-		"The input keeps its frost and edge either way; when off it paints no tint, so whatever sits behind shows through.",
+	"settings.glassTint": "Glass tint",
+	"settings.glassTintDescription":
+		"The tint on every liquid-glass surface. Turned off, the frost and edge stay and whatever sits behind shows through.",
 	"settings.customAccent": "Custom accent",
 	"settings.customAccentShort": "Custom",
 	"settings.interfaceFontSize": "Interface font size",

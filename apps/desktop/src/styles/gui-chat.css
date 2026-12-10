@@ -6716,8 +6716,9 @@ body.gui-resizing .gui-pane-right {
 	max-width: min(560px, calc(100% - 48px));
 	padding: 7px 12px;
 	border-radius: var(--radius-xl);
-	/* A thicker step of the same pane: the recap floats over moving text. */
-	--glass-pane-tint: color-mix(in oklab, var(--color-surface-raised) 84%, transparent);
+	/* A thicker step of the same neutral pane: the recap floats over moving
+	 * text. Mixed from the shared tint colour so it follows 外观 → 玻璃底色. */
+	--glass-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 84%, transparent);
 	font-size: 12.5px;
 	line-height: 17px;
 	color: var(--color-text-muted);

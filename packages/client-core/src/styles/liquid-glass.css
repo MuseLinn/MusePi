@@ -5,6 +5,14 @@
 	--gui-glass-saturate: 180%;
 }
 
+/* Settings → 外观 → 玻璃底色 OFF: every pane keeps its frost, edge and lift,
+ * but paints no tint. Every tint in the family is a mix of this one neutral,
+ * so clearing it here clears the default step, the composer's thick step and
+ * every host that steps the same colour. */
+:root[data-glass-tint="off"] {
+	--glass-pane-tint-neutral: transparent;
+}
+
 /* Frosted glass blurs; liquid glass also BENDS the backdrop at the rim.
  * .gui-liquid-glass relocates the pane's backdrop-filter onto a dedicated
  * warp layer and bends that sample at the edge via an SVG feDisplacementMap.

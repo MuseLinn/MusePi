@@ -347,8 +347,17 @@
 	 * bottom edges, a 1px line down each side, and a half-pixel dark hairline
 	 * just outside the two bands. The corners draw nothing — a ring around
 	 * them is what reads as a border rather than material. The ladder above
-	 * is the solid-card edge; this is the water pass. */
-	--glass-pane-tint-plain: color-mix(in oklab, var(--bg-raised) 40%, transparent);
+	 * is the solid-card edge; this is the water pass.
+	 *
+	 * The tint's COLOUR is neutral on purpose: the page's luminance without
+	 * its hue. Deriving it from --bg-raised/--bg-inset put the theme's hue
+	 * into the glass (a cool theme read as a blue-grey panel), and the
+	 * reference's glass is a grey, not a tinted surface. A host picks its
+	 * thickness by mixing the neutral at its own alpha; every tint on every
+	 * pane refers back to this one colour, so the whole glass family shares
+	 * one base (and one switch can clear it). */
+	--glass-pane-tint-neutral: oklch(0.245 0 0);
+	--glass-pane-tint-plain: color-mix(in oklab, var(--glass-pane-tint-neutral) 40%, transparent);
 	--glass-pane-band-plain: color-mix(in srgb, var(--fg) 22%, transparent);
 	/* A pane's tint and band are read by the material on the host, so a hue or
 	 * hover state must swap THESE — a property cannot read itself, which is why
@@ -517,10 +526,13 @@
 	 * neutral dark hairline and a darkening hover. Only the neutral shadow,
 	 * bottom echo and accent-active strength still need a light value. */
 	--glass-rim-lo: oklch(0 0 0 / 10%);
-	/* Light panes are a cool grey, never white: a white tint on a white page
-	 * leaves the top / bottom bands nothing to stand out from, and the grey
-	 * is what makes the pane read as glass rather than a lighter card. */
-	--glass-pane-tint-plain: color-mix(in oklab, var(--bg-inset) 45%, transparent);
+	/* Light panes are a grey, never white: a white tint on a white page leaves
+	 * the top / bottom bands nothing to stand out from, and the grey is what
+	 * makes the pane read as glass rather than a lighter card. The tint is
+	 * NEUTRAL (the page's luminance without its hue) so a cool or warm theme
+	 * cannot dye the glass. */
+	--glass-pane-tint-neutral: oklch(0.95 0 0);
+	--glass-pane-tint-plain: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
 	--glass-pane-band-plain: oklch(1 0 0 / 100%);
 	--glass-pane-tint: var(--glass-pane-tint-plain);
 	--glass-pane-band: var(--glass-pane-band-plain);
@@ -641,7 +653,8 @@
 			0 24px 60px oklch(0.3 0.02 60 / 18%),
 			inset 0 1px 0 oklch(1 0 0 / 92%),
 			inset 0 -1px 0 oklch(0.4 0.02 60 / 10%);
-		--glass-pane-tint-plain: color-mix(in oklab, var(--bg-inset) 45%, transparent);
+		--glass-pane-tint-neutral: oklch(0.95 0 0);
+		--glass-pane-tint-plain: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
 		--glass-pane-band-plain: oklch(1 0 0 / 100%);
 		--glass-pane-tint: var(--glass-pane-tint-plain);
 		--glass-pane-band: var(--glass-pane-band-plain);

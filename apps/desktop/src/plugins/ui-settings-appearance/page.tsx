@@ -95,7 +95,7 @@ import {
 	setCompanionDecorFlag,
 } from "../../lib/companion-decor";
 import { PET_CHANGED_EVENT } from "../../lib/companion-events";
-import { applyComposerTint, applyGlassMaterial, COMPOSER_TINT_KEY } from "../../lib/glass";
+import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/glass";
 import { nativeHighlight } from "../../lib/highlight";
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
@@ -333,10 +333,9 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 	const [glassEnabled, setGlassEnabled] = useState<boolean>(
 		() => localStorage.getItem("musepi-gui-glass-enabled") !== "0",
 	);
-	// Composer glass tint (settings → 外观 → 输入框底色). ON = the tray paints the
-	// neutral thick tint; OFF = frost and rim only. The root attribute is what
-	// the stylesheet reads, so the row and App both write it.
-	const [composerTint, setComposerTint] = useState<boolean>(() => localStorage.getItem(COMPOSER_TINT_KEY) !== "0");
+	// Glass tint for every pane (settings → 外观 → 玻璃底色): ON lays the shared
+	// neutral tint, OFF leaves only the frost, edge and lift.
+	const [glassTint, setGlassTint] = useState<boolean>(readGlassTint);
 	const [avatarId, setAvatarId] = useState<string>(avatarPresetId);
 	const [punkSeedInput, setPunkSeedInput] = useState<string>(userPunkSeed() ?? "");
 	const [lightCodeTheme, setLightCodeTheme] = useState<string>(
@@ -666,21 +665,20 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 				</div>
 				<div className="gui-settings-row">
 					<div>
-						<div className="gui-settings-row-label">{t("settings.composerTint")}</div>
-						<div className="gui-settings-row-desc">{t("settings.composerTintDescription")}</div>
+						<div className="gui-settings-row-label">{t("settings.glassTint")}</div>
+						<div className="gui-settings-row-desc">{t("settings.glassTintDescription")}</div>
 					</div>
 					<button
 						type="button"
 						role="switch"
-						aria-checked={composerTint}
-						className={`gui-toggle${composerTint ? " gui-toggle--on" : ""}`}
+						aria-checked={glassTint}
+						className={`gui-toggle${glassTint ? " gui-toggle--on" : ""}`}
 						onClick={() => {
-							const next = !composerTint;
-							setComposerTint(next);
-							setPref(COMPOSER_TINT_KEY, next ? "1" : "0");
-							applyComposerTint(next);
+							const next = !glassTint;
+							setGlassTint(next);
+							writeGlassTint(next);
 						}}
-						aria-label={t("settings.composerTint")}
+						aria-label={t("settings.glassTint")}
 					>
 						<span className="gui-toggle-knob" />
 					</button>

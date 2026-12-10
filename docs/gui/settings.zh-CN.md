@@ -69,14 +69,14 @@ gui-main (flex ROW)
 - 玻璃配方:`color-mix(in oklab, var(--bg-overlay) var(--gui-glass-overlay, calc(N% * var(--gui-glass-alpha, 1))), transparent)`(N = 40/55/88)。
 - `--gui-glass-alpha` = 透明度滑杆(30-90%,`musepi-gui-glass`)。
 - **窗口透明度开关**(`musepi-gui-glass-enabled`):关闭时设置 `--gui-glass-overlay: 100%` 使所有玻璃面不透明,并隐藏滑杆;开启时移除该变量。
-- **输入框底色**(`musepi-gui-composer-tint`):输入框托盘始终保留磨砂、边与抬升;关闭时根节点 `data-composer-tint="off"` 把托盘的 `--glass-pane-tint` 清零,文字后面不再铺任何底色。
+- **玻璃底色**(`musepi-gui-glass-tint`):所有液态玻璃 pane 始终保留磨砂、边与抬升;关闭时根节点 `data-glass-tint="off"` 把共享的 `--glass-pane-tint-neutral` 清零,所有 pane 都不再铺底色。
 - **原生窗口玻璃**(2026-08-04):桌面窗口 `vibrancy: "under-window"` + `backgroundColor: "#00000000"`(无需 `transparent: true`),桌面壁纸透过窗口显示;`base.css` 的 `body { background: var(--bg) }` 由 gui.css 的 `html body` 覆盖为透明(浏览器访客不受影响);`.gui-shell` 透明,侧栏/导航轨/详情面板用 `color-mix(…, transparent)` 半透明蒙层,聊天卡片/设置卡片保持不透明。开关同时通过 `gui-vibrancy` IPC 调用 `setVibrancy`/`setBackgroundColor`(`BrowserWindow.fromWebContents(event.sender)` — 不能直接用 `event.sender`,那是 WebContents)。
 - 桌面运行环境:**Electron 45.3.4**(Chromium 156、Node 24.22,2026-11-18 从 43 升级;43.2.0 本身于 2026-08-04 取代 37)。沙箱 preload 只用到 `electron`/`process`,所以 45 移除的 `events`/`timers`/`url` shim 与 `Buffer`/`setImmediate` 全局不影响它们;主进程仍是完整 Node 环境。natives loader 的 `import.meta.dir ?? import.meta.dirname` 回退在 Node 24 下无需但无害。
 
 ## 5. 设置页各分区(外观页)
 
 - **本地化**:语言 / 时间格式 / 周起始。
-- **界面设置**:界面主题(system/light/dark)、浅色主题、深色主题(独立选择)、界面字号、界面字体、对话字体(`--font-transcript`)、间距密度(`--gui-density` 无单位因子,1=100%,calc 乘法必须用数字不能用百分比)、强调色(4 预设 + 自定义)、窗口透明度开关 + 磨砂玻璃透明度、输入框底色、背景色调。
+- **界面设置**:界面主题(system/light/dark)、浅色主题、深色主题(独立选择)、界面字号、界面字体、对话字体(`--font-transcript`)、间距密度(`--gui-density` 无单位因子,1=100%,calc 乘法必须用数字不能用百分比)、强调色(4 预设 + 自定义)、窗口透明度开关 + 磨砂玻璃透明度、玻璃底色、背景色调。
 - **代码设置**:浅色/深色代码主题(GitHub/One/Solarized 等,与界面主题正交)、显示行号、长行换行、代码字号、代码字体、终端字号、终端字体(`--font-terminal`)、终端位置(底部/右侧,终端标签支持拖拽与 Alt+左右键排序)。
 - **代码预览**:两张 CodePreviewCard 并排,当前生效方案带"当前生效"标签。
 - **效果**:头像开关等。

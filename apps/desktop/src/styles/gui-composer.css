@@ -193,12 +193,12 @@
 	flex-direction: column;
 	padding: 4px;
 	border-radius: var(--radius-2xl);
-	/* One step up from the default pane, not a wall: the transcript scrolls
+	/* One step up from the shared pane tint, not a wall: the transcript scrolls
 	 * under this surface, so the tint stays above the 40% default while the
 	 * frost matches the reference's thick step (14px, 60–65% tint). Tint and
-	 * blur move together — never raise one alone — and the blur uses the
-	 * pane-local token so the fields inside it keep the standard frost. */
-	--glass-pane-tint: color-mix(in oklab, var(--bg-inset) 68%, transparent);
+	 * blur move together — never raise one alone — and every tint is mixed
+	 * from the same neutral the rest of the glass family uses. */
+	--glass-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 68%, transparent);
 	--gui-liquid-glass-blur: 14px;
 }
 
@@ -374,22 +374,10 @@
 [data-theme="light"] .gui-composer-shell,
 [data-color-scheme="light"] .gui-composer-shell {
 	/* Light glass is a grey, and steps up from the 45% default for the same
-	 * reason as the dark one. The inset is mixed half-way to the raised surface
-	 * BEFORE the alpha: at full hue the pane painted the theme's blue-grey over
-	 * the whole composer (a tinted panel, not glass). 62% is the reference's
-	 * thick step — thick enough to read over moving text, thin enough that the
-	 * page still shows through. */
-	--glass-pane-tint: color-mix(
-		in oklab,
-		color-mix(in oklab, var(--bg-inset) 45%, var(--bg-raised)) 62%,
-		transparent
-	);
-}
-
-/* 外观 → 输入框底色 OFF: the tray keeps its frost and its edge, but paints no
- * tint at all; the inner card's rim still defines the field. */
-:root[data-composer-tint="off"] .gui-composer-shell {
-	--glass-pane-tint: transparent;
+	 * reason as the dark one. 62% is the reference's thick step — thick enough
+	 * to read over moving text, thin enough that the page still shows through.
+	 * The colour is the shared neutral, so this pane carries no theme hue. */
+	--glass-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 62%, transparent);
 }
 
 .gui-composer-frame[data-enhancing]::after {
