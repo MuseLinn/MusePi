@@ -14,7 +14,6 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { getExtensionNameFromPath } from "../../../discovery/helpers";
 import type { Extension, ExtensionRuntime } from "../../extensions/types";
-import { PLUGIN_SERVICE_NAMES } from "../runtime/service-names";
 
 /** Key under which the mount puts the plugin record on its fiber's context. */
 export const PLUGIN_KEY = Symbol.for("musepi.plugin");
@@ -84,8 +83,43 @@ export function pluginRuntimeOf(ctx: Context, seam: string): ExtensionRuntime {
  * The services this host publishes for plugins, and therefore the ones every plugin fiber
  * injects.
  *
- * The list lives in `runtime/service-names.ts` beside the root/session split, so the names a
- * fiber injects and the names a bus mounts cannot be edited apart; this re-export keeps the
- * historical import path.
+ * Cordis refuses to read a service from a context that has not declared it, so a plugin that
+ * reaches `ctx.tools` must inject `tools`. These are host-provided and always present, so
+ * declaring them for every plugin fiber is what keeps the façade's convenience (a plugin never
+ * had to ask for them) while still going through the framework's own dependency check.
+ *
+ * `settings` is this host's own registration seam (`SettingsService`), not the daemon's
+ * `SettingsService` — they share a name and nothing else. Injecting a name nothing provides
+ * makes a fiber wait forever, which is why every entry here must be in `PLUGIN_SERVICES` too.
  */
-export { PLUGIN_SERVICE_NAMES };
+export const PLUGIN_SERVICE_NAMES = [
+	"tools",
+	"commands",
+	"systemPrompt",
+	"memory",
+	"credentials",
+	"subagents",
+	"workingDirectory",
+	"settings",
+	"slots",
+	"rpc",
+	"skins",
+	"destinations",
+	"magicKeywords",
+	"sessionActions",
+	"toolManagement",
+	"skills",
+	"compaction",
+	"providers",
+	"flags",
+	"search",
+	"session",
+	"hmr",
+	"ui",
+	"files",
+	"services",
+	"modes",
+	"designSystems",
+	"mediaProviders",
+	"agent",
+] as const;

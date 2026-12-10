@@ -1,4 +1,4 @@
-import type { Context } from "@deepseek-ai/cordis";
+import { Context } from "@deepseek-ai/cordis";
 import { type } from "@musepi/musepi-type";
 import * as zod from "@musepi/musepi-type/zod";
 import type { ThinkingLevel } from "@musepi/pi-agent-core";
@@ -71,7 +71,6 @@ import * as TypeBox from "../legacy-typebox";
 import type { PluginAPI } from "../plugins/api";
 import type { HmrService } from "../plugins/hmr/service";
 import type { ServiceRegistry } from "../plugins/runtime/cordis-entry";
-import { hostRoot, hostScope } from "../plugins/runtime/host-root";
 import { getHostService } from "../plugins/runtime/host-services";
 import { AgentService } from "../plugins/services/agent-service";
 import { PluginCommandsService } from "../plugins/services/commands-service";
@@ -133,7 +132,7 @@ export class PluginRuntime implements IExtensionRuntime {
 	flagValues = new Map<string, boolean | string>();
 	/** Cordis event context for lifecycle events already migrated off the
 	 *  hand-written loops (`session_start`, `session_shutdown`). */
-	readonly eventBus: IExtensionRuntime["eventBus"] = hostScope() as unknown as IExtensionRuntime["eventBus"];
+	readonly eventBus: IExtensionRuntime["eventBus"] = new Context() as unknown as IExtensionRuntime["eventBus"];
 	/** The host EventBus this runtime's session plugins were created with. */
 	sessionEventBus?: EventBus;
 	readonly eventHandlerCounts = new Map<string, number>();
@@ -311,24 +310,16 @@ const SERVICES_INSTALLED = Symbol.for("musepi.pluginServices");
  * enable, replace or disable it on its own. Passing the class to `ctx.plugin` here gives the
  * same relation: the service is constructed in a fiber of its own instead of being `new`ed onto
  * the bus, where it would live exactly as long as the bus and could not be removed.
- *
- * Two tables, because a bus must not provide a name its root already provides:
- *
- * - {@link ROOT_SERVICES} are process-level (one settings store, one credential store, one
- *   memory registry, one HMR watcher). They belong on the root, and every plugin bus reads them
- *   by inheritance — the same instance the host code sees.
- * - {@link PLUGIN_SERVICES} are the per-bus session-facing ones. A session set's tools, commands,
- *   prompt sections and RPC handlers are its own; two sessions installing one instance would mix
- *   their registrations.
  */
-const ROOT_SERVICES = [SettingsService, CredentialsService, MemoryService, PluginHmrService] as const;
-
 const PLUGIN_SERVICES = [
 	PluginToolsService,
 	PluginCommandsService,
 	SystemPromptService,
+	MemoryService,
+	CredentialsService,
 	SubagentsService,
 	WorkingDirectoryService,
+	SettingsService,
 	SlotsService,
 	RpcService,
 	SkinsService,
@@ -348,26 +339,9 @@ const PLUGIN_SERVICES = [
 	ModesService,
 	DesignSystemsService,
 	MediaProvidersService,
+	PluginHmrService,
 	AgentService,
 ] as const;
-
-const ROOT_SERVICES_INSTALLED = Symbol.for("musepi.rootServices");
-
-/**
- * Install the process-level services on the root, once per root.
- *
- * The root outlives every bus, so this is not guarded to avoid duplicate work so much as to keep
- * one instance: reinstalling would either throw ("already provided") or, worse, leave two
- * settings services alive and two ledgers behind them.
- */
-function ensureRootServices(root: Context): Promise<void> {
-	const marked = root as Context & { [ROOT_SERVICES_INSTALLED]?: Promise<void> };
-	marked[ROOT_SERVICES_INSTALLED] ??= (async () => {
-		const fibers = ROOT_SERVICES.map(service => root.plugin(service as never, undefined as never));
-		await Promise.all(fibers);
-	})();
-	return marked[ROOT_SERVICES_INSTALLED];
-}
 
 function ensurePluginServices(bus: Context): Promise<void> {
 	const marked = bus as Context & { [SERVICES_INSTALLED]?: Promise<void> };
@@ -386,7 +360,7 @@ function ensurePluginServices(bus: Context): Promise<void> {
 function ensurePluginEventBus(runtime: IExtensionRuntime): NonNullable<IExtensionRuntime["eventBus"]> {
 	let bus = runtime.eventBus;
 	if (!bus) {
-		bus = hostScope() as unknown as NonNullable<IExtensionRuntime["eventBus"]>;
+		bus = new Context() as unknown as NonNullable<IExtensionRuntime["eventBus"]>;
 		runtime.eventBus = bus;
 	}
 	return bus;
@@ -1255,9 +1229,6 @@ export async function runPluginInFiber(
 	mountContext?: Context,
 ): Promise<unknown> {
 	const bus = ensurePluginEventBus(runtime) as unknown as Context;
-	// Root services first, then this bus's own: a bus installs only the names its root does not
-	// provide, so every plugin fiber under it resolves each name exactly once.
-	await ensureRootServices(hostRoot());
 	// Install the plugin-facing services once per bus, before any entry runs. `provide` on the
 	// host context makes each name resolvable from every plugin fiber under it, which is how a
 	// plugin's `inject: ["tools"]` is satisfied by the SAME instance every other plugin sees.
