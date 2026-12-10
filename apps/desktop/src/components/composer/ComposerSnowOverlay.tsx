@@ -38,7 +38,7 @@ interface Snowflake {
 	alpha: number;
 }
 
-export interface ShedFlake {
+interface ShedFlake {
 	x: number;
 	y: number;
 	vx: number;

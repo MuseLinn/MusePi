@@ -14,7 +14,7 @@
  * per-turn classification), and every other trailing colon stays in the id —
  * real model ids end in `:max`, and the resolver resolves those literally first.
  */
-export const BOT_THINKING_SUFFIXES = ["off", "auto", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+const BOT_THINKING_SUFFIXES = ["off", "auto", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 export type BotThinkingSuffix = (typeof BOT_THINKING_SUFFIXES)[number];
 

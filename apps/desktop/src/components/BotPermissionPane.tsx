@@ -22,7 +22,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 /** The levels a bot may pin. The list itself lives in `approval-tiers`; re-exported
  *  here so existing importers keep working, and so this file cannot drift from it.
  *  `undefined` means the bot pins nothing and the session keeps the global level. */
-export type BotPermission = "always-ask" | "write" | "review" | "yolo";
+type BotPermission = "always-ask" | "write" | "review" | "yolo";
 
 interface PermissionChoice {
 	/** null = 跟随全局。 */
@@ -32,7 +32,7 @@ interface PermissionChoice {
 	tone: "strict" | "normal" | "loose";
 }
 
-export interface PermissionRow {
+interface PermissionRow {
 	id: string;
 	tool: string;
 	at: number;

@@ -11,7 +11,7 @@ import { openExternalUrl } from "../electron";
  */
 export type ComputerPermissionKind = "capture" | "ax" | "input";
 
-export interface ComputerPermissionRow {
+interface ComputerPermissionRow {
 	kind: ComputerPermissionKind;
 	state: string; // DesktopCapabilities.capturePermission / axPermission / inputPermission
 	active: boolean; // DesktopCapabilities.capture / ax / input

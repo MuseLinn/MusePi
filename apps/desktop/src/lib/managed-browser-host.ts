@@ -478,7 +478,7 @@ export function attachElement(tabId: string, el: HostWebview | null): void {
 /** Called by the host renderer once the guest exists (`did-attach`, or an
  *  immediate probe for an element that attached before the listener landed —
  *  an about:blank guest can attach faster than React's ref callback). */
-export function reportGuestReady(tabId: string): void {
+function reportGuestReady(tabId: string): void {
 	if (reportedGuests.has(tabId)) return;
 	const el = elements.get(tabId);
 	if (!el) return;

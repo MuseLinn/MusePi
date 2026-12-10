@@ -17,7 +17,7 @@ import { useCallback, useId, useRef, useState } from "react";
  * motion lands at once). Nothing is written during the gesture: `onSettle`
  * fires once on release, or once per discrete key step.
  */
-export interface SliderDragOptions {
+interface SliderDragOptions {
 	/** Highest rung index: the measured travel span covers rungs 0..last. */
 	last: number;
 	/** Committed rung — where the thumb rests between gestures. */
@@ -30,7 +30,7 @@ export interface SliderDragOptions {
 	disabled?: boolean;
 }
 
-export interface SliderDrag {
+interface SliderDrag {
 	/** Callback ref for the element whose border box spans the travel. */
 	setRail(node: HTMLElement | null): void;
 	/** Fractional rung the thumb is drawn at. */
@@ -49,7 +49,7 @@ export interface SliderDrag {
 	step(index: number): void;
 }
 
-export function useSliderDrag({ last, value, reachable, onSettle, disabled = false }: SliderDragOptions): SliderDrag {
+function useSliderDrag({ last, value, reachable, onSettle, disabled = false }: SliderDragOptions): SliderDrag {
 	const rail = useRef<HTMLElement | null>(null);
 	const dragRef = useRef<{ pointerId: number } | null>(null);
 	const rawRef = useRef<number | null>(null);

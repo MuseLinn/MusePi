@@ -32,7 +32,7 @@ import type { TranslationKey } from "@musepi/client-core";
 export type ComputerControlState = "idle" | "agent" | "user" | "waiting";
 
 /** agent 为什么在等。只有 `waiting` 时有值。 */
-export type ComputerWaitingReason = "user-idle" | "approval";
+type ComputerWaitingReason = "user-idle" | "approval";
 
 export interface ComputerControl {
 	state: ComputerControlState;

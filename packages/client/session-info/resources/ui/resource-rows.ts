@@ -48,19 +48,19 @@ const BYTES_PER_MB = BYTES_PER_KB * 1024;
 const BYTES_PER_GB = BYTES_PER_MB * 1024;
 
 /** 512 MB / 12.5 GB —— GB 以下取整 MB，KB 只用于极小的读数。 */
-export function formatBytes(bytes: number): string {
+function formatBytes(bytes: number): string {
 	if (bytes >= BYTES_PER_GB) return `${(bytes / BYTES_PER_GB).toFixed(1)} GB`;
 	if (bytes >= BYTES_PER_MB) return `${Math.round(bytes / BYTES_PER_MB)} MB`;
 	return `${Math.round(bytes / BYTES_PER_KB)} KB`;
 }
 
 /** 3.2%；`null` 是「还没有差分」，显示 `—` 而不是 0%。 */
-export function formatPercent(percent: number | null): string {
+function formatPercent(percent: number | null): string {
 	return percent === null ? "—" : `${percent.toFixed(1)}%`;
 }
 
 /** 2h14m / 47m / 12s —— 进程运行时长。 */
-export function formatUptime(uptimeMs: number): string {
+function formatUptime(uptimeMs: number): string {
 	const seconds = Math.max(0, Math.floor(uptimeMs / 1000));
 	const minutes = Math.floor(seconds / 60);
 	const hours = Math.floor(minutes / 60);

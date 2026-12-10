@@ -28,7 +28,7 @@ import { type ComputerPlace, placeChoices, resolvePlace } from "../lib/computer-
 import type { ViewerFrame } from "../lib/computer-viewer";
 import { ControlBar } from "./ComputerControlBar";
 
-export type ComputerTabId = "home" | "browser" | "data" | "files";
+type ComputerTabId = "home" | "browser" | "data" | "files";
 
 const TABS: ReadonlyArray<{ id: ComputerTabId; labelKey: TranslationKey }> = [
 	{ id: "home", labelKey: "tools.computerTabsHome" },

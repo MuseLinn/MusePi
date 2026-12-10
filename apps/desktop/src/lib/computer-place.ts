@@ -54,7 +54,7 @@ export function placeChoices(): readonly ComputerPlaceChoice[] {
 const PLACES: ReadonlySet<string> = new Set(["auto", "local", "browser", "cloud", "vm", "off"]);
 
 /** 这个字符串是不是一个合法位置。盘上/设置里的脏值不能变成一个新的位置。 */
-export function isComputerPlace(value: unknown): value is ComputerPlace {
+function isComputerPlace(value: unknown): value is ComputerPlace {
 	return typeof value === "string" && PLACES.has(value);
 }
 

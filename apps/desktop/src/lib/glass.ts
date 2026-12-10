@@ -39,7 +39,7 @@ export type GlassMaterialStyle = "light" | "dark";
  *  material always keeps its frost, edge and lift; this decides whether the
  *  panes also lay their neutral tint. Default ON, so only an explicit "0"
  *  turns it off. The composer-era key is still read once for upgrades. */
-export const GLASS_TINT_KEY = "musepi-gui-glass-tint";
+const GLASS_TINT_KEY = "musepi-gui-glass-tint";
 const LEGACY_COMPOSER_TINT_KEY = "musepi-gui-composer-tint";
 
 /** Read the persisted choice (new key first, then the composer-era fallback). */

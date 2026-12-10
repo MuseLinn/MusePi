@@ -34,41 +34,6 @@ export function SwarmChip({
 	);
 }
 
-/** Todo progress chip (TUI /todo parity): compact fill bar + counts. */
-export function TodoChip({
-	open,
-	onToggle,
-	anchorRef,
-	done,
-	total,
-	title,
-}: {
-	open: boolean;
-	onToggle(): void;
-	anchorRef(el: HTMLElement | null): void;
-	done: number;
-	total: number;
-	title: string;
-}): ReactNode {
-	return (
-		<button
-			type="button"
-			ref={anchorRef}
-			className={`gui-todo-chip${open ? " gui-todo-chip--open" : ""}`}
-			title={title}
-			aria-expanded={open}
-			onClick={onToggle}
-		>
-			<div className="gui-todo-bar">
-				<div className="gui-todo-fill" style={{ width: `${(done / total) * 100}%` }} />
-			</div>
-			<span className="gui-todo-label">
-				{done}/{total}
-			</span>
-		</button>
-	);
-}
-
 /** Pending-queue toggle chip (TUI /queue parity) — opens the queue panel. */
 export function QueueToggleChip({
 	open,

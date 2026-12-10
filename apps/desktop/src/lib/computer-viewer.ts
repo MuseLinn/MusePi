@@ -41,7 +41,7 @@ function isFrame(value: unknown): value is ViewerFrame {
 }
 
 /** 从一次部分结果里取帧；不是帧就返回 undefined（不抛）。 */
-export function readViewerFrame(partialResult: unknown): ViewerFrame | undefined {
+function readViewerFrame(partialResult: unknown): ViewerFrame | undefined {
 	if (!partialResult || typeof partialResult !== "object") return undefined;
 	const details = (partialResult as { details?: unknown }).details;
 	if (!details || typeof details !== "object") return undefined;
