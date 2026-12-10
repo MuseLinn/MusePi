@@ -50,7 +50,7 @@ marketplace 系统让你能够从 Git、本地或直接目录源（direct-catalo
 | `musepi` | `package.json` `musepi` 块 | 完整运行时：作为一等扩展加载的原生 Cordis 插件。 |
 | `pi` | `package.json` `omp` 或 `pi` 块 | 经 `compat/legacy-pi-compat.ts` 作为 legacy 扩展加载；并非所有能力都有保证。 |
 | `claude` | `.claude-plugin/plugin.json` | 部分支持：`discovery/claude-plugins.ts` 读取 skills、commands、hooks、MCP servers 与 custom tools；Claude 扩展入口不会被加载，但 `tools/` 下的工具模块会被 custom-tools loader 导入执行。 |
-| `codex` | `.codex-plugin/plugin.json` | 暂无运行时支持：市场详情读取其 `interface` 展示字段、`skills/*/SKILL.md` 与图标（列表卡片也使用该图标）；不加载也不执行任何内容。 |
+| `codex` | `.codex-plugin/plugin.json` | 部分支持：入口不会被执行，但 `skills/` 与通用包面（`commands/`、hooks、`.mcp.json`）会经扩展包 provider 加载；市场详情与卡片还读取 `interface` 展示字段与图标。`~/.codex/config.toml` 里的 MCP 由 `codex` provider 读取，不来自包内。 |
 
 兼容徽章不能被读成「与原生等价」：它表示条目声明的血统，以及由此应预期的支持程度。索引条目若夸大自己的 vendor，安装后仍会得到宿主的真实待遇。
 

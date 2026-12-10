@@ -1,5 +1,5 @@
 # Consistency record for marketplace.md / marketplace.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/marketplace
-marketplace.md: 0114e19deaf7434574ccfc007cfc71f62144a984
-marketplace.zh-CN.md: 7db6f53a712914c1beb150a1ea25985b5e31a998
+marketplace.md: 8151ede8b37f04680dcd7efbaf32b66d18af0875
+marketplace.zh-CN.md: b3d7d2e9f5e47d0bf5b61c14967fd8e3e6174276

@@ -50,7 +50,7 @@ These terms have one meaning each in the marketplace docs and code:
 | `musepi` | `package.json` `musepi` block | Full runtime: a native Cordis plugin loaded as a first-class extension. |
 | `pi` | `package.json` `omp` or `pi` block | Loaded through `compat/legacy-pi-compat.ts` as a legacy extension; not every capability is guaranteed. |
 | `claude` | `.claude-plugin/plugin.json` | Partial: `discovery/claude-plugins.ts` reads skills, commands, hooks, MCP servers, and custom tools; a Claude extension entry point is not loaded, while tool modules under `tools/` are imported by the custom-tools loader. |
-| `codex` | `.codex-plugin/plugin.json` | No runtime support yet: the marketplace detail view reads its `interface` display fields, its `skills/*/SKILL.md`, and its icon (also used on list cards); nothing is loaded or executed. |
+| `codex` | `.codex-plugin/plugin.json` | Partial: the entry point is not executed, while `skills/` and the generic package surfaces (`commands/`, hooks, `.mcp.json`) load through the extension-package provider; the marketplace detail view and cards also read `interface` display fields and the icon. MCP declared in `~/.codex/config.toml` is read by the `codex` provider, not from the package. |
 
 The compat badge must not be read as "same as native": it says which lineage the entry declares and therefore which support level to expect. An index entry that overstates its vendor still gets the host's real treatment after install.
 
