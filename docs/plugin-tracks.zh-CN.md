@@ -13,7 +13,7 @@ musePi 同时服务两类插件作者，两类的诉求不同：
 
 | | **Track A — plugin（插件）** | **Track B — extension（扩展）** |
 |---|---|---|
-| 写给谁 | musePi 自己的插件生态 | 为 Pi / omp 写好的 JavaScript 扩展（`export default function (pi)`）。Claude Code / Codex 的兼容是文件格式级（hooks、skills、commands、marketplace、settings），由各自的 provider 读取，不走这个适配器 |
+| 写给谁 | musePi 自己的插件生态 | 外来包：Agent Plugins 标准、Pi / omp / Claude Code / Codex 格式、Pi / omp 的 JavaScript 扩展（下方三条路径） |
 | 运行时 | cordis（`@deepseek-ai/cordis`）；入口拿到真 `Context` | `ExtensionRunner` + `pi` 兼容适配器，挂在各自的 Cordis fiber 上 |
 | 入口形态 | `name` / `inject` / `Config` / `apply(ctx, config)` | `export default function (pi)` |
 | 代码归属 | `src/extensibility/plugins/` + `src/daemon/cordis-dynamic-plugins.ts` | `src/extensibility/extensions/` |
@@ -22,6 +22,14 @@ musePi 同时服务两类插件作者，两类的诉求不同：
 | HMR | fiber dispose + 重新 apply | `runner.reloadExtension()` 整入口重载 |
 
 **一句话**：比 omp 多一套 cordis 插件系统，比 dsh 多一套其他 agent 扩展的前向兼容。
+
+**兼容比 Track B 更宽，而且其中一条是标准。** 外来包经三条路径进入 MusePi：
+
+1. **Agent Plugins 1.0.0**（`https://agent-plugins.org`）：可移植的 `plugin.json` + `skills/` + `mcp.json` 包，带 `${PLUGIN_ROOT}` / `${PLUGIN_DATA}` 展开与包根约束，由 `discovery/agent-plugins.ts`（优先级 75）读取，走与 Track A 同一张能力注册表。这是标准路线；它定义的是可移植组件（技能、MCP 服务器），不是插件运行时 API。
+2. **厂商格式**：Claude Code 的 `.claude-plugin/plugin.json`（skills、commands、hooks、MCP、custom tools；其扩展入口不加载）、Codex 的 `.codex-plugin/plugin.json`（展示字段、skills、图标；不执行任何内容）、以及 omp/pi 的包清单。
+3. **Pi / omp 的 JavaScript 扩展**（`export default function (pi)`）：`pi` 适配器，即 Track B，也是唯一会产生 `extension-module` 入口的路径。
+
+所以 Claude Code / Codex 是发现与文件格式级支持，不会产生 `extension-module` 入口。
 
 **创造模式只面向 Track A**：creator 预设激活的是只读 Cordis 检查环（`cordis_inspect`，外加清单与 `plugin_manager`），模型交付具名导出的 Track A 插件包，经 `install_bundle` 安装；agent 预设是同一类声明行，经 `save_preset` / `validate_preset` 写入与自检。Track B 的会话加载器（`extension_load` / `reload` / `status` / `validate` / `rollback`）是**兼容面**，不属于创造工具集、默认不激活，只在用户明确处理旧扩展时通过扩展管理面（TUI 面板 / GUI 扩展页）显式启用；`/extensions` 只是 TUI 面入口。模型不应把 Track B 入口当成新插件的写法。
 

@@ -15,7 +15,7 @@ MusePi serves two kinds of plugin author, with different needs:
 
 | | **Track A — plugin** | **Track B — extension** |
 |---|---|---|
-| Written for | MusePi's own plugin ecosystem | JavaScript extensions written for Pi / omp (`export default function (pi)`). Claude Code / Codex compatibility is file-format level (hooks, skills, commands, marketplace, settings) and runs through their own providers, not this adapter |
+| Written for | MusePi's own plugin ecosystem | Foreign packages: Agent Plugins standard, Pi / omp / Claude Code / Codex formats, and Pi / omp JavaScript extensions (three routes below) |
 | Runtime | cordis (`@deepseek-ai/cordis`); the entry receives the real `Context` | `ExtensionRunner` + the `pi` compatibility adapter, mounted in its own Cordis fiber |
 | Entry shape | `name` / `inject` / `Config` / `apply(ctx, config)` | `export default function (pi)` |
 | Code home | `src/extensibility/plugins/` + `src/daemon/cordis-dynamic-plugins.ts` | `src/extensibility/extensions/` |
@@ -25,6 +25,23 @@ MusePi serves two kinds of plugin author, with different needs:
 
 **One line**: one cordis plugin system more than omp, one forward-compatibility layer for other
 agents' extensions more than dsh.
+
+**Compatibility is wider than Track B, and one route is a standard.** Foreign packages reach
+MusePi through three mechanisms:
+
+1. **Agent Plugins 1.0.0** (`https://agent-plugins.org`): the portable `plugin.json`, `skills/`
+   and `mcp.json` package, with `${PLUGIN_ROOT}` / `${PLUGIN_DATA}` expansion and plugin-root
+   containment, read by `discovery/agent-plugins.ts` (priority 75) and delivered through the same
+   capability registry Track A uses. This is the standards-based route; it defines portable
+   components (skills, MCP servers), not a plugin runtime API.
+2. **Vendor formats**: Claude Code `.claude-plugin/plugin.json` (skills, commands, hooks, MCP,
+   custom tools; its entry point is not loaded), Codex `.codex-plugin/plugin.json` (display
+   fields, skills, icon; nothing executed), and omp/pi package manifests.
+3. **Pi/omp JavaScript extensions** (`export default function (pi)`): the `pi` adapter — Track B —
+   the only route that produces an `extension-module` entry.
+
+Claude Code and Codex are supported at discovery/file-format level, never as `extension-module`
+entries.
 
 **Creation mode is Track A only**: the creator preset activates a read-only Cordis inspection
 loop (`cordis_inspect`, plus manifest and `plugin_manager`), and the model delivers a named

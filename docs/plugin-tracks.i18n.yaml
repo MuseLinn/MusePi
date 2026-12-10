@@ -1,5 +1,5 @@
 # Consistency record for plugin-tracks.md / plugin-tracks.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/plugin-tracks
-plugin-tracks.md: 0bc1f1a54cb46a80e4f13ac2544df47679972b95
-plugin-tracks.zh-CN.md: 8e1957ec7b4de1f5c12420097e366985b3cf044a
+plugin-tracks.md: 2fc0db49345f717345924a0c4069668a8f3465b5
+plugin-tracks.zh-CN.md: e641dcab1eb12dbb8691e382d6f8194071029649
