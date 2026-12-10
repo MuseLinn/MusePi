@@ -814,29 +814,28 @@ is a package the distribution ships, **not a separate kind of thing**」——�
 实现矛盾：随发行版交付不是「另一种插件」。该分支已删除，内置与用户插件走同一条
 `loadLegacyPiModule`；代价是首次装载多一次源码图快照，换来的是**单一插件身份类别**。
 
-**回归锚点**：`packages/coding-agent/test/extension-module-identity.test.ts`
-四条——两次独立装载只求值一次、`fresh` 重新求值、编辑后 `fresh` 拿到新字节而普通
-装载仍取旧字节、形似 bundled 目录的路径不再有第二类语义。
+**Regression anchor**: `packages/coding-agent/test/extension-module-identity.test.ts` has four cases — two independent loads evaluate the module once, `fresh` re-evaluates it, an edited entry yields new bytes through `fresh` while a normal load keeps the old bytes, and a path shaped like the bundled tree no longer has a second semantic.
 
-## 18. `ctx.effect` 属于所有插件，`ctx.state` 已删除（2026-10-24，2026-12-10 更新）
+## 18. `ctx.effect` belongs to every plugin; `ctx.state` was removed
 
-`effect` 与 `state` 的差别不在“进不进 cordis”，而在**有没有可挂的生命周期对象**：
+The difference between `effect` and `state` is not whether they live in cordis, but whether there is a lifecycle object to attach to:
 
-| 原语 | 依赖 | 现状 |
+| Primitive | Requires | Current state |
 |---|---|---|
-| `ctx.effect(factory)` | 归属调用点的 Cordis fiber | `factory` 返回 disposer（Cordis 形状）。`apply` 里注册归扩展 fiber（卸载/重载执行）；会话处理器里注册归会话 fiber（会话结束执行） |
-| `ctx.state` | 不需要 | 谁都没有：Track A 一个 fiber 一个实例，状态收敛到闭包；Track B 的 `ExtensionAPI.state` 也随其余 MusePi 专有动词一起删除，legacy 扩展按模块级变量写 |
+| `ctx.effect(factory)` | The Cordis fiber owning the call site | `factory` returns a disposer (the Cordis shape). A registration in `apply` belongs to the plugin fiber (runs on unload/reload); one made in a session handler belongs to the session fiber (runs when the session ends) |
+| `ctx.state` | Nothing | Nobody has it: Track A has one instance per fiber, so state stays in the closure; Track B's `ExtensionAPI.state` was removed with the other MusePi-only verbs, and legacy extensions use module-level variables |
 
-账本按 `Extension` 实例存放，所以“谁来回收”不再是 cordis 独占的问题：bundled 宿主插件（如 `musepi-hmr` 的 watcher）在宿主装载器 reset 时被回收，会话扩展在 runner 收尾时被回收。`effect` 返回 disposer，可单独撤销一条登记而不卸载整个插件。
-插件卸载只走一个入口：effects、事件监听 disposer 与 state 一起清空，任何一条卸载路径都不会漏掉监听；会话停止只执行 effects，因为 runner 可能复用，监听要留到真正卸载。
+The ledger lives on the `Extension` instance, so who reclaims what is no longer a cordis-only question: a bundled host plugin (such as `musepi-hmr`'s watcher) is reclaimed when the host loader resets, and a session extension when the runner winds down. `effect` returns a disposer, so one registration can be undone without unloading the whole plugin.
+Plugin unload has one entry point: effects, event-listener disposers and state are cleared together, so no unload path can miss a listener. Session stop runs effects only, because the runner may be reused and the listeners must survive until the real unload.
 
-`ctx.effect` 的归属跟随调用点（与 dsh 一致）：在 `apply` 里注册的清理归插件 fiber，卸载/重载时执行；在 `session_start` 等会话处理器里注册的归会话 fiber，会话结束即执行。Cordis 自身的 `ctx.effect` 没有环境作用域，所以插件上下文上带一个同名方法：它先看当前会话作用域，有会话就挂会话 fiber，否则挂插件 fiber。Track B 的旧式装载仍用实例账本。
+`ctx.effect` follows the call site (as in dsh): a cleanup registered in `apply` belongs to the plugin fiber and runs on unload/reload; one registered in a session handler such as `session_start` belongs to the session fiber and runs when the session ends. Cordis's own `ctx.effect` has no ambient scope, so the plugin context carries a method of the same name: it looks for the current session scope first, attaches to the session fiber when there is one, and to the plugin fiber otherwise. Track B's legacy loader still uses the instance ledger.
 
-会话级监听用 `ctx.session.on(event, handler)`（dsh 的 `agent.ctx`）：作用域是一个真实的 Cordis fiber（`eventBus.inject`），监听登记进 fiber 的 effect 账本，由 fiber 销毁回收，没有旁路账本。作用域在 `session_start` 派发前打开、会话收尾时销毁，监听不会带到下一个会话；`session_start` 重放（插件重载后的 `refreshSessionStart`）会先销毁旧 fiber 再建新的，所以只重注册、不叠加。`ctx.on` 仍是实例级（活到插件卸载），两者分工与 dsh 的 `ctx.on` / `agent.ctx` 一致；`ctx.session` 服务总是存在，会话外调用 `ctx.session.on` 直接抛错（而不是登记一个跨越所有会话的监听）。
+Session-scoped listeners use `ctx.session.on(event, handler)` (dsh's `agent.ctx`): the scope is a real Cordis fiber (`eventBus.inject`), listeners are recorded in that fiber's effect ledger and reclaimed when it is destroyed, with no side ledger. The scope opens before `session_start` is dispatched and is destroyed when the session winds down, so listeners never leak into the next session; replaying `session_start` (the `refreshSessionStart` after a plugin reload) destroys the old fiber before creating the new one, so registrations are replaced rather than stacked. `ctx.on` stays instance-level (it lives until the plugin unloads); the split matches dsh's `ctx.on` / `agent.ctx`. The `ctx.session` service always exists, and calling `ctx.session.on` outside a session throws instead of registering a listener that would span every session.
 
-与 dsh 的隔离手段对比：dsh 的插件实例挂在宿主 loader 的 fiber 上（`app-boot` 的 `ctx.plugin(Loader)`），一个宿主总线服务多个 agent，所以派发要带 scope 载体（`scopeTarget` + Cordis `Context.filter`）把监听过滤到对应 agent；只有确实需要 per-agent 实例时才在 `agentCtx.plugin(...)` 里装子插件（如 ACP 的 MCP client）。MusePi 现在采用同一机制：会话作用域归 runner，派发携带 carrier，`Context.filter` 只放行「无标签（实例/宿主级）」与「本会话」的监听，所以一个事件总线可以同时服务多个会话而不串台；同一 runtime 同时服务多个活跃会话时，实例级监听按设计接收全部会话事件。插件实例若要跨会话共享，还需把 prompt 贡献与 effect 等会话级注册迁到会话作用域——那是下一步的契约迁移。
+Compared with dsh's isolation: dsh plugins are mounted on the host loader's fiber (`ctx.plugin(Loader)` in `app-boot`), and one host bus serves many agents, so dispatch carries a scope (`scopeTarget` plus Cordis `Context.filter`) to filter listeners to the right agent; a per-agent instance is created with `agentCtx.plugin(...)` only when one is actually needed (for example the ACP MCP client). MusePi uses the same mechanism now: the session scope belongs to the runner, dispatch carries the carrier, and `Context.filter` admits only listeners with no tag (instance/host level) and those of the current session, so one event bus serves several sessions without crosstalk; when one runtime serves several live sessions at once, instance-level listeners receive every session's events by design. A plugin instance that wants to be shared across sessions still has to move its prompt contributions and session-scoped effects into the session scope — that is the next contract migration.
 
-实例级监听同样归 fiber：每个扩展装载时在自己的 Cordis fiber 里执行 `apply`（`eventBus.inject`），`pi.on` 登记的监听进该 fiber 的 effect 账本，重载、卸载、回滚只需 `fiber.dispose()`；`eventListenerDisposers` 列表只用于精确计数和没有 fiber 的装载路径，不再承担所有权。
+Instance-level listeners also belong to a fiber: every extension runs `apply` in its own Cordis fiber (`eventBus.inject`), listeners registered through `pi.on` go into that fiber's effect ledger, and reload, unload and rollback only need `fiber.dispose()`. The `eventListenerDisposers` list remains for exact counts and for load paths without a fiber; it no longer carries ownership.
+
 
 Prompt 贡献与会话绑定：`ctx.systemPrompt.host` 只在 `session_start` 之后的会话处理器里可用，`apply` 里读到 `undefined`；核心提示词插件（browser / computer / delegation / file-tools / host-integrations / lsp）都改为在 `session_start` 注册，因此共享实例不会把一个会话的段落带给另一个。服务与内存后端 provider 属于插件实例：`start` 在装载时执行一次，`stop` 只在卸载/重载时执行，某个会话结束不会停掉它们。
 
