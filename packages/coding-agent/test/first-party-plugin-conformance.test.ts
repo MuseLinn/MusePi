@@ -16,6 +16,9 @@ const PLUGINS_DIR = path.join(import.meta.dir, "..", "src", "plugins");
 /** A flat registration call, including one reached through a `pi` alias. */
 const FLAT_REGISTRATION = /(?:^|[^\w.>])(?:pi|ctx)\.register[A-Z]\w*\s*\(/m;
 const REMOVED_STATE = /(?:^|[^\w.>])ctx\.state\b/m;
+/** The Track B compatibility seam: a Track A plugin must not read or inject it. */
+const COMPAT_SEAM = /ctx\.compat\b|from\s*["'][^"']*(?:services\/compat-service|plugins\/compat\/|plugins\/dsh\/)["']/m;
+const COMPAT_INJECT = /export const inject = \[([^\]]*)\]/m;
 
 /** Drop comments so prose about an old spelling is not a code finding. */
 function stripComments(source: string): string {
@@ -116,6 +119,24 @@ describe("bundled plugin conformance", () => {
 			const where = path.relative(PLUGINS_DIR, file);
 			if (FLAT_REGISTRATION.test(code)) offenders.push(`${where}: uses a flat register* alias`);
 			if (REMOVED_STATE.test(code)) offenders.push(`${where}: uses ctx.state, which Track A does not expose`);
+		}
+		expect(offenders).toEqual([]);
+	});
+
+	it("never depends on the Track B compat seam", () => {
+		// Track A aligns with dsh's cordis plugin system; compat exists to read
+		// other hosts' declarations and is read by host diagnostics only. A
+		// bundled plugin reaching into it would blur the boundary in the one
+		// direction that is supposed to stay closed — and the mount gate already
+		// refuses the injection, so the drift would surface at runtime instead of
+		// at review.
+		const offenders: string[] = [];
+		for (const file of typescriptFiles(PLUGINS_DIR)) {
+			const code = stripComments(fs.readFileSync(file, "utf8"));
+			const where = path.relative(PLUGINS_DIR, file);
+			if (COMPAT_SEAM.test(code)) offenders.push(`${where}: reads the compat seam`);
+			const injected = COMPAT_INJECT.exec(code)?.[1];
+			if (injected?.includes('"compat"')) offenders.push(`${where}: injects compat`);
 		}
 		expect(offenders).toEqual([]);
 	});
