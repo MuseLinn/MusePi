@@ -121,6 +121,12 @@ async function main(): Promise<void> {
 		// each package is one loadable unit. The source tree groups packages by
 		// domain; the shipped tree is flat, so discovery in a release reads the
 		// package list rather than the source layout.
+		// `dist/plugins` is wholly generated, so replace it instead of merging
+		// into a previous pass. `src/plugins` carries workspace `node_modules`
+		// links (a bun install creates one beside every package), and merging a
+		// link onto the link a previous run copied makes `fs.cp` refuse the copy
+		// as "into a subdirectory of self".
+		await fs.rm(path.join(outDir, "plugins"), { recursive: true, force: true });
 		await fs.cp(path.join(packageDir, "src/plugins"), path.join(outDir, "plugins"), { recursive: true });
 	} finally {
 		await runCommand(["bun", "--cwd=../stats", "run", "gen:stats:reset"]);
