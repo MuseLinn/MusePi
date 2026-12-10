@@ -1,8 +1,8 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM globals at evaluation time.
 import { afterEach, describe, expect, test } from "bun:test";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { useFloatingMenu } from "../src/lib/use-floating-menu";
 
 /**
  * `useFloatingMenu` flyout side — the second half of the right-rail overflow

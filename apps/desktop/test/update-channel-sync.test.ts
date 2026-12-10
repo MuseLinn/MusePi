@@ -1,7 +1,7 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
+import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { RpcClient } from "../src/lib/rpc";
-import { dispatchSettingsChanged } from "../src/lib/settings-events";
 import { syncUpdateChannel } from "../src/lib/update-channel";
 
 /**

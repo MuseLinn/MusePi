@@ -160,9 +160,10 @@ describe("agent island control", () => {
 
 	it("morphs the island into the Agent tab's identity head", async () => {
 		// The shared-element transition is the browser's; assert the primitive
-		// is driven with the ISLAND as the old named snapshot. It used to be the
-		// island's avatar, which read as an orb flying out of a pill that stayed
-		// behind — the whole control now grows into the tab's head.
+		// is driven with the island's AVATAR as the old named snapshot. The
+		// gesture says "this face is now the panel's head", so naming the whole
+		// pill dragged its copy along and read as a rectangle stretching; the
+		// avatar keeps the identity and its size change is the transition.
 		localStorage.setItem("musepi-gui-avatars", "1");
 		const doc = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<void> } };
 		const original = doc.startViewTransition;
@@ -171,7 +172,7 @@ describe("agent island control", () => {
 		let oldIsland: Element | null = null;
 		doc.startViewTransition = update => {
 			calls += 1;
-			oldIsland = document.querySelector<HTMLElement>(".gui-agent-island");
+			oldIsland = document.querySelector<HTMLElement>(".gui-agent-island .gui-agent-island-avatar");
 			oldName = oldIsland?.style.viewTransitionName ?? null;
 			update();
 			return { finished: Promise.resolve() };
@@ -183,11 +184,13 @@ describe("agent island control", () => {
 				onToggleRightPanel: () => {},
 			});
 			const island = host.querySelector<HTMLButtonElement>(".gui-agent-island")!;
-			expect(island.querySelector(".gui-agent-avatar") !== null).toBe(true);
+			const avatar = island.querySelector<HTMLElement>(".gui-agent-island-avatar");
+			expect(avatar !== null).toBe(true);
 			await act(async () => island.click());
 			expect(calls).toBe(1);
-			// The named old snapshot is the island itself, not a descendant.
-			expect(oldIsland).toBe(island);
+			// The named old snapshot is the avatar itself, not a descendant or
+			// the pill around it.
+			expect(oldIsland).toBe(avatar);
 			expect(oldName).toBe("agent-island-surface");
 			await unmount();
 		} finally {

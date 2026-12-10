@@ -22,9 +22,10 @@ import { join } from "node:path";
  * have had someone add duplicates.
  */
 
-const PLUGINS = "apps/desktop/src/plugins";
-const HOST_LOCALES = "packages/client/locale/src/client";
-const PLUGIN_REGISTRY = "apps/desktop/src/i18n";
+const REPO_ROOT = join(import.meta.dir, "..", "..", "..");
+const PLUGINS = join(REPO_ROOT, "apps/desktop/src/plugins");
+const HOST_LOCALES = join(REPO_ROOT, "packages/client/locale/src/client");
+const PLUGIN_REGISTRY = join(REPO_ROOT, "apps/desktop/src/i18n");
 
 function walk(dir: string, acc: string[] = []): string[] {
 	for (const name of readdirSync(dir)) {

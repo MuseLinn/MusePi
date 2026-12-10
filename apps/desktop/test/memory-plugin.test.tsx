@@ -18,7 +18,9 @@ afterAll(() => setLocale(previousLocale));
 describe("memory Cordis plugin", () => {
 	it("loads as a Cordis triple rather than a bare legacy factory", () => {
 		const entry = resolvePluginEntry(memoryPlugin as never);
-		expect(declaredInject(entry)).toEqual([]);
+		// The entry reads `ctx.slots` to register its settings section; a Cordis
+		// triple declares that read instead of relying on a permissive context.
+		expect(declaredInject(entry)).toEqual(["slots"]);
 		expect(declaredProvide(entry)).toEqual([]);
 	});
 

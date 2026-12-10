@@ -8,10 +8,10 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { SchemaSettings } from "@musepi/client-ui-settings-form/src/client/SchemaSettings";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SETTINGS_SCHEMA } from "../../../packages/coding-agent/src/config/settings-schema";
-import { SchemaSettings } from "../src/components/SchemaSettings";
 
 type SchemaItem = Parameters<typeof SchemaSettings>[0]["items"][number];
 

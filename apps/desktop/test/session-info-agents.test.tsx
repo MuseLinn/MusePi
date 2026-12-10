@@ -1,10 +1,10 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import * as path from "node:path";
+import agentsSection from "@musepi/client-session-info/src/agents/entry";
 import { collectSlotComponents } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
 import { assertKnownComponentSlot } from "../../../packages/coding-agent/src/extensibility/extensions/loader";
 import { SESSION_INFO_AGENTS_SLOT } from "../src/lib/slot-host";
-import agentsSection from "../src/plugins/session-info/agents/entry";
 
 describe("session-info / agents component", () => {
 	it("registers the subagent section seat", () => {
@@ -20,13 +20,13 @@ describe("session-info / agents component", () => {
 	});
 
 	it("compiles through the real loader pipeline", async () => {
-		const root = path.resolve(import.meta.dir, "..");
+		const root = path.resolve(import.meta.dir, "..", "..", "..", "packages/client/session-info");
 		const components = await collectSlotComponents(
 			[
 				{
 					kind: "plugin-module",
 					state: "active",
-					path: path.join(root, "src/plugins/session-info/agents/entry.ts"),
+					path: path.join(root, "agents/entry.ts"),
 				},
 			],
 			root,

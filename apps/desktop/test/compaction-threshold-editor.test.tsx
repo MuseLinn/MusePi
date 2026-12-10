@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { CompactionThresholdRowEditor } from "@musepi/client-ui-settings-form";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { CompactionThresholdRowEditor } from "../src/components/composer/compaction-threshold-editor";
 
 const mounted = new Set<Root>();
 

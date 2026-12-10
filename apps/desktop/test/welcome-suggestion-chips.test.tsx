@@ -58,7 +58,7 @@ it("expands to every extra plus the management chip, then folds in one commit", 
 	// 8 base + 7 extras + 自定义补充 + `✕`.
 	expect(chips(container).length).toBe(COLLAPSED_COUNT + 7 + 1 + 1);
 	expect(extras(container).length).toBe(7 + 1);
-	expect(container.querySelector(".gui-suggest-chip--leaving")).toBeNull();
+	expect(container.querySelector(".gui-suggest-chip--leaving") === null).toBe(true);
 	expect(toggle(container)?.getAttribute("aria-expanded")).toBe("true");
 
 	await act(async () => toggle(container)?.click());

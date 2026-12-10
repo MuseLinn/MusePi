@@ -2,6 +2,8 @@ import "./happy-dom-shim"; // MUST be first: component module graphs define HTML
 import { afterAll, describe, expect, it } from "bun:test";
 import * as path from "node:path";
 import { setLocale, t } from "@musepi/client-core";
+import pluginsSection from "@musepi/client-session-info/src/plugins/entry";
+import SessionInfoPluginsSection from "@musepi/client-session-info/src/plugins/page";
 import type { ReactNode } from "react";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -12,8 +14,6 @@ import { SessionInfoCard } from "../src/components/session-info-card";
 import type { PanelTab } from "../src/lib/panel-tabs";
 import type { RpcClient } from "../src/lib/rpc";
 import { SESSION_INFO_SLOT, SESSION_INFO_SLOT_PREFIX } from "../src/lib/slot-host";
-import pluginsSection from "../src/plugins/session-info/plugins/entry";
-import SessionInfoPluginsSection from "../src/plugins/session-info/plugins/page";
 
 setLocale("zh-CN");
 afterAll(() => {
@@ -177,10 +177,10 @@ describe("session-info-plugins 真实加载管线", () => {
 					state: "active",
 					// Anchor to the file, not to `process.cwd()`: the suite runs from
 					// both the repo root and the app directory.
-					path: path.resolve(import.meta.dir, "..", "src/plugins/session-info/plugins/entry.ts"),
+					path: path.resolve(import.meta.dir, "..", "..", "..", "packages/client/session-info/plugins/entry.ts"),
 				},
 			],
-			path.resolve(import.meta.dir, ".."),
+			path.resolve(import.meta.dir, "..", "..", "..", "packages/client/session-info"),
 		);
 		expect(components.map(item => ({ slot: item.slot, error: item.error }))).toEqual([
 			{ slot: SESSION_INFO_SLOT, error: undefined },

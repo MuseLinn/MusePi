@@ -1,14 +1,14 @@
 import "./happy-dom-shim";
 import { afterAll, describe, expect, it } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
+import * as plugin from "@musepi/client-ui-settings-migration";
+import { apply } from "@musepi/client-ui-settings-migration";
 import {
 	declaredInject,
 	declaredProvide,
 	resolvePluginEntry,
 } from "../../../packages/coding-agent/src/extensibility/plugins/runtime/cordis-entry";
 import { navGroups } from "../src/components/SettingsNav";
-import * as plugin from "../src/plugins/ui-settings-migration/index";
-import { apply } from "../src/plugins/ui-settings-migration/index";
 
 const previousLocale = getLocaleSnapshot();
 setLocale("zh-CN");
@@ -18,7 +18,7 @@ afterAll(() => setLocale(previousLocale));
 describe("ui-settings-migration Cordis plugin", () => {
 	it("loads as a Cordis triple rather than a bare legacy factory", () => {
 		const entry = resolvePluginEntry(plugin as never);
-		expect(declaredInject(entry)).toEqual([]);
+		expect(declaredInject(entry)).toEqual(["slots"]);
 		expect(declaredProvide(entry)).toEqual([]);
 	});
 

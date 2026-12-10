@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ExpectedDisconnects, RpcClient } from "../src/lib/rpc";
+import { ExpectedDisconnects, RpcClient } from "@musepi/client-core/src/lib/rpc";
 
 describe("ExpectedDisconnects", () => {
 	test("consumes only the intentional close of the replaced client", () => {

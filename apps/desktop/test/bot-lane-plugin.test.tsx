@@ -205,15 +205,31 @@ describe("bot-lane plugin", () => {
 				"RoomSettingsPane.tsx",
 				"Routines.tsx",
 				"ColorPicker.tsx",
-				// The model picker's thinking ladder is the host's slider, so the
-				// fixture needs the same two files the app renders it from. They
-				// are bundled (not host-table entries): a missing one fails the
-				// compile exactly as it would in the real build.
+				// The model picker's thinking ladder is the host's section, so the
+				// fixture needs the file the app renders it from. It is bundled
+				// (not a host-table entry): a missing one fails the compile exactly
+				// as it would in the real build. The ladder itself now lives in
+				// `@musepi/client-ui-settings-form`, which the fixture reaches
+				// through the workspace's node_modules link below.
 				"ThinkingSelector.tsx",
-				"LadderSlider.tsx",
-				"thinking-selector-shared.ts",
 			]) {
 				await fs.copyFileSync(path.join(APP_SRC, "components", shared), path.join(root, "components", shared));
+			}
+			// `settings` imports the settings-form package and the panel imports the
+			// shared primitives, and the fixture lives outside the repo. Mirror the
+			// desktop's isolated workspace links so those bare imports resolve the
+			// same modules the real build sees, instead of a stub that would hide a
+			// broken package export. A symlinked `node_modules` directory is not
+			// enough: the resolver does not descend through the link itself.
+			const workspaceModules = path.resolve(APP_SRC, "..", "node_modules", "@musepi");
+			const fixtureModules = path.join(root, "node_modules", "@musepi");
+			await fs.mkdirSync(fixtureModules, { recursive: true });
+			for (const entry of await fs.readdirSync(workspaceModules)) {
+				await fs.symlinkSync(
+					path.join(workspaceModules, entry),
+					path.join(fixtureModules, entry),
+					process.platform === "win32" ? "junction" : "dir",
+				);
 			}
 			// Pure helpers are bundled rather than shared through the host module
 			// table, so the fixture needs their files: a missing one fails the
@@ -919,12 +935,7 @@ describe("section counts", () => {
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
 		const input = container.querySelector<HTMLInputElement>(".gui-side-panel-search input");
 		expect(input !== null).toBe(true);
-		if (input) {
-			const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-			setter?.call(input, "beta");
-			input.dispatchEvent(new Event("input", { bubbles: true }));
-			await new Promise(resolve => setTimeout(resolve, 80));
-		}
+		if (input) await typeInto(input, "beta");
 		expect(container.querySelector(".gui-side-panel-count")?.textContent ?? "").toBe("1");
 		expect([...container.querySelectorAll<HTMLElement>("[data-bot-id]")].map(row => row.dataset.botId)).toEqual([
 			"b",
@@ -1159,7 +1170,7 @@ describe("BotLanePanel drag", () => {
 		// The section had no rows, so without the hint it had no height and a
 		// real pointer found nothing to drop on.
 		expect(listZone.classList.contains("gui-bot-list--armed")).toBe(true);
-		expect(container.querySelector("[data-bot-unpin-hint]")).not.toBeNull();
+		expect(container.querySelector("[data-bot-unpin-hint]") !== null).toBe(true);
 
 		await act(async () => listZone.dispatchEvent(drag("drop", out)));
 		await flush(4);
@@ -1349,9 +1360,10 @@ describe("BotSettingsDialog", () => {
 			// but adds no input — see the input count below.
 			t("agents.groupRoutines"),
 		]);
-		// Name lives once, under the live preview; workspace is the other text field.
-		// Both use the shared `.gui-input` control, not a handwritten settings class.
-		expect(container.ownerDocument.querySelectorAll("input.gui-input").length).toBe(2);
+		// The hero carries name, title and description; workspace is the body's
+		// text field. All four use the shared `.gui-input` control, not a
+		// handwritten settings class.
+		expect(container.ownerDocument.querySelectorAll("input.gui-input").length).toBe(4);
 		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
 		expect(container.ownerDocument.querySelector("input[type='color']") === null).toBe(true);
 		// Look lives on the manage-pane avatar, not on this form.

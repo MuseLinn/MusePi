@@ -17,6 +17,9 @@ import { GuiSessionStore } from "../src/lib/session-store";
  */
 
 const TOOL_NAME = "probe_tool";
+/** The card's readable title, which is what the transcript renders; the raw
+ *  call name is an identifier, not copy. */
+const TOOL_LABEL = "Probe tool";
 const TOOL_CALL_ID = "call-1";
 
 function entriesWith(resultIsError: boolean): SessionEntry[] {
@@ -134,15 +137,15 @@ async function render(
 
 describe("ChatView lane", () => {
 	it("keeps the workbench lane's tool card", async () => {
-		expect((await render({ id: "coder" })).html).toContain(TOOL_NAME);
+		expect((await render({ id: "coder" })).html).toContain(TOOL_LABEL);
 	});
 
 	it("keeps a bot session's tool card out of the conversation", async () => {
-		expect((await render({ id: "bot", name: "Kimi", ownerId: "kimi" })).html).not.toContain(TOOL_NAME);
+		expect((await render({ id: "bot", name: "Kimi", ownerId: "kimi" })).html).not.toContain(TOOL_LABEL);
 	});
 
 	it("still shows a bot session's failed tool call", async () => {
-		expect((await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, true)).html).toContain(TOOL_NAME);
+		expect((await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, true)).html).toContain(TOOL_LABEL);
 	});
 });
 

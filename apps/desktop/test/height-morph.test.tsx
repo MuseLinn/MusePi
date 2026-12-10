@@ -17,9 +17,9 @@
  */
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it, vi } from "bun:test";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { HeightMorph } from "../src/components/HeightMorph";
 
 const mounted = new Set<Root>();
 /** Restores the stubbed `offsetHeight` accessor. */

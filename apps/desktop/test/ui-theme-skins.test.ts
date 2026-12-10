@@ -5,7 +5,7 @@ import {
 	saveImportedSkin,
 	setContributedScrollbarSkins,
 	validateImportedSkin,
-} from "../src/plugins/ui-theme/skins";
+} from "@musepi/client-ui-theme/skins";
 
 const BASE = {
 	id: "custom",

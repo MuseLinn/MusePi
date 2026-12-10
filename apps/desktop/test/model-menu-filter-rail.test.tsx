@@ -82,8 +82,8 @@ describe("model menu filter rail", () => {
 		expect(railItems).toHaveLength(5);
 		expect(railItems.every(item => item.querySelector("svg") !== null)).toBe(true);
 		expect(railItems.every(item => (item.getAttribute("aria-label") ?? "").length > 0)).toBe(true);
-		expect(document.body.querySelector(".gui-model-rail-label")).toBeNull();
-		expect(document.body.querySelector(".gui-model-rail-count")).toBeNull();
+		expect(document.body.querySelector(".gui-model-rail-label") === null).toBe(true);
+		expect(document.body.querySelector(".gui-model-rail-count") === null).toBe(true);
 		expect(document.body.querySelectorAll(".gui-model-rail-item[aria-selected='true']")).toHaveLength(1);
 
 		// Favorites AND the three provider groups each have a foldable header.
@@ -101,7 +101,7 @@ describe("model menu filter rail", () => {
 		// Every row starts with an icon (the brand mark), and the old two-line
 		// structure (chips below the name) is gone.
 		expect(rows.every(row => row.firstElementChild?.tagName.toLowerCase() === "svg")).toBe(true);
-		expect(document.body.querySelector(".gui-model-opt .gui-provider-chip")).toBeNull();
+		expect(document.body.querySelector(".gui-model-opt .gui-provider-chip") === null).toBe(true);
 	});
 
 	it("filters to one provider, then to favorites, and folds the favorites header", async () => {
@@ -118,7 +118,7 @@ describe("model menu filter rail", () => {
 		// Favorites is the whole list: one row and one header (no provider duplicate).
 		expect(document.body.querySelectorAll(".gui-model-opt")).toHaveLength(1);
 		const header = document.body.querySelector<HTMLElement>(".gui-model-sec-head");
-		expect(header).not.toBeNull();
+		expect(header !== null).toBe(true);
 		expect(header?.getAttribute("aria-expanded")).toBe("true");
 
 		await act(async () => header?.click());

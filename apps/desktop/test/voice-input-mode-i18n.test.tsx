@@ -11,10 +11,10 @@
 import "./happy-dom-shim"; // MUST be first: installs the DOM globals.
 import { afterEach, describe, expect, it } from "bun:test";
 import { setLocale, tLoose } from "@musepi/client-core";
+import { isSettingShown, SchemaSettings } from "@musepi/client-ui-settings-form/src/client/SchemaSettings";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SETTINGS_SCHEMA } from "../../../packages/coding-agent/src/config/settings-schema";
-import { isSettingShown, SchemaSettings } from "../src/components/SchemaSettings";
 import "../src/i18n/voice"; // registers the zh/en voice translation overlay.
 
 type SchemaItem = Parameters<typeof SchemaSettings>[0]["items"][number];

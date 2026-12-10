@@ -50,7 +50,11 @@ describe("desktop plugin manifests", () => {
 		const dirs = (await fs.readdir(root, { withFileTypes: true })).filter(entry => entry.isDirectory());
 		const problems: string[] = [];
 		for (const dir of dirs) {
-			const manifest = JSON.parse(await fs.readFile(path.join(root, dir.name, "package.json"), "utf8")) as {
+			// A directory that is not a package of its own (its files are shipped
+			// by a workspace package) has no manifest to read.
+			const manifestText = await fs.readFile(path.join(root, dir.name, "package.json"), "utf8").catch(() => null);
+			if (manifestText === null) continue;
+			const manifest = JSON.parse(manifestText) as {
 				musepi?: { label?: string };
 			};
 			if (!manifest.musepi?.label) problems.push(`${dir.name}: no label`);

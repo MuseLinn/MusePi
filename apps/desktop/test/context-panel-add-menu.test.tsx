@@ -73,6 +73,8 @@ function electronApi(): Window["electronAPI"] {
 		onManagedBrowserCloseTab: () => () => {},
 		managedBrowserGetState: async () => ({ port: null, activity: null, busyTabIds: [] }),
 		managedBrowserHostReady: async () => {},
+		managedBrowserGuestReady: async () => {},
+		managedBrowserGuestGone: async () => {},
 		managedBrowserActiveTab: async () => {},
 		managedBrowserVisibility: async () => {},
 		managedBrowserPeerGone: async () => {},

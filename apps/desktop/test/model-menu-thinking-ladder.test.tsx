@@ -107,8 +107,8 @@ describe("model menu carries the thinking ladder", () => {
 		await act(async () => container.querySelector<HTMLElement>(".gui-model-capsule-seg-btn")?.click());
 		await flush();
 		// No separator over nothing, and no dead track.
-		expect(document.body.querySelector(".gui-model-menu-think")).toBeNull();
-		expect(document.body.querySelector(".gui-slider-track")).toBeNull();
+		expect(document.body.querySelector(".gui-model-menu-think") === null).toBe(true);
+		expect(document.body.querySelector(".gui-slider-track") === null).toBe(true);
 	});
 });
 

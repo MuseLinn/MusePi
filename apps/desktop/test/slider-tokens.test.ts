@@ -25,7 +25,7 @@ const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel),
 const CHAT = "apps/desktop/src/styles/gui-chat.css";
 const SETTINGS = "apps/desktop/src/styles/gui-settings.css";
 const COMPONENT = "apps/desktop/src/components/LadderSlider.tsx";
-const SETTINGS_COMPONENT = "apps/desktop/src/components/settings-controls/LadderSlider.tsx";
+const SETTINGS_COMPONENT = "packages/client/ui-settings-form/src/client/LadderSlider.tsx";
 const PANE = "apps/desktop/src/lib/surfaces/agent-info-pane.tsx";
 
 const FAMILY = [
@@ -214,9 +214,12 @@ describe("shared slider tokens", () => {
 	test("both ladders draw the thumb from a fractional position, never a rung index", () => {
 		const chat = read(CHAT);
 		const settings = read(SETTINGS_COMPONENT);
-		// One pointer implementation: the settings ladder imports the thinking
-		// ladder's hook instead of restating the math.
-		expect(settings).toContain('from "@musepi/client-ui-settings-form"');
+		const thinking = read(COMPONENT);
+		// One pointer implementation: both ladders draw the same track and drag
+		// hook. The settings ladder owns it in the shared package; the desktop
+		// thinking head re-exports that implementation instead of restating it.
+		expect(settings).toContain('from "./LadderSliderBase"');
+		expect(thinking).toContain('from "@musepi/client-ui-settings-form"');
 		expect(settings).toContain("useSliderDrag");
 		expect(settings).not.toContain("getBoundingClientRect");
 		// The rendered position is `--gui-slider-p`, and the knob AND the fill are

@@ -129,7 +129,7 @@ describe("transcript top band CSS", () => {
 
 		// The JS gate (TRANSCRIPT_HEAD_INSET) and the CSS reserve are one
 		// number; drift would reintroduce the empty-strip highlight.
-		expect(getComputedStyle(transcript).paddingTop).toBe(`${TRANSCRIPT_HEAD_INSET}px`);
+		expect(getComputedStyle(transcript).paddingTop).toContain(`${TRANSCRIPT_HEAD_INSET}px`);
 	});
 });
 

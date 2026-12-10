@@ -66,12 +66,6 @@ const SURFACES: readonly Surface[] = [
 		portal: true,
 	},
 	{ file: "apps/desktop/src/styles/gui-settings.css", selector: ".gui-model-list", kind: "menu", portal: true },
-	{
-		file: "apps/desktop/src/styles/gui-settings.css",
-		selector: ".gui-model-menu--compact",
-		kind: "menu",
-		portal: true,
-	},
 	{ file: "apps/desktop/src/styles/gui-settings.css", selector: ".gui-context-menu", kind: "menu", portal: true },
 	{ file: "apps/desktop/src/styles/gui-settings.css", selector: ".gui-slash-menu", kind: "menu", portal: false },
 	{ file: "apps/desktop/src/styles/gui-settings.css", selector: ".gui-queue-panel", kind: "popover", portal: true },

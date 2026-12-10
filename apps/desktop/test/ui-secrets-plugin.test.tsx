@@ -18,7 +18,7 @@ afterAll(() => setLocale(previousLocale));
 describe("ui-secrets Cordis plugin", () => {
 	it("loads as a Cordis triple rather than a bare legacy factory", () => {
 		const entry = resolvePluginEntry(secretsPlugin as never);
-		expect(declaredInject(entry)).toEqual([]);
+		expect(declaredInject(entry)).toEqual(["slots"]);
 		expect(declaredProvide(entry)).toEqual([]);
 	});
 

@@ -1,11 +1,11 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { getLocaleSnapshot, setLocale, t } from "@musepi/client-core";
+import { apply as applyUiTheme } from "@musepi/client-ui-theme";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { navGroups } from "../src/components/SettingsNav";
 import { SettingsView } from "../src/components/SettingsView";
-import { apply as applyUiTheme } from "../src/plugins/ui-theme";
 
 /**
  * `settings.item.<page>.<row>` is a row the NAMED page renders after its own

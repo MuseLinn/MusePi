@@ -10,16 +10,16 @@
 import "./happy-dom-shim"; // MUST be first: installs the DOM globals.
 import { afterEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
-import { act, createElement, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { SETTINGS_SCHEMA } from "../../../packages/coding-agent/src/config/settings-schema";
 import {
 	isSettingChanged,
 	isSettingShown,
 	type SchemaItem,
 	SchemaSettings,
 	settingsControl,
-} from "../src/components/SchemaSettings";
+} from "@musepi/client-ui-settings-form/src/client/SchemaSettings";
+import { act, createElement, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { SETTINGS_SCHEMA } from "../../../packages/coding-agent/src/config/settings-schema";
 
 function item(key: string, overrides: Partial<SchemaItem> = {}): SchemaItem {
 	const def = SETTINGS_SCHEMA[key as keyof typeof SETTINGS_SCHEMA] as unknown as {

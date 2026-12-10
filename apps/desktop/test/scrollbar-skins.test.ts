@@ -9,7 +9,7 @@ import {
 	getScrollbarSkin,
 	saveImportedSkin,
 	setContributedScrollbarSkins,
-} from "../src/plugins/ui-theme/skins";
+} from "@musepi/client-ui-theme/skins";
 
 /**
  * The scrollbar is native: `base.css` paints the engine-drawn bar and
@@ -20,7 +20,7 @@ import {
 
 const REPO = path.resolve(import.meta.dir, "../../..");
 const BASE_CSS = readFileSync(path.join(REPO, "packages/client-core/src/styles/base.css"), "utf8");
-const SKIN_CSS = readFileSync(path.resolve(import.meta.dir, "../src/plugins/ui-theme/skins.css"), "utf8");
+const SKIN_CSS = readFileSync(path.join(REPO, "packages/client/ui-theme/skins.css"), "utf8");
 
 /** Comments are stripped before scanning so prose cannot satisfy a rule. */
 const withoutComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, " ");

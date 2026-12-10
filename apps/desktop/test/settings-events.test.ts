@@ -5,7 +5,7 @@ import {
 	LEGACY_SETTINGS_CHANGED_EVENT,
 	onSettingsChanged,
 	SETTINGS_CHANGED_EVENT,
-} from "../src/lib/settings-events";
+} from "@musepi/client-ui-settings-form/src/client/settings-events";
 
 describe("settings-changed events", () => {
 	it("uses the musepi prefix and keeps omp as a deprecated alias", () => {

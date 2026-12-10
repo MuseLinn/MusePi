@@ -59,8 +59,9 @@ describe("attachmentChipActions", () => {
 		h.actions.onRemoveAttachment(1);
 		const { attachments, draft } = h.read();
 		expect(attachments.map(c => c.id)).toEqual([2]);
-		// The removed chip degrades to its name form; the survivor becomes 图片1.
-		expect(draft).toBe("与 @图片1");
+		// The removed chip degrades to its name form; the survivor keeps its
+		// stable English token word and becomes image1.
+		expect(draft).toBe("@a.png 与 @image1");
 	});
 
 	test("reordering retargets the draft so a token keeps pointing at the same chip", () => {
@@ -68,7 +69,7 @@ describe("attachmentChipActions", () => {
 		const h = harness(chips, "@图片1 与 @图片2");
 		h.actions.onReorderAttachments(1, 2);
 		expect(h.read().attachments.map(c => c.id)).toEqual([2, 1]);
-		expect(h.read().draft).toBe("@图片2 与 @图片1");
+		expect(h.read().draft).toBe("@image2 与 @image1");
 	});
 
 	test("the mention button splices the ordinal token at the caret", () => {
@@ -77,7 +78,7 @@ describe("attachmentChipActions", () => {
 		h.editor.selectionStart = 1;
 		h.editor.selectionEnd = 1;
 		h.actions.onMentionAttachment(7);
-		expect(h.read().draft).toBe("看@文件1 这里");
+		expect(h.read().draft).toBe("看@file1 这里");
 	});
 
 	test("a sketch chip reopens its scene; a plain image mounts its PNG", () => {

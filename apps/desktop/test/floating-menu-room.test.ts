@@ -1,6 +1,6 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
-import { menuRoom } from "../src/lib/use-floating-menu";
+import { menuRoom } from "@musepi/client-ui-primitives";
 
 /**
  * A floating menu is portalled, so the window is not always the room it can

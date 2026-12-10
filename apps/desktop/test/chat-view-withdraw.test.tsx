@@ -12,6 +12,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { EditorView } from "@codemirror/view";
 import { t } from "@musepi/client-core";
+import { TRANSCRIPT_WINDOW_SIZE } from "@musepi/client-core/src/components/transcript/transcript-window";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -315,7 +316,7 @@ describe("ChatView withdraw", () => {
 		expect(transcriptText(host)).not.toContain("second answer");
 	}, 20000);
 
-	it("keeps history older than the daemon's 200-row window when a long session withdraws", async () => {
+	it("keeps loaded history when a long session withdraws", async () => {
 		// The daemon answers `branchAt` with `pathEntries.slice(-200)`
 		// (`daemon/server.ts`), while the client keeps every page it loaded.
 		// Treating that window as the whole path deleted real history the moment
@@ -348,11 +349,15 @@ describe("ChatView withdraw", () => {
 		await act(async () => document.querySelector<HTMLElement>(".gui-dialog--confirm .gui-btn-primary")!.click());
 		await act(async () => Bun.sleep(240));
 
-		// The rows older than the daemon window are still in the transcript's
-		// input — the virtualizer's rendered set is the loaded transcript, not
-		// the 200-row projection.
+		// The window mounts a bounded tail; the LOADED store is what must keep
+		// every page. The old virtualizer mounted more than 200 rows and this
+		// assertion pinned its count — the window's resting size is the
+		// contract now, while the store proves the daemon's 200-row path did
+		// not replace the 260 rows the client had already materialized.
 		const rendered = host.querySelectorAll("[data-entry-id]").length;
-		expect(rendered).toBeGreaterThan(200);
+		expect(rendered).toBeLessThanOrEqual(TRANSCRIPT_WINDOW_SIZE);
+		expect(rendered).toBeGreaterThan(0);
+		expect(store.getSnapshot().entries.length).toBe(rows.length);
 		expect(transcriptText(host)).not.toContain("question 130");
 	}, 20000);
 

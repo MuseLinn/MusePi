@@ -54,6 +54,9 @@ it("keeps the focused pet inside the frame and lays out placeholder and glow cor
 	expect(getComputedStyle(stack!).marginTop).toBe("64px");
 	expect(getComputedStyle(stack!).alignSelf).toBe("stretch");
 	expect(getComputedStyle(textarea!).boxSizing).toBe("border-box");
-	expect(getComputedStyle(host.querySelector<HTMLElement>(".gui-composer-frame")!).overflow).toBe("visible");
+	// The focused (spotlight) frame clips its glow and the pet to the card. The
+	// pet is positioned inside the 64px head band, so clipping is containment,
+	// not a pet that escapes the rounded frame.
+	expect(getComputedStyle(host.querySelector<HTMLElement>(".gui-composer-frame")!).overflow).toBe("hidden");
 	expect(host.querySelector(".gui-spotlight-glow")).not.toBeNull();
 });

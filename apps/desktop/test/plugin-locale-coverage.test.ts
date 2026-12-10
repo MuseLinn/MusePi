@@ -15,7 +15,8 @@ import { join } from "node:path";
  * rather than surfacing as a Chinese title in someone's English interface.
  */
 
-const ROOTS = ["apps/desktop/src/plugins", "packages/client"];
+const REPO_ROOT = join(import.meta.dir, "..", "..", "..");
+const ROOTS = [join(REPO_ROOT, "apps/desktop/src/plugins"), join(REPO_ROOT, "packages/client")];
 
 interface PluginDir {
 	name: string;

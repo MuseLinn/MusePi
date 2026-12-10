@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import * as path from "node:path";
+import { apply } from "@musepi/client-ui-theme";
 import { collectSlotComponents } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
 import { assertKnownComponentSlot } from "../../../packages/coding-agent/src/extensibility/extensions/loader";
-import { apply } from "../src/plugins/ui-theme";
 
 describe("ui-theme Cordis bundle", () => {
 	it("registers the scrollbar-skin settings card", () => {
@@ -19,13 +19,13 @@ describe("ui-theme Cordis bundle", () => {
 	});
 
 	it("compiles the settings card through the real loader pipeline", async () => {
-		const root = path.resolve(import.meta.dir, "..");
+		const root = path.resolve(import.meta.dir, "..", "..", "..", "packages/client/ui-theme");
 		const components = await collectSlotComponents(
 			[
 				{
 					kind: "plugin-module",
 					state: "active",
-					path: path.join(root, "src/plugins/ui-theme/index.ts"),
+					path: path.join(root, "index.ts"),
 				},
 			],
 			root,

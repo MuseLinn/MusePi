@@ -110,7 +110,7 @@ describe("SlotComponentHost overlay", () => {
 
 		await until(() => container!.querySelector('[data-probe="fallback"]') !== null);
 		const firstNode = container!.querySelector<HTMLDivElement>('[data-probe="fallback"]');
-		expect(firstNode).not.toBeNull();
+		expect(firstNode !== null).toBe(true);
 		expect((firstNode!.parentElement as HTMLElement).style.display).toBe("contents");
 
 		fake.setComponents([CONTRIBUTION]);
@@ -139,6 +139,6 @@ describe("SlotComponentHost overlay", () => {
 		await until(() => document.body.hasAttribute(MARKER));
 		// This is the loss overlay exists to prevent; asserted so the difference
 		// between the two modes cannot quietly disappear.
-		expect(container!.querySelector('[data-probe="fallback"]')).toBeNull();
+		expect(container!.querySelector('[data-probe="fallback"]') === null).toBe(true);
 	});
 });

@@ -21,7 +21,11 @@ describe("extension React host bindings", () => {
 		);
 		await writeFile(
 			path.join(dir, "page.tsx"),
-			`import { Icon } from ${JSON.stringify(path.resolve("src/vendor/oc-icons").replaceAll("\\", "/"))};
+			`import { Icon } from ${JSON.stringify(
+				path
+					.resolve(import.meta.dir, "../../../packages/client/ui-primitives/src/client/oc-icons")
+					.replaceAll("\\", "/"),
+			)};
 			export default function Page() { return <Icon name="plug" />; }`,
 		);
 		const previous = window.MusePiReact;

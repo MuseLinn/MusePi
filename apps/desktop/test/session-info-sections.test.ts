@@ -8,9 +8,9 @@
  * entry is its own fiber and can be switched off alone.
  */
 import { describe, expect, test } from "bun:test";
-import agentsSection from "../src/plugins/session-info/agents/entry";
-import pluginsSection from "../src/plugins/session-info/plugins/entry";
-import resourcesSection from "../src/plugins/session-info/resources/entry";
+import agentsSection from "@musepi/client-session-info/src/agents/entry";
+import pluginsSection from "@musepi/client-session-info/src/plugins/entry";
+import resourcesSection from "@musepi/client-session-info/src/resources/entry";
 
 function seats(entry: (ctx: never) => void): Array<{ slot: string; moduleUrl: string }> {
 	const registered: Array<{ slot: string; moduleUrl: string }> = [];

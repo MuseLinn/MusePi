@@ -16,7 +16,7 @@ import {
 	RPC_SLOW_HINT_AFTER_MS,
 	RPC_SLOW_HINT_INTERVAL_MS,
 	withSlowHint,
-} from "../src/lib/rpc-slow-hint";
+} from "@musepi/client-core/src/lib/rpc-slow-hint";
 
 /** Resolve after `ms` (real timers — the ticker uses intervals). */
 function delay<T>(value: T, ms: number): Promise<T> {

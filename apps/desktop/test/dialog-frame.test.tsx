@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { DialogFrame } from "../src/components/DialogFrame";
 
 const roots: Root[] = [];
 

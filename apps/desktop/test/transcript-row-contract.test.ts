@@ -2,24 +2,23 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 /**
- * The virtualizer's measurement contract, held as a source invariant.
+ * The transcript window's row contract, held as a source invariant.
  *
- * `measureElement` silently ignores a row whose `data-index` is missing or
- * whose recorded index no longer matches its position: it leaves that row's
- * height at the estimate. A row that starts estimating and stops measuring
- * renders, but the transcript is laid out against a guess.
+ * The window mounts a slice of the render list, so a mounted row carries its
+ * absolute index in that list (`windowed.startIndex + offset`) rather than a
+ * slice-local one; the find, jump and outline paths map a DOM row back through
+ * that index. The virtualizer's measure hook is gone — nothing measures rows
+ * anymore, so a scroll step never corrects an estimate.
  */
 const TRANSCRIPT = new URL("../../../packages/client-core/src/components/transcript/Transcript.tsx", import.meta.url);
 const source = readFileSync(TRANSCRIPT, "utf8");
 
-describe("transcript virtual rows", () => {
-	test("every measured row carries data-index and the measure ref", () => {
-		// The virtualized branch is the only one that measures; the full-list
-		// fallback (no scroller: happy-dom, SSR) deliberately has neither.
-		const measured = source.match(/ref=\{measureVirtualRow\}/g) ?? [];
-		const indexes = source.match(/data-index=\{vi\.index\}/g) ?? [];
-		expect(measured.length).toBe(1);
-		expect(indexes.length).toBe(measured.length);
+describe("transcript window rows", () => {
+	test("every mounted row carries its absolute row index and no measure hook", () => {
+		const indexes = source.match(/data-row-index=\{windowed\.startIndex \+ offset\}/g) ?? [];
+		expect(indexes.length).toBe(1);
+		expect(source).not.toContain("measureVirtualRow");
+		expect(source).not.toContain("data-index={vi.index}");
 	});
 
 	test("the row key is the view key, and no other entry id reaches the DOM", () => {

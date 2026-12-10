@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { HeroComposer } from "../src/components/HeroComposer";
-import { thinkingLabel } from "../src/components/thinking-selector-shared";
 import type { RpcClient } from "../src/lib/rpc";
 
 const DETAILS: Record<string, { efforts: string[]; defaultLevel?: string }> = {

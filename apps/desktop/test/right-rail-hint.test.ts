@@ -17,7 +17,7 @@ const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel),
 
 const RAIL = "apps/desktop/src/components/RightRail.tsx";
 const TOOLTIP = "apps/desktop/src/components/RailTooltip.tsx";
-const REGISTRY = "apps/desktop/src/lib/shortcut-registry.ts";
+const REGISTRY = "packages/client/ui-primitives/src/client/shortcut-registry.ts";
 
 describe("right panel collapse hint", () => {
 	test("the toggle feeds the rail tooltip its action label and live binding", () => {
