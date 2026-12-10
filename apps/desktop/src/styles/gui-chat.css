@@ -5778,7 +5778,7 @@ body.gui-resizing .gui-pane-right {
 	--glass-pane-tint-plain: var(--glass-pane-tint);
 	transition:
 		color 120ms ease-out,
-		transform 120ms var(--spring-liquid);
+		scale 120ms var(--spring-liquid);
 }
 
 .gui-suggest-chip--more {
@@ -5798,8 +5798,12 @@ body.gui-resizing .gui-pane-right {
 	color: var(--color-text);
 }
 
+/* Press feedback rides the independent `scale` property, not `transform`:
+ * during the expand reveal the rise animation owns `transform` (animations
+ * outrank normal declarations), so a transform press would be overridden
+ * for the whole stagger window; `scale` composes with it instead. */
 .gui-suggest-chip:active {
-	transform: scale(0.97);
+	scale: 0.97;
 }
 
 /* Expanded suggestions: the CAPSULE rises, the LABEL fades and blurs.

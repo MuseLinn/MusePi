@@ -21,6 +21,8 @@ import type { RpcClient } from "../src/lib/rpc";
  *    `> span` — the glass runtime inserts its warp layer as a span first
  *    child — and pane/label share one `--gui-suggest-delay` var, because
  *    `animation-delay` itself does not inherit.
+ *  - The toggle reports its state through `aria-expanded`, so assistive tech
+ *    does not rely on the button being renamed by its aria-label.
  */
 
 const roots = new Set<Root>();
@@ -50,17 +52,20 @@ it("expands to every extra plus the management chip, then folds in one commit", 
 	const container = await mountComposer();
 	// 8 suggestions + the `+` toggle.
 	expect(chips(container).length).toBe(COLLAPSED_COUNT + 1);
+	expect(toggle(container)?.getAttribute("aria-expanded")).toBe("false");
 
 	await act(async () => toggle(container)?.click());
 	// 8 base + 7 extras + 自定义补充 + `✕`.
 	expect(chips(container).length).toBe(COLLAPSED_COUNT + 7 + 1 + 1);
 	expect(extras(container).length).toBe(7 + 1);
 	expect(container.querySelector(".gui-suggest-chip--leaving")).toBeNull();
+	expect(toggle(container)?.getAttribute("aria-expanded")).toBe("true");
 
 	await act(async () => toggle(container)?.click());
 	// Collapsed in the same commit: no fading copy holding the row open.
 	expect(chips(container).length).toBe(COLLAPSED_COUNT + 1);
 	expect(extras(container).length).toBe(0);
+	expect(toggle(container)?.getAttribute("aria-expanded")).toBe("false");
 });
 
 it("keeps the reveal on the chip box and its label, never on the glass pane", async () => {
@@ -94,4 +99,5 @@ it("does not strand an expansion when the toggle is hammered", async () => {
 	// Last click opened it; no stale "collapsing" latch can swallow it.
 	expect(chips(container).length).toBe(COLLAPSED_COUNT + 7 + 1 + 1);
 	expect(extras(container).length).toBe(7 + 1);
+	expect(toggle(container)?.getAttribute("aria-expanded")).toBe("true");
 });

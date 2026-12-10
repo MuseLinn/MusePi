@@ -2021,6 +2021,7 @@ export function HeroComposer({
 							className="gui-suggest-chip gui-liquid-glass gui-suggest-chip--more"
 							title={showMore ? t("general.collapseSuggestions") : t("general.moreSuggestions")}
 							aria-label={showMore ? t("general.collapseSuggestions") : t("general.moreSuggestions")}
+						aria-expanded={showMore}
 							onClick={showMore ? collapseSuggestions : expandSuggestions}
 						>
 							<MorphIcon icon={showMore ? XIcon : PlusIcon} size={13} spring="snappy" />

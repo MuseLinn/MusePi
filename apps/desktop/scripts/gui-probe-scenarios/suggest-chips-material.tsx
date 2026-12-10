@@ -68,6 +68,7 @@ export default {
 		async measure(body) {
 			const more = () => body.querySelector<HTMLElement>(".gui-suggest-chip--more");
 			const collapsedCount = chips(body).length;
+			const initialAria = more()?.getAttribute("aria-expanded");
 
 			more()?.click();
 			await frame();
@@ -83,6 +84,12 @@ export default {
 				const label = chip.querySelector(".gui-suggest-chip-label");
 				return label ? getComputedStyle(label).animationName : "";
 			});
+			const ariaExpandedOpen = more()?.getAttribute("aria-expanded");
+			// Press feedback rides the independent `scale` property, so the rise
+			// animation owning `transform` cannot override it mid-reveal.
+			const pressRidesScale = extras(body).every(chip =>
+				getComputedStyle(chip).transitionProperty.split(", ").includes("scale"),
+			);
 			// Pane and label must land on the same stagger beat: the delay is a
 			// custom property precisely because `animation-delay` does not inherit.
 			const paneDelays = extras(body).map(chip => Number.parseFloat(getComputedStyle(chip).animationDelay));
@@ -124,6 +131,7 @@ export default {
 			more()?.click();
 			await frame();
 			const afterCollapse = chips(body).length;
+			const collapsedAria = more()?.getAttribute("aria-expanded");
 			const leavingAtCollapse = body.querySelectorAll(".gui-suggest-chip--leaving").length;
 			await sleep(500);
 
@@ -165,6 +173,8 @@ export default {
 				delaysSynced,
 				warpQuiet,
 				midFrostWired,
+				ariaStateOk: initialAria === "false" && ariaExpandedOpen === "true" && collapsedAria === "false",
+				pressRidesScale,
 				allWired: satisfied.every(chip => chip.warp && chip.bend && chip.frostBlur.includes("url(")),
 				// The reveal still clips (HeightMorph), but no chip keeps a
 				// half-faded exit state: the extras are simply gone.
@@ -191,6 +201,8 @@ export default {
 			delaysSynced: true,
 			warpQuiet: true,
 			midFrostWired: true,
+			ariaStateOk: true,
+			pressRidesScale: true,
 			allWired: true,
 			leavingAtCollapse: 0,
 			reCollapsed: true,
