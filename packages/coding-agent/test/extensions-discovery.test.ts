@@ -310,6 +310,24 @@ describe("extensions discovery", () => {
 		expect(result.extensions[0].tools.has("from-index")).toBe(false);
 	});
 
+	it("loads nothing when a manifest's declared entries are all missing", async () => {
+		// Upstream treats a declared `extensions` list as authoritative. Falling
+		// back to `index.ts` here would run a stale entry the manifest had already
+		// replaced — the failure would look like a successful load.
+		const subdir = path.join(extensionsDir, "stale-package");
+		fs.mkdirSync(subdir);
+		fs.writeFileSync(path.join(subdir, "index.ts"), extensionCodeWithTool("from-stale-index"));
+		fs.writeFileSync(
+			path.join(subdir, "package.json"),
+			JSON.stringify({ name: "stale-package", pi: { extensions: ["./gone.ts"] } }),
+		);
+
+		const result = await discoverForTest();
+
+		expect(result.errors).toHaveLength(0);
+		expect(result.extensions).toHaveLength(0);
+	});
+
 	it("ignores package.json without pi field, falls back to index.ts", async () => {
 		const subdir = path.join(extensionsDir, "my-package");
 		fs.mkdirSync(subdir);

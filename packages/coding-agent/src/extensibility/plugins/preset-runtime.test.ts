@@ -120,6 +120,24 @@ describe("CordisPresetRuntime", () => {
 		delete globalThis.__presetCleanup;
 	});
 
+	it("mounts a persona row like any other row and reports it when the package is absent", async () => {
+		const entry = plugin(
+			"persona.js",
+			`export function apply(ctx) { ctx.rpc.register("persona", () => "composed"); }`,
+		);
+		const owner = runtime({ persona: entry });
+		const mounted = await owner.mount([{ id: "persona", name: "persona" }]);
+		expect(mounted.errors).toEqual([]);
+		expect(await rpc(mounted.records[0]!, "persona")).toBe("composed");
+		await owner.dispose();
+
+		// The old host branch dropped this exact row silently; dsh's rule is that
+		// a declared row either mounts or reports why it could not.
+		const missing = await runtime({}).mount([{ id: "persona", name: "@musepi/persona" }]);
+		expect(missing.records).toHaveLength(0);
+		expect(missing.errors).toEqual([{ path: "@musepi/persona", error: "plugin package is not installed" }]);
+	});
+
 	it("keeps disabled rows unmounted and exposes their registration records as tools", async () => {
 		const entry = plugin(
 			"tool.js",

@@ -333,25 +333,39 @@ function isExtensionFile(name: string): boolean {
 
 /**
  * Resolve extension entry points from a directory.
+ *
+ * A manifest that lists `extensions` is authoritative, as it is upstream: an
+ * entry that is not on disk leaves this directory with nothing to load instead
+ * of silently promoting a stale `index.ts` beside the manifest. The missing
+ * entries are logged, because "declared but absent" is a broken package rather
+ * than a package with no extensions.
  */
 async function resolveExtensionEntries(dir: string): Promise<string[] | null> {
 	const packageJsonPath = path.join(dir, "package.json");
 	const manifest = await readExtensionManifest(packageJsonPath);
 	if (manifest?.extensions?.length) {
 		const entries: string[] = [];
+		const missing: string[] = [];
 		for (const extPath of manifest.extensions) {
 			const resolvedExtPath = path.resolve(dir, extPath);
 			try {
 				await fs.stat(resolvedExtPath);
 				entries.push(resolvedExtPath);
 			} catch (err) {
-				if (isEnoent(err) || isEacces(err) || hasFsCode(err, "EPERM")) continue;
+				if (isEnoent(err) || isEacces(err) || hasFsCode(err, "EPERM")) {
+					missing.push(extPath);
+					continue;
+				}
 				throw err;
 			}
 		}
-		if (entries.length > 0) {
-			return entries;
+		if (missing.length > 0) {
+			logger.warn("Extension manifest declares entries that are not present", {
+				path: packageJsonPath,
+				missing,
+			});
 		}
+		return entries;
 	}
 
 	const indexTs = path.join(dir, "index.ts");
@@ -387,6 +401,7 @@ async function resolveExtensionEntries(dir: string): Promise<string[] | null> {
  * 1. Direct files: `extensions/*.ts` or `*.js` → load
  * 2. Subdirectory with index: `extensions/<ext>/index.ts` or `index.js` → load
  * 3. Subdirectory with package.json: `extensions/<ext>/package.json` with "omp"/"pi" field → load declared paths
+ *    (declared is authoritative: a missing declared entry does not fall back to `index.ts`)
  *
  * No recursion beyond one level. Complex packages must use package.json manifest.
  */

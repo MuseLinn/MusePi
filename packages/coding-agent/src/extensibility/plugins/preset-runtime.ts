@@ -5,7 +5,7 @@
  * - 输出：真实 fiber 与注册记录、按行归因而非静默丢弃的装载错误。
  * - 生命周期：会话创建时挂载，preset 切换或会话销毁时反向 dispose；effect 随 fiber 回收。
  * - 启停：禁用的行不挂载；`isolate` 通过 `Context.isolate()` 创建服务 realm。
- * - 冲突：persona 由原生 prompt 投影处理；同路径的 preset 注册取代普通会话注册，不重复导入。
+ * - 冲突：同路径的 preset 注册取代普通会话注册，不重复导入；persona 不再有宿主特例，它就是一行插件。
  * - 检视入口：本文件、`preset-registry.ts`、profile preset 解析与 SDK 会话测试。
  */
 import type { Context, Fiber } from "@deepseek-ai/cordis";
@@ -85,7 +85,7 @@ export class CordisPresetRuntime {
 		result: PresetMountResult,
 	): Promise<void> {
 		for (const row of rows) {
-			if (row.enabled === false || (row.id === "persona" && row.name === "@musepi/persona")) continue;
+			if (row.enabled === false) continue;
 			const rowScope = isolated(scope, row.isolate);
 			if (row.group === true) {
 				await this.#mountRows(Array.isArray(row.config) ? row.config : [], rowScope, entries, result);
