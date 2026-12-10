@@ -394,22 +394,23 @@ body to keep in step. Caller attribution is Cordis's own — the service instanc
 to the fiber that read it, so `this.ctx` inside the service is the calling plugin's context (the
 same rule dsh relies on).
 
-**Not native inside the compatibility base yet:** the `provide`-map bridge copies published
-objects into the host service registry for consumers in another Cordis tree (Cordis-native
-syntax, extra cross-tree machinery), and a few adapter-only members have no service to delegate
-to (`on`, `get`, `exec`, `setLabel`). The MusePi-only extras (`config`, `credentials`,
+**Native everywhere the shape reaches:** the `provide`-map bridge is gone — a host-scope
+`provide` lands on the one process root, and the root scope is what published objects are read
+from. A few adapter-only members still have no service to delegate to (`on`, `get`, `exec`,
+`setLabel`). The MusePi-only extras (`config`, `credentials`,
 `promptHost`, `effect`, `service`, `state`) are removed: with no legacy MusePi extension they
 had no caller, and each duplicated a service or the Context itself. Track A has no pending shape
 work.
 
-**Why the host keeps a published-service registry:** dsh boots one Cordis application per
-composition (`packages/boot/app-boot/src/index.ts`) and isolates per Agent with scopes
-(`createScope` / `bindScopeParent`), so `provide` and `inject` meet in one tree. MusePi mounts
-each session's preset plugins under their own root Context (`PluginRuntime.eventBus`), so a
-host-scope plugin's published object reaches a session only through `host-services.ts`. One host
-tree plus a per-session `isolate` would be dsh's topology and would replace 29 service instances
-(and their fibers) per session with one set per process — a tree refactor, not a seam cleanup,
-and it must first carry the session isolation that separate roots give today.
+**Why the topology is now like dsh's:** dsh boots one Cordis application per composition
+(`packages/boot/app-boot/src/index.ts`) and isolates per Agent with scopes (`createScope` /
+`bindScopeParent`), so `provide` and `inject` meet in one tree. MusePi now does the same: one
+process root (`runtime/host-root.ts`) carries every service row and every host-scope `provide`;
+each session is a child scope, so a published object is inherited rather than copied through a
+registry. What separate roots used to give — one session's listeners never seeing another's — is
+now dispatch filtering (`RUNTIME_SCOPE_TAG` plus the session carrier): every dispatch carries the
+runtime it came from, and listener gates count only the matching ones. `runtime/host-services.ts`
+is only a `provide`/`get` facade over the root, not a second map.
 
 **Read this document as two separate things**: the naming and ownership rules (§2, §6) do not
 change with the migration; the runtime shape (§1's entry and type names, §4's progress) keeps
