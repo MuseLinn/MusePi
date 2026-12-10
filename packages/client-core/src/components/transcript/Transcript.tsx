@@ -2448,6 +2448,12 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const step = (): void => {
 			const top = scroller.scrollTop;
 			const height = scroller.clientHeight;
+			// A zero-height pane has no edge to stay ahead of. Both "near the
+			// top" (scrollTop 0) and "near the bottom" (scrollHeight 0) read as
+			// true, so stepping here would slide earlier and later forever —
+			// the pane is hidden or the layout has not run yet, and the resting
+			// tail window is the only honest answer.
+			if (height <= 0) return;
 			const ahead = Math.max(TRANSCRIPT_WINDOW_MIN_AHEAD_PX, height * TRANSCRIPT_WINDOW_AHEAD_VIEWPORTS);
 			// Near the top edge: bring older rows in.
 			if (top < ahead && windowed.startIndex > 0) {
@@ -2472,6 +2478,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// then a band of empty space below them, with nothing to scroll to pull the rest
 		// in. The reference implementation fills the same case (`fillNow`).
 		const fill = (): void => {
+			if (scroller.clientHeight <= 0) return;
 			if (scroller.scrollHeight > scroller.clientHeight + 4) return;
 			if (windowed.startIndex === 0) return;
 			setWindowBounds(current => windowEarlier(current, renderRows.length));
