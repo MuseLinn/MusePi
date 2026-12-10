@@ -1,7 +1,7 @@
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 
 export const name = "musepi-compaction-summary";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI): void {

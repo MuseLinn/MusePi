@@ -29,7 +29,7 @@ import { getDesignSystem } from "@musepi/pi-coding-agent/presets/design-systems"
 /** Plugin identity in the cordis runtime and the extension center. */
 export const name = "musepi-design-guidance";
 
-export const inject = [] as const;
+export const inject = ["systemPrompt"] as const;
 export const provide = [] as const;
 
 /** Section name and slot for the design brief (preserved from the host path). */

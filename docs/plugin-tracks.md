@@ -173,7 +173,11 @@ exports.
 Track A's `apply` receives the real Cordis `Context`: capabilities are the services on it
 (`ctx.tools`, `ctx.commands`, `ctx.settings`, `ctx.systemPrompt`, `ctx.slots`, `ctx.rpc`,
 `ctx.memory`, `ctx.hmr`, …). There is no `pi` object and no flat `pi.register*` in a plugin;
-that surface exists only in the compatibility base for foreign extensions.
+that surface exists only in the compatibility base for foreign extensions. A service is a row:
+`inject` declares exactly what the entry reads, and there is no default injection. An undeclared
+read fails at `apply` (`cannot get property "tools" without inject`), and a declared name
+nothing provides is refused by the mount gate with a reason. Only the Track B legacy path
+injects the whole list, because the adapter declares on the foreign extension's behalf.
 
 This entry shape is guarded by tests: `packages/coding-agent/test/first-party-plugin-conformance.test.ts`
 and `apps/desktop/test/plugin-conformance.test.ts` check that every plugin package has

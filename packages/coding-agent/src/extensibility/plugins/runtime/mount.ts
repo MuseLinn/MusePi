@@ -377,6 +377,7 @@ export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 				ctx.serviceRegistry,
 				providedServices(entry),
 				ctx.mountContext,
+				[...declaredInject(entry), ...(ctx.additionalInject ?? [])],
 			);
 		// Tool-provider registrations belong to the generation that mounted this
 		// entry, so a later generation shadows them instead of colliding.

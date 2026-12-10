@@ -359,8 +359,13 @@ const PLUGIN_SERVICES = [
  * plugin that declares the name in `inject` is then refused by the mount gate
  * with a reason instead of hanging.
  */
-function injectableServices(scope: Context): readonly string[] {
-	return PLUGIN_SERVICE_NAMES.filter(name => scope.get(name, false) !== undefined);
+function injectableServices(
+	scope: Context,
+	/** The entry's declared `inject` list; omitted only on the Track B legacy path, whose adapter declares on the foreign extension's behalf. */
+	declared?: readonly string[],
+): readonly string[] {
+	const candidates = declared ?? PLUGIN_SERVICE_NAMES;
+	return candidates.filter(name => scope.get(name, false) !== undefined);
 }
 
 function ensurePluginServices(): Promise<void> {
@@ -1251,6 +1256,16 @@ export async function runPluginInFiber(
 	 * plugin's `ctx.get(...)` (Cordis visibility runs down the tree).
 	 */
 	mountContext?: Context,
+	/**
+	 * The entry's declared `inject` names for this fiber.
+	 *
+	 * A native Cordis entry declares exactly what it reads; injecting an
+	 * undeclared name would throw when read anyway, so passing the whole host
+	 * list only hid missing declarations. The legacy loader omits this — the
+	 * Track B adapter constructs a façade over every namespace and declares
+	 * them on the foreign extension's behalf.
+	 */
+	injectNames?: readonly string[],
 ): Promise<unknown> {
 	const bus = ensurePluginEventBus(runtime) as unknown as Context;
 	// Install the plugin-facing services once per bus, before any entry runs. `provide` on the
@@ -1266,8 +1281,9 @@ export async function runPluginInFiber(
 	// service a context has not declared, and the façade reads them on the plugin's behalf, so
 	// declaring them here is what keeps "a plugin may just use ctx.tools" true while still going
 	// through the framework's own dependency check.
+	// A native entry injects only what it declared; the Track B legacy path declares on its behalf (see `injectNames`).
 	const fiber = (mountContext ?? bus).inject(
-		injectableServices(mountContext ?? bus) as unknown as string[],
+		injectableServices(mountContext ?? bus, injectNames) as unknown as string[],
 		async scope => {
 			// The plugin record rides on the fiber's own context, which is how a shared service
 			// learns whose registration it is handling: Cordis binds `this.ctx` to the RESOLVING

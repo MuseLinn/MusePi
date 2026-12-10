@@ -18,7 +18,7 @@ import workflow from "./workflow.md" with { type: "text" };
 export const name = "musepi-preset-design";
 
 /** No host services required; the contribution is registration-only. */
-export const inject = [] as const;
+export const inject = ["systemPrompt"] as const;
 export const provide = [] as const;
 
 const trimDocument = (document: string): string => document.replace(/\r?\n$/, "");

@@ -4,7 +4,7 @@ import { registerBrowserPrompts } from "./prompts";
 export { Config } from "./config";
 
 export const name = "musepi-browser";
-export const inject = [] as const;
+export const inject = ["systemPrompt"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI): void {

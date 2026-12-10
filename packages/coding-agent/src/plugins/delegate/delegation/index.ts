@@ -2,7 +2,7 @@ import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions
 import { registerDelegationPrompts } from "./prompts";
 
 export const name = "musepi-delegation";
-export const inject = [] as const;
+export const inject = ["systemPrompt"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI): void {

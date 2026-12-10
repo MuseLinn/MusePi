@@ -2,7 +2,7 @@ import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions
 import { registerHostIntegrationPrompts } from "./prompts";
 
 export const name = "musepi-host-integrations";
-export const inject = [] as const;
+export const inject = ["systemPrompt"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI): void {

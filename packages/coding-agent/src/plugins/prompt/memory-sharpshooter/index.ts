@@ -16,7 +16,7 @@ import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions
 import { sharpshooterBackend } from "@musepi/pi-coding-agent/sharpshooter/backend";
 
 export const name = "musepi-memory-sharpshooter";
-export const inject = [] as const;
+export const inject = ["memory"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI): void {

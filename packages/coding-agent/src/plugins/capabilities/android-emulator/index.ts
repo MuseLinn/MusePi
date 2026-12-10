@@ -22,7 +22,7 @@ import { createAndroidEmulatorTool } from "./tools";
 export { Config } from "./config";
 
 export const name = "musepi-android-emulator";
-export const inject = [] as const;
+export const inject = ["tools", "slots", "rpc"] as const;
 export const provide = [] as const;
 
 interface DeviceParams {

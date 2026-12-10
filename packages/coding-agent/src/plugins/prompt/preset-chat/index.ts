@@ -17,7 +17,7 @@ import persona from "./persona.md" with { type: "text" };
 export const name = "musepi-preset-chat";
 
 /** No host services required; the contribution is registration-only. */
-export const inject = [] as const;
+export const inject = ["systemPrompt"] as const;
 export const provide = [] as const;
 
 /** The section this package owns. Exported so callers/tests can see the owner. */

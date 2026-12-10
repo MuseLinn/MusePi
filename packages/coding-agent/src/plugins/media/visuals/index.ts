@@ -21,7 +21,7 @@ import { registerVisualPrompts } from "./prompts";
 import { WidgetTool } from "./tool";
 
 export const name = "musepi-visuals";
-export const inject = [] as const;
+export const inject = ["tools", "systemPrompt"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI): void {

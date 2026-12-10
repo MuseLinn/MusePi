@@ -17,7 +17,7 @@ import type { Config } from "./config";
 export { Config } from "./config";
 
 export const name = "musepi-subagent-codebuddy";
-export const inject = [] as const;
+export const inject = ["subagents"] as const;
 export const provide = [] as const;
 
 /** Create a CodeBuddy CLI executor with strict native result handling. */

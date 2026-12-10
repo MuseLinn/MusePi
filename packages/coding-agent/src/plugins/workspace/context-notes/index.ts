@@ -13,7 +13,7 @@ import contextNotesTextDescription from "./context-notes-text.md" with { type: "
 import newContextDescription from "./new-context.md" with { type: "text" };
 
 export const name = "musepi-context-notes";
-export const inject = [] as const;
+export const inject = ["tools"] as const;
 export const provide = [] as const;
 
 /**

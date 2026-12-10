@@ -7,7 +7,7 @@ import type { Config } from "./config";
 export { Config } from "./config";
 
 export const name = "musepi-compaction-tiers";
-export const inject = [] as const;
+export const inject = ["compaction"] as const;
 export const provide = [] as const;
 
 /** Fallback for a direct `apply` call; a mounted plugin receives the schema default. */

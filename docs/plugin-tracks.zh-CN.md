@@ -58,7 +58,7 @@ musePi 同时服务两类插件作者，两类的诉求不同：
 **分层注册表**：解析顺序是 session 层（两条轨道的注册）→ plugin 层（`registerToolProvider`，按插件代际 scope 注册，首个注册成为进程级默认）→ core（`BUILTIN_TOOLS` 工厂表）。近层遮蔽远层；同一个挂载入口再次挂载会加入现有注册（按挂载计数，最后一个挂载释放时名字才离开），不同入口声称同一个名字仍然报错——这与 dsh「同层重复是组合错误，per-agent 变体走该 agent 的 scope」一致（`pluginProvidesTool` 用于判断 plugin 层是否已提供），disposer 只释放自己那一份挂载。`toolLayerOf` 报告某个名字由哪一层回答。
 
 Track A 入口必须使用**具名导出**：`export const name`、`export const inject`、可选的 `export const provide` / `export const Config`、`export function apply(ctx, config)`。不要写 `export default apply` 或 `export default { ... }`：前者会被宿主解析成 legacy bare factory，`name` / `inject` / `provide` 全部失效；后者不是 dsh 的入口约定。MusePi 的 loader 仍兼容旧写法，但新插件一律用具名导出。
-Track A 的 `apply` 拿到真 Cordis `Context`：能力就是它上面的服务（`ctx.tools`、`ctx.commands`、`ctx.settings`、`ctx.systemPrompt`、`ctx.slots`、`ctx.rpc`、`ctx.memory`、`ctx.hmr` 等）。插件里没有 `pi` 对象，也没有平铺 `pi.register*`；那层只存在于 foreign 扩展的兼容底座。
+Track A 的 `apply` 拿到真 Cordis `Context`：能力就是它上面的服务（`ctx.tools`、`ctx.commands`、`ctx.settings`、`ctx.systemPrompt`、`ctx.slots`、`ctx.rpc`、`ctx.memory`、`ctx.hmr` 等）。插件里没有 `pi` 对象，也没有平铺 `pi.register*`；那层只存在于 foreign 扩展的兼容底座。一个服务就是一行插件：`inject` 只声明该入口真正读取的名字，没有「默认全量注入」——未声明的读取会在 `apply` 处失败（`cannot get property "tools" without inject`），声明了但无人提供的名字会被挂载门禁带原因拒绝。只有 Track B 的 legacy 入口注入全量，因为适配器是替外来扩展声明的。
 
 这套入口形状由测试守护：`packages/coding-agent/test/first-party-plugin-conformance.test.ts` 与 `apps/desktop/test/plugin-conformance.test.ts` 校验每个插件包都有 `name` / `inject` / `apply`、没有 default 导出、不使用平铺 `pi.register*`，且清单里的入口文件真实存在。
 

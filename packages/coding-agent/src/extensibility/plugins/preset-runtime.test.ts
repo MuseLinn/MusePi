@@ -60,7 +60,7 @@ describe("CordisPresetRuntime", () => {
 		const consumer = plugin(
 			"consumer.js",
 			`
-			export const inject = ["dual"];
+			export const inject = ["dual", "rpc"];
 			export function apply(ctx) { ctx.rpc.register("value", () => ctx.get("dual")); }
 		`,
 		);
@@ -98,6 +98,7 @@ describe("CordisPresetRuntime", () => {
 			"configured.js",
 			`
 			export const Config = { "~standard": { version: 1, vendor: "test", validate: value => ({ value }) } };
+			export const inject = ["rpc"];
 			export function apply(ctx, config) {
 				ctx.rpc.register("config", () => config);
 				ctx.effect(() => { globalThis.__presetCleanup = (globalThis.__presetCleanup ?? 0) + 1; });
@@ -123,7 +124,7 @@ describe("CordisPresetRuntime", () => {
 	it("mounts a persona row like any other row and reports it when the package is absent", async () => {
 		const entry = plugin(
 			"persona.js",
-			`export function apply(ctx) { ctx.rpc.register("persona", () => "composed"); }`,
+			`export const inject = ["rpc"]; export function apply(ctx) { ctx.rpc.register("persona", () => "composed"); }`,
 		);
 		const owner = runtime({ persona: entry });
 		const mounted = await owner.mount([{ id: "persona", name: "persona" }]);
@@ -142,6 +143,7 @@ describe("CordisPresetRuntime", () => {
 		const entry = plugin(
 			"tool.js",
 			`
+			export const inject = ["tools"];
 			export function apply(ctx) {
 				ctx.tools.register({ name: "preset_tool", description: "preset", parameters: {}, execute: async () => ({ content: [] }) });
 			}

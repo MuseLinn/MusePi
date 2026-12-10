@@ -10,7 +10,7 @@ import { mnemopiBackend } from "@musepi/pi-coding-agent/mnemopi/backend";
 import { MNEMOPI_SETTING_CREDENTIALS, MNEMOPI_SETTING_ROWS } from "@musepi/pi-coding-agent/mnemopi/settings";
 
 export const name = "musepi-memory-mnemopi";
-export const inject = [] as const;
+export const inject = ["settings", "memory"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI): void {

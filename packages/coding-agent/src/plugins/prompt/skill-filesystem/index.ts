@@ -32,7 +32,7 @@ export { Config } from "./config";
  */
 
 export const name = "musepi-skill-filesystem";
-export const inject = [] as const;
+export const inject = ["workingDirectory", "skills"] as const;
 export const provide = [] as const;
 
 function expandHome(value: string): string {

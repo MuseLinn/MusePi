@@ -19,7 +19,7 @@ import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions
 import { BoardTool } from "./tool";
 
 export const name = "musepi-board";
-export const inject = [] as const;
+export const inject = ["tools"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI): void {

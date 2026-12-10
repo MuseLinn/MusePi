@@ -16,7 +16,7 @@ import type { Config } from "./config";
 export { Config } from "./config";
 
 export const name = "musepi-subagent-codex";
-export const inject = [] as const;
+export const inject = ["subagents"] as const;
 export const provide = [] as const;
 
 /** Create a one-shot executor for the official Codex app-server protocol. */

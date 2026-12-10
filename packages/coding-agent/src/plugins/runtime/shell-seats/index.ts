@@ -14,10 +14,10 @@ import { declareCoreSeats } from "@musepi/pi-coding-agent/extensibility/extensio
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 
 export const name = "musepi-shell-seats";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 /** Declare the core seats for this process; they live until the host disposes. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(() => (declareCoreSeats(CORE_SEATS)), "shell-seats:core");
+	ctx.effect!(() => declareCoreSeats(CORE_SEATS), "shell-seats:core");
 }

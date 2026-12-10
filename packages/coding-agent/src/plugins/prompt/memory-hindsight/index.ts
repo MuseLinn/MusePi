@@ -10,7 +10,7 @@ import { hindsightBackend } from "@musepi/pi-coding-agent/hindsight/backend";
 import { HINDSIGHT_SETTING_CREDENTIALS, HINDSIGHT_SETTING_ROWS } from "@musepi/pi-coding-agent/hindsight/settings";
 
 export const name = "musepi-memory-hindsight";
-export const inject = [] as const;
+export const inject = ["settings", "memory"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI): void {

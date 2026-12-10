@@ -16,7 +16,7 @@ export { Config } from "./config";
  */
 
 export const name = "musepi-hooks-claude-code";
-export const inject = [] as const;
+export const inject = ["workingDirectory"] as const;
 export const provide = [] as const;
 
 interface RowConfig {

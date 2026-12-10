@@ -5,7 +5,7 @@ import { logger, prompt } from "@musepi/pi-utils";
 import suggestionInstruction from "./suggestion-instruction.md" with { type: "text" };
 
 export const name = "musepi-prompt-suggestion";
-export const inject = [] as const;
+export const inject = ["settings"] as const;
 export const provide = [] as const;
 
 const INSTRUCTION = prompt.render(suggestionInstruction);

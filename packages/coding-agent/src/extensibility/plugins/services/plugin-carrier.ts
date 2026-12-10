@@ -80,17 +80,16 @@ export function pluginRuntimeOf(ctx: Context, seam: string): ExtensionRuntime {
 }
 
 /**
- * The services this host publishes for plugins, and therefore the ones every plugin fiber
- * injects.
+ * The services this host publishes for plugins.
  *
- * Cordis refuses to read a service from a context that has not declared it, so a plugin that
- * reaches `ctx.tools` must inject `tools`. These are host-provided and always present, so
- * declaring them for every plugin fiber is what keeps the façade's convenience (a plugin never
- * had to ask for them) while still going through the framework's own dependency check.
+ * A native entry injects only the names it declares, so this list is the Track B
+ * legacy path's declaration (the adapter reads every namespace on the foreign
+ * extension's behalf) plus the pool a mount draws its declared names from.
+ * Cordis refuses to read a service from a context that has not declared it, so
+ * a native plugin that reaches `ctx.tools` must say `inject = ["tools"]`.
  *
  * `settings` is this host's own registration seam (`SettingsService`), not the daemon's
- * `SettingsService` — they share a name and nothing else. Injecting a name nothing provides
- * makes a fiber wait forever, which is why every entry here must be in `PLUGIN_SERVICES` too.
+ * `SettingsService` — they share a name and nothing else.
  */
 export const PLUGIN_SERVICE_NAMES = [
 	"tools",

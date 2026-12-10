@@ -25,7 +25,7 @@ import { registerNotificationToolPrompts } from "./prompts";
 import { SendNotificationTool } from "./tool";
 
 export const name = "musepi-notification-tools";
-export const inject = [] as const;
+export const inject = ["tools", "systemPrompt"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI): void {

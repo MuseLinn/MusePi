@@ -35,7 +35,7 @@ export const name = "musepi-magic-keywords";
  * can consume (`provide` empty) — its whole effect is `registerMagicKeyword`
  * calls on the API it is handed.
  */
-export const inject = [] as const;
+export const inject = ["tools", "magicKeywords"] as const;
 export const provide = [] as const;
 
 /**

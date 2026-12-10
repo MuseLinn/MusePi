@@ -37,7 +37,7 @@ import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions
 export const name = "musepi-stats-pills";
 
 /** 不依赖任何宿主服务，也不发布服务——全部效果是注册一个座位组件。 */
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 export const provide = [] as const;
 
 /** Cordis 入口。 */

@@ -11,7 +11,7 @@ import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions
 import { musememBackend } from "@musepi/pi-coding-agent/memory-backend/musemem-backend";
 
 export const name = "musepi-memory-musemem";
-export const inject = [] as const;
+export const inject = ["settings", "memory"] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI, config: { globalScope?: boolean } = {}): void {
