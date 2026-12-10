@@ -353,6 +353,15 @@ syntax, extra cross-tree machinery), and a few adapter-only members have no serv
 to (`effect`, `on`, `config`, `get`, `cordis`, `session`, `promptHost`, `exec`, `setLabel`).
 Track A has no pending shape work.
 
+**Why the host keeps a published-service registry:** dsh boots one Cordis application per
+composition (`packages/boot/app-boot/src/index.ts`) and isolates per Agent with scopes
+(`createScope` / `bindScopeParent`), so `provide` and `inject` meet in one tree. MusePi mounts
+each session's preset plugins under their own root Context (`PluginRuntime.eventBus`), so a
+host-scope plugin's published object reaches a session only through `host-services.ts`. One host
+tree plus a per-session `isolate` would be dsh's topology and would replace 29 service instances
+(and their fibers) per session with one set per process — a tree refactor, not a seam cleanup,
+and it must first carry the session isolation that separate roots give today.
+
 **Read this document as two separate things**: the naming and ownership rules (§2, §6) do not
 change with the migration; the runtime shape (§1's entry and type names, §4's progress) keeps
 moving, and code wins where they disagree.

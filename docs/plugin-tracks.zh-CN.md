@@ -235,6 +235,7 @@ Windows 下 `fs.watch` 的 recursive 形式对**嵌套较深的文件**不投递
 - **Track A 已原生**：70 个内置包全部是命名入口（`name` / `inject` / `apply(ctx)` 或 `class extends Service`）；插件装载只发真 `Context`，foreign `export default (pi)` 直接 `entry-shape` 拒绝；一致性测试逐包禁止平铺别名与 `ctx.state`。
 - **façade 只在兼容底座**：`extension-module`（Pi / omp / Claude Code / Codex）由 `extensions/loader.ts` 在 fiber 内用 `pi` 适配器装载；插件管道不再构造它。适配器的命名空间就是该 fiber 上读出的服务：每个平铺别名都转发给服务，所以同一条缝没有第二份方法体。调用方归属由 Cordis 自己完成——服务实例是绑定到读取它的 fiber 的代理，服务里的 `this.ctx` 就是调用方插件的上下文（dsh 依赖的也是这条规则）。
 - **兼容底座里仍未原生的**：`provide` 返回 map 的发布会把对象复制进宿主服务注册表供另一棵 Cordis 树的消费者解析（语法是 Cordis 原生的，跨树复制是额外机制）；少数仅属于适配器的成员没有服务可转发（`effect`、`on`、`config`、`get`、`cordis`、`session`、`promptHost`、`exec`、`setLabel`）。Track A 没有待办形态。
+- **为什么宿主保留一张发布表**：dsh 每个组合只启一个 Cordis 应用（`packages/boot/app-boot/src/index.ts`），按 Agent 用 scope 隔离（`createScope` / `bindScopeParent`），所以 `provide` 与 `inject` 在同一棵树相遇。MusePi 把每个会话的 preset 插件挂在自己的根 Context（`PluginRuntime.eventBus`）下，host 作用域插件发布的对象只能经 `host-services.ts` 到达会话。改成“宿主一棵树 + 每会话 isolate”就是 dsh 的拓扑，也能把每会话 29 个服务实例（及其 fiber）降为每进程一套——但那是树结构改造，不是缝清理，且必须先补上今天分离根天然给出的会话隔离。
 
 ---
 
