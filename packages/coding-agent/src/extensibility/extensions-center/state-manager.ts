@@ -30,6 +30,7 @@ import { readDisabledServers, readEnabledServers } from "../../mcp/config-writer
 import { enablementAllowsPath } from "../enablement-manifest";
 import type { ExtensionPluginMeta } from "../extensions/plugin-manifest";
 import { readExtensionPluginMeta } from "../extensions/plugin-manifest";
+import { disposePluginPrimitives } from "../plugins/runtime/cordis-primitives";
 import { annotateBuiltinExtensions } from "./builtin-registry";
 import { readPluginConfigStore } from "./plugin-config-store";
 import type {
@@ -353,7 +354,15 @@ export async function loadAllExtensions(
 				.map(async ext => {
 					try {
 						const result = await loadExtensions([ext.path], cwd);
-						if (result.errors.length > 0) ext.loadError = result.errors[0]!.error;
+						try {
+							if (result.errors.length > 0) ext.loadError = result.errors[0]!.error;
+						} finally {
+							// The probe applies the entry (that is how a registration
+							// error becomes a loadError), so its tool providers and
+							// strategy registrations must be released here: the
+							// inventory is a read, not a mount.
+							for (const extension of result.extensions) await disposePluginPrimitives(extension);
+						}
 					} catch (error) {
 						ext.loadError = String(error);
 					}
