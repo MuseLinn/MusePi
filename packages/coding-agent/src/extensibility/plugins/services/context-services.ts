@@ -78,10 +78,10 @@ declare module "@deepseek-ai/cordis" {
 		/**
 		 * The host-side foreign-format registry (`services/compat-service.ts`).
 		 *
-		 * Host-only by construction: absent from `PLUGIN_SERVICE_NAMES` and
-		 * `HOST_SERVICES`, so no plugin fiber can inject it and the mount gate
-		 * refuses a declaration. Host code reaches it through
-		 * `ensureCompatService()`, not through a fiber `ctx`.
+		 * A root row like the other services, but narrower by registry: absent
+		 * from `PLUGIN_SERVICE_NAMES`, and named only by the host-scope
+		 * registry. A host-scope plugin may inject it to register a format;
+		 * session and preset plugins are refused by their mount gate.
 		 */
 		readonly compat: CompatService;
 	}

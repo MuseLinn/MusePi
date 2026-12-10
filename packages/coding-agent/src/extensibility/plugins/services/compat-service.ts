@@ -16,28 +16,25 @@
  * for a package that declares no bundle. Splitting a provider out into its
  * own host plugin later is a registration change, not a call-site change.
  *
- * This service is deliberately **host-only**:
+ * This service is a root row like the other plugin-facing services, but it
+ * is deliberately not session-injectable:
  *
  * - It is not in `PLUGIN_SERVICE_NAMES`, so the Track B adapter does not
- *   inject it into foreign extensions, and no first-party entry declares it.
- * - It is not in `HOST_SERVICES`, so the mount gate refuses a plugin that
- *   declares `inject: ["compat"]` — a plugin fiber has no business answering
- *   host questions about other packages.
- * - It is not in `PLUGIN_SERVICES` either. `ensurePluginServices` mounts that
- *   list unconditionally once per root; a second mounting owner for the same
- *   name would either double-provide (Cordis throws) or race the first. This
- *   file is the single mounting owner, via {@link ensureCompatService}.
+ *   inject it into foreign extensions, and the mount pool never hands it to
+ *   a session plugin by default.
+ * - Only the host-scope registry names it as a host service. Session and
+ *   preset registries deliberately omit it, so their mount gate refuses
+ *   `inject: ["compat"]` there.
+ * - A host-scope plugin may inject it to register another foreign format;
+ *   that is the same registry host readers use, so there is still one
+ *   implementation and one answer.
  *
- * The one provider registered today is the dsh-bundle detector, registered in
- * the constructor so that "compat exists" and "the dsh format is describable"
- * are the same fact. `describeDshBundle` itself stays a plain exported
- * function — the provider is a registration, not a replacement.
+ * Mounting lives in `runtime/root-services.ts`, the single owner for every
+ * root service row. This class only owns the provider map.
  */
 
 import type { Context } from "@deepseek-ai/cordis";
 import { Service } from "@deepseek-ai/cordis";
-import { dshBundleCompatProvider } from "../dsh/dsh-bundle";
-import { hostRoot } from "../runtime/host-root";
 
 /** One foreign format's read-only detector, registered on {@link CompatService}. */
 export interface CompatProvider<T = unknown> {
@@ -56,7 +53,6 @@ export class CompatService extends Service {
 
 	constructor(ctx: Context) {
 		super(ctx, "compat");
-		this.register(dshBundleCompatProvider);
 	}
 
 	/**
@@ -91,30 +87,4 @@ export class CompatService extends Service {
 	providers(): string[] {
 		return [...this.providerMap.keys()];
 	}
-}
-
-const COMPAT_INSTALLED = Symbol.for("musepi.compatService");
-
-/**
- * The process's `compat` service, mounted on the root on first use.
- *
- * The mounting promise is keyed on the root itself (the same guard shape
- * `ensurePluginServices` uses), so a fresh root after `resetHostRoot` mounts
- * a fresh service instead of resolving to the detached one. Host code that
- * needs a format answer calls this; it is also the reason the capability
- * report works in a process where no plugin fiber has ever run.
- */
-export function ensureCompatService(): Promise<CompatService> {
-	const marked = hostRoot() as Context & { [COMPAT_INSTALLED]?: Promise<CompatService> };
-	marked[COMPAT_INSTALLED] ??= (async () => {
-		const existing = marked.get("compat", false) as CompatService | undefined;
-		if (existing !== undefined) return existing;
-		await marked.plugin(CompatService);
-		const mounted = marked.get("compat", false) as CompatService | undefined;
-		if (mounted === undefined) {
-			throw new Error("compat service did not provide itself on the host root");
-		}
-		return mounted;
-	})();
-	return marked[COMPAT_INSTALLED];
 }

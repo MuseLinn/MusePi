@@ -52,7 +52,7 @@ import type { ExtensionAPI } from "../../extensions/types";
 import { getPluginConfigPath } from "../../extensions-center/plugin-config-store";
 import { PluginRuntime } from "../../plugin-runtime/plugin-api";
 import type { HmrRestartRequirement, HmrService } from "../hmr/service";
-import { HOST_SERVICES, providedServices, type ServiceRegistry } from "./cordis-entry";
+import { HOST_SCOPE_SERVICES, providedServices, type ServiceRegistry } from "./cordis-entry";
 import { disposePluginPrimitives, registerEffect } from "./cordis-primitives";
 import { validateDeclaredPluginConfig, wrapVolatileConfig } from "./declared-config";
 import { FIBER_STATE_FAILED, fiberStateName } from "./fiber-state";
@@ -139,7 +139,7 @@ function runtimeState(): HostPluginRuntime {
  */
 function hostServiceRegistry(): ServiceRegistry {
 	return {
-		host: HOST_SERVICES,
+		host: HOST_SCOPE_SERVICES,
 		hasProvided: name => hasHostService(name),
 		providerOf: name => (hasHostService(name) ? "a host plugin" : undefined),
 		resolve: <T>(name: string): T | undefined => getHostService<T>(name),

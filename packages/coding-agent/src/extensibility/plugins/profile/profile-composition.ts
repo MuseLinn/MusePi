@@ -28,7 +28,7 @@ import * as path from "node:path";
 import { getConfigDirName, getPluginsDir, logger } from "@musepi/pi-utils";
 import { parsePluginExperimental } from "@musepi/pi-wire";
 import type { DshBundleInventory } from "../dsh/dsh-bundle";
-import { ensureCompatService } from "../services/compat-service";
+import { ensureCompatService } from "../runtime/root-services";
 import { readPluginBlock } from "./manifest-block";
 
 /** One profile's composition inputs, as declared. */

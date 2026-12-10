@@ -101,6 +101,16 @@ export const HOST_SERVICES: ReadonlySet<string> = new Set([
 	"memory",
 ]);
 
+/**
+ * Host-scope additions to {@link HOST_SERVICES}.
+ *
+ * `compat` is a root service row, but only a host-scope plugin may inject it:
+ * it registers foreign-format detectors into the same registry host readers
+ * use. Session and preset registries deliberately keep using
+ * `HOST_SERVICES` without this addition, so their mount gate refuses it.
+ */
+export const HOST_SCOPE_SERVICES: ReadonlySet<string> = new Set([...HOST_SERVICES, "compat"]);
+
 /** A registry that knows only the host (no plugin providers). */
 export function hostOnlyRegistry(): ServiceRegistry {
 	return {

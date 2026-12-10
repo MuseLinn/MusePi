@@ -179,16 +179,17 @@ read fails at `apply` (`cannot get property "tools" without inject`), and a decl
 nothing provides is refused by the mount gate with a reason. Only the Track B legacy path
 injects the whole list, because the adapter declares on the foreign extension's behalf.
 
-One service is deliberately not plugin-facing: `ctx.compat` (`plugins/services/compat-service.ts`)
+One service is deliberately not session-injectable: `ctx.compat` (`plugins/services/compat-service.ts`)
 is the host-side registry of foreign-format detectors. Each format is one provider — an `id` plus
 a read-only `describe(dir)` — and host readers (the install capability report, the profile bundle
 inventory) ask the registry, never import a detector directly. A format with no provider answers
 `undefined`, which callers already read as "not this format"; there is no fallback path and no
 second implementation. Today the only provider is the dsh bundle detector (`dshBundleCompatProvider`),
-registered when the service mounts on the process root. `compat` is in neither `PLUGIN_SERVICE_NAMES`
-nor `HOST_SERVICES`, so no plugin fiber can inject it and the mount gate refuses a declaration —
-reading what another package declares is a host question, not a plugin capability. When a format
-grows its own host plugin, that plugin registers into the same registry and no call site changes.
+registered by the single root-services owner when the process root mounts. `compat` is a root row
+like the other services, but it is absent from `PLUGIN_SERVICE_NAMES` and named only by the
+host-scope registry, so session and preset plugins cannot inject it while a host-scope plugin can
+register another format into the same registry — reading what another package declares stays a
+host question, and a format that grows its own host plugin needs no call-site change.
 
 This entry shape is guarded by tests: `packages/coding-agent/test/first-party-plugin-conformance.test.ts`
 and `apps/desktop/test/plugin-conformance.test.ts` check that every plugin package has

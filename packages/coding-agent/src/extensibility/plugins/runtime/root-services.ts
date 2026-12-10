@@ -1,0 +1,138 @@
+/**
+ * The process root's service rows: every plugin-facing service, one instance
+ * each, mounted once on the single Cordis root.
+ *
+ * dsh mounts each service as a row in `cordis.patch.yml`, so a service's
+ * lifetime is its fiber and a bundle can enable, replace or disable it on its
+ * own. MusePi keeps that relation by passing each class to `ctx.plugin` on the
+ * root instead of `new`ing it onto a bus, where it would live exactly as long
+ * as the bus and could not be removed.
+ *
+ * This module is the single mounting owner for root services. `compat` is a
+ * row like the other twenty-eight, but its injectability is narrower: it is
+ * not in `PLUGIN_SERVICE_NAMES` (the Track B legacy pool), and only the host
+ * registry names it as a host service. A session or preset plugin therefore
+ * cannot inject it, while a host-scope plugin can register another foreign
+ * format into the same registry the host readers use.
+ *
+ * The dsh bundle provider is registered after all service fibers settle, so
+ * "the root is ready" and "the dsh format is describable" are the same fact.
+ * `describeDshBundle` itself stays a plain exported function — the provider
+ * is a registration, not a replacement.
+ */
+
+import type { Context } from "@deepseek-ai/cordis";
+import { dshBundleCompatProvider } from "../dsh/dsh-bundle";
+import { AgentService } from "../services/agent-service";
+import { PluginCommandsService } from "../services/commands-service";
+import { CompactionService } from "../services/compaction-service";
+import { CompatService } from "../services/compat-service";
+import { CredentialsService } from "../services/credentials-service";
+import { DesignSystemsService } from "../services/design-systems-service";
+import { DestinationsService } from "../services/destinations-service";
+import { FilesService } from "../services/files-service";
+import { FlagsService } from "../services/flags-service";
+import { MagicKeywordsService } from "../services/magic-keywords-service";
+import { MediaProvidersService } from "../services/media-providers-service";
+import { MemoryService } from "../services/memory-service";
+import { ModesService } from "../services/modes-service";
+import { ProvidersService } from "../services/providers-service";
+import { RpcService } from "../services/rpc-service";
+import { SearchService } from "../services/search-service";
+import { ServicesService } from "../services/services-service";
+import { SessionActionsService } from "../services/session-actions-service";
+import { SessionService } from "../services/session-service";
+import { SettingsService } from "../services/settings-service";
+import { SkillsService } from "../services/skills-service";
+import { SkinsService } from "../services/skins-service";
+import { SlotsService } from "../services/slots-service";
+import { SubagentsService } from "../services/subagents-service";
+import { SystemPromptService } from "../services/system-prompt-service";
+import { ToolManagementService } from "../services/tool-management-service";
+import { PluginToolsService } from "../services/tools-service";
+import { UiService } from "../services/ui-service";
+import { WorkingDirectoryService } from "../services/working-directory-service";
+import { hostRoot } from "./host-root";
+
+const SERVICES_INSTALLED = Symbol.for("musepi.pluginServices");
+
+const ROOT_SERVICES = [
+	PluginToolsService,
+	PluginCommandsService,
+	SystemPromptService,
+	MemoryService,
+	CredentialsService,
+	SubagentsService,
+	WorkingDirectoryService,
+	SettingsService,
+	SlotsService,
+	RpcService,
+	SkinsService,
+	DestinationsService,
+	MagicKeywordsService,
+	SessionActionsService,
+	ToolManagementService,
+	SkillsService,
+	CompactionService,
+	ProvidersService,
+	FlagsService,
+	SearchService,
+	SessionService,
+	UiService,
+	FilesService,
+	ServicesService,
+	ModesService,
+	DesignSystemsService,
+	MediaProvidersService,
+	AgentService,
+	CompatService,
+] as const;
+
+type RootMarkedContext = Context & {
+	[SERVICES_INSTALLED]?: Promise<void>;
+	compatService?: CompatService;
+};
+
+/**
+ * Mount every root service once, awaiting their fibers.
+ *
+ * Cordis starts a fiber pending and activates it a microtask later; a plugin
+ * fiber created in the same tick finds no implementation to commit, stays
+ * PENDING, and `fiber.await()` still resolves — so the factory silently never
+ * ran. Awaiting all service fibers makes every injected name resolvable
+ * before the first plugin fiber is created.
+ *
+ * The promise is keyed on the root itself, so a fresh root after
+ * `resetHostRoot()` mounts a fresh set instead of resolving to the detached
+ * tree's promise.
+ */
+export function ensureRootServices(): Promise<void> {
+	const marked = hostRoot() as RootMarkedContext;
+	marked[SERVICES_INSTALLED] ??= (async () => {
+		const fibers = ROOT_SERVICES.map(service => marked.plugin(service as never, undefined as never));
+		await Promise.all(fibers);
+		const compat = marked.compat as CompatService | undefined;
+		if (compat === undefined) {
+			throw new Error("compat service did not provide itself on the host root");
+		}
+		compat.register(dshBundleCompatProvider);
+		marked.compatService = compat;
+	})();
+	return marked[SERVICES_INSTALLED];
+}
+
+/**
+ * The process's `compat` service after the root service rows have mounted.
+ *
+ * Host readers call this instead of mounting `compat` themselves: there is
+ * one mounting owner, and a second one would either double-provide (Cordis
+ * throws) or race the first.
+ */
+export async function ensureCompatService(): Promise<CompatService> {
+	await ensureRootServices();
+	const compat = (hostRoot() as RootMarkedContext).compatService;
+	if (compat === undefined) {
+		throw new Error("compat service did not provide itself on the host root");
+	}
+	return compat;
+}

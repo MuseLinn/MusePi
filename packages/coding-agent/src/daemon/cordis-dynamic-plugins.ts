@@ -76,7 +76,7 @@ import {
 } from "../extensibility/plugins/hmr/profile-module-graph";
 import {
 	type CordisPluginEntry,
-	HOST_SERVICES,
+	HOST_SCOPE_SERVICES,
 	providedServices,
 	type ServiceRegistry,
 } from "../extensibility/plugins/runtime/cordis-entry";
@@ -658,7 +658,7 @@ export class CordisDynamicPluginRuntime {
 	#serviceRegistry(): ServiceRegistry {
 		const provided = this.#providedServices;
 		return {
-			host: HOST_SERVICES,
+			host: HOST_SCOPE_SERVICES,
 			hasProvided: (name: string) => provided.has(name),
 			providerOf: (name: string) => provided.get(name)?.owner,
 			// The object the PROVIDER published. Reading it here (rather than

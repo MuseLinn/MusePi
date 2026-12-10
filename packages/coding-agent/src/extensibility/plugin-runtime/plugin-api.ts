@@ -71,37 +71,10 @@ import * as TypeBox from "../legacy-typebox";
 import type { PluginAPI } from "../plugins/api";
 import type { HmrService } from "../plugins/hmr/service";
 import type { ServiceRegistry } from "../plugins/runtime/cordis-entry";
-import { hostRoot, hostScope } from "../plugins/runtime/host-root";
+import { hostScope } from "../plugins/runtime/host-root";
 import { getHostService } from "../plugins/runtime/host-services";
-import { AgentService } from "../plugins/services/agent-service";
-import { PluginCommandsService } from "../plugins/services/commands-service";
-import { CompactionService } from "../plugins/services/compaction-service";
-import { CredentialsService } from "../plugins/services/credentials-service";
-import { DesignSystemsService } from "../plugins/services/design-systems-service";
-import { DestinationsService } from "../plugins/services/destinations-service";
-import { FilesService } from "../plugins/services/files-service";
-import { FlagsService } from "../plugins/services/flags-service";
-import { MagicKeywordsService } from "../plugins/services/magic-keywords-service";
-import { MediaProvidersService } from "../plugins/services/media-providers-service";
-import { MemoryService } from "../plugins/services/memory-service";
-import { ModesService } from "../plugins/services/modes-service";
+import { ensureRootServices } from "../plugins/runtime/root-services";
 import { PLUGIN_KEY, PLUGIN_RUNTIME_KEY } from "../plugins/services/plugin-carrier";
-import { ProvidersService } from "../plugins/services/providers-service";
-import { RpcService } from "../plugins/services/rpc-service";
-import { SearchService } from "../plugins/services/search-service";
-import { ServicesService } from "../plugins/services/services-service";
-import { SessionActionsService } from "../plugins/services/session-actions-service";
-import { SessionService } from "../plugins/services/session-service";
-import { SettingsService } from "../plugins/services/settings-service";
-import { SkillsService } from "../plugins/services/skills-service";
-import { SkinsService } from "../plugins/services/skins-service";
-import { SlotsService } from "../plugins/services/slots-service";
-import { SubagentsService } from "../plugins/services/subagents-service";
-import { SystemPromptService } from "../plugins/services/system-prompt-service";
-import { ToolManagementService } from "../plugins/services/tool-management-service";
-import { PluginToolsService } from "../plugins/services/tools-service";
-import { UiService } from "../plugins/services/ui-service";
-import { WorkingDirectoryService } from "../plugins/services/working-directory-service";
 
 /** Cancelable pre-events: `cancel: true` stops the chain (serial bail); any
  *  other result is remembered and the chain continues, as the old loop did. */
@@ -292,64 +265,6 @@ export class PluginRuntime implements IExtensionRuntime {
 }
 
 /**
- * The extension event context, created on first use.
- *
- * Shared by the lazy `on` path and the factory loader that starts the
- * extension's own fiber on the same context.
- */
-/**
- * Install the plugin-facing services on the bus, once.
- *
- * A service instance is created per bus and published on the host context, so every plugin
- * fiber under it resolves the SAME instance — which is what lets one `PluginToolsService`
- * attribute each registration to its caller through `this.ctx`.
- *
- * Guarded by a flag on the context: reinstalling would throw ("already provided"), and the
- * bus outlives individual plugins on purpose.
- */
-const SERVICES_INSTALLED = Symbol.for("musepi.pluginServices");
-
-/**
- * The plugin-facing services, each its own plugin row.
- *
- * dsh mounts every service as a row in `cordis.patch.yml` (`- id: settings` /
- * `name: '@deepseek-ai/dsh-settings'`), so a service's lifetime is its fiber and a bundle can
- * enable, replace or disable it on its own. Passing the class to `ctx.plugin` here gives the
- * same relation: the service is constructed in a fiber of its own instead of being `new`ed onto
- * the bus, where it would live exactly as long as the bus and could not be removed.
- */
-const PLUGIN_SERVICES = [
-	PluginToolsService,
-	PluginCommandsService,
-	SystemPromptService,
-	MemoryService,
-	CredentialsService,
-	SubagentsService,
-	WorkingDirectoryService,
-	SettingsService,
-	SlotsService,
-	RpcService,
-	SkinsService,
-	DestinationsService,
-	MagicKeywordsService,
-	SessionActionsService,
-	ToolManagementService,
-	SkillsService,
-	CompactionService,
-	ProvidersService,
-	FlagsService,
-	SearchService,
-	SessionService,
-	UiService,
-	FilesService,
-	ServicesService,
-	ModesService,
-	DesignSystemsService,
-	MediaProvidersService,
-	AgentService,
-] as const;
-
-/**
  * The names a fiber can inject right now.
  *
  * A service is a row: `hmr` exists only while the host plugin that owns the
@@ -366,24 +281,6 @@ function injectableServices(
 ): readonly string[] {
 	const candidates = declared ?? PLUGIN_SERVICE_NAMES;
 	return candidates.filter(name => scope.get(name, false) !== undefined);
-}
-
-function ensurePluginServices(): Promise<void> {
-	// One instance per process, on the root: a service attributes a registration to the
-	// calling plugin from the fiber (`pluginOf`), and session-varying reads go through the
-	// active scope, so no per-bus state is needed. Installing them per bus is what made a
-	// second bus impossible to place under one root.
-	const marked = hostRoot() as Context & { [SERVICES_INSTALLED]?: Promise<void> };
-	// Await the service fibers, not only their creation. Cordis starts a fiber pending and
-	// activates it a microtask later; a plugin fiber created in the same tick finds no
-	// implementation to commit, stays PENDING, and `fiber.await()` still resolves — so the
-	// factory silently never ran and the mount looked successful. Awaiting the services is what
-	// makes every injected name resolvable before the first plugin fiber is created.
-	marked[SERVICES_INSTALLED] ??= (async () => {
-		const fibers = PLUGIN_SERVICES.map(service => marked.plugin(service as never, undefined as never));
-		await Promise.all(fibers);
-	})();
-	return marked[SERVICES_INSTALLED];
 }
 
 function ensurePluginEventBus(runtime: IExtensionRuntime): NonNullable<IExtensionRuntime["eventBus"]> {
@@ -514,7 +411,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	 * Prompt contribution through the `systemPrompt` Cordis service.
 	 *
 	 * The service is installed on the bus every plugin fiber hangs under
-	 * (`ensurePluginServices`), so a legacy extension and a native plugin append to the
+	 * (`ensureRootServices`), so a legacy extension and a native plugin append to the
 	 * same `promptSections` record; there is no second implementation to keep in step.
 	 */
 	get systemPrompt(): PluginContextNamespaces["systemPrompt"] {
@@ -1273,7 +1170,7 @@ export async function runPluginInFiber(
 	// plugin's `inject: ["tools"]` is satisfied by the SAME instance every other plugin sees.
 	// Awaiting the installation matters: a fiber created before its services activate commits
 	// nothing, and Cordis settles `await fiber` anyway, so the entry would never run.
-	await ensurePluginServices();
+	await ensureRootServices();
 	extension.config = config;
 	let published: unknown;
 	let ran = false;

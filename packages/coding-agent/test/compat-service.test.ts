@@ -1,18 +1,25 @@
 /**
  * The `compat` service contract: one registry of foreign-format detectors,
- * host-only, with the dsh-bundle provider mounted on first use.
+ * mounted as a root row, with the dsh-bundle provider registered by the
+ * root-services owner.
  *
  * The behavior that matters is the negative space: an unregistered format
  * answers `undefined` (never a fabricated empty inventory), a duplicate id
- * throws, and `compat` stays out of the plugin-facing name lists — the mount
- * gate refusing `inject: ["compat"]` is what makes it host-only, and these
- * tests pin the names lists so that does not regress by accident.
+ * throws, and `compat` stays out of the session plugin pool — only the
+ * host-scope registry names it, so session and preset mounts refuse it
+ * while a host-scope plugin can register another format into the same
+ * registry host readers use.
  */
 import { afterEach, describe, expect, it } from "bun:test";
 import { describeDshBundle } from "../src/extensibility/plugins/dsh/dsh-bundle";
-import { HOST_SERVICES } from "../src/extensibility/plugins/runtime/cordis-entry";
+import {
+	HOST_SCOPE_SERVICES,
+	HOST_SERVICES,
+	missingServiceDependencies,
+} from "../src/extensibility/plugins/runtime/cordis-entry";
 import { resetHostRoot } from "../src/extensibility/plugins/runtime/host-root";
-import { CompatService, ensureCompatService } from "../src/extensibility/plugins/services/compat-service";
+import { ensureCompatService } from "../src/extensibility/plugins/runtime/root-services";
+import { CompatService } from "../src/extensibility/plugins/services/compat-service";
 import { PLUGIN_SERVICE_NAMES } from "../src/extensibility/plugins/services/plugin-carrier";
 
 afterEach(() => {
@@ -67,14 +74,28 @@ describe("compat service", () => {
 		});
 	});
 
-	it("returns the same instance across calls", async () => {
+	it("shares one provider registry across ensure calls", async () => {
 		const first = await ensureCompatService();
 		const second = await ensureCompatService();
-		expect(second).toBe(first);
+		// Cordis can hand out a fresh resolving proxy per access, so singleton
+		// identity is proven by shared mutable registry state instead of `toBe`.
+		first.register({
+			id: "shared-format",
+			describe: async dir => ({ dir, format: "shared" }),
+		});
+		expect(second.providers()).toEqual(["dsh-bundle", "shared-format"]);
 	});
 
-	it("stays out of the plugin-facing service names", () => {
+	it("stays out of the session plugin pool but is host-injectable", () => {
 		expect(PLUGIN_SERVICE_NAMES).not.toContain("compat");
 		expect(HOST_SERVICES.has("compat")).toBe(false);
+		expect(HOST_SCOPE_SERVICES.has("compat")).toBe(true);
+		expect(
+			missingServiceDependencies({
+				name: "session-plugin",
+				inject: ["compat"],
+				apply: () => {},
+			}),
+		).toEqual(["compat"]);
 	});
 });

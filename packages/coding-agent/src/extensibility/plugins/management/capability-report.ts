@@ -30,8 +30,8 @@ import * as path from "node:path";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
 import { logger } from "@musepi/pi-utils";
 import type { DshBundleInventory } from "../dsh/dsh-bundle";
+import { ensureCompatService } from "../runtime/root-services";
 import type { InstalledPlugin } from "../runtime/types";
-import { ensureCompatService } from "../services/compat-service";
 
 /** How a plugin fared against this host's runtime. */
 export type PluginCapabilityVerdict = "runnable" | "partial" | "incompatible";
