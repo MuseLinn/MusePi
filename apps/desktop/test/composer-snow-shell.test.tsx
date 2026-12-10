@@ -192,13 +192,20 @@ describe("composer nested shell and snow overlay", () => {
 		const chip = host.querySelector<HTMLElement>(".gui-composer-shell-head .gui-project-chip");
 		expect(chip !== null).toBe(true);
 		// A nested pane would put a displacement map on a child of an opaque box;
-		// the chip wears a fill plus the two-edge rim, and the tray keeps the only
-		// material.
+		// the chip wears the family's on-pane material — a tint step plus the
+		// material's own edge (both lit bands, two dark sides) — while the tray
+		// keeps the only glass.
 		expect(chip?.classList.contains("gui-liquid-glass")).toBe(false);
 		// happy-dom reports an undeclared backdrop-filter as "", not "none".
 		expect(getComputedStyle(chip!).backdropFilter).not.toContain("blur");
 		expect(getComputedStyle(chip!).backdropFilter).not.toContain("url(");
-		expect(getComputedStyle(chip!).boxShadow).toContain("inset");
+		const edge = getComputedStyle(chip!).boxShadow;
+		expect(edge.match(/inset/g)?.length).toBe(5);
+		expect(edge).toContain("inset 0 1px 0");
+		expect(edge).toContain("inset 1px 0 0");
+		expect(edge).toContain("inset -1px 0 0");
+		expect(edge).toContain("inset 0 -1px 0");
+		expect(getComputedStyle(chip!).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
 	});
 
 	it("does not schedule particle animation frames when gui-motion-off is set", async () => {

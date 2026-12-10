@@ -44,6 +44,7 @@ const CASCADE = [
 const MARKUP = `
 	<div id="pane" class="gui-liquid-glass"></div>
 	<div id="tray" class="gui-composer-shell gui-liquid-glass">
+		<button id="chip" class="gui-project-chip">chip</button>
 		<div id="frame" class="gui-composer-frame"></div>
 	</div>
 	<div id="probe"></div>`;
@@ -203,6 +204,29 @@ describe("floating-glass pane", () => {
 		await page.evaluate(() => {
 			document.documentElement.removeAttribute("data-glass-tint");
 		});
+	});
+
+	test("lights and shades a control on the pane without a second frost", async () => {
+		const chip = await page.evaluate(() => {
+			const el = document.getElementById("chip")!;
+			const s = getComputedStyle(el);
+			return { fill: s.backgroundColor, edge: s.boxShadow, backdrop: s.backdropFilter };
+		});
+		// A control on a pane is one more step of the shared neutral. Thickness is
+		// colour-neutral in this family, so the chip and the tray composite to the
+		// same colour and the EDGE is what says "this is a control".
+		expect(chip.fill).toBe("oklab(0.245 0 0 / 0.4)");
+		// The material's own edge at 1px: both lit bands, both side lines, and the
+		// pane's dim bevel. The bands break the side lines at top and bottom,
+		// which is what keeps it from closing into a bordered pill.
+		expect(chip.edge.match(/inset/g)?.length).toBe(5);
+		expect(chip.edge).toContain("0px 1px 0px 0px inset");
+		expect(chip.edge).toContain("0px -1px 0px 0px inset");
+		expect(chip.edge).toContain("1px 0px 0px 0px inset");
+		expect(chip.edge).toContain("-1px 0px 0px 0px inset");
+		// A child of the pane would only bend its already-smoothed fill for the
+		// price of a displacement map; the material stops at the tray.
+		expect(chip.backdrop).toBe("none");
 	});
 
 	test("paints the tint once", async () => {

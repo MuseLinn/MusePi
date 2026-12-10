@@ -369,6 +369,16 @@
 	--glass-pane-shadow: 0 0 18px oklch(0 0 0 / 30%);
 	/* Flare length, sized from the host's corner radius (radius × 1.5). */
 	--glass-pane-spill: 18px;
+	/* A control that sits ON a pane (the composer's header chips and its footer
+	 * controls): a tint plus the pane's own edge at 1px. The tint is a step of
+	 * the SAME neutral, not the theme surface — thickness in this family is
+	 * colour-neutral (it buys blur and see-through, not brightness), so a chip
+	 * and the tray it rests on composite to the same colour and the EDGE is
+	 * what says "this is a control". No frost: the pane is a backdrop root, so
+	 * a child's backdrop-filter would bend an already-flat fill. Hover is a
+	 * tint step, never a different material. */
+	--glass-on-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 40%, transparent);
+	--glass-on-pane-tint-hover: color-mix(in srgb, var(--fg) 7%, var(--glass-on-pane-tint));
 	--glass-hover: color-mix(in srgb, var(--fg) 10%, transparent);
 	--glass-hover-strong: color-mix(in srgb, var(--fg) 18%, transparent);
 	--glass-active: color-mix(in oklab, var(--color-accent) 22%, transparent);
@@ -533,6 +543,8 @@
 	 * cannot dye the glass. */
 	--glass-pane-tint-neutral: oklch(0.95 0 0);
 	--glass-pane-tint-plain: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
+	--glass-on-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
+	--glass-on-pane-tint-hover: color-mix(in srgb, var(--fg) 6%, var(--glass-on-pane-tint));
 	--glass-pane-band-plain: oklch(1 0 0 / 100%);
 	--glass-pane-tint: var(--glass-pane-tint-plain);
 	--glass-pane-band: var(--glass-pane-band-plain);
@@ -655,6 +667,8 @@
 			inset 0 -1px 0 oklch(0.4 0.02 60 / 10%);
 		--glass-pane-tint-neutral: oklch(0.95 0 0);
 		--glass-pane-tint-plain: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
+		--glass-on-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
+		--glass-on-pane-tint-hover: color-mix(in srgb, var(--fg) 6%, var(--glass-on-pane-tint));
 		--glass-pane-band-plain: oklch(1 0 0 / 100%);
 		--glass-pane-tint: var(--glass-pane-tint-plain);
 		--glass-pane-band: var(--glass-pane-band-plain);

@@ -210,27 +210,17 @@
 	padding-inline: 0;
 }
 
-/* Header chips sit ON the tray's `.gui-liquid-glass` pane, like the footer
- * controls: a translucent fill and the two-edge rim, no second frost. They
- * used to carry the pane class themselves, which put a backdrop-filter on a
- * child of an opaque box — the blurred sample was the tray's own fill, so it
- * bent nothing and cost a displacement map per chip. */
+/* Header chips are controls ON the tray's `.gui-liquid-glass` pane, so they
+ * wear the footer family's on-pane material (below): a second layer of the
+ * same neutral and the pane's own 1px edge. They are NOT panes — the tray is
+ * their backdrop root, so a frost here would bend the tray's already-smoothed
+ * fill and cost a displacement map per chip. Only geometry lives here. */
 .gui-composer-shell-head .gui-project-chip,
 .gui-composer-shell-head .gui-memory-chip,
 .gui-composer-shell-head .gui-connector-chip {
 	border: none;
 	outline: none;
 	border-radius: var(--radius-full);
-	background: var(--glass-bg);
-	box-shadow:
-		inset 0 1px 0 var(--glass-edge-hi),
-		inset 0 -1px 0 var(--glass-edge-lo);
-}
-
-.gui-composer-shell-head .gui-project-chip:hover,
-.gui-composer-shell-head .gui-memory-chip:hover,
-.gui-composer-shell-head .gui-connector-chip:hover {
-	background: var(--glass-bg-strong);
 }
 
 .gui-border-beam.gui-border-beam--snow {
@@ -344,9 +334,10 @@
  * page), and it already owns the frost and the lift. A child of the pane
  * cannot refract — its backdrop-filter would only bend the tray's own blurred
  * fill for the price of a displacement map per frame — so the card wears the
- * material's EDGE, never a second pane: the lit top band, the two side lines
- * and a dim bottom line, at 1px, give the field the glass rim the tray's
- * thicker tint was hiding. The outer half-pixel hairlines stay off: they are
+ * material's EDGE, never a second pane: both lit bands at 1px and the two
+ * side lines between them give the field the glass rim the tray's thicker
+ * tint was hiding. Two bands, not one, is what keeps the side lines from
+ * closing into a border. The outer half-pixel hairlines stay off: they are
  * rectangles, and on a nested card they show as a faint square edge outside
  * the corner arcs (the reason the flat ring replaced them before). */
 .gui-composer-shell > .gui-composer-frame {
@@ -357,7 +348,7 @@
 		inset 0 1px 0 var(--glass-pane-band),
 		inset 1px 0 0 var(--glass-pane-side),
 		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
 		inset 0 1px 2px -1px color-mix(in srgb, var(--glass-pane-band) 55%, transparent),
 		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent);
 }
@@ -1619,24 +1610,24 @@ button.gui-stats-pill {
 
 /* Queue button: appears beside the stop button while the agent works and the
  * draft holds something. It states the intent outright — queue the message for
- * after the turn — where the busyEnter setting only decides what Enter does. */
+ * after the turn — where the busyEnter setting only decides what Enter does.
+ * It is a footer control, so it wears the family's on-pane material; only its
+ * 28px size differs. */
 .gui-composer-queue {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	width: 28px;
 	height: 28px;
-	border: 1px solid var(--color-border);
+	border: 0;
 	border-radius: 999px;
-	background: var(--color-surface);
 	color: var(--color-text-muted);
 	cursor: pointer;
-	transition: color 150ms ease-out, border-color 150ms ease-out, transform 120ms ease-out;
+	transition: color 150ms ease-out, transform 120ms ease-out;
 }
 
 .gui-composer-queue:hover {
 	color: var(--color-text);
-	border-color: var(--color-text-muted);
 }
 
 .gui-composer-queue:active {
@@ -3601,32 +3592,37 @@ textarea.gui-input,
 	border-radius: inherit;
 }
 
-/* ── Composer footer controls: fill ON the tray's pane ───────────────────
+/* ── Composer controls: the on-pane material ─────────────────────────────
  * These controls sit INSIDE `.gui-liquid-glass` (the composer tray), so they
- * are not panes of their own: a backdrop-filter on a child of an opaque box
- * samples that box's fill and bends nothing — it costs a displacement map
- * per frame for a no-op. KiroCrew draws the same way: one `<Glass>` dock
- * holds the composer, and its chips sit on that pane as a fill.
+ * are not panes of their own: the tray is their backdrop root, and a
+ * backdrop-filter here would sample that pane's already-smoothed fill — a
+ * displacement map per control per frame for a bend of flat colour.
  *
- * So the material here is exactly two things — a translucent fill over the
- * tray's glass, and the two-edge rim (`--glass-edge-hi/lo`) that makes the
- * control readable against it. Fill, frost, bands and refraction belong to
- * the tray's `.gui-liquid-glass`; hover/press below are interaction only.
+ * What separates liquid glass from a flat pill is the EDGE, so the family
+ * takes the material's own edge at 1px: BOTH lit bands and the two thin dark
+ * sides between them. Two bands, not one: the lit bands break the dark side
+ * lines at top and bottom, which is what stops a control from closing into a
+ * bordered pill. Over the tray's tint they lay ONE more layer of the same
+ * neutral (`--glass-on-pane-tint`), so a control composites a shade denser
+ * than the surface it rests on and its bands are real light rather than a
+ * divider. Share is the whole point: a chip that restates `--glass-bg` plus
+ * two edges is a different material at chip scale, which is why the header
+ * chips read as flat pills instead of glass.
  *
- * Members: approval + design-style selects, the round icon buttons
- * (attach/voice/retry), the focus/enhance pills, the session mode toggles,
- * the model/thinking capsule, the welcome send CTA, the in-input token
- * pills (`gui-ta-hl-*` — hover/active stay OFF for them: the highlight
- * overlay is pointer-events none, those states can never fire), and the
- * status-dock chips (mode/goal/todo/swarm/queue). The welcome suggestion
- * chips are NOT here: they sit on the page below the tray, so they wear the
- * shared pane itself (`gui-liquid-glass`, gui-chat.css).
- * Layout (padding, height, font) stays with each member's own class —
- * only the MATERIAL lives here.
+ * Members: the header's project / memory / connector chips, the approval and
+ * design-style selects, the round icon buttons (attach/voice/retry), the
+ * focus/enhance pills, the session mode toggles, the model/thinking capsule,
+ * the welcome send CTA, the in-input token pills (`gui-ta-hl-*` — hover and
+ * active stay OFF for them: the highlight overlay is pointer-events none, so
+ * those states can never fire), and the status-dock chips
+ * (mode/goal/todo/swarm/queue). The welcome suggestion chips are NOT here:
+ * they sit on the page below the tray, so they wear the shared pane itself
+ * (`gui-liquid-glass`, gui-chat.css). Layout (padding, height, font) stays
+ * with each member's own class — only the MATERIAL lives here.
  *
- * The rim is drawn with an INSET box-shadow, never a border: a real 1px
- * border on a 999px-radius pill renders as a visible ring, which is
- * exactly what was reported on the approval chip (2026-09-20). */
+ * The edge is drawn with INSET box-shadows, never a border: a real 1px
+ * border on a 999px-radius pill renders as a visible ring, which is exactly
+ * what was reported on the approval chip (2026-09-20). */
 .gui-approval-btn,
 .gui-style-select-btn,
 .gui-composer-pill,
@@ -3638,13 +3634,21 @@ textarea.gui-input,
 .gui-queue-chip,
 .gui-stats-pill,
 .gui-model-capsule,
-.gui-send-btn {
+.gui-send-btn,
+.gui-composer-queue,
+.gui-project-chip,
+.gui-memory-chip,
+.gui-connector-chip {
 	position: relative;
 	border: 0;
-	background: var(--glass-bg);
+	background: var(--glass-on-pane-tint);
 	box-shadow:
-		inset 0 1px 0 var(--glass-edge-hi),
-		inset 0 -1px 0 var(--glass-edge-lo);
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		/* the pane's own dim bevel, so the bottom band sits on water */
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
 	color: var(--color-text-muted);
 	transition:
 		color 120ms ease-out,
@@ -3682,7 +3686,11 @@ textarea.gui-input,
 .gui-queue-chip::before,
 .gui-stats-pill::before,
 .gui-model-capsule::before,
-.gui-send-btn::before {
+.gui-send-btn::before,
+.gui-composer-queue::before,
+.gui-project-chip::before,
+.gui-memory-chip::before,
+.gui-connector-chip::before {
 	content: "";
 	position: absolute;
 	inset: 0;
@@ -3703,12 +3711,17 @@ textarea.gui-input,
 .gui-queue-chip > *,
 .gui-stats-pill > *,
 .gui-model-capsule > *,
-.gui-send-btn > * > * > * > * > * {
+.gui-send-btn > * > * > * > * > *,
+.gui-composer-queue > *,
+.gui-project-chip > *,
+.gui-memory-chip > *,
+.gui-connector-chip > * {
 	position: relative;
 	z-index: 1;
 }
 
-/* Hover/open lifts the pill: stronger fill + a soft drop under the rim.
+/* Hover/open lifts the pill: one more tint step plus a soft drop under the
+ * rim — the material never changes, only how far it stands off the tray.
  * The model capsule is a static container (its segments highlight
  * individually), so it deliberately has no :hover of its own. */
 .gui-approval-btn:hover,
@@ -3726,12 +3739,21 @@ textarea.gui-input,
 .gui-queue-chip:hover,
 .gui-queue-chip--open,
 .gui-stats-pill:hover,
-.gui-send-btn:hover:not(:disabled) {
+.gui-send-btn:hover:not(:disabled),
+.gui-composer-queue:hover,
+.gui-project-chip:hover,
+.gui-memory-chip:hover,
+.gui-memory-chip[aria-expanded="true"],
+.gui-connector-chip:hover,
+.gui-connector-chip--open {
 	color: var(--color-text);
-	background-color: var(--glass-bg-strong);
+	background-color: var(--glass-on-pane-tint-hover);
 	box-shadow:
-		inset 0 1px 0 var(--glass-edge-hi),
-		inset 0 -1px 0 var(--glass-edge-lo),
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent),
 		0 6px 18px oklch(0 0 0 / 22%);
 }
 
@@ -3756,19 +3778,19 @@ textarea.gui-input,
 .gui-style-select-btn--set,
 .gui-mode-toggle-arm--armed {
 	color: var(--color-accent);
-	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--glass-bg));
+	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--glass-on-pane-tint));
 }
 
 .gui-approval-btn--yolo {
 	color: var(--color-danger, #e5484d);
-	background-color: color-mix(in oklab, var(--color-danger, #e5484d) 16%, var(--glass-bg));
+	background-color: color-mix(in oklab, var(--color-danger, #e5484d) 16%, var(--glass-on-pane-tint));
 }
 
 .gui-approval-btn--write:hover,
 .gui-approval-btn--yolo:hover,
 .gui-style-select-btn--set:hover,
 .gui-mode-toggle-arm--armed:hover {
-	background-color: color-mix(in oklab, currentColor 24%, var(--glass-bg));
+	background-color: color-mix(in oklab, currentColor 24%, var(--glass-on-pane-tint));
 }
 
 /* Welcome send CTA: material from the family above, hierarchy carried by
@@ -3784,13 +3806,13 @@ textarea.gui-input,
 	flex: none;
 	border-radius: 999px;
 	color: var(--color-accent);
-	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--glass-bg));
+	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--glass-on-pane-tint));
 	cursor: pointer;
 }
 
 .gui-send-btn:hover:not(:disabled) {
 	color: var(--color-accent);
-	background-color: color-mix(in oklab, var(--color-accent) 24%, var(--glass-bg));
+	background-color: color-mix(in oklab, var(--color-accent) 24%, var(--glass-on-pane-tint));
 }
 
 .gui-send-btn:disabled {
