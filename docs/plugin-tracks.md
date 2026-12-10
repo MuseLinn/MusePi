@@ -204,8 +204,9 @@ plugin needs no call-site change.
 
 This entry shape is guarded by tests: `packages/coding-agent/test/first-party-plugin-conformance.test.ts`
 and `apps/desktop/test/plugin-conformance.test.ts` check that every plugin package has
-`name` / `inject` / `apply`, has no default export, does not use flat `pi.register*`, does not
-depend on the Track B `compat` seam, and that the entry file a manifest names really exists.
+`name` / `inject` / `apply`, has no default export, does not use flat `pi.register*`, and that
+the entry file a manifest names really exists; the first-party walk also fails a plugin that
+depends on the Track B `compat` seam.
 
 Built-in command names (such as `/memory`) are reserved by default: a third-party plugin
 registering the same name is skipped with a warning. Plugins in the host's built-in

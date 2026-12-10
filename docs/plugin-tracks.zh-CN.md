@@ -64,7 +64,7 @@ Track A 的 `apply` 拿到真 Cordis `Context`：能力就是它上面的服务�
 
 **Track B 的兼容报告**由宿主专用服务 `ctx.compat` 提供（`plugins/services/compat-service.ts`），它是外来格式检测器的注册表；Track A 从不读它（§1 的单向边界，由一致性检查守护）。每种格式就是一个 provider——一个 `id` 加一个只读的 `describe(dir)`，宿主读取方（安装能力报告、profile 的 bundle 清单）只问注册表，从不直接 import 检测器。没有 provider 的格式回答 `undefined`，调用方早已把它读作「不是这种格式」；没有兜底路径，也没有第二份实现。今天的 provider 是 dsh bundle 检测器，加上安装报告读取的四种包声明（`agent-plugins`、`claude-plugin`、`codex-plugin`、`pi-manifest`），由进程根的单一根服务挂载所有者注册。`compat` 与其他服务一样是根服务行，但不在 `PLUGIN_SERVICE_NAMES` 里，且只有宿主作用域注册表点名它，所以会话与 preset 插件注入不到它，挂载门会拒绝；宿主作用域插件则可以往同一张注册表登记另一种格式——读另一个包声明了什么始终是宿主的问题，将来某种格式有了自己的宿主插件时也不用改调用点。
 
-这套入口形状由测试守护：`packages/coding-agent/test/first-party-plugin-conformance.test.ts` 与 `apps/desktop/test/plugin-conformance.test.ts` 校验每个插件包都有 `name` / `inject` / `apply`、没有 default 导出、不使用平铺 `pi.register*`、不依赖 Track B 的 `compat` 防线，且清单里的入口文件真实存在。
+这套入口形状由测试守护：`packages/coding-agent/test/first-party-plugin-conformance.test.ts` 与 `apps/desktop/test/plugin-conformance.test.ts` 校验每个插件包都有 `name` / `inject` / `apply`、没有 default 导出、不使用平铺 `pi.register*`，且清单里的入口文件真实存在；第一方的一致性检查还会让依赖 Track B `compat` 防线的插件失败。
 
 内置命令名（如 `/memory`）默认是保留名：第三方插件注册同名命令会被跳过并告警。宿主内置目录（`bundled-plugins/`、`desktop-plugins/`，以及仓库内的 `packages/*/src/plugins/`）中的插件可以接管保留名——内建实现退化为插件缺席时的回退，命令补全与分发优先使用插件实现。
 
