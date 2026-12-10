@@ -428,7 +428,7 @@ is only a `provide`/`get` facade over the root, not a second map.
 change with the migration; the runtime shape (§1's entry and type names, §4's progress) keeps
 moving, and code wins where they disagree.
 
-## 5. Current progress (2026-10-19)
+## 5. Current progress
 
 ### Done
 
