@@ -31,6 +31,10 @@ export function apply(ctx) {
 	ctx.mediaProviders.register({ id: "surface-media" });
 	ctx.flags.register("surface-flag", { type: "boolean", default: true });
 	globalThis.__surfaceFlag = ctx.flags.get("surface-flag");
+	if (!ctx.credentials || typeof ctx.credentials.get !== "function") throw new Error("ctx.credentials missing");
+	ctx.subagents.register({ name: "surface-agent", description: "Surface", systemPrompt: "surface" });
+	if (ctx.subagents.unregister("surface-agent") !== true) throw new Error("subagents.unregister missed");
+	if (ctx.subagents.unregister("surface-agent") !== false) throw new Error("subagents.unregister misreported");
 	if (!ctx.agent || typeof ctx.agent.getThinkingLevel !== "function") throw new Error("ctx.agent missing");
 }
 `;
@@ -70,6 +74,7 @@ describe("plugin service surface", () => {
 		expect(extension.mediaProviders.map(provider => provider.config.id)).toEqual(["surface-media"]);
 		expect(extension.flags.has("surface-flag")).toBe(true);
 		expect(global.__surfaceFlag as boolean | string | undefined).toBe(true);
+		expect(extension.subagents.size).toBe(0);
 
 		await disposePluginPrimitives(extension);
 	});
@@ -84,4 +89,3 @@ describe("plugin service surface", () => {
 		expect(() => service.message("x", (() => ({})) as never)).toThrow(/outside a plugin mount/);
 	});
 });
-

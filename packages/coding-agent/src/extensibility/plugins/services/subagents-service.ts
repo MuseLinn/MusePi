@@ -28,6 +28,11 @@ export class SubagentsService extends Service {
 		pluginOf(this.ctx, "subagents").subagents.set(agent.name, agent);
 		return { name: agent.name };
 	}
+
+	/** Retire one definition this plugin registered; false when it owned none by that name. */
+	unregister(name: string): boolean {
+		return pluginOf(this.ctx, "subagents").subagents.delete(name);
+	}
 }
 
 export default SubagentsService;

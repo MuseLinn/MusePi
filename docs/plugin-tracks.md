@@ -350,8 +350,8 @@ same rule dsh relies on).
 **Not native inside the compatibility base yet:** the `provide`-map bridge copies published
 objects into the host service registry for consumers in another Cordis tree (Cordis-native
 syntax, extra cross-tree machinery), and a few adapter-only members have no service to delegate
-to (`effect`, `on`, `config`, `credentials`, `get`, `cordis`, `session`, `promptHost`, `exec`,
-`setLabel`, `unregisterSubagent`). Track A has no pending shape work.
+to (`effect`, `on`, `config`, `get`, `cordis`, `session`, `promptHost`, `exec`, `setLabel`).
+Track A has no pending shape work.
 
 **Read this document as two separate things**: the naming and ownership rules (§2, §6) do not
 change with the migration; the runtime shape (§1's entry and type names, §4's progress) keeps

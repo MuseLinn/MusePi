@@ -1474,6 +1474,15 @@ export interface PluginContextNamespaces {
 		 */
 		readonly host?: PromptHostSurface;
 	};
+	/**
+	 * The plugin's own secret slots, namespaced to it.
+	 *
+	 * dsh exposes this as `ctx.credentials`; the store is per plugin, so the namespace comes
+	 * from the calling fiber's record and a plugin never names itself. Slots are stored as the
+	 * id's `scope`, and filtering happens in the service, so an extension cannot enumerate
+	 * another one's secrets by naming them.
+	 */
+	readonly credentials: ExtensionCredentialStore;
 	readonly slots: {
 		register: ExtensionAPI["registerComponent"];
 		registerWidget: ExtensionAPI["registerWidget"];
@@ -1493,7 +1502,11 @@ export interface PluginContextNamespaces {
 		register: ExtensionAPI["registerRpc"];
 		webRoute: ExtensionAPI["registerWebRoute"];
 	};
-	readonly subagents: { register: ExtensionAPI["registerSubagent"] };
+	readonly subagents: {
+		register: ExtensionAPI["registerSubagent"];
+		/** Retire one definition this plugin contributed. */
+		unregister(name: string): boolean;
+	};
 	/**
 	 * The directory the active session works in, as a Cordis service.
 	 *

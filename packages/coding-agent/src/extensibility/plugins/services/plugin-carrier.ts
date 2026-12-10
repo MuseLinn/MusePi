@@ -97,6 +97,7 @@ export const PLUGIN_SERVICE_NAMES = [
 	"commands",
 	"systemPrompt",
 	"memory",
+	"credentials",
 	"subagents",
 	"workingDirectory",
 	"settings",
