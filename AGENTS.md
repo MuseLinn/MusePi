@@ -9,6 +9,7 @@ This file is the always-loaded hot path: execution boundaries, repository routin
 - Auto-approved plans only close the planning interface; the original request determines whether to execute. Subagents require explicit user authorization under the host's rules; otherwise work inline.
 - Local reversible edits, focused tests, and read-only investigation do not need approval. Confirm irreversible or security-sensitive actions and effects beyond the local workspace unless the user already authorized that exact action.
 - Local commits are part of the work: commit scoped changes at checkpoints without asking, and leave another session's uncommitted files untouched (see `.agents/rules/git.md`). Merge, push, publish, create a PR, or discard work only when asked; no skill or plan template overrides that split.
+- Multiple agents share this worktree: before editing files another agent owns or has in progress, confirm ownership and share findings with that agent so parallel work does not overlap or diverge.
 - Never comment on GitHub or create issues unless the user specifies the exact content.
 - A blocked or unverified result is reported as such. Existing unrelated failures do not erase completed work, but no failure may be hidden or relabeled as a pass.
 
@@ -63,6 +64,7 @@ Cross-cutting only. TypeScript/Bun helpers, package/catalog boundaries, test iso
 - Never edit `packages/catalog/src/models.json` directly; change its generator/resolver and regenerate (`bun run gen:models`).
 - Keep secrets and production user data out of source, tests, logs, and generated artifacts. Tests and smoke runs must never write the production session store or share the production daemon directory.
 - GUI hierarchy, restraint, and polish are part of correctness: avoid unnecessary secondary labels; let layout, spacing, typography, and grouping communicate structure; keep essential guidance and accessible names; verify the composed interface, not only functional completeness.
+- Mobile and HarmonyOS shells implement UI with native ArkUI/ArkWeb APIs and detect shell capability; never gate native behavior behind a user-facing feature switch.
 - Use `bun check`, never `tsc` or `npx tsc`. Package `package.json` scripts are the command source of truth.
 
 ## Delivery contract
