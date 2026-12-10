@@ -153,6 +153,10 @@ describe("floating-glass pane", () => {
 		});
 		expect(composer.trayFill).not.toBe("rgba(0, 0, 0, 0)");
 		expect(composer.trayFrost).toContain("blur");
+		// The reference's thick step: 62% tint under a 14px frost, not a 30px
+		// wall of white. Tint alpha and blur are pinned together as a contract.
+		expect(composer.trayFrost).toContain("blur(14px)");
+		expect(composer.trayFill).toContain("/ 0.68)");
 		expect(composer.warpOverflow).toBe("hidden");
 		// The lit edges are inset shadows so they curve through the corners; a
 		// rectangular gradient was cut off at the arc.

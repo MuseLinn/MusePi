@@ -124,10 +124,11 @@ const EXPECT = {
 	result: {
 		hasFilter: true,
 		filterRegion: "0,0,100%,100%",
-		// Derived from the pane's own box: the tray is the inner card plus the 4px
-		// bezel on each side, so these move with that geometry rather than a pin.
-		mapWidth: "884",
-		mapHeight: "244",
+		// Derived from the pane's own box plus the oversampling inset (2× the
+		// 14px frost on each side): the tray is the inner card plus the 4px
+		// bezel, so these move with that geometry rather than a pin.
+		mapWidth: "844",
+		mapHeight: "204",
 		mapAspect: "none",
 		mapHref: "data-url",
 		scale: "23.4",
