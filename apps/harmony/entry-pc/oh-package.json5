@@ -1,0 +1,10 @@
+{
+	"modelVersion": "6.0.0",
+	"name": "entry-pc",
+	"version": "1.0.0",
+	"description": "MusePi HarmonyOS PC shell entry module (dormant skeleton)",
+	"main": "",
+	"author": "musepi",
+	"license": "MIT",
+	"dependencies": {}
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Placeholder for the dormant PC skeleton. On activation, replace with
+       entry's app_icon.svg (raster-embedded master, 711 KB). -->
+  <rect width="1024" height="1024" rx="180" fill="#FAF7FC"/>
+  <text x="512" y="540" font-size="72" text-anchor="middle" fill="#333333" font-family="sans-serif">MusePi PC</text>
+</svg>

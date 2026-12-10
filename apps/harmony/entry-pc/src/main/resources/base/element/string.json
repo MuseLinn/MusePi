@@ -1,0 +1,8 @@
+{
+	"string": [
+		{ "name": "app_name", "value": "MusePi" },
+		{ "name": "module_desc", "value": "MusePi HarmonyOS PC shell" },
+		{ "name": "ability_desc", "value": "MusePi collaborator client (PC)" },
+		{ "name": "perm_internet_reason", "value": "连接同一网络下电脑上的 MusePi 会话" }
+	]
+}
