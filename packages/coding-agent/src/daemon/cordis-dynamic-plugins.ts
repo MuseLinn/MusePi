@@ -22,15 +22,15 @@
  * 与"模型生成代码 + 沙箱"那套形态的差异（如实记录）：
  * - 那套做法里，插件 = 模型生成的 host/client 双半体**代码字符串**，经 node:vm
  *   沙箱产出 cordis Plugin，apply 拿到的是真 ctx 的白名单 façade（guard.ts）。
- * - 我们动态装载的是**真实 user 扩展目录**（package.json + TS 入口），
- *   运行面是既有 pi.* ExtensionAPI——它本身就是 façade：user 代码永不接触
- *   cordis ctx，无需再包一层 vm。但这只收窄 API 面，**不是进程隔离**：
+ * - 我们动态装载的是**真实 user 扩展目录**（package.json + TS 入口），运行面走
+ *   Track A 的装载管线（`plugins/runtime/mount.ts`）：入口拿到真 cordis `Context`，
+ *   `inject` 门禁与 `Config` 都由管线负责。**`pi.*` façade 不在这里构造**——它是
+ *   Track B 旧扩展的唯一面（`extensions/loader.ts` 是唯一工厂）。这只收窄 API 面，
+ *   **不是进程隔离**：
  * - 扩展与 daemon 同进程全权限运行（环境变量、文件系统、网络都可达）。
  *   零信任前提我们不具备——代码是用户自己装的，不是模型现场生成的。
- * - API 面与生产会话装载**同源**（loader.ts 的 createPluginAPI
- *   唯一工厂 + importAndBindExtension 同一条 import/bind 管线），本文件只
- *   加两样东西：ctx.effect 效果账本壳（ledgerApi，每登记 verb 一条带
- *   标签 effect + dispose 反向撤销）与跨扩展命令名碰撞守卫。
+ * - 本文件只在 Track A 管线外加两样东西：ctx.effect 效果账本壳（ledgerApi，每登记
+ *   verb 一条带标签 effect + dispose 反向撤销）与跨扩展命令名碰撞守卫。
  * - cordis 在此纯做三件事：生命周期（fiber state 机 + dispose 效果回收）、
  *   登记守卫的落地载体（碰撞 = apply 抛错 = FAILED fiber，不留半挂载）、
  *   检视（fiber.state + getEffects() 效果账本诊断树）。
@@ -47,7 +47,7 @@
 import type { Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { Context, type Fiber, type Plugin } from "@deepseek-ai/cordis";
+import type { Context, Fiber, Plugin } from "@deepseek-ai/cordis";
 import type { KeyId } from "@musepi/pi-tui";
 import { logger } from "@musepi/pi-utils";
 import { type PluginCompatibility, type PluginComponentDecl, parsePluginComponents } from "@musepi/pi-wire";
@@ -1292,10 +1292,7 @@ export class CordisDynamicPluginRuntime {
 				if (prop === "on" && typeof value === "function") {
 					return (event: string, listener: (...inner: unknown[]) => unknown, ...rest: unknown[]) => {
 						const off = (value as (...inner: unknown[]) => unknown).call(target, event, listener, ...rest);
-						ctx.effect(
-							() => () => {},
-							`on:${event}`,
-						);
+						ctx.effect(() => () => {}, `on:${event}`);
 						return off;
 					};
 				}
