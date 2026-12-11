@@ -953,6 +953,26 @@ export class PeerClient {
 					"session:compaction",
 				);
 				break;
+			case "prompt_dropped": {
+				// Daemon-synthetic: the prompt never reached the agent (preflight
+				// denial / abort raced setup / pre-dispatch throw). Mobile has no
+				// optimistic echo to retract — without this the cleared composer
+				// text simply vanishes. Restore it ahead of any current draft.
+				const droppedText = typeof event.text === "string" ? event.text : "";
+				const droppedImages = Array.isArray(event.images) ? event.images : undefined;
+				if (typeof window !== "undefined" && (droppedText.length > 0 || (droppedImages?.length ?? 0) > 0)) {
+					window.dispatchEvent(
+						new CustomEvent("musepi-gui-restore-prompt", {
+							detail: {
+								text: droppedText,
+								...(droppedImages && droppedImages.length > 0 ? { images: droppedImages } : {}),
+								mode: "prepend",
+							},
+						}),
+					);
+				}
+				break;
+			}
 			default:
 				// turn_start/turn_end/thinking_level_changed/unknown — ignore
 				break;

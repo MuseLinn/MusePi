@@ -446,11 +446,23 @@ export function buildTrajectory(
 							.map((c: { text?: string }) => c.text ?? "")
 							.join(" ")
 					: String(msg.content ?? "");
-				if (text.trim())
+				// 无文本但有媒体块(image-only 发送):事件同样必须存在——它是
+				// 该轮的 user 锚点(重答/分叉/预览都靠它);缺失时 turnUserEventOf
+				// 回退到轮末 assistant,「重答」静默变成「从回复继续」,与行内
+				// 操作语义不一致。标题用与队列芯片同款的媒体占位。
+				const mediaTitle = Array.isArray(msg.content)
+					? msg.content
+							.map((c: { type?: string }) =>
+								c?.type === "image" ? "[Image]" : c?.type === "video" ? "[Video]" : null,
+							)
+							.filter((s: string | null): s is string => s !== null)
+							.join(" ")
+					: "";
+				if (text.trim() || mediaTitle)
 					events.push({
 						id: `user:${entryId ?? `${turn}:${ts}`}`,
 						kind: "user",
-						title: truncate(text.trim(), 80),
+						title: truncate(text.trim() || mediaTitle, 80),
 						turn,
 						pathTurn,
 						pathTurnLabel: currentTurnLabel,

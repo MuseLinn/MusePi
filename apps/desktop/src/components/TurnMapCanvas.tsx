@@ -185,15 +185,22 @@ export const TmNodeCard = memo(function TmNodeCard({
 	onSelect(node: TurnMapNode): void;
 	/** 双击 / Enter:跳回对话该轮。 */
 	onJump(node: TurnMapNode): void;
-	onSwitch(node: TurnMapNode): void;
-	onReanswer(node: TurnMapNode): void;
-	onFork(node: TurnMapNode): void;
+	/** 缺省(只读会话)= 不渲染该动作——死按钮比没有按钮更坏。 */
+	onSwitch?(node: TurnMapNode): void;
+	onReanswer?(node: TurnMapNode): void;
+	onFork?(node: TurnMapNode): void;
 	onMenu(node: TurnMapNode, x: number, y: number): void;
 }): ReactNode {
 	const preview = useMemo(() => turnPreview(n.group), [n.group]);
 	const facts = useMemo(() => turnFacts(n.group), [n.group]);
 	const shownTurn = turnDisplayLabel(n.group);
 	const jumpable = jumpEventOf(n.group)?.entryId !== undefined;
+	// 动作按钮按锚点可用性渲染(与轨迹面板时间线模式同一门控):无 entryId
+	// 锚点的轮(纯系统事件 / 无 id 条目)点了必然是静默无操作,不画按钮。
+	const switchable =
+		onSwitch !== undefined && (turnEndEventOf(n.group)?.entryId ?? jumpEventOf(n.group)?.entryId) !== undefined;
+	const reanswerable = onReanswer !== undefined && turnUserEventOf(n.group)?.entryId !== undefined;
+	const forkable = onFork !== undefined && jumpable;
 	return (
 		<div
 			className={`tm-node${n.branch ? " tm-node--branch" : ""}${isLeaf ? " tm-node--leaf" : ""}${isCurrent ? " tm-node--current" : ""}${n.offPath ? " tm-node--off" : ""}${isSelected ? " tm-node--selected" : ""}${searchDim ? " tm-node--dim" : ""}${searchHit ? " tm-node--hit" : ""}`}
@@ -249,59 +256,68 @@ export const TmNodeCard = memo(function TmNodeCard({
 				<span className="tm-card-stat">{tLoose("transcript.turnMapTools", { count: facts.tools })}</span>
 			</div>
 			{/* 悬停/键盘焦点浮出该轮操作:查看对话(主操作)+ 切换/重答/分叉。
-			    与行内操作同一契约——hover 与 :focus-visible 同时露出。 */}
-			<div className="tm-card-actions" onPointerDown={e => e.stopPropagation()}>
-				{jumpable && (
-					<button
-						type="button"
-						className="tm-card-act"
-						title={t("transcript.turnMapViewConversation")}
-						aria-label={t("transcript.turnMapViewConversation")}
-						onClick={e => {
-							e.stopPropagation();
-							onJump(n);
-						}}
-					>
-						<Icon name="arrow-right-s" className="h-3 w-3" />
-					</button>
-				)}
-				<button
-					type="button"
-					className="tm-card-act"
-					title={t("transcript.mapSwitchBranch")}
-					aria-label={t("transcript.mapSwitchBranch")}
-					onClick={e => {
-						e.stopPropagation();
-						onSwitch(n);
-					}}
-				>
-					<Icon name="git-merge" className="h-3 w-3" />
-				</button>
-				<button
-					type="button"
-					className="tm-card-act"
-					title={t("transcript.branchReAnswerHere")}
-					aria-label={t("transcript.branchReAnswerHere")}
-					onClick={e => {
-						e.stopPropagation();
-						onReanswer(n);
-					}}
-				>
-					<Icon name="git-branch" className="h-3 w-3" />
-				</button>
-				<button
-					type="button"
-					className="tm-card-act"
-					title={t("transcript.forkSessionHere")}
-					aria-label={t("transcript.forkSessionHere")}
-					onClick={e => {
-						e.stopPropagation();
-						onFork(n);
-					}}
-				>
-					<Icon name="git-fork" className="h-3 w-3" />
-				</button>
-			</div>
+			    与行内操作同一契约——hover 与 :focus-visible 同时露出。
+			    容器只在至少一个动作可用时挂——空容器会留一排死按钮位。 */}
+			{jumpable || switchable || reanswerable || forkable ? (
+				<div className="tm-card-actions" onPointerDown={e => e.stopPropagation()}>
+					{jumpable && (
+						<button
+							type="button"
+							className="tm-card-act"
+							title={t("transcript.turnMapViewConversation")}
+							aria-label={t("transcript.turnMapViewConversation")}
+							onClick={e => {
+								e.stopPropagation();
+								onJump(n);
+							}}
+						>
+							<Icon name="arrow-right-s" className="h-3 w-3" />
+						</button>
+					)}
+					{switchable && (
+						<button
+							type="button"
+							className="tm-card-act"
+							title={t("transcript.mapSwitchBranch")}
+							aria-label={t("transcript.mapSwitchBranch")}
+							onClick={e => {
+								e.stopPropagation();
+								onSwitch?.(n);
+							}}
+						>
+							<Icon name="git-merge" className="h-3 w-3" />
+						</button>
+					)}
+					{reanswerable && (
+						<button
+							type="button"
+							className="tm-card-act"
+							title={t("transcript.branchReAnswerHere")}
+							aria-label={t("transcript.branchReAnswerHere")}
+							onClick={e => {
+								e.stopPropagation();
+								onReanswer?.(n);
+							}}
+						>
+							<Icon name="git-branch" className="h-3 w-3" />
+						</button>
+					)}
+					{forkable && (
+						<button
+							type="button"
+							className="tm-card-act"
+							title={t("transcript.forkSessionHere")}
+							aria-label={t("transcript.forkSessionHere")}
+							onClick={e => {
+								e.stopPropagation();
+								onFork?.(n);
+							}}
+						>
+							<Icon name="git-fork" className="h-3 w-3" />
+						</button>
+					)}
+				</div>
+			) : null}
 		</div>
 	);
 });
@@ -485,7 +501,7 @@ export function TurnMapCanvas({
 	// spread),deriveTrajectoryTree 内部按对象身份断点续派生——流式帧只
 	// 重跑增量片段,零变更帧返回上次结果引用(契约测试 probe 钉死)。
 	const deriveCacheRef = useRef(createTrajectoryDeriveCache());
-	const { turns, stats } = useMemo(
+	const { turns } = useMemo(
 		() => deriveTrajectoryTree(entries, roundDurations, pathIds ?? undefined, deriveCacheRef.current),
 		[entries, roundDurations, pathIds],
 	);
@@ -496,7 +512,10 @@ export function TurnMapCanvas({
 	const { nodes, edges, main, splits, width, height } = layout;
 
 	// 叶子优先服从会话 leafId;缺少路径信息时不能拿 journal 尾轮代替活跃叶。
+	// leafId === "" = 显式钉在会话根(撤回过第一条 user 消息):转录在根态,
+	// 地图就不能把尾轮画成叶子/当前轮。
 	const leafTurn = useMemo(() => {
+		if (leafId === "") return null;
 		if (leafId != null) {
 			const leaf = nodes.find(n => n.group.events.some(e => e.entryId === leafId));
 			if (leaf) return leaf.group.turn;
@@ -935,7 +954,7 @@ export function TurnMapCanvas({
 			<div className="tm-topbar" onPointerDown={e => e.stopPropagation()}>
 				<span className="tm-title">
 					{t("transcript.turnMapTitle")}
-					<em className="tm-title-count">{tLoose("transcript.turnMapTurnsCount", { count: stats.turns })}</em>
+					<em className="tm-title-count">{tLoose("transcript.turnMapTurnsCount", { count: nodes.length })}</em>
 					{loading === true && <em className="tm-title-loading">{t("transcript.turnMapLoadingHistory")}</em>}
 				</span>
 				{hasMore && (
@@ -1105,9 +1124,9 @@ export function TurnMapCanvas({
 								searchHit={hasSearch && (searchMatchTurns?.has(n.group.turn) ?? false)}
 								onSelect={selectNode}
 								onJump={jumpNode}
-								onSwitch={switchNode}
-								onReanswer={reanswerNode}
-								onFork={forkNode}
+								onSwitch={onSwitchToBranch ? switchNode : undefined}
+								onReanswer={onBranchTo ? reanswerNode : undefined}
+								onFork={onForkAt ? forkNode : undefined}
 								onMenu={openNodeMenu}
 							/>
 						))}

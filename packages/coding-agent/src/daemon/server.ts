@@ -4481,8 +4481,9 @@ export class DaemonServer {
 					// reservation only when the session truly has no user entry
 					// carrying this identity; a turn that failed after the append
 					// must keep it so a retry cannot create a second bubble.
-					if (requestIdentity) {
-						const persisted = live.agentSession.sessionManager
+					const persisted =
+						requestIdentity !== undefined &&
+						live.agentSession.sessionManager
 							.getEntries()
 							.some(
 								entry =>
@@ -4490,7 +4491,21 @@ export class DaemonServer {
 									entry.message.role === "user" &&
 									entry.message.requestIdentity === requestIdentity,
 							);
-						if (!persisted) live.clientRequests.delete(requestIdentity);
+					if (requestIdentity && !persisted) live.clientRequests.delete(requestIdentity);
+					// Never-persisted send (pre-dispatch throw: no model/API key,
+					// compaction failure during setup): hand the typed text back
+					// as prompt_dropped so clients restore it into the composer
+					// — the RPC already answered `accepted` and the GUI cleared
+					// its box, so without this the send vanishes silently. The
+					// session-layer drop hook covers the non-throwing paths
+					// (preflight denial / abort race); this covers throws. The
+					// `continue` shortcut is synthetic — nothing to restore.
+					if (!persisted && p.deliverAs !== "continue" && (p.text || (p.images?.length ?? 0) > 0)) {
+						live.publishWireEvent({
+							type: "prompt_dropped",
+							text: typeof p.text === "string" ? p.text : "",
+							...(p.images && p.images.length > 0 ? { images: p.images } : {}),
+						});
 					}
 				});
 				return { accepted: true };

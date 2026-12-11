@@ -624,4 +624,154 @@ describe("ChatView withdraw", () => {
 		const after = host.querySelector<HTMLElement>("[data-composer-input] .cm-content");
 		expect(EditorView.findFromDOM(after!)!.state.doc.toString()).toBe("second question");
 	}, 20000);
+
+	it("a failed map branch switch says so (toast) instead of silently pinning the wrong branch", async () => {
+		// branchTo used to swallow ok:false/throws and return null: the map
+		// switch looked dead, and switchBranch pre-pinned the picked sibling
+		// so the transcript filtered to a branch the daemon leaf never moved
+		// to — the next send then appended under the OLD branch invisibly.
+		const toasts: string[] = [];
+		const onToast = (e: Event) => {
+			const detail = (e as CustomEvent<unknown>).detail;
+			if (typeof detail === "string") toasts.push(detail);
+		};
+		window.addEventListener("musepi-gui-toast", onToast);
+		try {
+			const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+			const rpc = {
+				request: async (method: string, params: Record<string, unknown> = {}) => {
+					calls.push({ method, params });
+					if (method.startsWith("models.list")) return [];
+					if (method === "git.branches") return { error: "not a repository" };
+					if (method === "session.turns") return { turns: [] };
+					if (method === "session.branchAt") return { ok: false };
+					return {};
+				},
+				addEventListener: () => () => {},
+			} as unknown as RpcClient;
+			const store = new GuiSessionStore("switch-fails", { entries: TURNS, cursor: 0 }, "C:/workspace");
+			stores.add(store);
+			const host = await mount(rpc, store);
+			await act(async () => Bun.sleep(120));
+
+			const mapToggle = [...host.querySelectorAll<HTMLButtonElement>("button[role='tab']")].find(
+				tab => tab.textContent?.trim() === t("transcript.surfaceCanvas"),
+			);
+			expect(mapToggle).toBeDefined();
+			await act(async () => {
+				mapToggle!.click();
+				await Bun.sleep(200);
+			});
+			const card = [...document.querySelectorAll<HTMLElement>(".tm-node")].find(node =>
+				node.textContent?.includes("first question"),
+			);
+			expect(card).toBeDefined();
+			const switchBtn = card!.querySelector<HTMLButtonElement>(
+				`button[aria-label="${t("transcript.mapSwitchBranch")}"]`,
+			);
+			expect(switchBtn).not.toBeNull();
+			await act(async () => switchBtn!.click());
+			await act(async () => Bun.sleep(300));
+
+			expect(calls.some(c => c.method === "session.branchAt")).toBe(true);
+			expect(toasts).toContain(t("general.branchFailed"));
+			// The view did not jump to a branch the daemon never moved to:
+			// back in chat, the full conversation is still there.
+			const chatToggle = [...host.querySelectorAll<HTMLButtonElement>("button[role='tab']")].find(
+				tab => tab.textContent?.trim() === t("transcript.surfaceChat"),
+			);
+			if (chatToggle) {
+				await act(async () => {
+					chatToggle.click();
+					await Bun.sleep(200);
+				});
+				expect(transcriptText(host)).toContain("second answer");
+			}
+		} finally {
+			window.removeEventListener("musepi-gui-toast", onToast);
+		}
+	}, 20000);
+
+	it("a failed fork says why instead of vanishing", async () => {
+		const toasts: string[] = [];
+		const onToast = (e: Event) => {
+			const detail = (e as CustomEvent<unknown>).detail;
+			if (typeof detail === "string") toasts.push(detail);
+		};
+		window.addEventListener("musepi-gui-toast", onToast);
+		try {
+			const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+			const rpc = {
+				request: async (method: string, params: Record<string, unknown> = {}) => {
+					calls.push({ method, params });
+					if (method.startsWith("models.list")) return [];
+					if (method === "git.branches") return { error: "not a repository" };
+					if (method === "session.turns") return { turns: [] };
+					if (method === "session.forkAt") throw new Error("boom-fork");
+					return {};
+				},
+				addEventListener: () => () => {},
+			} as unknown as RpcClient;
+			const store = new GuiSessionStore("fork-fails", { entries: TURNS, cursor: 0 }, "C:/workspace");
+			stores.add(store);
+			const host = await mount(rpc, store);
+
+			const row = host.querySelector<HTMLElement>(`[data-entry-id="u2"]`);
+			expect(row).not.toBeNull();
+			const forkBtn = row!.querySelector<HTMLButtonElement>(
+				`button[aria-label="${t("general.forkSessionMessage")}"]`,
+			);
+			expect(forkBtn).not.toBeNull();
+			await act(async () => forkBtn!.click());
+			await act(async () => Bun.sleep(300));
+
+			expect(calls.some(c => c.method === "session.forkAt")).toBe(true);
+			expect(toasts.some(detail => detail.includes("boom-fork"))).toBe(true);
+		} finally {
+			window.removeEventListener("musepi-gui-toast", onToast);
+		}
+	}, 20000);
+
+	it("read-only (advisor) transcripts offer no tree mutations", async () => {
+		// The composer is replaced by a read-only bar, but the row actions used
+		// to stay wired: 撤回/编辑/分叉 would branchAt/fork a transcript that is
+		// presented as read-only, and the backfill would land nowhere.
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const rpc = fakeRpc(calls, () => ({ leafId: "a1", path: ["u1", "a1"], pathEntries: TURNS.slice(0, 2) }));
+		const store = new GuiSessionStore("readonly-actions", { entries: TURNS, cursor: 0 }, "C:/workspace");
+		stores.add(store);
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		roots.add(root);
+		await act(async () =>
+			root.render(
+				<PromptProvider>
+					<ChatView
+						store={store}
+						rpc={rpc}
+						readOnly={true}
+						onSend={() => {}}
+						onStop={() => {}}
+						onDecideApproval={() => {}}
+						busy={false}
+						project="C:/workspace"
+						onProject={() => {}}
+						onSubmitNewSession={() => {}}
+						rightPanelOpen={false}
+						terminalOpen={false}
+						focusMode={false}
+						onToggleFocus={() => {}}
+					/>
+				</PromptProvider>,
+			),
+		);
+		await act(async () => settle());
+
+		const row = host.querySelector<HTMLElement>(`[data-entry-id="u2"]`);
+		expect(row).not.toBeNull();
+		expect(row!.querySelector(`button[aria-label="${t("general.revertMessage")}"]`)).toBeNull();
+		expect(row!.querySelector(`button[aria-label="${t("settings.editResend")}"]`)).toBeNull();
+		expect(row!.querySelector(`button[aria-label="${t("general.forkSessionMessage")}"]`)).toBeNull();
+	}, 20000);
 });

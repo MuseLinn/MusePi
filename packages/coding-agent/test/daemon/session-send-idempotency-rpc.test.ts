@@ -93,6 +93,55 @@ describe("session.send idempotency", () => {
 		expect(entries).toHaveLength(1);
 	});
 
+	test("a pre-dispatch throw republishes the text as prompt_dropped (never-persisted send)", async () => {
+		// The RPC answers `accepted` immediately and the GUI clears its box;
+		// if the background prompt() then throws before appending (no model /
+		// API key, compaction setup failure) the typed text must come back as
+		// prompt_dropped instead of vanishing silently.
+		const published: Array<{ type?: string; text?: string }> = [];
+		const failingLive = {
+			sessionId: "s1",
+			autoTitle: false,
+			clientRequests: new Map<string, string>(),
+			clientRequestIndexBuilt: false,
+			publishWireEvent: (event: { type?: string; text?: string }) => {
+				published.push(event);
+			},
+			agentSession: {
+				sendUserMessage: async () => {
+					throw new Error("No model selected");
+				},
+				sessionManager: { getEntries: () => [] },
+			},
+		};
+		const failingHost = {
+			cwd: () => process.cwd(),
+			get: (id: string) => (id === "s1" ? failingLive : undefined),
+			activate: async () => failingLive,
+			subscribe: async () => ({ seq: 0 }),
+			touch: () => {},
+			setCollabToolProvider: () => {},
+			setScheduledTaskProvider: () => {},
+			setOnExtensionNotification: () => {},
+			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
+			setMcpAuthFlow: () => {},
+			setConnectorConnectPort: () => {},
+		} as unknown as DaemonSessionHost;
+		const failingServer = new DaemonServer(failingHost);
+		const res = await failingServer.handle(
+			"session.send",
+			{ sessionId: "s1", text: "hello dropped", clientId: "device-a", clientRequestId: "request-9" },
+			conn,
+		);
+		expect(res).toEqual({ accepted: true });
+		// Background catch runs after the ack — let it settle.
+		await new Promise(resolve => setTimeout(resolve, 30));
+		expect(published).toEqual([{ type: "prompt_dropped", text: "hello dropped" }]);
+		// The idempotency reservation is released: the entry never persisted.
+		expect(failingLive.clientRequests.has("msg:device-a:request-9")).toBe(false);
+	});
+
 	test("same identity + different content conflicts", async () => {
 		sent.length = 0;
 		entries.length = 0;

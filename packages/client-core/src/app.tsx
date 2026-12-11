@@ -633,6 +633,10 @@ function TranscriptPane({
 	// over every message: the bubble side already says who spoke. Labels return
 	// as soon as another participant joins.
 	const participants = usePeerSelector(client, s => s.state?.participants);
+	// Read-only (shared/guest) sessions: tree mutations must not be offered —
+	// the composer is disabled there, so a revert backfill would land nowhere
+	// while branchAt still moved the host's leaf.
+	const readOnly = usePeerSelector(client, s => s.readOnly);
 	// A find hit becomes a `jumpRequest` the transcript already understands.
 	// Memoized on the nonce so re-rendering for a stream frame does not re-issue
 	// the same jump (which would fight the reader's own scrolling).
@@ -732,8 +736,19 @@ function TranscriptPane({
 				sessionId: focusedSessionId,
 				messageId,
 			})
+			.then(result => {
+				// ok:false = daemon refused (busy / not an assistant reply) —
+				// surface it like moveLeaf does; a console.error reads as a
+				// dead button on mobile.
+				if (result?.ok === false) {
+					pushActionToast({ kind: "error", message: t("general.branchFailed") });
+				}
+			})
 			.catch(err => {
-				console.error("[transcript] regenerateAt failed:", err);
+				pushActionToast({
+					kind: "error",
+					message: `${t("general.branchFailed")}: ${err instanceof Error ? err.message : String(err)}`,
+				});
 			});
 	};
 	// Fork (分叉): copy the session truncated at this message into a NEW
@@ -751,9 +766,13 @@ function TranscriptPane({
 			})
 			.then(result => {
 				if (result.sessionId) client.selectWorkspaceSession(result.sessionId);
+				else pushActionToast({ kind: "error", message: t("general.branchFailed") });
 			})
 			.catch(err => {
-				console.error("[transcript] forkAt failed:", err);
+				pushActionToast({
+					kind: "error",
+					message: `${t("general.branchFailed")}: ${err instanceof Error ? err.message : String(err)}`,
+				});
 			});
 	};
 	// Branch topology for the transcript's session-tree nav (layer-1 branch
@@ -866,7 +885,7 @@ function TranscriptPane({
 	};
 	return (
 		<>
-			{mobileSurface && (
+			{mobileSurface && !readOnly && (
 				<TreeOutlineNav
 					outline={outline}
 					undo={
@@ -892,22 +911,30 @@ function TranscriptPane({
 				emptySlot={emptySlot}
 				userGutter={singleParty ? "" : undefined}
 				agentGutter={singleParty ? "" : undefined}
-				onRevert={(id, text) => {
-					// Kimi parity: the reverted prompt — text and pictures — goes
-					// back into the composer through the shared restore event
-					// (empty-draft only, TUI /tree parity); the leaf still moves,
-					// so undo/continue semantics are unchanged.
-					restorePromptToComposer(id, text);
-					moveLeaf(id, true);
-				}}
+				onRevert={
+					readOnly
+						? undefined
+						: (id, text) => {
+								// Kimi parity: the reverted prompt — text and pictures — goes
+								// back into the composer through the shared restore event
+								// (empty-draft only, TUI /tree parity); the leaf still moves,
+								// so undo/continue semantics are unchanged.
+								restorePromptToComposer(id, text);
+								moveLeaf(id, true);
+							}
+				}
 				// 编辑并重发: same leaf move as 撤回, but the message text always
 				// lands in the composer (explicit per-message intent).
-				onEdit={(id, text) => {
-					restorePromptToComposer(id, text, "replace");
-					moveLeaf(id, true);
-				}}
-				onRetry={(id, _text) => regenerateAt(id)}
-				onFork={(id, text, includeTarget) => forkAt(id, text, includeTarget)}
+				onEdit={
+					readOnly
+						? undefined
+						: (id, text) => {
+								restorePromptToComposer(id, text, "replace");
+								moveLeaf(id, true);
+							}
+				}
+				onRetry={readOnly ? undefined : (id, _text) => regenerateAt(id)}
+				onFork={readOnly ? undefined : (id, text, includeTarget) => forkAt(id, text, includeTarget)}
 				onSpeak={(text, id) => tts.speak(text, id)}
 				speakingId={speakingId}
 				onStopSpeak={() => tts.stop()}

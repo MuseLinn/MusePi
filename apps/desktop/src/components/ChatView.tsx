@@ -2048,7 +2048,14 @@ export function ChatView({
 					editorText: string | null;
 					path?: string[];
 				}>("session.branchAt", { sessionId: store.sessionId, messageId });
-				if (res?.ok !== true) return null;
+				if (res?.ok !== true) {
+					// A cancelled navigation (extension session_before_tree) must
+					// say so — silently returning null left map/panel/breadcrumb
+					// switches looking dead while the local pin may already have
+					// moved (switchBranch used to pre-pin before this call).
+					window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: t("general.branchFailed") }));
+					return null;
+				}
 				const pinned = pinTo ?? res.leafId;
 				if (pinned) setCurrentLeafKey(pinned);
 				// Display path = daemon's active path, extended through the node
@@ -2059,11 +2066,12 @@ export function ChatView({
 				}
 				pulseSwitch();
 				return { leafId: res.leafId ?? null, editorText: res.editorText ?? null };
-			} catch {
+			} catch (err) {
+				window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: branchFailureText(err) }));
 				return null;
 			}
 		},
-		[rpc, store],
+		[rpc, store, branchFailureText, t],
 	);
 	const { confirm } = useConfirm();
 	// Tree mutation while the agent runs (user report 2026-09-16): retrying from a
@@ -2295,17 +2303,22 @@ export function ChatView({
 				if (res?.sessionId) {
 					await onForkSession?.(res.sessionId);
 					if (text) setPendingEdit({ text, replace: true });
+				} else {
+					window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: t("general.branchFailed") }));
 				}
 			} catch (err) {
 				// Concurrent snapshot forks are rejected with a retryable code
-				// (the source file is mid-read by another fork); other failures
-				// keep the old silent behaviour (unknown message/session).
+				// (the source file is mid-read by another fork); every other
+				// failure is reported too — a fork click must never read as a
+				// no-op (unknown message/session used to vanish silently).
 				if (err instanceof Error && err.message.includes("SESSION_FORK_IN_PROGRESS")) {
 					window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: t("general.forkSnapshotRetry") }));
+				} else {
+					window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: branchFailureText(err) }));
 				}
 			}
 		},
-		[confirmForkWhileWorking, rpc, store, onForkSession],
+		[confirmForkWhileWorking, rpc, store, onForkSession, branchFailureText, t],
 	);
 	// ── Layer-1 session-tree topology (nav unification, 2026-08-24) ────
 	// Children index over the view entries by parentId; the active path
@@ -2612,9 +2625,12 @@ export function ChatView({
 			await runTreeOp(async () => {
 				// Jump the transcript to the picked sibling first, then move the
 				// session leaf there (branchAt) so continuing forks from it.
+				// The leaf pin is set by branchTo ONLY on success — pre-pinning
+				// here left the view filtered to the picked sibling while the
+				// daemon leaf stayed put whenever the branch move failed, so
+				// the next send appended under the OLD branch invisibly.
 				const target = branchTipOf(childId);
 				requestJump({ entryId: target });
-				setCurrentLeafKey(target);
 				await branchTo(target, target);
 			});
 		},
@@ -4357,11 +4373,18 @@ export function ChatView({
 											<MessageTreeButton
 												entries={snap?.entries ?? []}
 												onJump={entryId => requestJump({ entryId })}
-												onFork={(entry, text, includeTarget) =>
-													void forkFromMessage(entry.id, text, includeTarget)
+												onFork={
+													readOnly
+														? undefined
+														: (entry, text, includeTarget) =>
+																void forkFromMessage(entry.id, text, includeTarget)
 												}
-												onRevertTo={entry => void rewindFromUserMessage(entry.id, userMessageText(entry))}
-												activePathIds={trustedPathIds}
+												onRevertTo={
+													readOnly
+														? undefined
+														: entry => void rewindFromUserMessage(entry.id, userMessageText(entry))
+												}
+												activePathIds={onPathIds}
 											/>
 											{onToggleSessionInfo && (
 												<button
@@ -4512,12 +4535,12 @@ export function ChatView({
 														historyBlocked={store?.historyBlocked ?? false}
 														onLoadOlder={onLoadOlderStable}
 														roundDurations={snap?.roundDurations}
-														leafId={effectiveLeaf}
+														leafId={currentLeafKey === "root" ? "" : effectiveLeaf}
 														pathIds={onPathIds}
 														onJumpToEntry={handleCanvasJumpToEntry}
-														onSwitchToBranch={handleCanvasSwitchToBranch}
-														onBranchTo={handleCanvasBranchTo}
-														onForkAt={handleCanvasForkAt}
+														onSwitchToBranch={readOnly ? undefined : handleCanvasSwitchToBranch}
+														onBranchTo={readOnly ? undefined : handleCanvasBranchTo}
+														onForkAt={readOnly ? undefined : handleCanvasForkAt}
 														composerInset={composerInset}
 													/>
 												) : (
@@ -4666,25 +4689,39 @@ export function ChatView({
 																	/* 撤回: move the leaf; the prompt is backfilled only
 																	 * into an EMPTY composer (TUI /tree parity — typed
 																	 * drafts are never clobbered by a tree move). */
-																	onRevert={(id, text) => void rewindFromUserMessage(id, text)}
+																	onRevert={
+																		readOnly
+																			? undefined
+																			: (id, text) => void rewindFromUserMessage(id, text)
+																	}
 																	/* 编辑并重发 (TUI navigateTree 选用户消息 parity):
 																	 * branchAt 到该消息(leaf 落父节点,旧尾部成为
 																	 * sibling branch)+ 原文回填 composer——发送即在
 																	 * 该位置重答。后果与撤回相同(唯一的区别是草稿
 																	 * 里已经填好原文),所以问同一句。 */
-																	onEdit={(id, text) =>
-																		void withdrawSettled(text, () =>
-																			jumpBackToMessage(id, text, { replace: true }),
-																		)
+																	onEdit={
+																		readOnly
+																			? undefined
+																			: (id, text) =>
+																					void withdrawSettled(text, () =>
+																						jumpBackToMessage(id, text, { replace: true }),
+																					)
 																	}
-																	onFork={(id, text, includeTarget) =>
-																		void forkFromMessage(id, text, includeTarget)
+																	onFork={
+																		readOnly
+																			? undefined
+																			: (id, text, includeTarget) =>
+																					void forkFromMessage(id, text, includeTarget)
 																	}
 																	onLoadOlder={onLoadOlderStable}
 																	loadingOlder={loadingOlder}
 																	historyBlocked={store.historyBlocked}
 																	anchorCtlRef={anchorCtlRef}
-																	onRetry={(id, _text) => void regenerateFromAssistant(id)}
+																	onRetry={
+																		readOnly
+																			? undefined
+																			: (id, _text) => void regenerateFromAssistant(id)
+																	}
 																	onSpeak={(text, id) => {
 																		// TTS read-aloud via the daemon's local Kokoro worker;
 																		// 行级播放状态(朗读中 → 该行按钮高亮,点击停止)。
@@ -5169,7 +5206,7 @@ export function ChatView({
 								)}
 								{/* Layer-1 session-tree nav chrome: breadcrumb path + fork hint
 								 * above the composer (root > … > leaf, click any segment to jump). */}
-								{currentLeafKey !== null && (
+								{currentLeafKey !== null && !readOnly && (
 									<SessionTreeNav
 										segments={breadcrumb}
 										activeLeafIsHistorical={leafChildren.length > 0}
@@ -5257,30 +5294,36 @@ export function ChatView({
 								onLoadOlderHistory: onLoadOlderStable,
 								onJumpToEntry: entryId => requestJump({ entryId }),
 								leafId: effectiveLeaf,
-								activePathIds: trustedPathIds,
+								activePathIds: onPathIds,
 								pathEntries: pathEntriesOrNull,
 								modeCatalog: modes,
 								onOpenSettings,
 								onAddProvider,
 								planShowRequest,
-								onBranchTo: id => {
-									// Same question as the map and the transcript row: the
-									// panel's re-answer moves the leaf exactly like 撤回.
-									const quote = userMessageText(snap?.entries.find(entry => entry.id === id));
-									void withdrawSettled(quote, async () => {
-										const res = await branchTo(id, id);
-										if (res?.editorText) setPendingEdit({ text: res.editorText, replace: true });
-									});
-								},
-								onSwitchTo: id => {
-									setPendingEdit(null);
-									void switchToNode(id, { backfillDraft: false });
-								},
-								onForkAt: id => {
-									const entry = snap?.entries.find(e => e.id === id);
-									const isUser = entry?.type === "message" && entry.message.role === "user";
-									void forkFromMessage(id, undefined, !isUser);
-								},
+								onBranchTo: readOnly
+									? undefined
+									: id => {
+											// Same question as the map and the transcript row: the
+											// panel's re-answer moves the leaf exactly like 撤回.
+											const quote = userMessageText(snap?.entries.find(entry => entry.id === id));
+											void withdrawSettled(quote, async () => {
+												const res = await branchTo(id, id);
+												if (res?.editorText) setPendingEdit({ text: res.editorText, replace: true });
+											});
+										},
+								onSwitchTo: readOnly
+									? undefined
+									: id => {
+											setPendingEdit(null);
+											void switchToNode(id, { backfillDraft: false });
+										},
+								onForkAt: readOnly
+									? undefined
+									: id => {
+											const entry = snap?.entries.find(e => e.id === id);
+											const isUser = entry?.type === "message" && entry.message.role === "user";
+											void forkFromMessage(id, undefined, !isUser);
+										},
 							}}
 						/>
 					)}

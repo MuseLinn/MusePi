@@ -54,6 +54,36 @@ function toolResultEntry(ts: string, toolCallId: string, text: string): unknown 
 }
 
 describe("buildTrajectory", () => {
+	it("image-only user message still produces a user event (the turn's anchor)", () => {
+		// An image-only send has no text blocks; dropping its event left the
+		// turn group starting at the assistant reply, so map/panel re-answer
+		// anchors fell back to the turn END (continue-from semantics) instead
+		// of the user→parent re-answer the row buttons promise.
+		const entries = [
+			{
+				type: "message",
+				id: "u1",
+				parentId: null,
+				timestamp: "2026-08-17T00:00:00.000Z",
+				message: { role: "user", content: [{ type: "image", data: "x", mimeType: "image/png" }] },
+			},
+			{
+				type: "message",
+				id: "a1",
+				parentId: "u1",
+				timestamp: "2026-08-17T00:00:01.000Z",
+				message: { role: "assistant", content: [{ type: "text", text: "看见图了" }] },
+			},
+		];
+		const { events } = buildTrajectory(entries);
+		const userEv = events.find(e => e.kind === "user");
+		expect(userEv?.entryId).toBe("u1");
+		expect(userEv?.title).toContain("[Image]");
+		const { turns } = buildTrajectoryTree(entries);
+		expect(turns[0]?.events[0]?.kind).toBe("user");
+		expect(turns[0]?.events[0]?.entryId).toBe("u1");
+	});
+
 	it("分支消息打 branch 标记;线性消息不带", () => {
 		// 线性:user Q1 → assistant A1 → user Q2;分支:user Q2 的 parentId
 		// 指向 Q1(重答场景)而非前驱 A1 → Q2 及其回复标记 branch。
