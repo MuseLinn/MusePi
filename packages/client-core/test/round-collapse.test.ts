@@ -281,6 +281,61 @@ describe("widget exemption", () => {
 		expect(isInsideFold(folds, 4)).toBe(false); // the reply never hides
 	});
 
+	it("a mid-turn advisor note does not split the user turn's fold", () => {
+		// An advisor steering mid-run lands INSIDE the user's turn: splitting
+		// there stranded the turn's final reply under an advisor-headed fold
+		// and left the user's own fold with no answer. The note merges; only
+		// an advisor after a terminal reply opens its own round.
+		const advisor = (ts: number): SessionEntry =>
+			({
+				type: "custom_message",
+				id: `adv${ts}`,
+				parentId: null,
+				timestamp: String(ts),
+				customType: "advisor",
+				display: true,
+				content: "<advisory>steer</advisory>",
+				details: { notes: [{ note: "steer note" }] },
+			}) as unknown as SessionEntry;
+		const entries = [user(1), assistant(2, 1), toolResult(3), advisor(4), assistant(5)];
+		const folds = buildRoundFolds(entries, false);
+		expect(folds).toHaveLength(1);
+		expect(folds[0]!.startIdx).toBe(0);
+		expect(folds[0]!.endIdx).toBe(4);
+	});
+
+	it("an advisor note after a terminal reply opens its own round", () => {
+		const advisor = (ts: number): SessionEntry =>
+			({
+				type: "custom_message",
+				id: `adv${ts}`,
+				parentId: null,
+				timestamp: String(ts),
+				customType: "advisor",
+				display: true,
+				content: "<advisory>after</advisory>",
+				details: { notes: [{ note: "post-turn note" }] },
+			}) as unknown as SessionEntry;
+		const stopped = (ts: number): SessionEntry =>
+			({
+				type: "message",
+				id: `a${ts}`,
+				parentId: null,
+				timestamp: String(ts),
+				message: {
+					role: "assistant",
+					stopReason: "stop",
+					content: [{ type: "text", text: `reply ${ts}` }],
+					timestamp: ts,
+				},
+			}) as unknown as SessionEntry;
+		const entries = [user(1), assistant(2, 1), stopped(3), advisor(4), bash(5), stopped(6), user(7), assistant(8)];
+		const folds = buildRoundFolds(entries, false);
+		// user round fold + advisor round fold (trailing user pair has no work).
+		expect(folds).toHaveLength(2);
+		expect(folds[1]!.startIdx).toBe(3);
+	});
+
 	it("keeps a failed widget call visible as a failure, not as an artifact", () => {
 		const entries = [
 			user(1),

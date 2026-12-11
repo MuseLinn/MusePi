@@ -534,13 +534,16 @@ export function TurnMapCanvas({
 		return leafTurn;
 	}, [main, pathIds, leafTurn]);
 
-	// 搜索:命中轮摘要高亮、其余淡显。
+	// 搜索:命中轮高亮、其余淡显。范围 = 轮内全部事件的标题与正文/参数
+	// (不只是卡片预览——预览只是轮首用户文本,搜助手结论或工具名时旧口径
+	// 永远搜不到。仍只是索引级文本,不含工具结果正文。)
 	const searchMatchTurns = useMemo(() => {
 		const q = searchQuery.trim().toLowerCase();
 		if (!q) return null;
 		const set = new Set<number>();
 		for (const n of nodes) {
-			if (turnPreview(n.group).toLowerCase().includes(q)) set.add(n.group.turn);
+			const hit = n.group.events.some(e => `${e.title} ${e.body ?? ""}`.toLowerCase().includes(q));
+			if (hit) set.add(n.group.turn);
 		}
 		return set;
 	}, [searchQuery, nodes]);

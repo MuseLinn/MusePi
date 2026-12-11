@@ -31,6 +31,7 @@ describe("trajectory advisor chain (no phantom fork)", () => {
 				{
 					message: {
 						role: "assistant",
+						stopReason: "stop",
 						content: [{ type: "text", text: "answer one" }],
 					},
 				},
@@ -50,6 +51,7 @@ describe("trajectory advisor chain (no phantom fork)", () => {
 				{
 					message: {
 						role: "assistant",
+						stopReason: "stop",
 						content: [{ type: "text", text: "answer two" }],
 					},
 				},
@@ -74,6 +76,7 @@ describe("trajectory advisor chain (no phantom fork)", () => {
 				{
 					message: {
 						role: "assistant",
+						stopReason: "stop",
 						content: [{ type: "text", text: "follow-up" }],
 					},
 				},
@@ -94,6 +97,7 @@ describe("trajectory advisor chain (no phantom fork)", () => {
 				{
 					message: {
 						role: "assistant",
+						stopReason: "stop",
 						content: [{ type: "text", text: "answer three" }],
 					},
 				},

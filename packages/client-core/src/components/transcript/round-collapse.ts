@@ -32,6 +32,46 @@ import type { FoldedReplies } from "./transcript-prefs";
 
 export { isTurnStartEntry as isTurnStart };
 
+/**
+ * Display-grouping rule for advisor notes (transcript folds + trajectory/map
+ * turn groups share it): an advisor note starts a NEW turn only when the
+ * previous turn already produced a terminal assistant reply (or there is no
+ * previous turn). An advisor note that lands MID-turn — steering the work
+ * the user asked for — belongs to that user turn: splitting there put the
+ * turn's actual reply under an advisor-headed fold/card and left the user's
+ * own card showing zero replies. The wire predicate (`isTurnStartEntry`)
+ * stays unchanged — it also anchors daemon round durations, where an
+ * advisor-initiated round with no preceding user message must still count.
+ */
+/** The shared core of the rule (streaming consumers like the trajectory
+ *  deriver maintain the same two flags incrementally instead of scanning). */
+export function advisorTurnStartDecision(state: { seenTurnStart: boolean; terminalSinceStart: boolean }): boolean {
+	return !state.seenTurnStart || state.terminalSinceStart;
+}
+
+export function advisorStartsTurnAt(entries: readonly SessionEntry[], index: number): boolean {
+	const e = entries[index];
+	if (e?.type !== "custom_message" || e.customType !== "advisor" || e.display !== true) return false;
+	let lastStart = -1;
+	for (let i = index - 1; i >= 0; i--) {
+		if (isTurnStartEntry(entries[i])) {
+			lastStart = i;
+			break;
+		}
+	}
+	if (lastStart < 0) return advisorTurnStartDecision({ seenTurnStart: false, terminalSinceStart: false });
+	// Terminal assistant reply since the last turn-start = previous turn is
+	// done; the advisor opens (or continues its own) next turn.
+	let terminal = false;
+	for (let i = lastStart + 1; i < index; i++) {
+		const m = entries[i];
+		if (m?.type !== "message" || m.message.role !== "assistant") continue;
+		const stop = (m.message as { stopReason?: string }).stopReason;
+		if (stop !== undefined && stop !== "toolUse") terminal = true;
+	}
+	return advisorTurnStartDecision({ seenTurnStart: true, terminalSinceStart: terminal });
+}
+
 /** Rows whose tool output is turn OUTPUT, not process: an artifact card
  *  (`widget` / `board` / `schedule_task` / `notify_user`) or a successful
  *  result carrying pictures. The assistant row carrying the call is the row
@@ -403,7 +443,13 @@ export function buildRoundFolds(
 	let userId: string | null = null;
 	for (let i = 0; i < entries.length; i++) {
 		const e = entries[i];
-		if (!isTurnStart(e)) continue;
+		// Advisor notes merge into an open user turn (see advisorStartsTurnAt);
+		// every other turn-start keeps splitting exactly as before.
+		const startsTurn =
+			e?.type === "custom_message" && e.customType === "advisor" && e.display === true
+				? advisorStartsTurnAt(entries, i)
+				: isTurnStart(e);
+		if (!startsTurn) continue;
 		// Close the previous turn: it runs up to the row BEFORE this one.
 		if (userIdx >= 0) pushFold(folds, entries, userIdx, userId, i - 1, policy.foldedReplies, false, scans);
 		userIdx = i;

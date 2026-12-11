@@ -18,6 +18,7 @@ function assistantEntry(
 		usage?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
 		duration?: number;
 		ttft?: number;
+		stopReason?: string;
 	},
 ): unknown {
 	const content: unknown[] = [];
@@ -30,7 +31,11 @@ function assistantEntry(
 			arguments: opts.args ?? {},
 		});
 	}
-	const message: Record<string, unknown> = { role: "assistant", content };
+	const message: Record<string, unknown> = {
+		role: "assistant",
+		content,
+		...(opts.stopReason ? { stopReason: opts.stopReason } : {}),
+	};
 	if (opts.usage) {
 		message.usage = {
 			input: opts.usage.input ?? 0,
@@ -82,6 +87,86 @@ describe("buildTrajectory", () => {
 		const { turns } = buildTrajectoryTree(entries);
 		expect(turns[0]?.events[0]?.kind).toBe("user");
 		expect(turns[0]?.events[0]?.entryId).toBe("u1");
+	});
+
+	it("mid-turn advisor note merges into the user turn (no phantom turn, no skipped number)", () => {
+		// Advisor steering mid-run (previous assistant still toolUse) belongs
+		// to the user's turn: grouping it as its own turn left the user card
+		// with zero replies and made the NEXT user turn number skip.
+		const entries = [
+			{
+				type: "message",
+				id: "u1",
+				parentId: null,
+				timestamp: "2026-08-17T00:00:00.000Z",
+				message: { role: "user", content: [{ type: "text", text: "do the thing" }] },
+			},
+			{
+				type: "message",
+				id: "a1",
+				parentId: "u1",
+				timestamp: "2026-08-17T00:00:01.000Z",
+				message: {
+					role: "assistant",
+					stopReason: "toolUse",
+					content: [{ type: "toolCall", id: "c1", name: "bash", arguments: {} }],
+				},
+			},
+			{
+				type: "message",
+				id: "r1",
+				parentId: "a1",
+				timestamp: "2026-08-17T00:00:02.000Z",
+				message: {
+					role: "toolResult",
+					toolCallId: "c1",
+					toolName: "bash",
+					content: [{ type: "text", text: "ok" }],
+				},
+			},
+			{
+				type: "custom_message",
+				id: "adv1",
+				parentId: "r1",
+				timestamp: "2026-08-17T00:00:03.000Z",
+				customType: "advisor",
+				display: true,
+				content: "<advisory>steer</advisory>",
+				details: { notes: [{ note: "steer note" }] },
+			},
+			{
+				type: "message",
+				id: "a2",
+				parentId: "adv1",
+				timestamp: "2026-08-17T00:00:04.000Z",
+				message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "done" }] },
+			},
+			{
+				type: "message",
+				id: "u2",
+				parentId: "a2",
+				timestamp: "2026-08-17T00:00:05.000Z",
+				message: { role: "user", content: [{ type: "text", text: "next question" }] },
+			},
+			{
+				type: "message",
+				id: "a3",
+				parentId: "u2",
+				timestamp: "2026-08-17T00:00:06.000Z",
+				message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "answer two" }] },
+			},
+		];
+		const { events, stats } = buildTrajectory(entries);
+		const advisorEv = events.find(e => e.kind === "advisor");
+		expect(advisorEv).toBeDefined();
+		expect(advisorEv?.turn).toBe(1);
+		expect(advisorEv?.pathTurnLabel).toBe("1");
+		const { turns } = buildTrajectoryTree(entries);
+		expect(turns.map(g => g.turn)).toEqual([1, 2]);
+		expect(turns[0]?.events.some(e => e.kind === "advisor")).toBe(true);
+		expect(turns[0]?.events.some(e => e.kind === "assistant")).toBe(true);
+		expect(turns[1]?.events[0]?.pathTurnLabel).toBe("2");
+		expect(stats.turns).toBe(2);
 	});
 
 	it("分支消息打 branch 标记;线性消息不带", () => {
@@ -165,7 +250,7 @@ describe("buildTrajectory", () => {
 				id: "a1",
 				parentId: "u1",
 				timestamp: "2026-08-17T00:00:01.000Z",
-				message: { role: "assistant", content: [{ type: "text", text: "第一答" }] },
+				message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "第一答" }] },
 			},
 			advisor("adv1", "a1", "2026-08-17T00:00:02.000Z"),
 		];
@@ -234,11 +319,13 @@ describe("buildTrajectory", () => {
 		});
 		const entries = [
 			userEntry("2026-08-17T00:00:00.000Z", "第一问"),
-			assistantEntry("2026-08-17T00:00:01.000Z", { text: "回答一" }),
+			// stopReason 必填:settled 回合的真实 wire 消息都带——顾问笔记落
+			// 在已收尾回合之后才另开一轮(中途 steering 则并入用户回合)。
+			assistantEntry("2026-08-17T00:00:01.000Z", { text: "回答一", stopReason: "stop" }),
 			// display:false 的顾问笔记不开轮(与折叠/导航一致)。
 			advisorEntry("2026-08-17T00:00:02.000Z", "静默提醒", false),
 			advisorEntry("2026-08-17T00:00:03.000Z", "这里有并发风险", true),
-			assistantEntry("2026-08-17T00:00:04.000Z", { text: "修复了并发问题" }),
+			assistantEntry("2026-08-17T00:00:04.000Z", { text: "修复了并发问题", stopReason: "stop" }),
 			userEntry("2026-08-17T00:00:05.000Z", "第二问"),
 		];
 		const { events, stats } = buildTrajectory(entries);
@@ -318,7 +405,7 @@ describe("顾问卡(地图节点契约,实机回归 2026-09-27)", () => {
 			id,
 			parentId,
 			timestamp: ts,
-			message: { role, content: [{ type: "text", text }] },
+			message: { role, content: [{ type: "text", text }], ...(role === "assistant" ? { stopReason: "stop" } : {}) },
 		};
 	}
 	function advisorEntry(id: string, parentId: string | null, ts: string, note: string): unknown {

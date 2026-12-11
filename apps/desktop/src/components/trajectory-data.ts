@@ -6,7 +6,11 @@
  * display:true 的 advisor 笔记各开一轮(stats.turns = 轮起始数,不是
  * assistant 消息数——长会话下后者是前者的数十倍)。
  */
-import { isTurnStart } from "@musepi/client-core/src/components/transcript/round-collapse";
+import {
+	advisorStartsTurnAt,
+	advisorTurnStartDecision,
+	isTurnStart,
+} from "@musepi/client-core/src/components/transcript/round-collapse";
 
 export interface TrajectoryEvent {
 	id: string;
@@ -132,6 +136,11 @@ export interface TrajectoryRunState {
 	toolCalls: number;
 	firstTs: number | undefined;
 	lastTs: number | undefined;
+	/** Advisor grouping state (see advisorTurnStartDecision): whether any
+	 *  turn-start was consumed yet, and whether a terminal assistant reply
+	 *  landed since the last one. Optional for hand-built test fixtures. */
+	seenTurnStart?: boolean;
+	terminalSinceStart?: boolean;
 	/** 当前轮展示标签(最后一个轮起始的 pathTurnLabel):断点续派生从
 	 *  init 恢复,增量片段里归属前缀轮的 assistant/tool 事件与一次性
 	 *  派生同标签(共价契约)。 */
@@ -162,6 +171,8 @@ export function initialTrajectoryRunState(): TrajectoryRunState {
 		toolCalls: 0,
 		firstTs: undefined,
 		lastTs: undefined,
+		seenTurnStart: false,
+		terminalSinceStart: false,
 		turnLabel: undefined,
 		turnParentId: undefined,
 		eventCount: 0,
@@ -195,7 +206,8 @@ export function indexTrajectoryBatch(entries: readonly unknown[]): TrajectoryBat
 	const rootRunIds = new Set<string>();
 	let firstEntryId: string | undefined;
 	let inRootRun = true;
-	for (const raw of entries) {
+	for (let index = 0; index < entries.length; index++) {
+		const raw = entries[index];
 		if (!raw || typeof raw !== "object") continue;
 		const e = raw as { id?: unknown; parentId?: unknown };
 		if (typeof e.id !== "string") continue;
@@ -205,7 +217,17 @@ export function indexTrajectoryBatch(entries: readonly unknown[]): TrajectoryBat
 			else rootRunIds.add(e.id);
 		}
 		parentOf.set(e.id, typeof e.parentId === "string" ? e.parentId : null);
-		if (isTurnStart(raw as Parameters<typeof isTurnStart>[0])) turnStartIds.add(e.id);
+		if (isTurnStart(raw as Parameters<typeof isTurnStart>[0])) {
+			// Advisor notes that merge into an open user turn (mid-run steering)
+			// do not consume a depth level — the display grouping and the
+			// depth/sibling numbering must agree or labels skip numbers.
+			const isAdvisor =
+				(raw as { customType?: unknown }).customType === "advisor" &&
+				(raw as { display?: unknown }).display === true;
+			if (!isAdvisor || advisorStartsTurnAt(entries as Parameters<typeof advisorStartsTurnAt>[0], index)) {
+				turnStartIds.add(e.id);
+			}
+		}
 	}
 	return { parentOf, turnStartIds, firstEntryId, rootRunIds };
 }
@@ -229,6 +251,10 @@ export function buildTrajectory(
 	let branchIds = init?.branchIds;
 	let lastModel = init?.model;
 	let lastThinkingLevel = init?.thinkingLevel;
+	// Advisor grouping flags (advisorTurnStartDecision): seeded from the
+	// prefix checkpoint so incremental fragments decide identically.
+	let seenTurnStart = init?.seenTurnStart ?? false;
+	let terminalSinceStart = init?.terminalSinceStart ?? false;
 
 	// ── 树深度索引:默认对本批次构建;增量复用方注入全量索引(见
 	//  indexTrajectoryBatch 的边界说明)。
@@ -383,6 +409,8 @@ export function buildTrajectory(
 			toolCalls,
 			firstTs,
 			lastTs,
+			seenTurnStart,
+			terminalSinceStart,
 			turnLabel: currentTurnLabel,
 			turnParentId: currentTurnParentId,
 			eventCount: baseEventCount + events.length,
@@ -416,6 +444,7 @@ export function buildTrajectory(
 					usage?: TrajectoryUsage;
 					duration?: number;
 					ttft?: number;
+					stopReason?: string;
 			  }
 			| undefined;
 
@@ -437,6 +466,8 @@ export function buildTrajectory(
 			const pathTurn = entryId !== undefined ? depthOf(entryId) : undefined;
 			if (msg.role === "user") {
 				turn += 1;
+				seenTurnStart = true;
+				terminalSinceStart = false;
 				currentTurnLabel = entryId !== undefined ? turnLabelOf(entryId, pathTurn) : undefined;
 				currentTurnParentId =
 					entryId !== undefined ? (siblingIndex().parentStartOf.get(entryId) ?? undefined) : undefined;
@@ -529,14 +560,24 @@ export function buildTrajectory(
 						branch: isBranch || undefined,
 					});
 				}
+				// Terminal assistant reply: the current turn is done — a later
+				// advisor note opens its own turn (advisorTurnStartDecision).
+				if (msg.stopReason !== undefined && msg.stopReason !== "toolUse") terminalSinceStart = true;
 			}
 		} else if (type === "custom_message" && isTurnStart(raw as Parameters<typeof isTurnStart>[0])) {
-			// 顾问(advisor)笔记:与折叠/导航层同一 isTurnStart 口径,各开一轮;
+			// 顾问(advisor)笔记:落在用户回合中途时归入该回合(steering 的是
+			// 用户的任务,回合不因此分裂——RoundFold 同一判定见
+			// advisorStartsTurnAt);上一回合已收尾(或尚无回合)时才另开一轮,
 			// 该轮后续 assistant/tool 事件自然归入此 turn。标题取
 			// details.notes[].note 的干净文本(与 Transcript 同一解包);
 			// content 是给模型看的 <advisory> XML,永不外露(实机回归:地图
 			// 节点标题泄出 XML)。
-			turn += 1;
+			const startsTurn = advisorTurnStartDecision({ seenTurnStart, terminalSinceStart });
+			if (startsTurn) {
+				turn += 1;
+				seenTurnStart = true;
+				terminalSinceStart = false;
+			}
 			const details = (raw as { details?: unknown }).details;
 			const notes =
 				details !== null && typeof details === "object" && "notes" in details && Array.isArray(details.notes)
@@ -558,9 +599,12 @@ export function buildTrajectory(
 						: "";
 			const text = noteText || contentText;
 			const advisorPathTurn = entryId !== undefined ? depthOf(entryId) : undefined;
-			currentTurnLabel = entryId !== undefined ? turnLabelOf(entryId, advisorPathTurn) : undefined;
-			currentTurnParentId =
-				entryId !== undefined ? (siblingIndex().parentStartOf.get(entryId) ?? undefined) : undefined;
+			// 合并进用户回合的顾问笔记沿用该回合的标签/父轮(不另起一轮的身份)。
+			if (startsTurn) {
+				currentTurnLabel = entryId !== undefined ? turnLabelOf(entryId, advisorPathTurn) : undefined;
+				currentTurnParentId =
+					entryId !== undefined ? (siblingIndex().parentStartOf.get(entryId) ?? undefined) : undefined;
+			}
 			events.push({
 				id: `advisor:${entryId ?? `${turn}:${ts}`}`,
 				kind: "advisor",
@@ -631,6 +675,8 @@ export function buildTrajectory(
 		toolCalls,
 		firstTs,
 		lastTs,
+		seenTurnStart,
+		terminalSinceStart,
 		turnLabel: currentTurnLabel,
 		turnParentId: currentTurnParentId,
 		eventCount: baseEventCount + events.length,
@@ -645,12 +691,17 @@ export function buildTrajectory(
 		stats: {
 			durationSec:
 				firstTs !== undefined && lastTs !== undefined ? Math.max(0, Math.round((lastTs - firstTs) / 1000)) : 0,
-			// 轮起始数(user + advisor,与折叠/导航/地图同口径)——不是
-			// assistant 消息数(长会话下二者差数十倍,用户当作"轮次"读)。
-			// 有活跃路径时只数主线轮(废弃分支的轮不占当前会话轮数)。
+			// 轮数(与折叠/导航/地图同口径)——不是 assistant 消息数(长会话下
+			// 二者差数十倍,用户当作"轮次"读)。有活跃路径时只数主线轮(废弃
+			// 分支的轮不占当前会话轮数),且按 turn 分组后计数:合并进用户回合
+			// 的顾问笔记不再额外占一轮(与显示分组同一判定)。
 			turns:
 				activePath !== undefined && activePath.size > 0
-					? events.filter(e => (e.kind === "user" || e.kind === "advisor") && e.branch !== true).length
+					? new Set(
+							events
+								.filter(e => (e.kind === "user" || e.kind === "advisor") && e.branch !== true)
+								.map(e => e.turn),
+						).size
 					: turn,
 			calls: toolCalls,
 		},

@@ -188,9 +188,13 @@ function finish(
 	const stats: TrajectoryStats = {
 		durationSec:
 			firstTs !== undefined && lastTs !== undefined ? Math.max(0, Math.round((lastTs - firstTs) / 1000)) : 0,
+		// Distinct turn numbers (merged mid-turn advisor notes share the user
+		// turn) — mirrors buildTrajectory's stats rule exactly.
 		turns:
 			activePath !== undefined && activePath.size > 0
-				? events.filter(e => (e.kind === "user" || e.kind === "advisor") && e.branch !== true).length
+				? new Set(
+						events.filter(e => (e.kind === "user" || e.kind === "advisor") && e.branch !== true).map(e => e.turn),
+					).size
 				: turn,
 		calls: toolCalls,
 	};
