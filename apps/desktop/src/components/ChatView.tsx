@@ -2548,6 +2548,49 @@ export function ChatView({
 		}),
 	].filter((pod): pod is IslandPodModel => pod !== null);
 	const islandPodIds = islandPods.map(pod => pod.id).join(",");
+	/** Idle with nothing to say, the pill rests as the compact avatar badge
+	 *  (data-compact). Notices, pods, work and the open Agent tab all expand
+	 *  it back to full width — see the CSS in gui-chat.css. */
+	const islandCompact =
+		agentIdentity.status.key === "idle" &&
+		!islandNotice &&
+		islandPods.length === 0 &&
+		!agentInfoExpanded &&
+		agentRole.id !== "group";
+	/* Width morph: the pill's width follows its content (status text, notice,
+	 * compact↔full), and an auto width cannot transition — so measure the
+	 * new content width, pin the old one, then spring to the new. The CSS
+	 * max-width ceiling transition alone never moved (content sat under both
+	 * ceilings), which made every state swap a jump. Measured with the
+	 * ceiling lifted, capped at the notice ceiling, then released. */
+	const islandPrevWidth = useRef<number | null>(null);
+	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${islandCompact ? "c" : "f"}|${agentInfoExpanded ? "x" : ""}`;
+	useEffect(() => {
+		const el = agentIslandRef.current;
+		if (!el) return;
+		el.style.transition = "none";
+		el.style.width = "auto";
+		el.style.maxWidth = "none";
+		const measured = Math.min(el.offsetWidth, 520);
+		const prev = islandPrevWidth.current;
+		islandPrevWidth.current = measured;
+		if (prev === null || prev === measured || document.documentElement.classList.contains("gui-motion-off")) {
+			el.style.width = "";
+			el.style.maxWidth = "";
+			el.style.transition = "";
+			return;
+		}
+		el.style.width = `${prev}px`;
+		void el.offsetWidth;
+		el.style.transition = "width 280ms cubic-bezier(0.22, 1, 0.36, 1)";
+		el.style.width = `${measured}px`;
+		const done = window.setTimeout(() => {
+			el.style.width = "";
+			el.style.maxWidth = "";
+			el.style.transition = "";
+		}, 320);
+		return () => window.clearTimeout(done);
+	}, [islandWidthKey]);
 	// A pod that stops applying must not leave its panel open.
 	useEffect(() => {
 		if (openIslandPod !== null && !islandPodIds.split(",").includes(openIslandPod)) setOpenIslandPod(null);
@@ -4337,15 +4380,7 @@ export function ChatView({
 													}
 													data-agent-role={agentRole.id}
 													data-notice={islandNotice ? islandNotice.kind : undefined}
-													data-compact={
-														agentIdentity.status.key === "idle" &&
-														!islandNotice &&
-														islandPods.length === 0 &&
-														!agentInfoExpanded &&
-														agentRole.id !== "group"
-															? "true"
-															: undefined
-													}
+													data-compact={islandCompact ? "true" : undefined}
 													aria-expanded={agentInfoExpanded}
 													title={t(agentInfoExpanded ? "general.agentInfoHide" : "general.agentInfoShow")}
 													onClick={toggleAgentInfo}
