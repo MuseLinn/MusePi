@@ -118,11 +118,13 @@ Tags come from `git ls-remote --tags`. A leading `v` is dropped (`v1.2.3` displa
 
 **Downgrades are refused.** Moving from `2.0.0` to `1.9.0` fails with an explicit error. Going back is an uninstall plus an explicit install of the older version. A version that cannot be ordered (a free-form tag such as `build-42`) is treated as a candidate, matching the catalog rule that any changed tag is an update.
 
+**Update detection agrees everywhere.** The catalog string lags upstream releases, so the market list, the update planner (`checkForUpdates`) and a version-less upgrade all judge against the newest known version — the catalog version raised to the newest published tag when tag reads are cached (five minutes; the list itself never reads the network, it consumes what a detail read warmed, and a detail read teaches the cached list entry the newest version). An upgrade without an explicit choice therefore installs the newest published tag, not the lagging catalog checkout. Detail reads are also cached on the client: reopening a plugin paints the last full detail while revalidating.
+
 **Same repository, same directory.** Installation records `sourceRepo` and `sourcePath`. An upgrade may only stay inside that repository and directory. A catalog that now resolves somewhere else is a replacement, not an update: it is refused until the caller confirms a reinstall (`replace: true`), and the GUI confirmation names the repository (with the directory when it has one) the catalog now reads from — the marketplace name the plugin ID already carries is not new information. Entries installed before these fields existed carry no repository, so the check is unknown rather than failing.
 
 **Failure keeps the previous copy.** The previous cache directory is retained until the new installation is fully registered. If any step fails — clone, compatibility gate, cache write, registry write, runtime link — the previous registry entry and runtime link are restored and the half-installed copy is removed. Cancelling the confirmation writes nothing.
 
-RPC surface: `marketplace.detail` returns `versions` (newest first) and `sourceChanged`; `marketplace.upgrade` accepts `targetVersion`, `expectedVersion`, and `replace`. The CLI keeps upgrading to the catalog version; choosing a published version is a GUI action.
+RPC surface: `marketplace.list` entries carry `latestVersion` (newest known version; the update badge's target); `marketplace.detail` returns `versions` (newest first), `sourceChanged` and `latestVersion`; `marketplace.upgrade` accepts `targetVersion`, `expectedVersion`, and `replace`. Choosing a specific published version is a GUI action; a choice-less upgrade (CLI, card button, upgrade-all) moves to the newest known version.
 
 ## Marketplace sources
 

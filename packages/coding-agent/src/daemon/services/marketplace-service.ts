@@ -14,6 +14,7 @@ import type {
 	MarketplaceRegistryEntry,
 	MarketplaceSourceType,
 } from "../../extensibility/plugins/marketplace/types";
+import { isNewerVersion } from "../../extensibility/plugins/marketplace/version";
 import {
 	MarketplaceInstallMachine,
 	type MarketplaceInstallStartParams,
@@ -380,6 +381,19 @@ export class MarketplaceService implements DaemonService {
 					if (!entry.icon) entry.icon = icons.get(`${entry.name}@${entry.marketplace}`);
 				}
 			}
+			// Raise installed entries to the newest known version: the catalog
+			// string lags upstream releases, while the detail dialog reads the
+			// repository tags. Without this the card showed no update for a
+			// plugin whose detail offered one. Reads only the tag cache a
+			// detail read warmed — the list itself never touches the network.
+			for (const entry of entries) {
+				if (!entry.installed) continue;
+				const latest = await manager.latestKnownVersion(entry.name, entry.marketplace);
+				if (latest === undefined) continue;
+				entry.latestVersion = latest;
+				entry.updateAvailable =
+					entry.installedVersion !== undefined && isNewerVersion(latest, entry.installedVersion);
+			}
 			this.#marketplaceCache = { at: Date.now(), entries };
 		}
 		return { entries: this.#marketplaceCache.entries };
@@ -434,6 +448,19 @@ export class MarketplaceService implements DaemonService {
 						.catch((): PluginVersionChoices => ({ versions: [], sourceChanged: false }))
 				: Promise.resolve<PluginVersionChoices>({ versions: [], sourceChanged: false }),
 		]);
+		// This read just refreshed the tag list: teach the cached list entry
+		// the newest version so closing the dialog shows the same update the
+		// dialog offered, instead of the stale catalog string.
+		const newest = choices.versions[0]?.version;
+		if (newest !== undefined) {
+			if (entry.latestVersion === undefined || isNewerVersion(newest, entry.latestVersion)) {
+				entry.latestVersion = newest;
+			}
+			entry.updateAvailable =
+				entry.installed &&
+				entry.installedVersion !== undefined &&
+				isNewerVersion(entry.latestVersion, entry.installedVersion);
+		}
 		return {
 			...entry,
 			...detail,

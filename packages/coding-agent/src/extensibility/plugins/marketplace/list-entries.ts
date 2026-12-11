@@ -39,6 +39,14 @@ export interface MarketplaceListEntry {
 	installedVersion?: string;
 	/** Catalog version is newer than the active install. */
 	updateAvailable?: boolean;
+	/**
+	 * Newest version known for this plugin: the catalog version, raised to the
+	 * newest published tag when the daemon's tag cache has one (warmed by a
+	 * detail read). The list badge and the detail dialog's version list read
+	 * the same tag set, so `latestVersion` is what keeps them agreeing when
+	 * the catalog string lags a release. Absent only when no version is known.
+	 */
+	latestVersion?: string;
 }
 
 export interface MarketplaceListInput {
@@ -92,5 +100,8 @@ function buildEntry(
 		installedVersion: installedEntry?.version,
 		updateAvailable:
 			installedEntry !== undefined && p.version !== undefined && isNewerVersion(p.version, installedEntry.version),
+		// Seeded with the catalog version; the daemon raises it to the newest
+		// known tag (see `latestKnownVersion`) before serving the list.
+		...(p.version !== undefined ? { latestVersion: p.version } : {}),
 	};
 }

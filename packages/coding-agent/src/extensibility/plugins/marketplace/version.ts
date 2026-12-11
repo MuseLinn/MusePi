@@ -60,6 +60,34 @@ export function sortVersionRefs(refs: readonly PluginVersionRef[]): PluginVersio
 }
 
 /**
+ * In-process TTL cache for `git ls-remote --tags` results, keyed by repository.
+ *
+ * The detail dialog used to pay a network read on every open, so reopening a
+ * plugin felt cache-less (seconds of empty-looking dialog, and a 12s stall
+ * offline). Marketplace managers are rebuilt per RPC, so the cache lives here
+ * at module scope where it survives them. Only successful reads are cached:
+ * a failed lookup (offline, unreachable) must not hide tags for the whole TTL.
+ */
+const REMOTE_VERSIONS_TTL_MS = 5 * 60 * 1000;
+const remoteVersionsCache = new Map<string, { at: number; refs: readonly PluginVersionRef[] }>();
+
+/** Cached tags for `repo`, or undefined when nothing was read recently. Never fetches. */
+export function peekRemotePluginVersions(repo: string): readonly PluginVersionRef[] | undefined {
+	const hit = remoteVersionsCache.get(repo);
+	if (hit === undefined) return undefined;
+	if (Date.now() - hit.at > REMOTE_VERSIONS_TTL_MS) {
+		remoteVersionsCache.delete(repo);
+		return undefined;
+	}
+	return hit.refs;
+}
+
+/** Drop every cached tag list (tests, and callers that just mutated a repository). */
+export function clearRemotePluginVersionsCache(): void {
+	remoteVersionsCache.clear();
+}
+
+/**
  * Versions a repository publishes: its tags.
  *
  * MusePi catalogs name one version per plugin and npm sources are unsupported,
@@ -73,8 +101,12 @@ export async function listRemotePluginVersions(
 	repo: string,
 	timeoutMs = TAG_LIST_TIMEOUT_MS,
 ): Promise<PluginVersionRef[]> {
+	const cached = peekRemotePluginVersions(repo);
+	if (cached !== undefined) return [...cached];
 	try {
-		return sortVersionRefs(versionRefsFromTags(await git.remote.lsTags(repo, { timeoutMs })));
+		const refs = sortVersionRefs(versionRefsFromTags(await git.remote.lsTags(repo, { timeoutMs })));
+		remoteVersionsCache.set(repo, { at: Date.now(), refs });
+		return refs;
 	} catch (err) {
 		logger.debug("Listing plugin repository tags failed", { repo, error: String(err) });
 		return [];

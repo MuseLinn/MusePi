@@ -118,11 +118,13 @@ tag 取自 `git ls-remote --tags`。前导 `v` 会被去掉（`v1.2.3` 显示并
 
 **降级被显式拒绝。** 从 `2.0.0` 到 `1.9.0` 会直接报错；要退回去得先卸载，再显式安装旧版本。无法排序的版本（例如 `build-42` 这类自由 tag）按候选处理，与 catalog「tag 变了就是更新」的既有规则一致。
 
+**更新判定处处一致。** catalog 里的版本字符串会滞后于上游发布，所以市场列表、更新规划器（`checkForUpdates`）与无显式选择的升级都按「已知最新版本」判定——目录版本与已发布的最新 tag 取新者（tag 读取缓存五分钟；列表本身不联网，只消费详情读取预热过的缓存，详情读完也会把最新版本回写给列表条目）。因此无选择的升级装的是最新已发布 tag，而不是滞后的目录 checkout。详情读取在客户端同样有缓存：再次打开插件时先显示上一次的完整详情并在后台刷新。
+
 **同仓同目录。** 安装时会记录 `sourceRepo` 与 `sourcePath`，升级只能停在这个仓库、这个目录里。catalog 若改指别处，那是「替换」而不是「更新」：未确认前拒绝，确认重新安装（`replace: true`）后才执行；GUI 的确认框写明 catalog 现在从哪个仓库（有目录时带上目录）读取——插件名里的 marketplace 名称本身不是新信息，所以不拿它当「新来源」。早于这两个字段安装的条目没有仓库信息，此时校验按「未知」处理，不会误拦。
 
 **失败保留旧副本。** 旧缓存目录会保留到新安装全部登记完成。任一步失败——克隆、兼容性预检、缓存写入、登记表写入、运行时链接——都会恢复旧的登记条目与运行时链接，并清掉装了一半的副本。取消确认不写任何东西。
 
-RPC 面：`marketplace.detail` 返回 `versions`（新版本在前）与 `sourceChanged`；`marketplace.upgrade` 接受 `targetVersion`、`expectedVersion`、`replace`。CLI 仍只升到 catalog 版本；选择已发布版本是 GUI 的能力。
+RPC 面：`marketplace.list` 条目带 `latestVersion`（已知最新版本，即更新徽标的目标版本）；`marketplace.detail` 返回 `versions`（新版本在前）、`sourceChanged` 与 `latestVersion`；`marketplace.upgrade` 接受 `targetVersion`、`expectedVersion`、`replace`。选择某个已发布版本是 GUI 的能力；无选择的升级（CLI、卡片按钮、全部升级）升到已知最新版本。
 
 ## Marketplace 来源
 

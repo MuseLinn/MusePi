@@ -28,10 +28,10 @@ const CATALOGS: Record<string, MarketplaceCatalog> = {
 		plugins: [
 			{
 				name: "modern-web-guidance",
-				description: "Modern Web development best practices",
-				version: "0.0.197",
+				description: "Keep your coding agent up to date with the latest web best practices",
+				version: "1.0.4",
 				source: "./",
-				icon: "https://raw.githubusercontent.com/GoogleChrome/modern-web-guidance/v0.0.197/assets/logo.png",
+				icon: "https://raw.githubusercontent.com/GoogleChrome/modern-web-guidance/v1.0.4/assets/logo.png",
 				// Curated: reviewed by this project, listed first in the market.
 				category: "curated",
 				tags: ["web", "best-practices"],

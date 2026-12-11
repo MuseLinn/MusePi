@@ -23,6 +23,7 @@ import { removeSyncWithRetries } from "@musepi/pi-utils";
 
 import { MarketplaceManager } from "./manager";
 import { buildPluginId } from "./types";
+import { clearRemotePluginVersionsCache, listRemotePluginVersions, peekRemotePluginVersions } from "./version";
 
 // Every case builds a real Git repository and the install path spawns Git
 // several times; on Windows that regularly exceeds Bun's 5s default.
@@ -298,6 +299,45 @@ describe("upgrade rollback", () => {
 		expect(caches).toEqual([]);
 
 		fs.rmSync(lockPath, { recursive: true, force: true });
+	});
+});
+
+describe("remote version cache", () => {
+	test("peek 返回最近一次 ls-remote 的结果，clear 后失效", async () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-version-cache-"));
+		MANAGED_ROOTS.push(root);
+		await runGit(root, ["init", "-q"]);
+		fs.writeFileSync(path.join(root, "f.txt"), "x");
+		await runGit(root, ["add", "-A"]);
+		await runGit(root, ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "v1"]);
+		await runGit(root, ["tag", "v1.2.3"]);
+
+		clearRemotePluginVersionsCache();
+		expect(peekRemotePluginVersions(root)).toBeUndefined();
+		const refs = await listRemotePluginVersions(root);
+		expect(refs).toEqual([{ version: "1.2.3", ref: "v1.2.3" }]);
+		expect(peekRemotePluginVersions(root)).toEqual(refs);
+		clearRemotePluginVersionsCache();
+		expect(peekRemotePluginVersions(root)).toBeUndefined();
+	});
+});
+
+describe("default upgrade target", () => {
+	test("未指定目标版本升级时装最新 tag 而不是滞后的 catalog 版本", async () => {
+		const h = await setup();
+		await h.manager.installPlugin("hello-plugin", "test-marketplace", { targetVersion: "1.0.0" });
+
+		// The cached catalog lags the tags: it names 1.5.0 while v2.0.0 exists.
+		const catalogPath = path.join(h.root, "cache", "marketplaces", "test-marketplace", "marketplace.json");
+		const catalog = JSON.parse(fs.readFileSync(catalogPath, "utf8")) as {
+			plugins: Array<{ version: string }>;
+		};
+		catalog.plugins[0]!.version = "1.5.0";
+		fs.writeFileSync(catalogPath, JSON.stringify(catalog));
+
+		const upgraded = await h.manager.upgradePlugin(PLUGIN_ID, "user");
+		expect(upgraded.version).toBe("2.0.0");
+		expect(await installedVersion(h.manager)).toBe("2.0.0");
 	});
 });
 

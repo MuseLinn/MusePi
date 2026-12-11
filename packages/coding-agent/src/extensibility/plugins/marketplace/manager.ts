@@ -58,7 +58,13 @@ import type {
 	PluginSource,
 } from "./types";
 import { buildPluginId, parsePluginId } from "./types";
-import { isNewerVersion, listRemotePluginVersions, type PluginVersionRef, sortVersionRefs } from "./version";
+import {
+	isNewerVersion,
+	listRemotePluginVersions,
+	type PluginVersionRef,
+	peekRemotePluginVersions,
+	sortVersionRefs,
+} from "./version";
 
 const RUNTIME_PACKAGE_NAME_RE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
 const MAX_RUNTIME_PACKAGE_NAME_LENGTH = 214;
@@ -165,6 +171,16 @@ export interface PluginUpgradeOptions {
 export class MarketplaceManager {
 	#opts: MarketplaceManagerOptions;
 
+	/**
+	 * In-flight catalog refreshes by marketplace name. Opening a plugin detail
+	 * resolves its marketplace twice in parallel (detail body + version list),
+	 * and on a cold cache both used to clone the same repository concurrently:
+	 * the two promotes raced (remove + rename of the same directory) and the
+	 * first open failed until a retry found the winner's clone. One refresh
+	 * per name at a time makes the second caller wait for the first instead.
+	 */
+	#marketplaceRefreshes = new Map<string, Promise<MarketplaceRegistryEntry>>();
+
 	constructor(options: MarketplaceManagerOptions) {
 		this.#opts = options;
 	}
@@ -251,6 +267,17 @@ export class MarketplaceManager {
 	}
 
 	async updateMarketplace(name: string): Promise<MarketplaceRegistryEntry> {
+		const pending = this.#marketplaceRefreshes.get(name);
+		if (pending) return pending;
+		let run: Promise<MarketplaceRegistryEntry>;
+		run = this.#updateMarketplace(name).finally(() => {
+			if (this.#marketplaceRefreshes.get(name) === run) this.#marketplaceRefreshes.delete(name);
+		});
+		this.#marketplaceRefreshes.set(name, run);
+		return run;
+	}
+
+	async #updateMarketplace(name: string): Promise<MarketplaceRegistryEntry> {
 		const reg = await this.#readMarketplacesRegistry();
 		const existing = getMarketplaceEntry(reg, name);
 		if (!existing) {
@@ -700,6 +727,37 @@ export class MarketplaceManager {
 		};
 	}
 
+	/**
+	 * Newest version known for one catalog plugin without any network read:
+	 * the catalog version, raised to the newest recently-published tag when the
+	 * tag cache (`listRemotePluginVersions`, warmed by a detail read) has one.
+	 *
+	 * The market list derives its update badge from this so it agrees with the
+	 * detail dialog, which also reads the tag list. A cold daemon answers with
+	 * the catalog version only — opening the detail once warms the cache and
+	 * the next list reflects it.
+	 */
+	async latestKnownVersion(name: string, marketplace: string): Promise<string | undefined> {
+		const reg = await this.#readMarketplacesRegistry();
+		const mktEntry = getMarketplaceEntry(reg, marketplace);
+		if (!mktEntry) return undefined;
+		let catalog: MarketplaceCatalog;
+		try {
+			catalog = await this.#readCatalog(mktEntry);
+		} catch {
+			return undefined;
+		}
+		const entry = catalog.plugins.find(p => p.name === name);
+		if (!entry) return undefined;
+		let latest = entry.version;
+		const identity = pluginSourceIdentity(entry, mktEntry, catalog.metadata);
+		if (identity.repo) {
+			const newest = peekRemotePluginVersions(identity.repo)?.[0]?.version;
+			if (newest !== undefined && (latest === undefined || isNewerVersion(newest, latest))) latest = newest;
+		}
+		return latest;
+	}
+
 	/** Git ref that delivers `targetVersion`; undefined when only the catalog's own checkout carries it. */
 	async #resolveTargetRef(name: string, marketplace: string, targetVersion: string): Promise<string | undefined> {
 		const { versions } = await this.pluginVersionChoices(name, marketplace);
@@ -977,19 +1035,38 @@ export class MarketplaceManager {
 				const mktEntry = mktReg.marketplaces.find(m => m.name === parsed.marketplace);
 				if (!mktEntry) continue;
 
-				let catalogVersion: string | undefined;
+				let latest: string | undefined;
 				try {
 					const catalog = await this.#readCatalog(mktEntry);
-					catalogVersion = catalog.plugins.find(p => p.name === parsed.name)?.version;
+					const catalogEntry = catalog.plugins.find(p => p.name === parsed.name);
+					latest = catalogEntry?.version;
+					// The catalog string goes stale between refreshes, while the
+					// repository's tags are what the detail dialog offers. Judge
+					// updates against the newest of the two so the list, the
+					// dialog and this planner agree (tag reads are TTL-cached).
+					if (catalogEntry) {
+						const identity = pluginSourceIdentity(catalogEntry, mktEntry, catalog.metadata);
+						if (identity.repo) {
+							try {
+								const listed = await (this.#opts.listVersions ?? listRemotePluginVersions)(identity.repo);
+								const newest = sortVersionRefs(listed)[0]?.version;
+								if (newest !== undefined && (latest === undefined || isNewerVersion(newest, latest))) {
+									latest = newest;
+								}
+							} catch {
+								// Tag discovery is advisory; the catalog version still applies.
+							}
+						}
+					}
 				} catch {
 					continue;
 				}
 
-				if (!catalogVersion || catalogVersion === installed.version) continue;
+				if (!latest || latest === installed.version) continue;
 
 				// Treat newer semver as an update; fall back to inequality for non-semver tags.
-				if (isNewerVersion(catalogVersion, installed.version)) {
-					updates.push({ pluginId, scope, from: installed.version, to: catalogVersion });
+				if (isNewerVersion(latest, installed.version)) {
+					updates.push({ pluginId, scope, from: installed.version, to: latest });
 				}
 			}
 		}
@@ -1056,7 +1133,19 @@ export class MarketplaceManager {
 			throw new Error(`Plugin "${pluginId}" is no longer in marketplace "${parsed.marketplace}".`);
 		}
 
-		const targetVersion = options.targetVersion ?? catalogEntry.version;
+		let targetVersion = options.targetVersion ?? catalogEntry.version;
+		if (options.targetVersion === undefined) {
+			// No explicit choice (card upgrade, upgrade-all): move to the newest
+			// published version. The catalog string can lag the repository tags
+			// (the detail dialog already offers those tags), and installing the
+			// catalog checkout while recording its stale version would leave
+			// the update badge lit forever.
+			const newest = (await this.pluginVersionChoices(parsed.name, parsed.marketplace).catch(() => undefined))
+				?.versions[0]?.version;
+			if (newest !== undefined && (targetVersion === undefined || isNewerVersion(newest, targetVersion))) {
+				targetVersion = newest;
+			}
+		}
 		if (
 			targetVersion !== undefined &&
 			targetVersion !== previous.version &&
@@ -1087,7 +1176,10 @@ export class MarketplaceManager {
 			installed = await this.installPlugin(parsed.name, parsed.marketplace, {
 				force: true,
 				scope: resolvedScope,
-				targetVersion: options.targetVersion,
+				// The resolved target (explicit choice, newest tag, or catalog
+				// version) — an explicit `undefined` here would silently install
+				// the branch head while recording the catalog string.
+				targetVersion,
 				expectedVersion: options.expectedVersion,
 				retainPrevious: true,
 			});

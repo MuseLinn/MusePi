@@ -34,7 +34,7 @@ describe("default curated marketplaces", () => {
 		expect(available.map(entry => entry.name)).toEqual(["superpowers", "modern-web-guidance"]);
 		expect(available.map(entry => entry.icon)).toEqual([
 			"https://raw.githubusercontent.com/obra/superpowers/v7.0.2/assets/app-icon.png",
-			"https://raw.githubusercontent.com/GoogleChrome/modern-web-guidance/v0.0.197/assets/logo.png",
+			"https://raw.githubusercontent.com/GoogleChrome/modern-web-guidance/v1.0.4/assets/logo.png",
 		]);
 		// Both are reviewed by this project, so the market can list them apart
 		// from what anyone may publish. The tag has to survive the listing for

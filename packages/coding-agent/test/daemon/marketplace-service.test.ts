@@ -82,7 +82,9 @@ function seedInstalled(registryPath: string, scope: "user" | "project", version:
 	);
 }
 
-function setup(): Harness {
+function setup(options?: {
+	listVersions?: (repo: string) => Promise<Array<{ version: string; ref: string }>>;
+}): Harness {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-marketplace-svc-"));
 	MANAGED_ROOTS.push(root);
 
@@ -104,6 +106,7 @@ function setup(): Harness {
 			pluginsCacheDir,
 			clearPluginRootsCache: () => {},
 			compatibilityExemptionsPath: path.join(root, "compatibility.json"),
+			...(options?.listVersions ? { listVersions: options.listVersions } : {}),
 		});
 
 	const manager = makeManager();
@@ -187,6 +190,38 @@ describe("marketplace updates", () => {
 		const { entries } = await h.service.list();
 		expect(entries[0]).toMatchObject({ installedVersion: "2.0.0", updateAvailable: false });
 		expect((await h.service.updates()).updates).toEqual([]);
+	});
+
+	test("详情读到更新的 tag 后，列表同步显示可更新（catalog 版本滞后）", async () => {
+		// 市场列表只看 catalog 字符串：上游发了新 tag 而 catalog 还没刷新时，
+		// 卡片不显示更新，但详情页（读 tag 列表）能升级——两处不一致正是本次
+		// 修复的对象。详情读完后列表条目必须学会同一结论。
+		const h = setup({
+			listVersions: async () => [{ version: "1.1.0", ref: "v1.1.0" }],
+		});
+		const fixture = writeMarketplaceSource(h.fixtureRoot, "test-marketplace", "1.0.0");
+		await h.service.addSource({ source: fixture });
+		seedInstalled(h.installedRegistryPath, "user", "1.0.0");
+
+		expect((await h.service.list()).entries[0]).toMatchObject({
+			version: "1.0.0",
+			latestVersion: "1.0.0",
+			installedVersion: "1.0.0",
+			updateAvailable: false,
+		});
+
+		const detail = await h.service.detail({ name: "hello-plugin", marketplace: "test-marketplace" });
+		expect(detail).toMatchObject({ latestVersion: "1.1.0", updateAvailable: true });
+		expect(detail.versions).toContain("1.1.0");
+
+		// 关掉弹窗回到列表（同一份缓存条目被详情回写）：徽标与弹窗一致。
+		expect((await h.service.list()).entries[0]).toMatchObject({
+			latestVersion: "1.1.0",
+			updateAvailable: true,
+		});
+		expect((await h.service.updates()).updates).toEqual([
+			{ pluginId: "hello-plugin@test-marketplace", scope: "user", from: "1.0.0", to: "1.1.0" },
+		]);
 	});
 
 	test("非 semver tag 变化仍视为可更新", async () => {
