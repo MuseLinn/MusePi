@@ -74,6 +74,7 @@ import {
 	writeBotPersonaPart,
 } from "../../bots/store";
 import { type BotTemplate, listBotTemplates } from "../../bots/templates";
+import { type BotWork, isValidWorkId, listBotWorks } from "../../bots/work";
 import type { DaemonService } from "./types";
 
 /** The host surface delete needs; structural so the service stays unit-testable. */
@@ -115,6 +116,14 @@ export interface BotServiceDeps {
 	promptOpening?(sessionId: string, text: string): Promise<void>;
 	/** UI language for the kickoff wording, when the host knows it. */
 	uiLanguage?(): string | undefined;
+	/** Person-initiated delegation actions (the GUI's works surface): the host
+	 *  owns live turns, so cancel/resume/abandon/nudge forward to it with the
+	 *  work's own parties as the actor — the person operates, the record
+	 *  keeps both-side consistency. Absent = identity-only mode refuses. */
+	cancelBotWork?(workId: string): Promise<{ workId: string; status: string } | { error: string }>;
+	resumeBotWork?(workId: string): Promise<{ workId: string; status: string } | { error: string }>;
+	abandonBotWork?(workId: string): Promise<{ workId: string; status: string } | { error: string }>;
+	nudgeBotWork?(workId: string, text: string): Promise<{ ok: true } | { error: string }>;
 }
 
 /** No host: identity-only mode. `bot.delete` then leaves sessions untouched,
@@ -142,6 +151,18 @@ export interface BotListView extends BotIdentity {
 	 * than in each client: the note is prompt material and may be long.
 	 */
 	purpose?: string;
+}
+
+/** A delegation as the GUI reads it: the record plus both parties' names. */
+export interface BotWorkView extends BotWork {
+	fromName: string;
+	toName: string;
+}
+
+/** Validate a delegation reference at the RPC boundary (same grammar as the store). */
+function assertWorkId(route: string, id: unknown): string {
+	if (typeof id !== "string" || !isValidWorkId(id)) throw new Error(`${route}: invalid work id "${String(id)}"`);
+	return id;
 }
 
 /** First non-empty line of a note, trimmed to a row's worth. */
@@ -231,6 +252,11 @@ export class BotService implements DaemonService {
 		"bot.avatarRemove": "avatarRemove",
 		"bot.templates": "templates",
 		"bot.opening": "opening",
+		"bot.works": "works",
+		"bot.workCancel": "workCancel",
+		"bot.workResume": "workResume",
+		"bot.workAbandon": "workAbandon",
+		"bot.workNudge": "workNudge",
 		"bot.delete": "delete",
 	} as const;
 
@@ -524,6 +550,62 @@ export class BotService implements DaemonService {
 		});
 		await prompt(sessionId, text);
 		return { ok: true, started: true, sessionId };
+	}
+
+	/**
+	 * Delegations for the GUI's works surface: the records live under
+	 * `<agentDir>/works/`, read straight from the store (no host needed to
+	 * LIST them). With an `id`, only works that bot handed out or received;
+	 * without, the newest 50 overall. Names resolve from the identities so a
+	 * client never joins ids itself.
+	 */
+	works(params: { id?: unknown } = {}): BotWorkView[] {
+		const agentDir = this.#dir();
+		const botId = params.id !== undefined ? assertBotId("bot.works", params.id) : undefined;
+		const all = listBotWorks({}, agentDir);
+		const involved = botId ? all.filter(work => work.fromBotId === botId || work.toBotId === botId) : all;
+		return involved.slice(0, 50).map(work => ({
+			...work,
+			fromName: readBot(work.fromBotId, agentDir)?.name ?? work.fromBotId,
+			toName: readBot(work.toBotId, agentDir)?.name ?? work.toBotId,
+		}));
+	}
+
+	async workCancel(params: { workId?: unknown } = {}): Promise<{ workId: string; status: string }> {
+		const workId = assertWorkId("bot.workCancel", params.workId);
+		const act = this.#deps.cancelBotWork;
+		if (!act) throw new Error("bot.workCancel: no host can cancel work in this mode");
+		const result = await act(workId);
+		if ("error" in result) throw new Error(`bot.workCancel: ${result.error}`);
+		return result;
+	}
+
+	async workResume(params: { workId?: unknown } = {}): Promise<{ workId: string; status: string }> {
+		const workId = assertWorkId("bot.workResume", params.workId);
+		const act = this.#deps.resumeBotWork;
+		if (!act) throw new Error("bot.workResume: no host can resume work in this mode");
+		const result = await act(workId);
+		if ("error" in result) throw new Error(`bot.workResume: ${result.error}`);
+		return result;
+	}
+
+	async workAbandon(params: { workId?: unknown } = {}): Promise<{ workId: string; status: string }> {
+		const workId = assertWorkId("bot.workAbandon", params.workId);
+		const act = this.#deps.abandonBotWork;
+		if (!act) throw new Error("bot.workAbandon: no host can abandon work in this mode");
+		const result = await act(workId);
+		if ("error" in result) throw new Error(`bot.workAbandon: ${result.error}`);
+		return result;
+	}
+
+	async workNudge(params: { workId?: unknown; text?: unknown } = {}): Promise<{ ok: true }> {
+		const workId = assertWorkId("bot.workNudge", params.workId);
+		if (typeof params.text !== "string" || !params.text.trim()) throw new Error("bot.workNudge: text required");
+		const act = this.#deps.nudgeBotWork;
+		if (!act) throw new Error("bot.workNudge: no host can message a working bot in this mode");
+		const result = await act(workId, params.text.trim());
+		if ("error" in result) throw new Error(`bot.workNudge: ${result.error}`);
+		return { ok: true };
 	}
 
 	async delete(params: { id?: unknown } = {}): Promise<{ ok: boolean }> {

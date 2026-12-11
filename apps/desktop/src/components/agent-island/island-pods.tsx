@@ -1,6 +1,17 @@
 import type { AsyncJobItem } from "@musepi/client-core";
 import { fmtDuration, jobStartMs, jobTypeLabel } from "@musepi/client-core";
-import { ChevronRight, ListChecks, Pause, Play, ShieldAlert, Target, Terminal, X } from "lucide-react";
+import {
+	ArrowRightLeft,
+	ChevronRight,
+	ListChecks,
+	Pause,
+	Play,
+	RotateCcw,
+	ShieldAlert,
+	Target,
+	Terminal,
+	X,
+} from "lucide-react";
 import { t } from "../../i18n/index.js";
 import { type GoalDetail, GoalDetailCard } from "../composer/goal-detail-card";
 import type { TodoPhaseView } from "../composer/todo-panel";
@@ -179,6 +190,153 @@ export function sessionGoalIslandPod({
 		meta: detail.status === "paused" ? t("general.goalStatusPaused") : t("general.goalStatusActive"),
 		panelLabel: t("general.goalMode"),
 		panel: <GoalDetailCard rpc={rpc} sessionId={sessionId} onClose={onClose} onChanged={onChanged} />,
+	};
+}
+
+/** One delegation as the island pod reads it (`bot.works` rows). */
+export interface IslandWorkView {
+	id: string;
+	fromBotId: string;
+	toBotId: string;
+	fromName?: string;
+	toName?: string;
+	task: string;
+	status: string;
+	reply?: string;
+	question?: string;
+	questionAnswer?: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
+function workStatusLabel(status: string): string {
+	switch (status) {
+		case "running":
+			return t("agents.workStatusRunning");
+		case "done":
+			return t("agents.workStatusDone");
+		case "failed":
+			return t("agents.workStatusFailed");
+		case "cancelled":
+			return t("agents.workStatusCancelled");
+		case "abandoned":
+			return t("agents.workStatusAbandoned");
+		default:
+			return status;
+	}
+}
+
+/**
+ * Delegated work between bots, person-visible at last: who handed what to
+ * whom, whether it is still running, what came back — and the same closing
+ * moves the bots have (cancel / abandon / resume / nudge), because a delegation
+ * the person can see but not touch is only half a surface. The panel lists the
+ * newest eight; the full record stays with `check_work` on the bot side.
+ */
+export function worksIslandPod({
+	works,
+	nudges,
+	onNudgeChange,
+	onCancel,
+	onResume,
+	onAbandon,
+	onNudge,
+	onOpenBotChat,
+}: {
+	works: readonly IslandWorkView[];
+	nudges: Readonly<Record<string, string>>;
+	onNudgeChange(workId: string, text: string): void;
+	onCancel(workId: string): void;
+	onResume(workId: string): void;
+	onAbandon(workId: string): void;
+	onNudge(workId: string): void;
+	onOpenBotChat(botId: string): void;
+}): IslandPodModel | null {
+	if (works.length === 0) return null;
+	const running = works.filter(work => work.status === "running");
+	const waitingAnswer = works.filter(work => work.status === "running" && work.question && !work.questionAnswer);
+	return {
+		id: "works",
+		icon: <ArrowRightLeft size={14} />,
+		dotTone: waitingAnswer.length > 0 ? "warn" : running.length > 0 ? "accent" : undefined,
+		label:
+			running.length > 0
+				? t("agents.worksRunningLabel", { count: String(running.length) })
+				: (works[0]?.task ?? t("agents.worksTitle")),
+		meta: waitingAnswer.length > 0 ? t("agents.worksWaitingAnswer") : undefined,
+		count: running.length > 1 ? String(running.length) : undefined,
+		panelLabel: t("agents.worksTitle"),
+		panel: (
+			<div className="gui-island-works">
+				{works.slice(0, 8).map(work => {
+					const pendingQuestion = work.status === "running" && Boolean(work.question) && !work.questionAnswer;
+					return (
+						<div key={work.id} className="gui-island-work" data-status={work.status}>
+							<div className="gui-island-work-head">
+								<span className="gui-island-work-route">
+									{work.fromName ?? work.fromBotId} →{" "}
+									<button
+										type="button"
+										className="gui-island-work-open"
+										title={t("agents.worksOpenChat")}
+										onClick={() => onOpenBotChat(work.toBotId)}
+									>
+										{work.toName ?? work.toBotId}
+									</button>
+								</span>
+								<span className="gui-island-work-status">{workStatusLabel(work.status)}</span>
+							</div>
+							<div className="gui-island-work-task" title={work.task}>
+								{work.task}
+							</div>
+							{pendingQuestion ? (
+								<div className="gui-island-work-question">
+									{t("agents.worksWaitingAnswer")}: {work.question}
+								</div>
+							) : null}
+							{work.reply ? <div className="gui-island-work-reply">{work.reply}</div> : null}
+							<div className="gui-island-work-actions">
+								{work.status === "running" ? (
+									<>
+										<input
+											className="gui-island-work-nudge"
+											value={nudges[work.id] ?? ""}
+											placeholder={t("agents.worksNudgePlaceholder")}
+											aria-label={t("agents.worksNudgePlaceholder")}
+											onChange={event => onNudgeChange(work.id, event.target.value)}
+											onKeyDown={event => {
+												if (event.key === "Enter" && (nudges[work.id] ?? "").trim()) onNudge(work.id);
+											}}
+										/>
+										<button
+											type="button"
+											className="gui-goal-btn"
+											disabled={!(nudges[work.id] ?? "").trim()}
+											onClick={() => onNudge(work.id)}
+										>
+											{t("agents.worksNudgeSend")}
+										</button>
+										<button type="button" className="gui-goal-btn" onClick={() => onCancel(work.id)}>
+											<X size={12} /> {t("agents.worksCancel")}
+										</button>
+										<button type="button" className="gui-goal-btn" onClick={() => onAbandon(work.id)}>
+											{t("agents.worksAbandon")}
+										</button>
+									</>
+								) : work.status === "abandoned" || work.status === "failed" ? (
+									<button type="button" className="gui-goal-btn" onClick={() => onResume(work.id)}>
+										<RotateCcw size={12} /> {t("agents.worksResume")}
+									</button>
+								) : null}
+							</div>
+						</div>
+					);
+				})}
+				{works.length > 8 ? (
+					<div className="gui-island-work-more">{t("agents.worksMore", { count: String(works.length - 8) })}</div>
+				) : null}
+			</div>
+		),
 	};
 }
 

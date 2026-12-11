@@ -798,6 +798,10 @@ export class DaemonServer {
 					if (agent.isStreaming) await agent.followUp(text, undefined, { synthetic: true });
 					else await agent.prompt(text, { synthetic: true });
 				},
+				cancelBotWork: workId => this.#host.cancelWorkById(workId),
+				resumeBotWork: workId => this.#host.resumeWorkById(workId),
+				abandonBotWork: workId => this.#host.abandonWorkById(workId),
+				nudgeBotWork: (workId, text) => this.#host.nudgeWorkById(workId, text),
 			}),
 		);
 		// GroupService：房间身份 + 路由，会话面接宿主。房间自己的会话与 bot 的
@@ -7281,6 +7285,23 @@ export class DaemonServer {
 			}
 			case "bot.templates": {
 				return this.#services.get<BotService>("bots").templates();
+			}
+			case "bot.works": {
+				return this.#services.get<BotService>("bots").works((params ?? {}) as { id?: unknown });
+			}
+			case "bot.workCancel": {
+				return this.#services.get<BotService>("bots").workCancel((params ?? {}) as { workId?: unknown });
+			}
+			case "bot.workResume": {
+				return this.#services.get<BotService>("bots").workResume((params ?? {}) as { workId?: unknown });
+			}
+			case "bot.workAbandon": {
+				return this.#services.get<BotService>("bots").workAbandon((params ?? {}) as { workId?: unknown });
+			}
+			case "bot.workNudge": {
+				return this.#services
+					.get<BotService>("bots")
+					.workNudge((params ?? {}) as { workId?: unknown; text?: unknown });
 			}
 			case "group.list": {
 				return this.#services.get<GroupService>("groups").list();

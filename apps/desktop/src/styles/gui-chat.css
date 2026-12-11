@@ -7946,6 +7946,104 @@ body.gui-resizing .gui-pane-right {
 	flex-direction: column;
 	gap: 8px;
 }
+/* Delegations: one block per work — route line, task, pending question or
+ * reply, closing actions. Rows separate by hairline, like pod rows. */
+.gui-island-works {
+	display: flex;
+	flex-direction: column;
+}
+.gui-island-work {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px 2px;
+}
+.gui-island-work + .gui-island-work {
+	border-top: 0.5px solid var(--border);
+}
+.gui-island-work-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+.gui-island-work-route {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 600;
+	color: var(--color-text);
+}
+.gui-island-work-open {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.gui-island-work-status {
+	flex: none;
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+}
+.gui-island-work[data-status="failed"] .gui-island-work-status,
+.gui-island-work[data-status="abandoned"] .gui-island-work-status {
+	color: var(--color-danger);
+}
+.gui-island-work-task {
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+.gui-island-work-question {
+	color: var(--color-warning);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+.gui-island-work-reply {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+	display: -webkit-box;
+	-webkit-line-clamp: 4;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+.gui-island-work-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 2px;
+}
+.gui-island-work-nudge {
+	flex: 1 1 140px;
+	min-width: 0;
+	height: 26px;
+	padding: 0 8px;
+	border: 1px solid var(--glass-hairline);
+	border-radius: var(--radius-sm);
+	background: color-mix(in srgb, var(--color-surface-raised) 70%, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+}
+.gui-island-work-more {
+	padding: 6px 2px 2px;
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+	text-align: center;
+}
 .gui-island-goal-objective {
 	font-size: var(--ui-font-size-sm);
 	line-height: 1.45;

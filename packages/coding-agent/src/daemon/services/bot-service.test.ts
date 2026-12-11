@@ -12,6 +12,7 @@ import {
 	writeBot,
 	writeBotPersonaPart,
 } from "../../bots/store";
+import { createBotWork, updateBotWork } from "../../bots/work";
 import { BotService, type BotServiceDeps } from "./bot-service";
 
 /** A temp agent dir; `MUSEPI_BOT_WORKSPACE` is cleared so the default
@@ -35,6 +36,54 @@ function fakeHost(botSessions: Record<string, string> = {}, refuse: string[] = [
 	};
 	return { deps, deleted };
 }
+
+describe("BotService works", () => {
+	it("lists delegations involving a bot, with names resolved, newest first", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief" });
+		service.upsert({ id: "writer", name: "Writer" });
+		const first = createBotWork({ fromBotId: "chief", toBotId: "writer", task: "一" }, agentDir, 1_000);
+		const other = createBotWork({ fromBotId: "writer", toBotId: "chief", task: "二" }, agentDir, 2_000);
+		createBotWork({ fromBotId: "ghost-a", toBotId: "ghost-b", task: "无关" }, agentDir, 3_000);
+		updateBotWork(first.id, { status: "done", reply: "好了" }, agentDir, 4_000);
+
+		const chiefWorks = service.works({ id: "chief" });
+		expect(chiefWorks.map(work => work.id)).toEqual([other.id, first.id]);
+		expect(chiefWorks[0]).toMatchObject({ fromName: "Writer", toName: "Chief", task: "二" });
+		expect(chiefWorks[1]).toMatchObject({ status: "done", reply: "好了" });
+		// No id = the whole ledger, capped.
+		expect(service.works({})).toHaveLength(3);
+		expect(() => service.works({ id: "../escape" })).toThrow(/^bot\.works:/);
+	});
+
+	it("forwards person actions to the host deps and refuses without one", async () => {
+		const agentDir = tempAgentDir();
+		const calls: string[] = [];
+		const deps: BotServiceDeps = {
+			botSession: () => null,
+			deleteSession: async () => {},
+			cancelBotWork: async workId => {
+				calls.push(`cancel:${workId}`);
+				return { workId, status: "cancelled" };
+			},
+			resumeBotWork: async workId => ({ error: `delegation "${workId}" is done` }),
+			nudgeBotWork: async (workId, text) => {
+				calls.push(`nudge:${workId}:${text}`);
+				return { ok: true };
+			},
+		};
+		const service = new BotService(agentDir, deps);
+		await expect(service.workCancel({ workId: "w1-aa" })).resolves.toEqual({ workId: "w1-aa", status: "cancelled" });
+		await expect(service.workResume({ workId: "w1-bb" })).rejects.toThrow(
+			'bot.workResume: delegation "w1-bb" is done',
+		);
+		await expect(service.workNudge({ workId: "w1-cc", text: " 加油 " })).resolves.toEqual({ ok: true });
+		expect(calls).toEqual(["cancel:w1-aa", "nudge:w1-cc:加油"]);
+		await expect(service.workAbandon({ workId: "w1-dd" })).rejects.toThrow(/no host/);
+		await expect(service.workNudge({ workId: "bad id!", text: "x" })).rejects.toThrow(/^bot\.workNudge:/);
+	});
+});
 
 describe("BotService", () => {
 	it("lists, upserts and gets through the store", () => {

@@ -135,9 +135,11 @@ import { IslandDeck, type IslandPodModel } from "./agent-island/island-deck";
 import {
 	approvalsIslandPod,
 	groupGoalIslandPod,
+	type IslandWorkView,
 	jobsIslandPod,
 	sessionGoalIslandPod,
 	todoIslandPod,
+	worksIslandPod,
 } from "./agent-island/island-pods";
 import { useSessionTodos } from "./agent-island/use-session-todos";
 import { AVATAR_PRESETS } from "./avatar-presets";
@@ -2514,6 +2516,78 @@ export function ChatView({
 		if (goalSurface === "island" && agentRole.id === "coder") refreshSessionGoal();
 		else setSessionGoalDetail(null);
 	}, [goalSurface, agentRole.id, refreshSessionGoal]);
+	/**
+	 * Open a bot's own conversation (works pod's receiver jump, private-chat
+	 * faces). `session.create { botId }` is idempotent — one conversation
+	 * per bot — so this resumes the bot's chat rather than minting a second.
+	 */
+	const openBotChat = useCallback(
+		async (botId: string): Promise<void> => {
+			if (!rpc) return;
+			try {
+				const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId });
+				onOpenSession?.(sessionId);
+			} catch {
+				// A bot that no longer exists simply does not open; the chat stays.
+			}
+		},
+		[rpc, onOpenSession],
+	);
+	/**
+	 * Delegations involving this conversation's bot (or its room's members),
+	 * for the island works pod: the record the bots keep between themselves,
+	 * made person-visible with the same closing moves. Polled on the lane
+	 * cadence like the room record; actions refresh immediately.
+	 */
+	const [botWorks, setBotWorks] = useState<IslandWorkView[]>([]);
+	const [workNudges, setWorkNudges] = useState<Record<string, string>>({});
+	const refreshBotWorks = useCallback((): void => {
+		if (!rpc || (!sessionBotId && !roomId)) {
+			setBotWorks([]);
+			return;
+		}
+		void rpc
+			.request<IslandWorkView[]>("bot.works", {})
+			.then(list => setBotWorks(Array.isArray(list) ? list : []))
+			.catch(() => {});
+	}, [rpc, sessionBotId, roomId]);
+	useEffect(() => {
+		refreshBotWorks();
+		if (!sessionBotId && !roomId) return undefined;
+		const timer = window.setInterval(refreshBotWorks, 15_000);
+		return () => window.clearInterval(timer);
+	}, [refreshBotWorks, sessionBotId, roomId]);
+	const actOnBotWork = useCallback(
+		(method: "bot.workCancel" | "bot.workResume" | "bot.workAbandon", workId: string): void => {
+			if (!rpc) return;
+			void rpc
+				.request(method, { workId })
+				.then(refreshBotWorks)
+				.catch(() => refreshBotWorks());
+		},
+		[rpc, refreshBotWorks],
+	);
+	const nudgeBotWork = useCallback(
+		(workId: string): void => {
+			const text = (workNudges[workId] ?? "").trim();
+			if (!rpc || !text) return;
+			void rpc
+				.request("bot.workNudge", { workId, text })
+				.then(() => {
+					setWorkNudges(prev => {
+						const next = { ...prev };
+						delete next[workId];
+						return next;
+					});
+					refreshBotWorks();
+				})
+				.catch(() => {});
+		},
+		[rpc, workNudges, refreshBotWorks],
+	);
+	const sessionWorks = sessionBotId
+		? botWorks.filter(work => work.fromBotId === sessionBotId || work.toBotId === sessionBotId)
+		: [];
 	const islandPods: IslandPodModel[] = [
 		goalSurface === "island"
 			? sessionGoalIslandPod({
@@ -2537,6 +2611,16 @@ export function ChatView({
 			appendText: todoBoard.appendText,
 			onAppendChange: todoBoard.setAppendText,
 			onOp: todoBoard.op,
+		}),
+		worksIslandPod({
+			works: sessionWorks,
+			nudges: workNudges,
+			onNudgeChange: (workId, text) => setWorkNudges(prev => ({ ...prev, [workId]: text })),
+			onCancel: workId => actOnBotWork("bot.workCancel", workId),
+			onResume: workId => actOnBotWork("bot.workResume", workId),
+			onAbandon: workId => actOnBotWork("bot.workAbandon", workId),
+			onNudge: nudgeBotWork,
+			onOpenBotChat: botId => void openBotChat(botId),
 		}),
 		jobsIslandPod({
 			running: runningJobs,
@@ -3759,14 +3843,37 @@ export function ChatView({
 			onSetStatus: setRoomGoalStatus,
 		}),
 	].filter((pod): pod is IslandPodModel => pod !== null);
+	// A room's delegations: works handed out or received by any member.
+	const groupWorks = roomId
+		? botWorks.filter(work => roomMembers.some(member => member.id === work.fromBotId || member.id === work.toBotId))
+		: [];
+	const groupWorksPods: IslandPodModel[] = [
+		worksIslandPod({
+			works: groupWorks,
+			nudges: workNudges,
+			onNudgeChange: (workId, text) => setWorkNudges(prev => ({ ...prev, [workId]: text })),
+			onCancel: workId => actOnBotWork("bot.workCancel", workId),
+			onResume: workId => actOnBotWork("bot.workResume", workId),
+			onAbandon: workId => actOnBotWork("bot.workAbandon", workId),
+			onNudge: nudgeBotWork,
+			onOpenBotChat: botId => void openBotChat(botId),
+		}),
+	].filter((pod): pod is IslandPodModel => pod !== null);
 	// The full pod list and the resting-hidden deck decision live here,
 	// after BOTH pod sources exist (session pods above, room goal here).
-	const allIslandPods = [...roomGoalPods, ...islandPods];
+	const allIslandPods = [...roomGoalPods, ...groupWorksPods, ...islandPods];
+	// A delegation whose receiver is waiting on THIS bot's answer counts as
+	// pending on the resting badge (the works pod itself folds away).
+	const pendingWorkQuestions = botWorks.filter(
+		work =>
+			work.status === "running" && Boolean(work.question) && !work.questionAnswer && work.fromBotId === sessionBotId,
+	).length;
 	const islandPendingCount =
 		(snap?.approvals.length ?? 0) +
 		runningJobs.length +
 		(todoBoard.hasActive ? 1 : 0) +
 		roomGoalPods.length +
+		pendingWorkQuestions +
 		(goalSurface === "island" && sessionGoalDetail?.enabled ? 1 : 0);
 	const islandDeckHidden =
 		agentIdentity.status.key === "idle" &&
@@ -3945,25 +4052,6 @@ export function ChatView({
 			alive = false;
 		};
 	}, [rpc, agentRole]);
-
-	/**
-	 * Open a bot's own conversation from a private chat's face.
-	 *
-	 * `session.create { botId }` is idempotent — one conversation per bot — so
-	 * this resumes the bot's chat rather than minting a second one.
-	 */
-	const openBotChat = useCallback(
-		async (botId: string): Promise<void> => {
-			if (!rpc) return;
-			try {
-				const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId });
-				onOpenSession?.(sessionId);
-			} catch {
-				// A bot that no longer exists simply does not open; the chat stays.
-			}
-		},
-		[rpc, onOpenSession],
-	);
 
 	/**
 	 * Open the bot a `@mention` names.

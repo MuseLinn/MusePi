@@ -119,6 +119,9 @@ A failed call is shown either way. That rule lives in `toolRowHidden` and is not
 | `bot.persona` | `{ id }` | `{ identity, soul, user }` |
 | `bot.personaWrite` | `{ id, part, text }` | `{ ok: true }` |
 | `bot.delete` | `{ id }` | `{ ok: boolean }` |
+| `bot.works` | `{ id? }` | delegation records involving that bot (from/to names resolved; newest first, capped at 50) — the GUI works surface's read side |
+| `bot.workCancel` / `bot.workResume` / `bot.workAbandon` | `{ workId }` | person-initiated delegations actions, forwarded to the host with the work's own party as actor |
+| `bot.workNudge` | `{ workId, text }` | send the person a note into the working receiver's turn (`message_bot` tell semantics, `re <work>` context) |
 
 `bot.flags` is its own route rather than fields on `bot.upsert` because an upsert replaces the whole identity: a rename that did not resend a flag would silently clear it. An upsert carries the stored flags over instead, so the gestures never interact. All three marks share one route because they are three fields of one `bot.json` — a route per flag would have each write read the other two's older value and overwrite it. Every field is optional and an omitted one is left alone.
 
@@ -281,6 +284,7 @@ The list is drawn the way the reference clients draw theirs:
 - **A dot marks a reply this client has not looked at**, on a bot's row and on a room's alike. Unread is a fact about the READER, not about the bot, so it lives on the client (`musepi-bot-seen:<id>`, the last time that client opened the bot): the same bot can be read on the phone and still be new on the desktop, and that is correct rather than a disagreement. Opening the bot marks it read — after the conversation is actually open, not before the call that opens it: a refused open must leave the dot, because nothing was read. The dot clears on that gesture rather than on the next poll, so it does not linger after the click. A bot that has never spoken has no dot — there is nothing to have missed. Bots and rooms use separate key prefixes: an id can be both in principle, and one marking the other read would hide a real reply. A turn in progress is not unread: the row already says "working", and a dot beside it would claim there is an answer waiting that does not exist yet. The dot appears when the turn settles. A room is the same: while one of its members is answering, the row says who is speaking and carries no dot.
 
 The dot follows the bot rather than the row, so pinning a bot with unread lines does not hide them — it sits in the tile's top-left corner, clear of the main bot's crown at the face's bottom-right.
+- **Delegations are visible on the island.** A bot chat (or a room, for its members' works) carries a works pod: who handed what to whom, the status, the reply, a receiver question still waiting on an answer — with the same closing moves the bots have (cancel, abandon, resume, and a note into the working bot's turn), because a delegation the person can only watch is half a surface. A question waiting on THIS bot's answer counts on the resting badge, so it is visible before the deck unfolds.
 - **Selecting is opening.** There is one conversation per bot, so clicking a row or tile starts (or resumes) it; there is no separate "start chat" control.
 - **The panel lands on the main bot** when it first has rows: that bot is selected, not opened, because asking for the lane is not asking for a conversation.
 

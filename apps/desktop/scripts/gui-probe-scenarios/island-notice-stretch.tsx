@@ -236,6 +236,74 @@ const scenarios = {
 			podRows: 1,
 		},
 	},
+
+	// The delegations pod: a running work with a question waiting on an
+	// answer, an abandoned one offering resume — the person's window into
+	// work the bots handed each other.
+	"island-works-pod": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { IslandDeck } = await import("../../src/components/agent-island/island-deck");
+			const { worksIslandPod } = await import("../../src/components/agent-island/island-pods");
+			const pod = worksIslandPod({
+				works: [
+					{
+						id: "w2-aa",
+						fromBotId: "chief",
+						toBotId: "writer",
+						fromName: "Chief",
+						toName: "Writer",
+						task: "做 A 版海报",
+						status: "running",
+						question: "尺寸用多大？",
+						createdAt: 1,
+						updatedAt: 2,
+					},
+					{
+						id: "w1-bb",
+						fromBotId: "chief",
+						toBotId: "writer",
+						fromName: "Chief",
+						toName: "Writer",
+						task: "写发布说明",
+						status: "abandoned",
+						createdAt: 1,
+						updatedAt: 2,
+					},
+				],
+				nudges: {},
+				onNudgeChange: () => {},
+				onCancel: () => {},
+				onResume: () => {},
+				onAbandon: () => {},
+				onNudge: () => {},
+				onOpenBotChat: () => {},
+			});
+			await mount(
+				<div style={{ position: "relative", height: 420, background: "var(--bg)", width: 720 } as CSSProperties}>
+					<IslandDeck pods={pod ? [pod] : []} openId="works" onToggle={() => {}} />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 500));
+		},
+		async measure(body: ParentNode) {
+			const rows = body.querySelectorAll(".gui-island-work");
+			const text = body.textContent ?? "";
+			return {
+				workRows: rows.length,
+				questionVisible: text.includes("尺寸用多大？"),
+				hasNudgeInput: body.querySelector(".gui-island-work-nudge") !== null,
+				resumeOffered: text.includes("恢复") || text.includes("Resume"),
+			};
+		},
+		expect: {
+			workRows: 2,
+			questionVisible: true,
+			hasNudgeInput: true,
+			resumeOffered: true,
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

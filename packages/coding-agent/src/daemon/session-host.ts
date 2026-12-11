@@ -2765,6 +2765,46 @@ export class DaemonSessionHost {
 		return { botId: target.id, name: target.name, stoppedWorks: runningWorks.length };
 	}
 
+	/** Person-initiated delegation actions for the GUI works surface: each
+	 *  forwards to the bot-facing method with the work's own party as actor,
+	 *  so the same gates and records apply whoever pressed the button. */
+	async cancelWorkById(workId: string): Promise<{ workId: string; status: string } | { error: string }> {
+		const work = readBotWork(workId, this.agentDir());
+		if (!work) return { error: `no delegation "${workId}" exists` };
+		return this.cancelBotWork({ workId, fromBotId: work.fromBotId });
+	}
+
+	async resumeWorkById(workId: string): Promise<{ workId: string; status: string } | { error: string }> {
+		const work = readBotWork(workId, this.agentDir());
+		if (!work) return { error: `no delegation "${workId}" exists` };
+		return this.resumeBotWork({ workId, fromBotId: work.fromBotId });
+	}
+
+	async abandonWorkById(workId: string): Promise<{ workId: string; status: string } | { error: string }> {
+		const work = readBotWork(workId, this.agentDir());
+		if (!work) return { error: `no delegation "${workId}" exists` };
+		return this.abandonBotWork({ workId, fromBotId: work.toBotId });
+	}
+
+	/** Send the person a nudge into a working receiver's turn (tell: wakes/
+	 *  steers without waiting for a reply the person does not need here). */
+	async nudgeWorkById(workId: string, text: string): Promise<{ ok: true } | { error: string }> {
+		const work = readBotWork(workId, this.agentDir());
+		if (!work) return { error: `no delegation "${workId}" exists` };
+		try {
+			await this.sendBotMessage({
+				fromBotId: work.fromBotId,
+				botId: work.toBotId,
+				mode: "tell",
+				message: text,
+				context: `re ${work.id}`,
+			});
+			return { ok: true };
+		} catch (error) {
+			return { error: error instanceof Error ? error.message : String(error) };
+		}
+	}
+
 	#dynamicPluginTools(): CustomTool[] {
 		return createExtensionRuntimeTools(ctx => {
 			const id = ctx.sessionManager.getSessionId();
