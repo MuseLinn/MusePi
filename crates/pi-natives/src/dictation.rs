@@ -1,8 +1,6 @@
-#[cfg(windows)]
-use napi::threadsafe_function::ThreadsafeFunctionCallMode;
 use napi::{
 	bindgen_prelude::Result,
-	threadsafe_function::{ThreadsafeFunction, UnknownReturnValue},
+	threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode, UnknownReturnValue},
 };
 use napi_derive::napi;
 #[cfg(windows)]
@@ -14,6 +12,10 @@ type DictationCallback = ThreadsafeFunction<String, UnknownReturnValue>;
 pub struct DictationKeyMonitor {
 	#[cfg(windows)]
 	monitor: Mutex<Option<windows_hook::WindowsDictationMonitor>>,
+	#[cfg(target_os = "macos")]
+	monitor: Mutex<Option<macos_hook::MacDictationMonitor>>,
+	#[cfg(target_os = "linux")]
+	monitor: Mutex<Option<linux_hook::LinuxDictationMonitor>>,
 }
 
 #[napi]
@@ -23,20 +25,38 @@ impl DictationKeyMonitor {
 		accelerator: String,
 		#[napi(ts_arg_type = "(event: \"press\" | \"release\") => void")] callback: DictationCallback,
 	) -> Result<Self> {
-		let chord = HoldChord::parse(&accelerator).map_err(napi::Error::from_reason)?;
 		#[cfg(windows)]
 		{
+			let chord = HoldChord::parse(&accelerator).map_err(napi::Error::from_reason)?;
 			Ok(Self {
 				monitor: Mutex::new(Some(windows_hook::WindowsDictationMonitor::start(
 					chord, callback,
 				)?)),
 			})
 		}
-		#[cfg(not(windows))]
+		#[cfg(target_os = "macos")]
 		{
-			let _ = (chord, callback);
+			Ok(Self {
+				monitor: Mutex::new(Some(macos_hook::MacDictationMonitor::start(
+					&accelerator,
+					callback,
+				)?)),
+			})
+		}
+		#[cfg(target_os = "linux")]
+		{
+			Ok(Self {
+				monitor: Mutex::new(Some(linux_hook::LinuxDictationMonitor::start(
+					&accelerator,
+					callback,
+				)?)),
+			})
+		}
+		#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+		{
+			let _ = (accelerator, callback);
 			Err(napi::Error::from_reason(
-				"Hold-to-talk keyboard monitoring is only supported on Windows",
+				"Hold-to-talk keyboard monitoring is only supported on Windows, macOS, and Linux (X11)",
 			))
 		}
 	}
@@ -50,23 +70,35 @@ impl DictationKeyMonitor {
 		)
 	)]
 	pub fn close(&self) {
-		#[cfg(windows)]
+		#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 		self.monitor.lock().take();
 	}
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(
+	not(windows),
+	allow(dead_code, reason = "shared chord reducer is exercised by tests off-Windows")
+)]
 pub enum DictationTransition {
 	Press,
 	Release,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(
+	not(windows),
+	allow(dead_code, reason = "Windows VK chord; macOS/Linux parse their own")
+)]
 pub struct HoldChord {
 	key:       u32,
 	modifiers: Vec<u32>,
 }
 
+#[cfg_attr(
+	not(windows),
+	allow(dead_code, reason = "Windows VK chord; exercised by tests off-Windows")
+)]
 impl HoldChord {
 	pub fn parse(accelerator: &str) -> std::result::Result<Self, String> {
 		let mut modifiers = Vec::new();
@@ -105,6 +137,10 @@ impl HoldChord {
 	}
 }
 
+#[cfg_attr(
+	not(windows),
+	allow(dead_code, reason = "Windows VK table; macOS/Linux parse their own")
+)]
 fn parse_key(token: &str) -> std::result::Result<u32, String> {
 	let named = match token {
 		"Space" => 0x20,
@@ -144,12 +180,20 @@ fn parse_key(token: &str) -> std::result::Result<u32, String> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(
+	not(windows),
+	allow(dead_code, reason = "shared chord reducer exercised by tests off-Windows")
+)]
 pub enum KeyEventKind {
 	Down,
 	Up,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(
+	not(windows),
+	allow(dead_code, reason = "shared chord reducer exercised by tests off-Windows")
+)]
 pub struct KeyEvent {
 	pub key:            u32,
 	pub kind:           KeyEventKind,
@@ -157,11 +201,19 @@ pub struct KeyEvent {
 	pub modifiers_held: bool,
 }
 
+#[cfg_attr(
+	not(windows),
+	allow(dead_code, reason = "shared chord reducer exercised by tests off-Windows")
+)]
 pub struct HoldChordMonitor {
 	chord:  HoldChord,
 	active: bool,
 }
 
+#[cfg_attr(
+	not(windows),
+	allow(dead_code, reason = "shared chord reducer exercised by tests off-Windows")
+)]
 impl HoldChordMonitor {
 	pub const fn new(chord: HoldChord) -> Self {
 		Self { chord, active: false }
@@ -330,6 +382,543 @@ mod windows_hook {
 				&& worker.thread().id() != thread::current().id()
 			{
 				let _ = worker.join();
+			}
+		}
+	}
+}
+
+/// macOS listen-only session event tap: physical KeyDown/KeyUp for the
+/// chord key with required modifier flags held. Creating the tap needs
+/// Input Monitoring permission; without it creation returns null and
+/// start() fails so the caller can fall back to the toggle shortcut.
+#[cfg(target_os = "macos")]
+mod macos_hook {
+	use std::{
+		ffi::{NonNull, c_void},
+		sync::{
+			Arc, Mutex,
+			atomic::{AtomicBool, Ordering},
+		},
+		thread::{self, JoinHandle},
+	};
+
+	use napi::bindgen_prelude::Result;
+	use objc2_core_foundation::{CFMachPort, CFRetained, CFRunLoop, CFRunLoopMode};
+	use objc2_core_graphics::{
+		CGEvent, CGEventField, CGEventFlags, CGEventTapCallBack, CGEventTapLocation,
+		CGEventTapOptions, CGEventTapPlacement, CGEventTapProxy, CGEventType,
+	};
+
+	use super::{DictationCallback, ThreadsafeFunctionCallMode};
+
+	struct MacChord {
+		keycode:   u32,
+		modifiers: CGEventFlags,
+	}
+
+	struct MacMonitorContext {
+		chord:    MacChord,
+		callback: DictationCallback,
+		pressed:  AtomicBool,
+		tap_port: Mutex<Option<CFRetained<CFMachPort>>>,
+	}
+
+	fn parse_chord(accelerator: &str) -> std::result::Result<MacChord, String> {
+		let mut modifiers = CGEventFlags::empty();
+		let mut keycode: Option<u32> = None;
+		for token in accelerator.split('+').map(str::trim) {
+			match token.to_ascii_lowercase().as_str() {
+				"commandorcontrol" | "command" | "cmd" | "super" | "meta" | "win" => {
+					modifiers |= CGEventFlags::MaskCommand;
+				},
+				"control" | "ctrl" => modifiers |= CGEventFlags::MaskControl,
+				"alt" | "option" => modifiers |= CGEventFlags::MaskAlternate,
+				"shift" => modifiers |= CGEventFlags::MaskShift,
+				_ => {
+					if keycode.is_some() {
+						return Err(format!("multiple main keys in {accelerator}"));
+					}
+					keycode = Some(mac_keycode(token)?);
+				},
+			}
+		}
+		if modifiers.is_empty() {
+			return Err("hold chord requires a modifier".into());
+		}
+		Ok(MacChord {
+			keycode: keycode.ok_or_else(|| "hold chord requires a main key".to_string())?,
+			modifiers,
+		})
+	}
+
+	/// ANSI virtual keycodes for the accelerator tokens the capture UI can
+	/// produce (letters, digits, F1–F20, and the named keys).
+	fn mac_keycode(token: &str) -> std::result::Result<u32, String> {
+		let named = match token {
+			"Space" => 49,
+			"Enter" | "Return" => 36,
+			"Tab" => 48,
+			"Backspace" | "Delete" => 51,
+			"Escape" => 53,
+			"ArrowLeft" => 123,
+			"ArrowRight" => 124,
+			"ArrowDown" => 125,
+			"ArrowUp" => 126,
+			"Home" => 115,
+			"End" => 119,
+			"PageUp" => 116,
+			"PageDown" => 121,
+			_ => {
+				if let Some(number) = token
+					.strip_prefix('F')
+					.and_then(|value| value.parse::<u32>().ok())
+					&& (1..=20).contains(&number)
+				{
+					[
+						122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64,
+						79, 80, 90,
+					][(number - 1) as usize]
+				} else if token.len() == 1 {
+					let ch = token
+						.chars()
+						.next()
+						.ok_or_else(|| "empty key".to_string())?;
+					match ch.to_ascii_lowercase() {
+						'a' => 0,
+						'b' => 11,
+						'c' => 8,
+						'd' => 2,
+						'e' => 14,
+						'f' => 3,
+						'g' => 5,
+						'h' => 4,
+						'i' => 34,
+						'j' => 38,
+						'k' => 40,
+						'l' => 37,
+						'm' => 46,
+						'n' => 45,
+						'o' => 31,
+						'p' => 35,
+						'q' => 12,
+						'r' => 15,
+						's' => 1,
+						't' => 17,
+						'u' => 32,
+						'v' => 9,
+						'w' => 13,
+						'x' => 7,
+						'y' => 16,
+						'z' => 6,
+						'1' => 18,
+						'2' => 19,
+						'3' => 20,
+						'4' => 21,
+						'5' => 23,
+						'6' => 22,
+						'7' => 26,
+						'8' => 28,
+						'9' => 25,
+						'0' => 29,
+						_ => return Err(format!("unsupported dictation key {token}")),
+					}
+				} else {
+					return Err(format!("unsupported dictation key {token}"));
+				}
+			},
+		};
+		Ok(named)
+	}
+
+	unsafe extern "C-unwind" fn observe(
+		_proxy: CGEventTapProxy,
+		ty: CGEventType,
+		event: NonNull<CGEvent>,
+		user_info: *mut c_void,
+	) -> *mut CGEvent {
+		// SAFETY: the context outlives the tap; it is freed only after the
+		// monitor thread that owns the run loop has been joined.
+		let context = unsafe { &*(user_info as *const MacMonitorContext) };
+		if ty == CGEventType::TapDisabledByTimeout || ty == CGEventType::TapDisabledByUserInput {
+			if let Ok(port) = context.tap_port.lock() {
+				if let Some(port) = port.as_ref() {
+					CGEvent::tap_enable(port, true);
+				}
+			}
+			return event.as_ptr();
+		}
+		// SAFETY: the tap callback receives a valid event for the tap's life.
+		let reference = unsafe { &*event.as_ptr() };
+		let keycode =
+			CGEvent::integer_value_field(Some(reference), CGEventField::KeyboardEventKeycode) as u32;
+		let modifiers_held = CGEvent::flags(Some(reference)).contains(context.chord.modifiers);
+		let transition = if ty == CGEventType::KeyDown {
+			if keycode == context.chord.keycode
+				&& modifiers_held
+				&& !context.pressed.swap(true, Ordering::SeqCst)
+			{
+				Some("press")
+			} else {
+				None
+			}
+		} else if ty == CGEventType::KeyUp {
+			if context.pressed.load(Ordering::SeqCst)
+				&& (keycode == context.chord.keycode || !modifiers_held)
+				&& context.pressed.swap(false, Ordering::SeqCst)
+			{
+				Some("release")
+			} else {
+				None
+			}
+		} else {
+			None
+		};
+		if let Some(name) = transition {
+			context
+				.callback
+				.call(Ok(name.to_string()), ThreadsafeFunctionCallMode::NonBlocking);
+		}
+		event.as_ptr()
+	}
+
+	pub(super) struct MacDictationMonitor {
+		thread:  Option<JoinHandle<()>>,
+		runloop: Arc<Mutex<Option<CFRetained<CFRunLoop>>>>,
+		context: usize,
+	}
+
+	impl MacDictationMonitor {
+		pub(super) fn start(accelerator: &str, callback: DictationCallback) -> Result<Self> {
+			let chord = parse_chord(accelerator).map_err(napi::Error::from_reason)?;
+			let context = Box::new(MacMonitorContext {
+				chord,
+				callback,
+				pressed: AtomicBool::new(false),
+				tap_port: Mutex::new(None),
+			});
+			let context_ptr = Box::into_raw(context) as usize;
+			let runloop_slot = Arc::new(Mutex::new(None));
+			let (ready, receive) = flume::bounded(1);
+			let thread_slot = Arc::clone(&runloop_slot);
+			let worker = thread::Builder::new()
+				.name("dictation-hotkey".into())
+				.spawn(move || {
+					// SAFETY: context_ptr stays allocated until Drop joins this thread.
+					let context_ref = unsafe { &*(context_ptr as *const MacMonitorContext) };
+					// kCGEventKeyDown (10) | kCGEventKeyUp (11) mask bits.
+					let mask: u64 = (1 << 10) | (1 << 11);
+					let callback_fn: CGEventTapCallBack = Some(observe);
+					// SAFETY: listen-only session tap; the callback only reads
+					// the event and returns it unchanged.
+					let tap = unsafe {
+						CGEvent::tap_create(
+							CGEventTapLocation::SessionEventTap,
+							CGEventTapPlacement::HeadInsertEventTap,
+							CGEventTapOptions::ListenOnly,
+							mask,
+							callback_fn,
+							context_ptr as *mut c_void,
+						)
+					};
+					let Some(tap) = tap else {
+						let _ = ready.send(None);
+						return;
+					};
+					if let Ok(mut slot) = context_ref.tap_port.lock() {
+						*slot = Some(tap.clone());
+					}
+					let Some(source) = CFMachPort::new_run_loop_source(None, Some(&tap), 0) else {
+						let _ = ready.send(None);
+						return;
+					};
+					let Some(runloop) = CFRunLoop::current() else {
+						let _ = ready.send(None);
+						return;
+					};
+					runloop.add_source(Some(&source), CFRunLoopMode::kCFRunLoopCommonModes);
+					if let Ok(mut slot) = thread_slot.lock() {
+						*slot = Some(runloop.clone());
+					}
+					CGEvent::tap_enable(&tap, true);
+					let _ = ready.send(Some(()));
+					CFRunLoop::run();
+					if let Ok(mut slot) = context_ref.tap_port.lock() {
+						*slot = None;
+					}
+				})
+				.map_err(|error| {
+					napi::Error::from_reason(format!("cannot start dictation keyboard monitor: {error}"))
+				})?;
+			let ready_ok = receive.recv().ok().flatten().is_some();
+			if !ready_ok {
+				let _ = worker.join();
+				// SAFETY: the failed thread never ran the callback past creation.
+				unsafe { drop(Box::from_raw(context_ptr as *mut MacMonitorContext)) };
+				return Err(napi::Error::from_reason(
+					"cannot install the macOS dictation event tap (Input Monitoring permission?)",
+				));
+			}
+			Ok(Self { thread: Some(worker), runloop: runloop_slot, context: context_ptr })
+		}
+	}
+
+	impl Drop for MacDictationMonitor {
+		fn drop(&mut self) {
+			if let Ok(mut slot) = self.runloop.lock() {
+				if let Some(runloop) = slot.take() {
+					runloop.stop();
+					runloop.wake_up();
+				}
+			}
+			if let Some(worker) = self.thread.take() {
+				if worker.thread().id() != thread::current().id() {
+					let _ = worker.join();
+				}
+			}
+			// SAFETY: the tap's run loop has stopped and its thread joined,
+			// so no callback can touch the context anymore.
+			unsafe { drop(Box::from_raw(self.context as *mut MacMonitorContext)) };
+		}
+	}
+}
+
+/// Linux X11 polling monitor: samples the X server keymap from a thread
+/// (physical state only — synthetic XSendEvent does not move the keymap)
+/// and emits press/release edges for the chord. Wayland sessions have no
+/// global keymap to read (XWayland only sees its own clients), so a
+/// WAYLAND_DISPLAY environment fails startup and the caller falls back
+/// to the toggle shortcut.
+#[cfg(target_os = "linux")]
+mod linux_hook {
+	use std::{
+		sync::{
+			Arc,
+			atomic::{AtomicBool, Ordering},
+		},
+		thread::{self, JoinHandle},
+		time::Duration,
+	};
+
+	use napi::bindgen_prelude::Result;
+	use x11rb::{
+		connect,
+		connection::Connection,
+		protocol::xproto::{Keycode, Keysym, get_keyboard_mapping, query_keymap},
+	};
+
+	use super::{DictationCallback, ThreadsafeFunctionCallMode};
+
+	struct LinuxChord {
+		main_keycode:      Keycode,
+		modifier_keycodes: Vec<Keycode>,
+	}
+
+	fn keysyms_for(token: &str) -> Option<Vec<Keysym>> {
+		// Modifier tokens expand to left+right keysyms.
+		match token.to_ascii_lowercase().as_str() {
+			"commandorcontrol" | "control" | "ctrl" => Some(vec![0xffe3, 0xffe4]),
+			"alt" | "option" => Some(vec![0xffe9, 0xffea]),
+			"shift" => Some(vec![0xffe1, 0xffe2]),
+			"super" | "meta" | "win" => Some(vec![0xffeb, 0xffec]),
+			_ => None,
+		}
+	}
+
+	fn main_keysym(token: &str) -> std::result::Result<Keysym, String> {
+		let named = match token {
+			"Space" => 0x20,
+			"Enter" | "Return" => 0xff0d,
+			"Tab" => 0xff09,
+			"Backspace" => 0xff08,
+			"Delete" => 0xffff,
+			"Escape" => 0xff1b,
+			"Home" => 0xff50,
+			"End" => 0xff60,
+			"PageUp" => 0xff55,
+			"PageDown" => 0xff56,
+			"ArrowLeft" => 0xff51,
+			"ArrowRight" => 0xff53,
+			"ArrowUp" => 0xff52,
+			"ArrowDown" => 0xff54,
+			_ => {
+				if let Some(number) = token
+					.strip_prefix('F')
+					.and_then(|value| value.parse::<u32>().ok())
+					&& (1..=12).contains(&number)
+				{
+					0xffbe + number - 1
+				} else if token.len() == 1 {
+					token
+						.chars()
+						.next()
+						.map_or(0, |ch| ch.to_ascii_lowercase() as u32)
+				} else {
+					return Err(format!("unsupported dictation key {token}"));
+				}
+			},
+		};
+		if named == 0 {
+			return Err(format!("unsupported dictation key {token}"));
+		}
+		Ok(named)
+	}
+
+	fn parse_chord(
+		conn: &impl Connection,
+		accelerator: &str,
+	) -> std::result::Result<LinuxChord, String> {
+		let setup = conn.setup();
+		let (min_keycode, max_keycode) = (setup.min_keycode, setup.max_keycode);
+		// Keyboard mapping in chunks of at most 255 keycodes.
+		let mut level0: Vec<Keysym> = Vec::new();
+		let mut per_keycode: usize = 1;
+		let mut first = min_keycode;
+		loop {
+			let remaining = max_keycode - first + 1;
+			let count = remaining.min(255);
+			let reply = get_keyboard_mapping(conn, first, count)
+				.and_then(|cookie| cookie.reply())
+				.map_err(|err| format!("cannot read X11 keyboard mapping: {err}"))?;
+			per_keycode = reply.keysyms_per_keycode as usize;
+			if first == min_keycode {
+				level0 = reply
+					.keysyms
+					.iter()
+					.step_by(per_keycode.max(1))
+					.copied()
+					.collect();
+			} else {
+				level0.extend(reply.keysyms.iter().step_by(per_keycode.max(1)).copied());
+			}
+			if remaining <= count {
+				break;
+			}
+			first += count;
+		}
+		let keycodes_for = |keysyms: &[Keysym]| -> Vec<Keycode> {
+			let mut found = Vec::new();
+			for (index, keysym) in level0.iter().enumerate() {
+				if keysyms.contains(keysym) {
+					found.push(min_keycode + index as Keycode);
+				}
+			}
+			found
+		};
+
+		let mut modifier_keycodes: Vec<Keycode> = Vec::new();
+		let mut main_keysym: Option<Keysym> = None;
+		for token in accelerator.split('+').map(str::trim) {
+			if let Some(symbols) = keysyms_for(token) {
+				let codes = keycodes_for(&symbols);
+				if codes.is_empty() {
+					return Err(format!("modifier key not found on this keyboard: {token}"));
+				}
+				modifier_keycodes.extend(codes);
+			} else {
+				if main_keysym.is_some() {
+					return Err(format!("multiple main keys in {accelerator}"));
+				}
+				main_keysym = Some(main_keysym(token)?);
+			}
+		}
+		if modifier_keycodes.is_empty() {
+			return Err("hold chord requires a modifier".into());
+		}
+		let main_keysym = main_keysym.ok_or_else(|| "hold chord requires a main key".to_string())?;
+		let main_codes = keycodes_for(&[main_keysym]);
+		let main_keycode = *main_codes
+			.first()
+			.ok_or_else(|| format!("dictation key not found on this keyboard: {accelerator}"))?;
+		Ok(LinuxChord { main_keycode, modifier_keycodes })
+	}
+
+	pub(super) struct LinuxDictationMonitor {
+		thread: Option<JoinHandle<()>>,
+		stop:   Arc<AtomicBool>,
+	}
+
+	impl LinuxDictationMonitor {
+		pub(super) fn start(accelerator: &str, callback: DictationCallback) -> Result<Self> {
+			if std::env::var_os("WAYLAND_DISPLAY").is_some_and(|value| !value.is_empty()) {
+				return Err(napi::Error::from_reason(
+					"hold-to-talk keyboard monitoring needs an X11 session (Wayland has no global \
+					 keymap)",
+				));
+			}
+			let (ready, receive) = flume::bounded(1);
+			let stop = Arc::new(AtomicBool::new(false));
+			let thread_stop = Arc::clone(&stop);
+			let accelerator = accelerator.to_string();
+			let worker = thread::Builder::new()
+				.name("dictation-hotkey".into())
+				.spawn(move || {
+					let Ok((conn, _screen)) = connect(None::<&str>) else {
+						let _ = ready.send(None);
+						return;
+					};
+					let chord = match parse_chord(&conn, &accelerator) {
+						Ok(chord) => chord,
+						Err(_) => {
+							let _ = ready.send(None);
+							return;
+						},
+					};
+					let is_down = |keys: &[u8; 32], keycode: Keycode| -> bool {
+						let index = keycode as usize;
+						keys[index / 8] & (1 << (index % 8)) != 0
+					};
+					if query_keymap(&conn)
+						.and_then(|cookie| cookie.reply())
+						.is_err()
+					{
+						let _ = ready.send(None);
+						return;
+					}
+					let _ = ready.send(Some(()));
+					let mut pressed = false;
+					while !thread_stop.load(Ordering::SeqCst) {
+						if let Ok(reply) = query_keymap(&conn).and_then(|cookie| cookie.reply()) {
+							let chord_down = is_down(&reply.keys, chord.main_keycode)
+								&& chord
+									.modifier_keycodes
+									.iter()
+									.all(|keycode| is_down(&reply.keys, *keycode));
+							if chord_down && !pressed {
+								pressed = true;
+								callback
+									.call(Ok("press".to_string()), ThreadsafeFunctionCallMode::NonBlocking);
+							} else if !chord_down && pressed {
+								pressed = false;
+								callback.call(
+									Ok("release".to_string()),
+									ThreadsafeFunctionCallMode::NonBlocking,
+								);
+							}
+						}
+						thread::sleep(Duration::from_millis(8));
+					}
+				})
+				.map_err(|error| {
+					napi::Error::from_reason(format!("cannot start dictation keyboard monitor: {error}"))
+				})?;
+			let ready_ok = receive.recv().ok().flatten().is_some();
+			if !ready_ok {
+				let _ = worker.join();
+				return Err(napi::Error::from_reason(
+					"cannot install the X11 dictation keyboard monitor",
+				));
+			}
+			Ok(Self { thread: Some(worker), stop })
+		}
+	}
+
+	impl Drop for LinuxDictationMonitor {
+		fn drop(&mut self) {
+			self.stop.store(true, Ordering::SeqCst);
+			if let Some(worker) = self.thread.take() {
+				if worker.thread().id() != thread::current().id() {
+					let _ = worker.join();
+				}
 			}
 		}
 	}

@@ -184,8 +184,9 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 						{ value: "holdOrDoubleTap", label: t("Hold or double-tap" as never) },
 					]}
 					onChange={next => {
-						if (next !== "toggle" && window.electronAPI?.platform !== "win32") {
-							setError(t("Hold and double-tap triggers are only supported on Windows." as never));
+						const platform = window.electronAPI?.platform;
+						if (next !== "toggle" && platform !== "win32" && platform !== "darwin" && platform !== "linux") {
+							setError(t("Hold and double-tap triggers need Windows, macOS, or Linux (X11)." as never));
 							return;
 						}
 						setError(null);
@@ -203,14 +204,27 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 							? t("Hold to talk, or double-tap to talk hands-free; tap again to finish." as never)
 							: t("Press the shortcut once to start, press it again to finish." as never)}
 			</div>
-			{window.electronAPI?.platform !== "win32" && (
-				<div className="gui-settings-row-desc">
-					{t("Hold and double-tap triggers are only supported on Windows." as never)}
-				</div>
-			)}
+			{window.electronAPI?.platform !== "win32" &&
+				window.electronAPI?.platform !== "darwin" &&
+				window.electronAPI?.platform !== "linux" && (
+					<div className="gui-settings-row-desc">
+						{t("Hold and double-tap triggers need Windows, macOS, or Linux (X11)." as never)}
+					</div>
+				)}
 			{enabled && registered === false && (
 				<div className="gui-settings-row-desc gui-settings-row-desc--warn">
 					{t("settings.globalDictationShortcutUnavailable")}
+					{trigger !== "toggle" && window.electronAPI?.platform === "darwin" && (
+						<>
+							{" "}
+							{t(
+								"macOS needs Input Monitoring permission for hold triggers (System Settings → Privacy & Security)." as never,
+							)}
+						</>
+					)}
+					{trigger !== "toggle" && window.electronAPI?.platform === "linux" && (
+						<> {t("Hold triggers need an X11 session; on Wayland the shortcut falls back to tap." as never)}</>
+					)}
 				</div>
 			)}
 			{error && <div className="gui-settings-row-desc">{error}</div>}

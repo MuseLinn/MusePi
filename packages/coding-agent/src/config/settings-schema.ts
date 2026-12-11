@@ -2948,7 +2948,7 @@ export const SETTINGS_SCHEMA = {
 			group: "Speech",
 			label: "Global dictation trigger",
 			description:
-				"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows)",
+				"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows, macOS, or Linux/X11)",
 			options: [
 				{ value: "toggle", label: "Press twice to toggle" },
 				{ value: "hold", label: "Hold while speaking" },

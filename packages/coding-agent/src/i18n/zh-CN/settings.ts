@@ -3418,6 +3418,8 @@ export const settings = {
 		"按两次快捷键开始/停止，或在说话时按住快捷键（Windows）",
 	"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows)":
 		"全局快捷键如何触发听写：点按切换、按住说话、双击免持、或按住并双击锁定（按住类模式需要 Windows）",
+	"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows, macOS, or Linux/X11)":
+		"全局快捷键如何触发听写：点按切换、按住说话、双击免持、或按住并双击锁定（按住类模式需要 Windows、macOS 或 Linux/X11）",
 	"Speech-to-Text Submit Trigger": "语音转文字提交触发",
 	"Word replacements": "替换词",
 	"Clean up fillers": "清理口头语",

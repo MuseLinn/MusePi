@@ -210,6 +210,12 @@ const zhVoice = {
 	"Double-tap the shortcut to start hands-free, tap again to finish.": "双击快捷键免持开始，再点一次结束。",
 	"Hold to talk, or double-tap to talk hands-free; tap again to finish.": "按住说话，或双击免持说话；再点一次结束。",
 	"Hold and double-tap triggers are only supported on Windows.": "按住与双击触发目前仅支持 Windows。",
+	"Hold and double-tap triggers need Windows, macOS, or Linux (X11).":
+		"按住与双击触发需要 Windows、macOS 或 Linux (X11)。",
+	"macOS needs Input Monitoring permission for hold triggers (System Settings → Privacy & Security).":
+		"按住触发需要 macOS 的输入监控权限（系统设置 → 隐私与安全性）。",
+	"Hold triggers need an X11 session; on Wayland the shortcut falls back to tap.":
+		"按住触发需要 X11 会话；在 Wayland 上快捷键会回退为点按。",
 	"dictation-start": "听写开始",
 	"dictation-stop": "听写结束",
 } as const;
@@ -426,6 +432,12 @@ registerTranslations("en-US", {
 		"Hold to talk, or double-tap to talk hands-free; tap again to finish.",
 	"Hold and double-tap triggers are only supported on Windows.":
 		"Hold and double-tap triggers are only supported on Windows.",
+	"Hold and double-tap triggers need Windows, macOS, or Linux (X11).":
+		"Hold and double-tap triggers need Windows, macOS, or Linux (X11).",
+	"macOS needs Input Monitoring permission for hold triggers (System Settings → Privacy & Security).":
+		"macOS needs Input Monitoring permission for hold triggers (System Settings → Privacy & Security).",
+	"Hold triggers need an X11 session; on Wayland the shortcut falls back to tap.":
+		"Hold triggers need an X11 session; on Wayland the shortcut falls back to tap.",
 	"dictation-start": "Dictation start",
 	"dictation-stop": "Dictation stop",
 } as const satisfies Record<keyof typeof zhVoice, string>);

@@ -209,7 +209,6 @@ class GlobalDictation {
 	async createHoldMonitor(accelerator) {
 		const callback = event => this.handleTriggerEvent(event, accelerator);
 		if (this.createKeyMonitor) return this.createKeyMonitor(accelerator, callback);
-		if (process.platform !== "win32") throw new Error("hold/double-tap triggers are only supported on Windows");
 		const native = await this.loadNative();
 		if (!native?.DictationKeyMonitor) throw new Error("native trigger monitor unavailable");
 		return new native.DictationKeyMonitor(accelerator, callback);
