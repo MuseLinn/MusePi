@@ -9989,8 +9989,19 @@ body.gui-resizing {
 	cursor: default;
 }
 
-.gui-model-rail-body .gui-role-fallback-row--editing {
-	grid-template-columns: minmax(0, 1fr);
+/* 拖拽中的源行退后半步，插入间隙用 2px 强调线标在目标行上/下沿——线跟
+ * 着光标所在的半行走（上半 = 落到该行之前，下半 = 落到之后），落点与
+ * 指示永远一致，不再靠“放上去换位”的猜测。 */
+.gui-model-rail-body .gui-role-fallback-row--dragging {
+	opacity: 0.45;
+}
+
+.gui-model-rail-body .gui-role-fallback-row--drop-before {
+	box-shadow: inset 0 2px 0 var(--color-accent);
+}
+
+.gui-model-rail-body .gui-role-fallback-row--drop-after {
+	box-shadow: inset 0 -2px 0 var(--color-accent);
 }
 
 .gui-model-rail-body .gui-role-fallback-edit {
@@ -10003,13 +10014,6 @@ body.gui-resizing {
 .gui-model-rail-body .gui-role-fallback-edit .gui-model {
 	flex: 1 1 auto;
 	min-width: 0;
-}
-
-.gui-model-rail-body .gui-role-fallback-cancel {
-	min-height: 0;
-	height: var(--control-height-compact);
-	padding: 0 8px;
-	font-size: var(--ui-font-size-xs);
 }
 
 /* 序号就是调序把手，也是唯一的拖拽起点：位置本来就由它显示，↑/↓ 直接换位，
@@ -10041,46 +10045,6 @@ body.gui-resizing {
 
 .gui-model-rail-body .gui-role-fallback-grip:active {
 	cursor: grabbing;
-}
-
-/* 模型名是这一行的主体，点击即换成编辑选择器（整行是可点的，不是一段死文字）。 */
-.gui-model-rail-body .gui-role-fallback-model {
-	display: flex;
-	align-items: baseline;
-	gap: 6px;
-	min-width: 0;
-	margin-left: -4px;
-	padding: 2px 4px;
-	border: 1px solid transparent;
-	border-radius: var(--radius-sm);
-	background: transparent;
-	font-size: var(--ui-font-size-xs);
-	color: var(--color-text);
-	text-align: left;
-	cursor: pointer;
-}
-
-.gui-model-rail-body .gui-role-fallback-model:hover,
-.gui-model-rail-body .gui-role-fallback-model:focus-visible {
-	border-color: var(--border);
-	background: color-mix(in oklab, var(--color-text) 5%, transparent);
-}
-
-.gui-model-rail-body .gui-role-fallback-provider {
-	flex: 0 1 auto;
-	max-width: 45%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--color-text-faint);
-}
-
-.gui-model-rail-body .gui-role-fallback-name {
-	flex: 1 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 .gui-model-rail-body .gui-role-fallback-remove {

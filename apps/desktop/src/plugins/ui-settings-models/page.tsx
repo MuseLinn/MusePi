@@ -426,9 +426,16 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 	const [fallbackChains, setFallbackChains] = useState<Record<string, string[]>>({});
 	// Role whose fallback-chain editor is open (inline ModelSelector).
 	const [fallbackEditor, setFallbackEditor] = useState<string | null>(null);
-	// Which existing chain row is being REPLACED via the inline picker
-	// (`role:index`) — editing an entry, not appending one. Null = none.
-	const [fallbackEditIndex, setFallbackEditIndex] = useState<string | null>(null);
+	// Fallback drag state: the source row being dragged and the gap index
+	// (0..chain.length) the insertion line currently marks. The gap, not a
+	// target row, is the drop coordinate — dropping reorders by insertion.
+	const [fallbackDrag, setFallbackDrag] = useState<{ role: string; from: number } | null>(null);
+	const [fallbackDrop, setFallbackDrop] = useState<{ role: string; index: number } | null>(null);
+	// Scroll-feather anchors for the roles split pane's two scrollers.
+	const railRef = useRef<HTMLElement | null>(null);
+	const railBodyRef = useRef<HTMLDivElement | null>(null);
+	useScrollShadow(railRef);
+	useScrollShadow(railBodyRef);
 	const [fallbackEfforts, setFallbackEfforts] = useState<Record<string, string[]>>({});
 	useEffect(() => {
 		if (!rpc) return;
@@ -881,47 +888,34 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 						<ol className="gui-role-fallback-list">
 							{chain.map((selector, i) => {
 								const entry = splitRoleValue(selector);
-								const slash = entry.model.indexOf("/");
-								const entryProvider = slash > 0 ? entry.model.slice(0, slash) : "";
-								const entryModel = slash > 0 ? entry.model.slice(slash + 1) : entry.model;
-								if (fallbackEditIndex === `${role}:${i}`) {
-									return (
-										<li key={selector} className="gui-role-fallback-row gui-role-fallback-row--editing">
-											<div className="gui-role-fallback-edit">
-												<ModelSelector
-													rpc={rpc}
-													sessionId={null}
-													presetId={selector}
-													maxLabelWidth="100%"
-													onSelect={(id, provider) => {
-														setFallbackEditIndex(null);
-														if (!id || !provider) return;
-														const replacement = `${provider}/${id}`;
-														// Same model re-picked → just close (no-op);
-														// a duplicate of ANOTHER row is rejected so
-														// the chain never carries two identical
-														// selectors.
-														if (replacement === selector || chain.includes(replacement)) return;
-														persistChain(chain.map((s, idx) => (idx === i ? replacement : s)));
-													}}
-												/>
-												<button
-													type="button"
-													className="gui-btn gui-role-fallback-cancel"
-													onClick={() => setFallbackEditIndex(null)}
-												>
-													{t("settings.cancel")}
-												</button>
-											</div>
-										</li>
-									);
-								}
+								const dropGapIndex = (clientY: number, rect: DOMRect): number =>
+									clientY > rect.top + rect.height / 2 ? i + 1 : i;
 								return (
 									<li
 										key={selector}
-										className="gui-role-fallback-row"
+										className={`gui-role-fallback-row${
+											fallbackDrag?.role === role && fallbackDrag.from === i
+												? " gui-role-fallback-row--dragging"
+												: ""
+										}${
+											fallbackDrop?.role === role && fallbackDrop.index === i
+												? " gui-role-fallback-row--drop-before"
+												: ""
+										}${
+											fallbackDrop?.role === role && fallbackDrop.index === i + 1
+												? " gui-role-fallback-row--drop-after"
+												: ""
+										}`}
 										onDragOver={e => {
-											if (e.dataTransfer.types.includes(FALLBACK_DRAG_TYPE)) e.preventDefault();
+											if (!e.dataTransfer.types.includes(FALLBACK_DRAG_TYPE)) return;
+											e.preventDefault();
+											const gap = dropGapIndex(e.clientY, e.currentTarget.getBoundingClientRect());
+											setFallbackDrop(prev =>
+												prev?.role === role && prev.index === gap ? prev : { role, index: gap },
+											);
+										}}
+										onDragLeave={e => {
+											if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFallbackDrop(null);
 										}}
 										onDrop={e => {
 											e.preventDefault();
@@ -930,8 +924,12 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 												role,
 												chain.length,
 											);
+											setFallbackDrag(null);
+											setFallbackDrop(null);
 											if (from === null) return;
-											moveChainRow(from, i);
+											let to = dropGapIndex(e.clientY, e.currentTarget.getBoundingClientRect());
+											if (from < to) to -= 1;
+											moveChainRow(from, to);
 										}}
 									>
 										{/* The ordinal is the row's reorder handle and its only
@@ -947,6 +945,24 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 											onDragStart={e => {
 												e.dataTransfer.setData(FALLBACK_DRAG_TYPE, `${role}:${i}`);
 												e.dataTransfer.effectAllowed = "move";
+												setFallbackDrag({ role, from: i });
+												// Drag the whole row, not the 22px grip alone: the
+												// native grip-only ghost read as a stray floating
+												// number detached from its row.
+												const row = e.currentTarget.closest(".gui-role-fallback-row");
+												if (row) {
+													try {
+														const r = row.getBoundingClientRect();
+														e.dataTransfer.setDragImage(row, e.clientX - r.left, e.clientY - r.top);
+													} catch {
+														// Synthetic drags (tests) have no active drag
+														// session; the native ghost is fine there.
+													}
+												}
+											}}
+											onDragEnd={() => {
+												setFallbackDrag(null);
+												setFallbackDrop(null);
 											}}
 											onKeyDown={e => {
 												if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
@@ -956,15 +972,31 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 										>
 											{i + 1}
 										</button>
-										<button
-											type="button"
-											className="gui-role-fallback-model"
-											title={selector}
-											onClick={() => setFallbackEditIndex(`${role}:${i}`)}
-										>
-											{entryProvider && <span className="gui-role-fallback-provider">{entryProvider}</span>}
-											<span className="gui-role-fallback-name">{entryModel}</span>
-										</button>
+										{/* The model cell IS the selector: one click opens the
+										 * picker (the previous two-step edit mode — click row,
+										 * then click selector — is gone). Picking keeps this
+										 * row's thinking suffix, like the role field above. */}
+										<div className="gui-role-fallback-edit">
+											<ModelSelector
+												rpc={rpc}
+												sessionId={null}
+												presetId={selector}
+												maxLabelWidth="100%"
+												onSelect={(id, provider) => {
+													if (!id || !provider) return;
+													const bare = `${provider}/${id}`;
+													// Same model re-picked → no-op; a duplicate of
+													// ANOTHER row is rejected so the chain never
+													// carries two identical selectors.
+													const duplicate = chain.some(
+														(s, idx) => idx !== i && splitRoleValue(s).model === bare,
+													);
+													if (bare === entry.model || duplicate) return;
+													const replacement = joinRoleValue(bare, entry.level);
+													persistChain(chain.map((s, idx) => (idx === i ? replacement : s)));
+												}}
+											/>
+										</div>
 										<GuiSelect
 											className="gui-role-thinking gui-role-fallback-thinking"
 											value={entry.level ?? "inherit"}
@@ -1414,7 +1446,11 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 							 * unregistered providers on the left, the selected
 							 * view's content on the right. */}
 							<div className="gui-model-rail-wrap">
-								<nav className="gui-model-side-rail" aria-label={t("general.roleModels")}>
+								<nav
+									ref={railRef}
+									className="gui-model-side-rail gui-fade-scroll"
+									aria-label={t("general.roleModels")}
+								>
 									<button type="button" className={railEntryCls("roles")} onClick={() => setRailView("roles")}>
 										<span className="gui-model-rail-label">{t("general.roleModels")}</span>
 										<span className="gui-model-rail-count">
@@ -1467,7 +1503,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 										</>
 									)}
 								</nav>
-								<div className="gui-model-rail-body">
+								<div ref={railBodyRef} className="gui-model-rail-body gui-fade-scroll">
 									{railView === "roles" && (
 										<>
 											{/* No current-session row here: the composer's model
