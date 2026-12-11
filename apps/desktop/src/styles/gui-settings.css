@@ -742,8 +742,10 @@
 	background:
 		color-mix(in oklab, var(--bg-overlay) var(--gui-glass-overlay, calc(55% * var(--gui-glass-alpha, 1))), transparent),
 		var(--glass-bg);
-	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	/* Menus sit on the regular rung: less frost than a dialog, so a popup
+	 * over text stays lighter than the modal behind it. */
+	backdrop-filter: blur(var(--glass-blur-regular)) saturate(var(--gui-glass-saturate));
+	-webkit-backdrop-filter: blur(var(--glass-blur-regular)) saturate(var(--gui-glass-saturate));
 	box-shadow:
 		inset 0 1px 0 var(--glass-edge-hi),
 		inset 0 -1px 0 var(--glass-edge-lo),

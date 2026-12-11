@@ -368,11 +368,21 @@
 	 * one base (and one switch can clear it). */
 	--glass-pane-tint-neutral: oklch(0.245 0 0);
 	--glass-pane-tint-plain: color-mix(in oklab, var(--glass-pane-tint-neutral) 40%, transparent);
+	/* Thickness ladder (KiroCrew parity): five tint steps on the one neutral,
+	 * blur paired in liquid-glass.css (--glass-blur-*). `thin` is the plain
+	 * step every pane wore before the ladder; a host picks its step with a
+	 * .gui-pane-<step> class, hue modifiers mix into the STEP (below). */
+	--glass-pane-tint-ultrathin: color-mix(in oklab, var(--glass-pane-tint-neutral) 28%, transparent);
+	--glass-pane-tint-thin: var(--glass-pane-tint-plain);
+	--glass-pane-tint-regular: color-mix(in oklab, var(--glass-pane-tint-neutral) 52%, transparent);
+	--glass-pane-tint-thick: color-mix(in oklab, var(--glass-pane-tint-neutral) 64%, transparent);
+	--glass-pane-tint-ultrathick: color-mix(in oklab, var(--glass-pane-tint-neutral) 78%, transparent);
+	--glass-pane-tint-step: var(--glass-pane-tint-thin);
 	--glass-pane-band-plain: color-mix(in srgb, var(--fg) 22%, transparent);
 	/* A pane's tint and band are read by the material on the host, so a hue or
 	 * hover state must swap THESE — a property cannot read itself, which is why
 	 * the plain values live beside them and the working tokens alias them. */
-	--glass-pane-tint: var(--glass-pane-tint-plain);
+	--glass-pane-tint: var(--glass-pane-tint-step);
 	--glass-pane-band: var(--glass-pane-band-plain);
 	--glass-pane-side: color-mix(in srgb, var(--fg) 14%, transparent);
 	--glass-pane-hairline: oklch(0 0 0 / 50%);
@@ -553,10 +563,17 @@
 	 * cannot dye the glass. */
 	--glass-pane-tint-neutral: oklch(0.95 0 0);
 	--glass-pane-tint-plain: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
+	/* Thickness ladder, light alphas (thin = the plain 45% step). */
+	--glass-pane-tint-ultrathin: color-mix(in oklab, var(--glass-pane-tint-neutral) 32%, transparent);
+	--glass-pane-tint-thin: var(--glass-pane-tint-plain);
+	--glass-pane-tint-regular: color-mix(in oklab, var(--glass-pane-tint-neutral) 58%, transparent);
+	--glass-pane-tint-thick: color-mix(in oklab, var(--glass-pane-tint-neutral) 70%, transparent);
+	--glass-pane-tint-ultrathick: color-mix(in oklab, var(--glass-pane-tint-neutral) 82%, transparent);
+	--glass-pane-tint-step: var(--glass-pane-tint-thin);
 	--glass-on-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
 	--glass-on-pane-tint-hover: color-mix(in srgb, var(--fg) 6%, var(--glass-on-pane-tint));
 	--glass-pane-band-plain: oklch(1 0 0 / 100%);
-	--glass-pane-tint: var(--glass-pane-tint-plain);
+	--glass-pane-tint: var(--glass-pane-tint-step);
 	--glass-pane-band: var(--glass-pane-band-plain);
 	--glass-pane-side: oklch(0 0 0 / 24%);
 	--glass-pane-hairline: oklch(0 0 0 / 20%);
@@ -677,10 +694,16 @@
 			inset 0 -1px 0 oklch(0.4 0.02 60 / 10%);
 		--glass-pane-tint-neutral: oklch(0.95 0 0);
 		--glass-pane-tint-plain: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
+		--glass-pane-tint-ultrathin: color-mix(in oklab, var(--glass-pane-tint-neutral) 32%, transparent);
+		--glass-pane-tint-thin: var(--glass-pane-tint-plain);
+		--glass-pane-tint-regular: color-mix(in oklab, var(--glass-pane-tint-neutral) 58%, transparent);
+		--glass-pane-tint-thick: color-mix(in oklab, var(--glass-pane-tint-neutral) 70%, transparent);
+		--glass-pane-tint-ultrathick: color-mix(in oklab, var(--glass-pane-tint-neutral) 82%, transparent);
+		--glass-pane-tint-step: var(--glass-pane-tint-thin);
 		--glass-on-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
 		--glass-on-pane-tint-hover: color-mix(in srgb, var(--fg) 6%, var(--glass-on-pane-tint));
 		--glass-pane-band-plain: oklch(1 0 0 / 100%);
-		--glass-pane-tint: var(--glass-pane-tint-plain);
+		--glass-pane-tint: var(--glass-pane-tint-step);
 		--glass-pane-band: var(--glass-pane-band-plain);
 		--glass-pane-side: oklch(0 0 0 / 24%);
 		--glass-pane-hairline: oklch(0 0 0 / 20%);

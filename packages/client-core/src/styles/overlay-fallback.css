@@ -70,6 +70,13 @@
 @media (prefers-reduced-transparency: reduce) {
 	.gui-liquid-glass {
 		background: var(--color-surface-raised);
+		/* Solidified pane: the lit bands/hairlines live in the hidden layers,
+		 * so the pane takes the one hairline edge every solid card wears. */
+		outline: 1px solid var(--glass-hairline-strong);
+		outline-offset: -1px;
+	}
+	.gui-liquid-glass::after {
+		display: none;
 	}
 	.gui-liquid-glass-frost {
 		backdrop-filter: none;
@@ -80,6 +87,13 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
 	.gui-liquid-glass {
 		background: var(--color-surface-raised);
+		/* Solidified pane: the lit bands/hairlines live in the hidden layers,
+		 * so the pane takes the one hairline edge every solid card wears. */
+		outline: 1px solid var(--glass-hairline-strong);
+		outline-offset: -1px;
+	}
+	.gui-liquid-glass::after {
+		display: none;
 	}
 	.gui-liquid-glass-frost {
 		backdrop-filter: none;

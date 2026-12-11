@@ -206,7 +206,7 @@ export function PromptProvider({ children }: { children: ReactNode }): ReactNode
 								ref={dialogRef}
 								className={`gui-dialog ${
 									state.kind === "confirm" ? "gui-dialog--confirm" : "gui-dialog--prompt"
-								}${
+								}${state.kind === "confirm" && state.destructive ? " gui-dialog--danger" : ""}${
 									phase === "enter"
 										? " gui-dialog--pending"
 										: phase === "closing"

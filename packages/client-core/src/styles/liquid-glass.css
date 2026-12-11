@@ -1,7 +1,15 @@
 /* Shared liquid-glass material. Host entries load this sheet after tokens.css;
  * hosts own layout and radius while the material owns fill, frost and edges. */
 :root {
-	--gui-glass-blur: 14px;
+	/* Blur ladder paired with the tint ladder in tokens.css: a host picks a
+	 * step class and blur + tint move together, colour-anchored so the pane
+	 * reads the same overall colour at every thickness. */
+	--glass-blur-ultrathin: 2px;
+	--glass-blur-thin: 4px;
+	--glass-blur-regular: 8px;
+	--glass-blur-thick: 14px;
+	--glass-blur-ultrathick: 28px;
+	--gui-glass-blur: var(--glass-blur-thick);
 	--gui-glass-saturate: 180%;
 }
 
@@ -29,6 +37,56 @@
 	isolation: isolate;
 	background: var(--glass-pane-tint);
 	box-shadow: var(--glass-pane-shadow);
+}
+/* Thickness steps: the class a host adds to pick its rung. Both tokens are
+ * set so a hue modifier below can mix into `--glass-pane-tint-step` (the
+ * host's own plain step) while replacing `--glass-pane-tint` — a property
+ * reads a sibling token, never itself. `thin` is the pre-ladder default. */
+.gui-pane-ultrathin {
+	--glass-pane-tint-step: var(--glass-pane-tint-ultrathin);
+	--glass-pane-tint: var(--glass-pane-tint-ultrathin);
+	--gui-liquid-glass-blur: var(--glass-blur-ultrathin);
+}
+.gui-pane-thin {
+	--glass-pane-tint-step: var(--glass-pane-tint-thin);
+	--glass-pane-tint: var(--glass-pane-tint-thin);
+	--gui-liquid-glass-blur: var(--glass-blur-thin);
+}
+.gui-pane-regular {
+	--glass-pane-tint-step: var(--glass-pane-tint-regular);
+	--glass-pane-tint: var(--glass-pane-tint-regular);
+	--gui-liquid-glass-blur: var(--glass-blur-regular);
+}
+.gui-pane-thick {
+	--glass-pane-tint-step: var(--glass-pane-tint-thick);
+	--glass-pane-tint: var(--glass-pane-tint-thick);
+	--gui-liquid-glass-blur: var(--glass-blur-thick);
+}
+.gui-pane-ultrathick {
+	--glass-pane-tint-step: var(--glass-pane-tint-ultrathick);
+	--glass-pane-tint: var(--glass-pane-tint-ultrathick);
+	--gui-liquid-glass-blur: var(--glass-blur-ultrathick);
+}
+/* Hue modifiers: the hue mixes into the tint AND the lit bands at the same
+ * share — light through tinted glass carries the tint, and a pure-white band
+ * on a danger pane reads as a white frame, not as light (KiroCrew #18314,
+ * adopted). Declared after the steps so they win at equal specificity. */
+.gui-pane-accent {
+	--glass-pane-tint: color-mix(in srgb, var(--color-accent) 14%, var(--glass-pane-tint-step));
+	--glass-pane-band: color-mix(in srgb, var(--color-accent) 14%, var(--glass-pane-band-plain));
+}
+.gui-pane-warn {
+	--glass-pane-tint: color-mix(in srgb, var(--color-warning) 12%, var(--glass-pane-tint-step));
+	--glass-pane-band: color-mix(in srgb, var(--color-warning) 12%, var(--glass-pane-band-plain));
+}
+.gui-pane-danger {
+	--glass-pane-tint: color-mix(in srgb, var(--color-danger) 12%, var(--glass-pane-tint-step));
+	--glass-pane-band: color-mix(in srgb, var(--color-danger) 12%, var(--glass-pane-band-plain));
+}
+/* Recession is a tint step, never opacity on the host (an opacity ancestor
+ * is a backdrop root and the frost would have nothing to sample). */
+.gui-pane-faded {
+	--glass-pane-tint: color-mix(in srgb, var(--glass-pane-tint-step) 55%, transparent);
 }
 /* Containing block for the warp, at ZERO specificity.
  *

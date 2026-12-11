@@ -2646,10 +2646,19 @@ textarea.gui-input,
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-2xl);
 	background: var(--glass-bg-strong);
-	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	/* Dialogs sit on the thick rung of the glass ladder (14px). */
+	backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--gui-glass-saturate));
+	-webkit-backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--gui-glass-saturate));
 	box-shadow: var(--glass-shadow);
 	overflow: hidden;
+}
+
+/* Destructive confirm: the danger hue mixes into the fill and the edge, at
+ * the pane modifiers' shares — the dialog reads as the same glass, tinted,
+ * instead of a normal dialog that happens to forbid Enter. */
+.gui-dialog.gui-dialog--danger {
+	background: color-mix(in srgb, var(--color-danger) 12%, var(--glass-bg-strong));
+	border-color: color-mix(in srgb, var(--color-danger) 35%, var(--glass-border));
 }
 
 /* Diagonal specular wash — the refractive "water" highlight. Sits under the

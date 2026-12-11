@@ -207,6 +207,8 @@ New dialog-like components land **only** in the 3000/4000/9999 bands; 120/200/21
 
 Dialog, TaskModal, palette and confirmation cards are **L3 overlay**: `--glass-bg-strong` + border + complete top/bottom rim + `--glass-sheen` + `--glass-shadow`. Glass belongs to the container; card content stays paper-like. Under reduced transparency the solid surface and the rims survive; under reduced motion both entrance and exit become immediate.
 
+Thickness follows the glass ladder (`docs/gui/components.md` §Glass pane): dialogs frost on the **thick** rung (`--glass-blur-thick`, 14px) and floating menus/popovers on the **regular** rung (8px), so a menu opened from a dialog reads lighter than the modal behind it. Destructive confirms carry `.gui-dialog--danger` — the danger hue mixed into fill and edge at the pane modifiers' shares — so the warning is in the material, not only in the button label.
+
 ## Related documents
 
 - `docs/gui/design.md` owns the shell's motion and material language; this file owns the overlay's execution constraints. On a conflict, **this file wins**, because it records what the implementation actually enforces.
