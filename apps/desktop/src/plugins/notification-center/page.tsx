@@ -21,6 +21,7 @@ import { filterNotificationHistory, originLabel } from "../../lib/notification-f
 import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { openNotificationSession } from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
+import { flyToComposer } from "../../lib/quote-flight";
 import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { decideNotificationApproval } from "./parts/approval-decision";
 import { useMemberAvatarResolver } from "./parts/BotMemberFace";
@@ -139,7 +140,10 @@ function NotificationInbox({
 	};
 
 	/** Stage the note as a prompt in the composer, then go to the chat. */
-	const fixWithAgent = (entry: NotificationHistoryEntry): void => {
+	const fixWithAgent = (entry: NotificationHistoryEntry, source?: HTMLElement): void => {
+		// No composer is mounted on this page, so the flight finds no target
+		// and skips itself; the staged prefill below still carries it.
+		if (source) flyToComposer(source);
 		// Back to the chat first: the hand-off waits for the composer to mount,
 		// so the text cannot be dropped while this page still owns the surface.
 		onBack();

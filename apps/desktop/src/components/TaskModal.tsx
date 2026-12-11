@@ -54,7 +54,7 @@ export function TaskModal({
 			aria-label={t("settings.widgetTaskModal")}
 			onClick={close}
 		>
-			<div className="gui-task-modal-card" onClick={e => e.stopPropagation()}>
+			<div className="gui-task-modal-card gui-liquid-glass" onClick={e => e.stopPropagation()}>
 				<div className="gui-task-modal-head">
 					<span className="gui-task-modal-title">{t("settings.widgetTaskModal")}</span>
 					<button type="button" className="gui-tool-btn" onClick={close} aria-label={t("settings.close")}>

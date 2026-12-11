@@ -1067,10 +1067,6 @@
 	margin-left: 16px;
 	padding: 10px;
 	border-radius: var(--radius-lg);
-	border: 1px solid var(--border);
-	background: var(--color-surface-raised);
-	box-shadow: var(--shadow-overlay, 0 12px 32px oklch(0 0 0 / 45%), 0 2px 8px oklch(0 0 0 / 30%));
-	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	opacity: 0;
 }
 

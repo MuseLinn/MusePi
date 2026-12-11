@@ -235,7 +235,7 @@ export function SecretCard({
 		return (
 			<div className="gui-approval-wrap">
 				<div
-					className="gui-ask-card gui-ask-card--entered gui-secret-card gui-secret-card--settled"
+					className="gui-ask-card gui-liquid-glass gui-ask-card--entered gui-secret-card gui-secret-card--settled"
 					style={CARD_STYLE}
 					role="status"
 					aria-live="polite"
@@ -308,7 +308,7 @@ export function SecretCard({
 	return (
 		<div className="gui-approval-wrap">
 			<div
-				className="gui-ask-card gui-ask-card--entered gui-secret-card"
+				className="gui-ask-card gui-liquid-glass gui-ask-card--entered gui-secret-card"
 				style={CARD_STYLE}
 				role="group"
 				aria-label={

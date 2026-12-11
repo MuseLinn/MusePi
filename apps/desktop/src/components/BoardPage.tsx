@@ -1542,7 +1542,7 @@ export function BoardPage({
 					onClick={closeFocus}
 				>
 					<div
-						className="gui-board-focus-card"
+						className="gui-board-focus-card gui-liquid-glass"
 						data-tone={focusResolved?.def.tone ?? "default"}
 						style={{ ...focusCardSize(), viewTransitionName: boardSurfaceName(focusWidget.id) }}
 						onClick={e => e.stopPropagation()}

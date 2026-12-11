@@ -1552,7 +1552,7 @@ export function OnboardingOverlay({
 				closing ? " gui-onboarding-backdrop--closing" : ""
 			}`}
 		>
-			<div className={`gui-onboarding-card${closing ? " gui-onboarding-card--closing" : ""}`}>
+			<div className={`gui-onboarding-card gui-liquid-glass${closing ? " gui-onboarding-card--closing" : ""}`}>
 				<div className="gui-onboarding-topbar">
 					<span className="gui-onboarding-badge">{t("settings.onboardingBadge")}</span>
 					<button

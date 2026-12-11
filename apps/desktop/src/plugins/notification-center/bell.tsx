@@ -24,6 +24,7 @@ import {
 	subscribeNotificationNoteRequest,
 } from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
+import { flyToComposer } from "../../lib/quote-flight";
 import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { decideNotificationApproval } from "./parts/approval-decision";
 import { useMemberAvatarResolver } from "./parts/BotMemberFace";
@@ -171,9 +172,11 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 	};
 
 	/** Stage the note as a prompt and leave for the conversation it belongs in. */
-	const fixWithAgent = (entry: NotificationHistoryEntry): void => {
-		// Ask the shell for the chat surface FIRST: the hand-off waits for the
-		// composer to mount, so the text cannot land before the surface exists.
+	const fixWithAgent = (entry: NotificationHistoryEntry, source?: HTMLElement): void => {
+		// The chip flies first, while both ends are on screen; then the shell
+		// swap happens (the hand-off waits for the composer to mount, so the
+		// text cannot land before the surface exists).
+		if (source) flyToComposer(source);
 		openNotificationChat();
 		prefillComposer(notificationPrompt(entry, t("shell.notificationAskAgent")));
 		sheet.close();

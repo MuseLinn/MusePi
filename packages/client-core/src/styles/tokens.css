@@ -1370,6 +1370,32 @@
 	pointer-events: none;
 }
 
+/* ── No-backdrop-filter fallback (reference centre's degradation story) ──
+ * Every glass fill above is a translucent token whose visible opacity
+ * comes from the backdrop-filter over it; where the engine has none
+ * (flag-gated Chromium, Linux builds without it) the declaration drops
+ * at parse time and only the near-transparent tint remains — a panel
+ * nobody can delimit. Solidify at the TOKEN level so hand-rolled
+ * surfaces (menus, modals, cards painting from these same vars) degrade
+ * to the same opaque themed surface as shared panes, with borders and
+ * shadows untouched. `:root:root` outranks the bare `[data-color-scheme]`
+ * blocks above on specificity alone, so this wins in both schemes.
+ * The selector-level half (warp layers off, pane fill, focus ring) lives
+ * in liquid-glass.css next to the material it solidifies. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	:root:root {
+		--glass-bg: var(--gui-card-surface);
+		--glass-bg-strong: var(--gui-card-surface);
+		--glass-card-bg: var(--gui-card-surface);
+		--glass-float-bg: var(--bg-overlay);
+		--glass-pane-tint-ultrathin: var(--gui-card-surface);
+		--glass-pane-tint-thin: var(--gui-card-surface);
+		--glass-pane-tint-regular: var(--gui-card-surface);
+		--glass-pane-tint-thick: var(--gui-card-surface);
+		--glass-pane-tint-ultrathick: var(--gui-card-surface);
+	}
+}
+
 /* Armed one frame after mount so the first paint never slides in. */
 .gui-seg--armed .gui-seg-thumb {
 	transition: transform 340ms var(--spring-liquid);

@@ -243,13 +243,14 @@
 	animation: gui-ask-pop-in 140ms var(--spring);
 }
 
+/* Transform only: the ask card is a shared-material pane now, and an
+ * opacity keyframe on it would void its frost for the entrance (the base
+ * rule's opacity: 0 + --entered step carries the fade visibility). */
 @keyframes gui-ask-pop-in {
 	from {
-		opacity: 0;
 		transform: translateY(-4px) scale(0.97);
 	}
 	to {
-		opacity: 1;
 		transform: translateY(0) scale(1);
 	}
 }
@@ -852,12 +853,7 @@
 	 * then spans the whole modal instead of its natural height. */
 	display: flex;
 	flex-direction: column;
-	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-2xl);
-	background: var(--glass-sheen), var(--glass-bg-strong);
-	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	box-shadow: var(--glass-shadow);
 	padding: 16px;
 	box-sizing: border-box;
 	overflow-x: clip;

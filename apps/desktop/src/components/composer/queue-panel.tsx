@@ -60,29 +60,38 @@ export function QueuePanel({
 			</>
 		);
 	};
+	const total = queued.steering.length + queued.followUp.length;
 	return (
-		<div className="gui-queue-panel" role="region" aria-label={t("general.queuedMessages")}>
-			{renderGroup("steering", queued.steering)}
-			{renderGroup("followUp", queued.followUp)}
-			<div className="gui-queue-panel-actions">
-				<button type="button" className="gui-pane-action !w-auto px-2" onClick={onTogglePause}>
-					<MorphIcon
-						icon={queued.paused ? PlayIconData : PauseIconData}
-						size={12}
-						spring="snappy"
-						reducedMotion="user"
-						className="h-3 w-3"
-					/>
-					<span>{t(queued.paused ? "general.resumeQueue" : "general.pauseQueue")}</span>
-				</button>
-				<button type="button" className="gui-pane-action !w-auto px-2" onClick={() => void onPop()}>
-					<Icon name="arrow-go-back" className="h-3 w-3" />
-					<span>{t("general.takeBackNewest")}</span>
-				</button>
-				<button type="button" className="gui-pane-action !w-auto px-2" onClick={() => void onClear()}>
-					<Icon name="delete-bin" className="h-3 w-3" />
-					<span>{t("general.clearQueue")}</span>
-				</button>
+		// The stack cue (the reference centre's queue stack): queued panels
+		// sit on two scaled shells peeking above the top edge, so the pile
+		// reads as cards behind the front one before it is even opened. The
+		// list itself is unchanged — every item stays visible and draggable.
+		<div className="gui-queue-stack" data-count={Math.min(total, 3)}>
+			<div className="gui-queue-stack-shell" data-depth="2" aria-hidden="true" />
+			<div className="gui-queue-stack-shell" data-depth="1" aria-hidden="true" />
+			<div className="gui-queue-panel" role="region" aria-label={t("general.queuedMessages")}>
+				{renderGroup("steering", queued.steering)}
+				{renderGroup("followUp", queued.followUp)}
+				<div className="gui-queue-panel-actions">
+					<button type="button" className="gui-pane-action !w-auto px-2" onClick={onTogglePause}>
+						<MorphIcon
+							icon={queued.paused ? PlayIconData : PauseIconData}
+							size={12}
+							spring="snappy"
+							reducedMotion="user"
+							className="h-3 w-3"
+						/>
+						<span>{t(queued.paused ? "general.resumeQueue" : "general.pauseQueue")}</span>
+					</button>
+					<button type="button" className="gui-pane-action !w-auto px-2" onClick={() => void onPop()}>
+						<Icon name="arrow-go-back" className="h-3 w-3" />
+						<span>{t("general.takeBackNewest")}</span>
+					</button>
+					<button type="button" className="gui-pane-action !w-auto px-2" onClick={() => void onClear()}>
+						<Icon name="delete-bin" className="h-3 w-3" />
+						<span>{t("general.clearQueue")}</span>
+					</button>
+				</div>
 			</div>
 		</div>
 	);

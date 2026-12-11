@@ -4,6 +4,15 @@
 	margin: 8px 14px 0;
 }
 
+/* A pending approval wears the warm glow (the reference centre's
+ * `.glass-shadow.approval-glow`): a shadow-token swap on the shared pane,
+ * static while pending. It replaces the animated BorderBeam wrapper —
+ * the marker class still owns no layout, only the material's shadow
+ * token, so the shell stays single-sourced in gui-misc.css. */
+.gui-approval-card {
+	--glass-pane-shadow: 0 0 18px color-mix(in oklab, var(--color-warning) 45%, transparent);
+}
+
 /* Approval CARD (ApprovalCard.tsx) is an L2 float (docs/gui/design.md §层级表:
  * "ApprovalCard … 强底+缘+rim+泽+近环") and belongs to the ask-card family:
  * `.gui-ask-card` / `.gui-ask-card-head` in gui-misc.css own its shell, radius
@@ -12,7 +21,8 @@
  *
  * `gui-approval-card` is therefore a MARKER with no layout of its own — the
  * probe and the fold tests address it, and it must not grow a second shell.
- * The metal comes from the shared shell; the pulse `BorderBeam` wraps it.
+ * The metal comes from the shared shell (now the shared pane material);
+ * the pending glow is the shadow-token swap below, not a wrapper.
  *
  * Reading order inside the shell matches the decision order: identity →
  * evidence → actions. The note sits between the evidence and the actions

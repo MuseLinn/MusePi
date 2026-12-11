@@ -217,7 +217,7 @@ export function UpdateToast(): ReactNode {
 			 * takes the entrance/exit motion, the pane inside carries the
 			 * backdrop-filter paint — animating the frosted element itself
 			 * made its blur vanish for the whole entrance. */}
-			<div className="gui-update-toast-pane">
+			<div className="gui-update-toast-pane gui-liquid-glass">
 				<div className="gui-update-toast-head">
 					<span className="gui-update-toast-title">{t("settings.newVersion")}</span>
 					<span className="gui-update-toast-versions">

@@ -3,7 +3,6 @@ import { ShieldAlert } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { haptic } from "../lib/haptic";
 import { sfxFor } from "../lib/sfx";
-import { BorderBeam } from "../vendor/border-beam";
 import { FoldHead } from "./DockFold";
 
 /**
@@ -115,67 +114,69 @@ export function ApprovalCard({
 	};
 	return (
 		<div className="gui-approval-wrap">
-			<BorderBeam size="pulse-inner" colorVariant="ocean" theme="auto" borderRadius={14}>
-				<div className="gui-ask-card gui-ask-card--entered gui-approval-card" style={CARD_STYLE} role="alert">
-					<FoldHead
-						collapsed={collapsed}
-						onToggleCollapsed={onToggleCollapsed}
-						badge={badge}
-						leading={<ShieldAlert size={14} className="gui-approval-icon" aria-hidden />}
-					>
-						<span className="gui-approval-id">
-							<span className="gui-approval-title">{t("settings.approvalRequired")}</span>
-							<span className="gui-approval-tool">{tool}</span>
-							{origin && <span className="gui-approval-origin">{origin}</span>}
-						</span>
-					</FoldHead>
-					{collapsed ? null : (
-						<>
-							{reason && <p className="gui-approval-reason">{reason}</p>}
-							{details && <pre className="gui-approval-prompt">{details}</pre>}
-							<textarea
-								className="gui-approval-note"
-								value={note}
-								rows={1}
-								placeholder={t("general.addNote")}
-								onChange={e => setNote(e.target.value)}
-								onKeyDown={e => {
-									if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-										e.preventDefault();
-										decide(true);
-									}
-								}}
-								spellCheck={false}
-							/>
-							<div className="gui-approval-actions">
-								<button type="button" className="gui-btn gui-btn-approve" onClick={() => decide(true)}>
-									{t("settings.approve")}
+			<div
+				className="gui-ask-card gui-liquid-glass gui-ask-card--entered gui-approval-card"
+				style={CARD_STYLE}
+				role="alert"
+			>
+				<FoldHead
+					collapsed={collapsed}
+					onToggleCollapsed={onToggleCollapsed}
+					badge={badge}
+					leading={<ShieldAlert size={14} className="gui-approval-icon" aria-hidden />}
+				>
+					<span className="gui-approval-id">
+						<span className="gui-approval-title">{t("settings.approvalRequired")}</span>
+						<span className="gui-approval-tool">{tool}</span>
+						{origin && <span className="gui-approval-origin">{origin}</span>}
+					</span>
+				</FoldHead>
+				{collapsed ? null : (
+					<>
+						{reason && <p className="gui-approval-reason">{reason}</p>}
+						{details && <pre className="gui-approval-prompt">{details}</pre>}
+						<textarea
+							className="gui-approval-note"
+							value={note}
+							rows={1}
+							placeholder={t("general.addNote")}
+							onChange={e => setNote(e.target.value)}
+							onKeyDown={e => {
+								if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+									e.preventDefault();
+									decide(true);
+								}
+							}}
+							spellCheck={false}
+						/>
+						<div className="gui-approval-actions">
+							<button type="button" className="gui-btn gui-btn-approve" onClick={() => decide(true)}>
+								{t("settings.approve")}
+							</button>
+							{onAllowForSession ? (
+								// A quieter control than Approve: it is the same decision
+								// extended in time, not a bigger one, and its scope is what
+								// the title says — this session, this tool.
+								<button
+									type="button"
+									className="gui-btn gui-btn-quiet"
+									title={t("settings.approveForSessionHint")}
+									onClick={() => {
+										sfxFor("approval-ok");
+										haptic(1);
+										onAllowForSession(requestId, tool, note);
+									}}
+								>
+									{t("settings.approveForSession")}
 								</button>
-								{onAllowForSession ? (
-									// A quieter control than Approve: it is the same decision
-									// extended in time, not a bigger one, and its scope is what
-									// the title says — this session, this tool.
-									<button
-										type="button"
-										className="gui-btn gui-btn-quiet"
-										title={t("settings.approveForSessionHint")}
-										onClick={() => {
-											sfxFor("approval-ok");
-											haptic(1);
-											onAllowForSession(requestId, tool, note);
-										}}
-									>
-										{t("settings.approveForSession")}
-									</button>
-								) : null}
-								<button type="button" className="gui-btn gui-btn-stop" onClick={() => decide(false)}>
-									{t("settings.deny")}
-								</button>
-							</div>
-						</>
-					)}
-				</div>
-			</BorderBeam>
+							) : null}
+							<button type="button" className="gui-btn gui-btn-stop" onClick={() => decide(false)}>
+								{t("settings.deny")}
+							</button>
+						</div>
+					</>
+				)}
+			</div>
 		</div>
 	);
 }

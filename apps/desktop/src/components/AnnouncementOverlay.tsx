@@ -404,7 +404,7 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 					role="dialog"
 					aria-modal="true"
 					aria-label={t("settings.whatSNew")}
-					className={`gui-onboarding-card gui-announcement-card${closing ? " gui-onboarding-card--closing" : ""}`}
+					className={`gui-onboarding-card gui-liquid-glass gui-announcement-card${closing ? " gui-onboarding-card--closing" : ""}`}
 				>
 					<div className="gui-onboarding-topbar">
 						<div className="gui-onboarding-badge">
@@ -455,7 +455,7 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 				role="dialog"
 				aria-modal="true"
 				aria-label={t("settings.whatSNew")}
-				className={`gui-onboarding-card gui-announcement-card${closing ? " gui-onboarding-card--closing" : ""}`}
+				className={`gui-onboarding-card gui-liquid-glass gui-announcement-card${closing ? " gui-onboarding-card--closing" : ""}`}
 			>
 				<div className="gui-onboarding-topbar">
 					<div className="gui-onboarding-badge">

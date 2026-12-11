@@ -682,7 +682,7 @@ export function AskCard({
 
 	return (
 		<div
-			className={`gui-ask-card${enteredCls ? " gui-ask-card--entered" : ""}${
+			className={`gui-ask-card gui-liquid-glass${enteredCls ? " gui-ask-card--entered" : ""}${
 				closing ? " gui-ask-card--closing" : ""
 			}${
 				isDialog && !isSubmitTab && (currentQuestion?.options.some(o => o.preview?.trim()) ?? false)

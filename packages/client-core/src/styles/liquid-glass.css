@@ -190,3 +190,52 @@
 		inset 0 1px 2px -1px color-mix(in srgb, var(--glass-pane-band) 60%, transparent),
 		inset 0 -1px 2px -1px color-mix(in srgb, #000 28%, transparent);
 }
+
+/* Interactive panes brighten a step on hover (the reference centre's
+ * `.glass-hover`): the tint steps toward the foreground instead of
+ * swapping background — one token repaint, no second material. Opt-in
+ * per host: only panes whose whole surface is the target wear it, which
+ * is why it is a modifier class and not a `:hover` on the material. */
+.gui-pane-hover:hover {
+	--glass-pane-tint: color-mix(in srgb, var(--fg) 8%, var(--glass-pane-tint-step));
+}
+
+/* Focus ring inset for glass controls: a ring drawn at the pane's own
+ * edge needs the offset as a token so split chips and inset buttons can
+ * pull it inside their seam instead of clipping at the pane edge (the
+ * reference centre's `--lg-focus-offset`). Hosts opt in with
+ * `outline-offset: calc(-1 * var(--gui-lg-focus-offset))` or the solid
+ * fallback below. */
+:root {
+	--gui-lg-focus-offset: 2px;
+}
+
+/* ── No-backdrop-filter fallback ──
+ * The selector half of tokens.css's token solidification: the warp/frost
+ * layers have nothing to sample without backdrop-filter (hide them), the
+ * pane fill goes to the opaque card surface (also over the tint-off
+ * preference, which would otherwise leave it transparent again), hue
+ * modifiers re-assert on the solid surface, and a glass button's focus
+ * ring follows the pane edge via the offset token. Mirrors the reference
+ * centre's fallback block, hues and all. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	.gui-liquid-glass {
+		background: var(--glass-card-bg) !important;
+	}
+	.gui-liquid-glass-warp {
+		display: none !important;
+	}
+	.gui-liquid-glass.gui-pane-accent {
+		background: color-mix(in srgb, var(--color-accent) 14%, var(--glass-card-bg)) !important;
+	}
+	.gui-liquid-glass.gui-pane-warn {
+		background: color-mix(in srgb, var(--color-warning) 12%, var(--glass-card-bg)) !important;
+	}
+	.gui-liquid-glass.gui-pane-danger {
+		background: color-mix(in srgb, var(--color-danger) 12%, var(--glass-card-bg)) !important;
+	}
+	.gui-liquid-glass:focus-visible {
+		outline: 2px solid var(--color-accent) !important;
+		outline-offset: calc(-1 * var(--gui-lg-focus-offset)) !important;
+	}
+}

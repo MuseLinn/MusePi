@@ -471,14 +471,23 @@ html.gui-glass-adaptive {
 	}
 	/* Bitfun motionPreference parity: collapse ALL transform/opacity
 	 * keyframe animations to instant (fades snap to final state, springs
-	 * skip, morphs/rolls jump). Keep opacity-only fades at a short 80ms so
-	 * content appearing still reads as intentional. */
+	 * skip, morphs/rolls jump). Duration is 0s, NOT the widely-copied
+	 * 0.01ms: `transition-property` defaults to `all`, so ANY non-zero
+	 * duration here manufactures a transition on every animatable
+	 * property of every element — including elements declaring none. A
+	 * manufactured transition samples its OLD value on frame one, so the
+	 * used value trails the specified value by a frame; on the
+	 * virtualized transcript (spacer height committed in the same frame
+	 * a row mounts) that one-frame trail is exactly the scrollHeight
+	 * jump + scroll-anchoring shove the reference centre measured
+	 * (160–2288px jumps, "gravity well" rubber-banding) and eliminated
+	 * by going to 0s. Same rule, same reason. */
 	*,
 	*::before,
 	*::after {
-		animation-duration: 0.01ms !important;
+		animation-duration: 0s !important;
 		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
+		transition-duration: 0s !important;
 	}
 }
 

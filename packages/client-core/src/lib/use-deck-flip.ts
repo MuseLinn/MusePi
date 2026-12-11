@@ -93,9 +93,33 @@ export function useDeckFlip(options: {
 				}
 				continue;
 			}
+			// Interruption continuity: a card whose FLIP (or arrival) is still
+			// running sits VISUALLY between its settled box and its
+			// destination. Measuring that visual box and cancelling the
+			// running WAAPI animation gives the reversed travel its true
+			// origin; the settled capture alone would compute dy from where
+			// the card used to be and snap it the rest of the way (the
+			// reference centre's layout animations continue from the visual
+			// position for the same reason). Only WAAPI animations created
+			// here are cancelled — they carry no animationName; a named CSS
+			// animation (the fly-to-bell exit) is never touched.
+			let origin = before;
+			if (typeof element.getAnimations === "function") {
+				const runningWaapi = element
+					.getAnimations()
+					.filter(
+						animation =>
+							animation.playState === "running" &&
+							!("animationName" in animation && (animation as { animationName?: string }).animationName),
+					);
+				if (runningWaapi.length > 0) {
+					origin = element.getBoundingClientRect();
+					for (const animation of runningWaapi) animation.cancel();
+				}
+			}
 			const after = element.getBoundingClientRect();
-			const dy = before.top - after.top;
-			const scaleBy = before.width > 0 && after.width > 0 ? before.width / after.width : 1;
+			const dy = origin.top - after.top;
+			const scaleBy = origin.width > 0 && after.width > 0 ? origin.width / after.width : 1;
 			if (Math.abs(dy) < 0.5 && Math.abs(scaleBy - 1) < 0.005) continue;
 			// Land on the card's COMPUTED transform, not `none`: in the folded
 			// state the destination is the deck's own translate+scale, and

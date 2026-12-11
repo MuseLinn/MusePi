@@ -4001,6 +4001,50 @@
 /* Editable pending-queue panel (kimi-code parity): sits above the input
  * in the status row; each queued message can be taken back into the
  * editor (pop) or the whole queue cleared. */
+/* The queue stack cue: two blank shells behind the panel peek above its
+ * top edge (6px/.97, 12px/.94 about the bottom centre — the deck geometry
+ * mirrored, since the panel grows upward from the composer). Depth follows
+ * the queued count, capped at three like every deck in the app. The panel
+ * itself paints over them; only the top strips and side slivers show. */
+.gui-queue-stack {
+	position: relative;
+}
+
+.gui-queue-stack[data-count="2"] {
+	margin-top: 6px;
+}
+
+.gui-queue-stack[data-count="3"] {
+	margin-top: 12px;
+}
+
+.gui-queue-stack-shell {
+	position: absolute;
+	inset: 0;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--glass-card-bg, transparent) 68%, transparent);
+	pointer-events: none;
+	transform-origin: 50% 100%;
+}
+
+.gui-queue-stack-shell[data-depth="1"] {
+	transform: translateY(-6px) scale(0.97);
+}
+
+.gui-queue-stack-shell[data-depth="2"] {
+	transform: translateY(-12px) scale(0.94);
+}
+
+.gui-queue-stack[data-count="1"] .gui-queue-stack-shell,
+.gui-queue-stack:not([data-count="3"]) .gui-queue-stack-shell[data-depth="2"] {
+	display: none;
+}
+
+.gui-queue-stack > .gui-queue-panel {
+	position: relative;
+	z-index: 1;
+}
+
 .gui-queue-panel {
 	min-width: min(360px, calc(100vw - 24px));
 	max-width: min(440px, calc(100vw - 24px));

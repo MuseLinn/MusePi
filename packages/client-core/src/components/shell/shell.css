@@ -81,7 +81,19 @@
 		transform: translateY(0);
 	}
 }
+/* Reduced motion collapses every animation/transition to 0s (the desktop
+ * shell's rule, gui-base.css): a non-zero global duration manufactures a
+ * transition on every animatable property (default `all`), whose first
+ * frame samples the old value — measured on the reference centre as
+ * virtualized-list scroll jumps. 0s, not 0.01ms. */
 @media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0s !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0s !important;
+	}
 	.sh-compat-dock,
 	.sh-compat-statusbar,
 	.sh-compat-panel {
