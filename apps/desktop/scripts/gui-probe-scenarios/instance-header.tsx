@@ -14,6 +14,7 @@
 import type { ReactNode } from "react";
 import { GuiHeader } from "../../src/components/GuiHeader";
 import { InstanceButton } from "../../src/components/InstanceButton";
+import { SettingsView } from "../../src/components/SettingsView";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount, readElement, sleep } from "../gui-probe-helpers";
 
@@ -21,10 +22,39 @@ const rpc = {
 	request: async (method: string) => {
 		if (method === "system.meta") return { version: "1.2.3", musepiVersion: "1.2.3" };
 		if (method === "remote.hosts") return { hosts: [], sshfs: true };
+		if (method === "extensions.list") {
+			return {
+				extensions: [],
+				tabs: [],
+				providers: [],
+				components: [],
+				toolViews: [],
+				widgets: [],
+				statusBarSegments: [],
+				slots: { exact: [], prefixes: [] },
+			};
+		}
+		if (method === "providers.list") return { oauth: [], api: [] };
+		if (method === "models.listCustom") return { providers: {} };
+		if (method === "session.list") return [];
 		return {};
 	},
 	addEventListener: () => () => {},
 } as never;
+
+const instancePill = (connected: boolean): ReactNode => (
+	<InstanceButton
+		rpc={rpc}
+		connected={connected}
+		daemonUrl="ws://192.168.1.20:8300?token=secret-1"
+		hosts={hosts}
+		onSwitchHost={() => {}}
+		onRemoveHost={() => {}}
+		onReconnect={() => {}}
+		onOpenManager={() => {}}
+		onOpenDisclaimer={() => {}}
+	/>
+);
 
 const hosts = [
 	{ id: "h1", label: "build-box", url: "ws://192.168.1.20:8300", token: "secret-1" },
@@ -108,6 +138,36 @@ const scenarios = {
 			pill: { "box.h": { min: 24, max: 32 } },
 			offline: true,
 			pillCount: 1,
+		},
+	},
+	"settings-instance-pill": {
+		// The chat header (pill included) hides with the chat keeper while
+		// settings fills the column, so the settings drag strip carries its
+		// own mount of the same pill — the bell precedent. The pill leads
+		// the strip; the bell slot trails it.
+		capture: ".gui-settings-drag",
+		async render(root: HTMLElement) {
+			await mount(
+				<SettingsView rpc={rpc} sessionId={null} providerEvent={null} onBack={() => {}} instanceControl={instancePill(true)} />,
+				root,
+			);
+			await sleep(200);
+		},
+		async measure(body: ParentNode) {
+			const strip = body.querySelector<HTMLElement>(".gui-settings-drag");
+			const pill = strip?.querySelector<HTMLElement>('[data-header-trigger="instance"]');
+			const s = strip?.getBoundingClientRect();
+			const p = pill?.getBoundingClientRect();
+			return {
+				elements: measure(body, { pill: '[data-header-trigger="instance"]', strip: ".gui-settings-drag" }),
+				insideStrip: Boolean(s && p && p.left >= s.left && p.right <= s.right && p.top >= s.top && p.bottom <= s.bottom),
+				pillInStrip: strip?.contains(pill ?? null) ?? false,
+			};
+		},
+		expect: {
+			pill: { text: "build-box", "box.h": { min: 24, max: 32 } },
+			insideStrip: true,
+			pillInStrip: true,
 		},
 	},
 	"instance-menu-open": {

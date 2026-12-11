@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { GuiHeader } from "../src/components/GuiHeader";
 import { InstanceButton } from "../src/components/InstanceButton";
 import { InstanceManagerDialog } from "../src/components/InstanceManagerDialog";
+import { SettingsView } from "../src/components/SettingsView";
 import type { RemoteHost } from "../src/lib/remote-hosts";
 import type { RpcClient } from "../src/lib/rpc";
 
@@ -392,6 +393,97 @@ describe("the pill in the header", () => {
 		await settleMenuExit();
 		expect(document.querySelector(".gui-instance-menu")).toBeNull();
 		expect(pill?.getAttribute("aria-expanded")).toBe("false");
+	});
+});
+
+describe("the pill in the settings shell", () => {
+	// The chat header hides with the chat keeper while settings fills the
+	// column (slot replacement), so the pill needs the same second mount
+	// the notification bell got — otherwise switching daemon means leaving
+	// settings first. The hidden header mount measures 0x0 and can never
+	// open; this mount is the live one while settings is up.
+	function settingsRpc(calls: Calls): RpcClient {
+		return {
+			request: async (method: string) => {
+				if (method === "system.meta") {
+					calls.meta += 1;
+					return { version: "1.2.3", musepiVersion: "1.2.3" };
+				}
+				if (method === "extensions.list") {
+					return {
+						extensions: [],
+						tabs: [],
+						providers: [],
+						components: [],
+						toolViews: [],
+						widgets: [],
+						statusBarSegments: [],
+						slots: { exact: [], prefixes: [] },
+					};
+				}
+				if (method === "providers.list") return { oauth: [], api: [] };
+				if (method === "models.listCustom") return { providers: {} };
+				if (method === "session.list") return [];
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+	}
+
+	async function mountSettings(withPill: boolean): Promise<{ container: HTMLElement; calls: Calls }> {
+		const calls = makeCalls();
+		const rpc = settingsRpc(calls);
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		mounted.push(root);
+		await act(async () => {
+			root.render(
+				<SettingsView
+					rpc={rpc}
+					sessionId={null}
+					providerEvent={null}
+					onBack={() => {}}
+					instanceControl={
+						withPill ? (
+							<InstanceButton
+								rpc={rpc}
+								connected
+								daemonUrl="ws://192.168.1.20:8300?token=secret-1"
+								hosts={HOSTS}
+								onSwitchHost={h => calls.switchHost.push(h)}
+								onRemoveHost={() => {}}
+								onReconnect={() => {}}
+								onOpenManager={() => {}}
+								onOpenDisclaimer={() => {}}
+							/>
+						) : undefined
+					}
+				/>,
+			);
+			await new Promise(resolve => setTimeout(resolve, 60));
+		});
+		return { container, calls };
+	}
+
+	test("the pill leads the settings drag strip and its menu switches hosts", async () => {
+		const { container, calls } = await mountSettings(true);
+		const strip = container.querySelector<HTMLElement>(".gui-settings-drag");
+		expect(strip).not.toBeNull();
+		const pill = strip?.querySelector<HTMLButtonElement>('[data-header-trigger="instance"]');
+		expect(pill).not.toBeNull();
+		expect(pill?.textContent).toContain("build-box");
+		const menu = await openMenu(() => pill!);
+		const row = menu.querySelector<HTMLButtonElement>('[data-instance-host="h2"]');
+		await act(async () => row?.click());
+		expect(calls.switchHost).toEqual([HOSTS[1]]);
+	});
+
+	test("without the slot the strip is bell-only, exactly as before", async () => {
+		const { container } = await mountSettings(false);
+		const strip = container.querySelector<HTMLElement>(".gui-settings-drag");
+		expect(strip).not.toBeNull();
+		expect(strip?.querySelector('[data-header-trigger="instance"]')).toBeNull();
 	});
 });
 

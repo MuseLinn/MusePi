@@ -6090,6 +6090,26 @@ function AppInner(): ReactNode {
 			onDisconnect={disconnect}
 		/>
 	);
+	// The instance seat, mounted twice from one element: in GuiHeader's
+	// leading row normally, and leading the settings shell's drag strip
+	// while settings fills the column (the chat header — pill included —
+	// hides with the keeper then; the bell precedent in SettingsView).
+	// The hidden mount measures 0x0 and can never open, so the two never
+	// compete. Opening the manager goes through the one-time
+	// remote-access consent gate either way.
+	const instanceControl = (
+		<InstanceButton
+			rpc={rpc ?? null}
+			connected={status === "open"}
+			daemonUrl={url}
+			hosts={hosts}
+			onSwitchHost={switchHost}
+			onRemoveHost={removeHost}
+			onReconnect={() => void boot()}
+			onOpenManager={() => requestRemoteAccess(() => setInstanceManagerOpen(true))}
+			onOpenDisclaimer={viewRemoteDisclaimer}
+		/>
+	);
 	/** The getting-started capsule rides at the rail's bottom edge, above the
 	 *  footer actions: a vertical pill (ring + count) in the narrow rail, a
 	 *  labelled pill in the wide one. It mounts only while the plugin panel
@@ -6377,6 +6397,7 @@ function AppInner(): ReactNode {
 								rpc={rpc}
 								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
 								width={sideWidth}
+								onExpandPanel={() => toggleSidebar()}
 								// A contributed pane that starts a conversation must be able to
 								// OPEN it: without this a lane like the bot column could only
 								// tell the user to go find the session. The host owns session
@@ -6470,23 +6491,7 @@ function AppInner(): ReactNode {
 								onExportSession={exportSessionById}
 								onOpenMiniChat={openMiniChatFor}
 								onReorderTabs={handleReorderTabs}
-								// The instance seat: current daemon/host by name, with
-								// switching, version/latency, bridge diagnostics and
-								// the manager entry. Opening the manager still goes
-								// through the one-time remote-access consent gate.
-								instanceControl={
-									<InstanceButton
-										rpc={rpc ?? null}
-										connected={status === "open"}
-										daemonUrl={url}
-										hosts={hosts}
-										onSwitchHost={switchHost}
-										onRemoveHost={removeHost}
-										onReconnect={() => void boot()}
-										onOpenManager={() => requestRemoteAccess(() => setInstanceManagerOpen(true))}
-										onOpenDisclaimer={viewRemoteDisclaimer}
-									/>
-								}
+								instanceControl={instanceControl}
 							/>
 							{/* 表面区(会话 / 看板 / 任务中心 / 智能体 / 能力中心):chat
 							 * keeper 绝对定位填满本区,alt 页面在流内替换——二者互不争抢
@@ -6822,6 +6827,7 @@ function AppInner(): ReactNode {
 										initialSection={settingsSection}
 										initialRow={settingsRow}
 										onBack={closeSettings}
+										instanceControl={instanceControl}
 										cwd={sessionMeta.get(store?.sessionId ?? "")?.cwd}
 										onOpenSession={sessionId => {
 											closeSettings();

@@ -3338,6 +3338,17 @@ body.gui-resizing .gui-pane-right {
 	padding: 0 16px;
 }
 
+/* The instance pill leads the settings strip (its chat-header seat hides
+ * with the keeper): `margin-right: auto` pins it left while the bell keeps
+ * the trailing edge — with no pill, the strip collapses back to bell-only
+ * exactly as before. */
+.gui-settings-drag-instance {
+	display: flex;
+	align-items: center;
+	flex-shrink: 0;
+	margin-right: auto;
+}
+
 
 /* Spacing density (50-200%) scales the content paddings via --gui-density
  * (a unitless factor, 1 = 100% — a percentage operand would invalidate the

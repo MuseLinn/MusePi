@@ -76,11 +76,18 @@ export function SettingsView({
 	onOpenSession,
 	onCreateChat,
 	cwd,
+	instanceControl,
 }: {
 	rpc: RpcClient | null;
 	sessionId: string | null;
 	providerEvent: StreamEvent | null;
 	onBack(): void;
+	/** The current-instance pill, leading the drag strip — the same control
+	 *  `GuiHeader` seats in its leading row. It needs this second mount for
+	 *  the same reason the bell does: the chat header hides with the keeper
+	 *  while settings fills the column, so an instance switch must not mean
+	 *  leaving settings first. Absent in standalone/test mounts. */
+	instanceControl?: ReactNode;
 	/** Section to land on when the pane opens (sidebar 技能 entry, composer
 	 *  添加供应商 entry). A capability alias is accepted and resolved to its
 	 *  page — see lib/settings-nav.ts. */
@@ -304,11 +311,18 @@ export function SettingsView({
 			 * seat, same host — the hidden chat bell measures 0x0 and
 			 * publishes nothing, so the deck anchors to this one while
 			 * settings is open. Buttons inside a drag band are `no-drag` by
-			 * the app-wide rule in gui-window-drag.css. */}
+			 * the app-wide rule in gui-window-drag.css.
+			 *
+			 * The instance pill leads this strip for the same reason: its
+			 * chat-header seat hides with the keeper, and switching daemon
+			 * from inside settings must not mean leaving settings first. The
+			 * hidden chat pill measures 0x0 and can never open, so the two
+			 * mounts never compete. */}
 			<div
 				className="gui-settings-drag"
 				style={shellPlatform() === "win32" || shellPlatform() === "linux" ? { paddingRight: 150 } : undefined}
 			>
+				{instanceControl && <div className="gui-settings-drag-instance">{instanceControl}</div>}
 				<SlotComponentHost rpc={rpc} slot={NOTIFICATIONS_BELL_SLOT} />
 			</div>
 			<div className="flex min-h-0 flex-1">
