@@ -2549,20 +2549,24 @@ export function ChatView({
 		}),
 	].filter((pod): pod is IslandPodModel => pod !== null);
 	const islandPodIds = islandPods.map(pod => pod.id).join(",");
-	/** Idle with nothing to say, the pill rests as the compact avatar badge
-	 *  (data-compact). Notices, pods, work and the open Agent tab all expand
-	 *  it back to full width — see the CSS in gui-chat.css. */
+	/** Idle with nothing open, the pill rests as the compact avatar badge
+	 *  (data-compact) — pods included: hover/focus expands it back to full
+	 *  width and mounts the deck, the reference island's hover-reveal compact
+	 *  mode. Notices, work, an open pod, an open pod panel and the Agent tab
+	 *  all hold it expanded. */
+	const [islandHover, setIslandHover] = useState(false);
 	const islandCompact =
 		agentIdentity.status.key === "idle" &&
 		!islandNotice &&
-		islandPods.length === 0 &&
+		openIslandPod === null &&
 		!agentInfoExpanded &&
 		agentRole.id !== "group";
+	const islandCompactEffective = islandCompact && !islandHover;
 	/* Width morph (shared scene-morph hook): the pill's width follows its
 	 * content (status text, notice, compact↔full) as one spring instead of
 	 * jumping — the CSS max-width ceiling transition alone never moved
 	 * (content sat under both ceilings). */
-	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${islandCompact ? "c" : "f"}|${agentInfoExpanded ? "x" : ""}`;
+	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${islandCompactEffective ? "c" : "f"}|${agentInfoExpanded ? "x" : ""}`;
 	useMorphWidth(agentIslandRef, islandWidthKey, { maxWidth: 520 });
 	// A pod that stops applying must not leave its panel open.
 	useEffect(() => {
@@ -4353,7 +4357,9 @@ export function ChatView({
 													}
 													data-agent-role={agentRole.id}
 													data-notice={islandNotice ? islandNotice.kind : undefined}
-													data-compact={islandCompact ? "true" : undefined}
+													data-compact={islandCompactEffective ? "true" : undefined}
+													onMouseEnter={() => setIslandHover(true)}
+													onMouseLeave={() => setIslandHover(false)}
 													aria-expanded={agentInfoExpanded}
 													title={t(agentInfoExpanded ? "general.agentInfoHide" : "general.agentInfoShow")}
 													onClick={toggleAgentInfo}
@@ -4478,6 +4484,21 @@ export function ChatView({
 													<span className="gui-agent-island-go" aria-hidden="true">
 														<Icon name="arrow-right-s" className="h-3 w-3" />
 													</span>
+													{islandCompactEffective &&
+													(snap?.approvals.length ?? 0) +
+														runningJobs.length +
+														(todoBoard.hasActive ? 1 : 0) +
+														roomGoalPods.length +
+														(goalSurface === "island" && sessionGoalDetail?.enabled ? 1 : 0) >
+														0 ? (
+														<span className="gui-agent-island-badge" aria-hidden="true">
+															{(snap?.approvals.length ?? 0) +
+																runningJobs.length +
+																(todoBoard.hasActive ? 1 : 0) +
+																roomGoalPods.length +
+																(goalSurface === "island" && sessionGoalDetail?.enabled ? 1 : 0)}
+														</span>
+													) : null}
 												</button>
 											)}
 											{/* Pod deck: the island's second half. Session status
@@ -4485,13 +4506,18 @@ export function ChatView({
 											 *  compact rows under the pill and expands in place; the
 											 *  deck morphs its height on the shared spring, so a pod
 											 *  appearing or a panel opening is one shape change. */}
-											{viewMode === "chat" && (
-												<IslandDeck
-													pods={[...roomGoalPods, ...islandPods]}
-													openId={openIslandPod}
-													onToggle={id => setOpenIslandPod(open => (open === id ? null : id))}
-													deckRef={islandDeckRef}
-												/>
+											{viewMode === "chat" && !islandCompactEffective && (
+												<div
+													onMouseEnter={() => setIslandHover(true)}
+													onMouseLeave={() => setIslandHover(false)}
+												>
+													<IslandDeck
+														pods={[...roomGoalPods, ...islandPods]}
+														openId={openIslandPod}
+														onToggle={id => setOpenIslandPod(open => (open === id ? null : id))}
+														deckRef={islandDeckRef}
+													/>
+												</div>
 											)}
 											{/* A bot's own chat is where a private chat with ANOTHER bot
 											 *  starts: the reference puts it here, as a chip beside

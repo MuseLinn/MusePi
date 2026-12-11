@@ -7696,6 +7696,25 @@ body.gui-resizing .gui-pane-right {
 .gui-agent-island-go {
 	transition: opacity 160ms ease-out;
 }
+/* Compact-with-pods badge: pending work counts on the resting badge (the
+ * reference island's compactBadge). */
+.gui-agent-island-badge {
+	position: absolute;
+	top: -4px;
+	right: -4px;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 4px;
+	border-radius: 999px;
+	background: var(--color-accent);
+	color: var(--color-surface);
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 16px;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}
 /* Flattening to one row: the copy column must stop stacking so the name and the
  * notice share a baseline. The name gives up its truncation budget first —
  * the notice is the transient content, the name is always available on hover
