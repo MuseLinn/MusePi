@@ -226,6 +226,7 @@ export const agents = {
 	"agents.botsEmptySeeMain": "Start from the empty state on the right",
 	"agents.botsFirstAdvanced": "Advanced",
 	"agents.botsImport": "Import from file",
+	"agents.botsShowFullList": "Show full bot list",
 	"agents.botsExport": "Export to a file",
 	"agents.botsExported": "Exported",
 	"agents.botsExportFailed": "Could not export the bot",
@@ -273,6 +274,10 @@ export const agents = {
 	"agents.groupsAdmin": "Admin",
 	"agents.groupsAdminHint": "Admins can change this room's name, members, responder and admins.",
 	"agents.groupsAdminLast": "A room always keeps at least one admin.",
+	"agents.groupsGoal": "Group goal",
+	"agents.groupsGoalHint":
+		"One shared objective every member works toward; it heads the island and rides into each member's turns.",
+	"agents.groupsGoalStatus": "Goal status",
 	"agents.botsPrivate": "Private",
 	"agents.botsPrivateHint": "Other bots cannot see or reach it; you and the main bot still can.",
 	"agents.groupsRoutedTo": "{name} answers",

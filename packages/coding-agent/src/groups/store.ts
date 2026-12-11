@@ -27,6 +27,22 @@ export type GroupResponder =
 	| { kind: "mentions" }
 	| { kind: "auto"; fallbackBotId?: string };
 
+/**
+ * 房间的目标：管理员立下的一句共同目的，机器人每轮都带着它回答，
+ * 界面岛上常驻显示（DS Bot 的 room goal 同款语义）。
+ *
+ * `done` 是归档态而非删除：立新目标即替换。`byBotId` 是立目标的 bot
+ * （人从设置里立的目标没有）。
+ */
+export type GroupGoalStatus = "active" | "paused" | "done";
+
+export interface GroupGoal {
+	objective: string;
+	status: GroupGoalStatus;
+	byBotId?: string;
+	updatedAt: number;
+}
+
 /** 房间共享待办的一条。 */
 export interface GroupTodo {
 	id: string;
@@ -54,6 +70,8 @@ export interface GroupIdentity {
 	responder?: GroupResponder;
 	/** 房间的共享说明：所有成员在房间里都能看到。 */
 	bulletin?: string;
+	/** 房间的目标：共同目的，岛上常驻、每轮注入成员上下文。 */
+	goal?: GroupGoal;
 	/** 房间自己的工作目录；缺席 = 不设，成员各用自己的。 */
 	workspace?: string;
 	/**
@@ -183,6 +201,7 @@ function pickGroup(group: GroupIdentity): GroupIdentity {
 	if (storedAdmins.length > 0) picked.adminIds = storedAdmins;
 	if (group.responder) picked.responder = group.responder;
 	if (group.bulletin !== undefined) picked.bulletin = group.bulletin;
+	if (group.goal) picked.goal = { ...group.goal };
 	if (group.workspace !== undefined) picked.workspace = group.workspace;
 	if (group.todos !== undefined) picked.todos = group.todos.map(todo => ({ ...todo }));
 	if (group.pinned === true) picked.pinned = true;
@@ -248,6 +267,20 @@ function todosFrom(value: unknown): GroupTodo[] {
 	return todos;
 }
 
+/** 目标的解析：形状对的留、其余丢（如同待办list——坏目标不该让房间读不出来）。 */
+function goalFrom(value: unknown): GroupGoal | undefined {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+	const goal = value as { objective?: unknown; status?: unknown; byBotId?: unknown; updatedAt?: unknown };
+	if (typeof goal.objective !== "string" || !goal.objective.trim()) return undefined;
+	const status = goal.status === "paused" || goal.status === "done" ? goal.status : "active";
+	return {
+		objective: goal.objective.trim(),
+		status,
+		...(typeof goal.byBotId === "string" && goal.byBotId ? { byBotId: goal.byBotId } : {}),
+		updatedAt: typeof goal.updatedAt === "number" && Number.isFinite(goal.updatedAt) ? goal.updatedAt : 0,
+	};
+}
+
 /** 解析出来的对象转成房间；缺 id/name，或成员列表不是字符串数组的 JSON 不是房间。 */
 function toGroup(value: Record<string, unknown>): GroupIdentity | null {
 	const { id, name, memberIds } = value;
@@ -266,6 +299,8 @@ function toGroup(value: Record<string, unknown>): GroupIdentity | null {
 	const responder = responderFrom(value.responder);
 	if (responder) group.responder = responder;
 	if (typeof value.bulletin === "string") group.bulletin = value.bulletin;
+	const goal = goalFrom(value.goal);
+	if (goal) group.goal = goal;
 	if (typeof value.workspace === "string") group.workspace = value.workspace;
 	const todos = todosFrom(value.todos);
 	if (todos.length > 0) group.todos = todos;

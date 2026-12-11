@@ -131,7 +131,13 @@ import { AgentAvatar } from "./AgentAvatar";
 import type { AskAnswer, AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";
 import { IslandDeck, type IslandPodModel } from "./agent-island/island-deck";
-import { approvalsIslandPod, jobsIslandPod, todoIslandPod } from "./agent-island/island-pods";
+import {
+	approvalsIslandPod,
+	groupGoalIslandPod,
+	jobsIslandPod,
+	sessionGoalIslandPod,
+	todoIslandPod,
+} from "./agent-island/island-pods";
 import { useSessionTodos } from "./agent-island/use-session-todos";
 import { AVATAR_PRESETS } from "./avatar-presets";
 import { BotDirectMessageButton } from "./BotDirectMessageButton";
@@ -143,6 +149,7 @@ import { Composer, type HeroComposerProps } from "./Composer";
 import { type ConnectorRequest, ConnectorRequestCard } from "./ConnectorRequestCard";
 import type { CreationMessage } from "./CreationModeRow";
 import { flushPendingConnectorSelection } from "./composer/connector-panel";
+import type { GoalDetail } from "./composer/goal-detail-card";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "./DockCards";
 import { McpAuthCard, type McpAuthCardState, type McpAuthRequest } from "./McpAuthCard";
 import { MemoryDialog } from "./MemoryDialog";
@@ -2476,7 +2483,46 @@ export function ChatView({
 	useEffect(() => {
 		setOpenIslandPod(null);
 	}, [store?.sessionId]);
+	// Goal surface choice (settings: goal.surface): the workbench goal lives
+	// on the composer chip+card by default, or as an island pod when the
+	// person opts in — never both. Room goals always ride the island (the
+	// reference group-goal surface), independent of this setting.
+	const [goalSurface, setGoalSurface] = useState<"composer" | "island">("composer");
+	useEffect(() => {
+		if (!rpc) return;
+		let alive = true;
+		void rpc
+			.request<Record<string, unknown>>("settings.get", { keys: ["goal.surface"] })
+			.then(res => {
+				if (alive) setGoalSurface(res?.["goal.surface"] === "island" ? "island" : "composer");
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [rpc]);
+	const [sessionGoalDetail, setSessionGoalDetail] = useState<GoalDetail | null>(null);
+	const refreshSessionGoal = useCallback((): void => {
+		if (!rpc || !store?.sessionId) return;
+		void rpc
+			.request<GoalDetail>("session.goal", { sessionId: store.sessionId, op: "show" })
+			.then(d => setSessionGoalDetail(d ?? null))
+			.catch(() => setSessionGoalDetail(null));
+	}, [rpc, store?.sessionId]);
+	useEffect(() => {
+		if (goalSurface === "island" && agentRole.id === "coder") refreshSessionGoal();
+		else setSessionGoalDetail(null);
+	}, [goalSurface, agentRole.id, refreshSessionGoal]);
 	const islandPods: IslandPodModel[] = [
+		goalSurface === "island"
+			? sessionGoalIslandPod({
+					detail: sessionGoalDetail,
+					rpc,
+					sessionId: store?.sessionId ?? "",
+					onChanged: refreshSessionGoal,
+					onClose: () => setOpenIslandPod(null),
+				})
+			: null,
 		approvalsIslandPod({
 			count: snap?.approvals.length ?? 0,
 			onJump: () => window.dispatchEvent(new Event("musepi-gui-focus-approvals")),
@@ -3624,25 +3670,64 @@ export function ChatView({
 			return;
 		}
 		let alive = true;
-		void rpc
-			.request<RoomSettingsValue[]>("group.list", {})
-			.then(list => {
-				if (!alive) return;
-				const found = Array.isArray(list) ? list.find(entry => entry.id === roomId) : undefined;
-				setRoom(found ?? null);
-				setRoomMembers(found?.members ?? []);
-				setRoomIsDirect(found?.dm === true);
-			})
-			.catch(() => {
-				if (alive) {
-					setRoomMembers([]);
-					setRoom(null);
-				}
-			});
+		const loadRoom = (): void => {
+			void rpc
+				.request<RoomSettingsValue[]>("group.list", {})
+				.then(list => {
+					if (!alive) return;
+					const found = Array.isArray(list) ? list.find(entry => entry.id === roomId) : undefined;
+					setRoom(found ?? null);
+					setRoomMembers(found?.members ?? []);
+					setRoomIsDirect(found?.dm === true);
+				})
+				.catch(() => {
+					if (alive) {
+						setRoomMembers([]);
+						setRoom(null);
+					}
+				});
+		};
+		loadRoom();
+		// A bot can change the room's goal (or membership) mid-conversation via
+		// update_group; the island reads this same record, so it re-reads on
+		// the lane's poll cadence instead of only on open.
+		const timer = window.setInterval(loadRoom, 15_000);
 		return () => {
 			alive = false;
+			window.clearInterval(timer);
 		};
 	}, [roomId, rpc]);
+
+	/** The room's goal, pod-side: status writes go through the whole-identity
+	 *  upsert (read-modify-write, like the room settings pane). */
+	const roomGoal = room?.goal;
+	const setRoomGoalStatus = useCallback(
+		(status: "active" | "paused" | "done"): void => {
+			if (!rpc || !roomId || !room?.goal) return;
+			void rpc
+				.request<RoomSettingsValue | null>("group.get", { id: roomId })
+				.then(current => {
+					if (!current?.goal) return undefined;
+					return rpc.request("group.upsert", {
+						...current,
+						goal: { ...current.goal, status, updatedAt: Date.now() },
+					});
+				})
+				.then(() => rpc.request<RoomSettingsValue[]>("group.list", {}))
+				.then(list => {
+					const found = Array.isArray(list) ? list.find(entry => entry.id === roomId) : undefined;
+					if (found) setRoom(found);
+				})
+				.catch(() => {});
+		},
+		[rpc, roomId, room?.goal],
+	);
+	const roomGoalPods: IslandPodModel[] = [
+		groupGoalIslandPod({
+			goal: roomGoal && roomGoal.status !== "done" ? roomGoal : undefined,
+			onSetStatus: setRoomGoalStatus,
+		}),
+	].filter((pod): pod is IslandPodModel => pod !== null);
 
 	/** The bot this conversation belongs to, so the right-hand pane can
 	 *  describe THAT identity instead of the coding-session inspector.
@@ -4021,6 +4106,7 @@ export function ChatView({
 				// Goal/plan switches are pushed (the daemon samples them after the
 				// RPC that writes them), so the badges never wait on a timer.
 				sessionMode: (snap?.projections?.get("sessionMode") as SessionModeProjection | undefined) ?? null,
+				goalSurface,
 				entries: snap?.entries ?? [],
 				companionMood: companionMoodFromSession({
 					working: snap?.working ?? false,
@@ -4316,7 +4402,22 @@ export function ChatView({
 													</span>
 													<span className="gui-agent-island-copy">
 														<span className="gui-agent-island-line">
-															<span className="gui-agent-island-name">{agentIdentity.displayName}</span>
+															{/* A live room goal swaps into the pill's title line (the
+															 * reference group-goal island): the objective is what the
+															 * room is for right now; the room's name stays on the
+															 * tooltip and in the settings pane. */}
+															<span
+																className="gui-agent-island-name"
+																title={
+																	roomGoal && roomGoal.status !== "done"
+																		? agentIdentity.displayName
+																		: undefined
+																}
+															>
+																{roomGoal && roomGoal.status !== "done"
+																	? roomGoal.objective
+																	: agentIdentity.displayName}
+															</span>
 															{agentIdentity.roleLabel !== agentIdentity.displayName && (
 																<span className="gui-agent-role-tag">{agentIdentity.roleLabel}</span>
 															)}
@@ -4378,7 +4479,7 @@ export function ChatView({
 											 *  appearing or a panel opening is one shape change. */}
 											{viewMode === "chat" && (
 												<IslandDeck
-													pods={islandPods}
+													pods={[...roomGoalPods, ...islandPods]}
 													openId={openIslandPod}
 													onToggle={id => setOpenIslandPod(open => (open === id ? null : id))}
 													deckRef={islandDeckRef}

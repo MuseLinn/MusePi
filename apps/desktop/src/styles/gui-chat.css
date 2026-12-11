@@ -7931,6 +7931,16 @@ body.gui-resizing .gui-pane-right {
 	overflow-y: auto;
 	overflow-x: clip;
 }
+.gui-island-goal {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.gui-island-goal-objective {
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
 .gui-island-jobs {
 	list-style: none;
 	margin: 0;

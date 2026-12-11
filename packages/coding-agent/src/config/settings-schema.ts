@@ -3081,6 +3081,29 @@ export const SETTINGS_SCHEMA = {
 			condition: "sttPluginEnabled",
 		},
 	},
+	// Dictation history (desktop history section owns these rows).
+	"stt.historyEnabled": {
+		type: "boolean",
+		default: true,
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Dictation history",
+			description: "Keep finished dictations (raw and final text) so they can be searched and reused. Audio is never stored.",
+			condition: "sttPluginEnabled",
+		},
+	},
+	"stt.historyRetentionDays": {
+		type: "number",
+		default: 7,
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "History retention (days)",
+			description: "Days to keep dictation history entries. 0 keeps them until cleared manually.",
+			condition: "sttPluginEnabled",
+		},
+	},
 
 	// ────────────────────────────────────────────────────────────────────────
 	// Context
@@ -5545,6 +5568,31 @@ export const SETTINGS_SCHEMA = {
 			group: "Modes",
 			label: "Goal Status in Footer",
 			description: "Show token budget alongside the goal indicator in the status line",
+		},
+	},
+
+	"goal.surface": {
+		type: "enum",
+		values: ["composer", "island"] as const,
+		default: "composer",
+		ui: {
+			tab: "tasks",
+			group: "Modes",
+			label: "Goal Surface",
+			description:
+				"Where an active workbench goal is managed: the composer goal card, or a pod on the agent island (the composer chip and card then hide)",
+			options: [
+				{
+					value: "composer",
+					label: "Composer card",
+					description: "Goal chip and detail card in the composer, as today",
+				},
+				{
+					value: "island",
+					label: "Agent island",
+					description: "Goal pod on the island; the composer chip and card hide",
+				},
+			],
 		},
 	},
 

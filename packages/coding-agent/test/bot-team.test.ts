@@ -323,6 +323,17 @@ describe("update_group", () => {
 		expect(followUp.ok).toBe(true);
 	});
 
+	test("a goal objective and status pass through to the host", async () => {
+		const { handle, updatedGroups } = team("chief");
+		const result = await run(createUpdateGroupTool(handle), {
+			group: "Design",
+			goal: "发布 0.8.0",
+			goalStatus: "paused",
+		});
+		expect(result.ok).toBe(true);
+		expect(updatedGroups[0]).toMatchObject({ goal: { objective: "发布 0.8.0", status: "paused" } });
+	});
+
 	test("refuses to empty the room or crown a non-member admin", async () => {
 		const { handle } = team("chief");
 		const empty = await run(createUpdateGroupTool(handle), {

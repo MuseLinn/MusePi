@@ -123,6 +123,7 @@ export interface BotTeamHandle {
 		addMemberIds?: string[];
 		removeMemberIds?: string[];
 		adminIds?: string[];
+		goal?: { objective?: string; status?: "active" | "paused" | "done" };
 	}): { groupId: string; name: string; memberIds: string[]; adminIds: string[] } | { error: string };
 	/** Permanently delete another bot and its conversation (main bot only,
 	 *  enforced here and at the tool layer). A streaming receiver refuses. */
@@ -435,6 +436,12 @@ const updateGroupSchema = type({
 	"admins?": type("string[]").describe(
 		"Replace the admin list wholesale: member bots only, at least one. Leave unset to keep the current admins.",
 	),
+	"goal?": type("string").describe(
+		"Set the room's shared goal objective (one sentence the members work toward). Replaces any existing goal and marks it active.",
+	),
+	"goalStatus?": type
+		.enumerated("active", "paused", "done")
+		.describe("Change the goal's status without touching its objective. The group must already have a goal."),
 });
 
 export type UpdateGroupParams = typeof updateGroupSchema.infer;
@@ -540,6 +547,14 @@ export function createUpdateGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 				...(adds.ids.length > 0 ? { addMemberIds: adds.ids } : {}),
 				...(removes.ids.length > 0 ? { removeMemberIds: removes.ids } : {}),
 				...(admins ? { adminIds: admins } : {}),
+				...(params.goal?.trim() || params.goalStatus
+					? {
+							goal: {
+								...(params.goal?.trim() ? { objective: params.goal.trim() } : {}),
+								...(params.goalStatus ? { status: params.goalStatus } : {}),
+							},
+						}
+					: {}),
 			});
 			if ("error" in updated) return textResult({ ok: false, error: updated.error });
 			handle.onChanged?.();

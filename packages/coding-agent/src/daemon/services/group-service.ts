@@ -23,6 +23,7 @@ import { type RoomTurnResult, runRoomTurn } from "../../groups/room-turn";
 import { type RouteMember, type RouteResult, resolveAutoChoice, routeMessage } from "../../groups/routing";
 import {
 	deleteGroup,
+	type GroupGoalStatus,
 	type GroupIdentity,
 	type GroupTodo,
 	invalidGroupIdMessage,
@@ -129,6 +130,28 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, bots: 
 	if (params.bulletin !== undefined) {
 		if (typeof params.bulletin !== "string") throw new Error(`${route}: bulletin must be a string`);
 		identity.bulletin = params.bulletin;
+	}
+	if (params.goal !== undefined && params.goal !== null) {
+		const goal = params.goal as { objective?: unknown; status?: unknown; byBotId?: unknown; updatedAt?: unknown };
+		if (typeof goal !== "object" || Array.isArray(goal)) throw new Error(`${route}: goal must be an object`);
+		if (typeof goal.objective !== "string" || !goal.objective.trim()) {
+			throw new Error(`${route}: goal objective must be a non-empty string`);
+		}
+		if (goal.status !== undefined && goal.status !== "active" && goal.status !== "paused" && goal.status !== "done") {
+			throw new Error(`${route}: goal status must be active, paused or done`);
+		}
+		if (
+			goal.byBotId !== undefined &&
+			(typeof goal.byBotId !== "string" || !bots.some(bot => bot.id === goal.byBotId))
+		) {
+			throw new Error(`${route}: goal byBotId "${String(goal.byBotId)}" is not a known bot`);
+		}
+		identity.goal = {
+			objective: goal.objective.trim().slice(0, 500),
+			status: (goal.status as GroupGoalStatus | undefined) ?? "active",
+			...(typeof goal.byBotId === "string" ? { byBotId: goal.byBotId } : {}),
+			updatedAt: typeof goal.updatedAt === "number" && Number.isFinite(goal.updatedAt) ? goal.updatedAt : Date.now(),
+		};
 	}
 	if (params.workspace !== undefined) {
 		if (typeof params.workspace !== "string") throw new Error(`${route}: workspace must be a string`);

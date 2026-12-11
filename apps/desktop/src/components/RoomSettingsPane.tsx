@@ -41,6 +41,7 @@ export interface RoomSettingsValue {
 	adminIds?: string[];
 	members?: Array<{ id: string; name: string }>;
 	bulletin?: string;
+	goal?: { objective: string; status: "active" | "paused" | "done"; byBotId?: string; updatedAt?: number };
 	responder?: Responder;
 	pinned?: boolean;
 	hidden?: boolean;
@@ -164,6 +165,7 @@ export function RoomSettingsPane({
 }): ReactNode {
 	const [name, setName] = useState(room?.name ?? "");
 	const [bulletin, setBulletin] = useState(room?.bulletin ?? "");
+	const [goalText, setGoalText] = useState(room?.goal?.objective ?? "");
 	const [responder, setResponder] = useState<Responder>(room?.responder ?? { kind: "member", botId: "" });
 	const [busy, setBusy] = useState(false);
 	/** A routine write is in flight. Separate from `busy`: toggling one routine
@@ -192,6 +194,7 @@ export function RoomSettingsPane({
 	useEffect(() => {
 		setName(room?.name ?? "");
 		setBulletin(room?.bulletin ?? "");
+		setGoalText(room?.goal?.objective ?? "");
 		setResponder(room?.responder ?? { kind: "member", botId: room?.memberIds[0] ?? "" });
 		setPicked(new Set(room?.memberIds ?? []));
 		setHidden(room?.hidden === true);
@@ -275,6 +278,23 @@ export function RoomSettingsPane({
 				if (!ok) setName(room.name);
 			});
 		}
+	};
+
+	const commitGoal = (): void => {
+		if (!room) return;
+		const text = goalText.trim();
+		const current = room.goal?.objective ?? "";
+		if (text === current) return;
+		void writeRoom({
+			goal: text ? { objective: text, status: room.goal?.status ?? "active", updatedAt: Date.now() } : undefined,
+		}).then(ok => {
+			if (!ok) setGoalText(current);
+		});
+	};
+
+	const setGoalStatus = (status: "active" | "paused" | "done"): void => {
+		if (!room?.goal) return;
+		void writeRoom({ goal: { ...room.goal, status, updatedAt: Date.now() } });
 	};
 
 	const commitBulletin = (): void => {
@@ -592,6 +612,49 @@ export function RoomSettingsPane({
 						placeholder={t("agents.groupsFieldBulletinHint")}
 					/>
 				</label>
+
+				{/* The room's goal: one shared objective every member works toward.
+				 * It heads the island while active and rides into each member's
+				 * turn context, like the bulletin beside it. */}
+				<div className="gui-room-settings-row">
+					<span className="gui-room-settings-label">{t("agents.groupsGoal")}</span>
+					<textarea
+						className="gui-room-settings-textarea"
+						value={goalText}
+						disabled={busy}
+						onChange={event => setGoalText(event.target.value)}
+						onBlur={commitGoal}
+						rows={2}
+						maxLength={500}
+						placeholder={t("agents.groupsGoalHint")}
+						aria-label={t("agents.groupsGoal")}
+					/>
+					{room?.goal ? (
+						<div className="gui-room-settings-seg" role="radiogroup" aria-label={t("agents.groupsGoalStatus")}>
+							{(["active", "paused", "done"] as const).map(status => (
+								<button
+									key={status}
+									type="button"
+									role="radio"
+									aria-checked={room.goal?.status === status}
+									className={`gui-room-settings-seg-btn${room.goal?.status === status ? " gui-room-settings-seg-btn--on" : ""}`}
+									data-goal-status={status}
+									disabled={busy}
+									onClick={() => setGoalStatus(status)}
+								>
+									{t(
+										status === "active"
+											? "general.goalStatusActive"
+											: status === "paused"
+												? "general.goalStatusPaused"
+												: "general.goalStatusComplete",
+									)}
+								</button>
+							))}
+						</div>
+					) : null}
+					<span className="gui-room-settings-hint">{t("agents.groupsGoalHint")}</span>
+				</div>
 
 				{/* Four rules as ONE segmented row plus the chosen rule's own line,
 				 *  the reference's shape. Four rows each carrying a sentence was

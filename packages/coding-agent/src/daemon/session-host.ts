@@ -2030,6 +2030,21 @@ export class DaemonSessionHost {
 				const next: GroupIdentity = { ...current, memberIds };
 				if (input.name !== undefined) next.name = input.name;
 				if (input.bulletin !== undefined) next.bulletin = input.bulletin || undefined;
+				if (input.goal) {
+					const objective = input.goal.objective?.trim();
+					if (objective) {
+						next.goal = {
+							objective: objective.slice(0, 500),
+							status: input.goal.status ?? "active",
+							byBotId: self,
+							updatedAt: Date.now(),
+						};
+					} else if (input.goal.status && next.goal) {
+						next.goal = { ...next.goal, status: input.goal.status, updatedAt: Date.now() };
+					} else if (input.goal.status) {
+						return { error: "this group has no goal to change the status of; set its objective first" };
+					}
+				}
 				if (input.adminIds !== undefined)
 					next.adminIds = input.adminIds.length > 0 ? [...input.adminIds] : undefined;
 				if (input.responderKind !== undefined || input.responderBotId !== undefined) {
@@ -3054,6 +3069,9 @@ export class DaemonSessionHost {
 			? [
 					`[房间「${room.name}」] 你正在一个群聊里，其他成员也会看到这条消息。`,
 					...(room.bulletin ? [`房间说明：${room.bulletin}`] : []),
+					...(room.goal && room.goal.status !== "done"
+						? [`房间目标（${room.goal.status === "paused" ? "已暂停" : "进行中"}）：${room.goal.objective}`]
+						: []),
 					// Why this member, said in one line the model can act on. An @
 					// names ONE member and expects that member to answer; the
 					// room's default rule reaches whoever it reaches. Collapsing

@@ -152,6 +152,10 @@ export interface SessionComposerProps {
 	contextUsage?: ContextUsageProjection | null;
 	/** Goal/plan switches, pushed by the daemon's `sessionMode` projection. */
 	sessionMode?: SessionModeProjection | null;
+	/** Where the workbench goal lives (goal.surface setting): "composer" keeps
+	 *  the goal chip + detail card here; "island" moves it to the agent island
+	 *  pod and hides both. Absent = composer (the historical surface). */
+	goalSurface?: "composer" | "island";
 	/** Agent companion mood (伙伴) — derived by ChatView from the session
 	 *  snapshot; the pet renders only when enabled + input mode. */
 	companionMood?: CompanionMood;
@@ -288,6 +292,7 @@ export function SessionComposer({
 	working,
 	contextUsage = null,
 	sessionMode = null,
+	goalSurface = "composer",
 	companionMood,
 	companionState,
 	onSend,
@@ -2118,7 +2123,7 @@ export function SessionComposer({
 			{/* Goal detail card — anchored floating panel under the goal chip
 			 * (same shape as the quota/context cards): full objective, usage/
 			 * budget, and lifecycle actions, opened from the chip. */}
-			{goalOpen
+			{goalSurface !== "island" && goalOpen
 				? renderGoalMenu(
 						<GoalDetailCard
 							rpc={rpc}
@@ -2384,15 +2389,16 @@ export function SessionComposer({
 						 * selector (not above the input): plan/goal state is one
 						 * of the composer's toggles. */}
 						<div ref={goalAnchorRef}>
-							{(modes?.goalMode?.enabled === true || modes?.goalMode?.status === "paused" || goalArmed) && (
-								<GoalChip
-									armed={goalArmed}
-									paused={modes?.goalMode?.enabled === false}
-									objective={modes?.goalMode?.objective ?? ""}
-									onToggle={toggleGoalMode}
-									onOpen={() => setGoalOpen(true)}
-								/>
-							)}
+							{goalSurface !== "island" &&
+								(modes?.goalMode?.enabled === true || modes?.goalMode?.status === "paused" || goalArmed) && (
+									<GoalChip
+										armed={goalArmed}
+										paused={modes?.goalMode?.enabled === false}
+										objective={modes?.goalMode?.objective ?? ""}
+										onToggle={toggleGoalMode}
+										onOpen={() => setGoalOpen(true)}
+									/>
+								)}
 						</div>
 						{modes?.planMode === true && (
 							<div ref={planAnchorRef}>

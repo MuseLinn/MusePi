@@ -67,6 +67,31 @@ describe("GroupService", () => {
 		);
 	});
 
+	it("keeps a room goal and refuses a malformed one", () => {
+		const agentDir = seeded();
+		const service = new GroupService(agentDir);
+		service.upsert({
+			id: "x",
+			name: "X",
+			memberIds: ["hagen", "leo"],
+			goal: { objective: "Ship it", status: "paused", byBotId: "hagen" },
+		});
+		expect(service.get({ id: "x" })?.goal).toMatchObject({
+			objective: "Ship it",
+			status: "paused",
+			byBotId: "hagen",
+		});
+		expect(() => service.upsert({ id: "y", name: "Y", memberIds: ["hagen"], goal: { objective: "  " } })).toThrow(
+			/goal objective/,
+		);
+		expect(() =>
+			service.upsert({ id: "y", name: "Y", memberIds: ["hagen"], goal: { objective: "Ok", status: "bogus" } }),
+		).toThrow(/goal status/);
+		expect(() =>
+			service.upsert({ id: "y", name: "Y", memberIds: ["hagen"], goal: { objective: "Ok", byBotId: "nobody" } }),
+		).toThrow(/not a known bot/);
+	});
+
 	it("dedupes members so one bot cannot appear twice", () => {
 		const agentDir = seeded();
 		const service = new GroupService(agentDir);

@@ -1,7 +1,8 @@
 import type { AsyncJobItem } from "@musepi/client-core";
 import { fmtDuration, jobStartMs, jobTypeLabel } from "@musepi/client-core";
-import { ChevronRight, ListChecks, ShieldAlert, Terminal, X } from "lucide-react";
+import { ChevronRight, ListChecks, Pause, Play, ShieldAlert, Target, Terminal, X } from "lucide-react";
 import { t } from "../../i18n/index.js";
+import { type GoalDetail, GoalDetailCard } from "../composer/goal-detail-card";
 import type { TodoPhaseView } from "../composer/todo-panel";
 import { TodoPanel } from "../composer/todo-panel";
 import type { IslandPodModel } from "./island-deck";
@@ -105,6 +106,79 @@ export function jobsIslandPod({
 				))}
 			</ul>
 		),
+	};
+}
+
+/** A room's shared goal: the objective as the label, status as meta, expanding
+ *  into the objective with lifecycle actions (the person administers here;
+ *  bots change it through update_group). Done goals stay readable but the
+ *  pod only promises them while active/paused — a finished goal is history
+ *  the room settings pane keeps. */
+export function groupGoalIslandPod({
+	goal,
+	onSetStatus,
+}: {
+	goal: { objective: string; status: "active" | "paused" | "done"; byBotId?: string } | undefined;
+	onSetStatus(status: "active" | "paused" | "done"): void;
+}): IslandPodModel | null {
+	if (!goal || goal.status === "done") return null;
+	const statusLabel = goal.status === "paused" ? t("general.goalStatusPaused") : t("general.goalStatusActive");
+	return {
+		id: "group-goal",
+		icon: <Target size={14} />,
+		label: goal.objective,
+		meta: statusLabel,
+		panelLabel: t("agents.groupsGoal"),
+		panel: (
+			<div className="gui-island-goal">
+				<div className="gui-island-goal-objective">{goal.objective}</div>
+				<div className="gui-goal-actions">
+					{goal.status === "active" ? (
+						<button type="button" className="gui-goal-btn" onClick={() => onSetStatus("paused")}>
+							<Pause size={13} /> {t("general.goalPause")}
+						</button>
+					) : (
+						<button
+							type="button"
+							className="gui-goal-btn gui-goal-btn--primary"
+							onClick={() => onSetStatus("active")}
+						>
+							<Play size={13} /> {t("general.goalResume")}
+						</button>
+					)}
+					<button type="button" className="gui-goal-btn" onClick={() => onSetStatus("done")}>
+						{t("general.goalStatusComplete")}
+					</button>
+				</div>
+			</div>
+		),
+	};
+}
+
+/** A workbench session goal on the island (the opt-in surface): the full
+ *  GoalDetailCard — objective, budget, lifecycle actions — rides as the pod
+ *  panel instead of the composer popover. */
+export function sessionGoalIslandPod({
+	detail,
+	rpc,
+	sessionId,
+	onChanged,
+	onClose,
+}: {
+	detail: GoalDetail | null;
+	rpc: import("@musepi/client-core").RpcClient | null;
+	sessionId: string;
+	onChanged(): void;
+	onClose(): void;
+}): IslandPodModel | null {
+	if (!detail?.enabled || (detail.status !== "active" && detail.status !== "paused")) return null;
+	return {
+		id: "session-goal",
+		icon: <Target size={14} />,
+		label: detail.objective,
+		meta: detail.status === "paused" ? t("general.goalStatusPaused") : t("general.goalStatusActive"),
+		panelLabel: t("general.goalMode"),
+		panel: <GoalDetailCard rpc={rpc} sessionId={sessionId} onClose={onClose} onChanged={onChanged} />,
 	};
 }
 

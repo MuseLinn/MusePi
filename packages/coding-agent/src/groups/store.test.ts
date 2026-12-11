@@ -51,6 +51,24 @@ describe("group store", () => {
 		expect(adminsOf(room({ adminIds: ["ghost"] }))).toEqual(["hagen"]);
 	});
 
+	it("round-trips the room goal and drops a malformed one without losing the room", () => {
+		const agentDir = tempAgentDir();
+		writeGroup(
+			room({ goal: { objective: "发布 0.8.0", status: "paused", byBotId: "hagen", updatedAt: 42 } }),
+			agentDir,
+		);
+		expect(readGroup("design", agentDir)?.goal).toEqual({
+			objective: "发布 0.8.0",
+			status: "paused",
+			byBotId: "hagen",
+			updatedAt: 42,
+		});
+		writeGroup(room({ goal: { objective: "  ", status: "bogus" as never, updatedAt: 1 } }), agentDir);
+		// An unusable goal reads back absent; the room itself survives.
+		expect(readGroup("design", agentDir)?.goal).toBeUndefined();
+		expect(readGroup("design", agentDir)?.name).toBe("Design");
+	});
+
 	it("refuses a room without members, and one whose id could escape its directory", () => {
 		const agentDir = tempAgentDir();
 		// A room is a set of bots: zero members is not an empty room, it is a
