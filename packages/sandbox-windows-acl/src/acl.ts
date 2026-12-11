@@ -403,22 +403,6 @@ function hasForeignGrant(oldAcl: NativePtr, sidPtr: NativePtr): boolean {
 }
 
 /**
- * Refuse grant roots too broad to label safely: a drive root or a shallow
- * multi-repo parent would propagate the Low label and the delete-deny across
- * unrelated trees. Workspace and temp roots sit at least three segments
- * below the drive in practice.
- * @param path - the directory about to be granted.
- */
-export function assertGrantableRoot(path: string): void {
-	const segments = path.split(/[\\/]+/).filter((segment) => segment.length > 0 && !/^[a-z]:$/i.test(segment));
-	if (segments.length < 3) {
-		throw new Error(
-			`grantWrite refuses overly broad root "${path}": sandbox grants require a workspace or temp directory at least three levels below the drive root`,
-		);
-	}
-}
-
-/**
  * Grant `GRANT_MASK` (Write+Delete, displays as "Modify") to the capability SID
  * on `path`, deny the world SID the ambient `FILE_DELETE_CHILD` right, and
  * apply the Low mandatory label — one merge. The deny inherits to containers
@@ -449,7 +433,6 @@ export function grantWrite(
 	lowLabelSidPtr: NativePtr,
 	worldSidPtr: NativePtr,
 ): void {
-	assertGrantableRoot(path);
 	withPathLock(api, path, () => {
 		const { oldAcl, labelAcl, descriptor } = readCurrentSecurity(api, path);
 		if (

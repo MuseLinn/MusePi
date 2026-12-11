@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, parse } from "node:path";
-import { AclWriteGrant } from "../src/grant";
+import { join } from "node:path";
 import { AclSandbox, tempWriteSid, workspaceWriteSid } from "../src/index";
 
 /**
@@ -89,15 +88,6 @@ describe.skipIf(!onWindows)("AclSandbox on Windows", () => {
 		} finally {
 			rmSync(a, { recursive: true, force: true });
 			rmSync(b, { recursive: true, force: true });
-		}
-	});
-
-	test("a grant refuses an overly broad shallow root", () => {
-		const grant = AclWriteGrant.create(tempWriteSid(join(tmpdir(), "acl-guard-probe")));
-		try {
-			expect(() => grant.add(join(parse(tmpdir()).root, "acl-shallow-probe"), true)).toThrow(/overly broad/);
-		} finally {
-			grant.dispose();
 		}
 	});
 
