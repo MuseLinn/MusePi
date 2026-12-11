@@ -125,7 +125,7 @@ kind 只改变前置图标的颜色，其余一律不变——卡面、描边与
 
 **两根轴，不是一根。** 通知的 `origin` 说明**是谁**发出的（会话、智能体、定时任务、钩子、任务、审批、连接器、产物、文件、语音、应用、更新）；`severity` 说明它**需要多少注意力**（信息、成功、警告、错误）。两者回答不同问题——去哪里找原因，以及它能不能等——所以是分开的字段。参考实现把两者折进一个 `kind` 另加 `priority`；这里拆开是刻意的，因为「来自连接器的警告」不该被迫丢掉自己的一半。行首图标承载**来源**（扫读时要问的），它的着色承载**严重程度**。来源必须是**读者会问起**的类别，而不是内部信道：`pet:` 只是桌宠快捷输入栏上传失败的去重键，而桌宠的活动由它自己的气泡窗口承载，所以那条通知是应用级失败，不存在「桌宠」这个来源。
 
-**store**（`packages/client-core/src/lib/notification-history.ts`）与 toast store 同源：`pushActionToast` 在更新可见栈之后写入历史，所以每个既有调用方都不用改。条目的字段是 `{ id, origin, severity, title?, message, details?, source?, createdAt, read, priority, group?, url?, actions?, channel?, silenced?, replaced?, i18n? }` —— `details` 是 toast 放不下的技术上下文，`source` 是去重键（谁发出的），`group` 让不同来源的通知也能归为一组，`url` / `actions` 是站内深链与内联按钮。
+**store**（`packages/client-core/src/lib/notification-history.ts`）与 toast store 同源：`pushActionToast` 在更新可见栈之后写入历史，所以每个既有调用方都不用改。它同时是冻结宿主模块表里的 `notification-history`：铃铛与收件箱是编译插件，它们对这个模块的深路径导入必须绑定宿主实例——打包成副本时它只从 localStorage 快照初始化、与外壳的 store 分叉，中心会空着或停在旧数据而收件箱里是真的。条目的字段是 `{ id, origin, severity, title?, message, details?, source?, createdAt, read, priority, group?, url?, actions?, channel?, silenced?, replaced?, i18n? }` —— `details` 是 toast 放不下的技术上下文，`source` 是去重键（谁发出的），`group` 让不同来源的通知也能归为一组，`url` / `actions` 是站内深链与内联按钮。
 
 **来源是推导出来的，不猜第二次。** 多数生产者从不传来源，但它们的去重键本来就带着（`session:retry`、`connector:<id>:outcome`、`pet:file-upload`），所以 `originFromKey` 读前缀，并把少数「功能名」前缀（`notice:`、`capability-center:`、`dictation:`、`mcp:`）映射到它们所属的来源。没有前缀的键回落到 `session`：应用就自己的工作发出的通知本来就来自一个会话，这么说比一个含义是「未知」的类别更有用。
 
