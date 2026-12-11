@@ -122,6 +122,24 @@ describe("MarketplaceCard", () => {
 		expect(html).toContain(">ai<");
 	});
 
+	it("shows the latest known version as the update target when the catalog lags", () => {
+		// The catalog string can lag a published tag; the card must name the
+		// version the update actually delivers, or it reads "1.0.3 → 1.0.3".
+		const html = renderToStaticMarkup(
+			<MarketplaceCard
+				entry={makeEntry({
+					installed: true,
+					installedVersion: "1.0.3",
+					version: "1.0.3",
+					latestVersion: "1.0.4",
+					updateAvailable: true,
+				})}
+			/>,
+		);
+		expect(html).toContain("v1.0.3 → v1.0.4");
+		expect(html).toContain("mp-card-badge--update");
+	});
+
 	it("shows the install button by default when not installed", () => {
 		const html = renderToStaticMarkup(<MarketplaceCard entry={makeEntry()} />);
 		// Buttons carry the localized label via t(); we assert on the

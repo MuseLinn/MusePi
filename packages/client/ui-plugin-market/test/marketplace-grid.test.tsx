@@ -232,6 +232,28 @@ describe("MarketplaceGrid data flow", () => {
 		}
 	});
 
+	it("resolves collections against bundled collectionEntries without listing them as cards", async () => {
+		const { root, div } = await mount({
+			entries: [makeEntry({ name: "superpowers" })],
+			collectionEntries: [
+				makeEntry({ name: "memory-tools", marketplace: "bundled", bundled: true, installed: true }),
+				makeEntry({ name: "lsp", marketplace: "bundled", bundled: true, installed: true }),
+			],
+			collections: [{ id: "tools", title: "工具链", appRefs: ["memory-tools", "lsp"] }],
+			onAction: () => {},
+		});
+		try {
+			// The curated set renders above the catalog...
+			expect(div.querySelectorAll(".mpc-card").length).toBeGreaterThan(0);
+			expect(div.textContent ?? "").toContain("工具链");
+			// ...but bundled members never become catalog cards.
+			expect(div.querySelectorAll(".mp-card").length).toBe(1);
+			expect(div.textContent ?? "").toContain("superpowers");
+		} finally {
+			await unmount(root, div);
+		}
+	});
+
 	it("controlled mode mirrors entry prop updates without a client", async () => {
 		const entries = [makeEntry()];
 		const { root, div } = await mount({ entries, onAction: () => {} });

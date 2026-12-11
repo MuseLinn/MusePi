@@ -325,6 +325,11 @@
 	cursor: pointer;
 }
 
+/* Bundled members render as a span (nothing to open): same face, no pointer. */
+span.mpc-sheet-open {
+	cursor: default;
+}
+
 .mpc-sheet-icon {
 	display: grid;
 	place-items: center;

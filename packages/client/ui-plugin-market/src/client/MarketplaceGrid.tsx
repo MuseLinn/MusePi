@@ -45,6 +45,15 @@ export interface MarketplaceGridProps {
 	onUpgradeAll?(count: number): Promise<void> | void;
 	/** Curated sets shown above the catalog; resolved against what loaded. */
 	collections?: readonly MarketCollection[];
+	/**
+	 * Additional entries collections may resolve against, without joining the
+	 * catalog listing (segments, counts and cards). The desktop host passes
+	 * its bundled plugin inventory here so curated sets can be composed of
+	 * first-party plugins that ship with the app: they are already installed,
+	 * so a collection sheet shows them present instead of offering an install
+	 * the market cannot perform. Catalog entries win name collisions.
+	 */
+	collectionEntries?: readonly MarketplaceCardEntry[];
 	/** Optional placeholder when no client is wired (testing/storybook). */
 	loading?: boolean;
 }
@@ -85,6 +94,7 @@ export function MarketplaceGrid({
 	onUpgradeAll,
 	loading,
 	collections,
+	collectionEntries,
 }: MarketplaceGridProps): ReactNode {
 	const [entries, setEntries] = useState<readonly MarketplaceCardEntry[]>(initialEntries ?? []);
 	const [fetchError, setFetchError] = useState<string | null>(null);
@@ -356,7 +366,14 @@ export function MarketplaceGrid({
 	const showSegments = client != null;
 	const showCatalogControls = segment !== "sources";
 	const sourcesLoading = sources === null && sourcesError === null;
-	const resolvedCollections = useMemo(() => resolveCollections(collections ?? [], entries), [collections, entries]);
+	// Collections resolve against everything the market can talk about: the
+	// loaded catalog (including topic-discovered plugins), plus the host's
+	// bundled inventory. Bundled entries come first so a catalog entry wins a
+	// name collision — its install/update state is the actionable one.
+	const resolvedCollections = useMemo(
+		() => resolveCollections(collections ?? [], [...(collectionEntries ?? []), ...catalogEntries]),
+		[collections, collectionEntries, catalogEntries],
+	);
 
 	return (
 		<div ref={shellRef} className="mp-grid-shell" aria-busy={showLoading ? "true" : "false"}>

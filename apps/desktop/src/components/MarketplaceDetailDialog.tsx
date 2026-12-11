@@ -18,6 +18,7 @@ export function MarketplaceDetailDialog({
 	open,
 	entry,
 	busy,
+	loading = false,
 	error,
 	onClose,
 	onAction,
@@ -26,6 +27,8 @@ export function MarketplaceDetailDialog({
 	open: boolean;
 	entry: MarketplaceDetailEntry | null;
 	busy: boolean;
+	/** Full detail is still being read (clone/tags); the card data shown meanwhile is not the whole story. */
+	loading?: boolean;
 	error: string | null;
 	onClose(): void;
 	onAction(action: MarketplaceCardAction): Promise<void>;
@@ -98,6 +101,11 @@ export function MarketplaceDetailDialog({
 				</header>
 
 				<div ref={scrollRef} className="gui-marketplace-detail-scroll">
+					{loading && (
+						<p className="gui-marketplace-detail-loading" role="status">
+							{t("marketplace.detailLoading")}
+						</p>
+					)}
 					{error && (
 						<div className="gui-ext-detail-loaderror" role="alert">
 							{error}

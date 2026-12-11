@@ -82,7 +82,7 @@ export function MarketplaceCard({
 	// an up-to-date install keeps the version in its badge, and an
 	// uninstalled entry shows what installing would deliver.
 	const versionLabel = hasUpdate
-		? `v${entry.installedVersion ?? "?"} → v${entry.version ?? "?"}`
+		? `v${entry.installedVersion ?? "?"} → v${entry.latestVersion ?? entry.version ?? "?"}`
 		: isInstalled
 			? undefined
 			: entry.version !== undefined && entry.version.length > 0

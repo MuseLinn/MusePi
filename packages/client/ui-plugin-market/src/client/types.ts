@@ -73,6 +73,20 @@ export interface MarketplaceCardEntry {
 	/** Catalog version is newer than the active install. */
 	updateAvailable?: boolean;
 	/**
+	 * Newest version known for this plugin (catalog version or the newest
+	 * published tag the daemon has read). The update badge's target version:
+	 * the catalog string alone lags upstream releases, and the detail dialog
+	 * already offers the tags — this is what lets the card agree with it.
+	 */
+	latestVersion?: string;
+	/**
+	 * True for a plugin that ships with the app (bundled inventory) rather
+	 * than a marketplace catalog entry. Such entries only ever appear as
+	 * collection members: they are already present, cannot be installed or
+	 * removed through the market, and have no marketplace detail to open.
+	 */
+	bundled?: boolean;
+	/**
 	 * Versions the plugin's repository publishes, newest first (detail only).
 	 * Always contains the catalog and installed versions; a repository with no
 	 * tags therefore yields the single version the catalog names.

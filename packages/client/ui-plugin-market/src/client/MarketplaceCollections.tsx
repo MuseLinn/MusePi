@@ -144,26 +144,38 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 							{open.entries.map(entry => {
 								const Icon = resolveCardIcon(entry);
 								const isInstalled = entry.installed === true;
+								// A bundled member ships with the app: there is no
+								// marketplace detail to open and nothing to install,
+								// so its row is a label, not a button that goes nowhere.
+								const face = (
+									<>
+										<span className="mpc-sheet-icon" aria-hidden="true">
+											<Icon size={18} strokeWidth={1.6} />
+										</span>
+										<span className="mpc-sheet-text">
+											<span className="mpc-sheet-name">{entry.name}</span>
+											{entry.description !== undefined && (
+												<span className="mpc-sheet-desc">{entry.description}</span>
+											)}
+										</span>
+									</>
+								);
 								return (
 									<li className="mpc-sheet-row" key={entry.name}>
-										<button
-											type="button"
-											className="mpc-sheet-open"
-											onClick={() => {
-												setOpenId(null);
-												onOpenEntry?.(entry);
-											}}
-										>
-											<span className="mpc-sheet-icon" aria-hidden="true">
-												<Icon size={18} strokeWidth={1.6} />
-											</span>
-											<span className="mpc-sheet-text">
-												<span className="mpc-sheet-name">{entry.name}</span>
-												{entry.description !== undefined && (
-													<span className="mpc-sheet-desc">{entry.description}</span>
-												)}
-											</span>
-										</button>
+										{entry.bundled === true ? (
+											<span className="mpc-sheet-open">{face}</span>
+										) : (
+											<button
+												type="button"
+												className="mpc-sheet-open"
+												onClick={() => {
+													setOpenId(null);
+													onOpenEntry?.(entry);
+												}}
+											>
+												{face}
+											</button>
+										)}
 										{isInstalled ? (
 											<span className="mpc-sheet-installed">{t("peer.pluginInstalledBadge")}</span>
 										) : (

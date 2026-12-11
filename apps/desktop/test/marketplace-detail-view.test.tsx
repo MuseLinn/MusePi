@@ -29,14 +29,32 @@ const ENTRY = {
 	installedVersion: "0.0.197",
 };
 
-function makeRpc(): { rpc: RpcClient; calls: Array<{ method: string; params: unknown }> } {
+function makeRpc(options: { detail?: "resolve" | "hang-first" | "hang-after-first" } = {}): {
+	rpc: RpcClient;
+	calls: Array<{ method: string; params: unknown }>;
+} {
 	const calls: Array<{ method: string; params: unknown }> = [];
+	let detailCalls = 0;
 	const rpc = {
 		request: async (method: string, params: unknown) => {
 			calls.push({ method, params });
 			if (method === "marketplace.list") return { entries: [ENTRY] };
 			if (method === "marketplace.sources.list") return { sources: [] };
+			if (method === "extensions.list") {
+				return {
+					extensions: [],
+					tabs: [],
+					providers: [],
+					components: [],
+					toolViews: [],
+					widgets: [],
+					statusBarSegments: [],
+				};
+			}
 			if (method === "marketplace.detail") {
+				detailCalls += 1;
+				if (options.detail === "hang-first" && detailCalls === 1) return new Promise(() => {});
+				if (options.detail === "hang-after-first" && detailCalls > 1) return new Promise(() => {});
 				return {
 					...ENTRY,
 					displayName: "Modern Web Guidance",
@@ -52,6 +70,7 @@ function makeRpc(): { rpc: RpcClient; calls: Array<{ method: string; params: unk
 			if (method === "plugins.setEnabled") return { ok: true };
 			throw new Error(`unexpected rpc: ${method}`);
 		},
+		addEventListener: () => () => {},
 	} as unknown as RpcClient;
 	return { rpc, calls };
 }
@@ -102,6 +121,40 @@ describe("marketplace detail view", () => {
 			{ name: "modern-web-guidance", enabled: false },
 		]);
 		expect(toggle.getAttribute("aria-checked")).toBe("false");
+	});
+
+	it("shows a loading line while the first detail read is in flight", async () => {
+		const { rpc } = makeRpc({ detail: "hang-first" });
+		await renderView(rpc);
+		await openDetails();
+
+		const dialog = document.querySelector(".gui-marketplace-detail");
+		expect(dialog).not.toBeNull();
+		expect(dialog?.textContent).toContain("Loading details…");
+		expect(dialog?.textContent).not.toContain("Complete browser compatibility guidance");
+	});
+
+	it("reopening a plugin paints the cached detail while revalidation is pending", async () => {
+		const { rpc } = makeRpc({ detail: "hang-after-first" });
+		await renderView(rpc);
+		await openDetails();
+		expect(document.querySelector(".gui-marketplace-detail")?.textContent).toContain(
+			"Complete browser compatibility guidance",
+		);
+
+		await act(async () => {
+			document.querySelector<HTMLButtonElement>(".gui-marketplace-detail .gui-icon-btn")?.click();
+		});
+		await flush();
+
+		// Second read never resolves: only the cached copy can paint the full
+		// detail, and no loading line should replace it.
+		await act(async () => {
+			document.querySelector<HTMLButtonElement>('button[aria-label="modern-web-guidance details"]')?.click();
+		});
+		const dialog = document.querySelector(".gui-marketplace-detail");
+		expect(dialog?.textContent).toContain("Complete browser compatibility guidance");
+		expect(dialog?.textContent).not.toContain("Loading details…");
 	});
 
 	it("restores the open detail after a renderer remount", async () => {
