@@ -41,7 +41,7 @@ function acceleratorKey(key: string): string | null {
 export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [enabled, setEnabled] = useState(false);
 	const [shortcut, setShortcut] = useState("CommandOrControl+Alt+Space");
-	const [trigger, setTrigger] = useState<"toggle" | "hold">("toggle");
+	const [trigger, setTrigger] = useState<"toggle" | "hold" | "doubleTap" | "holdOrDoubleTap">("toggle");
 	const [capturing, setCapturing] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [registered, setRegistered] = useState<boolean | null>(null);
@@ -56,7 +56,12 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 				setEnabled(values?.["dictation.globalEnabled"] === true);
 				const saved = values?.["dictation.globalShortcut"];
 				if (typeof saved === "string" && saved.trim()) setShortcut(saved.trim());
-				setTrigger(values?.["dictation.globalTrigger"] === "hold" ? "hold" : "toggle");
+				const savedTrigger = values?.["dictation.globalTrigger"];
+				setTrigger(
+					savedTrigger === "hold" || savedTrigger === "doubleTap" || savedTrigger === "holdOrDoubleTap"
+						? savedTrigger
+						: "toggle",
+				);
 			})
 			.catch(() => {});
 	}, [rpc]);
@@ -173,12 +178,14 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 					ariaLabel={t("Trigger mode" as never)}
 					value={trigger}
 					options={[
-						{ value: "toggle", label: t("Press twice" as never) },
-						{ value: "hold", label: t("Hold to talk" as never) },
+						{ value: "toggle", label: t("Tap" as never) },
+						{ value: "hold", label: t("Hold" as never) },
+						{ value: "doubleTap", label: t("Double-tap" as never) },
+						{ value: "holdOrDoubleTap", label: t("Hold or double-tap" as never) },
 					]}
 					onChange={next => {
-						if (next === "hold" && window.electronAPI?.platform !== "win32") {
-							setError(t("Hold-to-talk is only supported on Windows." as never));
+						if (next !== "toggle" && window.electronAPI?.platform !== "win32") {
+							setError(t("Hold and double-tap triggers are only supported on Windows." as never));
 							return;
 						}
 						setError(null);
@@ -190,10 +197,16 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 			<div className="gui-settings-row-desc">
 				{trigger === "hold"
 					? t("Hold the shortcut while speaking; release to transcribe and paste." as never)
-					: t("Press the shortcut once to start, press it again to finish." as never)}
+					: trigger === "doubleTap"
+						? t("Double-tap the shortcut to start hands-free, tap again to finish." as never)
+						: trigger === "holdOrDoubleTap"
+							? t("Hold to talk, or double-tap to talk hands-free; tap again to finish." as never)
+							: t("Press the shortcut once to start, press it again to finish." as never)}
 			</div>
 			{window.electronAPI?.platform !== "win32" && (
-				<div className="gui-settings-row-desc">{t("Hold-to-talk is only supported on Windows." as never)}</div>
+				<div className="gui-settings-row-desc">
+					{t("Hold and double-tap triggers are only supported on Windows." as never)}
+				</div>
 			)}
 			{enabled && registered === false && (
 				<div className="gui-settings-row-desc gui-settings-row-desc--warn">

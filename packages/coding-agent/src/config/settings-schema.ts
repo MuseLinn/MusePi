@@ -2941,16 +2941,19 @@ export const SETTINGS_SCHEMA = {
 
 	"dictation.globalTrigger": {
 		type: "enum",
-		values: ["toggle", "hold"] as const,
+		values: ["toggle", "hold", "doubleTap", "holdOrDoubleTap"] as const,
 		default: "toggle",
 		ui: {
 			tab: "voice",
 			group: "Speech",
 			label: "Global dictation trigger",
-			description: "Press the shortcut twice to start/stop, or hold it while speaking (Windows)",
+			description:
+				"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows)",
 			options: [
 				{ value: "toggle", label: "Press twice to toggle" },
 				{ value: "hold", label: "Hold while speaking" },
+				{ value: "doubleTap", label: "Double-tap to talk hands-free" },
+				{ value: "holdOrDoubleTap", label: "Hold or double-tap to talk hands-free" },
 			],
 		},
 	},

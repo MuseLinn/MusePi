@@ -18,6 +18,7 @@
  */
 const { ipcMain } = require("electron");
 const { applyDictationPostprocess } = require("./dictation-postprocess.cjs");
+const { DictationTriggerMachine, GAP_MS } = require("./dictation-trigger.cjs");
 
 const SAMPLE_RATE = 16_000;
 const MAX_SECONDS = 600;
@@ -71,6 +72,9 @@ class GlobalDictation {
 		this.trigger = "toggle";
 		this.holdActive = false;
 		this.holdInternalTarget = null;
+		this.triggerMachine = null;
+		this.triggerTimer = null;
+		this.triggerTarget = null;
 		this.toggleFallback = false;
 		this.enabled = false;
 		this.accelerator = "";
@@ -157,7 +161,8 @@ class GlobalDictation {
 			typeof values["dictation.globalShortcut"] === "string" && values["dictation.globalShortcut"].trim()
 				? values["dictation.globalShortcut"].trim()
 				: "CommandOrControl+Alt+Space";
-		const trigger = values["dictation.globalTrigger"] === "hold" ? "hold" : "toggle";
+		const rawTrigger = values["dictation.globalTrigger"];
+		const trigger = ["hold", "doubleTap", "holdOrDoubleTap"].includes(rawTrigger) ? rawTrigger : "toggle";
 		if (enabled === this.enabled && accelerator === this.accelerator && trigger === this.trigger) return;
 		this.unregisterShortcut();
 		this.enabled = enabled;
@@ -168,19 +173,20 @@ class GlobalDictation {
 			this.registered = null;
 			return;
 		}
-		if (trigger === "hold") {
+		if (trigger !== "toggle") {
 			try {
 				const monitor = await this.createHoldMonitor(accelerator);
-				if (!this.enabled || this.trigger !== "hold" || this.accelerator !== accelerator) {
+				if (!this.enabled || this.trigger !== trigger || this.accelerator !== accelerator) {
 					monitor.close();
 					return;
 				}
 				this.keyMonitor = monitor;
+				this.triggerMachine = new DictationTriggerMachine(trigger);
 				this.registered = true;
 			} catch (err) {
 				this.toggleFallback = true;
 				this.registered = false;
-				this.log(`global dictation hold shortcut failed: ${err?.message ?? err}; using toggle fallback`);
+				this.log(`global dictation ${trigger} shortcut failed: ${err?.message ?? err}; using toggle fallback`);
 				this.registerToggleShortcut(accelerator);
 				this.registered = false;
 			}
@@ -201,32 +207,69 @@ class GlobalDictation {
 	}
 
 	async createHoldMonitor(accelerator) {
-		const callback = event => this.handleHoldEvent(event, accelerator);
+		const callback = event => this.handleTriggerEvent(event, accelerator);
 		if (this.createKeyMonitor) return this.createKeyMonitor(accelerator, callback);
-		if (process.platform !== "win32") throw new Error("hold-to-talk is only supported on Windows");
+		if (process.platform !== "win32") throw new Error("hold/double-tap triggers are only supported on Windows");
 		const native = await this.loadNative();
-		if (!native?.DictationKeyMonitor) throw new Error("native hold-to-talk monitor unavailable");
+		if (!native?.DictationKeyMonitor) throw new Error("native trigger monitor unavailable");
 		return new native.DictationKeyMonitor(accelerator, callback);
 	}
 
-	async handleHoldEvent(event, accelerator) {
-		if (!this.enabled || this.trigger !== "hold" || this.accelerator !== accelerator) return;
-		if (event === "press") {
-			if (this.holdActive || this.loading || this.finishing || this.downloadKey || this.capture) return;
+	clearTriggerTimer() {
+		if (this.triggerTimer) clearTimeout(this.triggerTimer);
+		this.triggerTimer = null;
+	}
+
+	resetTrigger() {
+		this.clearTriggerTimer();
+		this.triggerMachine?.reset();
+		this.triggerTarget = null;
+		this.holdActive = false;
+		this.holdInternalTarget = null;
+	}
+
+	async handleTriggerEvent(event, accelerator) {
+		if (!this.enabled || this.trigger === "toggle" || this.accelerator !== accelerator || !this.triggerMachine) return;
+		const action = this.triggerMachine.handle(event, Date.now());
+		await this.applyTriggerAction(action);
+	}
+
+	async applyTriggerAction(action) {
+		if (!action || !this.triggerMachine) return;
+		if (action === "pending") {
+			// holdOrDoubleTap quick release: give the second tap its gap,
+			// then finish as a plain hold would have.
+			this.clearTriggerTimer();
+			this.triggerTimer = setTimeout(() => {
+				this.triggerTimer = null;
+				void this.applyTriggerAction(this.triggerMachine?.handleTimeout(Date.now()));
+			}, GAP_MS + 10);
+			return;
+		}
+		if (action === "lock") {
+			this.clearTriggerTimer();
+			return;
+		}
+		if (action === "start") {
+			this.clearTriggerTimer();
+			if (this.loading || this.finishing || this.downloadKey || this.capture) {
+				this.triggerMachine.reset();
+				return;
+			}
 			this.holdActive = true;
 			const target = this.routeInternalShortcut();
 			if (target) {
-				this.holdInternalTarget = target;
+				this.triggerTarget = target;
 				return;
 			}
 			await this.begin();
 			return;
 		}
-		if (event === "release") {
-			if (!this.holdActive) return;
+		if (action === "stop") {
+			this.clearTriggerTimer();
 			this.holdActive = false;
-			const target = this.holdInternalTarget;
-			this.holdInternalTarget = null;
+			const target = this.triggerTarget;
+			this.triggerTarget = null;
 			if (target) {
 				this.sendInternalTarget(target);
 				return;
@@ -238,8 +281,7 @@ class GlobalDictation {
 	unregisterShortcut() {
 		this.keyMonitor?.close();
 		this.keyMonitor = null;
-		this.holdActive = false;
-		this.holdInternalTarget = null;
+		this.resetTrigger();
 		if (!this.accelerator) return;
 		try {
 			this.globalShortcut.unregister(this.accelerator);
@@ -616,6 +658,7 @@ class GlobalDictation {
 
 	cancel() {
 		if (!this.capture && this.phase === "hidden") return;
+		this.resetTrigger();
 		this.downloadKey = null;
 		this.generation += 1;
 		this.cancelStream();

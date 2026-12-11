@@ -203,6 +203,15 @@ const zhVoice = {
 	"Heard text": "听写文本",
 	"Hold the shortcut while speaking; release to transcribe and paste.": "按住快捷键说话，松开即转写并粘贴。",
 	"Press the shortcut once to start, press it again to finish.": "按一次快捷键开始，再按一次结束。",
+	Tap: "点按",
+	Hold: "按住",
+	"Double-tap": "双击",
+	"Hold or double-tap": "按住或双击",
+	"Double-tap the shortcut to start hands-free, tap again to finish.": "双击快捷键免持开始，再点一次结束。",
+	"Hold to talk, or double-tap to talk hands-free; tap again to finish.": "按住说话，或双击免持说话；再点一次结束。",
+	"Hold and double-tap triggers are only supported on Windows.": "按住与双击触发目前仅支持 Windows。",
+	"dictation-start": "听写开始",
+	"dictation-stop": "听写结束",
 } as const;
 
 registerTranslations("zh-CN", zhVoice);
@@ -407,4 +416,16 @@ registerTranslations("en-US", {
 		"Hold the shortcut while speaking; release to transcribe and paste.",
 	"Press the shortcut once to start, press it again to finish.":
 		"Press the shortcut once to start, press it again to finish.",
+	Tap: "Tap",
+	Hold: "Hold",
+	"Double-tap": "Double-tap",
+	"Hold or double-tap": "Hold or double-tap",
+	"Double-tap the shortcut to start hands-free, tap again to finish.":
+		"Double-tap the shortcut to start hands-free, tap again to finish.",
+	"Hold to talk, or double-tap to talk hands-free; tap again to finish.":
+		"Hold to talk, or double-tap to talk hands-free; tap again to finish.",
+	"Hold and double-tap triggers are only supported on Windows.":
+		"Hold and double-tap triggers are only supported on Windows.",
+	"dictation-start": "Dictation start",
+	"dictation-stop": "Dictation stop",
 } as const satisfies Record<keyof typeof zhVoice, string>);

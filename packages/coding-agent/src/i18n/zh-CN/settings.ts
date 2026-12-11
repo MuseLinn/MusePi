@@ -137,6 +137,8 @@ export const settings = {
 	Flat: "平铺",
 	"Press twice to toggle": "按两次切换",
 	"Hold while speaking": "说话时按住",
+	"Double-tap to talk hands-free": "双击免持说话",
+	"Hold or double-tap to talk hands-free": "按住或双击免持说话",
 	// ── Settings — schema copy the TUI dictionary lacked ─────
 	// The GUI dictionaries already carried these; the terminal panel rendered
 	// the English source because only one side had been translated.
@@ -3414,6 +3416,8 @@ export const settings = {
 	"Global dictation trigger": "全局听写触发方式",
 	"Press the shortcut twice to start/stop, or hold it while speaking (Windows)":
 		"按两次快捷键开始/停止，或在说话时按住快捷键（Windows）",
+	"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows)":
+		"全局快捷键如何触发听写：点按切换、按住说话、双击免持、或按住并双击锁定（按住类模式需要 Windows）",
 	"Speech-to-Text Submit Trigger": "语音转文字提交触发",
 	"Word replacements": "替换词",
 	"Clean up fillers": "清理口头语",
