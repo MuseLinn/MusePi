@@ -180,6 +180,13 @@ describe("create_bot", () => {
 		});
 	});
 
+	test("a template id passes through to the host for expansion", async () => {
+		const { handle, createdBots } = team("chief");
+		const result = await run(createCreateBotTool(handle), { name: "Sci", template: "researcher" });
+		expect(result.ok).toBe(true);
+		expect(createdBots[0]).toMatchObject({ template: "researcher" });
+	});
+
 	test("refuses a name another bot already has instead of minting an ambiguous twin", async () => {
 		const { handle, createdBots } = team("chief");
 		const result = await run(createCreateBotTool(handle), { name: "writer" });

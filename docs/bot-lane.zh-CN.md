@@ -56,6 +56,8 @@ lang: zh-CN
 
 bot 也可以戴一张上传的照片而不是程序化脸：身份的 `avatar` 写 `photo`，图片本体（`avatar.png|jpg|webp|gif`，解码后至多 256 KiB）存放在 `bot.json` 旁边，按需经 `bot.avatarRead` 取回——绝不走 `bot.list`。上传（`bot.avatarWrite`，收 data URL；选择器先把图缩到最长边 512px）与删除（`bot.avatarRemove`）都在创建对话框和管理面板的外观选择器里；没有图片时写 `photo` 令牌会在每个写入边界被拒（upsert、`update_bot`、`bot_profile`）。照片脸在 bot 工作时保持静止，动效留给程序化脸；复制 bot 时照片一并带走。
 
+新建 bot 时可以从一个**模板**开始（`bot.templates`）：模板是命名的一整包——角色标签、用途一句话、预设、模型、外观与三份人格笔记，垫在创建者其余选择之下，每一项显式字段都盖过模板，人格按份算。内置四个（`researcher`、`coder`、`writer`、`assistant`）随 daemon 发布；在 `<agentDir>/bot-templates/<id>.json` 放同形状的文件即加入列表，同 id 还会替换内置。坏文件直接跳过、绝不让选择器变空；模板不能带 `photo` 脸，也不能定工作目录。创建对话框选模板即把表单填好（换模板或清空时只撤回上一个模板填的东西）；`create_bot` 工具的 `template` 参数在宿主侧用同样规则展开，未知 id 会被拒并列出可用 id。
+
 ### 写身份
 
 `bot.upsert` **整份替换身份**。它只写这次给到的字段，所以省略 `preset`、`model` 或 `workspace` 的调用会把它们清掉。没有字段级 patch：patch 表达不了「清掉这一个」，而每个省略字段都需要一个默认值，那就多了一处知道身份形状的地方。只改一个字段的调用方先用 `bot.get` 读回身份，再整份写回。

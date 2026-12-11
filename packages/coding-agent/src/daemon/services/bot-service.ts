@@ -73,6 +73,7 @@ import {
 	writeBotAvatarPhoto,
 	writeBotPersonaPart,
 } from "../../bots/store";
+import { type BotTemplate, listBotTemplates } from "../../bots/templates";
 import type { DaemonService } from "./types";
 
 /** The host surface delete needs; structural so the service stays unit-testable. */
@@ -221,6 +222,7 @@ export class BotService implements DaemonService {
 		"bot.avatarWrite": "avatarWrite",
 		"bot.avatarRead": "avatarRead",
 		"bot.avatarRemove": "avatarRemove",
+		"bot.templates": "templates",
 		"bot.opening": "opening",
 		"bot.delete": "delete",
 	} as const;
@@ -409,6 +411,14 @@ export class BotService implements DaemonService {
 		const botId = assertBotId("bot.avatarRead", params.id);
 		const photo = readBotAvatarPhoto(botId, this.#dir());
 		return { dataUrl: photo ? `data:${photo.mime};base64,${photo.bytes.toString("base64")}` : null };
+	}
+
+	/** The creation templates: built-ins plus the user's own files under
+	 *  `<agentDir>/bot-templates/`. Full documents — the create dialog applies
+	 *  one locally, and the list is short enough that a summary+get pair would
+	 *  be ceremony without savings. */
+	templates(): BotTemplate[] {
+		return listBotTemplates(this.#dir());
 	}
 
 	/** Remove the uploaded face. The identity's `photo` token is left for the

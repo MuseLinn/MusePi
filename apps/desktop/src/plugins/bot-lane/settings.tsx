@@ -17,6 +17,7 @@ import { t } from "@musepi/client-core";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
+import type { BotTemplate } from "@musepi/pi-coding-agent/bots/templates";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
@@ -207,6 +208,13 @@ export function BotSettingsDialog({
 			),
 		[avatar, bot?.id],
 	);
+	/** The creation templates on offer (draft only) and the one applied. A pick
+	 *  is a starting bundle laid under the fields; picking another (or Blank)
+	 *  withdraws exactly what the previous template set, where the person has
+	 *  not since changed it by hand. */
+	const [templates, setTemplates] = useState<BotTemplate[]>([]);
+	const [templateId, setTemplateId] = useState("");
+	const [appliedTemplate, setAppliedTemplate] = useState<BotTemplate | null>(null);
 	/** A photo picked in this dialog, held until Confirm: the file write is
 	 *  part of the save, so Cancel cannot leave a new picture behind a bot
 	 *  that kept its old face. The preview shows it immediately. */
@@ -258,7 +266,28 @@ export function BotSettingsDialog({
 		setHidden(bot?.hidden === true);
 		setPinned(bot?.pinned === true);
 		setPendingPhoto(null);
+		setTemplateId("");
+		setAppliedTemplate(null);
 	}, [bot]);
+
+	// The template catalog is global, read once per open (drafts only — a
+	// template is a starting point, and an existing bot has its own answers).
+	useEffect(() => {
+		if (!open || !rpc || !isDraft) return;
+		let alive = true;
+		void rpc
+			.request<BotTemplate[]>("bot.templates", {})
+			.then(list => {
+				if (alive) setTemplates(Array.isArray(list) ? list : []);
+			})
+			.catch(() => {
+				// An older daemon without the route leaves a blank creation —
+				// the same dialog minus one picker.
+			});
+		return () => {
+			alive = false;
+		};
+	}, [open, rpc, isDraft]);
 
 	// The persona is read per open, not folded into the identity: it lives in
 	// markdown files beside `bot.json`, and a write to one part must not resend
@@ -384,6 +413,62 @@ export function BotSettingsDialog({
 	const pickModel = useCallback((next: string): void => {
 		setModel(next);
 	}, []);
+
+	/** Apply a template under the current fields. What the previous template
+	 *  set is withdrawn first — but only where it still stands: a field the
+	 *  person changed by hand since is theirs and stays. */
+	const pickTemplate = (nextId: string): void => {
+		const prev = appliedTemplate;
+		if (prev) {
+			if (prev.preset && preset === prev.preset) setPreset("");
+			if (prev.model && model === prev.model) setModel("");
+			if (prev.title && title === prev.title) setTitle("");
+			if (prev.description && description === prev.description) setDescription("");
+			if (prev.persona) {
+				setPersona(current => ({
+					identity: prev.persona?.identity && current.identity === prev.persona.identity ? "" : current.identity,
+					soul: prev.persona?.soul && current.soul === prev.persona.soul ? "" : current.soul,
+					user: prev.persona?.user && current.user === prev.persona.user ? "" : current.user,
+				}));
+			}
+			if (prev.avatar && avatar === prev.avatar) {
+				setPendingPhoto(null);
+				setAvatar(encodeBotAvatar(AVATAR_PRESETS[0]?.id, previewSeed, fallbackId));
+			}
+			if (prev.color && colorTouched && color.trim().toLowerCase() === prev.color.toLowerCase()) {
+				setColor("");
+				setColorTouched(false);
+			}
+		}
+		const next = templates.find(template => template.id === nextId) ?? null;
+		setTemplateId(nextId);
+		setAppliedTemplate(next);
+		if (!next) return;
+		if (next.preset) setPreset(next.preset);
+		if (next.model) setModel(next.model);
+		if (next.title) setTitle(next.title);
+		if (next.description) setDescription(next.description);
+		if (next.persona) {
+			setPersona(current => ({
+				identity: next.persona?.identity ?? current.identity,
+				soul: next.persona?.soul ?? current.soul,
+				user: next.persona?.user ?? current.user,
+			}));
+		}
+		if (next.avatar) {
+			setPendingPhoto(null);
+			setAvatar(next.avatar);
+		}
+		if (next.color) {
+			setColorTouched(true);
+			setColor(next.color);
+		}
+		if (!name.trim()) setName(next.name);
+	};
+	const templateChoices: BotChoiceOption[] = templates.map(template => ({
+		value: template.id,
+		label: template.name,
+	}));
 	const commitLevel = useCallback((level: BotThinkingSuffix | null): void => {
 		setModel(current => joinBotModel(splitBotModel(current).model, level));
 	}, []);
@@ -676,6 +761,31 @@ export function BotSettingsDialog({
 								maxLength={80}
 								placeholder={t("agents.botsDescriptionPlaceholder")}
 							/>
+						</div>
+					) : null}
+
+					{/* Starting from a template is the first question of a creation:
+					 * pick one and the look, model, preset and persona below arrive
+					 * filled; pick Blank and only what the template set is withdrawn.
+					 * Everything stays editable — a template is a default, and the
+					 * description under the picker says what each one gives you. */}
+					{isDraft && templates.length > 0 ? (
+						<div className="gui-field gui-bot-settings-row">
+							<span className="gui-field-label gui-bot-settings-label">{t("agents.botsTemplate")}</span>
+							<BotChoicePicker
+								field="template"
+								value={templateId}
+								options={templateChoices}
+								onChange={pickTemplate}
+								inheritLabel={t("agents.botsTemplateBlank")}
+								placeholder={t("agents.botsTemplateBlank")}
+								searchPlaceholder={t("agents.botsTemplateSearch")}
+								emptyLabel={t("agents.botsTemplateEmpty")}
+								ariaLabel={t("agents.botsTemplate")}
+							/>
+							{appliedTemplate?.description ? (
+								<span className="gui-field-hint gui-bot-settings-hint">{appliedTemplate.description}</span>
+							) : null}
 						</div>
 					) : null}
 

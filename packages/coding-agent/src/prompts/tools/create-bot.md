@@ -4,6 +4,7 @@ Create a new bot identity on this team.
 - **`title`** — a short role label ("画师", "Code reviewer").
 - **`description`** — one sentence saying what this bot is for; it shows in the lane list and search.
 - **`identity` / `soul` / `user`** — the bot's persona notes: who it is, how it behaves, who it serves. They become part of its system prompt from its first turn. Write concrete instructions, not a vague wish.
+- **`template`** — optional starting bundle by id (`researcher`, `coder`, `writer`, `assistant`, or a user template the person keeps in `bot-templates/`). It supplies role label, description, preset, model, look and persona notes; every field you pass explicitly overrides it, per persona part too. Use it when the ask is "a bot like X" rather than a bespoke brief.
 - **`model`** — optional `provider/id` (optionally `:level`). Leave unset to inherit the app default, like the creator does when unset.
 - **`preset`** — optional agent preset id. **`workspace`** — optional absolute path of an existing folder; leave unset for the bot's own folder.
 

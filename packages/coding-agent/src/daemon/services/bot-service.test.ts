@@ -495,6 +495,25 @@ describe("BotService avatar photo", () => {
 	});
 });
 
+describe("BotService templates", () => {
+	it("answers the built-in catalog and a user override through the route surface", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		const names = service.templates().map(t => t.name);
+		expect(names).toContain("Researcher");
+		expect(names).toContain("Coder");
+		mkdirSync(join(agentDir, "bot-templates"), { recursive: true });
+		writeFileSync(
+			join(agentDir, "bot-templates", "coder.json"),
+			JSON.stringify({ name: "我的程序员", persona: { soul: "先跑测试。" } }),
+			"utf8",
+		);
+		const coder = service.templates().find(t => t.id === "coder");
+		expect(coder?.name).toBe("我的程序员");
+		expect(coder?.persona?.soul).toBe("先跑测试。");
+	});
+});
+
 describe("BotService listing a bot's purpose", () => {
 	it("carries the first line of the identity note, and nothing when blank", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));

@@ -58,6 +58,7 @@ import {
 	writeBotPersonaPart,
 } from "../bots/store";
 import { renderBotTeamSection } from "../bots/team-prompt";
+import { applyBotTemplate, listBotTemplates, readBotTemplate } from "../bots/templates";
 import { type BotWork, createBotWork, listBotWorks, readBotWork, updateBotWork } from "../bots/work";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
@@ -1783,18 +1784,46 @@ export class DaemonSessionHost {
 			resolveGroup: target => this.#resolveGroupTarget(target),
 			createBot: input => {
 				const dir = agentDir();
+				// A template is laid under the explicit fields; an unknown id is
+				// refused with the usable ids rather than minting a blank bot.
+				let fields = input;
+				if (input.template) {
+					const template = readBotTemplate(input.template, dir);
+					if (!template) {
+						return {
+							error: `unknown bot template "${input.template}"; available templates: ${listBotTemplates(dir)
+								.map(entry => entry.id)
+								.join(", ")}`,
+						};
+					}
+					fields = applyBotTemplate(input, template);
+				}
+				if (fields.avatar) {
+					const valid = validateBotAvatar(fields.avatar, input.name);
+					if (!valid.ok) return { error: valid.error };
+				}
+				if (fields.color && !isLegalBotTint(fields.color)) {
+					return { error: `color "${fields.color}" is not one of the twelve bot tints` };
+				}
 				const id = freeBotId(
-					input.name,
+					fields.name,
 					listBots(dir).map(bot => bot.id),
 				);
+				if ((fields.avatar === "photo" || fields.avatar?.startsWith("photo:")) && !botHasAvatarPhoto(id, dir)) {
+					return {
+						error: "no photo has been uploaded for this bot yet; upload one from its appearance picker in the app first",
+					};
+				}
 				const identity: BotIdentity = {
 					id,
-					name: input.name,
-					...(input.title ? { title: input.title } : {}),
-					...(input.description ? { description: input.description } : {}),
-					...(input.model ? { model: input.model } : {}),
-					...(input.preset ? { preset: input.preset } : {}),
-					...(input.workspace ? { workspace: input.workspace } : {}),
+					name: fields.name,
+					...(fields.title ? { title: fields.title } : {}),
+					...(fields.description ? { description: fields.description } : {}),
+					...(fields.model ? { model: fields.model } : {}),
+					...(fields.preset ? { preset: fields.preset } : {}),
+					...(fields.workspace ? { workspace: fields.workspace } : {}),
+					...(fields.avatar ? { avatar: fields.avatar } : {}),
+					...(fields.color ? { color: fields.color } : {}),
 				};
 				// The same workspace law the session-create path enforces, checked
 				// at write time (like `bot.upsert`): a bot that could never start
@@ -1807,7 +1836,7 @@ export class DaemonSessionHost {
 				// collide on its name) — collect them into a warning instead.
 				const failedParts: string[] = [];
 				for (const part of ["identity", "soul", "user"] as const) {
-					const text = input[part];
+					const text = fields[part];
 					if (!text) continue;
 					try {
 						writeBotPersonaPart(id, part, text, dir);
@@ -1817,7 +1846,7 @@ export class DaemonSessionHost {
 				}
 				return {
 					botId: id,
-					name: input.name,
+					name: fields.name,
 					...(failedParts.length > 0
 						? {
 								warning: `bot created, but persona note(s) ${failedParts.join(", ")} could not be written; fix them from its settings or with bot_profile in its own session`,

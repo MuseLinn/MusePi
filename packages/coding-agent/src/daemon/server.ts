@@ -7179,6 +7179,9 @@ export class DaemonServer {
 			case "bot.avatarRemove": {
 				return this.#services.get<BotService>("bots").avatarRemove((params ?? {}) as { id?: unknown });
 			}
+			case "bot.templates": {
+				return this.#services.get<BotService>("bots").templates();
+			}
 			case "group.list": {
 				return this.#services.get<GroupService>("groups").list();
 			}

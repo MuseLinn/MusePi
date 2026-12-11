@@ -82,11 +82,14 @@ export interface BotTeamHandle {
 	/** Write one new identity (the id is minted by the host, collision-free). */
 	createBot(input: {
 		name: string;
+		template?: string;
 		title?: string;
 		description?: string;
 		model?: string;
 		preset?: string;
 		workspace?: string;
+		avatar?: string;
+		color?: string;
 		identity?: string;
 		soul?: string;
 		user?: string;
@@ -215,6 +218,9 @@ export function createListBotsTool(handle: BotTeamHandle): CustomTool<typeof lis
 
 const createBotSchema = type({
 	name: type("string").describe("Display name for the new bot, 1–40 characters after trimming."),
+	"template?": type("string").describe(
+		"Optional bot template id to start from (researcher, coder, writer, assistant, or a user template). Explicit fields override it, per persona part too.",
+	),
 	"title?": type("string").describe("Short role label, e.g. 画师 or Code reviewer."),
 	"description?": type("string").describe(
 		"One sentence saying what this bot is for; shown in the lane list and search.",
@@ -258,6 +264,7 @@ export function createCreateBotTool(handle: BotTeamHandle): CustomTool<typeof cr
 			}
 			const created = handle.createBot({
 				name,
+				...(params.template?.trim() ? { template: params.template.trim() } : {}),
 				...(params.title?.trim() ? { title: params.title.trim() } : {}),
 				...(params.description?.trim() ? { description: params.description.trim() } : {}),
 				...(params.model?.trim() ? { model: params.model.trim() } : {}),
