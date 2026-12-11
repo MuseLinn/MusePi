@@ -82,9 +82,32 @@ describe("tray menu design", () => {
 	test("the window height follows content (no fixed-height void under short content)", () => {
 		const src = read(MAIN);
 		expect(src).toContain("set-size");
-		expect(src).toContain("scrollHeight");
+		// Natural height is measured from the children's occupied span, NOT
+		// the scroller's scroll height: when content fits, that value
+		// equals the stretched client height and the report just echoes
+		// the current window height — short content could never shrink
+		// the window.
+		expect(src).toContain("offsetTop");
+		expect(src).not.toContain("scroller.scrollHeight");
 		const main = read("apps/desktop/electron/main.cjs");
 		expect(main).toContain('"set-size"');
+	});
+
+	test("the set-size handler resizes via the content-bounds pair (no width ratchet)", () => {
+		// The outer-size read and the bounds write use different units on
+		// frameless windows (frame insets in between): feeding one into
+		// the other grew the tray ~1-3 DIP per resize report — 335->755
+		// DIP wide while reports arrived every ~1s even while hidden.
+		// The content-bounds pair keeps one unit both ways (verified
+		// stable over repeated same-target calls, Electron 45.3.4).
+		const main = read("apps/desktop/electron/main.cjs");
+		const at = main.indexOf('case "set-size"');
+		expect(at).toBeGreaterThanOrEqual(0);
+		const block = main.slice(at, main.indexOf("break;", at));
+		expect(block).toContain("getContentBounds()");
+		expect(block).toContain("setContentBounds(");
+		expect(block).not.toContain("getSize()");
+		expect(block).not.toContain("setBounds(");
 	});
 
 	test("the tray window is opaque on native-material platforms (solid surface)", () => {
@@ -114,5 +137,8 @@ describe("tray menu design", () => {
 	test("zero usage shows only the empty note, not a Token 0 totals line", () => {
 		const src = read(MAIN);
 		expect(src).toContain("usageRows.length > 0");
+		// Rows can exist while the totals snapshot is still zero — the
+		// totals line itself stays hidden until either total is nonzero.
+		expect(src).toContain("(usage.totalTokens > 0 || usage.totalCost > 0)");
 	});
 });

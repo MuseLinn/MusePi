@@ -2082,15 +2082,20 @@ function handleTrayAction(action) {
 		case "set-size": {
 			// Content-sized tray height (renderer reports natural content
 			// height): clamp to the same band the fixed window used, keep
-			// the BOTTOM edge anchored above the tray icon, skip no-ops so
-			// the renderer's ResizeObserver cannot feedback-loop.
+			// the BOTTOM edge anchored above the tray icon, skip no-ops.
+			// Resize via the CONTENT-bounds pair only: the outer-window
+			// read and the bounds write disagree by the frame insets on
+			// frameless windows, so feeding one into the other ratcheted
+			// the width up ~1-3 DIP per report (335->755 DIP wide while
+			// reports arrived every ~1s, even while hidden). The content
+			// pair is one unit both ways — verified stable over repeated
+			// same-target calls on Win11 / Electron 45.
 			const win = trayMenuWindow;
 			if (win && !win.isDestroyed() && Number.isFinite(action.height)) {
 				const h = Math.max(180, Math.min(TRAY_MENU_HEIGHT, Math.round(action.height)));
-				const [w, curH] = win.getSize();
-				if (h !== curH) {
-					const [x, y] = win.getPosition();
-					win.setBounds({ x, y: y + curH - h, width: w, height: h });
+				const cb = win.getContentBounds();
+				if (h !== cb.height) {
+					win.setContentBounds({ x: cb.x, y: cb.y + cb.height - h, width: cb.width, height: h });
 				}
 			}
 			break;

@@ -185,8 +185,10 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 	// scroller content + footer) and let the main process resize the fixed
 	// 440px window to fit, bottom-anchored. Short content (the common tray
 	// glance) no longer leaves a void; long content caps at 440 and the
-	// middle scrolls. Natural height is window-size independent (it reads
-	// scrollHeight), so a resize cannot feedback-loop.
+	// middle scrolls. The scroller height is measured from the children's
+	// occupied span, which is window-size independent — a scroll-height
+	// read would just echo the stretched client height whenever the
+	// content fits, so the window could never shrink.
 	useEffect(() => {
 		const root = rootRef.current;
 		const scroller = scrollRef.current;
@@ -198,9 +200,22 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 			const styles = getComputedStyle(root);
 			const padding = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
 			const gaps = parseFloat(styles.rowGap || "0") * 2;
-			const natural = Math.ceil(
-				padding + (head?.offsetHeight ?? 0) + scroller.scrollHeight + (foot?.offsetHeight ?? 0) + gaps,
-			);
+			// Occupied span inside the scroller: first child top to last
+			// child bottom, plus their outer margins (safe direction —
+			// at most a few px tall, never clipped).
+			let contentH = 0;
+			const kids = scroller.children;
+			if (kids.length > 0) {
+				const first = kids[0] as HTMLElement;
+				const last = kids[kids.length - 1] as HTMLElement;
+				contentH =
+					last.offsetTop +
+					last.offsetHeight -
+					first.offsetTop +
+					parseFloat(getComputedStyle(first).marginTop) +
+					parseFloat(getComputedStyle(last).marginBottom);
+			}
+			const natural = Math.ceil(padding + (head?.offsetHeight ?? 0) + contentH + (foot?.offsetHeight ?? 0) + gaps);
 			trayApi?.action("set-size", { height: Math.min(440, Math.max(180, natural)) });
 		};
 		const schedule = (): void => {
@@ -320,7 +335,7 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 				{usage && (
 					<section className="gui-tray-menu__section">
 						<div className="gui-tray-menu__sec-title">{t("tools.usage")}</div>
-						{usageRows.length > 0 && (
+						{usageRows.length > 0 && (usage.totalTokens > 0 || usage.totalCost > 0) && (
 							<div className="gui-tray-menu__totals">
 								<span>Token {formatTokens(usage.totalTokens)}</span>
 								<span className="gui-tray-menu__totals-sep">·</span>
