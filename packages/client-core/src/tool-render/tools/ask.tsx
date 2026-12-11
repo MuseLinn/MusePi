@@ -25,6 +25,8 @@ interface AskAnswer {
 	id?: string;
 	selectedOptions: string[];
 	customInput?: string;
+	/** Free-text note attached to the answer (TUI row-bound / GUI question-level). */
+	note?: string;
 	timedOut?: boolean;
 }
 
@@ -109,6 +111,7 @@ function answerOf(rec: Record<string, unknown>): AskAnswer {
 		id: str(rec.id) ?? undefined,
 		selectedOptions,
 		customInput: str(rec.customInput) ?? undefined,
+		note: str(rec.note) ?? undefined,
 		timedOut: rec.timedOut === true,
 	};
 }
@@ -125,7 +128,12 @@ function answersOf(details: Record<string, unknown> | null): AskAnswer[] | null 
 		for (const entry of details.results) if (isRecord(entry)) out.push(answerOf(entry));
 		return out.length > 0 ? out : null;
 	}
-	if (details.question !== undefined || details.selectedOptions !== undefined || details.customInput !== undefined) {
+	if (
+		details.question !== undefined ||
+		details.selectedOptions !== undefined ||
+		details.customInput !== undefined ||
+		details.note !== undefined
+	) {
 		return [answerOf(details)];
 	}
 	return null;
@@ -196,9 +204,11 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 	// list stays behind the fold (Body).
 	const answered = result ? answersOf(detailsRecord(result)) : null;
 	const picked = chosenAnswer(first, answered);
+	const redirected = detailsRecord(result)?.chatRedirect === true;
 	return (
 		<>
 			<span>{truncate(normalizeWs(first.question), 70)}</span>
+			{redirected && <span className="tv-warn-text"> · {t("settings.chatAbout")}</span>}
 			{picked !== undefined && (
 				<span className="tv-faint" aria-hidden="true">
 					{" · "}
@@ -248,6 +258,13 @@ function QuestionBlock({ q, answer }: { q: AskQuestion; answer: AskAnswer | unde
 					<span className="tv-ok-text">{answer.customInput}</span>
 				</Row>
 			)}
+			{/* The note the person attached to this answer (TUI renders it too) —
+			    muted so it reads as annotation, not as a second custom answer. */}
+			{answer?.note !== undefined && answer.note.trim() !== "" && (
+				<Row k="✎">
+					<span className="tv-muted">{answer.note}</span>
+				</Row>
+			)}
 			{answer && answer.selectedOptions.length === 0 && answer.customInput === undefined && (
 				<Row k="—">
 					<span className="tv-warn-text">{t("composer.noSelection")}</span>
@@ -261,6 +278,24 @@ function QuestionBlock({ q, answer }: { q: AskQuestion; answer: AskAnswer | unde
 function Body({ args, result }: ToolRenderProps): ReactNode {
 	if (pendingBackgroundAsk(args, result)) return null;
 	const details = detailsRecord(result);
+	// Chat redirect ("Chat about this"): the person declined the choices and
+	// asked to talk instead — TUI parity frame: a warning note + the questions
+	// that were on offer, no option list (nothing was picked).
+	if (details?.chatRedirect === true) {
+		const texts = (Array.isArray(details.questions) ? details.questions : [])
+			.map(q => str(q))
+			.filter((q): q is string => q !== null);
+		return (
+			<>
+				<Note tone="warn">{t("settings.chatAbout")}</Note>
+				{texts.map((text, i) => (
+					<Row key={i}>
+						<span>{text}</span>
+					</Row>
+				))}
+			</>
+		);
+	}
 	const answers = answersOf(details);
 	let questions = questionsOf(args);
 	if (questions.length === 0 && details) questions = questionsFromDetails(details);
