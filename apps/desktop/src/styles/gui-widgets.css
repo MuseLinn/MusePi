@@ -5792,45 +5792,22 @@
  * in one frame, which is the "突变" a reader reported). */
 .gui-notification-item[data-member="true"] {
 	/* Two things happen at once, because either alone still reads as a jump: the
-	 * row FADES in (opacity) and the list GROWS by its height (the `grid-rows`
-	 * transition below). A member that only faded would appear in place and push
-	 * the card beneath it down in one frame, which is the "突变" this replaces. */
+	 * row FADES in (opacity) and the list GROWS by its height (the WAAPI height
+	 * animation in NotificationFeed). A member that only faded would appear in
+	 * place and push the card beneath it down in one frame, which is the "突变"
+	 * this replaces. */
 	animation: gui-notification-member-in 200ms ease both;
 }
 
-/* Opening a group animates the height it claims. `1fr` → `1fr` cannot be
- * interpolated, so the transition rides `grid-template-rows` from `0fr`:
- * the list's track grows and every row inside moves with it, which is what
- * makes the cards below travel instead of teleporting.
- *
- * `overflow: clip` is what lets a 0fr track actually hide its content; without
- * it the rows keep painting outside the track and the animation is invisible. */
-/* A group states the height it is heading for, once, as an inline `height`.
- *
- * Both CSS-native routes were measured and neither worked here:
- * `grid-template-rows: 0fr → 1fr` did not interpolate against the implicit
- * track (the list snapped 75px → 106px in one frame), and a per-row
- * `max-height` finished in a single frame because the content clamps it. What
- * DOES interpolate is a concrete `height` on the list: the component measures
- * the new height, writes it, and clears it on the next frame so the row is free
- * to size itself afterwards. The `clip` keeps the shorter content from spilling
- * out of the transition's box. */
-.gui-notification-group-rows[data-settling="true"] {
+/* While a fold's height animation owns the list, it clips: the rows below the
+ * group are FLIP-offset to where they started, so without the clip they would
+ * paint outside the shrinking/growing box for the animation's 200ms. Both
+ * CSS-native height routes were measured and neither interpolated here
+ * (`grid-template-rows: 0fr → 1fr` snapped, per-row `max-height` finished in a
+ * frame because content clamps it), which is why the height is a WAAPI
+ * animation between two measured values instead of a transition. */
+.gui-notification-group-rows[data-animating="true"] {
 	overflow: clip;
-	transition: height 200ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.gui-motion-off .gui-notification-group-rows[data-settling="true"] {
-	transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.gui-notification-group-rows[data-settling="true"] {
-		transition: none;
-	}
-}
-.gui-notification-item[data-member="true"] {
-	animation: gui-notification-member-in 200ms ease both;
 }
 
 @keyframes gui-notification-member-in {
@@ -5839,28 +5816,9 @@
 	}
 }
 
-/* Folding out: the group's header and members fade before they leave, so the
- * cards below are not pulled up in the same frame the text disappears. */
-.gui-notification-item[data-folding="true"] {
-	animation: gui-notification-fold-out 140ms ease forwards;
-	pointer-events: none;
-}
-
-.gui-notification-row-open[data-folding="true"] {
-	animation: gui-notification-fold-out 140ms ease forwards;
-}
-
-@keyframes gui-notification-fold-out {
-	to {
-		opacity: 0;
-	}
-}
-
 /* Off switches: the fold still happens, it just stops being animated. */
 .gui-motion-off .gui-notification-stack-head,
 .gui-motion-off .gui-notification-stack-edges,
-.gui-motion-off .gui-notification-item[data-folding="true"],
-.gui-motion-off .gui-notification-row-open[data-folding="true"],
 .gui-motion-off .gui-notification-item[data-member="true"] {
 	animation: none;
 }
@@ -5868,8 +5826,6 @@
 @media (prefers-reduced-motion: reduce) {
 	.gui-notification-stack-head,
 	.gui-notification-stack-edges,
-	.gui-notification-item[data-folding="true"],
-	.gui-notification-row-open[data-folding="true"],
 	.gui-notification-item[data-member="true"] {
 		animation: none;
 	}

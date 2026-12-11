@@ -2,7 +2,7 @@ import { t } from "@musepi/client-core";
 import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/client-core/src/lib/notification-history";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NotificationFace } from "../../../components/NotificationFace";
 import { disintegrate } from "../../../lib/disintegrate";
 import { noteCopy } from "../../../lib/note-copy";
@@ -25,9 +25,6 @@ const GROUP_LABEL: Record<NotificationDayGroup, () => string> = {
 	earlier: () => t("shell.notificationGroupEarlier"),
 };
 
-/** Matches `gui-notification-fold-out`; a folding group stays mounted this long. */
-const FOLD_EXIT_MS = 140;
-
 /** One rendered row: a note, plus its stack identity when the row heads one. */
 interface FeedRow {
 	entry: NotificationHistoryEntry;
@@ -42,8 +39,6 @@ interface FeedRow {
 	/** Every note in the head's stack, so the header's Clear empties the group
 	 *  in one action instead of deleting the head alone. */
 	stackIds?: number[];
-	/** The group is on its way out: rendered for its exit animation only. */
-	stackFolding?: boolean;
 }
 
 /** Stable grouping identity: a producer's `group` when it set one, else the
@@ -125,7 +120,6 @@ function stackRows(
 	group: NotificationDayGroup,
 	rows: readonly NotificationHistoryEntry[],
 	expanded: ReadonlySet<string>,
-	folding: string | null,
 ): FeedRow[] {
 	const stacks = new Map<string, NotificationHistoryEntry[]>();
 	for (const entry of rows) {
@@ -146,9 +140,7 @@ function stackRows(
 		}
 		if (emitted.has(key)) continue;
 		emitted.add(key);
-		// A folding group stays open for its exit animation, then collapses.
-		const isFolding = folding === key;
-		const open = expanded.has(key) || isFolding;
+		const open = expanded.has(key);
 		out.push({
 			entry: stack[0] as NotificationHistoryEntry,
 			stackKey: key,
@@ -156,7 +148,6 @@ function stackRows(
 			isChild: false,
 			stackExpanded: open,
 			stackIds: stack.map(item => item.id),
-			stackFolding: isFolding,
 		});
 		if (open) {
 			for (const child of stack.slice(1)) {
@@ -166,7 +157,6 @@ function stackRows(
 					stackCount: stack.length,
 					isChild: true,
 					stackExpanded: true,
-					stackFolding: isFolding,
 				});
 			}
 		}
@@ -288,8 +278,6 @@ export function NotificationFeed({
 	// Stacks are per day, keyed by the note's source. A collapsed stack shows
 	// its newest note plus a count; opening it lists the rest under it.
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
-	/** The group currently folding away, kept rendered for its exit animation. */
-	const [closing, setClosing] = useState<string | null>(null);
 	const listRef = useRef<HTMLUListElement | null>(null);
 	const previousLength = useRef(entries.length);
 
@@ -305,8 +293,28 @@ export function NotificationFeed({
 	 * itself for the rest of its life.
 	 */
 	const listRefs = useRef(new Map<string, HTMLUListElement>()).current;
-	/** Every row's box before a fold, keyed by the row's own identity. */
-	const flipBefore = useRef(new Map<string, DOMRect>()).current;
+	/** The height animation running on a list, keyed by day group. */
+	const running = useRef(new Map<string, Animation>()).current;
+	/**
+	 * A fold decided in an event handler but not yet animated: where every row
+	 * and the list stood BEFORE the state change moves them. Consumed by the
+	 * layout effect below, which measures the list's new natural height after
+	 * the commit and animates from the captured one — both heights are real
+	 * measurements of this list, never a prediction from a sibling row's shape
+	 * (the month a stack sits in a day with unrelated notes, that prediction
+	 * targeted the day's total height and the fold overshot, then snapped).
+	 */
+	interface PendingFold {
+		day: string;
+		from: number;
+		before: Map<string, DOMRect>;
+	}
+	const pendingFold = useRef<PendingFold | null>(null);
+
+	/** A stack key is `<day>:<source>`; the list that holds it is keyed by the
+	 *  day alone. Every lookup addresses the LIST, so it goes through this. */
+	const groupOf = (stackKey: string): string => stackKey.split(":", 1)[0] ?? stackKey;
+
 	/**
 	 * Record where the rows are NOW, before a state change moves them.
 	 *
@@ -314,144 +322,111 @@ export function NotificationFeed({
 	 * rows have already been laid out at their final offsets. The capture has to
 	 * happen at the moment the reader decides, on the frame they are still
 	 * looking at — which is the same reason the reference measures its vector
-	 * before a card leaves rather than after.
+	 * before a card leaves rather than after. EVERY row carries a flip key —
+	 * a plain note below a folding group moves just as far as a member does.
 	 */
-	const captureRows = (groupKey: string): void => {
-		flipBefore.clear();
-		const list = listRefs.get(groupOf(groupKey));
-		if (!list) return;
+	const captureFold = (stackKey: string): PendingFold | null => {
+		const day = groupOf(stackKey);
+		const list = listRefs.get(day);
+		if (!list) return null;
+		const before = new Map<string, DOMRect>();
 		for (const row of list.querySelectorAll<HTMLElement>("[data-flip-key]")) {
 			const key = row.dataset.flipKey;
-			if (key) flipBefore.set(key, row.getBoundingClientRect());
+			if (key) before.set(key, row.getBoundingClientRect());
 		}
-	};
-	/** The height an exiting list is animating from, keyed by group. */
-	const running = useRef(new Map<string, Animation>()).current;
-
-	/**
-	 * Animate a group's height across a fold with the Web Animations API.
-	 *
-	 * Two CSS routes were measured and neither held here: a
-	 * `grid-template-rows: 0fr → 1fr` transition did not interpolate against the
-	 * implicit track (the list snapped 75px → 106px in one frame), and a per-row
-	 * `max-height` completed in a single frame because the content clamps it.
-	 * Driving the height explicitly avoids both: the from/to values are real
-	 * numbers, and the animation owns the property for its lifetime instead of
-	 * racing a transition against React's commit.
-	 *
-	 * The element is measured NOW, before the state change, and the animation is
-	 * started AFTER it — so the "to" height describes the new content.
-	 */
-	/** A stack key is `<day>:<source>`; the list that holds it is keyed by the
-	 *  day alone. Both the measurement and the animation address the LIST, so
-	 *  every lookup has to go through this. */
-	const groupOf = (stackKey: string): string => stackKey.split(":", 1)[0] ?? stackKey;
-
-	const measure = (stackKey: string): number | null => {
-		const list = listRefs.get(groupOf(stackKey));
-		return list ? list.getBoundingClientRect().height : null;
-	};
-
-	/**
-	 * The height the list WILL have once its members are shown.
-	 *
-	 * The members are in the DOM only while the group is open, so their heights
-	 * are read from the collapsed card's own siblings in the stack: every member
-	 * is the same row shape, and the list's padding is zero. A group of N notes
-	 * therefore opens to the head plus (N - 1) member rows and the gaps between
-	 * them.
-	 */
-	const measureOpened = (stackKey: string): number | null => {
-		const list = listRefs.get(groupOf(stackKey));
-		if (!list) return null;
-		const items = Array.from(list.children) as HTMLElement[];
-		if (items.length === 0) return null;
-		// The collapsed group renders ONE row; the others are the missing height.
-		const count = list.dataset.stackCount ? Number(list.dataset.stackCount) : items.length;
-		if (!Number.isFinite(count) || count <= 1) return list.getBoundingClientRect().height;
-		const row = items[0] as HTMLElement;
-		const rowBox = row.getBoundingClientRect();
-		const gap = Number.parseFloat(getComputedStyle(row).marginBottom) || 0;
-		return rowBox.height + (count - 1) * (rowBox.height + gap);
+		return { day, from: list.getBoundingClientRect().height, before };
 	};
 
 	/**
 	 * Animate a fold's height, and carry everything BELOW it along.
 	 *
-	 * The height animation alone does not do that: the members mount in the same
-	 * commit, so the list's rows are already laid out at their final offsets
-	 * before the transform starts — measured, the card under the group was at its
-	 * end position 90ms in, which is the snap a reader sees. So this is a FLIP
-	 * over the whole list: every row's box is captured before the change, and
-	 * after it each row that moved is animated FROM where it was. The list height
-	 * and the rows therefore travel on one clock instead of two.
+	 * Two CSS routes were measured and neither held here: a
+	 * `grid-template-rows: 0fr → 1fr` transition did not interpolate against the
+	 * implicit track (the list snapped 75px → 106px in one frame), and a per-row
+	 * `max-height` completed in a single frame because the content clamps it.
+	 * Driving the height explicitly with the Web Animations API avoids both:
+	 * the from/to values are numbers measured off this list (before the commit
+	 * and after it), and the animation owns the property for its lifetime
+	 * instead of racing a transition against React's commit.
+	 *
+	 * The height animation alone does not carry the rows below a folding group:
+	 * the members mount in the same commit, so those rows are already laid out
+	 * at their final offsets before the animation starts — measured, the card
+	 * under the group was at its end position 90ms in, which is the snap a
+	 * reader sees. So this is a FLIP over the list: every surviving row is
+	 * animated FROM where it was, on the same clock as the height. Rows in
+	 * LATER day groups need no FLIP — they ride the animated list height as
+	 * ordinary layout, which is exactly the motion the height gives them.
+	 *
+	 * Runs in a layout effect, so the animations start before the first paint
+	 * of the new layout: there is no frame where the members sit at full
+	 * height unsqueezed. A running fold on the same list is cancelled FIRST —
+	 * until it is, the list's box still reports the animated height, and the
+	 * "new" height measured here would be the old animation's, not nature's.
 	 */
-	const animateHeight = (stackKey: string, from: number | null, to: number | null): void => {
-		if (from === null || to === null) return;
-		const key = groupOf(stackKey);
-		const list = listRefs.get(key);
+	useLayoutEffect(() => {
+		const pending = pendingFold.current;
+		if (!pending) return;
+		pendingFold.current = null;
+		const list = listRefs.get(pending.day);
 		if (!list) return;
-		running.get(key)?.cancel();
+		running.get(pending.day)?.cancel();
+		running.delete(pending.day);
+		const to = list.getBoundingClientRect().height;
+		const { from, before } = pending;
 		if (Math.abs(to - from) < 1) return;
 		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-		const still = reduce || document.documentElement.classList.contains("gui-motion-off");
-		const duration = still ? 0 : 200;
+		if (reduce || document.documentElement.classList.contains("gui-motion-off")) return;
+		const duration = 200;
 		const easing = "cubic-bezier(0.32, 0.72, 0, 1)";
-		// FLIP: each row's current box against the one captured before the commit.
-		for (const [rowKey, before] of flipBefore) {
+		for (const [rowKey, rect] of before) {
 			const element = list.querySelector<HTMLElement>(`[data-flip-key="${CSS.escape(rowKey)}"]`);
 			if (!element) continue;
-			const dy = before.top - element.getBoundingClientRect().top;
+			const dy = rect.top - element.getBoundingClientRect().top;
 			if (Math.abs(dy) < 0.5) continue;
 			element.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration, easing });
 		}
+		list.dataset.animating = "true";
 		const animation = list.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration, easing });
-		running.set(key, animation);
+		running.set(pending.day, animation);
 		animation.onfinish = () => {
 			// Release the property so the list can size itself afterwards.
 			animation.cancel();
-			if (running.get(key) === animation) running.delete(key);
+			if (running.get(pending.day) === animation) running.delete(pending.day);
+			delete list.dataset.animating;
 		};
-	};
+	}, [expanded]);
 
-	/** Open one group, keeping every other group's state. */
+	// A fold in flight when the feed unmounts must not outlive it.
+	useEffect(
+		() => () => {
+			for (const animation of running.values()) animation.cancel();
+			running.clear();
+		},
+		[running],
+	);
+
+	/** Open one group, keeping every other group's state. The fold is captured
+	 *  now, while the reader is still looking at the collapsed list; the layout
+	 *  effect above animates it once the members have committed. */
 	const expand = (key: string): void => {
-		// Both heights are known before the commit: the list is on screen at its
-		// collapsed height, and the opened height is what it reports with the
-		// members rendered. Measuring the "to" after the commit is what made every
-		// earlier attempt a no-op — by then it already equaled "from".
-		const from = measure(key);
-		const to = measureOpened(key);
-		captureRows(key);
+		pendingFold.current = captureFold(key);
 		setExpanded(previous => new Set(previous).add(key));
-		requestAnimationFrame(() => animateHeight(key, from, to));
 	};
 
-	/** Fold one group back to its head. */
-	/**
-	 * Fold a group back. The closing group is marked first and removed a beat
-	 * later, so the header and its members fade out instead of vanishing in the
-	 * frame that also pulls the cards below up — that single-frame removal was
-	 * the jump a reader saw as "the text twitches".
-	 */
+	/** Fold one group back to its head, by the same capture-then-animate path
+	 *  as opening — the members unmount with their header in the same commit
+	 *  the height starts closing, so the space they occupied is what the
+	 *  animation spends. (A fade-first variant kept the members mounted while
+	 *  the box shrank around them and read as the group dissolving rather than
+	 *  folding; the FLIP below carries the rows either way.) */
 	const collapse = (key: string): void => {
-		// Folding: the group is open now, and will be the head's height after.
-		const from = measure(key);
-		const head = measureOpened(key);
-		const list = listRefs.get(key);
-		const firstRow = list?.firstElementChild as HTMLElement | undefined;
-		const to = firstRow ? firstRow.getBoundingClientRect().height : head;
-		captureRows(key);
-		setClosing(previous => (previous === key ? previous : key));
-		requestAnimationFrame(() => animateHeight(key, from, to));
-		window.setTimeout(() => {
-			setExpanded(previous => {
-				const next = new Set(previous);
-				next.delete(key);
-				return next;
-			});
-			setClosing(previous => (previous === key ? null : previous));
-		}, FOLD_EXIT_MS);
+		pendingFold.current = captureFold(key);
+		setExpanded(previous => {
+			const next = new Set(previous);
+			next.delete(key);
+			return next;
+		});
 	};
 
 	/**
@@ -516,12 +491,10 @@ export function NotificationFeed({
 								if (node) listRefs.set(group, node);
 								else listRefs.delete(group);
 							}}
-							data-stack-count={rows.length > 1 ? rows.length : undefined}
 							className="gui-notification-group-rows"
-							data-folding={closing === group ? "true" : undefined}
 						>
-							{stackRows(group, rows, expanded, closing).map(row => {
-								const { entry, stackKey, stackCount, isChild, stackExpanded, stackIds, stackFolding } = row;
+							{stackRows(group, rows, expanded).map(row => {
+								const { entry, stackKey, stackCount, isChild, stackExpanded, stackIds } = row;
 								const unread = !entry.read;
 								const active = entry.id === selectedId;
 								const copy = noteCopy(entry);
@@ -529,10 +502,12 @@ export function NotificationFeed({
 								return (
 									<li
 										key={entry.id}
-										data-flip-key={stackKey ? `${stackKey}#${entry.id}` : undefined}
+										// Every row is a FLIP subject, stack member or not: a
+										// plain note below a folding group travels just as far
+										// as a member does, and without a key it teleported.
+										data-flip-key={entry.id}
 										className="gui-notification-item"
 										data-stack={stackKey ? "true" : undefined}
-										data-folding={stackFolding ? "true" : undefined}
 										data-member={isChild ? "true" : undefined}
 									>
 										{/* The open group's own header sits ABOVE its newest
@@ -560,7 +535,6 @@ export function NotificationFeed({
 												data-origin={entry.origin}
 												data-active={active ? "true" : undefined}
 												data-child={isChild ? "true" : undefined}
-												data-folding={stackFolding ? "true" : undefined}
 												data-collapsed-stack={collapsedStack ? "true" : undefined}
 												aria-current={active ? "true" : undefined}
 												aria-expanded={stackCount > 1 ? !!stackKey && stackExpanded : undefined}
