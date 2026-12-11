@@ -273,6 +273,8 @@ export const agents = {
 	"agents.groupsAdmin": "Admin",
 	"agents.groupsAdminHint": "Admins can change this room's name, members, responder and admins.",
 	"agents.groupsAdminLast": "A room always keeps at least one admin.",
+	"agents.botsPrivate": "Private",
+	"agents.botsPrivateHint": "Other bots cannot see or reach it; you and the main bot still can.",
 	"agents.groupsRoutedTo": "{name} answers",
 	"agents.groupsRoutedAll": "Everyone answers",
 	"agents.groupsRoutedMentions": "Answers only when mentioned",

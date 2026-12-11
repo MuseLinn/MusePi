@@ -235,6 +235,7 @@ export function BotSettingsDialog({
 	const [routineBusy, setRoutineBusy] = useState(false);
 	/** Not part of `dirty`: both write on their own. */
 	const [hidden, setHidden] = useState(bot?.hidden === true);
+	const [isPrivate, setPrivate] = useState(bot?.private === true);
 	const [pinned, setPinned] = useState(bot?.pinned === true);
 	const [persona, setPersona] = useState<BotPersona>({ identity: "", soul: "", user: "" });
 	/** What the persona held when loaded: save writes only parts that differ,
@@ -264,6 +265,7 @@ export function BotSettingsDialog({
 		setColor(bot?.color ?? "");
 		setColorTouched(Boolean(bot?.color?.trim()));
 		setHidden(bot?.hidden === true);
+		setPrivate(bot?.private === true);
 		setPinned(bot?.pinned === true);
 		setPendingPhoto(null);
 		setTemplateId("");
@@ -635,12 +637,13 @@ export function BotSettingsDialog({
 	 * rather than being pre-empted here.
 	 */
 	const toggleFlag = useCallback(
-		async (flag: "pinned" | "hidden", next: boolean): Promise<void> => {
+		async (flag: "pinned" | "hidden" | "private", next: boolean): Promise<void> => {
 			if (!rpc || !bot || busy) return;
 			setBusy(true);
 			try {
 				await writeBotFlags(rpc, bot.id, { [flag]: next });
 				if (flag === "hidden") setHidden(next);
+				else if (flag === "private") setPrivate(next);
 				else setPinned(next);
 				onSaved?.({ ...bot, [flag]: next });
 			} catch (error) {
@@ -1077,6 +1080,28 @@ export function BotSettingsDialog({
 											className={`gui-toggle${hidden ? " gui-toggle--on" : ""}`}
 											disabled={busy}
 											onClick={() => void toggleFlag("hidden", !hidden)}
+										>
+											<span className="gui-toggle-knob" />
+										</button>
+									</div>
+								)}
+								{bot?.main === true ? null : (
+									<div className="gui-bot-settings-switchrow">
+										<span className="gui-bot-settings-switchcopy">
+											<span className="gui-bot-settings-switchlabel">{t("agents.botsPrivate")}</span>
+											<span className="gui-field-hint gui-bot-settings-hint">
+												{t("agents.botsPrivateHint")}
+											</span>
+										</span>
+										<button
+											type="button"
+											role="switch"
+											aria-checked={isPrivate}
+											aria-label={t("agents.botsPrivate")}
+											data-bot-private={isPrivate ? "true" : "false"}
+											className={`gui-toggle${isPrivate ? " gui-toggle--on" : ""}`}
+											disabled={busy}
+											onClick={() => void toggleFlag("private", !isPrivate)}
 										>
 											<span className="gui-toggle-knob" />
 										</button>

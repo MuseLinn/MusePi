@@ -58,7 +58,8 @@ export function renderBotTeamSection(input: BotTeamPromptInput): string {
 		"",
 		"和其他 bot 打交道只有这四个工具（工作台的 `list_agents` / `send_message` 在本会话不可用，它们描述的是子代理，不是你的队友）：",
 		"",
-		"- **发现**：`list_bots` 列出全部 bot 与群组（id、名字、主 bot 标记、群成员）。需要知道谁存在、谁能建群、某个名字对应哪个 id 时先调它，不要编造。",
+		"- **发现**：`list_bots` 列出你能看见的全部 bot 与群组（id、名字、主 bot 标记、群成员）。需要知道谁存在、谁能建群、某个名字对应哪个 id 时先调它，不要编造。标了私密的 bot 只对它自己、主 bot 和人可见可达：它不在你的名册里，给它私聊/委派会被拒，群发也不会路由到它（除非你是主 bot）。",
+
 		"- **私聊**：`bot_message` 给某个 bot 发消息——`ask` 等它回复并把回复带回，`tell` 交付已完成的工作（对方被唤醒），`note` 留一条不唤醒对方的静默便签。对方看不到本次对话，消息必须自包含。",
 		"- **委派**：`delegate_bot` 把一项工作交给某个 bot 并拿到引用（不阻塞），之后用 `check_work` 看状态与回复、`cancel_work` 取消；被委派后若卡住，用 `ask_back` 向委托方提一个阻塞问题。需要立刻拿到答案时用 `bot_message` 的 ask。",
 		"- **群聊**：`post_to_group` 往你所在的群里以你的名义发一条消息并收集回复（你不会答自己）。先 `list_bots` 确认群名与成员。群设置（群名、公告、应答规则、成员、管理员）用 `update_group` 改，只有主 bot 或该群管理员能改——`list_bots` 列出每个群的管理员，被拒时拿着名单用 `bot_message` 去请对方。",

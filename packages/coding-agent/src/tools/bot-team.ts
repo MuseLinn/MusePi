@@ -53,6 +53,9 @@ export interface BotTeamBot {
 	main?: boolean;
 	pinned?: boolean;
 	hidden?: boolean;
+	/** Reachable only by itself, the main bot and the person. Absent from
+	 *  other bots' rosters entirely (see the host's roster filter). */
+	private?: boolean;
 	archived?: boolean;
 }
 

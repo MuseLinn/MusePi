@@ -262,6 +262,8 @@ export const agents = {
 	"agents.groupsAdmin": "管理员",
 	"agents.groupsAdminHint": "管理员可以修改这个群的名称、成员、应答规则和管理员名单。",
 	"agents.groupsAdminLast": "一个群至少要保留一名管理员。",
+	"agents.botsPrivate": "私密",
+	"agents.botsPrivateHint": "其他 bot 看不见也够不到它；你和主 bot 仍可使用。",
 	"agents.groupsRoutedTo": "{name} 回答",
 	"agents.groupsRoutedAll": "全员回答",
 	"agents.groupsRoutedMentions": "有人 @ 才回答",

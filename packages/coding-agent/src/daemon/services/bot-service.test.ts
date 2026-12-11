@@ -225,6 +225,22 @@ describe("BotService flags", () => {
 		expect(after?.hidden).toBe(true);
 	});
 
+	it("marks a bot private, refuses it for the main bot, and carries it across upserts", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "vault", name: "Vault", preset: "chat" });
+		expect(service.flags({ id: "vault", private: true })).toMatchObject({ private: true });
+		// A whole-identity write that never mentions privacy must not quietly
+		// make the bot reachable again.
+		const current = service.get({ id: "vault" })!;
+		service.upsert({ ...current, name: "Vault Renamed" });
+		expect(service.get({ id: "vault" })?.private).toBe(true);
+		// The main bot is everyone's broker; it cannot hide behind privacy.
+		service.flags({ id: "vault", main: true });
+		expect(service.get({ id: "vault" })?.private).toBeUndefined();
+		expect(() => service.flags({ id: "vault", private: true })).toThrow(/cannot be private/);
+	});
+
 	it("refuses a non-boolean and an unknown bot", () => {
 		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
 		service.upsert({ id: "marvin", name: "Marvin" });

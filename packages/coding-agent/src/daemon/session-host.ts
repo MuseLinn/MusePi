@@ -43,7 +43,7 @@ import {
 } from "@musepi/pi-wire";
 import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
-import { botLaneSettings, botPermissionSettings } from "../bots/lane-policy";
+import { botLaneSettings, botPermissionSettings, canBotReachBot } from "../bots/lane-policy";
 import { BOT_PROFILE_NAME_MAX, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
 import { renderBotPersona } from "../bots/persona";
 import { pickBotSession, pickGroupSession } from "../bots/session-lookup";
@@ -1739,6 +1739,21 @@ export class DaemonSessionHost {
 		return { error: `no bot matches "${target}" (neither an id nor a display name)` };
 	}
 
+	/** Sender-aware resolution: a private bot is not merely unlisted for other
+	 *  bots, it is unaddressable — resolving it by guess or by leaked id says
+	 *  so, naming privacy rather than pretending it does not exist. */
+	#resolveBotTargetFor(target: string, selfId: string): { botId: string; name: string } | { error: string } {
+		const resolved = this.#resolveBotTarget(target);
+		if ("error" in resolved) return resolved;
+		const dir = this.agentDir();
+		const bot = readBot(resolved.botId, dir);
+		const viewer = readBot(selfId, dir) ?? { id: selfId };
+		if (bot && !canBotReachBot(bot, viewer)) {
+			return { error: `"${bot.name}" is private; only the main bot and the person can reach it` };
+		}
+		return resolved;
+	}
+
 	/** Resolve a group the same way: exact id wins, a tied name refuses. */
 	#resolveGroupTarget(target: string): { groupId: string; name: string; memberIds: string[] } | { error: string } {
 		const groups = listGroups(this.agentDir());
@@ -1765,10 +1780,19 @@ export class DaemonSessionHost {
 				return main ? { id: main.id, name: main.name } : null;
 			},
 			roster: () => {
-				const bots = listBots(agentDir());
+				const dir = agentDir();
+				const viewer = readBot(self, dir) ?? { id: self };
+				const bots = listBots(dir);
 				const byId = new Map(bots.map(bot => [bot.id, bot]));
+				// Privacy starts at discovery: a private bot does not appear in
+				// another bot's roster at all — not as a row, not as a group
+				// member. The main bot and the bot itself see everything.
+				const visible = (id: string): boolean => {
+					const bot = byId.get(id);
+					return bot ? canBotReachBot(bot, viewer) : false;
+				};
 				return {
-					bots: bots.map(bot => ({
+					bots: bots.filter(bot => canBotReachBot(bot, viewer)).map(bot => ({
 						id: bot.id,
 						name: bot.name,
 						...(bot.title ? { title: bot.title } : {}),
@@ -1777,20 +1801,24 @@ export class DaemonSessionHost {
 						...(bot.main === true ? { main: true } : {}),
 						...(bot.pinned === true ? { pinned: true } : {}),
 						...(bot.hidden === true ? { hidden: true } : {}),
+						...(bot.private === true ? { private: true } : {}),
 						...(bot.archivedAt !== undefined ? { archived: true } : {}),
 					})),
-					groups: listGroups(agentDir()).map(group => ({
-						id: group.id,
-						name: group.name,
-						memberIds: [...group.memberIds],
-						memberNames: group.memberIds.map(id => byId.get(id)?.name ?? id),
-						adminIds: adminsOf(group),
-						responderKind: responderOf(group).kind,
-						...(group.dm === true ? { dm: true } : {}),
-					})),
+					groups: listGroups(dir).map(group => {
+						const memberIds = group.memberIds.filter(visible);
+						return {
+							id: group.id,
+							name: group.name,
+							memberIds,
+							memberNames: memberIds.map(id => byId.get(id)?.name ?? id),
+							adminIds: adminsOf(group).filter(visible),
+							responderKind: responderOf(group).kind,
+							...(group.dm === true ? { dm: true } : {}),
+						};
+					}),
 				};
 			},
-			resolveBot: target => this.#resolveBotTarget(target),
+			resolveBot: target => this.#resolveBotTargetFor(target, self),
 			resolveGroup: target => this.#resolveGroupTarget(target),
 			createBot: input => {
 				const dir = agentDir();
@@ -2032,6 +2060,11 @@ export class DaemonSessionHost {
 			},
 			delegateBot: input => {
 				const dir = agentDir();
+				const receiver = readBot(input.toBotId, dir);
+				const viewer = readBot(self, dir) ?? { id: self };
+				if (receiver && !canBotReachBot(receiver, viewer)) {
+					return { error: `"${receiver.name}" is private; only the main bot and the person can reach it` };
+				}
 				const work: BotWork = createBotWork(input, dir);
 				void this.runBotWork(work.id).catch(() => {
 					// runBotWork records its own failure; this only guards the kick.
@@ -2072,9 +2105,14 @@ export class DaemonSessionHost {
 			const group = readGroup(groupId, agentDir);
 			if (!group) return { kind: "none" as const, reason: "no-member" as const };
 			const bots = listBots(agentDir);
+			const poster = readBot(input.fromBotId, agentDir) ?? { id: input.fromBotId };
 			const members = group.memberIds.flatMap(id => {
 				const bot = bots.find(candidate => candidate.id === id);
-				return bot ? [{ id: bot.id, name: bot.name }] : [];
+				if (!bot) return [];
+				// A private member does not answer another bot's post; the main
+				// bot's post (and the person's own group.send, which never
+				// reaches this method) still routes to it.
+				return canBotReachBot(bot, poster) ? [{ id: bot.id, name: bot.name }] : [];
 			});
 			const routed = routeMessage({ group, members, text, speakingAs: input.fromBotId });
 			if (routed.kind !== "auto") return routed;
@@ -2120,7 +2158,7 @@ export class DaemonSessionHost {
 			}),
 			createBotMessageTool({
 				sender: () => self,
-				resolve: target => this.#resolveBotTarget(target),
+				resolve: target => this.#resolveBotTargetFor(target, self),
 				send: input => this.sendBotMessage({ ...input, fromBotId: self }),
 			}),
 			createListBotsTool(team),
@@ -2153,6 +2191,15 @@ export class DaemonSessionHost {
 		message: string;
 		context?: string;
 	}): Promise<{ delivered: true; reply?: string; woke: boolean }> {
+		// The write boundary re-checks privacy itself: the tool layer resolves
+		// through the same rule, but a caller that skipped resolution must not
+		// reach a private bot either.
+		const dir = this.agentDir();
+		const target = readBot(input.botId, dir);
+		const sender = readBot(input.fromBotId, dir) ?? { id: input.fromBotId };
+		if (target && !canBotReachBot(target, sender)) {
+			throw new Error(`"${target.name}" is private; only the main bot and the person can reach it`);
+		}
 		const { sessionId } = await this.createSession({ botId: input.botId });
 		const live = this.get(sessionId) ?? (await this.activate(sessionId));
 		if (!live) throw new Error(`bot ${input.botId} has no session to receive this`);

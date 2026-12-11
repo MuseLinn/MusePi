@@ -279,6 +279,9 @@ export class BotService implements DaemonService {
 		// own fields express, so a rename or a model change must not pull the
 		// bot back into the list as a side effect.
 		if (stored?.hidden === true) identity.hidden = true;
+		// Privacy is a flag of the same file: a rename must not quietly make a
+		// private bot reachable again.
+		if (stored?.private === true) identity.private = true;
 		// The archive stamp is carried over for the same reason, one step further:
 		// archiving says "this role is finished", and an edit that never mentioned
 		// it must not quietly bring the bot back. Restoring is its own route.
@@ -314,15 +317,16 @@ export class BotService implements DaemonService {
 	 *
 	 * Each field is optional and an omitted one is left alone; `false` clears.
 	 */
-	flags(params: { id?: unknown; pinned?: unknown; main?: unknown; hidden?: unknown } = {}): {
+	flags(params: { id?: unknown; pinned?: unknown; main?: unknown; hidden?: unknown; private?: unknown } = {}): {
 		ok: true;
 		pinned: boolean;
 		main: boolean;
 		hidden: boolean;
+		private: boolean;
 	} {
 		const botId = assertBotId("bot.flags", params.id);
 		const patch: BotFlags = {};
-		for (const key of ["pinned", "main", "hidden"] as const) {
+		for (const key of ["pinned", "main", "hidden", "private"] as const) {
 			const value = params[key];
 			if (value === undefined) continue;
 			if (typeof value !== "boolean") throw new Error(`bot.flags: ${key} must be a boolean`);
@@ -336,6 +340,7 @@ export class BotService implements DaemonService {
 				pinned: stored.pinned === true,
 				main: stored.main === true,
 				hidden: stored.hidden === true,
+				private: stored.private === true,
 			};
 		} catch (error) {
 			throw new Error(`bot.flags: ${error instanceof Error ? error.message : String(error)}`);

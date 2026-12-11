@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Settings } from "../config/settings";
-import { BOT_DENIED_TOOL_NAMES, botLaneSettings } from "./lane-policy";
+import { BOT_DENIED_TOOL_NAMES, botLaneSettings, canBotReachBot } from "./lane-policy";
 
 /** A settings-shaped fake: only the two reads `botLaneSettings` performs. */
 function inherited(denied: unknown, configured = true): Pick<Settings, "get" | "isConfigured"> {
@@ -39,5 +39,16 @@ describe("botLaneSettings", () => {
 	test("does not duplicate a name the person already denies", () => {
 		const disabled = new Map(overrides(["task"])).get("tools.disabled") as string[];
 		expect(disabled.filter(name => name === "task")).toHaveLength(1);
+	});
+});
+
+describe("canBotReachBot", () => {
+	test("a public bot is reachable by anyone, a private one only by itself and the main bot", () => {
+		const peer = { id: "writer" };
+		const main = { id: "chief", main: true };
+		expect(canBotReachBot({ id: "helper" }, peer)).toBe(true);
+		expect(canBotReachBot({ id: "vault", private: true }, peer)).toBe(false);
+		expect(canBotReachBot({ id: "vault", private: true }, { id: "vault" })).toBe(true);
+		expect(canBotReachBot({ id: "vault", private: true }, main)).toBe(true);
 	});
 });

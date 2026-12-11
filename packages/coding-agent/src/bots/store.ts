@@ -62,6 +62,18 @@ export interface BotIdentity {
 	 */
 	hidden?: boolean;
 	/**
+	 * Private to other bots.
+	 *
+	 * A private bot is invisible and unreachable FROM OTHER BOTS: it does not
+	 * appear in their roster and they cannot message, delegate to, or route a
+	 * group post to it. The person (every GUI surface) and the main bot are
+	 * not other bots — both reach it normally, and a room the person speaks
+	 * in still answers with it. The main bot cannot be private: privacy would
+	 * hide the lane's own entry point from its teammates. Written only by its
+	 * own flag route, like the other marks.
+	 */
+	private?: boolean;
+	/**
 	 * Soft archive: epoch milliseconds when the bot was put away, absent while it
 	 * is live.
 	 *
@@ -108,6 +120,9 @@ export interface BotFlags {
 	/** Kept out of the lane's list, still reachable by search and by its own
 	 *  session. The main bot cannot be hidden — it is how the lane opens. */
 	hidden?: boolean;
+	/** Invisible and unreachable to other bots (the main bot and the person
+	 *  are exempt). The main bot cannot be private. */
+	private?: boolean;
 }
 
 /**
@@ -158,6 +173,7 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	if (identity.pinned === true) picked.pinned = true;
 	if (identity.main === true) picked.main = true;
 	if (identity.hidden === true) picked.hidden = true;
+	if (identity.private === true) picked.private = true;
 	if (typeof identity.archivedAt === "number" && Number.isFinite(identity.archivedAt)) {
 		picked.archivedAt = identity.archivedAt;
 	}
@@ -193,6 +209,7 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (value.pinned === true) identity.pinned = true;
 	if (value.main === true) identity.main = true;
 	if (value.hidden === true) identity.hidden = true;
+	if (value.private === true) identity.private = true;
 	// A non-finite or malformed stamp reads as "not archived" rather than making
 	// the whole identity unreadable: the bot is still usable either way.
 	if (typeof value.archivedAt === "number" && Number.isFinite(value.archivedAt)) {
@@ -349,20 +366,26 @@ export function setBotFlags(id: string, flags: BotFlags, agentDir: string = getA
 	// Clearing a mark on an unknown bot is an answer, not an error: a panel can
 	// drop a mark another window already removed. Anything else needs the bot.
 	if (!target) {
-		if (clearingMain && flags.pinned === undefined && flags.hidden === undefined) return {};
+		if (clearingMain && flags.pinned === undefined && flags.hidden === undefined && flags.private === undefined) return {};
 		throw new Error(`unknown bot "${id}"`);
 	}
 	if (flags.hidden === true && (flags.main === true || (flags.main === undefined && target.main === true))) {
 		throw new Error(`bot ${id} is the main bot and cannot be hidden`);
 	}
+	if (flags.private === true && (flags.main === true || (flags.main === undefined && target.main === true))) {
+		throw new Error(`bot ${id} is the main bot and cannot be private`);
+	}
 	const next: BotIdentity = { ...target };
 	if (flags.pinned !== undefined) next.pinned = flags.pinned;
 	if (flags.hidden !== undefined) next.hidden = flags.hidden;
+	if (flags.private !== undefined) next.private = flags.private;
 	// Promoting unhides in the same write: the two facts contradict each other.
 	// It also un-archives, for the same reason — an archived bot is not in the
-	// lane, and the main bot is what the lane opens to.
+	// lane, and the main bot is what the lane opens to. Privacy goes too: the
+	// main bot is the teammate everyone else is told to ask.
 	if (flags.main === true) {
 		next.hidden = false;
+		next.private = false;
 		delete next.archivedAt;
 	}
 	writeBot(next, agentDir);
@@ -378,7 +401,7 @@ export function setBotFlags(id: string, flags: BotFlags, agentDir: string = getA
 	// Read back rather than echo the patch: `false` is written as absence, and
 	// a caller that renders from the echo would show a flag the file lacks.
 	const stored = readBot(id, agentDir);
-	return { pinned: stored?.pinned, main: stored?.main, hidden: stored?.hidden };
+	return { pinned: stored?.pinned, main: stored?.main, hidden: stored?.hidden, private: stored?.private };
 }
 
 /**
@@ -449,9 +472,12 @@ export function duplicateBot(
 		name: newName,
 		// Identity flags belong to the original: a copy is not the main bot, not
 		// pinned, and not hidden — it just appeared, so it must be findable.
+		// Nor private: privacy is a stance about the original identity, and a
+		// fresh copy nobody introduced yet starts reachable.
 		pinned: undefined,
 		main: undefined,
 		hidden: undefined,
+		private: undefined,
 		// A copied workspace path would put two bots in one folder.
 		workspace: undefined,
 	};

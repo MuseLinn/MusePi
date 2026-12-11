@@ -7155,7 +7155,15 @@ export class DaemonServer {
 			case "bot.flags": {
 				return this.#services
 					.get<BotService>("bots")
-					.flags((params ?? {}) as { id?: unknown; pinned?: unknown; main?: unknown; hidden?: unknown });
+					.flags(
+						(params ?? {}) as {
+							id?: unknown;
+							pinned?: unknown;
+							main?: unknown;
+							hidden?: unknown;
+							private?: unknown;
+						},
+					);
 			}
 			case "bot.duplicate": {
 				return this.#services.get<BotService>("bots").duplicate((params ?? {}) as { id?: unknown; name?: unknown });

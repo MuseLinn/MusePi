@@ -20,7 +20,7 @@ type BotRpc = RpcClient;
 export async function writeBotFlags(
 	rpc: BotRpc,
 	botId: string,
-	flags: { pinned?: boolean; main?: boolean; hidden?: boolean },
+	flags: { pinned?: boolean; main?: boolean; hidden?: boolean; private?: boolean },
 ): Promise<void> {
 	await rpc.request("bot.flags", { id: botId, ...flags });
 }

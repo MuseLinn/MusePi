@@ -1259,7 +1259,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 /* Archived is a state, not an error: muted ink, no alarm colour. It sits last so
  * the name still reads first, and it never truncates — a clipped "已归档" would
  * be worse than none. */
-.gui-bot-row-archived {
+.gui-bot-row-archived,
+.gui-bot-row-private {
 	flex-shrink: 0;
 	padding: 0 6px;
 	border: 0.5px solid var(--color-border);

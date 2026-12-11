@@ -1703,6 +1703,9 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 									{bot.archivedAt !== undefined ? (
 										<span className="gui-bot-row-archived">{t("agents.botsArchived")}</span>
 									) : null}
+									{bot.private === true ? (
+										<span className="gui-bot-row-private">{t("agents.botsPrivate")}</span>
+									) : null}
 								</span>
 								{/* What it last did, one line, truncated: the reference's
 								 *  rows answer "which bot do I want" before opening one.

@@ -33,7 +33,7 @@
 
 import type { Settings } from "../config/settings";
 import type { SettingPath } from "../config/settings-schema";
-import type { BotPermission } from "./store";
+import type { BotIdentity, BotPermission } from "./store";
 
 /**
  * Built-in tools a bot session never offers.
@@ -107,4 +107,22 @@ export function botLaneSettings(inherited: Pick<Settings, "get" | "isConfigured"
  */
 export function botPermissionSettings(permission: BotPermission | undefined): Array<[SettingPath, unknown]> {
 	return [["tools.approvalMode", permission ?? "review"]];
+}
+
+/**
+ * Whether one bot may reach another at all.
+ *
+ * Privacy answers a bot-to-bot question only: a private bot is invisible in
+ * other bots' rosters and unreachable by their messages, delegations and
+ * group routing. Three viewers are exempt because they are not "other bots"
+ * in the relevant sense: the bot itself, the main bot (the lane's accountable
+ * head — it brokers creation for the team, so it must be able to reach
+ * everyone), and the person, who never passes through this check.
+ */
+export function canBotReachBot(
+	target: Pick<BotIdentity, "id" | "private">,
+	viewer: Pick<BotIdentity, "id" | "main">,
+): boolean {
+	if (target.private !== true) return true;
+	return viewer.id === target.id || viewer.main === true;
 }
