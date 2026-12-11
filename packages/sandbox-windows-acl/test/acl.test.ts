@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import { AclWriteGrant } from "../src/grant";
-import { AclSandbox, tempWriteSid, workspaceWriteSid } from "../src/index";
+import { AclSandbox, cleanupGrantResidue, tempWriteSid, workspaceWriteSid } from "../src/index";
 
 function icaclsText(path: string): string {
 	return execFileSync("icacls", [path], { encoding: "utf8" });
@@ -129,6 +129,24 @@ describe.skipIf(!onWindows)("AclSandbox on Windows", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 			rmSync(tempDir, { recursive: true, force: true });
+		}
+	});
+
+	test("grant residue cleanup drops entries whose path no longer exists", () => {
+		const journal = join(tmpdir(), `acl-journal-${Date.now()}.jsonl`);
+		const previous = process.env["MUSPEI_GRANT_JOURNAL_PATH"];
+		process.env["MUSPEI_GRANT_JOURNAL_PATH"] = journal;
+		try {
+			writeFileSync(
+				journal,
+				`${JSON.stringify({ event: "grant", path: join(tmpdir(), "acl-gone-dir"), sid: "S-1-4-1-2", ts: new Date().toISOString() })}\n`,
+			);
+			expect(cleanupGrantResidue()).toEqual({ revoked: 1, retained: 0 });
+			expect(cleanupGrantResidue()).toEqual({ revoked: 0, retained: 0 });
+		} finally {
+			if (previous === undefined) delete process.env["MUSPEI_GRANT_JOURNAL_PATH"];
+			else process.env["MUSPEI_GRANT_JOURNAL_PATH"] = previous;
+			rmSync(journal, { force: true });
 		}
 	});
 

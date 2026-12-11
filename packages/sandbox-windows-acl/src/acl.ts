@@ -22,7 +22,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { NativePtr, Win32Bindings } from "./ffi.ts";
@@ -499,6 +499,12 @@ export function cleanupGrantResidue(): { revoked: number; retained: number } {
 	let revoked = 0;
 	const retained: string[] = [];
 	for (const entry of pending) {
+		if (!existsSync(entry.path)) {
+			// The granted directory is gone (temp cleanup, workspace deleted):
+			// its ACEs/label went with it, so the residue is already resolved.
+			revoked++;
+			continue;
+		}
 		const sidSlot = allocPtrSlot();
 		try {
 			if (api.convertStringSidToSidW(entry.sid, sidSlot) === 0) {
