@@ -61,8 +61,21 @@ export interface PendingAsk {
 	/** Multi-question dialog payload (mode === "dialog"): the questions the
 	 *  GUI card renders as tabs; single-select/input modes leave this null. */
 	questions: ExtensionAskDialogQuestion[] | null;
+	/** Caller-requested UI timeout (dialogOptions.timeout), when set. The GUI
+	 *  owns the countdown and submits fallback answers at expiry (TUI dialog
+	 *  parity); the bridge timer below is only a backstop at
+	 *  timeout + ASK_TIMEOUT_GRACE_MS in case no client ever answers. */
+	timeoutMs?: number;
+	/** Initial cursor position (select mode, dialogOptions.initialIndex):
+	 *  also the timeout fallback choice on surfaces without a cursor. */
+	initialIndex?: number;
 	resolve(choice: PendingAskAnswer): void;
 }
+
+/** Grace after a caller-requested ask timeout before the bridge backstop
+ *  cancels the pending ask itself (the GUI submits fallback answers at the
+ *  deadline; this covers a dead/absent GUI). */
+export const ASK_TIMEOUT_GRACE_MS = 5_000;
 
 /**
  * A `request_secret` call parked on user input. `name`/`purpose` come from the
@@ -177,16 +190,27 @@ export function askRequestPayload(record: PendingAsk):
 			options: string[] | null;
 			multi: boolean;
 			mode: "select" | "input";
+			timeoutMs?: number;
+			initialIndex?: number;
 	  }
-	| { requestId: string; title: string; mode: "dialog"; questions: PendingAsk["questions"] } {
+	| {
+			requestId: string;
+			title: string;
+			mode: "dialog";
+			questions: PendingAsk["questions"];
+			timeoutMs?: number;
+	  } {
+	const timeout = record.timeoutMs && record.timeoutMs > 0 ? { timeoutMs: record.timeoutMs } : {};
 	return record.mode === "dialog"
-		? { requestId: record.requestId, title: record.title, mode: "dialog", questions: record.questions }
+		? { requestId: record.requestId, title: record.title, mode: "dialog", questions: record.questions, ...timeout }
 		: {
 				requestId: record.requestId,
 				title: record.title,
 				options: record.options,
 				multi: record.multi,
 				mode: record.mode,
+				...timeout,
+				...(record.initialIndex !== undefined ? { initialIndex: record.initialIndex } : {}),
 			};
 }
 
@@ -250,6 +274,9 @@ export const DEFAULT_APPROVAL_TIMEOUT_MS = 10 * 60_000;
 export interface ApprovalBridgeOptions {
 	/** 0 disables the timeout (tests and deliberate always-wait setups). */
 	timeoutMs?: number;
+	/** Backstop grace after a caller-requested ask timeout before the bridge
+	 *  cancels the pending ask itself. Defaults to ASK_TIMEOUT_GRACE_MS. */
+	askTimeoutGraceMs?: number;
 	/** Push a newly parked secret request to subscribers. */
 	onSecretRequest?: (record: PendingSecret) => void;
 	/** Called after a secret request settles, including the timeout cancel. */
@@ -307,6 +334,7 @@ export function createApprovalBridge(
 	const pendingConnectors = new Map<string, PendingConnectorRequest>();
 	const listeners = new Set<() => void>();
 	const timeoutMs = options.timeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
+	const askTimeoutGraceMs = options.askTimeoutGraceMs ?? ASK_TIMEOUT_GRACE_MS;
 	const timers = new Map<string, ReturnType<typeof setTimeout>>();
 	const recentApprovals = new Map<string, RecentApprovalResolution>();
 	const recentAsks = new Map<string, number>();
@@ -407,15 +435,21 @@ export function createApprovalBridge(
 		if (timer !== undefined) clearTimeout(timer);
 		timers.delete(requestId);
 	};
-	const armTimeout = (requestId: string, onTimeout: () => void): void => {
-		if (timeoutMs <= 0) return;
+	/** Arm the pending-request timer. `ms` overrides the bridge-global budget
+	 *  (per-request ask timeouts arm their backstop at timeout + grace, so a
+	 *  live GUI always answers first); omitted uses the global timeoutMs. */
+	const armTimeout = (requestId: string, onTimeout: () => void, ms?: number): void => {
+		const effective = ms ?? timeoutMs;
+		if (effective <= 0) return;
 		const timer = setTimeout(() => {
 			timers.delete(requestId);
 			onTimeout();
-		}, timeoutMs);
+		}, effective);
 		timer.unref?.();
 		timers.set(requestId, timer);
 	};
+	const askBackstopMs = (record: PendingAsk): number | undefined =>
+		record.timeoutMs && record.timeoutMs > 0 ? record.timeoutMs + askTimeoutGraceMs : undefined;
 
 	const uiContext: ExtensionUIContext & AgentSecretUIContext & ConnectorRequestUIContext = {
 		// A page that holds the turn is answered through the GUI's widget card.
@@ -437,6 +471,8 @@ export function createApprovalBridge(
 					multi: false,
 					mode: "select",
 					questions: null,
+					...(dialogOptions?.timeout && dialogOptions.timeout > 0 ? { timeoutMs: dialogOptions.timeout } : {}),
+					...(dialogOptions?.initialIndex !== undefined ? { initialIndex: dialogOptions.initialIndex } : {}),
 					resolve: (answer: PendingAskAnswer) => {
 						if (!pendingAsks.has(requestId)) return;
 						pendingAsks.delete(requestId);
@@ -445,12 +481,17 @@ export function createApprovalBridge(
 					},
 				};
 				pendingAsks.set(requestId, record);
-				armTimeout(requestId, () => {
-					if (!pendingAsks.has(requestId)) return;
-					record.resolve(undefined);
-					onAskResolved?.(requestId);
-					rememberAsk(requestId);
-				});
+				armTimeout(
+					requestId,
+					() => {
+						if (!pendingAsks.has(requestId)) return;
+						dialogOptions?.onTimeout?.();
+						record.resolve(undefined);
+						onAskResolved?.(requestId);
+						rememberAsk(requestId);
+					},
+					askBackstopMs(record),
+				);
 				onAsk(record);
 				return await promise;
 			}
@@ -569,7 +610,7 @@ export function createApprovalBridge(
 		confirm: () => Promise.resolve(false),
 		// Generic ask path: `ui.input` (custom text for "Other", direct
 		// prompts) — send an ask-request and wait for session.askAnswer.
-		async input(title) {
+		async input(title, _placeholder, dialogOptions) {
 			const requestId = makeAskId();
 			const { promise, resolve } = Promise.withResolvers<string | undefined>();
 			const record: PendingAsk = {
@@ -579,6 +620,7 @@ export function createApprovalBridge(
 				multi: false,
 				mode: "input",
 				questions: null,
+				...(dialogOptions?.timeout && dialogOptions.timeout > 0 ? { timeoutMs: dialogOptions.timeout } : {}),
 				resolve: (answer: PendingAskAnswer) => {
 					if (!pendingAsks.has(requestId)) return;
 					pendingAsks.delete(requestId);
@@ -586,12 +628,17 @@ export function createApprovalBridge(
 				},
 			};
 			pendingAsks.set(requestId, record);
-			armTimeout(requestId, () => {
-				if (!pendingAsks.has(requestId)) return;
-				record.resolve(undefined);
-				onAskResolved?.(requestId);
-				rememberAsk(requestId);
-			});
+			armTimeout(
+				requestId,
+				() => {
+					if (!pendingAsks.has(requestId)) return;
+					dialogOptions?.onTimeout?.();
+					record.resolve(undefined);
+					onAskResolved?.(requestId);
+					rememberAsk(requestId);
+				},
+				askBackstopMs(record),
+			);
 			onAsk(record);
 			return await promise;
 		},
@@ -608,7 +655,7 @@ export function createApprovalBridge(
 		// renders each question as a tab plus a Submit tab; the answer is the
 		// full ExtensionAskDialogResult (submit per-question results, or chat
 		// redirect), undefined cancels.
-		async askDialog(questions) {
+		async askDialog(questions, dialogOptions) {
 			const requestId = makeAskId();
 			const { promise, resolve } = Promise.withResolvers<ExtensionAskDialogResult | undefined>();
 			const record: PendingAsk = {
@@ -618,6 +665,7 @@ export function createApprovalBridge(
 				multi: false,
 				mode: "dialog",
 				questions,
+				...(dialogOptions?.timeout && dialogOptions.timeout > 0 ? { timeoutMs: dialogOptions.timeout } : {}),
 				resolve: (answer: PendingAskAnswer) => {
 					if (!pendingAsks.has(requestId)) return;
 					pendingAsks.delete(requestId);
@@ -627,12 +675,19 @@ export function createApprovalBridge(
 				},
 			};
 			pendingAsks.set(requestId, record);
-			armTimeout(requestId, () => {
-				if (!pendingAsks.has(requestId)) return;
-				record.resolve(undefined);
-				onAskResolved?.(requestId);
-				rememberAsk(requestId);
-			});
+			// The GUI owns the countdown and submits fallback answers at the
+			// deadline (TUI parity); this arm is the backstop for a dead GUI.
+			armTimeout(
+				requestId,
+				() => {
+					if (!pendingAsks.has(requestId)) return;
+					dialogOptions?.onTimeout?.();
+					record.resolve(undefined);
+					onAskResolved?.(requestId);
+					rememberAsk(requestId);
+				},
+				askBackstopMs(record),
+			);
 			onAsk(record);
 			return await promise;
 		},

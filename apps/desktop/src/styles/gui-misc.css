@@ -1385,6 +1385,20 @@
 	color: var(--color-text);
 }
 
+/* Caller-requested ask timeout countdown: tabular digits, turns warning
+ * color in the last 10 seconds (the auto-submit is about to happen). */
+.gui-ask-countdown {
+	flex-shrink: 0;
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-muted);
+}
+
+.gui-ask-countdown--urgent {
+	color: var(--color-warning, var(--color-danger));
+	font-weight: 600;
+}
+
 .gui-ask-opts {
 	display: flex;
 	flex-direction: column;

@@ -96,6 +96,11 @@ export interface AskRequest {
 	mode: "select" | "input" | "dialog";
 	/** Multi-question dialog payload (mode === "dialog"). */
 	questions: AskDialogQuestion[] | null;
+	/** Caller-requested UI timeout (dialogOptions.timeout): the card counts
+	 *  down and submits fallback answers at expiry (TUI dialog parity). */
+	timeoutMs?: number;
+	/** Select-mode initial cursor: also the timeout fallback choice. */
+	initialIndex?: number;
 }
 
 /** Answer shape routed to session.askAnswer: a label/text for select/input,
@@ -265,6 +270,9 @@ export function AskCard({
 	questionsRef.current = questions;
 	// submitDialog is defined later in the component body — assign after it.
 	const submitDialogRef = useRef<() => void>(() => {});
+	// Timeout fallback handler — assigned after submitDialog below; the
+	// countdown effect calls through this ref so it always sees fresh state.
+	const timeoutHandlerRef = useRef<() => void>(() => {});
 	// Toggle the current question's note editor (`n` key). Assigned after
 	// toggleNote is defined.
 	const toggleNoteRef = useRef<(qIndex: number) => void>(() => {});
@@ -317,6 +325,33 @@ export function AskCard({
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
 	}, []);
+
+	// Caller-requested timeout countdown (TUI dialog parity): the GUI owns
+	// the deadline — at expiry it submits fallback answers (dialog: fill
+	// unanswered questions from their recommended option, marked timedOut;
+	// select: the initialIndex option; input: cancel). The daemon bridge
+	// only backstops at timeout + grace if this surface is gone.
+	const [remainingMs, setRemainingMs] = useState<number | null>(null);
+	useEffect(() => {
+		const timeoutMs = ask.timeoutMs;
+		if (!timeoutMs || timeoutMs <= 0) {
+			setRemainingMs(null);
+			return;
+		}
+		const deadline = Date.now() + timeoutMs;
+		setRemainingMs(timeoutMs);
+		const iv = window.setInterval(() => {
+			const left = deadline - Date.now();
+			if (left <= 0) {
+				window.clearInterval(iv);
+				setRemainingMs(0);
+				timeoutHandlerRef.current();
+			} else {
+				setRemainingMs(left);
+			}
+		}, 250);
+		return () => window.clearInterval(iv);
+	}, [ask.requestId, ask.timeoutMs]);
 
 	const isOther = (label: string): boolean => /^other\b/i.test(label.trim());
 
@@ -376,10 +411,24 @@ export function AskCard({
 		window.setTimeout(() => onAnswerRef.current(answer), 150);
 	};
 
-	const submitDialog = (): void => {
-		if (closingRef.current) return;
-		const results: AskDialogResultItem[] = questions.map((q, i) => {
+	// Shared result builder: `fillTimedOut` marks unanswered questions with
+	// their recommended-option fallback (timeout expiry path, TUI parity).
+	const buildResults = (fillTimedOut: boolean): AskDialogResultItem[] =>
+		questions.map((q, i) => {
 			const a = answers[i];
+			const answered = a ? (a.otherMode ? a.custom.trim().length > 0 : a.selected.length > 0) : false;
+			if (!answered && fillTimedOut && q.options.length > 0) {
+				const fbIndex = Math.min(Math.max(q.recommended ?? 0, 0), q.options.length - 1);
+				return {
+					id: q.id,
+					question: q.question,
+					options: q.options.map(o => o.label),
+					multi: q.multi ?? false,
+					selectedOptions: [q.options[fbIndex]!.label],
+					...(a?.note.trim() ? { note: a.note.trim() } : {}),
+					timedOut: true,
+				};
+			}
 			return {
 				id: q.id,
 				question: q.question,
@@ -390,10 +439,35 @@ export function AskCard({
 				...(a?.note.trim() ? { note: a.note.trim() } : {}),
 			};
 		});
+
+	const submitDialog = (): void => {
+		if (closingRef.current) return;
 		clearDraft(ask.requestId);
-		closeRef.current({ kind: "submit", results } satisfies AskDialogSubmit);
+		closeRef.current({ kind: "submit", results: buildResults(false) } satisfies AskDialogSubmit);
 	};
 	submitDialogRef.current = submitDialog;
+
+	// Timeout expiry (assigned every render, sees fresh answers): dialog
+	// submits with timed-out fallback fills; select auto-answers its
+	// initialIndex option; input cancels. The daemon backstop at
+	// timeout + grace only fires when this surface is gone.
+	timeoutHandlerRef.current = () => {
+		if (closingRef.current) return;
+		if (isDialog) {
+			clearDraft(ask.requestId);
+			closeRef.current({ kind: "submit", results: buildResults(true) } satisfies AskDialogSubmit);
+		} else if (ask.mode === "select") {
+			const opts = ask.options ?? [];
+			if (opts.length === 0) {
+				answerAndClear(null);
+				return;
+			}
+			const idx = Math.min(Math.max(ask.initialIndex ?? 0, 0), opts.length - 1);
+			answerAndClear(opts[idx]!);
+		} else {
+			answerAndClear(null);
+		}
+	};
 
 	// Toggle the per-question note editor (`n` key / note button parity).
 	// Question-level note (simplified from the TUI's row-bound note): a free
@@ -680,6 +754,10 @@ export function AskCard({
 		);
 	};
 
+	const totalSeconds = remainingMs === null ? null : Math.max(0, Math.ceil(remainingMs / 1000));
+	const countdownText =
+		totalSeconds === null ? null : `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
+
 	return (
 		<div
 			className={`gui-ask-card gui-liquid-glass${enteredCls ? " gui-ask-card--entered" : ""}${
@@ -698,15 +776,26 @@ export function AskCard({
 				badge={badge}
 				leading={<Icon name="chat-1" className="h-3.5 w-3.5 flex-none opacity-70" />}
 				trailing={
-					<button
-						type="button"
-						className="gui-ask-card-x"
-						aria-label={t("settings.cancel")}
-						title={t("settings.cancel")}
-						onClick={() => answerAndClear(null)}
-					>
-						<Icon name="close" className="h-3 w-3" />
-					</button>
+					<>
+						{countdownText !== null && (
+							<span
+								className={`gui-ask-countdown${(remainingMs ?? 0) < 10_000 ? " gui-ask-countdown--urgent" : ""}`}
+								aria-label={t("settings.askAutoSubmitIn", { time: countdownText })}
+								title={t("settings.askAutoSubmitIn", { time: countdownText })}
+							>
+								{countdownText}
+							</span>
+						)}
+						<button
+							type="button"
+							className="gui-ask-card-x"
+							aria-label={t("settings.cancel")}
+							title={t("settings.cancel")}
+							onClick={() => answerAndClear(null)}
+						>
+							<Icon name="close" className="h-3 w-3" />
+						</button>
+					</>
 				}
 			>
 				<span className="gui-ask-card-title">

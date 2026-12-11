@@ -1330,6 +1330,7 @@ export const settings = {
 	"settings.defaultModel": "新会话默认模型",
 	"settings.setDefaultModel": "设为新会话默认模型",
 	"settings.askInputPlaceholder": "输入你的回答…",
+	"settings.askAutoSubmitIn": "将在 {time} 后自动提交",
 	"settings.noAnswer": "未回答",
 	"settings.selectMultiple": "可多选",
 	"settings.answeredOfWithCountWithTotal": "已答 {count}/{total}",

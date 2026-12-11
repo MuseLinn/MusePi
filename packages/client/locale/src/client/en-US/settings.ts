@@ -1401,6 +1401,7 @@ export const settings = {
 	"settings.defaultModel": "Default for new sessions",
 	"settings.setDefaultModel": "Set as default for new sessions",
 	"settings.askInputPlaceholder": "Type your answer…",
+	"settings.askAutoSubmitIn": "Auto-submits in {time}",
 	"settings.noAnswer": "No answer",
 	"settings.selectMultiple": "Select multiple",
 	"settings.answeredOfWithCountWithTotal": "Answered {count} of {total}",
