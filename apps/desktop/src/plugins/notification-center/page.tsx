@@ -86,10 +86,24 @@ function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 	 *  chatter without inventing a search term; the counts beside it come from
 	 *  the same pass that builds the summary. */
 	const [originFilter, setOriginFilter] = useState<NotificationOrigin | null>(null);
-	const filtered = useMemo(
-		() => (originFilter === null ? visible : visible.filter(entry => entry.origin === originFilter)),
-		[visible, originFilter],
-	);
+	/** Sender filter, `null` meaning every sender. Chips exist only when notes
+	 *  actually carry a sender (a bot's member identity in `meta`); with none
+	 *  present the row never renders. */
+	const [memberFilter, setMemberFilter] = useState<string | null>(null);
+	const memberChips = useMemo(() => {
+		const byMember = new Map<string, string>();
+		for (const entry of entries) {
+			const member = entry.meta?.member;
+			if (member && !byMember.has(member)) byMember.set(member, entry.meta?.memberLabel ?? member);
+		}
+		return [...byMember.entries()];
+	}, [entries]);
+	const filtered = useMemo(() => {
+		let out = visible;
+		if (originFilter !== null) out = out.filter(entry => entry.origin === originFilter);
+		if (memberFilter !== null) out = out.filter(entry => entry.meta?.member === memberFilter);
+		return out;
+	}, [visible, originFilter, memberFilter]);
 	const selected = selectedId === null ? null : (entries.find(entry => entry.id === selectedId) ?? null);
 	const grouped = useMemo(() => groupNotificationHistory(filtered, now), [filtered, now]);
 
@@ -188,6 +202,18 @@ function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 							{originLabel(origin)}
 						</button>
 					))}
+					{memberChips.map(([member, label]) => (
+						<button
+							key={member}
+							type="button"
+							className="gui-notification-filter-chip"
+							data-member={member}
+							aria-pressed={memberFilter === member}
+							onClick={() => setMemberFilter(current => (current === member ? null : member))}
+						>
+							{label}
+						</button>
+					))}
 				</div>
 				<button
 					type="button"
@@ -221,6 +247,10 @@ function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 							selectedId={selectedId}
 							onSelect={select}
 							onDismiss={entry => removeNotificationHistoryEntry(entry.id)}
+							onOpenSession={sessionId => {
+								onBack();
+								openNotificationSession(sessionId);
+							}}
 							onClearStack={doomed => {
 								for (const entry of doomed) removeNotificationHistoryEntry(entry.id);
 							}}

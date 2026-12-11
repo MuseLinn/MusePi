@@ -1,4 +1,5 @@
 import { t } from "@musepi/client-core";
+import { safeInternalUrl } from "@musepi/client-core/src/lib/notification-format";
 import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/client-core/src/lib/notification-history";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
@@ -309,6 +310,8 @@ export interface NotificationFeedProps {
 	 *  back to dismissing each note in turn when a host does not own bulk
 	 *  deletion — the bell and the inbox do, so the header always works. */
 	onClearStack?(entries: readonly NotificationHistoryEntry[]): void;
+	/** Jump to the conversation a note came from (row action). Absent → no jump button. */
+	onOpenSession?(sessionId: string): void;
 	/** Locale for the relative timestamp; the host reads it so the feed stays hook-free here. */
 	locale: string;
 	now: number;
@@ -334,6 +337,7 @@ export function NotificationFeed({
 	onSelect,
 	onDismiss,
 	onClearStack,
+	onOpenSession,
 	locale,
 	now,
 	variant = "popover",
@@ -923,6 +927,13 @@ export function NotificationFeed({
 								const active = entry.id === selectedId;
 								const copy = noteCopy(entry);
 								const collapsedStack = !!stackKey && stackCount > 1 && !stackExpanded;
+								// Inline actions the producer attached (in-app routes
+								// only, validated at render) plus the conversation jump.
+								const urlActions = (entry.actions ?? []).flatMap(action => {
+									const safeUrl = action.url ? safeInternalUrl(action.url) : null;
+									return safeUrl ? [{ ...action, safeUrl }] : [];
+								});
+								const hasRowActions = urlActions.length > 0 || (!!entry.sessionId && !!onOpenSession);
 								return (
 									<li
 										key={entry.id}
@@ -1032,6 +1043,7 @@ export function NotificationFeed({
 															</span>
 														) : undefined
 													}
+													senderLabel={entry.meta?.memberLabel}
 												/>
 											</button>
 											<button
@@ -1058,6 +1070,29 @@ export function NotificationFeed({
 												<Icon name="close" className="h-3 w-3" />
 											</button>
 										</div>
+										{hasRowActions && (
+											<div className="gui-notification-row-actions">
+												{entry.sessionId && onOpenSession && (
+													<button
+														type="button"
+														className="gui-notification-stack-action gui-notification-row-action"
+														onClick={() => onOpenSession(entry.sessionId!)}
+													>
+														<Icon name="chat-3" className="h-3 w-3" />
+														{t("shell.notificationGoToChat")}
+													</button>
+												)}
+												{urlActions.map(action => (
+													<a
+														key={action.id}
+														className="gui-notification-stack-action gui-notification-row-action"
+														href={action.safeUrl}
+													>
+														{action.label}
+													</a>
+												))}
+											</div>
+										)}
 									</li>
 								);
 							})}

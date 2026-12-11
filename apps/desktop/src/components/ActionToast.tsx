@@ -159,6 +159,7 @@ function ActionToastItem({
 					details={toast.details}
 					time={stamp}
 					unread
+					senderLabel={toast.meta?.memberLabel}
 				/>
 				{(toast.cancelLabel || toast.actionLabel) && (
 					<span className="gui-action-toast-actions">

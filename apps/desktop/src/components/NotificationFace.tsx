@@ -37,6 +37,10 @@ export interface NotificationFaceProps {
 	count?: number;
 	/** Rendered after the time — the feed's "edited" label, a stack's controls. */
 	trailing?: ReactNode;
+	/** Who sent it, when the note names a sender (a bot's display label):
+	 *  a quiet eyebrow above the title, the way the reference centre labels
+	 *  a crewmate's notes. Absent for notes no producer attributed. */
+	senderLabel?: string;
 }
 
 export function NotificationFace({
@@ -49,11 +53,13 @@ export function NotificationFace({
 	unread = false,
 	count,
 	trailing,
+	senderLabel,
 }: NotificationFaceProps): ReactNode {
 	return (
 		<>
 			<Icon name={originIcon(origin)} className="gui-notification-kind" data-kind={kind} data-origin={origin} />
 			<span className="gui-notification-copy">
+				{senderLabel && <span className="gui-notification-sender-label">{senderLabel}</span>}
 				<span className="gui-notification-title">{title}</span>
 				<span className="gui-notification-message">{message}</span>
 				{details && <span className="gui-notification-details-line">{details}</span>}

@@ -13,6 +13,7 @@ import { INSERT_TEXT_EVENT } from "../src/lib/composer-prefill";
 import {
 	OPEN_NOTIFICATION_CHAT_EVENT,
 	OPEN_NOTIFICATION_INBOX_EVENT,
+	OPEN_NOTIFICATION_SESSION_EVENT,
 	openNotificationNote,
 	subscribeNotificationSheetState,
 } from "../src/lib/notification-nav";
@@ -538,6 +539,48 @@ describe("NotificationCenter", () => {
 		await settle();
 		const body = document.querySelector(".gui-notification-detail-message")!;
 		expect(body.querySelector("strong")?.textContent).toBe("bold");
+	});
+
+	test("a row offers its note's actions and its conversation jump inline", async () => {
+		// The actions a producer attached (and the conversation a note came
+		// from) are one click from the row — not buried behind opening the
+		// detail first, as the reference centre's card actions are.
+		await act(async () =>
+			record(1, {
+				message: "With actions",
+				actions: [{ id: "open", label: "Open route", url: "/sessions" }],
+				sessionId: "sess-1",
+			}),
+		);
+		await openPopover();
+		const actionsRow = document.querySelector(".gui-notification-row-actions")!;
+		expect(actionsRow !== null).toBe(true);
+		const link = actionsRow.querySelector<HTMLAnchorElement>("a[href='/sessions']");
+		expect(link?.textContent).toContain("Open route");
+
+		const opened: string[] = [];
+		const listener = (event: Event): void => {
+			const id = (event as CustomEvent<{ sessionId?: string }>).detail?.sessionId;
+			if (id) opened.push(id);
+		};
+		window.addEventListener(OPEN_NOTIFICATION_SESSION_EVENT, listener);
+		try {
+			const jump = [...actionsRow.querySelectorAll<HTMLButtonElement>("button")].find(node =>
+				node.textContent?.includes("Go to chat"),
+			)!;
+			expect(jump).toBeDefined();
+			await act(async () => jump.click());
+		} finally {
+			window.removeEventListener(OPEN_NOTIFICATION_SESSION_EVENT, listener);
+		}
+		expect(opened).toEqual(["sess-1"]);
+	});
+
+	test("a note carrying its sender shows the sender label above the title", async () => {
+		await act(async () => record(1, { message: "from a bot", meta: { member: "bot-1", memberLabel: "砥柱" } }));
+		await openPopover();
+		const label = document.querySelector(".gui-notification-sender-label");
+		expect(label?.textContent).toBe("砥柱");
 	});
 
 	test("the detail offers a hand-off that stages the note as a prompt", async () => {

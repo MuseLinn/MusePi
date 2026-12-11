@@ -170,6 +170,23 @@ describe("NotificationInbox", () => {
 		expect(listNotificationHistory().length).toBe(1);
 	});
 
+	test("sender chips appear only when notes carry a sender, and filter by it", async () => {
+		await act(async () => {
+			record(1, { message: "From the bot", meta: { member: "bot-1", memberLabel: "砥柱" } });
+			record(2, { message: "From the app" });
+		});
+		await render();
+		const chip = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-filter-chip[data-member]")].find(
+			node => node.textContent?.includes("砥柱"),
+		);
+		expect(chip).toBeDefined();
+		await act(async () => chip!.click());
+		await settle();
+		const rows = [...document.querySelectorAll(".gui-notification-row-open")];
+		expect(rows).toHaveLength(1);
+		expect(rows[0]?.textContent).toContain("From the bot");
+	});
+
 	test("an unread row keeps its dot after a manual unread", async () => {
 		await act(async () => record(1, { message: "Once read" }));
 		await render();

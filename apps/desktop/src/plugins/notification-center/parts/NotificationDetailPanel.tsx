@@ -1,4 +1,5 @@
 import { Markdown, t } from "@musepi/client-core";
+import { safeInternalUrl } from "@musepi/client-core/src/lib/notification-format";
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
@@ -100,25 +101,26 @@ export function NotificationDetailPanel({
 				<div className="gui-notification-detail-message">
 					<Markdown text={copy.message} />
 				</div>
-				{(entry.url || entry.actions?.length) && (
+				{(safeInternalUrl(entry.url) || entry.actions?.length) && (
 					<div className="gui-notification-detail-actions">
-						{entry.url && (
-							<a className="gui-notification-detail-link" href={entry.url}>
+						{safeInternalUrl(entry.url) && (
+							<a className="gui-notification-detail-link" href={safeInternalUrl(entry.url) ?? undefined}>
 								<Icon name="external-link" className="h-3.5 w-3.5" />
 								{t("shell.notificationOpenLink")}
 							</a>
 						)}
-						{entry.actions?.map(action =>
-							action.url ? (
-								<a key={action.id} className="gui-notification-detail-link" href={action.url}>
+						{entry.actions?.map(action => {
+							const safeUrl = action.url ? safeInternalUrl(action.url) : null;
+							return safeUrl ? (
+								<a key={action.id} className="gui-notification-detail-link" href={safeUrl}>
 									{action.label}
 								</a>
 							) : (
 								<span key={action.id} className="gui-notification-detail-action-label">
 									{action.label}
 								</span>
-							),
-						)}
+							);
+						})}
 					</div>
 				)}
 				{entry.details && (

@@ -5651,6 +5651,30 @@
 	padding-right: 20px;
 }
 
+/* Who sent it (a bot's display label), when the note carries one: a quiet
+ * eyebrow over the title, the reference centre's mate-name line. */
+.gui-notification-sender-label {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.3;
+}
+
+/* A row's own actions under its card: producer links and the conversation
+ * jump, one click from the list instead of buried in the detail. */
+.gui-notification-row-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 6px 2px 0;
+}
+
+.gui-notification-row-action {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	text-decoration: none;
+}
+
 .gui-notification-unread-dot {
 	width: 6px;
 	height: 6px;

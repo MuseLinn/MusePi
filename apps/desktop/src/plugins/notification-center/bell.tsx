@@ -281,6 +281,10 @@ function NotificationCenterBell(): ReactNode {
 							revealId={selectedId}
 							onSelect={select}
 							onDismiss={dismiss}
+							onOpenSession={sessionId => {
+								sheet.close();
+								openNotificationSession(sessionId);
+							}}
 							onClearStack={doomed => {
 								for (const entry of doomed) removeNotificationHistoryEntry(entry.id);
 							}}
