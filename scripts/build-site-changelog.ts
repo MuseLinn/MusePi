@@ -11,6 +11,9 @@ import {
 } from "./render-release-notes.ts";
 
 const CHANGELOG_PATH = "packages/coding-agent/CHANGELOG.musepi.md";
+/** Older released sections moved out of the shipped main changelog (see
+ *  `.agents/rules/release.md`); the site history renders both files. */
+const ARCHIVE_CHANGELOG_PATH = "packages/coding-agent/CHANGELOG.archive.md";
 const OUTPUT_PATH = "web/changelog.html";
 
 function escapeHtml(text: string): string {
@@ -205,7 +208,11 @@ export function renderSiteChangelog(changelog: string): string {
 }
 
 if (import.meta.main) {
-	const changelog = await Bun.file(CHANGELOG_PATH).text();
+	const main = await Bun.file(CHANGELOG_PATH).text();
+	const archive = await Bun.file(ARCHIVE_CHANGELOG_PATH)
+		.text()
+		.catch(() => "");
+	const changelog = archive ? `${main}\n${archive}` : main;
 	const html = renderSiteChangelog(changelog);
 	fs.mkdirSync(path.dirname(OUTPUT_PATH), { recursive: true });
 	fs.writeFileSync(OUTPUT_PATH, html, "utf8");

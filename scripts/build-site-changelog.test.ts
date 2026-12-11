@@ -86,6 +86,21 @@ describe("renderSiteChangelog", () => {
 		expect(html).toContain(`id="v${sections[0]!.version.replaceAll(".", "-")}" open`);
 	});
 
+	test("the site history merges the archived sections behind the main changelog", async () => {
+		const main = await Bun.file("packages/coding-agent/CHANGELOG.musepi.md").text();
+		const archive = await Bun.file("packages/coding-agent/CHANGELOG.archive.md").text();
+		const mainSections = listReleaseSections(main);
+		const allSections = listReleaseSections(`${main}\n${archive}`);
+		// The archive continues where the main file stops, with no overlap and
+		// no gap at the seam.
+		expect(allSections.length).toBeGreaterThan(mainSections.length);
+		expect(allSections[mainSections.length]?.version).toBe(listReleaseSections(archive)[0]?.version);
+		const html = renderSiteChangelog(`${main}\n${archive}`);
+		expect((html.match(/<details class="mp-changelog-release"/g) ?? []).length).toBe(allSections.length);
+		const oldest = allSections.at(-1)!;
+		expect(html).toContain(`id="v${oldest.version.replaceAll(".", "-")}"`);
+	});
+
 	test("builds the changelog during Pages deployment and links it from the landing page", async () => {
 		const workflow = await Bun.file(".github/workflows/pages.yml").text();
 		const landing = await Bun.file("web/index.html").text();

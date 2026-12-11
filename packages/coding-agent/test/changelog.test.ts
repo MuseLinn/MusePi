@@ -18,11 +18,17 @@ const entry = (
 describe("changelog — one source", () => {
 	test("parseChangelog reads the MusePi release notes with no upstream fallback", async () => {
 		// packages/coding-agent/CHANGELOG.musepi.md is the only changelog the
-		// product ships; the what's-new panel, `/changelog` and the release page
-		// all slice this file.
+		// product ships (recent releases only, ~1 MB budget); older sections
+		// live in CHANGELOG.archive.md for the site history and are not bundled.
+		// The what's-new panel, `/changelog` and the release page slice the
+		// shipped main file.
 		const entries = await parseChangelog(getChangelogPath());
 		const versions = entries.map(e => `${e.major}.${e.minor}.${e.patch}`);
-		expect(versions.some(v => v.startsWith("0.4."))).toBe(true);
+		expect(versions[0]).toBe("0.8.0");
+		expect(versions.some(v => v.startsWith("0.4."))).toBe(false);
+		const archive = await Bun.file(new URL("../CHANGELOG.archive.md", import.meta.url)).text();
+		expect(archive).toContain("## [0.7.6] -");
+		expect(archive).toContain("## [0.4.17] -");
 	});
 
 	test("getChangelogPath points at CHANGELOG.musepi.md", () => {
