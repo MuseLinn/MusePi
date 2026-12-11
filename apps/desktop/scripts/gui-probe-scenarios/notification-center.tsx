@@ -7,6 +7,7 @@ import {
 	clearNotificationHistory,
 	recordNotificationHistory,
 } from "@musepi/client-core/src/lib/notification-history";
+import { ensureLiquidGlass } from "@musepi/client-core/src/lib/liquid-glass";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 
@@ -183,6 +184,38 @@ const scenarios = {
 		},
 		async measure(body: ParentNode) {
 			return measurements(body);
+		},
+	},
+	"notifications-page-member-detail": {
+		// The selected-row highlight must stay inside the card box on STACK
+		// MEMBER rows too (the reported bleed: the wash ran edge-to-edge past
+		// the column on expanded test-notification stacks). Expand the stack,
+		// select a member, and measure both boxes.
+		capture: ".gui-notification-page",
+		async render(root: HTMLElement) {
+			// The real shell arms the liquid-glass enhancement (warp/frost
+			// children); the harness does not — the reported highlight bleed
+			// only exists under it, so arm it here.
+			ensureLiquidGlass();
+			await renderInbox(root, 6);
+			document.querySelector<HTMLButtonElement>('[data-collapsed-stack="true"]')?.click();
+			await sleep(320);
+			const rows = document.querySelectorAll<HTMLButtonElement>(".gui-notification-row-open");
+			(rows[2] ?? rows[0])?.click();
+			await sleep(400);
+		},
+		async measure(body: ParentNode) {
+			return {
+				...measurements(body),
+				activeRow: readElement(body.querySelector('[data-active="true"]')),
+				activeItem: readElement(body.querySelector('[data-active="true"]')?.closest(".gui-notification-item")),
+				activeShadow: (() => {
+					const el = body.querySelector('[data-active="true"]');
+					return el ? getComputedStyle(el).boxShadow : null;
+				})(),
+				activeWarp: readElement(body.querySelector('[data-active="true"] .gui-liquid-glass-warp')),
+				activeFrost: readElement(body.querySelector('[data-active="true"] .gui-liquid-glass-frost')),
+			};
 		},
 	},
 	"notifications-anchor": {

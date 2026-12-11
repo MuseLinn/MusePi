@@ -3561,13 +3561,15 @@
 		opacity: 1;
 	}
 }
+/* Transform only: the card itself carries backdrop-filter, and an opacity
+ * keyframe on it voids the frost for the whole entrance (the glass-motion
+ * norm — see docs/gui/components.md). Exit keeps its fade: the card is
+ * leaving, and its backdrop fades out with it. */
 @keyframes gui-obo-card-in {
 	from {
-		opacity: 0;
 		transform: scale(0.96) translateY(8px);
 	}
 	to {
-		opacity: 1;
 		transform: scale(1) translateY(0);
 	}
 }
@@ -4549,6 +4551,12 @@
  * for the card's absolute controls (count pill, close). */
 .gui-action-toast-pane {
 	position: relative;
+	/* The wrapper is the flex row the card used to be; as its single item the
+	 * pane must CLAIM the wrapper's width (flex-basis auto would shrink-wrap
+	 * it to the text — measured: live cards all came up ~100px narrow after
+	 * the wrapper/pane split, sitting at the wrapper's left edge). */
+	flex: 1 1 auto;
+	min-width: 0;
 	padding: 10px 12px;
 	border-radius: var(--radius-2xl);
 	color: var(--color-text);
@@ -4847,10 +4855,18 @@
 	right: 20px;
 	bottom: 20px;
 	z-index: 900;
+	width: 320px;
+	animation: gui-update-toast-in 260ms var(--spring) both;
+}
+
+/* The glass pane inside the positioning wrapper (the deck's split): paint
+ * here, motion on the wrapper. The entrance is transform-only for the
+ * same reason the deck arrival is — an opacity keyframe on (or under) a
+ * backdrop-filter surface voids its sampling for the whole animation. */
+.gui-update-toast-pane {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	width: 320px;
 	padding: 14px 16px;
 	border-radius: var(--radius-xl);
 	border: 1px solid var(--glass-border);
@@ -4861,15 +4877,13 @@
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	box-shadow: var(--glass-shadow);
-	animation: gui-update-toast-in 260ms var(--spring) both;
 }
+
 @keyframes gui-update-toast-in {
 	from {
-		opacity: 0;
 		transform: translateY(10px);
 	}
 	to {
-		opacity: 1;
 		transform: none;
 	}
 }
@@ -5513,6 +5527,19 @@
 	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 30%, transparent);
 }
 
+/* Feed rows carry NO outer pane shadow. The list insets cards by only 4px
+ * (groups padding) inside a clipping scroll container, so the shared
+ * glass outer shadow (12–32px of warm falloff) was sliced squarely at the
+ * container edge — on the selected row its accent wash made the clipped
+ * halo read as highlight bleeding outside the card (reported on real
+ * screens; the card box itself measured identical). The pane's edge here
+ * is the ::after rim + hairlines, which paint inside the box; elevation
+ * in a flat list on a transparent panel comes from that edge, not a
+ * drop shadow the container cannot host. */
+.gui-notification-row-open {
+	--glass-pane-shadow: none;
+}
+
 /* Hover and press.
  *
  * A row used to change only for selection and focus, so pointing at a note gave
@@ -5964,9 +5991,14 @@
 	overflow: clip;
 }
 
+/* Transform only, never opacity: this animation rides the item, an
+ * ANCESTOR of the member's glass pane, and an opacity below 1 on an
+ * ancestor makes the pane a backdrop root — its frost vanished for the
+ * whole entrance. The WAAPI unfold travel covers the main motion; this
+ * is the settle underneath it. */
 @keyframes gui-notification-member-in {
 	from {
-		opacity: 0;
+		transform: translateY(4px);
 	}
 }
 
