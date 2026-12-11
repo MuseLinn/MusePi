@@ -30,6 +30,7 @@ let importFooterRightAligned = false;
 let rejectLogin: ((error: Error) => void) | null = null;
 let menuOpened = false;
 let deviceCodePresent = false;
+let deviceCodeCentered = false;
 let spinnerRunning = false;
 let afterCancelHidden = false;
 let dialogWithinViewport = false;
@@ -122,6 +123,7 @@ async function driveToWaiting(root: HTMLElement): Promise<void> {
 	listeners.clear();
 	snap = { dialog: null, primaryBtn: null, deviceCode: null, spinner: null, hint: null, cancelBtn: null };
 	deviceCodePresent = false;
+	deviceCodeCentered = false;
 	spinnerRunning = false;
 	instructionsVisible = false;
 	progressVisible = false;
@@ -170,6 +172,13 @@ async function driveToWaiting(root: HTMLElement): Promise<void> {
 	);
 	instructionsVisible = hintTexts.some(t => t.includes("ABCD-EFGH"));
 	deviceCodePresent = (document.querySelector(".gui-device-code")?.textContent ?? "").includes("ABCD-EFGH");
+	// The code chip is the dialog's focal object: centered on the dialog's
+	// horizontal axis (16px tolerance for rounding), not parked at the left.
+	const chipRect = document.querySelector(".gui-device-code")?.getBoundingClientRect();
+	deviceCodeCentered =
+		chipRect !== undefined &&
+		rect !== undefined &&
+		Math.abs(chipRect.left + chipRect.width / 2 - (rect.left + rect.width / 2)) <= 16;
 	// Progress rides the waiting row now (spinner + message), not a second hint.
 	progressVisible = (dialog?.textContent ?? "").includes("Waiting for OpenCode Console approval");
 	// Footer contract: Cancel then primary, pinned right with ring clearance
@@ -245,6 +254,7 @@ export default {
 				dialogWithinViewport,
 				dialogButtonTexts,
 				deviceCodePresent,
+				deviceCodeCentered,
 				footerRightAligned,
 				focusRingClear,
 				instructionsVisible,
@@ -268,6 +278,7 @@ export default {
 			// Footer: Cancel + primary pinned right, focus ring clear of the edges.
 			footerRightAligned: true,
 			focusRingClear: true,
+			deviceCodeCentered: true,
 		},
 	},
 

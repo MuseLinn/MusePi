@@ -5261,6 +5261,12 @@ body.gui-resizing .gui-pane-right {
 .gui-provider-flow-dialog .gui-github-flow-waiting {
 	margin-top: 0;
 }
+/* The dialog exists for one act — confirming this code — so the code chip
+ * centers as the focal object. (Inline settings rows keep it left-aligned
+ * beside its label; centering is scoped to this modal.) */
+.gui-provider-flow-dialog .gui-github-flow-code-row {
+	justify-content: center;
+}
 .gui-provider-flow-dialog .gui-github-flow-actions {
 	flex-wrap: wrap;
 }
