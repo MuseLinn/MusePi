@@ -10,8 +10,8 @@ import { Settings, type ShellMinimizerSettings } from "../config/settings";
 import { recordShellMinimization } from "../session/shell-minimizer-stats";
 import { OutputSink } from "../session/streaming-output";
 import { resolveApprovalMode } from "../tools/approval-mode";
-import { ConfinementRequiredError, needsConfinement, sandboxModeFor } from "../tools/execution/confine";
-import type { SandboxPolicy } from "@musepi/sandbox";
+import { ConfinementRequiredError, needsConfinement, resolveSandboxMode } from "../tools/execution/confine";
+import type { SandboxMode, SandboxPolicy } from "@musepi/sandbox";
 import { type ConfinementHost, confineArgv } from "../tools/execution/sandbox-provider";
 import { resolveOutputMaxColumns, resolveOutputSinkHeadBytes } from "../tools/output-meta";
 import { getOrCreateSnapshot } from "../utils/shell-snapshot";
@@ -27,6 +27,8 @@ export interface BashExecutorOptions {
 	signal?: AbortSignal;
 	/** Session key suffix to isolate shell sessions per agent */
 	sessionKey?: string;
+	/** Extra writable roots beyond `cwd` (the session's additional workspace directories). */
+	additionalWritableRoots?: readonly string[];
 	/** Additional environment variables to inject */
 	env?: Record<string, string>;
 	/** Run through the configured user shell instead of brush parsing directly. */
@@ -162,11 +164,15 @@ async function resolveLaunchPrefix(
 	cwd: string,
 	sandboxHost: ConfinementHost,
 	sessionKey?: string,
+	additionalWritableRoots?: readonly string[],
 ): Promise<string[]> {
-	let mode: ReturnType<typeof sandboxModeFor>;
+	let mode: SandboxMode;
 	try {
 		const settings = await Settings.init();
-		mode = sandboxModeFor(resolveApprovalMode(settings).mode);
+		mode = resolveSandboxMode(
+			resolveApprovalMode(settings).mode,
+			settings.get("tools.sandboxMode") as string | undefined,
+		);
 	} catch {
 		return [];
 	}
@@ -183,6 +189,7 @@ async function resolveLaunchPrefix(
 			mode: mode as Exclude<typeof mode, "danger-full-access">,
 			workspaceRoot: cwd,
 			...(sessionKey !== undefined ? { sessionId: sessionKey as SandboxPolicy["sessionId"] } : {}),
+			...(additionalWritableRoots !== undefined ? { additionalWritableRoots } : {}),
 		});
 		return [...confined.argv];
 	} catch (error) {
@@ -523,7 +530,12 @@ export async function executeBash(command: string, options?: BashExecutorOptions
 	// an empty prefix — the unconfined run the throw exists to prevent. Same contract as
 	// `execCommand`, so the two executors cannot disagree about whether a boundary happened.
 	executionShell.setLaunchPrefix(
-		await resolveLaunchPrefix(commandCwd ?? process.cwd(), { sandbox: options?.sandbox }, options?.sessionKey),
+		await resolveLaunchPrefix(
+			commandCwd ?? process.cwd(),
+			{ sandbox: options?.sandbox },
+			options?.sessionKey,
+			options?.additionalWritableRoots,
+		),
 	);
 	const ownsPersistentSession = shellSession !== undefined;
 	if (ownsPersistentSession) {

@@ -36,6 +36,7 @@ import { resolveFileDisplayMode } from "../utils/file-display-mode";
 import type { ToolSession } from ".";
 import { truncateForPrompt } from "./approval";
 import { resolveApprovalMode } from "./approval-mode";
+import { resolveSandboxMode } from "./execution/confine";
 import { assertWritableUnder } from "./execution/workspace-boundary";
 import { parseReadUrlTarget } from "./fetch";
 import { createFileRecorder, formatResultPath } from "./file-recorder";
@@ -363,7 +364,15 @@ export class AstEditTool implements AgentTool<typeof astEditSchema, AstEditToolD
 					const absolutePath = path.resolve(this.session.cwd, relativePath);
 					// A file tool's write never reaches the process sandbox, so the boundary is
 					// enforced here. Only levels that promise one are checked (see the module).
-					assertWritableUnder(absolutePath, this.session.cwd, resolveApprovalMode(this.session.settings).mode);
+					assertWritableUnder(
+						absolutePath,
+						[this.session.cwd, ...(this.session.additionalDirectories ?? [])],
+						resolveApprovalMode(this.session.settings).mode,
+						resolveSandboxMode(
+							resolveApprovalMode(this.session.settings).mode,
+							this.session.settings.get("tools.sandboxMode") as string | undefined,
+						),
+					);
 					try {
 						const fullText = normalizeToLF(await Bun.file(absolutePath).text());
 						const tag = snapshotStore.record(canonicalSnapshotKey(absolutePath), fullText);
@@ -485,8 +494,12 @@ export class AstEditTool implements AgentTool<typeof astEditSchema, AstEditToolD
 								// the one applied, so the boundary is asked again rather than assumed.
 								assertWritableUnder(
 									appliedAbsolutePath,
-									this.session.cwd,
+									[this.session.cwd, ...(this.session.additionalDirectories ?? [])],
 									resolveApprovalMode(this.session.settings).mode,
+									resolveSandboxMode(
+										resolveApprovalMode(this.session.settings).mode,
+										this.session.settings.get("tools.sandboxMode") as string | undefined,
+									),
 								);
 								try {
 									const fullText = normalizeToLF(await Bun.file(appliedAbsolutePath).text());

@@ -6,10 +6,14 @@
  * shell session, not a one-shot spawn), and is handled separately.
  */
 import { ptree } from "@musepi/pi-utils";
-import type { ConfinedArgv, SessionId } from "@musepi/sandbox";
+import type { ConfinedArgv, SandboxMode, SessionId } from "@musepi/sandbox";
 import { Settings } from "../config/settings";
 import { resolveApprovalMode } from "../tools/approval-mode";
-import { ConfinementRequiredError, needsConfinement, sandboxModeFor } from "../tools/execution/confine";
+import {
+	ConfinementRequiredError,
+	needsConfinement,
+	resolveSandboxMode,
+} from "../tools/execution/confine";
 import { type ConfinementHost, confineArgv } from "../tools/execution/sandbox-provider";
 
 /**
@@ -44,6 +48,13 @@ export interface ExecOptions {
 	 * capabilities instead of the runner's per-invocation self-managed path.
 	 */
 	sessionId?: SessionId;
+	/**
+	 * Extra writable roots beyond `cwd` (the session's additional workspace
+	 * directories). Threaded into the sandbox policy so Windows ACL
+	 * confinement grants them like the primary workspace; absent on hosts
+	 * whose sessions have no extra roots.
+	 */
+	additionalWritableRoots?: readonly string[];
 }
 
 /**
@@ -102,10 +113,13 @@ async function sandboxedArgv(
 ): Promise<string[]> {
 	if (options?.noSandbox === true) return [...argv];
 
-	let mode: ReturnType<typeof sandboxModeFor>;
+	let mode: SandboxMode;
 	try {
 		const settings = await Settings.init();
-		mode = sandboxModeFor(resolveApprovalMode(settings).mode);
+		mode = resolveSandboxMode(
+			resolveApprovalMode(settings).mode,
+			settings.get("tools.sandboxMode") as string | undefined,
+		);
 	} catch {
 		// No settings resolvable (early boot, a bare embedding): the approval gate uses the
 		// same fallback, and it is the strictest level — which needs no boundary.
@@ -124,6 +138,9 @@ async function sandboxedArgv(
 				mode: mode as Exclude<typeof mode, "danger-full-access">,
 				workspaceRoot: cwd,
 				...(options?.sessionId !== undefined ? { sessionId: options.sessionId } : {}),
+				...(options?.additionalWritableRoots !== undefined
+					? { additionalWritableRoots: options.additionalWritableRoots }
+					: {}),
 			},
 			options?.signal,
 		);

@@ -1529,6 +1529,7 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 				await executeBash(command, {
 					cwd: commandCwd,
 					sessionKey: this.session.getSessionId?.() ?? undefined,
+					additionalWritableRoots: this.session.additionalDirectories,
 					timeout: timeoutMs ?? 0,
 					signal,
 					env: childEnv,

@@ -72,6 +72,7 @@ import {
 	spliceConflict,
 } from "./conflict-detect";
 import type { ToolSession } from "./contract";
+import { resolveSandboxMode } from "./execution/confine";
 import { assertWritableUnder } from "./execution/workspace-boundary";
 import { invalidateFsScanAfterWrite } from "./fs-cache-invalidation";
 import { type OutputMeta, outputMeta } from "./output-meta";
@@ -1265,7 +1266,15 @@ export class WriteTool implements AgentTool<typeof writeSchema, WriteToolDetails
 			const absolutePath = resolvePlanPath(this.session, path);
 			// A file tool's write never reaches the process sandbox, so the boundary is
 			// enforced here. Only levels that promise one are checked (see the module).
-			assertWritableUnder(absolutePath, this.session.cwd, resolveApprovalMode(this.session.settings).mode);
+			assertWritableUnder(
+				absolutePath,
+				[this.session.cwd, ...(this.session.additionalDirectories ?? [])],
+				resolveApprovalMode(this.session.settings).mode,
+				resolveSandboxMode(
+					resolveApprovalMode(this.session.settings).mode,
+					this.session.settings.get("tools.sandboxMode") as string | undefined,
+				),
+			);
 			const batchRequest = getLspBatchRequest(context?.toolCall);
 
 			// Check if file exists and is auto-generated before overwriting

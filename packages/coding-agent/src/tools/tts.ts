@@ -9,6 +9,8 @@ import { type ApiKey, withAuth } from "@musepi/pi-ai";
 import { ProviderHttpError } from "@musepi/pi-ai/error";
 import { USER_AGENT } from "@musepi/pi-utils";
 import { settings } from "../config/settings";
+import { resolveApprovalMode } from "./approval-mode";
+import { assertWritableUnder, sandboxModeForSettings } from "./execution/workspace-boundary";
 import type { CustomTool, CustomToolContext } from "../extensibility/custom-tools/types";
 import { resolveXAIHttpCredentials } from "../lib/xai-http";
 import { formatPathRelativeToCwd, resolveToCwd } from "../render/path-utils";
@@ -252,6 +254,13 @@ export const ttsTool: CustomTool<typeof ttsSchema, TtsToolDetails> = {
 	): Promise<AgentToolResult<TtsToolDetails, TtsSchemaType>> {
 		const cwd = ctx.sessionManager.getCwd();
 		const outputPath = resolveToCwd(params.output_path, cwd);
+		const approvalMode = resolveApprovalMode(ctx.settings ?? settings).mode;
+		assertWritableUnder(
+			outputPath,
+			[cwd, ...ctx.sessionManager.getAdditionalDirectories()],
+			approvalMode,
+			sandboxModeForSettings(ctx.settings ?? settings, approvalMode),
+		);
 		const displayPath = formatPathRelativeToCwd(outputPath, cwd);
 		const codec: TtsCodec = outputPath.toLowerCase().endsWith(".wav") ? "wav" : "mp3";
 

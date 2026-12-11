@@ -15,7 +15,9 @@ import {
 import officeConvertDescription from "../prompts/tools/office_convert.md" with { type: "text" };
 import officeRecalculateDescription from "../prompts/tools/office_recalculate.md" with { type: "text" };
 import officeRenderDescription from "../prompts/tools/office_render.md" with { type: "text" };
+import { resolveApprovalMode } from "./approval-mode";
 import type { ToolSession } from "./contract";
+import { assertWritableUnder, sandboxModeForSettings } from "./execution/workspace-boundary";
 
 export const officeRenderSchema = type({
 	input: type("string").describe(
@@ -374,6 +376,13 @@ async function saveConverted(
 	const bytes = (await fs.stat(convertedPath)).size;
 	if (output === undefined || output.trim() === "") return { bytes };
 	const target = path.resolve(session.cwd, output);
+	const approvalMode = resolveApprovalMode(session.settings).mode;
+	assertWritableUnder(
+		target,
+		[session.cwd, ...(session.additionalDirectories ?? [])],
+		approvalMode,
+		sandboxModeForSettings(session.settings, approvalMode),
+	);
 	await fs.mkdir(path.dirname(target), { recursive: true });
 	await fs.copyFile(convertedPath, target);
 	return { output: target, bytes };
@@ -603,6 +612,13 @@ export class OfficeConvertTool implements AgentTool<typeof officeConvertSchema, 
 		const body = text === "" ? `(${format}: no text found)` : text;
 		if (output !== undefined && output.trim() !== "") {
 			const targetPath = path.resolve(this.session.cwd, output);
+			const approvalMode = resolveApprovalMode(this.session.settings).mode;
+			assertWritableUnder(
+				targetPath,
+				[this.session.cwd, ...(this.session.additionalDirectories ?? [])],
+				approvalMode,
+				sandboxModeForSettings(this.session.settings, approvalMode),
+			);
 			await fs.mkdir(path.dirname(targetPath), { recursive: true });
 			await Bun.write(targetPath, body);
 			return {
