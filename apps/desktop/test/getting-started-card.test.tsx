@@ -12,8 +12,11 @@ import {
 
 /**
  * REA reference contract: a collapsible checklist card with a completion bar.
- * Each row opens a real host entry point; visited rows advance the bar, and
- * collapse / dismiss / progress survive a renderer reload.
+ * Each row opens a real host entry point and counts done on arrival; the
+ * leading circle toggles done without navigating; the first pending row is
+ * the emphasised next step; collapse / dismiss / progress survive a renderer
+ * reload. The overflow menu is the shared MenuPopup, so its items portal out
+ * of the card subtree — queries for them go to `document`, not the host.
  */
 
 const mounted = new Set<Root>();
@@ -80,15 +83,53 @@ describe("GettingStartedCard", () => {
 		expect(host.querySelector<HTMLElement>('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("2");
 
 		await act(async () => host.querySelector<HTMLButtonElement>(".gui-getting-started-more")?.click());
-		const items = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+		// MenuPopup portals to the React root (document.body here), never inside
+		// the card — that is what stops the sidebar's overflow:hidden clipping it.
+		const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
 		expect(items).toHaveLength(2);
+		expect(items[0]?.closest(".gui-getting-started")).toBeNull();
 		await act(async () => items[0]?.click());
 		expect(readGettingStarted().done).toEqual([]);
 
 		await act(async () => host.querySelector<HTMLButtonElement>(".gui-getting-started-more")?.click());
-		await act(async () => host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[1]?.click());
+		await act(async () => document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[1]?.click());
 		expect(host.querySelector(".gui-getting-started")).toBeNull();
 		expect(readGettingStarted().dismissed).toBe(true);
+	});
+
+	it("the circle toggles done without opening the entry point", async () => {
+		const opened: string[] = [];
+		const host = await mount(card(id => opened.push(id)));
+		const toggle = host.querySelectorAll<HTMLButtonElement>(".gui-getting-started-check")[1]!;
+		expect(toggle.getAttribute("aria-pressed")).toBe("false");
+
+		await act(async () => toggle.click());
+		expect(opened).toEqual([]);
+		expect(toggle.getAttribute("aria-pressed")).toBe("true");
+		expect(readGettingStarted().done).toEqual(["provider"]);
+		expect(host.querySelector('[data-step="provider"]')?.className).toContain("--done");
+
+		// Toggling again unmarks — a mistaken claim is undoable per row.
+		await act(async () => toggle.click());
+		expect(readGettingStarted().done).toEqual([]);
+	});
+
+	it("only the first pending row carries the next-step emphasis and blurb", async () => {
+		const host = await mount(card());
+		const items = [...host.querySelectorAll<HTMLElement>(".gui-getting-started-item")];
+		expect(items[0]?.className).toContain("--next");
+		expect(items.slice(1).some(item => item.className.includes("--next"))).toBe(false);
+		const blurbs = [...host.querySelectorAll(".gui-getting-started-row-blurb")];
+		expect(blurbs).toHaveLength(1);
+		expect(blurbs[0]?.textContent?.trim()).not.toBe("");
+		expect(host.querySelectorAll(".gui-getting-started-row-try")).toHaveLength(1);
+
+		// Claiming the first row moves the emphasis (and the blurb) to the next.
+		await act(async () => host.querySelectorAll<HTMLButtonElement>(".gui-getting-started-check")[0]?.click());
+		const after = [...host.querySelectorAll<HTMLElement>(".gui-getting-started-item")];
+		expect(after[0]?.className).not.toContain("--next");
+		expect(after[1]?.className).toContain("--next");
+		expect(host.querySelectorAll(".gui-getting-started-row-blurb")).toHaveLength(1);
 	});
 
 	it("a dismissed card stays dismissed across a reload", async () => {

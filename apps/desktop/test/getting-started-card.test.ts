@@ -63,8 +63,46 @@ describe("getting-started card", () => {
 	test("a finished row recedes and loses its affordance", () => {
 		const css = read(PANEL_CSS);
 		expect(css).toContain(".gui-getting-started-row--done {");
-		// The trailing chevron is rendered only for pending rows.
+		// The trailing affordance is rendered only for pending rows: a chevron,
+		// or on the next row the named "Try it" pill instead.
 		const src = read(CARD);
-		expect(src).toContain('{done ? null : <Icon name="arrow-right-s"');
+		expect(src).toContain("{done ? null : isNext ? (");
+		expect(src).toContain("gui-getting-started-row-try");
+		expect(src).toContain('<Icon name="arrow-right-s"');
+	});
+
+	test("the overflow menu is the shared popup, never a downward dropdown", () => {
+		// Regression: the card docks at the bottom of an overflow:hidden
+		// sidebar, and the old hand-rolled menu opened downward from the ⋯ —
+		// the sidebar clipped it (first item half-visible under the card).
+		// MenuPopup portals to the root and flips up when space runs out below.
+		const src = read(CARD);
+		expect(src).toContain('import { MenuPopup } from "./MenuPopup";');
+		expect(src).toContain("anchor={moreRef.current}");
+		expect(src).toContain('align="right"');
+		const css = read(PANEL_CSS);
+		const rule = css.match(/\.gui-getting-started-menu \{([^}]*)\}/)?.[1] ?? "";
+		expect(rule, ".gui-getting-started-menu rule missing").not.toBe("");
+		// The shared shell owns position/z-index/face; this class only sizes it.
+		expect(rule).not.toContain("position:");
+		expect(rule).not.toContain("top:");
+	});
+
+	test("the first pending row is the emphasised next step", () => {
+		const css = read(PANEL_CSS);
+		expect(css).toContain(".gui-getting-started-item--next {");
+		expect(css).toContain(".gui-getting-started-row-blurb {");
+		const src = read(CARD);
+		expect(src).toContain("gui-getting-started-item--next");
+		// The blurb renders only on that row, and every step declares one.
+		expect(src).toContain('{isNext && <span className="gui-getting-started-row-blurb">');
+		expect(src).toContain("gettingStartedAppearanceBlurb");
+	});
+
+	test("the done circle is a toggle that does not navigate", () => {
+		const src = read(CARD);
+		expect(src).toContain('className="gui-getting-started-check"');
+		expect(src).toContain("aria-pressed={done}");
+		expect(src).toContain("onClick={() => toggleDone(step.id)}");
 	});
 });
