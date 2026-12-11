@@ -1401,7 +1401,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 							 * unregistered providers on the left, the selected
 							 * view's content on the right. */}
 							<div className="gui-model-rail-wrap">
-								<nav className="gui-model-rail" aria-label={t("general.roleModels")}>
+								<nav className="gui-model-side-rail" aria-label={t("general.roleModels")}>
 									<button type="button" className={railEntryCls("roles")} onClick={() => setRailView("roles")}>
 										<span className="gui-model-rail-label">{t("general.roleModels")}</span>
 										<span className="gui-model-rail-count">

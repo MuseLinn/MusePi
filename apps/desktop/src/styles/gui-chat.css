@@ -3399,7 +3399,7 @@ body.gui-resizing .gui-pane-right {
 	grid-template-rows: minmax(0, 1fr);
 }
 
-.gui-settings-content--fill .gui-model-rail {
+.gui-settings-content--fill .gui-model-side-rail {
 	max-height: none;
 }
 
@@ -4036,14 +4036,17 @@ body.gui-resizing .gui-pane-right {
 }
 
 /* TUI /model parity rail: Roles / All models / registered providers /
- * unregistered providers on the left, the selected view on the right. */
+ * unregistered providers on the left, the selected view on the right.
+ * Named -side-rail on purpose: .gui-model-rail is the model selector's
+ * ICONS-ONLY 43px rail (gui-settings.css), and sharing the class squeezed
+ * this labeled list into that column — labels wrapped one char per line. */
 .gui-model-rail-wrap {
 	display: grid;
 	grid-template-columns: 180px minmax(0, 1fr);
 	gap: 14px;
 }
 
-.gui-model-rail {
+.gui-model-side-rail {
 	display: flex;
 	flex-direction: column;
 	gap: 1px;
