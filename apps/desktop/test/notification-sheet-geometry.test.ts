@@ -266,9 +266,10 @@ describe("notification stack fold motion", () => {
 				<button type="button" class="gui-notification-stack-action">Clear</button>
 			</div>
 			<div class="gui-notification-card" data-stack="true">
+				<span class="gui-notification-stack-shell" data-depth="1"></span>
+				<span class="gui-notification-stack-shell" data-depth="2"></span>
 				<button type="button" class="gui-notification-row-open gui-liquid-glass"><span class="gui-notification-copy"><span class="gui-notification-title">Head</span></span></button>
 			</div>
-			<span class="gui-notification-stack-edges"><span></span><span></span></span>
 		</div>
 		<ul>
 			<li class="gui-notification-item" data-member="true">
@@ -348,7 +349,7 @@ describe("notification stack fold motion", () => {
 		expect(report.itemAnim).toBe("none");
 	});
 
-	it("animates the group header, the members and the collapsed edges", async () => {
+	it("animates the group header, the members and the collapsed deck shells", async () => {
 		await page.setContent(`
 			<style>:root { --radius-sm:4px; --radius-2xl:16px; --radius-full:999px;
 				--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
@@ -369,13 +370,13 @@ describe("notification stack fold motion", () => {
 				// Keyed on the item's own marker, not a descendant: the `:has()`
 				// form matched while collapsed too, so the entrance never replayed.
 				memberItem: of('.gui-notification-item[data-member="true"]'),
-				edges: of(".gui-notification-stack-edges"),
+				edges: of(".gui-notification-stack-shell"),
 			};
 		});
 		// Every piece that appears or moves on a fold carries its own entrance.
 		expect(names.head).toBe("gui-notification-stack-head-in");
 		expect(names.memberItem).toBe("gui-notification-member-in");
-		expect(names.edges).toBe("gui-notification-edges-in");
+		expect(names.edges).toBe("gui-notification-shell-in");
 	});
 
 	it("drops the fold motion under the off switches", async () => {
@@ -397,7 +398,7 @@ describe("notification stack fold motion", () => {
 			return {
 				head: of(".gui-notification-stack-head"),
 				memberItem: of('.gui-notification-item[data-member="true"]'),
-				edges: of(".gui-notification-stack-edges"),
+				edges: of(".gui-notification-stack-shell"),
 			};
 		});
 		expect(names).toEqual({ head: "none", memberItem: "none", edges: "none" });
@@ -588,40 +589,43 @@ describe("the list's scroll behaviour", () => {
 });
 
 describe("the collapsed deck's shells", () => {
-	it("sits BELOW the head card and steps inward", async () => {
-		// The defect this pins: the shells were children of the card, so they read
-		// as a stripe printed on its own tail rather than as further cards.
+	it("peeks below the head card as scaled shells and steps inward", async () => {
+		// The defect this pins (inverted): the shells used to hang below the
+		// card in flow and print OVER its tail. They are now blank cards scaled
+		// behind the head — inside its box, under its face — peeking below it.
 		await page.setContent(`
 			<style>:root { --radius-sm:4px; --radius-2xl:16px;
 				--color-text:rgb(235,235,235); --glass-hairline:rgba(255,255,255,.16);
-				--glass-card-bg:rgba(30,30,34,.6); --ui-font-size-sm:13px; }
+				--glass-card-bg:rgba(30,30,34,.6); --glass-shadow:0 2px 8px rgba(0,0,0,.2); --ui-font-size-sm:13px; }
 				body { margin:0; } ${CSS}</style>
 			<ul class="gui-notification-feed" style="width:360px"><li class="gui-notification-groups">
 				<ul class="gui-notification-group-rows"><li class="gui-notification-item" data-stack="true">
 					<div class="gui-notification-card" data-stack="true">
+						<span class="gui-notification-stack-shell" data-depth="1"></span>
+						<span class="gui-notification-stack-shell" data-depth="2"></span>
 						<button type="button" class="gui-notification-row-open gui-liquid-glass">
 							<span class="gui-notification-copy"><span class="gui-notification-title">Head</span></span>
 						</button>
 					</div>
-					<span class="gui-notification-stack-edges"><span></span><span></span></span>
 				</li></ul>
 			</li></ul>`);
 		const report = await page.evaluate(() => {
 			const card = document.querySelector<HTMLElement>(".gui-notification-card");
-			const shells = Array.from(document.querySelectorAll<HTMLElement>(".gui-notification-stack-edges > span")).map(
-				node => node.getBoundingClientRect(),
+			const shells = Array.from(document.querySelectorAll<HTMLElement>(".gui-notification-stack-shell")).map(node =>
+				node.getBoundingClientRect(),
 			);
 			const box = card?.getBoundingClientRect();
 			return {
-				// Every shell's visible part starts at or below the card's own bottom,
-				// allowing the 5px tuck.
-				below: box ? shells.every(shell => shell.top >= box.bottom - 6) : false,
+				// The deepest shell's bottom edge sits below the head's bottom by
+				// its 12px offset less the 6% scale-back over the card's height.
+				peekBelow: box && shells[1] ? shells[1].bottom - box.bottom : 0,
 				stepsIn: shells.length === 2 ? shells[0]!.width - shells[1]!.width : 0,
-				inside: card !== null && card!.querySelector(".gui-notification-stack-edges") !== null,
+				inside: card !== null && card!.querySelector(".gui-notification-stack-shell") !== null,
 			};
 		});
-		expect(report.inside).toBe(false);
-		expect(report.below).toBe(true);
+		expect(report.inside).toBe(true);
+		expect(report.peekBelow).toBeGreaterThan(3);
+		expect(report.peekBelow).toBeLessThan(16);
 		expect(report.stepsIn).toBeGreaterThan(8);
 	});
 });

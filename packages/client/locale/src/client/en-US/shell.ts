@@ -116,6 +116,7 @@ export const shell = {
 	"shell.notificationExpandStack": "Show all {count} notifications from {group}",
 	"shell.notificationStackOf": "{count} from {group}",
 	"shell.notificationDeckExpand": "Show all {count} notifications",
+	"shell.notificationDeleteStack": "Delete this group of notifications",
 	"shell.notificationNoMatches": "No matching notifications",
 	"shell.notificationInboxSubtitle": "All agent activity, scheduled-task results and errors.",
 	"shell.notificationSelectHint": "Select a notification",

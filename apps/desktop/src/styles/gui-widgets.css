@@ -4440,16 +4440,18 @@
 /* Undo-action toasts (openchamber "every archive message offers Undo").
  * Bottom-center, below the update toast's z-index, so an OTA card and an
  * undo never land in the same corner. */
-/* The toast deck sits right under the BELL, not in the bottom-right corner and
- * not under the window's right edge: MusePi's header keeps controls to the
- * bell's right (pause, mini chat, open-in), so a deck aligned to the viewport
- * would land beneath those instead. `--gui-notification-anchor-right` is
- * published by the bell itself (NotificationCenter), and the fallback keeps
- * the deck sane before the first measurement. */
+/* The toast deck sits under the header, its right edge on the same line as
+ * the notification sheet's cards: sheet columns (8px) + groups padding (4px)
+ * + the feed's reserved scrollbar gutter (5px) = 17px from the window edge.
+ * A live card and the history row it becomes then share one column edge in
+ * every shell — aligning to the bell instead put the deck 150px from the
+ * edge on Windows (the titleBarOverlay carve) while its row lived flush
+ * right. The bell's published anchor remains only as the fly-to-bell exit
+ * vector's measurement source. */
 .gui-toast-deck {
 	position: fixed;
 	top: calc(var(--gui-header-h, 48px) + 8px);
-	right: var(--gui-notification-anchor-right, 12px);
+	right: 17px;
 	z-index: 910;
 	display: flex;
 	flex-direction: column;
@@ -5472,6 +5474,10 @@
  * invariant): the row is a liquid-glass card over a fully transparent panel,
  * never a tinted row on an opaque list. */
 .gui-notification-row-open {
+	/* Above the deck shells (z-index 0/1): the face is the head card, shells
+	 * peek from behind it. DOM order breaks the z-index tie with depth 1. */
+	position: relative;
+	z-index: 1;
 	display: grid;
 	flex: 1;
 	min-width: 0;
@@ -5564,6 +5570,7 @@
 
 .gui-notification-row-dismiss {
 	position: absolute;
+	z-index: 2;
 	top: 4px;
 	right: 4px;
 	display: inline-flex;
@@ -5673,96 +5680,54 @@
 	border-radius: var(--radius-2xl);
 }
 
-/* The card no longer carries the deck's edges inside it, so it needs no bottom
- * room of its own: the shells below it take that space in the item's flow, and
- * the list's own gap separates one item from the next. */
+/* The card carries its deck shells behind it, so the item reserves the
+ * deepest shell's 12px peek (plus the 2px the flow rule already had) and the
+ * list's own gap separates one item from the next. */
 .gui-notification-item[data-stack="true"] {
-	padding-bottom: 2px;
+	padding-bottom: 14px;
 }
 
-/* The two shells that say "there are more in this group".
- *
- * They hang BELOW the head card as its siblings, never inside it: inside, they
- * read as a stripe printed on the card's own tail rather than as more cards.
- * Each is the head's near-twin — same radius, same hairline, a faded glass tint
- * — made narrower and tucked under the one above, so it is the lower edge that
- * shows. This is the reference centre's `mac` deck: two `Glass` panels at
- * `-mt-1.5` and `mx-2` / `mx-4` under the head.
- *
- * Painting them over the head's tail (the old fix for the glass layer that used
- * to hide them) is no longer needed: they are not inside the card's stacking
- * context at all. */
-.gui-notification-stack-edges {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	/* Tucked under the card above: the shells overlap it by 1px each, so only
-	 * the part past its lower edge is visible. */
-	margin-top: -6px;
-	gap: 2px;
-	/* The card below clears them by its own margin; the shells sit in the item's
-	 * flow, so the list stays honest about its height and no absolute offset has
-	 * to be guessed. */
+/* The collapsed stack's shells: two blank glass cards pinned to the head
+ * card's box and scaled about its top centre (6px/.97, 12px/.94) — the SAME
+ * deck geometry as the live toast deck under the bell and the reference
+ * banner, so a note folds the same way live and in history. Earlier
+ * incarnations hung 12px strips below the card in flow; those read as stray
+ * rules under the tail and painted over it (wrong stacking order). Behind
+ * the head (z-index 0/1 under the face's 1 — DOM order breaks the tie in
+ * the face's favour) they read as further cards, which is the point. */
+.gui-notification-stack-shell {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	border: 1px solid var(--glass-hairline);
+	box-shadow: var(--glass-shadow);
+	/* A faded step of the card's own glass: `color` below 1 would void the
+	 * pane's backdrop sampling, so the tint is mixed instead. */
+	background: color-mix(in oklab, var(--glass-card-bg, transparent) 68%, transparent);
+	transform-origin: 50% 0;
 	pointer-events: none;
-	/* A fold-back ends with these two shells reappearing; fading them in keeps
-	 * the reversal reading as the reverse of the spread. */
-	animation: gui-notification-edges-in 180ms ease both;
+	animation: gui-notification-shell-in 180ms ease both;
 }
 
-@keyframes gui-notification-edges-in {
+.gui-notification-stack-shell[data-depth="1"] {
+	z-index: 1;
+	transform: translateY(6px) scale(0.97);
+}
+
+.gui-notification-stack-shell[data-depth="2"] {
+	z-index: 0;
+	transform: translateY(12px) scale(0.94);
+}
+
+@keyframes gui-notification-shell-in {
 	from {
 		opacity: 0;
-	}
-}
-
-/* Expanding: the edges fade and settle up into the head while the members
- * slide out past them — the deck giving way to the spread it was hiding. */
-.gui-notification-stack-edges[data-leaving="true"] {
-	animation: gui-notification-edges-out 160ms ease-in both;
-	transform-origin: 50% 0;
-}
-
-@keyframes gui-notification-edges-out {
-	to {
-		opacity: 0;
-		transform: translateY(-3px) scaleY(0.6);
 	}
 }
 
 /* A group folding back into its head is mid-travel: it takes no presses. */
 .gui-notification-item[data-folding="true"] {
 	pointer-events: none;
-}
-
-.gui-notification-stack-edges > span {
-	position: relative;
-	flex: none;
-	/* Tall enough to read as a card's lower edge rather than a divider line: the
-	 * reference's shells are 12px with a 6px tuck, which is what makes two of
-	 * them look like a deck instead of a border. (At 9px they read as stray
-	 * rules under the card — the "奇怪" readers reported.) */
-	height: 12px;
-	border-radius: 0 0 var(--radius-2xl) var(--radius-2xl);
-	border: 1px solid var(--glass-hairline);
-	border-top: 0;
-	box-shadow: var(--glass-shadow);
-	/* A faded step of the card's own glass, not a flat wash: the deck has to read
-	 * as the same material at lower opacity. `color` below 1 would void the
-	 * pane's backdrop sampling, so the tint is mixed instead. */
-	background: color-mix(in oklab, var(--glass-card-bg, transparent) 68%, transparent);
-}
-
-/* First shell: almost the card's width, tucked under the head (z-index below
- * the card's 2, above the second shell's 0 — the reference deck's ladder). */
-.gui-notification-stack-edges > span:first-child {
-	width: calc(100% - 16px);
-	z-index: 1;
-}
-
-/* Second shell: narrower and below, so the deck's silhouette steps inward. */
-.gui-notification-stack-edges > span:last-child {
-	width: calc(100% - 32px);
-	z-index: 0;
 }
 
 /* The open group's own header: who sent it, then the two controls the group
@@ -5893,22 +5858,21 @@
 
 /* Off switches: the fold still happens, it just stops being animated. */
 .gui-motion-off .gui-notification-stack-head,
-.gui-motion-off .gui-notification-stack-edges,
+.gui-motion-off .gui-notification-stack-shell,
 .gui-motion-off .gui-notification-item[data-member="true"] {
 	animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.gui-notification-stack-head,
-	.gui-notification-stack-edges,
+	.gui-notification-stack-shell,
 	.gui-notification-item[data-member="true"] {
 		animation: none;
 	}
 }
 
-/* The edge needs a positioning context that the row's own stacking does not
- * own: the item is the card, so the edge hangs off it. The item must also clip
- * nothing — the edges sit outside its box by design. */
+/* The shells peek OUTSIDE the card's box by design (12px below it), so the
+ * item must clip nothing — overflow visible is load-bearing here. */
 .gui-notification-item {
 	overflow: visible;
 }

@@ -342,8 +342,9 @@ describe("NotificationCenter", () => {
 		await openPopover();
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(1);
 		expect(document.querySelector(".gui-notification-stack-count")?.textContent).toBe("4");
-		// A collapsed deck shows BOTH card edges behind its head, nested.
-		expect(document.querySelectorAll(".gui-notification-stack-edges > span").length).toBe(2);
+		// A collapsed deck shows BOTH card shells behind its head, nested —
+		// the same scaled-card backing the live deck uses.
+		expect(document.querySelectorAll(".gui-notification-stack-shell").length).toBe(2);
 		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
 		await settle();
 		// The head opens the stack instead of the note.
@@ -392,6 +393,58 @@ describe("NotificationCenter", () => {
 		await settle();
 		// The whole group is gone and the unrelated note survives.
 		expect(listNotificationHistory().map(entry => entry.message)).toEqual(["Unrelated"]);
+	});
+
+	test("a collapsed stack's × clears the whole group, not only its head", async () => {
+		// The collapsed head REPRESENTS the group: its × reads as "delete this
+		// stack" (and says so), so it must take every member with it — deleting
+		// only the visible head left the rest of the deck behind invisibly.
+		await act(async () => {
+			for (let id = 1; id <= 3; id++) record(id, { message: `Retry ${id}`, source: "session:retry" });
+			record(9, { message: "Unrelated" });
+		});
+		await openPopover();
+		const head = document.querySelector<HTMLButtonElement>('[data-collapsed-stack="true"]')!;
+		expect(head.querySelector(".gui-notification-stack-count")?.textContent).toBe("3");
+		const dismiss = head
+			.closest(".gui-notification-item")!
+			.querySelector<HTMLButtonElement>(".gui-notification-row-dismiss")!;
+		expect(dismiss.getAttribute("aria-label")).toBe("Delete this group of notifications");
+		await act(async () => dismiss.click());
+		await settle();
+		expect(listNotificationHistory().map(entry => entry.message)).toEqual(["Unrelated"]);
+	});
+
+	test("the feed fades its scroll edges only while content hides beyond them", async () => {
+		await act(async () => {
+			for (let id = 1; id <= 4; id++) record(id);
+		});
+		await openPopover();
+		const feed = document.querySelector<HTMLElement>(".gui-notification-feed")!;
+		expect(feed.dataset.topScroll).toBe("false");
+		expect(feed.dataset.bottomScroll).toBe("false");
+		for (const [prop, value] of [
+			["scrollHeight", 1000],
+			["clientHeight", 200],
+		] as const) {
+			Object.defineProperty(feed, prop, { configurable: true, value });
+		}
+		const scrollTop = { value: 0 };
+		Object.defineProperty(feed, "scrollTop", {
+			configurable: true,
+			get: () => scrollTop.value,
+			set: (next: number) => {
+				scrollTop.value = next;
+			},
+		});
+		await act(async () => feed.dispatchEvent(new Event("scroll")));
+		expect(feed.dataset.bottomScroll).toBe("true");
+		expect(feed.dataset.topScroll).toBe("false");
+
+		scrollTop.value = 400;
+		await act(async () => feed.dispatchEvent(new Event("scroll")));
+		expect(feed.dataset.topScroll).toBe("true");
+		expect(feed.dataset.bottomScroll).toBe("true");
 	});
 
 	test("the detail offers a hand-off that stages the note as a prompt", async () => {

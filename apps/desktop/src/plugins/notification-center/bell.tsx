@@ -106,10 +106,14 @@ function NotificationCenterBell(): ReactNode {
 		[sheet],
 	);
 
-	// Publish the bell's own right inset, so the notice deck aligns to the bell
-	// rather than to the window edge. The bell is the header's last control
-	// today, which makes the two identical — reading it from the trigger keeps
-	// them identical if a control is ever added after it.
+	// Publish the bell's position for the deck's fly-to-bell exit vector. The
+	// deck itself is positioned by CSS on the SHEET's card edge (17px from
+	// the window's right — columns 8 + groups 4 + gutter 5), so a live card
+	// and the history row it becomes share one column in every shell; the
+	// bell's own inset differs from that by the titleBarOverlay carve on
+	// Windows, which is exactly the mismatch this split removes. Only the
+	// exit vector still needs the bell: it measures where a leaving card
+	// travels TO.
 	useEffect(() => {
 		const trigger = triggerRef.current;
 		if (!trigger || typeof window === "undefined") return;
@@ -117,18 +121,15 @@ function NotificationCenterBell(): ReactNode {
 			const rect = trigger.getBoundingClientRect();
 			// The settings shell owns the chat column and keeps the header mounted
 			// with `display: none`, so this box reads 0x0 there and the derived
-			// inset became the WHOLE viewport — the notice deck parked entirely
-			// off-screen (`left: -379` at 960px wide), which is why a test
-			// notification raised from Settings showed no in-app card. An
-			// unmeasurable bell says nothing new about where it sits, so keep the
-			// last real numbers: dropping them would snap the deck to its CSS
-			// fallback edge and back again on every settings round-trip.
+			// inset became the WHOLE viewport — a leaving card would fly to a
+			// point off-screen. An unmeasurable bell says nothing new about
+			// where it sits, so keep the last real numbers instead of dropping
+			// them (the settings bell instance publishes its own while open).
 			if (rect.width <= 0 || rect.height <= 0) return;
 			const inset = Math.max(0, window.innerWidth - rect.right);
 			document.documentElement.style.setProperty("--gui-notification-anchor-right", `${inset}px`);
 			// The bell's centre, in viewport coordinates: a dismissing card flies
-			// HERE. The deck already knows the inset; the height is the half it
-			// cannot derive, so both are published together and stay one source.
+			// HERE. Both halves are published together and stay one source.
 			document.documentElement.style.setProperty(
 				"--gui-notification-anchor-y",
 				`${Math.round(rect.top + rect.height / 2)}px`,

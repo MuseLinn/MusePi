@@ -186,9 +186,12 @@ const scenarios = {
 		},
 	},
 	"notifications-anchor": {
-		// The deck must sit under the BELL, not under the window's right edge.
-		// A trailing control stands in for the header's pause/mini-chat/open-in
-		// cluster so a viewport-aligned deck would visibly miss the trigger.
+		// The deck's right edge sits on the SHEET's card edge (17px from the
+		// window's right: columns 8 + groups 4 + gutter 5), not under the
+		// bell — a live card and the history row it becomes share one column
+		// edge in every shell, while the bell's own inset carries the Windows
+		// titleBarOverlay carve. Trailing controls after the bell (the
+		// pause/mini-chat cluster) must not move the deck.
 		capture: ".gui-header",
 		async render(root: HTMLElement) {
 			clearNotificationHistory();
@@ -220,10 +223,10 @@ const scenarios = {
 			const toast = body.querySelector<HTMLElement>(".gui-action-toast")?.getBoundingClientRect();
 			return {
 				elements: {
-					// The deck's right edge against the bell's, in px. 0 means the
-					// card lands in the bell's own column.
+					// The deck's right edge against the window's, in px: 17 is
+					// the sheet cards' own edge (8 columns + 4 groups + 5 gutter).
 					alignment: {
-						delta: trigger && toast ? Math.round(toast.right - trigger.right) : null,
+						sheetGap: toast ? Math.round(window.innerWidth - toast.right) : null,
 						triggerRight: trigger ? Math.round(trigger.right) : null,
 						toastRight: toast ? Math.round(toast.right) : null,
 					},
@@ -232,7 +235,7 @@ const scenarios = {
 			};
 		},
 		expect: {
-			alignment: { delta: 0 },
+			alignment: { sheetGap: { min: 15, max: 19 } },
 		},
 	},
 	"notifications-deck-without-bell": {
@@ -317,18 +320,20 @@ const scenarios = {
 			await openPanel();
 		},
 		async measure(body: ParentNode) {
-			// The collapsed deck, measured: the two shells must sit BELOW the head
-			// card's lower edge (never inside its box) and step inward.
+			// The collapsed deck, measured: two blank glass shells pinned behind
+			// the head card, scaled about its top centre (the live deck's
+			// geometry). The deepest shell must peek BELOW the head's bottom
+			// edge and step inward from the shallower one.
 			const item = body.querySelector<HTMLElement>('.gui-notification-item[data-stack="true"]');
 			const card = item?.querySelector<HTMLElement>(".gui-notification-card");
-			const shells = Array.from(item?.querySelectorAll<HTMLElement>(".gui-notification-stack-edges > span") ?? []);
+			const shells = Array.from(item?.querySelectorAll<HTMLElement>(".gui-notification-stack-shell") ?? []);
 			const cardBox = card?.getBoundingClientRect();
 			const shellBoxes = shells.map(shell => shell.getBoundingClientRect());
 			// Bounds live on an ELEMENT row: the runner only compares scalars for
 			// exact equality, and these are ranges.
 			const deck = Object.assign(readElement(card ?? null) ?? {}, {
-				// Positive = the shell starts below the card's own bottom edge.
-				shellGap: shellBoxes[0] && cardBox ? Math.round(shellBoxes[0].top - cardBox.bottom) : null,
+				// How far the deepest shell's bottom edge sits below the head's.
+				peekBelow: shellBoxes[1] && cardBox ? Math.round(shellBoxes[1].bottom - cardBox.bottom) : null,
 				// Each shell narrower than the one above it.
 				stepsInward:
 					shellBoxes.length === 2 ? Math.round(shellBoxes[0].width - shellBoxes[1].width) : null,
@@ -341,10 +346,10 @@ const scenarios = {
 			};
 		},
 		expect: {
-			// The shells are outside the card's box, i.e. further cards rather than
-			// a stripe painted on its tail. `-4px` margin-tuck is the only overlap
-			// allowed, and even then the visible part starts below the card.
-			deck: { shellGap: { min: -6, max: 2 }, stepsInward: { min: 8, max: 24 } },
+			// Scaled shells behind the head: the deepest peeks a few px below
+			// it (12px offset less the 6% scale-back over the card's height)
+			// and the pair steps inward by the scale difference.
+			deck: { peekBelow: { min: 4, max: 16 }, stepsInward: { min: 8, max: 24 } },
 		},
 	},
 	"notifications-stack-expanded": {

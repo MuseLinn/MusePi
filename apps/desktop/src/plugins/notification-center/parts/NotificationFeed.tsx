@@ -9,11 +9,10 @@ import { noteCopy } from "../../../lib/note-copy";
 import { notificationPreview, notificationRelativeTime } from "../../../lib/notification-format";
 import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
 import { revealScrollbarOnScroll } from "../../../lib/scroll-reveal";
+import { useScrollShadow } from "../../../lib/use-scroll-shadow";
 
 /** Collapse phase-1 length: members fold back into the head card over this long, then unmount. */
 const FOLD_MS = 220;
-/** How long a collapsed stack's edges stay mounted, fading, as the members slide out past them. */
-const EDGES_OUT_MS = 180;
 
 /** Glyph per kind — the only element carrying the kind colour, as in the toast stack. */
 const KIND_ICON: Record<NotificationHistoryEntry["severity"], IconName> = {
@@ -286,9 +285,11 @@ export function NotificationFeed({
 	/** The stack currently folding back into its head (phase 1 of a collapse):
 	 *  its members stay mounted while they travel, then unmount on landing. */
 	const [foldingKey, setFoldingKey] = useState<string | null>(null);
-	/** The stack whose deck edges are fading out as its members slide past them. */
-	const [edgesLeaving, setEdgesLeaving] = useState<string | null>(null);
 	const listRef = useRef<HTMLUListElement | null>(null);
+	const feedRef = useRef<HTMLDivElement | null>(null);
+	// Scroll-edge feather (the shared gui-fade-scroll mask): the list fades at
+	// whichever edge content hides beyond, exactly like settings/transcript.
+	useScrollShadow(feedRef);
 	const previousLength = useRef(entries.length);
 
 	/**
@@ -333,7 +334,6 @@ export function NotificationFeed({
 	 *  commit that unmounts the members, so nothing jumps. */
 	const finalizingDay = useRef<string | null>(null);
 	const foldTimer = useRef<number | null>(null);
-	const edgesTimer = useRef<number | null>(null);
 
 	const motionStill = (): boolean =>
 		window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true ||
@@ -343,10 +343,6 @@ export function NotificationFeed({
 		if (foldTimer.current !== null) {
 			window.clearTimeout(foldTimer.current);
 			foldTimer.current = null;
-		}
-		if (edgesTimer.current !== null) {
-			window.clearTimeout(edgesTimer.current);
-			edgesTimer.current = null;
 		}
 	};
 
@@ -599,18 +595,13 @@ export function NotificationFeed({
 	/** Open one group, keeping every other group's state. The fold is captured
 	 *  now, while the reader is still looking at the collapsed list; the layout
 	 *  effect above animates it once the members have committed — height, rows
-	 *  below, and the members sliding out of the head card. The deck edges
-	 *  stay mounted a beat, fading as the members pass their place. */
+	 *  below, and the members sliding out of the head card (the deck shells
+	 *  unmount with the collapsed state, masked by the members' travel). */
 	const expand = (key: string): void => {
 		clearFoldTimer();
 		setFoldingKey(previous => (previous === key ? null : previous));
 		pendingFold.current = captureFold(key);
 		setExpanded(previous => new Set(previous).add(key));
-		setEdgesLeaving(key);
-		edgesTimer.current = window.setTimeout(() => {
-			edgesTimer.current = null;
-			setEdgesLeaving(previous => (previous === key ? null : previous));
-		}, EDGES_OUT_MS);
 	};
 
 	/** Fold one group back to its head. Two phases in the animated path: the
@@ -653,9 +644,22 @@ export function NotificationFeed({
 	 * the header above it is not. The state mutation waits for the exit, so the
 	 * card does not vanish from under the particles.
 	 */
-	const dismissWithExit = async (entry: NotificationHistoryEntry, element: HTMLElement | null): Promise<void> => {
+	const dismissWithExit = async (
+		entry: NotificationHistoryEntry,
+		element: HTMLElement | null,
+		groupIds?: readonly number[],
+	): Promise<void> => {
 		const card = element?.closest<HTMLElement>(".gui-notification-card");
 		await disintegrate(card ?? element);
+		if (groupIds) {
+			// A collapsed stack's × clears the GROUP: the head represents every
+			// member, so deleting only it would strand the rest of the deck
+			// invisibly (the reader threw away what they could see).
+			const doomed = entries.filter(item => groupIds.includes(item.id));
+			if (onClearStack) onClearStack(doomed);
+			else for (const item of doomed) onDismiss(item);
+			return;
+		}
 		onDismiss(entry);
 	};
 
@@ -703,7 +707,18 @@ export function NotificationFeed({
 	return (
 		// The list scrolls; its thumb stays hidden until it is actually scrolled.
 		// See `lib/scroll-reveal` for why the column is reserved even then.
-		<div className="gui-notification-feed" data-variant={variant} ref={revealScrollbarOnScroll}>
+		<div
+			className="gui-notification-feed gui-fade-scroll"
+			data-variant={variant}
+			data-top-scroll="false"
+			data-bottom-scroll="false"
+			ref={node => {
+				feedRef.current = node;
+				// Returning the reveal helper's teardown keeps its scroll
+				// listener scoped to this mount (React 19 ref cleanup).
+				return revealScrollbarOnScroll(node);
+			}}
+		>
 			<ul ref={listRef} className="gui-notification-groups">
 				{groups.map(({ group, entries: rows }) => (
 					<li key={group} className="gui-notification-group">
@@ -752,6 +767,26 @@ export function NotificationFeed({
 										 *  item put the dismiss button over an open stack's
 										 *  header, because the header is also a child of it. */}
 										<div className="gui-notification-card" data-stack={stackKey ? "true" : undefined}>
+											{/* The collapsed deck's shells: two blank glass cards
+											 *  scaled behind the head — the SAME geometry as the
+											 *  live deck under the bell (6/12px peeks, .97/.94),
+											 *  so a note folds the same way live and in history.
+											 *  They are the card's own shells pinned to its box,
+											 *  never stripes below it. */}
+											{collapsedStack && (
+												<>
+													<span
+														className="gui-notification-stack-shell"
+														data-depth="1"
+														aria-hidden="true"
+													/>
+													<span
+														className="gui-notification-stack-shell"
+														data-depth="2"
+														aria-hidden="true"
+													/>
+												</>
+											)}
 											<button
 												type="button"
 												className={`gui-notification-row-open gui-notification-face gui-liquid-glass${unread ? " gui-notification-row-open--unread" : ""}`}
@@ -809,35 +844,27 @@ export function NotificationFeed({
 											<button
 												type="button"
 												className="gui-notification-row-dismiss"
-												onClick={event => void dismissWithExit(entry, event.currentTarget)}
-												aria-label={t("shell.notificationDelete")}
-												title={t("shell.notificationDelete")}
+												onClick={event =>
+													void dismissWithExit(
+														entry,
+														event.currentTarget,
+														collapsedStack && stackIds ? stackIds : undefined,
+													)
+												}
+												aria-label={
+													collapsedStack && stackIds
+														? t("shell.notificationDeleteStack")
+														: t("shell.notificationDelete")
+												}
+												title={
+													collapsedStack && stackIds
+														? t("shell.notificationDeleteStack")
+														: t("shell.notificationDelete")
+												}
 											>
 												<Icon name="close" className="h-3 w-3" />
 											</button>
 										</div>
-										{/* A collapsed stack shows two more shells BELOW its head —
-										 *  siblings of the card, not children of it. Inside the
-										 *  card the edges read as a stripe printed on its tail;
-										 *  below it they read as further cards, which is the
-										 *  reference centre's deck. Each is narrower than the one
-										 *  above and tucked under it, so only its own lower edge
-										 *  shows. */}
-										{collapsedStack && (
-											<span className="gui-notification-stack-edges" aria-hidden="true">
-												<span />
-												<span />
-											</span>
-										)}
-										{/* Expanding keeps the edges mounted a beat while they
-										 *  fade, as the members slide out past the place they
-										 *  occupied — the deck giving way, not vanishing. */}
-										{!collapsedStack && stackKey && edgesLeaving === stackKey && (
-											<span className="gui-notification-stack-edges" data-leaving="true" aria-hidden="true">
-												<span />
-												<span />
-											</span>
-										)}
 									</li>
 								);
 							})}
