@@ -62,7 +62,7 @@ English | [中文](design.zh-CN.md)
 
 ## Design tokens and theme
 
-- **Three orthogonal axes**: the DOM carries resolved values — `data-theme` (light/dark), `data-accent` (accent preset), `data-ui-theme` (independent UI preset). There is no "system" value at the DOM layer.
+- **Three orthogonal axes**: the DOM carries resolved values — `data-theme` (light/dark), `data-accent` (accent preset), `data-ui-theme` (independent UI preset). There is no "system" value at the DOM layer. Initialization is synchronous at module import (before first paint — no lazy first-read, matching dsh's boot script + service construction); sensing is guarded dsh-style: a missing `matchMedia` (non-browser runs, exotic WebViews) is no system signal — `system` resolves light, reduced-motion reads as no preference, and no change subscription is attempted — never an import-time throw. Contract: `test/theme-init.test.ts`.
 - **Dark text contrast**: each dark preset derives text lightness from its own surface lightness rather than one shared floor, so body, secondary and faint text clear WCAG AA (≥ 4.5:1) on all four surfaces, including floating overlays. Light themes are unchanged. Contract: `test/theme-contrast.test.ts`.
 - **Density**: `--gui-density` is a unitless factor (`1`, `0.85`); CSS uses `calc(32px * var(--gui-density, 1))`. Touch controls keep a 44px minimum target.
 - **Geometry and layers**: spacing, control sizes and the `--z-dropdown` through `--z-tooltip` ladder live in `tokens.css`. Semantic text aliases resolve to the foreground hierarchy. Component-local stacking and decorative art colors may stay local when they do not escape their container. `scripts/check-css-tokens.ts` checks that semantic color references are defined.

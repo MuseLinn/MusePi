@@ -63,7 +63,7 @@ lang: zh-CN
 
 ## 设计 token 与主题
 
-- **三个正交轴**：DOM 始终携带已解析值——`data-theme`（明/暗）、`data-accent`（强调色预设）、`data-ui-theme`（独立 UI 预设）。DOM 层没有「system」值。
+- **三个正交轴**：DOM 始终携带已解析值——`data-theme`（明/暗）、`data-accent`（强调色预设）、`data-ui-theme`（独立 UI 预设）。DOM 层没有「system」值。初始化在模块导入时同步完成（首绘之前——不做首次读取才初始化，与 dsh 的 boot 脚本＋服务构造同一时机）；感知层按 dsh 方式守卫：`matchMedia` 缺失（非浏览器运行、异形 WebView）即无系统信号——`system` 解析为浅色、减动效读作无偏好、不订阅变化——绝不在导入时抛错。契约:`test/theme-init.test.ts`。
 - **深色文字对比度**：每个深色预设按自身表面亮度推导文字亮度，而不是共用一个下限；正文、次要、弱文字在四种表面上都满足 WCAG AA（≥ 4.5:1），包括浮层。浅色主题不变。契约：`test/theme-contrast.test.ts`。
 - **密度**：`--gui-density` 是无单位系数（`1`、`0.85`），CSS 用 `calc(32px * var(--gui-density, 1))`。触控控件最小命中 44px。
 - **几何与层级**：间距、控件尺寸与 `--z-dropdown` … `--z-tooltip` 阶梯在 `tokens.css`。语义文字别名解析到前景层级。组件局部层叠与装饰色在不逃出容器时可留在本地。`scripts/check-css-tokens.ts` 检查语义颜色引用已定义。

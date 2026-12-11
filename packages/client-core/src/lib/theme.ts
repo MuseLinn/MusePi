@@ -52,7 +52,11 @@ function readStoredPreference(): ThemePreference {
 function getSystemTheme(): SystemTheme {
 	if (nativeColorMode !== null) return nativeColorMode;
 	if (typeof window === "undefined") return "dark";
-	return window.matchMedia(DARK_SCHEME_QUERY).matches ? "dark" : "light";
+	// dsh ui-theme alignment: a missing matchMedia (non-browser runs, exotic
+	// WebViews) is NO system signal, not a crash — `system` resolves to
+	// light there (their service holds `media` as undefined and its
+	// snapshot resolves `media?.matches === true ? dark : light`).
+	return window.matchMedia?.(DARK_SCHEME_QUERY).matches ? "dark" : "light";
 }
 
 // Module-level store shared by the toggle (writer) and any reader so an explicit
@@ -271,7 +275,9 @@ function initThemeModule(): void {
 	// flips AFTER this point must show the veil (without this, the FIRST
 	// click skipped the overlay entirely).
 	themeBooted = true;
-	window.matchMedia(DARK_SCHEME_QUERY).addEventListener("change", () => {
+	// No media query to hold (see getSystemTheme) → no subscription, the
+	// same guard the dsh theme service applies at construction.
+	window.matchMedia?.(DARK_SCHEME_QUERY)?.addEventListener("change", () => {
 		// System changes only move the needle while following the system.
 		if (preference === "system") {
 			applyResolvedTheme();

@@ -35,5 +35,7 @@ export function dismissEasing(): string {
 export function motionDisabled(): boolean {
 	if (typeof document === "undefined") return true;
 	if (document.documentElement.classList.contains("gui-motion-off")) return true;
-	return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	// No matchMedia (non-browser runs) reads as no reduced-motion
+	// preference — the dsh convention for absent media sensing.
+	return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 }
