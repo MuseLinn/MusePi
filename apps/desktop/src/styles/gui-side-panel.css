@@ -1488,7 +1488,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 .gui-getting-started-hero-mark {
-	padding: 4px 6px;
+	min-height: 28px;
+	padding: 4px 8px;
 	border: 0;
 	border-radius: var(--radius-md);
 	background: transparent;
@@ -1642,30 +1643,40 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	text-decoration-color: color-mix(in oklab, var(--color-text-muted) 55%, transparent);
 }
 
-/* The circle is a done toggle of its own (mark/unmark without navigating), so
- * it carries button resets the old decorative span never needed. */
+/* The circle is a done toggle of its own (mark/unmark without navigating).
+ * The BUTTON is the touch target (24px, so a narrow drawer or a trackpad
+ * miss does not toggle the neighbouring row); the ring span inside it keeps
+ * the visible 14px circle the rows were designed around. */
 .gui-getting-started-check {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	margin-top: -2px;
+	padding: 0;
+	flex-shrink: 0;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	cursor: pointer;
+}
+
+.gui-getting-started-check-ring {
 	display: grid;
 	place-items: center;
 	width: 14px;
 	height: 14px;
-	margin-top: 3px;
-	padding: 0;
-	flex-shrink: 0;
 	border: 1.5px solid var(--color-text-muted);
 	border-radius: 50%;
-	background: transparent;
 	color: var(--color-surface);
-	font: inherit;
-	cursor: pointer;
 	transition: border-color 120ms ease-out;
 }
 
-.gui-getting-started-check:hover {
+.gui-getting-started-check:hover .gui-getting-started-check-ring {
 	border-color: var(--color-accent);
 }
 
-.gui-getting-started-check[data-done="true"] {
+.gui-getting-started-check[data-done="true"] .gui-getting-started-check-ring {
 	border-color: var(--color-accent);
 	background: var(--color-accent);
 }

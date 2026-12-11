@@ -284,6 +284,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 - **左上角菜单的二级菜单开在自己旁边，不再盖住一级菜单**：`文件` / `编辑` / `视图` 这些分组弹出的子菜单此前落在一级菜单上，把刚点的那个菜单整块挡住了。它把菜单卡片自身的圆角裁剪当成可用空间，于是子菜单被夹回卡片内部；现在卡片本身不算边界，子菜单贴着卡片右缘展开，右侧放不下时翻到左侧。竖向上它对齐所属那一行，而不是卡片顶端——两者取自卡片的布局位置，所以入场缩放的动画帧也不会让它偏移几个像素。窗口窄到两侧都放不下时才会回到卡片内侧，和系统菜单一致。
   - EN: The header menu's flyouts now open beside the first-level menu instead of on top of it. A group such as File, Edit or View used to drop its submenu over the menu card, covering the very thing just clicked: the card's own rounded-corner clipping was read as the available room, so the flyout was clamped back inside it. The card is no longer treated as a boundary — the flyout opens against its right edge and flips to the left when that side has no room. Vertically it lines up with the row it belongs to rather than the card's top, and both come from the card's layout position so the enter scale cannot leave it a few pixels off. Only when neither side fits in a narrow window does it fall back inside the card, as native menus do.
 
+### 修复
+
+- **「开始使用」不再点一下就假装完成、图标也能藏起来找回**：步骤改为宿主真正打开入口后才回确认标记——能力中心不可用时只提示一句「暂不可用」，该步保持未完成，不再点了没反应还算做过。连接模型一步现在会用真实状态认领：已经连好模型的用户打开面板即显示完成（不补记日期，连续天数不被假日期污染；手动取消后也不会被再次认领覆盖）。面板 ⋯ 里新增「隐藏左侧入口」，藏起后 rail 上的火箭消失（旧卡片时期点过隐藏的用户，升级后同样保持隐藏）；设置页脚的「开始使用」可以把它找回来。圆圈和「标为已完成」的点击区域也放大了，窄栏里不再难点。
+  - EN: Getting started no longer pretends a click is a completion, and its rail entry can be hidden and found again. Steps now mark done only after the host actually opens the entry point and confirms arrival — when the capability center is unavailable it says so in a toast and the step stays pending instead of silently counting as tried. The connect-a-model step is now claimed from real state: opening the panel with a model already connected shows it done, without inventing a completion date (streaks stay honest), and a deliberate unmark is never overridden by a later probe. The panel's ⋯ menu gained "Hide rail entry": the rocket leaves the rail (including for anyone who had hidden the old card), and Settings → Getting started brings it back. The toggle circle and mark-done targets are larger now, so narrow panels are easier to hit.
+
 ## [0.8.0] - 2026-12-04
 
 ### 修复

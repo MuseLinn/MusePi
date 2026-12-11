@@ -1254,6 +1254,8 @@ export const settings = {
 	"settings.gettingStartedStreakCurrent": "Current",
 	"settings.gettingStartedStreakBest": "Longest",
 	"settings.gettingStartedStreakDays": "{count}-day streak",
+	"settings.gettingStartedHideEntry": "Hide rail entry",
+	"settings.gettingStartedCapabilityUnavailable": "Capability center is unavailable",
 	"settings.gettingStartedTry": "Try it",
 	"settings.gettingStartedMarkDone": "Mark as done",
 	"settings.gettingStartedMarkUndone": "Mark as not done",

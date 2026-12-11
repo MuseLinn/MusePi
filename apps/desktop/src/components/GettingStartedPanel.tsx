@@ -1,6 +1,7 @@
+import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { MenuPopup } from "./MenuPopup";
 
 /**
@@ -24,23 +25,33 @@ import { MenuPopup } from "./MenuPopup";
  * Actions leave through window events, the seam every other cross-tree
  * navigation here uses (`musepi-open-capability`, `musepi-open-board`, …):
  * `musepi-getting-started-open` (detail: step id) asks the host shell to open
- * the real entry point, and `musepi-getting-started-changed` tells it the
- * done set changed so the rail dot can follow. The panel itself owns no host
+ * the real entry point, and the host answers with
+ * `musepi-getting-started-arrived` (same detail) only once it actually
+ * performed the open — the panel marks done on that confirmation, never on
+ * the ask, so an unavailable destination cannot false-complete a row.
+ * `musepi-getting-started-changed` tells the host the done set changed so the
+ * rail dot (and the hide filter) can follow. The panel itself owns no host
  * callbacks and cannot navigate — a plugin slot mount receives none.
  *
  * Completion is renderer-local and honest about its source: a row counts done
- * when the user arrives at its entry point, or marks the circle themselves
- * (onboarding already covers appearance + provider, so a forced re-visit to
- * clear a row would be dead weight). Completion DATES are recorded when a row
- * is marked, which is all the progress section reads — no daemon probe, no
- * invented usage. (Real event counting, streaks from app activity and badges
- * would need a server-side milestones system; this panel deliberately does
- * not fake them from local guesses.)
+ * when the host confirms arrival at its entry point, or the user marks the
+ * circle themselves (onboarding already covers appearance + provider, so a
+ * forced re-visit to clear a row would be dead weight). Completion DATES are
+ * recorded on arrival/manual marks, which is all the progress section reads.
+ * The one daemon probe is the provider seed: when `setup.status` answers
+ * `model: "ready"` the provider row is seeded done WITHOUT a date (it was
+ * completed long before this panel recorded anything, and back-dating it
+ * would fabricate a streak day) — and never re-seeded once the user has
+ * claimed or unclaimed that row themselves. Everything else stays unprobed:
+ * real event counting, activity streaks and badges would need a server-side
+ * milestones system; this panel does not fake them from local guesses.
  */
 
 export const GETTING_STARTED_STORAGE_KEY = "musepi-gui-getting-started-v1";
 export const GETTING_STARTED_OPEN_EVENT = "musepi-getting-started-open";
+export const GETTING_STARTED_ARRIVED_EVENT = "musepi-getting-started-arrived";
 export const GETTING_STARTED_CHANGED_EVENT = "musepi-getting-started-changed";
+export const GETTING_STARTED_SHOW_EVENT = "musepi-getting-started-show";
 
 export type GettingStartedGroupId = "basics" | "more";
 
@@ -93,10 +104,22 @@ export interface GettingStartedState {
 	done: string[];
 	/** Step id → local completion date (`YYYY-MM-DD`, recorded when marked). */
 	doneAt: Record<string, string>;
+	/** Rail-entry visibility, host-enforced: the panel writes it, the shell
+	 *  hides the destination while it is set (a legacy card dismissal reads
+	 *  as the same preference). */
 	dismissed: boolean;
+	/** The provider probe has spoken (or the user claimed the row manually):
+	 *  `setup.status` must never re-seed over a deliberate unmark. */
+	providerSeeded: boolean;
 }
 
-const INITIAL: GettingStartedState = { collapsed: false, done: [], doneAt: {}, dismissed: false };
+const INITIAL: GettingStartedState = {
+	collapsed: false,
+	done: [],
+	doneAt: {},
+	dismissed: false,
+	providerSeeded: false,
+};
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -123,6 +146,7 @@ export function readGettingStarted(): GettingStartedState {
 			done: Array.isArray(parsed.done) ? parsed.done.filter(id => typeof id === "string") : [],
 			doneAt,
 			dismissed: parsed.dismissed === true,
+			providerSeeded: parsed.providerSeeded === true,
 		};
 	} catch {
 		return INITIAL;
@@ -201,9 +225,13 @@ function GettingStartedRing({ done, total }: { done: number; total: number }): R
 }
 
 export function GettingStartedPanel({
+	rpc,
 	width,
 	collapsed,
 }: {
+	/** Host RPC bridge (slot mounts receive it); only the provider seed reads
+	 *  it. Absent on direct mounts/tests — the seed then simply never runs. */
+	rpc?: RpcClient | null;
 	/** Optional geometry override; plugin mounts inherit the CSS variable. */
 	width?: number;
 	collapsed?: boolean;
@@ -211,15 +239,24 @@ export function GettingStartedPanel({
 	const [state, setState] = useState<GettingStartedState>(readGettingStarted);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const moreRef = useRef<HTMLButtonElement | null>(null);
+	// Synchronous mirror: event listeners and the probe compute from the
+	// latest committed state, never a stale render closure.
+	const stateRef = useRef(state);
+	stateRef.current = state;
 
-	const update = (patch: Partial<GettingStartedState>): void => {
-		setState(previous => {
-			const next = { ...previous, ...patch };
-			writeGettingStarted(next);
-			return next;
-		});
+	const commit = useCallback((next: GettingStartedState): void => {
+		stateRef.current = next;
+		writeGettingStarted(next);
+		setState(next);
 		dispatchGettingStarted(GETTING_STARTED_CHANGED_EVENT);
-	};
+	}, []);
+
+	const update = useCallback(
+		(patch: Partial<GettingStartedState>): void => {
+			commit({ ...stateRef.current, ...patch });
+		},
+		[commit],
+	);
 
 	const doneCount = GETTING_STARTED_STEPS.filter(step => state.done.includes(step.id)).length;
 	const total = GETTING_STARTED_STEPS.length;
@@ -227,24 +264,79 @@ export function GettingStartedPanel({
 	const nextStep = GETTING_STARTED_STEPS.find(step => !state.done.includes(step.id));
 	const streak = completionStreak(state.doneAt);
 
-	const setDone = (id: GettingStartedStepId, done: boolean): void => {
-		update({
-			done: done
-				? state.done.includes(id)
-					? state.done
-					: [...state.done, id]
-				: state.done.filter(doneId => doneId !== id),
-			doneAt: done
-				? { ...state.doneAt, [id]: state.doneAt[id] ?? gettingStartedTodayKey() }
-				: Object.fromEntries(Object.entries(state.doneAt).filter(([doneId]) => doneId !== id)),
-		});
-	};
+	/**
+	 * Mark/unmark one step. `recordDate: false` is the probe seed: the done
+	 * fact is real but its date is unknown (long past), so no streak day is
+	 * fabricated. Any deliberate claim on the provider row (manual, circle,
+	 * or host-confirmed arrival) seals it against future seeding.
+	 */
+	const setDone = useCallback(
+		(id: GettingStartedStepId, done: boolean, recordDate = true): void => {
+			const current = stateRef.current;
+			commit({
+				...current,
+				done: done
+					? current.done.includes(id)
+						? current.done
+						: [...current.done, id]
+					: current.done.filter(doneId => doneId !== id),
+				doneAt: !done
+					? Object.fromEntries(Object.entries(current.doneAt).filter(([doneId]) => doneId !== id))
+					: recordDate
+						? { ...current.doneAt, [id]: current.doneAt[id] ?? gettingStartedTodayKey() }
+						: current.doneAt,
+				providerSeeded: id === "provider" && recordDate ? true : current.providerSeeded,
+			});
+		},
+		[commit],
+	);
 
-	/** Arrival counts: open the real entry point through the host shell seam. */
+	/** Ask the host shell to open the entry point; it answers with ARRIVED. */
 	const openStep = (id: GettingStartedStepId): void => {
-		setDone(id, true);
 		dispatchGettingStarted(GETTING_STARTED_OPEN_EVENT, id);
 	};
+
+	// Host-confirmed arrival marks the row (with today's date). An ask the
+	// host could not perform — capability center unavailable, say — answers
+	// with no ARRIVED and the row stays honestly pending.
+	useEffect(() => {
+		const onArrived = (event: Event): void => {
+			const id = (event as CustomEvent<string>).detail as GettingStartedStepId | undefined;
+			if (id && GETTING_STARTED_STEPS.some(step => step.id === id)) setDone(id, true);
+		};
+		window.addEventListener(GETTING_STARTED_ARRIVED_EVENT, onArrived);
+		return () => window.removeEventListener(GETTING_STARTED_ARRIVED_EVENT, onArrived);
+	}, [setDone]);
+
+	// Provider seed: `setup.status` is the one honest probe (the same read the
+	// welcome composer gates its recovery card on). Seeded done WITHOUT a
+	// date, once — `providerSeeded` records that the probe has spoken, so a
+	// deliberate unmark is never overridden on a later mount. Fail-open: an
+	// unreachable RPC just leaves the row to the manual paths.
+	useEffect(() => {
+		if (!rpc) return;
+		let cancelled = false;
+		const probe = (): void => {
+			if (stateRef.current.providerSeeded) return;
+			void rpc
+				.request<{ model?: "ready" | "none" } | null>("setup.status", {})
+				.then(status => {
+					if (!cancelled && status?.model === "ready" && !stateRef.current.providerSeeded) {
+						setDone("provider", true, false);
+						update({ providerSeeded: true });
+					}
+				})
+				.catch(() => {});
+		};
+		probe();
+		window.addEventListener("musepi-gui-providers-changed", probe);
+		window.addEventListener("musepi-onboarding-finished", probe);
+		return () => {
+			cancelled = true;
+			window.removeEventListener("musepi-gui-providers-changed", probe);
+			window.removeEventListener("musepi-onboarding-finished", probe);
+		};
+	}, [rpc, setDone, update]);
 
 	const renderRow = (step: (typeof GETTING_STARTED_STEPS)[number]): ReactNode => {
 		const done = state.done.includes(step.id);
@@ -263,7 +355,11 @@ export function GettingStartedPanel({
 					aria-label={`${t(done ? "settings.gettingStartedMarkUndone" : "settings.gettingStartedMarkDone")}: ${t(step.label)}`}
 					onClick={() => setDone(step.id, !done)}
 				>
-					{done ? <Icon name="check" className="h-3 w-3" /> : null}
+					{/* The button is the touch target (24px); the ring span is the
+					 * visible 14px circle inside it. */}
+					<span className="gui-getting-started-check-ring" aria-hidden="true">
+						{done ? <Icon name="check" className="h-3 w-3" /> : null}
+					</span>
 				</button>
 				<button
 					type="button"
@@ -347,6 +443,21 @@ export function GettingStartedPanel({
 							>
 								<Icon name="refresh" className="h-3.5 w-3.5" />
 								{t("settings.gettingStartedReset")}
+							</button>
+							<button
+								type="button"
+								role="menuitem"
+								className="gui-menu-item"
+								onClick={() => {
+									// Host-enforced: the shell hides the rail entry while
+									// dismissed (and navigates home if this panel is
+									// current); Settings → 开始使用 brings it back.
+									update({ dismissed: true });
+									setMenuOpen(false);
+								}}
+							>
+								<Icon name="eye-off" className="h-3.5 w-3.5" />
+								{t("settings.gettingStartedHideEntry")}
 							</button>
 						</div>
 					</MenuPopup>

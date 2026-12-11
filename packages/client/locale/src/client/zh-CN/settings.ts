@@ -1188,6 +1188,8 @@ export const settings = {
 	"settings.gettingStartedStreakCurrent": "连续完成",
 	"settings.gettingStartedStreakBest": "最长连续",
 	"settings.gettingStartedStreakDays": "{count} 天",
+	"settings.gettingStartedHideEntry": "隐藏左侧入口",
+	"settings.gettingStartedCapabilityUnavailable": "能力中心暂不可用",
 	"settings.gettingStartedTry": "去试试",
 	"settings.gettingStartedMarkDone": "标为已完成",
 	"settings.gettingStartedMarkUndone": "标为未完成",

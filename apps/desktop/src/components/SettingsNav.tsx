@@ -788,6 +788,19 @@ export function SettingsNav({
 					<Icon name="rocket" className="h-4 w-4" />
 					<span className="gui-settings-nav-label">{t("settings.onboarding")}</span>
 				</button>
+				{/* The getting-started rail entry can be hidden from its panel;
+				 * this is the way back (the shell clears the hide and selects
+				 * the destination). Literal event name, like its neighbours. */}
+				<button
+					type="button"
+					className="gui-settings-nav"
+					title={t("settings.gettingStarted")}
+					aria-label={t("settings.gettingStarted")}
+					onClick={() => window.dispatchEvent(new CustomEvent("musepi-getting-started-show"))}
+				>
+					<Icon name="compass-3" className="h-4 w-4" />
+					<span className="gui-settings-nav-label">{t("settings.gettingStarted")}</span>
+				</button>
 				<button
 					type="button"
 					className="gui-settings-nav"

@@ -80,6 +80,28 @@ describe("getting-started panel", () => {
 		expect(src).toContain("onClick={() => setDone(step.id, !done)}");
 	});
 
+	test("the circle button is a 24px target around a 14px visible ring", () => {
+		const css = read(PANEL_CSS);
+		const rule = css.match(/\.gui-getting-started-check \{([^}]*)\}/)?.[1] ?? "";
+		expect(rule).toContain("width: 24px;");
+		expect(css).toContain(".gui-getting-started-check-ring {");
+		expect(read(PANEL)).toContain('className="gui-getting-started-check-ring"');
+	});
+
+	test("rows mark done only on the host's ARRIVED confirmation, never on the ask", () => {
+		const src = read(PANEL);
+		expect(src).toContain('export const GETTING_STARTED_ARRIVED_EVENT = "musepi-getting-started-arrived";');
+		expect(src).toContain("dispatchGettingStarted(GETTING_STARTED_OPEN_EVENT, id)");
+		expect(src).toContain("window.addEventListener(GETTING_STARTED_ARRIVED_EVENT, onArrived)");
+	});
+
+	test("the provider seed reads setup.status and never fabricates a date", () => {
+		const src = read(PANEL);
+		expect(src).toContain('"setup.status"');
+		expect(src).toContain('status?.model === "ready"');
+		expect(src).toContain('setDone("provider", true, false)');
+	});
+
 	test("the plugin slot re-exports the host panel", () => {
 		expect(read(PLUGIN_PANEL)).toContain(
 			'export { GettingStartedPanel as default } from "../../components/GettingStartedPanel";',

@@ -4,6 +4,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
 	completionStreak,
+	GETTING_STARTED_ARRIVED_EVENT,
 	GETTING_STARTED_CHANGED_EVENT,
 	GETTING_STARTED_OPEN_EVENT,
 	GETTING_STARTED_STEPS,
@@ -54,7 +55,20 @@ async function mount(panel: React.ReactNode): Promise<HTMLElement> {
 	return host;
 }
 
-const panel = () => createElement(GettingStartedPanel);
+const panel = (props?: { rpc?: unknown }) => createElement(GettingStartedPanel, props);
+
+/** Simulate the host shell confirming it opened a step's entry point. */
+async function arrive(id: string): Promise<void> {
+	await act(async () => {
+		window.dispatchEvent(new CustomEvent(GETTING_STARTED_ARRIVED_EVENT, { detail: id }));
+	});
+}
+
+async function flushProbe(): Promise<void> {
+	await act(async () => {
+		await Bun.sleep(20);
+	});
+}
 
 describe("GettingStartedPanel", () => {
 	it("renders every step grouped, with the first pending step as hero and next row", async () => {
@@ -70,10 +84,15 @@ describe("GettingStartedPanel", () => {
 		expect(pendingGettingStartedCount(readGettingStarted())).toBe(GETTING_STARTED_STEPS.length);
 	});
 
-	it("a row click asks the host to open the entry point, marks done with today's date, and notifies", async () => {
+	it("a row click only asks the host to open; the host's ARRIVED confirmation marks done with today's date", async () => {
 		const host = await mount(panel());
 		await act(async () => host.querySelector<HTMLButtonElement>('[data-step="provider"]')?.click());
 		expect(heard.open).toEqual(["provider"]);
+		// No arrival confirmation yet — nothing is marked, nothing changed.
+		expect(heard.changed).toBe(0);
+		expect(readGettingStarted().done).toEqual([]);
+
+		await arrive("provider");
 		expect(heard.changed).toBeGreaterThan(0);
 		expect(host.querySelector('[data-step="provider"]')?.className).toContain("--done");
 		expect(readGettingStarted().done).toEqual(["provider"]);
@@ -87,6 +106,7 @@ describe("GettingStartedPanel", () => {
 
 		// Re-clicking a done row still opens the entry point without double-counting.
 		await act(async () => host.querySelector<HTMLButtonElement>('[data-step="provider"]')?.click());
+		await arrive("provider");
 		expect(heard.open).toEqual(["provider", "provider"]);
 		expect(readGettingStarted().done).toEqual(["provider"]);
 	});
@@ -117,18 +137,56 @@ describe("GettingStartedPanel", () => {
 	it("restart clears progress, dates included", async () => {
 		const host = await mount(panel());
 		await act(async () => host.querySelector<HTMLButtonElement>('[data-step="voice"]')?.click());
+		await arrive("voice");
 		expect(readGettingStarted().done).toEqual(["voice"]);
 
 		await act(async () => host.querySelector<HTMLButtonElement>(".gui-getting-started-more")?.click());
 		// MenuPopup portals to the React root (document.body here), never inside
 		// the panel subtree.
 		const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-		expect(items).toHaveLength(1);
+		expect(items).toHaveLength(2);
 		expect(items[0]?.closest(".gui-getting-started-panel")).toBeNull();
 		await act(async () => items[0]?.click());
 		expect(readGettingStarted().done).toEqual([]);
 		expect(readGettingStarted().doneAt).toEqual({});
 		expect(pendingGettingStartedCount(readGettingStarted())).toBe(GETTING_STARTED_STEPS.length);
+	});
+
+	it("hiding the rail entry records the dismissed flag the host enforces", async () => {
+		const host = await mount(panel());
+		await act(async () => host.querySelector<HTMLButtonElement>(".gui-getting-started-more")?.click());
+		const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+		expect(items).toHaveLength(2);
+		await act(async () => items[1]?.click());
+		expect(readGettingStarted().dismissed).toBe(true);
+		expect(heard.changed).toBeGreaterThan(0);
+	});
+
+	it("seeds the provider row from setup.status without fabricating a date, once", async () => {
+		const ready = { request: async () => ({ model: "ready" }) };
+		const host = await mount(panel({ rpc: ready }));
+		await flushProbe();
+		expect(readGettingStarted().done).toEqual(["provider"]);
+		expect(readGettingStarted().doneAt.provider).toBeUndefined();
+		expect(readGettingStarted().providerSeeded).toBe(true);
+		expect(host.querySelector('[data-step="provider"]')?.className).toContain("--done");
+
+		// A deliberate unmark seals the row: a later mount's probe must not
+		// resurrect it.
+		await act(async () => host.querySelectorAll<HTMLButtonElement>(".gui-getting-started-check")[0]?.click());
+		expect(readGettingStarted().done).toEqual([]);
+		const remounted = await mount(panel({ rpc: ready }));
+		await flushProbe();
+		expect(readGettingStarted().done).toEqual([]);
+		expect(remounted.querySelector('[data-step="provider"]')?.className).not.toContain("--done");
+	});
+
+	it("does not seed when no model is ready", async () => {
+		const none = { request: async () => ({ model: "none" }) };
+		await mount(panel({ rpc: none }));
+		await flushProbe();
+		expect(readGettingStarted().done).toEqual([]);
+		expect(readGettingStarted().providerSeeded).toBe(false);
 	});
 
 	it("a legacy v1 payload (done without dates) still reads, with no streak lines", async () => {
@@ -147,6 +205,7 @@ describe("GettingStartedPanel", () => {
 			done: GETTING_STARTED_STEPS.map(step => step.id),
 			doneAt: {},
 			dismissed: false,
+			providerSeeded: false,
 		});
 		const host = await mount(panel());
 		expect(host.querySelector(".gui-getting-started-hero-try")).toBeNull();
