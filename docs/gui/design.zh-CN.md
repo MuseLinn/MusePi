@@ -41,7 +41,7 @@ lang: zh-CN
 
 - **三栏 shell**：左会话侧栏（会话/分组/项目）+ 中聊天列（transcript + 圆角 composer）+ 右 ContextPanel（始终可见）。`gui-shell` 是 flex row；每个全宽 pane（设置与页面目的地）必须 `flex: 1; min-width: 0`，否则会塌到内容宽。
 - **应用 rail**：常驻目的地列（`.gui-rail`，`components/AppRail.tsx`）位于面板槽之前，面板收到零宽也不会让用户无路可走。它是**卡片**，与 `.gui-pane-side` 共用 L1 配方与几何（同圆角、同表面、上下边对齐）——透明竖条贴着圆角面板曾读作「空了一块」，而不是第一层。两种宽度：52px 图标条（`--gui-rail-w`，也是 header spacer 减去的值）与 208px 宽轨（`--gui-rail-w-wide`），由品牌头开合。宽轨行显示文字，折叠行不渲染文字，所以改宽度不会重排文本。按钮有可访问名；`aria-current="page"` 标记面板正在显示的目的地；未读点是装饰。目的地为 首页 / 任务中心 / 看板 / 问题与拉取请求 / 能力中心（插件门控）/ 设置。新建与搜索留在面板：它们是动作。每个目的地拥有自己的左列：首页是会话列表，设置是设置导航，看板与问题折叠会话侧栏，任务中心/能力中心换成各自的二级面板。`computeSettingsShellState` 是唯一决策点。
-- **rail 底部**：实例菜单、快捷键与远程访问固定在 rail 底部组，面板折叠或切换目的地都不会消失。`InstanceButton` 的 `compact` 变体保留完整 portal 菜单，只显示连接状态点；几何与其它 rail 按钮一致（36×36、`--radius-md`）。`SessionSidebar.showFooter` 在两级 shell 中关闭重复的侧栏 footer。
+- **实例胶囊与 rail 底部**：当前实例胶囊（`InstanceButton`，经 `GuiHeader` 的 `instanceControl` 槽位坐在顶栏前导行、会话标签之前）写明每根会话运行在哪台 daemon 上，并拥有主机切换与实例管理入口——面板折叠或切换目的地都不会把它带走，因为它骑在每个目的地都保留的顶栏上。它在流内排在折叠侧栏 spacer 之后，绝不塞进固定的汉堡簇（那会让它在宽轨下浮到 rail 品牌头上）。rail 底部组只留账户入口（快捷键与远程访问在它的菜单里）与连接手机动作。`InstanceButton` 的 `compact` 变体保留给把控件坐在 rail 里的宿主（36×36、`--radius-md`，窄轨隐藏文字）；`SessionSidebar.showFooter` 在两级 shell 中关闭侧栏底栏的那颗实例胶囊，一个壳里只渲染一个实例座位。契约：`test/instance-button.test.tsx` 与 `scripts/gui-probe-scenarios/instance-header.tsx`。
 - **二级面板**：`gui-side-panel.css` 是首页、任务中心、能力中心共用的唯一表面语言——8px 拖拽带、一个整宽主操作、一行紧凑搜索/过滤、扁平命名分组（不套卡片、不加行分隔线）、整宽 hover 行且选中只用一种强调色、一行空态提示。面板不重复目的地标题，也不重复内容区的插画空态。每个 pane 自带槽位 class；折叠靠裁切，不重排。
 - **卡片几何**：所有目的地的浮起卡片（会话、欢迎页、右面板、终端坞、看板、任务、问题、能力中心）共用一套几何。`.gui-chat-surface` 承担 8px 窗口 gutter，里面卡片再承担同样 gutter，所以卡片距列左/右/下三边都是 16px；顶边把 surface 的不可见 gutter 折进卡片，卡片从顶栏下方一个 8px gutter 开始。圆角 `--radius-2xl`（16px）、阴影 `--gui-card-shadow`、表面 `--color-surface`。`.gui-float-card` 覆盖会话/欢迎/右面板，`.gui-page-card` 覆盖页面目的地。Tailwind `m-2`、`rounded-2xl` 与旧单卡阴影在此禁用。
 - **等高卡片**：侧栏面板与 `.gui-chat-column` / `.gui-page-card` 是同一张卡片：从 48px rail/顶栏带下方开始，镜像内容列 gutter，半径、阴影、表面一致。卡片线上方是窗口拖动面。`data-panel` 只决定哪个已挂载 pane 生效，绝不切 `display`，否则宽度折叠会丢。
@@ -639,7 +639,7 @@ Peer／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换�
 
 原生壳与远程浏览器共享三档宽度布局：compact 为宽度 `<600px`（也包括高度 `<480px` 且宽度 `<1024px` 的短横屏），medium 为 `600–839px`，wide 从 `840px` 开始。compact 使用两段式 Composer：收起时只保留附件、文字和语音／发送；聚焦、附件、模型 Sheet、语音活动或多行文本会展开完整模型、思考等级与编辑控制，textarea 始终挂载。Sheet 沿用桌面客户端的玻璃材质、圆角阶梯和弹簧动效。子代理栏在 `<840px` 时为覆盖层，只有 wide 才允许常驻；首个子代理出现时不得在 compact／medium 自动遮挡 transcript。远程桌面网页保留 Workspace 目录与宽屏多栏行为。
 
-桌面侧栏的实例入口统一打开 `InstanceManagerDialog`，在同一个管理面中处理 daemon 连接和 SSH 远程工作区；侧栏独立的「断开」按钮移除。新 daemon 连接只有通过元数据探测后才保存。设置、新功能弹窗和实例管理分别呈现桌面壳与已连接 daemon 的版本：两者不一致时提示完全退出并重启应用，不误报为应用更新。
+桌面顶栏的实例胶囊统一打开 `InstanceManagerDialog`（只管实例——项目文件在哪由「添加项目」决定，见 `settings.md`）；侧栏独立的「断开」按钮移除，断开本身留在 rail 账户菜单与管理对话框页脚里（未连接时不可点）。新 daemon 连接只有通过元数据探测后才保存。设置、新功能弹窗和实例管理分别呈现桌面壳与已连接 daemon 的版本：两者不一致时提示完全退出并重启应用，不误报为应用更新。
 
 待发送消息在桌面使用内联队列面板，在 compact／移动壳使用底部玻璃 Sheet。两端都支持暂停／恢复、取回、删除、立即发送和清空；桌面另支持编辑和同组拖拽排序。暂停只停止队列投递，不中止当前回合。消息文本、附件、稳定行 ID、顺序和暂停状态在应用重启后保留，空闲会话也能继续查看和操作队列。只读协作链接可以查看宿主队列，但不能修改。
 

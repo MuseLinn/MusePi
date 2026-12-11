@@ -10,7 +10,6 @@
 import type { ReactNode } from "react";
 import { House as HouseNode, HousePlus, LayoutDashboard, LayoutPanelTop } from "lucide";
 import { AppRail, RailCommunityLinks } from "../../src/components/AppRail";
-import { InstanceButton } from "../../src/components/InstanceButton";
 import { UserAccountButton } from "../../src/components/AppRail";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
@@ -46,23 +45,6 @@ const rail = (expanded: boolean): ReactNode => (
 				connected
 				onOpenSettings={() => {}}
 				onDisconnect={() => {}}
-				instanceMenu={() => (
-					<InstanceButton
-						embedded
-						rpc={null}
-						connected
-						daemonUrl="http://localhost:1"
-						hosts={[]}
-						onSwitchHost={() => {}}
-						onAddTarget={() => {}}
-						onRemoveHost={() => {}}
-						onReconnect={() => {}}
-						onDisconnect={() => {}}
-						onOpenWorkspace={() => {}}
-						onOpenManager={() => {}}
-						onOpenDisclaimer={() => {}}
-					/>
-				)}
 			/>
 		}
 	/>
@@ -103,13 +85,12 @@ function bandEdges(body: ParentNode) {
 		// A destination's glyph.
 		rowButton: edge(".gui-rail-btn"),
 		rowGlyph: edge(".gui-rail-btn .gui-rail-icon"),
-		// Footer controls.
-		instanceGlyph: edge(".gui-instance-btn .gui-rail-icon, .gui-instance-btn > *"),
+		// Footer controls. (The instance pill left the rail for the header,
+		// so the footer band measures the account entry alone.)
 		accountGlyph: edge(".gui-account-btn .gui-user-avatar"),
 		accountCentre: centre(".gui-account-face"),
 		dotCentre: centre(".gui-account-dot"),
 		accountInner: edge(".gui-account-btn"),
-		instanceInner: edge(".gui-instance-btn"),
 		// Computed padding shows WHICH rule won, which the edge alone cannot say.
 		headPad: (() => {
 			const n = body.querySelector<HTMLElement>(".gui-rail-head");

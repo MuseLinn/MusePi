@@ -2418,6 +2418,41 @@ html.gui-vt-surface-only::view-transition-new(root),
 	background: color-mix(in srgb, var(--color-danger) 18%, transparent);
 }
 
+/* The current-instance name on the header pill: one line, ellipsised, so a
+ * long host label never pushes the session tabs out of the header. */
+.gui-instance-btn-label {
+	min-width: 0;
+	max-width: 160px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Host-row remove: hover-revealed like every other row action — pointer
+ * hover, plus keyboard focus on the control itself (`:focus-visible`).
+ * Never `:focus-within`: a click leaves focus in the row and the strip
+ * would stick open after the pointer leaves. The button stays in the tab
+ * order while transparent, so focusing it reveals it. */
+.gui-instance-host-remove {
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 120ms ease;
+}
+.gui-instance-host:hover .gui-instance-host-remove,
+.gui-instance-host-remove:focus-visible {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+/* The active host's row names where you already are: no hover wash, no
+ * pointer affordance — disabled, not merely inert on click. */
+.gui-instance-host-main:disabled {
+	cursor: default;
+}
+.gui-instance-host-main:disabled:hover {
+	background: transparent;
+}
+
 /* ── Header session title: switcher trigger (openchamber
  *    SessionSwitcherDropdown parity) + its ⋯ menu. ─────────────────── */
 .gui-header-title {

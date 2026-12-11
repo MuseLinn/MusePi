@@ -1,11 +1,9 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM globals at evaluation time.
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
-import { act, createElement, useState } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppRail, type RailItem, UserAccountButton } from "../src/components/AppRail";
-import { InstanceButton } from "../src/components/InstanceButton";
-import { InstanceManagerDialog } from "../src/components/InstanceManagerDialog";
 import type { RpcClient } from "../src/lib/rpc";
 
 /**
@@ -17,10 +15,11 @@ import type { RpcClient } from "../src/lib/rpc";
  * The assertions pin the user report (「用户头像放在左边栏底部替代设置按钮」):
  *  * exactly one account entry, and NO settings destination button anywhere
  *    in the rail (the old gear must not survive as a duplicate);
- *  * the menu reaches settings, shortcuts, session sharing, WORKSPACE
- *    remote access (the old rail entry, needed with no session open), a host
- *    list and disconnect;
- *  * disconnect is disabled while no daemon is connected (no dead control);
+ *  * the menu reaches settings, shortcuts, WORKSPACE remote access (the old
+ *    rail entry, needed with no session open) and disconnect — host
+ *    switching and instance management live in the header pill now
+ *    (`test/instance-button.test.tsx`), not repeated here;
+ *  * disconnect is disabled while nothing is connected (no dead control);
  *  * Settings closes the menu and calls the host.
  */
 
@@ -112,61 +111,6 @@ function renderRail(
 	return { nav, calls, button, openMenu };
 }
 
-function InstanceAccountFixture(): React.ReactNode {
-	const [managerOpen, setManagerOpen] = useState(false);
-	return (
-		<>
-			<AppRail
-				destinations={[destination("home")]}
-				panelAvailable
-				onTogglePanel={() => {}}
-				account={
-					<UserAccountButton
-						rpc={rpc}
-						cwd="C:/workspace"
-						connected
-						onOpenSettings={() => {}}
-						onDisconnect={() => {}}
-						instanceMenu={close => (
-							<InstanceButton
-								embedded
-								rpc={rpc}
-								connected
-								daemonUrl="ws://127.0.0.1:8300"
-								hosts={[]}
-								onSwitchHost={() => {}}
-								onAddTarget={() => {}}
-								onRemoveHost={() => {}}
-								onReconnect={() => {}}
-								onDisconnect={() => {}}
-								onOpenWorkspace={() => {}}
-								onOpenManager={() => {
-									close();
-									setManagerOpen(true);
-								}}
-								onOpenDisclaimer={() => {}}
-							/>
-						)}
-					/>
-				}
-			/>
-			<InstanceManagerDialog
-				open={managerOpen}
-				onClose={() => setManagerOpen(false)}
-				rpc={rpc}
-				connected
-				daemonUrl="ws://127.0.0.1:8300"
-				hosts={[]}
-				onSwitchHost={() => {}}
-				onAddTarget={() => {}}
-				onRemoveHost={() => {}}
-				onDisconnect={() => {}}
-				onOpenDisclaimer={() => {}}
-			/>
-		</>
-	);
-}
-
 describe("rail account control", () => {
 	test("the user picture is the only bottom entry — no settings gear remains", () => {
 		const rail = renderRail();
@@ -190,14 +134,16 @@ describe("rail account control", () => {
 
 	test("session sharing, host switching and instance management are not repeated here", () => {
 		// Each of these has exactly one home: the session header, the instance
-		// control in the rail footer, and that control's manager dialog. Two
-		// adjacent popovers repeating them with slightly different lists was the
-		// reported confusion.
+		// pill in the header's leading seat, and that pill's manager dialog.
+		// Folding the instance section into this menu buried it behind the
+		// avatar; keeping both seats listed the same hosts twice.
 		const rail = renderRail();
 		const text = rail.openMenu().textContent ?? "";
 		expect(text).not.toContain("分享当前会话");
 		expect(text).not.toContain("切换主机");
 		expect(text).not.toContain("实例与连接");
+		expect(text).not.toContain("实例管理");
+		expect(text).not.toContain("本地守护进程");
 		expect(text).not.toContain("工作室");
 	});
 
@@ -230,29 +176,6 @@ describe("rail account control", () => {
 			await new Promise(resolve => setTimeout(resolve, 200));
 		});
 		expect(document.querySelector(".gui-account-menu") === null).toBe(true);
-	});
-
-	test("instance management closes its source menu and keeps the dialog interactive", async () => {
-		const host = document.createElement("div");
-		document.body.appendChild(host);
-		const root = createRoot(host);
-		mounted.push(root);
-		await act(async () => root.render(<InstanceAccountFixture />));
-		const menuButton = host.querySelector<HTMLButtonElement>(".gui-account-btn")!;
-		await act(async () => menuButton.click());
-		const menu = document.querySelector<HTMLElement>(".gui-account-menu")!;
-		const manage = [...menu.querySelectorAll("button")].find(el => el.textContent?.includes("实例管理"));
-		expect(manage !== undefined).toBe(true);
-		await act(async () => manage?.click());
-		await act(async () => {
-			await new Promise(resolve => setTimeout(resolve, 200));
-		});
-		expect(document.querySelector(".gui-account-menu") === null).toBe(true);
-		const dialog = document.querySelector<HTMLElement>(".gui-dialog--instance-manager");
-		expect(dialog !== null).toBe(true);
-		const add = dialog?.querySelector<HTMLButtonElement>(".gui-loc-add");
-		await act(async () => add?.click());
-		expect(dialog?.querySelector(".gui-conn-form") !== null).toBe(true);
 	});
 
 	test("disconnect is disabled while nothing is connected", () => {

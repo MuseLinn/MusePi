@@ -1,31 +1,22 @@
 /**
- * InstanceManagerDialog — the two connection axes, in one place.
+ * InstanceManagerDialog — where the daemon runs, in one place.
  *
- * The model this surface has to make legible, because the two halves are
- * routinely mistaken for each other:
+ * One axis only. An **instance** chooses where the daemon runs — this
+ * machine, or a daemon reached over an ssh tunnel / WSL / a container / a
+ * typed endpoint. Where a project's **files** live is the other axis, and
+ * it belongs to 添加项目, which already asks for a main directory; this
+ * dialog used to carry a second workspace section with its own mount
+ * wizard, so one question had two answers and the instance list was pushed
+ * into half a pane. The split is by owner now (see
+ * `docs/gui/settings.md`): this dialog lists and manages instances — one
+ * section, one primary action — and a session's run location picks which
+ * instance executes it.
  *
- *  - an **instance** chooses where the daemon runs — this machine, or a
- *    daemon reached over an ssh tunnel / WSL / a container / a typed
- *    endpoint;
- *  - a **workspace** chooses where the files live — a local path, or a remote
- *    path reached by mounting a host's filesystem.
- *
- * They are independent, so the three combinations a user actually meets are
- * all valid: local daemon + local files, daemon on a host + files on that
- * same host, and local daemon + files mounted from a host. Neither axis is
- * the other's mode, and this dialog must not present them as one.
- *
- * Hence two visible sections, not two tabs. A tab hides one axis behind a
- * click, which is exactly the shape that made the axes unreadable: the user
- * could only ever see half the model at a time. Each section states its axis
- * in one sentence and owns one primary action, so "which axis am I setting"
- * is answered before any row is read.
- *
- * The host catalog is read ONCE here and handed to the embedded wizard. The
- * manager used to render the wizard without a catalog, so the wizard silently
- * performed its own second read while the instance list beside it knew
- * nothing about the catalog at all — one dialog, two answers about which
- * hosts exist.
+ * The host catalog is read ONCE here and handed to the embedded add form.
+ * The manager used to render the form without a catalog, so the form
+ * silently performed its own second read while the instance list beside
+ * it knew nothing about the catalog at all — one dialog, two answers about
+ * which hosts exist.
  */
 
 import type { RpcClient } from "@musepi/client-core";
@@ -124,8 +115,11 @@ export function InstanceManagerDialog({
 		refresh();
 	}, [open, refresh]);
 
+	// Token-free compare: the live endpoint may carry `?token=` while the
+	// stored row's `url` never does — a raw compare would leave the
+	// connected remote row unmarked and switchable-to-itself.
 	const activeHostId = useMemo(
-		() => hosts.find(host => buildWsUrl(host) === daemonUrl)?.id ?? null,
+		() => hosts.find(host => stripToken(buildWsUrl(host)) === stripToken(daemonUrl))?.id ?? null,
 		[hosts, daemonUrl],
 	);
 
@@ -258,6 +252,7 @@ export function InstanceManagerDialog({
 				<button
 					type="button"
 					className="gui-btn gui-btn-stop"
+					disabled={!connected}
 					onClick={() => {
 						onDisconnect();
 						onClose();

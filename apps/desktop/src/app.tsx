@@ -6069,12 +6069,16 @@ function AppInner(): ReactNode {
 	// The user picture replaced the rail's settings gear: the gear was a
 	// single-purpose button for a menu of account/session actions, so the
 	// picture now owns that slot and the menu (Settings / shortcuts / session
-	// share / workspace remote access / host switching / disconnect). Remote
+	// share / workspace remote access / disconnect). Remote
 	// access keeps BOTH entrances: the session share needs an open session,
 	// while the workspace share (mobile/browser join links) must work on the
 	// welcome page, so they stay separate rows. One permanent entry, no
 	// duplicated gear — it renders in every shape, so settings and remote
-	// access stay reachable with no session.
+	// access stay reachable with no session. Instance status and host
+	// switching deliberately do NOT live here: they seat in the header pill
+	// (`instanceControl` below), named on every session; folding them into
+	// this menu buried them behind the avatar, and keeping both seats would
+	// list the same hosts from two adjacent popovers again.
 	const railAccount = (
 		<UserAccountButton
 			rpc={rpc ?? null}
@@ -6084,30 +6088,6 @@ function AppInner(): ReactNode {
 			onOpenShortcuts={() => setShortcutsOpen(true)}
 			onOpenRemoteAccess={() => openRemoteAccess("workspace")}
 			onDisconnect={disconnect}
-			// Instance status, host switching and the manager live INSIDE this
-			// menu now: they were a second trigger directly above the avatar, and
-			// two adjacent popovers listing the same hosts is exactly the
-			// duplication this menu exists to remove.
-			instanceMenu={close => (
-				<InstanceButton
-					embedded
-					rpc={rpc ?? null}
-					connected={status === "open"}
-					daemonUrl={url}
-					hosts={hosts}
-					onSwitchHost={switchHost}
-					onAddTarget={addTarget}
-					onRemoveHost={removeHost}
-					onReconnect={() => void boot()}
-					onDisconnect={disconnect}
-					onOpenWorkspace={handleOpenRemoteWorkspace}
-					onOpenManager={() => {
-						close();
-						requestRemoteAccess(() => setInstanceManagerOpen(true));
-					}}
-					onOpenDisclaimer={viewRemoteDisclaimer}
-				/>
-			)}
 		/>
 	);
 	/** The getting-started capsule rides at the rail's bottom edge, above the
@@ -6128,9 +6108,9 @@ function AppInner(): ReactNode {
 			<SlotComponentMount item={gettingStartedContribution} rpc={rpc} />
 		</GettingStartedCapsule>
 	);
-	/** The rail's footer keeps no trigger of its own: the instance entry moved
-	 *  into the account menu, leaving the account row as the one permanent
-	 *  control and the community line below it. */
+	/** The rail's footer keeps no instance trigger of its own: that seat
+	 *  moved to the header pill, leaving the account row as the one
+	 *  permanent rail control and the community line below it. */
 	const railFooter = (
 		// 「连接手机」is a rail action, not a menu row: pairing is the one thing a
 		// person does before the phone can reach this machine, and it used to
@@ -6313,7 +6293,6 @@ function AppInner(): ReactNode {
 							}}
 							onDisconnect={disconnect}
 							onOpenConnect={() => setConnectOpen(true)}
-							onOpenWorkspace={handleOpenRemoteWorkspace}
 							onOpenSettings={openSettings}
 							onOpenInstanceManager={() => requestRemoteAccess(() => setInstanceManagerOpen(true))}
 							onOpenRemoteDisclaimer={viewRemoteDisclaimer}
@@ -6342,7 +6321,6 @@ function AppInner(): ReactNode {
 							onReconnect={() => void boot()}
 							hosts={hosts}
 							onSwitchHost={switchHost}
-							onAddTarget={addTarget}
 							onRemoveHost={removeHost}
 							showFooter={false}
 						/>
@@ -6492,6 +6470,23 @@ function AppInner(): ReactNode {
 								onExportSession={exportSessionById}
 								onOpenMiniChat={openMiniChatFor}
 								onReorderTabs={handleReorderTabs}
+								// The instance seat: current daemon/host by name, with
+								// switching, version/latency, bridge diagnostics and
+								// the manager entry. Opening the manager still goes
+								// through the one-time remote-access consent gate.
+								instanceControl={
+									<InstanceButton
+										rpc={rpc ?? null}
+										connected={status === "open"}
+										daemonUrl={url}
+										hosts={hosts}
+										onSwitchHost={switchHost}
+										onRemoveHost={removeHost}
+										onReconnect={() => void boot()}
+										onOpenManager={() => requestRemoteAccess(() => setInstanceManagerOpen(true))}
+										onOpenDisclaimer={viewRemoteDisclaimer}
+									/>
+								}
 							/>
 							{/* 表面区(会话 / 看板 / 任务中心 / 智能体 / 能力中心):chat
 							 * keeper 绝对定位填满本区,alt 页面在流内替换——二者互不争抢

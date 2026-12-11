@@ -18,7 +18,6 @@ const shell = (): ReactNode => (
 				onNewSession={() => {}}
 				onDisconnect={() => {}}
 				onOpenConnect={() => {}}
-				onOpenWorkspace={() => {}}
 				onOpenSettings={() => {}}
 				onOpenInstanceManager={() => {}}
 				onOpenRemoteDisclaimer={() => {}}
@@ -32,7 +31,6 @@ const shell = (): ReactNode => (
 				onReconnect={() => {}}
 				hosts={[]}
 				onSwitchHost={() => {}}
-				onAddTarget={() => {}}
 				onRemoveHost={() => {}}
 				showFooter={false}
 			/>

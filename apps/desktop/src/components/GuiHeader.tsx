@@ -108,11 +108,11 @@ function formatPauseElapsed(pausedAt: number): string {
 /**
  * Window header — the container layer between the session sidebar and the
  * chat surface.
- * Full-width drag region; floating sidebar controls on the left (sidebar
- * toggle + project-actions capsule), the session title as a switcher
- * trigger in the middle, and the
- * top-right cluster (mini chat, open-in, more) on the right; the terminal
- * toggle lives in the right rail and instance info in the sidebar footer.
+ * Full-width drag region; the app-menu hamburger floats at the window's
+ * leading edge, the current-instance pill leads the in-flow row, the
+ * session title/tabs follow as the switcher trigger, and the
+ * top-right cluster (mini chat, open-in, more) closes the row; the terminal
+ * toggle lives in the right rail.
  * No divider line in the welcome state.
  */
 
@@ -155,6 +155,7 @@ export function GuiHeader({
 	onExportSession,
 	onOpenMiniChat,
 	onReorderTabs,
+	instanceControl,
 }: {
 	store: GuiSessionStore | null;
 	rpc: RpcClient;
@@ -216,6 +217,12 @@ export function GuiHeader({
 	onExportSession?(sessionId: string, title: string): Promise<boolean>;
 	onOpenMiniChat?(sessionId: string): void;
 	onReorderTabs?(activeId: string, overId: string): void;
+	/** The current-instance pill (host switcher + instance manager entry),
+	 *  leading the in-flow row after the collapsed-sidebar spacer. A slot,
+	 *  not props: the shell owns the connection facts and the pill is one
+	 *  self-contained control (`InstanceButton`). Absent in hosts without
+	 *  instance switching (tests, previews). */
+	instanceControl?: ReactNode;
 }): ReactNode {
 	const noopSubscribe = (): (() => void) => () => {};
 	const snap = useStore(
@@ -782,6 +789,12 @@ export function GuiHeader({
 				data-collapsed={sideCollapsed || !panelAvailable ? "true" : undefined}
 				aria-hidden="true"
 			/>
+			{/* Current-instance pill: the identity of the machine every session
+			 * here runs on, in the seat the collapsed spacer used to leave as
+			 * the row's only empty stretch. In-flow (not part of the fixed
+			 * hamburger cluster) so it follows the spacer instead of floating
+			 * over the rail brand header in the wide rail. */}
+			{instanceControl && <div className="flex shrink-0 items-center">{instanceControl}</div>}
 			<div className="flex min-w-0 flex-1 items-center gap-0.5">
 				{/* Session title = switcher trigger: clicking opens 新建会话 +
 				 * recent sessions. Essential when the sidebar is collapsed. */}

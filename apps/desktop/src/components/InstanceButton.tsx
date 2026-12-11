@@ -1,19 +1,23 @@
 /**
- * InstanceButton — daemon 实例信息入口（本地/远程切换、版本、延迟、
- * 浏览器桥诊断）。独立组件：状态全自管（meta 轮询、hosts 表单、
- * browserHost 外部 store），宿主只需喂连接事实与 host 增删改回调。
+ * InstanceButton — daemon 实例入口（本地/远程切换、版本、延迟、
+ * 浏览器桥诊断）。独立组件：状态全自管（meta 轮询、hosts 可达性探测、
+ * browserHost 外部 store），宿主只需喂连接事实与 host 回调。
  *
- * 位置：左侧面板底部栏（顶栏减法后从 header 迁来）——连接状态收起
- * 在侧栏 footer，与设置入口并列成两段布局。
+ * 座位：桌面壳挂在顶栏左侧（汉堡之后、会话标签之前——顶栏减法曾把它
+ * 迁到侧栏底栏，后来又收进左栏账户菜单的内嵌区，最终落回顶栏，因为
+ * 「我连在哪台机器上」是每根会话都先要回答的问题，不该埋进头像菜单）。
+ * 侧栏 footer 只在没有顶栏的宿主里渲染同一颗胶囊（`SessionSidebar.showFooter`），
+ * 一个壳里只出现一个座位。添加实例归 `InstanceManagerDialog`，本组件不
+ * 持有加实例的回调。
  */
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { ConnectionTarget } from "../lib/connection/targets";
+import { stripToken } from "../lib/connection/targets";
 import { projectRuntimeVersions } from "../lib/daemon-version";
-import { checkAppUpdates, getShellVersion } from "../lib/electron";
+import { checkAppUpdates, getShellVersion, restartDaemon } from "../lib/electron";
 import { getHostState, subscribeHost } from "../lib/managed-browser-host";
 import { buildWsUrl, type RemoteHost } from "../lib/remote-hosts";
 import { MenuPopup } from "./MenuPopup";
@@ -24,36 +28,25 @@ export function InstanceButton({
 	daemonUrl,
 	hosts,
 	onSwitchHost,
-	onAddTarget,
 	onRemoveHost,
 	onReconnect,
-	onDisconnect,
-	onOpenWorkspace,
 	onOpenManager,
 	onOpenDisclaimer,
-	/** Rail variant: the destination column must keep the instance menu
-	 *  reachable when the sidebar is collapsed or a page destination owns
-	 *  the surface. Only the status dot shows; the full menu is unchanged. */
+	/** Rail geometry (36px row, label hidden by the rail's narrow CSS): kept
+	 *  for hosts that seat the control in the destination column. The desktop
+	 *  shell uses the header pill. */
 	compact = false,
-	embedded = false,
 }: {
 	rpc: RpcClient | null;
 	connected: boolean;
 	daemonUrl: string;
 	hosts: RemoteHost[];
 	onSwitchHost(host: RemoteHost | null): void;
-	onAddTarget(target: ConnectionTarget): void;
 	onRemoveHost(id: string): void;
 	onReconnect(): void;
-	onDisconnect(): void;
-	onOpenWorkspace(cwd: string): void;
 	onOpenManager(): void;
 	onOpenDisclaimer(): void;
 	compact?: boolean;
-	/** Contents only: no trigger, no popover. The rail folded this entry into the
-	 *  account menu, so the same rows render as a section of THAT menu — one
-	 *  implementation, two placements, and the probes/dialog come along free. */
-	embedded?: boolean;
 }): ReactNode {
 	const btnRef = useRef<HTMLButtonElement | null>(null);
 	const [open, setOpen] = useState(false);
@@ -90,13 +83,20 @@ export function InstanceButton({
 		if (open) refreshMeta();
 	}, [open, refreshMeta]);
 
+	// The current instance, matched token-free: the live `daemonUrl` may carry
+	// `?token=` while the stored row keeps its secret out of its own `url`, so a
+	// raw string compare would leave the connected remote row unmarked — and
+	// the trigger naming a remote daemon 「本地」.
+	const activeHost = hosts.find(host => stripToken(buildWsUrl(host)) === stripToken(daemonUrl)) ?? null;
+	const currentLabel = activeHost?.label ?? t("general.local");
+
 	// Reachability dots for saved remote hosts (probe on open).
 	const [hostReach, setHostReach] = useState<Record<string, boolean>>({});
 	useEffect(() => {
 		if (!open) return;
 		let cancelled = false;
 		for (const h of hosts) {
-			if (buildWsUrl(h) === daemonUrl) continue;
+			if (h.id === activeHost?.id) continue;
 			fetch(`${h.url.replace(/^ws/, "http")}/healthz`, { mode: "no-cors" })
 				.then(() => {
 					if (!cancelled) setHostReach(prev => ({ ...prev, [h.id]: true }));
@@ -106,18 +106,21 @@ export function InstanceButton({
 		return () => {
 			cancelled = true;
 		};
-	}, [open, hosts, daemonUrl]);
+	}, [open, hosts, activeHost?.id]);
 
 	const instanceMenuBody = (
 		<>
-			{/* Current-instance header row: local daemon + manual re-probe. */}
+			{/* Current instance: name, live status/latency, endpoint and shell
+			 * version in one block — the facts a switch decision needs, and the
+			 * manual re-probe. One row per instance: the old shape repeated the
+			 * local daemon as a second, hoverable-but-inert row below this. */}
 			<div className="flex items-center gap-2 px-2 py-1.5">
 				<span className="flex h-6 w-6 items-center justify-center rounded-md bg-[var(--color-surface-sunken)]">
 					<Icon name="stack" className="h-3.5 w-3.5" />
 				</span>
 				<div className="min-w-0 flex-1">
 					<div className="flex items-center gap-1.5 text-[12.5px] font-medium">
-						{t("settings.localDaemon")}
+						<span className="truncate">{activeHost?.label ?? t("settings.localDaemon")}</span>
 						{connected && (
 							<span className="rounded-full bg-[var(--color-success)]/15 px-1.5 text-[10px] font-semibold text-[var(--color-success)]">
 								{t("settings.currentInstanceBadge")}
@@ -131,7 +134,23 @@ export function InstanceButton({
 								: t("transcript.connected")
 							: t("settings.disconnected")}
 					</div>
+					<div className="truncate font-mono text-[10.5px] text-[var(--color-text-faint)]">
+						{stripToken(daemonUrl) || "—"}
+					</div>
 				</div>
+				<span className="flex shrink-0 flex-col items-end gap-0.5">
+					<span className="text-[10.5px] text-[var(--color-text-faint)]">{displayVersion ?? "—"}</span>
+					{appUpdateAvailable && latestVersion && (
+						<span
+							className="gui-update-badge"
+							title={t("general.updateAvailable", {
+								version: `v${latestVersion}`,
+							})}
+						>
+							{t("general.updateAvailable", { version: `v${latestVersion}` })}
+						</span>
+					)}
+				</span>
 				<button
 					type="button"
 					className="gui-view-opt !w-auto px-1.5"
@@ -144,27 +163,6 @@ export function InstanceButton({
 						className={`h-3.5 w-3.5${metaLoading ? " animate-spin" : ""}`}
 					/>
 				</button>
-			</div>
-			{/* Host row: the single local host with status dot + version + endpoint URL. */}
-			<div className="mx-2 mb-1 flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--color-surface-sunken)]">
-				<span
-					className={`h-2 w-2 shrink-0 rounded-full ${connected ? "bg-[var(--color-success)]" : "bg-[var(--color-danger)]"}`}
-				/>
-				<div className="min-w-0 flex-1">
-					<div className="truncate text-[12.5px]">{t("general.local")}</div>
-					<div className="truncate font-mono text-[10.5px] text-[var(--color-text-faint)]">{daemonUrl}</div>
-				</div>
-				<span className="shrink-0 text-[10.5px] text-[var(--color-text-faint)]">{displayVersion ?? "—"}</span>
-				{appUpdateAvailable && latestVersion && (
-					<span
-						className="gui-update-badge"
-						title={t("general.updateAvailable", {
-							version: `v${latestVersion}`,
-						})}
-					>
-						{t("general.updateAvailable", { version: `v${latestVersion}` })}
-					</span>
-				)}
 			</div>
 			{/* Managed-browser bridge diagnostics: port + tab count + last error. */}
 			<div className="mx-2 mb-1 flex items-center gap-2 rounded-lg px-2 py-1.5">
@@ -191,72 +189,72 @@ export function InstanceButton({
 					{browserHost.error}
 				</div>
 			)}
-			{hosts.length > 0 && (
-				<>
-					<div className="my-1 border-t border-[var(--border)]" />
-					<div className="px-2 py-1 text-[10.5px] uppercase tracking-wider text-[var(--color-text-faint)]">
-						{t("settings.instances")}
-					</div>
-					{hosts.map(h => {
-						const active = buildWsUrl(h) === daemonUrl;
-						return (
-							<div
-								key={h.id}
-								className="group mx-2 mb-1 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--color-surface-sunken)]"
-								role="button"
-								tabIndex={0}
+			<div className="my-1 border-t border-[var(--border)]" />
+			<div className="px-2 py-1 text-[10.5px] uppercase tracking-wider text-[var(--color-text-faint)]">
+				{t("settings.instances")}
+			</div>
+			{hosts.length === 0 ? (
+				<div className="px-2 pb-1 text-[11px] text-[var(--color-text-faint)]">
+					{t("settings.instanceListEmpty")}
+				</div>
+			) : (
+				hosts.map(h => {
+					const active = h.id === activeHost?.id;
+					return (
+						<div key={h.id} className="gui-instance-host group mx-2 mb-1 flex items-stretch gap-1">
+							{/* The row box itself is the target (M86): a real button —
+							 * keyboard Space included — carrying the wash, with the
+							 * destructive remove as its SIBLING, never nested inside
+							 * the control it deletes. The active row is disabled: it
+							 * names where you already are. */}
+							<button
+								type="button"
+								data-instance-host={h.id}
+								disabled={active}
+								aria-current={active || undefined}
+								className="gui-instance-host-main flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--color-surface-sunken)]"
 								onClick={() => {
-									if (!active) {
-										setOpen(false);
-										onSwitchHost(h);
-									}
-								}}
-								onKeyDown={e => {
-									if (e.key === "Enter" && !active) {
-										setOpen(false);
-										onSwitchHost(h);
-									}
+									setOpen(false);
+									onSwitchHost(h);
 								}}
 							>
 								<span
 									className={`h-2 w-2 shrink-0 rounded-full ${active ? "bg-[var(--color-success)]" : hostReach[h.id] === true ? "bg-[var(--color-warning)]" : "bg-[var(--color-text-faint)]"}`}
 								/>
-								<div className="min-w-0 flex-1">
-									<div className="flex items-center gap-1.5">
+								<span className="min-w-0 flex-1">
+									<span className="flex items-center gap-1.5">
 										<span className="truncate text-[12.5px]">{h.label}</span>
 										{active && (
 											<span className="rounded-full bg-[var(--color-success)]/15 px-1.5 text-[10px] font-semibold text-[var(--color-success)]">
 												{t("settings.currentInstanceBadge")}
 											</span>
 										)}
-									</div>
-									<div className="truncate font-mono text-[10.5px] text-[var(--color-text-faint)]">
-										{h.url}
-									</div>
-								</div>
-								<button
-									type="button"
-									className="gui-view-opt !w-auto px-1.5 opacity-0 group-hover:opacity-100"
-									aria-label={t("general.remove")}
-									title={t("general.remove")}
-									onClick={e => {
-										e.stopPropagation();
-										onRemoveHost(h.id);
-									}}
-								>
-									<Icon name="close" className="h-3 w-3" />
-								</button>
-							</div>
-						);
-					})}
-				</>
+									</span>
+									<span className="block truncate font-mono text-[10.5px] text-[var(--color-text-faint)]">
+										{stripToken(h.url)}
+									</span>
+								</span>
+							</button>
+							<button
+								type="button"
+								data-instance-remove={h.id}
+								className="gui-view-opt gui-instance-host-remove !w-auto px-1.5"
+								aria-label={t("general.remove")}
+								title={t("general.remove")}
+								onClick={() => onRemoveHost(h.id)}
+							>
+								<Icon name="close" className="h-3 w-3" />
+							</button>
+						</div>
+					);
+				})
 			)}
 			<div className="my-1 border-t border-[var(--border)]" />
 			<button
 				type="button"
 				className="gui-view-opt"
 				onClick={() => {
-					// Open from the rail control, not from this row. Naming a row
+					// Open from the header pill, not from this row. Naming a row
 					// inside a popover as the old snapshot made the *popover* the
 					// leaving surface: the transition re-snapshotted the whole
 					// page (which is what dropped the backdrop's `backdrop-filter`
@@ -295,6 +293,22 @@ export function InstanceButton({
 				<Icon name="restart" className="h-3.5 w-3.5" />
 				<span>{t("general.reconnect")}</span>
 			</button>
+			<button
+				type="button"
+				className="gui-view-opt"
+				title={t("general.restartDaemonDescription")}
+				onClick={() => {
+					setOpen(false);
+					// Kill + respawn the daemon on the same port: sessions persist
+					// and reconnect. Recovery affordance when the daemon is stuck
+					// or predates this GUI — the version gate only fires at boot.
+					const port = Number.parseInt(new URL(daemonUrl).port, 10);
+					if (Number.isFinite(port) && port > 0) void restartDaemon(port).catch(() => {});
+				}}
+			>
+				<Icon name="refresh" className="h-3.5 w-3.5" />
+				<span>{t("general.restartDaemon")}</span>
+			</button>
 			<div className="my-1 border-t border-[var(--border)]" />
 			<button
 				type="button"
@@ -311,31 +325,29 @@ export function InstanceButton({
 		</>
 	);
 
-	if (embedded) {
-		return <div className="gui-instance gui-instance--embedded">{instanceMenuBody}</div>;
-	}
-
 	return (
 		<div className={`gui-instance${compact ? " gui-instance--compact" : ""}`}>
 			<button
 				type="button"
 				ref={btnRef}
-				className={`${compact ? "gui-instance-btn gui-rail-btn" : "gui-instance-btn gui-instance-btn--recessed"}${
-					connected ? "" : " gui-instance-btn--offline"
-				}`}
-				title={t("general.instanceInfo")}
-				aria-label={t("general.instanceInfo")}
+				data-header-trigger={compact ? undefined : "instance"}
+				className={`${compact ? "gui-instance-btn gui-rail-btn" : "gui-instance-btn"}${connected ? "" : " gui-instance-btn--offline"}`}
+				title={`${t("general.instanceInfo")} · ${currentLabel}`}
+				aria-label={`${t("general.instanceInfo")} · ${currentLabel}`}
+				aria-haspopup="menu"
 				aria-expanded={open}
 				onClick={() => setOpen(v => !v)}
 			>
 				<span
 					className={`h-2 w-2 shrink-0 rounded-full ${connected ? "bg-[var(--color-success)]" : "bg-[var(--color-danger)]"}`}
 				/>
-				{/* The wide rail names its rows; `compact` no longer implies "icon
-				 * only" — it means "the pill's chrome is the rail's", so the label
-				 * rides along and is hidden by CSS when the rail is narrow. */}
-				<span className="gui-rail-label">{t("general.local")}</span>
-				{!compact && <Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />}
+				{/* The instance the shell is talking to, by name — 「本地」only when
+				 * no stored row matches the live endpoint. Compact (rail) keeps
+				 * the `gui-rail-label` span the rail CSS hides when narrow. */}
+				<span className={compact ? "gui-rail-label" : "gui-instance-btn-label"} title={currentLabel}>
+					{currentLabel}
+				</span>
+				{!compact && <Icon name="arrow-down-s" className="h-3 w-3 shrink-0 opacity-60" />}
 			</button>
 			<MenuPopup
 				open={open}

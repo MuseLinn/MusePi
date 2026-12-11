@@ -256,7 +256,7 @@ daemon RPC:
 - `RemoteAccessDialog` 沿用现有 `remote-access.*` 和 `channels.*` RPC 契约。共享范围由打开它的入口绑定（`initialScope`：会话菜单分享该会话，左栏环境入口分享工作区），面板内没有范围切换；工作区分享启动时不带 `sessionId`，会话分享始终携带当前会话。网络方式逐项来自 `collab.exposures`；条目不可用时按其 probe 返回的 `install` 渲染逐平台命令与文档链接，指南经 `openExternalUrl` 打开——渲染器不安装可执行文件。打开对话框会先清空上一次的状态与链接，避免面板关闭期间结束的分享闪出旧二维码。
 - 渠道启动、配置、停止和解绑共用按 kind 区分的忙碌守卫。切换渠道 kind 会重置配置草稿，保存失败则保留草稿；列表请求失败提供重试，不显示为空配置状态。聚焦组件测试覆盖入口绑定的作用域与 start 载荷、安装指引、`lastEnd`/degraded 分享、仅局域网配对码、列表失败和凭据常驻标签。
 - 共享 `Segmented` 根据标签固有宽度及 padding、图标和间距计算 `--seg-min`，不再使用分段被拉伸后的 `clientWidth`。flex 空闲空间不会推高最小宽度并阻止控件随父列收窄。回归测试使用实际只需 52px、却被拉伸到 156px 的分段；桌面浏览器套件同时验证等宽分段、标签不裁切和滑块几何。
-- `RemoteAccessDisclaimerDialog` 在远程控制和实例管理之间共用一份版本化同意记录（`musepi-gui-remote-access-consent = "1"`）。`requestRemoteAccess` 先保留目标打开动作，同意后才调用一次；关闭会清除该动作且不允许进入，同意后记录当前版本。`InstanceButton` 把自己的实例管理打开动作传入同一门禁，因此侧栏和 rail 行为一致。缺失、旧版本和非法值均不视为同意。测试覆盖存储、首用同意/拒绝和同意后查看行为。
+- `RemoteAccessDisclaimerDialog` 在远程控制和实例管理之间共用一份版本化同意记录（`musepi-gui-remote-access-consent = "1"`）。`requestRemoteAccess` 先保留目标打开动作，同意后才调用一次；关闭会清除该动作且不允许进入，同意后记录当前版本。`InstanceButton` 把自己的实例管理打开动作传入同一门禁，因此顶栏胶囊与侧栏底栏后备入口行为一致。缺失、旧版本和非法值均不视为同意。测试覆盖存储、首用同意/拒绝和同意后查看行为。
 - 对话框每个状态只有一个决定：底栏承载该状态唯一决定性动作，缺失的前置工具折叠在需要它的选项下，未运行的渠道显示「未连接」。几何见 `docs/gui/dialogs.md` §4；测试：`test/remote-access-dialog.test.tsx`、`test/remote-access-geometry.test.tsx`。
 
 ## 5. 伙伴实现细节（pet.html + bubbles.html）
@@ -767,7 +767,7 @@ dsh-desktop 兼容链，契约仍写在各自所属小节；原始记录见
 - **持久化与恢复**：`AgentSession` 把最新完整队列写入活动会话分支的 `message_queue_state` custom entry，保留完整消息、附件、展示上下文、稳定 ID 和暂停状态；恢复过程不会重复写入。JSONL／历史快照从最新状态推导 `queuedMessageCount`，不计隐藏辅助消息。恢复暂停的空闲队列后会调度续跑；空对话也是合法入口，因为 `Agent.continue()` 会把首条排队消息作为开场消息投递。
 - **客户端与访客行为**：桌面 `QueuePanel` 和 compact／移动端 `MessageQueueSheet` 在每次操作后重读权威快照，因此取回编辑后再发送会使用新的队列 ID。图片取回会创建新的待发送附件和 object URL。协作队列 RPC 固定操作宿主当前会话，忽略访客传入的会话 ID；只读访客的所有修改请求都会被拒绝。
 - **版本投影**：`projectRuntimeVersions()` 是设置、新功能弹窗和实例界面的共同数据源。桌面壳与 daemon 版本分别保留；不一致只设置 `daemonRefreshNeeded`，`appUpdateAvailable` 仅来自应用更新检查。启动新功能内容必须匹配壳版本，避免旧 daemon 提供误导性的更新说明。
-- **实例归属**：`InstanceManagerDialog` 统一负责本地／远程 daemon 选择，并在远程工作区页签中复用现有 SSH `ConnectDialog`。`normalizeRemoteHostUrl()` 先规范化地址，再建立 WebSocket 并调用 `system.meta` 探测；失败或六秒超时不会保存主机。「断开」保留在该管理面内，不再作为侧栏的第二个入口。
+- **实例归属**：`InstanceManagerDialog` 统一负责本地／远程 daemon 选择（只管实例；项目文件在哪归「添加项目」，见 `settings.md`）。桌面入口是顶栏胶囊（`InstanceButton`，经 `GuiHeader` 的 `instanceControl` 槽位）：它按去 token 的端点匹配写明当前实例（`stripToken(buildWsUrl(host)) === stripToken(daemonUrl)`——实时 URL 可以带 `?token=`，已存行的 `url` 从不带），菜单打开时重新探测 `system.meta`（壳版本、更新徽标、daemon 延迟），探测已存主机的可达性，每台主机的行本身是真按钮、删除控件是它的兄弟节点（绝不嵌套在它要删的行里，靠悬停加 `:focus-visible` 显形），没有已存实例时给出空态提示而不是整段消失，并经远程访问同意门禁进入本对话框。侧栏底栏只在没有 `GuiHeader` 的宿主里保留同一颗胶囊（`SessionSidebar.showFooter`）；`InstanceButton` 不再携带添加实例或打开工作区的回调——添加归对话框里共享的 `ConnectionManager` 表单。`normalizeRemoteHostUrl()` 先规范化地址，再建立 WebSocket 并调用 `system.meta` 探测；失败或六秒超时不会保存主机。「断开」保留在该管理面内（未连接时不可点），不再作为侧栏的第二个入口。验证：`test/instance-button.test.tsx`（含 token 实时 URL 的命名、开菜单探测、切换／当前行／删除、管理／免责声明／重连／退出、顶栏顺序、对话框 token 匹配与断开门禁）与 `scripts/gui-probe-scenarios/instance-header.tsx`（亮暗两主题下胶囊与菜单的几何；CDP 对 backdrop-filter portal 的元素截图是空白，所以菜单契约落在 DOM 几何与文本上，不落在截图上）。
 
 ## 26. 用户消息展开/收起的高度动效(2026-09-13)
 

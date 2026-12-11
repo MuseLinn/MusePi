@@ -1,0 +1,152 @@
+/**
+ * The instance pill in the header's leading seat.
+ *
+ * It replaced two buried seats (the rail account menu's embedded section
+ * and the sidebar footer) — each measured here against the failures that
+ * motivated the move:
+ *  - the trigger named every daemon 「本地」: connected to build-box (its
+ *    live URL carrying `?token=`), the pill must read `build-box`;
+ *  - the pill must lead the session switcher without overlapping it, at
+ *    header height, in both themes;
+ *  - the open menu must stay inside the viewport and never print a token;
+ *  - disconnected paints the offline tint on the whole pill.
+ */
+import type { ReactNode } from "react";
+import { GuiHeader } from "../../src/components/GuiHeader";
+import { InstanceButton } from "../../src/components/InstanceButton";
+import type { GuiScenario } from "../gui-probe-helpers";
+import { countAll, measure, mount, readElement, sleep } from "../gui-probe-helpers";
+
+const rpc = {
+	request: async (method: string) => {
+		if (method === "system.meta") return { version: "1.2.3", musepiVersion: "1.2.3" };
+		if (method === "remote.hosts") return { hosts: [], sshfs: true };
+		return {};
+	},
+	addEventListener: () => () => {},
+} as never;
+
+const hosts = [
+	{ id: "h1", label: "build-box", url: "ws://192.168.1.20:8300", token: "secret-1" },
+	{ id: "h2", label: "laptop", url: "ws://127.0.0.1:9400" },
+];
+
+const header = (connected: boolean): ReactNode => (
+	<GuiHeader
+		store={null}
+		rpc={rpc}
+		sideCollapsed={false}
+		onNewSession={() => {}}
+		onOpenSettings={() => {}}
+		terminalOpen={false}
+		onToggleTerminal={() => {}}
+		project={null}
+		onAddProject={() => {}}
+		sessions={[]}
+		onSelectSession={() => {}}
+		onRenameSession={() => {}}
+		onOpenCollab={() => {}}
+		onDeleteSession={async () => true}
+		instanceControl={
+			<InstanceButton
+				rpc={rpc}
+				connected={connected}
+				daemonUrl="ws://192.168.1.20:8300?token=secret-1"
+				hosts={hosts}
+				onSwitchHost={() => {}}
+				onRemoveHost={() => {}}
+				onReconnect={() => {}}
+				onOpenManager={() => {}}
+				onOpenDisclaimer={() => {}}
+			/>
+		}
+	/>
+);
+
+function pillGeometry(body: ParentNode) {
+	const pill = body.querySelector<HTMLElement>('[data-header-trigger="instance"]');
+	const title = body.querySelector<HTMLElement>('[data-header-trigger="switcher"]');
+	const p = pill?.getBoundingClientRect();
+	const t = title?.getBoundingClientRect();
+	return {
+		pill: readElement(pill),
+		pillBeforeTitle: Boolean(p && t && p.right <= t.left),
+		overlap: Boolean(p && t && p.right > t.left && t.right > p.left),
+		offline: pill?.classList.contains("gui-instance-btn--offline") ?? null,
+		pillCount: countAll(body, '[data-header-trigger="instance"]'),
+	};
+}
+
+const scenarios = {
+	"header-instance-pill": {
+		capture: ".gui-header",
+		async render(root: HTMLElement) {
+			await mount(header(true), root);
+		},
+		async measure(body: ParentNode) {
+			return { elements: measure(body, { pill: '[data-header-trigger="instance"]' }), ...pillGeometry(body) };
+		},
+		expect: {
+			// The current-instance name, not the hardcoded local label: the
+			// live endpoint carries `?token=`, the stored row does not.
+			pill: { text: "build-box", "box.h": { min: 24, max: 32 }, "box.w": { min: 72 } },
+			pillBeforeTitle: true,
+			overlap: false,
+			offline: false,
+			pillCount: 1,
+		},
+	},
+	"header-instance-offline": {
+		capture: ".gui-header",
+		async render(root: HTMLElement) {
+			await mount(header(false), root);
+		},
+		async measure(body: ParentNode) {
+			return { elements: measure(body, { pill: '[data-header-trigger="instance"]' }), ...pillGeometry(body) };
+		},
+		expect: {
+			pill: { "box.h": { min: 24, max: 32 } },
+			offline: true,
+			pillCount: 1,
+		},
+	},
+	"instance-menu-open": {
+		// No capture element: the menu portals to <body>, and an element
+		// screenshot of a fixed portal comes back blank under CDP clipping.
+		// The measurements below carry the geometry/text contract.
+		async render(root: HTMLElement) {
+			await mount(header(true), root);
+			body_query(root)?.click();
+			await sleep(900);
+		},
+		async measure(body: ParentNode) {
+			const menu = body.querySelector<HTMLElement>(".gui-instance-menu");
+			const box = menu?.getBoundingClientRect();
+			return {
+				elements: { menu: readElement(menu) },
+				// The menu drops below the pill inside the window: its right
+				// edge must not spill past the viewport.
+				insideViewport: Boolean(box && box.right <= window.innerWidth && box.top >= 0),
+				hostRows: countAll(body, "[data-instance-host]"),
+				removeButtons: countAll(body, "[data-instance-remove]"),
+				// A stored secret must never paint, on any surface.
+				leaksToken: (menu?.textContent ?? "").includes("secret-1"),
+				mentionsBuildBox: (menu?.textContent ?? "").includes("build-box"),
+			};
+		},
+		expect: {
+			menu: { "box.w": { min: 240, max: 460 } },
+			insideViewport: true,
+			hostRows: 2,
+			removeButtons: 2,
+			leaksToken: false,
+			mentionsBuildBox: true,
+		},
+	},
+} satisfies Record<string, GuiScenario>;
+
+function body_query(root: HTMLElement): HTMLButtonElement | null {
+	return root.querySelector<HTMLButtonElement>('[data-header-trigger="instance"]');
+}
+
+export default scenarios;

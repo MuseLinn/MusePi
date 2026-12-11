@@ -14,7 +14,6 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
-import type { ConnectionTarget } from "../lib/connection/targets";
 import { isElectron, openPathInFileManager, pickDirectory } from "../lib/electron";
 import type { ModeLabelEntry } from "../lib/mode-label";
 import { pathBaseName, projectLabel, projectLabels } from "../lib/project-label";
@@ -144,7 +143,6 @@ export function SessionSidebar({
 	onNewSessionInProject,
 	onDisconnect,
 	onOpenConnect,
-	onOpenWorkspace,
 	onOpenSettings,
 	onAddProject,
 	onOpenInstanceManager,
@@ -173,7 +171,6 @@ export function SessionSidebar({
 	onReconnect,
 	hosts,
 	onSwitchHost,
-	onAddTarget,
 	onRemoveHost,
 }: {
 	nodes: SessionListNode[];
@@ -208,7 +205,6 @@ export function SessionSidebar({
 	onNewSessionInProject?(cwd: string): void;
 	onDisconnect(): void;
 	onOpenConnect(): void;
-	onOpenWorkspace(cwd: string): void;
 	onOpenSettings(): void;
 	/** 添加项目 — native directory picker, then the project dialog. */
 	onAddProject?(): void;
@@ -262,9 +258,10 @@ export function SessionSidebar({
 	 *  hover card's mode row (shared naming chain, lib/mode-label.ts). */
 	modeCatalog?: readonly ModeLabelEntry[] | null;
 	/** Render the bottom footer: instance status on the left, the user/account
-	 *  entry on the right. The two-tier shell hosts both in the permanent rail,
-	 *  so app.tsx sets false; other hosts (and the sidebar contract tests) keep
-	 *  the default. */
+	 *  entry on the right. The desktop shell seats the instance pill in the
+	 *  header and the account entry in the rail, so app.tsx sets false;
+	 *  hosts without a GuiHeader (and the sidebar contract tests) keep the
+	 *  default — one shell renders one instance seat, never both. */
 	showFooter?: boolean;
 	/** Mini chat: pop a session row out into the
 	 *  picture-in-picture mini chat window (Electron); non-Electron hosts
@@ -283,9 +280,9 @@ export function SessionSidebar({
 	hosts: RemoteHost[];
 	/** Switch the GUI to a host (remote or the implicit local daemon). */
 	onSwitchHost(host: RemoteHost | null): void;
-	/** Persist a new host entry from the add form. */
-	onAddTarget(target: ConnectionTarget): void;
-	/** Remove a saved host by id. */
+	/** Remove a saved host by id. Adding one is the instance manager
+	 *  dialog's job, reached from the instance pill — this footer carries
+	 *  no add callback of its own. */
 	onRemoveHost(id: string): void;
 }): ReactNode {
 	// groups ↔ projects is persisted (issue #34): opening Settings unmounts
@@ -2184,9 +2181,10 @@ export function SessionSidebar({
 				</div>
 				{/* User footer: instance info (connection state, latency, host
 				 * switcher) on the left; the account entry (Settings, shortcuts,
-				 * share, hosts, disconnect) on the right. `showFooter` lets a host
-				 * move these entries into a permanent rail instead of losing them
-				 * when this panel folds. */}
+				 * share, disconnect) on the right. Only hosts without a
+				 * GuiHeader render this — the desktop shell's instance seat is
+				 * the header pill, and `showFooter={false}` keeps the two from
+				 * coexisting in one shell. */}
 				{showFooter && (
 					<div className="gui-sidebar-footer flex items-center justify-between gap-1.5 border-t border-[var(--border)] px-3 py-2">
 						<InstanceButton
@@ -2195,11 +2193,8 @@ export function SessionSidebar({
 							daemonUrl={daemonUrl}
 							hosts={hosts}
 							onSwitchHost={onSwitchHost}
-							onAddTarget={onAddTarget}
 							onRemoveHost={onRemoveHost}
 							onReconnect={onReconnect}
-							onDisconnect={onDisconnect}
-							onOpenWorkspace={onOpenWorkspace}
 							onOpenManager={onOpenInstanceManager}
 							onOpenDisclaimer={onOpenRemoteDisclaimer}
 						/>

@@ -3374,15 +3374,6 @@
 	color: var(--color-text);
 }
 
-/* P3 recess: the instance pill stays rightmost but drops to faint weight
- * until hovered or its menu opens (the portal popup itself is L3). */
-.gui-instance-btn--recessed {
-	color: var(--color-text-faint);
-}
-
-.gui-instance-btn--recessed:hover {
-	color: var(--color-text);
-}
 
 /* ── Title sub-row chips (A2): git branch + context usage ────────────── */
 .gui-header-subrow {

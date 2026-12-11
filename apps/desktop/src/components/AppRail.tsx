@@ -190,11 +190,11 @@ function UserAvatar({ rpc, cwd }: { rpc: RpcClient | null; cwd: string }): React
  *
  *  - **session sharing** belongs to the session header, which knows the
  *    session; the account entry cannot (it must work with no session open);
- *  - **host switching** belongs to the instance control in the rail footer,
- *    which already shows every host and its live status;
- *  - **instance management** belongs to that control's manager dialog, which
- *    covers both axes (where the daemon runs, where the files live); the
- *    endpoint-only dialog here was a second, thinner manager.
+ *  - **host switching & instance management** belong to the instance pill in
+ *    the header's leading seat (`InstanceButton`), which names the current
+ *    instance and lists every host with its live status; its manager dialog
+ *    owns where the daemon runs. Folding that section into this menu made
+ *    the instance facts reachable only two clicks deep, behind an avatar.
  *
  * Trigger state is self-managed; every action is the host's.
  */
@@ -207,7 +207,6 @@ export function UserAccountButton({
 	onOpenRemoteAccess,
 	onDisconnect,
 	compact = true,
-	instanceMenu,
 }: {
 	rpc: RpcClient | null;
 	/** Workspace the git identity is resolved from (the picture's source). */
@@ -222,8 +221,6 @@ export function UserAccountButton({
 	onDisconnect(): void;
 	/** Rail geometry (36px square) vs the sidebar footer's inline control. */
 	compact?: boolean;
-	/** The instance section, rendered inside this menu. */
-	instanceMenu?: (close: () => void) => ReactNode;
 }): ReactNode {
 	const btnRef = useRef<HTMLButtonElement | null>(null);
 	const [open, setOpen] = useState(false);
@@ -264,11 +261,6 @@ export function UserAccountButton({
 					<div className="gui-account-name">{user?.name || t("general.user")}</div>
 					{user?.email ? <div className="gui-account-mail">{user.email}</div> : null}
 				</div>
-				{/* The instance entry folded in here: host switching, version, latency
-				 * and the connection manager were a second trigger sitting directly
-				 * above this one, and two adjacent popovers listing the same hosts is
-				 * the duplication this menu exists to avoid. */}
-				{instanceMenu?.(close)}
 				<button
 					type="button"
 					className="gui-menu-item"
@@ -403,10 +395,9 @@ export function AppRail({
 	 *  (the two remote-access scopes stay separate rows). Rendered last, so
 	 *  the account owns the rail's bottom corner. */
 	account?: ReactNode;
-	/** Instance status that used to live only in the sidebar footer; the rest
-	 *  of those entries moved into the account menu. Stays reachable when the
-	 *  panel is folded or a page destination replaces it (ChatGPT's rail
-	 *  footer parity). */
+	/** Extra rail-footer actions (the connect-phone entry). Instance status
+	 *  is NOT one of them: it lives in the header pill so it stays named
+	 *  while the panel is folded or a page destination replaces it. */
 	footerActions?: ReactNode;
 	/** The active destination owns a left panel (首页 / 任务中心). Page
 	 *  destinations without one do not offer folding. */

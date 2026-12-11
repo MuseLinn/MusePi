@@ -49,10 +49,9 @@ async function render(overrides: Partial<Parameters<typeof InstanceManagerDialog
 				daemonUrl="ws://127.0.0.1:8300"
 				hosts={HOSTS}
 				onSwitchHost={() => {}}
-				onAddHost={() => {}}
+				onAddTarget={() => {}}
 				onRemoveHost={() => {}}
 				onDisconnect={() => {}}
-				onOpenWorkspace={() => {}}
 				onOpenDisclaimer={() => {}}
 				{...overrides}
 			/>,

@@ -124,11 +124,12 @@ for (let i = 0; i < 90; i++) {
 report.ready = ready;
 await sleep(1500);
 
-// 01 welcome header (P-tier defaults: board/mini-chat/pause/instance faint)
-report.welcome = await evaluate<{ title: string; p2: number }>(`(() => ({
+// 01 welcome header (P-tier defaults: board/mini-chat/pause faint; the
+// instance pill leads the header row and names the current daemon)
+report.welcome = await evaluate<{ title: string; p2: number; instancePill: string | null }>(`(() => ({
 	title: document.querySelector(".gui-header-title-btn")?.textContent?.slice(0, 30) ?? null,
 	p2: document.querySelectorAll(".gui-tool-btn--p2").length,
-	instanceRecessed: !!document.querySelector(".gui-instance-btn--recessed"),
+	instancePill: document.querySelector('[data-header-trigger="instance"]')?.textContent?.trim() ?? null,
 }))()`);
 await shot("01-welcome-header.png");
 
