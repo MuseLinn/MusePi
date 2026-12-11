@@ -358,6 +358,9 @@ export interface SlotComponent {
 	 *  renderer owns. No entryKinds → does not participate in per-kind
 	 *  dispatch (targets other exact slots). */
 	entryKinds?: string[];
+	/** Keyed-seat dispatch key (entryKey): the key this contribution renders
+	 *  for. `entryKinds` is the multi-key spelling chat.node uses. */
+	key?: string;
 	/** Settings-page nav identity (dsh `settings.section` owner options): the
 	 *  registrant names the icon, search keywords and position of its page. */
 	icon?: string;
@@ -741,6 +744,9 @@ export interface SlotComponentProps {
 	 *  render it as-is; a fragment adds no box, so the owner's layout is
 	 *  untouched. Absent on additive seats. */
 	children?: ReactNode;
+	/** Chain seats only: the value this entry's `select(owner)` returned to
+	 *  win the election (dsh `matched`). Absent on every other kind. */
+	matched?: unknown;
 	/** Daemon RPC bridge (models.list / session.setModel / …). */
 	rpc?: RpcClient | null;
 	/** Active session id, when the host has one. */
@@ -1009,21 +1015,63 @@ export function preloadSlotModules(components: readonly SlotComponent[]): void {
 	}
 }
 
-/** Pick compiled components registered for one exact slot. */
-export function useSlotComponents(rpc: RpcClient | null, slot: string): SlotComponent[] {
+/** Pick compiled components registered for one exact slot. For `keyed`
+ *  seats the caller passes the dispatch key (`entryKey`): only entries
+ *  whose `key` (or `entryKinds`, the chat-node spelling) carries it match,
+ *  and the winner takes the cell like `single`. */
+export function useSlotComponents(rpc: RpcClient | null, slot: string, entryKey?: string): SlotComponent[] {
 	const data = useExtensionRegistry(rpc);
 	return useMemo(() => {
 		const all = data?.components ?? [];
 		const matching = all
 			.filter(c => c.slot === slot && (c.code.length > 0 || c.url || c.error))
 			.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+		const kind = slotKindOf(slot);
+		if (kind === "keyed") {
+			if (entryKey === undefined) return [];
+			return matching.filter(c => c.key === entryKey || c.entryKinds?.includes(entryKey) === true).slice(-1);
+		}
 		// `single` seats hold ONE occupant: the last contributor (by order, then
 		// registration order) takes the seat, the earlier ones give way. Rendering
 		// both would put two competing readouts in one place — e.g. two model
 		// balances side by side with no way to tell which is authoritative.
-		if (slotKindOf(slot) === "single") return matching.slice(-1);
+		if (kind === "single") return matching.slice(-1);
 		return mergeListSeatEntries(matching);
-	}, [data, slot]);
+	}, [data, slot, entryKey]);
+}
+
+/** Owner context a chain contribution's `select` judges (plain data only —
+ *  the dsh chain contract: a pure function of the owner, first non-null wins). */
+export interface ChainOwnerContext {
+	slot: string;
+	sessionId?: string | null;
+	cwd?: string;
+}
+
+export type ChainSelect = (owner: ChainOwnerContext) => unknown;
+
+/** Chain election over already-sorted candidates: the first entry whose
+ *  `select` returns non-null wins and receives that value as `matched`;
+ *  entries without a select, errored entries, and throwing selects are
+ *  skipped. Pure — the host owns module loading, this owns the order. */
+export function electChainWinner<T extends { error?: string }>(
+	items: readonly T[],
+	selects: ReadonlyMap<T, ChainSelect | undefined>,
+	owner: ChainOwnerContext,
+): { item: T; matched: unknown } | null {
+	for (const item of items) {
+		if (item.error !== undefined) continue;
+		const select = selects.get(item);
+		if (select === undefined) continue;
+		let matched: unknown;
+		try {
+			matched = select(owner);
+		} catch {
+			continue;
+		}
+		if (matched != null) return { item, matched };
+	}
+	return null;
 }
 
 /** Pick compiled components whose slot starts with a namespace prefix
@@ -1118,6 +1166,7 @@ export function resolveManagedBrowserPanelTab(options?: {
 export function SlotComponentHost({
 	rpc,
 	slot,
+	entryKey,
 	sessionId,
 	cwd,
 	page,
@@ -1132,6 +1181,8 @@ export function SlotComponentHost({
 }: {
 	rpc: RpcClient | null;
 	slot: string;
+	/** Keyed seats only: the dispatch key this occurrence renders for. */
+	entryKey?: string;
 	sessionId?: string | null;
 	cwd?: string;
 	page?: SlotComponentProps["page"];
@@ -1148,7 +1199,60 @@ export function SlotComponentHost({
 	/** hoc 席位的宿主内容:有贡献时交给组件包装,无贡献时直接渲染。 */
 	children?: ReactNode;
 }): ReactNode {
-	const items = useSlotComponents(rpc, slot);
+	const items = useSlotComponents(rpc, slot, entryKey);
+	// Chain seats: load each candidate's module once to read its optional
+	// `select(owner)` export, elect the first non-null in order, and render
+	// only the winner (with `matched`). While electing (or on no match) the
+	// fallback renders, exactly the no-contribution path below.
+	const isChain = slotKindOf(slot) === "chain";
+	const [chainWinner, setChainWinner] = useState<{ item: SlotComponent; matched: unknown } | null | undefined>(
+		undefined,
+	);
+	useEffect(() => {
+		if (!isChain) return;
+		let alive = true;
+		void (async () => {
+			const selects = new Map<SlotComponent, ChainSelect | undefined>();
+			for (const item of items) {
+				if (item.error !== undefined) continue;
+				try {
+					exposeHostReact();
+					const mod = (await importCompiledModule(item)) as { select?: unknown };
+					if (typeof mod.select === "function") selects.set(item, mod.select as ChainSelect);
+				} catch {
+					// A candidate whose module will not load simply never elects.
+				}
+				if (!alive) return;
+			}
+			if (alive) {
+				setChainWinner(electChainWinner(items, selects, { slot, sessionId, cwd }));
+			}
+		})();
+		return () => {
+			alive = false;
+		};
+	}, [isChain, items, slot, sessionId, cwd]);
+	if (isChain) {
+		const winner = chainWinner;
+		if (!winner) return fallback ?? null;
+		return (
+			<SlotComponentMount
+				item={winner.item}
+				rpc={rpc}
+				sessionId={sessionId}
+				cwd={cwd}
+				page={page}
+				chatView={chatView}
+				composer={composer}
+				panelShell={panelShell}
+				browser={browser}
+				sessionInfo={sessionInfo}
+				matched={winner.matched}
+			>
+				{children}
+			</SlotComponentMount>
+		);
+	}
 	const renderable = fallback === undefined ? items : items.filter(item => item.error === undefined);
 	if (fallback !== undefined && renderable.length === 0 && !overlay) return <>{fallback}</>;
 	return (
@@ -1211,6 +1315,7 @@ export function SlotComponentMount({
 	turn,
 	sessionInfo,
 	configForm,
+	matched,
 	children,
 }: {
 	item: SlotComponent;
@@ -1245,6 +1350,8 @@ export function SlotComponentMount({
 	/** 该组件的 config form(宿主从 pluginConfig.* 构造);缺省时本组件
 	 *  按 extensionId 自行构造一个。 */
 	configForm?: SlotConfigForm | null;
+	/** Chain winner's `matched` value (chain seats only). */
+	matched?: unknown;
 	/** hoc seats: the owner's content, rendered by the contribution. */
 	children?: ReactNode;
 }): ReactNode {
@@ -1394,6 +1501,7 @@ export function SlotComponentMount({
 		node,
 		turn,
 		sessionInfo,
+		matched,
 		// 扩展 RPC 桥(registerRpc):绑定当前
 		// 组件的 extensionId,组件直接调自己扩展的 daemon 侧方法。
 		extensionCall:

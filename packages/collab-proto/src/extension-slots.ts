@@ -4,13 +4,13 @@
  * exact = 精确槽位名;prefixes = 前缀槽位族(任意 <prefix><id> 均合法)。
  * 新增槽位先在此声明,daemon 的 extensions.list 自动下发,GUI 诊断随之可见。
  *
- * ## 根层席位
+ * ## 根层插槽
  *
- * `main` 是根级 keyed 席位族（对齐参考实现的 root `main` 槽）：保留键
+ * `main` 是根级 keyed 插槽族（对齐参考实现的 root `main` 槽）：保留键
  * `conversation` 挂完整会话页，`capability` 挂能力中心页。一个键只有一个
  * 占据者；无贡献或编译失败时宿主渲染内建实现。
  *
- * | 席位 | 容量 | 位置 |
+ * | 插槽 | 容量 | 位置 |
  * |---|---|---|
  * | `main.conversation` | **single** | 完整会话页（欢迎页 + 会话 transcript） |
  * | `main.capability` | **single** | 完整能力中心页 |
@@ -26,15 +26,15 @@
  * 分发；turn-tail / tool / user / assistant 都是该 seat 的节点 kind，而非
  * 独立槽。宿主按 kind 派发到注册的渲染器，无注册时回退到内建渲染。
  *
- * 工具卡片的**按工具名**席位是 `tool.call.toolview.<wire tool name>`：
+ * 工具卡片的**按工具名**插槽是 `tool.call.toolview.<wire tool name>`：
  * 它由 `registerToolView` 贡献、由客户端的 keyed 渲染器注册表挂载，
  * 不经过 DOM 槽位宿主。声明在这里是为了让命名与扩展文档同源；不要用
  * `registerComponent` 往这个前缀注册——那条路不会渲染。
  *
- * `chat.session-info.<id>` —— 会话信息卡的分区座位：收起的面板右缘那张卡片
+ * `chat.session-info.<id>` —— 会话信息卡的分区插槽：收起的面板右缘那张卡片
  * 逐区贡献（当前是「插件」分区）。分区无占据者时宿主渲染内建实现。
  *
- * | 席位 | 容量 | 位置 |
+ * | 插槽 | 容量 | 位置 |
  * |---|---|---|
  * | `conversation.composer.bar` | **single** | 整个输入卡（hero/session 两种模式）；无贡献时宿主回退内建 |
  * | `conversation.composer.dock` | list | 输入卡下方的整行条目（读数类内容，自居中） |
@@ -54,7 +54,7 @@
  * | `conversation.hero.workspace` | **single** | 空态工作区/项目选择 |
  * | `conversation.hero.agentPreset` | **single** | 空态工作模式选择 |
  * | `conversation.hero.options` | list | 空态输入卡下方的快捷选项 |
- * | `conversation.chat.node` | list | transcript 节点 seat，按 kind 派发 |
+ * | `conversation.chat.node` | keyed | transcript 节点插槽，按 kind(entryKey) 派发 |
  *
  * ## `single` 与 `list` 的区别(不是可选的细节)
  *
@@ -63,78 +63,98 @@
  *   (不是并排显示)——这是 single 的语义。`conversation.input.model` 上并排出现两个
  *   模型读数会让用户不知道该信哪个。
  *
- * 声明了但宿主还没有挂载点的席位仍然合法:daemon 侧校验通过,组件只是不会被
- * 渲染。这让「插件先占住席位、宿主随后实现挂载」成为可能。
+ * 声明了但宿主还没有挂载点的插槽仍然合法:daemon 侧校验通过,组件只是不会被
+ * 渲染。这让「插件先占住插槽、宿主随后实现挂载」成为可能。
  */
 
-/** 一个席位的容量语义。
+/** 一个插槽的容量语义（对齐 dsh SlotMap 的 cardinality 轴）。
  *
- *  `hoc`：包装语义。贡献组件收到宿主内容作为 `children`，必须原样渲染它
- *  （fragment 不产生盒子，布局不变），可在外层叠加自己的装饰/背景层。
- *  无贡献时宿主直接渲染 children；贡献组件把画布放在 children 之下即可，
- *  布局不受影响。 */
-export type SlotKind = "single" | "list" | "hoc";
+ * - `single`：一个单元。后注册者按 order 取胜取代（不是并排）。
+ * - `list`：多个贡献者**同时**渲染，按 `order` 排；条目以 `id` 寻址。
+ * - `keyed`：宿主按 entryKey 派发到匹配单元（`key` 或 `entryKinds`），
+ *   命中者渲染、未命中走回退。`conversation.chat.node` 即此形（按节点 kind）。
+ * - `chain`：每个贡献提供纯函数 `select(owner)`，按 order 第一非空命中者
+ *   渲染并收到 `matched`，否则回退。当前无席位声明为 chain——kind 与宿主
+ *   选举链路先行就位，席位按需迁移（无消费者的声明不预支）。
+ * - `hoc`：包装语义。贡献组件收到宿主内容作为 `children`，必须原样渲染它
+ *   （fragment 不产生盒子，布局不变），可在外层叠加自己的装饰/背景层。
+ *   无贡献时宿主直接渲染 children；贡献组件把画布放在 children 之下即可，
+ *   布局不受影响。 */
+export type SlotKind = "single" | "list" | "keyed" | "chain" | "hoc";
 
-/** 一个席位的声明。 */
+/** 插槽的作用域（对齐 dsh scope 轴）：决定宿主向贡献者保证什么绑定。
+ *  - `root`：窗口级单例，与会话无关。
+ *  - `session`：需要当前会话绑定，贡献者收到的会话值确定存在。
+ *  - `session-maybe`：可无会话渲染，会话值为可选。
+ *  这是声明契约（谁保证、缺失时给什么），不是运行时硬闸——宿主按挂载点
+ *  实际传入的值仍全可选，贡献者按 scope 决定能否假设其存在。 */
+export type SlotScope = "root" | "session" | "session-maybe";
+
+/** 一个插槽的声明。 */
 export interface SlotDeclaration {
-	/** 容量:单占据者(后注册者取代)或多贡献者(并排)。 */
+	/** 容量语义（见 SlotKind）。 */
 	kind: SlotKind;
+	/** 作用域（见 SlotScope）；未标注的精确插槽由 `slotScopeOf` 按前缀回退。 */
+	scope?: SlotScope;
 }
 
 /**
  * 精确槽位 → 声明。
  *
  * ⚠️ 键序即 UI 顺序,但消费方应当按**名字**取用(见 GUI 的 `slot()`),
- *    不要按下标——加一个席位会让所有下标静默错位。
+ *    不要按下标——加一个插槽会让所有下标静默错位。
  */
 export const EXTENSION_SLOT_DECLARATION = {
 	exact: {
-		"main.conversation": { kind: "single" },
-		"main.capability": { kind: "single" },
+		"main.conversation": { kind: "single", scope: "root" },
+		"main.capability": { kind: "single", scope: "root" },
 		/** Root-level overlay (floating scroll rail): one contributor owns the
 		 *  whole window layer; the host keeps a built-in fallback. */
-		"shell.overlay": { kind: "single" },
-		"panel.shell": { kind: "single" },
-		"browser.host": { kind: "single" },
+		"shell.overlay": { kind: "single", scope: "root" },
+		"panel.shell": { kind: "single", scope: "root" },
+		"browser.host": { kind: "single", scope: "root" },
 		/** The notification bell and its sheet, mounted as the header's last
 		 *  control. Single: one bell, whoever owns it. */
-		"header.notifications": { kind: "single" },
+		"header.notifications": { kind: "single", scope: "root" },
 		/** The full notification inbox page. Single: one page per shell. */
-		"main.notifications": { kind: "single" },
-		"panel.right": { kind: "list" },
-		"rail.right": { kind: "list" },
-		"settings.extensions": { kind: "list" },
+		"main.notifications": { kind: "single", scope: "root" },
+		"panel.right": { kind: "list", scope: "root" },
+		"rail.right": { kind: "list", scope: "root" },
+		"settings.extensions": { kind: "list", scope: "root" },
 		/** One settings page entry. The registrant names the nav identity:
 		 *  `id` (page id / alias), `label`, `icon`, `order`, `keywords`.
 		 *  A page whose id names a built-in section takes it over; anything
 		 *  else becomes its own nav row. */
-		"settings.section": { kind: "list" },
+		"settings.section": { kind: "list", scope: "root" },
 		/** Row-level preference in the General settings page (dsh
 		 *  `settings.general.item`): a feature contributes one row without a page
 		 *  of its own. One spelling — no legacy alias. */
-		"settings.general.item": { kind: "list" },
-		// 输入区(见上表)。list 组在前、single 组在后。
+		"settings.general.item": { kind: "list", scope: "root" },
+		// 输入区(见上表)。list 组在前、single 组在后;全部 session 作用域。
 		/** 整个输入卡本身(single):占住者渲染 hero/session 两种模式,
 		 *  宿主在无贡献或编译失败时渲染内建 Composer。 */
-		"conversation.composer.bar": { kind: "single" },
-		"conversation.composer.dock": { kind: "list" },
-		"conversation.input.dock": { kind: "list" },
-		"conversation.input.overlay": { kind: "list" },
-		"conversation.input.left": { kind: "list" },
-		"conversation.input.right": { kind: "list" },
-		"conversation.input.requestDraft": { kind: "list" },
-		"conversation.input.for": { kind: "list" },
-		"conversation.input.activity": { kind: "single" },
-		"conversation.input.attachments": { kind: "single" },
-		"conversation.input.plan": { kind: "single" },
-		"conversation.input.permission": { kind: "single" },
-		"conversation.input.model": { kind: "single" },
-		"conversation.hero.frame": { kind: "hoc" },
-		"conversation.hero.brand.mark": { kind: "single" },
-		"conversation.hero.workspace": { kind: "single" },
-		"conversation.hero.agentPreset": { kind: "single" },
-		"conversation.hero.options": { kind: "list" },
-		"conversation.chat.node": { kind: "list" },
+		"conversation.composer.bar": { kind: "single", scope: "session" },
+		"conversation.composer.dock": { kind: "list", scope: "session" },
+		"conversation.input.dock": { kind: "list", scope: "session" },
+		"conversation.input.overlay": { kind: "list", scope: "session" },
+		"conversation.input.left": { kind: "list", scope: "session" },
+		"conversation.input.right": { kind: "list", scope: "session" },
+		"conversation.input.requestDraft": { kind: "list", scope: "session" },
+		"conversation.input.for": { kind: "list", scope: "session" },
+		"conversation.input.activity": { kind: "single", scope: "session" },
+		"conversation.input.attachments": { kind: "single", scope: "session" },
+		"conversation.input.plan": { kind: "single", scope: "session" },
+		"conversation.input.permission": { kind: "single", scope: "session" },
+		"conversation.input.model": { kind: "single", scope: "session" },
+		"conversation.hero.frame": { kind: "hoc", scope: "session" },
+		"conversation.hero.brand.mark": { kind: "single", scope: "session" },
+		"conversation.hero.workspace": { kind: "single", scope: "session" },
+		"conversation.hero.agentPreset": { kind: "single", scope: "session" },
+		"conversation.hero.options": { kind: "list", scope: "session" },
+		/** Keyed by transcript node kind (entryKey): the host dispatches each
+		 *  node to the matching renderer (dsh `conversation.chat.node` keyed
+		 *  dispatch); no match falls back to the built-in node rendering. */
+		"conversation.chat.node": { kind: "keyed", scope: "session" },
 	} as const satisfies Record<string, SlotDeclaration>,
 	prefixes: [
 		"panel.tab.",
@@ -190,4 +210,28 @@ export const CONVERSATION_HERO_SLOTS = [
 export function slotKindOf(slot: string): SlotKind | undefined {
 	const declaration = (EXTENSION_SLOT_DECLARATION.exact as Record<string, SlotDeclaration | undefined>)[slot];
 	return declaration?.kind;
+}
+
+/** Prefix families' scopes (exact declarations carry their own). */
+export const EXTENSION_SLOT_PREFIX_SCOPES = {
+	"panel.tab.": "session-maybe",
+	"rail.": "root",
+	"settings.item.": "root",
+	"settings.subnav.": "root",
+	"chat.session-info.": "session",
+	"sidebar.panel.": "root",
+} as const satisfies Record<string, SlotScope>;
+
+/** The scope of one slot: its exact declaration, else the longest matching
+ *  prefix family's; `undefined` outside the declaration (daemon rejects). */
+export function slotScopeOf(slot: string): SlotScope | undefined {
+	const declaration = (EXTENSION_SLOT_DECLARATION.exact as Record<string, SlotDeclaration | undefined>)[slot];
+	if (declaration?.scope !== undefined) return declaration.scope;
+	const prefixes = Object.keys(EXTENSION_SLOT_PREFIX_SCOPES).sort((a, b) => b.length - a.length);
+	for (const prefix of prefixes) {
+		if (slot.startsWith(prefix)) {
+			return EXTENSION_SLOT_PREFIX_SCOPES[prefix as keyof typeof EXTENSION_SLOT_PREFIX_SCOPES];
+		}
+	}
+	return undefined;
 }

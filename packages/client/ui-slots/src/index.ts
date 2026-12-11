@@ -1,14 +1,14 @@
 import { EXTENSION_SLOT_DECLARATION, type SlotKind } from "@musepi/collab-proto/extension-slots";
 
-/** A declared seat id. The value stays a plain string: the daemon and the
+/** A declared slot id. The value stays a plain string: the daemon and the
  *  compiled-plugin bridge exchange ids, not objects. */
 export type SlotId = string;
 
 /**
- * Validate a seat id against the declaration authority.
+ * Validate a slot id against the declaration authority.
  *
  * The declaration is owned by `@musepi/collab-proto/extension-slots`; this
- * helper exists so a capability package can name its own seats without
+ * helper exists so a capability package can name its own slots without
  * restating the table. A name missing from the table throws at module load,
  * which is where a typo should surface.
  */
@@ -20,59 +20,72 @@ export function defineSlot(name: string): SlotId {
 }
 
 /**
- * The typed seam: every seat's props, declared empty here and merged by whoever
- * owns the seat.
+ * The typed seam: every slot's props, declared empty here and merged by whoever
+ * owns the slot.
  *
  * This is the shape dsh uses (`SlotMap` augmentation), with MusePi's names. A
- * package that owns a seat writes
+ * package that owns a slot writes
  *
  *     declare module "@musepi/client-ui-slots" {
- *         interface SlotPropsMap { "my.seat": MySeatProps }
+ *         interface SlotPropsMap { "my.slot": MySeatProps }
  *     }
  *
- * and a contribution then registers against `"my.seat"` with props checked
+ * and a contribution then registers against `"my.slot"` with props checked
  * against `MySeatProps`. Empty on purpose: the map is the union of what
  * consumers declare, not a table this package maintains.
  */
 export interface SlotPropsMap {}
 
-/** A seat id that has a declared props contract. */
+/** A slot id that has a declared props contract. */
 export type DeclaredSlotId = keyof SlotPropsMap & string;
 
 /**
  * The props a contribution receives in `name`.
  *
- * Falls back to `unknown` for a seat declared only in the runtime table: those
- * seats exist and render, they simply have no compile-time contract yet, and
+ * Falls back to `unknown` for a slot declared only in the runtime table: those
+ * slots exist and render, they simply have no compile-time contract yet, and
  * typing them `never` would turn every existing contribution into an error.
  */
 export type SlotPropsOf<K extends string> = K extends DeclaredSlotId ? SlotPropsMap[K] : unknown;
 
 /**
- * A contribution's registration: the seat, and a component taking that seat's
+ * A contribution's registration: the slot, and a component taking that slot's
  * props.
  *
  * The props parameter is derived from `SlotPropsMap`, so a contribution cannot
- * quietly receive a shape its seat does not pass. For an untyped seat the props
+ * quietly receive a shape its slot does not pass. For an untyped slot the props
  * are `unknown` — the registration still type-checks, but reading a field off
- * them does not, which is the honest signal that the seat has no contract yet.
+ * them does not, which is the honest signal that the slot has no contract yet.
  */
 export interface SlotContribution<K extends SlotId = SlotId> {
 	slot: K;
-	/** Stable id within the seat, used for replacement and ordering. */
+	/** Stable id within the slot, used for replacement and ordering. */
 	id: string;
-	/** Render order within a `list` seat; ignored by `single`. */
+	/** Render order within a `list` slot; ignored by `single`. */
 	order?: number;
+	/** Keyed slots: the dispatch key this contribution renders for
+	 *  (the chat-node slot's multi-key spelling is `entryKinds` on the wire). */
+	key?: string;
+	/** Chain slots: pure election function over plain owner data. The first
+	 *  non-null result in order wins and reaches the component as `matched`. */
+	select?: (owner: SlotChainOwner) => unknown;
 	render(props: SlotPropsOf<K>): unknown;
 }
 
-/** Capacity of a seat, from the runtime declaration. */
+/** Owner context a chain contribution's `select` judges — plain data only. */
+export interface SlotChainOwner {
+	slot: string;
+	sessionId?: string | null;
+	cwd?: string;
+}
+
+/** Capacity of a slot, from the runtime declaration. */
 export type { SlotKind };
 
 /**
- * Register a contribution with its seat's props already checked.
+ * Register a contribution with its slot's props already checked.
  *
- * The callable form of `SlotPropsMap`: a seat owner that cannot use
+ * The callable form of `SlotPropsMap`: a slot owner that cannot use
  * `declare module` (a plugin built without a declaration step) still gets the
  * same compile-time check, because the component's props are validated against
  * whatever the map says for `slot`.
@@ -81,8 +94,8 @@ export type { SlotKind };
  * must not care whether the check happened through the map or through this call.
  */
 export function declareSlotProps<K extends SlotId>(slot: K, contribution: SlotContribution<K>): SlotContribution<K> {
-	// The seat must exist in the runtime table: a contribution into a seat the
-	// daemon does not know renders nowhere, and failing here names the seat.
+	// The slot must exist in the runtime table: a contribution into a slot the
+	// daemon does not know renders nowhere, and failing here names the slot.
 	if (!Object.hasOwn(EXTENSION_SLOT_DECLARATION.exact, slot)) {
 		throw new Error(`Unknown extension slot: ${slot}`);
 	}

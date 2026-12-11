@@ -71,9 +71,9 @@ describe("settings pages as Cordis plugins", () => {
 
 describe("settings slot vocabulary (dsh parity)", () => {
 	test("pages ride one settings.section list; page rows stay in the item namespace", () => {
-		expect(EXTENSION_SLOT_DECLARATION.exact["settings.section"]).toEqual({ kind: "list" });
+		expect(EXTENSION_SLOT_DECLARATION.exact["settings.section"]).toEqual({ kind: "list", scope: "root" });
 		expect(slotKindOf("settings.section")).toBe("list");
-		expect(EXTENSION_SLOT_DECLARATION.exact["settings.general.item"]).toEqual({ kind: "list" });
+		expect(EXTENSION_SLOT_DECLARATION.exact["settings.general.item"]).toEqual({ kind: "list", scope: "root" });
 		expect(slotKindOf("settings.general.item")).toBe("list");
 		// Page-owned rows ride the item namespace, never a second page seat.
 		expect(EXTENSION_SLOT_DECLARATION.prefixes).toContain("settings.item.");

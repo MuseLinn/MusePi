@@ -12,6 +12,7 @@ import {
 	EXTENSION_SLOT_DECLARATION,
 	EXTENSION_SLOT_NAMES,
 	slotKindOf,
+	slotScopeOf,
 } from "@musepi/collab-proto/extension-slots";
 
 describe("composer slot capacity", () => {
@@ -66,9 +67,27 @@ describe("composer slot capacity", () => {
 		// entry itself is the one `settings.section` list slot, and its rows use
 		// `settings.item.<page>.<row>`, so the namespace accepts them while no
 		// exact declaration exists for a single page's rows.
-		expect(EXTENSION_SLOT_DECLARATION.exact["settings.section"]).toEqual({ kind: "list" });
+		expect(EXTENSION_SLOT_DECLARATION.exact["settings.section"]).toEqual({ kind: "list", scope: "root" });
 		expect(EXTENSION_SLOT_DECLARATION.prefixes).toContain("settings.item.");
 		expect(slotKindOf("settings.item.appearance.rail")).toBeUndefined();
+	});
+
+	it("declares scopes: shell/settings root, conversation session, tab family maybe", () => {
+		expect(slotScopeOf("main.conversation")).toBe("root");
+		expect(slotScopeOf("settings.section")).toBe("root");
+		expect(slotScopeOf("conversation.composer.bar")).toBe("session");
+		expect(slotScopeOf("conversation.chat.node")).toBe("session");
+		expect(slotScopeOf("chat.session-info.plugins")).toBe("session");
+		expect(slotScopeOf("panel.tab.files")).toBe("session-maybe");
+		expect(slotScopeOf("sidebar.panel.scheduled")).toBe("root");
+		expect(slotScopeOf("composer.nope")).toBeUndefined();
+		for (const name of EXTENSION_SLOT_NAMES) {
+			expect(slotScopeOf(name), name).toBeDefined();
+		}
+	});
+
+	it("chat.node is keyed (dispatch by node kind), not an additive list", () => {
+		expect(slotKindOf("conversation.chat.node")).toBe("keyed");
 	});
 
 	it("reports no capacity for an undeclared slot", () => {

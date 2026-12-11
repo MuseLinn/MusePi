@@ -18,7 +18,7 @@ import { join } from "node:path";
  */
 import { Glob } from "bun";
 import { FIRST_PARTY_PLUGIN_ENTRY_GLOBS } from "../packages/coding-agent/src/extensions/plugin-roots";
-import { EXTENSION_SLOT_DECLARATION, slotKindOf } from "../packages/collab-proto/src/extension-slots";
+import { EXTENSION_SLOT_DECLARATION, slotKindOf, slotScopeOf } from "../packages/collab-proto/src/extension-slots";
 import { SLOT_CONTRACTS, SLOT_PREFIX_CONTRACTS } from "../packages/collab-proto/src/slot-contracts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -117,6 +117,15 @@ async function build(): Promise<string> {
 		const list = byFamily.get(family) ?? [];
 		list.push(occupant);
 		byFamily.set(family, list);
+	}
+
+	// The runtime declaration is the scope authority; the authored contract
+	// must not drift from it (two homes for one fact is how they diverged).
+	for (const [name, contract] of Object.entries(SLOT_CONTRACTS)) {
+		const declared = slotScopeOf(name);
+		if (declared !== undefined && declared !== contract.scope) {
+			throw new Error(`slot scope drift for ${name}: declaration ${declared} vs contract ${contract.scope}`);
+		}
 	}
 
 	const exact = Object.entries(SLOT_CONTRACTS).map(([name, contract]) => ({

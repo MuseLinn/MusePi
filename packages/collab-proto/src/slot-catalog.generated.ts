@@ -1263,7 +1263,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	},
 	{
 		"name": "conversation.chat.node",
-		"kind": "list",
+		"kind": "keyed",
 		"scope": "session",
 		"summary": "transcript 节点 seat（list），按节点 kind（`entryKinds`）派发。",
 		"registerOptions": [

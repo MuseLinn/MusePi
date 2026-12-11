@@ -58,6 +58,8 @@ export interface SlotComponent {
 	 *  renderer owns. No entryKinds -> does not participate in per-kind node
 	 *  dispatch. Entry-key analog. */
 	entryKinds?: string[];
+	/** Keyed-seat dispatch key (entryKey analog), when the seat is keyed. */
+	key?: string;
 }
 
 /** One compiled per-tool view served to the renderer (registerToolView —
@@ -811,6 +813,7 @@ export async function collectSlotComponents(
 						...(component.entryKinds && component.entryKinds.length > 0
 							? { entryKinds: component.entryKinds }
 							: {}),
+						...(component.key ? { key: component.key } : {}),
 						...(component.icon ? { icon: component.icon } : {}),
 						...(component.keywords && component.keywords.length > 0 ? { keywords: component.keywords } : {}),
 					});
@@ -827,6 +830,7 @@ export async function collectSlotComponents(
 					...(component.id ? { id: component.id } : {}),
 					...(component.availability ? { availability: component.availability } : {}),
 					...(component.entryKinds && component.entryKinds.length > 0 ? { entryKinds: component.entryKinds } : {}),
+					...(component.key ? { key: component.key } : {}),
 					...(component.icon ? { icon: component.icon } : {}),
 					...(component.keywords && component.keywords.length > 0 ? { keywords: component.keywords } : {}),
 				});
@@ -842,6 +846,7 @@ export async function collectSlotComponents(
 					...(component.order !== undefined ? { order: component.order } : {}),
 					...(component.id ? { id: component.id } : {}),
 					...(component.availability ? { availability: component.availability } : {}),
+					...(component.key ? { key: component.key } : {}),
 					...(component.icon ? { icon: component.icon } : {}),
 					...(component.keywords && component.keywords.length > 0 ? { keywords: component.keywords } : {}),
 				});

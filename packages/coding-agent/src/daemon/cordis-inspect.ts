@@ -151,6 +151,7 @@ cordisInspectRegistry.register({
 				icon: "string? — settings.section nav glyph",
 				keywords: "readonly string[]? — settings.section search terms",
 				entryKinds: "readonly string[]? — conversation.chat.node dispatch keys",
+				key: "string? — keyed-seat dispatch key (entryKey analog)",
 			},
 		},
 		"ctx.commands.register": { description: "Register a slash command and its handler." },

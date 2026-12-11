@@ -3265,6 +3265,10 @@ export interface ExtensionComponent {
 	 *  participate in per-kind node dispatch (it targets other exact slots).
 	 *  DSH `conversation.chat.node` entryKey analog. */
 	entryKinds?: string[];
+	/** Keyed-seat dispatch key (dsh `entryKey`): the key this contribution
+	 *  renders for. `entryKinds` is the multi-key spelling conversation.chat.node
+	 *  already uses; `key` is the general keyed-seat form. */
+	key?: string;
 	/** Nav glyph for settings pages (IconName or short label). DSH
 	 *  `settings.section` owner option: the registrant, not the shell, names the
 	 *  icon its section renders with. */
