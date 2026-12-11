@@ -225,7 +225,7 @@ export default {
 				addEventListener: () => () => {},
 			} as never;
 			await mount(
-				<div style={{ width: "640px", padding: "16px" }}>
+				<div style={{ width: "100%", padding: "16px" }}>
 					<CustomProviderPane
 						custom={[
 							{
@@ -248,6 +248,23 @@ export default {
 		async measure(body) {
 			const dialog = body.querySelector(".gui-dialog--cpf");
 			const name = dialog ? getComputedStyle(dialog).viewTransitionName : null;
+			const cardOf = (sel: string) => {
+				const el = body.querySelector(sel) as HTMLElement | null;
+				if (!el) return null;
+				const r = el.getBoundingClientRect();
+				const cs = getComputedStyle(el);
+				return {
+					h: Math.round(r.height),
+					top: Math.round(r.top),
+					minH: cs.minHeight,
+					height: cs.height,
+					alignSelf: cs.alignSelf,
+					lineHeight: cs.lineHeight,
+					fontSize: cs.fontSize,
+					paddingTop: cs.paddingTop,
+					childH: el.firstElementChild ? Math.round(el.firstElementChild.getBoundingClientRect().height) : -1,
+				};
+			};
 			return {
 				elements: measure(body, {
 					dialog: ".gui-dialog--cpf",
@@ -255,6 +272,19 @@ export default {
 					frame: ".gui-cpf-scroll-frame",
 					scroller: ".gui-cpf-scroll",
 				}),
+				providerCard: cardOf(".gui-cpf-provider-card"),
+				addCard: cardOf(".gui-cpf-provider-add"),
+				cardHeightDelta: Math.abs(
+					(body.querySelector(".gui-cpf-provider-card")?.getBoundingClientRect().height ?? 0) -
+						(body.querySelector(".gui-cpf-provider-add")?.getBoundingClientRect().height ?? 0),
+				),
+				gridInfo: (() => {
+					const g = body.querySelector(".gui-cpf-provider-grid");
+					if (!g) return null;
+					const cs = getComputedStyle(g);
+					const r = g.getBoundingClientRect();
+					return { h: Math.round(r.height), alignItems: cs.alignItems, rows: cs.gridTemplateRows };
+				})(),
 				dialogs: countAll(body, ".gui-dialog--cpf"),
 				edgeBands: countAll(body, ".gui-cpf-scroll-frame > .gui-edge-blur"),
 				viewTransitionName: name,
@@ -267,6 +297,8 @@ export default {
 			dialogs: 1,
 			edgeBands: 2,
 			viewTransitionName: "cpf-dialog",
+			// Provider card and add card share one grid row at one height.
+			cardHeightDelta: 0,
 			frame: { display: "flex" },
 		},
 	},

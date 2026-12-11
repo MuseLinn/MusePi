@@ -272,6 +272,9 @@
 	gap: 8px;
 	min-width: 0;
 	margin-bottom: 0;
+	height: 100%;
+	align-self: stretch;
+	box-sizing: border-box;
 	transition: border-color 0.15s ease;
 }
 .gui-cpf-provider-card:hover {
@@ -331,6 +334,8 @@
 	align-items: center;
 	gap: 8px;
 	height: 100%;
+	align-self: stretch;
+	box-sizing: border-box;
 	padding: 10px 14px;
 	border: 1px dashed var(--border-strong);
 	border-radius: var(--radius-lg);
