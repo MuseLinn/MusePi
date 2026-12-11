@@ -100,6 +100,11 @@ describe("trajectory tree-mode gutter", () => {
 		// rows) additionally draws the fork elbow from the parent lane.
 		expect(container.querySelectorAll(".traj-tree-dot").length).toBe(6);
 		expect(container.querySelectorAll("path.traj-tree-line").length).toBeGreaterThan(0);
+		// 父车道(lane 0,x=8)只在分叉行出现折线,不直通子分支的后续行——
+		// 直通会画出一条不存在的延续线,读起来像错误的分叉。
+		const lastGutter = gutters[gutters.length - 1]!;
+		const lane0Lines = [...lastGutter.querySelectorAll("line")].filter(l => l.getAttribute("x1") === "8");
+		expect(lane0Lines).toHaveLength(0);
 	});
 });
 

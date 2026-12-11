@@ -4384,6 +4384,11 @@ export function ChatView({
 														? undefined
 														: entry => void rewindFromUserMessage(entry.id, userMessageText(entry))
 												}
+												onSwitchTo={
+													readOnly
+														? undefined
+														: entry => void switchToNode(entry.id, { backfillDraft: false })
+												}
 												activePathIds={onPathIds}
 											/>
 											{onToggleSessionInfo && (

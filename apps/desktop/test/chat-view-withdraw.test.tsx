@@ -541,12 +541,12 @@ describe("ChatView withdraw", () => {
 		await act(async () => toggle!.click());
 		await act(async () => Bun.sleep(60));
 
-		const rows = [...document.querySelectorAll<HTMLElement>(".gui-mtree-row")];
+		// Rows are the shared TreeNodeRow now (data-trajectory-entry), and the
+		// user-row action button carries the re-answer label.
+		const rows = [...document.querySelectorAll<HTMLElement>("[data-trajectory-entry]")];
 		const row = rows.find(button => button.textContent?.includes("second question"));
 		expect(row).toBeDefined();
-		const revert = row!.querySelector<HTMLButtonElement>(
-			`.gui-mtree-fork[aria-label="${t("general.revertMessage")}"]`,
-		);
+		const revert = row!.querySelector<HTMLButtonElement>(`button[aria-label="${t("general.revertMessage")}"]`);
 		expect(revert).not.toBeNull();
 
 		await act(async () => revert!.click());

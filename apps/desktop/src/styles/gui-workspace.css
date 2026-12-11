@@ -6489,6 +6489,36 @@ button.traj-error-note:hover {
 	pointer-events: auto;
 }
 
+/* 触屏(无 hover):悬停才露出的操作条永远看不见——常显并放大点击区。
+   地图卡动作、轨迹树行动作、缩放按钮同口径;桌面指针不受影响。 */
+@media (hover: none) {
+	.tm-card-actions,
+	.traj-trow-actions {
+		opacity: 1;
+		pointer-events: auto;
+	}
+	.tm-card-act {
+		width: 32px;
+		height: 32px;
+	}
+	.traj-trow-action {
+		width: 32px;
+		height: 32px;
+	}
+	.tm-zoom-btn {
+		width: 36px;
+		height: 36px;
+	}
+	.traj-trow-badge {
+		min-width: 24px;
+		height: 24px;
+	}
+	.gui-mtree-toggle {
+		width: 36px;
+		height: 36px;
+	}
+}
+
 .tm-card-act {
 	display: inline-flex;
 	align-items: center;
