@@ -1,6 +1,7 @@
 import { t, useLocale } from "@musepi/client-core";
 import { originFromKey, removeNotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import { useDeckFlip } from "@musepi/client-core/src/lib/use-deck-flip";
+import { useToastCountdown } from "@musepi/client-core/src/lib/use-toast-countdown";
 import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -103,6 +104,12 @@ function ActionToastItem({
 	// row it becomes, and the headline is the toast's own title or its kind.
 	const headline = toast.title ?? kindHeadline(toast.kind);
 	const stamp = notificationRelativeTime(Date.now(), Date.now(), locale);
+	// The ring's deadline: a card that never expires (error, critical) has
+	// none, and a ring promising one would lie. Fraction drives the arc
+	// directly (see useToastCountdown) so pause/reset/expiry all land on it.
+	const ttl = ttlFor(toast.kind, toast.priority);
+	const hasCountdown = !isError && Number.isFinite(ttl);
+	const countdown = useToastCountdown(toast.expiresAt, hasCountdown ? ttl : 0, paused);
 
 	return (
 		<div
@@ -209,27 +216,22 @@ function ActionToastItem({
 					await disintegrate(event.currentTarget.closest<HTMLElement>(".gui-action-toast"));
 					onClose(toast);
 				}}
-				title={t("settings.dismiss")}
-				aria-label={t("settings.dismiss")}
+				title={t("shell.notificationDelete")}
+				aria-label={t("shell.notificationDelete")}
 			>
-				{/* The ring states a deadline, so a card that never expires has none:
-				 *  a critical note and an error both stay until dismissed, and a ring
-				 *  counting down beside them would promise something untrue. */}
-				{!isError && Number.isFinite(ttlFor(toast.kind, toast.priority)) && (
-					<svg
-						className="gui-toast-ring"
-						viewBox="0 0 24 24"
-						aria-hidden="true"
-						style={{ animationDuration: `${ttlFor(toast.kind, toast.priority)}ms` }}
-					>
+				{/* Track + progress arc draining from full: `countdown` is the
+				 * remaining fraction straight from the store deadline. */}
+				{hasCountdown && (
+					<svg className="gui-toast-ring" viewBox="0 0 24 24" aria-hidden="true">
+						<circle className="gui-toast-ring-track" cx="12" cy="12" r="10.5" pathLength="100" fill="none" />
 						<circle
+							className="gui-toast-ring-progress"
 							cx="12"
 							cy="12"
 							r="10.5"
 							pathLength="100"
 							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.5"
+							style={{ strokeDashoffset: (1 - countdown) * 100 }}
 						/>
 					</svg>
 				)}
@@ -264,6 +266,7 @@ export function ActionToastStack(): ReactNode {
 	const exitTimers = useRef(new Set<number>());
 	const paused = hovered || focused;
 	const deckHeld = hoverSettled || focused;
+	const wasPaused = useRef(false);
 
 	/**
 	 * Where a leaving card travels: the viewport vector from the deck's own right
@@ -325,10 +328,24 @@ export function ActionToastStack(): ReactNode {
 	}, []);
 
 	useEffect(() => {
-		if (!paused) return;
-		for (const toast of toasts) {
-			if (Number.isFinite(toast.expiresAt)) pauseActionToast(toast.id);
+		if (!paused) {
+			wasPaused.current = false;
+			return;
 		}
+		for (const toast of toasts) {
+			if (!Number.isFinite(toast.expiresAt)) continue;
+			// Entering the held state RESETS each countdown to its full
+			// lifetime before freezing it: the reader is looking, so leaving
+			// resumes a full countdown (ring refills on hover), not whatever
+			// remainder happened to be left. A toast arriving WHILE held is
+			// born full anyway and skips the reset via `wasPaused`.
+			if (!wasPaused.current) {
+				const ttl = ttlFor(toast.kind, toast.priority);
+				if (Number.isFinite(ttl)) setActionToastTtl(toast.id, ttl);
+			}
+			pauseActionToast(toast.id);
+		}
+		wasPaused.current = true;
 	}, [paused, toasts]);
 
 	useEffect(() => {

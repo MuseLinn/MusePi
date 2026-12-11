@@ -37,6 +37,31 @@ export function useDeckFlip(options: {
 	const lastRects = useRef(new Map<number, DOMRect>());
 	const seenIds = useRef(new Set<number>());
 
+	const captureRects = (): void => {
+		const next = new Map<number, DOMRect>();
+		for (const [id, element] of cardRefs.current) {
+			// A card mid-FLIP reports its animated position, not its layout
+			// position. Capturing that as the next FLIP's origin erases the
+			// travel (measured: a card intermittently snapped while its
+			// siblings travelled, whenever a store burst — pause/reset writes
+			// on hover — committed between the FLIP start and its end). Keep
+			// the last settled rect for cards with a running animation; with
+			// none yet (mount, mid-arrival) store nothing — the arrival's
+			// finish recaptures below, and a missing entry reads as "new"
+			// rather than as a wrong origin.
+			const running =
+				typeof element.getAnimations === "function" &&
+				element.getAnimations().some(animation => animation.playState === "running");
+			if (running) {
+				const previous = lastRects.current.get(id);
+				if (previous) next.set(id, previous);
+				continue;
+			}
+			next.set(id, element.getBoundingClientRect());
+		}
+		lastRects.current = next;
+	};
+
 	const animateDeckChange = (from: Map<number, DOMRect>): void => {
 		if (typeof window === "undefined") return;
 		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
@@ -45,13 +70,20 @@ export function useDeckFlip(options: {
 			const before = from.get(id);
 			if (!before) {
 				if (!seenIds.current.has(id)) {
-					element.animate(
+					// `composite: "add"`: the arrival slides ON TOP of the card's
+					// deck transform instead of replacing it. With replace, a
+					// folded card rendered at the head's slot unscaled for the
+					// whole arrival — and the mount capture stored exactly
+					// those rects, so the first fold FLIP for the oldest card
+					// measured dy=0 and snapped (probe deck-motion).
+					const arrival = element.animate(
 						[
 							{ opacity: 0, transform: enterFrom, transformOrigin },
 							{ opacity: 1, transform: "none", transformOrigin },
 						],
-						{ duration: 220, easing: "ease-out" },
+						{ duration: 220, easing: "ease-out", composite: "add" },
 					);
+					arrival.onfinish = () => captureRects();
 				}
 				continue;
 			}
@@ -87,9 +119,7 @@ export function useDeckFlip(options: {
 	}, [collapsed, signature]);
 
 	useLayoutEffect(() => {
-		const next = new Map<number, DOMRect>();
-		for (const [id, element] of cardRefs.current) next.set(id, element.getBoundingClientRect());
-		lastRects.current = next;
+		captureRects();
 	});
 
 	return (id, element) => {

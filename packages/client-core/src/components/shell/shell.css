@@ -2063,10 +2063,8 @@
  * ceiling, 12/14 padding, one status glyph. The kind colour lives on the glyph
  * alone — an accent rail or tinted fill competes with the message.
  *
- * The fold transition lives on the base card, not under `[data-deck]`, so both
- * directions animate (a transition declared only in the collapsed state is
- * removed by the same commit that removes the collapsed transform). The FLIP
- * in `useDeckFlip` covers the flow↔absolute change no transition can. */
+ * Deck folds are animated by `useDeckFlip` (WAAPI FLIP landing on each
+ * card's computed transform); no CSS transform transition races it. */
 .sh-toast {
 	position: relative;
 	display: flex;
@@ -2084,9 +2082,9 @@
 	border-radius: var(--radius-lg);
 	box-shadow: var(--glass-shadow);
 	transform-origin: 50% 100%;
-	transition:
-		transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
-		opacity 160ms ease;
+	/* No transform transition: useDeckFlip's WAAPI FLIP owns every deck
+	 * transform change (one motion path — see the desktop card rule). */
+	transition: opacity 160ms ease;
 }
 
 /* The deck is the cards themselves, shrunk about the bottom centre behind the
@@ -2240,34 +2238,33 @@
 	border-radius: var(--radius-sm);
 }
 
-/* The remaining lifetime drains around the × (desktop parity): full circle
- * on arrival, empty at expiry, frozen while the strip is held. */
+/* Track + draining progress arc around the × (desktop parity), driven from
+ * the store deadline — never a CSS animation, which restarts/freezes
+ * independently of pause/resume/reset writes. */
 .sh-toast .sh-toast-ring {
 	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	color: var(--fg-muted);
+	inset: -2px;
+	width: 22px;
+	height: 22px;
 	pointer-events: none;
 	transform: rotate(-90deg);
-	animation-name: sh-toast-ring;
-	animation-timing-function: linear;
-	animation-fill-mode: forwards;
+	overflow: visible;
 }
 
 .sh-toast-ring circle {
 	stroke-dasharray: 100;
-	stroke-dashoffset: 0;
 }
 
-.sh-toast[data-paused="true"] .sh-toast-ring {
-	animation-play-state: paused;
+.sh-toast-ring-track {
+	stroke: var(--fg-faint);
+	stroke-width: 2;
+	opacity: 0.35;
 }
 
-@keyframes sh-toast-ring {
-	to {
-		stroke-dashoffset: 100;
-	}
+.sh-toast-ring-progress {
+	stroke: var(--fg-muted);
+	stroke-width: 2.5;
+	stroke-linecap: round;
 }
 
 .gui-motion-off .sh-toast-ring {

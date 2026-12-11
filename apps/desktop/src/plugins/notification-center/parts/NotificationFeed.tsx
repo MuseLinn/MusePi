@@ -182,12 +182,16 @@ function StackHeader({
 	entry,
 	stackKey,
 	stackIds,
+	stackCount,
+	expandedNow,
 	onCollapse,
 	onClear,
 }: {
 	entry: NotificationHistoryEntry;
 	stackKey: string;
 	stackIds: readonly number[];
+	stackCount: number;
+	expandedNow: boolean;
 	onCollapse(key: string): void;
 	onClear(ids: readonly number[], key: string): void;
 }): ReactNode {
@@ -202,39 +206,51 @@ function StackHeader({
 			<span className="gui-notification-stack-label" title={label}>
 				{label}
 			</span>
-			<button
-				type="button"
-				className="gui-notification-stack-action"
-				aria-expanded="true"
-				onClick={() => onCollapse(stackKey)}
-			>
-				{t("shell.notificationCollapseStack")}
-			</button>
-			<button
-				type="button"
-				className="gui-notification-stack-action gui-notification-stack-action--danger"
-				data-armed={armed ? "true" : undefined}
-				aria-label={armed ? t("shell.notificationClearStackConfirm") : undefined}
-				onClick={() => {
-					if (!armed) {
-						setArmed(true);
-						return;
-					}
-					onClear(stackIds, stackKey);
-				}}
-				// Leaving the control disarms it, so a stray press cannot be
-				// completed by a later one that happens to land in the same spot.
-				onBlur={() => setArmed(false)}
-				onPointerLeave={() => setArmed(false)}
-				onKeyDown={event => {
-					if (event.key === "Escape" && armed) {
-						event.stopPropagation();
-						setArmed(false);
-					}
-				}}
-			>
-				{armed ? t("shell.notificationClearStackConfirm") : t("shell.notificationClearStack")}
-			</button>
+			{/* The header is PERMANENT (both fold states): appearing only on
+			 * expand pushed the head card down by its height in the expand
+			 * commit — the jump readers saw. Collapsed it carries the count;
+			 * expanded it carries the fold/clear controls, at the same height. */}
+			{expandedNow ? (
+				<>
+					<button
+						type="button"
+						className="gui-notification-stack-action"
+						aria-expanded="true"
+						onClick={() => onCollapse(stackKey)}
+					>
+						{t("shell.notificationCollapseStack")}
+					</button>
+					<button
+						type="button"
+						className="gui-notification-stack-action gui-notification-stack-action--danger"
+						data-armed={armed ? "true" : undefined}
+						aria-label={armed ? t("shell.notificationClearStackConfirm") : undefined}
+						onClick={() => {
+							if (!armed) {
+								setArmed(true);
+								return;
+							}
+							onClear(stackIds, stackKey);
+						}}
+						// Leaving the control disarms it, so a stray press cannot be
+						// completed by a later one that happens to land in the same spot.
+						onBlur={() => setArmed(false)}
+						onPointerLeave={() => setArmed(false)}
+						onKeyDown={event => {
+							if (event.key === "Escape" && armed) {
+								event.stopPropagation();
+								setArmed(false);
+							}
+						}}
+					>
+						{armed ? t("shell.notificationClearStackConfirm") : t("shell.notificationClearStack")}
+					</button>
+				</>
+			) : (
+				<span className="gui-notification-stack-count" aria-hidden="true">
+					{stackCount}
+				</span>
+			)}
 		</div>
 	);
 }
@@ -370,13 +386,16 @@ export function NotificationFeed({
 			if (key) before.set(key, row.getBoundingClientRect());
 		}
 		const head = list.querySelector<HTMLElement>(`[data-stack-key="${CSS.escape(stackKey)}"]`);
+		// Members travel from the CARD's top, not the item's: the permanent
+		// stack header stands above the card in both fold states.
+		const headCard = head?.querySelector<HTMLElement>(".gui-notification-card");
 		return {
 			day,
 			mode: "flip",
 			stackKey,
 			from: list.getBoundingClientRect().height,
 			before,
-			headTop: head?.getBoundingClientRect().top ?? 0,
+			headTop: headCard?.getBoundingClientRect().top ?? head?.getBoundingClientRect().top ?? 0,
 		};
 	};
 
@@ -387,6 +406,8 @@ export function NotificationFeed({
 	 * height animation spends. Everything is restored before paint.
 	 */
 	const measureCollapsed = (list: HTMLElement, stackKey: string): number => {
+		// Only the members hide: the stack header is permanent now (it stands
+		// in both fold states), so the collapsed height includes it.
 		const stackRows = list.querySelectorAll<HTMLElement>(`[data-stack-key="${CSS.escape(stackKey)}"]`);
 		const hidden: Array<[HTMLElement, string]> = [];
 		stackRows.forEach((row, index) => {
@@ -394,11 +415,6 @@ export function NotificationFeed({
 			hidden.push([row, row.style.display]);
 			row.style.display = "none";
 		});
-		const header = stackRows[0]?.querySelector<HTMLElement>(".gui-notification-stack-head");
-		if (header) {
-			hidden.push([header, header.style.display]);
-			header.style.display = "none";
-		}
 		const height = list.getBoundingClientRect().height;
 		for (const [element, display] of hidden) element.style.display = display;
 		return height;
@@ -514,13 +530,6 @@ export function NotificationFeed({
 					},
 				);
 			});
-			stackRows[0]?.querySelector<HTMLElement>(".gui-notification-stack-head")?.animate(
-				[
-					{ transform: "none", opacity: 1 },
-					{ transform: "translateY(-4px)", opacity: 0 },
-				],
-				{ duration: 160, easing, fill: "backwards" },
-			);
 			list.dataset.animating = "true";
 			const animation = list.animate([{ height: `${from}px` }, { height: `${to}px` }], {
 				duration: FOLD_MS,
@@ -753,11 +762,13 @@ export function NotificationFeed({
 										 *  card, the way macOS names the app a stack came from.
 										 *  The head card stays the same element underneath, so
 										 *  expanding never swaps out the card being read. */}
-										{stackExpanded && stackKey && stackIds && (
+										{stackKey && stackCount > 1 && stackIds && (
 											<StackHeader
 												entry={entry}
 												stackKey={stackKey}
 												stackIds={stackIds}
+												stackCount={stackCount}
+												expandedNow={stackExpanded}
 												onCollapse={collapse}
 												onClear={clearStack}
 											/>
@@ -831,7 +842,7 @@ export function NotificationFeed({
 													message={notificationPreview(copy.message)}
 													time={notificationRelativeTime(entry.createdAt, now, locale)}
 													unread={unread}
-													count={stackKey && stackCount > 1 && !isChild ? stackCount : undefined}
+													count={stackKey && stackCount > 1 && !isChild && stackExpanded ? stackCount : undefined}
 													trailing={
 														entry.replaced ? (
 															<span className="gui-notification-edited">

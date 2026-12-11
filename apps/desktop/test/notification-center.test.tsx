@@ -342,6 +342,13 @@ describe("NotificationCenter", () => {
 		await openPopover();
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(1);
 		expect(document.querySelector(".gui-notification-stack-count")?.textContent).toBe("4");
+		// The stack's section header is ALWAYS there (label + count while
+		// collapsed, controls instead once open): appearing only on expand let
+		// the head card jump down by the header's height in the expand commit.
+		const collapsedHead = document.querySelector('[data-collapsed-stack="true"]')!.closest(".gui-notification-item")!;
+		const stackHead = collapsedHead.querySelector(".gui-notification-stack-head");
+		expect(stackHead !== null).toBe(true);
+		expect(stackHead?.querySelector(".gui-notification-stack-label")?.textContent).toBe("Retry");
 		// A collapsed deck shows BOTH card shells behind its head, nested —
 		// the same scaled-card backing the live deck uses.
 		expect(document.querySelectorAll(".gui-notification-stack-shell").length).toBe(2);
@@ -405,7 +412,10 @@ describe("NotificationCenter", () => {
 		});
 		await openPopover();
 		const head = document.querySelector<HTMLButtonElement>('[data-collapsed-stack="true"]')!;
-		expect(head.querySelector(".gui-notification-stack-count")?.textContent).toBe("3");
+		// The count lives in the stack header now (permanent in both states).
+		expect(head.closest(".gui-notification-item")?.querySelector(".gui-notification-stack-count")?.textContent).toBe(
+			"3",
+		);
 		const dismiss = head
 			.closest(".gui-notification-item")!
 			.querySelector<HTMLButtonElement>(".gui-notification-row-dismiss")!;

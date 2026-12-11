@@ -117,7 +117,7 @@ describe("Toasts", () => {
 		expect(toast("error").getAttribute("role")).toBe("alert");
 	});
 
-	test("hover preserves the remaining lifetime until the pointer leaves", () => {
+	test("hovering resets the lifetime; leaving resumes the full countdown", () => {
 		mount();
 		act(() => void pushActionToast({ message: "6s" }));
 		advance(3000);
@@ -125,6 +125,10 @@ describe("Toasts", () => {
 		advance(10_000);
 		expect(document.querySelector(".sh-toast-info")).not.toBeNull();
 		hover(toast("info"), false);
+		// Half the ORIGINAL remainder is gone by design (hover reset it): the
+		// card only spends its exit after a full fresh lifetime.
+		advance(3000);
+		expect(document.querySelector(".sh-toast--closing") === null).toBe(true);
 		advance(3000);
 		// The lifetime ran out on schedule; the card is spending its exit, the
 		// same 240ms the desktop deck keeps a dismissed row mounted for.

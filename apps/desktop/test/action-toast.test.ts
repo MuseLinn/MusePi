@@ -160,20 +160,30 @@ describe("ActionToastStack", () => {
 		expect(activeCount()).toBe(0);
 	});
 
-	test("hover freezes the remaining lifetime and leaving resumes it", () => {
+	test("hovering resets the lifetime; leaving resumes the full countdown", () => {
 		vi.useFakeTimers();
 		setSystemTime(10_000);
 		mountStack();
 		act(() => void pushActionToast({ message: "稍后撤销", actionLabel: "撤销" }));
 		const toast = toastElement();
+		const ring = toast.querySelector<SVGCircleElement>(".gui-toast-ring-progress");
+		expect(ring !== null).toBe(true);
 
+		// Half-way through (2s of 6s), the ring has drained about a third.
 		advance(2_000);
+		expect(Number(ring!.style.strokeDashoffset)).toBeGreaterThan(28);
+		expect(Number(ring!.style.strokeDashoffset)).toBeLessThan(40);
+
+		// Hover resets the countdown to full (and the ring with it) instead of
+		// freezing the remainder: the reader is looking, so the deadline
+		// starts over from the moment they leave.
 		hover(toast, true);
+		expect(Number(ring!.style.strokeDashoffset)).toBeLessThan(2);
 		advance(ACTION_TOAST_TTL_MS + 1_000);
 		expect(activeCount()).toBe(1);
 
 		hover(toast, false);
-		advance(ACTION_TOAST_TTL_MS - 2_000 - 1);
+		advance(ACTION_TOAST_TTL_MS - 1);
 		expect(activeCount()).toBe(1);
 		advance(1);
 		expect(activeCount()).toBe(0);
@@ -357,13 +367,16 @@ describe("ActionToastStack", () => {
 		setSystemTime(10_000);
 		mountStack();
 		act(() => void pushActionToast({ message: "info" }));
-		const infoRing = toastElement().querySelector<SVGSVGElement>(".gui-toast-ring");
-		expect(infoRing?.style.animationDuration).toBe(`${ACTION_TOAST_TTL_MS}ms`);
+		// The ring is data-driven now (dash offset from the store deadline,
+		// not a CSS animation): a fresh card's arc is full (offset 0).
+		const infoArc = toastElement().querySelector<SVGCircleElement>(".gui-toast-ring-progress");
+		expect(infoArc !== null).toBe(true);
+		expect(Number(infoArc!.style.strokeDashoffset)).toBeLessThan(2);
 
 		act(() => void pushActionToast({ message: "warning", kind: "warning", dedupeKey: "w" }));
 		const warning = rows().find(row => row.textContent?.includes("warning"));
-		const warningRing = warning?.querySelector<SVGSVGElement>(".gui-toast-ring");
-		expect(warningRing?.style.animationDuration).toBe(`${WARNING_TOAST_TTL_MS}ms`);
+		const warningArc = warning?.querySelector<SVGCircleElement>(".gui-toast-ring-progress");
+		expect(warningArc !== null).toBe(true);
 
 		// The toast really leaves at the duration its countdown advertises.
 		advance(WARNING_TOAST_TTL_MS);

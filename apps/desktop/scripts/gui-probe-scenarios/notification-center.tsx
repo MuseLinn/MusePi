@@ -492,9 +492,12 @@ const scenarios = {
 			// `position: absolute` cannot animate back into flow — those two values
 			// do not interpolate — so a snap shows up as "the same box at 0ms and
 			// 220ms, with the final layout reached in one frame".
+			// Sub-pixel: the oldest card only travels 12px, and the ease-out is
+			// most of done by 90ms — integer rounding called it "final" while
+			// it was still a pixel out (measured false failures, animated=2).
 			const tops = (): number[] =>
 				Array.from(body.querySelectorAll<HTMLElement>(".gui-action-toast")).map(card =>
-					Math.round(card.getBoundingClientRect().top),
+					Math.round(card.getBoundingClientRect().top * 10) / 10,
 				);
 			const stack = body.querySelector<HTMLElement>(".gui-action-toasts");
 			const collapsed = tops();

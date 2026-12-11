@@ -8,10 +8,12 @@ import {
 	getToasts,
 	pauseActionToast,
 	resumeActionToast,
+	setActionToastTtl,
 	subscribeActionToasts,
 	ttlFor,
 } from "../../lib/action-toast";
 import { removeNotificationHistoryEntry } from "../../lib/notification-history";
+import { useToastCountdown } from "../../lib/use-toast-countdown";
 import { useDeckFlip } from "../../lib/use-deck-flip";
 
 /** Status glyph per kind — the only colour cue on an otherwise neutral card. */
@@ -60,6 +62,9 @@ function ToastItem({
 }): ReactNode {
 	const isError = toast.kind === "error";
 	const Glyph = TOAST_ICON[toast.kind];
+	const ttl = ttlFor(toast.kind, toast.priority);
+	const hasCountdown = !isError && Number.isFinite(ttl);
+	const countdown = useToastCountdown(toast.expiresAt, hasCountdown ? ttl : 0, paused);
 
 	return (
 		<div
@@ -102,27 +107,22 @@ function ToastItem({
 					event.stopPropagation();
 					onClose(toast);
 				}}
-				title={t("settings.dismiss")}
-				aria-label={t("settings.dismiss")}
+				title={t("shell.notificationDelete")}
+				aria-label={t("shell.notificationDelete")}
 			>
-				{/* The remaining lifetime drains around the × (desktop parity):
-				 * full on arrival, empty at expiry, frozen while the strip is
-				 * held. A card that never expires carries no ring. */}
-				{!isError && Number.isFinite(ttlFor(toast.kind, toast.priority)) && (
-					<svg
-						className="sh-toast-ring"
-						viewBox="0 0 24 24"
-						aria-hidden="true"
-						style={{ animationDuration: `${ttlFor(toast.kind, toast.priority)}ms` }}
-					>
+				{/* Track + draining progress arc (desktop parity), driven from
+				 * the store deadline so pause/reset/expiry all land on it. */}
+				{hasCountdown && (
+					<svg className="sh-toast-ring" viewBox="0 0 24 24" aria-hidden="true">
+						<circle className="sh-toast-ring-track" cx="12" cy="12" r="10.5" pathLength="100" fill="none" />
 						<circle
+							className="sh-toast-ring-progress"
 							cx="12"
 							cy="12"
 							r="10.5"
 							pathLength="100"
 							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.5"
+							style={{ strokeDashoffset: (1 - countdown) * 100 }}
 						/>
 					</svg>
 				)}
@@ -145,6 +145,7 @@ export function Toasts(): ReactNode {
 	const [focused, setFocused] = useState(false);
 	const paused = hovered || focused;
 	const deckHeld = hoverSettled || focused;
+	const wasPaused = useRef(false);
 	const [expanded, setExpanded] = useState(false);
 	const [leaving, setLeaving] = useState<readonly ActionToast[]>([]);
 	const exitTimers = useRef(new Set<number>());
@@ -177,10 +178,21 @@ export function Toasts(): ReactNode {
 	}, []);
 
 	useEffect(() => {
-		if (!paused) return;
-		for (const toast of toasts) {
-			if (Number.isFinite(toast.expiresAt)) pauseActionToast(toast.id);
+		if (!paused) {
+			wasPaused.current = false;
+			return;
 		}
+		for (const toast of toasts) {
+			if (!Number.isFinite(toast.expiresAt)) continue;
+			// Entering the held state resets each countdown to full before
+			// freezing it (desktop parity): leaving resumes a full lifetime.
+			if (!wasPaused.current) {
+				const ttl = ttlFor(toast.kind, toast.priority);
+				if (Number.isFinite(ttl)) setActionToastTtl(toast.id, ttl);
+			}
+			pauseActionToast(toast.id);
+		}
+		wasPaused.current = true;
 	}, [paused, toasts]);
 
 	useEffect(() => {

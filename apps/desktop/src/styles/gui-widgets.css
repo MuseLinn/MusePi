@@ -4534,16 +4534,13 @@
 	border-radius: var(--radius-2xl);
 	color: var(--color-text);
 	pointer-events: auto;
-	/* The fold transition lives HERE, on the base card, not under `[data-deck]`:
-	 * a transition declared only in the collapsed state is removed by the same
-	 * commit that removes the collapsed transform, so expanding snapped while
-	 * collapsing eased. Always-on (the sonner shape) makes both directions
-	 * animate; the FLIP in useDeckFlip covers the position change a transition
-	 * cannot interpolate. */
+	/* No transform transition here on purpose: every deck transform change is
+	 * a layout change the FLIP (`useDeckFlip`) already animates via WAAPI,
+	 * and a parallel CSS transition raced it — intermittently finishing a
+	 * card's move on the transition path while its siblings travelled on the
+	 * WAAPI path (the middle card visibly snapped). One motion path only. */
 	transform-origin: 50% 0;
-	transition:
-		transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
-		opacity 160ms ease;
+	transition: opacity 160ms ease;
 }
 
 /* The deck is the CARDS, not a decoration under them.
@@ -4793,32 +4790,31 @@
 	line-height: 1;
 	cursor: pointer;
 }
+/* Track + draining progress arc around the ×. The arc's dash offset is
+ * driven from the store deadline (useToastCountdown), not a CSS animation:
+ * CSS animations restart/freeze independently of pause/resume/reset writes,
+ * which is why the ring read as static wireframe that never decayed. */
 .gui-action-toast .gui-toast-ring {
 	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	color: var(--color-text-muted);
+	inset: -2px;
+	width: 22px;
+	height: 22px;
 	pointer-events: none;
 	transform: rotate(-90deg);
-	animation-name: gui-toast-ring;
-	animation-timing-function: linear;
-	animation-fill-mode: forwards;
+	overflow: visible;
 }
-/* The ring DRAINS: full circle on arrival (dashoffset 0), empty at expiry.
- * It ran the other way (empty → full), so a fresh card showed no ring at
- * all — the countdown was invisible exactly when it had the most to say. */
 .gui-toast-ring circle {
 	stroke-dasharray: 100;
-	stroke-dashoffset: 0;
 }
-.gui-action-toast[data-paused="true"] .gui-toast-ring {
-	animation-play-state: paused;
+.gui-toast-ring-track {
+	stroke: var(--color-text-faint);
+	stroke-width: 2;
+	opacity: 0.35;
 }
-@keyframes gui-toast-ring {
-	to {
-		stroke-dashoffset: 100;
-	}
+.gui-toast-ring-progress {
+	stroke: var(--color-text-muted);
+	stroke-width: 2.5;
+	stroke-linecap: round;
 }
 /* Reduced motion removes the countdown's meaning (no travelling deadline to
  * show), so the ring hides rather than freezing full. */
@@ -5700,7 +5696,9 @@
 	inset: 0;
 	border-radius: inherit;
 	border: 1px solid var(--glass-hairline);
-	box-shadow: var(--glass-shadow);
+	/* No shadow of their own: three stacked card shadows (head + two shells)
+	 * merge into one wrong smudge below the card. The head's shadow carries
+	 * the deck; the shells read by their borders and tint. */
 	/* A faded step of the card's own glass: `color` below 1 would void the
 	 * pane's backdrop sampling, so the tint is mixed instead. */
 	background: color-mix(in oklab, var(--glass-card-bg, transparent) 68%, transparent);
