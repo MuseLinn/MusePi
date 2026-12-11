@@ -49,6 +49,7 @@ import { getAgentDir } from "@musepi/pi-utils";
 import type { SessionPresencePhase } from "@musepi/pi-wire";
 import { parseBotAvatar } from "../../bots/look";
 import { botOpeningKickoff } from "../../bots/opening";
+import { type BotSection, readBotSections, writeBotSections } from "../../bots/sections";
 import {
 	BOT_AVATAR_PHOTO_MAX_BYTES,
 	BOT_AVATAR_PHOTO_MIMES,
@@ -252,6 +253,8 @@ export class BotService implements DaemonService {
 		"bot.avatarRemove": "avatarRemove",
 		"bot.templates": "templates",
 		"bot.opening": "opening",
+		"bot.sections": "sections",
+		"bot.sectionsSave": "sectionsSave",
 		"bot.works": "works",
 		"bot.workCancel": "workCancel",
 		"bot.workResume": "workResume",
@@ -550,6 +553,63 @@ export class BotService implements DaemonService {
 		});
 		await prompt(sessionId, text);
 		return { ok: true, started: true, sessionId };
+	}
+
+	/** The lane's custom sections, in panel order (see bots/sections.ts). */
+	sections(): BotSection[] {
+		return readBotSections(this.#dir());
+	}
+
+	/**
+	 * Replace the whole section arrangement. Whole-document like
+	 * `bot.upsert`: the caller reads, edits, writes back. A section without
+	 * an id gets one minted from its name; every named bot must exist —
+	 * a section pointing at a ghost bot would group nothing, loudly.
+	 */
+	sectionsSave(params: { sections?: unknown } = {}): BotSection[] {
+		const agentDir = this.#dir();
+		if (!Array.isArray(params.sections)) throw new Error("bot.sectionsSave: sections must be an array");
+		const taken = new Set<string>();
+		const sections: BotSection[] = [];
+		for (const raw of params.sections) {
+			if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+				throw new Error("bot.sectionsSave: each section must be an object");
+			}
+			const row = raw as { id?: unknown; name?: unknown; botIds?: unknown };
+			if (typeof row.name !== "string" || !row.name.trim()) {
+				throw new Error("bot.sectionsSave: each section needs a non-empty name");
+			}
+			const name = row.name.trim();
+			let id = typeof row.id === "string" && row.id.trim() ? row.id.trim() : "";
+			if (!id) {
+				const base =
+					name
+						.toLowerCase()
+						.replace(/[^a-z0-9._-]+/g, "-")
+						.replace(/^[.-]+|-+$/g, "")
+						.slice(0, 40) || "section";
+				id = base;
+				for (let suffix = 2; taken.has(id); suffix += 1) id = `${base}-${suffix}`;
+			}
+			if (taken.has(id)) throw new Error(`bot.sectionsSave: duplicate section id "${id}"`);
+			taken.add(id);
+			const rawIds = row.botIds === undefined ? [] : row.botIds;
+			if (!Array.isArray(rawIds)) throw new Error(`bot.sectionsSave: section "${name}" botIds must be an array`);
+			const botIds: string[] = [];
+			for (const rawId of rawIds) {
+				if (typeof rawId !== "string" || !rawId) {
+					throw new Error(`bot.sectionsSave: section "${name}" has a non-string bot id`);
+				}
+				if (!readBot(rawId, agentDir)) {
+					throw new Error(`bot.sectionsSave: unknown bot "${rawId}" in section "${name}"`);
+				}
+				if (!botIds.includes(rawId)) botIds.push(rawId);
+			}
+			sections.push({ id, name, botIds });
+		}
+		const saved = writeBotSections(sections, agentDir);
+		this.#notifyChanged();
+		return saved;
 	}
 
 	/**

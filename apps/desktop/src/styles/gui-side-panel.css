@@ -155,6 +155,149 @@
 	overflow: hidden;
 }
 
+/* The bot capsule's resting pill: the current bot's face in a hairline pill
+ * with a chevron. Hovering morphs it into the floating list card below —
+ * the pill itself never moves, the card grows from its edge. */
+.gui-bot-capsule-pill {
+	display: flex;
+	align-items: center;
+	gap: 1px;
+	padding: 3px 5px 3px 3px;
+	border: 1px solid color-mix(in oklab, var(--color-text-muted) 28%, transparent);
+	border-radius: 9999px;
+	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
+	color: var(--color-text-muted);
+	cursor: pointer;
+	flex-shrink: 0;
+}
+
+.gui-bot-capsule-pill:hover {
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
+}
+
+.gui-bot-capsule-chevron {
+	width: 11px;
+	height: 11px;
+	flex-shrink: 0;
+}
+
+/* The morphed-open card: fixed beside the pill (the aside clips overflow),
+ * entering with a short spring from the pill's edge. */
+.gui-bot-capsule-card {
+	position: fixed;
+	z-index: var(--z-overlay);
+	width: 288px;
+	max-height: min(70vh, 480px);
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface);
+	box-shadow: var(--gui-card-shadow);
+	/* Two-phase enter (mount offset, rAF flips data-enter): only the
+	 * transform travels — opacity starts at its resting value so the card
+	 * is never invisible if the enter frame is delayed. */
+	transform: translateX(-6px) scale(0.97);
+	transform-origin: left top;
+	transition: transform 180ms var(--spring-snappy, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.gui-bot-capsule-card[data-enter="true"] {
+	transform: none;
+}
+
+.gui-bot-capsule-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.gui-bot-capsule-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-bot-capsule-row:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+}
+
+.gui-bot-capsule-row-face {
+	display: flex;
+	flex-shrink: 0;
+	border-radius: 9999px;
+	overflow: hidden;
+}
+
+.gui-bot-capsule-row-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.gui-bot-capsule-row-name {
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-bot-capsule-row-preview {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-bot-capsule-actions {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	border-top: 1px solid var(--color-border);
+	padding-top: 6px;
+}
+
+.gui-bot-capsule-action {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-bot-capsule-action:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+}
+
+.gui-bot-capsule-action:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
 .gui-sidebar-header {
 	display: flex;
 	align-items: center;
@@ -1166,6 +1309,18 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-side-panel-section-title > .gui-side-panel-count {
 	flex: 0 0 auto;
 	overflow: visible;
+}
+
+/* A custom section header inside the bot list: same title shape, a beat of
+ * air above each group after the first, and its own "…" at the row's end. */
+.gui-bot-section-title {
+	margin-top: 8px;
+}
+.gui-bot-section-title:first-child {
+	margin-top: 0;
+}
+.gui-bot-section-more {
+	flex: none;
 }
 
 .gui-side-panel-row {

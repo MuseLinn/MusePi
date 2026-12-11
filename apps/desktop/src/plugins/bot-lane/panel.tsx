@@ -96,6 +96,13 @@ function faceBoxStyle(bot: Pick<BotRow, "id" | "color">, opts?: { transition?: b
 	};
 }
 
+/** One custom section as `bot.sections` sends it: a named group of bots. */
+export interface BotSectionRow {
+	id: string;
+	name: string;
+	botIds: string[];
+}
+
 /** One row as the daemon sends it: the identity plus what it last did. */
 export interface BotRow extends BotIdentity {
 	/** The bot's last reply, or null when it has never spoken and is idle.
@@ -567,10 +574,13 @@ export default function BotLanePanel({
 	const [menu, setMenu] = useState<
 		| { bot: BotRow; anchor?: HTMLElement; point?: MenuPoint }
 		| { group: GroupRow; anchor?: HTMLElement; point?: MenuPoint }
+		| { section: BotSectionRow; anchor?: HTMLElement; point?: MenuPoint }
 		/** The head's "+": every way to get a bot, in one place. */
 		| { create: true; anchor?: HTMLElement; point?: MenuPoint }
 		| null
 	>(null);
+	/** Custom sections (named bot groups), read on the same poll as the bots. */
+	const [sections, setSections] = useState<BotSectionRow[]>([]);
 	/** The bot whose settings dialog is open; null when closed. */
 	const [settingsFor, setSettingsFor] = useState<BotRow | null>(null);
 	/** The rooms this lane shows, read on the same poll as the bots. */
@@ -620,6 +630,14 @@ export default function BotLanePanel({
 				.catch(() => {
 					// An older daemon without the route leaves the lane's bots
 					// intact; the group half simply stays empty.
+				});
+			void rpc
+				.request<BotSectionRow[]>("bot.sections", {})
+				.then(list => {
+					if (alive) setSections(Array.isArray(list) ? list : []);
+				})
+				.catch(() => {
+					// An older daemon without the route leaves the lane unsectioned.
 				});
 			void rpc
 				.request<BotRow[]>("bot.list", {})
@@ -935,6 +953,97 @@ export default function BotLanePanel({
 	);
 
 	/**
+	 * Replace the whole section arrangement (whole-document save, like
+	 * `bot.upsert`): optimistic locally, authoritative from the save answer,
+	 * reloaded on failure so the panel never shows a grouping the daemon
+	 * refused.
+	 */
+	const saveSections = useCallback(
+		async (next: BotSectionRow[]): Promise<void> => {
+			if (!rpc) return;
+			setSections(next);
+			try {
+				const saved = await rpc.request<BotSectionRow[]>("bot.sectionsSave", { sections: next });
+				setSections(Array.isArray(saved) ? saved : next);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+				void rpc
+					.request<BotSectionRow[]>("bot.sections", {})
+					.then(list => setSections(Array.isArray(list) ? list : []))
+					.catch(() => {});
+			}
+		},
+		[rpc],
+	);
+
+	const createSection = useCallback(async (): Promise<void> => {
+		if (!rpc || busy) return;
+		setBusy(true);
+		try {
+			const name = await prompt({ title: t("agents.botsNewSection"), defaultValue: "" });
+			const trimmed = name?.trim();
+			if (!trimmed) return;
+			await saveSections([...sections, { id: "", name: trimmed, botIds: [] }]);
+		} finally {
+			setBusy(false);
+		}
+	}, [rpc, busy, prompt, sections, saveSections]);
+
+	const renameSection = useCallback(
+		async (target: BotSectionRow): Promise<void> => {
+			if (!rpc || busy) return;
+			setBusy(true);
+			try {
+				const name = await prompt({ title: t("settings.rename"), defaultValue: target.name });
+				const trimmed = name?.trim();
+				if (!trimmed || trimmed === target.name) return;
+				await saveSections(
+					sections.map(section => (section.id === target.id ? { ...section, name: trimmed } : section)),
+				);
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, prompt, sections, saveSections],
+	);
+
+	const deleteSection = useCallback(
+		async (target: BotSectionRow): Promise<void> => {
+			await saveSections(sections.filter(section => section.id !== target.id));
+		},
+		[sections, saveSections],
+	);
+
+	const moveSection = useCallback(
+		async (target: BotSectionRow, dir: -1 | 1): Promise<void> => {
+			const index = sections.findIndex(section => section.id === target.id);
+			const swap = index + dir;
+			if (index < 0 || swap < 0 || swap >= sections.length) return;
+			const next = [...sections];
+			const [moved] = next.splice(index, 1);
+			next.splice(swap, 0, moved!);
+			await saveSections(next);
+		},
+		[sections, saveSections],
+	);
+
+	/** Move one bot into a section (or out of sections entirely with null). */
+	const moveBotToSection = useCallback(
+		async (botId: string, sectionId: string | null): Promise<void> => {
+			const next = sections.map(section => ({
+				...section,
+				botIds: section.botIds.filter(id => id !== botId),
+			}));
+			if (sectionId !== null) {
+				const target = next.find(section => section.id === sectionId);
+				if (target) target.botIds = [...target.botIds, botId];
+			}
+			await saveSections(next);
+		},
+		[sections, saveSections],
+	);
+
+	/**
 	 * Duplicate a bot and open the copy.
 	 *
 	 * Opening it is the reference's behaviour and the useful one: a copy nobody
@@ -1030,6 +1139,7 @@ export default function BotLanePanel({
 	const menuAnchor = menu?.point ?? menu?.anchor ?? null;
 	const menuBot = menu !== null && "bot" in menu ? menu.bot : null;
 	const menuGroup = menu !== null && "group" in menu ? menu.group : null;
+	const menuSection = menu !== null && "section" in menu ? menu.section : null;
 	const menuCreate = menu !== null && "create" in menu;
 	const menuApi = useFloatingMenu(
 		menu !== null,
@@ -1395,6 +1505,61 @@ export default function BotLanePanel({
 		const ordered = pinFirst(visible);
 		const tiles = tiledBots(ordered);
 		const rows = ordered.filter(bot => !tiles.includes(bot));
+		// Custom sections group the LIST rows (tiles stay the pinned zone,
+		// above, for the same mutually-exclusive reason as pinning): sections
+		// in saved order first, unsectioned bots last under the Bots title.
+		// A bot a section no longer lists (deleted elsewhere) simply does not
+		// appear — the save path prunes ghosts, the read path ignores them.
+		const sectionByBot = new Map<string, string>();
+		for (const section of sections) {
+			for (const botId of section.botIds) {
+				if (!sectionByBot.has(botId)) sectionByBot.set(botId, section.id);
+			}
+		}
+		type RowItem = { kind: "section"; section: BotSectionRow; count: number } | { kind: "bot"; bot: BotRow };
+		const rowItems: RowItem[] = [];
+		for (const section of sections) {
+			const members = rows.filter(bot => sectionByBot.get(bot.id) === section.id);
+			if (members.length === 0) continue;
+			rowItems.push({ kind: "section", section, count: members.length });
+			for (const bot of members) rowItems.push({ kind: "bot", bot });
+		}
+		const unsectioned = rows.filter(bot => !sectionByBot.has(bot.id));
+		for (const bot of unsectioned) rowItems.push({ kind: "bot", bot });
+		const renderSectionHeader = (section: BotSectionRow, count: number): ReactNode => (
+			<div
+				className="gui-side-panel-section-title gui-bot-section-title"
+				data-bot-section={section.id}
+				role="presentation"
+			>
+				<span>{section.name}</span>
+				<span className="gui-side-panel-count">{count}</span>
+				<button
+					type="button"
+					className="gui-bot-row-verb gui-bot-section-more"
+					aria-haspopup="menu"
+					aria-expanded={menuSection?.id === section.id}
+					aria-label={t("agents.botsMoreActions")}
+					title={t("agents.botsMoreActions")}
+					disabled={rpc === null || rpc === undefined || busy}
+					onClick={event => {
+						event.stopPropagation();
+						const trigger = event.currentTarget;
+						setMenu(previous =>
+							previous !== null && "section" in previous && previous.section.id === section.id
+								? null
+								: { section, anchor: trigger },
+						);
+					}}
+				>
+					<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
+						<circle cx="5" cy="12" r="1.7" fill="currentColor" />
+						<circle cx="12" cy="12" r="1.7" fill="currentColor" />
+						<circle cx="19" cy="12" r="1.7" fill="currentColor" />
+					</svg>
+				</button>
+			</div>
+		);
 		// Only offer a zone while a draggable bot is in flight: an empty dashed
 		// box on a still panel is chrome for a gesture nobody started. Read from
 		// the ref, so the row that would move is known on the FIRST `dragover`.
@@ -1658,10 +1823,10 @@ export default function BotLanePanel({
 					 *  of here — a heading saying "4" over no rows reads as a panel
 					 *  that failed to load. With nothing left to list, the heading
 					 *  goes too; the section itself stays as the unpin drop target. */}
-					{rows.length > 0 && (
+					{unsectioned.length > 0 && (
 						<div className="gui-side-panel-section-title">
 							<span>{t("agents.botsTitle")}</span>
-							<span className="gui-side-panel-count">{rows.length}</span>
+							<span className="gui-side-panel-count">{unsectioned.length}</span>
 						</div>
 					)}
 					{/* With every bot pinned this section has no rows, and a section
@@ -1675,129 +1840,138 @@ export default function BotLanePanel({
 							{t("agents.botsUnpinHint")}
 						</div>
 					)}
-					{rows.map(bot => (
-						<div
-							key={bot.id}
-							role="tab"
-							tabIndex={0}
-							data-bot-id={bot.id}
-							aria-selected={bot.id === selectedId}
-							className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}${draggingId === bot.id ? " gui-bot-row--dragging" : ""}`}
-							title={bot.activity?.text}
-							data-archived={bot.archivedAt !== undefined ? "true" : undefined}
-							{...dragProps(bot)}
-							onClick={() => {
-								setSelectedId(bot.id);
-								void openBot(bot);
-							}}
-							// A div cannot lean on the browser's own activation, so the
-							// two keys that activate a button are handled here — the row
-							// behaves as the tab it claims to be.
-							onKeyDown={event => {
-								if (event.key !== "Enter" && event.key !== " ") return;
-								event.preventDefault();
-								setSelectedId(bot.id);
-								void openBot(bot);
-							}}
-							// Right-click is the reference's second route to the same
-							// actions (DS Bot's rows carry no buttons at all), and it
-							// works without revealing anything on hover.
-							onContextMenu={event => {
-								event.preventDefault();
-								setSelectedId(bot.id);
-								setMenu({ bot, point: { x: event.clientX, y: event.clientY } });
-							}}
-						>
-							{/* The same state-aware avatar the chat draws, seeded on the
-							 *  id so it never moves. It is one object across the lane and
-							 *  the conversation, and its expression follows the bot's
-							 *  state. Under the default orb preset every bot renders the
-							 *  same sphere, so two bots called "Assistant" are told apart
-							 *  by their names — the seeded presets (Aora, punk) differ by
-							 *  face as well. */}
-							<span
-								className="gui-bot-row-face"
-								data-bot-face={bot.id}
-								style={faceBoxStyle(bot, { transition: true })}
-								aria-hidden="true"
-							>
-								<AgentAvatar
-									state={botFaceState(bot.activity, unread.has(bot.id))}
-									signals={botFaceSignals(bot.activity)}
-									size={32}
-									preset={faceOf(bot).preset}
-									seed={faceOf(bot).seed}
-									style={faceOf(bot).style}
-									tint={bot.color}
-									photoSrc={botPhotos[bot.id]}
-								/>
-							</span>
-							<span className="gui-bot-row-text">
-								{/* Name, then the role label when the identity carries one. The
-								 *  title is data now (bot.title), not the first line of the
-								 *  identity note, so the row can show it without editorial
-								 *  guessing. An archived bot says so in the same line: the row
-								 *  would otherwise look live while being out of the lane. */}
-								<span className="gui-bot-row-name">
-									<span className="gui-bot-row-name-text">{bot.name}</span>
-									{bot.title ? <span className="gui-bot-row-title">{bot.title}</span> : null}
-									{bot.archivedAt !== undefined ? (
-										<span className="gui-bot-row-archived">{t("agents.botsArchived")}</span>
-									) : null}
-									{bot.private === true ? (
-										<span className="gui-bot-row-private">{t("agents.botsPrivate")}</span>
-									) : null}
-								</span>
-								{/* What it last did, one line, truncated: the reference's
-								 *  rows answer "which bot do I want" before opening one.
-								 *  A bot that has never spoken falls back to what it is
-								 *  FOR — "no messages yet" is a placeholder where the
-								 *  person's own sentence belongs. */}
-								<span className="gui-bot-row-activity">{rowSubtitle(bot) || t("agents.botsNoActivity")}</span>
-							</span>
-							{/* ONE trigger, revealed on hover or keyboard focus. The actions
-							 *  themselves live in a floating menu; a row carrying four
-							 *  inline verbs read as a toolbar, which is the shape this lane
-							 *  exists to avoid. */}
-							<span className="gui-bot-row-more" data-open={menuBot?.id === bot.id ? "true" : undefined}>
-								<button
-									type="button"
-									className="gui-bot-row-verb"
-									data-bot-action="more"
-									aria-haspopup="menu"
-									aria-expanded={menuBot?.id === bot.id}
-									aria-label={t("agents.botsMoreActions")}
-									title={t("agents.botsMoreActions")}
-									disabled={rpc === null || rpc === undefined || busy}
-									onClick={event => {
-										event.stopPropagation();
-										setSelectedId(bot.id);
-										// Capture the element BEFORE the update: `currentTarget` is
-										// nulled once dispatch ends, so reading it inside the updater
-										// left the menu without an anchor, and it never positioned.
-										const trigger = event.currentTarget;
-										setMenu(previous =>
-											previous !== null && "bot" in previous && previous.bot.id === bot.id
-												? null
-												: { bot, anchor: trigger },
-										);
-									}}
-								>
-									<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
-										<circle cx="5" cy="12" r="1.7" fill="currentColor" />
-										<circle cx="12" cy="12" r="1.7" fill="currentColor" />
-										<circle cx="19" cy="12" r="1.7" fill="currentColor" />
-									</svg>
-								</button>
-							</span>
-							{/* Unread: something arrived that this client has not looked
-							 *  at. A dot rather than a count — the row is one line, and
-							 *  "how many" is not a question a conversation can answer. */}
-							{unread.has(bot.id) ? (
-								<span className="gui-bot-row-unread" aria-label={t("agents.botsUnread")} />
-							) : null}
-						</div>
-					))}
+					{rowItems.map(item =>
+						item.kind === "section"
+							? renderSectionHeader(item.section, item.count)
+							: ((bot: BotRow) => (
+									<div
+										key={bot.id}
+										role="tab"
+										tabIndex={0}
+										data-bot-id={bot.id}
+										aria-selected={bot.id === selectedId}
+										className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}${draggingId === bot.id ? " gui-bot-row--dragging" : ""}`}
+										title={bot.activity?.text}
+										data-archived={bot.archivedAt !== undefined ? "true" : undefined}
+										{...dragProps(bot)}
+										onClick={() => {
+											setSelectedId(bot.id);
+											void openBot(bot);
+										}}
+										// A div cannot lean on the browser's own activation, so the
+										// two keys that activate a button are handled here — the row
+										// behaves as the tab it claims to be.
+										onKeyDown={event => {
+											if (event.key !== "Enter" && event.key !== " ") return;
+											event.preventDefault();
+											setSelectedId(bot.id);
+											void openBot(bot);
+										}}
+										// Right-click is the reference's second route to the same
+										// actions (DS Bot's rows carry no buttons at all), and it
+										// works without revealing anything on hover.
+										onContextMenu={event => {
+											event.preventDefault();
+											setSelectedId(bot.id);
+											setMenu({ bot, point: { x: event.clientX, y: event.clientY } });
+										}}
+									>
+										{/* The same state-aware avatar the chat draws, seeded on the
+										 *  id so it never moves. It is one object across the lane and
+										 *  the conversation, and its expression follows the bot's
+										 *  state. Under the default orb preset every bot renders the
+										 *  same sphere, so two bots called "Assistant" are told apart
+										 *  by their names — the seeded presets (Aora, punk) differ by
+										 *  face as well. */}
+										<span
+											className="gui-bot-row-face"
+											data-bot-face={bot.id}
+											style={faceBoxStyle(bot, { transition: true })}
+											aria-hidden="true"
+										>
+											<AgentAvatar
+												state={botFaceState(bot.activity, unread.has(bot.id))}
+												signals={botFaceSignals(bot.activity)}
+												size={32}
+												preset={faceOf(bot).preset}
+												seed={faceOf(bot).seed}
+												style={faceOf(bot).style}
+												tint={bot.color}
+												photoSrc={botPhotos[bot.id]}
+											/>
+										</span>
+										<span className="gui-bot-row-text">
+											{/* Name, then the role label when the identity carries one. The
+											 *  title is data now (bot.title), not the first line of the
+											 *  identity note, so the row can show it without editorial
+											 *  guessing. An archived bot says so in the same line: the row
+											 *  would otherwise look live while being out of the lane. */}
+											<span className="gui-bot-row-name">
+												<span className="gui-bot-row-name-text">{bot.name}</span>
+												{bot.title ? <span className="gui-bot-row-title">{bot.title}</span> : null}
+												{bot.archivedAt !== undefined ? (
+													<span className="gui-bot-row-archived">{t("agents.botsArchived")}</span>
+												) : null}
+												{bot.private === true ? (
+													<span className="gui-bot-row-private">{t("agents.botsPrivate")}</span>
+												) : null}
+											</span>
+											{/* What it last did, one line, truncated: the reference's
+											 *  rows answer "which bot do I want" before opening one.
+											 *  A bot that has never spoken falls back to what it is
+											 *  FOR — "no messages yet" is a placeholder where the
+											 *  person's own sentence belongs. */}
+											<span className="gui-bot-row-activity">
+												{rowSubtitle(bot) || t("agents.botsNoActivity")}
+											</span>
+										</span>
+										{/* ONE trigger, revealed on hover or keyboard focus. The actions
+										 *  themselves live in a floating menu; a row carrying four
+										 *  inline verbs read as a toolbar, which is the shape this lane
+										 *  exists to avoid. */}
+										<span
+											className="gui-bot-row-more"
+											data-open={menuBot?.id === bot.id ? "true" : undefined}
+										>
+											<button
+												type="button"
+												className="gui-bot-row-verb"
+												data-bot-action="more"
+												aria-haspopup="menu"
+												aria-expanded={menuBot?.id === bot.id}
+												aria-label={t("agents.botsMoreActions")}
+												title={t("agents.botsMoreActions")}
+												disabled={rpc === null || rpc === undefined || busy}
+												onClick={event => {
+													event.stopPropagation();
+													setSelectedId(bot.id);
+													// Capture the element BEFORE the update: `currentTarget` is
+													// nulled once dispatch ends, so reading it inside the updater
+													// left the menu without an anchor, and it never positioned.
+													const trigger = event.currentTarget;
+													setMenu(previous =>
+														previous !== null && "bot" in previous && previous.bot.id === bot.id
+															? null
+															: { bot, anchor: trigger },
+													);
+												}}
+											>
+												<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
+													<circle cx="5" cy="12" r="1.7" fill="currentColor" />
+													<circle cx="12" cy="12" r="1.7" fill="currentColor" />
+													<circle cx="19" cy="12" r="1.7" fill="currentColor" />
+												</svg>
+											</button>
+										</span>
+										{/* Unread: something arrived that this client has not looked
+										 *  at. A dot rather than a count — the row is one line, and
+										 *  "how many" is not a question a conversation can answer. */}
+										{unread.has(bot.id) ? (
+											<span className="gui-bot-row-unread" aria-label={t("agents.botsUnread")} />
+										) : null}
+									</div>
+								))(item.bot),
+					)}
 				</div>
 			</>
 		);
@@ -2185,6 +2359,17 @@ export default function BotLanePanel({
 								>
 									{t("agents.botsImport")}
 								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-create-section"
+									onClick={() => {
+										setMenu(null);
+										void createSection();
+									}}
+								>
+									{t("agents.botsNewSection")}
+								</button>
 							</>
 						) : menuBot !== null ? (
 							<>
@@ -2252,6 +2437,33 @@ export default function BotLanePanel({
 										{menuBot.archivedAt === undefined ? t("agents.botsArchive") : t("agents.botsUnarchive")}
 									</button>
 								)}
+								{/* Section placement stays with the other placement verbs:
+								 *  move into a section, or out of the one it is in. */}
+								{sections.length > 0 ? (
+									<>
+										<div className="gui-bot-menu-sep" />
+										{sections.map(section => {
+											const mine = section.botIds.includes(menuBot.id);
+											return (
+												<button
+													key={section.id}
+													type="button"
+													className="gui-menu-item"
+													data-bot-action={mine ? "menu-unsection" : "menu-move-section"}
+													onClick={() => {
+														const target = menuBot;
+														setMenu(null);
+														void moveBotToSection(target.id, mine ? null : section.id);
+													}}
+												>
+													{mine
+														? t("agents.botsRemoveFromSection", { name: section.name })
+														: t("agents.botsMoveToSection", { name: section.name })}
+												</button>
+											);
+										})}
+									</>
+								) : null}
 								{/* The mirror of 从文件导入: a bot could come in and never go
 								 *  out. It sits with the other identity facts, above settings. */}
 								<button
@@ -2376,6 +2588,58 @@ export default function BotLanePanel({
 									}}
 								>
 									{t("agents.groupsDelete")}
+								</button>
+							</>
+						) : menuSection !== null ? (
+							<>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-section-action="menu-rename"
+									onClick={() => {
+										const target = menuSection;
+										setMenu(null);
+										void renameSection(target);
+									}}
+								>
+									{t("settings.rename")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-section-action="menu-up"
+									onClick={() => {
+										const target = menuSection;
+										setMenu(null);
+										void moveSection(target, -1);
+									}}
+								>
+									{t("agents.botsSectionMoveUp")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-section-action="menu-down"
+									onClick={() => {
+										const target = menuSection;
+										setMenu(null);
+										void moveSection(target, 1);
+									}}
+								>
+									{t("agents.botsSectionMoveDown")}
+								</button>
+								<div className="gui-bot-menu-sep" />
+								<button
+									type="button"
+									className="gui-menu-item gui-menu-item--danger"
+									data-section-action="menu-delete"
+									onClick={() => {
+										const target = menuSection;
+										setMenu(null);
+										void deleteSection(target);
+									}}
+								>
+									{t("agents.botsSectionDelete")}
 								</button>
 							</>
 						) : null,

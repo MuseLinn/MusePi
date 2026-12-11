@@ -7286,6 +7286,12 @@ export class DaemonServer {
 			case "bot.templates": {
 				return this.#services.get<BotService>("bots").templates();
 			}
+			case "bot.sections": {
+				return this.#services.get<BotService>("bots").sections();
+			}
+			case "bot.sectionsSave": {
+				return this.#services.get<BotService>("bots").sectionsSave((params ?? {}) as { sections?: unknown });
+			}
 			case "bot.works": {
 				return this.#services.get<BotService>("bots").works((params ?? {}) as { id?: unknown });
 			}
