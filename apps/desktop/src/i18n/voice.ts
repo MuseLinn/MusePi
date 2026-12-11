@@ -197,6 +197,12 @@ const zhVoice = {
 	"Correction suggestion": "修改建议",
 	"Add as replacement": "加入替换表",
 	Dismiss: "忽略",
+	"Confirm delete": "确认删除",
+	"Add pair": "添加替换",
+	"Replacement (empty deletes)": "替换为（留空则删除）",
+	"Heard text": "听写文本",
+	"Hold the shortcut while speaking; release to transcribe and paste.": "按住快捷键说话，松开即转写并粘贴。",
+	"Press the shortcut once to start, press it again to finish.": "按一次快捷键开始，再按一次结束。",
 } as const;
 
 registerTranslations("zh-CN", zhVoice);
@@ -393,4 +399,12 @@ registerTranslations("en-US", {
 	"Correction suggestion": "Correction suggestion",
 	"Add as replacement": "Add as replacement",
 	Dismiss: "Dismiss",
+	"Confirm delete": "Confirm delete",
+	"Add pair": "Add pair",
+	"Replacement (empty deletes)": "Replacement (empty deletes)",
+	"Heard text": "Heard text",
+	"Hold the shortcut while speaking; release to transcribe and paste.":
+		"Hold the shortcut while speaking; release to transcribe and paste.",
+	"Press the shortcut once to start, press it again to finish.":
+		"Press the shortcut once to start, press it again to finish.",
 } as const satisfies Record<keyof typeof zhVoice, string>);

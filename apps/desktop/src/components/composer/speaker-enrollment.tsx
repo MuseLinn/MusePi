@@ -1,5 +1,5 @@
 import { tLoose } from "@musepi/client-core";
-import { Check, CircleAlert, LoaderCircle, Mic } from "lucide";
+import { Check, CircleAlert, X as CloseIconData, LoaderCircle, Mic } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import "../../i18n/voice";
@@ -41,8 +41,11 @@ export function SpeakerEnrollment({
 	const [level, setLevel] = useState(0);
 	const [phase, setPhase] = useState<EnrollmentPhase>("idle");
 	const [error, setError] = useState("");
+	const [elapsed, setElapsed] = useState(0);
+	const [confirmDelete, setConfirmDelete] = useState(false);
 	const recorder = useRef<EnrollmentCapture | null>(null);
 	const acceptanceTimer = useRef<number | null>(null);
+	const deleteTimer = useRef<number | null>(null);
 	const generation = useRef(0);
 	const wasOpen = useRef(open);
 
@@ -51,9 +54,28 @@ export function SpeakerEnrollment({
 		acceptanceTimer.current = null;
 	};
 
+	const clearDeleteArm = (): void => {
+		if (deleteTimer.current !== null) window.clearTimeout(deleteTimer.current);
+		deleteTimer.current = null;
+		setConfirmDelete(false);
+	};
+
+	// Elapsed clock for the recording phase (tabular seconds in the status
+	// line); the capture's level callback alone says nothing about time.
+	useEffect(() => {
+		if (phase !== "recording") return;
+		setElapsed(0);
+		const startedAt = Date.now();
+		const timer = window.setInterval(() => {
+			setElapsed(Math.floor((Date.now() - startedAt) / 1000));
+		}, 250);
+		return () => window.clearInterval(timer);
+	}, [phase]);
+
 	const cancel = (): void => {
 		generation.current += 1;
 		clearAcceptance();
+		clearDeleteArm();
 		recorder.current?.stop();
 		recorder.current = null;
 		setPhase("idle");
@@ -73,6 +95,7 @@ export function SpeakerEnrollment({
 		() => () => {
 			generation.current += 1;
 			clearAcceptance();
+			clearDeleteArm();
 			recorder.current?.stop();
 		},
 		[],
@@ -85,6 +108,7 @@ export function SpeakerEnrollment({
 			return;
 		}
 		clearAcceptance();
+		clearDeleteArm();
 		const current = generation.current;
 		setError("");
 		setLevel(0);
@@ -147,11 +171,25 @@ export function SpeakerEnrollment({
 			setCount(0);
 			setError("");
 			setPhase("idle");
+			setConfirmDelete(false);
 			onChanged?.();
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : String(cause));
 			setPhase("error");
 		}
+	};
+
+	// Destructive actions end in an explicit second press (design-system
+	// rule): the first click arms the button for a few seconds.
+	const onDeleteClick = (): void => {
+		if (!confirmDelete) {
+			setConfirmDelete(true);
+			if (deleteTimer.current !== null) window.clearTimeout(deleteTimer.current);
+			deleteTimer.current = window.setTimeout(() => setConfirmDelete(false), 4000);
+			return;
+		}
+		clearDeleteArm();
+		void remove();
 	};
 
 	const status =
@@ -188,7 +226,12 @@ export function SpeakerEnrollment({
 		>
 			<HeightMorph morphKey={`${count}:${phase}`} className="gui-voice-enroll-body">
 				<div className="gui-voice-enroll-heading">
-					{phase === "complete" ? tLoose("Voice ready") : tLoose("Your voice")}
+					<span className="gui-voice-enroll-title">
+						{phase === "complete" ? tLoose("Voice ready") : tLoose("Your voice")}
+					</span>
+					<button type="button" className="gui-icon-btn" onClick={cancel} aria-label={tLoose("Cancel")}>
+						<MorphIcon icon={CloseIconData} size={16} />
+					</button>
 				</div>
 				<div
 					className="gui-voice-enroll-stage"
@@ -210,35 +253,43 @@ export function SpeakerEnrollment({
 						<MorphIcon icon={icon} size={30} spring="snappy" />
 					</div>
 				</div>
-				<div
-					className="gui-voice-enroll-progress"
-					role="progressbar"
-					aria-label={tLoose("Voice enrollment")}
-					aria-valuemin={0}
-					aria-valuemax={4}
-					aria-valuenow={count}
-					aria-valuetext={`${count} / 4`}
-				>
-					{PROMPTS.slice(0, 4).map((_, index) => (
-						<i key={index} data-complete={index < count} />
-					))}
+				<div className="gui-voice-enroll-progressrow">
+					<div
+						className="gui-voice-enroll-progress"
+						role="progressbar"
+						aria-label={tLoose("Voice enrollment")}
+						aria-valuemin={0}
+						aria-valuemax={4}
+						aria-valuenow={count}
+						aria-valuetext={`${count} / 4`}
+					>
+						{PROMPTS.slice(0, 4).map((_, index) => (
+							<i key={index} data-complete={index < count} />
+						))}
+					</div>
+					<span className="gui-voice-enroll-progresscount">
+						{Math.min(count + (phase === "complete" ? 0 : 1), 4)} / 4
+					</span>
 				</div>
 				<div className="gui-voice-enroll-copy" key={`${count}:${phase === "complete" ? "complete" : "prompt"}`}>
 					<p className="gui-voice-enroll-state" role="status" aria-live="polite">
 						{status}
+						{phase === "recording" && <span className="gui-voice-enroll-state-time"> · {elapsed}s</span>}
 					</p>
-					{phase !== "complete" && (
-						<p className="gui-voice-enroll-instruction">
-							{count === 4
-								? tLoose("Read one new phrase to verify your voice")
-								: tLoose("Read this phrase aloud")}
+					<div className="gui-voice-enroll-promptcard">
+						{phase !== "complete" && (
+							<p className="gui-voice-enroll-instruction">
+								{count === 4
+									? tLoose("Read one new phrase to verify your voice")
+									: tLoose("Read this phrase aloud")}
+							</p>
+						)}
+						<p className="gui-voice-enroll-prompt">
+							{phase === "complete"
+								? tLoose("Only your voiceprint is stored on this device.")
+								: tLoose(PROMPTS[count] ?? PROMPTS[0]!)}
 						</p>
-					)}
-					<p className="gui-voice-enroll-prompt">
-						{phase === "complete"
-							? tLoose("Only your voiceprint is stored on this device.")
-							: tLoose(PROMPTS[count] ?? PROMPTS[0]!)}
-					</p>
+					</div>
 				</div>
 				<div className="gui-voice-enroll-feedback">
 					<Reveal open={Boolean(error)} className="gui-voice-enroll-error">
@@ -246,14 +297,18 @@ export function SpeakerEnrollment({
 					</Reveal>
 				</div>
 				<div className="gui-voice-enroll-actions">
+					{(phase === "complete" || hasProfile) && (
+						<button
+							type="button"
+							className={`gui-btn gui-voice-enroll-delete${confirmDelete ? " gui-voice-enroll-delete--armed" : ""}`}
+							onClick={onDeleteClick}
+						>
+							{confirmDelete ? tLoose("Confirm delete") : tLoose("Delete voiceprint")}
+						</button>
+					)}
 					{phase !== "complete" && (
 						<button type="button" className="gui-btn" onClick={cancel}>
 							{tLoose("Cancel")}
-						</button>
-					)}
-					{(phase === "complete" || hasProfile) && (
-						<button type="button" className="gui-btn" onClick={() => void remove()}>
-							{tLoose("Delete voiceprint")}
 						</button>
 					)}
 					<button

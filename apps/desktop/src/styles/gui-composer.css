@@ -687,25 +687,56 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.gui-dictation-replacements {
-	display: block;
-	box-sizing: border-box;
+.gui-dictation-pairs {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
 	margin: 2px 0 8px 30px;
-	width: calc(100% - 30px);
-	padding: 8px 10px;
+}
+
+.gui-dictation-pair {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-dictation-pair-input {
+	flex: 1;
+	min-width: 0;
+	height: 30px;
+	padding: 0 10px;
 	border: 0.5px solid var(--border);
 	border-radius: var(--radius-md);
 	background: var(--color-surface-raised);
 	color: var(--color-text);
-	font-family: var(--font-mono);
-	font-size: var(--ui-font-size-xs);
-	line-height: 18px;
-	resize: vertical;
+	font-size: var(--ui-font-size-sm);
 }
 
-.gui-dictation-replacements:focus-visible {
+.gui-dictation-pair-input:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: -1px;
+}
+
+.gui-dictation-pair-arrow {
+	flex: none;
+	color: var(--color-text-faint);
+}
+
+.gui-dictation-pair-add {
+	margin: 0 0 8px 30px;
+	padding: 4px 10px;
+	border: 0.5px dashed var(--border);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 18px;
+	cursor: pointer;
+}
+
+.gui-dictation-pair-add:hover {
+	color: var(--color-text);
+	background: var(--color-surface-raised);
 }
 
 .gui-dictation-try {
@@ -996,24 +1027,31 @@
 }
 
 .gui-dialog.gui-voice-enroll {
-	width: min(600px, 90vw);
+	width: min(480px, 92vw);
 }
 
 .gui-voice-enroll-body {
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 14px;
-	min-height: 410px;
+	align-items: stretch;
+	gap: 12px;
+	padding: 18px 22px 16px;
 	text-align: center;
 }
 
 .gui-voice-enroll-heading {
-	font-size: 20px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.gui-voice-enroll-title {
+	font-size: 15px;
 	font-weight: 600;
 	letter-spacing: -0.01em;
+	text-align: left;
 }
 
 .gui-voice-enroll-stage {
@@ -1022,8 +1060,9 @@
 	position: relative;
 	display: grid;
 	place-items: center;
-	width: 126px;
-	height: 126px;
+	align-self: center;
+	width: 112px;
+	height: 112px;
 	flex: none;
 	color: var(--enroll-state-color);
 }
@@ -1064,8 +1103,8 @@
 .gui-voice-enroll-orb {
 	display: grid;
 	place-items: center;
-	width: 92px;
-	height: 92px;
+	width: 80px;
+	height: 80px;
 	border: 1px solid color-mix(in oklab, var(--enroll-state-color) 42%, var(--glass-border));
 	border-radius: 50%;
 	background:
@@ -1107,6 +1146,12 @@
 	}
 }
 
+.gui-voice-enroll-progressrow {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
 .gui-voice-enroll-progress {
 	display: flex;
 	gap: 8px;
@@ -1114,8 +1159,8 @@
 }
 
 .gui-voice-enroll-progress i {
-	width: 30px;
-	height: 4px;
+	width: 34px;
+	height: 5px;
 	border-radius: 999px;
 	background: var(--border);
 	transition: background var(--gui-motion-fade-in) ease;
@@ -1125,37 +1170,57 @@
 	background: var(--color-accent);
 }
 
+.gui-voice-enroll-progresscount {
+	margin-left: auto;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+}
+
 .gui-voice-enroll-copy {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	min-height: 112px;
+	align-items: stretch;
 	animation: gui-fade-in var(--gui-motion-fade-in) ease;
 }
 
 .gui-voice-enroll-state {
+	align-self: center;
+	margin: 0;
 	font-size: var(--ui-font-size-sm);
 	font-weight: 550;
 	color: var(--enroll-state-color, var(--color-text));
 }
 
+.gui-voice-enroll-state-time {
+	font-variant-numeric: tabular-nums;
+	opacity: 0.85;
+}
+
+.gui-voice-enroll-promptcard {
+	margin-top: 10px;
+	padding: 12px 14px;
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface-raised) 62%, transparent);
+	text-align: left;
+}
+
 .gui-voice-enroll-instruction {
-	margin-top: 8px;
+	margin: 0;
 	font-size: var(--ui-font-size-xs);
 	color: var(--color-text-muted);
 }
 
 .gui-voice-enroll-prompt {
-	max-width: 380px;
 	min-height: 48px;
-	margin-top: 4px;
+	margin: 6px 0 0;
 	font-size: 16px;
 	line-height: 24px;
 }
 
 .gui-voice-enroll-feedback {
 	align-self: stretch;
-	min-height: 20px;
 }
 
 .gui-voice-enroll-error {
@@ -1165,9 +1230,19 @@
 
 .gui-voice-enroll-actions {
 	display: flex;
-	justify-content: center;
+	align-items: center;
 	flex-wrap: wrap;
 	gap: 8px;
+}
+
+.gui-voice-enroll-delete {
+	margin-right: auto;
+	color: var(--color-danger);
+}
+
+.gui-voice-enroll-delete--armed {
+	background: var(--color-danger);
+	color: #fff;
 }
 
 .gui-motion-off .gui-voice-enroll-orb,
@@ -2158,6 +2233,21 @@ button.gui-stats-pill {
  * a click reads as a no-op until the handler's effect lands. */
 .gui-btn:active:not(:disabled) {
 	transform: scale(0.97);
+}
+
+/* Primary action: the one accent-filled button on a surface (same token
+ * pair as .gui-cp-btn--primary). This class was used by the voice
+ * enrollment dialog without ever being defined — its primary rendered
+ * as a plain glass button, indistinguishable from Cancel. */
+.gui-btn--primary {
+	background: var(--color-accent, var(--accent));
+	color: var(--accent-fg, #fff);
+	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent);
+}
+
+.gui-btn--primary:hover:not(:disabled) {
+	background: var(--accent-hover, var(--color-accent, var(--accent)));
+	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent);
 }
 
 /* Focus: base.css drops the global ring so the control must carry it. */
