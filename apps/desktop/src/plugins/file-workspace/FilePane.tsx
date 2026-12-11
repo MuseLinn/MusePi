@@ -1,5 +1,14 @@
 import type { RpcClient } from "@musepi/client-core";
-import { highlightToCodeHtml, ImageLightbox, Markdown, Segmented, type SegmentedOption, t } from "@musepi/client-core";
+import {
+	highlightToCodeHtml,
+	ImageLightbox,
+	Markdown,
+	Segmented,
+	type SegmentedOption,
+	t,
+	unmarkImageOrigin,
+	veilImageOrigin,
+} from "@musepi/client-core";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import { Icon } from "@musepi/client-ui-primitives";
 import { renderAsync as renderDocx } from "docx-preview";
@@ -86,6 +95,7 @@ import { previewMappingFor } from "../../lib/preview-from-viewer";
 import { pathBaseName } from "../../lib/project-label";
 import { useConfirm } from "../../lib/prompt-dialog";
 import { captureSelectionContext } from "../../lib/selection-capture";
+import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "../../lib/view-transition";
 import { directoriesEqual } from "../../lib/workspace-projects";
 import "../../styles/gui-file-workspace.css";
 import { MarkdownMetadata } from "./MarkdownMetadata";
@@ -601,7 +611,49 @@ export function FilePane({
 	// panel, consulted when a preview opens so the header can name the artifact
 	// the file belongs to.
 	const { byDir: artifactByDir } = useArtifactIndex(rpc, cwd);
-	const [lightbox, setLightbox] = useState<{ src: string; name: string } | null>(null);
+	const [lightbox, setLightbox] = useState<{
+		src: string;
+		name: string;
+		open: boolean;
+		/** The in-pane preview `<img>` the lightbox flies from/to. */
+		originEl: HTMLElement | null;
+		/** WAAPI fallback rect, re-measured at close like the other hosts. */
+		originRect: { left: number; top: number; width: number; height: number } | null;
+	} | null>(null);
+	const vtAllowed = sharedSurfaceTransitionAllowed();
+	const openLightbox = (src: string, name: string, el: HTMLElement | null): void => {
+		const origin = el?.isConnected ? el : null;
+		const next = {
+			src,
+			name,
+			open: true,
+			originEl: origin,
+			originRect: vtAllowed ? null : (origin?.getBoundingClientRect() ?? null),
+		};
+		if (origin && vtAllowed) {
+			morphSurfaceFrom(origin, "filepane-image", () => setLightbox(next), { surfaceOnly: true });
+		} else {
+			setLightbox(next);
+		}
+	};
+	const closeLightbox = (): void => {
+		const prev = lightbox;
+		if (!prev?.open) return;
+		const stage = document.querySelector<HTMLElement>("[data-image-stage]");
+		const origin = prev.originEl?.isConnected ? prev.originEl : null;
+		if (stage && origin && vtAllowed) {
+			morphSurfaceBack(stage, origin, "filepane-image", () => setLightbox(p => (p ? { ...p, open: false } : p)), {
+				surfaceOnly: true,
+				onFinished: () => {
+					veilImageOrigin(origin, prev.src);
+					unmarkImageOrigin();
+				},
+			});
+			return;
+		}
+		if (vtAllowed) unmarkImageOrigin();
+		setLightbox(p => (p ? { ...p, open: false, originRect: origin?.getBoundingClientRect() ?? p.originRect } : p));
+	};
 	/** Inline editor buffer: null = view mode; text/saved drive the dirty dot. */
 	const [edit, setEdit] = useState<{ text: string; saved: string } | null>(null);
 	const [fileSelection, setFileSelection] = useState<FileEditorSelection | null>(null);
@@ -2044,7 +2096,7 @@ export function FilePane({
 									<ImagePreview
 										src={preview.imageUrl}
 										name={preview.name}
-										onOpenLightbox={() => setLightbox({ src: preview.imageUrl!, name: preview.name })}
+										onOpenLightbox={el => openLightbox(preview.imageUrl!, preview.name, el)}
 									/>
 								)}
 								{preview.pdfBytes && (
@@ -2162,8 +2214,11 @@ export function FilePane({
 			/>
 			<ImageLightbox
 				items={lightbox ? [{ src: lightbox.src, alt: lightbox.name }] : []}
-				index={lightbox ? 0 : null}
-				onClose={() => setLightbox(null)}
+				index={lightbox?.open ? 0 : null}
+				originRect={lightbox?.originRect ?? null}
+				originEl={lightbox?.originEl ?? null}
+				stageName={vtAllowed ? "filepane-image" : undefined}
+				onClose={closeLightbox}
 				onIndexChange={() => {}}
 			/>
 		</div>

@@ -948,6 +948,8 @@ html.gui-view-transition .gui-composer-wrap {
 ::view-transition-new(composer-image),
 ::view-transition-old(transcript-image),
 ::view-transition-new(transcript-image),
+::view-transition-old(filepane-image),
+::view-transition-new(filepane-image),
 ::view-transition-old(sketch-stage),
 ::view-transition-new(sketch-stage) {
 	animation: none;
@@ -956,6 +958,7 @@ html.gui-view-transition .gui-composer-wrap {
 
 ::view-transition-old(composer-image),
 ::view-transition-old(transcript-image),
+::view-transition-old(filepane-image),
 ::view-transition-old(sketch-stage) {
 	display: none;
 }

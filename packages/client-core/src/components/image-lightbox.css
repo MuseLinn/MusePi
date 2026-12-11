@@ -75,6 +75,22 @@
 	visibility: hidden !important;
 }
 
+/* Landing veil (lib/image-origin): the flying picture's copy, laid over
+ * the restored origin for one beat so the page's own overlays on the
+ * origin soften in instead of popping. */
+.tr-img-lb-veil {
+	position: fixed;
+	z-index: 3001;
+	pointer-events: none;
+	animation: tr-img-lb-veil-out 160ms ease-out forwards;
+}
+
+@keyframes tr-img-lb-veil-out {
+	to {
+		opacity: 0;
+	}
+}
+
 .tr-img-lb-stage {
 	position: relative;
 	z-index: 1;
@@ -293,23 +309,27 @@
  * mirror. The `html.gui-view-transition` prefix outranks the generic
  * `::view-transition-old/new(*)` durations in gui-settings.css. */
 html.gui-view-transition::view-transition-new(transcript-image-backdrop),
-html.gui-view-transition::view-transition-new(composer-image-backdrop) {
+html.gui-view-transition::view-transition-new(composer-image-backdrop),
+html.gui-view-transition::view-transition-new(filepane-image-backdrop) {
 	animation: tr-img-lb-in var(--duration-one-take, 320ms) ease-out both;
 }
 
 html.gui-view-transition::view-transition-old(transcript-image-backdrop),
-html.gui-view-transition::view-transition-old(composer-image-backdrop) {
+html.gui-view-transition::view-transition-old(composer-image-backdrop),
+html.gui-view-transition::view-transition-old(filepane-image-backdrop) {
 	animation: tr-img-lb-out var(--duration-one-take, 320ms) cubic-bezier(0.8, 0, 0.4, 1) both;
 }
 
 html.gui-view-transition::view-transition-new(transcript-image-chrome),
-html.gui-view-transition::view-transition-new(composer-image-chrome) {
+html.gui-view-transition::view-transition-new(composer-image-chrome),
+html.gui-view-transition::view-transition-new(filepane-image-chrome) {
 	animation: tr-img-lb-in calc(var(--duration-one-take, 320ms) * 0.55) ease-out both
 		calc(var(--duration-one-take, 320ms) * 0.45);
 }
 
 html.gui-view-transition::view-transition-old(transcript-image-chrome),
-html.gui-view-transition::view-transition-old(composer-image-chrome) {
+html.gui-view-transition::view-transition-old(composer-image-chrome),
+html.gui-view-transition::view-transition-old(filepane-image-chrome) {
 	animation: tr-img-lb-out calc(var(--duration-one-take, 320ms) * 0.4) cubic-bezier(0.8, 0, 0.4, 1) both;
 }
 

@@ -2,10 +2,10 @@ import { ChevronLeft, ChevronRight, Download, Pencil, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.js";
-import { markImageOrigin, unmarkImageOrigin } from "../lib/image-origin.js";
+import { markedImageOrigin, markImageOrigin, unmarkImageOrigin, veilImageOrigin } from "../lib/image-origin.js";
 import { isTopModal, useModalFocus } from "../lib/modal-focus";
 import { oneTakeMotion } from "../lib/motion-tokens.js";
-import { flyFrame, type MorphRect, motionDisabled } from "./image-morph.js";
+import { flyFrame, flyImageFrame, type ImageFlightInfo, type MorphRect, motionDisabled } from "./image-morph.js";
 import "./image-lightbox.css";
 
 /** Exit animation length — must match tr-img-lb-out in image-lightbox.css. */
@@ -76,6 +76,14 @@ export function ImageLightbox({
 	const dialogRef = useModalFocus<HTMLDivElement>(open);
 	const stageNameRef = useRef(stageName);
 	stageNameRef.current = stageName;
+	const originElRef = useRef<HTMLElement | null>(null);
+	originElRef.current = originEl ?? null;
+	// Uniform-flight bookkeeping: the open animation (for mid-flight
+	// reversal), the stage layout rect captured before it started, and
+	// the shown src (for the landing veil).
+	const openAnimRef = useRef<Animation | null>(null);
+	const layoutRectRef = useRef<MorphRect | null>(null);
+	const lastSrcRef = useRef<string | null>(null);
 	// Opened by a shared-surface View Transition: the browser captures these
 	// layers as their own named snapshots, so they must paint at full
 	// strength with no entrance of their own (the DialogFrame `--static`
@@ -195,6 +203,44 @@ export function ImageLightbox({
 	const morphLiveRef = useRef(false);
 	const closeAnimRef = useRef<Animation | null>(null);
 	const [morphClosing, setMorphClosing] = useState(false);
+	// ── Uniform flight info: stage/origin fits and radii read live, so
+	// the WAAPI flight scales uniformly between the two *content* boxes
+	// (cover thumbs included) instead of stretching. Any missing piece
+	// (no origin element, undecoded image, fill fit) → null → legacy
+	// `flyFrame` fallback. ──
+	const rectOf = (r: DOMRect): MorphRect => ({ left: r.left, top: r.top, width: r.width, height: r.height });
+	const fitOf = (imgEl: HTMLImageElement): { fit: string; radius: number } => {
+		const cs = getComputedStyle(imgEl);
+		return { fit: cs.objectFit, radius: parseFloat(cs.borderTopLeftRadius) || 0 };
+	};
+	const originImage = (): HTMLImageElement | null => {
+		const el = originElRef.current;
+		if (!el) return null;
+		return el instanceof HTMLImageElement ? el : el.querySelector<HTMLImageElement>("img");
+	};
+	const flightInfo = (
+		fromFit: string,
+		fromRadius: number,
+		toFit: string,
+		toRadius: number,
+	): ImageFlightInfo | null => {
+		const img = imgRef.current;
+		if (!img || !(img.naturalWidth > 0) || !(img.naturalHeight > 0)) return null;
+		return {
+			natural: { width: img.naturalWidth, height: img.naturalHeight },
+			layoutFit: fitOf(img).fit,
+			fromFit,
+			fromRadius,
+			toFit,
+			toRadius,
+		};
+	};
+	/** Landing restore: veil copy over the origin, then unmark beneath it. */
+	const restoreOrigin = (): void => {
+		const marked = markedImageOrigin();
+		if (marked && lastSrcRef.current) veilImageOrigin(marked, lastSrcRef.current);
+		unmarkImageOrigin();
+	};
 	useEffect(() => {
 		if (open) {
 			lastOpenRef.current = { items, index: index as number };
@@ -226,17 +272,32 @@ export function ImageLightbox({
 				const img = imgRef.current;
 				const frame = frameRef.current;
 				if (!img || !frame) return;
-				const target = img.getBoundingClientRect();
+				// Capture the visual rect BEFORE cancelling a still-running
+				// open flight: a mid-flight close turns around from where
+				// the picture currently is, not from the stage layout.
+				const visual = rectOf(img.getBoundingClientRect());
+				const midFlight = openAnimRef.current?.playState === "running";
+				openAnimRef.current?.cancel();
+				openAnimRef.current = null;
+				const layout = layoutRectRef.current ?? visual;
+				const fromBox = midFlight ? visual : layout;
+				const originImg = originImage();
+				const stageFit = fitOf(img);
+				const info = originImg
+					? flightInfo(stageFit.fit, stageFit.radius, fitOf(originImg).fit, fitOf(originImg).radius)
+					: null;
+				const uniform = info ? flyImageFrame(frame, layout, fromBox, origin, info, { fill: "forwards" }) : null;
 				// fill:forwards pins the landed transform during the hold;
 				// the animation is cancelled on reopen (open-morph effect).
-				closeAnimRef.current = flyFrame(frame, origin, target, { reverse: true, fill: "forwards" });
+				closeAnimRef.current = uniform ?? flyFrame(frame, origin, visual, { reverse: true, fill: "forwards" });
 			});
 			exitTimerRef.current = setTimeout(() => {
 				lastOpenRef.current = null;
 				exitTimerRef.current = undefined;
 				// Landing: the frame unmounts in the same commit, so restoring
-				// the origin here swaps pixel-identical (the frame lands on it).
-				unmarkImageOrigin();
+				// the origin here swaps pixel-identical (the frame lands on it);
+				// the veil softens whatever the page draws over the origin.
+				restoreOrigin();
 				setExited(true);
 				setMorphClosing(false);
 			}, motion.durationMs);
@@ -248,7 +309,7 @@ export function ImageLightbox({
 		exitTimerRef.current = setTimeout(() => {
 			lastOpenRef.current = null;
 			exitTimerRef.current = undefined;
-			unmarkImageOrigin();
+			restoreOrigin();
 			setExited(true);
 		}, EXIT_MS);
 		return () => clearTimeout(exitTimerRef.current);
@@ -277,8 +338,17 @@ export function ImageLightbox({
 		const frame = frameRef.current;
 		if (!img || !frame) return;
 		const fly = (): void => {
-			const target = img.getBoundingClientRect();
-			if (!flyFrame(frame, originRect, target)) return;
+			const layout = rectOf(img.getBoundingClientRect());
+			layoutRectRef.current = layout;
+			const originImg = originImage();
+			const stageFit = fitOf(img);
+			const info = originImg
+				? flightInfo(fitOf(originImg).fit, fitOf(originImg).radius, stageFit.fit, stageFit.radius)
+				: null;
+			const uniform = info ? flyImageFrame(frame, layout, originRect, layout, info) : null;
+			const anim = uniform ?? flyFrame(frame, originRect, layout);
+			if (!anim) return;
+			openAnimRef.current = anim;
 			morphLiveRef.current = true;
 		};
 		// The stage rect is only meaningful once the image has intrinsic
@@ -452,6 +522,7 @@ export function ImageLightbox({
 	if (!shown || shown.items[shown.index] === undefined) return null;
 	const isClosing = !open && !exited;
 	const shownItem = shown.items[shown.index];
+	lastSrcRef.current = shownItem.src;
 	const shownHasNav = shown.items.length > 1;
 	const scale = view.scale;
 	const cursor = dragging ? "grabbing" : scale > 1 ? "grab" : "zoom-in";

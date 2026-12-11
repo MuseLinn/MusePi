@@ -59,7 +59,8 @@ export interface ImagePreviewProps {
 	natural?: Size | null;
 	/** The viewer's size, when the host measures it. */
 	viewport?: Size | null;
-	onOpenLightbox?(): void;
+	/** Receives the preview `<img>` so the host can fly the lightbox from it. */
+	onOpenLightbox?(el: HTMLElement | null): void;
 }
 
 /**
@@ -308,7 +309,7 @@ export function ImagePreview({ src, name, natural: naturalProp = null, onOpenLig
 						type="button"
 						className="gui-filepane-preview-image-btn"
 						title={t("settings.previewImageExpand")}
-						onClick={onOpenLightbox}
+						onClick={() => onOpenLightbox(imageRef.current)}
 					>
 						{t("settings.previewImageExpand")}
 					</button>

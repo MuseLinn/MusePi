@@ -2,7 +2,7 @@ import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { closestCenter, DndContext, PointerSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ImageLightbox, SpotlightCard, t, unmarkImageOrigin } from "@musepi/client-core";
+import { ImageLightbox, SpotlightCard, t, unmarkImageOrigin, veilImageOrigin } from "@musepi/client-core";
 import {
 	Icon,
 	type IconName,
@@ -487,9 +487,13 @@ export function ComposerFrame({
 		const stage = document.querySelector<HTMLElement>("[data-image-stage]");
 		if (trigger && stage && vtAllowed) {
 			// Origin restore rides the transition landing (see Transcript).
+			const shownSrc = prev.items[prev.index]?.src;
 			morphSurfaceBack(stage, trigger, "composer-image", () => setPreview(null), {
 				surfaceOnly: true,
-				onFinished: () => unmarkImageOrigin(),
+				onFinished: () => {
+					veilImageOrigin(trigger, shownSrc);
+					unmarkImageOrigin();
+				},
 			});
 			return;
 		}

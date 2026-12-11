@@ -52,6 +52,43 @@ function Host() {
 	);
 }
 
+type RectLike = { left: number; top: number; width: number; height: number };
+
+/** WAAPI host (no stage name): retained state so the close flight can
+ *  play, origin re-measured at close — the composer pattern. */
+function WaapiHost() {
+	const [state, setState] = useState<{ open: boolean; rect: RectLike | null } | null>(null);
+	const thumbRef = useRef<HTMLImageElement | null>(null);
+	const openPreview = (): void => {
+		const el = thumbRef.current;
+		setState({ open: true, rect: el?.getBoundingClientRect() ?? null });
+	};
+	const closePreview = (): void => {
+		const el = thumbRef.current;
+		setState(prev => (prev ? { open: false, rect: el?.getBoundingClientRect() ?? prev.rect } : prev));
+	};
+	return (
+		<div style={{ padding: 40 }}>
+			<img
+				ref={thumbRef}
+				data-probe-thumb=""
+				src={DATA}
+				alt="probe"
+				onClick={openPreview}
+				style={{ width: 220, height: 220, display: "block", cursor: "zoom-in", objectFit: "cover" }}
+			/>
+			<ImageLightbox
+				items={[{ src: DATA, alt: "probe" }]}
+				index={state?.open ? 0 : null}
+				originRect={state?.rect ?? null}
+				originEl={thumbRef.current}
+				onClose={closePreview}
+				onIndexChange={() => {}}
+			/>
+		</div>
+	);
+}
+
 function pseudoSample(name: string): { opacity: number; animationName: string } {
 	const style = getComputedStyle(document.documentElement, name);
 	return { opacity: Number(style.opacity), animationName: style.animationName };
@@ -91,7 +128,11 @@ export default {
 				while (performance.now() - started < 4000) {
 					const anim = document
 						.getAnimations()
-						.find(a => (a.effect as AnimationEffect | null)?.pseudoElement?.includes(needle));
+						.find(a =>
+							(a.effect as unknown as { pseudoElement?: string | null } | null)?.pseudoElement?.includes(
+								needle,
+							),
+						);
 					if (anim && anim.currentTime !== null && Number(anim.currentTime) > minMs) return;
 					await sleep(16);
 				}
@@ -155,6 +196,95 @@ export default {
 			closeMidOriginHidden: true,
 			closedOriginHidden: false,
 			closedBackdropPresent: false,
+		},
+	},
+	"image-lightbox-waapi-flight": {
+		capture: ".tr-img-lb",
+		async render(root: HTMLElement) {
+			await mount(<WaapiHost />, root);
+		},
+		async measure(body: ParentNode) {
+			const thumb = body.querySelector<HTMLElement>("[data-probe-thumb]")!;
+			let diag = "not-sampled";
+			const frameEl = (): HTMLElement | null => body.querySelector<HTMLElement>(".tr-img-lb-frame");
+			// Fixed-time sampling: the flight starts within a frame or two
+			// of the click (cached image), so sleeps land mid-flight
+			// reliably; polling by animation clock overshot in headless.
+			const sampleFlight = () => {
+				const frame = frameEl();
+				if (!frame) return { scaleX: 0, scaleY: 0, width: 0, aspect: 0, transform: "none", clipPath: "none" };
+				const frameAnims = frame.getAnimations();
+				diag = frameAnims
+					.map(a => `${a.playState}@${String(a.currentTime)}/${a.effect?.getTiming().duration}`)
+					.join(",");
+				const style = getComputedStyle(frame);
+				const matrix = /matrix\(([^)]+)\)/.exec(style.transform)?.[1] ?? "";
+				const [a = 0, b = 0, c = 0, d = 0] = matrix.split(",").map(Number);
+				const rect = frame.getBoundingClientRect();
+				return {
+					scaleX: Math.hypot(a, b),
+					scaleY: Math.hypot(c, d),
+					width: rect.width,
+					aspect: rect.height > 0 ? rect.width / rect.height : 0,
+					transform: style.transform,
+					clipPath: style.clipPath,
+				};
+			};
+
+			thumb.click();
+			await sleep(50);
+			await sleep(70);
+			const mid = sampleFlight();
+			const midDiag = diag;
+
+			// Close mid-open-flight: the reverse must turn around from the
+			// current visual rect, uniformly scaled, shrinking homeward.
+			const buttons = Array.from(body.querySelectorAll<HTMLElement>(".tr-img-lb-actions button"));
+			buttons[buttons.length - 1]?.click();
+			await sleep(50);
+			const rev1 = sampleFlight();
+			await sleep(90);
+			const rev2 = sampleFlight();
+			await sleep(700);
+			const settled = {
+				backdropPresent: body.querySelector(".tr-img-lb-backdrop") !== null,
+				originHidden: thumb.hasAttribute("data-image-origin-hidden"),
+				veilPresent: body.querySelector(".tr-img-lb-veil") !== null,
+			};
+
+			thumb.click();
+			await sleep(600);
+
+			const uniform = (s: { scaleX: number; scaleY: number }): boolean =>
+				Math.abs(s.scaleX - s.scaleY) / Math.max(s.scaleX, s.scaleY) < 0.02;
+			return {
+				waapiScaleUniform: uniform(mid),
+				waapiScaleX: mid.scaleX,
+				waapiScaleY: mid.scaleY,
+				waapiTransform: mid.transform.slice(0, 120),
+				waapiClip: mid.clipPath.slice(0, 120),
+				waapiDiag: midDiag.slice(0, 200),
+				waapiRectAspect: mid.aspect,
+				revScaleUniform: uniform(rev1),
+				revShrinking: rev2.width < rev1.width,
+				// Restarting from the stage layout would put rev1 near the
+				// full layout width (≥1.28× the mid sample); a mid-flight
+				// turn stays within the progress made since the sample.
+				revFromMidFlight: rev1.width < mid.width * 1.15,
+				settledBackdropPresent: settled.backdropPresent,
+				settledOriginHidden: settled.originHidden,
+				settledVeilPresent: settled.veilPresent,
+			};
+		},
+		expect: {
+			waapiScaleUniform: true,
+			waapiRectAspect: { min: 1.48, max: 1.6 },
+			revScaleUniform: true,
+			revShrinking: true,
+			revFromMidFlight: true,
+			settledBackdropPresent: false,
+			settledOriginHidden: false,
+			settledVeilPresent: false,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

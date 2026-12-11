@@ -33,7 +33,7 @@ import {
 import { t } from "../../i18n/index.js";
 import type { ActiveTool } from "../../lib/client";
 import { fmtDuration } from "../../lib/format";
-import { unmarkImageOrigin } from "../../lib/image-origin";
+import { unmarkImageOrigin, veilImageOrigin } from "../../lib/image-origin";
 import { ircPresentation } from "../../lib/irc";
 import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "../../lib/view-transition";
 import type { ToolRenderHost } from "../../tool-render";
@@ -1922,9 +1922,14 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			// snapshot shows its hole, not a duplicate); restore it when
 			// the transition lands — the lightbox is already unmounted by
 			// then, so its own landing unmark never runs on this path.
+			const shownIdx = prev.index;
+			const shownSrc = prev.items[shownIdx]?.src;
 			morphSurfaceBack(stage, origin, "transcript-image", () => setPreviewImg(null), {
 				surfaceOnly: true,
-				onFinished: () => unmarkImageOrigin(),
+				onFinished: () => {
+					veilImageOrigin(origin, shownSrc);
+					unmarkImageOrigin();
+				},
 			});
 			return;
 		}
