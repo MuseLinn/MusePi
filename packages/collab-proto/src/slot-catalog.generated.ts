@@ -420,6 +420,36 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 			},
 			{
 				"slot": "settings.section",
+				"source": "apps/desktop/src/plugins/settings-browser/index.ts",
+				"plugin": "musepi-settings-browser",
+				"id": "browser"
+			},
+			{
+				"slot": "settings.section",
+				"source": "apps/desktop/src/plugins/settings-git/index.ts",
+				"plugin": "musepi-settings-git",
+				"id": "git"
+			},
+			{
+				"slot": "settings.section",
+				"source": "apps/desktop/src/plugins/settings-interaction/index.ts",
+				"plugin": "musepi-settings-interaction",
+				"id": "interaction"
+			},
+			{
+				"slot": "settings.section",
+				"source": "apps/desktop/src/plugins/settings-session-memory/index.ts",
+				"plugin": "musepi-settings-session-memory",
+				"id": "session-memory"
+			},
+			{
+				"slot": "settings.section",
+				"source": "apps/desktop/src/plugins/settings-voice/index.ts",
+				"plugin": "musepi-settings-voice",
+				"id": "voice"
+			},
+			{
+				"slot": "settings.section",
 				"source": "apps/desktop/src/plugins/ui-account-notifications/index.ts",
 				"plugin": "musepi-ui-account-notifications",
 				"id": "notifications"

@@ -6,14 +6,9 @@ import { createRoot } from "react-dom/client";
 import { GlobalDictationSettings } from "../src/components/settings-sections/global-dictation";
 import "../src/i18n/voice";
 import { MockAssistantRow, MockConversationPreview, MockUserRow } from "../src/components/MockConversationPreview";
-import {
-	SpeakAction,
-	StreamPreviewAction,
-	TtsModelPickerCard,
-	VoiceSection,
-} from "../src/components/settings-sections/voice";
 import { PromptProvider } from "../src/lib/prompt-dialog";
 import type { RpcClient, StreamEvent } from "../src/lib/rpc";
+import { SpeakAction, StreamPreviewAction, TtsModelPickerCard, VoiceSection } from "../src/plugins/settings-voice/page";
 
 /**
  * Voice settings contracts (2026-09-28):

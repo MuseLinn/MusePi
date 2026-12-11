@@ -18,3 +18,6 @@ export function InteractionSection({ rpc }: { rpc: RpcClient | null }): ReactNod
 		</>
 	);
 }
+
+/** Plugin entry: the settings.section mount renders the default export. */
+export default InteractionSection;

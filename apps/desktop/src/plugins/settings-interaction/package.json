@@ -1,0 +1,13 @@
+{
+	"name": "musepi-settings-interaction",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Cordis-owned Interaction settings page: schema-driven input, approval, notification and startup preferences.",
+	"type": "module",
+	"musepi": {
+		"icon": "⇄",
+		"label": "MusePi Interaction Settings",
+		"description": "Interaction preferences page in Settings (input, approvals, notifications, startup, language).",
+		"extensions": ["./index.ts"]
+	}
+}

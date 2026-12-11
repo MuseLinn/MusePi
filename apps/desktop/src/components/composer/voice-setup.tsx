@@ -25,7 +25,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { pushActionToast } from "../../lib/action-toast";
 
 /** Size hints mirror stt/models.ts `sizeHint` (local UI data; the wire row
- *  stays { key, label, cached }). Kept in sync with settings-sections/voice.tsx
+ *  stays { key, label, cached }). Kept in sync with plugins/settings-voice/page.tsx
  *  TIER_META — if a tier is added/renamed, update both. */
 const SIZE_HINTS: Record<string, string> = {
 	fast: "~60 MB",

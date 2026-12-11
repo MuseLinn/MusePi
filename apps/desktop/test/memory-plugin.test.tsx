@@ -46,7 +46,9 @@ describe("memory Cordis plugin", () => {
 		// The memory page is no longer its own nav row: the merged 会话与记忆 page
 		// owns the row, and this slot renders inside its memory group. The slot
 		// still must not appear as a duplicate extension row.
-		const items = navGroups([{ id: "memory", label: "记忆" }]).flatMap(group => group.items);
+		const items = navGroups([{ id: "memory", label: "记忆" }, { id: "session-memory" }]).flatMap(
+			group => group.items,
+		);
 		expect(items.some(item => item.id === "ext:memory")).toBe(false);
 		expect(items.find(item => item.id === "memory")).toBeUndefined();
 		expect(items.find(item => item.id === "session-memory")?.label).toBe(t("settings.sessionMemory"));
@@ -61,11 +63,9 @@ describe("memory page ownership", () => {
 	});
 
 	it("is the only source of the 会话与记忆 memory tab, with no host fallback", async () => {
-		// `session-memory.tsx` renders `memorySlot` verbatim; unclaimed means the
+		// The session-memory plugin page renders `memorySlot` verbatim; unclaimed means the
 		// tab has no body rather than a host copy of the page.
-		const source = await Bun.file(
-			new URL("../src/components/settings-sections/session-memory.tsx", import.meta.url),
-		).text();
+		const source = await Bun.file(new URL("../src/plugins/settings-session-memory/page.tsx", import.meta.url)).text();
 		expect(source).not.toContain("settings-sections/memory");
 		expect(source).not.toContain("<MemorySection");
 	});

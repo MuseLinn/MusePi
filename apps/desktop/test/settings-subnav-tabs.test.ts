@@ -4,7 +4,7 @@ import {
 	BUILTIN_TAB_IDS,
 	resolveSubnavTabs,
 	type SettingsSubnavTab,
-} from "../src/components/settings-sections/session-memory";
+} from "../src/plugins/settings-session-memory/page";
 
 /**
  * Contract: `settings.subnav.session-memory` appends a tab, and an entry whose

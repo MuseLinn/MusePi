@@ -13,7 +13,6 @@ import {
 	SlotComponentMount,
 	useExtensionRegistry,
 	useSlotComponents,
-	useSlotComponentsByPrefix,
 } from "../lib/slot-host";
 import { useProviderCatalog } from "../lib/use-provider-catalog";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
@@ -108,23 +107,16 @@ export function SettingsView({
 	// the first read lands every page would look unclaimed. Hold the rows until
 	// the answer is known instead of blinking the nav empty.
 	const contributionsKnown = useExtensionRegistry(rpc) !== null;
-	// 会话管理插件页:声明 `settings.section` 且 id 为 `sessions` 的条目接管内置「会话」分区。
-	// 插件停用/未装载时保留内置 SessionsSection(自动清理等保留策略不丢失)。
 	/** A page entry takes over its nav id when `id` names an existing page
-	 *  (or its alias); the host keeps the built-in renderer as fallback. */
+	 *  (or its alias); pages are plugin-owned (see PLUGIN_OWNED_SECTIONS in
+	 *  SettingsNav) — the sessions/memory sub-pages resolve inside the
+	 *  session-memory page itself. */
 	const extTabFor = (id: string): (typeof extSettingsTabs)[number] | undefined => {
 		// A nav id may be a section id (`connectors`) or an ext page row
 		// (`ext:widgets`); both resolve to the entry's own `id`.
 		const sectionId = id.startsWith("ext:") ? id.slice("ext:".length) : id;
 		return extSettingsTabs.find(tab => tab.id === sectionId && (tab.code.length > 0 || tab.url) && !tab.error);
 	};
-	const extSessionsTab = extTabFor("sessions");
-	// 记忆插件页:声明 `settings.section` 且 id 为 `memory` 的条目接管内置「记忆」分区。
-	// 插件停用/未装载时保留内置 MemorySection。
-	const extMemoryTab = extTabFor("memory");
-	// 会话与记忆子导航的标签席位(`settings.subnav.session-memory`):
-	// id 命中内置标签即替换其内容,其余追加为新标签。
-	const sessionMemoryTabs = useSlotComponentsByPrefix(rpc, "settings.subnav.session-memory");
 	// Nav groups are the single source of truth for "which section ids exist":
 	// resolved ONCE per render (the nav below AND the id validation read it) so
 	// a section can never be active without a nav row — and every nav row is
@@ -361,67 +353,20 @@ export function SettingsView({
 								activeSection === "model" || activeSection === "skills" ? " gui-settings-content--fill" : ""
 							}`}
 						>
-							{/* A registered page owns its content; the built-in branches below are
-							 *  the fallback when no contribution is loaded. */}
+							{/* Every page is plugin-owned now (PLUGIN_OWNED_SECTIONS in SettingsNav): a claimed page renders its contribution,
+							 *  an unclaimed one has no nav row to land on. */}
 							{activeExtTab ? (
 								<SlotComponentMount
 									item={activeExtTab}
 									rpc={rpc}
 									sessionId={sessionId}
 									cwd={cwd ?? undefined}
+									onOpenSession={onOpenSession}
 									onApplyPrompt={applyPrompt}
 									onCreateChat={onCreateChat}
 									settingsSection={{ id: activeExtTab.id ?? "", close: onBack }}
 								/>
-							) : (
-								<>
-									{activeSection === "session-memory" && (
-										<SessionMemorySection
-											rpc={rpc}
-											currentSessionId={sessionId}
-											sessionSlot={
-												extSessionsTab ? (
-													<SlotComponentMount
-														item={extSessionsTab}
-														rpc={rpc}
-														sessionId={sessionId}
-														onOpenSession={onOpenSession}
-													/>
-												) : null
-											}
-											memorySlot={
-												extMemoryTab ? (
-													<SlotComponentMount item={extMemoryTab} rpc={rpc} sessionId={sessionId} />
-												) : null
-											}
-											tabs={sessionMemoryTabs.map(item => ({
-												id: item.id,
-												label: item.label,
-												node: <SlotComponentMount item={item} rpc={rpc} sessionId={sessionId} />,
-											}))}
-										/>
-									)}
-									{activeSection === "git" && <GitSection rpc={rpc} />}
-									{activeSection === "interaction" && <InteractionSection rpc={rpc} />}
-									{activeSection === "voice" && <VoiceSection rpc={rpc} sessionId={sessionId} />}
-									{activeSection.startsWith("ext:")
-										? (() => {
-												const item = extSettingsTabs.find(x => x.id === activeSection.slice("ext:".length));
-												return item ? (
-													<div className="px-3 py-2">
-														<SlotComponentMount
-															item={item}
-															rpc={rpc}
-															sessionId={sessionId}
-															onOpenSession={onOpenSession}
-														/>
-													</div>
-												) : null;
-											})()
-										: null}
-									{activeSection === "browser" && <BrowserSection rpc={rpc} />}
-								</>
-							)}
+							) : null}
 						</HeightMorph>
 					</div>
 				</div>
@@ -432,10 +377,3 @@ export function SettingsView({
 
 /** Accent preset → swatch color (display tints readable on both schemes;
  *  the tokens own the real values: brand = gold #d9a441). */
-import {
-	BrowserSection,
-	GitSection,
-	InteractionSection,
-	SessionMemorySection,
-	VoiceSection,
-} from "./settings-sections";

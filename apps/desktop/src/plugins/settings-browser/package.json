@@ -1,0 +1,13 @@
+{
+	"name": "musepi-settings-browser",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Cordis-owned Browser settings page: managed-browser preferences (open location, full URL display).",
+	"type": "module",
+	"musepi": {
+		"icon": "◎",
+		"label": "MusePi Browser Settings",
+		"description": "Managed-browser preferences page in Settings.",
+		"extensions": ["./index.ts"]
+	}
+}

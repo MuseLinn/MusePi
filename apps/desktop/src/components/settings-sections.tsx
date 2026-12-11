@@ -6,11 +6,11 @@
  *  here unchanged. */
 
 export { SchemaTabSection, TaskCardStylePreview } from "@musepi/client-ui-settings-form";
+export { BrowserSection } from "../plugins/settings-browser/page";
+export { GitPrefsRow, GitSection } from "../plugins/settings-git/page";
+export { InteractionSection } from "../plugins/settings-interaction/page";
+export { SessionMemorySection } from "../plugins/settings-session-memory/page";
+export { VoiceSection } from "../plugins/settings-voice/page";
 export { TypewriterPreview, useTypewriterSample } from "./MockConversationPreview";
-export { BrowserSection } from "./settings-sections/browser";
 export { ChatSection, PrefSegmented, PrefToggle } from "./settings-sections/chat";
-export { GitPrefsRow, GitSection } from "./settings-sections/git";
-export { InteractionSection } from "./settings-sections/interaction";
-export { SessionMemorySection } from "./settings-sections/session-memory";
 export { hitText, NumberStepper } from "./settings-sections/shared";
-export { VoiceSection } from "./settings-sections/voice";

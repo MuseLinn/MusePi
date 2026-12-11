@@ -1,0 +1,13 @@
+{
+	"name": "musepi-settings-voice",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Cordis-owned Voice settings page: STT/TTS model tiers, dictation and synthesis tests.",
+	"type": "module",
+	"musepi": {
+		"icon": "🎙",
+		"label": "MusePi Voice Settings",
+		"description": "Speech preferences page in Settings (dictation and text-to-speech tiers, live tests).",
+		"extensions": ["./index.ts"]
+	}
+}

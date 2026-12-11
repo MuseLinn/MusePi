@@ -34,6 +34,10 @@ import "../../i18n/voice";
 import type { RpcClient } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
+import { SpeakerEnrollment } from "../../components/composer/speaker-enrollment";
+import { MockComposer, MockConversationPreview, MockUserRow } from "../../components/MockConversationPreview";
+import { GlobalDictationSettings } from "../../components/settings-sections/global-dictation";
+import { VoiceInputDevicePicker } from "../../components/VoiceInputDevicePicker";
 import { useAvatarPreference } from "../../lib/avatar-preference";
 import { useConfirm } from "../../lib/prompt-dialog";
 import { useExtensionRegistry } from "../../lib/slot-host";
@@ -44,10 +48,6 @@ import {
 	startDictation,
 	type VoiceActivity,
 } from "../../lib/voice";
-import { SpeakerEnrollment } from "../composer/speaker-enrollment";
-import { MockComposer, MockConversationPreview, MockUserRow } from "../MockConversationPreview";
-import { VoiceInputDevicePicker } from "../VoiceInputDevicePicker";
-import { GlobalDictationSettings } from "./global-dictation";
 
 /* ── Speech-model download state (stt/tts .modelStatus / .modelDownload) ──
  *  The RPC contracts (`SttModelRow`/`TtsModelRow`, the status responses, the
@@ -1075,3 +1075,6 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 		</>
 	);
 }
+
+/** Plugin entry: the settings.section mount renders the default export. */
+export default VoiceSection;

@@ -1,0 +1,13 @@
+{
+	"name": "musepi-settings-git",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Cordis-owned Git settings page: changes view, ignored-file visibility and patch-splitting preferences.",
+	"type": "module",
+	"musepi": {
+		"icon": "⎇",
+		"label": "MusePi Git Settings",
+		"description": "Git preferences page in Settings (changes view, ignored files, patch splitting).",
+		"extensions": ["./index.ts"]
+	}
+}

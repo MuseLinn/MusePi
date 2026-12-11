@@ -1,0 +1,13 @@
+{
+	"name": "musepi-settings-session-memory",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Cordis-owned Session & Memory settings page: session behaviour, input suggestions, memory backend and starter prompts.",
+	"type": "module",
+	"musepi": {
+		"icon": "◈",
+		"label": "MusePi Session & Memory Settings",
+		"description": "Sessions and memory page in Settings, hosting the sessions/memory/subnav plugin slots.",
+		"extensions": ["./index.ts"]
+	}
+}

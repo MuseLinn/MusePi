@@ -3,6 +3,7 @@ import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DeviceCode } from "../../components/DeviceCode";
 import { openExternalUrl } from "../../lib/electron";
 import {
 	type ChangesView,
@@ -20,7 +21,6 @@ import {
 	type UserAvatarMode,
 	writeUserAvatarMode,
 } from "../../lib/user-avatar";
-import { DeviceCode } from "../DeviceCode";
 
 /* Both segment lists are built per render instead of at module load: `t()`
  * reads the live locale, so a module-level array would keep the labels of
@@ -680,3 +680,6 @@ export function GitPrefsRow(): ReactNode {
 		</>
 	);
 }
+
+/** Plugin entry: the settings.section mount renders the default export. */
+export default GitSection;

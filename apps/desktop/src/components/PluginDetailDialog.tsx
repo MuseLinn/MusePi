@@ -5,7 +5,6 @@ import { isSttDownloadEvent, isTtsDownloadEvent } from "@musepi/pi-wire";
 import { type ReactNode, useState } from "react";
 import { useConfirm } from "../lib/prompt-dialog";
 import type { ExtensionItem } from "../lib/slot-host";
-import { kindGlyph, PluginIcon } from "./PluginIcon";
 import {
 	hiddenTiersFromComponents,
 	SpeechModelPicker,
@@ -13,7 +12,8 @@ import {
 	TIER_META,
 	TTS_COMPONENT_TIERS,
 	TTS_TIER_META,
-} from "./settings-sections/voice";
+} from "../plugins/settings-voice/page";
+import { kindGlyph, PluginIcon } from "./PluginIcon";
 import {
 	builtinDescription,
 	builtinDisplayName,

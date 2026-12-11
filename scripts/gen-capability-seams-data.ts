@@ -211,6 +211,39 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 	},
 	{
 		kind: "slot",
+		domain: "Cordis Git 设置页",
+		anchor: [{ pkg: "musepi-settings-git", path: "index.ts" }, "（`settings.section` id `git`）"],
+		declaration: ["同文件头部"],
+	},
+	{
+		kind: "slot",
+		domain: "Cordis 交互设置页",
+		anchor: [{ pkg: "musepi-settings-interaction", path: "index.ts" }, "（`settings.section` id `interaction`）"],
+		declaration: ["同文件头部"],
+	},
+	{
+		kind: "slot",
+		domain: "Cordis 语音设置页",
+		anchor: [{ pkg: "musepi-settings-voice", path: "index.ts" }, "（`settings.section` id `voice`）"],
+		declaration: ["同文件头部"],
+	},
+	{
+		kind: "slot",
+		domain: "Cordis 浏览器设置页",
+		anchor: [{ pkg: "musepi-settings-browser", path: "index.ts" }, "（`settings.section` id `browser`）"],
+		declaration: ["同文件头部"],
+	},
+	{
+		kind: "slot",
+		domain: "Cordis 会话与记忆设置页",
+		anchor: [
+			{ pkg: "musepi-settings-session-memory", path: "index.ts" },
+			"（`settings.section` id `session-memory`）",
+		],
+		declaration: ["同文件头部"],
+	},
+	{
+		kind: "slot",
 		domain: "Cordis 右栏壳",
 		anchor: [{ pkg: "musepi-panel", path: "index.ts" }, "（`panel.shell`）"],
 		declaration: ["同文件头部；最大化由 `lib/panel-maximize.ts` 宿主控制器提交"],

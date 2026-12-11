@@ -339,6 +339,11 @@ const SECTION_SEARCH_TERMS: Record<string, string[]> = {
  *  but only once the contribution list is KNOWN: before the registry answers,
  *  every page would look unclaimed and the whole nav would blink empty. */
 const PLUGIN_OWNED_SECTIONS: ReadonlySet<string> = new Set([
+	"browser",
+	"git",
+	"interaction",
+	"session-memory",
+	"voice",
 	"secrets",
 	"hooks",
 	"commands",
@@ -434,13 +439,10 @@ export function navGroups(
 	// Pages whose content is entirely plugin-owned: the host keeps no renderer
 	// for them, so a missing contribution would open a blank page. Their row
 	// exists only while a contribution claims it (a compile failure retracts
-	// it, like a missing plugin).
-	if (options.contributionsKnown !== false) {
-		const claimed = new Set(extTabs.filter(c => c.id && !c.error).map(c => c.id as string));
-		for (const group of groups) {
-			group.items = group.items.filter(item => !PLUGIN_OWNED_SECTIONS.has(item.id) || claimed.has(item.id));
-		}
-	}
+	// it, like a missing plugin). This filter runs LAST, after identity
+	// resolution below: builtinIds/overrides must see the template rows even
+	// when they end up hidden, or an alias tab (memory → session-memory)
+	// would miss its page and append a duplicate ext row.
 	// A page whose id names an existing page TAKES IT OVER: the built-in row
 	// (and its id, keywords and deep links) stays, and the extension does not
 	// add a second row. Only genuinely new pages get an `ext:` row.
@@ -496,6 +498,12 @@ export function navGroups(
 				};
 			});
 			group.items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+		}
+	}
+	if (options.contributionsKnown !== false) {
+		const claimed = new Set(extTabs.filter(c => c.id && !c.error).map(c => c.id as string));
+		for (const group of groups) {
+			group.items = group.items.filter(item => !PLUGIN_OWNED_SECTIONS.has(item.id) || claimed.has(item.id));
 		}
 	}
 	return groups;

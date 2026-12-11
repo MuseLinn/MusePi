@@ -2,10 +2,16 @@ import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, Segmented, type SegmentedOption, t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
+import { PrefToggle } from "../../components/settings-sections/chat";
+import { SessionsSection } from "../../components/settings-sections/sessions";
+import { PromptsSection } from "../../components/settings-sections/suggestions";
 import { PASTE_IMAGE_MENTION_KEY } from "../../lib/composer-prefs";
-import { PrefToggle } from "./chat";
-import { SessionsSection } from "./sessions";
-import { PromptsSection } from "./suggestions";
+import {
+	SETTINGS_SECTION_SLOT,
+	SlotComponentMount,
+	useSlotComponents,
+	useSlotComponentsByPrefix,
+} from "../../lib/slot-host";
 
 /**
  * 会话与记忆 — one page for everything that outlives a single message: how a
@@ -136,20 +142,33 @@ function InputSuggestionRow({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 export function SessionMemorySection({
 	rpc,
-	currentSessionId,
-	sessionSlot,
-	memorySlot,
-	tabs = [],
+	sessionId,
+	onOpenSession,
 }: {
 	rpc: RpcClient | null;
-	currentSessionId: string | null;
-	/** Extension takeover of the session group (`settings.section` id `sessions`). */
-	sessionSlot?: ReactNode;
-	/** Extension takeover of the memory group (`settings.section` id `memory`). */
-	memorySlot?: ReactNode;
-	/** Tabs contributed by plugins; see {@link SettingsSubnavTab}. */
-	tabs?: readonly SettingsSubnavTab[];
+	sessionId?: string | null;
+	onOpenSession?: (sessionId: string) => void;
 }): ReactNode {
+	// Sub-page contributions resolve here, inside the page that hosts them
+	// (dsh `children` = declaration + authorization): the sessions/memory
+	// takeovers and the plugin subnav tabs are this page's own slots to
+	// mount — the settings shell no longer plumbs them in as props.
+	const extTabs = useSlotComponents(rpc, SETTINGS_SECTION_SLOT);
+	const sessionsTab = extTabs.find(tab => tab.id === "sessions" && !tab.error && (tab.code.length > 0 || tab.url));
+	const memoryTab = extTabs.find(tab => tab.id === "memory" && !tab.error && (tab.code.length > 0 || tab.url));
+	const subnavItems = useSlotComponentsByPrefix(rpc, "settings.subnav.session-memory");
+	const tabs: SettingsSubnavTab[] = subnavItems
+		.filter(item => !item.error)
+		.map(item => ({
+			id: item.id,
+			label: item.label,
+			node: <SlotComponentMount item={item} rpc={rpc} sessionId={sessionId} />,
+		}));
+	const sessionSlot = sessionsTab ? (
+		<SlotComponentMount item={sessionsTab} rpc={rpc} sessionId={sessionId} onOpenSession={onOpenSession} />
+	) : undefined;
+	const memorySlot = memoryTab ? <SlotComponentMount item={memoryTab} rpc={rpc} sessionId={sessionId} /> : undefined;
+	const currentSessionId = sessionId ?? null;
 	const [group, setGroup] = useState<string>("session");
 	const { options, contentFor } = resolveSubnavTabs(tabs);
 	const contributed = contentFor(group);
@@ -190,3 +209,6 @@ export function SessionMemorySection({
 		</>
 	);
 }
+
+/** Plugin entry: the settings.section mount renders the default export. */
+export default SessionMemorySection;
