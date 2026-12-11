@@ -105,6 +105,34 @@
 	-webkit-backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	box-shadow: var(--glass-shadow);
 	z-index: 900;
+	/* Pending approval breathes a warm ring (KiroCrew's approval-glow):
+	 * the card is waiting on a person, and that state should be visible
+	 * from across the room without moving. */
+	animation: sh-approval-glow 2.5s ease-in-out infinite;
+}
+@keyframes sh-approval-glow {
+	0%,
+	100% {
+		box-shadow:
+			var(--glass-shadow),
+			0 0 0 1.5px color-mix(in srgb, var(--warn) 0%, transparent),
+			0 0 14px 1px color-mix(in srgb, var(--warn) 0%, transparent);
+	}
+	50% {
+		box-shadow:
+			var(--glass-shadow),
+			0 0 0 1.5px color-mix(in srgb, var(--warn) 55%, transparent),
+			0 0 14px 1px color-mix(in srgb, var(--warn) 40%, transparent);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.sh-approval {
+		animation: none;
+		box-shadow:
+			var(--glass-shadow),
+			0 0 0 1.5px color-mix(in srgb, var(--warn) 33%, transparent),
+			0 0 14px 1px color-mix(in srgb, var(--warn) 24%, transparent);
+	}
 }
 .sh-approval-title {
 	font-size: 13px;
@@ -1700,8 +1728,10 @@
 .sh-queued {
 	padding: 3px 7px;
 	font: 400 11px / 1.5 var(--font-mono);
-	color: var(--accent);
-	background: var(--accent-muted);
+	/* Queued = waiting, not selected: warn step of the on-pane tint
+	 * (KiroCrew's queued-card hue), replacing the accent wash. */
+	color: color-mix(in srgb, var(--color-warning) 60%, var(--color-text));
+	background: var(--glass-on-pane-tint-warn);
 	border: none;
 	border-radius: var(--radius-sm);
 	white-space: nowrap;

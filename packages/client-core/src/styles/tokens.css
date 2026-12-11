@@ -399,6 +399,10 @@
 	 * tint step, never a different material. */
 	--glass-on-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 40%, transparent);
 	--glass-on-pane-tint-hover: color-mix(in srgb, var(--fg) 7%, var(--glass-on-pane-tint));
+	/* Warn step of the on-pane tint (queued chip, incognito memory chip):
+	 * the pane hue modifiers' on-pane counterpart — same 12% family share,
+	 * mixed over the shared neutral instead of a pane of its own. */
+	--glass-on-pane-tint-warn: color-mix(in srgb, var(--color-warning) 18%, var(--glass-on-pane-tint));
 	--glass-hover: color-mix(in srgb, var(--fg) 10%, transparent);
 	--glass-hover-strong: color-mix(in srgb, var(--fg) 18%, transparent);
 	--glass-active: color-mix(in oklab, var(--color-accent) 22%, transparent);
@@ -572,6 +576,7 @@
 	--glass-pane-tint-step: var(--glass-pane-tint-thin);
 	--glass-on-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
 	--glass-on-pane-tint-hover: color-mix(in srgb, var(--fg) 6%, var(--glass-on-pane-tint));
+	--glass-on-pane-tint-warn: color-mix(in srgb, var(--color-warning) 18%, var(--glass-on-pane-tint));
 	--glass-pane-band-plain: oklch(1 0 0 / 100%);
 	--glass-pane-tint: var(--glass-pane-tint-step);
 	--glass-pane-band: var(--glass-pane-band-plain);
@@ -702,6 +707,7 @@
 		--glass-pane-tint-step: var(--glass-pane-tint-thin);
 		--glass-on-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
 		--glass-on-pane-tint-hover: color-mix(in srgb, var(--fg) 6%, var(--glass-on-pane-tint));
+	--glass-on-pane-tint-warn: color-mix(in srgb, var(--color-warning) 18%, var(--glass-on-pane-tint));
 		--glass-pane-band-plain: oklch(1 0 0 / 100%);
 		--glass-pane-tint: var(--glass-pane-tint-step);
 		--glass-pane-band: var(--glass-pane-band-plain);

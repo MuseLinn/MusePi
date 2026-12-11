@@ -320,7 +320,9 @@ export function InstanceButton({
 			<button
 				type="button"
 				ref={btnRef}
-				className={compact ? "gui-instance-btn gui-rail-btn" : "gui-instance-btn gui-instance-btn--recessed"}
+				className={`${compact ? "gui-instance-btn gui-rail-btn" : "gui-instance-btn gui-instance-btn--recessed"}${
+					connected ? "" : " gui-instance-btn--offline"
+				}`}
 				title={t("general.instanceInfo")}
 				aria-label={t("general.instanceInfo")}
 				aria-expanded={open}

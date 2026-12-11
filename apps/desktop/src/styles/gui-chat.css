@@ -2404,6 +2404,17 @@ html.gui-vt-surface-only::view-transition-new(root),
 	color: var(--color-text);
 }
 
+/* Disconnected is a danger tint step on the pill (KiroCrew's offline
+ * capsule), not only a red dot: the whole control says "offline" at a
+ * glance, in the rail's compact form too. */
+.gui-instance-btn.gui-instance-btn--offline {
+	background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+	color: color-mix(in srgb, var(--color-danger) 60%, var(--color-text));
+}
+.gui-instance-btn.gui-instance-btn--offline:hover {
+	background: color-mix(in srgb, var(--color-danger) 18%, transparent);
+}
+
 /* ── Header session title: switcher trigger (openchamber
  *    SessionSwitcherDropdown parity) + its ⋯ menu. ─────────────────── */
 .gui-header-title {

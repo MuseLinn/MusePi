@@ -66,6 +66,7 @@ export function MemoryModeChip({
 			<button
 				type="button"
 				ref={anchorRef}
+				data-memory-mode={value}
 				className="gui-memory-chip"
 				aria-label={t("general.chooseMemoryMode")}
 				aria-expanded={open}

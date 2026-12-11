@@ -4209,6 +4209,19 @@ textarea.gui-input,
 	color: var(--color-text);
 }
 
+/* Incognito is a privacy state, not a mode preference: the chip wears the
+ * warn tint step (KiroCrew's glass-warn memory chip) so "this session is
+ * not being recorded" reads at a glance from across the composer. */
+.gui-memory-chip[data-memory-mode="incognito"] {
+	background-color: var(--glass-on-pane-tint-warn);
+	color: color-mix(in srgb, var(--color-warning) 55%, var(--color-text));
+}
+.gui-memory-chip[data-memory-mode="incognito"]:hover,
+.gui-memory-chip[data-memory-mode="incognito"][aria-expanded="true"] {
+	background-color: color-mix(in srgb, var(--color-warning) 24%, var(--glass-on-pane-tint));
+	color: color-mix(in srgb, var(--color-warning) 65%, var(--color-text));
+}
+
 .gui-project-chip:active,
 .gui-connector-chip:active,
 .gui-memory-chip:active {

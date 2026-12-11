@@ -6599,6 +6599,12 @@
 	color: var(--color-text);
 }
 
+/* The selected incognito row carries the warn hue, matching its chip. */
+.gui-memory-mode-option[data-memory-mode="incognito"][aria-pressed="true"] {
+	border-color: color-mix(in srgb, var(--color-warning) 45%, transparent);
+	background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+}
+
 .gui-memory-mode-icon {
 	width: 15px;
 	height: 15px;
