@@ -37,6 +37,7 @@ import {
 	type SherpaOfflineRecognizer,
 	type SherpaRuntime,
 } from "./sherpa-runtime";
+import { trimSilence } from "./silence-trim";
 import { SpeechEndpointer } from "./speech-endpointer";
 import { LiveStreamingSession } from "./streaming-session";
 import { normalizeChineseScript } from "./zh-hans";
@@ -420,6 +421,10 @@ async function decodeSegment(
 	audio: Float32Array,
 	language: string | undefined,
 ): Promise<string> {
+	// Cut leading/trailing silence once, for every engine: less decode
+	// time on room tone and fewer silence hallucinations. Streaming
+	// segments are already endpointer-trimmed; this is then a no-op.
+	audio = trimSilence(audio);
 	if (model.engine === "sherpa") {
 		// SenseVoice takes the language hint per decode: re-apply the loaded
 		// config with only the language swapped (dsh's recognizer pattern).

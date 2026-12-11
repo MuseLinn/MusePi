@@ -136,6 +136,18 @@ describe("applyDictationPostprocess", () => {
 		expect(result.cleaned).toBe(true);
 	});
 
+	test("cleanup skips code-like and numbers-only text, replacements still apply", () => {
+		const code = applyDictationPostprocess("运行 `npm um run` 命令", {
+			replacements: "npm => pnpm",
+			cleanup: true,
+		});
+		expect(code.text).toBe("运行 `pnpm um run` 命令");
+		expect(code.cleaned).toBe(false);
+		const numbers = applyDictationPostprocess("4200", { replacements: "", cleanup: true });
+		expect(numbers.text).toBe("4200");
+		expect(numbers.cleaned).toBe(false);
+	});
+
 	test("cleanup off keeps fillers but still replaces", () => {
 		const result = applyDictationPostprocess("嗯，扣子聘", {
 			replacements: "扣子聘 => Cordis",

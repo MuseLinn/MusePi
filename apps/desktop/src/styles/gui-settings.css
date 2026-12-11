@@ -9901,6 +9901,9 @@ body.gui-resizing {
 /* Settings → 语音 → 全局听写: accelerator capture button. It must look like a
    value field, not a primary action — the row's switch is the action. */
 .gui-dictation-shortcut {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	padding: 6px 12px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-md);
@@ -9911,6 +9914,22 @@ body.gui-resizing {
 	font-variant-numeric: tabular-nums;
 	cursor: pointer;
 	white-space: nowrap;
+}
+
+.gui-dictation-keycap {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 5px;
+	border: 0.5px solid var(--border);
+	border-bottom-width: 2px;
+	border-radius: 5px;
+	background: var(--color-surface-raised);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1;
 }
 
 .gui-dictation-shortcut:hover {

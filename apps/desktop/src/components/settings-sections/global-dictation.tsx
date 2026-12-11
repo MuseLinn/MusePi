@@ -119,8 +119,9 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 		if (event.ctrlKey || event.metaKey) modifiers.push("CommandOrControl");
 		if (event.altKey) modifiers.push("Alt");
 		if (event.shiftKey) modifiers.push("Shift");
-		// A bare letter would take that key from every application.
-		if (modifiers.length === 0) return;
+		// A bare letter would take that key from every application; a bare
+		// F-key is the one safe modifier-less accelerator (Hex parity).
+		if (modifiers.length === 0 && !/^F\d{1,2}$/.test(key)) return;
 		const next = [...modifiers, key].join("+");
 		setShortcut(next);
 		setCapturing(false);
@@ -158,7 +159,7 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 					onKeyDown={onShortcutKey}
 					aria-label={t("settings.globalDictationShortcutLabel")}
 				>
-					{capturing ? t("settings.globalDictationPressKeys") : shortcutDisplay(shortcut)}
+					{capturing ? t("settings.globalDictationPressKeys") : <ShortcutKeycaps accelerator={shortcut} />}
 				</button>
 			</div>
 			<div className="gui-settings-row">
@@ -186,6 +187,14 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 					}}
 				/>
 			</div>
+			<div className="gui-settings-row-desc">
+				{trigger === "hold"
+					? t("Hold the shortcut while speaking; release to transcribe and paste." as never)
+					: t("Press the shortcut once to start, press it again to finish." as never)}
+			</div>
+			{window.electronAPI?.platform !== "win32" && (
+				<div className="gui-settings-row-desc">{t("Hold-to-talk is only supported on Windows." as never)}</div>
+			)}
 			{enabled && registered === false && (
 				<div className="gui-settings-row-desc gui-settings-row-desc--warn">
 					{t("settings.globalDictationShortcutUnavailable")}
@@ -196,12 +205,33 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 	);
 }
 
-function shortcutDisplay(accelerator: string): string {
+/** Accelerator rendered as keycap chips (Hex's key-tray read): one cap
+ *  per chord part, platform glyphs for modifiers, caps for the key. */
+function ShortcutKeycaps({ accelerator }: { accelerator: string }): ReactNode {
 	const mac = navigator.platform.toLowerCase().includes("mac");
-	return accelerator
-		.replace("CommandOrControl", mac ? "⌘" : "Ctrl")
-		.replace("Shift", mac ? "⇧" : "Shift")
-		.replace("Alt", mac ? "⌥" : "Alt")
-		.split("+")
-		.join(mac ? "" : " + ");
+	const label = (part: string): string => {
+		switch (part) {
+			case "CommandOrControl":
+			case "Command":
+			case "Control":
+				return mac ? "⌘" : "Ctrl";
+			case "Alt":
+				return mac ? "⌥" : "Alt";
+			case "Shift":
+				return mac ? "⇧" : "Shift";
+			case "Space":
+				return "Space";
+			default:
+				return part.length === 1 ? part.toUpperCase() : part;
+		}
+	};
+	return (
+		<>
+			{accelerator.split("+").map((part, index) => (
+				<span key={`${part}-${index}`} className="gui-dictation-keycap">
+					{label(part)}
+				</span>
+			))}
+		</>
+	);
 }

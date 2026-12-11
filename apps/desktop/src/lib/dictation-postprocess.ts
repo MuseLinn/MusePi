@@ -158,18 +158,29 @@ export function cleanupDictationText(text: string): string {
  * alone (a rewrite only reformats them), code-like text, and 1–3
  * character fragments have nothing to gain and something to lose.
  */
-export function shouldSkipEnhance(text: string): boolean {
+/**
+ * Numbers-alone or code-like text: the deterministic cleanup rules and
+ * the LLM rewrite both only damage it (filler regexes eat identifier
+ * fragments, rewrites reformat digits), so both stages skip it.
+ * Literal word replacements still apply — those are the user's own
+ * explicit rules.
+ */
+export function looksLikeCodeOrNumbers(text: string): boolean {
 	const t = text.trim();
-	if (!t) return true;
+	if (!t) return false;
 	if (/^\d[\d\s.,，。:：%]*$/.test(t)) return true;
 	if (t.includes("`")) return true;
 	const lines = t.split(/\r?\n/);
-	if (
+	return (
 		lines.length >= 2 &&
 		lines.some(line => /^\s*(?:const|let|var|function|import|export|return|if\s*\(|for\s*\()/.test(line))
-	) {
-		return true;
-	}
+	);
+}
+
+export function shouldSkipEnhance(text: string): boolean {
+	const t = text.trim();
+	if (!t) return true;
+	if (looksLikeCodeOrNumbers(t)) return true;
 	if (t.length <= 3) return true;
 	return false;
 }
@@ -276,7 +287,7 @@ export function applyDictationPostprocess(
 	const original = text.trim();
 	let out = original;
 	let cleaned = false;
-	if (options.cleanup) {
+	if (options.cleanup && !looksLikeCodeOrNumbers(original)) {
 		out = cleanupDictationText(out);
 		cleaned = out !== original;
 	}

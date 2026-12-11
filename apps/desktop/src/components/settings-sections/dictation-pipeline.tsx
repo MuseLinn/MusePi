@@ -14,8 +14,29 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t, tLoose } from "@musepi/client-core";
+import { X as CloseIconData } from "lucide";
+import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyDictationPostprocess, parseWordReplacements } from "../../lib/dictation-postprocess";
+
+interface PairRow {
+	id: number;
+	from: string;
+	to: string;
+}
+
+let nextPairRowId = 1;
+function blankPairRow(): PairRow {
+	return { id: nextPairRowId++, from: "", to: "" };
+}
+
+/** Rows → the `stt.wordReplacements` setting text (valid rows only). */
+function serializePairs(rows: readonly PairRow[]): string {
+	return rows
+		.filter(row => row.from.trim())
+		.map(row => `${row.from.trim()} => ${row.to.trim()}`)
+		.join("\n");
+}
 
 function PipelineSwitch({
 	label,
@@ -73,7 +94,7 @@ function Step({
 export function DictationPipelineSettings({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [cleanup, setCleanup] = useState(true);
 	const [autoEnhance, setAutoEnhance] = useState(false);
-	const [replacements, setReplacements] = useState("");
+	const [rows, setRows] = useState<PairRow[]>(() => [blankPairRow()]);
 	const [tryText, setTryText] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const loadedRef = useRef(false);
@@ -99,27 +120,45 @@ export function DictationPipelineSettings({ rpc }: { rpc: RpcClient | null }): R
 			.then(values => {
 				setCleanup(values?.["stt.cleanupFillers"] !== false);
 				setAutoEnhance(values?.["stt.autoEnhance"] === true);
-				setReplacements(typeof values?.["stt.wordReplacements"] === "string" ? values["stt.wordReplacements"] : "");
+				const setting = typeof values?.["stt.wordReplacements"] === "string" ? values["stt.wordReplacements"] : "";
+				const parsed = parseWordReplacements(setting);
+				setRows(
+					parsed.length
+						? parsed.map(pair => ({ id: nextPairRowId++, from: pair.from, to: pair.to }))
+						: [blankPairRow()],
+				);
 				loadedRef.current = true;
 			})
 			.catch(() => {});
 	}, [rpc]);
 
-	// Replacements save debounced: typing a multi-line list must not fire
-	// a settings.set per keystroke.
+	// Replacements save debounced: editing rows must not fire a
+	// settings.set per keystroke. The serialized form is also what the
+	// Try preview runs, so preview and saved state can never diverge.
+	const serialized = useMemo(() => serializePairs(rows), [rows]);
 	useEffect(() => {
 		if (!loadedRef.current) return;
 		if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
-		saveTimer.current = window.setTimeout(() => commit("stt.wordReplacements", replacements), 600);
+		saveTimer.current = window.setTimeout(() => commit("stt.wordReplacements", serialized), 600);
 		return () => {
 			if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
 		};
-	}, [replacements, commit]);
+	}, [serialized, commit]);
 
 	const preview = useMemo(
-		() => applyDictationPostprocess(tryText, { replacements, cleanup }).text,
-		[tryText, replacements, cleanup],
+		() => applyDictationPostprocess(tryText, { replacements: serialized, cleanup }).text,
+		[tryText, serialized, cleanup],
 	);
+
+	const updateRow = (id: number, field: "from" | "to", value: string): void => {
+		setRows(prev => prev.map(row => (row.id === id ? { ...row, [field]: value } : row)));
+	};
+	const deleteRow = (id: number): void => {
+		setRows(prev => (prev.length <= 1 ? [blankPairRow()] : prev.filter(row => row.id !== id)));
+	};
+	const addRow = (): void => {
+		setRows(prev => [...prev, blankPairRow()]);
+	};
 
 	return (
 		<div className="gui-settings-section">
@@ -147,17 +186,46 @@ export function DictationPipelineSettings({ rpc }: { rpc: RpcClient | null }): R
 					num={2}
 					title={tLoose("Word replacements")}
 					desc={tLoose("One per line: heard text => replacement text. Applied after cleanup.")}
-					control={<span className="gui-dictation-step-count">{parseWordReplacements(replacements).length}</span>}
+					control={<span className="gui-dictation-step-count">{rows.filter(row => row.from.trim()).length}</span>}
 				>
-					<textarea
-						className="gui-dictation-replacements"
-						rows={3}
-						spellCheck={false}
-						value={replacements}
-						placeholder={"扣子聘 => Cordis"}
-						aria-label={tLoose("Word replacements")}
-						onChange={e => setReplacements(e.target.value)}
-					/>
+					<div className="gui-dictation-pairs">
+						{rows.map(row => (
+							<div className="gui-dictation-pair" key={row.id}>
+								<input
+									type="text"
+									className="gui-dictation-pair-input"
+									value={row.from}
+									placeholder={tLoose("Heard text")}
+									aria-label={tLoose("Heard text")}
+									spellCheck={false}
+									onChange={e => updateRow(row.id, "from", e.target.value)}
+								/>
+								<span className="gui-dictation-pair-arrow" aria-hidden>
+									→
+								</span>
+								<input
+									type="text"
+									className="gui-dictation-pair-input"
+									value={row.to}
+									placeholder={tLoose("Replacement (empty deletes)")}
+									aria-label={tLoose("Replacement (empty deletes)")}
+									spellCheck={false}
+									onChange={e => updateRow(row.id, "to", e.target.value)}
+								/>
+								<button
+									type="button"
+									className="gui-icon-btn"
+									aria-label={tLoose("Delete")}
+									onClick={() => deleteRow(row.id)}
+								>
+									<MorphIcon icon={CloseIconData} size={14} />
+								</button>
+							</div>
+						))}
+					</div>
+					<button type="button" className="gui-dictation-pair-add" onClick={addRow}>
+						+ {tLoose("Add pair")}
+					</button>
 				</Step>
 				<Step
 					num={3}

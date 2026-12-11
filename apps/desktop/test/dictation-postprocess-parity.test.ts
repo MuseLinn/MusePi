@@ -35,6 +35,8 @@ const SAMPLES = [
 	"你好 ， 世界 。。",
 	"嗯，扣子聘放到周二，不对，周三",
 	"好，就这样嗯",
+	"运行 `npm um run` 命令",
+	"4200",
 ];
 
 describe("dictation postprocess parity (renderer TS vs main-process CJS)", () => {

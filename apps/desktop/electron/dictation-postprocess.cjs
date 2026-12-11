@@ -101,11 +101,23 @@ function cleanupDictationText(text) {
 	return out.trim();
 }
 
+function looksLikeCodeOrNumbers(text) {
+	const t = String(text ?? "").trim();
+	if (!t) return false;
+	if (/^\d[\d\s.,，。:：%]*$/.test(t)) return true;
+	if (t.includes("`")) return true;
+	const lines = t.split(/\r?\n/);
+	return (
+		lines.length >= 2 &&
+		lines.some(line => /^\s*(?:const|let|var|function|import|export|return|if\s*\(|for\s*\()/.test(line))
+	);
+}
+
 function applyDictationPostprocess(text, options) {
 	const original = String(text ?? "").trim();
 	let out = original;
 	let cleaned = false;
-	if (options?.cleanup) {
+	if (options?.cleanup && !looksLikeCodeOrNumbers(original)) {
 		out = cleanupDictationText(out);
 		cleaned = out !== original;
 	}
@@ -117,5 +129,6 @@ module.exports = {
 	parseWordReplacements,
 	applyWordReplacements,
 	cleanupDictationText,
+	looksLikeCodeOrNumbers,
 	applyDictationPostprocess,
 };
