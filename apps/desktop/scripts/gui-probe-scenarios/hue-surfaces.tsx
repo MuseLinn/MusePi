@@ -44,11 +44,8 @@ function fixture() {
 					daemonUrl="http://127.0.0.1:1"
 					hosts={[]}
 					onSwitchHost={noop}
-					onAddTarget={noop}
 					onRemoveHost={noop}
 					onReconnect={noop}
-					onDisconnect={noop}
-					onOpenWorkspace={noop}
 					onOpenManager={noop}
 					onOpenDisclaimer={noop}
 					compact
@@ -61,11 +58,8 @@ function fixture() {
 					daemonUrl="http://127.0.0.1:1"
 					hosts={[]}
 					onSwitchHost={noop}
-					onAddTarget={noop}
 					onRemoveHost={noop}
 					onReconnect={noop}
-					onDisconnect={noop}
-					onOpenWorkspace={noop}
 					onOpenManager={noop}
 					onOpenDisclaimer={noop}
 					compact
@@ -158,7 +152,9 @@ export default {
 			reads = {
 				approvalGlow:
 					approval !== null &&
-					(approval.getAnimations().some(a => a.animationName.includes("glow")) ||
+					(approval
+						.getAnimations()
+						.some(a => ((a as unknown as { animationName?: string }).animationName ?? "").includes("glow")) ||
 						getComputedStyle(approval).animationName.includes("glow")),
 				approvalShadow: approval ? getComputedStyle(approval).boxShadow : "missing",
 			};

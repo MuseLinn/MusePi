@@ -32,6 +32,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { requestGracefulQuit, waitForPidsExit } from "./graceful-quit.mjs";
+import { killRepoDaemons, watchDaemonSources } from "./repo-daemons.mjs";
 import { repoElectronPids } from "./repo-electron.mjs";
 
 const VITE_PORT = 5173;
@@ -219,7 +220,17 @@ const electron = spawn(electronBin, [ELECTRON_MAIN, ...argv], {
 	stdio: "inherit",
 	env: { ...process.env, MUSEPI_GUI_DEV: "1", ...devDataEnv },
 });
+
+// Daemon hot-restart: renderer changes ride Vite HMR, but daemon code runs
+// in a separate bun process from disk — editing it needs that process, not
+// the window, replaced. Killing the repo daemon makes the running GUI's
+// reconnect path respawn it from current sources; the window never closes.
+const stopDaemonWatch = watchDaemonSources(repoRoot, () => {
+	console.log("dev-desktop: daemon sources changed — restarting daemon (GUI stays open)…");
+	void killRepoDaemons();
+});
 electron.on("exit", () => {
+	stopDaemonWatch();
 	vite.kill();
 	process.exit(0);
 });

@@ -50,6 +50,22 @@ On Windows, the wizard owns language, install-location, shortcut choices and the
 | `bun run build` | Tailwind → bundle all entries → pdf worker / dist fixes / haptics |
 | `bun run desktop` | Build + relaunch GUI + `electron .` |
 | `bun run desktop:dev` | Dev-mode desktop (watched build + Electron) |
+
+### Dev restart modes: full relaunch vs in-place
+
+Pick by what changed — don't pay for a window restart when only the daemon moved:
+
+| Mode | Command | GUI window | Daemon |
+| --- | --- | --- | --- |
+| Full relaunch | `bun run desktop` | Closed and reopened (fresh bundle) | Swept + respawned from current sources |
+| In-place dev | `bun run desktop:dev` | Stays open (Vite HMR for the renderer) | Auto-restarts when daemon sources change (watcher kills it; the GUI respawns it) |
+| Manual | Instance menu → 重启 daemon | Stays open | Killed + respawned on the same port |
+
+Why the sweep exists: the daemon is a detached process this GUI may merely
+adopt, and the version gate cannot see code changes in dev (same package
+version, no new RPCs to probe) — an adopted daemon otherwise serves old code
+across relaunches indefinitely. Packaged installs are unaffected: their
+daemon spawns from the app bundle and the version gate works as designed.
 | `bun run pack` | `electron-builder --mac dir` + codesign (unsigned ad-hoc) |
 
 ## Docs

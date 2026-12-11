@@ -207,7 +207,11 @@ async function driveToWaiting(root: HTMLElement): Promise<void> {
 	}
 	spinnerRunning = document
 		.getAnimations()
-		.some(a => a.animationName.includes("spin") && a.playState === "running");
+		.some(
+			a =>
+				((a as unknown as { animationName?: string }).animationName ?? "").includes("spin") &&
+				a.playState === "running",
+		);
 	snap = {
 		dialog: readElement(dialog),
 		primaryBtn: readElement(document.querySelector<HTMLElement>(".gui-provider-flow-dialog .gui-btn-primary")),
