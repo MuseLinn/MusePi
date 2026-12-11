@@ -4770,6 +4770,14 @@ body.gui-resizing .gui-pane-right {
 	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
 }
 
+/* Pinned strip variant: sits below the pane scroller (never scrolls away),
+ * so only the strip's own padding/border apply — no top margin. */
+.gui-role-cycle-strip {
+	flex: none;
+	margin-top: 0;
+	padding: 8px 14px;
+}
+
 .gui-settings-row-label {
 	display: flex;
 	align-items: center;

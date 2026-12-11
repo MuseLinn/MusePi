@@ -5,13 +5,14 @@ import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { ChevronDown as ChevronDownIconData, ChevronUp as ChevronUpIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChromaGroup } from "../../components/ChromaGroup";
 import { DeviceCode } from "../../components/DeviceCode";
 import { MenuPopup } from "../../components/MenuPopup";
 import { ModelSelector } from "../../components/ModelSelector";
 import { ModelBrandIcon } from "../../components/model-brand-icon";
 import { openExternalUrl } from "../../lib/electron";
+import { animateFlip, captureRectsByKey } from "../../lib/flip";
 import { usePrompt } from "../../lib/prompt-dialog";
 import { reportRequestFailure } from "../../lib/report-request-failure";
 import { logoutProvider } from "../../lib/rpc-commands";
@@ -431,6 +432,14 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 	// target row, is the drop coordinate — dropping reorders by insertion.
 	const [fallbackDrag, setFallbackDrag] = useState<{ role: string; from: number } | null>(null);
 	const [fallbackDrop, setFallbackDrop] = useState<{ role: string; index: number } | null>(null);
+	// FLIP: rects captured at drop time, played once the reorder commits.
+	const fallbackFlipRef = useRef<{ root: HTMLElement; rects: Map<string, { x: number; y: number }> } | null>(null);
+	useLayoutEffect(() => {
+		const pending = fallbackFlipRef.current;
+		if (!pending) return;
+		fallbackFlipRef.current = null;
+		animateFlip(pending.root, "[data-fallback-selector]", "data-fallback-selector", pending.rects);
+	}, [fallbackChains]);
 	// Scroll-feather anchors for the roles split pane's two scrollers.
 	const railRef = useRef<HTMLElement | null>(null);
 	const railBodyRef = useRef<HTMLDivElement | null>(null);
@@ -892,6 +901,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 								return (
 									<li
 										key={selector}
+										data-fallback-selector={selector}
 										className={`gui-role-fallback-row${
 											fallbackDrag?.role === role && fallbackDrag.from === i
 												? " gui-role-fallback-row--dragging"
@@ -928,6 +938,21 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 											if (from === null) return;
 											let to = dropGapIndex(e.clientY, e.currentTarget.getBoundingClientRect());
 											if (from < to) to -= 1;
+											if (from !== to) {
+												// FLIP: snapshot row tops before the reorder commits;
+												// the layout effect plays the settle animation.
+												const list = e.currentTarget.closest(".gui-role-fallback-list");
+												if (list instanceof HTMLElement) {
+													fallbackFlipRef.current = {
+														root: list,
+														rects: captureRectsByKey(
+															list,
+															"[data-fallback-selector]",
+															"data-fallback-selector",
+														),
+													};
+												}
+											}
 											moveChainRow(from, to);
 										}}
 									>
@@ -1161,21 +1186,24 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 			{catalog === null ? (
 				<div className="text-[13px] text-[var(--color-text-faint)]">{t("settings.loading")}…</div>
 			) : (
-				railProviders.map(p => (
-					<div key={p.provider} className="gui-model-provider-block">
-						<div className="gui-model-provider-block-head">
-							<span
-								className={`gui-provider-status-dot${p.registered ? " gui-provider-status-dot--on" : ""}`}
-								aria-hidden="true"
-							/>
-							<span className="gui-model-provider-name" title={p.name}>
-								{p.name}
-							</span>
-							<span className="gui-model-rail-count">{p.modelCount}</span>
+				// TUI parity: available (registered) providers first, each group
+				// alphabetical — the same order the rail's two sections use.
+				[...railProviders]
+					.sort((a, b) => Number(b.registered) - Number(a.registered) || a.name.localeCompare(b.name))
+					.map(p => (
+						<div key={p.provider} className="gui-model-provider-block">
+							<div className="gui-model-provider-block-head">
+								<span className="gui-model-rail-logo" aria-hidden="true">
+									<ModelBrandIcon provider={p.provider} modelId={p.models[0]?.id ?? ""} size={14} />
+								</span>
+								<span className="gui-model-provider-name" title={p.name}>
+									{p.name}
+								</span>
+								<span className="gui-model-rail-count">{p.modelCount}</span>
+							</div>
+							{renderProviderModels(p)}
 						</div>
-						{renderProviderModels(p)}
-					</div>
-				))
+					))
 			)}
 		</div>
 	);
@@ -1197,6 +1225,9 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 		return (
 			<div className="gui-settings-section">
 				<div className="gui-settings-row">
+					<span className="gui-model-rail-logo" aria-hidden="true">
+						<ModelBrandIcon provider={p.provider} modelId={p.models[0]?.id ?? ""} size={16} />
+					</span>
 					<div className="min-w-0 flex-1">
 						<div className="gui-settings-row-label">{p.name}</div>
 						<div className="truncate text-[12px] text-[var(--color-text-faint)]">{p.provider}</div>
@@ -1542,18 +1573,6 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 														<Icon name="add-circle" className="h-4 w-4" />
 														<span>{t("general.addRole")}</span>
 													</button>
-													{(cycleOrder?.length ?? 0) > 0 && (
-														<div className="gui-role-cycle-track">
-															<span className="text-[12px] text-[var(--color-text-faint)]">
-																{t("general.cycleOrder")}:
-															</span>
-															{cycleOrder!.map(role => (
-																<span key={role} className="gui-role-cycle-chip">
-																	{BUILTIN_ROLE_TAGS[role] ?? role}
-																</span>
-															))}
-														</div>
-													)}
 													{roleStorage === "project" &&
 														projectOverrides.length > 0 &&
 														(() => {
@@ -2014,6 +2033,19 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 						/>
 					)}
 				</HeightMorph>
+				{/* Pinned cycle strip (TUI parity: the track is the pane's last
+				 * line, never scrolled away): lives OUTSIDE the pane scroller so
+				 * the quick-switch order stays visible while cards scroll. */}
+				{activeTab === "roles" && (cycleOrder?.length ?? 0) > 0 && (
+					<div className="gui-role-cycle-track gui-role-cycle-strip">
+						<span className="text-[12px] text-[var(--color-text-faint)]">{t("general.cycleOrder")}:</span>
+						{cycleOrder!.map(role => (
+							<span key={role} className="gui-role-cycle-chip">
+								{BUILTIN_ROLE_TAGS[role] ?? role}
+							</span>
+						))}
+					</div>
+				)}
 			</div>
 		</>
 	);

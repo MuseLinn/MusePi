@@ -13,7 +13,8 @@ import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { restrictToXAxis } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { animateFlip, captureRectsByKey, type FlipPoint } from "../lib/flip";
 import { SESSION_TAB_EDGE_FADE_PX, sessionTabRevealDelta } from "../lib/session-tab-reveal";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 
@@ -114,6 +115,7 @@ function SessionTabItem({
 	return (
 		<div
 			ref={setNodeRef}
+			data-session-tab-id={tab.id}
 			style={{ transform: DndCSS.Translate.toString(transform), transition }}
 			className={`gui-session-tab-slot${isDragging ? " gui-session-tab-slot--dragging" : ""}`}
 			{...attributes}
@@ -273,16 +275,30 @@ export function SessionTabsStrip(props: SessionTabsStripProps): ReactNode {
 	}, [updateEdges, tabs.length]);
 
 	// Keep the active tab in view when it changes, stopping short of the edge
-	// fades so the tab's own controls stay readable.
+	// fades so the tab's own controls stay readable. Smooth unless reduced
+	// motion: an instant jump read as a teleport between working sets.
 	useEffect(() => {
 		const node = scrollRef.current;
 		const tab = node?.querySelector<HTMLElement>("[data-active-session-tab]");
 		if (!node || !tab) return;
 		const delta = sessionTabRevealDelta(node.getBoundingClientRect(), tab.getBoundingClientRect());
 		if (delta === 0) return;
-		node.scrollLeft += delta;
+		const reducedMotion = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+		node.scrollTo({ left: node.scrollLeft + delta, behavior: reducedMotion ? "auto" : "smooth" });
 		updateEdges();
 	}, [activeId, updateEdges]);
+
+	// Snap on reorder/close: tabs whose slot moved animate from where they
+	// were (dnd-kit already transitions during the drag itself; this covers
+	// the settle after drop and neighbour shifts when a tab closes).
+	const flipPrevRef = useRef<Map<string, FlipPoint> | null>(null);
+	useLayoutEffect(() => {
+		const root = scrollRef.current;
+		if (!root) return;
+		const prev = flipPrevRef.current;
+		flipPrevRef.current = captureRectsByKey(root, "[data-session-tab-id]", "data-session-tab-id");
+		if (prev) animateFlip(root, "[data-session-tab-id]", "data-session-tab-id", prev);
+	}, [tabs]);
 
 	const maskImage =
 		edges.left && edges.right

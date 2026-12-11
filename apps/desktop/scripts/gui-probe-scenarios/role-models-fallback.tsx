@@ -22,6 +22,10 @@ let oldModelButtons = 0;
 let railFeather = false;
 let bodyFeather = false;
 let dropIndicatorShown = false;
+let flipAnimating = false;
+let cycleStripPinned = false;
+let allModelsFirstBlocks = "";
+let allModelsHasBrandIcon = false;
 let reorderedChain = "";
 
 const MODELS = [
@@ -29,6 +33,9 @@ const MODELS = [
 	{ id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", provider: "sapiens", contextWindow: 128_000 },
 ];
 
+// Rotated so the unregistered providers come FIRST in catalog order: if the
+// all-models view renders catalog order verbatim, the registered-first
+// assertion below cannot pass by accident.
 const CATALOG = Array.from({ length: 24 }, (_, i) => ({
 	provider: `p${i}`,
 	name: `Provider ${i}`,
@@ -37,7 +44,8 @@ const CATALOG = Array.from({ length: 24 }, (_, i) => ({
 	models: [
 		{ id: "m1", name: "M1", reasoning: true, text: true, vision: false, video: false, imageGen: false, videoGen: false },
 	],
-}));
+})).sort(() => 0);
+CATALOG.push(...CATALOG.splice(0, 3));
 
 const rpc = {
 	request: async (method: string, params?: { key?: string; value?: unknown }) => {
@@ -102,6 +110,10 @@ export default {
 			railFeather = false;
 			bodyFeather = false;
 			dropIndicatorShown = false;
+			flipAnimating = false;
+			cycleStripPinned = false;
+			allModelsFirstBlocks = "";
+			allModelsHasBrandIcon = false;
 			reorderedChain = "";
 			await mount(
 				<div className="gui-settings-content--fill" style={{ height: 420 }}>
@@ -131,6 +143,18 @@ export default {
 				body.dataset.bottomScroll === "true" &&
 				getComputedStyle(body).maskImage !== "none";
 
+			// Cycle strip pinned OUTSIDE the scroller (TUI parity: always
+			// visible), with its bottom flush to the pane's bottom edge.
+			const strip = document.querySelector<HTMLElement>(".gui-role-cycle-strip");
+			const pane = document.querySelector<HTMLElement>(".gui-model-pane");
+			cycleStripPinned =
+				strip !== null &&
+				pane !== null &&
+				strip.closest(".gui-model-rail-body") === null &&
+				strip.parentElement === pane &&
+				strip.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom + 1 &&
+				strip.getBoundingClientRect().bottom >= pane.getBoundingClientRect().bottom - 24;
+
 			const rows = [...document.querySelectorAll<HTMLElement>(".gui-role-fallback-row")];
 			rowCount = rows.filter(r => !r.className.includes("--editing")).length;
 			directSelectors = rows.filter(r => r.querySelector(".gui-model-btn") !== null).length;
@@ -149,11 +173,36 @@ export default {
 				await sleep(150);
 				dropIndicatorShown = lastRow.className.includes("gui-role-fallback-row--drop-after");
 				dragEvent("drop", lastRow, dropInit, dt);
-				await sleep(250);
+				await sleep(60);
+				// FLIP settle: moved rows carry a running transform animation.
+				flipAnimating = [...document.querySelectorAll<HTMLElement>(".gui-role-fallback-row")].some(row =>
+					row
+						.getAnimations()
+						.some(
+							a =>
+								a.playState === "running" &&
+								(a.effect?.getKeyframes?.() ?? []).some(k => "transform" in k),
+						),
+				);
+				await sleep(300);
 				const chainCall = [...setCalls].reverse().find(c => c.key === "retry.fallbackChains");
 				const chain = (chainCall?.value as Record<string, string[]> | undefined)?.default ?? [];
 				reorderedChain = chain.join("|");
 			}
+
+			// All-models view: registered providers first (TUI order), each
+			// block headed by its brand icon.
+			const allEntry = [...document.querySelectorAll<HTMLElement>(".gui-model-side-rail button")].find(b =>
+				(b.textContent ?? "").includes("所有模型"),
+			);
+			allEntry?.click();
+			await sleep(500);
+			const blockNames = [...document.querySelectorAll<HTMLElement>(".gui-model-provider-name")].map(
+				el => (el.textContent ?? "").trim(),
+			);
+			allModelsFirstBlocks = blockNames.slice(0, 4).join("|");
+			allModelsHasBrandIcon =
+				document.querySelector(".gui-model-provider-block-head .gui-model-rail-logo") !== null;
 		},
 		measure() {
 			return {
@@ -162,7 +211,11 @@ export default {
 				oldModelButtons,
 				railFeather,
 				bodyFeather,
+				cycleStripPinned,
 				dropIndicatorShown,
+				flipAnimating,
+				allModelsFirstBlocks,
+				allModelsHasBrandIcon,
 				reorderedChain,
 			};
 		},
@@ -175,8 +228,14 @@ export default {
 			// Both scrollers feather their clipped edges once scrolled.
 			railFeather: true,
 			bodyFeather: true,
+			cycleStripPinned: true,
 			// Insertion line marks the end gap under the cursor…
 			dropIndicatorShown: true,
+			// Rows snap into place (FLIP) instead of teleporting.
+			flipAnimating: true,
+			// Registered providers lead the all-models list despite catalog order.
+			allModelsFirstBlocks: "Provider 0|Provider 1|Provider 2|Provider 10",
+			allModelsHasBrandIcon: true,
 			// …and dropping there moves row 1 to the tail.
 			reorderedChain: "agnes/agnes-3.0-flash|sapiens/deepseek-v4.1-flash|agnes-global/agnes-3.0-flash",
 		},
