@@ -13,8 +13,10 @@ import { join } from "node:path";
 import {
 	auditClippedControls,
 	auditOverflowAxis,
+	auditSettledRelease,
 	collectDeclarations,
 	HORIZONTAL_SCROLLERS,
+	SETTLED_RELEASE_SELECTORS,
 	scanStylesheets,
 	selectStylesheets,
 	unusedAllowlistEntries,
@@ -194,5 +196,39 @@ describe("auditClippedControls", () => {
 			{ file: "a.css", source: ".gui-notification-icon-btn { overflow: clip; }" },
 		]);
 		expect(auditClippedControls(collected)).toHaveLength(0);
+	});
+});
+
+describe("auditSettledRelease", () => {
+	const rules = (entries: Record<string, Record<string, string>>): Map<string, Map<string, string>> =>
+		new Map(
+			Object.entries(entries).map(([selector, declarations]) => [selector, new Map(Object.entries(declarations))]),
+		);
+	const released = (): Record<string, Record<string, string>> =>
+		Object.fromEntries(SETTLED_RELEASE_SELECTORS.map(selector => [selector, { overflow: "visible" }]));
+
+	test("passes when every settled-open container releases its clip", () => {
+		expect(auditSettledRelease(rules(released()))).toHaveLength(0);
+		// Per-axis visible counts as released too.
+		const perAxis = Object.fromEntries(
+			SETTLED_RELEASE_SELECTORS.map(selector => [selector, { "overflow-x": "visible", "overflow-y": "visible" }]),
+		);
+		expect(auditSettledRelease(rules(perAxis))).toHaveLength(0);
+	});
+
+	test("flags a container that still clips at rest — the sliced hover shadow", () => {
+		// Reveal's shipped shape: overflow hidden in the base rule and nothing
+		// releasing it when open, so a button's hover shadow was cut at the
+		// section's foot.
+		const problems = auditSettledRelease(rules({ ...released(), ".gui-collapse--open": { overflow: "hidden" } }));
+		expect(problems).toHaveLength(1);
+		expect(problems[0]?.reason).toBe("settled-clip-not-released");
+		expect(problems[0]?.selector).toBe(".gui-collapse--open");
+	});
+
+	test("flags a settled rule that no longer exists", () => {
+		const problems = auditSettledRelease(rules({}));
+		expect(problems).toHaveLength(SETTLED_RELEASE_SELECTORS.length);
+		expect(problems.every(problem => problem.reason === "settled-clip-not-released")).toBe(true);
 	});
 });

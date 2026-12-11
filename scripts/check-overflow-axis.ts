@@ -19,7 +19,10 @@
  *     with the reason it is allowed to scroll sideways, rather than dropped in
  *     a silent allowlist;
  *   - shorthand `overflow: <v>` alone is allowed when both axes get the same
- *     value by definition; `overflow: hidden auto` likewise sets both.
+ *     value by definition; `overflow: hidden auto` likewise sets both;
+ *   - an animation container that clips for its height/fade motion RELEASES
+ *     the clip at rest ({@link SETTLED_RELEASE_SELECTORS}): permanent clipping
+ *     slices hover-lift shadows and focus rings on controls near the box edge.
  *
  * What it does NOT check: whether a container SHOULD scroll on an axis. The
  * allowlist is the human judgement; this guard keeps the declaration honest
@@ -71,7 +74,8 @@ export interface OverflowProblem {
 		| "missing-counterpart"
 		| "unlisted-horizontal-scroller"
 		| "unused-allowlist-entry"
-		| "fixed-box-leaks-overflow";
+		| "fixed-box-leaks-overflow"
+		| "settled-clip-not-released";
 	detail: string;
 }
 
@@ -351,6 +355,63 @@ export function auditClippedControls(rules: ReadonlyMap<string, ReadonlyMap<stri
 	return problems;
 }
 
+/**
+ * Animation containers whose settled-open state must not clip, with the reason.
+ *
+ * Clipping (`overflow: hidden`) is how height animations keep unfolded content
+ * from painting outside the animating box — but only FOR the animation. Left
+ * on at rest it slices anything that paints outside its box: the outward
+ * hover-lift shadow (`.gui-btn:hover`'s `0 6px 18px`) and focus rings on
+ * controls near the container's edge. Measured in the field: the settings
+ * "send test notification" button's hover shadow cut dead at its Reveal
+ * section's foot, because Reveal clipped permanently while FoldRegion —
+ * the sibling primitive — already released when open.
+ *
+ * The release is declared in CSS (`--open` → `overflow: visible`); primitives
+ * that drive height from JS clip INLINE for the animation's duration only
+ * and clear it on settle, so the stylesheet value governs at rest.
+ */
+export const SETTLED_RELEASE_SELECTORS: readonly string[] = [
+	".gui-collapse--open",
+	".gui-collapse--open .gui-collapse-inner",
+	".fold-region--open",
+	".fold-region--open > .fold-region-inner",
+];
+
+/** The primitive stylesheets the settled-release audit reads (outside `ROOTS`
+ *  on purpose: the axis audit's desktop scope is unchanged, this contract
+ *  names its files instead of widening the scan). */
+export const SETTLED_RELEASE_FILES: readonly string[] = [
+	"packages/client/ui-primitives/src/client/Reveal.css",
+	"packages/client/ui-primitives/src/client/FoldRegion.css",
+];
+
+/**
+ * Audit the settled-open release rules. Pure, like {@link auditClippedControls}:
+ * a selector that is absent, or still clips, is a defect — the sliced shadow
+ * is invisible in review and only shows up under a pointer in a real engine.
+ */
+export function auditSettledRelease(rules: ReadonlyMap<string, ReadonlyMap<string, string>>): OverflowProblem[] {
+	const problems: OverflowProblem[] = [];
+	for (const selector of SETTLED_RELEASE_SELECTORS) {
+		const declarations = rules.get(selector);
+		const released =
+			declarations?.get("overflow") === "visible" ||
+			(declarations?.get("overflow-x") === "visible" && declarations?.get("overflow-y") === "visible");
+		if (!released) {
+			problems.push({
+				file: "(settled-release)",
+				selector,
+				axis: "overflow-x",
+				reason: "settled-clip-not-released",
+				detail:
+					"settled-open animation container still clips — declare overflow: visible for the open state so hover shadows and focus rings are not sliced at the box edge (clipping belongs to the animation only)",
+			});
+		}
+	}
+	return problems;
+}
+
 /** Every allowlist entry must still be a real horizontal scroller in the tree. */
 export function unusedAllowlistEntries(files: { file: string; source: string }[]): OverflowProblem[] {
 	const seen = new Set<string>();
@@ -384,6 +445,11 @@ function main(): void {
 	const problems = sources.flatMap(({ file, source }) => auditOverflowAxis(file, source));
 	problems.push(...unusedAllowlistEntries(sources));
 	problems.push(...auditClippedControls(collectDeclarations(sources)));
+	const settledSources = SETTLED_RELEASE_FILES.filter(file => existsSync(join(repoRoot, file))).map(file => ({
+		file,
+		source: readFileSync(join(repoRoot, file), "utf8"),
+	}));
+	problems.push(...auditSettledRelease(collectDeclarations(settledSources)));
 
 	if (problems.length > 0) {
 		console.error(`overflow-axis: ${problems.length} problem(s) in ${sources.length} stylesheet(s)`);
@@ -401,7 +467,7 @@ function main(): void {
 	const skipped = scan.skipped.length > 0 ? `, ${scan.skipped.length} ignored stylesheet(s) skipped` : "";
 	for (const { file, rule } of scan.skipped) console.log(`  skipped ${file} — gitignored by ${rule}`);
 	console.log(
-		`overflow-axis: OK — ${sources.length} stylesheet(s)${skipped}, every scroller declares both axes and every clipped control clips`,
+		`overflow-axis: OK — ${sources.length} stylesheet(s)${skipped}, every scroller declares both axes, every clipped control clips, and settled animation containers release`,
 	);
 }
 

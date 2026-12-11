@@ -13,7 +13,9 @@ import { useCollapse } from "./use-collapse";
  *    grid-template-rows 0fr↔1fr was rejected);
  *  - the outer fades 160ms while the inner height eases 240ms with
  *    cubic-bezier(0.22, 1, 0.36, 1) — one shared motion language;
- *  - closed = zero height, aria-hidden + inert (not tabbable).
+ *  - closed = zero height, aria-hidden + inert (not tabbable);
+ *  - settled-open releases the animation clip (overflow visible at rest, the
+ *    FoldRegion contract) so hover shadows/focus rings near the edge paint.
  *
  * For content that STAYS visible but changes height (tab bodies, in-place
  * list growth) use HeightMorph instead.

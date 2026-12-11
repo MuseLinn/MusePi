@@ -10,6 +10,12 @@
  * host may extend them — `gui-creation.css` does, for its own reveal variant —
  * but the base skin cannot live in the application, or the package would only
  * work inside the app that happens to define it.
+ *
+ * Clipping is an ANIMATION property, released at rest — the same contract
+ * FoldRegion already keeps: a settled-open block must not clip, or hover-lift
+ * shadows and focus rings on controls near its edge are sliced by an invisible
+ * box (settings buttons at a section's foot). `useCollapse` re-clips inline
+ * (overflow hidden) for the height animation's duration only.
  */
 .gui-collapse {
 	overflow: hidden;
@@ -19,8 +25,13 @@
 
 .gui-collapse--open {
 	opacity: 1;
+	overflow: visible;
 }
 
 .gui-collapse-inner {
 	overflow: hidden;
+}
+
+.gui-collapse--open .gui-collapse-inner {
+	overflow: visible;
 }

@@ -17,6 +17,12 @@ const EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
  *   on transitionend (so later content changes re-flow freely)
  * - collapse: lock to scrollHeight → 0px (stays hidden)
  *
+ * Clipping exists only for the animation (inline `overflow: hidden`, set at
+ * the start and cleared on settle): a settled-open block releases it so
+ * hover shadows and focus rings near its edge paint freely — the same
+ * contract FoldRegion keeps in CSS. Permanent clipping sliced settings
+ * buttons' hover shadows at their section's foot.
+ *
  * The transition is applied inline so no CSS transition runs on initial
  * mount (first paint shows the target state without animation).
  */
@@ -35,6 +41,7 @@ export function useCollapse(open: boolean): (el: HTMLDivElement | null) => void 
 		if (motionOff) {
 			inner.style.transition = "none";
 			inner.style.height = open ? "auto" : "0px";
+			inner.style.overflow = "";
 			return;
 		}
 
@@ -44,6 +51,7 @@ export function useCollapse(open: boolean): (el: HTMLDivElement | null) => void 
 		if (!open && current === "0px") return;
 
 		inner.style.transition = "none";
+		inner.style.overflow = "hidden";
 		if (open) {
 			// From the locked height (0 after a collapse, px mid-flight,
 			// auto after a settled expand) to the measured content height.
@@ -65,8 +73,11 @@ export function useCollapse(open: boolean): (el: HTMLDivElement | null) => void 
 
 		const settle = (): void => {
 			// Returning to auto after an expand keeps the block responsive
-			// to content changes; a collapsed block stays at 0px.
+			// to content changes; a collapsed block stays at 0px. Either way
+			// the animation's clip releases back to the stylesheet contract
+			// (visible when open, hidden when closed).
 			if (open) inner.style.height = "auto";
+			inner.style.overflow = "";
 		};
 		const timer = setTimeout(settle, DURATION + 60);
 		const onEnd = (): void => {

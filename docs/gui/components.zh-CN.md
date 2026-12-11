@@ -211,8 +211,9 @@ scope:
 3. **只有明示且登记的地方才允许横向滚动。** 真正需要横向的容器(标签条、代码块、数据表)两个轴都声明,并按选择器登记在 `scripts/check-overflow-axis.ts` 的 `HORIZONTAL_SCROLLERS` 里,每项一句理由。那份列表是唯一事实来源,本文只指明它而不复制它,所以不会出现「文档里的白名单过期、护栏还在按旧表放行」。
 4. **简写可以。** `overflow: hidden` 按定义设置两个轴,不需要配对值。
 5. **定尺寸控件自己裁剪内容。** 绝对定位且 `overflow: visible` 的控件会把内容滚动范围交给最近的滚动容器,而 `overflow-y: auto` 同时会横向滚动——只要一处泄漏,纵向列表下面就会长出横向滚动条。登记在 `CLIPPED_CONTROLS` 里并附理由;`relative` 控件不会泄漏,所以修法通常是 `overflow: clip`,而不是改定位。
+6. **动画裁剪在静止时释放。** 只为高度/淡入动画而裁剪的容器(Reveal、FoldRegion、HeightMorph),在展开静止后必须回到 `overflow: visible`。永久裁剪会切掉一切画在盒子外的东西——贴边的控件的悬停抬升阴影(`.gui-btn:hover` 的 `0 6px 18px`)和焦点环,设置页「发送测试通知」按钮的阴影就是在它的 Reveal 区段下缘被切掉的。动画期间的裁剪是内联的(JS 驱动的原语)或类驱动的;静止时它就不存在了。登记在 `SETTLED_RELEASE_SELECTORS` 里。
 
-护栏会失败于:只声明一个轴的规则、未登记的横向滚动容器、以及已经不再横向滚动或已不存在的白名单项(过期的豁免正是白名单变成 bug 藏身处的方式)。契约:`scripts/check-overflow-axis.ts` + `scripts/check-overflow-axis.test.ts`;卡片的真实 Chromium 证明(两个 `scrollWidth === clientWidth` 以及它开在侧栏旁边)在 `apps/desktop/test/project-hover-card-geometry.test.ts`。
+护栏会失败于:只声明一个轴的规则、未登记的横向滚动容器、已经不再横向滚动或已不存在的白名单项(过期的豁免正是白名单变成 bug 藏身处的方式)、以及静止展开时仍在裁剪的动画容器。契约:`scripts/check-overflow-axis.ts` + `scripts/check-overflow-axis.test.ts`;卡片的真实 Chromium 证明(两个 `scrollWidth === clientWidth` 以及它开在侧栏旁边)在 `apps/desktop/test/project-hover-card-geometry.test.ts`。
 
 **生成产物不参与扫描。** 护栏的样式表清单来自 git——已跟踪的文件加上未跟踪但未被忽略的文件,再减去被忽略的路径——并会为每个跳过的文件打印跳过它的那条规则。`apps/desktop/src/styles/tailwind.out.css` 是构建产物(`apps/desktop/.gitignore:1`),其中的 `.overflow-y-auto` 这类工具类按定义就只声明一个轴;扫描它会让「先构建过」的开发者在本地看到红色,而干净检出的 CI 一直是绿的。用 git 回答而不是维护一份生成文件清单,新出现的生成样式表在它被忽略的那一刻就会被跳过;反过来,未被忽略的新样式表仍然会被扫描,所以新写一个文件绕不过护栏。
 
