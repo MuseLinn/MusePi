@@ -5557,7 +5557,9 @@ function AppInner(): ReactNode {
 	 *  shell opens the REAL entry point per step. The panel marks a row done
 	 *  only when this handler answers with the ARRIVED event — dispatched
 	 *  solely after the open actually happened (an unavailable capability
-	 *  center answers with a toast instead, and no arrival). The capsule
+	 *  center answers with a toast instead, and no arrival). Factual steps
+	 *  (provider / firstChat / voice / task) never complete on arrival:
+	 *  only their seeds below count them. The capsule
 	 *  summary (done/total/streak) and the rail-entry hide flag mirror from
 	 *  the panel's changed event (and cross-tab storage writes); while
 	 *  dismissed the capsule is not mounted at all (a legacy card dismissal
@@ -5678,6 +5680,8 @@ function AppInner(): ReactNode {
 			const next = applyGettingStartedSeeds(current, facts);
 			if (next !== current) {
 				writeGettingStarted(next);
+				// Wake an open panel (it listens for CHANGED and re-reads).
+				window.dispatchEvent(new CustomEvent(GETTING_STARTED_CHANGED_EVENT));
 				refreshGettingStarted();
 			}
 		};
@@ -5707,6 +5711,14 @@ function AppInner(): ReactNode {
 							// Settings unreadable: cached model still counts.
 						}
 						if (enabled) applySeeds({ voiceReady: true });
+					})
+					.catch(() => {});
+			}
+			if (!readGettingStarted().probed.includes("task")) {
+				void rpc
+					.request<{ tasks?: unknown[] }>("cron.list")
+					.then(result => {
+						if ((result?.tasks?.length ?? 0) > 0) applySeeds({ hasCronTask: true });
 					})
 					.catch(() => {});
 			}
@@ -5743,7 +5755,14 @@ function AppInner(): ReactNode {
 					);
 				}
 			} else opened = false;
-			if (opened && id) window.dispatchEvent(new CustomEvent(GETTING_STARTED_ARRIVED_EVENT, { detail: id }));
+			// Factual steps (provider / firstChat / voice / task) do NOT complete
+			// on arrival: their seeds are the only completion path, so opening
+			// the page alone never false-completes them. Visit steps
+			// (appearance / import / board / prboard / bot / capability) keep
+			// the reference client's Try-it semantics: arriving counts.
+			const factualStep = id === "provider" || id === "firstChat" || id === "voice" || id === "task";
+			if (opened && id && !factualStep)
+				window.dispatchEvent(new CustomEvent(GETTING_STARTED_ARRIVED_EVENT, { detail: id }));
 		};
 		const onShowEntry = (): void => {
 			const current = readGettingStarted();
@@ -5782,6 +5801,7 @@ function AppInner(): ReactNode {
 		const next = applyGettingStartedSeeds(current, { hasSessionWithMessages: true });
 		if (next !== current) {
 			writeGettingStarted(next);
+			window.dispatchEvent(new CustomEvent(GETTING_STARTED_CHANGED_EVENT));
 			setGettingStartedSummary(summarizeGettingStarted(next));
 		}
 	}, [sessionMeta]);

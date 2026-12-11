@@ -1233,7 +1233,7 @@ export const settings = {
 	"settings.gettingStartedAppearance": "Choose language and appearance",
 	"settings.gettingStartedAppearanceBlurb": "Settle language, colours and appearance so the UI feels like yours",
 	"settings.gettingStartedProvider": "Connect a model",
-	"settings.gettingStartedProviderBlurb": "Connect a model so your first chat can send right away",
+	"settings.gettingStartedProviderBlurb": "Once connected, your first chat can send right away",
 	"settings.gettingStartedFirstChat": "Start your first chat",
 	"settings.gettingStartedFirstChatBlurb": "Hand a real task over in this chat",
 	"settings.gettingStartedImport": "Import sessions",

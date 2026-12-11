@@ -158,6 +158,24 @@ describe("GettingStartedPanel", () => {
 		expect(heard.changed).toBeGreaterThan(0);
 	});
 
+	it("adopts host-seeded state landing in storage while open", async () => {
+		const host = await mount(panel());
+		expect(host.querySelector('[data-step="voice"]')?.className).not.toContain("--done");
+		// The host shell seeds behind the panel's back (storage + CHANGED).
+		writeGettingStarted({
+			collapsed: false,
+			done: ["voice"],
+			doneAt: {},
+			dismissed: false,
+			providerSeeded: false,
+			probed: ["voice"],
+		});
+		await act(async () => {
+			window.dispatchEvent(new CustomEvent(GETTING_STARTED_CHANGED_EVENT));
+		});
+		expect(host.querySelector('[data-step="voice"]')?.className).toContain("--done");
+	});
+
 	it("a legacy v1 payload (done without dates) still reads, with no streak lines", async () => {
 		window.localStorage.setItem(
 			GETTING_STARTED_STORAGE_KEY,
@@ -203,9 +221,18 @@ describe("applyGettingStartedSeeds (host-owned factual seeds)", () => {
 		expect(applyGettingStartedSeeds(seeded, { providerReady: true })).toBe(seeded);
 	});
 
-	it("provider fact wins over a manual unmark (re-seeds on next probe)", () => {
-		const unmarked: GettingStartedState = { ...base(), providerSeeded: true };
-		expect(applyGettingStartedSeeds(unmarked, { providerReady: true }).done).toEqual(["provider"]);
+	it("provider seeds once as a historical achievement; a manual unmark afterwards sticks", () => {
+		const seeded = applyGettingStartedSeeds(base(), { providerReady: true });
+		expect(seeded.done).toEqual(["provider"]);
+		const unmarked: GettingStartedState = { ...seeded, done: [] };
+		expect(applyGettingStartedSeeds(unmarked, { providerReady: true })).toBe(unmarked);
+	});
+
+	it("a cron task on disk seeds the task row once", () => {
+		const seeded = applyGettingStartedSeeds(base(), { hasCronTask: true });
+		expect(seeded.done).toEqual(["task"]);
+		expect(seeded.probed).toEqual(["task"]);
+		expect(applyGettingStartedSeeds(seeded, { hasCronTask: true })).toBe(seeded);
 	});
 
 	it("no facts leaves state untouched (same reference)", () => {

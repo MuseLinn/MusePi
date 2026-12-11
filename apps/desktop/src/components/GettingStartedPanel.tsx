@@ -44,15 +44,15 @@ import { MenuPopup } from "./MenuPopup";
  * forced re-visit to clear a row would be dead weight). Completion DATES are
  * recorded on arrival/manual marks, which is all the progress section reads.
  * Factual seeds are host-owned so the capsule is already correct before
- * the panel is ever opened: `app.tsx` gathers three provable facts —
+ * the panel is ever opened: `app.tsx` gathers provable facts —
  * `setup.status` ready (provider), a session with user messages already on
  * disk (firstChat), the default STT model cached with dictation enabled
- * (voice) — and folds them in through `applyGettingStartedSeeds`. Seeded
- * rows get NO completion date (back-dating would fabricate a streak day).
- * The provider fact wins over a manual unmark (a connection is
- * current-state, re-seeded whenever the probe finds it ready); firstChat
- * and voice seed once (`probed` remembers), so their unmarks stick.
- * Everything else stays unprobed:
+ * (voice), any cron task on disk (task) — and folds them in through
+ * `applyGettingStartedSeeds`. Seeded rows get NO completion date
+ * (back-dating would fabricate a streak day). All four seeds are
+ * historical achievements ("connected/started/had at least once"), each
+ * seeding once via `probed`, so a manual unmark sticks. Everything else
+ * stays unprobed:
  * real event counting, activity streaks and badges would need a server-side
  * milestones system; this panel does not fake them from local guesses.
  */
@@ -126,13 +126,11 @@ export interface GettingStartedState {
 	 *  as the same preference). */
 	dismissed: boolean;
 	/** The provider probe has confirmed a ready model at least once.
-	 *  Informational only — seeding is fact-driven and re-applies whenever
-	 *  the probe finds `ready`, so this flag never gates anything. */
+	 *  Informational mirror of `probed` containing "provider". */
 	providerSeeded: boolean;
-	/** Steps whose one-time factual seed has already spoken (firstChat,
-	 *  voice). Seeding those is a historical fact, so a manual unmark after
-	 *  the seed sticks; the provider row is the exception (a connection is
-	 *  current-state, re-seeded whenever the probe finds it ready). */
+	/** Steps whose one-time factual seed has already spoken. Seeding is a
+	 *  historical achievement ("connected/started/had at least once"), so a
+	 *  manual unmark after the seed sticks. */
 	probed: string[];
 }
 
@@ -199,6 +197,8 @@ export interface GettingStartedFacts {
 	hasSessionWithMessages?: boolean;
 	/** The default STT model is cached and dictation is not disabled. */
 	voiceReady?: boolean;
+	/** At least one scheduled task exists on disk. */
+	hasCronTask?: boolean;
 }
 
 /**
@@ -206,9 +206,9 @@ export interface GettingStartedFacts {
  * the host's probes. Pure: returns the SAME state reference when nothing
  * changes, so callers can skip the storage write. Seeded rows get no
  * `doneAt` date (the fact is old; inventing today would fabricate a streak
- * day). Provider re-seeds whenever ready (a connection is current-state);
- * firstChat/voice seed once (`probed` remembers), so a manual unmark of
- * those sticks.
+ * day). Every seed is a historical achievement ("connected/started/had at
+ * least once") that happens once (`probed` remembers), so a manual unmark
+ * afterwards sticks.
  */
 export function applyGettingStartedSeeds(state: GettingStartedState, facts: GettingStartedFacts): GettingStartedState {
 	let done = state.done;
@@ -221,22 +221,18 @@ export function applyGettingStartedSeeds(state: GettingStartedState, facts: Gett
 			changed = true;
 		}
 	};
-	if (facts.providerReady) {
-		addDone("provider");
-		if (!providerSeeded) {
-			providerSeeded = true;
-			changed = true;
-		}
-	}
 	const seedOnce = (id: GettingStartedStepId, fact: boolean | undefined): void => {
 		if (fact && !probed.includes(id)) {
 			probed = [...probed, id];
+			if (id === "provider") providerSeeded = true;
 			addDone(id);
 			changed = true;
 		}
 	};
+	seedOnce("provider", facts.providerReady);
 	seedOnce("firstChat", facts.hasSessionWithMessages);
 	seedOnce("voice", facts.voiceReady);
+	seedOnce("task", facts.hasCronTask);
 	return changed ? { ...state, done, probed, providerSeeded } : state;
 }
 
@@ -369,6 +365,21 @@ export function GettingStartedPanel(): ReactNode {
 		window.addEventListener(GETTING_STARTED_ARRIVED_EVENT, onArrived);
 		return () => window.removeEventListener(GETTING_STARTED_ARRIVED_EVENT, onArrived);
 	}, [setDone]);
+
+	// Host seeds land in storage while this panel may be open (and the panel's
+	// own commits dispatch the same event): re-read and adopt only when the
+	// stored state actually differs from the mirror, so neither side loops.
+	useEffect(() => {
+		const onChanged = (): void => {
+			const fresh = readGettingStarted();
+			if (JSON.stringify(fresh) !== JSON.stringify(stateRef.current)) {
+				stateRef.current = fresh;
+				setState(fresh);
+			}
+		};
+		window.addEventListener(GETTING_STARTED_CHANGED_EVENT, onChanged);
+		return () => window.removeEventListener(GETTING_STARTED_CHANGED_EVENT, onChanged);
+	}, []);
 
 	const renderRow = (step: (typeof GETTING_STARTED_STEPS)[number]): ReactNode => {
 		const done = state.done.includes(step.id);

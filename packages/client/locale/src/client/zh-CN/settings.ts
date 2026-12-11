@@ -1168,7 +1168,7 @@ export const settings = {
 	"settings.gettingStartedAppearance": "选择语言与外观",
 	"settings.gettingStartedAppearanceBlurb": "语言和外观先定成你习惯的样子",
 	"settings.gettingStartedProvider": "连接模型",
-	"settings.gettingStartedProviderBlurb": "连上模型，第一次对话就能发",
+	"settings.gettingStartedProviderBlurb": "连过的模型随时能用，第一次对话就能发",
 	"settings.gettingStartedFirstChat": "开始第一个会话",
 	"settings.gettingStartedFirstChatBlurb": "把一件事直接在这个会话里交出去",
 	"settings.gettingStartedImport": "导入会话",

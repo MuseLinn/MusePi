@@ -2054,6 +2054,28 @@ export class ModelRegistry {
 	}
 
 	/**
+	 * Whether ANY provider is available, answered per provider instead of by
+	 * composing the catalog: `getAvailable()` rebuilds the static model list
+	 * (thousands of entries) on every call when no full snapshot exists,
+	 * which is wasteful for a readiness probe that only needs existence.
+	 * The per-provider predicate is the same one `getAvailable()` filters
+	 * with, and every source here implies at least one model for its
+	 * provider (bundled/catalog ids, cached discoverable/standard models,
+	 * custom/runtime overlays, runtime managers gated on live models, or —
+	 * under a full snapshot — a model actually present), so existence over
+	 * providers matches non-emptiness over models.
+	 */
+	hasAnyAvailableModel(): boolean {
+		const isProviderAvailable = this.#createProviderAvailabilityCheck();
+		const providers = new Set<string>(this.#knownStaticProviders());
+		for (const provider of this.#runtimeModelManagers.keys()) providers.add(provider);
+		if (this.#hasFullSnapshot) {
+			for (const model of this.#models) providers.add(model.provider);
+		}
+		return [...providers].some(provider => isProviderAvailable(provider));
+	}
+
+	/**
 	 * Get the base URL associated with a provider.
 	 *
 	 * Runtime and config overrides lead because a model-derived answer only

@@ -1260,6 +1260,30 @@ describe("ModelRegistry runtime provider registration", () => {
 		expect(registry.getAvailable().some(model => model.provider === "pool-visible")).toBe(false);
 	});
 
+	test("hasAnyAvailableModel mirrors getAvailable emptiness across discovery phases", async () => {
+		// The readiness probe (`setup.status`) answers existence per provider
+		// instead of composing the whole catalog; the two must never drift:
+		// whatever the picker would show, this answers the same yes/no.
+		expect(registry.hasAnyAvailableModel()).toBe(registry.getAvailable().length > 0);
+		let serve: boolean = true;
+		registry.registerProvider(
+			"pool-any",
+			{
+				api: "custom-pool-api",
+				baseUrl: "https://example.invalid/",
+				streamSimple,
+				fetchDynamicModels: async () => (serve ? [{ ...baseModel, id: "pool-model" }] : []),
+			},
+			"ext://runtime",
+		);
+		await registry.refreshRuntimeProviders("online");
+		expect(registry.hasAnyAvailableModel()).toBe(registry.getAvailable().length > 0);
+		expect(registry.hasAnyAvailableModel()).toBe(true);
+		serve = false;
+		await registry.refreshRuntimeProviders("online");
+		expect(registry.hasAnyAvailableModel()).toBe(registry.getAvailable().length > 0);
+	});
+
 	test("hasRuntimeCredentials is false for a provider the host never registered", () => {
 		// The callers (providers.list, the readiness summary) iterate every known
 		// provider id, most of which are built-in and have no runtime manager.

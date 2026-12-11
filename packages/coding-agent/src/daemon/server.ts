@@ -3738,20 +3738,15 @@ export class DaemonServer {
 					// no models.yml yet
 				}
 				// Readiness itself answers from the same availability predicate
-				// the model picker trusts — `getAvailable()` covers every
+				// the model picker trusts, via the registry's existence check
+				// (per provider, no catalog compose): it covers every
 				// credential shape that makes a model usable (stored keys,
 				// env-only keys, keyless local providers, extension pools
 				// resolved through runtime discovery), while the hand-rolled
 				// oauth/api/custom union above missed the last three and told
 				// users with a working model that none was connected. The
 				// detail fields stay as the diagnostic breakdown.
-				let anyModelAvailable = false;
-				try {
-					anyModelAvailable = registry !== null && registry.getAvailable().length > 0;
-				} catch {
-					anyModelAvailable = false;
-				}
-				const model: "ready" | "none" = anyModelAvailable ? "ready" : "none";
+				const model: "ready" | "none" = registry !== null && registry.hasAnyAvailableModel() ? "ready" : "none";
 				const { listModeIds, ensureModeTemplates } = await import("../presets/resolve");
 				const modesDir = this.#modesDir();
 				ensureModeTemplates(modesDir);
