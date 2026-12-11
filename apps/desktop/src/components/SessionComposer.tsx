@@ -1031,15 +1031,35 @@ export function SessionComposer({
 	// user explicitly turned speech input off.
 	const [sttSubmitTrigger, setSttSubmitTrigger] = useState<SttSubmitTrigger>("never");
 	const [sttEnabled, setSttEnabled] = useState(true);
+	// Dictation output pipeline (stt.wordReplacements / stt.cleanupFillers /
+	// stt.autoEnhance / stt.modelName): cleanup + replacements are
+	// deterministic; Auto-enhance reuses the manual Enhance path below.
+	const [wordReplacements, setWordReplacements] = useState("");
+	const [cleanupFillers, setCleanupFillers] = useState(true);
+	const [autoEnhance, setAutoEnhance] = useState(false);
+	const [sttModelKey, setSttModelKey] = useState("");
 	useEffect(() => {
 		if (!rpc) return;
 		const load = (): void => {
 			void rpc
-				.request<Record<string, unknown> | null>("settings.get", { keys: ["stt.submitTrigger", "stt.enabled"] })
+				.request<Record<string, unknown> | null>("settings.get", {
+					keys: [
+						"stt.submitTrigger",
+						"stt.enabled",
+						"stt.wordReplacements",
+						"stt.cleanupFillers",
+						"stt.autoEnhance",
+						"stt.modelName",
+					],
+				})
 				.then(v => {
 					setSttEnabled(v?.["stt.enabled"] !== false);
 					const t = v?.["stt.submitTrigger"];
 					if (typeof t === "string" && t !== "never") setSttSubmitTrigger(t as SttSubmitTrigger);
+					setWordReplacements(typeof v?.["stt.wordReplacements"] === "string" ? v["stt.wordReplacements"] : "");
+					setCleanupFillers(v?.["stt.cleanupFillers"] !== false);
+					setAutoEnhance(v?.["stt.autoEnhance"] === true);
+					setSttModelKey(typeof v?.["stt.modelName"] === "string" ? v["stt.modelName"] : "");
 				})
 				.catch(() => {});
 		};
@@ -1056,6 +1076,8 @@ export function SessionComposer({
 		enabled: sttEnabled,
 		editor: taRef,
 		onSubmit: onSend,
+		postprocess: { replacements: wordReplacements, cleanup: cleanupFillers, autoEnhance, modelKey: sttModelKey },
+		enhanceFinal: text => enhancePrompt(text, rpc, sessionId),
 	});
 	// First-use voice guide (快赢包 A3): mic clicks pass through this gate —
 	// model cached ⇒ straight into dictation; missing ⇒ the liquid-glass setup

@@ -3415,6 +3415,9 @@ export const settings = {
 	"Press the shortcut twice to start/stop, or hold it while speaking (Windows)":
 		"按两次快捷键开始/停止，或在说话时按住快捷键（Windows）",
 	"Speech-to-Text Submit Trigger": "语音转文字提交触发",
+	"Word replacements": "替换词",
+	"Clean up fillers": "清理口头语",
+	"Auto-enhance dictation": "自动增强听写",
 	"Speaker Verification": "机主声纹验证",
 	"Speech Enhancement": "语音降噪",
 	"Prefer enrolled voice": "优先机主声音",
@@ -4354,6 +4357,12 @@ export const settings = {
 		"留空则依次尝试 @smol、@tiny，最后用会话自己的模型。可以填角色别名（@smol）或 provider/model-id",
 	"Choose when speech dictation automatically submits: Never, Release (2+ words), Release with complete sentence, or When I Say Submit.":
 		"选择语音听写何时自动提交：从不、松开时（2 个词以上）、松开且为完整句子，或说到「提交」时。",
+	"One replacement per line, heard text => replacement text (e.g. 扣子聘 => Cordis). Applied to finished dictation after cleanup, before it lands in the editor.":
+		"每行一条：听写文本 => 替换文本（如 扣子聘 => Cordis）。清理之后、落入编辑器之前应用到定稿。",
+	"Remove spoken fillers, immediate repeats, and simple self-corrections from finished dictation.":
+		"从定稿中移除口头填充词、紧邻重复与简单自我纠正。",
+	"Rewrite finished dictation with the session model automatically (numbers, code, and very short text skip; failures keep the original). The manual Enhance button still works.":
+		"用会话模型自动改写定稿（纯数字、代码与极短文本跳过，失败保留原文）。手动增强按钮仍可用。",
 	Release: "松开即提交",
 	"Release with complete sentence": "完整句子后提交",
 	"When I Say Submit": "说到「提交」时",

@@ -477,14 +477,30 @@ export function HeroComposer({
 	// stays enabled unless the user explicitly turned speech input off.
 	const [sttSubmitTrigger, setSttSubmitTrigger] = useState<SttSubmitTrigger>("never");
 	const [sttEnabled, setSttEnabled] = useState(true);
+	// Dictation output pipeline settings (deterministic stages only here:
+	// there is no session yet, so Auto-enhance has no model to run under).
+	const [wordReplacements, setWordReplacements] = useState("");
+	const [cleanupFillers, setCleanupFillers] = useState(true);
+	const [sttModelKey, setSttModelKey] = useState("");
 	useEffect(() => {
 		const load = (): void => {
 			void rpc
-				.request<Record<string, unknown> | null>("settings.get", { keys: ["stt.submitTrigger", "stt.enabled"] })
+				.request<Record<string, unknown> | null>("settings.get", {
+					keys: [
+						"stt.submitTrigger",
+						"stt.enabled",
+						"stt.wordReplacements",
+						"stt.cleanupFillers",
+						"stt.modelName",
+					],
+				})
 				.then(v => {
 					setSttEnabled(v?.["stt.enabled"] !== false);
 					const t = v?.["stt.submitTrigger"];
 					if (typeof t === "string" && t !== "never") setSttSubmitTrigger(t as SttSubmitTrigger);
+					setWordReplacements(typeof v?.["stt.wordReplacements"] === "string" ? v["stt.wordReplacements"] : "");
+					setCleanupFillers(v?.["stt.cleanupFillers"] !== false);
+					setSttModelKey(typeof v?.["stt.modelName"] === "string" ? v["stt.modelName"] : "");
 				})
 				.catch(() => {});
 		};
@@ -496,6 +512,12 @@ export function HeroComposer({
 		sttSubmitTrigger,
 		enabled: sttEnabled,
 		editor: taRef,
+		postprocess: {
+			replacements: wordReplacements,
+			cleanup: cleanupFillers,
+			autoEnhance: false,
+			modelKey: sttModelKey,
+		},
 		onSubmit: text => {
 			// Welcome parity: the auto-send path trims before firing (a
 			// transcript that is only a "submit" tail sends nothing).

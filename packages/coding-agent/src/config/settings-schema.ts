@@ -3044,6 +3044,43 @@ export const SETTINGS_SCHEMA = {
 			condition: "sttPluginEnabled",
 		},
 	},
+	// Dictation output pipeline (desktop steps UI owns these rows; the keys
+	// stay in the schema so TUI parity and settings persistence hold).
+	"stt.wordReplacements": {
+		type: "string",
+		default: "",
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Word replacements",
+			description:
+				"One replacement per line, heard text => replacement text (e.g. 扣子聘 => Cordis). Applied to finished dictation after cleanup, before it lands in the editor.",
+			condition: "sttPluginEnabled",
+		},
+	},
+	"stt.cleanupFillers": {
+		type: "boolean",
+		default: true,
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Clean up fillers",
+			description: "Remove spoken fillers, immediate repeats, and simple self-corrections from finished dictation.",
+			condition: "sttPluginEnabled",
+		},
+	},
+	"stt.autoEnhance": {
+		type: "boolean",
+		default: false,
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Auto-enhance dictation",
+			description:
+				"Rewrite finished dictation with the session model automatically (numbers, code, and very short text skip; failures keep the original). The manual Enhance button still works.",
+			condition: "sttPluginEnabled",
+		},
+	},
 
 	// ────────────────────────────────────────────────────────────────────────
 	// Context

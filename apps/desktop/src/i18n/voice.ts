@@ -153,6 +153,22 @@ const zhVoice = {
 	"How the read-aloud settings fit together": "朗读设置如何配合",
 	"read aloud dependency hint":
 		"「自动朗读新回复」决定回复生成时是否出声；「语音朗读模式」只作用于自动朗读，手动点消息上的朗读按钮始终读那一条。「朗读内容」先决定保留、净化或精简文本；开启「增强语音速写」后会先用 @tiny 模型把文本改写成口语，模型不可用再回退到前一项的处理。「朗读模型」与「本地 TTS 声音」服务桌面朗读和本地 TTS 后端；「文字转语音提供商」只影响 tts 工具生成音频文件。",
+	"Dictation processing steps": "听写处理步骤",
+	"Runs in order on every finished dictation, top to bottom.": "每次听写定稿后自上而下执行。",
+	"Clean up fillers": "清理口头语",
+	"Remove fillers (嗯/呃/um), immediate repeats, and simple self-corrections (不对…).":
+		"移除填充词（嗯/呃/um）、紧邻重复与简单自我纠正（不对……）。",
+	"Word replacements": "替换词",
+	"One per line: heard text => replacement text. Applied after cleanup.":
+		"每行一条：听写文本 => 替换文本。在清理之后应用。",
+	"Auto-enhance dictation": "自动增强听写",
+	"Rewrite the result with the session model. Numbers, code, and very short text skip; failures keep the original.":
+		"用会话模型改写结果。纯数字、代码与极短文本跳过，失败保留原文。",
+	"Try it": "试一试",
+	"Type a sample sentence to preview steps 1–2. Auto-enhance runs in the composer with the session model, so it is not previewed here.":
+		"输入一句样例预览第 1–2 步。自动增强在输入框里用会话模型执行，这里不预览。",
+	"Um, put it on Tuesday, no, Wednesday": "嗯，放到周二，不对，周三",
+	Result: "结果",
 } as const;
 
 registerTranslations("zh-CN", zhVoice);
@@ -304,4 +320,21 @@ registerTranslations("en-US", {
 	"How the read-aloud settings fit together": "How the read-aloud settings fit together",
 	"read aloud dependency hint":
 		"Auto-read decides whether replies are spoken as they are generated; read-aloud scope only applies to auto-read — clicking the read-aloud button on a message always speaks that message. Read content decides whether text is kept, cleaned or condensed; with Enhanced Speech Rewriting on, the @tiny model first rewrites the text into spoken prose and falls back to that cleaning when the model is unavailable. The local model and local TTS voice serve desktop read-aloud and the local TTS backend; Text-to-Speech Provider only affects audio files produced by the tts tool.",
+	"Dictation processing steps": "Dictation processing steps",
+	"Runs in order on every finished dictation, top to bottom.":
+		"Runs in order on every finished dictation, top to bottom.",
+	"Clean up fillers": "Clean up fillers",
+	"Remove fillers (嗯/呃/um), immediate repeats, and simple self-corrections (不对…).":
+		"Remove fillers (嗯/呃/um), immediate repeats, and simple self-corrections (不对…).",
+	"Word replacements": "Word replacements",
+	"One per line: heard text => replacement text. Applied after cleanup.":
+		"One per line: heard text => replacement text. Applied after cleanup.",
+	"Auto-enhance dictation": "Auto-enhance dictation",
+	"Rewrite the result with the session model. Numbers, code, and very short text skip; failures keep the original.":
+		"Rewrite the result with the session model. Numbers, code, and very short text skip; failures keep the original.",
+	"Try it": "Try it",
+	"Type a sample sentence to preview steps 1–2. Auto-enhance runs in the composer with the session model, so it is not previewed here.":
+		"Type a sample sentence to preview steps 1–2. Auto-enhance runs in the composer with the session model, so it is not previewed here.",
+	"Um, put it on Tuesday, no, Wednesday": "Um, put it on Tuesday, no, Wednesday",
+	Result: "Result",
 } as const satisfies Record<keyof typeof zhVoice, string>);

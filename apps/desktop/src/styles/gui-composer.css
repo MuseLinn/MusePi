@@ -661,6 +661,117 @@
 	border-top-color: var(--color-accent);
 }
 
+/* Dictation pipeline steps (Settings → Voice): numbered stages in execution
+ * order inside one hairline card, the way the Output pane lists its steps.
+ * The number is a quiet raised disc; hierarchy comes from spacing and
+ * weight, not extra labels. */
+.gui-dictation-steps {
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	overflow: hidden;
+}
+
+.gui-dictation-step {
+	padding: 6px 12px;
+}
+
+.gui-dictation-step + .gui-dictation-step {
+	border-top: 0.5px solid var(--border);
+}
+
+.gui-dictation-step-num {
+	width: 22px;
+	height: 22px;
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	background: var(--color-surface-raised);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-dictation-step-count {
+	flex: none;
+	min-width: 22px;
+	text-align: right;
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-dictation-replacements {
+	display: block;
+	box-sizing: border-box;
+	margin: 2px 0 8px 30px;
+	width: calc(100% - 30px);
+	padding: 8px 10px;
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	font-family: var(--font-mono);
+	font-size: var(--ui-font-size-xs);
+	line-height: 18px;
+	resize: vertical;
+}
+
+.gui-dictation-replacements:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -1px;
+}
+
+.gui-dictation-try {
+	margin-top: 14px;
+}
+
+.gui-dictation-try-head {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-bottom: 8px;
+}
+
+.gui-dictation-try-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-dictation-try-input {
+	flex: 1;
+	min-width: 0;
+	height: 32px;
+	padding: 0 10px;
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-dictation-try-input:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -1px;
+}
+
+.gui-dictation-try-arrow {
+	flex: none;
+	color: var(--color-text-faint);
+}
+
+.gui-dictation-try-out {
+	flex: 1;
+	min-width: 0;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	overflow-wrap: anywhere;
+}
+
 
 @container (max-width: 480px) {
 	/* Narrow composer: the approval pill keeps its shield (tap target and

@@ -36,6 +36,7 @@ import { Icon } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { SpeakerEnrollment } from "../../components/composer/speaker-enrollment";
 import { MockComposer, MockConversationPreview, MockUserRow } from "../../components/MockConversationPreview";
+import { DictationPipelineSettings } from "../../components/settings-sections/dictation-pipeline";
 import { GlobalDictationSettings } from "../../components/settings-sections/global-dictation";
 import { VoiceInputDevicePicker } from "../../components/VoiceInputDevicePicker";
 import { useAvatarPreference } from "../../lib/avatar-preference";
@@ -935,12 +936,16 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 					"dictation.globalEnabled",
 					"dictation.globalShortcut",
 					"dictation.globalTrigger",
+					"stt.cleanupFillers",
+					"stt.wordReplacements",
+					"stt.autoEnhance",
 					...(ttsOn ? [] : (["providers.tts"] as const)),
 				]}
 				excludePrefixes={[...(sttOn ? [] : (["stt."] as const)), ...(ttsOn ? [] : (["tts.", "speech."] as const))]}
 				conditions={schemaConditions}
 			/>
 			<GlobalDictationSettings rpc={rpc} />
+			{sttOn && <DictationPipelineSettings rpc={rpc} />}
 			{ttsOn && (
 				<div className="gui-settings-section">
 					<div className="gui-settings-section-title">{tLoose("How the read-aloud settings fit together")}</div>

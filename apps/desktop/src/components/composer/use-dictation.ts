@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { applyDictationPostprocess, shouldSkipEnhance } from "../../lib/dictation-postprocess";
 import { registerGlobalDictationTarget } from "../../lib/global-dictation-target";
 import {
 	cancelActiveDictation,
@@ -31,6 +32,28 @@ import {
  */
 export type DictationPhase = "idle" | "recording" | "transcribing";
 
+/** What the deterministic+Enhance pipeline did to one finished dictation. */
+export interface DictationRunInfo {
+	/** Transcript as recognized, before any post-processing. */
+	rawText: string;
+	/** Text that landed in the editor (cleanup → replacements → Enhance). */
+	finalText: string;
+	replacedCount: number;
+	cleaned: boolean;
+	enhanced: boolean;
+	processingMs: number;
+	audioSeconds: number;
+	modelKey: string;
+}
+
+/** Output-pipeline settings (`stt.wordReplacements` / `stt.cleanupFillers` / `stt.autoEnhance`). */
+export interface DictationPostSettings {
+	replacements: string;
+	cleanup: boolean;
+	autoEnhance: boolean;
+	modelKey?: string;
+}
+
 export interface DictationController {
 	phase: DictationPhase;
 	/** Recording clock (seconds); live during the recording phase only. */
@@ -39,6 +62,8 @@ export interface DictationController {
 	level: number;
 	/** Last dictation failure (friendly copy); auto-dismisses after 6 s. */
 	error: string | null;
+	/** Most recent finished run (raw vs final + what the pipeline changed). */
+	lastRun: DictationRunInfo | null;
 	toggle(): void;
 	dismissError(): void;
 }
@@ -65,6 +90,13 @@ export function useDictation(opts: {
 	 *  The draft itself is written through `editor`, never appended here: a
 	 *  second writer is what scattered a continuous utterance. */
 	onSubmit(text: string): void;
+	/** Deterministic pipeline settings; absent = raw transcript lands as-is. */
+	postprocess?: DictationPostSettings;
+	/** LLM rewrite for the auto-Enhance stage (session-bound by the caller).
+	 *  Absent or rejecting = the deterministic result stands. */
+	enhanceFinal?: (text: string) => Promise<string>;
+	/** Fires once per finished run (history recording hook). */
+	onRunComplete?: (info: DictationRunInfo) => void;
 }): DictationController {
 	const { rpc } = opts;
 	// Latest-ref: the toggle closure below starts the dictation once and its
@@ -78,6 +110,8 @@ export function useDictation(opts: {
 	// Mirror for handlers that must not depend on `phase` (unmount cleanup,
 	// the toggle closure itself) — event-time state, not render-time.
 	const phaseRef = useRef(phase);
+	/** Event-time mirror of `seconds` for run bookkeeping (no re-render). */
+	const secondsRef = useRef(0);
 	useEffect(() => {
 		phaseRef.current = phase;
 	}, [phase]);
@@ -86,6 +120,10 @@ export function useDictation(opts: {
 	const [error, setError] = useState<string | null>(null);
 	const errorTimer = useRef<number | null>(null);
 	const stopRef = useRef<(() => void) | null>(null);
+	const [lastRun, setLastRun] = useState<DictationRunInfo | null>(null);
+	// Bumped on every start and every discard: an async Enhance resolution
+	// from a withdrawn run must never repaint a later draft.
+	const runSeqRef = useRef(0);
 
 	const showError = useCallback((message: string): void => {
 		setError(message);
@@ -105,6 +143,7 @@ export function useDictation(opts: {
 	// Discard: the user withdrew the utterance, so the draft must go back to
 	// what it was before dictation wrote anything.
 	const discard = useCallback((): void => {
+		runSeqRef.current++;
 		stopRef.current = null;
 		optsRef.current.editor?.current?.cancelDictation();
 		setPhase("idle");
@@ -129,7 +168,9 @@ export function useDictation(opts: {
 			return;
 		}
 		setSeconds(0);
+		secondsRef.current = 0;
 		setLevel(0);
+		const myRun = ++runSeqRef.current;
 		// The anchored region this dictation owns: committed words plus the run
 		// still being recognized. Kept here (not in the editor) because the editor
 		// only needs "write this composed text", while the split between committed
@@ -145,22 +186,72 @@ export function useDictation(opts: {
 		};
 		// The dictation's ending. `transcript` joins the finalized sentences and
 		// replaces the whole dictation region, including the last live preview.
+		// Output pipeline: deterministic cleanup → word replacements land
+		// immediately; the optional auto-Enhance stage then repaints the same
+		// region in place (phase stays "transcribing" until it settles, and a
+		// discarded run's late resolution is dropped by the run sequence).
 		const finish = (transcript: string, maySubmit: boolean): void => {
-			const finalText = transcript.trim();
-			if (finalText) {
-				spoken.committed = finalText;
-				spoken.hypothesis = "";
-				write();
-			}
-			optsRef.current.editor?.current?.commitDictation();
-			if (maySubmit) {
-				const utterance = spoken.committed.trim() || finalText;
-				const { submit, trimTrailing } = evaluateSubmitTrigger(utterance, optsRef.current.sttSubmitTrigger);
-				if (submit && utterance) {
-					optsRef.current.onSubmit(utterance.slice(0, utterance.length - trimTrailing));
+			const startedAt = performance.now();
+			const rawText = transcript.trim();
+			const settings = optsRef.current.postprocess;
+			const processed = applyDictationPostprocess(rawText, {
+				replacements: settings?.replacements ?? "",
+				cleanup: settings?.cleanup ?? false,
+			});
+			const complete = (finalText: string, enhanced: boolean): void => {
+				if (finalText) {
+					spoken.committed = finalText;
+					spoken.hypothesis = "";
+					write();
 				}
+				optsRef.current.editor?.current?.commitDictation();
+				const info: DictationRunInfo = {
+					rawText,
+					finalText: spoken.committed.trim() || finalText,
+					replacedCount: processed.replacedCount,
+					cleaned: processed.cleaned,
+					enhanced,
+					processingMs: Math.max(0, Math.round(performance.now() - startedAt)),
+					audioSeconds: secondsRef.current,
+					modelKey: settings?.modelKey ?? "",
+				};
+				setLastRun(info);
+				optsRef.current.onRunComplete?.(info);
+				if (maySubmit) {
+					const utterance = spoken.committed.trim() || finalText;
+					const { submit, trimTrailing } = evaluateSubmitTrigger(utterance, optsRef.current.sttSubmitTrigger);
+					if (submit && utterance) {
+						optsRef.current.onSubmit(utterance.slice(0, utterance.length - trimTrailing));
+					}
+				}
+				settle();
+			};
+			const enhanceFinal = optsRef.current.enhanceFinal;
+			if (
+				maySubmit &&
+				settings?.autoEnhance &&
+				enhanceFinal &&
+				processed.text &&
+				!shouldSkipEnhance(processed.text)
+			) {
+				if (processed.text) {
+					spoken.committed = processed.text;
+					spoken.hypothesis = "";
+					write();
+				}
+				setPhase("transcribing");
+				void enhanceFinal(processed.text)
+					.then(enhanced => {
+						if (runSeqRef.current !== myRun) return;
+						const out = enhanced?.trim() ? enhanced.trim() : processed.text;
+						complete(out, out !== processed.text);
+					})
+					.catch(() => {
+						if (runSeqRef.current === myRun) complete(processed.text, false);
+					});
+				return;
 			}
-			settle();
+			complete(processed.text, false);
 		};
 		const stop = startDictationOpts({
 			rpc,
@@ -196,6 +287,7 @@ export function useDictation(opts: {
 			onState: activity => {
 				if (activity.phase === "recording") {
 					setPhase("recording");
+					secondsRef.current = activity.seconds;
 					setSeconds(activity.seconds);
 					setLevel(activity.level);
 				} else if (activity.phase === "transcribing") {
@@ -229,6 +321,7 @@ export function useDictation(opts: {
 			e.preventDefault();
 			e.stopPropagation();
 			cancelActiveDictation();
+			runSeqRef.current++;
 			stopRef.current = null;
 			optsRef.current.editor?.current?.cancelDictation();
 			setPhase("idle");
@@ -242,6 +335,7 @@ export function useDictation(opts: {
 	// phaseRef guards against cancelling another composer's live session.
 	useEffect(
 		() => () => {
+			runSeqRef.current++;
 			if (phaseRef.current !== "idle") cancelActiveDictation();
 			if (errorTimer.current !== null) window.clearTimeout(errorTimer.current);
 		},
@@ -253,5 +347,5 @@ export function useDictation(opts: {
 		setError(null);
 	}, []);
 
-	return { phase, seconds, level, error, toggle, dismissError };
+	return { phase, seconds, level, error, lastRun, toggle, dismissError };
 }
