@@ -1,0 +1,16 @@
+{
+	"type": "module",
+	"name": "@musepi/client-ui-composer",
+	"version": "0.8.0",
+	"private": true,
+	"license": "Apache-2.0",
+	"description": "Composer and input slot contracts (dsh ui-conversation composer surface).",
+	"exports": {
+		".": "./src/index.ts",
+		"./client": "./src/client/index.ts",
+		"./src/*": "./src/*"
+	},
+	"dependencies": {
+		"@musepi/client-ui-slots": "workspace:*"
+	}
+}

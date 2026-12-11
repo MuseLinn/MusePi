@@ -63,7 +63,9 @@
         "@musepi/client-ui-brand": "workspace:*",
         "@musepi/client-ui-charts": "workspace:*",
         "@musepi/client-ui-commands": "workspace:*",
+        "@musepi/client-ui-composer": "workspace:*",
         "@musepi/client-ui-conversation": "workspace:*",
+        "@musepi/client-ui-layout": "workspace:*",
         "@musepi/client-ui-plugin-market": "workspace:*",
         "@musepi/client-ui-primitives": "workspace:*",
         "@musepi/client-ui-seasonal-touches": "workspace:*",
@@ -298,8 +300,23 @@
         "@musepi/client-core": "workspace:*",
       },
     },
+    "packages/client/ui-composer": {
+      "name": "@musepi/client-ui-composer",
+      "version": "0.8.0",
+      "dependencies": {
+        "@musepi/client-ui-slots": "workspace:*",
+      },
+    },
     "packages/client/ui-conversation": {
       "name": "@musepi/client-ui-conversation",
+      "version": "0.8.0",
+      "dependencies": {
+        "@musepi/client-ui-composer": "workspace:*",
+        "@musepi/client-ui-slots": "workspace:*",
+      },
+    },
+    "packages/client/ui-layout": {
+      "name": "@musepi/client-ui-layout",
       "version": "0.8.0",
       "dependencies": {
         "@musepi/client-ui-slots": "workspace:*",
@@ -328,7 +345,7 @@
     },
     "packages/client/ui-seasonal-touches": {
       "name": "@musepi/client-ui-seasonal-touches",
-      "version": "0.1.0",
+      "version": "0.8.0",
       "dependencies": {
         "@musepi/client-core": "workspace:*",
         "@musepi/client-ui-primitives": "workspace:*",
@@ -373,6 +390,7 @@
       "name": "@musepi/client-ui-shell",
       "version": "0.8.0",
       "dependencies": {
+        "@musepi/client-ui-layout": "workspace:*",
         "@musepi/client-ui-slots": "workspace:*",
       },
     },
@@ -1976,7 +1994,11 @@
 
     "@musepi/client-ui-commands": ["@musepi/client-ui-commands@workspace:packages/client/ui-commands"],
 
+    "@musepi/client-ui-composer": ["@musepi/client-ui-composer@workspace:packages/client/ui-composer"],
+
     "@musepi/client-ui-conversation": ["@musepi/client-ui-conversation@workspace:packages/client/ui-conversation"],
+
+    "@musepi/client-ui-layout": ["@musepi/client-ui-layout@workspace:packages/client/ui-layout"],
 
     "@musepi/client-ui-plugin-market": ["@musepi/client-ui-plugin-market@workspace:packages/client/ui-plugin-market"],
 

@@ -26,6 +26,8 @@ import {
 	COMPOSER_PLAN_SLOT,
 	COMPOSER_REQUEST_DRAFT_SLOT,
 	COMPOSER_RIGHT_SLOT,
+} from "@musepi/client-ui-composer/client";
+import {
 	CONVERSATION_CHAT_NODE_SLOT,
 	HERO_AGENT_PRESET_SLOT,
 	HERO_BRAND_MARK_SLOT,
@@ -53,7 +55,7 @@ import {
 	RIGHT_PANEL_SLOT,
 	RIGHT_RAIL_SLOT,
 	SHELL_OVERLAY_SLOT,
-} from "@musepi/client-ui-shell/client";
+} from "@musepi/client-ui-layout/client";
 import {
 	CAPABILITY_PANEL_SLOT,
 	SCHEDULED_PANEL_SLOT,
@@ -258,7 +260,7 @@ export {
 	RIGHT_PANEL_SLOT,
 	RIGHT_RAIL_SLOT,
 	SHELL_OVERLAY_SLOT,
-} from "@musepi/client-ui-shell/client";
+} from "@musepi/client-ui-layout/client";
 export {
 	CAPABILITY_PANEL_SLOT,
 	SCHEDULED_PANEL_SLOT,

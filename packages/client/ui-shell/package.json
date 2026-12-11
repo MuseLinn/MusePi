@@ -4,13 +4,14 @@
 	"version": "0.8.0",
 	"private": true,
 	"license": "Apache-2.0",
-	"description": "UI seat contract for the ui-shell capability.",
+	"description": "Compatibility barrel: shell layout slot contracts live in client-ui-layout.",
 	"exports": {
 		".": "./src/index.ts",
 		"./client": "./src/client/index.ts",
 		"./src/*": "./src/*"
 	},
 	"dependencies": {
+		"@musepi/client-ui-layout": "workspace:*",
 		"@musepi/client-ui-slots": "workspace:*"
 	}
 }
