@@ -102,6 +102,16 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, bots: 
 	}
 	if (memberIds.length === 0) throw new Error(`${route}: a room needs at least one member`);
 	const identity: GroupIdentity = { id, name: params.name.trim(), memberIds };
+	if (params.adminIds !== undefined) {
+		if (!Array.isArray(params.adminIds)) throw new Error(`${route}: adminIds must be an array`);
+		const adminIds: string[] = [];
+		for (const raw of params.adminIds) {
+			if (typeof raw !== "string") throw new Error(`${route}: every admin id must be a string`);
+			if (!memberIds.includes(raw)) throw new Error(`${route}: admin "${raw}" is not in the room`);
+			if (!adminIds.includes(raw)) adminIds.push(raw);
+		}
+		if (adminIds.length > 0) identity.adminIds = adminIds;
+	}
 	if (params.responder !== undefined) {
 		const responder = params.responder as GroupIdentity["responder"];
 		if (!responder || typeof responder !== "object") throw new Error(`${route}: responder must be an object`);

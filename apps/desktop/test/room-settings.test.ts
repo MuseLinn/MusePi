@@ -4,6 +4,7 @@ import {
 	memberRefusal,
 	type RoomSettingsValue,
 	responderFor,
+	roomAdmins,
 	todoElementFor,
 	withRoomChange,
 } from "../src/plugins/bot-lane/room-settings";
@@ -208,6 +209,15 @@ describe("opening a member's own chat", () => {
 		];
 		const known = members.filter(member => roster.some(bot => bot.id === member.id));
 		expect(known.map(member => member.id)).toEqual(["hagen"]);
+	});
+});
+
+describe("roomAdmins", () => {
+	it("resolves the stored list to members, first member when none survive", () => {
+		expect(roomAdmins({ memberIds: ["hagen", "leo"] })).toEqual(["hagen"]);
+		expect(roomAdmins({ memberIds: ["hagen", "leo"], adminIds: ["leo"] })).toEqual(["leo"]);
+		expect(roomAdmins({ memberIds: ["hagen", "leo"], adminIds: ["ghost"] })).toEqual(["hagen"]);
+		expect(roomAdmins({ memberIds: ["hagen", "leo"], adminIds: ["leo", "leo", "hagen"] })).toEqual(["leo", "hagen"]);
 	});
 });
 

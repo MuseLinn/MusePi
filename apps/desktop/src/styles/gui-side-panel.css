@@ -3036,6 +3036,44 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	color: var(--color-text);
 }
 
+/* The admin star: filled gold when the member administers the room, a quiet
+ * outline otherwise. Unlike the open-chat verb it is a state, not a hover
+ * reveal — an unfilled star the person can fill on click. */
+.gui-room-settings-member-admin {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	flex-shrink: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-room-settings-member-admin svg {
+	width: 13px;
+	height: 13px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+}
+
+.gui-room-settings-member-admin--on {
+	color: #eab308;
+}
+
+.gui-room-settings-member-admin--on svg {
+	fill: currentColor;
+}
+
+.gui-room-settings-member-admin:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+}
+
 .gui-room-settings-member {
 	display: flex;
 	align-items: center;

@@ -36,6 +36,9 @@ export interface RoomSettingsValue {
 	id: string;
 	name: string;
 	memberIds: string[];
+	/** Member bots who can change this room's setup. Absent = the first member
+	 *  administers (the daemon's own resolution, mirrored for display). */
+	adminIds?: string[];
 	members?: Array<{ id: string; name: string }>;
 	bulletin?: string;
 	responder?: Responder;
@@ -50,6 +53,14 @@ export interface RoomSettingsValue {
 	/** The member talking right now, so the roster says who is busy rather
 	 *  than only who is a member. */
 	busyBotId?: string | null;
+}
+
+/** The admins as the daemon resolves them: stored ∩ members, first member when none survive. */
+export function roomAdmins(room: Pick<RoomSettingsValue, "memberIds" | "adminIds">): string[] {
+	const admins = (room.adminIds ?? []).filter(
+		(id, index, all) => room.memberIds.includes(id) && all.indexOf(id) === index,
+	);
+	return admins.length > 0 ? admins : room.memberIds[0] ? [room.memberIds[0]] : [];
 }
 
 /** One item of the room's shared list. */
@@ -175,6 +186,8 @@ export function RoomSettingsPane({
 	 *  that is out of the way, and the switch that puts it back has to be where
 	 *  the room's other facts are. */
 	const [hidden, setHidden] = useState(room?.hidden === true);
+	/** The room's admins as resolved (stored list, first member as fallback). */
+	const [admins, setAdmins] = useState<string[]>(() => (room ? roomAdmins(room) : []));
 
 	useEffect(() => {
 		setName(room?.name ?? "");
@@ -183,6 +196,7 @@ export function RoomSettingsPane({
 		setPicked(new Set(room?.memberIds ?? []));
 		setHidden(room?.hidden === true);
 		setTodos(room?.todos ?? []);
+		setAdmins(room ? roomAdmins(room) : []);
 	}, [room]);
 
 	/**
@@ -224,10 +238,15 @@ export function RoomSettingsPane({
 				if (nextResponder?.kind === "member" && !memberIds.includes(nextResponder.botId)) {
 					nextResponder = { kind: "member", botId: memberIds[0] ?? "" };
 				}
+				// Admins follow membership: someone who just left stops
+				// administering in the same write, and a list emptied that way
+				// falls back to the first member rather than no one.
+				const nextAdmins = roomAdmins({ memberIds, adminIds: patch.adminIds ?? current.adminIds });
 				const next: RoomSettingsValue = {
 					...current,
 					...patch,
 					memberIds,
+					adminIds: nextAdmins,
 					...(nextResponder ? { responder: nextResponder } : {}),
 				};
 				await rpc.request("group.upsert", next);
@@ -288,6 +307,22 @@ export function RoomSettingsPane({
 		setPicked(next);
 		void writeRoom({ memberIds: [...next] }).then(ok => {
 			if (!ok) setPicked(new Set(room.memberIds));
+		});
+	};
+
+	/** Star/unstar one member as an admin. The last admin cannot be unstarred:
+	 *  a room with nobody accountable for its setup is a room nobody can fix. */
+	const toggleAdmin = (candidateId: string): void => {
+		if (!room) return;
+		const on = admins.includes(candidateId);
+		const next = on ? admins.filter(id => id !== candidateId) : [...admins, candidateId];
+		if (next.length === 0) {
+			pushActionToast({ kind: "error", message: t("agents.groupsAdminLast") });
+			return;
+		}
+		setAdmins(next);
+		void writeRoom({ adminIds: next }).then(ok => {
+			if (!ok) setAdmins(roomAdmins(room));
 		});
 	};
 
@@ -475,6 +510,29 @@ export function RoomSettingsPane({
 											) : null}
 										</span>
 									</button>
+									{/* Admin star: a member who can change this room's setup
+									 *  (name, members, responder, admins) — or, for bots, use
+									 *  update_group. Only a member can hold it, so the star
+									 *  exists only on picked rows. */}
+									{on ? (
+										<button
+											type="button"
+											className={`gui-room-settings-member-admin${admins.includes(candidate.id) ? " gui-room-settings-member-admin--on" : ""}`}
+											data-admin={candidate.id}
+											aria-pressed={admins.includes(candidate.id)}
+											aria-label={t("agents.groupsAdmin")}
+											title={t("agents.groupsAdminHint")}
+											disabled={busy}
+											onClick={() => toggleAdmin(candidate.id)}
+										>
+											<svg viewBox="0 0 24 24" aria-hidden="true">
+												<path
+													d="M12 2.6l2.9 5.88 6.49.94-4.7 4.58 1.11 6.46L12 17.4l-5.8 3.06 1.11-6.46-4.7-4.58 6.49-.94z"
+													strokeLinejoin="round"
+												/>
+											</svg>
+										</button>
+									) : null}
 									{/* The reference's member row is also a way IN to that bot's
 									 *  conversation. Revealed on hover or keyboard focus, like the
 									 *  lane's row verbs: the roster is a form first, and a row of

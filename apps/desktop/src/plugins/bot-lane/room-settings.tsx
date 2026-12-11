@@ -8,6 +8,7 @@ export {
 	RoomSettingsPane,
 	type RoomSettingsValue,
 	responderFor,
+	roomAdmins,
 	todoElementFor,
 	withRoomChange,
 } from "../../components/RoomSettingsPane";

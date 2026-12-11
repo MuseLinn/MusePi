@@ -2129,6 +2129,8 @@ export const tools = {
 	"tools.toolListBots": "Listed bots",
 	"tools.toolCreateBot": "Created a bot",
 	"tools.toolCreateGroup": "Created a group",
+	"tools.toolUpdateGroup": "Updated a group",
+	"tools.botUpdatingGroupNamed": "Updating group {name}",
 	"tools.toolPostToGroup": "Posted to a group",
 	"tools.toolDelegateBot": "Delegated work",
 	"tools.toolCheckWork": "Checked work",

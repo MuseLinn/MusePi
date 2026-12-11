@@ -179,6 +179,7 @@ export const toolRenderers: Record<string, ToolRenderer> = {
 	list_bots: createBotTeamToolRenderer("list_bots") as ToolRenderer,
 	create_bot: createBotTeamToolRenderer("create_bot") as ToolRenderer,
 	create_group: createBotTeamToolRenderer("create_group") as ToolRenderer,
+	update_group: createBotTeamToolRenderer("update_group") as ToolRenderer,
 	post_to_group: createBotTeamToolRenderer("post_to_group") as ToolRenderer,
 	list_bot_models: createBotTeamToolRenderer("list_bot_models") as ToolRenderer,
 	update_bot: createBotTeamToolRenderer("update_bot") as ToolRenderer,

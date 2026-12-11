@@ -375,6 +375,7 @@ describe("bot lane policy", () => {
 			"list_bots",
 			"create_bot",
 			"create_group",
+			"update_group",
 			"post_to_group",
 			"list_bot_models",
 			"update_bot",

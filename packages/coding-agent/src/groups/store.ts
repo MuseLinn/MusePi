@@ -41,6 +41,15 @@ export interface GroupIdentity {
 	name: string;
 	/** 成员 bot id，顺序即界面上头像的顺序。至少一个。 */
 	memberIds: string[];
+	/**
+	 * 能改这个房间的管理员 bot id（改名、成员、应答规则、管理员名单本身）。
+	 *
+	 * 缺席 = 第一个成员是管理员（创建者总在成员表第一位），这样先于
+	 * 管理员概念建的房间不必迁移就有一个明确的负责人。离群的人自动失去
+	 * 管理员资格：{@link adminsOf} 只认 memberIds 里的 id。主 bot 不必在
+	 * 名单里也能改——它是整支队伍的负责人，房间管理员管的是房间内部。
+	 */
+	adminIds?: string[];
 	/** 缺席 = `{ kind: "member" }` 指向第一个成员，由 {@link responderOf} 解析。 */
 	responder?: GroupResponder;
 	/** 房间的共享说明：所有成员在房间里都能看到。 */
@@ -141,6 +150,24 @@ export function responderOf(group: GroupIdentity): GroupResponder {
 			: { kind: "mentions" };
 }
 
+/**
+ * 房间实际的管理员名单。
+ *
+ * 存下来的 adminIds 可能混着已离群的人（成员被删了），那种值不能原样用
+ * ——它会让一个不在房间里的人继续说了算。解析在这里收口：只留成员、
+ * 去重；名单空了（或没存过）就退回第一个成员，保证房间永远有一个负责
+ * 订正配置的人，而不是一间没人能改的房间。
+ */
+export function adminsOf(group: Pick<GroupIdentity, "memberIds" | "adminIds">): string[] {
+	const members = new Set(group.memberIds);
+	const admins: string[] = [];
+	for (const id of group.adminIds ?? []) {
+		if (members.has(id) && !admins.includes(id)) admins.push(id);
+	}
+	if (admins.length === 0 && group.memberIds[0]) admins.push(group.memberIds[0]);
+	return admins;
+}
+
 /** 只保留已知字段并丢掉 `undefined`，让盘上文件与接口一一对应。 */
 function pickGroup(group: GroupIdentity): GroupIdentity {
 	const picked: GroupIdentity = {
@@ -148,6 +175,12 @@ function pickGroup(group: GroupIdentity): GroupIdentity {
 		name: group.name,
 		memberIds: [...group.memberIds],
 	};
+	// 管理员名单只存成员子集；空名单不落盘（缺席的语义就是"首个成员"，
+	// 落盘一份 [首个成员] 只会多一处能和事实分叉的地方）。
+	const storedAdmins = (group.adminIds ?? []).filter(
+		(id, index, all) => group.memberIds.includes(id) && all.indexOf(id) === index,
+	);
+	if (storedAdmins.length > 0) picked.adminIds = storedAdmins;
 	if (group.responder) picked.responder = group.responder;
 	if (group.bulletin !== undefined) picked.bulletin = group.bulletin;
 	if (group.workspace !== undefined) picked.workspace = group.workspace;
@@ -223,6 +256,13 @@ function toGroup(value: Record<string, unknown>): GroupIdentity | null {
 	const members = memberIds.filter((entry): entry is string => typeof entry === "string");
 	if (members.length === 0) return null;
 	const group: GroupIdentity = { id, name, memberIds: members };
+	if (Array.isArray(value.adminIds)) {
+		const admins = value.adminIds.filter(
+			(entry, index, all): entry is string =>
+				typeof entry === "string" && members.includes(entry) && all.indexOf(entry) === index,
+		);
+		if (admins.length > 0) group.adminIds = admins;
+	}
 	const responder = responderFrom(value.responder);
 	if (responder) group.responder = responder;
 	if (typeof value.bulletin === "string") group.bulletin = value.bulletin;

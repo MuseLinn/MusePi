@@ -2,7 +2,15 @@ import { describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type GroupIdentity, groupWorkspaceDir, listGroups, readGroup, responderOf, writeGroup } from "./store";
+import {
+	adminsOf,
+	type GroupIdentity,
+	groupWorkspaceDir,
+	listGroups,
+	readGroup,
+	responderOf,
+	writeGroup,
+} from "./store";
 
 function tempAgentDir(): string {
 	return mkdtempSync(join(tmpdir(), "groups-"));
@@ -29,6 +37,18 @@ describe("group store", () => {
 			pinned: true,
 			hidden: true,
 		});
+	});
+
+	it("round-trips admins, and resolves them to members only", () => {
+		const agentDir = tempAgentDir();
+		writeGroup(room({ adminIds: ["ruanqing"] }), agentDir);
+		expect(readGroup("design", agentDir)?.adminIds).toEqual(["ruanqing"]);
+		// No stored list: the first member administers, so a pre-admin room
+		// still has exactly one accountable owner.
+		expect(adminsOf(room())).toEqual(["hagen"]);
+		// A stored name that left the room stops administering.
+		expect(adminsOf(room({ adminIds: ["ghost", "ruanqing", "ruanqing"] }))).toEqual(["ruanqing"]);
+		expect(adminsOf(room({ adminIds: ["ghost"] }))).toEqual(["hagen"]);
 	});
 
 	it("refuses a room without members, and one whose id could escape its directory", () => {

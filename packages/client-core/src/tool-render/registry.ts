@@ -124,6 +124,7 @@ const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
 	list_bots: botTeamRenderer,
 	create_bot: botTeamRenderer,
 	create_group: botTeamRenderer,
+	update_group: botTeamRenderer,
 	post_to_group: botTeamRenderer,
 	list_bot_models: botTeamRenderer,
 	update_bot: botTeamRenderer,

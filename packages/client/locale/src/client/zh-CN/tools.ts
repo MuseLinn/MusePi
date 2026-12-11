@@ -2071,6 +2071,8 @@ export const tools = {
 	"tools.toolListBots": "查看队伍",
 	"tools.toolCreateBot": "创建了 bot",
 	"tools.toolCreateGroup": "创建了群聊",
+	"tools.toolUpdateGroup": "更新了群聊",
+	"tools.botUpdatingGroupNamed": "更新群聊 {name}",
 	"tools.toolPostToGroup": "往群里发言",
 	"tools.toolDelegateBot": "委派了工作",
 	"tools.toolCheckWork": "查看了委派",

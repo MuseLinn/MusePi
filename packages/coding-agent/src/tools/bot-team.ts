@@ -37,6 +37,7 @@ import listBotModelsDescription from "../prompts/tools/list-bot-models.md" with 
 import listBotsDescription from "../prompts/tools/list-bots.md" with { type: "text" };
 import postToGroupDescription from "../prompts/tools/post-to-group.md" with { type: "text" };
 import updateBotDescription from "../prompts/tools/update-bot.md" with { type: "text" };
+import updateGroupDescription from "../prompts/tools/update-group.md" with { type: "text" };
 import { replaceTabs } from "../render/render-utils";
 import type { Theme } from "../render/theme/theme";
 import { oneLineLabel } from "../task/types";
@@ -61,6 +62,8 @@ export interface BotTeamGroup {
 	name: string;
 	memberIds: string[];
 	memberNames: string[];
+	/** The room's admins (ids), resolved: never empty for a readable room. */
+	adminIds: string[];
 	responderKind?: string;
 	dm?: boolean;
 }
@@ -102,6 +105,17 @@ export interface BotTeamHandle {
 		responderKind?: "member" | "everyone" | "mentions" | "auto";
 		responderBotId?: string;
 	}): { groupId: string; name: string; memberIds: string[] } | { error: string };
+	/** Merge changes over one room (main bot or a room admin, enforced here). */
+	updateGroup(input: {
+		groupId: string;
+		name?: string;
+		bulletin?: string;
+		responderKind?: "member" | "everyone" | "mentions" | "auto";
+		responderBotId?: string;
+		addMemberIds?: string[];
+		removeMemberIds?: string[];
+		adminIds?: string[];
+	}): { groupId: string; name: string; memberIds: string[]; adminIds: string[] } | { error: string };
 	/** Post into a room as the sending bot and run the routed members' replies. */
 	postToGroup(input: { groupId: string; fromBotId: string; text: string }): Promise<{
 		spoke: Array<{ botId: string; text: string }>;
@@ -372,6 +386,136 @@ export function createCreateGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 				group: created,
 				hint: "nothing has been posted yet; use post_to_group to start the conversation",
 			});
+		},
+	};
+}
+
+const updateGroupSchema = type({
+	group: type("string").describe(
+		"Group id, or its display name when unambiguous among this team's groups (from list_bots).",
+	),
+	"name?": type("string").describe("New group name."),
+	"bulletin?": type("string").describe("Replace the shared notice. An empty string clears it."),
+	"responder?": type
+		.enumerated("member", "everyone", "mentions", "auto")
+		.describe("Who answers when nobody is named."),
+	"responderBot?": type("string").describe(
+		"The member the member/auto rule points at, by id or name. Must be a member after this change.",
+	),
+	"addMembers?": type("string[]").describe("Bots to add, by id or unambiguous display name."),
+	"removeMembers?": type("string[]").describe("Bots to remove, by id or unambiguous display name."),
+	"admins?": type("string[]").describe(
+		"Replace the admin list wholesale: member bots only, at least one. Leave unset to keep the current admins.",
+	),
+});
+
+export type UpdateGroupParams = typeof updateGroupSchema.infer;
+
+export function createUpdateGroupTool(handle: BotTeamHandle): CustomTool<typeof updateGroupSchema> {
+	return {
+		name: "update_group",
+		label: "Update a group",
+		loadMode: "essential",
+		description: updateGroupDescription.trim(),
+		parameters: updateGroupSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: UpdateGroupParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const resolved = handle.resolveGroup(params.group.trim());
+			if ("error" in resolved) return textResult({ ok: false, error: resolved.error });
+			const group = handle.roster().groups.find(entry => entry.id === resolved.groupId);
+			if (!group) return textResult({ ok: false, error: `group "${params.group}" is no longer available` });
+			if (!handle.isMain() && !group.adminIds.includes(sender)) {
+				const adminNames = group.adminIds
+					.map(id => group.memberNames[group.memberIds.indexOf(id)] ?? id)
+					.join(", ");
+				const main = handle.mainBot();
+				return textResult({
+					ok: false,
+					error: `only this group's admins (${adminNames})${main ? ` or the main bot (${main.name})` : ""} can change its setup; ask one of them with bot_message`,
+				});
+			}
+			const touchesRoster =
+				params.responder !== undefined ||
+				params.responderBot !== undefined ||
+				(params.addMembers?.length ?? 0) > 0 ||
+				(params.removeMembers?.length ?? 0) > 0;
+			if (group.dm === true && touchesRoster) {
+				return textResult({
+					ok: false,
+					error: "a direct room is just the pair: its membership and responder are fixed, only name and bulletin can change",
+				});
+			}
+			const resolveList = (label: string, raw: string[] | undefined): { ids: string[] } | { error: string } => {
+				const ids: string[] = [];
+				for (const entry of raw ?? []) {
+					const target = entry.trim();
+					if (!target) continue;
+					const hit = handle.resolveBot(target);
+					if ("error" in hit) return { error: `${label} "${target}": ${hit.error}` };
+					if (!ids.includes(hit.botId)) ids.push(hit.botId);
+				}
+				return { ids };
+			};
+			const adds = resolveList("addMembers", params.addMembers);
+			if ("error" in adds) return textResult({ ok: false, error: adds.error });
+			const removes = resolveList("removeMembers", params.removeMembers);
+			if ("error" in removes) return textResult({ ok: false, error: removes.error });
+			const resulting = group.memberIds.filter(id => !removes.ids.includes(id));
+			for (const id of adds.ids) if (!resulting.includes(id)) resulting.push(id);
+			if (resulting.length === 0) {
+				return textResult({ ok: false, error: "a group keeps at least one member; that change would empty it" });
+			}
+			let admins: string[] | undefined;
+			if (params.admins !== undefined) {
+				const resolvedAdmins = resolveList("admins", params.admins);
+				if ("error" in resolvedAdmins) return textResult({ ok: false, error: resolvedAdmins.error });
+				if (resolvedAdmins.ids.length === 0) {
+					return textResult({
+						ok: false,
+						error: "a group always keeps at least one admin; name at least one, or leave admins unset",
+					});
+				}
+				const outsider = resolvedAdmins.ids.find(id => !resulting.includes(id));
+				if (outsider) {
+					const who = handle.roster().bots.find(bot => bot.id === outsider);
+					return textResult({
+						ok: false,
+						error: `admin "${who?.name ?? outsider}" is not a member of this group after the change`,
+					});
+				}
+				admins = resolvedAdmins.ids;
+			}
+			let responderBotId: string | undefined;
+			if (params.responderBot?.trim()) {
+				const hit = handle.resolveBot(params.responderBot.trim());
+				if ("error" in hit) return textResult({ ok: false, error: `responderBot: ${hit.error}` });
+				if (!resulting.includes(hit.botId)) {
+					return textResult({
+						ok: false,
+						error: `responderBot "${hit.name}" will not be a member of this group after the change`,
+					});
+				}
+				responderBotId = hit.botId;
+			}
+			const name = params.name?.trim();
+			if (params.name !== undefined && !name) {
+				return textResult({ ok: false, error: "name must not be empty" });
+			}
+			const updated = handle.updateGroup({
+				groupId: resolved.groupId,
+				...(name ? { name } : {}),
+				...(params.bulletin !== undefined ? { bulletin: params.bulletin } : {}),
+				...(params.responder ? { responderKind: params.responder } : {}),
+				...(responderBotId ? { responderBotId } : {}),
+				...(adds.ids.length > 0 ? { addMemberIds: adds.ids } : {}),
+				...(removes.ids.length > 0 ? { removeMemberIds: removes.ids } : {}),
+				...(admins ? { adminIds: admins } : {}),
+			});
+			if ("error" in updated) return textResult({ ok: false, error: updated.error });
+			handle.onChanged?.();
+			return textResult({ ok: true, group: updated });
 		},
 	};
 }
@@ -689,6 +833,7 @@ export type BotTeamRenderKind =
 	| "list_bots"
 	| "create_bot"
 	| "create_group"
+	| "update_group"
 	| "post_to_group"
 	| "list_bot_models"
 	| "update_bot"
@@ -711,6 +856,8 @@ function describeBotCall(kind: BotTeamRenderKind, args: BotRenderArgs | undefine
 			return `create ${botFrameText(args?.name, 40) || "bot"}`;
 		case "create_group":
 			return `create group${botFrameText(args?.name, 40) ? ` ${botFrameText(args?.name, 40)}` : ""}`;
+		case "update_group":
+			return `update group ${botFrameText(args?.group, 40) || "?"}`;
 		case "post_to_group":
 			return `post to ${botFrameText(args?.group, 40) || "group"}`;
 		case "bot_message":
@@ -768,7 +915,12 @@ function botResultLines(kind: BotTeamRenderKind, parsed: Record<string, unknown>
 			for (const group of groups.slice(0, 6)) {
 				if (group !== null && typeof group === "object") {
 					const row = group as Record<string, unknown>;
-					push(`group ${String(row.name ?? row.id ?? "?")}`);
+					const memberIds = Array.isArray(row.memberIds) ? row.memberIds : [];
+					const memberNames = Array.isArray(row.memberNames) ? row.memberNames : [];
+					const adminNames = (Array.isArray(row.adminIds) ? row.adminIds : [])
+						.map(id => memberNames[memberIds.indexOf(id as string)] ?? String(id))
+						.join(", ");
+					push(`group ${String(row.name ?? row.id ?? "?")}${adminNames ? ` · admins: ${adminNames}` : ""}`);
 				}
 			}
 			break;
@@ -782,6 +934,12 @@ function botResultLines(kind: BotTeamRenderKind, parsed: Record<string, unknown>
 		case "create_group": {
 			const group = parsed.group as Record<string, unknown> | undefined;
 			push(`group ${String(group?.name ?? "")}`.trim());
+			break;
+		}
+		case "update_group": {
+			const group = parsed.group as Record<string, unknown> | undefined;
+			const members = Array.isArray(group?.memberIds) ? group.memberIds : [];
+			push(`group ${String(group?.name ?? "")} · ${members.length} members`.trim());
 			break;
 		}
 		case "post_to_group": {

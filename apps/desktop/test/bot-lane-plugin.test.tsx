@@ -631,7 +631,8 @@ describe("creating a room", () => {
 		const upsert = calls.find(call => call.method === "group.upsert");
 		// Only the two that were ticked — not the third bot on the lane — and the
 		// name taken from them, because the field was left empty.
-		expect(upsert?.params).toEqual({ id: "alpha-beta", name: "Alpha、Beta", memberIds: ["a", "b"] });
+		// The first picked member founds the room as its admin.
+		expect(upsert?.params).toEqual({ id: "alpha-beta", name: "Alpha、Beta", memberIds: ["a", "b"], adminIds: ["a"] });
 	});
 });
 

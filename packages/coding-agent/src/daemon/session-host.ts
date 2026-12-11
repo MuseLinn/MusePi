@@ -75,7 +75,15 @@ import { goalFromModeData } from "../goals/state";
 import { groupDecider } from "../groups/decider";
 import { runRoomTurn } from "../groups/room-turn";
 import { resolveAutoChoice, routeMessage } from "../groups/routing";
-import { type GroupIdentity, groupWorkspaceDir, listGroups, readGroup, responderOf, writeGroup } from "../groups/store";
+import {
+	adminsOf,
+	type GroupIdentity,
+	groupWorkspaceDir,
+	listGroups,
+	readGroup,
+	responderOf,
+	writeGroup,
+} from "../groups/store";
 import type { MCPManager, MCPServerConfig } from "../mcp";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
 import { initializeExtensions } from "../modes/runtime-init";
@@ -108,6 +116,7 @@ import {
 	createListBotsTool,
 	createPostToGroupTool,
 	createUpdateBotTool,
+	createUpdateGroupTool,
 } from "../tools/bot-team";
 import type { CollabToolHandle } from "../tools/collab";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
@@ -1775,6 +1784,7 @@ export class DaemonSessionHost {
 						name: group.name,
 						memberIds: [...group.memberIds],
 						memberNames: group.memberIds.map(id => byId.get(id)?.name ?? id),
+						adminIds: adminsOf(group),
 						responderKind: responderOf(group).kind,
 						...(group.dm === true ? { dm: true } : {}),
 					})),
@@ -1863,6 +1873,10 @@ export class DaemonSessionHost {
 					),
 					name: input.name,
 					memberIds: [...input.memberIds],
+					// The creator (first member, by the tool's construction) is the
+					// founding admin; adminsOf falls back to the same member for
+					// rooms written before admins existed.
+					adminIds: input.memberIds[0] ? [input.memberIds[0]] : undefined,
 					...(input.bulletin ? { bulletin: input.bulletin } : {}),
 					...(input.responderKind === "everyone" || input.responderKind === "mentions"
 						? { responder: { kind: input.responderKind } }
@@ -1881,6 +1895,59 @@ export class DaemonSessionHost {
 				};
 				writeGroup(group, dir);
 				return { groupId: group.id, name: group.name, memberIds: [...group.memberIds] };
+			},
+			updateGroup: input => {
+				const dir = agentDir();
+				const current = readGroup(input.groupId, dir);
+				if (!current) return { error: `no group "${input.groupId}" exists` };
+				// The tool layer already refused outsiders; the write boundary
+				// re-checks against the stored record, not the caller's copy.
+				const isMain = readBot(self, dir)?.main === true;
+				if (!isMain && !adminsOf(current).includes(self)) {
+					return { error: `only this group's admins or the main bot can change its setup` };
+				}
+				const memberIds = current.memberIds.filter(id => !(input.removeMemberIds ?? []).includes(id));
+				for (const id of input.addMemberIds ?? []) {
+					if (!readBot(id, dir)) return { error: `no bot "${id}" exists` };
+					if (!memberIds.includes(id)) memberIds.push(id);
+				}
+				if (memberIds.length === 0) return { error: "a group keeps at least one member" };
+				if (input.adminIds) {
+					const outsider = input.adminIds.find(id => !memberIds.includes(id));
+					if (outsider) return { error: `admin "${outsider}" is not a member of this group` };
+				}
+				const next: GroupIdentity = { ...current, memberIds };
+				if (input.name !== undefined) next.name = input.name;
+				if (input.bulletin !== undefined) next.bulletin = input.bulletin || undefined;
+				if (input.adminIds !== undefined)
+					next.adminIds = input.adminIds.length > 0 ? [...input.adminIds] : undefined;
+				if (input.responderKind !== undefined || input.responderBotId !== undefined) {
+					const existing = responderOf(current);
+					const kind = input.responderKind ?? existing.kind;
+					const pointer =
+						input.responderBotId ??
+						(existing.kind === "member"
+							? existing.botId
+							: existing.kind === "auto"
+								? existing.fallbackBotId
+								: undefined);
+					const pointed = pointer && memberIds.includes(pointer) ? pointer : memberIds[0];
+					next.responder =
+						kind === "everyone" || kind === "mentions"
+							? { kind }
+							: kind === "auto"
+								? pointed
+									? { kind: "auto", fallbackBotId: pointed }
+									: { kind: "auto" }
+								: { kind: "member", botId: pointed ?? "" };
+				}
+				writeGroup(next, dir);
+				return {
+					groupId: next.id,
+					name: next.name,
+					memberIds: [...next.memberIds],
+					adminIds: adminsOf(next),
+				};
 			},
 			listBotModels: async () => {
 				const registry = await this.ensureRegistry();
@@ -2059,6 +2126,7 @@ export class DaemonSessionHost {
 			createListBotsTool(team),
 			createCreateBotTool(team),
 			createCreateGroupTool(team),
+			createUpdateGroupTool(team),
 			createPostToGroupTool(team),
 			createListBotModelsTool(team),
 			createUpdateBotTool(team),

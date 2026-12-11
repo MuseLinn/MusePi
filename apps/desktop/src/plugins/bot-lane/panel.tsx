@@ -395,6 +395,7 @@ interface GroupRow {
 	id: string;
 	name: string;
 	memberIds: string[];
+	adminIds?: string[];
 	members: Array<{ id: string; name: string; avatar?: string; color?: string }>;
 	responder:
 		| { kind: "member"; botId: string }
@@ -432,7 +433,14 @@ async function createGroupBot(
 			.slice(0, 40) || "group";
 	let id = base;
 	for (let suffix = 2; taken.includes(id); suffix += 1) id = `${base}-${suffix}`;
-	await rcp.request("group.upsert", { id, name: trimmed, memberIds: [...memberIds] });
+	// The first member founds the room as its admin (creating from the lane
+	// has no bot-side creator to name, so the pick order is the record).
+	await rcp.request("group.upsert", {
+		id,
+		name: trimmed,
+		memberIds: [...memberIds],
+		adminIds: memberIds[0] ? [memberIds[0]] : [],
+	});
 	return id;
 }
 

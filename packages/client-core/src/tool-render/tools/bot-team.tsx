@@ -51,6 +51,10 @@ function Summary(props: ToolRenderProps): ReactNode {
 			const label = str(args.name);
 			return <span>{label ? t("tools.botCreatingGroupNamed", { name: label }) : t("tools.botCreatingGroup")}</span>;
 		}
+		case "update_group": {
+			const group = str(args.group);
+			return <span>{group ? t("tools.botUpdatingGroupNamed", { name: group }) : t("tools.toolUpdateGroup")}</span>;
+		}
 		case "post_to_group": {
 			const group = str(args.group);
 			return <span>{group ? t("tools.botPostingToNamed", { name: group }) : t("tools.botPostingToGroup")}</span>;
@@ -172,6 +176,20 @@ function Body(props: ToolRenderProps): ReactNode {
 			);
 		}
 		case "create_group": {
+			const group = isRecord(parsed.group) ? parsed.group : null;
+			const members = Array.isArray(group?.memberIds) ? group.memberIds : [];
+			return (
+				<>
+					<div className="tv-list">
+						<Row k={str(group?.name) ?? ""}>
+							{members.filter((part): part is string => typeof part === "string").join("、")}
+						</Row>
+					</div>
+					{str(parsed.hint) ? <Note>{str(parsed.hint)}</Note> : null}
+				</>
+			);
+		}
+		case "update_group": {
 			const group = isRecord(parsed.group) ? parsed.group : null;
 			const members = Array.isArray(group?.memberIds) ? group.memberIds : [];
 			return (

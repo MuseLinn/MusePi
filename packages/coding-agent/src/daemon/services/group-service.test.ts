@@ -57,6 +57,16 @@ describe("GroupService", () => {
 		).toThrow(/not in the room/);
 	});
 
+	it("keeps member admins and refuses an admin outside the room", () => {
+		const agentDir = seeded();
+		const service = new GroupService(agentDir);
+		service.upsert({ id: "x", name: "X", memberIds: ["hagen", "leo"], adminIds: ["leo", "leo"] });
+		expect(service.get({ id: "x" })?.adminIds).toEqual(["leo"]);
+		expect(() => service.upsert({ id: "y", name: "Y", memberIds: ["hagen"], adminIds: ["dan"] })).toThrow(
+			/not in the room/,
+		);
+	});
+
 	it("dedupes members so one bot cannot appear twice", () => {
 		const agentDir = seeded();
 		const service = new GroupService(agentDir);

@@ -15,6 +15,7 @@ import {
 	createListBotsTool,
 	createPostToGroupTool,
 	createUpdateBotTool,
+	createUpdateGroupTool,
 } from "@musepi/pi-coding-agent/tools/bot-team";
 
 /**
@@ -34,6 +35,7 @@ function team(senderId: string) {
 			name: "Design",
 			memberIds: ["chief", "writer"],
 			memberNames: ["Chief", "Writer"],
+			adminIds: ["chief"],
 			responderKind: "member",
 		},
 	];
@@ -41,6 +43,7 @@ function team(senderId: string) {
 	const createdGroups: Array<Record<string, unknown>> = [];
 	const posted: Array<Record<string, unknown>> = [];
 	const updatedBots: Array<Record<string, unknown>> = [];
+	const updatedGroups: Array<Record<string, unknown>> = [];
 	const works: BotTeamWork[] = [];
 	let workSeq = 0;
 	const handle: BotTeamHandle = {
@@ -76,6 +79,16 @@ function team(senderId: string) {
 		createGroup: input => {
 			createdGroups.push({ ...input });
 			return { groupId: "new-group", name: input.name, memberIds: [...input.memberIds] };
+		},
+		updateGroup: input => {
+			updatedGroups.push({ ...input });
+			const group = groups.find(row => row.id === input.groupId);
+			if (!group) return { error: `no group "${input.groupId}" exists` };
+			if (input.removeMemberIds)
+				group.memberIds = group.memberIds.filter(id => !input.removeMemberIds!.includes(id));
+			for (const id of input.addMemberIds ?? []) if (!group.memberIds.includes(id)) group.memberIds.push(id);
+			if (input.adminIds) group.adminIds = [...input.adminIds];
+			return { groupId: group.id, name: group.name, memberIds: [...group.memberIds], adminIds: [...group.adminIds] };
 		},
 		postToGroup: async input => {
 			posted.push({ ...input });
@@ -127,7 +140,7 @@ function team(senderId: string) {
 			return { reply: "1200×630" };
 		},
 	};
-	return { handle, bots, groups, createdBots, createdGroups, posted, updatedBots, works };
+	return { handle, bots, groups, createdBots, createdGroups, posted, updatedBots, updatedGroups, works };
 }
 
 async function run(tool: CustomTool, args: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -229,6 +242,50 @@ describe("create_group", () => {
 		expect(result.ok).toBe(false);
 		expect(String(result.error)).toContain("Chief");
 		expect(createdGroups).toHaveLength(0);
+	});
+});
+
+describe("update_group", () => {
+	test("a non-admin non-main bot is refused, naming the admins", async () => {
+		const { handle, updatedGroups } = team("writer");
+		const result = await run(createUpdateGroupTool(handle), { group: "Design", bulletin: "新公告" });
+		expect(result.ok).toBe(false);
+		expect(String(result.error)).toContain("Chief");
+		expect(updatedGroups).toHaveLength(0);
+	});
+
+	test("an admin renames and sets admins; the main bot can too", async () => {
+		const chief = team("chief");
+		const result = await run(createUpdateGroupTool(chief.handle), {
+			group: "Design",
+			name: "Studio",
+			admins: ["Writer"],
+		});
+		expect(result.ok).toBe(true);
+		expect(chief.updatedGroups[0]).toMatchObject({ groupId: "design", name: "Studio", adminIds: ["writer"] });
+		// The same roster with Writer as sender: the adminship the main bot just
+		// granted is what lets this call through.
+		const writer = team("writer");
+		writer.groups[0]!.adminIds = ["writer"];
+		const followUp = await run(createUpdateGroupTool(writer.handle), { group: "design", bulletin: "里程碑到了再说" });
+		expect(followUp.ok).toBe(true);
+	});
+
+	test("refuses to empty the room or crown a non-member admin", async () => {
+		const { handle } = team("chief");
+		const empty = await run(createUpdateGroupTool(handle), {
+			group: "Design",
+			removeMembers: ["Chief", "Writer"],
+		});
+		expect(empty.ok).toBe(false);
+		expect(String(empty.error)).toContain("at least one member");
+		const outsider = await run(createUpdateGroupTool(handle), {
+			group: "Design",
+			removeMembers: ["Writer"],
+			admins: ["Writer"],
+		});
+		expect(outsider.ok).toBe(false);
+		expect(String(outsider.error)).toContain("not a member");
 	});
 });
 
