@@ -44,6 +44,15 @@ describe("tray menu design", () => {
 		}
 	});
 
+	test("the scroll area wears the shared edge feather (useScrollShadow + gui-fade-scroll)", () => {
+		// Every other scroll list in the app fades its hidden edges; the tray
+		// scroll area hard-cut its last row against the footer border.
+		const src = read(MAIN);
+		expect(src).toContain("useScrollShadow");
+		expect(src).toContain("gui-tray-menu__scroll gui-fade-scroll");
+		expect(src).toContain("ref={scrollRef}");
+	});
+
 	test("the scroll area styles a thin custom scrollbar", () => {
 		const css = read(CSS);
 		const at = css.indexOf(".gui-tray-menu__scroll {");

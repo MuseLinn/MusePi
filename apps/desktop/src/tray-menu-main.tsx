@@ -17,9 +17,10 @@
 
 import { ensureLiquidGlass } from "@musepi/client-core";
 import { AppWindow, MessageSquare, Plus, Power } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { t } from "./i18n/index.js";
+import { useScrollShadow } from "./lib/use-scroll-shadow";
 
 // Theme tokens first — the tray window renders without them today, so every
 // var(--color-*) (text, borders, the unified scrollbar thumb) falls back to
@@ -170,6 +171,11 @@ function barWidth(fraction: number): string {
 }
 
 export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
+	// Shared scroll-edge feather: the middle area fades where content hides
+	// beyond it (same mechanism as every app list), instead of hard-cutting
+	// the last row against the footer border.
+	const scrollRef = useRef<HTMLDivElement>(null);
+	useScrollShadow(scrollRef);
 	const sessions = Array.isArray(snap.sessions) ? snap.sessions : [];
 	const approvals = Array.isArray(snap.approvals) ? snap.approvals : [];
 	const usage = snap.usage && typeof snap.usage === "object" ? snap.usage : null;
@@ -188,7 +194,7 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 				)}
 			</header>
 
-			<div className="gui-tray-menu__scroll">
+			<div ref={scrollRef} className="gui-tray-menu__scroll gui-fade-scroll">
 				{approvals.length > 0 && (
 					<section className="gui-tray-menu__section gui-tray-menu__section--alert">
 						<div className="gui-tray-menu__sec-title">{t("settings.needsYourAttention")}</div>
