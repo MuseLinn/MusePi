@@ -57,7 +57,7 @@ export function PullToRefresh({
 	useEffect(() => {
 		const el = hostRef.current;
 		if (!el || typeof window === "undefined") return;
-		if (!window.matchMedia("(pointer: coarse)").matches) return;
+		if (window.matchMedia?.("(pointer: coarse)").matches !== true) return;
 
 		const reset = (): void => {
 			pullRef.current = 0;

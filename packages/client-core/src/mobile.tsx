@@ -234,7 +234,8 @@ function BootSplash({ onDone }: { onDone: () => void }): React.JSX.Element | nul
 	const [leaving, setLeaving] = useState(false);
 	// Read once per mount: a mid-launch preference change is not worth a
 	// re-render, and the reveal has already started by then.
-	const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	const reduced =
+		typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 	useEffect(() => {
 		if (reduced) {
 			onDone();

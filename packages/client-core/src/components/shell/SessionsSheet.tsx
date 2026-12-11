@@ -628,7 +628,8 @@ export function SessionsSheet({
 function usePrefersReducedMotion(): boolean {
 	const [reduced, setReduced] = useState(false);
 	useEffect(() => {
-		const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+		const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+		if (!mq) return;
 		setReduced(mq.matches);
 		const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
 		mq.addEventListener("change", onChange);

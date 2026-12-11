@@ -522,9 +522,9 @@ export function DotMatrixMark({
 		// Reduced-motion and the app's 动效=关闭 preference stop the rAF loop
 		// entirely: a static dot field renders once and stays. (The canvas had
 		// no motion-off path at all — every other animated surface does.)
-		const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+		const reduceMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 		const motionOff = (): boolean =>
-			reduceMotionQuery.matches || document.documentElement.classList.contains("gui-motion-off");
+			reduceMotionQuery?.matches === true || document.documentElement.classList.contains("gui-motion-off");
 		const syncMotion = (): void => {
 			if (disposed) return;
 			const shouldRun = !motionOff();
@@ -539,7 +539,7 @@ export function DotMatrixMark({
 		window.addEventListener("resize", resize);
 		window.addEventListener("mousemove", onMove, true);
 		window.addEventListener("pointerdown", onDown, true);
-		reduceMotionQuery.addEventListener("change", syncMotion);
+		reduceMotionQuery?.addEventListener("change", syncMotion);
 		const motionObserver = new MutationObserver(syncMotion);
 		motionObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 		resize();
@@ -553,7 +553,7 @@ export function DotMatrixMark({
 			ro.disconnect();
 			themeObserver.disconnect();
 			motionObserver.disconnect();
-			reduceMotionQuery.removeEventListener("change", syncMotion);
+			reduceMotionQuery?.removeEventListener("change", syncMotion);
 			window.removeEventListener("resize", resize);
 			window.removeEventListener("mousemove", onMove, true);
 			window.removeEventListener("pointerdown", onDown, true);

@@ -28,7 +28,8 @@ const DRAG_DISMISS_PX = 120;
 function usePrefersReducedMotion(): boolean {
 	const [reduced, setReduced] = useState(false);
 	useEffect(() => {
-		const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+		const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+		if (!media) return;
 		const update = (): void => setReduced(media.matches);
 		update();
 		media.addEventListener("change", update);

@@ -17,7 +17,16 @@ import { ToolView, type ToolViewProps } from "./ToolView";
 
 type PayloadStore = { get(key: string): ToolViewProps | undefined };
 
-export class OmpToolViewElement extends HTMLElement {
+/**
+ * HTMLElement evaluated at module load crashes pure-node importers (test
+ * files whose module graph reaches this module before any DOM exists).
+ * Fall back to an inert base there — the class then simply never defines;
+ * real browser/embedded hosts always have HTMLElement at import time.
+ */
+const ToolViewElementBase: typeof HTMLElement =
+	typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as typeof HTMLElement);
+
+export class OmpToolViewElement extends ToolViewElementBase {
 	#root: Root | null = null;
 	#data: ToolViewProps | null = null;
 
@@ -67,5 +76,7 @@ export class OmpToolViewElement extends HTMLElement {
 }
 
 export function defineToolViewElement(tag = "omp-tool-view"): void {
+	if (typeof customElements === "undefined") return;
+	if (typeof HTMLElement === "undefined" || ToolViewElementBase !== HTMLElement) return; // inert-base fallback
 	if (!customElements.get(tag)) customElements.define(tag, OmpToolViewElement);
 }
