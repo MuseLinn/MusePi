@@ -105,6 +105,11 @@
 	border: 1px solid var(--border-strong);
 	border-radius: var(--radius-md);
 	background: color-mix(in oklab, var(--color-text) 3%, transparent);
+	/* A fetched provider can carry hundreds of rows; offscreen rows skip
+	   layout/paint until scrolled near (expanded rows remember their
+	   measured height as the intrinsic size). */
+	content-visibility: auto;
+	contain-intrinsic-size: auto 38px;
 }
 .gui-cpf-model[data-open] {
 	background: color-mix(in oklab, var(--color-text) 5%, transparent);
@@ -304,6 +309,18 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+.gui-cpf-provider-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	overflow: hidden;
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised);
+	color: var(--color-text-muted);
+}
 .gui-cpf-provider-actions {
 	display: flex;
 	gap: var(--space-1);
@@ -313,7 +330,7 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	min-height: 57px;
+	height: 100%;
 	padding: 10px 14px;
 	border: 1px dashed var(--border-strong);
 	border-radius: var(--radius-lg);

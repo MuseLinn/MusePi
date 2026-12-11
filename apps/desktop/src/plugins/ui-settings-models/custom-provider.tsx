@@ -230,6 +230,9 @@ export function CustomProviderPane({
 									openEdit(provider.name, event.currentTarget.closest(".gui-cpf-provider-card"))
 								}
 							>
+								<span className="gui-cpf-provider-icon" aria-hidden="true">
+									<Icon name="server" className="h-4 w-4" />
+								</span>
 								<span className="gui-cpf-provider-text">
 									<span className="gui-cpf-provider-name">{provider.label ?? provider.name}</span>
 									<span className="gui-cpf-summary">
@@ -244,7 +247,7 @@ export function CustomProviderPane({
 							<div className="gui-cpf-provider-actions">
 								<button
 									type="button"
-									className="gui-btn"
+									className="gui-btn gui-btn--icon"
 									title={t("settings.editCustomProvider")}
 									aria-label={t("settings.editCustomProvider")}
 									onClick={event =>
@@ -255,7 +258,7 @@ export function CustomProviderPane({
 								</button>
 								<button
 									type="button"
-									className="gui-btn"
+									className="gui-btn gui-btn--icon"
 									aria-label={`${t("settings.delete")} ${provider.label ?? provider.name}`}
 									onClick={() => void removeProvider(provider.name)}
 								>
