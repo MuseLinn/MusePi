@@ -1465,24 +1465,10 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	border-radius: var(--radius-xl);
 }
 
-/* Panel-type popover: the MenuPopup shell steps aside entirely (no fill,
- * border, shadow or backdrop of its own, no sheen wash) so the panel's own
- * liquid-glass warp is the only material in the stack — two faces would
- * double-paint and the shell's opaque wash would starve the warp of the
- * backdrop it bends. */
-.gui-menu-popup.gui-getting-started-popover {
-	padding: 0;
-	border: 0;
-	background: transparent;
-	box-shadow: none;
-	backdrop-filter: none;
-	-webkit-backdrop-filter: none;
-	overflow: visible;
-}
-
-.gui-menu-popup.gui-getting-started-popover::before {
-	display: none;
-}
+/* Panel-type popover: the MenuPopup shell steps aside via the shared
+ * `material={false}` opt-out in GettingStartedCapsule (the shell base rule
+ * is layout-only now), so the panel's own liquid-glass warp is the only
+ * material in the stack — two faces would double-paint. */
 
 /* The rail capsule: in the narrow rail a 40px vertical pill (ring, count,
  * streak) centred on the rail axis; in the wide rail a full-width horizontal

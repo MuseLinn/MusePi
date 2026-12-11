@@ -111,12 +111,11 @@ describe("getting-started panel", () => {
 	test("the panel root wears liquid glass and the popover shell steps aside", () => {
 		const src = read(PANEL);
 		expect(src).toContain("gui-getting-started-panel gui-liquid-glass gui-pane-thick");
-		const css = read(PANEL_CSS);
-		const rule = css.match(/\.gui-menu-popup\.gui-getting-started-popover \{([^}]*)\}/)?.[1] ?? "";
-		expect(rule, "popover shell override missing").not.toBe("");
-		// One face only: the shell must not paint over the warp's backdrop.
-		expect(rule).toContain("background: transparent;");
-		expect(rule).toContain("backdrop-filter: none;");
+		// One face only: the capsule opts the shared shell out of its own
+		// material (`material={false}`), so no CSS override fights the base.
+		const capsule = read("apps/desktop/src/components/GettingStartedCapsule.tsx");
+		expect(capsule).toContain("material={false}");
+		expect(read(PANEL_CSS)).not.toContain(".gui-menu-popup.gui-getting-started-popover");
 	});
 
 	test("the plugin slot re-exports the host panel", () => {
