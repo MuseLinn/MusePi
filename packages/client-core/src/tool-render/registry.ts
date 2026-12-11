@@ -125,6 +125,8 @@ const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
 	create_bot: botTeamRenderer,
 	create_group: botTeamRenderer,
 	update_group: botTeamRenderer,
+	group_todo: botTeamRenderer,
+	read_group_chat: botTeamRenderer,
 	delete_bot: botTeamRenderer,
 	archive_bot: botTeamRenderer,
 	delete_group: botTeamRenderer,

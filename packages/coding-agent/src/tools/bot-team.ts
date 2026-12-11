@@ -36,11 +36,13 @@ import createGroupDescription from "../prompts/tools/create-group.md" with { typ
 import delegateBotDescription from "../prompts/tools/delegate-bot.md" with { type: "text" };
 import deleteBotDescription from "../prompts/tools/delete-bot.md" with { type: "text" };
 import deleteGroupDescription from "../prompts/tools/delete-group.md" with { type: "text" };
+import groupTodoDescription from "../prompts/tools/group-todo.md" with { type: "text" };
 import leaveGroupDescription from "../prompts/tools/leave-group.md" with { type: "text" };
 import listBotModelsDescription from "../prompts/tools/list-bot-models.md" with { type: "text" };
 import listBotTemplatesDescription from "../prompts/tools/list-bot-templates.md" with { type: "text" };
 import listBotsDescription from "../prompts/tools/list-bots.md" with { type: "text" };
 import postToGroupDescription from "../prompts/tools/post-to-group.md" with { type: "text" };
+import readGroupChatDescription from "../prompts/tools/read-group-chat.md" with { type: "text" };
 import updateBotDescription from "../prompts/tools/update-bot.md" with { type: "text" };
 import updateGroupDescription from "../prompts/tools/update-group.md" with { type: "text" };
 import { replaceTabs } from "../render/render-utils";
@@ -125,6 +127,21 @@ export interface BotTeamHandle {
 		adminIds?: string[];
 		goal?: { objective?: string; status?: "active" | "paused" | "done" };
 	}): { groupId: string; name: string; memberIds: string[]; adminIds: string[] } | { error: string };
+	/** Apply one action to a room's shared to-do list (members or the main
+	 *  bot; the membership gate lives at the tool layer). */
+	groupTodo(input: {
+		groupId: string;
+		action: "add" | "check" | "remove" | "clear" | "list";
+		text?: string;
+		todoId?: string;
+		done?: boolean;
+	}): { groupId: string; todos: BotTeamTodo[] } | { error: string };
+	/** Recent lines of a room's timeline, oldest first (members or main). */
+	readGroupChat(input: {
+		groupId: string;
+		limit: number;
+		before?: number;
+	}): { groupId: string; lines: BotTeamRoomLine[]; truncated: boolean } | { error: string };
 	/** Permanently delete another bot and its conversation (main bot only,
 	 *  enforced here and at the tool layer). A streaming receiver refuses. */
 	deleteBot(input: { botId: string }): Promise<{ botId: string; name: string } | { error: string }>;
@@ -194,6 +211,22 @@ export interface BotTeamHandle {
 	}): Promise<{ reply: string } | { error: string }>;
 	/** Fired after a creation so the desktop lane refreshes without a poll. */
 	onChanged?(): void;
+}
+
+/** One room to-do item as `group_todo` reports it. */
+export interface BotTeamTodo {
+	id: string;
+	text: string;
+	done?: boolean;
+	createdAt: number;
+}
+
+/** One line of a room timeline as `read_group_chat` reports it. */
+export interface BotTeamRoomLine {
+	seq: number;
+	/** Display name of the speaker; "person" for the human's own lines. */
+	speaker: string;
+	text: string;
 }
 
 /** One tracked delegation as the work tools report it. */
@@ -559,6 +592,99 @@ export function createUpdateGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 			if ("error" in updated) return textResult({ ok: false, error: updated.error });
 			handle.onChanged?.();
 			return textResult({ ok: true, group: updated });
+		},
+	};
+}
+
+const groupTodoSchema = type({
+	group: type("string").describe(
+		"Group id, or its display name when unambiguous among this team's groups (from list_bots).",
+	),
+	action: type
+		.enumerated("add", "check", "remove", "clear", "list")
+		.describe("add and check/remove an item, clear completed items, or list the current list."),
+	"text?": type("string").describe("The item text for `add` (at most 500 characters)."),
+	"todoId?": type("string").describe("The item id for `check`/`remove`, as returned by an earlier call."),
+	"done?": type("boolean").describe("For `check`: the item's new state, said explicitly rather than toggled."),
+});
+
+export type GroupTodoParams = typeof groupTodoSchema.infer;
+
+export function createGroupTodoTool(handle: BotTeamHandle): CustomTool<typeof groupTodoSchema> {
+	return {
+		name: "group_todo",
+		label: "Update the group to-do list",
+		loadMode: "essential",
+		description: groupTodoDescription.trim(),
+		parameters: groupTodoSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: GroupTodoParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const resolved = handle.resolveGroup(params.group.trim());
+			if ("error" in resolved) return textResult({ ok: false, error: resolved.error });
+			const group = handle.roster().groups.find(entry => entry.id === resolved.groupId);
+			if (!group) return textResult({ ok: false, error: `group "${params.group}" is no longer available` });
+			if (!handle.isMain() && !group.memberIds.includes(sender)) {
+				const memberNames = group.memberNames.join(", ");
+				return textResult({
+					ok: false,
+					error: `only this group's members (${memberNames})${handle.mainBot() ? ` or the main bot (${handle.mainBot()?.name})` : ""} can work on its to-do list; ask a member with message_bot`,
+				});
+			}
+			const updated = handle.groupTodo({
+				groupId: resolved.groupId,
+				action: params.action,
+				...(params.text !== undefined ? { text: params.text } : {}),
+				...(params.todoId !== undefined ? { todoId: params.todoId } : {}),
+				...(params.done !== undefined ? { done: params.done } : {}),
+			});
+			if ("error" in updated) return textResult({ ok: false, error: updated.error });
+			handle.onChanged?.();
+			return textResult({ ok: true, groupId: updated.groupId, todos: updated.todos });
+		},
+	};
+}
+
+const readGroupChatSchema = type({
+	group: type("string").describe(
+		"Group id, or its display name when unambiguous among this team's groups (from list_bots).",
+	),
+	"limit?": type("number").describe("How many recent lines to return (default 30, at most 100)."),
+	"before?": type("number").describe("Read lines older than this seq (the oldest line of a previous read)."),
+});
+
+export type ReadGroupChatParams = typeof readGroupChatSchema.infer;
+
+export function createReadGroupChatTool(handle: BotTeamHandle): CustomTool<typeof readGroupChatSchema> {
+	return {
+		name: "read_group_chat",
+		label: "Read a group's conversation",
+		loadMode: "essential",
+		description: readGroupChatDescription.trim(),
+		parameters: readGroupChatSchema,
+		approval: () => ({ tier: "read", policy: "allow" }),
+		async execute(_toolCallId: string, params: ReadGroupChatParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const resolved = handle.resolveGroup(params.group.trim());
+			if ("error" in resolved) return textResult({ ok: false, error: resolved.error });
+			const group = handle.roster().groups.find(entry => entry.id === resolved.groupId);
+			if (!group) return textResult({ ok: false, error: `group "${params.group}" is no longer available` });
+			if (!handle.isMain() && !group.memberIds.includes(sender)) {
+				const memberNames = group.memberNames.join(", ");
+				return textResult({
+					ok: false,
+					error: `only this group's members (${memberNames})${handle.mainBot() ? ` or the main bot (${handle.mainBot()?.name})` : ""} can read its timeline; ask a member with message_bot`,
+				});
+			}
+			const read = handle.readGroupChat({
+				groupId: resolved.groupId,
+				limit: params.limit ?? 30,
+				...(params.before !== undefined ? { before: params.before } : {}),
+			});
+			if ("error" in read) return textResult({ ok: false, error: read.error });
+			return textResult({ ok: true, groupId: read.groupId, lines: read.lines, truncated: read.truncated });
 		},
 	};
 }
@@ -1037,6 +1163,8 @@ export type BotTeamRenderKind =
 	| "create_bot"
 	| "create_group"
 	| "update_group"
+	| "group_todo"
+	| "read_group_chat"
 	| "delete_bot"
 	| "archive_bot"
 	| "delete_group"
@@ -1066,6 +1194,10 @@ function describeBotCall(kind: BotTeamRenderKind, args: BotRenderArgs | undefine
 			return `create group${botFrameText(args?.name, 40) ? ` ${botFrameText(args?.name, 40)}` : ""}`;
 		case "update_group":
 			return `update group ${botFrameText(args?.group, 40) || "?"}`;
+		case "group_todo":
+			return `${botFrameText(args?.action, 12) || "todo"} in ${botFrameText(args?.group, 40) || "group"}`;
+		case "read_group_chat":
+			return `read ${botFrameText(args?.group, 40) || "group"}`;
 		case "delete_bot":
 			return `delete ${botFrameText(args?.bot, 40) || "bot"}`;
 		case "archive_bot":
@@ -1158,6 +1290,26 @@ function botResultLines(kind: BotTeamRenderKind, parsed: Record<string, unknown>
 			const group = parsed.group as Record<string, unknown> | undefined;
 			const members = Array.isArray(group?.memberIds) ? group.memberIds : [];
 			push(`group ${String(group?.name ?? "")} · ${members.length} members`.trim());
+			break;
+		}
+		case "group_todo": {
+			const todos = Array.isArray(parsed.todos) ? parsed.todos : [];
+			for (const entry of todos.slice(0, 12)) {
+				if (entry !== null && typeof entry === "object") {
+					const row = entry as Record<string, unknown>;
+					push(`${row.done === true ? "[x]" : "[ ]"} ${botFrameText(row.text, 110)}`);
+				}
+			}
+			if (todos.length > 12) push(`… +${todos.length - 12} more`);
+			break;
+		}
+		case "read_group_chat": {
+			for (const entry of Array.isArray(parsed.lines) ? parsed.lines : []) {
+				if (entry !== null && typeof entry === "object") {
+					const row = entry as Record<string, unknown>;
+					push(`${String(row.speaker ?? "?")}: ${botFrameText(row.text, 110)}`);
+				}
+			}
 			break;
 		}
 		case "delete_bot": {

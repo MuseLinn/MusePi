@@ -267,6 +267,61 @@ function todosFrom(value: unknown): GroupTodo[] {
 	return todos;
 }
 
+/**
+ * Apply one shared-todo action and return the next list. The single mutation
+ * behind both writes of the list: the person's `group.todo` RPC and the
+ * members' `group_todo` tool — same bounds, same refusals, one place. Throws
+ * with a `group.todo: …` message the caller surfaces as-is. `list` changes
+ * nothing and hands the current list back.
+ */
+export function mutateGroupTodos(
+	current: readonly GroupTodo[],
+	action: string,
+	opts: { text?: unknown; todoId?: unknown; done?: unknown },
+): GroupTodo[] {
+	const todos = [...current];
+	if (action === "list") return todos;
+	if (action === "add") {
+		if (typeof opts.text !== "string" || !opts.text.trim()) {
+			throw new Error("group.todo: text required to add an item");
+		}
+		const trimmed = opts.text.trim();
+		// Bounded: this list is a shared scratchpad, not a document store. A
+		// cap keeps it from growing without a way to read it.
+		if (trimmed.length > 500) throw new Error("group.todo: an item is at most 500 characters");
+		if (todos.length >= 200) throw new Error("group.todo: the shared list is full");
+		todos.push({ id: `todo-${Date.now().toString(36)}-${todos.length}`, text: trimmed, createdAt: Date.now() });
+		return todos;
+	}
+	if (action === "check") {
+		const todoId = typeof opts.todoId === "string" ? opts.todoId : "";
+		const index = todos.findIndex(todo => todo.id === todoId);
+		if (index < 0) throw new Error(`group.todo: no item "${todoId}"`);
+		// Explicit value, not a toggle: two clients showing the same item must
+		// be able to say what they each saw, and a toggle would flip twice.
+		if (typeof opts.done !== "boolean") throw new Error("group.todo: done must be a boolean");
+		const entry = todos[index]!;
+		todos[index] = opts.done
+			? { ...entry, done: true }
+			: { id: entry.id, text: entry.text, createdAt: entry.createdAt };
+		return todos;
+	}
+	if (action === "remove") {
+		const todoId = typeof opts.todoId === "string" ? opts.todoId : "";
+		const index = todos.findIndex(todo => todo.id === todoId);
+		// Removing what is already gone is an answer, not an error: a panel may
+		// remove a row another window removed first.
+		if (index >= 0) todos.splice(index, 1);
+		return todos;
+	}
+	if (action === "clear") {
+		// Completed only, matching the reference's "clear completed": a bulk
+		// "delete everything" is not a gesture a list this small needs.
+		return todos.filter(todo => todo.done !== true);
+	}
+	throw new Error('group.todo: action must be "add", "check", "remove", "clear" or "list"');
+}
+
 /** 目标的解析：形状对的留、其余丢（如同待办list——坏目标不该让房间读不出来）。 */
 function goalFrom(value: unknown): GroupGoal | undefined {
 	if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;

@@ -84,6 +84,7 @@ import {
 	type GroupIdentity,
 	groupWorkspaceDir,
 	listGroups,
+	mutateGroupTodos,
 	readGroup,
 	responderOf,
 	writeGroup,
@@ -117,11 +118,13 @@ import {
 	createDelegateBotTool,
 	createDeleteBotTool,
 	createDeleteGroupTool,
+	createGroupTodoTool,
 	createLeaveGroupTool,
 	createListBotModelsTool,
 	createListBotsTool,
 	createListBotTemplatesTool,
 	createPostToGroupTool,
+	createReadGroupChatTool,
 	createUpdateBotTool,
 	createUpdateGroupTool,
 } from "../tools/bot-team";
@@ -2075,6 +2078,72 @@ export class DaemonSessionHost {
 					adminIds: adminsOf(next),
 				};
 			},
+			groupTodo: input => {
+				const dir = agentDir();
+				const group = readGroup(input.groupId, dir);
+				if (!group) return { error: `no group "${input.groupId}" exists` };
+				try {
+					const todos = mutateGroupTodos(group.todos ?? [], input.action, input);
+					if (input.action !== "list") writeGroup({ ...group, todos }, dir);
+					return { groupId: group.id, todos };
+				} catch (error) {
+					return { error: error instanceof Error ? error.message : String(error) };
+				}
+			},
+			readGroupChat: input => {
+				const group = readGroup(input.groupId, agentDir());
+				if (!group) return { error: `no group "${input.groupId}" exists` };
+				const sessionId = this.findGroupSession(input.groupId);
+				if (!sessionId) return { error: `group "${group.name}" has no timeline yet` };
+				const limit = Math.min(100, Math.max(1, Math.floor(input.limit) || 30));
+				const roomText = (content: unknown): string => {
+					if (typeof content === "string") return content;
+					if (Array.isArray(content)) {
+						return content
+							.map(part =>
+								part !== null && typeof part === "object" && (part as { type?: unknown }).type === "text"
+									? String((part as { text?: unknown }).text ?? "")
+									: "",
+							)
+							.join("");
+					}
+					return "";
+				};
+				// A member's own turn context carries only the line it answers;
+				// the timeline is the room session's record (person lines plus
+				// room-message custom lines). Fetch a bounded window and page
+				// older by seq.
+				const fetched = this.#store.messagesFor(sessionId, 500, true);
+				const lines: Array<{ seq: number; speaker: string; text: string }> = [];
+				for (const entry of fetched) {
+					const row = entry as unknown as {
+						seq?: number;
+						role?: string;
+						customType?: string;
+						content?: unknown;
+						details?: { speakerKind?: unknown; name?: unknown };
+					};
+					if (typeof row.seq !== "number") continue;
+					if (input.before !== undefined && row.seq >= input.before) continue;
+					const isRoomLine = row.customType === "room-message";
+					if (!isRoomLine && row.role !== "user") continue;
+					const text = roomText(row.content).trim();
+					if (!text) continue;
+					const speaker =
+						row.details?.speakerKind === "bot"
+							? typeof row.details.name === "string" && row.details.name
+								? row.details.name
+								: "bot"
+							: "person";
+					lines.push({ seq: row.seq, speaker, text });
+				}
+				const truncated = lines.length > limit;
+				return {
+					groupId: group.id,
+					lines: truncated ? lines.slice(-limit) : lines,
+					truncated,
+				};
+			},
 			deleteBot: async input => {
 				const dir = agentDir();
 				const bot = readBot(input.botId, dir);
@@ -2336,6 +2405,8 @@ export class DaemonSessionHost {
 			createCreateBotTool(team),
 			createCreateGroupTool(team),
 			createUpdateGroupTool(team),
+			createGroupTodoTool(team),
+			createReadGroupChatTool(team),
 			createDeleteBotTool(team),
 			createArchiveBotTool(team),
 			createDeleteGroupTool(team),
@@ -3072,6 +3143,20 @@ export class DaemonSessionHost {
 					...(room.goal && room.goal.status !== "done"
 						? [`房间目标（${room.goal.status === "paused" ? "已暂停" : "进行中"}）：${room.goal.objective}`]
 						: []),
+					...((): string[] => {
+						// The shared list rides along (open items only, capped):
+						// members maintain it through group_todo, and a member
+						// answering blind to the room's own checklist would
+						// quietly fork the plan. Completed rows stay out — the
+						// person sees them in the pane; the turn needs the work.
+						const open = (room.todos ?? []).filter(todo => todo.done !== true);
+						if (open.length === 0) return [];
+						const shown = open.slice(0, 20);
+						const lines = shown.map(todo => `- ${todo.text.slice(0, 200)}`).join("\n");
+						return [
+							`房间共享待办（未完成 ${open.length} 项${open.length > shown.length ? `，仅列前 ${shown.length} 项` : ""}，用 group_todo 维护）：\n${lines}`,
+						];
+					})(),
 					// Why this member, said in one line the model can act on. An @
 					// names ONE member and expects that member to answer; the
 					// room's default rule reaches whoever it reaches. Collapsing

@@ -55,6 +55,20 @@ function Summary(props: ToolRenderProps): ReactNode {
 			const group = str(args.group);
 			return <span>{group ? t("tools.botUpdatingGroupNamed", { name: group }) : t("tools.toolUpdateGroup")}</span>;
 		}
+		case "read_group_chat": {
+			const group = str(args.group);
+			return <span>{group ? t("tools.botReadingGroupNamed", { name: group }) : t("tools.toolReadGroupChat")}</span>;
+		}
+		case "group_todo": {
+			const group = str(args.group);
+			const action = str(args.action);
+			return (
+				<span>
+					{group ? t("tools.botGroupTodoNamed", { name: group }) : t("tools.toolGroupTodo")}
+					{action ? ` · ${action}` : ""}
+				</span>
+			);
+		}
 		case "delete_bot": {
 			const bot = str(args.bot);
 			return <span>{bot ? t("tools.botDeletingNamed", { name: bot }) : t("tools.toolDeleteBot")}</span>;
@@ -230,6 +244,34 @@ function Body(props: ToolRenderProps): ReactNode {
 					</div>
 					{str(parsed.hint) ? <Note>{str(parsed.hint)}</Note> : null}
 				</>
+			);
+		}
+		case "read_group_chat": {
+			const roomLines = Array.isArray(parsed.lines) ? parsed.lines : [];
+			return (
+				<div className="tv-list">
+					{roomLines.map((entry, index) =>
+						isRecord(entry) ? (
+							<Row key={index} k={str(entry.speaker) ?? ""}>
+								{truncate(str(entry.text) ?? "", 240)}
+							</Row>
+						) : null,
+					)}
+				</div>
+			);
+		}
+		case "group_todo": {
+			const todos = Array.isArray(parsed.todos) ? parsed.todos : [];
+			return (
+				<div className="tv-list">
+					{todos.map((entry, index) =>
+						isRecord(entry) ? (
+							<Row key={index} k={entry.done === true ? "[x]" : "[ ]"}>
+								{truncate(str(entry.text) ?? "", 240)}
+							</Row>
+						) : null,
+					)}
+				</div>
 			);
 		}
 		case "archive_bot": {

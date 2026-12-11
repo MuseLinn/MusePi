@@ -14,11 +14,13 @@ import {
 	createDelegateBotTool,
 	createDeleteBotTool,
 	createDeleteGroupTool,
+	createGroupTodoTool,
 	createLeaveGroupTool,
 	createListBotModelsTool,
 	createListBotsTool,
 	createListBotTemplatesTool,
 	createPostToGroupTool,
+	createReadGroupChatTool,
 	createUpdateBotTool,
 	createUpdateGroupTool,
 } from "@musepi/pi-coding-agent/tools/bot-team";
@@ -53,7 +55,9 @@ function team(senderId: string) {
 	const archivedBots: Array<Record<string, unknown>> = [];
 	const deletedGroups: string[] = [];
 	const works: BotTeamWork[] = [];
+	const todoLists = new Map<string, Array<{ id: string; text: string; done?: boolean; createdAt: number }>>();
 	let workSeq = 0;
+	let todoSeq = 0;
 	const handle: BotTeamHandle = {
 		sender: () => senderId,
 		isMain: () => bots.find(bot => bot.id === senderId)?.main === true,
@@ -125,6 +129,35 @@ function team(senderId: string) {
 			group.memberIds = group.memberIds.filter(id => id !== input.fromBotId);
 			return { groupId: group.id, name: group.name, memberIds: [...group.memberIds], adminIds: [...group.adminIds] };
 		},
+		groupTodo: input => {
+			const todos = todoLists.get(input.groupId) ?? [];
+			if (input.action === "add") {
+				todoSeq += 1;
+				todos.push({ id: `todo-${todoSeq}`, text: input.text ?? "", createdAt: todoSeq });
+			} else if (input.action === "check") {
+				const item = todos.find(todo => todo.id === input.todoId);
+				if (item) {
+					if (input.done === true) item.done = true;
+					else delete item.done;
+				}
+			} else if (input.action === "remove") {
+				const index = todos.findIndex(todo => todo.id === input.todoId);
+				if (index >= 0) todos.splice(index, 1);
+			} else if (input.action === "clear") {
+				for (let i = todos.length - 1; i >= 0; i -= 1) if (todos[i]!.done === true) todos.splice(i, 1);
+			}
+			todoLists.set(input.groupId, todos);
+			return { groupId: input.groupId, todos: [...todos] };
+		},
+		readGroupChat: input => ({
+			groupId: input.groupId,
+			lines: [
+				{ seq: 1, speaker: "person", text: "海报做 A 版" },
+				{ seq: 2, speaker: "Writer", text: "收到，我做 A 版" },
+				{ seq: 3, speaker: "Chief", text: "尺寸 1200×630" },
+			].slice(-Math.min(100, Math.max(1, Math.floor(input.limit) || 30))),
+			truncated: false,
+		}),
 		listBotTemplates: () => [
 			{ id: "researcher", name: "Researcher", description: "Reads sources.", builtin: true },
 			{ id: "mine", name: "Mine" },
@@ -513,5 +546,52 @@ describe("delegate_bot / check_work / cancel_work / ask_delegator", () => {
 		const result = await run(createDelegateBotTool(handle), { to: "Chief", task: "自己干" });
 		expect(result.ok).toBe(false);
 		expect(String(result.error)).toContain("another one");
+	});
+});
+
+describe("group_todo / read_group_chat", () => {
+	test("a member adds, checks and lists the shared list", async () => {
+		const { handle } = team("writer");
+		const added = await run(createGroupTodoTool(handle), { group: "Design", action: "add", text: "做 A 版海报" });
+		expect(added.ok).toBe(true);
+		const todos = added.todos as Array<Record<string, unknown>>;
+		expect(todos).toHaveLength(1);
+		expect(todos[0]).toMatchObject({ text: "做 A 版海报" });
+
+		const checked = await run(createGroupTodoTool(handle), {
+			group: "Design",
+			action: "check",
+			todoId: todos[0]!.id,
+			done: true,
+		});
+		expect(checked.ok).toBe(true);
+		expect((checked.todos as Array<Record<string, unknown>>)[0]).toMatchObject({ done: true });
+
+		const listed = await run(createGroupTodoTool(handle), { group: "Design", action: "list" });
+		expect(listed.ok).toBe(true);
+		expect(listed.todos).toHaveLength(1);
+	});
+
+	test("a non-member is refused and the refusal names the members", async () => {
+		const { handle } = team("ghost");
+		const result = await run(createGroupTodoTool(handle), { group: "Design", action: "list" });
+		expect(result.ok).toBe(false);
+		expect(String(result.error)).toContain("Chief");
+		expect(String(result.error)).toContain("Writer");
+	});
+
+	test("a member reads the room timeline with speakers", async () => {
+		const { handle } = team("writer");
+		const result = await run(createReadGroupChatTool(handle), { group: "Design" });
+		expect(result.ok).toBe(true);
+		const lines = result.lines as Array<Record<string, unknown>>;
+		expect(lines.map(line => line.speaker)).toEqual(["person", "Writer", "Chief"]);
+	});
+
+	test("a non-member cannot read the timeline either", async () => {
+		const { handle } = team("ghost");
+		const result = await run(createReadGroupChatTool(handle), { group: "Design" });
+		expect(result.ok).toBe(false);
+		expect(String(result.error)).toContain("members");
 	});
 });
