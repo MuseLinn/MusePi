@@ -77,6 +77,34 @@ Cursor bridge, the render path — agrees on the order and the default:
 The resolver also reports which layer decided (`source`), so a surface can say
 *why* a session runs at its mode rather than only showing the mode.
 
+A bot lane with no `permission` of its own defaults to `review` (injected as a
+session override at create/resume by `botPermissionSettings`), never silently
+inheriting the global `yolo`: an unattended identity runs confined to its
+workspace with exec calls model-graded. `--auto-approve` still outranks it;
+workbench sessions keep the global default.
+
+## Sandbox mode
+
+Approval decides *whether a call may run*; the sandbox decides *what a running
+command may touch*. They resolve independently (`tools.sandboxMode` knob,
+`resolveSandboxMode` in `tools/execution/confine.ts`):
+
+| `tools.sandboxMode`      | Effect |
+| ------------------------ | ------ |
+| `auto` (default)         | Derived from the approval level: `review` confines to `workspace-write`; every other level runs unconfined. |
+| `read-only`              | Processes cannot write anywhere; file tools refuse all writes (enforced in `workspace-boundary.ts`, since file tools never spawn a process). |
+| `workspace-write`        | Writes confined to the workspace roots (plus private temp) for processes and file tools alike, whatever the approval level. |
+| `danger-full-access`     | No confinement, whatever the approval level. |
+
+A confined mode with no enforceable backend fails closed (the command does not
+run loose). On Windows the ACL backend grants each writable root its own
+derived SID; workspace grants stand for the provider's lifetime (the
+cross-session reuse cache), temp grants are revoked at dispose, and every
+grant/revoke is journaled — `musepi sandbox doctor` reclaims crash residue.
+When the effective mode changes, only the next call sees it; grants already on
+disk are untouched (a read-only downgrade leaves the workspace ACE inert,
+upgrading reuses it through the exact-ACE skip).
+
 ## User overrides
 
 `tools.approval` is honored in every mode:

@@ -70,6 +70,28 @@ provider 的安全检查永不交给模型判：那是 provider 在说这个动�
 解析结果同时带出是哪一层决定的（`source`），界面因此能说明*为什么*该会话运行在
 这个模式下，而不只是显示模式本身。
 
+没有自身 `permission` 的 bot lane 默认 `review`（`botPermissionSettings` 在创建/恢复
+会话时注入为会话覆盖），不会静默继承全局 `yolo`：无人值守身份在自己工作区内运行，
+exec 由模型评分。`--auto-approve` 仍高于它；工作台会话保持全局默认。
+
+## 沙箱模式
+
+审批决定*调用能不能跑*；沙箱决定*跑起来的命令能碰什么*。两者独立解析（`tools.sandboxMode`
+旋钮，`tools/execution/confine.ts` 的 `resolveSandboxMode`）：
+
+| `tools.sandboxMode`      | 效果 |
+| ------------------------ | ------ |
+| `auto`（默认）           | 由审批档位推导：`review` 限制到 `workspace-write`；其余档位不受限运行。 |
+| `read-only`              | 进程哪里都写不了；文件工具拒绝一切写入（由 `workspace-boundary.ts` 执行，因为文件工具不启动进程）。 |
+| `workspace-write`        | 无论审批档位，进程与文件工具的写都限制在工作区根（加私有临时目录）内。 |
+| `danger-full-access`     | 无论审批档位，都不做限制。 |
+
+需要限制但宿主无法强制时失败关闭（命令不会裸跑）。Windows ACL 后端给每个可写根派生
+独立 SID：工作区授权在 provider 生命周期内常驻（跨会话复用缓存），临时授权 dispose 时
+撤销，每次 grant/revoke 都记 journal——`musepi sandbox doctor` 清理崩溃残留。模式切换
+只影响下一次调用，磁盘上已有的授权不动（降到 read-only 时 ACE 惰性失效，切回
+workspace-write 时精确跳过、直接复用）。
+
 ## 用户覆盖
 
 `tools.approval` 在每种模式下都被尊重：
