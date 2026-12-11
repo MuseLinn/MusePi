@@ -1,4 +1,4 @@
-import { t, useLocale } from "@musepi/client-core";
+import { type RpcClient, t, useLocale } from "@musepi/client-core";
 import {
 	clearNotificationHistory,
 	listNotificationHistory,
@@ -22,6 +22,8 @@ import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { openNotificationSession } from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
 import { openScheduledTask } from "../../lib/scheduled-task-nav";
+import { decideNotificationApproval } from "./parts/approval-decision";
+import { useMemberAvatarResolver } from "./parts/BotMemberFace";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
 
@@ -38,7 +40,25 @@ const STACK_BELOW = 720;
  * wants to keep open while acting on it elsewhere (switch to the session that
  * failed, then come back), and a modal forbids exactly that.
  */
-function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
+function NotificationInbox({
+	rpc,
+	page,
+	onBack: onBackProp,
+}: {
+	rpc?: RpcClient | null;
+	/** Slot navigation contract (`main.notifications`): the shell owns the
+	 *  destination, the page only needs the way back. The test harness and
+	 *  older mounts pass `onBack` flat; accept both shapes. */
+	page?: { onBack(): void };
+	onBack?(): void;
+}): ReactNode {
+	const onBack = onBackProp ?? page?.onBack ?? (() => {});
+	// Approval rows decide inline only with the daemon bridge in hand (the
+	// page seat receives it); without it, no button that cannot send.
+	const onDecideApproval = rpc
+		? (entry: NotificationHistoryEntry, approved: boolean) => decideNotificationApproval(rpc, entry, approved)
+		: undefined;
+	const memberAvatar = useMemberAvatarResolver(rpc);
 	const locale = useLocale();
 	const entries = useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
 	const unread = unreadNotificationHistoryCount();
@@ -98,12 +118,18 @@ function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 		}
 		return [...byMember.entries()];
 	}, [entries]);
+	/** Waiting tab: a note is a live wait exactly while its entry stands —
+	 *  an approval's row leaves on decision/end, so the tab filters on the
+	 *  stamp, no second derivation. Settled history stays under All. */
+	const [tab, setTab] = useState<"all" | "waiting">("all");
+	const waitingCount = useMemo(() => entries.filter(entry => entry.meta?.approvalRequestId).length, [entries]);
 	const filtered = useMemo(() => {
 		let out = visible;
+		if (tab === "waiting") out = out.filter(entry => entry.meta?.approvalRequestId);
 		if (originFilter !== null) out = out.filter(entry => entry.origin === originFilter);
 		if (memberFilter !== null) out = out.filter(entry => entry.meta?.member === memberFilter);
 		return out;
-	}, [visible, originFilter, memberFilter]);
+	}, [visible, tab, originFilter, memberFilter]);
 	const selected = selectedId === null ? null : (entries.find(entry => entry.id === selectedId) ?? null);
 	const grouped = useMemo(() => groupNotificationHistory(filtered, now), [filtered, now]);
 
@@ -166,6 +192,28 @@ function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 						<span className="gui-notification-stat-value">{count}</span>
 					</div>
 				))}
+			</div>
+
+			{/* The two inbox questions, as the reference inboxes split them:
+			 *  everything that arrived, and what is still waiting on you. */}
+			<div className="gui-notification-tabs" role="group" aria-label={t("shell.notificationInbox")}>
+				<button
+					type="button"
+					className="gui-notification-tab"
+					aria-pressed={tab === "all"}
+					onClick={() => setTab("all")}
+				>
+					{t("shell.notificationFilterAll")}
+				</button>
+				<button
+					type="button"
+					className="gui-notification-tab"
+					aria-pressed={tab === "waiting"}
+					onClick={() => setTab("waiting")}
+				>
+					{t("shell.notificationWaitingTab")}
+					{waitingCount > 0 && <span className="gui-notification-tab-count">{waitingCount}</span>}
+				</button>
 			</div>
 
 			<div className="gui-notification-page-toolbar">
@@ -251,6 +299,8 @@ function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 								onBack();
 								openNotificationSession(sessionId);
 							}}
+							onDecideApproval={onDecideApproval}
+							memberAvatar={memberAvatar}
 							onClearStack={doomed => {
 								for (const entry of doomed) removeNotificationHistoryEntry(entry.id);
 							}}
@@ -291,6 +341,8 @@ function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 								onBack();
 								openScheduledTask(taskId);
 							}}
+							onDecideApproval={onDecideApproval}
+							memberAvatar={memberAvatar}
 						/>
 					</div>
 				) : (

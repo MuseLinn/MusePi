@@ -1,4 +1,4 @@
-import { t, useLocale } from "@musepi/client-core";
+import { type RpcClient, t, useLocale } from "@musepi/client-core";
 import {
 	clearNotificationHistory,
 	listNotificationHistory,
@@ -25,6 +25,8 @@ import {
 } from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
 import { openScheduledTask } from "../../lib/scheduled-task-nav";
+import { decideNotificationApproval } from "./parts/approval-decision";
+import { useMemberAvatarResolver } from "./parts/BotMemberFace";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
 import {
@@ -57,7 +59,14 @@ const BellIcon = [
  * Nothing is marked read by opening the sheet; reading happens on selection,
  * and the head's check-check sweeps the whole list.
  */
-function NotificationCenterBell(): ReactNode {
+function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): ReactNode {
+	// Approval rows decide inline only when the shell handed over its daemon
+	// bridge (the header seat does); without it the row offers no button it
+	// cannot send — the feed enforces that by the prop's absence.
+	const onDecideApproval = rpc
+		? (entry: NotificationHistoryEntry, approved: boolean) => decideNotificationApproval(rpc, entry, approved)
+		: undefined;
+	const memberAvatar = useMemberAvatarResolver(rpc);
 	const locale = useLocale();
 	const sheet = useNotificationSheet();
 	const entries = useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
@@ -285,6 +294,8 @@ function NotificationCenterBell(): ReactNode {
 								sheet.close();
 								openNotificationSession(sessionId);
 							}}
+							onDecideApproval={onDecideApproval}
+							memberAvatar={memberAvatar}
 							onClearStack={doomed => {
 								for (const entry of doomed) removeNotificationHistoryEntry(entry.id);
 							}}
@@ -334,6 +345,8 @@ function NotificationCenterBell(): ReactNode {
 									sheet.close();
 									openScheduledTask(taskId);
 								}}
+								onDecideApproval={onDecideApproval}
+								memberAvatar={memberAvatar}
 							/>
 						</div>
 					)}

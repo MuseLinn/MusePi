@@ -44,7 +44,14 @@ const COMPACTION_KEY = "session:compaction";
  * update reuses its source key so the stack shows the latest step instead of
  * piling up "retrying…" rows.
  */
-export function sessionNoticeForEvent(event: SessionNoticeEvent, sessionId?: string): SessionNoticeAction | null {
+export function sessionNoticeForEvent(
+	event: SessionNoticeEvent,
+	sessionId?: string,
+	/** The sending identity the store resolved for this session (a bot lane
+	 *  chat). Stamped on the notice case only: retry/compaction notes are
+	 *  session state, not someone speaking. */
+	senderMeta?: Readonly<Record<string, string>>,
+): SessionNoticeAction | null {
 	switch (event.type) {
 		case "notice":
 			return {
@@ -70,6 +77,7 @@ export function sessionNoticeForEvent(event: SessionNoticeEvent, sessionId?: str
 					// id needs no new field on the wire — a note can say which
 					// conversation raised it, which is what makes "go to chat" possible.
 					sessionId,
+					meta: senderMeta,
 				},
 			};
 		case "notice_dismiss":

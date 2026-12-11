@@ -3,9 +3,10 @@ import { safeInternalUrl } from "@musepi/client-core/src/lib/notification-format
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { noteCopy } from "../../../lib/note-copy";
 import { fullNotificationStamp, originIcon, originLabel, severityLabel } from "../../../lib/notification-format";
+import { approvalRequestOf, type NotificationApprovalHandler } from "./approval-decision";
 
 /**
  * One note, in full: what it said, the technical context the toast could not
@@ -23,6 +24,8 @@ export function NotificationDetailPanel({
 	onFixWithAgent,
 	onOpenSession,
 	onOpenScheduledTask,
+	onDecideApproval,
+	memberAvatar,
 	closeRef,
 }: {
 	entry: NotificationHistoryEntry;
@@ -35,9 +38,35 @@ export function NotificationDetailPanel({
 	onOpenSession(sessionId: string): void;
 	/** Open the task center on the routine that raised this note. */
 	onOpenScheduledTask(taskId: string): void;
+	/** Decide a live approval stamped on this note. Absent → no decision
+	 *  controls (the host holds no RPC to send one with). */
+	onDecideApproval?: NotificationApprovalHandler;
+	/** The sender's face for this note, when the host resolved one. */
+	memberAvatar?(entry: NotificationHistoryEntry): ReactNode;
 	closeRef?: React.RefObject<HTMLButtonElement | null>;
 }): ReactNode {
 	const bodyRef = useRef<HTMLDivElement | null>(null);
+	const [approvalBusy, setApprovalBusy] = useState(false);
+	const [approvalError, setApprovalError] = useState<string | null>(null);
+	// One note's failed press must not print on the next note opened.
+	useEffect(() => {
+		setApprovalError(null);
+		setApprovalBusy(false);
+	}, [entry.id]);
+	const approval = onDecideApproval ? approvalRequestOf(entry) : null;
+	const decideApproval = (approved: boolean): void => {
+		if (!onDecideApproval || approvalBusy) return;
+		setApprovalBusy(true);
+		setApprovalError(null);
+		void onDecideApproval(entry, approved)
+			.then(result => {
+				if (!result.ok) setApprovalError(result.reason);
+				// Landed: the host removed the entry; the host closes this
+				// detail on the missing entry, as it does for a deleted note.
+			})
+			.catch(() => setApprovalError(t("shell.notificationApprovalFailed")))
+			.finally(() => setApprovalBusy(false));
+	};
 	// The reader's language, resolved once per note: a producer that sent an id
 	// gets its catalog copy here, and everything else keeps its own text.
 	const copy = noteCopy(entry);
@@ -52,12 +81,14 @@ export function NotificationDetailPanel({
 			<header className="gui-notification-detail-head">
 				{/* The glyph names the origin; the severity is the tint and the pill
 				 *  below, so the header answers "what raised this" and "how bad". */}
-				<Icon
-					name={originIcon(entry.origin)}
-					className="gui-notification-kind"
-					data-kind={entry.severity}
-					data-origin={entry.origin}
-				/>
+				{memberAvatar?.(entry) ?? (
+					<Icon
+						name={originIcon(entry.origin)}
+						className="gui-notification-kind"
+						data-kind={entry.severity}
+						data-origin={entry.origin}
+					/>
+				)}
 				<div className="gui-notification-detail-title">{copy.title || copy.message}</div>
 				<button
 					ref={closeRef}
@@ -137,6 +168,35 @@ export function NotificationDetailPanel({
 				)}
 			</div>
 			<footer className="gui-notification-detail-foot">
+				{/* A live approval is decided here, on the note that carries it —
+				 *  the same press the feed row offers, with the full prompt
+				 *  above to judge by. A landed decision removes the entry and
+				 *  the host closes this panel on it. */}
+				{approval && (
+					<>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn"
+							disabled={approvalBusy}
+							onClick={() => decideApproval(true)}
+						>
+							{t("shell.approveTool")}
+						</button>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn gui-notification-approval-deny"
+							disabled={approvalBusy}
+							onClick={() => decideApproval(false)}
+						>
+							{t("shell.denyTool")}
+						</button>
+						{approvalError && (
+							<span className="gui-notification-approval-error" role="alert">
+								{approvalError}
+							</span>
+						)}
+					</>
+				)}
 				{/* The task, when the note names one: the schedule, its next run and
 				 *  its history live there, and the conversation is only where one
 				 *  occurrence happened to run. */}

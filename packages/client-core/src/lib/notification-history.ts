@@ -382,6 +382,25 @@ export function removeNotificationHistoryEntry(id: number): void {
 	emit();
 }
 
+/** The live row for one producer identity (an approval's request), if any.
+ *  A producer that re-raises the same ask — a session reopen re-seeding its
+ *  pending approvals — asks here first, so one pending thing stays one row. */
+export function findNotificationHistoryBySource(source: string): NotificationHistoryEntry | undefined {
+	return entries.find(entry => entry.source === source);
+}
+
+/** Drop the row for one producer identity; reports whether one was there.
+ *  The approval end-of-life: decided in the chat, on another device, or timed
+ *  out, its centre row leaves with the request it named — a settled approval
+ *  must not sit in the feed offering a decision that no longer exists. */
+export function removeNotificationHistoryBySource(source: string): boolean {
+	if (!entries.some(entry => entry.source === source)) return false;
+	entries = entries.filter(entry => entry.source !== source);
+	persist();
+	emit();
+	return true;
+}
+
 export function markAllNotificationHistoryRead(): void {
 	if (!entries.some(entry => !entry.read)) return;
 	entries = entries.map(entry => (entry.read ? entry : { ...entry, read: true }));

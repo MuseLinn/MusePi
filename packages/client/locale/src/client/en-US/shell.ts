@@ -100,6 +100,8 @@ export const shell = {
 	"shell.notificationPriorityPassive": "Low priority",
 	"shell.notificationEdited": "Updated",
 	"shell.notificationGoToChat": "Go to chat",
+	"shell.notificationWaitingTab": "Waiting for you",
+	"shell.notificationApprovalFailed": "Couldn't send that decision. Try again, or open the chat.",
 	"shell.notificationOpenTask": "Open in Task Center",
 	"shell.notificationOpenLink": "Open",
 	"shell.notificationKindInfo": "Info",

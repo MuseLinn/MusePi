@@ -187,6 +187,33 @@ describe("NotificationInbox", () => {
 		expect(rows[0]?.textContent).toContain("From the bot");
 	});
 
+	test("the waiting tab isolates live approvals from settled history", async () => {
+		// ds-bot's inbox splits "waiting for you" (live, derived) from the rest.
+		// Here the waits ARE rows — an approval note is live exactly while its
+		// entry stands — so the tab is a filter over them, with the count.
+		await act(async () => {
+			record(1, {
+				message: "bash",
+				kind: "warning",
+				source: "approval:sess-1:r1",
+				sessionId: "sess-1",
+				meta: { approvalRequestId: "r1", approvalTool: "bash" },
+			});
+			record(2, { message: "Settled news" });
+		});
+		await render();
+		const tab = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-tab")].find(node =>
+			node.textContent?.includes("Waiting for you"),
+		);
+		expect(tab).toBeDefined();
+		expect(tab?.textContent).toContain("1");
+		await act(async () => tab!.click());
+		await settle();
+		const rows = [...document.querySelectorAll(".gui-notification-row-open")];
+		expect(rows).toHaveLength(1);
+		expect(rows[0]?.textContent).toContain("bash");
+	});
+
 	test("an unread row keeps its dot after a manual unread", async () => {
 		await act(async () => record(1, { message: "Once read" }));
 		await render();

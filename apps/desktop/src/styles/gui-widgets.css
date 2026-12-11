@@ -4530,9 +4530,6 @@
 	);
 	max-width: calc(100vw - 32px);
 	max-height: var(--gui-action-toast-max-height);
-	padding: 10px 12px;
-	border-radius: var(--radius-2xl);
-	color: var(--color-text);
 	pointer-events: auto;
 	/* No transform transition here on purpose: every deck transform change is
 	 * a layout change the FLIP (`useDeckFlip`) already animates via WAAPI,
@@ -4540,7 +4537,21 @@
 	 * card's move on the transition path while its siblings travelled on the
 	 * WAAPI path (the middle card visibly snapped). One motion path only. */
 	transform-origin: 50% 0;
-	transition: opacity 160ms ease;
+}
+
+/* The glass pane inside the positioning wrapper: everything that PAINTS
+ * (fill comes from `.gui-liquid-glass`) lives here, everything that MOVES
+ * lives on the wrapper. Animating the frosted element itself — transform
+ * or opacity keyframes — makes the real compositor skip its backdrop
+ * sampling, so the frost vanished for the whole fold/clear and snapped
+ * back at rest. The reference stack splits the same way (motion box
+ * places, glass inside only paints). The pane is the positioning context
+ * for the card's absolute controls (count pill, close). */
+.gui-action-toast-pane {
+	position: relative;
+	padding: 10px 12px;
+	border-radius: var(--radius-2xl);
+	color: var(--color-text);
 }
 
 /* The deck is the CARDS, not a decoration under them.
@@ -4579,8 +4590,10 @@
 	cursor: default;
 }
 
-.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"] > *,
-.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] > * {
+/* The peek hides the CONTENT (the pane's children), never the pane: the
+ * pane's own glass edge is the peek. */
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"] .gui-action-toast-pane > *,
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] .gui-action-toast-pane > * {
 	visibility: hidden;
 }
 
@@ -5651,6 +5664,22 @@
 	padding-right: 20px;
 }
 
+/* The sender's own face takes the glyph's seat (20px against the glyph
+ * column's 16px, so the copy column shifts one step for faced rows only —
+ * the sender has already been named by the label above the title). */
+.gui-notification-avatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	flex: none;
+}
+
+.gui-notification-face:has(> .gui-notification-avatar) {
+	grid-template-columns: 20px minmax(0, 1fr) auto;
+}
+
 /* Who sent it (a bot's display label), when the note carries one: a quiet
  * eyebrow over the title, the reference centre's mate-name line. */
 .gui-notification-sender-label {
@@ -5673,6 +5702,39 @@
 	align-items: center;
 	gap: 4px;
 	text-decoration: none;
+}
+
+/* Deciding a live approval from the row or the detail: approve is the one
+ * accent press, deny stays quiet until hover — the pair reads as one
+ * question with one expected answer, not two equal alarms. */
+.gui-notification-approval-btn {
+	border-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-notification-approval-btn:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+.gui-notification-approval-deny {
+	border-color: var(--glass-hairline);
+	color: var(--color-text-muted);
+}
+
+.gui-notification-approval-deny:hover:not(:disabled) {
+	color: var(--color-danger);
+	border-color: color-mix(in oklab, var(--color-danger) 45%, transparent);
+}
+
+/* Why a decision press did not land, on the row that owns it: the row stays
+ * so the press can be retried, and the reason rides with it. */
+.gui-notification-approval-error {
+	display: inline-flex;
+	align-items: center;
+	color: var(--color-danger);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
 }
 
 .gui-notification-unread-dot {
@@ -6358,6 +6420,52 @@
 	color: var(--color-success, var(--color-accent));
 }
 
+/* Inbox tabs: the two questions a reader opens the inbox with — everything
+ * that arrived, and what still waits on them. Same chip recipe as the
+ * filters below; the count rides the waiting tab only when there is a wait. */
+.gui-notification-tabs {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0 var(--gui-page-inset) 8px;
+}
+
+.gui-notification-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	padding: 4px 12px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.gui-notification-tab:hover {
+	color: var(--color-text);
+	background: var(--color-hover);
+}
+
+.gui-notification-tab[aria-pressed="true"] {
+	border-color: var(--glass-hairline);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-text);
+}
+
+.gui-notification-tab-count {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
 .gui-notification-page-toolbar {
 	display: flex;
 	align-items: center;
@@ -6510,7 +6618,7 @@
  *
  * Column widths are shared, so a glyph sits at the same offset in both. */
 .gui-notification-face,
-.gui-action-toast > .gui-notification-face {
+.gui-action-toast-pane > .gui-notification-face {
 	display: grid;
 	flex: 1;
 	min-width: 0;
@@ -6522,7 +6630,7 @@
 /* The face is now a button (pressing it opens the note in the bell), so it has
  * to shed the control chrome a `<button>` brings: a live card must keep looking
  * exactly like the row it becomes, not like a raised control. */
-.gui-action-toast > .gui-notification-face--live {
+.gui-action-toast-pane > .gui-notification-face--live {
 	padding: 0;
 	border: 0;
 	background: transparent;
@@ -6532,7 +6640,7 @@
 	cursor: pointer;
 }
 
-.gui-action-toast > .gui-notification-face--live:focus-visible {
+.gui-action-toast-pane > .gui-notification-face--live:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 2px;
 	border-radius: var(--radius-md);

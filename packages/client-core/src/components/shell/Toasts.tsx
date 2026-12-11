@@ -179,57 +179,63 @@ function ToastItem({
 			aria-live={isError ? "assertive" : undefined}
 			aria-atomic={isError ? "true" : undefined}
 		>
-			<Glyph size={14} className="sh-toast-icon" aria-hidden />
-			<span className="sh-toast-copy">
-				{toast.title && <span className="sh-toast-title">{toast.title}</span>}
-				<span className="sh-toast-msg">{toast.message}</span>
-			</span>
-			{/* The deck's count on the head card, as on desktop: the peeking edges
-			 * say "there is more", the pill says how much, and pressed it toggles
-			 * the deck — the touch-sized expand control a hover cannot be. */}
-			{stackIndex === 0 && activeCount > 1 && (
+			{/* Wrapper/pane split, as on desktop: the outer box takes every
+			 * motion (FLIP, swipe, exit); the pane inside carries the
+			 * backdrop-filter paint. Animating the frosted box itself made
+			 * its blur vanish for the whole motion. */}
+			<div className="sh-toast-pane">
+				<Glyph size={14} className="sh-toast-icon" aria-hidden />
+				<span className="sh-toast-copy">
+					{toast.title && <span className="sh-toast-title">{toast.title}</span>}
+					<span className="sh-toast-msg">{toast.message}</span>
+				</span>
+				{/* The deck's count on the head card, as on desktop: the peeking edges
+				 * say "there is more", the pill says how much, and pressed it toggles
+				 * the deck — the touch-sized expand control a hover cannot be. */}
+				{stackIndex === 0 && activeCount > 1 && (
+					<button
+						type="button"
+						className="sh-toast-deck-count"
+						aria-expanded={!collapsed}
+						aria-label={
+							collapsed
+								? t("shell.notificationDeckExpand", { count: activeCount })
+								: t("shell.notificationCollapseStack")
+						}
+						onClick={onToggleDeck}
+					>
+						{activeCount}
+					</button>
+				)}
 				<button
 					type="button"
-					className="sh-toast-deck-count"
-					aria-expanded={!collapsed}
-					aria-label={
-						collapsed
-							? t("shell.notificationDeckExpand", { count: activeCount })
-							: t("shell.notificationCollapseStack")
-					}
-					onClick={onToggleDeck}
+					className="sh-toast-close"
+					onClick={event => {
+						event.stopPropagation();
+						onClose(toast);
+					}}
+					title={t("shell.notificationDelete")}
+					aria-label={t("shell.notificationDelete")}
 				>
-					{activeCount}
+					{/* Track + draining progress arc (desktop parity), driven from
+					 * the store deadline so pause/reset/expiry all land on it. */}
+					{hasCountdown && (
+						<svg className="sh-toast-ring" viewBox="0 0 24 24" aria-hidden="true">
+							<circle className="sh-toast-ring-track" cx="12" cy="12" r="10.5" pathLength="100" fill="none" />
+							<circle
+								className="sh-toast-ring-progress"
+								cx="12"
+								cy="12"
+								r="10.5"
+								pathLength="100"
+								fill="none"
+								style={{ strokeDashoffset: (1 - countdown) * 100 }}
+							/>
+						</svg>
+					)}
+					<X size={12} />
 				</button>
-			)}
-			<button
-				type="button"
-				className="sh-toast-close"
-				onClick={event => {
-					event.stopPropagation();
-					onClose(toast);
-				}}
-				title={t("shell.notificationDelete")}
-				aria-label={t("shell.notificationDelete")}
-			>
-				{/* Track + draining progress arc (desktop parity), driven from
-				 * the store deadline so pause/reset/expiry all land on it. */}
-				{hasCountdown && (
-					<svg className="sh-toast-ring" viewBox="0 0 24 24" aria-hidden="true">
-						<circle className="sh-toast-ring-track" cx="12" cy="12" r="10.5" pathLength="100" fill="none" />
-						<circle
-							className="sh-toast-ring-progress"
-							cx="12"
-							cy="12"
-							r="10.5"
-							pathLength="100"
-							fill="none"
-							style={{ strokeDashoffset: (1 - countdown) * 100 }}
-						/>
-					</svg>
-				)}
-				<X size={12} />
-			</button>
+			</div>
 		</div>
 	);
 }

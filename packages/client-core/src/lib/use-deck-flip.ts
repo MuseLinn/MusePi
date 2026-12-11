@@ -76,10 +76,16 @@ export function useDeckFlip(options: {
 					// whole arrival — and the mount capture stored exactly
 					// those rects, so the first fold FLIP for the oldest card
 					// measured dy=0 and snapped (probe deck-motion).
+					// Transform ONLY, never opacity: the animated element wraps a
+					// backdrop-filter pane, and an opacity below 1 on (or under)
+					// that pane makes it a backdrop root — the frost has nothing
+					// to sample and the glass vanishes for the whole arrival,
+					// then snaps back at rest. The slide alone reads as the
+					// entrance (the reference banner enters the same way).
 					const arrival = element.animate(
 						[
-							{ opacity: 0, transform: enterFrom, transformOrigin },
-							{ opacity: 1, transform: "none", transformOrigin },
+							{ transform: enterFrom, transformOrigin },
+							{ transform: "none", transformOrigin },
 						],
 						{ duration: 220, easing: "ease-out", composite: "add" },
 					);

@@ -18,6 +18,7 @@ import {
 	subscribeNotificationSheetState,
 } from "../src/lib/notification-nav";
 import NotificationCenter from "../src/plugins/notification-center/bell";
+import { indexBotRoster } from "../src/plugins/notification-center/parts/bot-roster";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -77,7 +78,139 @@ async function openPopover(): Promise<void> {
 	await settle();
 }
 
+/** A bell mounted the way the shell mounts it: with the daemon RPC bridge. */
+async function renderWithRpc(rpc: { request(method: string, params: unknown): Promise<unknown> }): Promise<void> {
+	await act(async () => root.render(<NotificationCenter rpc={rpc as never} />));
+	await settle();
+}
+
+function approvalRecord(id: number): void {
+	record(id, {
+		message: "bash",
+		kind: "warning",
+		source: "approval:sess-1:r1",
+		sessionId: "sess-1",
+		meta: { approvalRequestId: "r1", approvalTool: "bash" },
+	});
+}
+
 describe("NotificationCenter", () => {
+	test("an approval row decides inline through the same RPC the chat card uses", async () => {
+		// The feed row is not a dead button: it carries the request identity the
+		// producer stamped, and Approve answers it via tool.approve — the chat
+		// card's own channel — then the settled row leaves the feed.
+		const calls: Array<{ method: string; params: unknown }> = [];
+		await renderWithRpc({
+			request: async (method, params) => {
+				calls.push({ method, params });
+				return {};
+			},
+		});
+		await act(async () => approvalRecord(1));
+		await openPopover();
+		const approve = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-approval-btn")].find(node =>
+			node.textContent?.includes("Approve tool"),
+		);
+		const deny = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-approval-btn")].find(node =>
+			node.textContent?.includes("Deny tool"),
+		);
+		expect(approve).toBeDefined();
+		expect(deny).toBeDefined();
+		await act(async () => approve!.click());
+		await settle();
+		expect(calls.filter(call => call.method.startsWith("tool."))).toEqual([
+			{ method: "tool.approve", params: { sessionId: "sess-1", requestId: "r1" } },
+		]);
+		expect(listNotificationHistory()).toHaveLength(0);
+	});
+
+	test("a failed decision keeps the row and says why, so it can be retried", async () => {
+		await renderWithRpc({
+			request: async () => {
+				throw new Error("daemon unreachable");
+			},
+		});
+		await act(async () => approvalRecord(1));
+		await openPopover();
+		const deny = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-approval-btn")].find(node =>
+			node.textContent?.includes("Deny tool"),
+		)!;
+		await act(async () => deny.click());
+		await settle();
+		expect(listNotificationHistory()).toHaveLength(1);
+		expect(document.querySelector(".gui-notification-approval-error")?.textContent).toContain("daemon unreachable");
+	});
+
+	test("without a daemon bridge an approval row offers no decision it cannot send", async () => {
+		await act(async () => approvalRecord(1));
+		await openPopover();
+		expect(document.querySelector(".gui-notification-approval-btn")).toBeNull();
+	});
+
+	test("the detail decides too, on the same row identity", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		await renderWithRpc({
+			request: async (method, params) => {
+				calls.push({ method, params });
+				return {};
+			},
+		});
+		await act(async () => approvalRecord(1));
+		await openPopover();
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		const deny = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-approval-btn")].find(node =>
+			node.textContent?.includes("Deny tool"),
+		);
+		expect(deny).toBeDefined();
+		await act(async () => deny!.click());
+		await settle();
+		expect(calls.filter(call => call.method.startsWith("tool."))).toEqual([
+			{ method: "tool.deny", params: { sessionId: "sess-1", requestId: "r1" } },
+		]);
+	});
+
+	test("a note from a known bot wears the bot's face instead of the origin glyph", async () => {
+		// The sender stamp alone gave the row a text label; the reference
+		// centres face a crewmate's notes with the crewmate. The roster comes
+		// from bot.list over the same bridge the shell hands the bell.
+		await renderWithRpc({
+			request: async (method: string) =>
+				method === "bot.list" ? [{ id: "bot-1", name: "砥柱", avatar: "orbs" }] : {},
+		});
+		await act(async () => record(1, { message: "from a bot", meta: { member: "bot-1", memberLabel: "砥柱" } }));
+		await openPopover();
+		const row = document.querySelector(".gui-notification-row-open")!;
+		expect(row.querySelector(".gui-notification-avatar")).not.toBeNull();
+		expect(row.querySelector(".gui-notification-sender-label")?.textContent).toBe("砥柱");
+	});
+
+	test("an unknown sender keeps the origin glyph (no roster, no face)", async () => {
+		await renderWithRpc({
+			request: async () => [],
+		});
+		await act(async () => record(1, { message: "from a stranger", meta: { member: "ghost", memberLabel: "Ghost" } }));
+		await openPopover();
+		const row = document.querySelector(".gui-notification-row-open")!;
+		expect(row.querySelector(".gui-notification-avatar")).toBeNull();
+		expect(row.querySelector(".gui-notification-kind")).not.toBeNull();
+	});
+
+	test("the roster index keeps only rows that name a bot", () => {
+		// bot.list crosses a process boundary and outlives builds; a malformed
+		// row must degrade to "no face", never to a crash in the feed.
+		const roster = indexBotRoster([
+			{ id: "bot-1", name: "砥柱", avatar: "aora/blob", color: "#123456" },
+			{ name: "no id" },
+			"id-less straight string",
+			null,
+		] as never);
+		expect(roster.get("bot-1")?.name).toBe("砥柱");
+		expect(roster.size).toBe(1);
+		expect(indexBotRoster(undefined as never).size).toBe(0);
+		expect(indexBotRoster({ bots: [] } as never).size).toBe(0);
+	});
+
 	test("shows unread counts and caps the badge at 99+", async () => {
 		expect(host.querySelector(".gui-notification-badge") === null).toBe(true);
 		await act(async () => {

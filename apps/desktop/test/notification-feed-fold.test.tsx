@@ -206,7 +206,10 @@ describe("NotificationFeed fold motion", () => {
 		// the collapse is a process on the stack itself, not a vanish.
 		const foldedMember = transformFrames(animationsOn("Retry 1")[0]);
 		expect(foldedMember.at(-1)?.transform).toBe("translateY(-132px) scale(0.99)");
-		expect(foldedMember.at(-1)?.opacity).toBe(0);
+		// No opacity anywhere in the fold: an opacity keyframe on the row
+		// makes its glass card a backdrop root and voids the frost for the
+		// whole travel (the glass-loss bug this motion lost).
+		expect(foldedMember.every(frame => frame.opacity === undefined)).toBe(true);
 		// Rows below travel the full removed height on the way up.
 		expect(transformFrames(animationsOn("Plain A")[0]).at(-1)?.transform).toBe("translateY(-132px)");
 

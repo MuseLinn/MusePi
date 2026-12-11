@@ -28,6 +28,11 @@ function installGlobals(): void {
 		removeItem: (k: string) => void store.delete(k),
 	});
 	defineGlobal("window", {
+		// The approval path also raises companion activity on the real window;
+		// the stub only needs to swallow it.
+		dispatchEvent: () => true,
+		addEventListener: () => {},
+		removeEventListener: () => {},
 		electronAPI: {
 			showNotification: (title: string, body: string) => {
 				shown.push({ title, body });
@@ -168,6 +173,96 @@ describe("agent_end completion notification (issue #14 gap 2)", () => {
 		s.apply(agentEnd("stop") as never);
 		await settle();
 		expect(shown.length).toBe(0);
+	});
+});
+
+describe("approval and completion notes carry the identity a surface needs", () => {
+	beforeEach(() => {
+		installGlobals();
+		shown.length = 0;
+		prefs(true, false);
+		useLastMessageTemplate();
+		globals.document = { hidden: false, hasFocus: () => false };
+		for (const toast of [...getToasts()]) dismissActionToast(toast.id);
+		clearNotificationHistory();
+		localStorage.setItem("musepi-gui-notify-toast", "1");
+	});
+	afterEach(() => {
+		for (const toast of [...getToasts()]) dismissActionToast(toast.id);
+		clearNotificationHistory();
+		restoreGlobals();
+	});
+
+	const approvalEvent = (requestId: string, tool = "bash") =>
+		({
+			kind: "approval-request",
+			payload: { requestId, tool, prompt: `Allow tool: ${tool}` },
+		}) as never;
+
+	it("an approval lands in the center decidable: session, request id and tool stamped", () => {
+		// The chat card is not the only place an approval can be answered from:
+		// the reference centre decides right on the feed row, and that row is
+		// this history entry. It can only do so if the producer stamps WHAT it
+		// decides — before this, the dispatch dropped sessionId and requestId,
+		// so the row in the bell was a dead button by construction.
+		const s = new GuiSessionStore("sess-a", { entries: [], cursor: 0 }, "/tmp/proj");
+		s.apply(approvalEvent("r1"));
+		const entry = listNotificationHistory().find(row => row.source === "approval:sess-a:r1");
+		expect(entry).toBeDefined();
+		expect(entry?.sessionId).toBe("sess-a");
+		expect(entry?.meta?.approvalRequestId).toBe("r1");
+		expect(entry?.meta?.approvalTool).toBe("bash");
+	});
+
+	it("approval-request-end takes the note out of the center (decided anywhere)", () => {
+		const s = new GuiSessionStore("sess-b", { entries: [], cursor: 0 }, "/tmp/proj");
+		s.apply(approvalEvent("r2"));
+		expect(listNotificationHistory().some(row => row.source === "approval:sess-b:r2")).toBe(true);
+		s.apply({ kind: "approval-request-end", payload: { requestId: "r2", approved: true } } as never);
+		expect(listNotificationHistory().some(row => row.source === "approval:sess-b:r2")).toBe(false);
+	});
+
+	it("a snapshot-seeded approval gets its note once, however often the session reopens", () => {
+		// Session switches recreate the store, so the hydration seed runs again
+		// on every open. Without the guard each open minted another row for the
+		// same still-pending request.
+		const seeded = {
+			entries: [],
+			cursor: 0,
+			pendingApprovals: [{ requestId: "r9", tool: "edit", prompt: "Allow tool: edit" }],
+		};
+		const first = new GuiSessionStore("sess-c", seeded, "/tmp/proj");
+		const second = new GuiSessionStore("sess-c", seeded, "/tmp/proj");
+		void first;
+		void second;
+		const rows = listNotificationHistory().filter(row => row.source === "approval:sess-c:r9");
+		expect(rows).toHaveLength(1);
+		expect(rows[0]?.meta?.approvalRequestId).toBe("r9");
+	});
+
+	it("a bot session's notes carry the sender the feed labels and faces them with", () => {
+		const s = new GuiSessionStore("sess-bot", { entries: [], cursor: 0 }, "/tmp/proj", {
+			notifySender: () => ({ member: "bot-1", memberLabel: "砥柱" }),
+		} as never);
+		s.apply(approvalEvent("r3"));
+		const entry = listNotificationHistory().find(row => row.source === "approval:sess-bot:r3");
+		expect(entry?.meta?.member).toBe("bot-1");
+		expect(entry?.meta?.memberLabel).toBe("砥柱");
+	});
+
+	it("a completion note names its conversation, so its row can jump to the chat", async () => {
+		const s = new GuiSessionStore("sess-d", { entries: [], cursor: 0 }, "/tmp/proj");
+		s.apply({
+			kind: "event",
+			seq: 1,
+			payload: {
+				type: "agent_end",
+				messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "LOYO RMSE 0.96" }] }],
+			},
+		} as never);
+		await settle();
+		const entry = listNotificationHistory().find(row => row.message.includes("LOYO RMSE 0.96"));
+		expect(entry?.sessionId).toBe("sess-d");
 	});
 });
 

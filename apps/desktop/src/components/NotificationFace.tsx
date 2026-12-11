@@ -41,6 +41,10 @@ export interface NotificationFaceProps {
 	 *  a quiet eyebrow above the title, the way the reference centre labels
 	 *  a crewmate's notes. Absent for notes no producer attributed. */
 	senderLabel?: string;
+	/** The sender's own face (a bot's avatar), when the host resolved one.
+	 *  Takes the glyph's seat: WHO sent it outranks WHAT kind it is, the way
+	 *  the reference centres face a crewmate's notes. Absent → origin glyph. */
+	avatar?: ReactNode;
 }
 
 export function NotificationFace({
@@ -54,10 +58,13 @@ export function NotificationFace({
 	count,
 	trailing,
 	senderLabel,
+	avatar,
 }: NotificationFaceProps): ReactNode {
 	return (
 		<>
-			<Icon name={originIcon(origin)} className="gui-notification-kind" data-kind={kind} data-origin={origin} />
+			{avatar ?? (
+				<Icon name={originIcon(origin)} className="gui-notification-kind" data-kind={kind} data-origin={origin} />
+			)}
 			<span className="gui-notification-copy">
 				{senderLabel && <span className="gui-notification-sender-label">{senderLabel}</span>}
 				<span className="gui-notification-title">{title}</span>

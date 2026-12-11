@@ -92,12 +92,7 @@ function ActionToastItem({
 	locale: string;
 }): ReactNode {
 	const isError = toast.kind === "error";
-	const className = [
-		"gui-action-toast",
-		"gui-liquid-glass",
-		`gui-action-toast--${toast.kind}`,
-		closing ? "gui-action-toast--closing" : "",
-	]
+	const className = ["gui-action-toast", `gui-action-toast--${toast.kind}`, closing ? "gui-action-toast--closing" : ""]
 		.filter(Boolean)
 		.join(" ");
 	// A live card is news by definition: the unread dot belongs to the history
@@ -137,107 +132,116 @@ function ActionToastItem({
 					: undefined
 			}
 		>
-			{/* The card IS the note: pressing its face opens that note in the bell,
-			 *  where it stays readable. The bell is the one place a note is read in
-			 *  full, so "show me this one" must not open a second, card-local
-			 *  detail the list knows nothing about. */}
-			<button
-				type="button"
-				className="gui-notification-face gui-notification-face--live"
-				onClick={() => {
-					openNotificationNote(toast.id);
-					onDismiss(toast);
-				}}
-			>
-				{/* The shared face: the same component the bell's rows render, so a
-				 *  live card and the row it becomes cannot drift apart. */}
-				<NotificationFace
-					origin={originFromKey(toast.dedupeKey, "app")}
-					kind={toast.kind}
-					title={headline}
-					message={toast.message}
-					details={toast.details}
-					time={stamp}
-					unread
-					senderLabel={toast.meta?.memberLabel}
-				/>
-				{(toast.cancelLabel || toast.actionLabel) && (
-					<span className="gui-action-toast-actions">
-						{toast.cancelLabel && (
-							<button
-								type="button"
-								className="gui-action-toast-cancel"
-								onClick={() => {
-									toast.onCancel?.();
-									onDismiss(toast);
-								}}
-							>
-								{toast.cancelLabel}
-							</button>
-						)}
-						{toast.actionLabel && (
-							<button
-								type="button"
-								className="gui-action-toast-btn"
-								onClick={() => {
-									toast.onAction?.();
-									onDismiss(toast);
-								}}
-							>
-								{toast.actionLabel}
-							</button>
-						)}
-					</span>
-				)}
-			</button>
-			{/* The deck's count, on the head card's corner — the reference banner's
-			 * "+N" pill, and the only trace of cards deeper than the deck's two
-			 * peeking edges. Pointer-only (`tabIndex` −1): the keyboard path into
-			 * the deck is focusing the card itself, which expands it without the
-			 * pill unmounting under the focus it just took. */}
-			{stackIndex === 0 && deckCount > 1 && (
+			{/* Two boxes, one card: this wrapper is what deck motion moves
+			 * (FLIP, fold slots, the exit flight), the pane inside is the
+			 * liquid-glass surface. Animating the frosted element itself —
+			 * transform or opacity — makes the real compositor skip its
+			 * backdrop sampling, so its glass vanished for the whole motion
+			 * and snapped back at rest; the reference stack keeps the same
+			 * split (a motion box places, the glass inside only paints). */}
+			<div className="gui-action-toast-pane gui-liquid-glass">
+				{/* The card IS the note: pressing its face opens that note in the bell,
+				 *  where it stays readable. The bell is the one place a note is read in
+				 *  full, so "show me this one" must not open a second, card-local
+				 *  detail the list knows nothing about. */}
 				<button
 					type="button"
-					tabIndex={-1}
-					className="gui-action-toast-deck-count"
-					aria-label={t("shell.notificationDeckExpand", { count: deckCount })}
-					onClick={onExpandDeck}
+					className="gui-notification-face gui-notification-face--live"
+					onClick={() => {
+						openNotificationNote(toast.id);
+						onDismiss(toast);
+					}}
 				>
-					{deckCount}
+					{/* The shared face: the same component the bell's rows render, so a
+					 *  live card and the row it becomes cannot drift apart. */}
+					<NotificationFace
+						origin={originFromKey(toast.dedupeKey, "app")}
+						kind={toast.kind}
+						title={headline}
+						message={toast.message}
+						details={toast.details}
+						time={stamp}
+						unread
+						senderLabel={toast.meta?.memberLabel}
+					/>
+					{(toast.cancelLabel || toast.actionLabel) && (
+						<span className="gui-action-toast-actions">
+							{toast.cancelLabel && (
+								<button
+									type="button"
+									className="gui-action-toast-cancel"
+									onClick={() => {
+										toast.onCancel?.();
+										onDismiss(toast);
+									}}
+								>
+									{toast.cancelLabel}
+								</button>
+							)}
+							{toast.actionLabel && (
+								<button
+									type="button"
+									className="gui-action-toast-btn"
+									onClick={() => {
+										toast.onAction?.();
+										onDismiss(toast);
+									}}
+								>
+									{toast.actionLabel}
+								</button>
+							)}
+						</span>
+					)}
 				</button>
-			)}
-			<button
-				type="button"
-				className="gui-action-toast-close"
-				onClick={async event => {
-					// × CLEARS the note — the dust exit the feed's row dismiss
-					// plays, then the history entry goes. Expiry and actions
-					// only retire the card (into the centre); × is the reader
-					// throwing the note away, so it must not survive anywhere.
-					await disintegrate(event.currentTarget.closest<HTMLElement>(".gui-action-toast"));
-					onClose(toast);
-				}}
-				title={t("shell.notificationDelete")}
-				aria-label={t("shell.notificationDelete")}
-			>
-				{/* Track + progress arc draining from full: `countdown` is the
-				 * remaining fraction straight from the store deadline. */}
-				{hasCountdown && (
-					<svg className="gui-toast-ring" viewBox="0 0 24 24" aria-hidden="true">
-						<circle className="gui-toast-ring-track" cx="12" cy="12" r="10.5" pathLength="100" fill="none" />
-						<circle
-							className="gui-toast-ring-progress"
-							cx="12"
-							cy="12"
-							r="10.5"
-							pathLength="100"
-							fill="none"
-							style={{ strokeDashoffset: (1 - countdown) * 100 }}
-						/>
-					</svg>
+				{/* The deck's count, on the head card's corner — the reference banner's
+				 * "+N" pill, and the only trace of cards deeper than the deck's two
+				 * peeking edges. Pointer-only (`tabIndex` −1): the keyboard path into
+				 * the deck is focusing the card itself, which expands it without the
+				 * pill unmounting under the focus it just took. */}
+				{stackIndex === 0 && deckCount > 1 && (
+					<button
+						type="button"
+						tabIndex={-1}
+						className="gui-action-toast-deck-count"
+						aria-label={t("shell.notificationDeckExpand", { count: deckCount })}
+						onClick={onExpandDeck}
+					>
+						{deckCount}
+					</button>
 				)}
-				<span aria-hidden="true">×</span>
-			</button>
+				<button
+					type="button"
+					className="gui-action-toast-close"
+					onClick={async event => {
+						// × CLEARS the note — the dust exit the feed's row dismiss
+						// plays, then the history entry goes. Expiry and actions
+						// only retire the card (into the centre); × is the reader
+						// throwing the note away, so it must not survive anywhere.
+						await disintegrate(event.currentTarget.closest<HTMLElement>(".gui-action-toast"));
+						onClose(toast);
+					}}
+					title={t("shell.notificationDelete")}
+					aria-label={t("shell.notificationDelete")}
+				>
+					{/* Track + progress arc draining from full: `countdown` is the
+					 * remaining fraction straight from the store deadline. */}
+					{hasCountdown && (
+						<svg className="gui-toast-ring" viewBox="0 0 24 24" aria-hidden="true">
+							<circle className="gui-toast-ring-track" cx="12" cy="12" r="10.5" pathLength="100" fill="none" />
+							<circle
+								className="gui-toast-ring-progress"
+								cx="12"
+								cy="12"
+								r="10.5"
+								pathLength="100"
+								fill="none"
+								style={{ strokeDashoffset: (1 - countdown) * 100 }}
+							/>
+						</svg>
+					)}
+					<span aria-hidden="true">×</span>
+				</button>
+			</div>
 		</div>
 	);
 }

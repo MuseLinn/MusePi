@@ -11,6 +11,12 @@
 
 import type { StreamEvent } from "@musepi/client-core";
 import {
+	findNotificationHistoryBySource,
+	nextNotificationHistoryId,
+	recordNotificationHistory,
+	removeNotificationHistoryBySource,
+} from "@musepi/client-core/src/lib/notification-history";
+import {
 	type AgentEvent,
 	type AgentProgress,
 	type AgentSnapshot,
@@ -25,7 +31,13 @@ import { MaterializedView } from "@musepi/sdk";
 import { dismissActionToastSource, pushActionToast } from "./action-toast";
 import { dispatchPetActivity } from "./companion-events";
 import { type FetchHistoryPage, loadAlignedHistoryBatch } from "./history-batch";
-import { dispatchNotification, documentUnfocused, type FocusReport, type NotifyContext } from "./notify";
+import {
+	dispatchNotification,
+	documentUnfocused,
+	type FocusReport,
+	type NotifyContext,
+	renderNotification,
+} from "./notify";
 import { sessionNoticeForEvent } from "./session-notice";
 import { sfxFor } from "./sfx";
 
@@ -171,6 +183,18 @@ export interface SessionGapHooks {
 	 *  its context rewrite unnoticeable — while the workbench keeps them.
 	 *  Defaults to true for a store built without the flag. */
 	showsCompactionMarks?: () => boolean;
+	/** Who is speaking in this session, when it is someone (a bot lane chat):
+	 *  stamped onto every note the store raises so the centre can label and
+	 *  face the sender instead of filing the note under the app. Resolved per
+	 *  dispatch, never cached — a rename lands with the next session poll. */
+	notifySender?: () => { member: string; memberLabel?: string } | undefined;
+}
+
+/** One approval's centre identity: its session and request, nothing else.
+ *  The same string is the toast's dedupe key, the history row's source, and
+ *  the end-of-life lookup — one name for one pending ask. */
+function approvalSourceKey(sessionId: string, requestId: string): string {
+	return `approval:${sessionId}:${requestId}`;
 }
 
 /** Gap guard: no reorder progress for this long → full resync. */
@@ -399,12 +423,17 @@ export class GuiSessionStore {
 		// Pending approvals ride the snapshot so a second device that opens
 		// after the request was raised still renders the card. Seeded without
 		// dispatching notifications: this is a state hydration, not a new ask.
+		// The centre row is the exception: a still-pending approval is a live
+		// "waiting for you" item wherever it is raised, so hydration RECORDS
+		// its note silently (no toast, no sound) — guarded by source, because
+		// every session switch rebuilds this store and re-seeds the same ask.
 		for (const approval of snapshot.pendingApprovals ?? []) {
 			this.#approvals.set(approval.requestId, {
 				requestId: approval.requestId,
 				tool: approval.tool,
 				prompt: approval.prompt,
 			});
+			this.#recordSeededApproval(approval.requestId, approval.tool, approval.prompt);
 		}
 		for (const [key, value] of Object.entries(snapshot.projections?.values ?? {})) {
 			this.#projections.set(key, value);
@@ -751,6 +780,64 @@ export class GuiSessionStore {
 			modelName: state?.model ? state.model.name || state.model.id : undefined,
 			...extra,
 		};
+	}
+
+	/** The sender stamp every note from this session carries, when the host
+	 *  names one (a bot lane chat). Absent → no stamp, and the note files
+	 *  under the app exactly as before. */
+	#senderMeta(): Readonly<Record<string, string>> | undefined {
+		const sender = this.#hooks.notifySender?.();
+		if (!sender?.member) return sender?.memberLabel ? { memberLabel: sender.memberLabel } : undefined;
+		return {
+			member: sender.member,
+			...(sender.memberLabel ? { memberLabel: sender.memberLabel } : {}),
+		};
+	}
+
+	/** Raise one live approval as a decidable centre note. The chat card
+	 *  stays the primary surface; this is the same ask where the reader
+	 *  triages everything else, stamped with the session, request and tool a
+	 *  feed-row Approve/Reject needs to answer it (the reference centre's
+	 *  row decisions ride exactly this identity). Guarded by source: this
+	 *  store is rebuilt per session switch, and a still-pending ask must
+	 *  stay ONE row however often it is re-raised. */
+	#dispatchApprovalNote(requestId: string, tool: string, prompt: string | undefined): void {
+		const key = approvalSourceKey(this.#sessionId, requestId);
+		if (findNotificationHistoryBySource(key)) return;
+		dispatchNotification("question", this.#notifyCtx({ lastMessage: tool }), {
+			sessionId: this.#sessionId,
+			meta: {
+				approvalRequestId: requestId,
+				approvalTool: tool,
+				...this.#senderMeta(),
+			},
+			details: prompt,
+			dedupeKey: key,
+		});
+	}
+
+	/** The hydration twin of {@link #dispatchApprovalNote}: same row, no
+	 *  toast or sound — re-subscribing to a session is not a new ask, it is
+	 *  the same ask still waiting. */
+	#recordSeededApproval(requestId: string, tool: string, prompt: string | undefined): void {
+		const key = approvalSourceKey(this.#sessionId, requestId);
+		if (findNotificationHistoryBySource(key)) return;
+		const content = renderNotification("question", this.#notifyCtx({ lastMessage: tool }));
+		recordNotificationHistory({
+			id: nextNotificationHistoryId(),
+			kind: "warning",
+			title: content.title,
+			message: content.body,
+			details: prompt,
+			source: key,
+			sessionId: this.#sessionId,
+			meta: {
+				approvalRequestId: requestId,
+				approvalTool: tool,
+				...this.#senderMeta(),
+			},
+			createdAt: Date.now(),
+		});
 	}
 
 	/** Session workspace root — composer "@" completion scope. */
@@ -1215,10 +1302,12 @@ export class GuiSessionStore {
 				tool: typeof p.tool === "string" ? p.tool : "unknown",
 				prompt: typeof p.prompt === "string" ? p.prompt : undefined,
 			});
-			// The agent is asking the user a question (approval request).
-			dispatchNotification(
-				"question",
-				this.#notifyCtx({ lastMessage: typeof p.tool === "string" ? p.tool : undefined }),
+			// The agent is asking the user a question (approval request). The
+			// centre note carries the decision identity — see #dispatchApprovalNote.
+			this.#dispatchApprovalNote(
+				p.requestId,
+				typeof p.tool === "string" ? p.tool : "unknown",
+				typeof p.prompt === "string" ? p.prompt : undefined,
 			);
 			dispatchCompanionActivity("question", typeof p.tool === "string" ? p.tool : "", p.requestId);
 			return true;
@@ -1228,7 +1317,16 @@ export class GuiSessionStore {
 		// the approval stays on screen after the agent has already moved on.
 		if (event.kind === "approval-request-end") {
 			const p = event.payload as { requestId?: unknown };
-			if (typeof p?.requestId === "string") this.#approvals.delete(p.requestId);
+			if (typeof p?.requestId === "string") {
+				this.#approvals.delete(p.requestId);
+				// The ask is settled — here, in the chat, or on another device.
+				// Its centre row leaves with the request it named, and the live
+				// card with it: a decided approval must not keep offering a
+				// decision in the feed.
+				const key = approvalSourceKey(this.#sessionId, p.requestId);
+				removeNotificationHistoryBySource(key);
+				dismissActionToastSource(key);
+			}
 			return true;
 		}
 		// Non-AgentEvent envelopes: subagent visuals + terminal state.
@@ -1252,6 +1350,10 @@ export class GuiSessionStore {
 				dispatchNotification(
 					"subtask",
 					this.#notifyCtx({ agentName: p.agent, lastMessage: p.description ?? p.agent }),
+					{
+						sessionId: this.#sessionId,
+						meta: this.#senderMeta(),
+					},
 				);
 				dispatchCompanionActivity("subtask", p.description ?? p.agent);
 			}
@@ -1487,7 +1589,10 @@ export class GuiSessionStore {
 					// #14). Dispatch owns the single audible cue: the system
 					// notification sound when enabled, otherwise the in-app
 					// palette sound (which still plays with notifications off).
-					dispatchNotification("completion", this.#notifyCtx({ lastMessage: assistantText(last) }));
+					dispatchNotification("completion", this.#notifyCtx({ lastMessage: assistantText(last) }), {
+						sessionId: this.#sessionId,
+						meta: this.#senderMeta(),
+					});
 				}
 				// Freeze this run's total into the GUI-lifetime registry: the
 				// store is recreated on every session switch, so without this
@@ -1573,7 +1678,7 @@ export class GuiSessionStore {
 				}
 				// The store is per-session, so the caller's own id is the note's
 				// origin conversation.
-				const action = sessionNoticeForEvent(ev, this.#sessionId);
+				const action = sessionNoticeForEvent(ev, this.#sessionId, this.#senderMeta());
 				if (!action) break;
 				if ("dismiss" in action) dismissActionToastSource(action.dismiss);
 				else pushActionToast(action.toast);

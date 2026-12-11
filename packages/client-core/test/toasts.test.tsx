@@ -213,6 +213,20 @@ describe("Toasts", () => {
 		expect(stripDeck()).toBe("true");
 	});
 
+	test("deck motion targets the positioning wrapper, the glass pane rides inside it", () => {
+		// Same rule as the desktop deck: the .sh-toast box carries the
+		// backdrop-filter, so FLIP/swipe/exit transforms must land on a
+		// wrapper around the pane or the frost vanishes mid-motion.
+		mount();
+		act(() => {
+			pushActionToast({ message: "a", dedupeKey: "glass-a" });
+			pushActionToast({ message: "b", dedupeKey: "glass-b" });
+		});
+		for (const card of document.querySelectorAll<HTMLElement>(".sh-toast")) {
+			expect(card.querySelector(".sh-toast-pane")).not.toBeNull();
+		}
+	});
+
 	test("hovering the strip expands its deck", () => {
 		mount();
 		act(() => {
@@ -242,7 +256,9 @@ describe("Toasts", () => {
 		recordAnimations();
 		mount();
 		act(() => void pushActionToast({ message: "arriving" }));
-		expect(firstOpacityOn(toast("info"))).toBe(0);
+		// Transform-only arrival (desktop parity): opacity on the animated
+		// box voids the pane's backdrop sampling for the whole entrance.
+		expect(firstOpacityOn(toast("info"))).toBeUndefined();
 	});
 
 	test("dismissing a card plays its exit, and the follower takes the head slot at once", () => {

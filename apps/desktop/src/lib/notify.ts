@@ -324,7 +324,24 @@ function electronNotifier(): ElectronNotifier | undefined {
  *  plays (even when desktop notifications are off, so completion is still
  *  audible). Pass `{ silent: true }` only when the caller already played a
  *  cue and wants no second sound. */
-export function dispatchNotification(event: NotifyEvent, ctx: NotifyContext, options?: { silent?: boolean }): void {
+export function dispatchNotification(
+	event: NotifyEvent,
+	ctx: NotifyContext,
+	options?: {
+		silent?: boolean;
+		/** The conversation this note came from. Without it the centre row
+		 *  cannot offer its "go to chat" jump or act on the session. */
+		sessionId?: string;
+		/** Producer-specific ids a surface can act on (an approval's request
+		 *  id, the sender's bot identity). Bounded by the history store. */
+		meta?: Readonly<Record<string, string>>;
+		/** Technical context under the body (an approval's full prompt). */
+		details?: string;
+		/** Stable identity replacing the shared per-event key, for notes that
+		 *  are one specific ask rather than the latest of their kind. */
+		dedupeKey?: string;
+	},
+): void {
 	const content = renderNotification(event, ctx);
 	const unfocused = documentUnfocused(ambientDocument());
 	if (notifyEnabled() && eventEnabled(event) && inAppToastEnabled()) {
@@ -332,7 +349,10 @@ export function dispatchNotification(event: NotifyEvent, ctx: NotifyContext, opt
 			kind: TOAST_KIND[event],
 			title: content.title,
 			message: content.body,
-			dedupeKey: `notify:${event}`,
+			details: options?.details,
+			sessionId: options?.sessionId,
+			meta: options?.meta,
+			dedupeKey: options?.dedupeKey ?? `notify:${event}`,
 			// Unfocused notifications stay until the user returns to the window;
 			// focused ones follow the normal transient lifetime.
 			ttlMs: unfocused ? Number.POSITIVE_INFINITY : undefined,

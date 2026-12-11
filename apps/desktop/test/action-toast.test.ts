@@ -487,14 +487,19 @@ describe("the deck's shape", () => {
 		recordAnimations();
 		mountStack();
 		act(() => void pushActionToast({ message: "arriving" }));
-		// The arrival carries the motion every other surface gives a new card:
-		// it slides/fades in from the edge rather than appearing at rest in the
-		// frame it lands (the enter keyframes existed but nothing played them).
-		expect(firstOpacityOn(toastElement())).toBe(0);
+		// The arrival slides in from the edge rather than appearing at rest in
+		// the frame it lands. Transform ONLY: an opacity keyframe on the card
+		// (or its wrapper) makes the glass pane a backdrop root whose frost
+		// vanishes for the whole entrance — measured on a real screen, the
+		// card arrived as a flat wash and only turned to glass at rest.
+		expect(firstOpacityOn(toastElement())).toBeUndefined();
+		const firstCall = recordedAnimations.find(record => record.element === toastElement());
+		const frames = (firstCall?.keyframes ?? []) as Array<{ transform?: string }>;
+		expect(frames[0]?.transform).toContain("translateX");
 
 		act(() => void pushActionToast({ message: "second arrival", dedupeKey: "second-arrival" }));
 		const newest = rows().at(-1)!;
-		expect(firstOpacityOn(newest)).toBe(0);
+		expect(firstOpacityOn(newest)).toBeUndefined();
 	});
 
 	test("dismissing the head lets the next card take its slot at once", () => {
@@ -599,6 +604,28 @@ describe("the deck and the sheet", () => {
 		});
 		// Closing brings the still-live note back rather than dropping it.
 		expect(document.querySelectorAll(".gui-action-toast")).toHaveLength(1);
+	});
+});
+
+describe("the glass pane is never the animated element", () => {
+	test("deck motion targets the positioning wrapper, the liquid-glass pane rides inside it", () => {
+		// Animating transform/opacity on the backdrop-filter surface itself
+		// makes the real compositor skip its backdrop sampling — the card's
+		// frost vanished for the whole fold/clear and snapped back at rest
+		// (CDP screenshots lie about this; the eye does not). The reference
+		// stack keeps the same split: a motion box places, the glass inside
+		// only paints. So the FLIP/deck-slot target must NOT be the pane.
+		mountStack();
+		act(() => {
+			pushActionToast({ kind: "info", message: "one" });
+			pushActionToast({ kind: "info", message: "two" });
+		});
+		const wrappers = rows();
+		expect(wrappers.length).toBeGreaterThan(0);
+		for (const wrapper of wrappers) {
+			expect(wrapper.classList.contains("gui-liquid-glass")).toBe(false);
+			expect(wrapper.querySelector(".gui-action-toast-pane.gui-liquid-glass")).not.toBeNull();
+		}
 	});
 });
 

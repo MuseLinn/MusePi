@@ -2067,10 +2067,24 @@
  * card's computed transform); no CSS transform transition races it. */
 .sh-toast {
 	position: relative;
+	box-sizing: border-box;
+	max-height: var(--sh-toast-max-height);
+	transform-origin: 50% 100%;
+	/* No transform transition: useDeckFlip's WAAPI FLIP owns every deck
+	 * transform change (one motion path — see the desktop card rule). */
+	/* The card's own box takes the touch: a swipe starting on it must not be
+	 * claimed as a page scroll (the reference banner's touch-none scope). */
+	touch-action: none;
+}
+
+/* The glass pane inside the positioning wrapper (desktop parity): paint
+ * here, motion on the wrapper — animating the backdrop-filter box itself
+ * voids its blur for the whole animation. */
+.sh-toast-pane {
+	position: relative;
 	display: flex;
 	align-items: flex-start;
 	gap: 8px;
-	box-sizing: border-box;
 	max-height: var(--sh-toast-max-height);
 	padding: 10px 12px;
 	font-size: var(--ui-font-size-xs);
@@ -2081,13 +2095,6 @@
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-lg);
 	box-shadow: var(--glass-shadow);
-	transform-origin: 50% 100%;
-	/* No transform transition: useDeckFlip's WAAPI FLIP owns every deck
-	 * transform change (one motion path — see the desktop card rule). */
-	transition: opacity 160ms ease;
-	/* The card's own box takes the touch: a swipe starting on it must not be
-	 * claimed as a page scroll (the reference banner's touch-none scope). */
-	touch-action: none;
 }
 
 /* The deck is the cards themselves, shrunk about the bottom centre behind the
@@ -2109,8 +2116,10 @@
 	pointer-events: none;
 }
 
-.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="1"] > *,
-.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="2"] > * {
+/* The peek hides the content (the pane's children), never the pane: the
+ * pane's own glass edge is the peek. */
+.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="1"] .sh-toast-pane > *,
+.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="2"] .sh-toast-pane > * {
 	visibility: hidden;
 }
 

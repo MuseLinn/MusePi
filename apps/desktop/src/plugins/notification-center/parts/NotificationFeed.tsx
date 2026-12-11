@@ -15,6 +15,7 @@ import {
 } from "../../../lib/notification-grouping";
 import { revealScrollbarOnScroll } from "../../../lib/scroll-reveal";
 import { useScrollShadow } from "../../../lib/use-scroll-shadow";
+import { approvalRequestOf, type NotificationApprovalHandler } from "./approval-decision";
 
 /** Collapse phase-1 length: members fold back into the head card over this long, then unmount. */
 const FOLD_MS = 220;
@@ -312,6 +313,13 @@ export interface NotificationFeedProps {
 	onClearStack?(entries: readonly NotificationHistoryEntry[]): void;
 	/** Jump to the conversation a note came from (row action). Absent → no jump button. */
 	onOpenSession?(sessionId: string): void;
+	/** Decide a live approval stamped on a note (row action). Absent → an
+	 *  approval row offers no decision controls: a button that cannot send is
+	 *  worse than none, so the host only wires this when it holds the RPC. */
+	onDecideApproval?: NotificationApprovalHandler;
+	/** The sender's face for a note that names one (a bot's avatar). Absent or
+	 *  unresolved → the origin glyph, as before. */
+	memberAvatar?(entry: NotificationHistoryEntry): ReactNode;
 	/** Locale for the relative timestamp; the host reads it so the feed stays hook-free here. */
 	locale: string;
 	now: number;
@@ -338,6 +346,8 @@ export function NotificationFeed({
 	onDismiss,
 	onClearStack,
 	onOpenSession,
+	onDecideApproval,
+	memberAvatar,
 	locale,
 	now,
 	variant = "popover",
@@ -347,6 +357,44 @@ export function NotificationFeed({
 	// Silenced (muted-channel) notes are readable on demand, not part of the
 	// default list — and never badged (the store's unread count excludes them).
 	const [showSilenced, setShowSilenced] = useState(false);
+	/** Approval decisions in flight / failed, keyed by entry id. A failure
+	 *  keeps its row and shows its reason there, so the press can be retried
+	 *  or taken to the chat instead of vanishing into a toast elsewhere. */
+	const [approvalBusy, setApprovalBusy] = useState<ReadonlySet<number>>(() => new Set());
+	const [approvalErrors, setApprovalErrors] = useState<Readonly<Record<number, string>>>({});
+
+	const decideApproval = (entry: NotificationHistoryEntry, approved: boolean): void => {
+		if (!onDecideApproval || approvalBusy.has(entry.id)) return;
+		setApprovalBusy(previous => new Set(previous).add(entry.id));
+		setApprovalErrors(previous => {
+			const next = { ...previous };
+			delete next[entry.id];
+			return next;
+		});
+		void onDecideApproval(entry, approved)
+			.then(result => {
+				if (!result.ok) {
+					setApprovalErrors(previous => ({ ...previous, [entry.id]: result.reason }));
+				}
+				// Landed: the host removed the entry; the removal FLIP carries
+				// the survivors. Nothing else to settle here.
+			})
+			.catch(() => {
+				// The handler contract resolves its failures; a throw is the
+				// same retryable failure, shown the same way.
+				setApprovalErrors(previous => ({
+					...previous,
+					[entry.id]: t("shell.notificationApprovalFailed"),
+				}));
+			})
+			.finally(() => {
+				setApprovalBusy(previous => {
+					const next = new Set(previous);
+					next.delete(entry.id);
+					return next;
+				});
+			});
+	};
 	const silencedCount = useMemo(() => entries.filter(entry => entry.silenced).length, [entries]);
 	const visibleEntries = useMemo(
 		() => (showSilenced ? entries : entries.filter(entry => !entry.silenced)),
@@ -623,18 +671,16 @@ export function NotificationFeed({
 			}
 			members.forEach((member, index) => {
 				const dy = pending.headTop - member.getBoundingClientRect().top;
-				member.animate(
-					[
-						{ transform: "none", opacity: 1 },
-						{ transform: `translateY(${dy}px) scale(0.99)`, opacity: 0 },
-					],
-					{
-						duration: FOLD_MS,
-						delay: (members.length - 1 - index) * 20,
-						easing,
-						fill: "backwards",
-					},
-				);
+				// Transform only: an opacity keyframe on the row makes its glass
+				// card a backdrop root for the whole fold (nothing to sample),
+				// so the members — and anything watching them — lost their
+				// frost mid-travel. The slide into the head slot carries it.
+				member.animate([{ transform: "none" }, { transform: `translateY(${dy}px) scale(0.99)` }], {
+					duration: FOLD_MS,
+					delay: (members.length - 1 - index) * 20,
+					easing,
+					fill: "backwards",
+				});
 			});
 			list.dataset.animating = "true";
 			const animation = list.animate([{ height: `${from}px` }, { height: `${to}px` }], {
@@ -677,10 +723,12 @@ export function NotificationFeed({
 			members.forEach((member, index) => {
 				const dy = pending.headTop - member.getBoundingClientRect().top;
 				if (Math.abs(dy) < 0.5) return;
+				// Transform only (see the fold-out twin above): the member
+				// starts tucked at the head slot and slides home.
 				member.animate(
 					[
-						{ transform: `translateY(${dy}px) scale(0.99)`, opacity: 0, transformOrigin: "50% 0" },
-						{ transform: "none", opacity: 1, transformOrigin: "50% 0" },
+						{ transform: `translateY(${dy}px) scale(0.99)`, transformOrigin: "50% 0" },
+						{ transform: "none", transformOrigin: "50% 0" },
 					],
 					{ duration: 240, delay: index * 24, easing, fill: "backwards" },
 				);
@@ -933,7 +981,9 @@ export function NotificationFeed({
 									const safeUrl = action.url ? safeInternalUrl(action.url) : null;
 									return safeUrl ? [{ ...action, safeUrl }] : [];
 								});
-								const hasRowActions = urlActions.length > 0 || (!!entry.sessionId && !!onOpenSession);
+								const approval = onDecideApproval ? approvalRequestOf(entry) : null;
+								const hasRowActions =
+									!!approval || urlActions.length > 0 || (!!entry.sessionId && !!onOpenSession);
 								return (
 									<li
 										key={entry.id}
@@ -1044,6 +1094,7 @@ export function NotificationFeed({
 														) : undefined
 													}
 													senderLabel={entry.meta?.memberLabel}
+													avatar={memberAvatar?.(entry)}
 												/>
 											</button>
 											<button
@@ -1072,6 +1123,26 @@ export function NotificationFeed({
 										</div>
 										{hasRowActions && (
 											<div className="gui-notification-row-actions">
+												{approval && (
+													<>
+														<button
+															type="button"
+															className="gui-notification-stack-action gui-notification-row-action gui-notification-approval-btn"
+															disabled={approvalBusy.has(entry.id)}
+															onClick={() => decideApproval(entry, true)}
+														>
+															{t("shell.approveTool")}
+														</button>
+														<button
+															type="button"
+															className="gui-notification-stack-action gui-notification-row-action gui-notification-approval-btn gui-notification-approval-deny"
+															disabled={approvalBusy.has(entry.id)}
+															onClick={() => decideApproval(entry, false)}
+														>
+															{t("shell.denyTool")}
+														</button>
+													</>
+												)}
 												{entry.sessionId && onOpenSession && (
 													<button
 														type="button"
@@ -1091,6 +1162,11 @@ export function NotificationFeed({
 														{action.label}
 													</a>
 												))}
+												{approvalErrors[entry.id] && (
+													<span className="gui-notification-approval-error" role="alert">
+														{approvalErrors[entry.id]}
+													</span>
+												)}
 											</div>
 										)}
 									</li>

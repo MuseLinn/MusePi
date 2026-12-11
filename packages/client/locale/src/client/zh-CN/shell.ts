@@ -98,6 +98,8 @@ export const shell = {
 	"shell.notificationPriorityPassive": "低优先级",
 	"shell.notificationEdited": "已更新",
 	"shell.notificationGoToChat": "前往会话",
+	"shell.notificationWaitingTab": "等你处理",
+	"shell.notificationApprovalFailed": "没能发出决定。请重试，或打开聊天处理。",
 	"shell.notificationOpenTask": "打开任务中心",
 	"shell.notificationOpenLink": "打开",
 	"shell.notificationKindInfo": "信息",
