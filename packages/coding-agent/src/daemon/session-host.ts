@@ -93,6 +93,7 @@ import {
 	goalRunAfterWrite,
 	groupWorkspaceDir,
 	listGroups,
+	mutateGroupTasks,
 	mutateGroupTodos,
 	readGroup,
 	responderOf,
@@ -129,6 +130,7 @@ import {
 	createDelegateBotTool,
 	createDeleteBotTool,
 	createDeleteGroupTool,
+	createGroupTaskTool,
 	createGroupTodoTool,
 	createLeaveGroupTool,
 	createListBotModelsTool,
@@ -2119,6 +2121,18 @@ export class DaemonSessionHost {
 					return { error: error instanceof Error ? error.message : String(error) };
 				}
 			},
+			groupTask: input => {
+				const dir = agentDir();
+				const group = readGroup(input.groupId, dir);
+				if (!group) return { error: `no group "${input.groupId}" exists` };
+				try {
+					const tasks = mutateGroupTasks(group.tasks ?? [], input.action, input);
+					if (input.action !== "list") writeGroup({ ...group, tasks }, dir);
+					return { groupId: group.id, tasks };
+				} catch (error) {
+					return { error: error instanceof Error ? error.message : String(error) };
+				}
+			},
 			readGroupChat: input => {
 				const group = readGroup(input.groupId, agentDir());
 				if (!group) return { error: `no group "${input.groupId}" exists` };
@@ -2564,6 +2578,7 @@ export class DaemonSessionHost {
 			createCreateGroupTool(team),
 			createUpdateGroupTool(team),
 			createGroupTodoTool(team),
+			createGroupTaskTool(team),
 			createReadGroupChatTool(team),
 			createDeleteBotTool(team),
 			createArchiveBotTool(team),
@@ -3510,6 +3525,28 @@ export class DaemonSessionHost {
 						const lines = shown.map(todo => `- ${todo.text.slice(0, 200)}`).join("\n");
 						return [
 							`房间共享待办（未完成 ${open.length} 项${open.length > shown.length ? `，仅列前 ${shown.length} 项` : ""}，用 group_todo 维护）：\n${lines}`,
+						];
+					})(),
+					...((): string[] => {
+						// The task board rides along beside the to-dos (open and
+						// in-progress only, capped): who carries what is room
+						// state every member should see before answering —
+						// maintained through group_task, progress included.
+						const open = (room.tasks ?? []).filter(task => task.status !== "done");
+						if (open.length === 0) return [];
+						const nameOf = (botId: string): string =>
+							listBots(this.agentDir()).find(bot => bot.id === botId)?.name ?? botId;
+						const shown = open.slice(0, 20);
+						const lines = shown
+							.map(task => {
+								const mark = task.status === "doing" ? "[进行中]" : "[未开始]";
+								const who = task.botId ? `（@${nameOf(task.botId)}）` : "（未派）";
+								const progress = task.progress ? ` — 进度：${task.progress.slice(0, 200)}` : "";
+								return `- ${mark} ${task.title.slice(0, 200)}${who}${progress}`;
+							})
+							.join("\n");
+						return [
+							`房间任务板（未完成 ${open.length} 项${open.length > shown.length ? `，仅列前 ${shown.length} 项` : ""}，用 group_task 维护）：\n${lines}`,
 						];
 					})(),
 					// Why this member, said in one line the model can act on. An @

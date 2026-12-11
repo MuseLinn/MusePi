@@ -8,6 +8,7 @@ import {
 	goalRunAfterWrite,
 	groupWorkspaceDir,
 	listGroups,
+	mutateGroupTasks,
 	readGroup,
 	responderOf,
 	writeGroup,
@@ -234,5 +235,41 @@ describe("goalRunAfterWrite + hold", () => {
 		);
 		expect(readGroup("design", agentDir)?.goalRun).toBeUndefined();
 		expect(readGroup("design", agentDir)?.name).toBe("Design");
+	});
+});
+
+describe("a room's task board", () => {
+	it("adds, updates progress/status, reassigns and removes", () => {
+		const added = mutateGroupTasks([], "add", { title: "做海报", botId: "writer", byBotId: "chief" }, 100);
+		expect(added).toHaveLength(1);
+		expect(added[0]).toMatchObject({ title: "做海报", botId: "writer", status: "open", byBotId: "chief" });
+		const id = added[0]!.id;
+
+		const doing = mutateGroupTasks(added, "update", { taskId: id, status: "doing", progress: "初稿" }, 200);
+		expect(doing[0]).toMatchObject({ status: "doing", progress: "初稿", updatedAt: 200 });
+		const cleared = mutateGroupTasks(doing, "update", { taskId: id, progress: "  " }, 300);
+		expect(cleared[0]?.progress).toBeUndefined();
+		const reassigned = mutateGroupTasks(cleared, "update", { taskId: id, botId: "chief" }, 400);
+		expect(reassigned[0]?.botId).toBe("chief");
+		const unassigned = mutateGroupTasks(reassigned, "update", { taskId: id, botId: "" }, 500);
+		expect(unassigned[0]?.botId).toBeUndefined();
+		expect(mutateGroupTasks(unassigned, "remove", { taskId: id }, 600)).toEqual([]);
+	});
+
+	it("refuses blanks, unknown tasks and bad statuses", () => {
+		expect(() => mutateGroupTasks([], "add", { title: "  " })).toThrow(/title required/);
+		expect(() => mutateGroupTasks([], "update", { taskId: "nope", status: "doing" })).toThrow(/no task/);
+		const added = mutateGroupTasks([], "add", { title: "x" }, 100);
+		expect(() => mutateGroupTasks(added, "update", { taskId: added[0]!.id, status: "maybe" })).toThrow(
+			/status must be/,
+		);
+		expect(() => mutateGroupTasks(added, "frobnicate", {})).toThrow(/action must be/);
+	});
+
+	it("round-trips through the record (the upsert carry)", () => {
+		const agentDir = tempAgentDir();
+		const tasks = mutateGroupTasks([], "add", { title: "做海报", botId: "hagen" }, 100);
+		writeGroup(room({ tasks }), agentDir);
+		expect(readGroup("design", agentDir)?.tasks).toEqual(tasks);
 	});
 });

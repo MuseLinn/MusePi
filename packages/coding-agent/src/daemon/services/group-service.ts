@@ -33,6 +33,7 @@ import {
 	mutateGroupTodos,
 	readGroup,
 	responderOf,
+	tasksFrom,
 	todosFrom,
 	writeGroup,
 } from "../../groups/store";
@@ -171,6 +172,12 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, bots: 
 	if (params.todos !== undefined) {
 		const todos = todosFrom(params.todos);
 		if (todos.length > 0) identity.todos = todos;
+	}
+	// The task board round-trips the same way (the pane read-modify-writes
+	// the whole identity; dropping it here would erase the board on save).
+	if (params.tasks !== undefined) {
+		const tasks = tasksFrom(params.tasks);
+		if (tasks.length > 0) identity.tasks = tasks;
 	}
 	if (typeof params.hold === "boolean") identity.hold = params.hold;
 	// goalRun is deliberately NOT taken from params: it is daemon-owned

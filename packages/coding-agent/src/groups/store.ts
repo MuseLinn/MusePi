@@ -64,6 +64,26 @@ export interface GroupGoalRun {
 /** Default turn budget for one goal run. */
 export const GROUP_GOAL_RUN_MAX_TURNS = 20;
 
+/**
+ * 房间任务板的一条：带负责人和进度的正式任务（与共享待办的分工——待办是
+ * 环境要做的事，这块是派到具体成员头上的活）。状态三态，progress 是负责人
+ * 最近一次的进展交代，追加在每轮上下文里让全员可见。
+ */
+export type GroupTaskStatus = "open" | "doing" | "done";
+
+export interface GroupTask {
+	id: string;
+	title: string;
+	/** 负责人 bot id；缺席 = 还没派人。 */
+	botId?: string;
+	status: GroupTaskStatus;
+	progress?: string;
+	/** 立这条任务的 bot（人从设置里建的没有）。 */
+	byBotId?: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
 /** 房间共享待办的一条。 */
 export interface GroupTodo {
 	id: string;
@@ -113,6 +133,8 @@ export interface GroupIdentity {
 	 * 一项不会把它挪到无法预期的位置。
 	 */
 	todos?: GroupTodo[];
+	/** 房间任务板：派到成员头上、带进度的任务（`group_task` 工具维护）。 */
+	tasks?: GroupTask[];
 	pinned?: boolean;
 	/**
 	 * 从侧栏隐藏。
@@ -234,6 +256,7 @@ function pickGroup(group: GroupIdentity): GroupIdentity {
 	if (group.hold === true) picked.hold = true;
 	if (group.workspace !== undefined) picked.workspace = group.workspace;
 	if (group.todos !== undefined) picked.todos = group.todos.map(todo => ({ ...todo }));
+	if (group.tasks !== undefined) picked.tasks = group.tasks.map(task => ({ ...task }));
 	if (group.pinned === true) picked.pinned = true;
 	if (group.hidden === true) picked.hidden = true;
 	if (group.dm === true) picked.dm = true;
@@ -352,6 +375,108 @@ export function mutateGroupTodos(
 	throw new Error('group.todo: action must be "add", "check", "remove", "clear" or "list"');
 }
 
+/** 任务板的解析：逐条校验（同待办的规矩——坏一条不抹一屋）。 */
+export function tasksFrom(value: unknown): GroupTask[] {
+	if (!Array.isArray(value)) return [];
+	const tasks: GroupTask[] = [];
+	for (const raw of value) {
+		if (raw === null || typeof raw !== "object" || Array.isArray(raw)) continue;
+		const entry = raw as {
+			id?: unknown;
+			title?: unknown;
+			botId?: unknown;
+			status?: unknown;
+			progress?: unknown;
+			byBotId?: unknown;
+			createdAt?: unknown;
+			updatedAt?: unknown;
+		};
+		if (typeof entry.id !== "string" || !entry.id) continue;
+		if (typeof entry.title !== "string" || !entry.title.trim()) continue;
+		const status: GroupTaskStatus = entry.status === "doing" || entry.status === "done" ? entry.status : "open";
+		tasks.push({
+			id: entry.id,
+			title: entry.title.trim(),
+			...(typeof entry.botId === "string" && entry.botId ? { botId: entry.botId } : {}),
+			status,
+			...(typeof entry.progress === "string" && entry.progress ? { progress: entry.progress } : {}),
+			...(typeof entry.byBotId === "string" && entry.byBotId ? { byBotId: entry.byBotId } : {}),
+			createdAt: typeof entry.createdAt === "number" ? entry.createdAt : 0,
+			updatedAt: typeof entry.updatedAt === "number" ? entry.updatedAt : 0,
+		});
+	}
+	return tasks;
+}
+
+/**
+ * Apply one task-board action and return the next board. The single
+ * mutation behind the members' `group_task` tool (and the pane's read-back
+ * round-trip through upsert). Membership/assignee gates live at the tool
+ * layer; this is shape and bounds only.
+ */
+export function mutateGroupTasks(
+	current: readonly GroupTask[],
+	action: string,
+	opts: { title?: unknown; taskId?: unknown; botId?: unknown; status?: unknown; progress?: unknown; byBotId?: string },
+	now: number = Date.now(),
+): GroupTask[] {
+	const tasks = current.map(task => ({ ...task }));
+	if (action === "list") return tasks;
+	if (action !== "add" && action !== "update" && action !== "remove") {
+		throw new Error('group.task: action must be "add", "update", "remove" or "list"');
+	}
+	if (action === "add") {
+		if (typeof opts.title !== "string" || !opts.title.trim()) {
+			throw new Error("group.task: title required to add a task");
+		}
+		const title = opts.title.trim();
+		if (title.length > 500) throw new Error("group.task: a task title is at most 500 characters");
+		if (tasks.length >= 200) throw new Error("group.task: the task board is full");
+		const botId = typeof opts.botId === "string" && opts.botId ? opts.botId : undefined;
+		tasks.push({
+			id: `task-${now.toString(36)}-${tasks.length}`,
+			title,
+			...(botId ? { botId } : {}),
+			status: "open",
+			...(opts.byBotId ? { byBotId: opts.byBotId } : {}),
+			createdAt: now,
+			updatedAt: now,
+		});
+		return tasks;
+	}
+	const taskId = typeof opts.taskId === "string" ? opts.taskId : "";
+	const index = tasks.findIndex(task => task.id === taskId);
+	if (index < 0) throw new Error(`group.task: no task "${taskId}"`);
+	const entry = tasks[index]!;
+	if (action === "update") {
+		const next: GroupTask = { ...entry, updatedAt: now };
+		if (opts.status !== undefined) {
+			if (opts.status !== "open" && opts.status !== "doing" && opts.status !== "done") {
+				throw new Error('group.task: status must be "open", "doing" or "done"');
+			}
+			next.status = opts.status;
+		}
+		if (opts.progress !== undefined) {
+			if (typeof opts.progress !== "string") throw new Error("group.task: progress must be a string");
+			const progress = opts.progress.trim().slice(0, 500);
+			if (progress) next.progress = progress;
+			else delete next.progress;
+		}
+		if (opts.botId !== undefined) {
+			if (typeof opts.botId !== "string") throw new Error("group.task: botId must be a string");
+			if (opts.botId) next.botId = opts.botId;
+			else delete next.botId;
+		}
+		tasks[index] = next;
+		return tasks;
+	}
+	if (action === "remove") {
+		tasks.splice(index, 1);
+		return tasks;
+	}
+	throw new Error('group.task: action must be "add", "update", "remove" or "list"');
+}
+
 /** 目标的解析：形状对的留、其余丢（如同待办list——坏目标不该让房间读不出来）。 */
 function goalFrom(value: unknown): GroupGoal | undefined {
 	if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -465,6 +590,8 @@ function toGroup(value: Record<string, unknown>): GroupIdentity | null {
 	if (typeof value.workspace === "string") group.workspace = value.workspace;
 	const todos = todosFrom(value.todos);
 	if (todos.length > 0) group.todos = todos;
+	const tasks = tasksFrom(value.tasks);
+	if (tasks.length > 0) group.tasks = tasks;
 	if (value.pinned === true) group.pinned = true;
 	if (value.hidden === true) group.hidden = true;
 	if (value.dm === true) group.dm = true;

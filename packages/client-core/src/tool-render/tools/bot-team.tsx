@@ -59,6 +59,16 @@ function Summary(props: ToolRenderProps): ReactNode {
 			const group = str(args.group);
 			return <span>{group ? t("tools.botReadingGroupNamed", { name: group }) : t("tools.toolReadGroupChat")}</span>;
 		}
+		case "group_task": {
+			const group = str(args.group);
+			const action = str(args.action);
+			return (
+				<span>
+					{group ? t("tools.botGroupTaskNamed", { name: group }) : t("tools.toolGroupTask")}
+					{action ? ` · ${action}` : ""}
+				</span>
+			);
+		}
 		case "group_todo": {
 			const group = str(args.group);
 			const action = str(args.action);
@@ -273,6 +283,25 @@ function Body(props: ToolRenderProps): ReactNode {
 							</Row>
 						) : null,
 					)}
+				</div>
+			);
+		}
+		case "group_task": {
+			const tasks = Array.isArray(parsed.tasks) ? parsed.tasks : [];
+			return (
+				<div className="tv-list">
+					{tasks.map((entry, index) => {
+						if (!isRecord(entry)) return null;
+						const mark = entry.status === "done" ? "[x]" : entry.status === "doing" ? "[~]" : "[ ]";
+						return (
+							<Row key={index} k={mark}>
+								{truncate(str(entry.title) ?? "", 240)}
+								{str(entry.progress) ? (
+									<span className="tv-faint"> — {truncate(str(entry.progress) ?? "", 120)}</span>
+								) : null}
+							</Row>
+						);
+					})}
 				</div>
 			);
 		}

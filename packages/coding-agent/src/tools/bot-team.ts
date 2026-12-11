@@ -38,6 +38,7 @@ import createGroupDescription from "../prompts/tools/create-group.md" with { typ
 import delegateBotDescription from "../prompts/tools/delegate-bot.md" with { type: "text" };
 import deleteBotDescription from "../prompts/tools/delete-bot.md" with { type: "text" };
 import deleteGroupDescription from "../prompts/tools/delete-group.md" with { type: "text" };
+import groupTaskDescription from "../prompts/tools/group-task.md" with { type: "text" };
 import groupTodoDescription from "../prompts/tools/group-todo.md" with { type: "text" };
 import leaveGroupDescription from "../prompts/tools/leave-group.md" with { type: "text" };
 import listBotModelsDescription from "../prompts/tools/list-bot-models.md" with { type: "text" };
@@ -141,6 +142,17 @@ export interface BotTeamHandle {
 		todoId?: string;
 		done?: boolean;
 	}): { groupId: string; todos: BotTeamTodo[] } | { error: string };
+	/** Apply one action to a room's task board (gates at the tool layer). */
+	groupTask(input: {
+		groupId: string;
+		action: "add" | "update" | "remove" | "list";
+		title?: string;
+		taskId?: string;
+		botId?: string;
+		status?: "open" | "doing" | "done";
+		progress?: string;
+		byBotId?: string;
+	}): { groupId: string; tasks: BotTeamTask[] } | { error: string };
 	/** Recent lines of a room's timeline, oldest first (members or main). */
 	readGroupChat(input: {
 		groupId: string;
@@ -251,6 +263,18 @@ export interface BotTeamRoomLine {
 	/** Display name of the speaker; "person" for the human's own lines. */
 	speaker: string;
 	text: string;
+}
+
+/** One task-board item as `group_task` reports it. */
+export interface BotTeamTask {
+	id: string;
+	title: string;
+	botId?: string;
+	status: "open" | "doing" | "done";
+	progress?: string;
+	byBotId?: string;
+	createdAt: number;
+	updatedAt: number;
 }
 
 /** One tracked delegation as the work tools report it. */
@@ -670,6 +694,107 @@ export function createGroupTodoTool(handle: BotTeamHandle): CustomTool<typeof gr
 			if ("error" in updated) return textResult({ ok: false, error: updated.error });
 			handle.onChanged?.();
 			return textResult({ ok: true, groupId: updated.groupId, todos: updated.todos });
+		},
+	};
+}
+
+const groupTaskSchema = type({
+	group: type("string").describe(
+		"Group id, or its display name when unambiguous among this team's groups (from list_bots).",
+	),
+	action: type
+		.enumerated("add", "update", "remove", "list")
+		.describe("add a task, update status/progress/assignee, remove a task, or list the board."),
+	"title?": type("string").describe("The task title for `add` (at most 500 characters)."),
+	"taskId?": type("string").describe("The task id for `update`/`remove`, as returned by an earlier call."),
+	"bot?": type("string").describe("Assignee bot, by id or unambiguous display name. Must be a member of the group."),
+	"status?": type.enumerated("open", "doing", "done").describe("For `update`: the task's new status."),
+	"progress?": type("string").describe("For `update`: your latest progress note (empty clears it)."),
+});
+
+export type GroupTaskParams = typeof groupTaskSchema.infer;
+
+export function createGroupTaskTool(handle: BotTeamHandle): CustomTool<typeof groupTaskSchema> {
+	return {
+		name: "group_task",
+		label: "Update the group task board",
+		loadMode: "essential",
+		description: groupTaskDescription.trim(),
+		parameters: groupTaskSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: GroupTaskParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const resolved = handle.resolveGroup(params.group.trim());
+			if ("error" in resolved) return textResult({ ok: false, error: resolved.error });
+			const group = handle.roster().groups.find(entry => entry.id === resolved.groupId);
+			if (!group) return textResult({ ok: false, error: `group "${params.group}" is no longer available` });
+			const isMain = handle.isMain();
+			const isAdmin = group.adminIds.includes(sender);
+			if (!isMain && !group.memberIds.includes(sender)) {
+				const memberNames = group.memberNames.join(", ");
+				return textResult({
+					ok: false,
+					error: `only this group's members (${memberNames})${handle.mainBot() ? ` or the main bot (${handle.mainBot()?.name})` : ""} can work on its task board; ask a member with message_bot`,
+				});
+			}
+			// Resolve an assignee up front: it must be a member of this room.
+			let assigneeId: string | undefined;
+			if (params.bot?.trim()) {
+				const hit = handle.resolveBot(params.bot.trim());
+				if ("error" in hit) return textResult({ ok: false, error: `bot: ${hit.error}` });
+				if (!group.memberIds.includes(hit.botId)) {
+					return textResult({
+						ok: false,
+						error: `bot "${hit.name}" is not a member of this group; a task can only be assigned to a member`,
+					});
+				}
+				assigneeId = hit.botId;
+			}
+			if (params.action === "update" || params.action === "remove") {
+				const board = handle.groupTask({ groupId: resolved.groupId, action: "list" });
+				if ("error" in board) return textResult({ ok: false, error: board.error });
+				const task = board.tasks.find(entry => entry.id === params.taskId?.trim());
+				if (!task) {
+					return textResult({ ok: false, error: `no task "${params.taskId ?? ""}" on this board; list it first` });
+				}
+				const mine = task.botId === sender;
+				if (params.action === "remove") {
+					if (!isMain && !isAdmin && task.byBotId !== sender) {
+						return textResult({
+							ok: false,
+							error: `only the task's creator, a room admin or the main bot can remove task "${task.title}"`,
+						});
+					}
+				} else {
+					const reassigning = assigneeId !== undefined && assigneeId !== task.botId;
+					if (reassigning && !isMain && !isAdmin) {
+						return textResult({
+							ok: false,
+							error: `only a room admin or the main bot can reassign task "${task.title}"; you can still update its status and progress`,
+						});
+					}
+					if (!mine && !isMain && !isAdmin) {
+						return textResult({
+							ok: false,
+							error: `task "${task.title}" is assigned to ${group.memberNames[group.memberIds.indexOf(task.botId ?? "")] ?? task.botId ?? "nobody"}; only they, a room admin or the main bot can update it`,
+						});
+					}
+				}
+			}
+			const updated = handle.groupTask({
+				groupId: resolved.groupId,
+				action: params.action,
+				...(params.title !== undefined ? { title: params.title } : {}),
+				...(params.taskId !== undefined ? { taskId: params.taskId } : {}),
+				...(assigneeId !== undefined ? { botId: assigneeId } : {}),
+				...(params.status !== undefined ? { status: params.status } : {}),
+				...(params.progress !== undefined ? { progress: params.progress } : {}),
+				byBotId: sender,
+			});
+			if ("error" in updated) return textResult({ ok: false, error: updated.error });
+			handle.onChanged?.();
+			return textResult({ ok: true, groupId: updated.groupId, tasks: updated.tasks });
 		},
 	};
 }
@@ -1305,6 +1430,7 @@ export type BotTeamRenderKind =
 	| "create_group"
 	| "update_group"
 	| "group_todo"
+	| "group_task"
 	| "read_group_chat"
 	| "delete_bot"
 	| "archive_bot"
@@ -1341,6 +1467,8 @@ function describeBotCall(kind: BotTeamRenderKind, args: BotRenderArgs | undefine
 			return `update group ${botFrameText(args?.group, 40) || "?"}`;
 		case "group_todo":
 			return `${botFrameText(args?.action, 12) || "todo"} in ${botFrameText(args?.group, 40) || "group"}`;
+		case "group_task":
+			return `${botFrameText(args?.action, 12) || "task"} in ${botFrameText(args?.group, 40) || "group"}`;
 		case "read_group_chat":
 			return `read ${botFrameText(args?.group, 40) || "group"}`;
 		case "delete_bot":
@@ -1454,6 +1582,16 @@ function botResultLines(kind: BotTeamRenderKind, parsed: Record<string, unknown>
 				}
 			}
 			if (todos.length > 12) push(`… +${todos.length - 12} more`);
+			break;
+		}
+		case "group_task": {
+			for (const entry of Array.isArray(parsed.tasks) ? parsed.tasks : []) {
+				if (entry !== null && typeof entry === "object") {
+					const row = entry as Record<string, unknown>;
+					const mark = row.status === "done" ? "[x]" : row.status === "doing" ? "[~]" : "[ ]";
+					push(`${mark} ${botFrameText(row.title, 110)}${row.botId ? ` · ${String(row.botId)}` : ""}`);
+				}
+			}
 			break;
 		}
 		case "read_group_chat": {

@@ -58,6 +58,17 @@ export interface RoomSettingsValue {
 	dm?: boolean;
 	/** The room's shared list. Owned by the room, edited through `group.todo`. */
 	todos?: RoomTodo[];
+	/** The task board: assigned work with progress, maintained by members. */
+	tasks?: Array<{
+		id: string;
+		title: string;
+		botId?: string;
+		status: "open" | "doing" | "done";
+		progress?: string;
+		byBotId?: string;
+		createdAt: number;
+		updatedAt: number;
+	}>;
 	/** The member talking right now, so the roster says who is busy rather
 	 *  than only who is a member. */
 	busyBotId?: string | null;
@@ -875,6 +886,51 @@ export function RoomSettingsPane({
 						disabled={busy}
 					/>
 				</div>
+
+				{/* The task board: assigned work with progress, maintained by the
+				 *  members through group_task — read-only here for the same
+				 *  reason routines are: one editor per list, and the bots are
+				 *  the ones doing the work being tracked. */}
+				{(room?.tasks?.length ?? 0) > 0 ? (
+					<div className="gui-room-settings-row">
+						<div className="gui-room-settings-todos-head">
+							<span className="gui-room-settings-label">{t("agents.groupTasks")}</span>
+							<span className="gui-room-settings-todos-count">
+								{(room?.tasks ?? []).filter(task => task.status !== "done").length}
+							</span>
+						</div>
+						<div className="gui-room-settings-todos" role="list">
+							{(room?.tasks ?? []).map(task => (
+								<div
+									key={task.id}
+									role="listitem"
+									className="gui-room-settings-todo"
+									data-group-task={task.status}
+								>
+									<span className="gui-room-settings-todo-text">
+										{task.title}
+										{task.botId
+											? ` · @${room?.members?.find(member => member.id === task.botId)?.name ?? task.botId}`
+											: ""}
+										{task.progress ? (
+											<span className="gui-room-settings-hint"> — {task.progress}</span>
+										) : null}
+									</span>
+									<span className="gui-room-settings-todos-count">
+										{t(
+											task.status === "done"
+												? "agents.workStatusDone"
+												: task.status === "doing"
+													? "agents.workStatusRunning"
+													: "agents.groupTaskOpen",
+										)}
+									</span>
+								</div>
+							))}
+						</div>
+						<span className="gui-room-settings-hint">{t("agents.groupTasksHint")}</span>
+					</div>
+				) : null}
 
 				{/* The room's routines: its members' scheduled tasks, read from the
 				 *  same store the task center edits. Read-only on purpose — a second

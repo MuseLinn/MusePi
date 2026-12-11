@@ -394,6 +394,7 @@ bot 通过自己的一组工具够到队伍——一个动词一个工具：
 | `delete_group` / `leave_group` | 主 bot 或群管理员删群（房间与时间线消失，成员各自会话不动；房间里有人在跑时会被拒）。任何成员也可以 `leave_group` 自助退出，不需要管理员批准；最后一个成员与私聊群会被拒并指名删除路径。 |
 | `list_bot_templates` | `create_bot` 能起步的模板列表，带内置标记——`template` 参数的发现面。 |
 | `group_todo` | 作为成员（或主 bot）维护房间共享待办：`add`/`check`/`remove`/`clear`/`list`，与设置面板的 `group.todo` RPC 落在同一个 `mutateGroupTodos` 变更上。未完成项进入每个成员每轮的上下文——成员依据的清单就是成员自己维护的清单。 |
+| `group_task` | 维护房间任务板：派到具体成员、带状态（`open`/`doing`/`done`）与进度交代的任务。成员可建任务并更新自己的；改派、或更新/删除别人的属于管理员/主 bot。未完成项和待办一起进入成员上下文；设置面板只读展示这块板。 |
 | `read_group_chat` | 读房间的时间线（发言人+内容，最新在后，用 `limit`/`before` 翻页）：成员自己的回合上下文只带它要回答的那一行，别人此前说过什么靠按需读取，而不是凭印象编造。 |
 | `list_bot_models` | 模型目录以 `provider/id` 引用列出，带显示名与思考档位，供 `create_bot`/`update_bot` 使用。 |
 | `manage_bot_profile` | bot 自己的名字、脸、颜色与人格说明。 |

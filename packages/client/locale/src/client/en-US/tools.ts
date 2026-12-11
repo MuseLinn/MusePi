@@ -2133,6 +2133,8 @@ export const tools = {
 	"tools.botUpdatingGroupNamed": "Updating group {name}",
 	"tools.toolGroupTodo": "Group to-do list",
 	"tools.botGroupTodoNamed": "Group to-do · {name}",
+	"tools.toolGroupTask": "Group task board",
+	"tools.botGroupTaskNamed": "Task board · {name}",
 	"tools.toolReadGroupChat": "Read a group's conversation",
 	"tools.botReadingGroupNamed": "Reading {name}",
 	"tools.toolDeleteBot": "Deleted a bot",

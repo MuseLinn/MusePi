@@ -2075,6 +2075,8 @@ export const tools = {
 	"tools.botUpdatingGroupNamed": "更新群聊 {name}",
 	"tools.toolGroupTodo": "群共享待办",
 	"tools.botGroupTodoNamed": "群待办 · {name}",
+	"tools.toolGroupTask": "群任务板",
+	"tools.botGroupTaskNamed": "任务板 · {name}",
 	"tools.toolReadGroupChat": "读群聊记录",
 	"tools.botReadingGroupNamed": "正在读 {name}",
 	"tools.toolDeleteBot": "删除了 bot",

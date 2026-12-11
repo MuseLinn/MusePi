@@ -16,6 +16,7 @@ import {
 	createDelegateBotTool,
 	createDeleteBotTool,
 	createDeleteGroupTool,
+	createGroupTaskTool,
 	createGroupTodoTool,
 	createLeaveGroupTool,
 	createListBotModelsTool,
@@ -60,6 +61,20 @@ function team(senderId: string) {
 	const deletedGroups: string[] = [];
 	const works: BotTeamWork[] = [];
 	const todoLists = new Map<string, Array<{ id: string; text: string; done?: boolean; createdAt: number }>>();
+	const taskLists = new Map<
+		string,
+		Array<{
+			id: string;
+			title: string;
+			botId?: string;
+			status: "open" | "doing" | "done";
+			progress?: string;
+			byBotId?: string;
+			createdAt: number;
+			updatedAt: number;
+		}>
+	>();
+	let taskSeq = 0;
 	let workSeq = 0;
 	let todoSeq = 0;
 	const handle: BotTeamHandle = {
@@ -132,6 +147,33 @@ function team(senderId: string) {
 			if (!group) return { error: `no group "${input.groupId}" exists` };
 			group.memberIds = group.memberIds.filter(id => id !== input.fromBotId);
 			return { groupId: group.id, name: group.name, memberIds: [...group.memberIds], adminIds: [...group.adminIds] };
+		},
+		groupTask: input => {
+			const tasks = taskLists.get(input.groupId) ?? [];
+			if (input.action === "add") {
+				taskSeq += 1;
+				tasks.push({
+					id: `task-${taskSeq}`,
+					title: input.title ?? "",
+					...(input.botId ? { botId: input.botId } : {}),
+					status: "open",
+					...(input.byBotId ? { byBotId: input.byBotId } : {}),
+					createdAt: taskSeq,
+					updatedAt: taskSeq,
+				});
+			} else if (input.action === "update") {
+				const task = tasks.find(entry => entry.id === input.taskId);
+				if (task) {
+					if (input.status) task.status = input.status;
+					if (input.progress !== undefined) task.progress = input.progress || undefined;
+					if (input.botId !== undefined) task.botId = input.botId || undefined;
+				}
+			} else if (input.action === "remove") {
+				const index = tasks.findIndex(entry => entry.id === input.taskId);
+				if (index >= 0) tasks.splice(index, 1);
+			}
+			taskLists.set(input.groupId, tasks);
+			return { groupId: input.groupId, tasks: tasks.map(task => ({ ...task })) };
 		},
 		groupTodo: input => {
 			const todos = todoLists.get(input.groupId) ?? [];
@@ -638,6 +680,76 @@ describe("group_todo / read_group_chat", () => {
 		const result = await run(createReadGroupChatTool(handle), { group: "Design" });
 		expect(result.ok).toBe(false);
 		expect(String(result.error)).toContain("members");
+	});
+
+	test("a member adds a task for another member and the assignee reports progress", async () => {
+		const { handle } = team("chief");
+		const added = await run(createGroupTaskTool(handle), {
+			group: "Design",
+			action: "add",
+			title: "做 A 版海报",
+			bot: "Writer",
+		});
+		expect(added.ok).toBe(true);
+		const tasks = added.tasks as Array<Record<string, unknown>>;
+		expect(tasks[0]).toMatchObject({ title: "做 A 版海报", botId: "writer", status: "open" });
+		const taskId = String(tasks[0]!.id);
+
+		// The assignee updates status+progress; the delegator-as-admin also may.
+		const asWriter = { ...handle, sender: () => "writer", isMain: () => false };
+		const progress = await run(createGroupTaskTool(asWriter), {
+			group: "Design",
+			action: "update",
+			taskId,
+			status: "doing",
+			progress: "初稿完成",
+		});
+		expect(progress.ok).toBe(true);
+		expect((progress.tasks as Array<Record<string, unknown>>)[0]).toMatchObject({
+			status: "doing",
+			progress: "初稿完成",
+		});
+	});
+
+	test("a non-assignee non-admin cannot update progress; reassign is admin/main only", async () => {
+		const mine = team("chief");
+		const added = await run(createGroupTaskTool(mine.handle), {
+			group: "Design",
+			action: "add",
+			title: "写文案",
+			bot: "Writer",
+		});
+		const taskId = String((added.tasks as Array<Record<string, unknown>>)[0]!.id);
+		// ghost is not a member at all.
+		const ghost = await run(createGroupTaskTool(team("ghost").handle), {
+			group: "Design",
+			action: "update",
+			taskId,
+			progress: "x",
+		});
+		expect(ghost.ok).toBe(false);
+		// The assignee cannot reassign their own task away.
+		const asWriter = { ...mine.handle, sender: () => "writer", isMain: () => false };
+		const reassign = await run(createGroupTaskTool(asWriter), {
+			group: "Design",
+			action: "update",
+			taskId,
+			bot: "Chief",
+		});
+		expect(reassign.ok).toBe(false);
+		expect(String(reassign.error)).toContain("reassign");
+	});
+
+	test("assigning a non-member is refused by name", async () => {
+		const { handle } = team("chief");
+		const result = await run(createGroupTaskTool(handle), {
+			group: "Design",
+			action: "add",
+			title: "x",
+			bot: "Ghost",
+		});
+		// The fake roster has no Ghost bot at all, so resolution itself refuses.
+		expect(result.ok).toBe(false);
 	});
 });
 
