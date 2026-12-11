@@ -1686,7 +1686,12 @@
  * declared in one media query because keeping them apart is how they drifted.
  */
 @media (max-width: 900px) {
-	.gui-settings-nav-slot,
+	/* Slot = the 64px collapsed column PLUS its left card gutter: the slot's
+	 * padding carries the card geometry (gui-board.css), so a flat 64px here
+	 * would squeeze the nav card 8px short of its collapsed width. */
+	.gui-settings-nav-slot {
+		width: calc(64px + var(--gui-card-gutter)) !important;
+	}
 	.gui-settings-nav-col {
 		width: 64px !important;
 	}

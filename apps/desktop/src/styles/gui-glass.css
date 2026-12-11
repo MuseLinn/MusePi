@@ -34,7 +34,10 @@
 .gui-rail,
 .gui-side-keeper > .gui-pane-side,
 .gui-session-info,
-.gui-getting-started {
+.gui-getting-started,
+.gui-settings-surface,
+.gui-settings-nav-col,
+.gui-effect-preview--session {
 	border: 1px solid var(--glass-hairline);
 	background-color: var(--glass-card-bg);
 	box-shadow:
@@ -126,6 +129,9 @@
 	.gui-side-keeper > .gui-pane-side,
 	.gui-session-info,
 	.gui-getting-started,
+	.gui-settings-surface,
+	.gui-settings-nav-col,
+	.gui-effect-preview--session,
 	.gui-menu-popup {
 		border-color: var(--glass-hairline-strong);
 	}

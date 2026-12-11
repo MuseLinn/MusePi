@@ -33,8 +33,8 @@ gui-main (flex ROW)
    └─ .gui-view-enter > gui-settings-view   ← fills the chat column
       ├─ gui-settings-drag       ← 48px window drag bar (same band as the header row)
       └─ gui-settings-main       ← flex:1
-         └─ gui-settings-surface ← rounded floating card (same style as gui-chat-surface:
-              m-2 + rounded-2xl + var(--color-surface) + 0 4px 24px shadow)
+         └─ gui-settings-surface ← global L1 floating card (gui-glass.css:
+              --radius-2xl + glass hairline/fill/shadow; top edge 56px, bottom 16px, outer gutter 8px)
             └─ gui-settings-content ← centered column width:100% / max-width:840px /
                  margin-inline:auto (openchamber SettingsPageLayout parity)
 ```

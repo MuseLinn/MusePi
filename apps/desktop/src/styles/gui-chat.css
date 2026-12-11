@@ -1584,12 +1584,11 @@ html.gui-vt-surface-only::view-transition-new(root),
 	display: flex;
 	align-items: stretch;
 	gap: calc(8px * var(--gui-density, 1));
-	padding: calc(8px * var(--gui-density, 1));
-	border: 1px solid var(--border);
-	border-radius: var(--radius-2xl);
-	background: var(--bg);
-	box-shadow: var(--gui-card-shadow);
-	overflow: hidden;
+	/* Layout/inert carrier only — no card frame of its own: the three real
+	 * cards (left rail / session / right rail) already ARE the L1 cards, each
+	 * painted by gui-glass.css. A bordered, shadowed outer window around them
+	 * read as a fourth card in a card and stole 8px from every inner card. */
+	height: 420px;
 }
 
 .gui-appearance-hero-window > .gui-effect-preview--session {
@@ -1597,21 +1596,20 @@ html.gui-vt-surface-only::view-transition-new(root),
 	min-width: 0;
 }
 
-/* The right rail is a card with its own outer gutters in the app; the window
- * already supplies the gutter, so drop them here and let the rail fill the
- * row's height. */
+/* The rails are cards with their own outer gutters in the app (the left
+ * rail's margin even carries the header clearance); the hero row supplies
+ * the seam gap, so drop every rail margin here and let all three cards
+ * share the row's top and bottom edges and stretch to its height. */
+.gui-appearance-hero-window > .gui-rail,
 .gui-appearance-hero-window > .gui-right-rail {
 	margin: 0;
 }
 
 .gui-effect-preview--session {
 	position: relative;
-	height: 420px;
+	height: 100%;
 	padding: calc(52px * var(--gui-density, 1)) calc(20px * var(--gui-density, 1)) 0;
-	border: none;
 	border-radius: var(--radius-2xl);
-	background: var(--color-surface);
-	box-shadow: var(--gui-card-shadow);
 	overflow: hidden;
 }
 
@@ -3201,6 +3199,12 @@ body.gui-resizing .gui-pane-right {
 /* ── Round 4: settings shell v2 (nav-header back + floating surface) ── */
 /* Mirrors the main UI: back button in a header row at the top of the nav
  * column, section content in ONE rounded floating container below. */
+/* The nav column is the sidebar-slot L1 card (material in gui-glass.css);
+ * the slot's padding carries its geometry, so only the shared card radius
+ * lives here. */
+.gui-settings-nav-col {
+	border-radius: var(--radius-2xl);
+}
 
 .gui-settings-nav-head {
 	display: flex;
@@ -3258,11 +3262,15 @@ body.gui-resizing .gui-pane-right {
 	flex-direction: column;
 	flex: 1;
 	min-height: 0;
-	margin: 8px;
+	/* Global L1 card geometry (gui-glass.css paints the material): one
+	 * gutter left/right, and TWO at the bottom — the same bottom edge every
+	 * floating card reports. The single 8px inset this had sat the card
+	 * 8px closer to the window bottom than every sibling card. The top
+	 * stays one gutter because the 48px drag strip above already supplies
+	 * the header band (48 + 8 = the shared 56px top edge). */
+	margin: var(--gui-card-gutter) var(--gui-card-gutter) calc(var(--gui-card-gutter) * 2);
 	border-radius: var(--radius-2xl);
 	overflow: hidden;
-	background: var(--color-surface);
-	box-shadow: var(--gui-card-shadow);
 }
 
 .gui-settings-drag {

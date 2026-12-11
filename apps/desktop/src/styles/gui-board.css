@@ -2579,13 +2579,15 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 	 * its padding reserves is the part that actually drags; the nav column
 	 * portalled into it opts out.
 	 *
-	 * The top padding is the SAME clearance the main sidebar's card gets
-	 * (header + one card gutter): the slot starts at the window top, so
-	 * without it the nav painted into the titlebar row and its first row sat
-	 * above where the main view's first row sits — and, because the 48px
-	 * `.gui-settings-drag` only spans the chat column, that whole strip was
-	 * dead for dragging too. */
-	padding-top: calc(var(--gui-header-h) + var(--gui-card-gutter));
+	 * The padding is the SAME card geometry every floating card gets:
+	 * top = header + one gutter (the slot starts at the window top, so
+	 * without it the nav painted into the titlebar row), left = one
+	 * gutter, bottom = two gutters. The portalled nav column is the L1
+	 * card (gui-glass.css) filling what remains, so it reports the same
+	 * top and bottom edges as the content card beside it instead of
+	 * running edge-to-edge to the window bottom. */
+	padding: calc(var(--gui-header-h) + var(--gui-card-gutter)) 0 calc(var(--gui-card-gutter) * 2)
+		var(--gui-card-gutter);
 	/* Transparent like .gui-sidebar: .gui-main already paints the single
 	 * workspace glass layer; a second scrim here stacked on top of it and
 	 * read darker than the shell (settings/main 色差). */

@@ -34,8 +34,8 @@ gui-main (flex ROW)
    └─ .gui-view-enter > gui-settings-view   ← 铺满聊天列
       ├─ gui-settings-drag       ← 48px 窗口拖拽条(与 header 行同一条带)
       └─ gui-settings-main       ← flex:1
-         └─ gui-settings-surface ← 圆角浮动卡片(与 gui-chat-surface 同款:
-              m-2 + rounded-2xl + var(--color-surface) + 0 4px 24px 阴影)
+         └─ gui-settings-surface ← 全局 L1 浮动卡(gui-glass.css:
+              --radius-2xl + 玻璃描边/填充/阴影;顶边 56px、底边距窗 16px、外侧 gutter 8px)
             └─ gui-settings-content ← 居中列 width:100% / max-width:840px /
                  margin-inline:auto(openchamber SettingsPageLayout parity)
 ```
