@@ -129,11 +129,14 @@ interface AnswerState {
 	selected: string[];
 	custom: string;
 	otherMode: boolean;
-	/** Per-question note (harness ask `n` key parity): free text attached to
-	 *  the answer, travels as AskDialogResultItem.note. */
+	/** Row-bound note (TUI ask-dialog parity): free text anchored to one
+	 *  option row (`option:<index>`) or the Other row ("other"); travels as
+	 *  AskDialogResultItem.note only while its anchor row stays selected. */
 	note: string;
-	/** Note editor open (toggled by the note button / `n` key). */
+	/** Note editor open (toggled by the row note button / `n` key). */
 	noteOpen: boolean;
+	/** Row the note is anchored to; null until a note editor opens. */
+	noteRowKey: string | null;
 }
 
 function initialAnswers(questions: AskDialogQuestion[]): AnswerState[] {
@@ -146,6 +149,7 @@ function initialAnswers(questions: AskDialogQuestion[]): AnswerState[] {
 		otherMode: false,
 		note: "",
 		noteOpen: false,
+		noteRowKey: null,
 	}));
 }
 
@@ -155,7 +159,8 @@ function loadDraft(requestId: string): AnswerState[] | null {
 		if (!raw) return null;
 		const parsed = JSON.parse(raw) as AnswerState[];
 		if (!Array.isArray(parsed)) return null;
-		return parsed;
+		// Drafts written before row-bound notes lack noteRowKey — normalize.
+		return parsed.map(a => ({ ...a, noteRowKey: a.noteRowKey ?? null }));
 	} catch {
 		return null;
 	}
@@ -280,7 +285,7 @@ export function AskCard({
 	const timeoutHandlerRef = useRef<() => void>(() => {});
 	// Toggle the current question's note editor (`n` key). Assigned after
 	// toggleNote is defined.
-	const toggleNoteRef = useRef<(qIndex: number) => void>(() => {});
+	const toggleNoteRef = useRef<(qIndex: number, rowKey: string) => void>(() => {});
 
 	useEffect(() => {
 		const onKey = (e: globalThis.KeyboardEvent): void => {
@@ -322,9 +327,17 @@ export function AskCard({
 				});
 				if (allAnswered) submitDialogRef.current();
 			} else if (e.key.toLowerCase() === "n" && !isSubmitTabRef.current) {
-				// `n` on a question tab toggles the note editor (harness parity).
+				// `n` toggles the note editor anchored to the selected row
+				// (first selected), else Other, else the first option (TUI
+				// cursor-row parity approximated without a cursor).
 				e.preventDefault();
-				toggleNoteRef.current(tab);
+				const a = answersRef.current[tab];
+				let rowKey = "other";
+				if (a && !a.otherMode) {
+					const selIdx = a.selected.length > 0 ? qs[tab]?.options.findIndex(o => o.label === a.selected[0]) : 0;
+					rowKey = `option:${Math.max(0, selIdx ?? 0)}`;
+				}
+				toggleNoteRef.current(tab, rowKey);
 			}
 		};
 		window.addEventListener("keydown", onKey);
@@ -377,19 +390,34 @@ export function AskCard({
 
 	const toggleOption = (qIndex: number, label: string): void => {
 		const q = questions[qIndex];
-		if (!q) return;
-		setAnswerAt(qIndex, { otherMode: false });
-		const cur = answers[qIndex]?.selected ?? [];
+		const a = answers[qIndex];
+		if (!q || !a) return;
+		const rowKey = `option:${q.options.findIndex(o => o.label === label)}`;
+		const patch: Partial<AnswerState> = { otherMode: false };
 		if (q.multi) {
-			const next = cur.includes(label) ? cur.filter(x => x !== label) : [...cur, label];
-			setAnswerAt(qIndex, { selected: next });
+			const deselecting = a.selected.includes(label);
+			patch.selected = deselecting ? a.selected.filter(x => x !== label) : [...a.selected, label];
+			// TUI clearNoteIfRow: deselecting the anchored row drops its note.
+			if (deselecting && a.noteRowKey === rowKey) {
+				Object.assign(patch, { note: "", noteRowKey: null, noteOpen: false });
+			}
 		} else {
-			setAnswerAt(qIndex, { selected: [label] });
+			patch.selected = [label];
+			// TUI clearNoteUnlessRow: choosing another row drops an elsewhere note.
+			if (a.noteRowKey && a.noteRowKey !== rowKey) {
+				Object.assign(patch, { note: "", noteRowKey: null, noteOpen: false });
+			}
 		}
+		setAnswerAt(qIndex, patch);
 	};
 
 	const enterOther = (qIndex: number): void => {
-		setAnswerAt(qIndex, { otherMode: true, selected: [] });
+		const a = answers[qIndex];
+		setAnswerAt(qIndex, {
+			otherMode: true,
+			selected: [],
+			...(a?.noteRowKey && a.noteRowKey !== "other" ? { note: "", noteRowKey: null, noteOpen: false } : {}),
+		});
 		setActiveTab(qIndex);
 		requestAnimationFrame(() => inputRef.current?.focus());
 	};
@@ -418,30 +446,50 @@ export function AskCard({
 
 	// Shared result builder: `fillTimedOut` marks unanswered questions with
 	// their recommended-option fallback (timeout expiry path, TUI parity).
+	// A row-bound note serializes only while its anchor row is part of the
+	// final answer (TUI noteRowKey semantics): selected option, or Other
+	// with a non-empty custom answer.
+	const effectiveNote = (
+		a: AnswerState | undefined,
+		q: AskDialogQuestion,
+		selectedLabels: string[],
+		otherActive: boolean,
+	): string | undefined => {
+		if (!a?.note.trim() || !a.noteRowKey) return undefined;
+		if (a.noteRowKey === "other") return otherActive ? a.note.trim() : undefined;
+		const match = /^option:(\d+)$/.exec(a.noteRowKey);
+		const label = match ? q.options[Number(match[1])]?.label : undefined;
+		return label && selectedLabels.includes(label) ? a.note.trim() : undefined;
+	};
+
 	const buildResults = (fillTimedOut: boolean): AskDialogResultItem[] =>
 		questions.map((q, i) => {
 			const a = answers[i];
 			const answered = a ? (a.otherMode ? a.custom.trim().length > 0 : a.selected.length > 0) : false;
-			if (!answered && fillTimedOut && q.options.length > 0) {
-				const fbIndex = Math.min(Math.max(q.recommended ?? 0, 0), q.options.length - 1);
-				return {
-					id: q.id,
-					question: q.question,
-					options: q.options.map(o => o.label),
-					multi: q.multi ?? false,
-					selectedOptions: [q.options[fbIndex]!.label],
-					...(a?.note.trim() ? { note: a.note.trim() } : {}),
-					timedOut: true,
-				};
-			}
-			return {
+			const base = {
 				id: q.id,
 				question: q.question,
 				options: q.options.map(o => o.label),
 				multi: q.multi ?? false,
-				selectedOptions: a?.otherMode ? [] : (a?.selected ?? []),
+			};
+			if (!answered && fillTimedOut && q.options.length > 0) {
+				const fbIndex = Math.min(Math.max(q.recommended ?? 0, 0), q.options.length - 1);
+				const selectedOptions = [q.options[fbIndex]!.label];
+				const note = effectiveNote(a, q, selectedOptions, false);
+				return {
+					...base,
+					selectedOptions,
+					...(note ? { note } : {}),
+					timedOut: true,
+				};
+			}
+			const selectedOptions = a?.otherMode ? [] : (a?.selected ?? []);
+			const note = effectiveNote(a, q, selectedOptions, !!a?.otherMode && a.custom.trim().length > 0);
+			return {
+				...base,
+				selectedOptions,
 				...(a?.otherMode && a.custom.trim() ? { customInput: a.custom.trim() } : {}),
-				...(a?.note.trim() ? { note: a.note.trim() } : {}),
+				...(note ? { note } : {}),
 			};
 		});
 
@@ -476,16 +524,17 @@ export function AskCard({
 		}
 	};
 
-	// Toggle the per-question note editor (`n` key / note button parity).
-	// Question-level note (simplified from the TUI's row-bound note): a free
-	// text attached to this question's answer — travels as QuestionResult.note.
-	const toggleNote = (qIndex: number): void => {
+	// Toggle the note editor anchored to one row (TUI row-bound note parity):
+	// re-clicking the anchored row closes; anchoring elsewhere starts fresh.
+	const toggleNote = (qIndex: number, rowKey: string): void => {
 		const a = answers[qIndex];
 		if (!a) return;
-		setAnswerAt(qIndex, { noteOpen: !a.noteOpen });
-		requestAnimationFrame(() => {
-			if (!a.noteOpen) noteInputRef.current?.focus();
-		});
+		if (a.noteOpen && a.noteRowKey === rowKey) {
+			setAnswerAt(qIndex, { noteOpen: false });
+			return;
+		}
+		setAnswerAt(qIndex, { noteOpen: true, noteRowKey: rowKey, note: a.noteRowKey === rowKey ? a.note : "" });
+		requestAnimationFrame(() => noteInputRef.current?.focus());
 	};
 	toggleNoteRef.current = toggleNote;
 
@@ -635,77 +684,138 @@ export function AskCard({
 			<>
 				{q.multi && <div className="gui-ask-multi-hint">{t("settings.selectMultiple")}</div>}
 				<div className={`gui-ask-opts${hasPreview ? " gui-ask-opts--preview" : ""}`}>
-					{q.options.map(opt => {
+					{q.options.map((opt, optIndex) => {
 						const selected = a.selected.includes(opt.label);
-						const recommended = q.recommended === q.options.indexOf(opt);
+						const recommended = q.recommended === optIndex;
 						const hasOptPreview = !!opt.preview?.trim();
+						const rowKey = `option:${optIndex}`;
+						const noteAnchored = a.noteRowKey === rowKey;
+						const noteOpenHere = a.noteOpen && noteAnchored;
 						return (
-							<button
-								key={opt.label}
-								type="button"
-								className={`gui-ask-opt${selected ? " gui-ask-opt--selected" : ""}${
-									hasPreview && hasOptPreview && previewOption === opt ? " gui-ask-opt--previewed" : ""
-								}${recommended ? " gui-ask-opt--rec" : ""}`}
-								onClick={() => toggleOption(qIndex, opt.label)}
-							>
-								{recommended && (
-									<span
-										className="gui-ask-opt-rec"
-										aria-label={t("composer.recommended")}
-										title={t("composer.recommended")}
+							<div className="gui-ask-opt-wrap" key={opt.label}>
+								<div className="gui-ask-opt-main">
+									<button
+										type="button"
+										className={`gui-ask-opt${selected ? " gui-ask-opt--selected" : ""}${
+											hasPreview && hasOptPreview && previewOption === opt ? " gui-ask-opt--previewed" : ""
+										}${recommended ? " gui-ask-opt--rec" : ""}`}
+										onClick={() => toggleOption(qIndex, opt.label)}
 									>
-										<Icon name="star-fill" className="h-2.5 w-2.5" />
-									</span>
-								)}
-								<span className={`gui-ask-opt-check${selected ? " gui-ask-opt-check--on" : ""}`}>
-									{q.multi ? (
-										selected ? (
-											<Icon name="checkbox-multiple" className="h-3.5 w-3.5" />
-										) : null
-									) : selected ? (
-										<Icon name="checkbox-circle" className="h-3.5 w-3.5" />
-									) : null}
-								</span>
-								<span className="gui-ask-opt-label">
-									<span className="min-w-0 flex-1">{opt.label}</span>
-									{hasOptPreview && !hasPreview && (
-										<span className="gui-ask-opt-preview-tag" title={opt.preview}>
-											<Icon name="eye" className="h-3 w-3" />
+										{recommended && (
+											<span
+												className="gui-ask-opt-rec"
+												aria-label={t("composer.recommended")}
+												title={t("composer.recommended")}
+											>
+												<Icon name="star-fill" className="h-2.5 w-2.5" />
+											</span>
+										)}
+										<span className={`gui-ask-opt-check${selected ? " gui-ask-opt-check--on" : ""}`}>
+											{q.multi ? (
+												selected ? (
+													<Icon name="checkbox-multiple" className="h-3.5 w-3.5" />
+												) : null
+											) : selected ? (
+												<Icon name="checkbox-circle" className="h-3.5 w-3.5" />
+											) : null}
 										</span>
-									)}
-								</span>
-								{opt.description && <span className="gui-ask-opt-desc">{opt.description}</span>}
-							</button>
+										<span className="gui-ask-opt-label">
+											<span className="min-w-0 flex-1">{opt.label}</span>
+											{hasOptPreview && !hasPreview && (
+												<span className="gui-ask-opt-preview-tag" title={opt.preview}>
+													<Icon name="eye" className="h-3 w-3" />
+												</span>
+											)}
+										</span>
+										{opt.description && <span className="gui-ask-opt-desc">{opt.description}</span>}
+									</button>
+									<button
+										type="button"
+										className={`gui-ask-row-note-btn${noteAnchored && a.note.trim() ? " gui-ask-row-note-btn--filled" : ""}${
+											noteOpenHere ? " gui-ask-row-note-btn--open" : ""
+										}`}
+										aria-label={t("settings.addNote")}
+										title={`${t("settings.addNote")} (N)`}
+										onClick={() => toggleNote(qIndex, rowKey)}
+									>
+										<Icon name="sticky-note" className="h-3.5 w-3.5" />
+									</button>
+								</div>
+								{noteOpenHere && (
+									<div className="gui-ask-note-editor">
+										<AskTextarea
+											textareaRef={noteInputRef}
+											value={a.note}
+											placeholder={t("settings.notePlaceholder")}
+											onChange={value => setAnswerAt(qIndex, { note: value })}
+											onKeyDown={e => {
+												if (shouldSubmitAskEnter(e)) toggleNote(qIndex, rowKey);
+											}}
+										/>
+									</div>
+								)}
+								{!noteOpenHere && noteAnchored && a.note.trim() && (
+									<div className="gui-ask-note-line">
+										<Icon name="sticky-note" className="h-3 w-3 flex-none" />
+										<span>{a.note}</span>
+									</div>
+								)}
+							</div>
 						);
 					})}
-					<button
-						type="button"
-						className={`gui-ask-opt${a.otherMode ? " gui-ask-opt--selected" : ""}`}
-						onClick={() => enterOther(qIndex)}
-					>
-						<Icon name="arrow-right-s" className="h-3.5 w-3.5 flex-none opacity-60" />
-						<span className="min-w-0 flex-1 text-left">{OTHER_LABEL}</span>
-					</button>
-					{a.otherMode && (
-						<div className="gui-ask-reveal">
-							<AskTextarea
-								textareaRef={inputRef}
-								value={a.custom}
-								placeholder={t("settings.askInputPlaceholder")}
-								onChange={value => setOtherText(qIndex, value)}
-							/>
+					<div className="gui-ask-opt-wrap">
+						<div className="gui-ask-opt-main">
+							<button
+								type="button"
+								className={`gui-ask-opt${a.otherMode ? " gui-ask-opt--selected" : ""}`}
+								onClick={() => enterOther(qIndex)}
+							>
+								<Icon name="arrow-right-s" className="h-3.5 w-3.5 flex-none opacity-60" />
+								<span className="min-w-0 flex-1 text-left">{OTHER_LABEL}</span>
+							</button>
+							<button
+								type="button"
+								className={`gui-ask-row-note-btn${a.noteRowKey === "other" && a.note.trim() ? " gui-ask-row-note-btn--filled" : ""}${
+									a.noteOpen && a.noteRowKey === "other" ? " gui-ask-row-note-btn--open" : ""
+								}`}
+								aria-label={t("settings.addNote")}
+								title={`${t("settings.addNote")} (N)`}
+								onClick={() => toggleNote(qIndex, "other")}
+							>
+								<Icon name="sticky-note" className="h-3.5 w-3.5" />
+							</button>
 						</div>
-					)}
+						{a.otherMode && (
+							<div className="gui-ask-reveal">
+								<AskTextarea
+									textareaRef={inputRef}
+									value={a.custom}
+									placeholder={t("settings.askInputPlaceholder")}
+									onChange={value => setOtherText(qIndex, value)}
+								/>
+							</div>
+						)}
+						{a.noteOpen && a.noteRowKey === "other" && (
+							<div className="gui-ask-note-editor">
+								<AskTextarea
+									textareaRef={noteInputRef}
+									value={a.note}
+									placeholder={t("settings.notePlaceholder")}
+									onChange={value => setAnswerAt(qIndex, { note: value })}
+									onKeyDown={e => {
+										if (shouldSubmitAskEnter(e)) toggleNote(qIndex, "other");
+									}}
+								/>
+							</div>
+						)}
+						{!(a.noteOpen && a.noteRowKey === "other") && a.noteRowKey === "other" && a.note.trim() && (
+							<div className="gui-ask-note-line">
+								<Icon name="sticky-note" className="h-3 w-3 flex-none" />
+								<span>{a.note}</span>
+							</div>
+						)}
+					</div>
 					<div className="gui-ask-opt-row">
-						<button
-							type="button"
-							className={`gui-ask-note-btn${a.noteOpen ? " gui-ask-note-btn--open" : ""}${a.note.trim() ? " gui-ask-note-btn--filled" : ""}`}
-							onClick={() => toggleNote(qIndex)}
-							title={`${t("settings.addNote")} (N)`}
-						>
-							<Icon name="sticky-note" className="h-3 w-3" />
-							<span>{a.note.trim() ? t("settings.note") : t("settings.addNote")}</span>
-						</button>
 						<button
 							type="button"
 							className="gui-ask-chat-btn"
@@ -716,19 +826,6 @@ export function AskCard({
 							<span>{t("settings.chatAbout")}</span>
 						</button>
 					</div>
-					{a.noteOpen && (
-						<div className="gui-ask-reveal">
-							<AskTextarea
-								textareaRef={noteInputRef}
-								value={a.note}
-								placeholder={t("settings.notePlaceholder")}
-								onChange={value => setAnswerAt(qIndex, { note: value })}
-								onKeyDown={e => {
-									if (shouldSubmitAskEnter(e)) toggleNote(qIndex);
-								}}
-							/>
-						</div>
-					)}
 					{/* Single-question dialog: no tab bar (the Submit tab only
 					 * exists for multi-question/multi-select), so the submit
 					 * button lives inline here. */}

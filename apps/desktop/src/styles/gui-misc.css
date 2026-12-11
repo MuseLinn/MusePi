@@ -1613,7 +1613,6 @@
 	margin-top: 2px;
 }
 
-.gui-ask-note-btn,
 .gui-ask-chat-btn {
 	display: inline-flex;
 	align-items: center;
@@ -1628,20 +1627,92 @@
 	transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-.gui-ask-note-btn:hover,
 .gui-ask-chat-btn:hover {
 	background: color-mix(in oklab, var(--color-text) 6%, transparent);
 	color: var(--color-text-muted);
 }
 
-.gui-ask-note-btn--open {
+/* Row-bound note (TUI noteRowKey parity): the option row keeps its full
+ * width button; the note affordance is a ghost ✎ sibling that appears on
+ * row hover/focus and stays visible (accent) once a note exists. The editor
+ * and the saved line sit indented under their row, left-accented. */
+.gui-ask-opt-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.gui-ask-opt-main {
+	display: flex;
+	align-items: flex-start;
+	gap: 4px;
+}
+
+.gui-ask-opt-main .gui-ask-opt {
+	flex: 1;
+	min-width: 0;
+}
+
+.gui-ask-row-note-btn {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	margin-top: 5px;
+	border-radius: var(--radius-md);
+	border: 1px solid transparent;
+	background: transparent;
+	color: var(--color-text-faint);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease, color 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.gui-ask-opt-wrap:hover .gui-ask-row-note-btn,
+.gui-ask-row-note-btn:focus-visible {
+	opacity: 1;
+}
+
+.gui-ask-row-note-btn:hover {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text-muted);
+}
+
+.gui-ask-row-note-btn--filled {
+	opacity: 1;
+	color: var(--color-accent);
+}
+
+.gui-ask-row-note-btn--open {
+	opacity: 1;
 	border-color: color-mix(in oklab, var(--color-accent) 40%, var(--border));
 	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
 	color: var(--color-text);
 }
 
-.gui-ask-note-btn--filled {
-	color: var(--color-accent);
+.gui-ask-note-editor {
+	margin-left: 22px;
+	padding-left: 10px;
+	border-left: 2px solid color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
+.gui-ask-note-line {
+	margin-left: 22px;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 11.5px;
+	line-height: 16px;
+	color: var(--color-text-faint);
+	min-width: 0;
+}
+
+.gui-ask-note-line span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* Preview pane column budget: options keep ~half, preview gets the rest —
