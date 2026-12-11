@@ -88,8 +88,6 @@ export const agents = {
 	"agents.botsLookReset": "重置",
 	"agents.botsLookDone": "完成",
 	"agents.botsLookEdit": "更改形象",
-	"agents.botsLookShow": "选个形象",
-	"agents.botsLookHide": "收起形象选择",
 	"agents.botsSettingsNameRequired": "名字不能为空",
 	"agents.botsFieldName": "名字",
 	"agents.botsFieldModel": "模型",

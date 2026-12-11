@@ -43,10 +43,6 @@ const scenarios = {
 				input.dispatchEvent(new Event("input", { bubbles: true }));
 			}
 			await sleep(150);
-			// The look picker starts collapsed on the create form (who the bot
-			// is comes before its face); open it the way a person does.
-			document.querySelector<HTMLElement>("[data-bot-look-toggle]")?.click();
-			await sleep(150);
 			document.querySelector<HTMLElement>('[data-bot-face-id="pet"]')?.click();
 			await sleep(150);
 			document.querySelector<HTMLElement>('[data-bot-tint="#2563eb"]')?.click();
@@ -94,8 +90,6 @@ const scenarios = {
 				setter?.call(input, "Hagen");
 				input.dispatchEvent(new Event("input", { bubbles: true }));
 			}
-			await sleep(150);
-			document.querySelector<HTMLElement>("[data-bot-look-toggle]")?.click();
 			await sleep(150);
 			document.querySelector<HTMLElement>('[data-bot-face-id="pet"]')?.click();
 			await sleep(100);

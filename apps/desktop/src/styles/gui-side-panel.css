@@ -3617,6 +3617,56 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * optional subordinate style grid, then a quiet row of colour dots.
  * Selection is a ring, never a heavy grey box. Colour tints the art itself. */
 
+/* CREATE head: centred like the references' announcement (Rakazo's 96px
+ * preview over a centred name, DS Bot's centred mark over the name) — the
+ * bot is introduced before it is configured. EDIT keeps the base row rule
+ * (face beside name/title) above. */
+.gui-bot-settings-hero--create {
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 10px;
+	border-bottom: none;
+	padding-bottom: 4px;
+}
+
+.gui-bot-settings-hero--create .gui-bot-settings-face {
+	width: 88px;
+	height: 88px;
+}
+
+.gui-bot-settings-hero--create .gui-bot-settings-hero-text {
+	align-items: center;
+	flex: none;
+	width: 100%;
+}
+
+.gui-bot-settings-hero--create .gui-bot-settings-name-input {
+	max-width: 300px;
+	text-align: center;
+	font-size: var(--ui-font-size-xl);
+	font-weight: 500;
+}
+
+/* The preview remounts on every look pick (keyed in settings.tsx), so the
+ * pick plays once: scale+fade in, DS Bot's pop. */
+@keyframes gui-bot-face-pop {
+	from {
+		transform: scale(0.72);
+		opacity: 0.4;
+	}
+}
+
+.gui-bot-settings-face--pop {
+	animation: gui-bot-face-pop 0.22s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-bot-settings-face--pop {
+		animation: none;
+	}
+}
+
 /* The hero is a row (face beside name/title) — the base rule above already
  * lays it out that way. This block used to override it into a centred column,
  * stacking avatar, name and two more labelled inputs above a body whose
@@ -3648,10 +3698,6 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 
 .gui-bot-settings-hero .gui-bot-settings-sub {
 	margin-top: 0;
-}
-
-.gui-bot-settings-look-toggle {
-	align-self: flex-start;
 }
 
 .gui-bot-look {

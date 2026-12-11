@@ -1504,32 +1504,23 @@ describe("BotSettingsDialog", () => {
 		const dialog = document.querySelector<HTMLElement>(".gui-dialog--bot-create, .gui-dialog--bot-settings");
 		expect(dialog?.getAttribute("aria-label")).toBe(t("agents.botsCreate"));
 		const labels = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-label")].map(l => l.textContent);
-		// The create form asks, in order: what it is for (description), who it
-		// is (one IDENTITY note), how it looks (collapsed picker), then the
-		// model/preset it runs on. Workspace, the full persona tabs, memory,
-		// placement and routines belong to a bot that already exists.
-		expect(labels).toEqual([
-			t("agents.botsFieldDescription"),
-			t("agents.botsPersonaIdentity"),
-			t("agents.botsLookEdit"),
-			t("agents.botsFieldModel"),
-			t("agents.botsFieldPreset"),
-		]);
+		// The create form asks only what creation needs: the look (in the
+		// open), then the model/preset it runs on. Role label, description and
+		// persona are settings copy — the bot's first conversation asks what
+		// it is for, and no reference asks all of it up front.
+		expect(labels).toEqual([t("agents.botsLookEdit"), t("agents.botsFieldModel"), t("agents.botsFieldPreset")]);
 		expect(document.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
 		expect(document.querySelector(".gui-bot-settings-name") === null).toBe(true);
 		expect(document.querySelector("input[type='color']") === null).toBe(true);
-		// The look picker starts collapsed: who the bot is comes before its
-		// face, and opening it is one explicit click, not 200px of faces
-		// pushing model/preset below the fold.
-		expect(document.querySelectorAll("[data-bot-tint]").length).toBe(0);
-		expect(document.querySelector(".gui-bot-look") === null).toBe(true);
-		await click(document.querySelector<HTMLElement>("[data-bot-look-toggle]")!);
-		await flush(4);
+		// The look picker is creation's centrepiece, visible without a toggle:
+		// every reference leads with preview + picker.
 		expect(document.querySelectorAll("[data-bot-tint]").length).toBe(12);
 		expect(document.querySelector(".gui-bot-look")).toBeTruthy();
-		// The purpose note is the bot's IDENTITY: the field the empty
-		// conversation intro will otherwise have to ask for again.
-		expect(document.querySelector("[data-bot-purpose]") !== null).toBe(true);
+		expect(document.querySelector("[data-bot-purpose]") === null).toBe(true);
+		expect(document.querySelector(".gui-bot-settings-title-input") === null).toBe(true);
+		// The create head is the centred announcement variant, not the
+		// settings row.
+		expect(document.querySelector(".gui-bot-settings-hero--create") !== null).toBe(true);
 		expect(document.querySelector(".gui-bot-settings-body") !== null).toBe(true);
 		expect(document.querySelector(".gui-bot-settings-name-input")?.classList.contains("gui-input")).toBe(true);
 		expect(document.querySelector(".gui-field")).toBeTruthy();

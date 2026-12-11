@@ -161,10 +161,8 @@ const scenarios = {
 			);
 			await mount(monitored, root);
 			const host = document.body;
-			// The face grid lives on the CREATE form, collapsed behind its
-			// toggle (an existing bot changes its look in the right pane).
-			host.querySelector<HTMLElement>("[data-bot-look-toggle]")?.click();
-			await new Promise(resolve => setTimeout(resolve, 80));
+			// The face grid lives on the CREATE form (an existing bot changes
+			// its look in the right pane), open in the form.
 			// Pick the third card: a preset, so the written value must name one
 			// rather than clear the field.
 			const cards = [...host.querySelectorAll<HTMLElement>(".gui-bot-look-faces .gui-bot-look-face")];
