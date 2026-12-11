@@ -1723,7 +1723,12 @@ function createTrayMenuWindow() {
 		},
 	});
 	trayMenuWindow.setAlwaysOnTop(true, "pop-up-menu");
-	trayMenuWindow.loadFile(path.join(DIST_DIR, "tray-menu.html"));
+	// Tell the renderer which backing it got: native material (the branch
+	// above) lets the root pane wear the regular step so the OS-blurred
+	// desktop shows through; transparent platforms keep ultrathick.
+	const trayMaterial =
+		process.platform === "darwin" || (process.platform === "win32" && IS_WIN11) ? "native" : "none";
+	trayMenuWindow.loadFile(path.join(DIST_DIR, "tray-menu.html"), { query: { material: trayMaterial } });
 	// Diag: is the preload bridge actually exposed to this window?
 	trayMenuWindow.webContents.on("did-finish-load", () => {
 		trayMenuWindow?.webContents

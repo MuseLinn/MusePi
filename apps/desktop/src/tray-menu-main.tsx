@@ -1,9 +1,11 @@
 /**
- * Tray menu window entry (tray-menu.html) — the self-drawn frosted tray
- * menu. Windows: the native Electron Menu renders as a classic Win32 menu
- * (no acrylic), so the tray menu is a real BrowserWindow with DWM Acrylic
- * (same recipe as the bubble window) that pops above the tray icon.
- * macOS/Linux keep the native Menu (system vibrancy / theme glass).
+ * Tray menu window entry (tray-menu.html) — the self-drawn tray menu on
+ * every platform (tray.cjs routes win32+darwin here; the native Menu is
+ * classic Win32 chrome / unthemeable). The main process picks the window
+ * backing (macOS popover vibrancy / Windows 11 acrylic on opaque windows,
+ * transparent elsewhere) and tells this renderer via ?material=; the
+ * root pane step follows it (regular over native material so the
+ * OS-blurred desktop shows through, ultrathick over bare transparency).
  *
  * The main process owns the window + positioning; this renderer only
  * paints. Snapshot state arrives over IPC (same payload the native menu
@@ -76,6 +78,18 @@ function resolveTrayApi(): TrayMenuBridge | undefined {
 	return undefined;
 }
 const trayApi = resolveTrayApi();
+
+/**
+ * Which window backing this tray window got, told by the main process
+ * (?material=native on macOS vibrancy / Windows 11 acrylic, none on
+ * transparent platforms). Native: the OS-blurred desktop sits behind the
+ * whole window, so the root pane wears the regular step and lets it show
+ * through the tint. None: nothing blurred exists to sample (per-element
+ * backdrop-filter cannot reach the desktop — see docs), so the root
+ * keeps the ultrathick step for legibility over bare wallpaper.
+ */
+const trayNativeMaterial =
+	typeof window !== "undefined" && new URLSearchParams(window.location.search).get("material") === "native";
 
 /** Compact relative time (same style as the native menu). */
 function timeLabel(iso?: string): string {
@@ -183,7 +197,9 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 	const usageRows = usage?.accounts ? buildUsageRows(usage.accounts) : [];
 
 	return (
-		<div className="gui-tray-menu gui-liquid-glass gui-pane-ultrathick">
+		<div
+			className={`gui-tray-menu gui-liquid-glass ${trayNativeMaterial ? "gui-pane-regular" : "gui-pane-ultrathick"}`}
+		>
 			<header className="gui-tray-menu__head">
 				<span className="gui-tray-menu__brand">MusePi</span>
 				{active > 0 && (

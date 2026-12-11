@@ -106,6 +106,10 @@
 	display: flex;
 	flex-direction: column;
 	height: 100%;
+	/* border-box is load-bearing here: height 100% must INCLUDE the padding
+	 * or the root overflows the window by 16px and the WINDOW scrolls
+	 * (classic scrollbar on the html element, outside every styled area). */
+	box-sizing: border-box;
 	gap: 2px;
 	width: 300px;
 	padding: 8px;
@@ -122,23 +126,15 @@
 	overflow-x: hidden;
 	overscroll-behavior: contain;
 	padding-right: 2px;
-	/* Thin custom scrollbar — the platform classic bar (arrows and all)
-	 * read as an unrelated OS widget inside the glass window. */
-	scrollbar-width: thin;
-	scrollbar-color: color-mix(in oklab, var(--color-text) 28%, transparent) transparent;
+	/* Hidden scrollbar, app norm for glance surfaces (rails, tab strips):
+	 * the classic platform bar — arrows and all — read as an unrelated OS
+	 * widget inside the glass window, and the edge feather above already
+	 * signals that more content hides beyond both edges. */
+	scrollbar-width: none;
 }
 
 .gui-tray-menu__scroll::-webkit-scrollbar {
-	width: 6px;
-}
-
-.gui-tray-menu__scroll::-webkit-scrollbar-thumb {
-	border-radius: 999px;
-	background: color-mix(in oklab, var(--color-text) 28%, transparent);
-}
-
-.gui-tray-menu__scroll::-webkit-scrollbar-track {
-	background: transparent;
+	display: none;
 }
 
 .gui-tray-menu__head {

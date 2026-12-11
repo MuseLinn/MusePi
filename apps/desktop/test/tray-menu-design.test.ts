@@ -22,9 +22,9 @@ const MAIN = "apps/desktop/src/tray-menu-main.tsx";
 const CSS = "apps/desktop/src/styles/gui-taskcenter.css";
 
 describe("tray menu design", () => {
-	test("root wears the shared material at the ultrathick step and arms the enhancement", () => {
+	test("root wears the shared material and arms the enhancement", () => {
 		const src = read(MAIN);
-		expect(src).toContain("gui-tray-menu gui-liquid-glass gui-pane-ultrathick");
+		expect(src).toContain("gui-tray-menu gui-liquid-glass");
 		expect(src).toContain("ensureLiquidGlass()");
 		expect(src).toContain("liquid-glass.css");
 	});
@@ -53,12 +53,29 @@ describe("tray menu design", () => {
 		expect(src).toContain("ref={scrollRef}");
 	});
 
-	test("the scroll area styles a thin custom scrollbar", () => {
+	test("the scroll area hides its scrollbar (edge feather carries scrollability)", () => {
+		// App norm (gui-base): native themed bars, or hidden entirely on
+		// glance surfaces — the classic Windows bar with arrow buttons read
+		// as an unrelated OS widget inside the glass window. The feather
+		// added for the scroll edges is the scrollability signal.
 		const css = read(CSS);
 		const at = css.indexOf(".gui-tray-menu__scroll {");
 		expect(at).toBeGreaterThanOrEqual(0);
 		const block = css.slice(at, css.indexOf("}", at));
-		expect(block).toContain("scrollbar-width: thin");
-		expect(css).toContain(".gui-tray-menu__scroll::-webkit-scrollbar");
+		expect(block).toContain("scrollbar-width: none");
+		expect(css).toContain(".gui-tray-menu__scroll::-webkit-scrollbar {");
+		expect(css).toMatch(/\.gui-tray-menu__scroll::-webkit-scrollbar\s*\{[^}]*display:\s*none/);
+	});
+
+	test("the root pane step follows the window-material platform branch", () => {
+		// Native-material platforms (macOS vibrancy / Win11 acrylic) get the
+		// regular step so the OS-blurred desktop shows through the tint;
+		// transparent platforms keep ultrathick for legibility. The main
+		// process passes the branch as ?material=native on loadFile.
+		const src = read(MAIN);
+		expect(src).toContain("gui-pane-ultrathick");
+		expect(src).toContain("gui-pane-regular");
+		expect(src).toContain("material");
+		expect(src).toContain("URLSearchParams");
 	});
 });
