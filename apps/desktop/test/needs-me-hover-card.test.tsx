@@ -35,13 +35,14 @@ type Call = { method: string; params: unknown };
  *
  *  `session.summary` 默认返回 null：这正是"还没有摘要"的真实状态，卡片据此回落
  *  到最后一条回复。用一个假对象冒充摘要会让这一组测试变成在测假数据。 */
-function fakeRpc(snapshot: unknown): { rpc: RpcClient; calls: Call[] } {
+function fakeRpc(snapshot: unknown, approveError?: string): { rpc: RpcClient; calls: Call[] } {
 	const calls: Call[] = [];
 	const rpc = {
 		request: async (method: string, params?: unknown) => {
 			calls.push({ method, params });
 			if (method === "session.snapshot") return snapshot;
 			if (method === "session.summary") return null;
+			if (approveError && (method === "tool.approve" || method === "tool.deny")) throw new Error(approveError);
 			return { ok: true };
 		},
 	} as unknown as RpcClient;
@@ -54,10 +55,14 @@ async function hover(options: {
 	snapshot?: unknown;
 	needsYou?: boolean;
 	advisor?: boolean;
+	approveError?: string;
 	onQuickReply?: (sessionId: string, text: string) => void | Promise<boolean>;
 	id?: string;
 }): Promise<{ calls: Call[]; card: HTMLElement }> {
-	const { rpc, calls } = fakeRpc(options.snapshot ?? { entries: [], pendingApprovals: [], pendingAsks: [] });
+	const { rpc, calls } = fakeRpc(
+		options.snapshot ?? { entries: [], pendingApprovals: [], pendingAsks: [] },
+		options.approveError,
+	);
 	const container = document.createElement("div");
 	document.body.appendChild(container);
 	const root = createRoot(container);
@@ -156,6 +161,24 @@ describe("needs-me card", () => {
 			button.textContent?.includes(t("settings.approve")),
 		);
 		expect(stillApprovable).toBe(false);
+	});
+
+	it("marks a vanished request as gone, not as a failure", async () => {
+		const { card } = await hover({
+			snapshot: APPROVAL_SNAPSHOT,
+			approveError: "Unknown approval request: req-1",
+		});
+		const approve = [...card.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+			button.textContent?.includes(t("settings.approve")),
+		);
+		await act(async () => {
+			approve?.click();
+			await Bun.sleep(20);
+		});
+		await flush();
+		// 请求已不在 pending（别处已答或已失效）时显示中性终态,不亮失败红。
+		expect(card.textContent).toContain(t("general.needsMeGone"));
+		expect(card.textContent).not.toContain(t("general.needsMeDecideFailed"));
 	});
 
 	it("denies against the same addressing", async () => {

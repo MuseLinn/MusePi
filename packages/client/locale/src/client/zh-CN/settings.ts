@@ -2176,6 +2176,9 @@ export const settings = {
 	"settings.sessionTabs": "多会话标签页",
 	"settings.sessionTabsDescription":
 		"在窗口顶栏以标签页形式展示最近打开的多路会话，可拖动排序，关闭标签不影响会话本身",
+	"settings.hoverCard": "悬停快速回复卡",
+	"settings.hoverCardDescription":
+		"在侧栏会话行上停留（或聚焦该行按 →）时在行旁浮出卡片：它在做什么、有什么在等你处理，并可直接回复一句而不用切换会话。顾问会话保持只读。",
 	"settings.toolCallSummary": "工具调用汇总",
 	"settings.toolCallSummaryDescription":
 		"连续的工具调用自动汇总为一行摘要；卡片、图片与可视化产物不会被汇总收起。点击摘要行可展开完整过程。",

@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { isElectron, openPathInFileManager, pickDirectory } from "../lib/electron";
+import { useHoverCardEnabled } from "../lib/hover-card-pref";
 import type { ModeLabelEntry } from "../lib/mode-label";
 import { pathBaseName, projectLabel, projectLabels } from "../lib/project-label";
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
@@ -350,6 +351,8 @@ export function SessionSidebar({
 	const newMenuAnchorRef = useRef<HTMLButtonElement | null>(null);
 	// Tab-row quick toggle: null = per-group state, true = all open, false = all closed.
 	const [groupsAll, setGroupsAll] = useState<boolean | null>(null);
+	// 悬停卡总开关（设置 → 聊天）：关时整层不挂载，行 hover 与 → 键都不出卡。
+	const hoverCardEnabled = useHoverCardEnabled();
 	const [pinned, setPinned] = useState<string[]>(() => {
 		try {
 			return JSON.parse(localStorage.getItem("musepi-gui-pinned") ?? "[]") as string[];
@@ -2677,12 +2680,14 @@ export function SessionSidebar({
 			 *  report through the module bus (SessionHoverCard.tsx), the card
 			 *  portals to document.body so the sidebar's glass/transform
 			 *  ancestors can't hijack its fixed positioning. */}
-			<SessionHoverCard
-				meta={sessionMeta}
-				modeCatalog={modeCatalog}
-				rpc={rpc ?? null}
-				{...(onQuickReply ? { onQuickReply } : {})}
-			/>
+			{hoverCardEnabled && (
+				<SessionHoverCard
+					meta={sessionMeta}
+					modeCatalog={modeCatalog}
+					rpc={rpc ?? null}
+					{...(onQuickReply ? { onQuickReply } : {})}
+				/>
+			)}
 		</aside>
 	);
 }

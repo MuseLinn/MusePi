@@ -17,6 +17,7 @@ import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { tapFeedback } from "../../lib/haptic";
 import { useChatHighlight } from "../../lib/highlight";
+import { HOVER_CARD_ENABLED_KEY, setHoverCardEnabled } from "../../lib/hover-card-pref";
 import { SESSION_TABS_CHANGED_EVENT, SESSION_TABS_ENABLED_KEY } from "../../lib/session-tabs";
 import { STATS_MODE_EVENT, STATS_MODE_KEY } from "../composer/stats-pills";
 import { TypewriterPreview } from "../MockConversationPreview";
@@ -477,6 +478,12 @@ export function ChatSection(): ReactNode {
 					storageKey={SESSION_TABS_ENABLED_KEY}
 					on={false}
 					onChange={() => window.dispatchEvent(new Event(SESSION_TABS_CHANGED_EVENT))}
+				/>
+				<PrefToggle
+					label={t("settings.hoverCard")}
+					description={t("settings.hoverCardDescription")}
+					storageKey={HOVER_CARD_ENABLED_KEY}
+					onChange={on => setHoverCardEnabled(on)}
 				/>
 			</div>
 

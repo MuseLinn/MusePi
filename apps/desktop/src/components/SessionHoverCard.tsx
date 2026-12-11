@@ -317,10 +317,12 @@ export function SessionHoverCard({
 				.request(approve ? "tool.approve" : "tool.deny", { sessionId, requestId: ask.requestId })
 				.then(() => mark(approve ? "approved" : "denied"))
 				.catch((error: unknown) => {
-					// 另一台设备先答了、或请求超时:daemon 会以"未知请求"拒绝。
-					// 那不是用户这次操作的失败,所以落成状态而不是错误。
+					// daemon 只对已不在 pending 的请求抛错（Unknown approval/ask
+					// request）——那不是用户这次操作的失败:请求可能已被别处
+					// 处理、或已失效。文案明说的不确定性就保持不确定的说法
+					// （gone），只有 daemon 明说 expired 才标过期。
 					const message = error instanceof Error ? error.message : String(error ?? "");
-					mark(/unknown|not found|expired/i.test(message) ? "elsewhere" : "failed");
+					mark(/expired/i.test(message) ? "expired" : /unknown|not found/i.test(message) ? "gone" : "failed");
 				});
 		},
 		[rpc, hoveredId],

@@ -2278,6 +2278,9 @@ export const settings = {
 	"settings.sessionTabs": "Session tabs",
 	"settings.sessionTabsDescription":
 		"Show recently opened sessions as tabs in the window header; drag to reorder, and closing a tab never deletes the session",
+	"settings.hoverCard": "Hover quick-reply card",
+	"settings.hoverCardDescription":
+		"Resting on a sidebar session row (or pressing → on it) opens a card beside the row: what it is doing, anything waiting on you, and a quick reply without switching sessions. Advisor transcripts stay read-only.",
 	"settings.toolCallSummary": "Tool call summary",
 	"settings.toolCallSummaryDescription":
 		"Consecutive tool calls summarize into a one-line abstract; cards, pictures and visual output are never folded into it. Click the summary to reveal the full process.",
