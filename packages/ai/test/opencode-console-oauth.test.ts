@@ -37,11 +37,13 @@ describe("OpenCode Console device login", () => {
 		});
 
 		const authUrls: string[] = [];
+		const authUserCodes: (string | undefined)[] = [];
 		const instructions: string[] = [];
 		const before = Date.now();
 		const credentials = await loginOpenCodeConsole({
 			onAuth: info => {
 				authUrls.push(info.url);
+				authUserCodes.push(info.userCode);
 				if (info.instructions) instructions.push(info.instructions);
 			},
 			onPrompt: async () => "",
@@ -49,6 +51,8 @@ describe("OpenCode Console device login", () => {
 		});
 
 		expect(authUrls).toEqual(["https://opencode.ai/console/device?user_code=ABCD-EFGH"]);
+		// The code rides structurally so UIs can render it as a copy target.
+		expect(authUserCodes).toEqual(["ABCD-EFGH"]);
 		expect(instructions[0]).toContain("ABCD-EFGH");
 		expect(credentials.access).toBe("access-1");
 		expect(credentials.refresh).toBe("refresh-1");

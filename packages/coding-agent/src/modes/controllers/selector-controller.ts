@@ -1780,10 +1780,10 @@ export class SelectorController {
 		try {
 			const identity = await this.ctx.session.modelRegistry.authStorage.login(providerId as OAuthProvider, {
 				signal: dialog.signal,
-				onAuth: (info: { url: string; launchUrl?: string; instructions?: string }) => {
+				onAuth: (info: { url: string; launchUrl?: string; instructions?: string; userCode?: string }) => {
 					// The dialog renders the full URL (SSH-safe copy target) and
 					// opens the browser best-effort.
-					dialog.showAuth(info.url, info.instructions, info.launchUrl);
+					dialog.showAuth(info.url, info.instructions, info.launchUrl, info.userCode);
 				},
 				onPrompt: (prompt: { message: string; placeholder?: string }) =>
 					dialog.showPrompt(prompt.message, prompt.placeholder),

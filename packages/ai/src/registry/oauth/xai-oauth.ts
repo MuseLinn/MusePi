@@ -486,6 +486,7 @@ export async function loginXAIOAuth(ctrl: OAuthController): Promise<OAuthCredent
 	const device = await requestXAIDeviceAuthorization(fetchImpl, ctrl.signal);
 	ctrl.onAuth?.({
 		url: device.verificationUriComplete,
+		userCode: device.userCode,
 		instructions: `Enter code: ${device.userCode}`,
 	});
 	ctrl.onProgress?.("Waiting for xAI device authorization...");

@@ -47,6 +47,13 @@ export type OAuthAuthInfo = {
 	 */
 	url: string;
 	/**
+	 * Device-flow user code the person confirms in the browser, when the flow
+	 * issues one. Carried structurally (not just inside `instructions`) so UIs
+	 * can render it as a first-class copy target — the one string that has to
+	 * move between windows.
+	 */
+	userCode?: string;
+	/**
 	 * Short loopback URL that 302-redirects to {@link url}. Provided by flows
 	 * that host the redirect on the same callback server they already run
 	 * ({@link OAuthCallbackFlow}). UIs SHOULD prefer this as the copy target

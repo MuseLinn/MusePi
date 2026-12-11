@@ -33,6 +33,8 @@ export interface ProviderLoginState {
 	providerId: string;
 	url?: string;
 	launchUrl?: string;
+	/** Device-flow code to confirm in the browser, rendered as a copy chip. */
+	userCode?: string;
 	instructions?: string;
 	message?: string;
 	waitingInput?: boolean;
@@ -139,6 +141,7 @@ export function useProviderCatalog({
 			providerId?: string;
 			url?: string;
 			launchUrl?: string;
+			userCode?: string;
 			instructions?: string;
 			message?: string;
 			placeholder?: string;
@@ -148,20 +151,33 @@ export function useProviderCatalog({
 				providerId: p.providerId ?? "",
 				url: p.url,
 				...(p.launchUrl ? { launchUrl: p.launchUrl } : {}),
+				...(p.userCode ? { userCode: p.userCode } : {}),
 				...(p.instructions ? { instructions: p.instructions } : {}),
 				...(p.message ? { message: p.message } : {}),
 			});
 		} else if (providerEvent.kind === "provider-prompt") {
+			// Merge, never replace: the prompt lands on top of the auth state the
+			// flow already showed (URL + instructions stay readable — the TUI
+			// login dialog appends the same way).
 			setLoginState(s => ({
 				providerId: p.providerId ?? s?.providerId ?? "",
 				...(s?.url ? { url: s.url } : {}),
-				...(s?.message ? { message: s.message } : {}),
+				...(s?.launchUrl ? { launchUrl: s.launchUrl } : {}),
+				...(s?.userCode ? { userCode: s.userCode } : {}),
+				...(s?.instructions ? { instructions: s.instructions } : {}),
+				...(p.message ? { message: p.message } : {}),
 				waitingInput: true,
 			}));
 		} else if (providerEvent.kind === "provider-progress") {
+			// Preserve the auth fields: device flows emit progress right after
+			// onAuth, and dropping instructions here erased the device code
+			// before the user could read it.
 			setLoginState(s => ({
 				providerId: s?.providerId ?? "",
 				...(s?.url ? { url: s.url } : {}),
+				...(s?.launchUrl ? { launchUrl: s.launchUrl } : {}),
+				...(s?.userCode ? { userCode: s.userCode } : {}),
+				...(s?.instructions ? { instructions: s.instructions } : {}),
 				...(p.message ? { message: p.message } : {}),
 				...(s?.waitingInput ? { waitingInput: true } : {}),
 			}));

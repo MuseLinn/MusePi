@@ -229,6 +229,7 @@ export async function loginOpenCodeConsole(ctrl: OAuthController): Promise<OAuth
 	const device = await requestDeviceAuthorization(fetchImpl, ctrl.signal);
 	ctrl.onAuth?.({
 		url: device.verificationUrl,
+		userCode: device.userCode,
 		instructions: `Open this URL, confirm the code ${device.userCode} matches, and pick the workspace to sign in to.`,
 	});
 	ctrl.onProgress?.("Waiting for OpenCode Console approval...");

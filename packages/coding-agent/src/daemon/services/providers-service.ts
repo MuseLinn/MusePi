@@ -183,6 +183,7 @@ export class ProvidersService implements DaemonService {
 								providerId: p.providerId,
 								url: info.url,
 								launchUrl: info.launchUrl,
+								userCode: info.userCode,
 								instructions: info.instructions,
 							},
 						});

@@ -8,7 +8,7 @@ export const githubCopilotProvider = {
 		// Lazy import: keep heavy OAuth flow modules out of the eager registry graph.
 		const { loginGitHubCopilot } = await import("./oauth/github-copilot");
 		return loginGitHubCopilot({
-			onAuth: (url, instructions) => cb.onAuth({ url, instructions }),
+			onAuth: (url, instructions, userCode) => cb.onAuth({ url, instructions, userCode }),
 			onPrompt: cb.onPrompt,
 			onProgress: cb.onProgress,
 			signal: cb.signal,

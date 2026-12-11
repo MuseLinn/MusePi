@@ -279,6 +279,7 @@ export async function loginKimi(options: OAuthController): Promise<OAuthCredenti
 	const device = await requestDeviceAuthorization();
 	options.onAuth?.({
 		url: device.verificationUriComplete,
+		userCode: device.userCode,
 		instructions: `Enter code: ${device.userCode}`,
 	});
 

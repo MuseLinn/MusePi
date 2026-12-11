@@ -7,6 +7,7 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChromaGroup } from "../../components/ChromaGroup";
+import { DeviceCode } from "../../components/DeviceCode";
 import { MenuPopup } from "../../components/MenuPopup";
 import { ModelSelector } from "../../components/ModelSelector";
 import { ModelBrandIcon } from "../../components/model-brand-icon";
@@ -1264,6 +1265,11 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 								>
 									{copied ? t("settings.linkCopied") : t("settings.copyLink")}
 								</button>
+							</div>
+						)}
+						{s.userCode && (
+							<div className="gui-github-flow-code-row">
+								<DeviceCode code={s.userCode} />
 							</div>
 						)}
 						{s.instructions && <div className="gui-github-flow-hint">{s.instructions}</div>}

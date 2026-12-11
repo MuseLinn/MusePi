@@ -22,7 +22,7 @@ const INITIAL_POLL_INTERVAL_MULTIPLIER = 1.2;
 const SLOW_DOWN_POLL_INTERVAL_MULTIPLIER = 1.4;
 
 type GitHubCopilotLoginOptions = {
-	onAuth: (url: string, instructions?: string) => void;
+	onAuth: (url: string, instructions?: string, userCode?: string) => void;
 	onPrompt: (prompt: { message: string; placeholder?: string; allowEmpty?: boolean }) => Promise<string>;
 	onProgress?: (message: string) => void;
 	signal?: AbortSignal;
@@ -317,7 +317,7 @@ export async function loginGitHubCopilot(options: GitHubCopilotLoginOptions): Pr
 		normalizedDomain && isPublicGitHubHost(normalizedDomain) ? "github.com" : (normalizedDomain ?? "github.com");
 
 	const device = await startDeviceFlow(domain, fetchImpl);
-	options.onAuth(device.verification_uri, `Enter code: ${device.user_code}`);
+	options.onAuth(device.verification_uri, `Enter code: ${device.user_code}`, device.user_code);
 
 	const githubAccessToken = await pollForGitHubAccessToken(
 		domain,

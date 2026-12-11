@@ -80,7 +80,7 @@ export class LoginDialogComponent extends Container {
 	 * `code_challenge_method=S256`). Every physical URL row carries its own OSC 8
 	 * link to the full URL, so clicking any wrapped fragment opens the same target.
 	 */
-	showAuth(url: string, instructions?: string, launchUrl?: string): void {
+	showAuth(url: string, instructions?: string, launchUrl?: string, userCode?: string): void {
 		this.#contentContainer.clear();
 		this.#contentContainer.addChild(new Spacer(1));
 		this.#contentContainer.addChild(
@@ -105,6 +105,13 @@ export class LoginDialogComponent extends Container {
 		if (instructions) {
 			this.#contentContainer.addChild(new Spacer(1));
 			this.#contentContainer.addChild(new Text(theme.fg("warning", instructions), 1, 0));
+		}
+
+		if (userCode) {
+			// The code is the one string to move into the browser: give it its
+			// own accented line instead of leaving it buried in the instructions.
+			this.#contentContainer.addChild(new Spacer(1));
+			this.#contentContainer.addChild(new Text(theme.fg("accent", userCode), 1, 0));
 		}
 
 		// Open browser (best-effort)
