@@ -17,6 +17,7 @@
  *     is taken and released around the insertion.
  */
 const { ipcMain } = require("electron");
+const { applyDictationPostprocess } = require("./dictation-postprocess.cjs");
 
 const SAMPLE_RATE = 16_000;
 const MAX_SECONDS = 600;
@@ -101,6 +102,8 @@ class GlobalDictation {
 		this.speakerMode = "off";
 		this.enhanceAudio = false;
 		this.sttEnabled = true;
+		this.wordReplacements = "";
+		this.cleanupFillers = true;
 	}
 
 	async start() {
@@ -121,7 +124,21 @@ class GlobalDictation {
 		if (!(await this.ensureDaemon())) return;
 		const values = await this.request(
 			"settings.get",
-			{ keys: ["dictation.globalEnabled", "dictation.globalShortcut", "dictation.globalTrigger", "stt.enabled", "stt.language", "stt.modelName", "stt.speakerMode", "stt.enhanceAudio", "settings.locale"] },
+			{
+				keys: [
+					"dictation.globalEnabled",
+					"dictation.globalShortcut",
+					"dictation.globalTrigger",
+					"stt.enabled",
+					"stt.language",
+					"stt.modelName",
+					"stt.speakerMode",
+					"stt.enhanceAudio",
+					"stt.wordReplacements",
+					"stt.cleanupFillers",
+					"settings.locale",
+				],
+			},
 			4000,
 		);
 		if (!values) return;
@@ -130,6 +147,8 @@ class GlobalDictation {
 		this.modelKey = typeof values["stt.modelName"] === "string" && values["stt.modelName"].trim() ? values["stt.modelName"].trim() : "balanced";
 		this.speakerMode = ["off", "prefer", "strict"].includes(values["stt.speakerMode"]) ? values["stt.speakerMode"] : "off";
 		this.enhanceAudio = values["stt.enhanceAudio"] === true;
+		this.wordReplacements = typeof values["stt.wordReplacements"] === "string" ? values["stt.wordReplacements"] : "";
+		this.cleanupFillers = values["stt.cleanupFillers"] !== false;
 		const enabled = values["dictation.globalEnabled"] === true;
 		const accelerator =
 			typeof values["dictation.globalShortcut"] === "string" && values["dictation.globalShortcut"].trim()
@@ -416,20 +435,36 @@ class GlobalDictation {
 		for (const [segmentId, segment] of (result?.results ?? []).entries()) {
 			if (segment.text && segment.state !== "reject") this.streamSegments.set(segmentId, segment.text);
 		}
-		const text = (typeof result?.text === "string" ? result.text.trim() : "") || this.finalizedTranscript();
+		const rawText = (typeof result?.text === "string" ? result.text.trim() : "") || this.finalizedTranscript();
 		this.clearStream();
-		if (!text) {
+		if (!rawText) {
 			this.show({ phase: "error", message: "globalDictation.empty" });
 			this.scheduleHide(1800);
 			return;
 		}
+		// Same deterministic output pipeline as the composer (cleanup →
+		// word replacements; no session model here, so no auto-enhance).
+		// The processed text is what gets inserted and what the HUD copy
+		// action recovers with.
+		const processStartedAt = Date.now();
+		const processed = applyDictationPostprocess(rawText, {
+			replacements: this.wordReplacements,
+			cleanup: this.cleanupFillers,
+		});
+		const text = processed.text || rawText;
+		const meta = {
+			modelKey: this.modelKey,
+			processingMs: Math.max(0, Date.now() - processStartedAt),
+			replacedCount: processed.replacedCount,
+			cleaned: processed.cleaned,
+		};
 		this.transcript = text;
 		this.show({ phase: "inserting", partialText: text });
 		if (generation !== this.generation) return;
 		const inserted = await this.typeIntoFocusedApp(text);
 		if (inserted) {
-			this.show({ phase: "done", partialText: text });
-			this.scheduleHide(900);
+			this.show({ phase: "done", partialText: text, meta });
+			this.scheduleHide(2200);
 			return;
 		}
 		try {

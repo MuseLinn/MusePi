@@ -515,9 +515,10 @@
 }
 
 /* ── Dictation strip (composer children, above the editor) ──────────────
- * One band across the composer while capturing, the shape KiroCrew uses: a
- * tinted strip with a live dot, the phase word, the clock and ONE input-level
- * meter. The recognised words are painted at the caret in the editor, so the
+ * One neutral band across the composer while capturing, sharing the global
+ * HUD's visual language (5-bar wave, morphing phase word, tabular clock)
+ * instead of a danger-tinted wash: capture is carried by the wave itself.
+ * The recognised words are painted at the caret in the editor, so the
  * strip never repeats them.
  *
  * History, so this is not undone by taste: the strip once carried a second
@@ -525,7 +526,7 @@
  * drawings); a later pass pushed the clock and meter into the mic button as an
  * expanding capsule, which had already been tried and reverted by direction;
  * and the button's icon carried an endless opacity pulse on top of whatever
- * meter was beside it. One strip, one meter, and a button that only shows state. */
+ * meter was beside it. One strip, one wave, and a button that only shows state. */
 .gui-voice-strip {
 	display: flex;
 	align-items: center;
@@ -535,39 +536,30 @@
 	 * 10px and `.cm-content` adds 2px. */
 	margin: 0 -2px;
 	padding: 2px 8px;
+	border: 0.5px solid var(--border);
 	border-radius: var(--radius-md);
-	/* The danger tint is the "this is being recorded" signal at a glance. */
-	/* Text/background are a deliberate PAIR, the way KiroCrew's strip pairs
-	 * `text-danger-text` with `bg-danger-subtle`: the danger token alone is
-	 * tuned for a neutral surface, and on its own tint — especially in the light
-	 * theme's grey card — it read washed out. The ink is mixed toward the body
-	 * text colour so it stays legible on both themes. */
-	background: color-mix(in oklab, var(--color-danger) 14%, transparent);
-	color: color-mix(in oklab, var(--color-danger) 62%, var(--color-text));
+	background: var(--color-surface-raised);
+	color: var(--color-text);
 }
 
-/* Live dot: the one motion mark. It states "capture is open" — it is not a
- * level meter (the meter below is), and it stops the moment capture does. */
-.gui-voice-dot {
-	width: 6px;
-	height: 6px;
+/* Level wave: the one motion mark, the same 5-bar drawing the global HUD
+ * uses, scaled by real microphone RMS. It replaces both the old pulsing
+ * dot and the horizontal meter — one level, drawn once. */
+.gui-voice-wave {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 18px;
 	flex: none;
-	border-radius: 50%;
-	background: currentColor;
-	box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 40%, transparent);
-	animation: gui-voice-dot-pulse 1.6s ease-out infinite;
 }
 
-@keyframes gui-voice-dot-pulse {
-	0% {
-		box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 40%, transparent);
-	}
-	70% {
-		box-shadow: 0 0 0 5px color-mix(in oklab, currentColor 0%, transparent);
-	}
-	100% {
-		box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 0%, transparent);
-	}
+.gui-voice-wave span {
+	width: 2px;
+	height: 16px;
+	border-radius: 999px;
+	background: var(--color-danger);
+	transform-origin: center;
+	transition: transform 80ms linear;
 }
 
 .gui-voice-strip-label {
@@ -584,44 +576,35 @@
 	opacity: 0.85;
 }
 
-/* The input level, scaled by real microphone RMS. 72px wide like KiroCrew's
- * 80px meter: wide enough to read as a level, narrow enough to sit beside the
- * clock without pushing the Esc hint off a narrow composer. */
-.gui-voice-meter {
-	width: 72px;
-	height: 4px;
-	flex: none;
+/* Trailing source slot: the recognition model while the act runs, and the
+ * finished run's summary (model · ms · pipeline effects) in the done line. */
+.gui-voice-strip-meta {
+	min-width: 0;
 	overflow: hidden;
-	border-radius: 999px;
-	/* The track is the strip's ink at low alpha; the FILL is the pure danger /
-	 * accent colour, not `currentColor` — the ink is mixed toward body text for
-	 * legibility, and reusing it here sank the moving part into its own track. */
-	background: color-mix(in oklab, currentColor 18%, transparent);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+	line-height: 18px;
 }
 
-.gui-voice-meter > i {
-	display: block;
-	height: 100%;
-	border-radius: inherit;
-	background: var(--color-danger);
-	transition: width 80ms linear;
+.gui-voice-strip-meta--done {
+	color: var(--color-text-secondary, var(--color-text-muted));
 }
 
-.gui-voice-strip--transcribing .gui-voice-meter > i {
-	background: var(--color-accent);
+.gui-voice-done-icon {
+	flex: none;
+	display: inline-flex;
+	color: var(--color-accent);
 }
 
 /* Transcribing: the request is in flight, so the band stays and Esc still
- * cancels — but the phase is no longer "capturing", so the meter is gone and
- * the dot holds still rather than claiming a live input. */
+ * cancels — but the phase is no longer "capturing", so the wave is gone
+ * (its spinner below takes its place) rather than claiming a live input. */
 .gui-voice-strip--transcribing {
-	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
-	color: color-mix(in oklab, var(--color-accent) 60%, var(--color-text));
-}
-
-.gui-voice-strip--transcribing .gui-voice-dot {
-	animation: none;
-	opacity: 0.6;
+	background: var(--color-surface-raised);
+	color: var(--color-text);
 }
 
 .gui-voice-strip-hint {
@@ -804,7 +787,7 @@
 	}
 }
 
-.gui-motion-off .gui-voice-dot,
+.gui-motion-off .gui-voice-wave span,
 .gui-motion-off .gui-voice-spinner {
 	animation: none;
 	transition: none;
@@ -996,7 +979,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-voice-dot,
+	.gui-voice-wave span,
 	.gui-voice-spinner,
 	.gui-voice-enroll-orb,
 	.gui-voice-enroll-ring-value,

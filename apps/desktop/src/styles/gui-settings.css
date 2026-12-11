@@ -6806,6 +6806,22 @@ body.gui-resizing {
 	font-size: 11px;
 }
 
+.gui-voice-error-copy {
+	flex: none;
+	padding: 2px 8px;
+	border: 0.5px solid color-mix(in oklab, var(--color-danger) 35%, transparent);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font-size: 11px;
+	line-height: 16px;
+	cursor: pointer;
+}
+
+.gui-voice-error-copy:hover {
+	background: color-mix(in oklab, var(--color-danger) 12%, transparent);
+}
+
 /* ── Chat display prefs (settings → 聊天) ───────────────────────────── */
 /* Root classes applied from localStorage; transcript.css stays shared. */
 .gui-chat-hide-time .tr-action-time {

@@ -2472,7 +2472,7 @@ export function SessionComposer({
 					</>
 				}
 			>
-				<VoiceOverlays dictation={dictation} dialog={voiceSetup.dialog} showHint />
+				<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} showHint />
 				{slashNotice && (
 					<SlashNotice level={slashNotice.level} text={slashNotice.text} markdown={slashNotice.markdown} />
 				)}

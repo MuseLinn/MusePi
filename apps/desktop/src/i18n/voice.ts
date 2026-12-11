@@ -169,6 +169,11 @@ const zhVoice = {
 		"输入一句样例预览第 1–2 步。自动增强在输入框里用会话模型执行，这里不预览。",
 	"Um, put it on Tuesday, no, Wednesday": "嗯，放到周二，不对，周三",
 	Result: "结果",
+	Cleaned: "已清理",
+	Enhanced: "已增强",
+	"replacements applied": "处替换",
+	"Copy raw text": "复制原文",
+	Copied: "已复制",
 } as const;
 
 registerTranslations("zh-CN", zhVoice);
@@ -337,4 +342,9 @@ registerTranslations("en-US", {
 		"Type a sample sentence to preview steps 1–2. Auto-enhance runs in the composer with the session model, so it is not previewed here.",
 	"Um, put it on Tuesday, no, Wednesday": "Um, put it on Tuesday, no, Wednesday",
 	Result: "Result",
+	Cleaned: "Cleaned",
+	Enhanced: "Enhanced",
+	"replacements applied": "replacements applied",
+	"Copy raw text": "Copy raw text",
+	Copied: "Copied",
 } as const satisfies Record<keyof typeof zhVoice, string>);

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { VoiceButton, VoiceStatusStrip } from "../src/components/composer/action-buttons";
+import { DictationRunNotice, VoiceButton, VoiceStatusStrip } from "../src/components/composer/action-buttons";
 
 const originalLocale = getLocaleSnapshot();
 const mounted: { host: HTMLElement; root: ReturnType<typeof createRoot> }[] = [];
@@ -31,41 +31,71 @@ describe("voice status strip", () => {
 		const host = render(createElement(VoiceStatusStrip, { phase: "recording" }));
 		const strip = host.querySelector(".gui-voice-strip");
 		expect(strip?.getAttribute("data-phase")).toBe("recording");
-		expect(host.querySelector(".gui-voice-dot") !== null).toBe(true);
+		expect(host.querySelector(".gui-voice-wave") !== null).toBe(true);
 		expect(host.querySelector(".gui-voice-strip-label")?.textContent).not.toBe("");
 		expect(host.querySelector(".gui-voice-strip-hint kbd")?.textContent).toBe("Esc");
 		expect(strip?.getAttribute("role")).toBe("status");
 	});
 
-	test("carries no second mic, no second level meter and no stale hint", () => {
+	test("carries no second mic, no second level drawing and no stale hint", () => {
 		const host = render(createElement(VoiceStatusStrip, { phase: "recording", seconds: 4, level: 0.5 }));
-		// The transcript is painted at the caret: a second orb, rings or a 13-bar
-		// wave here would restate the same facts within 40px.
+		// The transcript is painted at the caret: a second orb or rings here
+		// would restate the same facts within 40px. The 5-bar wave is the
+		// one level drawing (shared with the global HUD), never a meter too.
 		expect(host.querySelector(".gui-voice-visual") === null).toBe(true);
 		expect(host.querySelector(".gui-voice-ring") === null).toBe(true);
-		expect(host.querySelector(".gui-voice-wave") === null).toBe(true);
+		expect(host.querySelector(".gui-voice-dot") === null).toBe(true);
+		expect(host.querySelector(".gui-voice-meter") === null).toBe(true);
 		// "recognized text will appear here" stopped being true once it does.
 		expect(host.querySelector(".gui-voice-partial") === null).toBe(true);
 	});
 
-	test("carries the clock and exactly one meter, both in the strip", () => {
-		const host = render(createElement(VoiceStatusStrip, { phase: "recording", seconds: 4, level: 0.5 }));
+	test("carries the clock, one wave scaled by real RMS, and the model meta", () => {
+		const host = render(
+			createElement(VoiceStatusStrip, { phase: "recording", seconds: 4, level: 0.5, meta: "balanced" }),
+		);
 		expect(host.querySelector(".gui-voice-strip-time")?.textContent).toBe("4s");
-		// One meter, scaled by the real RMS.
-		expect(host.querySelectorAll(".gui-voice-meter").length).toBe(1);
-		expect(host.querySelector<HTMLElement>(".gui-voice-meter > i")?.style.width).toBe("50%");
+		const bars = host.querySelectorAll<HTMLElement>(".gui-voice-wave span");
+		expect(bars.length).toBe(5);
+		// Middle bar has weight 1: 0.18 + 0.5 * 1 = 0.68.
+		expect(bars[2]?.style.transform).toContain("0.68");
+		expect(host.querySelector(".gui-voice-strip-meta")?.textContent).toBe("balanced");
 	});
 
-	test("transcribing keeps the strip for the wait but drops the meter", () => {
+	test("transcribing keeps the strip for the wait but drops the wave", () => {
 		const host = render(createElement(VoiceStatusStrip, { phase: "transcribing", seconds: 4, level: 0.5 }));
 		const strip = host.querySelector(".gui-voice-strip");
 		expect(strip?.getAttribute("data-phase")).toBe("transcribing");
-		expect(host.querySelector(".gui-voice-dot") !== null).toBe(true);
 		expect(host.querySelector(".gui-voice-strip-label")?.textContent).not.toBe("");
-		// Nothing is being captured: a live meter would claim otherwise, and a
-		// running clock would describe a recording that already ended.
-		expect(host.querySelector(".gui-voice-meter") === null).toBe(true);
+		// Nothing is being captured: a live wave would claim otherwise, and a
+		// running clock would describe a recording that already ended. The
+		// spinner takes the wave's place.
+		expect(host.querySelector(".gui-voice-wave") === null).toBe(true);
+		expect(host.querySelector(".gui-voice-spinner") !== null).toBe(true);
 		expect(host.querySelector(".gui-voice-strip-time") === null).toBe(true);
+	});
+
+	test("done notice states model, processing time and pipeline effects", () => {
+		const host = render(
+			createElement(DictationRunNotice, {
+				info: {
+					rawText: "嗯，扣子聘",
+					finalText: "Cordis",
+					replacedCount: 1,
+					cleaned: true,
+					enhanced: true,
+					processingMs: 180,
+					audioSeconds: 4,
+					modelKey: "balanced",
+				},
+			}),
+		);
+		const text = host.querySelector(".gui-voice-strip--done")?.textContent ?? "";
+		expect(text).toContain("balanced");
+		expect(text).toContain("180 ms");
+		expect(text).toContain("Cleaned");
+		expect(text).toContain("1 replacements applied");
+		expect(text).toContain("Enhanced");
 	});
 });
 
@@ -75,7 +105,7 @@ describe("voice mic button", () => {
 		const button = host.querySelector<HTMLButtonElement>("button");
 		expect(button?.className).toContain("gui-composer-ico--dictating");
 		expect(button?.dataset.state).toBe("recording");
-		// The clock and the meter live in the dictation strip. An expanding
+		// The clock and the wave live in the dictation strip. An expanding
 		// capsule here was tried, reverted, and must not come back.
 		expect(host.querySelector(".gui-voice-seconds") === null).toBe(true);
 		expect(host.querySelector(".gui-voice-level") === null).toBe(true);

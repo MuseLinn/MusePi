@@ -174,6 +174,32 @@ export function shouldSkipEnhance(text: string): boolean {
 	return false;
 }
 
+/** Structural subset of a finished run that the source line formats. */
+export interface DictationRunMetaInfo {
+	modelKey?: string;
+	processingMs?: number;
+	replacedCount?: number;
+	cleaned?: boolean;
+	enhanced?: boolean;
+}
+
+/**
+ * One-line source summary for the dictation strip / global HUD done
+ * state: `balanced · 180 ms · Cleaned · 2 replacements applied`.
+ * `tr` resolves the few fixed words; empty parts are skipped.
+ */
+export function formatDictationRunMeta(info: DictationRunMetaInfo, tr: (key: string) => string): string {
+	const parts: string[] = [];
+	if (info.modelKey) parts.push(info.modelKey);
+	if (typeof info.processingMs === "number" && info.processingMs > 0) parts.push(`${info.processingMs} ms`);
+	if (info.cleaned) parts.push(tr("Cleaned"));
+	if (typeof info.replacedCount === "number" && info.replacedCount > 0) {
+		parts.push(`${info.replacedCount} ${tr("replacements applied")}`);
+	}
+	if (info.enhanced) parts.push(tr("Enhanced"));
+	return parts.join(" · ");
+}
+
 export interface DictationPostprocessOptions {
 	/** Raw `stt.wordReplacements` setting text. */
 	replacements: string;

@@ -114,6 +114,11 @@ body {
 	text-overflow: ellipsis;
 }
 
+.hud-meta {
+	color: color-mix(in oklab, var(--color-text) 48%, transparent);
+	font-variant-numeric: tabular-nums;
+}
+
 .hud-sub.hud-sub--transcript {
 	display: -webkit-box;
 	-webkit-box-orient: vertical;

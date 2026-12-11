@@ -1768,7 +1768,7 @@ export function HeroComposer({
 							</>
 						}
 					>
-						<VoiceOverlays dictation={dictation} dialog={voiceSetup.dialog} />
+						<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} />
 						<div className="gui-welcome-ta-wrap flex items-start gap-1.5">
 							{quotes.length > 0 && (
 								<div className="gui-welcome-quotes">

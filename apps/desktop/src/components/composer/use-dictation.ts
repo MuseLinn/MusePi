@@ -64,6 +64,8 @@ export interface DictationController {
 	error: string | null;
 	/** Most recent finished run (raw vs final + what the pipeline changed). */
 	lastRun: DictationRunInfo | null;
+	/** The finished run shown as the transient source line; clears after a few seconds. */
+	notice: DictationRunInfo | null;
 	toggle(): void;
 	dismissError(): void;
 }
@@ -121,6 +123,8 @@ export function useDictation(opts: {
 	const errorTimer = useRef<number | null>(null);
 	const stopRef = useRef<(() => void) | null>(null);
 	const [lastRun, setLastRun] = useState<DictationRunInfo | null>(null);
+	const [notice, setNotice] = useState<DictationRunInfo | null>(null);
+	const noticeTimer = useRef<number | null>(null);
 	// Bumped on every start and every discard: an async Enhance resolution
 	// from a withdrawn run must never repaint a later draft.
 	const runSeqRef = useRef(0);
@@ -170,6 +174,7 @@ export function useDictation(opts: {
 		setSeconds(0);
 		secondsRef.current = 0;
 		setLevel(0);
+		setNotice(null);
 		const myRun = ++runSeqRef.current;
 		// The anchored region this dictation owns: committed words plus the run
 		// still being recognized. Kept here (not in the editor) because the editor
@@ -216,6 +221,9 @@ export function useDictation(opts: {
 					modelKey: settings?.modelKey ?? "",
 				};
 				setLastRun(info);
+				setNotice(info.finalText ? info : null);
+				if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+				noticeTimer.current = window.setTimeout(() => setNotice(null), 4000);
 				optsRef.current.onRunComplete?.(info);
 				if (maySubmit) {
 					const utterance = spoken.committed.trim() || finalText;
@@ -338,6 +346,7 @@ export function useDictation(opts: {
 			runSeqRef.current++;
 			if (phaseRef.current !== "idle") cancelActiveDictation();
 			if (errorTimer.current !== null) window.clearTimeout(errorTimer.current);
+			if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
 		},
 		[],
 	);
@@ -347,5 +356,5 @@ export function useDictation(opts: {
 		setError(null);
 	}, []);
 
-	return { phase, seconds, level, error, lastRun, toggle, dismissError };
+	return { phase, seconds, level, error, lastRun, notice, toggle, dismissError };
 }

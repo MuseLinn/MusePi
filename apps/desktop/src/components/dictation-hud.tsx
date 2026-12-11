@@ -1,4 +1,4 @@
-import { setLocale, t } from "@musepi/client-core";
+import { setLocale, t, tLoose } from "@musepi/client-core";
 import { HeightMorph } from "@musepi/client-ui-primitives";
 import {
 	TriangleAlert as AlertIcon,
@@ -9,6 +9,7 @@ import {
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { useState } from "react";
+import { formatDictationRunMeta } from "../lib/dictation-postprocess";
 import { TextMorph } from "./TextMorph";
 
 export type DictationPhase = "hidden" | "recording" | "downloading" | "transcribing" | "inserting" | "done" | "error";
@@ -23,6 +24,14 @@ export interface DictationState {
 	copy?: boolean;
 	settings?: boolean;
 	locale?: string;
+	/** Pipeline source line for the done state (model · ms · effects). */
+	meta?: {
+		modelKey?: string;
+		processingMs?: number;
+		replacedCount?: number;
+		cleaned?: boolean;
+		enhanced?: boolean;
+	};
 }
 
 interface HudBridge {
@@ -72,6 +81,8 @@ export function DictationHudView({ state }: { state: DictationState }): React.Re
 		state.phase === "recording" && !state.partialText
 			? t("settings.globalDictationListeningHint")
 			: (state.partialText ?? "");
+	const metaLine =
+		state.phase === "done" && state.meta ? formatDictationRunMeta(state.meta, key => tLoose(key as never)) : "";
 	const level = Math.min(1, Math.max(0, state.level ?? 0));
 	const showActions = state.phase === "recording" || state.phase === "error" || state.phase === "done";
 	return (
@@ -103,6 +114,11 @@ export function DictationHudView({ state }: { state: DictationState }): React.Re
 						) : (
 							<TextMorph text={detail} className="hud-sub" stepMs={14} durationMs={180} />
 						))}
+					{metaLine && (
+						<span className="hud-sub hud-meta" role="text">
+							{metaLine}
+						</span>
+					)}
 					{state.phase === "downloading" && (
 						<div className="hud-progress">
 							<i style={{ width: `${state.percent ?? 0}%` }} />

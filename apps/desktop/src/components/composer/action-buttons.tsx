@@ -1,10 +1,13 @@
+import { tLoose } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { Check as CheckIconData, WandSparkles as WandSparklesIconData } from "lucide";
 import { ListPlus, SendHorizontal, Square, WandSparkles } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useState } from "react";
 import { t } from "../../i18n/index.js";
+import { formatDictationRunMeta } from "../../lib/dictation-postprocess";
 import { TextMorph } from "../TextMorph";
+import type { DictationRunInfo } from "./use-dictation";
 
 /** Prompt-enhancement lifecycle (aicss AI Agent Input parity). */
 export type EnhanceState = "idle" | "enhancing" | "enhanced";
@@ -90,31 +93,37 @@ export function VoiceButton({
 
 /** In-input dictation strip.
  *
- *  One band across the composer, the way KiroCrew renders it: a live dot, the
- *  phase word, the elapsed clock and one input-level meter, with Esc-cancel on
- *  the far side. The band is the single place the act is described, so the mic
- *  button stays a plain state icon (see {@link VoiceButton}).
+ *  One neutral band across the composer, sharing its visual language with
+ *  the global dictation HUD (a 5-bar level wave, a morphing phase word, a
+ *  tabular clock) instead of the old danger-tinted wash + horizontal
+ *  meter: capture state is carried by the wave itself, so there is exactly
+ *  one level drawing. The band is the single place the act is described,
+ *  so the mic button stays a plain state icon (see {@link VoiceButton}).
  *
- *  Earlier passes here drew the phase twice (a second pulsing mic orb with two
- *  RMS rings beside a 13-bar RMS wave) and then, in reaction, moved the clock
- *  and meter into the button as a capsule — a direction that had already been
- *  tried and reverted. This keeps them in the strip, once each.
+ *  Earlier passes drew the phase twice (a second pulsing mic orb with two
+ *  RMS rings beside a 13-bar RMS wave) and then moved the clock and meter
+ *  into the button as a capsule — both reverted by direction. This keeps
+ *  the strip as the one home, with the wave as the one meter.
  *
- *  Transcribing keeps the band (the request is still in flight and Esc still
- *  cancels) but drops the meter: nothing is being captured any more, and a
- *  moving meter would claim otherwise. */
+ *  Transcribing keeps the band (the request is still in flight and Esc
+ *  still cancels) but swaps the wave for a spinner: nothing is being
+ *  captured any more, and a moving level would claim otherwise. A
+ *  trailing meta slot names the recognition model while the act runs. */
 export function VoiceStatusStrip({
 	phase,
 	seconds = 0,
 	level = 0,
+	meta,
 }: {
 	phase: "recording" | "transcribing";
 	seconds?: number;
-	/** Mic RMS in [0, 1] for the meter. */
+	/** Mic RMS in [0, 1] for the wave. */
 	level?: number;
+	/** Recognition model label shown trailing the phase (source line). */
+	meta?: string | null;
 }): ReactNode {
 	const recording = phase === "recording";
-	const pct = Math.round(Math.min(1, Math.max(0, level)) * 100);
+	const clamped = Math.min(1, Math.max(0, level));
 	return (
 		<div
 			className={`gui-voice-strip${recording ? "" : " gui-voice-strip--transcribing"}`}
@@ -122,20 +131,39 @@ export function VoiceStatusStrip({
 			role="status"
 			aria-live="polite"
 		>
-			<span className="gui-voice-dot" aria-hidden />
-			<span className="gui-voice-strip-label">
-				{recording ? t("settings.voiceListening") : t("settings.voiceTranscribing")}
-			</span>
-			{recording && <span className="gui-voice-strip-time">{seconds}s</span>}
-			{recording && (
-				<span className="gui-voice-meter" aria-hidden>
-					<i style={{ width: `${pct}%` }} />
+			{recording ? (
+				<span className="gui-voice-wave" aria-hidden>
+					{[0.45, 0.75, 1, 0.7, 0.4].map((weight, index) => (
+						<span key={index} style={{ transform: `scaleY(${(0.18 + clamped * weight).toFixed(3)})` }} />
+					))}
 				</span>
+			) : (
+				<span className="gui-voice-spinner" aria-hidden />
 			)}
+			<TextMorph
+				text={recording ? t("settings.voiceListening") : t("settings.voiceTranscribing")}
+				className="gui-voice-strip-label"
+			/>
+			{recording && <span className="gui-voice-strip-time">{seconds}s</span>}
+			{meta && <span className="gui-voice-strip-meta">{meta}</span>}
 			<span className="gui-voice-strip-hint">
 				<kbd>{t("settings.voiceEscKey")}</kbd>
 				<span>{t("settings.cancel")}</span>
 			</span>
+		</div>
+	);
+}
+
+/** Transient done-state line: what the pipeline did to the finished run
+ *  (`balanced · 180 ms · Cleaned · 2 replacements applied`). Rendered for
+ *  a few seconds after commit, then unmounted by the hook's notice timer. */
+export function DictationRunNotice({ info }: { info: DictationRunInfo }): ReactNode {
+	const meta = formatDictationRunMeta(info, key => tLoose(key as never));
+	if (!meta) return null;
+	return (
+		<div className="gui-voice-strip gui-voice-strip--done" role="status" aria-live="polite">
+			<MorphIcon icon={CheckIconData} size={13} spring="snappy" className="gui-voice-done-icon" />
+			<span className="gui-voice-strip-meta gui-voice-strip-meta--done">{meta}</span>
 		</div>
 	);
 }
