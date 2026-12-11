@@ -126,6 +126,10 @@ export interface CustomProviderFormProps {
 	/** Extra buttons in the action row, given the live draft (onboarding's
 	 *  connection test reads the endpoint before anything is saved). */
 	renderActions?(draft: CustomProviderDraft): ReactNode;
+	/** Live draft reports (mount + every edit). The settings dialog uses
+	 *  them to tell a pristine seeded draft from one the user has typed
+	 *  into, so its background refresh never overwrites typing. */
+	onDraftChange?(draft: CustomProviderDraft): void;
 }
 
 function apiLabel(api: string): string {
@@ -172,6 +176,7 @@ export function CustomProviderForm({
 	onSubmit,
 	onCancel,
 	renderActions,
+	onDraftChange,
 }: CustomProviderFormProps): ReactNode {
 	const [draft, setDraft] = useState<CustomProviderDraft>(initial);
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -185,6 +190,10 @@ export function CustomProviderForm({
 	const [invalid, setInvalid] = useState<{ name?: boolean; baseUrl?: boolean; models?: boolean; message?: string }>(
 		{},
 	);
+	useEffect(() => {
+		onDraftChange?.(draft);
+	}, [draft, onDraftChange]);
+
 	const ep = useEndpointModels(rpc, {
 		name: draft.name,
 		baseUrl: draft.baseUrl,

@@ -9,7 +9,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
 	type CustomProviderDraft,
 	CustomProviderForm,
@@ -28,6 +28,7 @@ export interface CustomProvider {
 	/** `providers.<id>.label`: the display name; the id stays the identity. */
 	label?: string;
 	baseUrl?: string;
+	api?: string;
 	models: {
 		id: string;
 		name?: string;
@@ -36,6 +37,7 @@ export interface CustomProvider {
 		input?: string[];
 		contextWindow?: number;
 		maxTokens?: number;
+		compactionModel?: string;
 	}[];
 }
 
@@ -72,7 +74,19 @@ export function CustomProviderPane({
 	const scrollRef = useRef<HTMLDivElement | null>(null);
 	useScrollShadow(scrollRef);
 
+	/** Seeded-draft tracking for the edit refresh: the list row seeds the
+	 *  dialog synchronously (so the morph can pair), then a background
+	 *  `models.listCustom` read refreshes it — only while the user has not
+	 *  typed into the seeded draft, and only for the open it belongs to. */
+	const seededDraftRef = useRef("");
+	const draftDirtyRef = useRef(false);
+	const openSeqRef = useRef(0);
+	const reportDraft = useCallback((next: CustomProviderDraft): void => {
+		if (JSON.stringify(next) !== seededDraftRef.current) draftDirtyRef.current = true;
+	}, []);
+
 	const closeForm = (): void => {
+		openSeqRef.current += 1;
 		morphSurfaceBack(document.querySelector(".gui-dialog--cpf"), originRef.current, "cpf-dialog", () => {
 			setAddOpen(false);
 			setEditingProvider(null);
@@ -93,10 +107,45 @@ export function CustomProviderPane({
 
 	const openEdit = (name: string, origin?: Element | null): void => {
 		originRef.current = (origin as HTMLElement | undefined) ?? null;
-		// The morph snapshot is taken now; the dialog itself mounts when the
-		// config arrives, so for edit the browser pairs nothing and the grew-
-		// from effect degrades to the ordinary entrance (docs/gui/dialogs.md).
-		morphSurfaceFrom(origin ?? null, "cpf-dialog", () => void loadEdit(name));
+		const row = custom.find(provider => provider.name === name);
+		if (!row) {
+			// Not in the loaded list (stale pane): keep the fetch-then-open
+			// path; the morph snapshot has no destination yet and degrades
+			// to the ordinary entrance.
+			morphSurfaceFrom(origin ?? null, "cpf-dialog", () => void loadEdit(name));
+			return;
+		}
+		// Seed synchronously from the list row (same `models.listCustom`
+		// source, raw models included) so the dialog mounts inside the
+		// morph update and pairs with the card. The background refresh
+		// below reconciles against any writer that raced the list load.
+		const seeded = customProviderDraftFrom(name, row);
+		seededDraftRef.current = JSON.stringify(seeded);
+		draftDirtyRef.current = false;
+		const seq = ++openSeqRef.current;
+		morphSurfaceFrom(origin ?? null, "cpf-dialog", () => {
+			setDraft(seeded);
+			setEditingProvider(name);
+			setFormError(null);
+			setFormEpoch(epoch => epoch + 1);
+			setAddOpen(true);
+		});
+		if (!rpc) return;
+		void rpc
+			.request<{
+				providers?: Record<string, { label?: string; baseUrl?: string; models?: CustomProvider["models"] }>;
+			}>("models.listCustom", {})
+			.then(cfg => {
+				if (openSeqRef.current !== seq || draftDirtyRef.current) return;
+				const fresh = customProviderDraftFrom(name, cfg?.providers?.[name] ?? {});
+				seededDraftRef.current = JSON.stringify(fresh);
+				setDraft(fresh);
+				setFormEpoch(epoch => epoch + 1);
+			})
+			.catch(() => {
+				// The seeded list row stands; a failed refresh must not
+				// blank an editor the user is already looking at.
+			});
 	};
 
 	const loadEdit = async (name: string): Promise<void> => {
@@ -263,6 +312,7 @@ export function CustomProviderPane({
 							submitLabel={editingProvider ? t("settings.saveChanges") : t("settings.addProvider")}
 							onSubmit={submit}
 							onCancel={closeForm}
+							onDraftChange={reportDraft}
 						/>
 					</div>
 					<ScrollEdgeBlur edge="top" />

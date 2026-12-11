@@ -25,7 +25,19 @@ export interface ApiProviderInfo {
 
 export interface CustomProvider {
 	name: string;
-	models: { id: string; name?: string }[];
+	label?: string;
+	baseUrl?: string;
+	api?: string;
+	models: {
+		id: string;
+		name?: string;
+		api?: string;
+		supportsTools?: boolean;
+		input?: string[];
+		contextWindow?: number;
+		maxTokens?: number;
+		compactionModel?: string;
+	}[];
 }
 
 /** Inline login panel state for whichever provider flow is on screen. */
@@ -263,6 +275,7 @@ export function useProviderCatalog({
 					{
 						label?: string;
 						baseUrl?: string;
+						api?: string;
 						models?: {
 							id: string;
 							name?: string;
@@ -271,6 +284,7 @@ export function useProviderCatalog({
 							input?: string[];
 							contextWindow?: number;
 							maxTokens?: number;
+							compactionModel?: string;
 						}[];
 					}
 				>;
@@ -280,6 +294,7 @@ export function useProviderCatalog({
 					name,
 					...(v?.label ? { label: v.label } : {}),
 					...(v?.baseUrl ? { baseUrl: v.baseUrl } : {}),
+					...(v?.api ? { api: v.api } : {}),
 					models: Array.isArray(v?.models) ? v.models : [],
 				})),
 			);
