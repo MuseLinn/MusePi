@@ -102,7 +102,7 @@ import {
 	windowEarlier,
 	windowLater,
 } from "./transcript-window";
-import { createTurnDeriveCache, deriveTurns } from "./turn-derive.js";
+import { createTurnDeriveCache, deriveTurns, sessionDeriveCache } from "./turn-derive.js";
 import { collectTurnFiles, type TurnFileChange } from "./turn-files.js";
 import { collectTurnPresented, mergePresentedFiles, presentedEntryFiles } from "./turn-presented.js";
 import { collectTurnSources, type TurnSources } from "./turn-sources.js";
@@ -2125,15 +2125,19 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// history (mem-bench: the old full-list build was ~200ms at 42k
 	// entries). Result references are structurally shared — unchanged
 	// frames return the previous arrays, so the memos below stay valid.
-	const deriveCacheRef = useRef(createTurnDeriveCache());
-	useEffect(() => {
-		deriveCacheRef.current = createTurnDeriveCache();
-	}, [sessionKey]);
+	// The derive cache is per-SESSION, not per-mount: the host remounts this
+	// transcript on every switch, and a warm return (retained store, same
+	// entry objects) should hit the spans from the last visit instead of a
+	// full re-derive — the identity guards in turn-derive keep that safe
+	// when entries were rebuilt meanwhile. Keyless mounts (side/subagent
+	// views) keep a private cache so co-mounted views never share one.
+	const fallbackDeriveCacheRef = useRef(createTurnDeriveCache());
+	const deriveCache = sessionKey ? sessionDeriveCache(sessionKey) : fallbackDeriveCacheRef.current;
 	const {
 		folds,
 		units: turnUnits,
 		runs,
-	} = useMemo(() => deriveTurns(entries, working, deriveCacheRef.current, policy), [entries, working, policy]);
+	} = useMemo(() => deriveTurns(entries, working, deriveCache, policy), [entries, working, deriveCache, policy]);
 	// Frozen-total lookup: each turn's LAST assistant row → the turn-start ts
 	// key the daemon/GUI recorders freeze the total under (one key space —
 	// daemon-seeded snapshots and live GUI writes hit the same entry).

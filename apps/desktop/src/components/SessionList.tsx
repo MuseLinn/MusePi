@@ -725,7 +725,7 @@ const SessionRow = memo(function SessionRow({
 		</>
 	);
 	return (
-		<li ref={itemRef}>
+		<li ref={itemRef} data-session-id={id}>
 			<div
 				className={`gui-session-row${selected ? " gui-session-row-active" : ""}${
 					unread && !failed ? " gui-session-row--unread" : ""

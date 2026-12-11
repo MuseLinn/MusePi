@@ -195,6 +195,7 @@ import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destin
 import { railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
+import { RetainedSessionStores } from "./lib/retained-session-stores";
 import { scheduledRunNote } from "./lib/scheduled-note";
 import { captureSelectionContext, captureSelectionText } from "./lib/selection-capture";
 import { guiClientId, sendRequestIdentity } from "./lib/send-identity";
@@ -631,6 +632,50 @@ const SIDE_WIDTH_MIN = SIDEBAR_WIDTH_MIN_PX;
 const SIDE_WIDTH_MAX = SIDEBAR_WIDTH_MAX_PX;
 const SIDE_WIDTH_DEFAULT = SIDEBAR_WIDTH_DEFAULT_PX;
 const SIDE_WIDTH_STORAGE_KEY = "musepi-gui-side-w";
+
+/** Snapshot shape shared by the resume and subscribe open paths. */
+interface SessionInitialSnapshot {
+	entries: unknown[];
+	state?: unknown;
+	cursor: number;
+	header?: { cwd?: string; model?: string; title?: string };
+	tail?: { hasMore: boolean; beforeId: string | null };
+	activeTools?: {
+		toolCallId: string;
+		toolName: string;
+		args: unknown;
+		intent?: string;
+		partialResult?: unknown;
+		startedAt: number;
+	}[];
+	agentsProgress?: SubagentProgressPayload[];
+	pendingApprovals?: Array<{ requestId: string; tool: string; prompt?: string }>;
+	pendingAsks?: AskRequest[];
+	pendingMcpAuth?: McpAuthRequest[];
+	roundDurations?: [number, number][];
+}
+
+/**
+ * Fetch one session's opening snapshot: resume first (snapshot + stream
+ * attach in one request; the daemon serves the snapshot, then attaches
+ * this connection, activating a history session on the way), subscribe as
+ * the explicit-stream fallback. Pure transport — pending-ask side effects
+ * stay in the open path so a hover prefetch never surfaces cards for a
+ * session the person may not open.
+ */
+async function fetchSessionInitial(rpc: RpcClient, sessionId: string): Promise<SessionInitialSnapshot> {
+	try {
+		const res = await rpc.request<{ stream: string | null; snapshot: SessionInitialSnapshot }>("session.resume", {
+			sessionId,
+		});
+		return res.snapshot;
+	} catch {
+		const res = await rpc.request<{ stream: string | null; initial: SessionInitialSnapshot }>("session.subscribe", {
+			sessionId,
+		});
+		return res.initial;
+	}
+}
 
 function AppInner(): ReactNode {
 	// Re-render the whole tree when the locale flips (i18n toggle parity —
@@ -1982,6 +2027,14 @@ function AppInner(): ReactNode {
 	const rpcRef = useRef<RpcClient | null>(null);
 	const expectedDisconnectsRef = useRef(new ExpectedDisconnects());
 	const storeRef = useRef<GuiSessionStore | null>(null);
+	// Warm-retention pool for inactive session stores (see
+	// retained-session-stores.ts): switching away parks the outgoing store
+	// — still fed by the event pump — instead of disposing it, so a return
+	// paints instantly and reconciles via journal catchup. Declared here,
+	// above the event pump, because the pump consults it for parked-session
+	// envelope routing.
+	const retainedStoresRef = useRef(new RetainedSessionStores());
+	useEffect(() => () => retainedStoresRef.current.disposeAll(), []);
 	/** Settlement frames that arrived before the owning store was mounted
 	 *  (snapshot→subscribe window). Applied when the store is created. */
 	const deferredResolutionsRef = useRef(new Map<string, { approvals: Set<string>; asks: Set<string> }>());
@@ -2338,7 +2391,23 @@ function AppInner(): ReactNode {
 				// A session open beside the active chat owns its own store: route
 				// its envelopes there before the active-store cross-session guard
 				// drops them. Global/provider envelopes have no session owner.
-				if (event.kind !== "global-event" && !event.kind.startsWith("provider-") && applySideSessionEvent(event)) {
+				// Exception: ask/MCP envelopes for a PARKED main store fall
+				// through to the app-level handlers below — side routing would
+				// consume them into (listener-less) side channels, and the warm
+				// return path never re-subscribes to recover them.
+				const parkedMainInteractive =
+					(event.kind === "ask-request" ||
+						event.kind === "ask-request-end" ||
+						event.kind === "mcp-auth-request" ||
+						event.kind === "mcp-auth-request-end") &&
+					typeof event.sessionId === "string" &&
+					retainedStoresRef.current.has(event.sessionId);
+				if (
+					!parkedMainInteractive &&
+					event.kind !== "global-event" &&
+					!event.kind.startsWith("provider-") &&
+					applySideSessionEvent(event)
+				) {
 					return;
 				}
 				// A settlement for a session whose store is not mounted yet (the
@@ -3132,6 +3201,30 @@ function AppInner(): ReactNode {
 	// (modes.list failed 的根源)。同一 session 的重复打开复用进行中的那次请求,
 	// 不重复 resume——重复激活没有增量收益,而重试链需要那次尝试的真实结果。
 	const openInFlightRef = useRef(new Map<string, Promise<SessionOpenOutcome>>());
+	// Hover/press warm-up snapshots (openchamber prefetch parity): a sidebar
+	// hover starts the resume RPC — daemon reactivation included — so the
+	// click that follows joins the same promise instead of paying the
+	// latency serially. Consumed by doOpenSession within 30s on the same
+	// socket; capped because each entry pins a tail snapshot in memory.
+	const prefetchInitialsRef = useRef(
+		new Map<string, { client: RpcClient; promise: Promise<SessionInitialSnapshot>; startedAt: number }>(),
+	);
+	const prefetchSession = useCallback((sessionId: string): void => {
+		const client = rpcRef.current;
+		if (!client) return;
+		if (storeRef.current?.sessionId === sessionId) return;
+		if (retainedStoresRef.current.has(sessionId)) return;
+		if (openInFlightRef.current.has(sessionId)) return;
+		if (prefetchInitialsRef.current.has(sessionId)) return;
+		while (prefetchInitialsRef.current.size >= 8) {
+			const oldest = prefetchInitialsRef.current.keys().next().value as string | undefined;
+			if (oldest === undefined) break;
+			prefetchInitialsRef.current.delete(oldest);
+		}
+		const promise = fetchSessionInitial(client, sessionId);
+		promise.catch(() => {});
+		prefetchInitialsRef.current.set(sessionId, { client, promise, startedAt: Date.now() });
+	}, []);
 	// Give up on a session and return to the welcome page: dispose the dead
 	// store and clear the selection so the next open starts clean. Only the
 	// session still on screen may be abandoned — a newer selection owns the
@@ -3144,6 +3237,7 @@ function AppInner(): ReactNode {
 		}
 		setSessionLoading(false);
 		setWaitSeconds(0);
+		retainedStoresRef.current?.drop(sessionId);
 		storeRef.current?.dispose();
 		storeRef.current = null;
 		setStore(null);
@@ -3200,273 +3294,15 @@ function AppInner(): ReactNode {
 			// animation) on every session switch. Only on failure do we fall
 			// back to the welcome state.
 			const previous = storeRef.current;
-			// Session-open loading overlay (React-Bits-style skeleton): history
-			// sessions are reactivated on demand and the RPC can take seconds on
-			// a cold open — show the skeleton only when the wait actually
-			// exceeds the flicker threshold, clear it when the store lands.
-			if (sessionLoadingTimerRef.current !== null) clearTimeout(sessionLoadingTimerRef.current);
-			// Switching away from an open session: show the skeleton immediately so
-			// the previous transcript's scroll does not keep painting under the new
-			// selection. From the welcome page, keep a short flicker threshold.
-			const armLoading = (): void => {
-				// Invalidate any deferred clear scheduled by a previous open.
-				sessionLoadingTokenRef.current += 1;
-				setSessionLoading(true);
-				// Elapsed counter for the skeleton: the wait is real work (a
-				// cold history open reactivates on demand), and a live number
-				// tells the user it is progressing rather than stuck.
-				setWaitSeconds(1);
-				sessionLoadingTimerRef.current = setInterval(() => {
-					setWaitSeconds(s => s + 1);
-				}, 1_000);
-				sessionLoadingTimerRef.current.unref?.();
-			};
-			if (previous !== null && previous.sessionId !== sessionId) {
-				armLoading();
-			} else {
-				sessionLoadingTimerRef.current = setTimeout(armLoading, 250);
-			}
-			setUnreadSessions(prev => {
-				if (!prev.has(sessionId)) return prev;
-				const next = new Set(prev);
-				next.delete(sessionId);
-				// Opening the session marks its notifications read — tell the
-				// bubble window to dismiss that session's completion/error
-				// bubbles (they persist until read; this is the read 闭环).
-				try {
-					const api = (
-						window as unknown as {
-							electronAPI?: { petActivity?(p: unknown): Promise<unknown> };
-						}
-					).electronAPI;
-					if (companionEnabled() && companionPlacement() === "desktop") {
-						void api?.petActivity?.({ dismissSessions: [sessionId] });
-					}
-				} catch {
-					// pet bridge unavailable — bubbles just stay until dismissed
-				}
-				return next;
-			});
-			// The previous session's pause state must never leak into the new one.
-			setPauseInfo({ sessionId, paused: false, pausedAt: null });
-			try {
-				// Live sessions subscribe (streaming); history sessions resume
-				// (snapshot-only, no live stream). Both return the same snapshot
-				// shape, so one store path serves both. Live sessions additionally
-				// carry stream-only visual hydration (running tool calls + owned
-				// subagent progress) so switching back restores the composer
-				// dock / swarm card immediately instead of waiting for a frame.
-				let initial: {
-					entries: unknown[];
-					state?: unknown;
-					cursor: number;
-					header?: { cwd?: string };
-					activeTools?: {
-						toolCallId: string;
-						toolName: string;
-						args: unknown;
-						intent?: string;
-						partialResult?: unknown;
-						startedAt: number;
-					}[];
-					agentsProgress?: SubagentProgressPayload[];
-				} | null = null;
-				try {
-					// Snapshot + stream ticket in one request. The daemon serves
-					// the snapshot first, then attaches this connection after the
-					// response (activating a history session on the way, so the
-					// live-status RPCs that follow have a session to read).
-					// subscribe remains only as the explicit-stream fallback below.
-					const res = await client.request<{
-						stream: string | null;
-						snapshot: {
-							entries: unknown[];
-							state?: unknown;
-							cursor: number;
-							header?: { cwd?: string };
-							tail?: { hasMore: boolean; beforeId: string | null };
-							activeTools?: {
-								toolCallId: string;
-								toolName: string;
-								args: unknown;
-								intent?: string;
-								partialResult?: unknown;
-								startedAt: number;
-							}[];
-							agentsProgress?: SubagentProgressPayload[];
-							pendingApprovals?: Array<{ requestId: string; tool: string; prompt?: string }>;
-							pendingAsks?: AskRequest[];
-							pendingMcpAuth?: McpAuthRequest[];
-						};
-					}>("session.resume", { sessionId });
-					initial = res.snapshot;
-					for (const pending of res.snapshot.pendingAsks ?? []) upsertPendingAsk({ ...pending, sessionId });
-					const firstPendingMcpAuth = res.snapshot.pendingMcpAuth?.[0];
-					if (firstPendingMcpAuth) setPendingMcpAuth({ ...firstPendingMcpAuth, sessionId, state: "pending" });
-				} catch {
-					// Defensive fallback: explicit stream attach (activates the
-					// session — reserved for paths where resume is unavailable).
-					const res = await client.request<{
-						stream: string | null;
-						initial: {
-							entries: unknown[];
-							state?: unknown;
-							cursor: number;
-							header?: { cwd?: string };
-							tail?: { hasMore: boolean; beforeId: string | null };
-							activeTools?: {
-								toolCallId: string;
-								toolName: string;
-								args: unknown;
-								intent?: string;
-								partialResult?: unknown;
-								startedAt: number;
-							}[];
-							agentsProgress?: SubagentProgressPayload[];
-							pendingApprovals?: Array<{ requestId: string; tool: string; prompt?: string }>;
-							pendingAsks?: AskRequest[];
-							pendingMcpAuth?: McpAuthRequest[];
-						};
-					}>("session.subscribe", { sessionId });
-					initial = res.initial;
-					for (const pending of res.initial.pendingAsks ?? []) upsertPendingAsk({ ...pending, sessionId });
-					const firstPendingMcpAuth = res.initial.pendingMcpAuth?.[0];
-					if (firstPendingMcpAuth) setPendingMcpAuth({ ...firstPendingMcpAuth, sessionId, state: "pending" });
-				}
-				// A newer user action (another session opened while this RPC was
-				// in flight) supersedes this result: mounting the stale session's
-				// store would paint the wrong transcript under the new highlight
-				// and leak its model into the composer preselect.
-				if (selectedIdRef.current !== sessionId) return { status: "superseded" };
-
-				const cwd =
-					typeof (initial as { header?: { cwd?: unknown } } | null)?.header?.cwd === "string"
-						? (initial as { header: { cwd: string } }).header.cwd
-						: "";
-				// Preselect the session's current model (live: state.model; history:
-				// the persisted header.model choice) so the composer selector shows
-				// what the session actually uses instead of the welcome default.
-				const header = (initial as { header?: { model?: string; title?: string } } | null)?.header;
-				const state = (
-					initial as {
-						state?: { model?: { id?: string; provider?: string } };
-					} | null
-				)?.state;
-				const sessionModel =
-					header?.model ?? (state?.model?.id ? `${state.model.provider}/${state.model.id}` : null);
-				if (sessionModel) setPresetModelId(sessionModel);
-				previous?.dispose();
-				const next = new GuiSessionStore(
-					sessionId,
-					{
-						entries: (initial?.entries ?? []) as never,
-						state: initial?.state as never,
-						cursor: initial?.cursor ?? 0,
-						roundDurations: (initial as { roundDurations?: [number, number][] } | null)?.roundDurations,
-						tail: (
-							initial as {
-								tail?: { hasMore: boolean; beforeId: string | null };
-							} | null
-						)?.tail,
-						activeTools: initial?.activeTools,
-						agentsProgress: initial?.agentsProgress,
-						pendingApprovals: (
-							initial as {
-								pendingApprovals?: Array<{ requestId: string; tool: string; prompt?: string }>;
-							} | null
-						)?.pendingApprovals,
-						projections: (
-							initial as {
-								projections?: { values: Record<string, unknown>; seq: number };
-							} | null
-						)?.projections,
-					},
-					cwd,
-					{
-						// A bot conversation keeps its context rewrite unnoticeable,
-						// so its compaction marks are withheld; the workbench keeps
-						// them. Decided from the opened header — the same lane the
-						// sidebar card would report.
-						showsCompactionMarks: () =>
-							showsCompactionMarks(
-								laneOfHeader(
-									(initial as { header?: { kind?: string; owner?: { kind?: string } } } | null)?.header,
-								),
-							),
-						// Who speaks in this session, for the stamps on its notes:
-						// a bot/group lane's owner id + published name (the same
-						// agentRole the lane label reads). Resolved per dispatch
-						// from the live meta map, so a rename lands immediately.
-						notifySender: () => {
-							const role = sessionMetaRef.current.get(sessionId)?.agentRole;
-							if (!role?.ownerId || (role.id !== "bot" && role.id !== "group")) return undefined;
-							return {
-								member: role.ownerId,
-								...(role.name?.trim() ? { memberLabel: role.name.trim() } : {}),
-							};
-						},
-						// M1.4 gap fill: the store detected a journal-seq hole in
-						// the event stream — replay everything after its
-						// watermark through the normal push channel.
-						onGapDetected: async (afterSeq: number) => {
-							const r = await client.request<{
-								ok?: boolean;
-								resyncRequired?: boolean;
-							}>("session.catchup", {
-								sessionId,
-								afterSeq,
-							});
-							return { resyncRequired: r?.resyncRequired === true };
-						},
-						// Unrecoverable gap (compaction / guard timeout): the only
-						// honest recovery is the whole-snapshot re-subscribe the
-						// open path already implements.
-						onResyncRequired: () => {
-							void openSessionRef.current?.(sessionId);
-						},
-						// session_leaf_moved (daemon broadcast after session.branchAt
-						// — 撤回/编辑/重试/branch switch): the active path changed
-						// server-side with no entries appended, so re-fetch the
-						// snapshot and swap the view IN PLACE. The store identity
-						// is preserved (openSession would tear down the chat view's
-						// pinned leaf + jump-back dock); the fresh snapshot's
-						// cursor re-aligns the journal watermark, so catchup
-						// replays landing at seqs ≤ cursor drop as duplicates.
-						onLeafMoved: async () => {
-							try {
-								const res = await client.request<{
-									snapshot: {
-										entries: unknown[];
-										state?: unknown;
-										cursor: number;
-										roundDurations?: [number, number][];
-										tail?: { hasMore: boolean; beforeId: string | null };
-									};
-								}>("session.resume", { sessionId });
-								// Same wire→view casts the open path applies: the daemon
-								// snapshot carries loose wire shapes the store projects
-								// into its typed view.
-								storeRef.current?.reloadFromSnapshot({
-									entries: res.snapshot.entries as never,
-									state: res.snapshot.state as never,
-									cursor: res.snapshot.cursor,
-									roundDurations: res.snapshot.roundDurations,
-									tail: res.snapshot.tail,
-								});
-							} catch {
-								// History session gone / daemon restarting / older
-								// daemon without the broadcast: the reconnect path
-								// re-opens the session; nothing to do here.
-							}
-						},
-					},
-				);
-				storeRef.current = next;
-				setStore(next);
+			// Shared open tail for the cold path (fresh store) and the warm
+			// path (retained store painted instantly): settle deferred
+			// resolutions, swap the view, lift the skeleton after paint, and
+			// refresh pause status without gating the verdict.
+			const finishOpen = (openedStore: GuiSessionStore): SessionOpenOutcome => {
 				// Apply settlements that arrived while this store was being built.
 				const deferredResolutions = deferredResolutionsRef.current.get(sessionId);
 				if (deferredResolutions) {
-					for (const requestId of deferredResolutions.approvals) next.dismissApproval(requestId);
+					for (const requestId of deferredResolutions.approvals) openedStore.dismissApproval(requestId);
 					if (deferredResolutions.asks.size > 0) {
 						const settled = deferredResolutions.asks;
 						setPendingAsks(current => current.filter(item => !settled.has(item.requestId)));
@@ -3524,6 +3360,251 @@ function AppInner(): ReactNode {
 						// older daemon without pause RPC — header button stays hidden
 					});
 				return { status: "opened" };
+			};
+			// Session-open loading overlay (React-Bits-style skeleton): history
+			// sessions are reactivated on demand and the RPC can take seconds on
+			// a cold open — show the skeleton only when the wait actually
+			// exceeds the flicker threshold, clear it when the store lands.
+			if (sessionLoadingTimerRef.current !== null) clearTimeout(sessionLoadingTimerRef.current);
+			// Switching away from an open session: hold the previous transcript
+			// uncovered for up to 400ms (openchamber's switch-hold) — local
+			// opens land well inside that and never flash a skeleton, while a
+			// slow cold open still covers the stale session instead of letting
+			// its scroll paint under the new selection indefinitely. From the
+			// welcome page, keep the shorter flicker threshold.
+			const armLoading = (): void => {
+				// Invalidate any deferred clear scheduled by a previous open.
+				sessionLoadingTokenRef.current += 1;
+				setSessionLoading(true);
+				// Elapsed counter for the skeleton: the wait is real work (a
+				// cold history open reactivates on demand), and a live number
+				// tells the user it is progressing rather than stuck.
+				setWaitSeconds(1);
+				sessionLoadingTimerRef.current = setInterval(() => {
+					setWaitSeconds(s => s + 1);
+				}, 1_000);
+				sessionLoadingTimerRef.current.unref?.();
+			};
+			if (previous !== null && previous.sessionId !== sessionId) {
+				sessionLoadingTimerRef.current = setTimeout(armLoading, 400);
+			} else {
+				sessionLoadingTimerRef.current = setTimeout(armLoading, 250);
+			}
+			setUnreadSessions(prev => {
+				if (!prev.has(sessionId)) return prev;
+				const next = new Set(prev);
+				next.delete(sessionId);
+				// Opening the session marks its notifications read — tell the
+				// bubble window to dismiss that session's completion/error
+				// bubbles (they persist until read; this is the read 闭环).
+				try {
+					const api = (
+						window as unknown as {
+							electronAPI?: { petActivity?(p: unknown): Promise<unknown> };
+						}
+					).electronAPI;
+					if (companionEnabled() && companionPlacement() === "desktop") {
+						void api?.petActivity?.({ dismissSessions: [sessionId] });
+					}
+				} catch {
+					// pet bridge unavailable — bubbles just stay until dismissed
+				}
+				return next;
+			});
+			// The previous session's pause state must never leak into the new one.
+			setPauseInfo({ sessionId, paused: false, pausedAt: null });
+			// Warm path: a retained store for this session paints immediately
+			// (take() already unregistered it from the side-session pump, so
+			// the active-store routing owns its envelopes again) and the
+			// journal catchup replay reconciles whatever it missed while
+			// parked — resyncRequired escalates through the store's own
+			// onResyncRequired hook into a fresh cold open. A same-session
+			// reopen (restore/resync) skips this: the active store is
+			// replaced by a fresh snapshot there, by design.
+			const retainedHit = retainedStoresRef.current.take(sessionId);
+			if (retainedHit && retainedHit !== previous) {
+				if (sessionLoadingTimerRef.current !== null) {
+					clearTimeout(sessionLoadingTimerRef.current);
+					sessionLoadingTimerRef.current = null;
+				}
+				storeRef.current = retainedHit;
+				setStore(retainedHit);
+				const retainedModel = retainedHit.getSnapshot().state?.model;
+				if (retainedModel?.id) {
+					setPresetModelId(
+						retainedModel.provider ? `${retainedModel.provider}/${retainedModel.id}` : retainedModel.id,
+					);
+				}
+				retainedHit.requestCatchupReplay();
+				return finishOpen(retainedHit);
+			}
+			try {
+				// Live sessions subscribe (streaming); history sessions resume
+				// (snapshot-only, no live stream). Both return the same snapshot
+				// shape, so one store path serves both. Live sessions additionally
+				// carry stream-only visual hydration (running tool calls + owned
+				// subagent progress) so switching back restores the composer
+				// dock / swarm card immediately instead of waiting for a frame.
+				// Consume a hover warm-up when the click follows it closely on
+				// the same socket — the reactivation latency is already paid.
+				// A stale or failed warm-up falls through to a fresh fetch: a
+				// snapshot older than the watermark would paint behind the
+				// live journal instead of an edge-triggered event covering it.
+				let initial: SessionInitialSnapshot | null = null;
+				const prefetched = prefetchInitialsRef.current.get(sessionId);
+				if (prefetched) prefetchInitialsRef.current.delete(sessionId);
+				if (prefetched && prefetched.client === client && Date.now() - prefetched.startedAt < 30_000) {
+					try {
+						initial = await prefetched.promise;
+					} catch {
+						initial = await fetchSessionInitial(client, sessionId);
+					}
+				} else {
+					initial = await fetchSessionInitial(client, sessionId);
+				}
+				for (const pending of initial.pendingAsks ?? []) upsertPendingAsk({ ...pending, sessionId });
+				const firstPendingMcpAuth = initial.pendingMcpAuth?.[0];
+				if (firstPendingMcpAuth) setPendingMcpAuth({ ...firstPendingMcpAuth, sessionId, state: "pending" });
+				// A newer user action (another session opened while this RPC was
+				// in flight) supersedes this result: mounting the stale session's
+				// store would paint the wrong transcript under the new highlight
+				// and leak its model into the composer preselect.
+				if (selectedIdRef.current !== sessionId) return { status: "superseded" };
+
+				const cwd =
+					typeof (initial as { header?: { cwd?: unknown } } | null)?.header?.cwd === "string"
+						? (initial as { header: { cwd: string } }).header.cwd
+						: "";
+				// Preselect the session's current model (live: state.model; history:
+				// the persisted header.model choice) so the composer selector shows
+				// what the session actually uses instead of the welcome default.
+				const header = (initial as { header?: { model?: string; title?: string } } | null)?.header;
+				const state = (
+					initial as {
+						state?: { model?: { id?: string; provider?: string } };
+					} | null
+				)?.state;
+				const sessionModel =
+					header?.model ?? (state?.model?.id ? `${state.model.provider}/${state.model.id}` : null);
+				if (sessionModel) setPresetModelId(sessionModel);
+				// Park the outgoing store for a warm return (it keeps applying
+				// its envelopes via the side-session registry); a same-session
+				// reopen instead replaces it with this fresh snapshot — that
+				// replace-in-place is the resync semantics restore relies on.
+				if (previous && previous.sessionId === sessionId) previous.dispose();
+				else if (previous) retainedStoresRef.current.retain(previous);
+				const next = new GuiSessionStore(
+					sessionId,
+					{
+						entries: (initial?.entries ?? []) as never,
+						state: initial?.state as never,
+						cursor: initial?.cursor ?? 0,
+						roundDurations: (initial as { roundDurations?: [number, number][] } | null)?.roundDurations,
+						tail: (
+							initial as {
+								tail?: { hasMore: boolean; beforeId: string | null };
+							} | null
+						)?.tail,
+						activeTools: initial?.activeTools,
+						agentsProgress: initial?.agentsProgress,
+						pendingApprovals: (
+							initial as {
+								pendingApprovals?: Array<{ requestId: string; tool: string; prompt?: string }>;
+							} | null
+						)?.pendingApprovals,
+						projections: (
+							initial as {
+								projections?: { values: Record<string, unknown>; seq: number };
+							} | null
+						)?.projections,
+					},
+					cwd,
+					{
+						// A bot conversation keeps its context rewrite unnoticeable,
+						// so its compaction marks are withheld; the workbench keeps
+						// them. Decided from the opened header — the same lane the
+						// sidebar card would report.
+						showsCompactionMarks: () =>
+							showsCompactionMarks(
+								laneOfHeader(
+									(initial as { header?: { kind?: string; owner?: { kind?: string } } } | null)?.header,
+								),
+							),
+						// Who speaks in this session, for the stamps on its notes:
+						// a bot/group lane's owner id + published name (the same
+						// agentRole the lane label reads). Resolved per dispatch
+						// from the live meta map, so a rename lands immediately.
+						notifySender: () => {
+							const role = sessionMetaRef.current.get(sessionId)?.agentRole;
+							if (!role?.ownerId || (role.id !== "bot" && role.id !== "group")) return undefined;
+							return {
+								member: role.ownerId,
+								...(role.name?.trim() ? { memberLabel: role.name.trim() } : {}),
+							};
+						},
+						// M1.4 gap fill: the store detected a journal-seq hole in
+						// the event stream — replay everything after its
+						// watermark through the normal push channel.
+						onGapDetected: async (afterSeq: number) => {
+							// Current client, not the construction-time capture: a
+							// retained store may outlive a reconnect, and its
+							// activation catchup must ride the live socket.
+							const current = rpcRef.current ?? client;
+							const r = await current.request<{
+								ok?: boolean;
+								resyncRequired?: boolean;
+							}>("session.catchup", {
+								sessionId,
+								afterSeq,
+							});
+							return { resyncRequired: r?.resyncRequired === true };
+						},
+						// Unrecoverable gap (compaction / guard timeout): the only
+						// honest recovery is the whole-snapshot re-subscribe the
+						// open path already implements.
+						onResyncRequired: () => {
+							void openSessionRef.current?.(sessionId);
+						},
+						// session_leaf_moved (daemon broadcast after session.branchAt
+						// — 撤回/编辑/重试/branch switch): the active path changed
+						// server-side with no entries appended, so re-fetch the
+						// snapshot and swap the view IN PLACE. The store identity
+						// is preserved (openSession would tear down the chat view's
+						// pinned leaf + jump-back dock); the fresh snapshot's
+						// cursor re-aligns the journal watermark, so catchup
+						// replays landing at seqs ≤ cursor drop as duplicates.
+						onLeafMoved: async () => {
+							try {
+								const res = await client.request<{
+									snapshot: {
+										entries: unknown[];
+										state?: unknown;
+										cursor: number;
+										roundDurations?: [number, number][];
+										tail?: { hasMore: boolean; beforeId: string | null };
+									};
+								}>("session.resume", { sessionId });
+								// Same wire→view casts the open path applies: the daemon
+								// snapshot carries loose wire shapes the store projects
+								// into its typed view.
+								storeRef.current?.reloadFromSnapshot({
+									entries: res.snapshot.entries as never,
+									state: res.snapshot.state as never,
+									cursor: res.snapshot.cursor,
+									roundDurations: res.snapshot.roundDurations,
+									tail: res.snapshot.tail,
+								});
+							} catch {
+								// History session gone / daemon restarting / older
+								// daemon without the broadcast: the reconnect path
+								// re-opens the session; nothing to do here.
+							}
+						},
+					},
+				);
+				storeRef.current = next;
+				setStore(next);
+				return finishOpen(next);
 			} catch (err) {
 				if (sessionLoadingTimerRef.current !== null) {
 					clearTimeout(sessionLoadingTimerRef.current);
@@ -6088,6 +6169,7 @@ function AppInner(): ReactNode {
 							selectedId={selectedId}
 							rpc={rpc ?? undefined}
 							onSelect={selectSession}
+							onPrefetchSession={prefetchSession}
 							onNewSession={startNewTask}
 							onNewSessionInProject={cwd => {
 								void createSession({ cwd });

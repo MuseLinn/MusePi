@@ -65,6 +65,42 @@ export function createTurnDeriveCache(): TurnDeriveCache {
 	return { spans: new Map(), lastSig: null, lastResult: null, firstObj: null, lastObj: null };
 }
 
+/**
+ * Bounded per-session cache registry: a transcript remounts on every
+ * session switch (`key={sessionId}` at the host), and resetting the derive
+ * cache there threw away the per-round spans the previous visit had paid
+ * for — with a retained session store the entry OBJECTS are the same, so
+ * the identity-guarded spans hit again and a warm return skips the full
+ * re-derive. Safety does not depend on the retention: spans verify their
+ * endpoint objects and the signature short-circuit verifies first/last
+ * identity, so rebuilt entries simply miss and prune. LRU-capped so the
+ * registry cannot pin every session the GUI ever opened.
+ */
+export const MAX_SESSION_DERIVE_CACHES = 4;
+const sessionDeriveCaches = new Map<string, TurnDeriveCache>();
+
+export function sessionDeriveCache(sessionKey: string): TurnDeriveCache {
+	const hit = sessionDeriveCaches.get(sessionKey);
+	if (hit) {
+		sessionDeriveCaches.delete(sessionKey);
+		sessionDeriveCaches.set(sessionKey, hit);
+		return hit;
+	}
+	const cache = createTurnDeriveCache();
+	sessionDeriveCaches.set(sessionKey, cache);
+	while (sessionDeriveCaches.size > MAX_SESSION_DERIVE_CACHES) {
+		const oldest = sessionDeriveCaches.keys().next().value as string | undefined;
+		if (oldest === undefined) break;
+		sessionDeriveCaches.delete(oldest);
+	}
+	return cache;
+}
+
+/** Drop every retained cache (tests; a fresh GUI lifetime). */
+export function resetSessionDeriveCaches(): void {
+	sessionDeriveCaches.clear();
+}
+
 function entryId(e: SessionEntry | undefined, posFallback: number): string {
 	const id = (e as { id?: unknown } | undefined)?.id;
 	return typeof id === "string" && id.length > 0 ? id : `pos:${posFallback}`;

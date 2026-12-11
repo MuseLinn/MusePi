@@ -139,6 +139,7 @@ export function SessionSidebar({
 	sessionMeta,
 	selectedId,
 	onSelect,
+	onPrefetchSession,
 	onNewSession,
 	onNewSessionInProject,
 	onDisconnect,
@@ -198,6 +199,11 @@ export function SessionSidebar({
 	>;
 	selectedId: string | null;
 	onSelect(id: string): void;
+	/** Hover/press warm-up for a row (snapshot prefetch): intent arrives
+	 *  before the click lands, so the open joins an in-flight fetch instead
+	 *  of paying the daemon latency serially. Delegated at the aside via
+	 *  `data-session-id` row roots, so no per-row prop threading. */
+	onPrefetchSession?(sessionId: string): void;
 	onNewSession(memoryMode?: SessionMemoryMode): void;
 	/** Create a session rooted at one project row (hover "+"). */
 	onNewSessionInProject?(cwd: string): void;
@@ -1127,10 +1133,20 @@ export function SessionSidebar({
 			},
 		]);
 	};
+	const prefetchFromPointerTarget = (target: EventTarget | null): void => {
+		const id =
+			target instanceof HTMLElement
+				? target.closest<HTMLElement>("[data-session-id]")?.dataset.sessionId
+				: undefined;
+		if (id) onPrefetchSession?.(id);
+	};
 	return (
 		<aside
 			className={`gui-pane-side gui-pane-side--immersive flex h-full flex-shrink-0 flex-col overflow-hidden${collapsed ? " gui-pane-side--collapsed" : ""}`}
 			style={{ width: collapsed ? 0 : (width ?? 256) }}
+			onPointerOver={e => prefetchFromPointerTarget(e.target)}
+			onPointerDown={e => prefetchFromPointerTarget(e.target)}
+			onFocus={e => prefetchFromPointerTarget(e.target)}
 		>
 			<div className="flex h-full min-h-0 w-full flex-col">
 				{/* Traffic-light clearance (macOS overlay title bar, y=14). */}

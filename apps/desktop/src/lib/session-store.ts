@@ -767,6 +767,28 @@ export class GuiSessionStore {
 		return this.#sessionId;
 	}
 
+	/** True once the gap guard gave up on this instance (#triggerResync): the
+	 *  store only answers skips afterwards and must be REPLACED, never reused
+	 *  or retained — its hooks already asked the host for a fresh open. */
+	get resyncTriggered(): boolean {
+		return this.#resyncTriggered;
+	}
+
+	/**
+	 * Ask the daemon to replay every journal record after the watermark
+	 * (the same catchup a detected gap arms). The retained-store activation
+	 * path calls this when a kept-alive store returns to the foreground:
+	 * records it missed while parked — or never saw because the pump was
+	 * routed elsewhere — flow back through apply() in order, and a
+	 * checkpoint-divergent watermark escalates to a full resync instead of
+	 * painting stale forever. Returns false when no gap hook is wired.
+	 */
+	requestCatchupReplay(): boolean {
+		if (!this.#hooks.onGapDetected) return false;
+		this.#requestCatchup();
+		return true;
+	}
+
 	/** Notification template context (Settings → 通知与音效): resolved from
 	 *  the live snapshot at event time; per-event extras override. */
 	#notifyCtx(extra: NotifyContext): NotifyContext {

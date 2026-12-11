@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionEntry } from "@musepi/pi-wire";
-import { createTurnDeriveCache, deriveTurns, deriveTurnsUncached } from "./turn-derive";
+import {
+	createTurnDeriveCache,
+	deriveTurns,
+	deriveTurnsUncached,
+	resetSessionDeriveCaches,
+	sessionDeriveCache,
+} from "./turn-derive";
 
 /** Minimal EntryBase fields shared by every SessionEntry. */
 const base = { parentId: null, timestamp: "0" };
@@ -202,5 +208,60 @@ describe("turn derive runs (one structural pass)", () => {
 		// the same result object, so the transcript's memos stay valid.
 		expect(deriveTurns(entries, false, cache).runs).toBe(cached.runs);
 		expect(cached.runs.map(run => run.headIdx)).toEqual([1]);
+	});
+});
+
+describe("session derive cache registry", () => {
+	test("a remount with the same sessionKey reuses the cache and its references", () => {
+		resetSessionDeriveCaches();
+		const entries = [userMsg(), assistantText("hello")];
+		const firstMount = sessionDeriveCache("ses-warm");
+		const first = deriveTurns(entries, false, firstMount);
+
+		// Simulated remount: a later render asks the registry again and gets
+		// the identical cache, so the unchanged entries return the identical
+		// result object instead of a full re-derive.
+		const secondMount = sessionDeriveCache("ses-warm");
+		expect(secondMount).toBe(firstMount);
+		expect(deriveTurns(entries, false, secondMount)).toBe(first);
+		resetSessionDeriveCaches();
+	});
+
+	test("different sessions never share a cache; the registry is LRU-capped", () => {
+		resetSessionDeriveCaches();
+		const a = sessionDeriveCache("ses-a");
+		expect(sessionDeriveCache("ses-b")).not.toBe(a);
+		// Touch a so b becomes the least recently used, then overflow the cap
+		// (4): b is evicted first, a survives.
+		expect(sessionDeriveCache("ses-a")).toBe(a);
+		sessionDeriveCache("ses-c");
+		sessionDeriveCache("ses-d");
+		sessionDeriveCache("ses-e");
+		expect(sessionDeriveCache("ses-a")).toBe(a);
+		resetSessionDeriveCaches();
+		expect(sessionDeriveCache("ses-a")).not.toBe(a);
+		resetSessionDeriveCaches();
+	});
+
+	test("rebuilt entry objects miss the identity guards and re-derive correctly", () => {
+		resetSessionDeriveCaches();
+		const cache = sessionDeriveCache("ses-rebuilt");
+		const built = [userMsg(), assistantText("same text")];
+		const first = deriveTurns(built, false, cache);
+		// A fresh snapshot produces NEW objects carrying the SAME ids:
+		// the span key matches by id, so only the endpoint-identity guard
+		// stands between this call and serving the previous visit's spans.
+		const rebuilt = built.map(entry =>
+			withId({
+				...entry,
+				id: (entry as { id: string }).id,
+				message: (entry as { message: unknown }).message,
+			}),
+		);
+		const second = deriveTurns(rebuilt, false, cache);
+		expect(second.folds).toEqual(first.folds);
+		expect(second.units).toEqual(first.units);
+		expect(second).not.toBe(first);
+		resetSessionDeriveCaches();
 	});
 });
