@@ -1831,7 +1831,10 @@ function toggleTrayMenu(bounds, clickPoint) {
 }
 
 function hideTrayMenu() {
-	if (trayMenuWindow && !trayMenuWindow.isDestroyed()) trayMenuWindow.hide();
+	if (trayMenuWindow && !trayMenuWindow.isDestroyed() && trayMenuWindow.isVisible()) {
+		trayLog("menu hide (action)");
+		trayMenuWindow.hide();
+	}
 }
 
 // Tray menu window IPC — actions reuse the shared tray action router.
@@ -1839,7 +1842,10 @@ ipcMain.on("tray-menu:action", (_event, payload) => {
 	trayLog(`ipc action ${JSON.stringify(payload)}`);
 	const { type, ...params } = payload ?? {};
 	handleTrayAction({ type, ...params });
-	if (type !== "quit") hideTrayMenu();
+	// Click intents dismiss the menu; geometry reports must not. set-size
+	// lands ~20ms after show (renderer observers) — hiding on it flashed
+	// the menu open and shut on every warm right-click.
+	if (type !== "quit" && type !== "set-size") hideTrayMenu();
 });
 
 // ── Single-window content sizing (merged 2026-09-16) ────────────────────

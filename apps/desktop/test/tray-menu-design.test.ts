@@ -101,6 +101,16 @@ describe("tray menu design", () => {
 		expect(block).not.toContain("transparent: true,");
 	});
 
+	test("geometry reports (set-size) never dismiss the menu", () => {
+		// The tray-menu:action IPC handler hides the menu after handling
+		// (click intents dismiss). set-size is a ResizeObserver geometry
+		// report that lands ~20ms after show — hiding on it flashed the
+		// menu open-and-closed on every warm right-click (tray diag:
+		// show -> set-size -> silent hide, four times in a row).
+		const main = read("apps/desktop/electron/main.cjs");
+		expect(main).toContain('type !== "set-size"');
+	});
+
 	test("zero usage shows only the empty note, not a Token 0 totals line", () => {
 		const src = read(MAIN);
 		expect(src).toContain("usageRows.length > 0");
