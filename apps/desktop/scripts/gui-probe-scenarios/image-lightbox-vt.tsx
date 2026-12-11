@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ImageLightbox, unmarkImageOrigin } from "@musepi/client-core";
+import { ImageLightbox, Markdown, unmarkImageOrigin } from "@musepi/client-core";
 import { morphSurfaceBack, morphSurfaceFrom } from "../../src/lib/view-transition";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
@@ -85,6 +85,21 @@ function WaapiHost() {
 				onClose={closePreview}
 				onIndexChange={() => {}}
 			/>
+		</div>
+	);
+}
+
+/** Prose-image host: the assistant-reply wiring (Markdown +
+ *  onImagePreview) with the hit recorded in the DOM for measurement. */
+function MdPreviewHost() {
+	const [hit, setHit] = useState("");
+	return (
+		<div style={{ padding: 40 }}>
+			<Markdown
+				text={'```ui\nroot = Stack([Image("https://example.com/a.png", "shot alt", "cap")])\n```'}
+				onImagePreview={img => setHit(img.alt)}
+			/>
+			{hit ? <div data-probe-hit="">{hit}</div> : null}
 		</div>
 	);
 }
@@ -285,6 +300,28 @@ export default {
 			settledBackdropPresent: false,
 			settledOriginHidden: false,
 			settledVeilPresent: false,
+		},
+	},
+	"markdown-image-preview": {
+		capture: ".tr-md",
+		async render(root: HTMLElement) {
+			await mount(<MdPreviewHost />, root);
+		},
+		async measure(body: ParentNode) {
+			const img = body.querySelector<HTMLElement>(".tr-ui-image-src");
+			const cursor = img ? getComputedStyle(img).cursor : "missing";
+			img?.click();
+			await sleep(80);
+			return {
+				imgPresent: img !== null,
+				cursor,
+				hitAlt: body.querySelector("[data-probe-hit]")?.textContent ?? "",
+			};
+		},
+		expect: {
+			imgPresent: true,
+			cursor: "zoom-in",
+			hitAlt: "shot alt",
 		},
 	},
 } satisfies Record<string, GuiScenario>;

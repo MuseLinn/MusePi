@@ -951,6 +951,7 @@ export const Markdown = memo(function Markdown({
 	working = false,
 	repair = "off",
 	smoothStreaming,
+	onImagePreview,
 }: {
 	text: string;
 	basePath?: string;
@@ -973,6 +974,12 @@ export const Markdown = memo(function Markdown({
 	 *  Omitted → falls back to the `gui-chat-no-smooth` html class (the
 	 *  desktop chat pref), so peers and the web shell keep their behavior. */
 	smoothStreaming?: boolean;
+	/** Hosts that can open the image lightbox (assistant replies) wire
+	 *  this: a click on any prose `<img>` — markdown or ui-block-governed
+	 *  — reports the element (its `currentSrc` is already resolved).
+	 *  Omitted elsewhere (file previews, thinking, user text), where
+	 *  images stay inert. */
+	onImagePreview?(img: HTMLImageElement): void;
 }): ReactNode {
 	const highlight = useCodeHighlight();
 	// Long-message budget (craft-agents large-response parity): render only
@@ -1076,65 +1083,78 @@ export const Markdown = memo(function Markdown({
 	// copy/download via their toolbar menu (CSV/TSV/Markdown), extracted
 	// from the rendered DOM so inline markdown never leaks into the cells,
 	// and toggle their wide layout from the same toolbar.
-	const onCopy = useCallback((e: ReactMouseEvent<HTMLDivElement>): void => {
-		const target = e.target as HTMLElement;
-		// A UI block's controls answer the block, not the transcript.
-		if (handleAnswerClick(target)) {
-			e.preventDefault();
-			return;
-		}
-		// Chat link → managed in-app browser (proma AgentBrowserLinkProvider
-		// parity): http(s) link clicks dispatch musepi-open-url so ChatView can
-		// open them in the right-panel browser instead of the system browser
-		// (the old target=_blank opened a bare Electron window). Modifier
-		// clicks (ctrl/cmd) still open externally via the default behavior.
-		const linkEl = target.closest<HTMLElement>("a[href]");
-		if (linkEl && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
-			const href = linkEl.getAttribute("href") ?? "";
-			if (/^https?:\/\//i.test(href)) {
+	const onCopy = useCallback(
+		(e: ReactMouseEvent<HTMLDivElement>): void => {
+			const target = e.target as HTMLElement;
+			// A UI block's controls answer the block, not the transcript.
+			if (handleAnswerClick(target)) {
 				e.preventDefault();
-				window.dispatchEvent(new CustomEvent("musepi-open-url", { detail: { url: href } }));
 				return;
 			}
-		}
-		const pathEl = target.closest<HTMLElement>("[data-open-path]");
-		if (pathEl) {
-			const path = pathEl.getAttribute("data-open-path") ?? "";
-			// Desktop GUI: dispatch for right-panel preview (ChatView listens);
-			// fall back to the system default app when no panel handles it.
-			const bridge = electronBridge();
-			const openWith = bridge?.openWith;
-			if (openWith) {
-				let handled = false;
-				const onHandled = (ev: Event): void => {
-					if ((ev as CustomEvent<{ path: string }>).detail?.path === path) handled = true;
-				};
-				window.addEventListener("musepi-open-file", onHandled, { once: true });
-				window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path } }));
-				window.setTimeout(() => {
-					window.removeEventListener("musepi-open-file", onHandled);
-					if (!handled && path) void openWith("", path);
-				}, 120);
+			// Prose pictures (markdown or ui-block-governed) open the host's
+			// lightbox when the host wired a preview handler.
+			if (onImagePreview) {
+				const imgEl = target.closest<HTMLImageElement>("img");
+				if (imgEl && rootRef.current?.contains(imgEl)) {
+					e.preventDefault();
+					onImagePreview(imgEl);
+					return;
+				}
 			}
-			return;
-		}
-		// Only INLINE math still lives in the message string and needs this.
-		// A display formula, a code fence and a diagram are React blocks now, and
-		// they carry `.tr-code-copy` too — handling those here meant two writers
-		// for one button: this branch copied the wrong text (a display formula's
-		// wrapper includes the copy control's own label) and the block's own
-		// feedback was overwritten by the hash-keyed one.
-		const btn = target.closest<HTMLElement>(".tr-math-copy");
-		if (!btn) return;
-		const wrap = btn.closest<HTMLElement>(".tr-math");
-		const text = wrap?.querySelector<HTMLElement>('annotation[encoding="application/x-tex"]')?.textContent ?? "";
-		if (text === "") return;
-		const hash = btn.dataset.mathCopy ?? "";
-		void navigator.clipboard.writeText(text).then(() => {
-			setCopiedHash(hash);
-			window.setTimeout(() => setCopiedHash(cur => (cur === hash ? null : cur)), 1400);
-		});
-	}, []);
+			// Chat link → managed in-app browser (proma AgentBrowserLinkProvider
+			// parity): http(s) link clicks dispatch musepi-open-url so ChatView can
+			// open them in the right-panel browser instead of the system browser
+			// (the old target=_blank opened a bare Electron window). Modifier
+			// clicks (ctrl/cmd) still open externally via the default behavior.
+			const linkEl = target.closest<HTMLElement>("a[href]");
+			if (linkEl && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+				const href = linkEl.getAttribute("href") ?? "";
+				if (/^https?:\/\//i.test(href)) {
+					e.preventDefault();
+					window.dispatchEvent(new CustomEvent("musepi-open-url", { detail: { url: href } }));
+					return;
+				}
+			}
+			const pathEl = target.closest<HTMLElement>("[data-open-path]");
+			if (pathEl) {
+				const path = pathEl.getAttribute("data-open-path") ?? "";
+				// Desktop GUI: dispatch for right-panel preview (ChatView listens);
+				// fall back to the system default app when no panel handles it.
+				const bridge = electronBridge();
+				const openWith = bridge?.openWith;
+				if (openWith) {
+					let handled = false;
+					const onHandled = (ev: Event): void => {
+						if ((ev as CustomEvent<{ path: string }>).detail?.path === path) handled = true;
+					};
+					window.addEventListener("musepi-open-file", onHandled, { once: true });
+					window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path } }));
+					window.setTimeout(() => {
+						window.removeEventListener("musepi-open-file", onHandled);
+						if (!handled && path) void openWith("", path);
+					}, 120);
+				}
+				return;
+			}
+			// Only INLINE math still lives in the message string and needs this.
+			// A display formula, a code fence and a diagram are React blocks now, and
+			// they carry `.tr-code-copy` too — handling those here meant two writers
+			// for one button: this branch copied the wrong text (a display formula's
+			// wrapper includes the copy control's own label) and the block's own
+			// feedback was overwritten by the hash-keyed one.
+			const btn = target.closest<HTMLElement>(".tr-math-copy");
+			if (!btn) return;
+			const wrap = btn.closest<HTMLElement>(".tr-math");
+			const text = wrap?.querySelector<HTMLElement>('annotation[encoding="application/x-tex"]')?.textContent ?? "";
+			if (text === "") return;
+			const hash = btn.dataset.mathCopy ?? "";
+			void navigator.clipboard.writeText(text).then(() => {
+				setCopiedHash(hash);
+				window.setTimeout(() => setCopiedHash(cur => (cur === hash ? null : cur)), 1400);
+			});
+		},
+		[onImagePreview],
+	);
 
 	useLayoutEffect(() => {
 		const root = rootRef.current;
@@ -1354,7 +1374,9 @@ export const Markdown = memo(function Markdown({
 		<>
 			<div
 				ref={rootRef}
-				className={`tr-md${streaming ? " tr-md--streaming" : ""}${effectCls}`}
+				className={`tr-md${streaming ? " tr-md--streaming" : ""}${effectCls}${
+					onImagePreview ? " tr-md--image-preview" : ""
+				}`}
 				onClick={onCopy}
 				onInput={onBlockInput}
 			>

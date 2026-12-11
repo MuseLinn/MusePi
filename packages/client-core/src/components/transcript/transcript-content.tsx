@@ -1457,6 +1457,7 @@ function StreamingTextBlock({
 	pending,
 	working,
 	smoothStreaming,
+	onImagePreview,
 }: {
 	text: string;
 	/** This block is the message's last text block and the message is
@@ -1469,6 +1470,8 @@ function StreamingTextBlock({
 	 *  for it, a settled reply's diagnostics do not. */
 	working?: boolean;
 	smoothStreaming?: boolean;
+	/** Forwarded to Markdown: prose pictures (markdown / ui-block) preview. */
+	onImagePreview?(img: HTMLImageElement): void;
 }): ReactNode {
 	const [streaming, setStreaming] = useState(live);
 	// useLayoutEffect so the resume lands before paint (an idle → growing
@@ -1490,6 +1493,7 @@ function StreamingTextBlock({
 			working={working}
 			repair="reply"
 			smoothStreaming={smoothStreaming}
+			onImagePreview={onImagePreview}
 		/>
 	);
 }
@@ -1632,6 +1636,11 @@ export function AssistantBody({
 						pending={pending}
 						working={working}
 						smoothStreaming={smoothStreaming}
+						onImagePreview={
+							onPreviewImage
+								? img => onPreviewImage([{ src: img.currentSrc || img.src, alt: img.alt }], 0, img)
+								: undefined
+						}
 					/>
 				);
 			case "toolCall": {

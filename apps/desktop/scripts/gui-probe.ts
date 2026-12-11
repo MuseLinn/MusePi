@@ -119,6 +119,10 @@ function stylesheetText() {
 	// backdrop, no named-surface rules, and VT pseudo reads fall back to the
 	// UA defaults — green setups that prove nothing about the flight.
 	const imageLightboxCss = join(REPO_ROOT, "packages/client-core/src/components/image-lightbox.css");
+	// The ui-blocks sheet likewise rides in on Markdown's import; a
+	// markdown scenario without it measures unstyled figures (no zoom
+	// cursor, no figure layout) and the numbers lie by omission.
+	const uiBlocksCss = join(REPO_ROOT, "packages/client-core/src/ui-blocks/ui-blocks.css");
 	const dictation = join(STYLES, "dictation.css");
 	// The mobile entry's own sheet. `mobile.css` is imported by
 	// `packages/client-core/src/mobile.tsx` and by no page entry, so without it a
@@ -196,6 +200,7 @@ function stylesheetText() {
 		shellCss,
 		imageStackCss,
 		imageLightboxCss,
+		uiBlocksCss,
 		...primitiveSheets,
 		...sharedUiSheets,
 		dictation,

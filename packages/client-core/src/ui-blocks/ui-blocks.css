@@ -995,6 +995,12 @@ button.tr-ui-link--send[data-ui-chosen="true"] .tr-ui-link-send-mark {
 	color: var(--fg-muted);
 }
 
+/* Host-wired prose preview (assistant replies): pictures — markdown or
+ * ui-block — advertise the lightbox instead of sitting inert. */
+.tr-md--image-preview img {
+	cursor: zoom-in;
+}
+
 /* Tabs: a strip of labels over one page at a time. The strip scrolls rather
  * than wraps, so a five-page group never pushes the reply's text down. */
 .tr-ui-tabs {
