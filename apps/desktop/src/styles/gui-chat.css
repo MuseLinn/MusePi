@@ -3269,9 +3269,16 @@ body.gui-resizing .gui-pane-right {
 	/* Header-row height (h-12 = 48px): keeps the settings surface's top
 	 * edge aligned with the chat surface's (header 48px + chat margin 8px),
 	 * and clears the Windows titleBarOverlay buttons that occupy the
-	 * top-right 48px of the window. */
+	 * top-right 48px of the window. The notification bell (same seat as the
+	 * chat header's) sits at the trailing edge — the strip is its header row
+	 * while settings fills the column; the inline paddingRight carve on
+	 * win/linux keeps it clear of the overlay buttons, as GuiHeader does. */
 	height: 48px;
 	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	padding: 0 16px;
 }
 
 

@@ -10,7 +10,11 @@ import {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { INSERT_TEXT_EVENT } from "../src/lib/composer-prefill";
-import { OPEN_NOTIFICATION_CHAT_EVENT, OPEN_NOTIFICATION_INBOX_EVENT } from "../src/lib/notification-nav";
+import {
+	OPEN_NOTIFICATION_CHAT_EVENT,
+	OPEN_NOTIFICATION_INBOX_EVENT,
+	subscribeNotificationSheetState,
+} from "../src/lib/notification-nav";
 import NotificationCenter from "../src/plugins/notification-center/bell";
 
 let host: HTMLDivElement;
@@ -182,6 +186,23 @@ describe("NotificationCenter", () => {
 		// The panel is still mounted through its 240ms exit; it must already be
 		// heading off the edge rather than counting down at rest.
 		expect(parking === null || parking.dataset.slid === "false").toBe(true);
+	});
+
+	test("unmounting with the sheet open publishes closed, so the deck cannot stay retired", async () => {
+		// The settings shell mounts its own bell; leaving settings unmounts it.
+		// If it unmounts mid-sheet without publishing closed, the live deck
+		// reads "sheet open" forever and never renders again.
+		await act(async () => record(1));
+		const states: boolean[] = [];
+		const unsubscribe = subscribeNotificationSheetState(open => states.push(open));
+		try {
+			await openPopover();
+			expect(states.at(-1)).toBe(true);
+			await act(async () => root.unmount());
+		} finally {
+			unsubscribe();
+		}
+		expect(states.at(-1)).toBe(false);
 	});
 
 	test("Escape and a press outside dismiss the sheet", async () => {

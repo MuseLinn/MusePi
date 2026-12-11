@@ -87,6 +87,12 @@ function NotificationCenterBell(): ReactNode {
 	// pending banner when the popover opens.
 	useEffect(() => {
 		publishNotificationSheetOpen(sheet.open);
+		// Unmounting mid-sheet (the settings shell's own bell leaving with
+		// settings) must publish closed: the deck reads this state to retire
+		// itself, and a stale `true` would keep it hidden for good.
+		return () => {
+			if (sheet.open) publishNotificationSheetOpen(false);
+		};
 	}, [sheet.open]);
 
 	useEffect(

@@ -1742,7 +1742,11 @@ function AppInner(): ReactNode {
 			closeSettings();
 			return;
 		}
-		if (to !== "chat") closeSettings();
+		// A swap is a jump TO a surface, and settings sits ON TOP of whichever
+		// surface is underneath — leaving it open would cover the destination
+		// (a note's "go to chat" from the settings bell landed on a chat the
+		// shell kept hidden). Every target closes it, chat included.
+		closeSettings();
 		// Any swap out of the plugin lane clears its latched destination, or the
 		// helper surface would keep owning the chat column after a jump to a
 		// built-in page.

@@ -3,10 +3,13 @@ import { HeightMorph } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { shellPlatform } from "../lib/electron";
 import { resolveActiveSection, type SectionId, type SectionRequest } from "../lib/settings-nav";
 import { useSettingSearchRows } from "../lib/settings-search";
 import {
+	NOTIFICATIONS_BELL_SLOT,
 	SETTINGS_SECTION_SLOT,
+	SlotComponentHost,
 	SlotComponentMount,
 	useExtensionRegistry,
 	useSlotComponents,
@@ -301,8 +304,22 @@ export function SettingsView({
 			 * settings shell has no chat header here, so this strip is what
 			 * carries the gutter above the surface. Its height keeps the surface's
 			 * top edge on the same line as the chat card's and clears the
-			 * Windows overlay buttons; gui-window-drag.css owns the region. */}
-			<div className="gui-settings-drag" aria-hidden />
+			 * Windows overlay buttons; gui-window-drag.css owns the region.
+			 *
+			 * The bell mounts here too: the chat header (and its
+			 * `header.notifications` seat) hides with the chat keeper while
+			 * settings fills the column, which left the notification centre
+			 * unreachable exactly where notifications are configured. Same
+			 * seat, same host — the hidden chat bell measures 0x0 and
+			 * publishes nothing, so the deck anchors to this one while
+			 * settings is open. Buttons inside a drag band are `no-drag` by
+			 * the app-wide rule in gui-window-drag.css. */}
+			<div
+				className="gui-settings-drag"
+				style={shellPlatform() === "win32" || shellPlatform() === "linux" ? { paddingRight: 150 } : undefined}
+			>
+				<SlotComponentHost rpc={rpc} slot={NOTIFICATIONS_BELL_SLOT} />
+			</div>
 			<div className="flex min-h-0 flex-1">
 				{/* Left navigation column — mounted into the app sidebar's slot
 				 * (.gui-settings-nav-slot, rendered by app.tsx while the settings
