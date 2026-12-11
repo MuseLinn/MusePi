@@ -69,11 +69,17 @@ function parseTokenResponse(payload: unknown, label: string, previous?: OAuthCre
 		});
 	}
 	const orgId = typeof payload.org_id === "string" && payload.org_id.trim() ? payload.org_id : previous?.orgId;
+	// A refresh keeps the workspace name when the org is unchanged; a changed
+	// org drops it (the label then falls back to email, then the org id).
+	const orgName = orgId !== undefined && previous?.orgId === orgId ? previous?.orgName : undefined;
 	return {
 		access: accessToken,
 		refresh: refreshToken,
 		expires: Date.now() + expiresInSeconds * 1000 - ACCESS_TOKEN_CLIENT_SKEW_MS,
+		...(previous?.email ? { email: previous.email } : {}),
+		...(previous?.accountId ? { accountId: previous.accountId } : {}),
 		...(orgId === undefined ? {} : { orgId }),
+		...(orgName === undefined ? {} : { orgName }),
 	};
 }
 
@@ -223,6 +229,62 @@ async function pollDeviceToken(
 	});
 }
 
+interface ConsoleIdentity {
+	email?: string;
+	accountId?: string;
+	orgs: { id: string; name: string }[];
+}
+
+/**
+ * Account + workspace identity behind an access token (the official client's
+ * post-exchange step): `GET /api/user` and `GET /api/orgs`. Without it the
+ * credential carries only the workspace id — dedupe cannot recognise a
+ * re-login of the same account, and the credential label degenerates to the
+ * opaque `wrk_…` workspace id.
+ */
+async function fetchConsoleIdentity(
+	accessToken: string,
+	fetchImpl: FetchImpl,
+	signal?: AbortSignal,
+): Promise<ConsoleIdentity> {
+	const getJson = async (url: string): Promise<unknown> => {
+		const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+		const response = await fetchImpl(url, {
+			method: "GET",
+			headers: {
+				Accept: "application/json",
+				Authorization: `Bearer ${accessToken}`,
+				"User-Agent": USER_AGENT,
+			},
+			redirect: "error",
+			signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
+		});
+		if (!response.ok)
+			throw new AIError.OAuthError(`OpenCode Console identity request failed: ${response.status}`, {
+				kind: "polling",
+				provider: "opencode",
+				status: response.status,
+			});
+		return await response.json();
+	};
+	const [userResult, orgsResult] = await Promise.allSettled([
+		getJson(`${CONSOLE_URL}/api/user`),
+		getJson(`${CONSOLE_URL}/api/orgs`),
+	]);
+	const user = userResult.status === "fulfilled" && isRecord(userResult.value) ? userResult.value : undefined;
+	const orgsRaw = orgsResult.status === "fulfilled" && Array.isArray(orgsResult.value) ? orgsResult.value : [];
+	const orgs = orgsRaw.flatMap(org =>
+		isRecord(org) && typeof org.id === "string" && org.id && typeof org.name === "string" && org.name
+			? [{ id: org.id, name: org.name }]
+			: [],
+	);
+	return {
+		email: typeof user?.email === "string" && user.email.trim() ? user.email : undefined,
+		accountId: typeof user?.id === "string" && user.id.trim() ? user.id : undefined,
+		orgs,
+	};
+}
+
 /** Log in to OpenCode Console with the RFC 8628 device authorization grant. */
 export async function loginOpenCodeConsole(ctrl: OAuthController): Promise<OAuthCredentials> {
 	const fetchImpl = ctrl.fetch ?? fetch;
@@ -233,12 +295,27 @@ export async function loginOpenCodeConsole(ctrl: OAuthController): Promise<OAuth
 		instructions: `Open this URL, confirm the code ${device.userCode} matches, and pick the workspace to sign in to.`,
 	});
 	ctrl.onProgress?.("Waiting for OpenCode Console approval...");
-	return await pollOAuthDeviceCodeFlow({
+	const credentials = await pollOAuthDeviceCodeFlow({
 		poll: () => pollDeviceToken(device.deviceCode, fetchImpl, ctrl.signal),
 		intervalSeconds: device.intervalSeconds,
 		expiresInSeconds: device.expiresInSeconds,
 		signal: ctrl.signal,
 	});
+	// Attach email + workspace name (the official client's post-exchange step).
+	// Degraded, not fatal: a token-only credential still logs in, it just
+	// dedupes/labels by workspace until a later login recovers the identity.
+	const identity = await fetchConsoleIdentity(credentials.access, fetchImpl, ctrl.signal).catch(() => undefined);
+	if (!identity) return credentials;
+	const org =
+		credentials.orgId !== undefined
+			? identity.orgs.find(o => o.id === credentials.orgId)
+			: identity.orgs.toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))[0];
+	return {
+		...credentials,
+		...(identity.email ? { email: identity.email } : {}),
+		...(identity.accountId ? { accountId: identity.accountId } : {}),
+		...(org ? { orgId: org.id, orgName: org.name } : {}),
+	};
 }
 
 /**

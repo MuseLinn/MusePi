@@ -198,7 +198,17 @@ function toStoredAuthCredential(row: AuthRow, credential: AuthCredential): Store
 
 function resolveProviderCredentialIdentityKey(provider: string, identifiers: string[]): string | null {
 	const emailIdentifier = identifiers.find(identifier => identifier.startsWith("email:"));
-	if (provider === "anthropic" || provider === "openai-codex") {
+	// OpenCode Console workspaces are subscriptions in the same sense: one
+	// account can hold several orgs, each with its own quota pool, so the
+	// identity key is org-scoped here too. (Org-only rows stored before this
+	// scoping existed recompute their key from the credential on read, and
+	// the matched-upgrade path below claims them on the next same-org login.)
+	if (
+		provider === "anthropic" ||
+		provider === "openai-codex" ||
+		provider === "opencode-go" ||
+		provider === "opencode-zen"
+	) {
 		// One account email can hold several organizations/workspaces (e.g. a
 		// Team seat plus a personal plan), each with its own org-scoped token
 		// and limit pools. Scope identity by org so both subscriptions can be

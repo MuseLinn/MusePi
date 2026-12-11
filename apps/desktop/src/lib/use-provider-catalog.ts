@@ -60,6 +60,147 @@ export interface ProviderCatalog {
  * deliberate: a failed custom-model read must not wipe the providers that just
  * loaded.
  */
+/**
+ * The shared provider-login state machine (settings page + onboarding wizard).
+ *
+ * One implementation because the two surfaces previously carried copies that
+ * drifted: the onboarding copy dropped auth fields on progress/prompt events
+ * (erasing the URL, instructions and device code mid-flow) and never learned
+ * about `userCode`. Event merges here are APPEND-ONLY, like the TUI login
+ * dialog: prompt/progress layers land on top of the auth state, never
+ * replacing it.
+ */
+export function useProviderLogin({
+	rpc,
+	sessionId,
+	providerEvent,
+	onLoginSuccess,
+}: {
+	rpc: RpcClient | null;
+	sessionId?: string | null;
+	/** Daemon auth/prompt/progress envelopes for the inline login panel. */
+	providerEvent: StreamEvent | null;
+	onLoginSuccess?: () => void | Promise<void>;
+}): {
+	loginState: ProviderLoginState | null;
+	pendingLogins: string[];
+	login(providerId: string): Promise<void>;
+	submitLoginInput(value: string): Promise<void>;
+	cancelLogin(): Promise<void>;
+} {
+	const [loginState, setLoginState] = useState<ProviderLoginState | null>(null);
+	// Per-provider so a pending login only disables THAT provider's buttons.
+	const [pendingLogins, setPendingLogins] = useState<string[]>([]);
+
+	useEffect(() => {
+		if (!providerEvent) return;
+		const p = providerEvent.payload as {
+			providerId?: string;
+			url?: string;
+			launchUrl?: string;
+			userCode?: string;
+			instructions?: string;
+			message?: string;
+			placeholder?: string;
+		};
+		if (providerEvent.kind === "provider-auth") {
+			setLoginState({
+				providerId: p.providerId ?? "",
+				url: p.url,
+				...(p.launchUrl ? { launchUrl: p.launchUrl } : {}),
+				...(p.userCode ? { userCode: p.userCode } : {}),
+				...(p.instructions ? { instructions: p.instructions } : {}),
+				...(p.message ? { message: p.message } : {}),
+			});
+		} else if (providerEvent.kind === "provider-prompt") {
+			setLoginState(s => ({
+				providerId: p.providerId ?? s?.providerId ?? "",
+				...(s?.url ? { url: s.url } : {}),
+				...(s?.launchUrl ? { launchUrl: s.launchUrl } : {}),
+				...(s?.userCode ? { userCode: s.userCode } : {}),
+				...(s?.instructions ? { instructions: s.instructions } : {}),
+				...(p.message ? { message: p.message } : {}),
+				waitingInput: true,
+			}));
+		} else if (providerEvent.kind === "provider-progress") {
+			// Preserve the auth fields: device flows emit progress right after
+			// onAuth, and dropping instructions here erased the device code
+			// before the user could read it.
+			setLoginState(s => ({
+				providerId: s?.providerId ?? "",
+				...(s?.url ? { url: s.url } : {}),
+				...(s?.launchUrl ? { launchUrl: s.launchUrl } : {}),
+				...(s?.userCode ? { userCode: s.userCode } : {}),
+				...(s?.instructions ? { instructions: s.instructions } : {}),
+				...(p.message ? { message: p.message } : {}),
+				...(s?.waitingInput ? { waitingInput: true } : {}),
+			}));
+		}
+	}, [providerEvent]);
+
+	const login = async (providerId: string): Promise<void> => {
+		// `providers.login` only needs providerId — a session is NOT required.
+		// The old `!sessionId` guard silently swallowed clicks from the settings
+		// page opened without an active session.
+		if (!rpc) return;
+		setPendingLogins(p => (p.includes(providerId) ? p : [...p, providerId]));
+		setLoginState({ providerId });
+		try {
+			const result = await rpc.request<{ ok: boolean }>(
+				"providers.login",
+				{ sessionId: sessionId ?? undefined, providerId },
+				{ timeoutMs: PROVIDER_LOGIN_TIMEOUT_MS },
+			);
+			if (result?.ok) {
+				// Only clear the panel if THIS provider's flow still holds it.
+				setLoginState(s => (s?.providerId === providerId ? null : s));
+				await onLoginSuccess?.();
+			}
+		} catch (err) {
+			// Keep the auth URL/instructions on screen so the user can still open
+			// the link or cancel — the daemon flow may still be running.
+			setLoginState(s =>
+				s?.providerId === providerId ? { ...s, message: err instanceof Error ? err.message : String(err) } : s,
+			);
+		} finally {
+			setPendingLogins(p => p.filter(x => x !== providerId));
+		}
+	};
+
+	const submitLoginInput = async (value: string): Promise<void> => {
+		if (!rpc || !loginState) return;
+		try {
+			await submitProviderLoginInput(rpc, loginState.providerId, value);
+			setLoginState(s => (s ? { ...s, waitingInput: false } : s));
+		} catch (err) {
+			// Keep the input open and say why it did not take — an unanswered
+			// prompt looked like a dead button.
+			const message = err instanceof Error ? err.message : String(err);
+			setLoginState(s => (s ? { ...s, message } : s));
+		}
+	};
+
+	const cancelLogin = async (): Promise<void> => {
+		if (!rpc || !loginState) return;
+		try {
+			await cancelProviderLogin(rpc, loginState.providerId);
+		} catch (err) {
+			// The dialog closes either way; a failed abort would otherwise leave
+			// the daemon flow running with no trace.
+			console.warn("[gui] providers.loginCancel failed", err);
+		}
+		setLoginState(null);
+		// `loginCancel` aborts the daemon flow, which settles the login RPC —
+		// but the reply can race the dialog close. Clear the pending flag HERE as
+		// well: a stuck flag left the provider's buttons disabled for the full
+		// 5-minute timeout.
+		const id = loginState.providerId;
+		setPendingLogins(p => p.filter(x => x !== id));
+	};
+
+	return { loginState, pendingLogins, login, submitLoginInput, cancelLogin };
+}
+
 export function useProviderCatalog({
 	rpc,
 	sessionId,
@@ -73,9 +214,7 @@ export function useProviderCatalog({
 	const [providers, setProviders] = useState<ProviderInfo[] | null>(null);
 	const [apiProviders, setApiProviders] = useState<ApiProviderInfo[]>([]);
 	const [custom, setCustom] = useState<CustomProvider[]>([]);
-	const [loginState, setLoginState] = useState<ProviderLoginState | null>(null);
-	// Per-provider so a pending login only disables THAT provider's buttons.
-	const [pendingLogins, setPendingLogins] = useState<string[]>([]);
+	// (login state lives in useProviderLogin, wired after loadProviders)
 
 	const loadProviders = useCallback(async (): Promise<void> => {
 		if (!rpc) return;
@@ -135,114 +274,12 @@ export function useProviderCatalog({
 		void loadProviders();
 	}, [loadProviders]);
 
-	useEffect(() => {
-		if (!providerEvent) return;
-		const p = providerEvent.payload as {
-			providerId?: string;
-			url?: string;
-			launchUrl?: string;
-			userCode?: string;
-			instructions?: string;
-			message?: string;
-			placeholder?: string;
-		};
-		if (providerEvent.kind === "provider-auth") {
-			setLoginState({
-				providerId: p.providerId ?? "",
-				url: p.url,
-				...(p.launchUrl ? { launchUrl: p.launchUrl } : {}),
-				...(p.userCode ? { userCode: p.userCode } : {}),
-				...(p.instructions ? { instructions: p.instructions } : {}),
-				...(p.message ? { message: p.message } : {}),
-			});
-		} else if (providerEvent.kind === "provider-prompt") {
-			// Merge, never replace: the prompt lands on top of the auth state the
-			// flow already showed (URL + instructions stay readable — the TUI
-			// login dialog appends the same way).
-			setLoginState(s => ({
-				providerId: p.providerId ?? s?.providerId ?? "",
-				...(s?.url ? { url: s.url } : {}),
-				...(s?.launchUrl ? { launchUrl: s.launchUrl } : {}),
-				...(s?.userCode ? { userCode: s.userCode } : {}),
-				...(s?.instructions ? { instructions: s.instructions } : {}),
-				...(p.message ? { message: p.message } : {}),
-				waitingInput: true,
-			}));
-		} else if (providerEvent.kind === "provider-progress") {
-			// Preserve the auth fields: device flows emit progress right after
-			// onAuth, and dropping instructions here erased the device code
-			// before the user could read it.
-			setLoginState(s => ({
-				providerId: s?.providerId ?? "",
-				...(s?.url ? { url: s.url } : {}),
-				...(s?.launchUrl ? { launchUrl: s.launchUrl } : {}),
-				...(s?.userCode ? { userCode: s.userCode } : {}),
-				...(s?.instructions ? { instructions: s.instructions } : {}),
-				...(p.message ? { message: p.message } : {}),
-				...(s?.waitingInput ? { waitingInput: true } : {}),
-			}));
-		}
-	}, [providerEvent]);
-
-	const login = async (providerId: string): Promise<void> => {
-		// `providers.login` only needs providerId — a session is NOT required.
-		// The old `!sessionId` guard silently swallowed clicks from the settings
-		// page opened without an active session.
-		if (!rpc) return;
-		setPendingLogins(p => (p.includes(providerId) ? p : [...p, providerId]));
-		setLoginState({ providerId });
-		try {
-			const result = await rpc.request<{ ok: boolean }>(
-				"providers.login",
-				{ sessionId, providerId },
-				{ timeoutMs: PROVIDER_LOGIN_TIMEOUT_MS },
-			);
-			if (result?.ok) {
-				// Only clear the panel if THIS provider's flow still holds it.
-				setLoginState(s => (s?.providerId === providerId ? null : s));
-				await loadProviders();
-			}
-		} catch (err) {
-			// Keep the auth URL/instructions on screen so the user can still open
-			// the link or cancel — the daemon flow may still be running.
-			setLoginState(s =>
-				s?.providerId === providerId ? { ...s, message: err instanceof Error ? err.message : String(err) } : s,
-			);
-		} finally {
-			setPendingLogins(p => p.filter(x => x !== providerId));
-		}
-	};
-
-	const submitLoginInput = async (value: string): Promise<void> => {
-		if (!rpc || !loginState) return;
-		try {
-			await submitProviderLoginInput(rpc, loginState.providerId, value);
-			setLoginState(s => (s ? { ...s, waitingInput: false } : s));
-		} catch (err) {
-			// Keep the input open and say why it did not take — an unanswered
-			// prompt looked like a dead button.
-			const message = err instanceof Error ? err.message : String(err);
-			setLoginState(s => (s ? { ...s, message } : s));
-		}
-	};
-
-	const cancelLogin = async (): Promise<void> => {
-		if (!rpc || !loginState) return;
-		try {
-			await cancelProviderLogin(rpc, loginState.providerId);
-		} catch (err) {
-			// The dialog closes either way; a failed abort would otherwise leave
-			// the daemon flow running with no trace.
-			console.warn("[gui] providers.loginCancel failed", err);
-		}
-		setLoginState(null);
-		// `loginCancel` aborts the daemon flow, which settles the login RPC —
-		// but the reply can race the dialog close. Clear the pending flag HERE as
-		// well: a stuck flag left the provider's buttons disabled for the full
-		// 5-minute timeout.
-		const id = loginState.providerId;
-		setPendingLogins(p => p.filter(x => x !== id));
-	};
+	const { loginState, pendingLogins, login, submitLoginInput, cancelLogin } = useProviderLogin({
+		rpc,
+		sessionId,
+		providerEvent,
+		onLoginSuccess: loadProviders,
+	});
 
 	const logout = async (providerId: string): Promise<void> => {
 		if (!rpc) return;

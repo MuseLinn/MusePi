@@ -535,3 +535,69 @@ describe("broker-backed refresh row addressing", () => {
 		expect(updates).toEqual([2]);
 	});
 });
+
+// ─── OpenCode Console (opencode-go) workspace identity ──────────────────────
+// Console logins carry only an org id until the identity fetch lands
+// (email/account). Before org-scoped keying, org-only credentials had a null
+// identity key and every re-login inserted a duplicate row.
+describe("opencode-go org-scoped credential identity", () => {
+	let tempDir = "";
+	let dbPath = "";
+	let store: SqliteAuthCredentialStore | null = null;
+
+	beforeEach(async () => {
+		tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "pi-ai-opencode-identity-"));
+		dbPath = path.join(tempDir, "agent.db");
+		store = await SqliteAuthCredentialStore.open(dbPath);
+	});
+
+	afterEach(async () => {
+		store?.close();
+		store = null;
+		if (tempDir) await removeWithRetries(tempDir);
+	});
+
+	const orgOnly = (suffix: string, orgId: string): AuthCredential => ({
+		type: "oauth",
+		access: `access-${suffix}`,
+		refresh: `refresh-${suffix}`,
+		expires: Date.now() + 3_600_000,
+		orgId,
+	});
+
+	const identified = (suffix: string, orgId: string): AuthCredential => ({
+		type: "oauth",
+		access: `access-${suffix}`,
+		refresh: `refresh-${suffix}`,
+		expires: Date.now() + 3_600_000,
+		accountId: "user-42",
+		email: "universe_yuan@icloud.com",
+		orgId,
+		orgName: "Default",
+	});
+
+	it("dedupes org-only re-logins and claims the legacy row on the first identified login", () => {
+		if (!store) throw new Error("test setup failed");
+
+		store.upsertAuthCredentialForProvider("opencode-go", orgOnly("one", "wrk_AAA"));
+		const rows = store.upsertAuthCredentialForProvider("opencode-go", orgOnly("two", "wrk_AAA"));
+		expect(rows.filter(r => r.credential.type === "oauth")).toHaveLength(1);
+
+		const claimed = store.upsertAuthCredentialForProvider("opencode-go", identified("three", "wrk_AAA"));
+		const oauth = claimed.filter(r => r.credential.type === "oauth");
+		expect(oauth).toHaveLength(1);
+		expect(oauth[0]?.credential.type).toBe("oauth");
+		if (oauth[0]?.credential.type === "oauth") {
+			expect(oauth[0].credential.email).toBe("universe_yuan@icloud.com");
+			expect(oauth[0].credential.access).toBe("access-three");
+		}
+	});
+
+	it("keeps two workspaces of one account as separate rows", () => {
+		if (!store) throw new Error("test setup failed");
+
+		store.upsertAuthCredentialForProvider("opencode-go", identified("one", "wrk_AAA"));
+		const rows = store.upsertAuthCredentialForProvider("opencode-go", identified("two", "wrk_BBB"));
+		expect(rows.filter(r => r.credential.type === "oauth")).toHaveLength(2);
+	});
+});

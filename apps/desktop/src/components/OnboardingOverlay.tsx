@@ -43,9 +43,10 @@ import { tapFeedback } from "../lib/haptic";
 import { DONE_KEY, onboardingPending } from "../lib/onboarding";
 import { usePrompt } from "../lib/prompt-dialog";
 import { reportRequestFailure } from "../lib/report-request-failure";
-import { addProviderModels, cancelProviderLogin, logoutProvider, submitProviderLoginInput } from "../lib/rpc-commands";
+import { addProviderModels, logoutProvider } from "../lib/rpc-commands";
 import { readSessionTabsEnabled, setSessionTabsEnabled } from "../lib/session-tabs";
 import { THEME_PRESET_LABEL } from "../lib/theme-preset-labels";
+import { useProviderLogin } from "../lib/use-provider-catalog";
 import { ColorPickerPanel } from "./ColorPicker";
 import {
 	type CustomProviderDraft,
@@ -64,12 +65,12 @@ import { PersonalizeSetup } from "./PersonalizeSetup";
 const ONBOARDING_EXIT_MS = 180;
 
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
-import { PROVIDER_LOGIN_TIMEOUT_MS } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "../lib/companion";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { AgentAvatar } from "./AgentAvatar";
 import { CompanionArt, useCompanionDecor } from "./CompanionArt";
+import { DeviceCode } from "./DeviceCode";
 
 const STEPS = [
 	{ icon: Languages, key: "settings.onboardingStep1" },
@@ -552,21 +553,10 @@ function ProviderSetup({
 	// Connection test.
 	const [testing, setTesting] = useState(false);
 	const [testOk, setTestOk] = useState(false);
-	// OAuth login envelope (provider-auth / provider-prompt / provider-progress).
-	const [loginState, setLoginState] = useState<{
-		providerId: string;
-		url?: string;
-		launchUrl?: string;
-		instructions?: string;
-		message?: string;
-		waitingInput?: boolean;
-	} | null>(null);
-	const [loginBusy, setLoginBusy] = useState(false);
-	// Provider ids whose login is in flight — only those rows' login buttons
-	// are disabled so one pending OAuth doesn't freeze every other provider's
-	// login (settings parity fix, user report: 登录按钮有时点击没反应).
-	const [loginPending, setLoginPending] = useState<string[]>([]);
-	const loginPendingCount = useRef(0);
+	// Login state machine is the shared useProviderLogin (below, after
+	// loadProviders): this surface previously carried its own copy that
+	// drifted — it dropped url/instructions on progress events and never
+	// learned the device-code field.
 	const [promptValue, setPromptValue] = useState("");
 	const [copied, setCopied] = useState(false);
 	// API-key import inline editor.
@@ -650,98 +640,28 @@ function ProviderSetup({
 		void loadProviders();
 	}, [loadProviders]);
 
-	// Provider auth/prompt envelopes drive the inline login panel.
-	useEffect(() => {
-		if (!providerEvent) return;
-		const p = providerEvent.payload as {
-			providerId?: string;
-			url?: string;
-			launchUrl?: string;
-			instructions?: string;
-			message?: string;
-		};
-		if (providerEvent.kind === "provider-auth") {
-			setLoginState({
-				providerId: p.providerId ?? "",
-				...(p.url ? { url: p.url } : {}),
-				...(p.launchUrl ? { launchUrl: p.launchUrl } : {}),
-				...(p.instructions ? { instructions: p.instructions } : {}),
-				...(p.message ? { message: p.message } : {}),
-			});
-		} else if (providerEvent.kind === "provider-prompt") {
-			setLoginState(s => ({
-				providerId: p.providerId ?? s?.providerId ?? "",
-				...(s?.url ? { url: s.url } : {}),
-				...(p.message ? { message: p.message } : {}),
-				waitingInput: true,
-			}));
-		} else if (providerEvent.kind === "provider-progress") {
-			setLoginState(s => ({
-				providerId: s?.providerId ?? "",
-				...(s?.url ? { url: s.url } : {}),
-				...(p.message ? { message: p.message } : {}),
-				...(s?.waitingInput ? { waitingInput: true } : {}),
-			}));
-		}
-	}, [providerEvent]);
+	// Shared login state machine (settings parity): auth/prompt/progress
+	// envelopes merge append-only, device code included.
+	const {
+		loginState,
+		pendingLogins: loginPending,
+		login: catalogLogin,
+		submitLoginInput: catalogSubmitLoginInput,
+		cancelLogin,
+	} = useProviderLogin({ rpc, providerEvent, onLoginSuccess: loadProviders });
 
 	const login = async (providerId: string): Promise<void> => {
 		if (!rpc) {
 			setError(t("settings.notConnected"));
 			return;
 		}
-		setLoginBusy(true);
-		loginPendingCount.current += 1;
-		setLoginPending(p => (p.includes(providerId) ? p : [...p, providerId]));
 		setError(null);
-		setLoginState({ providerId });
-		try {
-			const result = await rpc.request<{ ok: boolean }>(
-				"providers.login",
-				{ providerId },
-				{ timeoutMs: PROVIDER_LOGIN_TIMEOUT_MS },
-			);
-			if (result?.ok) {
-				setLoginState(s => (s?.providerId === providerId ? null : s));
-				await loadProviders();
-			}
-		} catch (err) {
-			// Keep the auth URL on screen so the user can still open the link
-			// or cancel — the daemon flow may still be running.
-			setLoginState(s =>
-				s?.providerId === providerId ? { ...s, message: err instanceof Error ? err.message : String(err) } : s,
-			);
-		} finally {
-			setLoginPending(p => p.filter(x => x !== providerId));
-			loginPendingCount.current = Math.max(0, loginPendingCount.current - 1);
-			if (loginPendingCount.current === 0) setLoginBusy(false);
-		}
+		await catalogLogin(providerId);
 	};
 
 	const submitLoginInput = async (): Promise<void> => {
-		if (!rpc || !loginState) return;
-		try {
-			await submitProviderLoginInput(rpc, loginState.providerId, promptValue);
-			setLoginState(s => (s ? { ...s, waitingInput: false } : s));
-			setPromptValue("");
-		} catch (err) {
-			// Keep the input open and say why it did not take — an unanswered
-			// prompt looked like a dead button.
-			const message = err instanceof Error ? err.message : String(err);
-			setLoginState(s => (s ? { ...s, message } : s));
-		}
-	};
-
-	const cancelLogin = async (): Promise<void> => {
-		if (!rpc || !loginState) return;
-		try {
-			await cancelProviderLogin(rpc, loginState.providerId);
-		} catch (err) {
-			// The dialog closes either way; a failed abort would otherwise leave
-			// the daemon flow running with no trace.
-			console.warn("[gui] providers.loginCancel failed", err);
-		}
-		setLoginState(null);
+		await catalogSubmitLoginInput(promptValue);
+		setPromptValue("");
 	};
 
 	// Remove exactly one stored credential (providers.logout with
@@ -1164,6 +1084,11 @@ function ProviderSetup({
 								</button>
 							</div>
 						)}
+						{loginState.userCode && (
+							<div className="gui-obo-login-row">
+								<DeviceCode code={loginState.userCode} />
+							</div>
+						)}
 						{loginState.instructions && <div className="gui-obo-login-msg">{loginState.instructions}</div>}
 						{loginState.message && <div className="gui-obo-login-msg">{loginState.message}</div>}
 						{loginState.waitingInput ? (
@@ -1198,7 +1123,7 @@ function ProviderSetup({
 									type="button"
 									className="gui-btn gui-btn-approve"
 									onClick={() => {
-										setLoginState(null);
+										void cancelLogin();
 										void loadProviders();
 									}}
 								>

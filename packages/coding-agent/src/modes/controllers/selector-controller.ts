@@ -1803,9 +1803,12 @@ export class SelectorController {
 			// a fresh authoritative cache row (e.g. an empty result fetched before
 			// login), so newly persisted credentials would never re-run discovery and
 			// models would stay unavailable in-session (#5780). Unrelated providers
-			// are left untouched. `refreshProvider` swallows discovery failures, so
-			// awaiting cannot reject the login.
-			await this.ctx.session.modelRegistry.refreshProvider(providerId, "online");
+			// are left untouched. The refresh runs in the background: the credential
+			// is already stored, and a slow discovery fetch must not hold the login
+			// dialog open after the user approved in the browser.
+			void this.ctx.session.modelRegistry
+				.refreshProvider(providerId, "online")
+				.catch(() => {});
 			const block = new TranscriptBlock();
 			// Name the account (and Anthropic organization) that was stored so a
 			// login that lands on an unintended account/subscription is visible

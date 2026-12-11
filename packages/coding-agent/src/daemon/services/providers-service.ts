@@ -19,6 +19,7 @@ import {
 	validateOpenAICompatibleApiKey,
 } from "@musepi/pi-ai/registry/api-key-validation";
 import { type GeneratedProvider, getBundledModels, getBundledProviders } from "@musepi/pi-catalog/models";
+import { logger } from "@musepi/pi-utils";
 import type { StoredAuthCredential } from "../../session/auth-storage";
 import { openPath } from "../../utils/open";
 import type { DaemonConnection, DaemonSessionHost } from "../session-host";
@@ -228,8 +229,16 @@ export class ProvidersService implements DaemonService {
 					}
 				},
 			});
-			await registry.refreshProvider(p.providerId, "online");
-			this.host.broadcastModelsChanged();
+			// Reply BEFORE the discovery refresh: the credential is already
+			// stored, and a slow/hanging models fetch must not leave the login
+			// dialog spinning on "waiting" after the user approved in the
+			// browser (user report: approved, dialog never reacts, but closing
+			// it shows the provider logged in). The refresh still runs — its
+			// completion broadcasts the model change to every client.
+			void registry
+				.refreshProvider(p.providerId, "online")
+				.then(() => this.host.broadcastModelsChanged())
+				.catch(err => logger.warn("provider login post-refresh failed", { providerId: p.providerId, err }));
 			return { ok: true, identity: identity ?? null };
 		} finally {
 			this.#promptResolvers.delete(p.providerId);

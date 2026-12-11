@@ -2725,6 +2725,9 @@ function openCodeModelManagerOptions(
 					provider: providerId,
 					baseUrl: discoveryBaseUrl,
 					apiKey,
+					// Bounded: this fetch runs inside post-login refresh; an unanswered
+					// gateway must not hold the login reply (or session startup) open.
+					timeoutMs: 10_000,
 					// Live discovery hits the OpenCode gateway outside any
 					// conversation: attribute with the stable install id
 					// (x-opencode-session required from 09/06) and omp's UA

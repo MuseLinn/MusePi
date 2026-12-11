@@ -21,9 +21,15 @@ describe("OpenCode Console device login", () => {
 		const bodies: Record<string, unknown>[] = [];
 		const fetchMock: FetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
 			const url = typeof input === "string" ? input : input.toString();
-			bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+			if (init?.body) bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
 			if (url === "https://opencode.ai/console/auth/device/code") {
 				return jsonResponse(DEVICE_PAYLOAD);
+			}
+			if (url === "https://opencode.ai/console/api/user") {
+				return jsonResponse({ id: "user-42", email: "universe_yuan@icloud.com" });
+			}
+			if (url === "https://opencode.ai/console/api/orgs") {
+				return jsonResponse([{ id: "org-42", name: "Default" }]);
 			}
 			expect(url).toBe("https://opencode.ai/console/auth/device/token");
 			tokenPolls++;
@@ -57,6 +63,10 @@ describe("OpenCode Console device login", () => {
 		expect(credentials.access).toBe("access-1");
 		expect(credentials.refresh).toBe("refresh-1");
 		expect(credentials.orgId).toBe("org-42");
+		// Identity attached from /api/user + /api/orgs (credential label + dedupe).
+		expect(credentials.email).toBe("universe_yuan@icloud.com");
+		expect(credentials.accountId).toBe("user-42");
+		expect(credentials.orgName).toBe("Default");
 		// 5-minute client skew keeps the stored expiry conservative.
 		expect(credentials.expires).toBeGreaterThanOrEqual(before + 3600_000 - 300_000 - 5_000);
 		expect(credentials.expires).toBeLessThanOrEqual(Date.now() + 3600_000 - 300_000 + 5_000);
