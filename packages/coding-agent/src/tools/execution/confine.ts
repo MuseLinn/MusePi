@@ -52,6 +52,26 @@ export function sandboxModeFor(approvalMode: ApprovalMode): SandboxMode {
 	}
 }
 
+/**
+ * The effective sandbox mode for one execution: the independent
+ * `tools.sandboxMode` knob when it names a concrete mode, otherwise the
+ * mode the approval level implies ({@link sandboxModeFor}). "auto" and
+ * unrecognised values fall back to the approval-derived mode, so an older
+ * settings file can never widen confinement by typo alone — it can only
+ * keep the level's own promise. This is the DSH-style knob split: sandbox
+ * and approval resolve independently, and either can be pinned without
+ * changing the other.
+ * @param approvalMode - the resolved approval level for this call.
+ * @param override - the raw `tools.sandboxMode` setting value, if any.
+ * @returns the sandbox mode to enforce.
+ */
+export function resolveSandboxMode(approvalMode: ApprovalMode, override: string | undefined): SandboxMode {
+	if (override === "read-only" || override === "workspace-write" || override === "danger-full-access") {
+		return override;
+	}
+	return sandboxModeFor(approvalMode);
+}
+
 /** Whether a mode needs a provider at all. */
 export function needsConfinement(mode: SandboxMode): boolean {
 	return mode !== "danger-full-access";

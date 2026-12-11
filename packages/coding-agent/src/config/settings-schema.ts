@@ -4464,6 +4464,43 @@ export const SETTINGS_SCHEMA = {
 		},
 	},
 
+	// Independent sandbox knob (DSH-style): overrides the confinement mode the
+	// approval level derives. "auto" keeps the approval-derived mode.
+	"tools.sandboxMode": {
+		type: "enum",
+		values: ["auto", "read-only", "workspace-write", "danger-full-access"] as const,
+		default: "auto",
+		ui: {
+			tab: "interaction",
+			group: "Approvals",
+			label: "Sandbox Mode",
+			description:
+				"Process confinement independent of approval level. 'Auto' derives it from the approval level (review confines to workspace-write; other levels run unconfined). 'Read-only' confines processes read-only and refuses file-tool writes everywhere. 'Workspace-write' confines writes to the workspace. 'Danger-full-access' disables confinement.",
+			options: [
+				{
+					value: "auto",
+					label: "Auto (from approval)",
+					description: "Derive confinement from the approval level.",
+				},
+				{
+					value: "read-only",
+					label: "Read only",
+					description: "Processes cannot write anywhere; file tools refuse all writes.",
+				},
+				{
+					value: "workspace-write",
+					label: "Workspace write",
+					description: "Processes may write only inside the workspace (and private temp).",
+				},
+				{
+					value: "danger-full-access",
+					label: "Full access",
+					description: "No process confinement.",
+				},
+			],
+		},
+	},
+
 	// The model that grades an exec call in "review" mode. Empty keeps the
 	// session's own model — a workspace that never configured one still gets
 	// automatic review through the provider stack it already runs on.
