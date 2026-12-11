@@ -106,28 +106,29 @@ describe.skipIf(!onWindows)("AclSandbox on Windows", () => {
 		}
 	});
 
-	test("dispose removes the capability ACE, delete deny, and Low label", () => {
+	test("dispose keeps the standing workspace grant and revokes the temp grant", () => {
 		const dir = mkdtempSync(join(tmpdir(), "acl-revoke-"));
+		const tempDir = mkdtempSync(join(tmpdir(), "acl-revoke-temp-"));
 		const sid = workspaceWriteSid(dir);
+		const tempSid = tempWriteSid(tempDir);
 		const grant = AclWriteGrant.create(sid);
-		let disposed = false;
+		const tempGrant = AclWriteGrant.create(tempSid);
 		try {
 			grant.add(dir, true);
+			tempGrant.add(tempDir);
 			expect(icaclsText(dir)).toContain(sid);
+			expect(icaclsText(tempDir)).toContain(tempSid);
 			grant.dispose();
-			disposed = true;
-			const after = icaclsText(dir);
-			expect(after).not.toContain(sid);
-			expect(after).not.toContain("Low Mandatory");
+			tempGrant.dispose();
+			// Standing workspace ACE + Low label survive dispose (the reuse
+			// cache, matching upstream DSH); the temp grant is fully revoked.
+			const afterDir = icaclsText(dir);
+			expect(afterDir).toContain(sid);
+			expect(afterDir).toContain("Low Mandatory");
+			expect(icaclsText(tempDir)).not.toContain(tempSid);
 		} finally {
-			if (!disposed) {
-				try {
-					grant.dispose();
-				} catch {
-					// Best-effort test cleanup only.
-				}
-			}
 			rmSync(dir, { recursive: true, force: true });
+			rmSync(tempDir, { recursive: true, force: true });
 		}
 	});
 

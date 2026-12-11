@@ -31,12 +31,13 @@
  *    STATUS_DLL_INIT_FAILED under the restriction);
  *  - the private temp directory and every writable directory must be owned by the
  *    caller (owner-implicit WRITE_DAC);
- *  - grants are ACE mutations on real directories. dispose() revokes every
- *    grant this instance materialized (workspace and temp alike), so no ACE,
- *    deny, or Low label outlives its holder; the exact-ACE skip still makes
- *    repeat provisions O(1) while a grant lives, and a revoked grant simply
- *    re-propagates on the next provision. Every grant/revoke is journaled
- *    for crash-residue cleanup ({@link cleanupGrantResidue}). The
+ *  - grants are standing ACE mutations on real directories. WORKSPACE grants
+ *    are deliberately never revoked — the ACE is the cross-session reuse
+ *    cache (revoking would force the next session to re-propagate the whole
+ *    tree). TEMP grants are revocable: dispose() removes them so a standing
+ *    inheritable ACE never outlives its session's temp directory. Every
+ *    grant/revoke is journaled so residue can be cleaned manually via
+ *    {@link cleanupGrantResidue}. The
  *    ambient temp root is never granted implicitly. With `manageDacls: false`
  *    the CALLER owns the DACLs (the sandbox seam's grant reuse):
  *    init()/dispose() skip grant/revoke entirely and the caller must not
@@ -170,10 +171,10 @@ function freeSidBestEffort(
 
 /**
  * One write-restricted sandbox instance: token + write-SID grants + spawn.
- * `init()` is fail-closed — any Win32 failure revokes every recorded grant
- * and throws; `dispose()` revokes every grant this instance materialized
- * (workspace and temp alike), frees every allocation, and reports every
- * cleanup failure. With
+ * `init()` is fail-closed — any Win32 failure revokes the revocable (temp)
+ * grants and throws; `dispose()` revokes the temp grants, leaves the
+ * standing workspace ACEs in place (the cross-instance reuse cache), frees
+ * every allocation, and reports every cleanup failure. With
  * `manageDacls: false` the caller owns the grants (the sandbox seam's grant
  * reuse): init() applies none and dispose() revokes none.
  */
@@ -307,11 +308,11 @@ export class AclSandbox {
 			if (this.manageDacls) {
 				if (this.writeSidPtr !== undefined) {
 					for (const path of this.writableDirs) {
-						// Record BEFORE granting (fail-closed, same rule as temp):
-						// a post-apply throw must still revoke this path at dispose.
+						// Standing workspace grants are deliberately unrecorded:
+						// dispose() must not revoke them (the reuse cache), only
+						// the journal remembers them for manual cleanup.
 						const sidPtr = this.dirWriteSidPtrs.get(path) ?? this.writeSidPtr;
 						const sid = this.dirWriteSids[path] ?? this.writeSid;
-						this.grantedPaths.push({ path, sidPtr, sid: sid ?? "" });
 						grantWrite(api, path, sidPtr, lowLabelSid, worldSid);
 						if (sid !== undefined) appendGrantJournal(path, sid, "grant");
 					}
@@ -365,9 +366,10 @@ export class AclSandbox {
 			currentTokenOpen = false;
 			this.api = api;
 		} catch (error) {
-			// Fail-closed cleanup: never leave a grant (workspace or temp) or SID
-			// allocation behind a failed init — every path recorded in
-			// grantedPaths is revoked below.
+			// Fail-closed cleanup: never leave a revocable (temp) grant or SID
+			// allocation behind a failed init. Standing workspace ACEs are NOT
+			// revoked — they are the intended end state (the reuse cache), not an
+			// error artifact.
 			const cleanupFailures: unknown[] = [];
 			if (currentTokenOpen && api.closeHandle(currentToken) === 0) {
 				cleanupFailures.push(
@@ -472,8 +474,9 @@ export class AclSandbox {
 	}
 
 	/**
-	 * Revoke every grant this instance materialized (workspace and temp),
-	 * free the SIDs, close the token. Reports every cleanup failure.
+	 * Revoke the revocable (temp) grants, free the SID, close the token; the
+	 * standing workspace ACEs stay (the reuse cache). Reports every cleanup
+	 * failure.
 	 */
 	dispose(): void {
 		const api = this.api;

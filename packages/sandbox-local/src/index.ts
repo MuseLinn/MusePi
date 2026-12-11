@@ -10,9 +10,10 @@
  * (`workspaceWriteSid`), while every live session receives a RANDOM private
  * temp directory and its own derived capability (`tempWriteSid`). The
  * workspace-root ACE materializes once per workspace per server lifetime
- * (the exact-ACE skip makes repeat provisions O(1) while the grant lives);
- * provider dispose revokes every grant it materialized — workspace and
- * temp alike — so no ACE, deny, or Low label outlives the provider. The runner
+ * and STANDS (the cross-session reuse cache — the exact-ACE skip makes
+ * every later provision O(1) instead of re-propagating the tree per
+ * session), matching upstream DSH; the private-temp ACEs are revoked on
+ * dispose. The runner
  * receives both SIDs (their presence marks the seam-managed contract) and
  * stops managing DACLs itself. The rung reports partial enforcement because
  * NTFS hard links alias one file object across paths, reads stay unconfined,
@@ -510,8 +511,9 @@ export class LocalSandboxProvider extends SandboxProvider {
 				try {
 					grant.add(root, true);
 				} catch (error) {
-					// Revoke the partial grant (dispose revokes standing paths
-					// too) before the failure propagates.
+					// Free the SID; a standing ACE (if the apply succeeded before a
+					// post-apply throw) is the intended end state, not an error
+					// artifact — nothing to revoke.
 					try {
 						grant.dispose();
 					} catch (cleanupError) {
@@ -558,13 +560,13 @@ export class LocalSandboxProvider extends SandboxProvider {
 	}
 
 	/**
-	 * Dispose every write grant (provider dispose): workspace and temp ACEs
+	 * Dispose every write grant (provider dispose): the revocable temp ACEs
 	 * are revoked, the private temp directories this provider created are
-	 * removed, and every SID allocation is freed. Cleanup failures are
-	 * reported, not thrown: cordis teardown must not be aborted by grant
-	 * cleanup. A crash skips all of it; the journaled grants can then be
-	 * reclaimed via `cleanupGrantResidue`, and a new provider never reuses
-	 * the residue's random temp path or SID.
+	 * removed, and every SID allocation is freed; the standing workspace ACEs
+	 * stay (the reuse cache). Cleanup failures are reported, not thrown:
+	 * cordis teardown must not be aborted by grant cleanup. A crash skips all
+	 * of it, but a new provider never reuses the residue's random path or SID;
+	 * journaled residue can be reclaimed manually via `sandbox doctor`.
 	 */
 	private revokeAclGrants(): void {
 		if (this.workspaceGrants.size === 0 && this.tempCapabilities.size === 0) return;
