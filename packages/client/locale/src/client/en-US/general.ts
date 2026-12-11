@@ -1781,6 +1781,8 @@ export const general = {
 	"general.needsMeSend": "Send reply",
 	"general.needsMeReplyHint": "Enter sends · Shift+Enter for a new line · Esc closes",
 	"general.needsMeSendFailed": "Could not send the reply.",
+	"general.needsMeSent": "Sent.",
+	"general.needsMeReplyNotApproval": "Replies go to the chat. Use Approve or Deny above.",
 	"general.appRail": "App navigation",
 	"general.home": "Home",
 	"general.autoCompactHint": "Compacts at this share and scales with the model window.",

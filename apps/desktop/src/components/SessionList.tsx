@@ -3,7 +3,7 @@ import { Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, ReactNode } from "react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { tapFeedback } from "../lib/haptic";
-import { clearSessionHover, isUserFork, reportSessionHover } from "./SessionHoverCard";
+import { clearSessionHover, isUserFork, reportSessionHover, type SessionHoverPayload } from "./SessionHoverCard";
 import { flattenTree, sessionAncestorIds, sessionSortKey, sortSessionTree } from "./session-list-shared";
 
 /**
@@ -724,6 +724,20 @@ const SessionRow = memo(function SessionRow({
 			)}
 		</>
 	);
+	// 悬浮卡上报载荷：鼠标悬停延迟出卡，行上 → 键立即出卡并聚焦回复框
+	// （KiroCrew 开卡路径）。advisor 是只读门禁——卡面靠它隐藏回复与明细。
+	const hoverPayloadFor = (el: HTMLElement, focusReply = false): SessionHoverPayload => ({
+		id,
+		label,
+		forked,
+		parentLabel,
+		timestamp,
+		updatedAt,
+		needsYou,
+		advisor,
+		...(focusReply ? { focusReply: true } : {}),
+		anchor: el.getBoundingClientRect(),
+	});
 	return (
 		<li ref={itemRef} data-session-id={id}>
 			<div
@@ -746,18 +760,23 @@ const SessionRow = memo(function SessionRow({
 				}}
 				onMouseEnter={e => {
 					measureTitleScroll();
-					reportSessionHover({
-						id,
-						label,
-						forked,
-						parentLabel,
-						timestamp,
-						updatedAt,
-						needsYou,
-						anchor: e.currentTarget.getBoundingClientRect(),
-					});
+					reportSessionHover(hoverPayloadFor(e.currentTarget));
 				}}
 				onMouseLeave={clearSessionHover}
+				onKeyDown={e => {
+					// → 键开卡（KiroCrew 同路径）：焦点在行主按钮上时立即出卡并聚焦回复框。
+					if (
+						e.key === "ArrowRight" &&
+						!e.altKey &&
+						!e.metaKey &&
+						!e.ctrlKey &&
+						!e.shiftKey &&
+						(e.target as HTMLElement).closest(".gui-session-row-main")
+					) {
+						e.preventDefault();
+						reportSessionHover(hoverPayloadFor(e.currentTarget, true));
+					}
+				}}
 				{...(untitled ? { "data-untitled": "1" } : {})}
 				aria-busy={retitling || undefined}
 				draggable

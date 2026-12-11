@@ -4191,10 +4191,10 @@ function AppInner(): ReactNode {
 			videos?: { type: "video"; mimeType: string; url?: string; data?: string }[],
 			parentId?: string | null,
 			correlation?: { clientId: string; clientRequestId: string },
-		): Promise<void> => {
+		): Promise<boolean> => {
 			const client = rpcRef.current;
 			const id = sessionId ?? selectedId;
-			if (!client || !id) return;
+			if (!client || !id) return false;
 			setError(null);
 			// One identity for the optimistic row and the RPC: the daemon stamps
 			// `msg:<clientId>:<clientRequestId>` on the message it persists, and
@@ -4235,7 +4235,9 @@ function AppInner(): ReactNode {
 				// 不留幽灵气泡(签名对不上说明用户已发出下一条,不误伤)。
 				store?.discardOptimisticEcho(text, images, requestIdentity);
 				setError(fmtError("session.send", err));
+				return false;
 			}
+			return true;
 		},
 		[selectedId, refreshSessions],
 	);
@@ -4767,9 +4769,7 @@ function AppInner(): ReactNode {
 	 *  `sendPrompt` 的第二个参数是图片、第三个才是 sessionId——这里显式传
 	 *  目标 id，所以回复永远落在被悬停的那一行上。 */
 	const quickReply = useCallback(
-		(sessionId: string, text: string): void => {
-			void sendPrompt(text, undefined, sessionId);
-		},
+		(sessionId: string, text: string): Promise<boolean> => sendPrompt(text, undefined, sessionId),
 		[sendPrompt],
 	);
 

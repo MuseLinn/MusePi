@@ -1757,6 +1757,8 @@ export const general = {
 	"general.needsMeSend": "发送回复",
 	"general.needsMeReplyHint": "Enter 发送 · Shift+Enter 换行 · Esc 关闭",
 	"general.needsMeSendFailed": "无法发送回复。",
+	"general.needsMeSent": "已发送。",
+	"general.needsMeReplyNotApproval": "回复只发到聊天里——批复请使用上方的批准/拒绝。",
 	"general.appRail": "应用导航",
 	"general.home": "首页",
 	"general.autoCompactHint": "达到占比时自动压缩，并随模型窗口缩放。",

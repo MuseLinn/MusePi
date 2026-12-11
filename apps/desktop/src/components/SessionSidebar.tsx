@@ -222,7 +222,7 @@ export function SessionSidebar({
 	/** Persist a user-set session title (daemon session.rename). */
 	onRenameSession?(sessionId: string, title: string): void;
 	/** 悬浮卡的快捷回复：把一句话发进目标会话，不要求它是当前选中的那个。 */
-	onQuickReply?(sessionId: string, text: string): void;
+	onQuickReply?(sessionId: string, text: string): void | Promise<boolean>;
 	/** Open the app-level command palette (⌘K / sidebar 搜索). */
 	onOpenSearch(): void;
 	collapsed: boolean;

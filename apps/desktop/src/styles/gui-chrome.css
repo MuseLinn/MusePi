@@ -1556,6 +1556,10 @@
 	color: var(--color-danger);
 }
 
+.gui-needs-reply-hint--ok {
+	color: var(--color-ok, var(--color-accent));
+}
+
 /* 会话行尾的「需要你」标记：一个点，与未读/失败标记同一条右侧轨道。
  * 不抢时间读数的位置，也不给行加背景（行底色由选中/未读决定）。 */
 .gui-session-needs-you {

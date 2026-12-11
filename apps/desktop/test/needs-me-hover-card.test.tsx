@@ -53,7 +53,8 @@ const anchor = new DOMRect(10, 10, 200, 24);
 async function hover(options: {
 	snapshot?: unknown;
 	needsYou?: boolean;
-	onQuickReply?: (sessionId: string, text: string) => void;
+	advisor?: boolean;
+	onQuickReply?: (sessionId: string, text: string) => void | Promise<boolean>;
 	id?: string;
 }): Promise<{ calls: Call[]; card: HTMLElement }> {
 	const { rpc, calls } = fakeRpc(options.snapshot ?? { entries: [], pendingApprovals: [], pendingAsks: [] });
@@ -78,6 +79,7 @@ async function hover(options: {
 			parentLabel: null,
 			timestamp: new Date().toISOString(),
 			needsYou: options.needsYou ?? true,
+			advisor: options.advisor ?? false,
 			anchor,
 		});
 		await Bun.sleep(420);
@@ -227,5 +229,88 @@ describe("needs-me card", () => {
 		const { calls } = await hover({ needsYou: false, snapshot: APPROVAL_SNAPSHOT });
 		// 不欠东西的行不该为一张卡付一次 RPC——而且明细段也不该出现。
 		expect(calls.some(entry => entry.method === "session.snapshot")).toBe(false);
+	});
+
+	it("shows no quick reply (and fetches no detail) for an advisor row", async () => {
+		const sent: string[] = [];
+		const { calls, card } = await hover({
+			snapshot: APPROVAL_SNAPSHOT,
+			needsYou: true,
+			advisor: true,
+			onQuickReply: (sessionId, text) => sent.push(`${sessionId}:${text}`),
+		});
+		// 顾问 transcript 是用户只读镜像：卡可以看元信息，但不给回复框、
+		// 不拉明细、不显示待决卡操作。
+		expect(card.querySelector(".gui-needs-reply-input")).toBeNull();
+		expect(calls.some(entry => entry.method === "session.snapshot")).toBe(false);
+		expect(card.textContent).toContain(t("general.advisorSession"));
+	});
+
+	it("hides the reply box entirely when the session owes nothing and there is no draft", async () => {
+		const { card } = await hover({
+			needsYou: false,
+			snapshot: APPROVAL_SNAPSHOT,
+			onQuickReply: () => {},
+		});
+		// 元信息卡还在（标题/模式在），但没有可以随手发错会话的输入框。
+		expect(card.querySelector(".gui-needs-reply-input")).toBeNull();
+		expect(card.textContent).toContain("并行调研与大纲会话");
+	});
+
+	async function typeReply(card: HTMLElement, text: string): Promise<HTMLTextAreaElement> {
+		const input = card.querySelector<HTMLTextAreaElement>(".gui-needs-reply-input");
+		if (!input) throw new Error("reply box did not render");
+		await act(async () => {
+			const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"));
+			const props = propsKey
+				? (input as unknown as Record<string, { onChange?: (event: unknown) => void }>)[propsKey]
+				: undefined;
+			if (!props?.onChange) throw new Error("reply box has no React onChange handler");
+			input.value = text;
+			props.onChange({ target: input, currentTarget: input });
+		});
+		await flush();
+		return input;
+	}
+
+	it("does not send on Enter while IME composition is active", async () => {
+		const sent: string[] = [];
+		const { card } = await hover({
+			snapshot: APPROVAL_SNAPSHOT,
+			onQuickReply: (_sessionId, text) => sent.push(text),
+		});
+		const input = await typeReply(card, "先查");
+		await act(async () => {
+			const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"));
+			const props = propsKey
+				? (input as unknown as Record<string, { onKeyDown?: (event: unknown) => void }>)[propsKey]
+				: undefined;
+			if (!props?.onKeyDown) throw new Error("reply box has no React onKeyDown handler");
+			props.onKeyDown({
+				key: "Enter",
+				shiftKey: false,
+				preventDefault: () => {},
+				nativeEvent: { isComposing: true },
+			});
+			await Bun.sleep(10);
+		});
+		expect(sent).toEqual([]);
+	});
+
+	it("keeps the draft and shows failure when the send is refused", async () => {
+		const { card } = await hover({
+			snapshot: APPROVAL_SNAPSHOT,
+			onQuickReply: async () => false,
+		});
+		const input = await typeReply(card, "保留这句话");
+		const send = card.querySelector<HTMLButtonElement>(".gui-needs-reply-send");
+		await act(async () => {
+			send?.click();
+			await Bun.sleep(20);
+		});
+		await flush();
+		// 失败不是静默清空：原文还在框里，错误态可见——可以改完直接重发。
+		expect(input.value).toBe("保留这句话");
+		expect(card.textContent).toContain(t("general.needsMeSendFailed"));
 	});
 });

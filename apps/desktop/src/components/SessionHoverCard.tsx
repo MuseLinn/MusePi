@@ -68,6 +68,12 @@ export interface SessionHoverPayload {
 	/** 这一行是否欠用户东西——来自 `sessionMeta.presence` 的两个计数,由
 	 *  列表侧算成布尔再上报。为真时卡片才去拉快照。 */
 	needsYou: boolean;
+	/** 顾问 transcript 行:用户只读(主会话的顾问笔记镜像),卡面不给快捷
+	 *  回复、也不拉「需要你」明细。列表侧从行自身的 advisor 标记上报。 */
+	advisor?: boolean;
+	/** 键盘打开(行上 → 键):跳过悬停延迟立即出卡并聚焦回复框(KiroCrew
+	 *  的 ArrowRight 开卡路径)。 */
+	focusReply?: boolean;
 	/** 触发行的几何 — 卡片贴其右侧排布。 */
 	anchor: DOMRect;
 }
@@ -120,8 +126,9 @@ export function SessionHoverCard({
 	/** 需要明细时才用的只读通道。缺席时卡片退回纯展示：计数仍在行上,
 	 *  但卡里没有「需要你」区块——非 Electron 宿主没有这条链路。 */
 	rpc?: RpcClient | null;
-	/** 把一句话发进目标会话（不要求它是当前选中的那个）。 */
-	onQuickReply?(sessionId: string, text: string): void;
+	/** 把一句话发进目标会话（不要求它是当前选中的那个）。返回 false 或
+	 *  抛错视为发送失败（草稿保留）；void/Promise<true> 视为已受理。 */
+	onQuickReply?(sessionId: string, text: string): void | Promise<boolean>;
 }): ReactNode {
 	const [hover, setHover] = useState<SessionHoverPayload | null>(null);
 	// 两阶段入场（`useTwoPhaseEnter`，全仓浮层的同一形状）：卡片先以
@@ -186,6 +193,12 @@ export function SessionHoverCard({
 				}, HIDE_GRACE_MS);
 				return;
 			}
+			if (payload.focusReply) {
+				// Keyboard open (row → key): no dwell — the intent is explicit.
+				visibleRef.current = true;
+				setHover(payload);
+				return;
+			}
 			if (visibleRef.current) {
 				setHover(payload);
 				return;
@@ -237,10 +250,17 @@ export function SessionHoverCard({
 	// 半打字的回复按会话保存：卡会因为指针离开而卸载,重新悬浮时草稿还在。
 	const drafts = useRef(new Map<string, string>());
 	const [reply, setReply] = useState("");
-	const [sending, setSending] = useState(false);
-	const [sendError, setSendError] = useState<string | null>(null);
+	// 快捷回复的发送状态（KiroCrew 同形）：一次发送的结局要在卡关掉重开时
+	// 还在，且发送在途时不许重发——状态跟着下面的 inFlight map 走，不跟着
+	// 卡片挂载走。
+	type ReplyState = { kind: "idle" } | { kind: "sending" } | { kind: "sent" } | { kind: "error" };
+	const [replyState, setReplyState] = useState<ReplyState>({ kind: "idle" });
+	const inFlightRef = useRef(new Map<string, Promise<boolean>>());
 	const hoveredId = hover?.id ?? null;
-	const wantsDetail = hover?.needsYou === true && Boolean(rpc);
+	const hoveredIdRef = useRef<string | null>(null);
+	hoveredIdRef.current = hoveredId;
+	// 顾问行是用户只读的镜像：不拉明细、不给批复/回复面。
+	const wantsDetail = hover?.needsYou === true && hover?.advisor !== true && Boolean(rpc);
 
 	useEffect(() => {
 		if (!hoveredId || !wantsDetail || !rpc) return;
@@ -268,10 +288,21 @@ export function SessionHoverCard({
 	useEffect(() => {
 		if (!hoveredId) return;
 		setOutcomes(new Map());
-		setSendError(null);
-		setSending(false);
+		setReplyState(inFlightRef.current.has(hoveredId) ? { kind: "sending" } : { kind: "idle" });
 		setReply(drafts.current.get(hoveredId) ?? "");
 	}, [hoveredId]);
+
+	// 输入即落盘到 per-session 草稿(换行/收卡不丢),并把已发送/失败的终态
+	// 收回 idle——下一句话是新的尝试,不是上一句的余音。
+	const handleReplyChange = useCallback((next: string): void => {
+		setReply(next);
+		const id = hoveredIdRef.current;
+		if (id) {
+			if (next) drafts.current.set(id, next);
+			else drafts.current.delete(id);
+		}
+		setReplyState(prev => (prev.kind === "sent" || prev.kind === "error" ? { kind: "idle" } : prev));
+	}, []);
 
 	const decide = useCallback(
 		(ask: Extract<NeedsMeAsk, { kind: "approval" }>, approve: boolean): void => {
@@ -295,24 +326,40 @@ export function SessionHoverCard({
 		[rpc, hoveredId],
 	);
 
+	// 真异步发送：host 回调返回受理结果（session.send 的 RPC 在 daemon 受理
+	// 时即返回），草稿只在被受理后才清——失败时原文留在框里可直接重发。
+	// 在途状态活在 inFlightRef 而不是卡片挂载上：收卡重开后仍显示发送中，
+	// 且不允许对同一会话重发。卡已换行时只结清草稿账，不动当前行状态。
 	const sendReply = useCallback((): void => {
 		const text = reply.trim();
 		const sessionId = hoveredId;
-		if (!text || !sessionId || sending) return;
-		if (!onQuickReply) return;
-		setSending(true);
-		setSendError(null);
-		drafts.current.delete(sessionId);
-		try {
-			onQuickReply(sessionId, text);
-			setReply("");
-		} catch {
-			drafts.current.set(sessionId, text);
-			setSendError(t("general.needsMeSendFailed"));
-		} finally {
-			setSending(false);
-		}
-	}, [reply, hoveredId, sending, onQuickReply]);
+		if (!text || !sessionId || !onQuickReply) return;
+		if (inFlightRef.current.has(sessionId)) return;
+		setReplyState({ kind: "sending" });
+		const task = (async (): Promise<boolean> => {
+			try {
+				return (await onQuickReply(sessionId, text)) !== false;
+			} catch {
+				return false;
+			}
+		})();
+		inFlightRef.current.set(sessionId, task);
+		void task.then(ok => {
+			inFlightRef.current.delete(sessionId);
+			if (ok) {
+				if (drafts.current.get(sessionId)?.trim() === text) drafts.current.delete(sessionId);
+			} else {
+				drafts.current.set(sessionId, text);
+			}
+			if (hoveredIdRef.current !== sessionId) return;
+			if (ok) {
+				setReply(prev => (prev.trim() === text ? "" : prev));
+				setReplyState({ kind: "sent" });
+			} else {
+				setReplyState({ kind: "error" });
+			}
+		});
+	}, [reply, hoveredId, onQuickReply]);
 
 	if (!hover) return null;
 	const metaRow = meta.get(hover.id);
@@ -323,7 +370,12 @@ export function SessionHoverCard({
 	const updatedAt = fullTime(hover.updatedAt ?? hover.timestamp);
 	// 快照按会话 id 记住：换行时上一行的明细不能借给下一行。只有"这一行欠
 	// 东西"才渲染明细段——一个不缺任何东西的会话不该看见空的「需要你」。
-	const detail = view && view.sessionId === hover.id && hover.needsYou ? view : null;
+	const detail = view && view.sessionId === hover.id && hover.needsYou && hover.advisor !== true ? view : null;
+	// 快捷回复只在「这个会话欠用户东西」或已有未发草稿时出现(KiroCrew 同
+	// 口径)：对着一个没在等你的会话随手打字、回车就发错会话的风险不值得；
+	// 顾问行是只读镜像,永不出现。
+	const showReply = Boolean(onQuickReply) && hover.advisor !== true && (hover.needsYou || reply.trim().length > 0);
+	const openApproval = detail?.asks.some(a => a.kind === "approval" && !outcomes.has(a.requestId)) ?? false;
 
 	// 贴行右侧;右侧放不下换左侧;垂直方向夹进视口。
 	const viewportW = window.innerWidth;
@@ -364,6 +416,11 @@ export function SessionHoverCard({
 				<span className="gui-hover-card-chip gui-session-hover-card-mode" title={modeLabel}>
 					{modeLabel}
 				</span>
+				{hover.advisor && (
+					<span className="gui-hover-card-chip" title={t("general.advisorSession")}>
+						{t("general.advisorSession")}
+					</span>
+				)}
 				<span className="gui-hover-card-dot" aria-hidden="true" />
 				<span className="gui-session-hover-card-when" title={updatedAt}>
 					{t("settings.updated")} {updatedAt}
@@ -395,8 +452,15 @@ export function SessionHoverCard({
 					</div>
 				)}
 			</div>
-			{onQuickReply && (
-				<QuickReply reply={reply} sending={sending} error={sendError} onChange={setReply} onSend={sendReply} />
+			{showReply && (
+				<QuickReply
+					reply={reply}
+					state={replyState}
+					openApproval={openApproval}
+					focusReply={hover.focusReply === true}
+					onChange={handleReplyChange}
+					onSend={sendReply}
+				/>
 			)}
 		</div>,
 		document.body,
@@ -412,29 +476,54 @@ export function SessionHoverCard({
  */
 function QuickReply({
 	reply,
-	sending,
-	error,
+	state,
+	openApproval,
+	focusReply,
 	onChange,
 	onSend,
 }: {
 	reply: string;
-	sending: boolean;
-	error: string | null;
+	state: { kind: "idle" | "sending" | "sent" | "error" };
+	/** 有一张未决批准时，提示语换成"回复只进聊天，批复请用上面的按钮"
+	 *  （KiroCrew 同口径）——防止把自由文本误当批准发出去。 */
+	openApproval: boolean;
+	/** 键盘开卡(→ 键）时聚焦到输入框。 */
+	focusReply: boolean;
 	onChange(next: string): void;
 	onSend(): void;
 }): ReactNode {
+	const inputRef = useRef<HTMLTextAreaElement | null>(null);
+	// IME 组合中 Enter 是选词确认、不是发送（KiroCrew useImeGuard 同理）：
+	// 组合状态走 composition 事件跟踪，isComposing 兜底。
+	const composingRef = useRef(false);
+	useEffect(() => {
+		if (focusReply) inputRef.current?.focus();
+	}, [focusReply]);
+	const sending = state.kind === "sending";
 	return (
 		<div className="gui-needs-reply">
 			<div className="gui-needs-reply-box">
 				<textarea
+					ref={inputRef}
 					className="gui-needs-reply-input"
 					rows={1}
 					value={reply}
 					placeholder={t("general.needsMeReplyPlaceholder")}
 					aria-label={t("general.needsMeReplyPlaceholder")}
 					onChange={event => onChange(event.target.value)}
+					onCompositionStart={() => {
+						composingRef.current = true;
+					}}
+					onCompositionEnd={() => {
+						composingRef.current = false;
+					}}
 					onKeyDown={event => {
-						if (event.key === "Enter" && !event.shiftKey) {
+						if (
+							event.key === "Enter" &&
+							!event.shiftKey &&
+							!composingRef.current &&
+							!event.nativeEvent.isComposing
+						) {
 							event.preventDefault();
 							onSend();
 						}
@@ -450,10 +539,18 @@ function QuickReply({
 					<Icon name="arrow-up" className="h-3.5 w-3.5" />
 				</button>
 			</div>
-			{error ? (
-				<div className="gui-needs-reply-hint gui-needs-reply-hint--danger">{error}</div>
+			{state.kind === "error" ? (
+				<div className="gui-needs-reply-hint gui-needs-reply-hint--danger" aria-live="polite">
+					{t("general.needsMeSendFailed")}
+				</div>
+			) : state.kind === "sent" ? (
+				<div className="gui-needs-reply-hint gui-needs-reply-hint--ok" aria-live="polite">
+					{t("general.needsMeSent")}
+				</div>
 			) : (
-				<div className="gui-needs-reply-hint">{t("general.needsMeReplyHint")}</div>
+				<div className="gui-needs-reply-hint" aria-live="polite">
+					{openApproval ? t("general.needsMeReplyNotApproval") : t("general.needsMeReplyHint")}
+				</div>
 			)}
 		</div>
 	);
