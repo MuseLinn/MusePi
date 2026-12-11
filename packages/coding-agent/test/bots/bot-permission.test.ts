@@ -23,8 +23,8 @@ function withAgentDir(run: (dir: string) => void): void {
 }
 
 describe("botPermissionSettings", () => {
-	test("a bot with no preset contributes nothing, so it follows the global mode", () => {
-		expect(botPermissionSettings(undefined)).toEqual([]);
+	test("a bot with no preset defaults to review instead of inheriting the global mode", () => {
+		expect(botPermissionSettings(undefined)).toEqual([["tools.approvalMode", "review"]]);
 	});
 
 	test.each(["always-ask", "write", "review", "yolo"] as const)(

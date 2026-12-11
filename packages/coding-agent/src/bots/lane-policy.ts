@@ -100,10 +100,11 @@ export function botLaneSettings(inherited: Pick<Settings, "get" | "isConfigured"
  * 不会中途变。把档位折算成 `tools.approvalMode` 的会话覆盖，包装器读的
  * 就是同一份设置，不需要知道"bot"这个概念。
  *
- * 缺席时返回空数组：跟随全局设置与 `--auto-approve`，一个没设过权限的
- * bot 与以前完全一样。
+ * 缺席时默认 `review`：bot 是长驻无人值守身份，未设权限不该继承全局
+ * `yolo` 裸奔——与 ds-bot 本地 agent 的兜底（catalog 默认 preset，即
+ * workspace-write 沙箱）在语义上对齐。显式 `--auto-approve` 仍在解析层
+ * 压过会话覆盖，工作台会话不受此默认值影响。
  */
 export function botPermissionSettings(permission: BotPermission | undefined): Array<[SettingPath, unknown]> {
-	if (!permission) return [];
-	return [["tools.approvalMode", permission]];
+	return [["tools.approvalMode", permission ?? "review"]];
 }
