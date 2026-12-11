@@ -51,9 +51,11 @@ import {
 	type BotIdentity,
 	botHasAvatarPhoto,
 	botNameForListing,
+	deleteBot,
 	listBots,
 	readBot,
 	resolveBotWorkspace,
+	setBotArchived,
 	writeBot,
 	writeBotPersonaPart,
 } from "../bots/store";
@@ -77,6 +79,7 @@ import { runRoomTurn } from "../groups/room-turn";
 import { resolveAutoChoice, routeMessage } from "../groups/routing";
 import {
 	adminsOf,
+	deleteGroup,
 	type GroupIdentity,
 	groupWorkspaceDir,
 	listGroups,
@@ -106,14 +109,19 @@ import { createBotMessageTool } from "../tools/bot-message";
 import { createBotProfileTool } from "../tools/bot-profile";
 import {
 	type BotTeamHandle,
+	createArchiveBotTool,
 	createAskBackTool,
 	createCancelWorkTool,
 	createCheckWorkTool,
 	createCreateBotTool,
 	createCreateGroupTool,
 	createDelegateBotTool,
+	createDeleteBotTool,
+	createDeleteGroupTool,
+	createLeaveGroupTool,
 	createListBotModelsTool,
 	createListBotsTool,
+	createListBotTemplatesTool,
 	createPostToGroupTool,
 	createUpdateBotTool,
 	createUpdateGroupTool,
@@ -1979,6 +1987,80 @@ export class DaemonSessionHost {
 					adminIds: adminsOf(next),
 				};
 			},
+			deleteBot: async input => {
+				const dir = agentDir();
+				const bot = readBot(input.botId, dir);
+				if (!bot) return { error: `no bot "${input.botId}" exists` };
+				if (bot.main === true) return { error: "the main bot cannot be deleted" };
+				// Same order as bot.delete: the conversation goes first, and a
+				// streaming refusal leaves identity and session both intact.
+				const sessionId = this.findBotSession(input.botId);
+				try {
+					if (sessionId) await this.deleteSession(sessionId);
+				} catch (error) {
+					return { error: error instanceof Error ? error.message : String(error) };
+				}
+				deleteBot(input.botId, dir);
+				return { botId: bot.id, name: bot.name };
+			},
+			archiveBot: input => {
+				const dir = agentDir();
+				const bot = readBot(input.botId, dir);
+				if (!bot) return { error: `no bot "${input.botId}" exists` };
+				try {
+					const updated = setBotArchived(input.botId, input.archived, dir);
+					return { botId: updated.id, name: updated.name, archived: input.archived };
+				} catch (error) {
+					return { error: error instanceof Error ? error.message : String(error) };
+				}
+			},
+			deleteGroup: async input => {
+				const dir = agentDir();
+				const group = readGroup(input.groupId, dir);
+				if (!group) return { error: `no group "${input.groupId}" exists` };
+				const isMain = readBot(self, dir)?.main === true;
+				if (!isMain && !adminsOf(group).includes(self)) {
+					return { error: "only this group's admins or the main bot can delete it" };
+				}
+				const sessionId = this.findGroupSession(input.groupId);
+				try {
+					if (sessionId) await this.deleteSession(sessionId);
+				} catch (error) {
+					return { error: error instanceof Error ? error.message : String(error) };
+				}
+				deleteGroup(input.groupId, dir);
+				return { groupId: group.id, name: group.name };
+			},
+			leaveGroup: input => {
+				const dir = agentDir();
+				const group = readGroup(input.groupId, dir);
+				if (!group) return { error: `no group "${input.groupId}" exists` };
+				if (!group.memberIds.includes(input.fromBotId)) {
+					return { error: `"${group.name}" does not list you as a member` };
+				}
+				if (group.dm === true) {
+					return {
+						error: "a direct room is the pair itself and cannot be left; an admin or the main bot deletes it instead",
+					};
+				}
+				const memberIds = group.memberIds.filter(id => id !== input.fromBotId);
+				if (memberIds.length === 0) {
+					return { error: "you are the last member; delete the group instead of leaving it" };
+				}
+				// Adminship follows membership: writeGroup's pick drops any
+				// admin no longer in the room, and an emptied list resolves to
+				// the first remaining member.
+				const next: GroupIdentity = { ...group, memberIds };
+				writeGroup(next, dir);
+				return { groupId: next.id, name: next.name, memberIds: [...next.memberIds], adminIds: adminsOf(next) };
+			},
+			listBotTemplates: () =>
+				listBotTemplates(agentDir()).map(template => ({
+					id: template.id,
+					name: template.name,
+					...(template.description ? { description: template.description } : {}),
+					...(template.builtin === true ? { builtin: true } : {}),
+				})),
 			listBotModels: async () => {
 				const registry = await this.ensureRegistry();
 				if (!registry) return [];
@@ -2167,6 +2249,11 @@ export class DaemonSessionHost {
 			createCreateBotTool(team),
 			createCreateGroupTool(team),
 			createUpdateGroupTool(team),
+			createDeleteBotTool(team),
+			createArchiveBotTool(team),
+			createDeleteGroupTool(team),
+			createLeaveGroupTool(team),
+			createListBotTemplatesTool(team),
 			createPostToGroupTool(team),
 			createListBotModelsTool(team),
 			createUpdateBotTool(team),

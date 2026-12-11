@@ -379,6 +379,9 @@ bot 通过自己的一组工具够到队伍——一个动词一个工具：
 | `post_to_group` | 往自己所在的群里发一条：这行以发言 bot 自己的名义落进时间线，然后被路由到的成员在各自会话里回答，回复随结果带回。发言者不会答自己。 |
 | `delegate_bot` / `check_work` / `cancel_work` / `ask_back` | 可追踪的委派（一项工作一份记录，存于 `<agentDir>/works/`）：委派立即返回引用并唤醒对方在其自己会话里工作；`check_work` 看状态与记录下的回复；`cancel_work` 中止对方正在跑的轮次并标记取消（随后落地的回复不会覆盖）；`ask_back` 让接收方在工作中向委托方提一个阻塞问题，问答记在该工作上。 |
 | `update_bot` | 主 bot 把字段（名字/角色/介绍/头像/颜色/模型/预设/工作目录/人格）合并进另一个 bot——或自己的——身份。放置标记不是这里的字段。 |
+| `delete_bot` / `archive_bot` | 主 bot 让队友退役：`archive_bot`（默认）只打归档标记——身份、会话、工作目录与记忆全留，`archived: false` 即恢复；`delete_bot` 彻底删除身份与会话（工作目录不动、正在跑的接收方会被拒、主 bot 永不可删）。优先归档。 |
+| `delete_group` / `leave_group` | 主 bot 或群管理员删群（房间与时间线消失，成员各自会话不动；房间里有人在跑时会被拒）。任何成员也可以 `leave_group` 自助退出，不需要管理员批准；最后一个成员与私聊群会被拒并指名删除路径。 |
+| `list_bot_templates` | `create_bot` 能起步的模板列表，带内置标记——`template` 参数的发现面。 |
 | `list_bot_models` | 模型目录以 `provider/id` 引用列出，带显示名与思考档位，供 `create_bot`/`update_bot` 使用。 |
 | `bot_profile` | bot 自己的名字、脸、颜色与人格说明。 |
 

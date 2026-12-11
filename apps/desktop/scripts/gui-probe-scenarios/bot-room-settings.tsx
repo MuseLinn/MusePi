@@ -493,6 +493,71 @@ const scenarios = {
 			anySaveDisabled: false,
 		},
 	},
+	// The admin stars: leo administers from the stored list; starring hagen
+	// must reach the daemon as a whole-identity write carrying both, not as a
+	// local highlight. A star that renders but writes nothing would leave the
+	// room's setup answerable by the wrong bot.
+	"bot-room-settings-admins": {
+		async render(root: HTMLElement) {
+			const calls: Array<{ method: string; params: unknown }> = [];
+			const roomWithAdmins = { ...room, adminIds: ["leo"] };
+			const monitor = (
+				<div style={{ width: 760, height: 720, background: "var(--color-background)", padding: 12 } as CSSProperties}>
+					<RoomSettingsPane
+						rpc={
+							{
+								request: async (method: string, params?: unknown) => {
+									calls.push({ method, params });
+									if (method === "cron.list") return { tasks: [], runs: [] };
+									if (method === "group.get") return roomWithAdmins;
+									return { ok: true };
+								},
+							} as never
+						}
+						room={roomWithAdmins}
+						bots={[
+							{ id: "hagen", name: "Hagen·统筹" },
+							{ id: "leo", name: "Leo·研发" },
+							{ id: "dan", name: "蛋总·HR" },
+						]}
+						onClose={() => {}}
+						onOpenBot={() => {}}
+					/>
+					<output data-call-log hidden />
+				</div>
+			);
+			await mount(monitor, root);
+			await new Promise(resolve => setTimeout(resolve, 120));
+			root.querySelector<HTMLElement>("[data-admin='hagen']")?.click();
+			await new Promise(resolve => setTimeout(resolve, 120));
+			const log = root.querySelector<HTMLElement>("[data-call-log]");
+			if (log) log.textContent = JSON.stringify(calls);
+		},
+		async measure(body: ParentNode) {
+			const raw = body.querySelector<HTMLElement>("[data-call-log]")?.textContent ?? "[]";
+			const calls = JSON.parse(raw || "[]") as Array<{ method: string; params: unknown }>;
+			const upsert = calls.find(call => call.method === "group.upsert");
+			const star = (id: string): string | null =>
+				body.querySelector<HTMLElement>(`[data-admin='${id}']`)?.getAttribute("aria-pressed") ?? null;
+			return {
+				elements: {
+					leoStar: readElement(body.querySelector("[data-admin='leo']")),
+					hagenStar: readElement(body.querySelector("[data-admin='hagen']")),
+				},
+				leoPressed: star("leo"),
+				hagenPressed: star("hagen"),
+				upsertAdmins: (upsert?.params as { adminIds?: string[] } | undefined)?.adminIds ?? null,
+				upsertMembersKept: (upsert?.params as { memberIds?: string[] } | undefined)?.memberIds ?? null,
+			};
+		},
+		expect: {
+			leoStar: { "box.w": { min: 18 }, "box.h": { min: 18 } },
+			leoPressed: "true",
+			hagenPressed: "true",
+			upsertAdmins: ["leo", "hagen"],
+			upsertMembersKept: ["hagen", "leo", "dan"],
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

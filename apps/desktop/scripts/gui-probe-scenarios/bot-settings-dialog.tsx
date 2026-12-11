@@ -503,6 +503,40 @@ const scenarios = {
 	// The memory panel: a gauge that says how much of the budget is spent, and
 	// the files that spend it. A gauge with no fill or a file list with no rows
 	// would still "render"; only measurement sees the difference.
+	// The privacy switch: a private bot's placement group carries a third
+	// switch beside pin/hide, reporting its own state. The main bot has none
+	// of hide/private (bot-settings-dialog-main covers hide); this one proves
+	// the switch exists and reads ON for a bot stored private.
+	"bot-settings-private": {
+		async render(root: HTMLElement) {
+			await mount(paneFor({ ...baseBot, main: false, private: true } as typeof baseBot), root);
+			await new Promise(resolve => setTimeout(resolve, 150));
+			// The placement group is the dialog's last section; park the scroller
+			// there so the capture shows the switch it exists for.
+			const scrollBody = document.body.querySelector<HTMLElement>(".gui-bot-settings-body");
+			if (scrollBody) scrollBody.scrollTop = scrollBody.scrollHeight;
+		},
+		async measure(body: ParentNode) {
+			const measured = measureDialog(body);
+			const dialog = body.querySelector<HTMLElement>(".gui-bot-settings");
+			const priv = dialog?.querySelector<HTMLElement>("[data-bot-private]");
+			return {
+				...measured,
+				elements: {
+					...measured.elements,
+					privateSwitch: readElement(priv),
+					privateRow: readElement(priv?.closest<HTMLElement>(".gui-bot-settings-switchrow") ?? null),
+				},
+				privateState: priv?.dataset.botPrivate ?? null,
+				switchRows: dialog?.querySelectorAll(".gui-bot-settings-switchrow").length ?? 0,
+			};
+		},
+		expect: {
+			privateState: "true",
+			privateRow: { "box.w": { min: 200 } },
+			switchRows: 3,
+		},
+	},
 	"bot-settings-memory": {
 		capture: ".gui-bot-settings",
 		async render(root: HTMLElement) {

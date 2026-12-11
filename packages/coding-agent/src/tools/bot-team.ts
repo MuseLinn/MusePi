@@ -27,13 +27,18 @@ import type { Component } from "@musepi/pi-tui";
 import { Text } from "@musepi/pi-tui";
 import { BOT_PROFILE_NAME_MAX } from "../bots/look";
 import type { AgentToolResult, CustomTool, RenderResultOptions } from "../extensibility/custom-tools/types";
+import archiveBotDescription from "../prompts/tools/archive-bot.md" with { type: "text" };
 import askBackDescription from "../prompts/tools/ask-back.md" with { type: "text" };
 import cancelWorkDescription from "../prompts/tools/cancel-work.md" with { type: "text" };
 import checkWorkDescription from "../prompts/tools/check-work.md" with { type: "text" };
 import createBotDescription from "../prompts/tools/create-bot.md" with { type: "text" };
 import createGroupDescription from "../prompts/tools/create-group.md" with { type: "text" };
 import delegateBotDescription from "../prompts/tools/delegate-bot.md" with { type: "text" };
+import deleteBotDescription from "../prompts/tools/delete-bot.md" with { type: "text" };
+import deleteGroupDescription from "../prompts/tools/delete-group.md" with { type: "text" };
+import leaveGroupDescription from "../prompts/tools/leave-group.md" with { type: "text" };
 import listBotModelsDescription from "../prompts/tools/list-bot-models.md" with { type: "text" };
+import listBotTemplatesDescription from "../prompts/tools/list-bot-templates.md" with { type: "text" };
 import listBotsDescription from "../prompts/tools/list-bots.md" with { type: "text" };
 import postToGroupDescription from "../prompts/tools/post-to-group.md" with { type: "text" };
 import updateBotDescription from "../prompts/tools/update-bot.md" with { type: "text" };
@@ -119,6 +124,26 @@ export interface BotTeamHandle {
 		removeMemberIds?: string[];
 		adminIds?: string[];
 	}): { groupId: string; name: string; memberIds: string[]; adminIds: string[] } | { error: string };
+	/** Permanently delete another bot and its conversation (main bot only,
+	 *  enforced here and at the tool layer). A streaming receiver refuses. */
+	deleteBot(input: { botId: string }): Promise<{ botId: string; name: string } | { error: string }>;
+	/** Archive or restore another bot (main bot only). Archiving keeps the
+	 *  identity, conversations, workspace and memory; it only retires the role. */
+	archiveBot(input: {
+		botId: string;
+		archived: boolean;
+	}): { botId: string; name: string; archived: boolean } | { error: string };
+	/** Permanently delete a room and its shared timeline (main bot or a room
+	 *  admin). A streaming member turn refuses. */
+	deleteGroup(input: { groupId: string }): Promise<{ groupId: string; name: string } | { error: string }>;
+	/** Remove the sending bot itself from a room. No adminship required —
+	 *  leaving is every member's own right; the last member cannot leave. */
+	leaveGroup(input: {
+		groupId: string;
+		fromBotId: string;
+	}): { groupId: string; name: string; memberIds: string[]; adminIds: string[] } | { error: string };
+	/** The creation templates a `create_bot` call can start from. */
+	listBotTemplates(): Array<{ id: string; name: string; description?: string; builtin?: boolean }>;
 	/** Post into a room as the sending bot and run the routed members' replies. */
 	postToGroup(input: { groupId: string; fromBotId: string; text: string }): Promise<{
 		spoke: Array<{ botId: string; text: string }>;
@@ -523,6 +548,166 @@ export function createUpdateGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 	};
 }
 
+const deleteBotSchema = type({
+	bot: type("string").describe("The bot to delete permanently, by id or unambiguous display name (from list_bots)."),
+});
+
+export type DeleteBotParams = typeof deleteBotSchema.infer;
+
+export function createDeleteBotTool(handle: BotTeamHandle): CustomTool<typeof deleteBotSchema> {
+	return {
+		name: "delete_bot",
+		label: "Delete a bot",
+		loadMode: "essential",
+		description: deleteBotDescription.trim(),
+		parameters: deleteBotSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: DeleteBotParams): Promise<AgentToolResult<unknown, unknown>> {
+			if (!handle.sender()) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			if (!handle.isMain()) return textResult(refusal(handle, "delete bots"));
+			const resolved = handle.resolveBot(params.bot.trim());
+			if ("error" in resolved) return textResult({ ok: false, error: resolved.error });
+			const target = handle.roster().bots.find(bot => bot.id === resolved.botId);
+			if (target?.main === true) {
+				return textResult({
+					ok: false,
+					error: "the main bot cannot be deleted; move the main mark to another bot first (the person does that in the lane)",
+				});
+			}
+			const deleted = await handle.deleteBot({ botId: resolved.botId });
+			if ("error" in deleted) return textResult({ ok: false, error: deleted.error });
+			handle.onChanged?.();
+			return textResult({
+				ok: true,
+				bot: deleted,
+				hint: "the bot and its conversation are gone; its workspace folder was left alone",
+			});
+		},
+	};
+}
+
+const archiveBotSchema = type({
+	bot: type("string").describe("The bot to archive or restore, by id or unambiguous display name (from list_bots)."),
+	"archived?": type("boolean").describe("true archives (default), false restores."),
+});
+
+export type ArchiveBotParams = typeof archiveBotSchema.infer;
+
+export function createArchiveBotTool(handle: BotTeamHandle): CustomTool<typeof archiveBotSchema> {
+	return {
+		name: "archive_bot",
+		label: "Archive a bot",
+		loadMode: "essential",
+		description: archiveBotDescription.trim(),
+		parameters: archiveBotSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: ArchiveBotParams): Promise<AgentToolResult<unknown, unknown>> {
+			if (!handle.sender()) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			if (!handle.isMain()) return textResult(refusal(handle, "archive bots"));
+			const resolved = handle.resolveBot(params.bot.trim());
+			if ("error" in resolved) return textResult({ ok: false, error: resolved.error });
+			const archived = params.archived ?? true;
+			const updated = handle.archiveBot({ botId: resolved.botId, archived });
+			if ("error" in updated) return textResult({ ok: false, error: updated.error });
+			handle.onChanged?.();
+			return textResult({
+				ok: true,
+				bot: updated,
+				hint: archived
+					? "the bot is retired from the lane list; its identity, conversations and memory stay"
+					: "the bot is back in the lane list, exactly as it was",
+			});
+		},
+	};
+}
+
+const deleteGroupSchema = type({
+	group: type("string").describe("Group id, or its display name when unambiguous (from list_bots)."),
+});
+
+export type DeleteGroupParams = typeof deleteGroupSchema.infer;
+
+export function createDeleteGroupTool(handle: BotTeamHandle): CustomTool<typeof deleteGroupSchema> {
+	return {
+		name: "delete_group",
+		label: "Delete a group",
+		loadMode: "essential",
+		description: deleteGroupDescription.trim(),
+		parameters: deleteGroupSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: DeleteGroupParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const resolved = handle.resolveGroup(params.group.trim());
+			if ("error" in resolved) return textResult({ ok: false, error: resolved.error });
+			const group = handle.roster().groups.find(entry => entry.id === resolved.groupId);
+			if (!group) return textResult({ ok: false, error: `group "${params.group}" is no longer available` });
+			if (!handle.isMain() && !group.adminIds.includes(sender)) {
+				const adminNames = group.adminIds
+					.map(id => group.memberNames[group.memberIds.indexOf(id)] ?? id)
+					.join(", ");
+				const main = handle.mainBot();
+				return textResult({
+					ok: false,
+					error: `only this group's admins (${adminNames})${main ? ` or the main bot (${main.name})` : ""} can delete it; ask one of them with bot_message`,
+				});
+			}
+			const deleted = await handle.deleteGroup({ groupId: resolved.groupId });
+			if ("error" in deleted) return textResult({ ok: false, error: deleted.error });
+			handle.onChanged?.();
+			return textResult({
+				ok: true,
+				group: deleted,
+				hint: "the room and its shared timeline are gone; members' own conversations are untouched",
+			});
+		},
+	};
+}
+
+const leaveGroupSchema = type({
+	group: type("string").describe("Group id, or its display name when unambiguous (from list_bots)."),
+});
+
+export type LeaveGroupParams = typeof leaveGroupSchema.infer;
+
+export function createLeaveGroupTool(handle: BotTeamHandle): CustomTool<typeof leaveGroupSchema> {
+	return {
+		name: "leave_group",
+		label: "Leave a group",
+		loadMode: "essential",
+		description: leaveGroupDescription.trim(),
+		parameters: leaveGroupSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: LeaveGroupParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const resolved = handle.resolveGroup(params.group.trim());
+			if ("error" in resolved) return textResult({ ok: false, error: resolved.error });
+			const left = handle.leaveGroup({ groupId: resolved.groupId, fromBotId: sender });
+			if ("error" in left) return textResult({ ok: false, error: left.error });
+			handle.onChanged?.();
+			return textResult({ ok: true, group: left });
+		},
+	};
+}
+
+const listBotTemplatesSchema = type({});
+
+export function createListBotTemplatesTool(handle: BotTeamHandle): CustomTool<typeof listBotTemplatesSchema> {
+	return {
+		name: "list_bot_templates",
+		label: "List bot templates",
+		loadMode: "essential",
+		description: listBotTemplatesDescription.trim(),
+		parameters: listBotTemplatesSchema,
+		approval: () => "read",
+		async execute(): Promise<AgentToolResult<unknown, unknown>> {
+			if (!handle.sender()) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			return textResult({ ok: true, templates: handle.listBotTemplates() });
+		},
+	};
+}
+
 const postToGroupSchema = type({
 	group: type("string").describe(
 		"Group id, or its display name when unambiguous among this team's groups (from list_bots).",
@@ -837,6 +1022,11 @@ export type BotTeamRenderKind =
 	| "create_bot"
 	| "create_group"
 	| "update_group"
+	| "delete_bot"
+	| "archive_bot"
+	| "delete_group"
+	| "leave_group"
+	| "list_bot_templates"
 	| "post_to_group"
 	| "list_bot_models"
 	| "update_bot"
@@ -861,6 +1051,16 @@ function describeBotCall(kind: BotTeamRenderKind, args: BotRenderArgs | undefine
 			return `create group${botFrameText(args?.name, 40) ? ` ${botFrameText(args?.name, 40)}` : ""}`;
 		case "update_group":
 			return `update group ${botFrameText(args?.group, 40) || "?"}`;
+		case "delete_bot":
+			return `delete ${botFrameText(args?.bot, 40) || "bot"}`;
+		case "archive_bot":
+			return `${args?.archived === false ? "restore" : "archive"} ${botFrameText(args?.bot, 40) || "bot"}`;
+		case "delete_group":
+			return `delete group ${botFrameText(args?.group, 40) || "?"}`;
+		case "leave_group":
+			return `leave group ${botFrameText(args?.group, 40) || "?"}`;
+		case "list_bot_templates":
+			return "templates";
 		case "post_to_group":
 			return `post to ${botFrameText(args?.group, 40) || "group"}`;
 		case "bot_message":
@@ -943,6 +1143,36 @@ function botResultLines(kind: BotTeamRenderKind, parsed: Record<string, unknown>
 			const group = parsed.group as Record<string, unknown> | undefined;
 			const members = Array.isArray(group?.memberIds) ? group.memberIds : [];
 			push(`group ${String(group?.name ?? "")} · ${members.length} members`.trim());
+			break;
+		}
+		case "delete_bot": {
+			const bot = parsed.bot as Record<string, unknown> | undefined;
+			push(`deleted ${String(bot?.name ?? "")}`.trim());
+			break;
+		}
+		case "archive_bot": {
+			const bot = parsed.bot as Record<string, unknown> | undefined;
+			push(`${bot?.archived === true ? "archived" : "restored"} ${String(bot?.name ?? "")}`.trim());
+			break;
+		}
+		case "delete_group": {
+			const group = parsed.group as Record<string, unknown> | undefined;
+			push(`deleted group ${String(group?.name ?? "")}`.trim());
+			break;
+		}
+		case "leave_group": {
+			const group = parsed.group as Record<string, unknown> | undefined;
+			const members = Array.isArray(group?.memberIds) ? group.memberIds : [];
+			push(`left ${String(group?.name ?? "")} · ${members.length} members`.trim());
+			break;
+		}
+		case "list_bot_templates": {
+			for (const entry of Array.isArray(parsed.templates) ? parsed.templates : []) {
+				if (entry !== null && typeof entry === "object") {
+					const row = entry as Record<string, unknown>;
+					push(`${String(row.id ?? "?")} · ${String(row.name ?? "")}${row.builtin === true ? " · builtin" : ""}`);
+				}
+			}
 			break;
 		}
 		case "post_to_group": {

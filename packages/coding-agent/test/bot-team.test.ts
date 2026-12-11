@@ -5,14 +5,19 @@ import {
 	type BotTeamGroup,
 	type BotTeamHandle,
 	type BotTeamWork,
+	createArchiveBotTool,
 	createAskBackTool,
 	createCancelWorkTool,
 	createCheckWorkTool,
 	createCreateBotTool,
 	createCreateGroupTool,
 	createDelegateBotTool,
+	createDeleteBotTool,
+	createDeleteGroupTool,
+	createLeaveGroupTool,
 	createListBotModelsTool,
 	createListBotsTool,
+	createListBotTemplatesTool,
 	createPostToGroupTool,
 	createUpdateBotTool,
 	createUpdateGroupTool,
@@ -44,6 +49,9 @@ function team(senderId: string) {
 	const posted: Array<Record<string, unknown>> = [];
 	const updatedBots: Array<Record<string, unknown>> = [];
 	const updatedGroups: Array<Record<string, unknown>> = [];
+	const deletedBots: string[] = [];
+	const archivedBots: Array<Record<string, unknown>> = [];
+	const deletedGroups: string[] = [];
 	const works: BotTeamWork[] = [];
 	let workSeq = 0;
 	const handle: BotTeamHandle = {
@@ -90,6 +98,37 @@ function team(senderId: string) {
 			if (input.adminIds) group.adminIds = [...input.adminIds];
 			return { groupId: group.id, name: group.name, memberIds: [...group.memberIds], adminIds: [...group.adminIds] };
 		},
+		deleteBot: async input => {
+			const index = bots.findIndex(bot => bot.id === input.botId);
+			if (index === -1) return { error: `no bot "${input.botId}" exists` };
+			const [bot] = bots.splice(index, 1);
+			deletedBots.push(input.botId);
+			return { botId: bot!.id, name: bot!.name };
+		},
+		archiveBot: input => {
+			archivedBots.push({ ...input });
+			const bot = bots.find(row => row.id === input.botId);
+			if (!bot) return { error: `no bot "${input.botId}" exists` };
+			bot.archived = input.archived;
+			return { botId: bot.id, name: bot.name, archived: input.archived };
+		},
+		deleteGroup: async input => {
+			const index = groups.findIndex(group => group.id === input.groupId);
+			if (index === -1) return { error: `no group "${input.groupId}" exists` };
+			const [group] = groups.splice(index, 1);
+			deletedGroups.push(input.groupId);
+			return { groupId: group!.id, name: group!.name };
+		},
+		leaveGroup: input => {
+			const group = groups.find(row => row.id === input.groupId);
+			if (!group) return { error: `no group "${input.groupId}" exists` };
+			group.memberIds = group.memberIds.filter(id => id !== input.fromBotId);
+			return { groupId: group.id, name: group.name, memberIds: [...group.memberIds], adminIds: [...group.adminIds] };
+		},
+		listBotTemplates: () => [
+			{ id: "researcher", name: "Researcher", description: "Reads sources.", builtin: true },
+			{ id: "mine", name: "Mine" },
+		],
 		postToGroup: async input => {
 			posted.push({ ...input });
 			return { spoke: [{ botId: "writer", text: "收到" }], failed: [] };
@@ -140,7 +179,20 @@ function team(senderId: string) {
 			return { reply: "1200×630" };
 		},
 	};
-	return { handle, bots, groups, createdBots, createdGroups, posted, updatedBots, updatedGroups, works };
+	return {
+		handle,
+		bots,
+		groups,
+		createdBots,
+		createdGroups,
+		posted,
+		updatedBots,
+		updatedGroups,
+		deletedBots,
+		archivedBots,
+		deletedGroups,
+		works,
+	};
 }
 
 async function run(tool: CustomTool, args: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -286,6 +338,66 @@ describe("update_group", () => {
 		});
 		expect(outsider.ok).toBe(false);
 		expect(String(outsider.error)).toContain("not a member");
+	});
+});
+
+describe("delete_bot / archive_bot", () => {
+	test("only the main bot deletes or archives, and never the main bot itself", async () => {
+		const writer = team("writer");
+		const refused = await run(createDeleteBotTool(writer.handle), { bot: "Chief" });
+		expect(refused.ok).toBe(false);
+		expect(String(refused.error)).toContain("Chief");
+		expect(writer.deletedBots).toHaveLength(0);
+
+		const chief = team("chief");
+		const selfDelete = await run(createDeleteBotTool(chief.handle), { bot: "Chief" });
+		expect(selfDelete.ok).toBe(false);
+		expect(String(selfDelete.error)).toContain("main mark");
+		expect(chief.deletedBots).toHaveLength(0);
+	});
+
+	test("the main bot deletes by name and archives/restores", async () => {
+		const { handle, deletedBots, archivedBots } = team("chief");
+		const deleted = await run(createDeleteBotTool(handle), { bot: "Writer" });
+		expect(deleted.ok).toBe(true);
+		expect(deletedBots).toEqual(["writer"]);
+
+		const other = team("chief");
+		const archived = await run(createArchiveBotTool(other.handle), { bot: "writer" });
+		expect(archived.ok).toBe(true);
+		expect(other.archivedBots[0]).toMatchObject({ botId: "writer", archived: true });
+		const restored = await run(createArchiveBotTool(other.handle), { bot: "Writer", archived: false });
+		expect(restored.ok).toBe(true);
+		expect(other.archivedBots[1]).toMatchObject({ botId: "writer", archived: false });
+	});
+});
+
+describe("delete_group / leave_group / list_bot_templates", () => {
+	test("a non-admin non-main bot cannot delete the group; an admin can; a member can leave", async () => {
+		const writer = team("writer");
+		// Writer is a member but not an admin (chief is), and not main.
+		const refused = await run(createDeleteGroupTool(writer.handle), { group: "Design" });
+		expect(refused.ok).toBe(false);
+		expect(String(refused.error)).toContain("Chief");
+		expect(writer.deletedGroups).toHaveLength(0);
+
+		const left = await run(createLeaveGroupTool(writer.handle), { group: "Design" });
+		expect(left.ok).toBe(true);
+
+		const admin = team("writer");
+		admin.groups[0]!.adminIds = ["writer"];
+		const deleted = await run(createDeleteGroupTool(admin.handle), { group: "design" });
+		expect(deleted.ok).toBe(true);
+		expect(admin.deletedGroups).toEqual(["design"]);
+	});
+
+	test("templates list with builtin marks", async () => {
+		const { handle } = team("writer");
+		const result = await run(createListBotTemplatesTool(handle), {});
+		expect(result.ok).toBe(true);
+		const templates = result.templates as Array<Record<string, unknown>>;
+		expect(templates[0]).toMatchObject({ id: "researcher", builtin: true });
+		expect(templates[1]).toMatchObject({ id: "mine" });
 	});
 });
 

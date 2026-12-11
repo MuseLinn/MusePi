@@ -55,6 +55,24 @@ function Summary(props: ToolRenderProps): ReactNode {
 			const group = str(args.group);
 			return <span>{group ? t("tools.botUpdatingGroupNamed", { name: group }) : t("tools.toolUpdateGroup")}</span>;
 		}
+		case "delete_bot": {
+			const bot = str(args.bot);
+			return <span>{bot ? t("tools.botDeletingNamed", { name: bot }) : t("tools.toolDeleteBot")}</span>;
+		}
+		case "archive_bot": {
+			const bot = str(args.bot);
+			return <span>{bot ? t("tools.botArchivingNamed", { name: bot }) : t("tools.toolArchiveBot")}</span>;
+		}
+		case "delete_group": {
+			const group = str(args.group);
+			return <span>{group ? t("tools.botDeletingGroupNamed", { name: group }) : t("tools.toolDeleteGroup")}</span>;
+		}
+		case "leave_group": {
+			const group = str(args.group);
+			return <span>{group ? t("tools.botLeavingGroupNamed", { name: group }) : t("tools.toolLeaveGroup")}</span>;
+		}
+		case "list_bot_templates":
+			return <span>{t("tools.botListingTemplates")}</span>;
 		case "post_to_group": {
 			const group = str(args.group);
 			return <span>{group ? t("tools.botPostingToNamed", { name: group }) : t("tools.botPostingToGroup")}</span>;
@@ -201,6 +219,66 @@ function Body(props: ToolRenderProps): ReactNode {
 					</div>
 					{str(parsed.hint) ? <Note>{str(parsed.hint)}</Note> : null}
 				</>
+			);
+		}
+		case "delete_bot": {
+			const bot = isRecord(parsed.bot) ? parsed.bot : null;
+			return (
+				<>
+					<div className="tv-list">
+						<Row k={str(bot?.name) ?? ""}>{str(bot?.botId) ?? ""}</Row>
+					</div>
+					{str(parsed.hint) ? <Note>{str(parsed.hint)}</Note> : null}
+				</>
+			);
+		}
+		case "archive_bot": {
+			const bot = isRecord(parsed.bot) ? parsed.bot : null;
+			return (
+				<>
+					<div className="tv-list">
+						<Row k={str(bot?.name) ?? ""}>{bot?.archived === true ? t("tools.botArchivedMark") : ""}</Row>
+					</div>
+					{str(parsed.hint) ? <Note>{str(parsed.hint)}</Note> : null}
+				</>
+			);
+		}
+		case "delete_group": {
+			const group = isRecord(parsed.group) ? parsed.group : null;
+			return (
+				<>
+					<div className="tv-list">
+						<Row k={str(group?.name) ?? ""}>{str(group?.groupId) ?? ""}</Row>
+					</div>
+					{str(parsed.hint) ? <Note>{str(parsed.hint)}</Note> : null}
+				</>
+			);
+		}
+		case "leave_group": {
+			const group = isRecord(parsed.group) ? parsed.group : null;
+			const members = Array.isArray(group?.memberIds) ? group.memberIds : [];
+			return (
+				<div className="tv-list">
+					<Row k={str(group?.name) ?? ""}>
+						{members.filter((part): part is string => typeof part === "string").join("、")}
+					</Row>
+				</div>
+			);
+		}
+		case "list_bot_templates": {
+			const templates = Array.isArray(parsed.templates) ? parsed.templates : [];
+			return (
+				<div className="tv-list">
+					{templates.map((entry, index) =>
+						isRecord(entry) ? (
+							<Row key={index} k={str(entry.id) ?? ""}>
+								{str(entry.name) ?? ""}
+								{entry.builtin === true ? ` · ${t("tools.botBuiltinMark")}` : ""}
+								{str(entry.description) ? <span className="tv-faint"> — {str(entry.description)}</span> : null}
+							</Row>
+						) : null,
+					)}
+				</div>
 			);
 		}
 		case "post_to_group": {

@@ -230,4 +230,51 @@ export default {
 			dataArchived: true,
 		},
 	},
+	// The private mark: a private bot still sits in the plain list (privacy is
+	// about other bots, not about the person's lane), labelled in the identity
+	// line without pushing the row to a third line.
+	"bot-row-private": {
+		capture: ".gui-side-keeper",
+		async render(root: HTMLElement) {
+			localStorage.clear();
+			const privateBots = [
+				{ id: "vault", name: "保险库", title: "私密助手", private: true, activity: null },
+				{ id: "plain", name: "无名", activity: null },
+			];
+			await mount(
+				<div
+					className="gui-side-keeper"
+					data-panel="bot"
+					style={{ "--gui-side-w": "320px", height: 420 } as CSSProperties}
+				>
+					<BotLanePanel
+						rpc={
+							{
+								request: async (method: string) =>
+									method === "bot.list" ? privateBots : method === "group.list" ? [] : null,
+							} as never
+						}
+					/>
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 200));
+		},
+		async measure(body: ParentNode) {
+			const row = body.querySelector<HTMLElement>('.gui-bot-row[data-bot-id="vault"]');
+			const chip = row?.querySelector<HTMLElement>(".gui-bot-row-private");
+			return {
+				privateRowFound: row !== null,
+				privateChipShown: chip !== null,
+				privateChipText: (chip?.textContent ?? "").trim(),
+				privateChipWhole: chip ? chip.getBoundingClientRect().width >= neededWidth(chip) - 1 : false,
+				rowHeight: row ? Math.round(row.getBoundingClientRect().height) : 0,
+			};
+		},
+		expect: {
+			privateRowFound: true,
+			privateChipShown: true,
+			privateChipWhole: true,
+		},
+	},
 } satisfies Record<string, GuiScenario>;
