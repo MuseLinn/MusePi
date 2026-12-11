@@ -24,14 +24,13 @@ describe("getting-started panel", () => {
 		const src = read(PANEL);
 		// The capsule popover owns placement; the panel is flat content with a
 		// dialog role — never a rail destination pane (no gui-pane-side root).
-		expect(src).toContain('className="gui-getting-started-panel"');
+		expect(src).toContain('className="gui-getting-started-panel gui-liquid-glass gui-pane-thick"');
 		expect(src).toContain('role="dialog"');
 		expect(src).not.toContain("gui-contributed-slot");
 		expect(src).toContain("gui-side-panel-scroll");
-		// The old bottom-docked card painted the shared liquid-glass material;
-		// the panel must not come back as an L1 pane in the glass sheet.
+		// The panel carries its own liquid-glass face (see the liquid test
+		// below) but must not come back as an L1 pane in the glass sheet.
 		expect(read(GLASS_CSS)).not.toContain(".gui-getting-started,");
-		expect(src).not.toContain("gui-liquid-glass");
 	});
 
 	test("the progress track is quiet at zero and a meter otherwise", () => {
@@ -104,6 +103,17 @@ describe("getting-started panel", () => {
 		expect(src).toContain('"setup.status"');
 		expect(src).toContain('status?.model === "ready"');
 		expect(src).toContain('setDone("provider", true, false)');
+	});
+
+	test("the panel root wears liquid glass and the popover shell steps aside", () => {
+		const src = read(PANEL);
+		expect(src).toContain("gui-getting-started-panel gui-liquid-glass gui-pane-thick");
+		const css = read(PANEL_CSS);
+		const rule = css.match(/\.gui-menu-popup\.gui-getting-started-popover \{([^}]*)\}/)?.[1] ?? "";
+		expect(rule, "popover shell override missing").not.toBe("");
+		// One face only: the shell must not paint over the warp's backdrop.
+		expect(rule).toContain("background: transparent;");
+		expect(rule).toContain("backdrop-filter: none;");
 	});
 
 	test("the plugin slot re-exports the host panel", () => {

@@ -2,8 +2,7 @@
  * Global liquid-glass spec (2026-11-08) — loaded last, one authority.
  *
  * Three layers, each with one fill / hairline / rim pair / shadow:
- *   L1  cards      chat, sidebar, page, right panel, dock, session info,
- *                   getting-started
+ *   L1  cards      chat, sidebar, page, right panel, dock, session info
  *   L2  floating   menus, popovers, select lists
  *   L3  states     hover / active / focus on every interactive row
  *

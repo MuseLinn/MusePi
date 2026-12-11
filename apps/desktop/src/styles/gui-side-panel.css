@@ -1460,18 +1460,38 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	width: min(384px, calc(100vw - 24px));
 	max-height: min(78vh, 720px);
 	overflow: hidden;
+	/* The panel root IS the glass face (gui-liquid-glass in the tsx): the
+	 * host owns radius/layout, the material owns fill/frost/edge. */
+	border-radius: var(--radius-xl);
 }
 
-/* The popover shell is the card face (single-layer ownership); the panel
- * inside it is flat content, so the shell carries no padding of its own. */
-.gui-getting-started-popover {
+/* Panel-type popover: the MenuPopup shell steps aside entirely (no fill,
+ * border, shadow or backdrop of its own, no sheen wash) so the panel's own
+ * liquid-glass warp is the only material in the stack — two faces would
+ * double-paint and the shell's opaque wash would starve the warp of the
+ * backdrop it bends. */
+.gui-menu-popup.gui-getting-started-popover {
 	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+	overflow: visible;
+}
+
+.gui-menu-popup.gui-getting-started-popover::before {
+	display: none;
 }
 
 /* The rail capsule: in the narrow rail a 40px vertical pill (ring, count,
  * streak) centred on the rail axis; in the wide rail a full-width horizontal
  * pill like the account row below it. Open state tints it accent, the way
  * the reference pill lights while its sheet is up. */
+/* The capsule wears the same liquid-glass material at the thin step (the
+ * tsx adds gui-liquid-glass gui-pane-thin gui-pane-hover): the material owns
+ * fill, edge and lift — this rule is layout only, plus the text colour the
+ * material does not carry. Open state tints via gui-pane-accent. */
 .gui-getting-started-capsule {
 	position: relative;
 	display: flex;
@@ -1481,26 +1501,20 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	width: 40px;
 	margin: 2px auto;
 	padding: 8px 0 7px;
-	border: 1px solid color-mix(in oklab, var(--color-text-muted) 18%, transparent);
+	border: 0;
 	border-radius: var(--radius-full);
-	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
+	overflow: clip;
 	color: var(--color-text-muted);
 	font: inherit;
 	cursor: pointer;
-	transition:
-		background 120ms ease-out,
-		color 120ms ease-out,
-		border-color 120ms ease-out;
+	transition: color 120ms ease-out;
 }
 
 .gui-getting-started-capsule:hover {
-	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
 	color: var(--color-text);
 }
 
 .gui-getting-started-capsule[data-open="true"] {
-	border-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
-	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
 	color: var(--color-accent);
 }
 

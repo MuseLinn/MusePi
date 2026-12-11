@@ -19,7 +19,7 @@ import { countAll, type GuiScenario, measure, mount, sleep } from "../gui-probe-
 function CapsuleDemo() {
 	const [open, setOpen] = useState(false);
 	return (
-		<GettingStartedCapsule done={0} total={8} streakCurrent={0} pending open={open} onOpenChange={setOpen}>
+		<GettingStartedCapsule done={0} total={10} streakCurrent={0} pending open={open} onOpenChange={setOpen}>
 			<GettingStartedPanel />
 		</GettingStartedCapsule>
 	);
@@ -58,12 +58,12 @@ const scenarios = {
 			};
 		},
 		expect: {
-			// One next step, not eight equal chores: a single hero action, a
+			// One next step, not ten equal chores: a single hero action, a
 			// single tinted list row, and a blurb on every row.
 			nextRowCount: 1,
-			blurbCount: 8,
+			blurbCount: 10,
 			heroCount: 1,
-			rowCount: 8,
+			rowCount: 10,
 			heroTitle: t("settings.gettingStartedProvider"),
 			// The floating panel itself must not overflow its frame.
 			panel: { "box.w": { max: 400 } },
@@ -116,7 +116,7 @@ const scenarios = {
 			};
 		},
 		expect: {
-			rowCount: 8,
+			rowCount: 10,
 			popoverFlippedUp: true,
 			popoverInViewport: true,
 		},

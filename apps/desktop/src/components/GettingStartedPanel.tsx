@@ -85,9 +85,16 @@ export const GETTING_STARTED_STEPS = [
 		label: "settings.gettingStartedImport",
 		blurb: "settings.gettingStartedImportBlurb",
 	},
+	{ id: "bot", group: "more", label: "settings.gettingStartedBot", blurb: "settings.gettingStartedBotBlurb" },
 	{ id: "task", group: "more", label: "settings.gettingStartedTask", blurb: "settings.gettingStartedTaskBlurb" },
 	{ id: "voice", group: "more", label: "settings.gettingStartedVoice", blurb: "settings.gettingStartedVoiceBlurb" },
 	{ id: "board", group: "more", label: "settings.gettingStartedBoard", blurb: "settings.gettingStartedBoardBlurb" },
+	{
+		id: "prboard",
+		group: "more",
+		label: "settings.gettingStartedPrWatch",
+		blurb: "settings.gettingStartedPrWatchBlurb",
+	},
 	{
 		id: "capability",
 		group: "more",
@@ -396,7 +403,11 @@ export function GettingStartedPanel({
 	};
 
 	return (
-		<div className="gui-getting-started-panel" role="dialog" aria-label={t("settings.gettingStarted")}>
+		<div
+			className="gui-getting-started-panel gui-liquid-glass gui-pane-thick"
+			role="dialog"
+			aria-label={t("settings.gettingStarted")}
+		>
 			<div className="gui-getting-started-head">
 				<GettingStartedRing done={doneCount} total={total} />
 				<div className="gui-getting-started-head-copy">

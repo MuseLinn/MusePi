@@ -17,7 +17,9 @@ import { MenuPopup } from "./MenuPopup";
  * content slot. The capsule renders nothing when no panel contribution
  * resolved (plugin disabled/failed), so the entry leaves with the plugin.
  * While the entry is hidden (panel ⋯ → 隐藏左侧入口) the host does not
- * mount this at all; Settings → 开始使用 brings it back.
+ * mount this at all; Settings → 开始使用 brings it back. Both capsule and
+ * panel wear the shared liquid-glass material (thin step here, thick on
+ * the panel; the popover shell steps aside so only one face paints).
  */
 export function GettingStartedCapsule({
 	done,
@@ -58,7 +60,7 @@ export function GettingStartedCapsule({
 			<button
 				type="button"
 				ref={anchorRef}
-				className={`gui-getting-started-capsule${expanded ? " gui-getting-started-capsule--wide" : ""}`}
+				className={`gui-getting-started-capsule gui-liquid-glass gui-pane-thin gui-pane-hover${expanded ? " gui-getting-started-capsule--wide" : ""}${open ? " gui-pane-accent" : ""}`}
 				data-open={open ? "true" : undefined}
 				aria-haspopup="dialog"
 				aria-expanded={open}

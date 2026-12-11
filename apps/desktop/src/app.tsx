@@ -5552,6 +5552,9 @@ function AppInner(): ReactNode {
 		summarizeGettingStarted(readGettingStarted()),
 	);
 	const [gettingStartedOpen, setGettingStartedOpen] = useState(false);
+	// selectContributedDestination is defined below; the Bot step reaches the
+	// latest one through this ref (the viewSwapRef pattern above).
+	const selectContributedRef = useRef((_id: string): void => {});
 	useEffect(() => {
 		const refreshGettingStarted = (): void => {
 			const current = readGettingStarted();
@@ -5568,7 +5571,17 @@ function AppInner(): ReactNode {
 			else if (id === "task") viewSwapRef.current("scheduled");
 			else if (id === "board") viewSwapRef.current("board");
 			else if (id === "firstChat") startNewTask();
-			else if (id === "capability") {
+			else if (id === "prboard") viewSwapRef.current("prboard");
+			else if (id === "bot") {
+				if (contributedDestinations.some(destination => destination.id === "bot")) {
+					selectContributedRef.current("bot");
+				} else {
+					opened = false;
+					window.dispatchEvent(
+						new CustomEvent("musepi-gui-toast", { detail: t("settings.gettingStartedBotUnavailable") }),
+					);
+				}
+			} else if (id === "capability") {
 				if (capabilityAvailable) {
 					window.dispatchEvent(new CustomEvent("musepi-open-capability"));
 				} else {
@@ -5598,7 +5611,7 @@ function AppInner(): ReactNode {
 			window.removeEventListener(GETTING_STARTED_CHANGED_EVENT, refreshGettingStarted);
 			window.removeEventListener("storage", refreshGettingStarted);
 		};
-	}, [openSettings, startNewTask, capabilityAvailable]);
+	}, [openSettings, startNewTask, capabilityAvailable, contributedDestinations]);
 
 	// ── Boot / error page (opencode-style: splash while starting, error
 	// only when the local daemon can't be reached at all) ───────────────
@@ -5971,6 +5984,7 @@ function AppInner(): ReactNode {
 		setContributedDestinationId(id);
 		revealSidePanel();
 	};
+	selectContributedRef.current = selectContributedDestination;
 	/** Built-in destinations as plain data, so a plugin contribution can be
 	 *  merged over them by id (`mergeDestinations`). `order` keeps the groups
 	 *  apart: primary destinations first, the notification inbox last. */
