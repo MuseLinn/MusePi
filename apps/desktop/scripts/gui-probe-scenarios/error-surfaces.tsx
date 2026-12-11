@@ -226,11 +226,22 @@ export default {
 			} as never;
 			await mount(
 				<div style={{ width: "640px", padding: "16px" }}>
-					<CustomProviderPane custom={[]} rpc={rpc} sessionId={null} onChanged={() => {}} />
+					<CustomProviderPane
+						custom={[
+							{
+								name: "magpie",
+								baseUrl: "http://127.0.0.1:3425",
+								models: [{ id: "model-a" }, { id: "model-b" }],
+							},
+						]}
+						rpc={rpc}
+						sessionId={null}
+						onChanged={() => {}}
+					/>
 				</div>,
 				root,
 			);
-			await clickText(root, ".gui-connect-add", "添加自定义供应商");
+			await clickText(root, ".gui-cpf-provider-add", "添加自定义供应商");
 			// Shared-surface morph (280ms) + dialog two-phase entrance settle.
 			await new Promise(resolve => setTimeout(resolve, 700));
 		},

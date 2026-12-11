@@ -250,6 +250,89 @@
 	white-space: nowrap;
 	max-width: 100%;
 }
+/* Provider entries are cards on the connector-card face: the whole card is
+   the click target and the shared-element morph's origin rectangle. */
+.gui-cpf-provider-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	margin-top: 10px;
+}
+@media (max-width: 900px) {
+	.gui-cpf-provider-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+.gui-cpf-provider-card {
+	gap: 8px;
+	min-width: 0;
+	margin-bottom: 0;
+	transition: border-color 0.15s ease;
+}
+.gui-cpf-provider-card:hover {
+	border-color: var(--border-strong);
+}
+.gui-cpf-provider-main {
+	display: flex;
+	align-items: center;
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+	border-radius: var(--radius-md);
+	font: inherit;
+}
+.gui-cpf-provider-main:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 3px;
+}
+.gui-cpf-provider-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.gui-cpf-provider-name {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-cpf-provider-actions {
+	display: flex;
+	gap: var(--space-1);
+	flex: none;
+}
+.gui-cpf-provider-add {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 57px;
+	padding: 10px 14px;
+	border: 1px dashed var(--border-strong);
+	border-radius: var(--radius-lg);
+	background: none;
+	color: var(--color-text-muted);
+	font-size: 13px;
+	cursor: pointer;
+	text-align: left;
+}
+.gui-cpf-provider-add:hover {
+	border-color: var(--color-accent);
+	color: var(--color-text);
+}
+.gui-cpf-provider-added {
+	gap: 8px;
+	margin-bottom: 0;
+	color: var(--color-accent);
+	font-size: 13px;
+}
 
 /* Search results for individual settings (above the page rows): the nav is
  * the only search surface, so cross-page hits live here and jump to the page

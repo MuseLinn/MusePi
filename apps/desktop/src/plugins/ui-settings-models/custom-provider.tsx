@@ -165,48 +165,72 @@ export function CustomProviderPane({
 				<div className="gui-settings-section-desc">{t("settings.customProvidersHint")}</div>
 				{custom.length === 0 ? (
 					<div className="text-[13px] text-[var(--color-text-faint)]">{t("settings.noCustomProviders")}</div>
-				) : (
-					custom.map(provider => (
-						<div key={provider.name} className="gui-settings-row">
-							<div className="min-w-0 flex-1">
-								<div className="gui-settings-row-label">{provider.label ?? provider.name}</div>
-								<div className="gui-cpf-summary">
-									{provider.label ? <span className="gui-cpf-summary-id">{provider.name}</span> : null}
-									<span>{t("settings.providerModelCount", { count: provider.models.length })}</span>
-									{provider.baseUrl ? <span className="gui-cpf-summary-url">{provider.baseUrl}</span> : null}
-								</div>
+				) : null}
+				<div className="gui-cpf-provider-grid">
+					{custom.map(provider => (
+						<div
+							key={provider.name}
+							className="gui-agent-card gui-cpf-provider-card"
+							data-custom-provider-id={provider.name}
+						>
+							<button
+								type="button"
+								className="gui-cpf-provider-main"
+								aria-label={`${t("settings.editCustomProvider")} ${provider.label ?? provider.name}`}
+								onClick={event =>
+									openEdit(provider.name, event.currentTarget.closest(".gui-cpf-provider-card"))
+								}
+							>
+								<span className="gui-cpf-provider-text">
+									<span className="gui-cpf-provider-name">{provider.label ?? provider.name}</span>
+									<span className="gui-cpf-summary">
+										{provider.label ? <span className="gui-cpf-summary-id">{provider.name}</span> : null}
+										<span>{t("settings.providerModelCount", { count: provider.models.length })}</span>
+										{provider.baseUrl ? (
+											<span className="gui-cpf-summary-url">{provider.baseUrl}</span>
+										) : null}
+									</span>
+								</span>
+							</button>
+							<div className="gui-cpf-provider-actions">
+								<button
+									type="button"
+									className="gui-btn"
+									title={t("settings.editCustomProvider")}
+									aria-label={t("settings.editCustomProvider")}
+									onClick={event =>
+										openEdit(provider.name, event.currentTarget.closest(".gui-cpf-provider-card"))
+									}
+								>
+									<Icon name="edit-2" className="h-3.5 w-3.5" />
+								</button>
+								<button
+									type="button"
+									className="gui-btn"
+									aria-label={`${t("settings.delete")} ${provider.label ?? provider.name}`}
+									onClick={() => void removeProvider(provider.name)}
+								>
+									<Icon name="delete-bin" className="h-3.5 w-3.5" />
+								</button>
 							</div>
-							<button
-								type="button"
-								className="gui-btn"
-								title={t("settings.editCustomProvider")}
-								aria-label={t("settings.editCustomProvider")}
-								onClick={event => openEdit(provider.name, event.currentTarget)}
-							>
-								<Icon name="edit-2" className="h-3.5 w-3.5" />
-							</button>
-							<button
-								type="button"
-								className="gui-btn"
-								aria-label={`${t("settings.delete")} ${provider.label ?? provider.name}`}
-								onClick={() => void removeProvider(provider.name)}
-							>
-								<Icon name="delete-bin" className="h-3.5 w-3.5" />
-							</button>
 						</div>
-					))
-				)}
-				{addedName ? (
-					<div className="mt-2 flex items-center gap-2 text-[13px] text-[var(--color-accent)]">
-						<Icon name="check" className="h-3.5 w-3.5" />
-						<span>{t("settings.providerAdded")}</span>
-					</div>
-				) : (
-					<button type="button" className="gui-connect-add" onClick={event => openCreate(event.currentTarget)}>
-						<Icon name="add-circle" className="h-4 w-4" />
-						<span>{t("settings.addCustomProvider")}</span>
-					</button>
-				)}
+					))}
+					{addedName ? (
+						<div className="gui-agent-card gui-cpf-provider-added">
+							<Icon name="check" className="h-3.5 w-3.5" />
+							<span>{t("settings.providerAdded")}</span>
+						</div>
+					) : (
+						<button
+							type="button"
+							className="gui-cpf-provider-add"
+							onClick={event => openCreate(event.currentTarget)}
+						>
+							<Icon name="add-circle" className="h-4 w-4" />
+							<span>{t("settings.addCustomProvider")}</span>
+						</button>
+					)}
+				</div>
 			</div>
 			<DialogFrame
 				open={addOpen}
