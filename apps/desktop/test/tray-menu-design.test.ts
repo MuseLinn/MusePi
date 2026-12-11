@@ -87,6 +87,22 @@ describe("tray menu design", () => {
 		expect(main).toContain('"set-size"');
 	});
 
+	test("the tray window is transparent so the native material can show through", () => {
+		// Electron #38532: a frameless backgroundMaterial window that is
+		// not transparent never samples the desktop behind it — DWM
+		// paints the brush's flat tint color instead (verified with real
+		// windows on Win11 26H2 / Electron 45.3.4: opaque = solid slate,
+		// transparent = blurred desktop through the tint). The tray
+		// canvas is fully covered by the root pane, so transparent is
+		// safe on every platform; Win10/Linux already relied on it.
+		const main = read("apps/desktop/electron/main.cjs");
+		const at = main.indexOf("function createTrayMenuWindow()");
+		expect(at).toBeGreaterThanOrEqual(0);
+		const block = main.slice(at, main.indexOf("trayMenuWindow.setAlwaysOnTop", at));
+		expect(block).toContain("transparent: true,");
+		expect(block).not.toContain("transparent: !(");
+	});
+
 	test("zero usage shows only the empty note, not a Token 0 totals line", () => {
 		const src = read(MAIN);
 		expect(src).toContain("usageRows.length > 0");

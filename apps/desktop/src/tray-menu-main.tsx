@@ -1,20 +1,23 @@
 /**
  * Tray menu window entry (tray-menu.html) — the self-drawn tray menu on
  * every platform (tray.cjs routes win32+darwin here; the native Menu is
- * classic Win32 chrome / unthemeable). The main process picks the window
- * backing (macOS popover vibrancy / Windows 11 acrylic on opaque windows,
- * transparent elsewhere) and tells this renderer via ?material=; the
- * root pane step follows it (regular over native material so the
- * OS-blurred desktop shows through, ultrathick over bare transparency).
+ * classic Win32 chrome / unthemeable). The window is transparent on
+ * every platform (a frameless acrylic/vibrancy window only samples the
+ * desktop behind it when transparent — electron#38532); the main
+ * process tells this renderer via ?material= whether a native material
+ * backs it (macOS popover vibrancy / Windows 11 acrylic), and the root
+ * pane step follows: thin over native material so the OS-blurred
+ * desktop shows through the tint, ultrathick over bare transparency
+ * (Windows 10 / Linux).
  *
  * The main process owns the window + positioning; this renderer only
  * paints. Snapshot state arrives over IPC (same payload the native menu
  * consumed: sessions, approvals, usage+plans); actions round-trip through
  * the same tray onAction switch in main.cjs.
  *
- * The window is FIXED-size (main.cjs TRAY_MENU_HEIGHT): the header and
- * footer stay pinned and the middle (approvals + sessions + usage) scrolls
- * internally when content overflows.
+ * The window height follows content (main.cjs clamps the report): the
+ * header and footer stay pinned and the middle (approvals + sessions +
+ * usage) scrolls internally only once content outgrows the cap.
  */
 
 import { ensureLiquidGlass } from "@musepi/client-core";
@@ -88,8 +91,11 @@ const trayApi = resolveTrayApi();
  * backdrop-filter cannot reach the desktop — see docs), so the root
  * keeps the ultrathick step for legibility over bare wallpaper.
  */
-const trayNativeMaterial =
-	typeof window !== "undefined" && new URLSearchParams(window.location.search).get("material") === "native";
+/** Read at render time (not module load) so the branch stays testable and
+ *  correct if the URL is ever rewritten before first paint. */
+function trayNativeMaterial(): boolean {
+	return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("material") === "native";
+}
 
 /** Compact relative time (same style as the native menu). */
 function timeLabel(iso?: string): string {
@@ -237,7 +243,7 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 	return (
 		<div
 			ref={rootRef}
-			className={`gui-tray-menu gui-liquid-glass ${trayNativeMaterial ? "gui-pane-thin" : "gui-pane-ultrathick"}`}
+			className={`gui-tray-menu gui-liquid-glass ${trayNativeMaterial() ? "gui-pane-thin" : "gui-pane-ultrathick"}`}
 		>
 			<header className="gui-tray-menu__head">
 				<span className="gui-tray-menu__brand">MusePi</span>

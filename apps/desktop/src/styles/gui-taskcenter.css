@@ -111,7 +111,10 @@
 	 * (classic scrollbar on the html element, outside every styled area). */
 	box-sizing: border-box;
 	gap: 2px;
-	width: 300px;
+	/* Full window width: a fixed 300px left the rightmost 16px of the
+	 * 316px window uncovered — the bare material strip users saw down the
+	 * tray's right edge. The pane IS the window surface. */
+	width: 100%;
 	padding: 8px;
 	overflow: hidden;
 	color: var(--color-text);
