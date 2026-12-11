@@ -1,6 +1,15 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
-import { botFirstRunVisible, laneNameOf, laneOpenLeavesLane } from "../src/lib/bot-lane-open";
+import {
+	botFirstRunVisible,
+	destinationForSelectedSession,
+	isLaneRoleId,
+	laneNameOf,
+	laneOpenLeavesLane,
+	latestCoderSessionId,
+	selectedSessionLaneKind,
+	tabEligibleForRole,
+} from "../src/lib/bot-lane-open";
 
 /**
  * Opening a bot must not leave the bot lane.
@@ -70,6 +79,83 @@ describe("botFirstRunVisible", () => {
 	it("stays away on any other destination", () => {
 		expect(botFirstRunVisible({ destinationId: "home", selectedId: null, botCount: 0 })).toBe(false);
 		expect(botFirstRunVisible({ destinationId: null, selectedId: null, botCount: 0 })).toBe(false);
+	});
+});
+
+describe("interface follows the conversation", () => {
+	it("reads the lane from the selected row, and stays unknown until it is known", () => {
+		expect(selectedSessionLaneKind({ selectedId: "s1", roleId: "bot", metaKnown: true })).toBe("lane");
+		expect(selectedSessionLaneKind({ selectedId: "s1", roleId: "group", metaKnown: true })).toBe("lane");
+		expect(selectedSessionLaneKind({ selectedId: "s1", roleId: undefined, metaKnown: true })).toBe("coder");
+		expect(selectedSessionLaneKind({ selectedId: "s1", roleId: "coder", metaKnown: true })).toBe("coder");
+		// Cold start / a pick whose row has not published yet: guessing here
+		// would bounce the shell to the wrong interface.
+		expect(selectedSessionLaneKind({ selectedId: "s1", roleId: "bot", metaKnown: false })).toBe("unknown");
+		expect(selectedSessionLaneKind({ selectedId: null, roleId: undefined, metaKnown: false })).toBe("unknown");
+	});
+
+	it("syncs a lane chat opened from anywhere into the bot interface", () => {
+		const base = { kind: "lane" as const, destinationId: null, laneRegistered: true, blocked: false };
+		expect(destinationForSelectedSession(base)).toBe("bot");
+		expect(destinationForSelectedSession({ ...base, destinationId: "bot" })).toBeUndefined();
+	});
+
+	it("hands a coder chat back to the workbench", () => {
+		const base = { kind: "coder" as const, destinationId: "bot", laneRegistered: true, blocked: false };
+		expect(destinationForSelectedSession(base)).toBeNull();
+		expect(destinationForSelectedSession({ ...base, destinationId: null })).toBeUndefined();
+	});
+
+	it("never syncs while settings or a page owns the shell, or without the lane", () => {
+		expect(
+			destinationForSelectedSession({
+				kind: "lane",
+				destinationId: null,
+				laneRegistered: true,
+				blocked: true,
+			}),
+		).toBeUndefined();
+		expect(
+			destinationForSelectedSession({
+				kind: "lane",
+				destinationId: null,
+				laneRegistered: false,
+				blocked: false,
+			}),
+		).toBeUndefined();
+		expect(
+			destinationForSelectedSession({
+				kind: "unknown",
+				destinationId: "bot",
+				laneRegistered: true,
+				blocked: false,
+			}),
+		).toBeUndefined();
+	});
+
+	it("keeps lane chats out of the header tabs", () => {
+		expect(isLaneRoleId("bot")).toBe(true);
+		expect(isLaneRoleId("group")).toBe(true);
+		expect(isLaneRoleId("coder")).toBe(false);
+		expect(isLaneRoleId(undefined)).toBe(false);
+		expect(tabEligibleForRole("bot")).toBe(false);
+		expect(tabEligibleForRole("group")).toBe(false);
+		expect(tabEligibleForRole("coder")).toBe(true);
+		expect(tabEligibleForRole(undefined)).toBe(true);
+	});
+
+	it("lands 首页 on the latest coder chat, skipping lane and inspection rows", () => {
+		const rows = [
+			{ id: "bot-1", roleId: "bot", updatedAt: "2026-12-12T10:00:00Z" },
+			{ id: "sub-1", updatedAt: "2026-12-12T11:00:00Z", subagent: true },
+			{ id: "adv-1", updatedAt: "2026-12-12T11:30:00Z", advisor: true },
+			{ id: "coder-old", updatedAt: "2026-12-11T09:00:00Z" },
+			{ id: "coder-new", timestamp: "2026-12-12T09:00:00Z" },
+		];
+		expect(latestCoderSessionId(rows)).toBe("coder-new");
+		expect(latestCoderSessionId(rows, "coder-new")).toBe("coder-old");
+		expect(latestCoderSessionId([{ id: "bot-1", roleId: "group" }])).toBeNull();
+		expect(latestCoderSessionId([])).toBeNull();
 	});
 });
 

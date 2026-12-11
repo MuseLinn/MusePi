@@ -134,7 +134,16 @@ import { type ActionToastInput, pushActionToast } from "./lib/action-toast";
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "./lib/agent-signals";
 import { applyAgentEvent } from "./lib/agent-transcripts";
 import { applyAppearancePrefs } from "./lib/appearance";
-import { botFirstRunVisible, laneNameOf, laneOpenLeavesLane } from "./lib/bot-lane-open";
+import {
+	botFirstRunVisible,
+	destinationForSelectedSession,
+	isLaneRoleId,
+	laneNameOf,
+	laneOpenLeavesLane,
+	latestCoderSessionId,
+	selectedSessionLaneKind,
+	tabEligibleForRole,
+} from "./lib/bot-lane-open";
 import { writeBrowserSettingsTab } from "./lib/browser-preferences";
 import type { CompanionSessionCard, CompanionState } from "./lib/companion";
 import {
@@ -1950,6 +1959,27 @@ function AppInner(): ReactNode {
 		activePanelId: activeDestinationPanelId,
 		pageDestinationActive: pageSurfaceActive,
 	});
+	// The interface follows the conversation (bot-lane-open): a lane chat
+	// opened from anywhere but its own panel — palette, notification,
+	// restore — still lands in the bot interface (lane panel left, no
+	// header tabs), and a coder chat opened under the lane hands the shell
+	// back to the workbench. Blocked while settings or a page destination
+	// owns the shell; the flags are deps, so the sync resumes on close.
+	const selectedSessionMeta = selectedId ? sessionMeta.get(selectedId) : undefined;
+	const selectedLaneKind = selectedSessionLaneKind({
+		selectedId,
+		roleId: selectedSessionMeta?.agentRole?.id,
+		metaKnown: selectedSessionMeta !== undefined,
+	});
+	useEffect(() => {
+		const next = destinationForSelectedSession({
+			kind: selectedLaneKind,
+			destinationId: contributedDestinationId,
+			laneRegistered: contributedDestinations.some(destination => destination.id === "bot"),
+			blocked: settingsActive || pageDestinationActive,
+		});
+		if (next !== undefined) setContributedDestinationId(next);
+	}, [selectedLaneKind, contributedDestinationId, contributedDestinations, settingsActive, pageDestinationActive]);
 	// Cross-component navigation into a settings section (welcome composer
 	// 自定义补充 chip): open the pane on the requested section.
 	useEffect(() => {
@@ -3834,7 +3864,11 @@ function AppInner(): ReactNode {
 	 * changes the count, and a landing that answered that change would race the
 	 * panel's own open and steal the newly created bot.
 	 */
-	const botLaneEntryRef = useRef<{ previous: string | null; owed: boolean }>({ previous: null, owed: false });
+	const botLaneEntryRef = useRef<{ previous: string | null; owed: boolean; owedForId: string | null }>({
+		previous: null,
+		owed: false,
+		owedForId: null,
+	});
 	useEffect(() => {
 		const state = botLaneEntryRef.current;
 		const entered = contributedDestinationId === "bot";
@@ -3847,16 +3881,34 @@ function AppInner(): ReactNode {
 			return;
 		}
 		if (wasEntered) return;
-		// An entry with nothing open owes the lane a chat. An empty lane owes
-		// nothing: its column is the first-run page, and create is the door.
-		// Only an ENTRY (or the landing's own failure) arms this — arming it on
-		// a later "no session" render would fight "new session", which clears
-		// the selection on purpose.
-		state.owed = selectedId === null;
+		// An entry with nothing open owes the lane a chat — and so does an
+		// entry still showing a CODER chat: clicking the Bot rail from the
+		// workbench switches interface AND conversation (the mirror of the
+		// 首页 destination's lane→coder switch). An empty lane owes nothing:
+		// its column is the first-run page, and create is the door. Only an
+		// ENTRY (or the landing's own failure) arms this — arming it on a
+		// later "no session" render would fight "new session", which clears
+		// the selection on purpose. A lane chat already open owes nothing,
+		// and neither does a just-opened chat whose row the list has not
+		// published yet (kind unknown — the landing must not steal it).
+		const kindNow = selectedSessionLaneKind({
+			selectedId,
+			roleId: selectedId ? sessionMetaRef.current.get(selectedId)?.agentRole?.id : undefined,
+			metaKnown: selectedId !== null && sessionMetaRef.current.has(selectedId),
+		});
+		state.owed = selectedId === null || kindNow === "coder";
+		state.owedForId = selectedId;
 	}, [contributedDestinationId, selectedId]);
 	useEffect(() => {
 		if (!botLaneEntryRef.current.owed) return;
-		if (contributedDestinationId !== "bot" || selectedId !== null || botCount === null || botCount === 0) return;
+		if (contributedDestinationId !== "bot" || botCount === null || botCount === 0) return;
+		// A pick that landed after arming owns the column — a lane pick
+		// satisfies the lane, a coder pick synced the shell home (the
+		// destination check above catches that half). The selection the
+		// entry armed FOR is the one case allowed through: entering from
+		// a coder chat is the switch, not a race.
+		const pickedId = selectedIdRef.current;
+		if (pickedId !== null && pickedId !== botLaneEntryRef.current.owedForId) return;
 		if (!rpc) return;
 		botLaneEntryRef.current.owed = false;
 		void (async () => {
@@ -3865,8 +3917,10 @@ function AppInner(): ReactNode {
 				const target = (Array.isArray(bots) ? bots : []).find(bot => bot.main === true) ?? bots?.[0];
 				if (!target) return;
 				const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId: target.id });
-				// A pick that landed while this was in flight owns the column.
-				if (selectedIdRef.current !== null) return;
+				// A pick that landed while this was in flight owns the column
+				// (the arming selection is the allowed-through case, above).
+				const landedId = selectedIdRef.current;
+				if (landedId !== null && landedId !== botLaneEntryRef.current.owedForId) return;
 				await openSession(sessionId);
 			} catch (error) {
 				// The lane must not sit on a placeholder that will never resolve:
@@ -6007,10 +6061,16 @@ function AppInner(): ReactNode {
 	const tabRenderable = (id: string): boolean => sessionMeta.has(id) || treeLabelById.has(id);
 	const sessionTabRows = ((): SessionTabRow[] => {
 		if (!tabsEnabled) return [];
+		// The bot interface has no tab strip at all (the references keep
+		// tabs a coder-interface affordance), and a lane chat never becomes
+		// a tab even when the strip shows — its id may sit in tabIds from
+		// the preview auto-open, so the row filter is the authority.
+		if (contributedDestinationId === "bot") return [];
 		const rows: SessionTabRow[] = [];
 		for (const id of tabIds) {
 			if (!tabRenderable(id)) continue;
 			const meta = sessionMeta.get(id);
+			if (!tabEligibleForRole(meta?.agentRole?.id)) continue;
 			rows.push({
 				id,
 				label:
@@ -6252,6 +6312,25 @@ function AppInner(): ReactNode {
 				// selected and the column kept the lane's empty state, so 会话
 				// appeared to do nothing at all.
 				setContributedDestinationId(null);
+				// Switching interface switches the displayed conversation with
+				// it: from a lane chat, 首页 lands on the latest coder chat
+				// (or a fresh task when there is none) instead of parking a
+				// bot transcript in the workbench under the session list.
+				if (isLaneRoleId(selectedId ? sessionMeta.get(selectedId)?.agentRole?.id : undefined)) {
+					const latest = latestCoderSessionId(
+						[...sessionMeta.entries()].map(([id, row]) => ({
+							id,
+							roleId: row.agentRole?.id,
+							updatedAt: row.updatedAt,
+							timestamp: row.timestamp,
+							subagent: row.subagent,
+							advisor: row.advisor,
+						})),
+						selectedId ?? undefined,
+					);
+					if (latest) void openSession(latest);
+					else startNewTask();
+				}
 				revealSidePanel();
 			},
 		},
