@@ -4,6 +4,7 @@ import { t } from "@musepi/client-core/src/i18n/index.js";
 import type { DisplayContext, MessageDisplayContext } from "@musepi/client-core/src/messages/display-context";
 import { Icon } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "@musepi/client-ui-primitives/client";
+import type { SessionEntry } from "@musepi/pi-wire";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { agentSignalsFromSnapshot, orbStateFromSignals } from "../lib/agent-signals";
 import { useAvatarPreference } from "../lib/avatar-preference";
@@ -310,6 +311,18 @@ function SideSessionBody({
 			<div className="gui-scroll-frame gui-side-session-frame">
 				<div ref={bodyRef} className="gui-side-session-body">
 					<Transcript
+						host={{
+							restoreEntryPayload: (entryId: string) => {
+								if (!rpc || !store?.requestEntryRestore(entryId)) return;
+								void rpc
+									.request<{ entry?: SessionEntry | null }>("session.entryPayload", { sessionId, entryId })
+									.then(res => {
+										if (res?.entry) store.applyRestoredEntry(res.entry);
+										else store.forgetEntryRestore(entryId);
+									})
+									.catch(() => store.forgetEntryRestore(entryId));
+							},
+						}}
 						compact
 						/* A side session is opened from the workbench today, so it renders
 						 * the workbench lane; a bot-side session would need its own lane

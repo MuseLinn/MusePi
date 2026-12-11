@@ -712,13 +712,78 @@ export interface TailInfo {
 	hasMore: boolean;
 	beforeId: string | null;
 }
+/**
+ * Payload omission for shipped snapshots (opencode `omitToolFileData`
+ * parity): a long session's tail can still carry megabytes of bash output
+ * or base64 screenshots, and the GUI only displays the mounted window.
+ * Heavy blocks ship as empty shells carrying an `omitted` marker
+ * ({entryId, bytes}); the GUI restores an entry on first display via
+ * `session.entryPayload`. Live view objects are never mutated — changed
+ * entries are shallow copies, untouched entries keep their reference.
+ */
+export const OMIT_TEXT_CHARS = 16_384;
+
+interface OmittedBlock {
+	omitted: { entryId: string; bytes: number };
+	[key: string]: unknown;
+}
+
+function omitBlock(block: unknown, entryId: string): unknown {
+	if (!block || typeof block !== "object") return block;
+	const record = block as Record<string, unknown>;
+	if (record.type === "image" && typeof record.data === "string" && record.data.length > 0) {
+		return { ...record, data: "", omitted: { entryId, bytes: record.data.length } } satisfies OmittedBlock;
+	}
+	const textKey =
+		record.type === "text" && typeof record.text === "string"
+			? "text"
+			: record.type === "thinking" && typeof record.thinking === "string"
+				? "thinking"
+				: undefined;
+	if (textKey) {
+		const text = record[textKey] as string;
+		if (text.length > OMIT_TEXT_CHARS) {
+			return { ...record, [textKey]: "", omitted: { entryId, bytes: text.length } } satisfies OmittedBlock;
+		}
+	}
+	return block;
+}
+
+/** Copy-on-write omission pass; entries without heavy blocks return as-is. */
+export function omitHeavyEntryPayloads<T extends { id?: unknown }>(entries: readonly T[]): T[] {
+	return entries.map(entry => {
+		const raw = entry as unknown as Record<string, unknown>;
+		const entryId = typeof raw.id === "string" ? raw.id : "";
+		const message = raw.message as { content?: unknown } | undefined;
+		if (message && Array.isArray(message.content)) {
+			let changed = false;
+			const content = message.content.map(block => {
+				const omitted = omitBlock(block, entryId);
+				if (omitted !== block) changed = true;
+				return omitted;
+			});
+			if (changed) return { ...(entry as object), message: { ...message, content } } as T;
+			return entry;
+		}
+		// String-carried content (bashExecution/custom_message rows).
+		if (typeof raw.content === "string" && raw.content.length > OMIT_TEXT_CHARS) {
+			return {
+				...(entry as object),
+				content: "",
+				omittedPayload: { entryId, bytes: raw.content.length },
+			} as T;
+		}
+		return entry;
+	});
+}
+
 export function applyTailWindow<T extends { entries?: readonly unknown[] }>(
 	snap: T,
 	limit: number,
 ): T & { tail: TailInfo } {
 	const entries = snap.entries ?? [];
 	if (entries.length <= limit) {
-		return { ...snap, tail: { hasMore: false, beforeId: null } };
+		return { ...snap, entries: omitHeavyEntryPayloads(entries), tail: { hasMore: false, beforeId: null } };
 	}
 	const firstKept = entries[entries.length - limit] as { id?: unknown } | undefined;
 	if (typeof firstKept?.id !== "string") {
@@ -738,7 +803,7 @@ export function applyTailWindow<T extends { entries?: readonly unknown[] }>(
 	}
 	return {
 		...snap,
-		entries: entries.slice(-limit),
+		entries: omitHeavyEntryPayloads(entries.slice(-limit)),
 		tail: { hasMore: true, beforeId: typeof firstKept?.id === "string" ? firstKept.id : null },
 	};
 }
@@ -4697,6 +4762,7 @@ export class DaemonSessionHost {
 						const firstKept = snap.entries[0] as { id?: unknown } | undefined;
 						return {
 							...snap,
+							entries: omitHeavyEntryPayloads(snap.entries),
 							tail: {
 								hasMore: tailed.totalEntries > snap.entries.length,
 								beforeId:
@@ -4757,6 +4823,38 @@ export class DaemonSessionHost {
 		if (!match) throw new Error(`Unknown session: ${sessionId}`);
 		const fallback = await snapshotFromJsonl(match.session.path, sessionId, tail);
 		return tailLimit ? applyTailWindow(fallback, tailLimit) : fallback;
+	}
+
+	/**
+	 * One full entry by id, un-trimmed — the restore half of payload omission
+	 * (`session.entryPayload`): the GUI ships heavy blocks as empty shells
+	 * and fetches the real content when the row first displays. Lookup order
+	 * is cheapest-first: live view, then the persisted tail window (restores
+	 * almost always target near-tail rows), then the full snapshot paths.
+	 * Last occurrence wins (duplicate-id regime, same as history paging).
+	 */
+	async entryById(sessionId: string, entryId: string): Promise<unknown> {
+		const byId = (entries: readonly unknown[]): unknown => {
+			for (let i = entries.length - 1; i >= 0; i--) {
+				const candidate = entries[i] as { id?: unknown } | null;
+				if (candidate?.id === entryId) return candidate;
+			}
+			return undefined;
+		};
+		const live = this.#sessions.get(sessionId);
+		if (live) {
+			const found = byId(live.view.snapshot().entries);
+			if (found !== undefined) return found;
+		} else {
+			const tailed = this.#store.loadTail(sessionId, 1000);
+			if (tailed) {
+				const found = byId(tailed.snapshot.entries);
+				if (found !== undefined) return found;
+				if (tailed.totalEntries <= 1000) return undefined;
+			}
+		}
+		const snap = await this.snapshot(sessionId);
+		return byId(snap.entries ?? []);
 	}
 
 	/** Checkpoint seq for a session (0 when never compacted) — resume uses it

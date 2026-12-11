@@ -425,6 +425,7 @@ import {
 	JOURNAL_DIR,
 	MAX_REQUEST_BYTES,
 	modesOf,
+	omitHeavyEntryPayloads,
 	PAIR_PORT,
 	renderDebugTranscript,
 	SOCKET_DIR,
@@ -4241,7 +4242,7 @@ export class DaemonServer {
 					start = idx;
 				}
 				const from = Math.max(0, start - max);
-				const page = entries.slice(from, start);
+				const page = omitHeavyEntryPayloads(entries.slice(from, start));
 				return {
 					entries: page,
 					hasMore: from > 0,
@@ -4263,6 +4264,17 @@ export class DaemonServer {
 					candidate => (candidate as { id?: unknown; type?: unknown } | null)?.id === p.entryId,
 				);
 				return { entry: entry && (entry as { type?: unknown }).type === "compaction" ? entry : null };
+			}
+			case "session.entryPayload": {
+				// Lazy restore for payload-omitted snapshot entries (see
+				// omitHeavyEntryPayloads): the GUI fetches the full entry when
+				// an omitted row first displays. Same single-entry shape as
+				// session.compaction above.
+				const p = (params ?? {}) as { sessionId?: unknown; entryId?: unknown };
+				if (typeof p.sessionId !== "string") throw new Error("sessionId required");
+				if (typeof p.entryId !== "string") throw new Error("entryId required");
+				const entry = await this.#host.entryById(p.sessionId, p.entryId);
+				return { entry: entry ?? null };
 			}
 			case "session.turns": {
 				const p = (params ?? {}) as { sessionId?: unknown; beforeTurn?: unknown; limit?: unknown };

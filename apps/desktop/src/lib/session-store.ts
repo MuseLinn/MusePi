@@ -330,6 +330,13 @@ export class GuiSessionStore {
 		requestIdentity?: string;
 	} | null = null;
 	#optimisticSeq = 0;
+	/** Restored full entries for payload-omitted rows (daemon ships heavy
+	 *  blocks as empty shells with an `omitted` marker; the transcript
+	 *  requests the real entry on first display): id → full entry, overlaid
+	 *  onto every snapshot build. Attempts dedupe per entry; a failed fetch
+	 *  forgets the attempt so re-entering the window retries. */
+	#restoredEntries = new Map<string, SessionEntry>();
+	#restoreAttempted = new Set<string>();
 	/** Cached snapshot — `useSyncExternalStore` requires a stable reference
 	 *  between mutations, so the snapshot is rebuilt only inside {@link apply}. */
 	#snapshot: GuiSessionState;
@@ -950,6 +957,27 @@ export class GuiSessionStore {
 		return this.#snapshot;
 	}
 
+	/** Claim the one restore attempt for an omitted entry (transcript mounts
+	 *  race: window slides remount rows freely). False when already claimed. */
+	requestEntryRestore(entryId: string): boolean {
+		if (this.#restoreAttempted.has(entryId)) return false;
+		this.#restoreAttempted.add(entryId);
+		return true;
+	}
+
+	/** Release a failed restore claim so the next mount retries the fetch. */
+	forgetEntryRestore(entryId: string): void {
+		this.#restoreAttempted.delete(entryId);
+	}
+
+	/** Overlay a restored full entry onto every future snapshot. */
+	applyRestoredEntry(entry: SessionEntry): void {
+		if (this.#restoredEntries.get(entry.id) === entry) return;
+		this.#restoredEntries.set(entry.id, entry);
+		this.#snapshot = this.#buildSnapshot();
+		this.#emit();
+	}
+
 	/**
 	 * Adopt the daemon's word that nothing is running.
 	 *
@@ -972,9 +1000,14 @@ export class GuiSessionStore {
 
 	#buildSnapshot(): GuiSessionState {
 		const snap = this.#view.snapshot();
+		// Restored full entries overlay their omitted shells (identity swap
+		// only where a restore landed; everything else keeps its reference).
+		let entries =
+			this.#restoredEntries.size > 0
+				? snap.entries.map(entry => this.#restoredEntries.get(entry.id) ?? entry)
+				: snap.entries;
 		// 乐观回显条目:发送瞬间本地插入的用户消息,追加在 entries 尾部
 		// (daemon 权威 message_start 到达后 #applyNow 清除)。
-		let entries = snap.entries;
 		if (this.#optimisticUser) {
 			const o = this.#optimisticUser;
 			const optimisticEntry: SessionEntry = {
@@ -1720,6 +1753,8 @@ export class GuiSessionStore {
 		this.#historyEpoch += 1;
 		this.#historyRequest = null;
 		this.#historyLoading = false;
+		this.#restoredEntries.clear();
+		this.#restoreAttempted.clear();
 		this.#clearGapTimer();
 		if (this.#flushWindow !== null) {
 			clearTimeout(this.#flushWindow);

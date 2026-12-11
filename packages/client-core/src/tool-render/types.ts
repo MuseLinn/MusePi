@@ -111,6 +111,15 @@ export interface ToolRenderHost {
 	/** Answer a `widget` page that is holding the turn (`awaitAnswer`).
 	 *  Absent in hosts with no daemon RPC surface (exports, board previews). */
 	answerWidget?(toolCallId: string, text: string, data?: unknown): Promise<void>;
+	/**
+	 * Fetch the full un-trimmed entry for a payload-omitted row (the daemon
+	 * ships heavy text/image blocks as empty shells with an `omitted`
+	 * marker; see entryHasOmittedPayload). The transcript calls this once
+	 * when such a row first mounts in the window; the host dedupes and
+	 * folds the restored entry back into its store. Absent in hosts without
+	 * a daemon RPC surface — omitted rows simply render empty there.
+	 */
+	restoreEntryPayload?(entryId: string): void;
 	attachment?: {
 		stat?(hash: string): Promise<AttachmentStatResult>;
 		read?(hash: string, offset?: number, limit?: number): Promise<AttachmentGetResult | { error: string }>;

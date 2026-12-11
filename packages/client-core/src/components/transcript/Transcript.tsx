@@ -49,6 +49,7 @@ import { finalArtifacts } from "./file-artifacts.js";
 import { type HeldScroll, holdRowPosition } from "./hold-scroll";
 import { IrcCard, ircPairKeyOf } from "./irc-message";
 import { livePhraseFor } from "./live-phrase";
+import { entryHasOmittedPayload } from "./omitted-payload.js";
 import { type TranscriptPresentationPolicy, transcriptPresentationPolicy } from "./presentation-policy.js";
 import { collectQuoteMarks } from "./quote-anchor";
 import { QuoteHighlightLayer } from "./quote-highlight";
@@ -490,6 +491,19 @@ function selectionTextWithin(root: HTMLElement | null): string | null {
  *  starting flush and jumping in when the orb scrolls past. Set per row by
  *  the entry renderer; explicit `rail` on a synthetic row wins. */
 const RowRailContext = createContext(false);
+
+/**
+ * Lazy payload restore trigger: mounted next to a row whose entry carries
+ * an omission marker, fires the host restore once per mount (the host
+ * dedupes per entry, and a restored entry no longer carries the marker,
+ * so remounts don't refetch). Renders nothing.
+ */
+function OmittedPayloadRestorer({ entryId, restore }: { entryId: string; restore: (entryId: string) => void }): null {
+	useEffect(() => {
+		restore(entryId);
+	}, [entryId, restore]);
+	return null;
+}
 
 function Row({
 	kind,
@@ -3393,7 +3407,18 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			);
 		}
 		const entry = entries[row.entryIdx];
-		return entry === undefined ? null : renderEntryRow(row.entryIdx, entry);
+		if (entry === undefined) return null;
+		const node = renderEntryRow(row.entryIdx, entry);
+		// Payload-omitted rows (heavy blocks shipped as empty shells) restore
+		// their full entry on first display — only window-mounted rows pay.
+		return host?.restoreEntryPayload && entryHasOmittedPayload(entry) ? (
+			<>
+				<OmittedPayloadRestorer entryId={entry.id} restore={host.restoreEntryPayload} />
+				{node}
+			</>
+		) : (
+			node
+		);
 	};
 
 	// Tail rows (stream, pre-stream ticker, unpaired running tools) belong to

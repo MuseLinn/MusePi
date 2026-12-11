@@ -3163,6 +3163,20 @@ export function ChatView({
 		// Inline widgets hand results back to the conversation (kimi
 		// sendPrompt parity) — same path as the composer.
 		sendPrompt: (text: string) => sendAndCloseJump(text),
+		// Payload-omitted rows (daemon ships heavy blocks as empty shells):
+		// fetch the full entry once per id and overlay it in the store;
+		// failures release the claim so a later mount retries.
+		restoreEntryPayload: (entryId: string) => {
+			if (!store?.requestEntryRestore(entryId)) return;
+			const sessionId = store.sessionId;
+			void rpc
+				.request<{ entry?: SessionEntry | null }>("session.entryPayload", { sessionId, entryId })
+				.then(res => {
+					if (res?.entry) store.applyRestoredEntry(res.entry);
+					else store.forgetEntryRestore(entryId);
+				})
+				.catch(() => store.forgetEntryRestore(entryId));
+		},
 		// Tool cards with a "fix this in settings" action (web search
 		// provider failures) jump straight to the matching section.
 		openSettings: onOpenSettings ? (section?: string) => onOpenSettings(section) : undefined,
