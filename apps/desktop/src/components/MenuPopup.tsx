@@ -34,6 +34,7 @@ export function MenuPopup({
 	onOpenChange,
 	portal = true,
 	align = "left",
+	material = true,
 }: {
 	open: boolean;
 	className: string;
@@ -46,6 +47,9 @@ export function MenuPopup({
 	portal?: boolean;
 	/** Which edge of the anchor the menu aligns to. */
 	align?: "left" | "right";
+	/** Wear the shared liquid-glass material on the shell (default). False
+	 *  only when the content is its own glass pane (getting-started). */
+	material?: boolean;
 }): ReactNode {
-	return useFloatingMenu(open, onOpenChange, { className, align, anchor }).renderMenu(children);
+	return useFloatingMenu(open, onOpenChange, { className, align, anchor, material }).renderMenu(children);
 }

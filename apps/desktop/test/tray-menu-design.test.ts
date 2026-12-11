@@ -1,0 +1,55 @@
+import { describe, expect, test } from "bun:test";
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+/**
+ * Tray menu design contract (the "very old, never updated" surface):
+ * - the root wears the shared liquid-glass material (ultrathick step, for
+ *   legibility on the transparent fallback platforms) instead of relying
+ *   on the bare window material showing through;
+ * - usage renders ONE worst-credential bar per limit window (the old
+ *   per-credential columns + aggregate column made the menu a data dump)
+ *   with every credential still reachable via the row's title detail;
+ * - recent sessions cap at four glanceable rows;
+ * - footer actions carry icons; the scroll area uses a thin custom
+ *   scrollbar, not the platform classic bar.
+ */
+
+const REPO_ROOT = path.resolve(import.meta.dir, "../../..");
+const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
+
+const MAIN = "apps/desktop/src/tray-menu-main.tsx";
+const CSS = "apps/desktop/src/styles/gui-taskcenter.css";
+
+describe("tray menu design", () => {
+	test("root wears the shared material at the ultrathick step and arms the enhancement", () => {
+		const src = read(MAIN);
+		expect(src).toContain("gui-tray-menu gui-liquid-glass gui-pane-ultrathick");
+		expect(src).toContain("ensureLiquidGlass()");
+		expect(src).toContain("liquid-glass.css");
+	});
+
+	test("usage is one worst-credential row per window, not columns", () => {
+		const src = read(MAIN);
+		expect(src).not.toContain("gui-tray-menu__win-cols");
+		expect(src).toContain("gui-tray-menu__win-head");
+		expect(src).toContain("gui-tray-menu__win-meta");
+	});
+
+	test("recent sessions cap at four and footer actions carry icons", () => {
+		const src = read(MAIN);
+		expect(src).toContain("sessions.slice(0, 4)");
+		for (const icon of ["Plus", "MessageSquare", "AppWindow", "Power"]) {
+			expect(src).toContain(icon);
+		}
+	});
+
+	test("the scroll area styles a thin custom scrollbar", () => {
+		const css = read(CSS);
+		const at = css.indexOf(".gui-tray-menu__scroll {");
+		expect(at).toBeGreaterThanOrEqual(0);
+		const block = css.slice(at, css.indexOf("}", at));
+		expect(block).toContain("scrollbar-width: thin");
+		expect(css).toContain(".gui-tray-menu__scroll::-webkit-scrollbar");
+	});
+});

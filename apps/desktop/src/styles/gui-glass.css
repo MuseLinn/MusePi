@@ -62,14 +62,10 @@
  * The shell already owns the frosted backdrop; this replaces only the
  * near-black outline and the washed-out fill so the edge reads on both
  * schemes. */
-.gui-menu-popup {
-	border: 1px solid var(--glass-hairline-strong);
-	background-color: var(--glass-float-bg);
-	box-shadow:
-		inset 0 1px 0 var(--glass-rim-hi),
-		inset 0 -1px 0 var(--glass-rim-lo),
-		var(--glass-float-shadow);
-}
+/* Menu popups wear the shared liquid-glass material from
+ * useFloatingMenu (regular rung) — no surface declarations here: the
+ * border/fill/shadow this rule used to add on top of the settings-sheet
+ * wash double-painted every menu. One material, one edge. */
 
 /* ── L3: interaction states ───────────────────────────────────────────
  * The old hover used --color-surface-raised, which IS the card's own

@@ -94,8 +94,12 @@
 	flex: none;
 }
 
-/* ── Tray menu (self-drawn frosted tray menu, Windows acrylic window) ──
- * The window carries DWM Acrylic; this is the content chrome only.
+/* ── Tray menu (self-drawn tray menu over the window material) ──
+ * The root wears the shared liquid-glass material at the ultrathick step:
+ * over the macOS vibrancy / Windows acrylic window material it frosts
+ * like every other pane; on transparent platforms the ultrathick tint is
+ * what keeps the glanceable text legible over the desktop. Square pane
+ * corners are deliberate — the surface IS the window rect.
  * FIXED window size (main.cjs TRAY_MENU_HEIGHT): the root fills the window,
  * the header/footer stay pinned and the middle scrolls internally. */
 .gui-tray-menu {
@@ -118,6 +122,23 @@
 	overflow-x: hidden;
 	overscroll-behavior: contain;
 	padding-right: 2px;
+	/* Thin custom scrollbar — the platform classic bar (arrows and all)
+	 * read as an unrelated OS widget inside the glass window. */
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in oklab, var(--color-text) 28%, transparent) transparent;
+}
+
+.gui-tray-menu__scroll::-webkit-scrollbar {
+	width: 6px;
+}
+
+.gui-tray-menu__scroll::-webkit-scrollbar-thumb {
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 28%, transparent);
+}
+
+.gui-tray-menu__scroll::-webkit-scrollbar-track {
+	background: transparent;
 }
 
 .gui-tray-menu__head {
@@ -134,13 +155,38 @@
 }
 
 .gui-tray-menu__live {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 1px 8px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
 	font-size: 11px;
-	color: var(--color-text-faint);
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-tray-menu__live-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	background: var(--color-accent);
+	flex: none;
 }
 
 .gui-tray-menu__section {
 	padding: 6px 4px;
 	border-radius: var(--radius-lg);
+}
+
+/* Pending approvals are the tray's loudest content: a warm wash separates
+ * them from the glanceable lists below at a glance. */
+.gui-tray-menu__section--alert {
+	background: color-mix(in oklab, var(--color-warning) 10%, transparent);
+}
+
+.gui-tray-menu__section--alert .gui-tray-menu__sec-title {
+	color: var(--color-warning);
 }
 
 .gui-tray-menu__sec-title {
@@ -191,6 +237,14 @@
 	flex-shrink: 0;
 	font-size: 11px;
 	color: var(--color-text-faint);
+}
+
+.gui-tray-menu__session-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	background: var(--color-warning);
+	flex: none;
 }
 
 .gui-tray-menu__approval {
@@ -248,6 +302,12 @@
 	color: var(--color-accent);
 }
 
+.gui-tray-menu__approval-actions .gui-tray-menu__approve {
+	border-color: color-mix(in oklab, var(--color-accent) 55%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 20%, transparent);
+	font-weight: 600;
+}
+
 .gui-tray-menu__approval-actions .gui-tray-menu__deny:hover {
 	border-color: #f87171;
 	color: #f87171;
@@ -266,9 +326,10 @@
 	opacity: 0.5;
 }
 
-/* ── Usage: provider groups with side-by-side credential columns ────────
- * Same provider, several credentials → one column per credential (progress
- * bar + numbers), aggregate column pinned at the far right. */
+/* ── Usage: provider groups, one worst-credential bar per window ────────
+ * The binding constraint drives the bar; every credential stays in the
+ * row's title detail. (Per-credential columns + an aggregate column made
+ * the tray a scrolling data dump.) */
 .gui-tray-menu__provider {
 	padding: 4px 10px 6px;
 }
@@ -294,8 +355,15 @@
 	opacity: 0.9;
 }
 
+.gui-tray-menu__win-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	padding-top: 5px;
+}
+
 .gui-tray-menu__win-label {
-	padding: 3px 0 2px;
 	font-size: 10.5px;
 	font-weight: 600;
 	text-transform: uppercase;
@@ -303,31 +371,13 @@
 	opacity: 0.7;
 }
 
-.gui-tray-menu__win-cols {
-	display: grid;
-	gap: 6px 10px;
-	padding: 2px 0;
+.gui-tray-menu__win-pct {
+	font-size: 12px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
 }
 
-.gui-tray-menu__cell {
-	min-width: 0;
-	padding: 2px 0;
-}
-
-.gui-tray-menu__cell--total {
-	padding-left: 10px;
-	border-left: 1px solid color-mix(in oklab, var(--color-text-faint) 25%, transparent);
-}
-
-.gui-tray-menu__cell-label {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 11px;
-	opacity: 0.8;
-}
-
-.gui-tray-menu__cell-num {
+.gui-tray-menu__win-meta {
 	margin-top: 2px;
 	font-size: 10.5px;
 	font-variant-numeric: tabular-nums;
@@ -368,6 +418,10 @@
 
 .gui-tray-menu__foot button {
 	flex: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
 	padding: 6px 0;
 	border: none;
 	border-radius: var(--radius-lg);
@@ -375,6 +429,12 @@
 	color: var(--color-text);
 	font-size: 12px;
 	cursor: pointer;
+}
+
+.gui-tray-menu__foot button svg {
+	width: 13px;
+	height: 13px;
+	flex: none;
 }
 
 .gui-tray-menu__foot button:hover {

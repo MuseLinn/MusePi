@@ -192,6 +192,12 @@ export function useFloatingMenu(
 		 *  there is more room above. Height still clamps to the remaining
 		 *  viewport so the popup can scroll instead of covering a hero above. */
 		flip?: boolean;
+		/** Wear the shared liquid-glass material on the wrapper (default
+		 *  true). The shell owns the surface for every menu by default;
+		 *  set false only when the CONTENT is its own glass pane (the
+		 *  getting-started popover) — two material layers would
+		 *  double-paint and starve the inner warp of backdrop. */
+		material?: boolean;
 	},
 ): {
 	anchorRef: (el: HTMLElement | null) => void;
@@ -206,6 +212,7 @@ export function useFloatingMenu(
 		blockPage = true,
 		nested = false,
 		flip = true,
+		material = true,
 	} = options ?? {};
 	const anchorRef = useRef<HTMLElement | null>(null);
 	const setAnchor = (el: HTMLElement | null): void => {
@@ -510,13 +517,22 @@ export function useFloatingMenu(
 		};
 	}, [open, blockPage, nested]);
 
+	/** The last content rendered while open. Owners typically clear their
+	 *  items in the SAME render that flips `open` false (SessionSidebar's
+	 *  `items={sessionCtx ? [...] : ...}`), which would leave the exit fade
+	 *  playing on an empty shell — the wrapper collapsed to a padding-thin
+	 *  strip for 130ms (the reported 扁条). Frozen here, the exit plays on
+	 *  the full menu and unmounts into nothing. */
+	const frozenChildrenRef = useRef<ReactNode>(null);
+
 	const renderMenu = (children: ReactNode): ReactNode => {
+		if (open) frozenChildrenRef.current = children;
 		if (!pos) return null;
 		return createPortal(
 			<div
 				ref={menuRef}
 				data-header-menu=""
-				className={`gui-menu-popup ${className}${closing ? " gui-menu-popup--closing" : ""}${!closing && entered ? " gui-menu-popup--entered" : ""}`}
+				className={`gui-menu-popup${material ? " gui-liquid-glass gui-pane-regular" : ""} ${className}${closing ? " gui-menu-popup--closing" : ""}${!closing && entered ? " gui-menu-popup--entered" : ""}`}
 				onWheel={event => {
 					const el = menuRef.current;
 					if (!el) return;
@@ -593,7 +609,7 @@ export function useFloatingMenu(
 										: "top left",
 				}}
 			>
-				{children}
+				{open ? children : frozenChildrenRef.current}
 			</div>,
 			/* Portal INSIDE the React root (sibling of gui-shell, so no ancestor
 			 * clips it) rather than document.body: React's delegated listeners

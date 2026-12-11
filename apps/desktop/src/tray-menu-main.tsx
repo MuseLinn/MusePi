@@ -15,6 +15,8 @@
  * internally when content overflows.
  */
 
+import { ensureLiquidGlass } from "@musepi/client-core";
+import { AppWindow, MessageSquare, Plus, Power } from "lucide";
 import { type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { t } from "./i18n/index.js";
@@ -22,6 +24,7 @@ import { t } from "./i18n/index.js";
 // Theme tokens first — the tray window renders without them today, so every
 // var(--color-*) (text, borders, the unified scrollbar thumb) falls back to
 // unstyled defaults.
+import "@musepi/client-core/src/styles/liquid-glass.css";
 import "@musepi/client-core/src/styles/tokens.css";
 import "./styles/gui.css";
 import "./styles/gui-taskcenter.css";
@@ -174,11 +177,12 @@ function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 	const usageRows = usage?.accounts ? buildUsageRows(usage.accounts) : [];
 
 	return (
-		<div className="gui-tray-menu">
+		<div className="gui-tray-menu gui-liquid-glass gui-pane-ultrathick">
 			<header className="gui-tray-menu__head">
 				<span className="gui-tray-menu__brand">MusePi</span>
 				{active > 0 && (
 					<span className="gui-tray-menu__live">
+						<span className="gui-tray-menu__live-dot" aria-hidden="true" />
 						{t("general.sessionsActiveWithCount", { count: String(active) })}
 					</span>
 				)}
@@ -186,7 +190,7 @@ function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 
 			<div className="gui-tray-menu__scroll">
 				{approvals.length > 0 && (
-					<section className="gui-tray-menu__section">
+					<section className="gui-tray-menu__section gui-tray-menu__section--alert">
 						<div className="gui-tray-menu__sec-title">{t("settings.needsYourAttention")}</div>
 						{approvals.slice(0, 10).map(a => (
 							<div key={a.id} className="gui-tray-menu__approval">
@@ -197,6 +201,7 @@ function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 								<div className="gui-tray-menu__approval-actions">
 									<button
 										type="button"
+										className="gui-tray-menu__approve"
 										onClick={() =>
 											trayApi?.action("respond-approval", {
 												id: a.id,
@@ -247,20 +252,18 @@ function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 					{sessions.length === 0 ? (
 						<div className="gui-tray-menu__empty">{t("transcript.noSessionsYet")}</div>
 					) : (
-						sessions.slice(0, 8).map(s => (
+						sessions.slice(0, 4).map(s => (
 							<button
 								type="button"
 								key={s.id}
 								className="gui-tray-menu__session"
 								onClick={() => trayApi?.action("focus-session", { sessionId: s.id })}
 							>
+								{s.paused && <span className="gui-tray-menu__session-dot" aria-hidden="true" />}
 								<span className="gui-tray-menu__session-title">
 									{s.title || t("transcript.untitledSession")}
 								</span>
-								<span className="gui-tray-menu__session-meta">
-									{s.paused ? `${t("tools.paused")} · ` : ""}
-									{timeLabel(s.timestamp)}
-								</span>
+								<span className="gui-tray-menu__session-meta">{timeLabel(s.timestamp)}</span>
 							</button>
 						))
 					)}
@@ -284,49 +287,42 @@ function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 										{row.plan && <span className="gui-tray-menu__account-plan">{row.plan}</span>}
 									</div>
 									{row.windows.map((w, wi) => {
-										const avg =
-											w.cells.reduce(
-												(s, c) => s + (Number.isFinite(c.acct.fraction) ? c.acct.fraction : 0),
-												0,
-											) / Math.max(1, w.cells.length);
+										// One bar per window: the worst credential drives it
+										// (the binding constraint), every credential stays in
+										// the row's title detail. The old per-credential
+										// columns + aggregate column turned the tray into a
+										// data dump that scrolled under its own scrollbar.
+										const worst = w.cells.reduce(
+											(best, c) => (c.acct.fraction > best.acct.fraction ? c : best),
+											w.cells[0]!,
+										);
+										const pct = Math.round(
+											(Number.isFinite(worst.acct.fraction) ? worst.acct.fraction : 0) * 100,
+										);
+										const detail = w.cells
+											.map(c => `${c.cred}: ${Math.round(c.acct.fraction * 100)}%`)
+											.join(" · ");
 										const windowKey = `${w.label}|${w.windowLabel ?? ""}`;
-										const cols = `${w.cells.map(() => "minmax(0, 1fr)").join(" ")} 56px`;
 										return (
-											<div key={`${windowKey}|${wi}`} className="gui-tray-menu__win">
-												<div className="gui-tray-menu__win-label">
-													{w.label}
-													{w.windowLabel && w.windowLabel !== w.label ? ` (${w.windowLabel})` : ""}
+											<div key={`${windowKey}|${wi}`} className="gui-tray-menu__win" title={detail}>
+												<div className="gui-tray-menu__win-head">
+													<span className="gui-tray-menu__win-label">
+														{w.label}
+														{w.windowLabel && w.windowLabel !== w.label ? ` (${w.windowLabel})` : ""}
+													</span>
+													<span className="gui-tray-menu__win-pct">{pct}%</span>
 												</div>
-												<div className="gui-tray-menu__win-cols" style={{ gridTemplateColumns: cols }}>
-													{w.cells.map((c, ci) => (
-														<div
-															key={`${row.provider}|${wi}|${ci}:${c.cred}`}
-															className="gui-tray-menu__cell"
-															title={c.cred}
-														>
-															<div className="gui-tray-menu__cell-label">{c.cred}</div>
-															<div className="gui-tray-menu__limit-track">
-																<div
-																	className={barClass(c.acct.fraction)}
-																	style={{ width: barWidth(c.acct.fraction) }}
-																/>
-															</div>
-															<div className="gui-tray-menu__cell-num">
-																{formatTokens(c.acct.used)}
-																{c.acct.limit !== undefined ? ` / ${formatTokens(c.acct.limit)}` : ""}
-																{c.acct.resetsIn !== undefined
-																	? ` · ${Math.ceil(c.acct.resetsIn / 3_600_000)}h`
-																	: ""}
-															</div>
-														</div>
-													))}
-													<div className="gui-tray-menu__cell gui-tray-menu__cell--total">
-														<div className="gui-tray-menu__cell-label">{t("general.total")}</div>
-														<div className="gui-tray-menu__limit-track">
-															<div className={barClass(avg)} style={{ width: barWidth(avg) }} />
-														</div>
-														<div className="gui-tray-menu__cell-num">{Math.round(avg * 100)}%</div>
-													</div>
+												<div className="gui-tray-menu__limit-track">
+													<div
+														className={barClass(worst.acct.fraction)}
+														style={{ width: barWidth(worst.acct.fraction) }}
+													/>
+												</div>
+												<div className="gui-tray-menu__win-meta">
+													{worst.cred}
+													{worst.acct.resetsIn !== undefined
+														? ` · ${Math.ceil(worst.acct.resetsIn / 3_600_000)}h`
+														: ""}
 												</div>
 											</div>
 										);
@@ -340,16 +336,20 @@ function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 
 			<footer className="gui-tray-menu__foot">
 				<button type="button" onClick={() => trayApi?.action("new-session")}>
-					{t("settings.newSession")}
+					<Plus size={13} aria-hidden="true" />
+					<span>{t("settings.newSession")}</span>
 				</button>
 				<button type="button" onClick={() => trayApi?.action("mini-chat")}>
-					{t("general.miniChat")}
+					<MessageSquare size={13} aria-hidden="true" />
+					<span>{t("general.miniChat")}</span>
 				</button>
 				<button type="button" onClick={() => trayApi?.action("show-main-window")}>
-					{t("shell.showMainWindow")}
+					<AppWindow size={13} aria-hidden="true" />
+					<span>{t("shell.showMainWindow")}</span>
 				</button>
 				<button type="button" onClick={() => trayApi?.action("quit")}>
-					{t("shell.quit")}
+					<Power size={13} aria-hidden="true" />
+					<span>{t("shell.quit")}</span>
 				</button>
 			</footer>
 		</div>
@@ -364,5 +364,9 @@ function TrayMenuApp(): ReactNode {
 	}, []);
 	return <Menu snap={snap} />;
 }
+
+// Arm the liquid-glass warp layers for the root pane (the tray window is
+// a full-window surface; without enhancement it keeps tint+rim only).
+ensureLiquidGlass();
 
 createRoot(document.getElementById("root")!).render(<TrayMenuApp />);

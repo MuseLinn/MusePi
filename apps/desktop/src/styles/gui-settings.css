@@ -739,15 +739,13 @@
  * tree, above everything. Enter/exit animate (gui-menu-in / -out).
  *
  * THE single popup-surface recipe app-wide: every floating menu gets its
- * surface HERE (menu classes keep layout only — their per-rule
- * background/backdrop-filter/box-shadow were the source of the menu-to-menu
- * frost variance). Liquid glass (2026-09-20 全局规范): a translucent
- * `--glass-bg` pane sits UNDER the `--bg-overlay` scrim so the
- * window-transparency toggle (inline `--gui-glass-overlay: 100%`) still
- * mutes the whole surface to an opaque pane, plus the shared saturated
- * blur and the specular rim (bright top edge / dim bottom echo) from
- * tokens.css `--glass-*`. overflow:hidden clips menu content to the
- * radius. */
+ * surface from the shared liquid-glass material on this wrapper
+ * (useFloatingMenu adds `gui-liquid-glass gui-pane-regular`; menu classes
+ * keep layout only — their per-rule backgrounds were the source of the
+ * menu-to-menu frost variance, and the hand-rolled wash/blur/shadow stack
+ * that lived here read flat against the material everywhere else).
+ * overflow:hidden clips menu content to the radius (and the warp's
+ * oversampled frost box to the pane). */
 .gui-menu-popup {
 	position: fixed;
 	/* Top of the z-ladder: above every dialog backdrop (3000) and the
@@ -770,45 +768,17 @@
 	pointer-events: none;
 	border-radius: var(--radius-xl);
 	overflow: hidden;
-	/* Fallback surface: if the layered wash below is
-	 * dropped wholesale (an unresolvable var invalidates the
-	 * whole shorthand), the menu degrades to a solid surface
-	 * instead of fully transparent text over content. Overridden
-	 * below whenever vars resolve, so healthy rendering is
-	 * pixel-identical. */
-	background-color: var(--bg-overlay, var(--bg));
-	background:
-		color-mix(in oklab, var(--bg-overlay) var(--gui-glass-overlay, calc(55% * var(--gui-glass-alpha, 1))), transparent),
-		var(--glass-bg);
-	/* Menus sit on the regular rung: less frost than a dialog, so a popup
-	 * over text stays lighter than the modal behind it. */
-	backdrop-filter: blur(var(--glass-blur-regular)) saturate(var(--gui-glass-saturate));
-	-webkit-backdrop-filter: blur(var(--glass-blur-regular)) saturate(var(--gui-glass-saturate));
-	box-shadow:
-		inset 0 1px 0 var(--glass-edge-hi),
-		inset 0 -1px 0 var(--glass-edge-lo),
-		0 0 0 1px rgba(0, 0, 0, 0.36),
-		0 1px 1px -0.5px rgba(0, 0, 0, 0.22),
-		0 3px 3px -1.5px rgba(0, 0, 0, 0.2),
-		0 6px 6px -3px rgba(0, 0, 0, 0.16),
-		0 12px 32px rgba(0, 0, 0, 0.45);
+	/* Surface: the shared liquid-glass material (useFloatingMenu adds
+	 * `gui-liquid-glass gui-pane-regular` — menus sit on the regular rung,
+	 * less frost than a dialog, so a popup over text stays lighter than
+	 * the modal behind it). This rule keeps only layout; the hand-rolled
+	 * wash/blur/shadow stack that lived here was the last menu surface
+	 * copy outside the material. */
 }
 
-/* Diagonal sheen — the family's "water" pass. The popup is position:fixed
- * (always a stacking context), so z-index:-1 pins the wash ABOVE the glass
- * pane and BELOW every menu child without a `> *` rescue: menu children
- * are uncontrolled (plain rows, self-drawn card panels), and a rescue rule
- * would flatten their position:absolute layouts. Absolute positioning
- * relative to the popup also keeps the wash pinned while the menu scrolls. */
-.gui-menu-popup::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	background: var(--glass-sheen);
-	pointer-events: none;
-	z-index: -1;
-}
+/* The diagonal sheen wash that used to live here is gone with the
+ * hand-rolled surface: the material's rim bands (::after) carry the edge
+ * light now, and a second wash layer only flattened the warp's sample. */
 
 .gui-menu-popup--entered {
 	opacity: 1;

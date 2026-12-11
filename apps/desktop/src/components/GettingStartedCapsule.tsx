@@ -93,6 +93,7 @@ export function GettingStartedCapsule({
 				onOpenChange={onOpenChange}
 				anchor={anchorRef.current}
 				align="left"
+				material={false}
 				className="gui-getting-started-popover"
 			>
 				{children}

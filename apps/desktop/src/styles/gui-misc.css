@@ -2490,10 +2490,9 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	flex-direction: column;
 	gap: 10px;
 	padding: 12px 14px;
-	border: 1px solid var(--border-strong);
 	/* Frosted surface lives on the .gui-menu-popup shell (single glass
 	 * recipe) — this card previously double-drew its own translucent
-	 * backdrop. */
+	 * backdrop, border included; the material rim carries the edge now. */
 	pointer-events: auto;
 }
 
