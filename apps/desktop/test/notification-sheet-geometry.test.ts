@@ -310,7 +310,12 @@ describe("notification stack fold motion", () => {
 		expect(new Set(firstFrame.tops).size).toBe(1);
 	});
 
-	it("folds a group out with a fade before removing it", async () => {
+	it("clips the list while a fold animates its height, rather than fading members out", async () => {
+		// Folding unmounts the members in the commit that starts the height
+		// animation (the reference's behaviour, FLIP-covered) — there is no
+		// fade-out linger. What keeps the 200ms from painting rows outside the
+		// animating box is the clip the component sets on the list for the
+		// animation's lifetime (`data-animating`), removed when it finishes.
 		await page.setContent(`
 			<style>:root { --radius-sm:4px; --radius-2xl:16px; --radius-full:999px;
 				--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
@@ -319,33 +324,28 @@ describe("notification stack fold motion", () => {
 				--ui-font-size-sm:13px; --ui-font-size-xs:11px; }
 				body { margin:0; } ${CSS}</style>
 			<div class="gui-notification-feed"><ul class="gui-notification-groups">
-				<li class="gui-notification-group"><ul class="gui-notification-group-rows">
-					<li class="gui-notification-item" data-folding="true">
-						<div class="gui-notification-stack-head" data-folding="true">
-							<span class="gui-notification-stack-label">Retry</span>
-						</div>
+				<li class="gui-notification-group"><ul class="gui-notification-group-rows" data-animating="true">
+					<li class="gui-notification-item">
 						<div class="gui-notification-card">
-							<button type="button" class="gui-notification-row-open gui-liquid-glass" data-folding="true">
+							<button type="button" class="gui-notification-row-open gui-liquid-glass">
 								<span class="gui-notification-copy"><span class="gui-notification-title">Head</span></span>
 							</button>
 						</div>
 					</li>
 				</ul></li>
 			</ul></div>`);
-		const fade = await page.evaluate(async () => {
-			const item = document.querySelector<HTMLElement>('.gui-notification-item[data-folding="true"]')!;
-			const opacities: number[] = [];
-			for (let i = 0; i < 6; i++) {
-				opacities.push(Number(getComputedStyle(item).opacity));
-				await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-			}
-			return { opacities, anim: getComputedStyle(item).animationName };
+		const report = await page.evaluate(() => {
+			const list = document.querySelector<HTMLElement>(".gui-notification-group-rows")!;
+			const item = document.querySelector<HTMLElement>(".gui-notification-item")!;
+			const clipped = getComputedStyle(list).overflowY;
+			list.removeAttribute("data-animating");
+			const released = getComputedStyle(list).overflowY;
+			return { clipped, released, itemAnim: getComputedStyle(item).animationName };
 		});
-		expect(fade.anim).toBe("gui-notification-fold-out");
-		// The row is still on screen and thinning — it is not gone in one frame,
-		// and it does fade (the first sampled frame is before the clock starts).
-		expect(fade.opacities.every(value => value >= 0 && value <= 1)).toBe(true);
-		expect(fade.opacities[fade.opacities.length - 1]).toBeLessThan(fade.opacities[0] ?? 1);
+		expect(report.clipped).toBe("clip");
+		expect(report.released).toBe("visible");
+		// No fold-out cascade remains: a plain item carries no exit animation.
+		expect(report.itemAnim).toBe("none");
 	});
 
 	it("animates the group header, the members and the collapsed edges", async () => {
