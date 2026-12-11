@@ -6,7 +6,7 @@
  * shell session, not a one-shot spawn), and is handled separately.
  */
 import { ptree } from "@musepi/pi-utils";
-import type { ConfinedArgv } from "@musepi/sandbox";
+import type { ConfinedArgv, SessionId } from "@musepi/sandbox";
 import { Settings } from "../config/settings";
 import { resolveApprovalMode } from "../tools/approval-mode";
 import { ConfinementRequiredError, needsConfinement, sandboxModeFor } from "../tools/execution/confine";
@@ -38,6 +38,12 @@ export interface ExecOptions {
 	 * capability that host does not have.
 	 */
 	sandbox?: ConfinementHost["sandbox"];
+	/**
+	 * The calling session, when the caller has one. Threaded into the sandbox
+	 * policy so the Windows ACL seam can materialize per-session temp
+	 * capabilities instead of the runner's per-invocation self-managed path.
+	 */
+	sessionId?: SessionId;
 }
 
 /**
@@ -114,7 +120,11 @@ async function sandboxedArgv(
 			argv,
 			// Narrowed by the `needsConfinement` check above: everything it rejects is
 			// exactly `danger-full-access`, which is not a confined mode.
-			{ mode: mode as Exclude<typeof mode, "danger-full-access">, workspaceRoot: cwd },
+			{
+				mode: mode as Exclude<typeof mode, "danger-full-access">,
+				workspaceRoot: cwd,
+				...(options?.sessionId !== undefined ? { sessionId: options.sessionId } : {}),
+			},
 			options?.signal,
 		);
 	} catch (error) {

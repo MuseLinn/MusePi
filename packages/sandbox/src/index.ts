@@ -54,7 +54,8 @@ export interface SandboxExecutionPolicy {
 	 * Extra physical absolute directories `workspace-write` may also write under.
 	 * Absence means none. The enforcing host rejects missing, non-directory, and
 	 * symlinked entries on each call. Remote paths are checked on the remote host.
-	 * Windows process confinement ignores these; harness filesystem operations honor them.
+	 * Every backend honors them, including Windows process confinement, which
+	 * grants each root its own derived SID.
 	 * These grant nothing under `read-only` or `danger-full-access`.
 	 */
 	additionalWritableRoots?: readonly string[];
@@ -62,7 +63,8 @@ export interface SandboxExecutionPolicy {
 	 * Opaque identity of the calling session (the branded `dsh-session`
 	 * SessionId). Backends key per-session state off it (e.g. windows-acl gives
 	 * each live session/workspace pair a random private temp directory and SID,
-	 * while the workspace SID and standing grant remain per-workspace); absent
+	 * while workspace grants are materialized once per root per provider
+	 * lifetime and revoked when the holder disposes); absent
 	 * for agentless calls, which fall back to per-call backend state.
 	 */
 	sessionId?: SessionId;

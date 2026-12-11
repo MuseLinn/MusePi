@@ -11,6 +11,7 @@ import { recordShellMinimization } from "../session/shell-minimizer-stats";
 import { OutputSink } from "../session/streaming-output";
 import { resolveApprovalMode } from "../tools/approval-mode";
 import { ConfinementRequiredError, needsConfinement, sandboxModeFor } from "../tools/execution/confine";
+import type { SandboxPolicy } from "@musepi/sandbox";
 import { type ConfinementHost, confineArgv } from "../tools/execution/sandbox-provider";
 import { resolveOutputMaxColumns, resolveOutputSinkHeadBytes } from "../tools/output-meta";
 import { getOrCreateSnapshot } from "../utils/shell-snapshot";
@@ -157,7 +158,11 @@ export async function applyDirenvPreflight(
  * A level that needs a boundary but has no backend yields an EMPTY prefix, and the command
  * would run unconfined — so that case throws instead, matching `execCommand`.
  */
-async function resolveLaunchPrefix(cwd: string, sandboxHost: ConfinementHost): Promise<string[]> {
+async function resolveLaunchPrefix(
+	cwd: string,
+	sandboxHost: ConfinementHost,
+	sessionKey?: string,
+): Promise<string[]> {
 	let mode: ReturnType<typeof sandboxModeFor>;
 	try {
 		const settings = await Settings.init();
@@ -177,6 +182,7 @@ async function resolveLaunchPrefix(cwd: string, sandboxHost: ConfinementHost): P
 		const confined = await confineArgv(sandboxHost, [], {
 			mode: mode as Exclude<typeof mode, "danger-full-access">,
 			workspaceRoot: cwd,
+			...(sessionKey !== undefined ? { sessionId: sessionKey as SandboxPolicy["sessionId"] } : {}),
 		});
 		return [...confined.argv];
 	} catch (error) {
@@ -517,7 +523,7 @@ export async function executeBash(command: string, options?: BashExecutorOptions
 	// an empty prefix — the unconfined run the throw exists to prevent. Same contract as
 	// `execCommand`, so the two executors cannot disagree about whether a boundary happened.
 	executionShell.setLaunchPrefix(
-		await resolveLaunchPrefix(commandCwd ?? process.cwd(), { sandbox: options?.sandbox }),
+		await resolveLaunchPrefix(commandCwd ?? process.cwd(), { sandbox: options?.sandbox }, options?.sessionKey),
 	);
 	const ownsPersistentSession = shellSession !== undefined;
 	if (ownsPersistentSession) {
