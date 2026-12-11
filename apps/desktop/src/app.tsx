@@ -33,6 +33,7 @@ import type {
 } from "@musepi/pi-wire";
 import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { ActionToastStack } from "./components/ActionToast";
 import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "./lib/companion-events";
 import {
@@ -1242,8 +1243,18 @@ function AppInner(): ReactNode {
 				anchor,
 				"gui-sidebar-surface",
 				() => {
-					setSideCollapsed(!sideCollapsed);
-					localStorage.setItem("musepi-gui-side", sideCollapsed ? "1" : "0");
+					// flushSync is load-bearing here: morphSurfaceClip measures the
+					// surface synchronously right after this callback (from-anchor
+					// publishes the clip + surface box from the post-update rect).
+					// Without the flush it measures the PRE-update box — the
+					// capsule — pins the transition group there, and the expanding
+					// panel renders squeezed at the left edge until the transition
+					// ends and layout snaps it home. The panel-maximize morph
+					// commits the same way for the same reason.
+					flushSync(() => {
+						setSideCollapsed(!sideCollapsed);
+						localStorage.setItem("musepi-gui-side", sideCollapsed ? "1" : "0");
+					});
 				},
 				{
 					direction: sideCollapsed ? "from-anchor" : "to-anchor",

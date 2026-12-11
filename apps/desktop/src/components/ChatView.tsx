@@ -4251,6 +4251,15 @@ export function ChatView({
 													}
 													data-agent-role={agentRole.id}
 													data-notice={islandNotice ? islandNotice.kind : undefined}
+													data-compact={
+														agentIdentity.status.key === "idle" &&
+														!islandNotice &&
+														islandPods.length === 0 &&
+														!agentInfoExpanded &&
+														agentRole.id !== "group"
+															? "true"
+															: undefined
+													}
 													aria-expanded={agentInfoExpanded}
 													title={t(agentInfoExpanded ? "general.agentInfoHide" : "general.agentInfoShow")}
 													onClick={toggleAgentInfo}

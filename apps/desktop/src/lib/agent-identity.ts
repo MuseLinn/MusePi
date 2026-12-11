@@ -34,12 +34,24 @@ interface AgentRunStatus {
 }
 
 /** The island/head's one live-state line. Approvals lead: the agent is
- *  parked on a decision, which is the one state the human can act on. */
-function agentRunStatus(snap: Pick<GuiSessionState, "approvals" | "working"> | null | undefined): AgentRunStatus {
+ *  parked on a decision, which is the one state the human can act on.
+ *  Working names the tool the turn is running when the caller has signals:
+ *  "Working" alone says nothing a glance at the transcript wouldn't, while
+ *  the tool name is the realtime activity the island exists to surface. */
+function agentRunStatus(
+	snap: Pick<GuiSessionState, "approvals" | "working"> | null | undefined,
+	signals?: Pick<AgentSignals, "toolName">,
+): AgentRunStatus {
 	if ((snap?.approvals.length ?? 0) > 0) {
 		return { key: "waiting", label: t("general.agentIslandWaiting") };
 	}
-	if (snap?.working === true) return { key: "working", label: t("general.agentIslandWorking") };
+	if (snap?.working === true) {
+		const tool = signals?.toolName?.trim();
+		return {
+			key: "working",
+			label: tool ? t("general.agentIslandRunningTool", { tool }) : t("general.agentIslandWorking"),
+		};
+	}
 	return { key: "idle", label: t("general.agentIslandIdle") };
 }
 
@@ -67,7 +79,7 @@ export function useAgentIdentity(
 		role,
 		displayName: agentDisplayName(role),
 		roleLabel: agentRoleLabel(role),
-		status: agentRunStatus(snap),
+		status: agentRunStatus(snap, signals),
 		orb: signals ? orbStateFromSignals(signals) : thinkingOrbStateFromSession(snap),
 	};
 }

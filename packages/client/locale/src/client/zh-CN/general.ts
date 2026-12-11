@@ -448,6 +448,7 @@ export const general = {
 	"general.sideSessionIdle": "空闲",
 	"general.agentIslandIdle": "空闲",
 	"general.agentIslandWorking": "工作中",
+	"general.agentIslandRunningTool": "正在运行 {tool}",
 	"general.agentIslandWaiting": "等待批准",
 	"general.agentRoleCoder": "编码",
 	"general.agentRoleSubagent": "子代理",

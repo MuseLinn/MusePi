@@ -7608,6 +7608,35 @@ body.gui-resizing .gui-pane-right {
 	border-color: color-mix(in oklab, var(--color-accent) 34%, var(--glass-hairline));
 	background: color-mix(in srgb, var(--color-surface-raised) 84%, transparent);
 }
+/* Compact badge: idle with nothing to say (no notice, no pods), the pill
+ * rests as the avatar alone and morphs back to full width on hover/focus —
+ * the reference island's compact mode. The width travel rides the same
+ * max-width transition as the notice stretch, so both shape changes share
+ * one motion; the copy fades with it instead of reflowing. */
+.gui-agent-island[data-compact="true"] {
+	max-width: 46px;
+	padding-right: 8px;
+}
+.gui-agent-island[data-compact="true"] .gui-agent-island-copy,
+.gui-agent-island[data-compact="true"] .gui-agent-island-go {
+	opacity: 0;
+	visibility: hidden;
+}
+.gui-agent-island[data-compact="true"]:hover,
+.gui-agent-island[data-compact="true"]:focus-visible {
+	max-width: min(58%, 360px);
+}
+.gui-agent-island[data-compact="true"]:hover .gui-agent-island-copy,
+.gui-agent-island[data-compact="true"]:focus-visible .gui-agent-island-copy,
+.gui-agent-island[data-compact="true"]:hover .gui-agent-island-go,
+.gui-agent-island[data-compact="true"]:focus-visible .gui-agent-island-go {
+	opacity: 1;
+	visibility: visible;
+}
+.gui-agent-island-copy,
+.gui-agent-island-go {
+	transition: opacity 160ms ease-out;
+}
 /* Flattening to one row: the copy column must stop stacking so the name and the
  * notice share a baseline. The name gives up its truncation budget first —
  * the notice is the transient content, the name is always available on hover

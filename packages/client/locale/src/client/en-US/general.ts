@@ -263,7 +263,8 @@ export const general = {
 	"general.bootRestartUnavailable": "Restarting the app is not available here",
 	"general.bootRestartFailed": "Could not restart the app: {error}",
 	"general.guiCrashTitle": "Something went wrong",
-	"general.guiCrashDescription": "The interface stopped rendering. Reloading usually recovers it; the error was recorded for diagnostics — copy the details or export a diagnostic report.",
+	"general.guiCrashDescription":
+		"The interface stopped rendering. Reloading usually recovers it; the error was recorded for diagnostics — copy the details or export a diagnostic report.",
 	"general.guiCrashDetails": "Error details",
 	"general.guiCrashCopyDetails": "Copy details",
 	"general.guiCrashCopied": "Details copied",
@@ -462,6 +463,7 @@ export const general = {
 	"general.sideSessionIdle": "Idle",
 	"general.agentIslandIdle": "Idle",
 	"general.agentIslandWorking": "Working",
+	"general.agentIslandRunningTool": "Running {tool}",
 	"general.agentIslandWaiting": "Waiting for you",
 	"general.agentRoleCoder": "Coder",
 	"general.agentRoleSubagent": "Subagent",

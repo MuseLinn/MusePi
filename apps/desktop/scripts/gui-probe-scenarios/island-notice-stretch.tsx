@@ -20,7 +20,7 @@ import { mount, readBox, readElement } from "../gui-probe-helpers";
  *  island must stay inside. */
 const BAND = 52;
 
-function island(notice: string | null): React.ReactNode {
+function island(notice: string | null, compact = false): React.ReactNode {
 	return (
 		<div style={{ padding: "6px 12px", background: "var(--bg)", width: 720 } as CSSProperties}>
 			<button
@@ -29,6 +29,7 @@ function island(notice: string | null): React.ReactNode {
 				data-agent-status="idle"
 				data-agent-role="bot"
 				{...(notice ? { "data-notice": "memory" } : {})}
+				{...(compact ? { "data-compact": "true" } : {})}
 			>
 				<span className="gui-agent-island-avatar">
 					<span className="gui-agent-avatar" style={{ width: 28, height: 28, display: "block" }} />
@@ -134,6 +135,34 @@ const scenarios = {
 			copyIsColumn: true,
 			hasNotice: false,
 			height: 40,
+		},
+	},
+
+	// Compact badge: idle with nothing to say, the pill rests as the avatar
+	// alone (width animates back out on hover/focus via the same max-width
+	// transition the notice stretch uses).
+	"island-compact": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			await mount(island(null, true), root);
+			await new Promise(resolve => setTimeout(resolve, 400));
+		},
+		async measure(body: ParentNode) {
+			const pill = body.querySelector<HTMLElement>(".gui-agent-island");
+			const copy = body.querySelector<HTMLElement>(".gui-agent-island-copy");
+			const box = readBox(pill);
+			return {
+				box,
+				compactWidth: box !== null && box.w <= 48,
+				height: box?.h ?? null,
+				copyHidden: copy ? getComputedStyle(copy).opacity === "0" : false,
+				transition: pill ? getComputedStyle(pill).transitionProperty : null,
+			};
+		},
+		expect: {
+			compactWidth: true,
+			height: 40,
+			copyHidden: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
