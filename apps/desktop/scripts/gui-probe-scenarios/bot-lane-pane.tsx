@@ -140,21 +140,25 @@ const scenarios = {
 		},
 	},
 	// The capsule form: the same contributed pane folded to the shared
-	// capsule width, faces in a column — still visible and clickable, unlike
-	// the old zero-width fold that left the toggle floating over the chat.
+	// capsule width — a resting pill (current bot's face) over the faces
+	// column. Hovering the pill morphs open the full bot list as a floating
+	// card (search, rows, create/import/show-full), the reference capsule.
 	"bot-lane-capsule": {
-		capture: ".gui-main",
+		// Viewport capture: the morph card is position:fixed, which element
+		// screenshots paint from a stale surface (near-invisible in capture).
+		capture: "viewport",
 		async render(root: HTMLElement) {
 			const capsulePane = (
 				<BotPanel
 					collapsed
+					onExpandPanel={() => {}}
 					rpc={
 						{
 							request: async (method: string) =>
 								method === "bot.list"
 									? [
-											{ id: "marvin", name: "Marvin" },
-											{ id: "trillian", name: "Trillian" },
+											{ id: "marvin", name: "Marvin", purpose: "统筹" },
+											{ id: "trillian", name: "Trillian", purpose: "画图" },
 										]
 									: method === "group.list"
 										? []
@@ -193,26 +197,46 @@ const scenarios = {
 				root,
 			);
 			await new Promise(resolve => setTimeout(resolve, 250));
+			// Hover the pill: React's onMouseEnter listens to mouseover.
+			const pill = document.body.querySelector<HTMLElement>("[data-bot-capsule-pill]");
+			pill?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			// Headless rAF ticks slowly and the enter transition only starts
+			// once it fires; the long settle lets it finish before capture.
+			await new Promise(resolve => setTimeout(resolve, 3200));
 		},
 		async measure(body: ParentNode) {
 			const contributed = body.querySelector(".gui-contributed-slot");
+			const card = body.querySelector<HTMLElement>("[data-bot-capsule-card]");
 			return {
 				elements: {
 					contributed: readElement(contributed),
-					create: readElement(body.querySelector("[data-bot-action='create']")),
+					pill: readElement(body.querySelector("[data-bot-capsule-pill]")),
+					card: readElement(card),
+					create: readElement(body.querySelector("[data-bot-capsule-create]")),
 				},
-				// One face button per bot, still carrying the bot id for the
-				// click path; the full list rows are gone in this form.
-				faceIds: [...body.querySelectorAll<HTMLElement>(".gui-side-capsule [data-bot-id]")].map(
+				// Resting state is pill-only: no faces column parked behind the
+				// morphed card (that read as capsule + panel side by side).
+				faceIds: [...body.querySelectorAll<HTMLElement>(".gui-side-capsule-btn[data-bot-id]")].map(
 					node => node.dataset.botId ?? "",
 				),
+				// The morphed card: full bot rows plus the three actions.
+				cardRows: [...body.querySelectorAll<HTMLElement>("[data-bot-capsule-row]")].map(
+					node => node.dataset.botCapsuleRow ?? "",
+				),
+				hasExpandAction: body.querySelector("[data-bot-capsule-expand]") !== null,
+				hasImportAction: body.querySelector("[data-bot-capsule-import]") !== null,
 				toggleCollapsed: body.querySelector<HTMLElement>(".gui-sidebar-toggle")?.dataset.collapsed ?? null,
 			};
 		},
 		expect: {
 			contributed: { "box.w": 56, opacity: "1" },
+			pill: { "box.w": { min: 30 }, "box.h": { min: 30 } },
+			card: { "box.w": { min: 240 } },
 			create: { "box.w": { min: 24 }, "box.h": { min: 24 } },
-			faceIds: ["marvin", "trillian"],
+			faceIds: [],
+			cardRows: ["marvin", "trillian"],
+			hasExpandAction: true,
+			hasImportAction: true,
 			toggleCollapsed: "true",
 		},
 	},

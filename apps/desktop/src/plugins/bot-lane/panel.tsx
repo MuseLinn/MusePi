@@ -29,6 +29,9 @@ interface SlotProps {
 	onCloseSession?: (arg: string) => void;
 	/** Host fold state: true renders the capsule (faces column) form. */
 	collapsed?: boolean;
+	/** Expand the folded slot back to the full panel (the capsule card's
+	 *  "show full list" action). Absent in previews/tests: the action hides. */
+	onExpandPanel?: () => void;
 }
 
 import { type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
@@ -488,11 +491,47 @@ export function tiledBots(ordered: readonly BotRow[]): BotRow[] {
 	return ordered.filter(bot => bot.main === true || bot.pinned === true);
 }
 
-export default function BotLanePanel({ rpc, onOpenSession, onCloseSession, collapsed }: SlotProps): ReactNode {
+export default function BotLanePanel({
+	rpc,
+	onOpenSession,
+	onCloseSession,
+	collapsed,
+	onExpandPanel,
+}: SlotProps): ReactNode {
 	const [bots, setBots] = useState<BotRow[] | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [reloadToken, setReloadToken] = useState(0);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
+	/** Capsule hover card: the folded pill morphs into the full bot list
+	 *  while hovered (the reference bot capsule), with the same 140ms grace
+	 *  the sidebar quick menus use so pill→card travel does not flicker. */
+	const [capsuleCardOpen, setCapsuleCardOpen] = useState(false);
+	const [capsuleQuery, setCapsuleQuery] = useState("");
+	const [capsuleCardPos, setCapsuleCardPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+	const capsulePillRef = useRef<HTMLButtonElement | null>(null);
+	const capsuleTimer = useRef<number | null>(null);
+	const openCapsuleCard = (): void => {
+		if (capsuleTimer.current !== null) window.clearTimeout(capsuleTimer.current);
+		capsuleTimer.current = null;
+		const rect = capsulePillRef.current?.getBoundingClientRect();
+		if (rect) setCapsuleCardPos({ left: rect.right + 8, top: rect.top });
+		setCapsuleCardOpen(true);
+	};
+	const closeCapsuleSoon = (): void => {
+		if (capsuleTimer.current !== null) window.clearTimeout(capsuleTimer.current);
+		capsuleTimer.current = window.setTimeout(() => setCapsuleCardOpen(false), 140);
+	};
+	/** Two-phase enter for the capsule card (see its CSS): flip data-enter on
+	 *  the next frame after mount so the transition actually runs. */
+	const [capsuleCardEntered, setCapsuleCardEntered] = useState(false);
+	useEffect(() => {
+		if (!capsuleCardOpen) {
+			setCapsuleCardEntered(false);
+			return;
+		}
+		const raf = requestAnimationFrame(() => setCapsuleCardEntered(true));
+		return () => cancelAnimationFrame(raf);
+	}, [capsuleCardOpen]);
 	const [busy, setBusy] = useState(false);
 	/** The identity whose conversation was just created, while no host navigation
 	 *  exists to open it. A flag keyed by id, not a timestamp — and it names the
@@ -1764,89 +1803,174 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession, colla
 		);
 	};
 
-	// Capsule form: one face per bot (the tile row's own glyphs at row size),
-	// rooms under a rule, names in tooltips. Clicking a face opens the same
-	// conversation the full row would; the fold toggle above the seat
-	// expands back. Creation stays one click (the quick-create dialog the
-	// "+" menu's first item opens) — import/drag-onto-Pin are full-form acts.
+	// Capsule form (the reference bot capsule): ONLY the pill rests at the
+	// seat — the current bot's face + chevron. Hovering it morphs open the
+	// full bot list as a floating card anchored under the pill (search, rows,
+	// create/import/show-full); there is no faces column parked behind the
+	// card, so capsule and list never read as two panels side by side. With
+	// no bot yet the pill has nothing to carry, so the create "+" rests there
+	// instead. Rooms live in the full panel/tests below via show-full.
 	if (collapsed) {
+		const allBots = bots ?? [];
+		const pillBot =
+			allBots.find(bot => bot.id === selectedId) ?? allBots.find(bot => bot.main === true) ?? allBots[0];
+		const capsuleFiltered = capsuleQuery.trim()
+			? allBots.filter(bot =>
+					`${bot.name} ${bot.title ?? ""} ${bot.purpose ?? ""}`
+						.toLowerCase()
+						.includes(capsuleQuery.trim().toLowerCase()),
+				)
+			: allBots;
 		return (
 			<aside
 				className="gui-pane-side gui-pane-side--immersive gui-pane-side--collapsed gui-contributed-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden"
 				style={{ width: "var(--gui-side-capsule-w)" }}
 				aria-label={t("agents.botsTitle")}
+				onMouseLeave={() => closeCapsuleSoon()}
 			>
 				<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
 				<div className="gui-side-capsule">
 					<span className="gui-sidebar-toggle-seat" aria-hidden="true" />
-					<button
-						type="button"
-						className="gui-bot-add"
-						data-bot-action="create"
-						aria-label={t("agents.botsCreate")}
-						title={t("agents.botsCreate")}
-						disabled={rpc === null || rpc === undefined || busy}
-						onClick={() => create()}
-					>
-						+
-					</button>
-					<span className="gui-side-capsule-sep" aria-hidden="true" />
-					{(bots ?? []).map(bot => (
+					{pillBot ? (
 						<button
-							key={bot.id}
 							type="button"
-							className={`gui-side-capsule-btn gui-side-capsule-face${bot.id === selectedId ? " gui-side-capsule-btn--active" : ""}`}
-							title={bot.name}
-							aria-label={bot.name}
-							aria-current={bot.id === selectedId ? "true" : undefined}
-							data-bot-id={bot.id}
-							onClick={() => {
-								setSelectedId(bot.id);
-								void openBot(bot);
-							}}
+							ref={capsulePillRef}
+							className="gui-bot-capsule-pill"
+							data-bot-capsule-pill=""
+							title={pillBot.name}
+							aria-label={pillBot.name}
+							aria-expanded={capsuleCardOpen}
+							onMouseEnter={openCapsuleCard}
+							onClick={() => (capsuleCardOpen ? setCapsuleCardOpen(false) : openCapsuleCard())}
 						>
 							<AgentAvatar
-								state={botFaceState(bot.activity, unread.has(bot.id))}
-								signals={botFaceSignals(bot.activity)}
+								state={botFaceState(pillBot.activity, unread.has(pillBot.id))}
+								signals={botFaceSignals(pillBot.activity)}
 								size={28}
-								preset={faceOf(bot).preset}
-								seed={faceOf(bot).seed}
-								style={faceOf(bot).style}
-								tint={bot.color}
-								photoSrc={botPhotos[bot.id]}
+								preset={faceOf(pillBot).preset}
+								seed={faceOf(pillBot).seed}
+								style={faceOf(pillBot).style}
+								tint={pillBot.color}
+								photoSrc={botPhotos[pillBot.id]}
 							/>
-						</button>
-					))}
-					{rooms.length > 0 ? <span className="gui-side-capsule-sep" aria-hidden="true" /> : null}
-					{rooms.map(group => (
-						<button
-							key={group.id}
-							type="button"
-							className="gui-side-capsule-btn"
-							title={group.name}
-							aria-label={group.name}
-							data-group-id={group.id}
-							onClick={() => void openGroup(group)}
-						>
-							<svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4">
+							<svg viewBox="0 0 24 24" aria-hidden="true" className="gui-bot-capsule-chevron">
 								<path
-									d="M4 6.5h16v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5z"
+									d="M6 9l6 6 6-6"
 									fill="none"
 									stroke="currentColor"
-									strokeWidth="1.6"
-									strokeLinejoin="round"
-								/>
-								<path
-									d="M4 6.5 12 3l8 3.5"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth="1.6"
+									strokeWidth="1.8"
+									strokeLinecap="round"
 									strokeLinejoin="round"
 								/>
 							</svg>
 						</button>
-					))}
+					) : null}
+					{pillBot ? null : (
+						<button
+							type="button"
+							className="gui-bot-add"
+							data-bot-action="create"
+							aria-label={t("agents.botsCreate")}
+							title={t("agents.botsCreate")}
+							disabled={rpc === null || rpc === undefined || busy}
+							onClick={() => create()}
+						>
+							+
+						</button>
+					)}
 				</div>
+				{capsuleCardOpen ? (
+					<div
+						className="gui-bot-capsule-card"
+						data-enter={capsuleCardEntered ? "true" : undefined}
+						style={{ left: capsuleCardPos.left, top: capsuleCardPos.top }}
+						role="dialog"
+						aria-label={t("agents.botsTitle")}
+						data-bot-capsule-card=""
+						onMouseEnter={openCapsuleCard}
+						onMouseLeave={() => closeCapsuleSoon()}
+					>
+						<input
+							className="gui-input gui-bot-capsule-search"
+							value={capsuleQuery}
+							placeholder={t("agents.botsSearch")}
+							aria-label={t("agents.botsSearch")}
+							data-bot-capsule-search=""
+							onChange={event => setCapsuleQuery(event.target.value)}
+						/>
+						<div className="gui-bot-capsule-rows">
+							{capsuleFiltered.map(bot => (
+								<button
+									key={bot.id}
+									type="button"
+									className="gui-bot-capsule-row"
+									data-bot-capsule-row={bot.id}
+									onClick={() => {
+										setSelectedId(bot.id);
+										setCapsuleCardOpen(false);
+										void openBot(bot);
+									}}
+								>
+									<span className="gui-bot-capsule-row-face" aria-hidden="true">
+										<AgentAvatar
+											state={botFaceState(bot.activity, unread.has(bot.id))}
+											signals={botFaceSignals(bot.activity)}
+											size={32}
+											preset={faceOf(bot).preset}
+											seed={faceOf(bot).seed}
+											style={faceOf(bot).style}
+											tint={bot.color}
+											photoSrc={botPhotos[bot.id]}
+										/>
+									</span>
+									<span className="gui-bot-capsule-row-text">
+										<span className="gui-bot-capsule-row-name">{bot.name}</span>
+										<span className="gui-bot-capsule-row-preview">{rowSubtitle(bot)}</span>
+									</span>
+								</button>
+							))}
+						</div>
+						<div className="gui-bot-capsule-actions">
+							<button
+								type="button"
+								className="gui-bot-capsule-action"
+								data-bot-capsule-create=""
+								disabled={rpc === null || rpc === undefined || busy}
+								onClick={() => {
+									setCapsuleCardOpen(false);
+									create();
+								}}
+							>
+								<span aria-hidden="true">+</span> {t("agents.botsCreate")}
+							</button>
+							<button
+								type="button"
+								className="gui-bot-capsule-action"
+								data-bot-capsule-import=""
+								disabled={rpc === null || rpc === undefined || busy}
+								onClick={() => {
+									setCapsuleCardOpen(false);
+									void importBot();
+								}}
+							>
+								{t("agents.botsImport")}
+							</button>
+							{onExpandPanel ? (
+								<button
+									type="button"
+									className="gui-bot-capsule-action"
+									data-bot-capsule-expand=""
+									onClick={() => {
+										setCapsuleCardOpen(false);
+										onExpandPanel();
+									}}
+								>
+									{t("agents.botsShowFullList")}
+								</button>
+							) : null}
+						</div>
+					</div>
+				) : null}
 			</aside>
 		);
 	}
