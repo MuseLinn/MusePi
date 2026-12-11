@@ -1,7 +1,7 @@
 import "./happy-dom-shim";
 import { beforeEach, describe, expect, it } from "bun:test";
 import * as path from "node:path";
-import { t as clientCoreT } from "@musepi/client-core";
+import { t as clientCoreT, listNotificationHistory } from "@musepi/client-core";
 import { EXTENSION_HOST_MODULES } from "@musepi/collab-proto/extension-host-modules";
 import { compileComponentModule } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
 import "../src/components/Composer";
@@ -55,6 +55,15 @@ describe("host module table", () => {
 		const registered = hostModule("slot-host") ?? {};
 		const missing = Object.keys(slotHost).filter(name => !viaWindowReact.has(name) && !(name in registered));
 		expect(missing).toEqual([]);
+	});
+
+	it("shares the notification history store instance with compiled plugins", () => {
+		// The bell and inbox are compiled plugins: their deep import of
+		// notification-history must resolve to THIS instance (the host table),
+		// not a bundled copy initialized from a localStorage snapshot — a copy
+		// left the bell showing an empty/stale centre while the inbox (and the
+		// deck) held the real notes.
+		expect(hostModule("notification-history")?.listNotificationHistory).toBe(listNotificationHistory);
 	});
 
 	it("exposes the plugin-facing hooks and stores", () => {

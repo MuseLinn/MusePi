@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Download, Pencil, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.js";
+import { markImageOrigin, unmarkImageOrigin } from "../lib/image-origin.js";
 import { isTopModal, useModalFocus } from "../lib/modal-focus";
 import { oneTakeMotion } from "../lib/motion-tokens.js";
 import { flyFrame, type MorphRect, motionDisabled } from "./image-morph.js";
@@ -34,6 +35,7 @@ export function ImageLightbox({
 	onAnnotate,
 	onEdit,
 	originRect = null,
+	originEl,
 	stageName,
 }: {
 	items: readonly { src: string; alt?: string }[];
@@ -48,6 +50,14 @@ export function ImageLightbox({
 	 *  host re-measures at close time: a chip deleted or scrolled away
 	 *  mid-preview yields null and the close degrades to the fade. */
 	originRect?: MorphRect | null;
+	/** The page element the shown image grew out of (the clicked thumbnail).
+	 *  Marked hidden while the preview is open so the page behind the dim
+	 *  never shows a duplicate (`lib/image-origin`); moving to another
+	 *  gallery origin moves the mark. Unmarked at exit landing on the
+	 *  WAAPI/fade paths; on the View Transition path (`stageName`) the
+	 *  HOST unmarks in the close transition's `onFinished`, and in its
+	 *  plain-update fallback. */
+	originEl?: HTMLElement | null;
 	/** View Transition name for the image stage (一镜到底). The host wraps the
 	 *  open/close state update in `morphSurfaceFrom` / `morphSurfaceBack` with
 	 *  the same name; the stage carries it so the browser pairs the thumbnail
@@ -64,6 +74,18 @@ export function ImageLightbox({
 	const open = index !== null && index >= 0 && index < items.length;
 	const hasNav = items.length > 1;
 	const dialogRef = useModalFocus<HTMLDivElement>(open);
+	const stageNameRef = useRef(stageName);
+	stageNameRef.current = stageName;
+	// Opened by a shared-surface View Transition: the browser captures these
+	// layers as their own named snapshots, so they must paint at full
+	// strength with no entrance of their own (the DialogFrame `--static`
+	// discipline) — otherwise the snapshot freezes their transparent first
+	// frame and the live entrance replays when the marker class lifts.
+	const vtOpenedRef = useRef(false);
+	if (open && typeof document !== "undefined" && document.documentElement.classList.contains("gui-view-transition")) {
+		vtOpenedRef.current = true;
+	}
+	if (!open) vtOpenedRef.current = false;
 
 	// ── Annotations (open-science FigureBlock absorption) ────────────────
 	const [annotateMode, setAnnotateMode] = useState(false);
@@ -212,6 +234,9 @@ export function ImageLightbox({
 			exitTimerRef.current = setTimeout(() => {
 				lastOpenRef.current = null;
 				exitTimerRef.current = undefined;
+				// Landing: the frame unmounts in the same commit, so restoring
+				// the origin here swaps pixel-identical (the frame lands on it).
+				unmarkImageOrigin();
 				setExited(true);
 				setMorphClosing(false);
 			}, motion.durationMs);
@@ -223,6 +248,7 @@ export function ImageLightbox({
 		exitTimerRef.current = setTimeout(() => {
 			lastOpenRef.current = null;
 			exitTimerRef.current = undefined;
+			unmarkImageOrigin();
 			setExited(true);
 		}, EXIT_MS);
 		return () => clearTimeout(exitTimerRef.current);
@@ -283,6 +309,23 @@ export function ImageLightbox({
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [open]);
+
+	// ── Origin hide: marked from the opening commit (inside the VT update
+	// on that path, so the old snapshot keeps the thumbnail and the new one
+	// shows the hole) and moved whenever `originEl` changes. VT closes are
+	// unmarked by the host's transition `onFinished`; every other exit
+	// unmarks at landing above, and an unmount without a landing unmarks
+	// here — except on the VT path, where the host owns the restore. ──
+	useLayoutEffect(() => {
+		if (!open) return;
+		markImageOrigin(originEl ?? null);
+	}, [open, originEl]);
+	useEffect(
+		() => () => {
+			if (!stageNameRef.current) unmarkImageOrigin();
+		},
+		[],
+	);
 
 	// ── Gallery nav direction → directional slide-in on the new frame ──
 	const prevIndexRef = useRef<number | null>(open ? (index as number) : null);
@@ -418,9 +461,9 @@ export function ImageLightbox({
 		// Backdrop closes on mousedown; inner controls
 		// stop propagation so they never dismiss the dialog.
 		<div
-			className={`tr-img-lb${isClosing && !morphClosing ? " tr-img-lb--closing" : ""}${
-				morphClosing ? " tr-img-lb--morph-closing" : ""
-			}`}
+			className={`tr-img-lb${originRect || stageName ? " tr-img-lb--morph" : ""}${
+				isClosing && !morphClosing ? " tr-img-lb--closing" : ""
+			}${morphClosing ? " tr-img-lb--morph-closing" : ""}`}
 			role="dialog"
 			aria-modal="true"
 			aria-label={t("settings.previewImage")}
@@ -431,91 +474,110 @@ export function ImageLightbox({
 			 * so it fades independently of the morphing image (M1.10 §3.3) —
 			 * split out of .tr-img-lb so an open/close morph never fades the
 			 * flying frame with the room. */}
-			<div className="tr-img-lb-backdrop" aria-hidden />
-			{/* Download + close as one group (ZCode preview parity), inset
+			<div
+				className={`tr-img-lb-backdrop${vtOpenedRef.current ? " tr-img-lb-backdrop--static" : ""}`}
+				style={{ viewTransitionName: stageName ? `${stageName}-backdrop` : undefined }}
+				aria-hidden
+			/>
+			{/* All chrome in ONE layer: under a View Transition it is named as
+			    a single surface beside the stage, so the browser can fade it
+			    in late / out early on its own clock instead of freezing it
+			    into the root snapshot at full strength from frame one. */}
+			<div
+				className={`tr-img-lb-chrome${vtOpenedRef.current ? " tr-img-lb-chrome--static" : ""}`}
+				style={{ viewTransitionName: stageName ? `${stageName}-chrome` : undefined }}
+			>
+				{/* Download + close as one group (ZCode preview parity), inset
 			    from the corner so the pair clears the window chrome and reads
 			    as a row rather than a lone floating X. */}
-			<div className="tr-img-lb-actions" onPointerDown={e => e.stopPropagation()}>
-				{onEdit && (
+				<div className="tr-img-lb-actions" onPointerDown={e => e.stopPropagation()}>
+					{onEdit && (
+						<button
+							type="button"
+							className="tr-img-lb-x"
+							aria-label={t("composer.sketch")}
+							title={t("composer.sketch")}
+							onClick={() => {
+								// The host owns the handoff: closing here first started a
+								// second transition and the two overlapped. A host that wants
+								// the one-take closes the lightbox inside the same update.
+								onEdit(shownItem.src);
+							}}
+						>
+							<Pencil size={16} />
+						</button>
+					)}
 					<button
 						type="button"
 						className="tr-img-lb-x"
-						aria-label={t("composer.sketch")}
-						title={t("composer.sketch")}
-						onClick={() => {
-							// The host owns the handoff: closing here first started a
-							// second transition and the two overlapped. A host that wants
-							// the one-take closes the lightbox inside the same update.
-							onEdit(shownItem.src);
-						}}
+						aria-label={t("settings.downloadImage")}
+						title={t("settings.downloadImage")}
+						onClick={() => downloadImage(shownItem)}
 					>
-						<Pencil size={16} />
+						<Download size={16} />
 					</button>
-				)}
-				<button
-					type="button"
-					className="tr-img-lb-x"
-					aria-label={t("settings.downloadImage")}
-					title={t("settings.downloadImage")}
-					onClick={() => downloadImage(shownItem)}
-				>
-					<Download size={16} />
-				</button>
-				<button
-					type="button"
-					className="tr-img-lb-x"
-					aria-label={t("settings.close")}
-					onClick={annotateMode ? cancelAnnotate : onClose}
-				>
-					<X size={16} />
-				</button>
-			</div>
-			{onAnnotate && (
-				<div className="tr-img-lb-tools" onPointerDown={e => e.stopPropagation()}>
-					{annotateMode ? (
-						<>
-							<span className="tr-img-lb-annotate-hint">{t("settings.clickImagePlacePin")}</span>
-							<button
-								type="button"
-								className="tr-img-lb-tool tr-img-lb-tool--primary"
-								onClick={finishAnnotate}
-								disabled={pins.length === 0}
-							>
-								{t("settings.sendAnnotations")}
-							</button>
-							<button type="button" className="tr-img-lb-tool" onClick={cancelAnnotate}>
-								{t("settings.cancel")}
-							</button>
-						</>
-					) : (
-						<button type="button" className="tr-img-lb-tool" onClick={startAnnotate}>
-							{t("settings.annotateImage")}
-						</button>
-					)}
+					<button
+						type="button"
+						className="tr-img-lb-x"
+						aria-label={t("settings.close")}
+						onClick={annotateMode ? cancelAnnotate : onClose}
+					>
+						<X size={16} />
+					</button>
 				</div>
-			)}
-			{shownHasNav && (
-				<>
-					<button
-						type="button"
-						className="tr-img-lb-nav tr-img-lb-nav--prev"
-						aria-label={t("settings.previousImage")}
-						onPointerDown={e => e.stopPropagation()}
-						onClick={prev}
-					>
-						<ChevronLeft size={22} />
-					</button>
-					<button
-						type="button"
-						className="tr-img-lb-nav tr-img-lb-nav--next"
-						aria-label={t("settings.nextImage")}
-						onPointerDown={e => e.stopPropagation()}
-						onClick={next}
-					>
-						<ChevronRight size={22} />
-					</button>
-				</>
-			)}
+				{onAnnotate && (
+					<div className="tr-img-lb-tools" onPointerDown={e => e.stopPropagation()}>
+						{annotateMode ? (
+							<>
+								<span className="tr-img-lb-annotate-hint">{t("settings.clickImagePlacePin")}</span>
+								<button
+									type="button"
+									className="tr-img-lb-tool tr-img-lb-tool--primary"
+									onClick={finishAnnotate}
+									disabled={pins.length === 0}
+								>
+									{t("settings.sendAnnotations")}
+								</button>
+								<button type="button" className="tr-img-lb-tool" onClick={cancelAnnotate}>
+									{t("settings.cancel")}
+								</button>
+							</>
+						) : (
+							<button type="button" className="tr-img-lb-tool" onClick={startAnnotate}>
+								{t("settings.annotateImage")}
+							</button>
+						)}
+					</div>
+				)}
+				{shownHasNav && (
+					<>
+						<button
+							type="button"
+							className="tr-img-lb-nav tr-img-lb-nav--prev"
+							aria-label={t("settings.previousImage")}
+							onPointerDown={e => e.stopPropagation()}
+							onClick={prev}
+						>
+							<ChevronLeft size={22} />
+						</button>
+						<button
+							type="button"
+							className="tr-img-lb-nav tr-img-lb-nav--next"
+							aria-label={t("settings.nextImage")}
+							onPointerDown={e => e.stopPropagation()}
+							onClick={next}
+						>
+							<ChevronRight size={22} />
+						</button>
+					</>
+				)}
+				{shownHasNav && (
+					<div className="tr-img-lb-count" aria-hidden="true">
+						{shown.index + 1} / {shown.items.length}
+						{scale > 1 ? ` · ${Math.round(scale * 100)}%` : ""}
+					</div>
+				)}
+			</div>
 			<div
 				ref={stageRef}
 				className="tr-img-lb-stage"
@@ -587,12 +649,6 @@ export function ImageLightbox({
 					</div>
 				</div>
 			</div>
-			{shownHasNav && (
-				<div className="tr-img-lb-count" aria-hidden="true">
-					{shown.index + 1} / {shown.items.length}
-					{scale > 1 ? ` · ${Math.round(scale * 100)}%` : ""}
-				</div>
-			)}
 		</div>,
 		document.body,
 	);

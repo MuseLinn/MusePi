@@ -3,7 +3,7 @@ import { originFromKey, removeNotificationHistoryEntry } from "@musepi/client-co
 import { useDeckFlip } from "@musepi/client-core/src/lib/use-deck-flip";
 import { useToastCountdown } from "@musepi/client-core/src/lib/use-toast-countdown";
 import type { CSSProperties, ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
 	type ActionToast,
 	dismissActionToast,
@@ -267,6 +267,17 @@ export function ActionToastStack(): ReactNode {
 	const paused = hovered || focused;
 	const deckHeld = hoverSettled || focused;
 	const wasPaused = useRef(false);
+	const stackRef = useRef<HTMLDivElement | null>(null);
+
+	// A focused card that leaves the deck (dismissed by click/expiry) unmounts
+	// WITHOUT a blur event, which stranded `focused` true forever: the deck
+	// stayed expanded and the timers stayed frozen after the pointer left.
+	// Re-derive the hold from the DOM after every commit, like the reference.
+	useLayoutEffect(() => {
+		if (!focused) return;
+		const active = document.activeElement;
+		if (!active || active === document.body || !stackRef.current?.contains(active)) setFocused(false);
+	});
 
 	/**
 	 * Where a leaving card travels: the viewport vector from the deck's own right
@@ -425,6 +436,7 @@ export function ActionToastStack(): ReactNode {
 
 	return (
 		<div
+			ref={stackRef}
 			className="gui-action-toasts"
 			data-deck={deck ? "true" : undefined}
 			role="status"

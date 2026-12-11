@@ -1,5 +1,6 @@
 import * as clientCore from "@musepi/client-core";
 import * as clientCoreI18n from "@musepi/client-core/src/i18n";
+import * as notificationHistory from "@musepi/client-core/src/lib/notification-history";
 import * as dialogFrame from "@musepi/client-ui-primitives";
 import * as seasonalTouches from "@musepi/client-ui-primitives";
 import * as useFloatingMenu from "@musepi/client-ui-primitives";
@@ -71,6 +72,7 @@ const hostModules = {
 	"capability-nav": capabilityNav,
 	"client-core": clientCore,
 	i18n: clientCoreI18n,
+	"notification-history": notificationHistory,
 } satisfies Omit<Record<ExtensionHostModuleKey, unknown>, "slot-host" | "composer">;
 
 /**

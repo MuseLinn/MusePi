@@ -33,6 +33,7 @@ import {
 import { t } from "../../i18n/index.js";
 import type { ActiveTool } from "../../lib/client";
 import { fmtDuration } from "../../lib/format";
+import { unmarkImageOrigin } from "../../lib/image-origin";
 import { ircPresentation } from "../../lib/irc";
 import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "../../lib/view-transition";
 import type { ToolRenderHost } from "../../tool-render";
@@ -1891,7 +1892,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// (all images of the message form the gallery).
 	const [previewImg, setPreviewImg] = useState<{
 		items: { src: string; alt: string }[];
-		index: number;
+		/** Null while the WAAPI close flight plays (items/originRect kept). */
+		index: number | null;
 		/** The clicked thumbnail, for the one-take open/close. */
 		originEl: HTMLElement | null;
 		/** WAAPI fallback rect when View Transitions are unavailable. */
@@ -1912,14 +1914,28 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	}, []);
 	const closePreview = useCallback(() => {
 		const prev = previewImgRef.current;
-		if (!prev) return;
+		if (!prev || prev.index === null) return;
 		const stage = document.querySelector<HTMLElement>("[data-image-stage]");
 		const origin = prev.originEl?.isConnected ? prev.originEl : null;
 		if (stage && origin && sharedSurfaceTransitionAllowed()) {
-			morphSurfaceBack(stage, origin, "transcript-image", () => setPreviewImg(null), { surfaceOnly: true });
+			// The origin stays hidden through the flight (the new root
+			// snapshot shows its hole, not a duplicate); restore it when
+			// the transition lands — the lightbox is already unmounted by
+			// then, so its own landing unmark never runs on this path.
+			morphSurfaceBack(stage, origin, "transcript-image", () => setPreviewImg(null), {
+				surfaceOnly: true,
+				onFinished: () => unmarkImageOrigin(),
+			});
 			return;
 		}
-		setPreviewImg(null);
+		// Only the VT path needs the host to restore the origin here: with
+		// no stage name the lightbox unmarks itself when its exit lands.
+		if (sharedSurfaceTransitionAllowed()) unmarkImageOrigin();
+		// Keep items + a freshly measured originRect so the lightbox's
+		// WAAPI close flight can play (nulling the whole state here used
+		// to starve it of the rect and degrade every non-VT close to a fade).
+		const rect = prev.originEl?.isConnected ? prev.originEl.getBoundingClientRect() : prev.originRect;
+		setPreviewImg({ ...prev, index: null, originRect: rect });
 	}, []);
 	// Preview → board is one continuous move: the stage rect becomes the
 	// board's, and the lightbox leaves inside the same update (the old path
@@ -1933,8 +1949,15 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				setPreviewImg(null);
 				onEditImage(src);
 			};
-			if (stage) morphSurfaceFrom(stage, "sketch-stage", open, { surfaceOnly: true });
-			else open();
+			if (stage) {
+				morphSurfaceFrom(stage, "sketch-stage", open, {
+					surfaceOnly: true,
+					onFinished: () => unmarkImageOrigin(),
+				});
+			} else {
+				unmarkImageOrigin();
+				open();
+			}
 		},
 		[onEditImage],
 	);
@@ -3576,6 +3599,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				items={previewImg?.items ?? []}
 				index={previewImg?.index ?? null}
 				originRect={previewImg?.originRect ?? null}
+				originEl={previewImg?.originEl ?? null}
 				stageName={sharedSurfaceTransitionAllowed() ? "transcript-image" : undefined}
 				onClose={closePreview}
 				onIndexChange={i => setPreviewImg(prev => (prev ? { ...prev, index: i } : prev))}

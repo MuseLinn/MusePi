@@ -49,6 +49,124 @@ function motionOff(): boolean {
 }
 
 /**
+ * Dust many cards in ONE sweep: a single dust layer, one erosion tween and
+ * one particle tween for the whole set, with a hard particle budget shared
+ * across cards and a short per-card stagger so the sweep cascades top-down.
+ *
+ * The naive form — one `disintegrate()` per card — spawns a layer, an anime
+ * instance and up to ~300 particles PER card: a 25-note expanded stack
+ * produced thousands of DOM nodes and dozens of concurrent tweens, and the
+ * clear visibly janked. Bulk clearing is one destructive act, so it gets one
+ * effect system. Erosion here is mask+opacity only (no per-card blur filter:
+ * filtering 25 large glass panes per frame is the expensive part).
+ */
+async function disintegrateCards(cards: HTMLElement[]): Promise<void> {
+	if (cards.length === 0) return;
+	if (motionOff()) {
+		await new Promise<void>(resolve =>
+			anime({ targets: cards, opacity: [1, 0], duration: 180, easing: "easeOutQuad", complete: () => resolve() }),
+		);
+		return;
+	}
+	const DURATION = 520;
+	const STAGGER_MS = 18;
+	const layer = document.createElement("div");
+	layer.className = "gui-disintegrate-layer";
+	document.body.appendChild(layer);
+
+	interface Erosion {
+		card: HTMLElement;
+		progress: number;
+		cardIndex: number;
+	}
+	const erosions: Erosion[] = [];
+	const particles: HTMLElement[] = [];
+	const perCard = Math.max(6, Math.min(36, Math.floor(900 / cards.length)));
+	cards.forEach((card, cardIndex) => {
+		const rect = card.getBoundingClientRect();
+		if (rect.width < 2 || rect.height < 2) return;
+		const style = getComputedStyle(card);
+		const palette = [style.color, style.backgroundColor, "rgb(190,190,196)", "rgb(224,224,228)"].filter(opaque);
+		const colors = palette.length > 0 ? palette : ["rgb(200,200,205)"];
+		const columns = Math.max(12, Math.round(rect.width / 9));
+		for (let index = 0; index < perCard; index++) {
+			const column = index % columns;
+			const particle = document.createElement("span");
+			particle.className = "gui-disintegrate-dust";
+			particle.style.left = `${rect.left + (column + 0.5) * (rect.width / columns) + (Math.random() - 0.5) * 6}px`;
+			particle.style.top = `${rect.top + Math.random() * rect.height}px`;
+			const size = 1.5 + Math.random() * 2.5;
+			particle.style.width = `${size}px`;
+			particle.style.height = `${size}px`;
+			particle.style.background = colors[index % colors.length] as string;
+			particle.dataset.cardIndex = String(cardIndex);
+			particle.dataset.column = String(column);
+			particle.dataset.columns = String(columns);
+			layer.appendChild(particle);
+			particles.push(particle);
+		}
+		erosions.push({ card, progress: 0, cardIndex });
+	});
+	if (erosions.length === 0) {
+		layer.remove();
+		return;
+	}
+	await new Promise<void>(resolve => {
+		let pending = 2;
+		const done = (): void => {
+			pending -= 1;
+			if (pending === 0) resolve();
+		};
+		anime({
+			// anime.js tweens own numeric props on plain objects; the card
+			// element rides along untouched (read back in `update`).
+			targets: erosions as unknown as Record<string, number>[],
+			progress: [0, 1],
+			duration: DURATION,
+			easing: "easeInOutQuad",
+			delay: (_target: unknown, index: number) => index * STAGGER_MS,
+			update: () => {
+				for (const erosion of erosions) {
+					const progress = erosion.progress;
+					const mask = `linear-gradient(to right, transparent ${progress * 100}%, #000 ${progress * 100 + 12}%)`;
+					erosion.card.style.maskImage = mask;
+					(erosion.card.style as CSSStyleDeclaration & { webkitMaskImage?: string }).webkitMaskImage = mask;
+					erosion.card.style.opacity = String(1 - progress);
+				}
+			},
+			complete: done,
+		});
+		anime({
+			targets: particles,
+			translateX: () => (Math.random() - 0.4) * 28,
+			translateY: () => -22 - Math.random() * 52,
+			rotate: () => (Math.random() - 0.5) * 70,
+			scale: [
+				{ value: 1, duration: 80 },
+				{ value: 0, duration: DURATION },
+			],
+			opacity: [
+				{ value: () => 0.6 + Math.random() * 0.4, duration: 60 },
+				{ value: 0, duration: DURATION },
+			],
+			duration: DURATION,
+			easing: "easeOutQuad",
+			delay: (target: unknown) => {
+				const el = target as HTMLElement;
+				const cardIndex = Number(el.dataset.cardIndex ?? 0);
+				const column = Number(el.dataset.column ?? 0);
+				const columns = Math.max(1, Number(el.dataset.columns ?? 1));
+				return cardIndex * STAGGER_MS + column * ((DURATION * 0.5) / columns) + Math.random() * 40;
+			},
+			complete: () => {
+				layer.remove();
+				done();
+			},
+		});
+	});
+}
+
+/**
  * Dust every notification card under `root`, then resolve. Clear-all is a
  * destructive act on the whole visible list, so it plays the same exit a
  * single row's dismiss does — only cards actually on screen erode (a 100-note
@@ -61,7 +179,7 @@ export async function disintegrateAllNotificationCards(root: ParentNode): Promis
 		const rect = card.getBoundingClientRect();
 		return rect.width > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
 	});
-	await Promise.all(cards.map(card => disintegrate(card)));
+	await disintegrateCards(cards);
 }
 
 /** Dust the feed cards for `ids` (a stack clear, a detail-panel delete). */
@@ -72,7 +190,7 @@ export async function disintegrateNotificationCards(ids: readonly number[]): Pro
 		const card = item?.querySelector<HTMLElement>(".gui-notification-card");
 		if (card) cards.push(card);
 	}
-	await Promise.all(cards.map(card => disintegrate(card)));
+	await disintegrateCards(cards);
 }
 
 export function disintegrate(el: HTMLElement | null, options: DisintegrateOptions = {}): Promise<void> {

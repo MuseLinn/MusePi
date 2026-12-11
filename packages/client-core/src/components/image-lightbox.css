@@ -3,7 +3,17 @@
  * root — the backdrop is not a shared element, so it fades independently
  * of the open/close morph flight per M1.10 §3.3), image centered at max
  * viewport size; gallery nav buttons + position counter when multiple
- * images. */
+ * images.
+ *
+ * Occlusion choreography (openchamber/opencode parity): the backdrop,
+ * the chrome layer and the stage are three independently-timed layers.
+ * On the View Transition path each carries its own `*-backdrop` /
+ * `*-chrome` name beside the stage name, so the browser fades the dim
+ * across the whole flight and the chrome arrives late / leaves early
+ * instead of popping with the root snapshot. On the WAAPI path the same
+ * offsets ride CSS animations on the one-take token, so backdrop and
+ * flight share one clock. `surfaceOnly` root handling is unchanged: the
+ * page itself never cross-fades, only these overlay layers move. */
 .tr-img-lb {
 	position: fixed;
 	inset: 0;
@@ -22,6 +32,47 @@
 	backdrop-filter: blur(6px);
 	-webkit-backdrop-filter: blur(6px);
 	animation: tr-img-lb-in 160ms ease-out;
+}
+
+/* Morph flights dim with the flight, not ahead of it: the backdrop
+ * reaches full strength exactly as the image lands (and, mirrored below,
+ * leaves across the whole return flight). The plain fade keeps 160ms. */
+.tr-img-lb--morph .tr-img-lb-backdrop {
+	animation-duration: var(--duration-one-take, 320ms);
+}
+
+/* VT-opened mount: backdrop and chrome paint at full strength with no
+ * entrance of their own (the DialogFrame `--static` discipline) so the
+ * named snapshots capture finished pixels; the pseudo-element animations
+ * below own the visible fade. `!important` on the chrome children beats
+ * the morph chrome-in rule, whose specificity is higher. */
+.tr-img-lb-backdrop--static {
+	animation: none;
+	opacity: 1;
+}
+
+.tr-img-lb-chrome--static :is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-count) {
+	animation: none !important;
+}
+
+/* One chrome layer over the stage; the wrapper itself never takes
+ * clicks — only the interactive islands inside it do. */
+.tr-img-lb-chrome {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	pointer-events: none;
+}
+
+.tr-img-lb-chrome > :is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav) {
+	pointer-events: auto;
+}
+
+/* The origin thumbnail while its preview is open (marked by
+ * lib/image-origin): no duplicate picture behind the dim. `visibility`
+ * keeps its layout slot, so flights can still land on its rect. */
+[data-image-origin-hidden] {
+	visibility: hidden !important;
 }
 
 .tr-img-lb-stage {
@@ -68,14 +119,37 @@
  * and the chrome (buttons/nav/counter) drops out of the way instantly so
  * nothing floats over the shrinking room. */
 .tr-img-lb--morph-closing .tr-img-lb-backdrop {
-	animation: tr-img-lb-out 160ms ease forwards;
+	animation: tr-img-lb-out var(--duration-one-take, 320ms) ease forwards;
 }
 
 .tr-img-lb--morph-closing .tr-img-lb-actions,
 .tr-img-lb--morph-closing .tr-img-lb-tools,
 .tr-img-lb--morph-closing .tr-img-lb-nav,
 .tr-img-lb--morph-closing .tr-img-lb-count {
-	animation: tr-img-lb-chrome-out 120ms ease forwards;
+	animation: tr-img-lb-chrome-out calc(var(--duration-one-take, 320ms) * 0.4) ease forwards;
+}
+
+/* WAAPI open: chrome arrives in the flight's second half (the VT path's
+ * delayed pseudo-fade, mirrored on the same token). The `:not` keeps the
+ * morph-close rules above (and the static VT suppression) in charge once
+ * closing starts. */
+.tr-img-lb--morph:not(.tr-img-lb--morph-closing)
+	.tr-img-lb-chrome
+	:is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-count) {
+	animation: tr-img-lb-in calc(var(--duration-one-take, 320ms) * 0.55) ease-out both
+		calc(var(--duration-one-take, 320ms) * 0.45);
+}
+
+/* A closing preview returns the page's clicks at once: the held exit
+ * frame is decoration only, never a click surface. */
+.tr-img-lb--closing,
+.tr-img-lb--morph-closing {
+	pointer-events: none;
+}
+
+.tr-img-lb--closing *,
+.tr-img-lb--morph-closing * {
+	pointer-events: none !important;
 }
 
 .tr-img-lb-img {
@@ -211,6 +285,34 @@
 	}
 }
 
+/* View Transition path: backdrop and chrome are named surfaces beside
+ * the stage, so each fades on its own clock across the flight instead of
+ * being frozen into the (surface-only, static) root snapshot. The dim
+ * spans the whole flight; the chrome arrives in its second half and
+ * leaves in its first 40% — the same offsets the WAAPI rules above
+ * mirror. The `html.gui-view-transition` prefix outranks the generic
+ * `::view-transition-old/new(*)` durations in gui-settings.css. */
+html.gui-view-transition::view-transition-new(transcript-image-backdrop),
+html.gui-view-transition::view-transition-new(composer-image-backdrop) {
+	animation: tr-img-lb-in var(--duration-one-take, 320ms) ease-out both;
+}
+
+html.gui-view-transition::view-transition-old(transcript-image-backdrop),
+html.gui-view-transition::view-transition-old(composer-image-backdrop) {
+	animation: tr-img-lb-out var(--duration-one-take, 320ms) cubic-bezier(0.8, 0, 0.4, 1) both;
+}
+
+html.gui-view-transition::view-transition-new(transcript-image-chrome),
+html.gui-view-transition::view-transition-new(composer-image-chrome) {
+	animation: tr-img-lb-in calc(var(--duration-one-take, 320ms) * 0.55) ease-out both
+		calc(var(--duration-one-take, 320ms) * 0.45);
+}
+
+html.gui-view-transition::view-transition-old(transcript-image-chrome),
+html.gui-view-transition::view-transition-old(composer-image-chrome) {
+	animation: tr-img-lb-out calc(var(--duration-one-take, 320ms) * 0.4) cubic-bezier(0.8, 0, 0.4, 1) both;
+}
+
 /* ── Annotation tools (open-science FigureBlock absorption) ──────────── */
 .tr-img-lb-tools {
 	position: fixed;
@@ -322,6 +424,7 @@
 .gui-motion-off .tr-img-lb--morph-closing .tr-img-lb-tools,
 .gui-motion-off .tr-img-lb--morph-closing .tr-img-lb-nav,
 .gui-motion-off .tr-img-lb--morph-closing .tr-img-lb-count,
+.gui-motion-off .tr-img-lb--morph .tr-img-lb-chrome :is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-count),
 .gui-motion-off .tr-img-lb-frame--next,
 .gui-motion-off .tr-img-lb-frame--prev {
 	animation: none;
@@ -337,6 +440,7 @@
 	.tr-img-lb--morph-closing .tr-img-lb-tools,
 	.tr-img-lb--morph-closing .tr-img-lb-nav,
 	.tr-img-lb--morph-closing .tr-img-lb-count,
+	.tr-img-lb.tr-img-lb--morph .tr-img-lb-chrome :is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-count),
 	.tr-img-lb-frame--next,
 	.tr-img-lb-frame--prev {
 		animation: none;

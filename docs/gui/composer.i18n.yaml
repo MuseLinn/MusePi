@@ -1,5 +1,5 @@
 # Consistency record for composer.md / composer.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/composer
-composer.md: c50529e49b4c4d188a3ee5565cc99ccbb90bcf06
-composer.zh-CN.md: af0f8a79610550b1c70bf6dabe67250c3683f81f
+composer.md: c5c7cb315671ee31b30715caad83beb6330961c3
+composer.zh-CN.md: b3449a4d6cade50c364ce3fc94c9b50835859d22

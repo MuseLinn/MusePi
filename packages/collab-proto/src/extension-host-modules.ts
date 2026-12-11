@@ -99,6 +99,11 @@ export const EXTENSION_HOST_MODULES = [
 	{ key: "capability-nav", path: "lib/capability-nav" },
 	{ key: "client-core", specifier: "@musepi/client-core" },
 	{ key: "i18n", specifier: "@musepi/client-core/src/i18n" },
+	/** The notification history store: the bell, the inbox page and the shell
+	 *  must read/write ONE list. Their deep import bundled a private copy
+	 *  initialized from the localStorage snapshot, so the centre and the
+	 *  inbox drifted to different truths (empty sheet over a full inbox). */
+	{ key: "notification-history", specifier: "@musepi/client-core/src/lib/notification-history" },
 ] as const satisfies readonly ExtensionHostModuleDeclaration[];
 
 /** One table key. */

@@ -160,6 +160,26 @@ describe("ActionToastStack", () => {
 		expect(activeCount()).toBe(0);
 	});
 
+	test("a focused card leaving the deck releases the hold (no stuck expansion)", () => {
+		// Clicking a card focuses its face button; dismissing that card unmounts
+		// the focused element WITHOUT a blur event, so `focused` stayed true
+		// forever: the deck never folded again and the timers never resumed.
+		mountStack();
+		act(() => {
+			pushActionToast({ message: "first", dedupeKey: "focus-first" });
+			pushActionToast({ message: "second", dedupeKey: "focus-second" });
+			pushActionToast({ message: "third", dedupeKey: "focus-third" });
+		});
+		const stack = document.querySelector(".gui-action-toasts") as HTMLElement;
+		expect(stack.getAttribute("data-deck")).toBe("true");
+		const face = rows()[0]!.querySelector<HTMLButtonElement>(".gui-notification-face--live")!;
+		act(() => face.focus());
+		expect(stack.getAttribute("data-deck")).toBeNull();
+		const firstId = Number(rows()[0]!.dataset.toastId);
+		act(() => dismissActionToast(firstId));
+		expect(stack.getAttribute("data-deck")).toBe("true");
+	});
+
 	test("hovering resets the lifetime; leaving resumes the full countdown", () => {
 		vi.useFakeTimers();
 		setSystemTime(10_000);

@@ -2,7 +2,7 @@ import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { closestCenter, DndContext, PointerSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ImageLightbox, SpotlightCard, t } from "@musepi/client-core";
+import { ImageLightbox, SpotlightCard, t, unmarkImageOrigin } from "@musepi/client-core";
 import {
 	Icon,
 	type IconName,
@@ -449,6 +449,8 @@ export function ComposerFrame({
 		items: { src: string; alt: string; id: number }[];
 		index: number | null;
 		originRect: { left: number; top: number; width: number; height: number } | null;
+		/** Chip the shown image came from; hidden while previewed. */
+		originEl: HTMLElement | null;
 	} | null>(null);
 	const imageChips = attachments.filter(a => a.kind !== "file" && a.dataUrl);
 	// One mirror of the preview state for the close path: a View Transition must
@@ -457,10 +459,16 @@ export function ComposerFrame({
 	const previewRef = useRef(preview);
 	previewRef.current = preview;
 	const vtAllowed = sharedSurfaceTransitionAllowed();
+	const chipEl = (id: number | undefined): HTMLElement | null => {
+		if (id === undefined) return null;
+		const el = document.querySelector<HTMLImageElement>(`img[data-attach-id="${id}"]`);
+		return el?.isConnected ? el : null;
+	};
 	const openPreview = (chipId: number, el: HTMLElement | null) => {
 		const next = {
 			items: imageChips.map(x => ({ src: x.dataUrl, alt: x.name, id: x.id })),
 			index: imageChips.findIndex(x => x.id === chipId),
+			originEl: el ?? null,
 			// With a View Transition the browser owns the geometry; the WAAPI
 			// origin rect is only the fallback for runtimes without it.
 			originRect: vtAllowed ? null : (el?.getBoundingClientRect() ?? null),
@@ -475,19 +483,27 @@ export function ComposerFrame({
 		const prev = previewRef.current;
 		if (!prev || prev.index === null) return;
 		const id = prev.items[prev.index]?.id;
-		const el = id === undefined ? null : document.querySelector<HTMLImageElement>(`img[data-attach-id="${id}"]`);
-		const trigger = el?.isConnected ? el : null;
+		const trigger = chipEl(id);
 		const stage = document.querySelector<HTMLElement>("[data-image-stage]");
 		if (trigger && stage && vtAllowed) {
-			morphSurfaceBack(stage, trigger, "composer-image", () => setPreview(null), { surfaceOnly: true });
+			// Origin restore rides the transition landing (see Transcript).
+			morphSurfaceBack(stage, trigger, "composer-image", () => setPreview(null), {
+				surfaceOnly: true,
+				onFinished: () => unmarkImageOrigin(),
+			});
 			return;
 		}
+		// VT path without a flight partner: the lightbox exits immediately
+		// and never unmarks at a landing, so restore here. Otherwise the
+		// lightbox unmarks itself when its WAAPI/fade exit lands.
+		if (vtAllowed) unmarkImageOrigin();
 		setPreview(p =>
 			p
 				? {
 						...p,
 						index: null,
 						originRect: trigger?.getBoundingClientRect() ?? null,
+						originEl: trigger,
 					}
 				: null,
 		);
@@ -643,9 +659,17 @@ export function ComposerFrame({
 			items={preview?.items ?? []}
 			index={preview?.index ?? null}
 			originRect={preview?.originRect ?? null}
+			originEl={preview?.originEl ?? null}
 			stageName={vtAllowed ? "composer-image" : undefined}
 			onClose={closePreview}
-			onIndexChange={i => setPreview(prev => (prev ? { ...prev, index: i } : prev))}
+			onIndexChange={i =>
+				setPreview(prev => {
+					if (!prev) return prev;
+					// The mark (and the close flight's home) follows the
+					// image actually shown after a gallery step.
+					return { ...prev, index: i, originEl: chipEl(prev.items[i]?.id) ?? prev.originEl };
+				})
+			}
 			onEdit={
 				onEditImage
 					? src => {
@@ -656,8 +680,15 @@ export function ComposerFrame({
 							};
 							// Preview → board is a shared-surface move too: the browser pairs
 							// the stage rect with the board's (gui-sketch-board names itself).
-							if (stage) morphSurfaceFrom(stage, "sketch-stage", open, { surfaceOnly: true });
-							else open();
+							if (stage) {
+								morphSurfaceFrom(stage, "sketch-stage", open, {
+									surfaceOnly: true,
+									onFinished: () => unmarkImageOrigin(),
+								});
+							} else {
+								unmarkImageOrigin();
+								open();
+							}
 						}
 					: undefined
 			}

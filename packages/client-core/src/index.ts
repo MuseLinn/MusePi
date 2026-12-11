@@ -212,6 +212,7 @@ export {
 	relTime,
 	shortenPath,
 } from "./lib/format";
+export { markImageOrigin, unmarkImageOrigin } from "./lib/image-origin";
 export { ensureLiquidGlass } from "./lib/liquid-glass";
 export * from "./lib/modal-focus";
 export { motionDisabled } from "./lib/motion-tokens";

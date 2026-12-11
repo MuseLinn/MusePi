@@ -114,6 +114,11 @@ function stylesheetText() {
 	// a message's pictures are positioned — without it four images render as a
 	// column of full-width cards instead of a 240px stack.
 	const imageStackCss = join(REPO_ROOT, "packages/client-core/src/components/transcript/image-card-stack.css");
+	// The lightbox sheet is imported by the component file, like the card
+	// stack's. Without it a preview scenario measures a bare fixed div: no
+	// backdrop, no named-surface rules, and VT pseudo reads fall back to the
+	// UA defaults — green setups that prove nothing about the flight.
+	const imageLightboxCss = join(REPO_ROOT, "packages/client-core/src/components/image-lightbox.css");
 	const dictation = join(STYLES, "dictation.css");
 	// The mobile entry's own sheet. `mobile.css` is imported by
 	// `packages/client-core/src/mobile.tsx` and by no page entry, so without it a
@@ -190,6 +195,7 @@ function stylesheetText() {
 		transcript,
 		shellCss,
 		imageStackCss,
+		imageLightboxCss,
 		...primitiveSheets,
 		...sharedUiSheets,
 		dictation,

@@ -179,6 +179,9 @@ describe("NotificationCenter", () => {
 			const clear = document.querySelector<HTMLButtonElement>('.gui-notification-icon-btn[aria-label="Clear all"]')!;
 			await act(async () => clear.click());
 			expect(listNotificationHistory().length).toBe(2);
+			// One shared dust layer for the whole sweep, not one per card:
+			// per-card layers/tweens made a full-list clear visibly jank.
+			expect(document.querySelectorAll(".gui-disintegrate-layer")).toHaveLength(1);
 			await settle();
 			await act(async () => {
 				await new Promise(resolve => setTimeout(resolve, 700));

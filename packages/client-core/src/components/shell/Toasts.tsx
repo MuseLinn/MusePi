@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../../i18n/index.js";
 import {
 	type ActionToast,
@@ -13,8 +13,8 @@ import {
 	ttlFor,
 } from "../../lib/action-toast";
 import { removeNotificationHistoryEntry } from "../../lib/notification-history";
-import { useToastCountdown } from "../../lib/use-toast-countdown";
 import { useDeckFlip } from "../../lib/use-deck-flip";
+import { useToastCountdown } from "../../lib/use-toast-countdown";
 
 /** Status glyph per kind — the only colour cue on an otherwise neutral card. */
 const TOAST_ICON = {
@@ -146,6 +146,15 @@ export function Toasts(): ReactNode {
 	const paused = hovered || focused;
 	const deckHeld = hoverSettled || focused;
 	const wasPaused = useRef(false);
+	const stripRef = useRef<HTMLDivElement | null>(null);
+
+	// Same stranded-focus recovery as the desktop deck: a focused card that
+	// unmounts sends no blur, which would hold the strip open forever.
+	useLayoutEffect(() => {
+		if (!focused) return;
+		const active = document.activeElement;
+		if (!active || active === document.body || !stripRef.current?.contains(active)) setFocused(false);
+	});
 	const [expanded, setExpanded] = useState(false);
 	const [leaving, setLeaving] = useState<readonly ActionToast[]>([]);
 	const exitTimers = useRef(new Set<number>());
@@ -249,6 +258,7 @@ export function Toasts(): ReactNode {
 
 	return (
 		<div
+			ref={stripRef}
 			className="sh-toasts"
 			data-deck={collapsed ? "true" : undefined}
 			role="status"

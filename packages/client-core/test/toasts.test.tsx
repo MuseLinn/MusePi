@@ -117,6 +117,21 @@ describe("Toasts", () => {
 		expect(toast("error").getAttribute("role")).toBe("alert");
 	});
 
+	test("a focused card leaving the strip releases the hold", () => {
+		mount();
+		act(() => {
+			pushActionToast({ message: "a", dedupeKey: "focus-a" });
+			pushActionToast({ message: "b", dedupeKey: "focus-b" });
+			pushActionToast({ message: "c", dedupeKey: "focus-c" });
+		});
+		expect(stripDeck()).toBe("true");
+		const close = document.querySelectorAll<HTMLButtonElement>(".sh-toast-close")[0]!;
+		act(() => close.focus());
+		expect(stripDeck()).toBeNull();
+		act(() => dismissActionToast(getToasts()[0]!.id));
+		expect(stripDeck()).toBe("true");
+	});
+
 	test("hovering resets the lifetime; leaving resumes the full countdown", () => {
 		mount();
 		act(() => void pushActionToast({ message: "6s" }));
