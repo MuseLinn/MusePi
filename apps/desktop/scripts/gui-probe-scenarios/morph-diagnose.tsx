@@ -1,0 +1,133 @@
+/**
+ * Diagnose shared-surface morphs from inside the page: a sampler records
+ * the transition window (marker class, animation count, dialog opacity)
+ * every 25ms after the click, so the probe's own settle waits cannot hide
+ * whether the browser actually ran the one-take.
+ */
+import { DialogFrame } from "@musepi/client-ui-primitives";
+import { useEffect, useRef, useState } from "react";
+import { morphSurfaceFrom } from "../../src/lib/view-transition";
+import { type GuiScenario, clickText, countAll, mount } from "../gui-probe-helpers";
+
+function MorphHost({ framed, reopen = false }: { framed: boolean; reopen?: boolean }): React.ReactNode {
+	const [open, setOpen] = useState(false);
+	const [samples, setSamples] = useState<string[]>([]);
+	const startedAt = useRef(0);
+
+	useEffect(() => {
+		if (!open) return;
+		const t0 = startedAt.current;
+		const concerns: number[] = [];
+		const iv = window.setInterval(() => {
+			const dialog = document.querySelector(".gui-dialog--connector") as HTMLElement | null;
+			const cs = dialog ? getComputedStyle(dialog) : null;
+			const label = `${Math.round(performance.now() - t0)}ms vt=${document.documentElement.classList.contains("gui-view-transition") ? 1 : 0} anim=${document.getAnimations({ subtree: true }).length} op=${cs?.opacity ?? "-"}`;
+			setSamples(prev => [...prev.slice(-60), label]);
+			if (performance.now() - t0 > 600) window.clearInterval(iv);
+		}, 25);
+		concerns.push(iv);
+		return () => window.clearInterval(iv);
+	}, [open]);
+
+	return (
+		<div style={{ padding: "24px" }}>
+			<button
+				type="button"
+				style={{ width: "220px", height: "64px" }}
+				onClick={event => {
+					startedAt.current = performance.now();
+					morphSurfaceFrom(
+						event.currentTarget,
+						"connector-surface",
+						() => setOpen(true),
+						{
+							onFinished: () =>
+								setSamples(prev => [...prev, `finished@${Math.round(performance.now() - startedAt.current)}ms`]),
+						},
+					);
+				}}
+			>
+				open probe
+			</button>
+			{reopen && open ? (
+				<button type="button" onClick={() => setOpen(false)}>
+					close probe
+				</button>
+			) : null}
+			<pre data-probe-samples="">{samples.join("\n")}</pre>
+			{framed ? (
+				<DialogFrame open={open} onClose={() => setOpen(false)} className="gui-dialog--connector" label="Probe">
+					<div style={{ padding: "20px" }}>probe dialog content</div>
+				</DialogFrame>
+			) : open ? (
+				<div
+					className="gui-dialog--connector"
+					style={{
+						position: "fixed",
+						inset: "80px 120px auto 120px",
+						height: "320px",
+						background: "#334155",
+						color: "#fff",
+						padding: "20px",
+					}}
+				>
+					probe dialog content
+				</div>
+			) : null}
+		</div>
+	);
+}
+
+const scenario = (framed: boolean) => ({
+	async render(root: HTMLElement) {
+		await mount(<MorphHost framed={framed} />, root);
+		await clickText(root, "button", "open probe");
+		// Outlast the sampler window (600ms) so every sample lands.
+		await new Promise(resolve => setTimeout(resolve, 700));
+	},
+	async measure(body: Document) {
+		const text = body.querySelector("[data-probe-samples]")?.textContent ?? "";
+		return {
+			dialogs: countAll(body, ".gui-dialog--connector"),
+			samples: text,
+			vtRan: /vt=1/.test(text),
+			finishedAt: /finished@(\d+)ms/.exec(text)?.[1] ?? null,
+		};
+	},
+	expect: { dialogs: 1 },
+});
+
+export default {
+	"morph-dialogframe-mid": scenario(true),
+	"morph-plain-mid": scenario(false),
+	"morph-reopen-during-exit": {
+		async render(root) {
+			await mount(<MorphHost framed reopen />, root);
+			await clickText(root, "button", "open probe");
+			await new Promise(resolve => setTimeout(resolve, 500));
+			await clickText(root, "button", "close probe");
+			// Reopen near the END of DialogFrame's 180ms exit window, while
+			// the closing animation's forwards fill still holds opacity 0.
+			await new Promise(resolve => setTimeout(resolve, 170));
+			await clickText(root, "button", "open probe");
+			await new Promise(resolve => setTimeout(resolve, 700));
+		},
+		async measure(body) {
+			const text = body.querySelector("[data-probe-samples]")?.textContent ?? "";
+			return {
+				dialogs: countAll(body, ".gui-dialog--connector"),
+				samples: text,
+				vtRan: /vt=1/.test(text),
+				transparentDuringVt: /vt=1 op=0/.test(text),
+			};
+		},
+		expect: {
+			dialogs: 1,
+			vtRan: true,
+			// The reopen snapshot must paint the dialog in full: a stale
+			// "closing" phase would capture its transparent end frame and
+			// the morph would read as a sudden appearance.
+			transparentDuringVt: false,
+		},
+	},
+} satisfies Record<string, GuiScenario>;

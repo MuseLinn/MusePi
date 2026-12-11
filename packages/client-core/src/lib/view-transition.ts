@@ -78,7 +78,18 @@ function beginTransition(
 ): { finished: Promise<void> } {
 	const classesToRetain = ["gui-view-transition", ...classes];
 	retainTransitionClasses(classesToRetain);
-	const transition = doc.startViewTransition(() => flushSync(update));
+	let transition: { finished: Promise<void> };
+	try {
+		transition = doc.startViewTransition(() => flushSync(update));
+	} catch {
+		// Nested or otherwise refused by the browser: the update must still
+		// land (the dialog opens without its morph) instead of the click
+		// handler throwing the open away.
+		releaseTransitionClasses(classesToRetain);
+		flushSync(update);
+		onFinished?.();
+		return { finished: Promise.resolve() };
+	}
 	void transition.finished.finally(() => {
 		releaseTransitionClasses(classesToRetain);
 		onFinished?.();

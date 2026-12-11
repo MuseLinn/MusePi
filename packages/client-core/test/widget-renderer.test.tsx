@@ -11,10 +11,10 @@ import { MAX_WIDGET_HTML } from "@musepi/pi-utils";
 import type { ReactNode } from "react";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { ErrorBoundary } from "../src/components/common/error-boundary";
 import { latestWidgetFromEntries, widgetPayloadFromResult } from "../src/components/transcript/widget-standalone";
 import { widgetDataEq, widgetRenderer } from "../src/tool-render/tools/widget";
 import type { ToolRenderProps } from "../src/tool-render/types";
-import { WidgetErrorBoundary } from "../src/widgets/error-boundary";
 import { createAnswerGate, readFaceTokens, readWidgetFaceMessage, widgetHostTheme } from "../src/widgets/html";
 
 // widgetRenderer always ships both renderers; the shared ToolRenderer type
@@ -128,7 +128,7 @@ describe("inline widget renderer", () => {
 		// SSR cannot exercise componentDidCatch, but the boundary's static
 		// transition is the contract the client relies on: any widget
 		// render error degrades to the note, never crashing the transcript.
-		const state = WidgetErrorBoundary.getDerivedStateFromError(new Error("boom"));
+		const state = ErrorBoundary.getDerivedStateFromError(new Error("boom"));
 		expect(state.failed).toBe(true);
 	});
 });

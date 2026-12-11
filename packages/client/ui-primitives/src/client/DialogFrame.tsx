@@ -55,10 +55,16 @@ export function DialogFrame({
 	const entranceSuppressed = useRef(
 		open && typeof document !== "undefined" && document.documentElement.classList.contains("gui-view-transition"),
 	);
-	if (open && !mounted) {
-		entranceSuppressed.current = document.documentElement.classList.contains("gui-view-transition");
+	// Re-arm on every render while open, not only when `mounted` flips: a
+	// reopen inside the 180ms exit window is still `mounted` (phase still
+	// "closing"), so the old `!mounted` gate missed it — the new snapshot
+	// then captured the closing animation's transparent end frame and the
+	// morph read as the dialog suddenly appearing.
+	if (!open) {
+		entranceSuppressed.current = false;
+	} else if (typeof document !== "undefined" && document.documentElement.classList.contains("gui-view-transition")) {
+		entranceSuppressed.current = true;
 	}
-	if (!open) entranceSuppressed.current = false;
 	const onCloseRef = useRef(onClose);
 	const phaseRef = useRef(phase);
 	onCloseRef.current = onClose;
@@ -115,23 +121,20 @@ export function DialogFrame({
 	if (!mounted) return null;
 
 	const suppressed = entranceSuppressed.current;
+	// Suppression outranks the phase classes: during a view transition the
+	// snapshot must paint the dialog in full even if a stale "closing"
+	// phase from a just-reopened exit is still on it.
 	const backdropCls = `gui-dialog-backdrop${
-		phase === "closing"
-			? " gui-dialog-backdrop--closing"
-			: suppressed
-				? " gui-dialog-backdrop--static"
+		suppressed
+			? " gui-dialog-backdrop--static"
+			: phase === "closing"
+				? " gui-dialog-backdrop--closing"
 				: phase === "enter"
 					? " gui-dialog-backdrop--pending"
 					: " gui-dialog-backdrop--entered"
 	}`;
 	const dialogCls = `gui-dialog${className ? ` ${className}` : ""}${
-		phase === "closing"
-			? " gui-dialog--closing"
-			: suppressed
-				? " gui-dialog--static"
-				: phase === "enter"
-					? " gui-dialog--pending"
-					: " gui-dialog--entered"
+		suppressed ? " gui-dialog--static" : phase === "closing" ? " gui-dialog--closing" : phase === "enter" ? " gui-dialog--pending" : " gui-dialog--entered"
 	}`;
 
 	// Portal to document.body: a backdrop-filter ancestor (e.g. the

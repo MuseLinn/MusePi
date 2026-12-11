@@ -180,7 +180,7 @@ describe("WidgetErrorBoundary", () => {
 		click(div.querySelector(".gui-inline-error-retry"));
 		expect(div.querySelector(".thrower-ok")).not.toBeNull();
 		// The historic client-side catch contract the transcript relies on.
-		expect(WidgetErrorBoundary.getDerivedStateFromError(new Error("boom")).failed).toBe(true);
+		expect(ErrorBoundary.getDerivedStateFromError(new Error("boom")).failed).toBe(true);
 	});
 });
 

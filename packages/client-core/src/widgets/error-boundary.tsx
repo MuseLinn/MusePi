@@ -1,4 +1,5 @@
-import { ErrorBoundary } from "../components/common/error-boundary.js";
+import type { ReactNode } from "react";
+import { ErrorBoundary, type ErrorBoundaryProps } from "../components/common/error-boundary.js";
 
 /**
  * Error boundary for widget rendering: a malformed data payload (or a
@@ -8,7 +9,12 @@ import { ErrorBoundary } from "../components/common/error-boundary.js";
  * message behind it, in-place retry), and every catch lands in the renderer
  * diagnostic ring like any other GUI crash. Wraps the shared registry
  * components everywhere they render.
+ *
+ * A function wrapper rather than a subclass: the shared primitive and this
+ * module sit on an import cycle through the primitives barrel, and a class
+ * `extends` evaluates its base at module init — the cycle left it in the
+ * temporal dead zone when this module was the entry point.
  */
-export class WidgetErrorBoundary extends ErrorBoundary {
-	protected override defaultVariant = "inline" as const;
+export function WidgetErrorBoundary(props: Omit<ErrorBoundaryProps, "variant" | "fallback">): ReactNode {
+	return <ErrorBoundary variant="inline" {...props} />;
 }
