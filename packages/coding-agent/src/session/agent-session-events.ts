@@ -1,6 +1,6 @@
 import type { AgentEvent, ThinkingLevel } from "@musepi/pi-agent-core";
 import type { CompactionResult } from "@musepi/pi-agent-core/compaction";
-import type { Effort } from "@musepi/pi-ai";
+import type { Effort, ImageContent } from "@musepi/pi-ai";
 import type { SessionEntry } from "@musepi/pi-wire";
 import type { Rule } from "../capability/rule";
 import type { RetryErrorUpdate } from "../extensibility/shared-events";
@@ -96,7 +96,16 @@ export type AgentSessionEvent =
 			leafId: string | null;
 			path?: string[];
 			pathEntries?: SessionEntry[];
-	  };
+	  }
+	/**
+	 * Daemon-synthetic — NEVER emitted by the agent loop itself. A user
+	 * prompt was dropped before dispatch (usage preflight denial, or an
+	 * abort/dispose raced turn setup): `prompt()` hands the typed text back
+	 * through `setPromptDropped` and the daemon session host republishes it
+	 * via publishWireEvent (wire type: prompt_dropped in @musepi/pi-wire) so
+	 * GUI clients restore it into the composer instead of losing the send.
+	 */
+	| { type: "prompt_dropped"; text: string; images?: ImageContent[] };
 
 /** Listener function for agent session events. */
 export type AgentSessionEventListener = (event: AgentSessionEvent) => void;

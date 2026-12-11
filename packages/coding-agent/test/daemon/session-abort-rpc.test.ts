@@ -42,6 +42,76 @@ describe("session.abort RPC", () => {
 		return seen;
 	}
 
+	test("clearQueue:true dequeues BEFORE aborting and returns the restored messages", async () => {
+		// TUI Esc order (clearQueue, then abort): without the clear, abort's
+		// post-abort drain auto-resumes a queued steer — the GUI stop reads as
+		// ignored and a following 撤回 branchAt fails SESSION_BUSY.
+		const order: string[] = [];
+		const restored = { steering: [{ text: "queued steer" }], followUp: [] };
+		const host = {
+			cwd: () => "/tmp",
+			get: () => ({
+				sessionId: "s1",
+				goalController: { stopForHostAbort: () => {} },
+				agentSession: {
+					clearQueue: (opts?: { forInterrupt?: boolean }) => {
+						order.push(`clearQueue:${opts?.forInterrupt === true}`);
+						return restored;
+					},
+					abort: async () => {
+						order.push("abort");
+					},
+				},
+			}),
+			setCollabToolProvider: () => {},
+			setScheduledTaskProvider: () => {},
+			setOnExtensionNotification: () => {},
+			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
+			setMcpAuthFlow: () => {},
+			setConnectorConnectPort: () => {},
+		} as unknown as DaemonSessionHost;
+		const server = new DaemonServer(host);
+		const conn = { id: "test" } as unknown as DaemonConnection;
+		const res = (await server.handle("session.abort", { sessionId: "s1", clearQueue: true }, conn)) as {
+			ok?: boolean;
+			restored?: unknown;
+		};
+		expect(order).toEqual(["clearQueue:true", "abort"]);
+		expect(res.ok).toBe(true);
+		expect(res.restored).toEqual(restored);
+	});
+
+	test("without clearQueue the legacy drain behaviour is unchanged (no dequeue)", async () => {
+		let cleared = false;
+		const host = {
+			cwd: () => "/tmp",
+			get: () => ({
+				sessionId: "s1",
+				goalController: { stopForHostAbort: () => {} },
+				agentSession: {
+					clearQueue: () => {
+						cleared = true;
+						return { steering: [], followUp: [] };
+					},
+					abort: async () => {},
+				},
+			}),
+			setCollabToolProvider: () => {},
+			setScheduledTaskProvider: () => {},
+			setOnExtensionNotification: () => {},
+			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
+			setMcpAuthFlow: () => {},
+			setConnectorConnectPort: () => {},
+		} as unknown as DaemonSessionHost;
+		const server = new DaemonServer(host);
+		const conn = { id: "test" } as unknown as DaemonConnection;
+		const res = (await server.handle("session.abort", { sessionId: "s1" }, conn)) as { ok?: boolean };
+		expect(cleared).toBe(false);
+		expect(res.ok).toBe(true);
+	});
+
 	test("aborts with a reason the transcript recognises as a user interrupt", async () => {
 		const reason = await abortReason();
 		// The label is what the abort surfaces on the assistant message, and

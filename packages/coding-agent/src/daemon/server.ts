@@ -5441,9 +5441,22 @@ export class DaemonServer {
 			case "session.abort": {
 				// TUI Esc parity: stop the running agent turn in a live
 				// session. Desktop GUI Composer stop calls this.
-				const p = (params ?? {}) as { sessionId: string };
+				// `clearQueue` (GUI user-stop callers pass it): dequeue user
+				// messages BEFORE the abort — the same order as the TUI Esc
+				// path (`restoreQueuedMessagesToEditor` clears, then aborts).
+				// Without it, abort()'s post-abort stranded-message drain
+				// auto-resumes a queued STEER into a fresh turn under the old
+				// leaf: the stop reads as ignored, and a following tree op
+				// (撤回/编辑 branchAt) waits on a run the user already stopped
+				// and fails SESSION_BUSY. The dequeued user messages ride the
+				// response (`restored`) so the caller can put the text back
+				// into its composer instead of losing it. Callers that stop
+				// a session they do not own the composer for (peer/workspace
+				// stop) omit the flag and keep the legacy drain behaviour.
+				const p = (params ?? {}) as { sessionId: string; clearQueue?: boolean };
 				const live = this.#host.get(p.sessionId) ?? (await this.#host.activate(p.sessionId).catch(() => null));
 				if (!live) throw new Error(`Unknown session: ${p.sessionId}`);
+				const restored = p.clearQueue === true ? live.agentSession.clearQueue({ forInterrupt: true }) : undefined;
 				// Stop goal continuation before aborting: the aborted run's own
 				// agent_end must not schedule another goal turn.
 				live.goalController.stopForHostAbort();
@@ -5452,7 +5465,7 @@ export class DaemonServer {
 				// is what suppresses advisor auto-resume and renders the transcript's
 				// interrupt card. A near-miss string reads as a generic abort.
 				await live.agentSession.abort({ reason: USER_INTERRUPT_LABEL });
-				return { ok: true };
+				return restored ? { ok: true, restored } : { ok: true };
 			}
 			case "session.cancel": {
 				const p = (params ?? {}) as { stream: string };
@@ -7153,17 +7166,15 @@ export class DaemonServer {
 				return this.#services.get<BotService>("bots").upsert((params ?? {}) as Record<string, unknown>);
 			}
 			case "bot.flags": {
-				return this.#services
-					.get<BotService>("bots")
-					.flags(
-						(params ?? {}) as {
-							id?: unknown;
-							pinned?: unknown;
-							main?: unknown;
-							hidden?: unknown;
-							private?: unknown;
-						},
-					);
+				return this.#services.get<BotService>("bots").flags(
+					(params ?? {}) as {
+						id?: unknown;
+						pinned?: unknown;
+						main?: unknown;
+						hidden?: unknown;
+						private?: unknown;
+					},
+				);
 			}
 			case "bot.duplicate": {
 				return this.#services.get<BotService>("bots").duplicate((params ?? {}) as { id?: unknown; name?: unknown });

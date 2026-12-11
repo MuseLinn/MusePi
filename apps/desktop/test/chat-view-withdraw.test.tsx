@@ -561,4 +561,67 @@ describe("ChatView withdraw", () => {
 		expect(calls.find(c => c.method === "session.branchAt")?.params.messageId).toBe("u2");
 		expect(transcriptText(host)).not.toContain("second question");
 	}, 20000);
+
+	it("撤回 does not clobber a draft the user already typed (TUI /tree parity)", async () => {
+		// The TUI backfills navigateTree's editorText only into an EMPTY
+		// editor. GUI 撤回 used to replace the draft unconditionally, so a
+		// message typed before/during the branch move was silently eaten and
+		// the following send delivered the reverted OLD prompt instead.
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const rpc = fakeRpc(calls, () => ({ leafId: "a1", path: ["u1", "a1"], pathEntries: TURNS.slice(0, 2) }));
+		const store = new GuiSessionStore("withdraw-keep-draft", { entries: TURNS, cursor: 0 }, "C:/workspace");
+		stores.add(store);
+		const host = await mount(rpc, store);
+
+		const cmEl = host.querySelector<HTMLElement>("[data-composer-input] .cm-content");
+		expect(cmEl).not.toBeNull();
+		const view = EditorView.findFromDOM(cmEl!);
+		expect(view).not.toBeNull();
+		await act(async () => {
+			view!.dispatch({ changes: { from: 0, to: view!.state.doc.length, insert: "my unrelated draft" } });
+		});
+		await act(async () => Bun.sleep(120));
+		expect(EditorView.findFromDOM(cmEl!)!.state.doc.toString()).toBe("my unrelated draft");
+
+		await act(async () => withdrawButton(host, "u2").click());
+		await act(async () => Bun.sleep(90));
+		await act(async () => document.querySelector<HTMLElement>(".gui-dialog--confirm .gui-btn-primary")!.click());
+		await act(async () => Bun.sleep(240));
+
+		// The leaf moved (撤回 worked) but the typed draft survived untouched.
+		expect(calls.filter(c => c.method === "session.branchAt").map(c => c.params.messageId)).toEqual(["u2"]);
+		expect(transcriptText(host)).not.toContain("second question");
+		const after = host.querySelector<HTMLElement>("[data-composer-input] .cm-content");
+		expect(EditorView.findFromDOM(after!)!.state.doc.toString()).toBe("my unrelated draft");
+	}, 20000);
+
+	it("编辑并重发 replaces the draft with the message text (explicit intent)", async () => {
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const rpc = fakeRpc(calls, () => ({ leafId: "a1", path: ["u1", "a1"], pathEntries: TURNS.slice(0, 2) }));
+		const store = new GuiSessionStore("edit-replaces-draft", { entries: TURNS, cursor: 0 }, "C:/workspace");
+		stores.add(store);
+		const host = await mount(rpc, store);
+
+		const cmEl = host.querySelector<HTMLElement>("[data-composer-input] .cm-content");
+		expect(cmEl).not.toBeNull();
+		const view = EditorView.findFromDOM(cmEl!);
+		expect(view).not.toBeNull();
+		await act(async () => {
+			view!.dispatch({ changes: { from: 0, to: view!.state.doc.length, insert: "my unrelated draft" } });
+		});
+		await act(async () => Bun.sleep(120));
+
+		const row = host.querySelector<HTMLElement>(`[data-entry-id="u2"]`);
+		expect(row).not.toBeNull();
+		const editBtn = row!.querySelector<HTMLButtonElement>(`button[aria-label="${t("settings.editResend")}"]`);
+		expect(editBtn).not.toBeNull();
+		await act(async () => editBtn!.click());
+		await act(async () => Bun.sleep(90));
+		await act(async () => document.querySelector<HTMLElement>(".gui-dialog--confirm .gui-btn-primary")!.click());
+		await act(async () => Bun.sleep(240));
+
+		expect(calls.filter(c => c.method === "session.branchAt").map(c => c.params.messageId)).toEqual(["u2"]);
+		const after = host.querySelector<HTMLElement>("[data-composer-input] .cm-content");
+		expect(EditorView.findFromDOM(after!)!.state.doc.toString()).toBe("second question");
+	}, 20000);
 });

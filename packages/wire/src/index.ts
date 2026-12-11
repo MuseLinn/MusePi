@@ -528,7 +528,18 @@ export type AgentEvent =
 			leafId: string | null;
 			path?: string[];
 			pathEntries?: SessionEntry[];
-	  };
+	  }
+	/**
+	 * Daemon-synthetic: a user prompt was dropped before dispatch (usage
+	 * preflight denial / abort raced turn setup — `AgentSession.prompt`
+	 * hands the typed text back via `setPromptDropped` instead of silently
+	 * losing it). The daemon session host registers that hook at adoption
+	 * and publishes this so GUI clients can restore the text into the
+	 * composer instead of watching the send vanish. Journaled like
+	 * `session_leaf_moved`; a reconnect replay re-restoring the text is the
+	 * desired outcome (the prompt never reached the model either way).
+	 */
+	| { type: "prompt_dropped"; text: string; images?: ImageContent[] };
 
 // ═══════════════════════════════════════════════════════════════════════════
 // File references

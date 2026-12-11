@@ -1792,18 +1792,20 @@ export class DaemonSessionHost {
 					return bot ? canBotReachBot(bot, viewer) : false;
 				};
 				return {
-					bots: bots.filter(bot => canBotReachBot(bot, viewer)).map(bot => ({
-						id: bot.id,
-						name: bot.name,
-						...(bot.title ? { title: bot.title } : {}),
-						...(bot.description ? { description: bot.description } : {}),
-						...(bot.model ? { model: bot.model } : {}),
-						...(bot.main === true ? { main: true } : {}),
-						...(bot.pinned === true ? { pinned: true } : {}),
-						...(bot.hidden === true ? { hidden: true } : {}),
-						...(bot.private === true ? { private: true } : {}),
-						...(bot.archivedAt !== undefined ? { archived: true } : {}),
-					})),
+					bots: bots
+						.filter(bot => canBotReachBot(bot, viewer))
+						.map(bot => ({
+							id: bot.id,
+							name: bot.name,
+							...(bot.title ? { title: bot.title } : {}),
+							...(bot.description ? { description: bot.description } : {}),
+							...(bot.model ? { model: bot.model } : {}),
+							...(bot.main === true ? { main: true } : {}),
+							...(bot.pinned === true ? { pinned: true } : {}),
+							...(bot.hidden === true ? { hidden: true } : {}),
+							...(bot.private === true ? { private: true } : {}),
+							...(bot.archivedAt !== undefined ? { archived: true } : {}),
+						})),
 					groups: listGroups(dir).map(group => {
 						const memberIds = group.memberIds.filter(visible);
 						return {
@@ -3526,6 +3528,19 @@ export class DaemonSessionHost {
 				});
 			},
 		};
+		// Dropped-prompt recovery (TUI setDraft parity): a prompt cancelled
+		// before dispatch (usage preflight denial, abort raced turn setup)
+		// never reached the session file — without this hook the typed text
+		// vanishes model-side while the GUI already cleared the composer and
+		// showed (then dropped) an optimistic echo. Republish it as a
+		// journaled wire event so clients restore it into the composer.
+		agentSession.setPromptDropped(({ text, images }) => {
+			live.publishWireEvent({
+				type: "prompt_dropped",
+				text,
+				...(images && images.length > 0 ? { images } : {}),
+			});
+		});
 		await initializeExtensions(agentSession, {
 			reportSendError: (action, error) => {
 				logger.warn("extension send failed", { action, error: String(error) });

@@ -995,7 +995,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	// 这个事件交回输入框。不自动发送——用户仍可修改或撤销撤回。
 	useEffect(() => {
 		const onRestore = (event: Event): void => {
-			const detail = (event as CustomEvent<{ text?: unknown; images?: unknown }>).detail;
+			const detail = (event as CustomEvent<{ text?: unknown; images?: unknown; mode?: unknown }>).detail;
 			const restored = typeof detail?.text === "string" ? detail.text : "";
 			const restoredImages = Array.isArray(detail?.images)
 				? detail.images.flatMap((image, index) => {
@@ -1008,7 +1008,24 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 					})
 				: [];
 			if (restored.length === 0 && restoredImages.length === 0) return;
-			setText(restored);
+			// Modes (TUI parity): "replace" (编辑并重发 — explicit intent) always
+			// lands; "prepend" (stop/dropped recovery) puts the recovered text
+			// before the current draft; the default (撤回 / tree moves) lands
+			// only in an EMPTY draft so typed text is never clobbered.
+			const mode = detail?.mode === "replace" || detail?.mode === "prepend" ? detail.mode : undefined;
+			let applied = false;
+			setText(prev => {
+				if (mode === "prepend") {
+					applied = true;
+					return restored.length === 0 ? prev : prev.trim().length > 0 ? `${restored}\n\n${prev}` : restored;
+				}
+				if (mode === "replace" || prev.trim().length === 0) {
+					applied = true;
+					return restored;
+				}
+				return prev;
+			});
+			if (!applied) return;
 			if (restoredImages.length > 0) setPending(prev => [...prev, ...restoredImages]);
 			requestAnimationFrame(() => {
 				const el = taRef.current;

@@ -838,6 +838,32 @@ function TranscriptPane({
 				});
 			});
 	};
+	// Shared 撤回/编辑 composer restore: the reverted prompt — text and
+	// pictures — goes back through the restore event. `mode: "replace"`
+	// (编辑并重发, an explicit per-message intent) always lands; the default
+	// (撤回 / tree moves) lands only in an empty draft — the TUI /tree rule,
+	// so a tree move never clobbers text the user already typed.
+	const restorePromptToComposer = (id: string, text: string, mode?: "replace"): void => {
+		const entry = entries.find(candidate => candidate.id === id);
+		const content = entry?.type === "message" ? (entry.message as { content?: unknown }).content : undefined;
+		const images = Array.isArray(content)
+			? content.filter(
+					(block): block is { type: "image"; data: string; mimeType: string } =>
+						typeof block === "object" &&
+						block !== null &&
+						(block as { type?: unknown }).type === "image" &&
+						typeof (block as { data?: unknown }).data === "string" &&
+						typeof (block as { mimeType?: unknown }).mimeType === "string",
+				)
+			: [];
+		if (text || images.length > 0) {
+			window.dispatchEvent(
+				new CustomEvent("musepi-gui-restore-prompt", {
+					detail: { text, ...(images.length > 0 ? { images } : {}), ...(mode ? { mode } : {}) },
+				}),
+			);
+		}
+	};
 	return (
 		<>
 			{mobileSurface && (
@@ -868,27 +894,16 @@ function TranscriptPane({
 				agentGutter={singleParty ? "" : undefined}
 				onRevert={(id, text) => {
 					// Kimi parity: the reverted prompt — text and pictures — goes
-					// back into the composer through the shared restore event; the
-					// leaf still moves, so undo/continue semantics are unchanged.
-					const entry = entries.find(candidate => candidate.id === id);
-					const content = entry?.type === "message" ? (entry.message as { content?: unknown }).content : undefined;
-					const images = Array.isArray(content)
-						? content.filter(
-								(block): block is { type: "image"; data: string; mimeType: string } =>
-									typeof block === "object" &&
-									block !== null &&
-									(block as { type?: unknown }).type === "image" &&
-									typeof (block as { data?: unknown }).data === "string" &&
-									typeof (block as { mimeType?: unknown }).mimeType === "string",
-							)
-						: [];
-					if (text || images.length > 0) {
-						window.dispatchEvent(
-							new CustomEvent("musepi-gui-restore-prompt", {
-								detail: { text, ...(images.length > 0 ? { images } : {}) },
-							}),
-						);
-					}
+					// back into the composer through the shared restore event
+					// (empty-draft only, TUI /tree parity); the leaf still moves,
+					// so undo/continue semantics are unchanged.
+					restorePromptToComposer(id, text);
+					moveLeaf(id, true);
+				}}
+				// 编辑并重发: same leaf move as 撤回, but the message text always
+				// lands in the composer (explicit per-message intent).
+				onEdit={(id, text) => {
+					restorePromptToComposer(id, text, "replace");
 					moveLeaf(id, true);
 				}}
 				onRetry={(id, _text) => regenerateAt(id)}

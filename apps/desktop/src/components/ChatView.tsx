@@ -1924,7 +1924,17 @@ export function ChatView({
 		},
 		[t],
 	);
-	const jumpBackToMessage = async (messageId: string, text: string): Promise<boolean> => {
+	const jumpBackToMessage = async (
+		messageId: string,
+		text: string,
+		// `replace`: 编辑并重发 is an explicit per-message intent — the draft
+		// is replaced by that message's text. Plain 撤回 (the default) only
+		// backfills an EMPTY composer (TUI /tree parity: navigateTree's
+		// editorText lands only when the editor is empty), so text the user
+		// already typed is never clobbered by a tree move they may have
+		// started before typing.
+		opts?: { replace?: boolean },
+	): Promise<boolean> => {
 		if (!store) return false;
 		// Kimi parity: undo restores the prompt AND its pictures. The entry is
 		// the source; an off-window message still restores the text it carries.
@@ -1954,7 +1964,11 @@ export function ChatView({
 			// the tail window (long-session rewind).
 			if (Array.isArray(res.path)) setPinnedPathIds(new Set(res.path));
 			if (text || images.length > 0) {
-				setPendingEdit({ text, ...(images.length > 0 ? { images } : {}) });
+				setPendingEdit({
+					text,
+					...(images.length > 0 ? { images } : {}),
+					...(opts?.replace === true ? { replace: true } : {}),
+				});
 			}
 			// The dock stays even when the previous leaf is not addressable: the
 			// text and close action are still useful, only undo is disabled.
@@ -2247,6 +2261,11 @@ export function ChatView({
 	interface PendingComposerEdit {
 		text: string;
 		images?: { type: "image"; data: string; mimeType: string }[];
+		/** True only for explicit per-message intents (编辑并重发 / 重答 / 分叉):
+		 *  replace whatever draft is in the composer. Absent for tree-move
+		 *  backfills (撤回 / node switch), which land only in an EMPTY draft —
+		 *  the TUI /tree rule — so a tree move never eats typed text. */
+		replace?: boolean;
 	}
 	// Pending composer prefill: message text sent back for re-editing
 	// (jump-back 回填 + transcript inline edit). null = no pending edit.
@@ -2275,7 +2294,7 @@ export function ChatView({
 				});
 				if (res?.sessionId) {
 					await onForkSession?.(res.sessionId);
-					if (text) setPendingEdit({ text });
+					if (text) setPendingEdit({ text, replace: true });
 				}
 			} catch (err) {
 				// Concurrent snapshot forks are rejected with a retryable code
@@ -2979,7 +2998,7 @@ export function ChatView({
 			const quote = userMessageText(snap?.entries.find(entry => entry.id === id));
 			void withdrawSettled(quote, async () => {
 				const res = await branchTo(id, id);
-				if (res?.editorText) setPendingEdit({ text: res.editorText });
+				if (res?.editorText) setPendingEdit({ text: res.editorText, replace: true });
 			});
 		},
 		// Deliberately not listing withdrawSettled: it is a fresh closure each
@@ -4644,9 +4663,9 @@ export function ChatView({
 																	colorBlind={displaySettings.colorBlindMode === true}
 																	onQuote={(text, messageId) => appendQuote(text, messageId)}
 																	onJumpToMessage={entryId => requestJump({ entryId })}
-																	/* 撤回: move the leaf only — nothing is
-																	 * backfilled into the composer (与「编辑并
-																	 * 重发」互补)。 */
+																	/* 撤回: move the leaf; the prompt is backfilled only
+																	 * into an EMPTY composer (TUI /tree parity — typed
+																	 * drafts are never clobbered by a tree move). */
 																	onRevert={(id, text) => void rewindFromUserMessage(id, text)}
 																	/* 编辑并重发 (TUI navigateTree 选用户消息 parity):
 																	 * branchAt 到该消息(leaf 落父节点,旧尾部成为
@@ -4654,7 +4673,9 @@ export function ChatView({
 																	 * 该位置重答。后果与撤回相同(唯一的区别是草稿
 																	 * 里已经填好原文),所以问同一句。 */
 																	onEdit={(id, text) =>
-																		void withdrawSettled(text, () => jumpBackToMessage(id, text))
+																		void withdrawSettled(text, () =>
+																			jumpBackToMessage(id, text, { replace: true }),
+																		)
 																	}
 																	onFork={(id, text, includeTarget) =>
 																		void forkFromMessage(id, text, includeTarget)
@@ -5248,7 +5269,7 @@ export function ChatView({
 									const quote = userMessageText(snap?.entries.find(entry => entry.id === id));
 									void withdrawSettled(quote, async () => {
 										const res = await branchTo(id, id);
-										if (res?.editorText) setPendingEdit({ text: res.editorText });
+										if (res?.editorText) setPendingEdit({ text: res.editorText, replace: true });
 									});
 								},
 								onSwitchTo: id => {

@@ -215,6 +215,10 @@ export interface SessionComposerProps {
 	pendingEdit?: {
 		text: string;
 		images?: { type: "image"; data: string; mimeType: string }[];
+		/** Explicit per-message intents (编辑并重发 / 重答 / 分叉) replace the
+		 *  draft; tree-move backfills (撤回 / node switch) land only in an
+		 *  empty draft — the TUI /tree rule. */
+		replace?: boolean;
 	} | null;
 	onEditConsumed?(): void;
 	/** welcome 空态(会话态不传)。 */
@@ -1974,27 +1978,77 @@ export function SessionComposer({
 	// `handledEditRef` kept matching and every later 编辑 on that message
 	// silently did nothing — the draft stayed wherever it was.
 	const handledEditRef = useRef<string | null>(null);
+	// Latest draft for the backfill guard below (the effect must not re-run
+	// on every keystroke just to re-read the current text).
+	const textRef = useRef(text);
+	textRef.current = text;
 	useEffect(() => {
 		if (pendingEdit == null) {
 			handledEditRef.current = null;
 			return;
 		}
 		// Identity covers pictures too: a second undo of the same text with a
-		// different image count is a different edit and must land.
-		const editKey = `${pendingEdit.text}\u0000${pendingEdit.images?.length ?? 0}`;
+		// different image count is a different edit and must land. The source
+		// flag is part of it: 撤回-then-编辑 of the same message must re-apply
+		// even though the text is identical.
+		const editKey = `${pendingEdit.replace === true ? "edit" : "tree"} ${pendingEdit.text} ${pendingEdit.images?.length ?? 0}`;
 		if (handledEditRef.current === editKey) return;
 		handledEditRef.current = editKey;
-		setText(pendingEdit.text);
-		const restoredImages = attachmentsFromWireImages(pendingEdit.images);
-		if (restoredImages.length > 0) {
-			setAttachments(prev => [...prev, ...restoredImages]);
+		// TUI /tree parity: a tree-move backfill (撤回 / node switch) lands
+		// only in an EMPTY draft — clobbering text the user already typed
+		// made 撤回-then-send deliver the OLD prompt instead of theirs.
+		// Explicit per-message intents (编辑并重发 / 重答 / 分叉, replace:true)
+		// always land.
+		const draftEmpty = textRef.current.trim().length === 0;
+		if (pendingEdit.replace === true || draftEmpty) {
+			setText(pendingEdit.text);
+			const restoredImages = attachmentsFromWireImages(pendingEdit.images);
+			if (restoredImages.length > 0) {
+				setAttachments(prev => [...prev, ...restoredImages]);
+			}
+			requestAnimationFrame(() => {
+				taRef.current?.focus();
+				autosize(taRef.current);
+			});
 		}
-		requestAnimationFrame(() => {
-			taRef.current?.focus();
-			autosize(taRef.current);
-		});
 		onEditConsumed?.();
 	}, [pendingEdit, onEditConsumed]);
+
+	// Dropped/aborted-send recovery (`musepi-gui-restore-prompt`): the daemon
+	// hands back text that never reached the model — a prompt dropped before
+	// dispatch (prompt_dropped event → store) or queued messages dequeued by
+	// a stop (session.abort clearQueue → app stop). Modes: "prepend" puts the
+	// recovered text BEFORE the current draft (TUI Esc: queued + current);
+	// the default lands only in an empty draft (tree-move backfill parity).
+	useEffect(() => {
+		const onRestore = (event: Event): void => {
+			const detail = (event as CustomEvent<{ text?: unknown; images?: unknown; mode?: unknown }>).detail;
+			const restored = typeof detail?.text === "string" ? detail.text : "";
+			const restoredImages = attachmentsFromWireImages(
+				Array.isArray(detail?.images)
+					? (detail.images as Array<{ type: "image"; data: string; mimeType: string }>)
+					: undefined,
+			);
+			if (restored.length === 0 && restoredImages.length === 0) return;
+			if (detail?.mode === "prepend") {
+				setText(prev =>
+					restored.length === 0 ? prev : prev.trim().length > 0 ? `${restored}\n\n${prev}` : restored,
+				);
+				if (restoredImages.length > 0) setAttachments(prev => [...restoredImages, ...prev]);
+			} else if (textRef.current.trim().length === 0) {
+				setText(restored);
+				if (restoredImages.length > 0) setAttachments(prev => [...prev, ...restoredImages]);
+			} else {
+				return;
+			}
+			requestAnimationFrame(() => {
+				taRef.current?.focus();
+				autosize(taRef.current);
+			});
+		};
+		window.addEventListener("musepi-gui-restore-prompt", onRestore);
+		return () => window.removeEventListener("musepi-gui-restore-prompt", onRestore);
+	}, []);
 
 	// Keep the textarea aware of focus mode (autosize defers to flex fill).
 	useEffect(() => {

@@ -38,6 +38,9 @@ export const WIRE_AGENT_EVENT_TYPES: Record<WireAgentEvent["type"], true> = {
 	// Daemon-synthetic (session.branchAt → publishWireEvent); see the wire
 	// AgentEvent union for the shape.
 	session_leaf_moved: true,
+	// Daemon-synthetic (AgentSession.setPromptDropped → publishWireEvent at
+	// session adoption); same contract as session_leaf_moved.
+	prompt_dropped: true,
 };
 
 export const WIRE_SESSION_ENTRY_TYPES: Record<WireSessionEntry["type"], true> = {

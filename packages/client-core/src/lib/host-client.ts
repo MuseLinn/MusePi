@@ -204,7 +204,35 @@ export class HostClient implements SessionClient {
 
 	sendAbort(): void {
 		if (!this.#sessionId) return;
-		void this.#rpc("session.abort", { sessionId: this.#sessionId });
+		// TUI Esc parity: dequeue queued user messages before the abort (see
+		// the daemon's session.abort handler) and restore their text into the
+		// composer — without the clear, abort's post-abort drain auto-resumes
+		// a queued steer and the stop reads as ignored.
+		void this.#rpc("session.abort", { sessionId: this.#sessionId, clearQueue: true })
+			.then(res => {
+				const restored = asRecord(asRecord(res)?.restored);
+				if (!restored) return;
+				const items = [
+					...(Array.isArray(restored.steering) ? restored.steering : []),
+					...(Array.isArray(restored.followUp) ? restored.followUp : []),
+				];
+				const texts = items
+					.map(item => (typeof asRecord(item)?.text === "string" ? (asRecord(item)!.text as string) : ""))
+					.filter(t => t.length > 0);
+				const images = items.flatMap(item => {
+					const imgs = asRecord(item)?.images;
+					return Array.isArray(imgs) ? imgs : [];
+				});
+				const text = texts.join("\n\n");
+				if ((text.length > 0 || images.length > 0) && typeof window !== "undefined") {
+					window.dispatchEvent(
+						new CustomEvent("musepi-gui-restore-prompt", {
+							detail: { text, ...(images.length > 0 ? { images } : {}), mode: "prepend" },
+						}),
+					);
+				}
+			})
+			.catch(() => {});
 	}
 
 	selectWorkspaceSession(_sessionId: string | null): void {

@@ -1498,6 +1498,33 @@ export class GuiSessionStore {
 				if (rec) this.#roundDurations.set(rec.turnStartMs, rec.durationMs);
 				break;
 			}
+			case "prompt_dropped": {
+				// Daemon-synthetic: the prompt never reached the agent (usage
+				// preflight denial / abort raced turn setup) — the daemon hands
+				// the typed text back instead of losing the send. Drop the
+				// optimistic echo that will never be claimed (signature match)
+				// and restore the text into the composer (prepended to any
+				// draft, TUI setDraft parity), so the user can resend as-is.
+				const pd = ev as {
+					text?: unknown;
+					images?: Array<{ type: "image"; data: string; mimeType: string }>;
+				};
+				const droppedText = typeof pd.text === "string" ? pd.text : "";
+				const droppedImages = Array.isArray(pd.images) ? pd.images : undefined;
+				this.discardOptimisticEcho(droppedText, droppedImages as never);
+				if (typeof window !== "undefined" && (droppedText.length > 0 || (droppedImages?.length ?? 0) > 0)) {
+					window.dispatchEvent(
+						new CustomEvent("musepi-gui-restore-prompt", {
+							detail: {
+								text: droppedText,
+								...(droppedImages && droppedImages.length > 0 ? { images: droppedImages } : {}),
+								mode: "prepend",
+							},
+						}),
+					);
+				}
+				break;
+			}
 			case "session_leaf_moved": {
 				// Daemon broadcast after RPC session.branchAt (撤回/编辑/重试/
 				// branch switch): the session tree leaf moved IN PLACE, so the

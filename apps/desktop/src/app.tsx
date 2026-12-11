@@ -4033,7 +4033,38 @@ function AppInner(): ReactNode {
 		sfxFor("stop");
 		setError(null);
 		try {
-			await client.request("session.abort", { sessionId: id });
+			// TUI Esc parity: dequeue queued user messages BEFORE the abort
+			// (daemon `clearQueue`), else abort's post-abort drain auto-resumes
+			// a queued steer into a fresh turn — the stop reads as ignored and
+			// a following 撤回/编辑 branchAt fails SESSION_BUSY on the resumed
+			// run. The dequeued text comes back in `restored` and is handed to
+			// the composer (prepended to any draft, like the TUI editor).
+			const res = (await client.request("session.abort", {
+				sessionId: id,
+				clearQueue: true,
+			})) as {
+				restored?: {
+					steering?: Array<{ text?: string; images?: Array<{ type: "image"; data: string; mimeType: string }> }>;
+					followUp?: Array<{ text?: string; images?: Array<{ type: "image"; data: string; mimeType: string }> }>;
+				};
+			} | null;
+			const restoredItems = [...(res?.restored?.steering ?? []), ...(res?.restored?.followUp ?? [])];
+			const restoredText = restoredItems
+				.map(item => item.text ?? "")
+				.filter(t => t.length > 0)
+				.join("\n\n");
+			const restoredImages = restoredItems.flatMap(item => item.images ?? []);
+			if (restoredText.length > 0 || restoredImages.length > 0) {
+				window.dispatchEvent(
+					new CustomEvent("musepi-gui-restore-prompt", {
+						detail: {
+							text: restoredText,
+							...(restoredImages.length > 0 ? { images: restoredImages } : {}),
+							mode: "prepend",
+						},
+					}),
+				);
+			}
 		} catch (err) {
 			setError(fmtError("session.abort", err));
 		}
