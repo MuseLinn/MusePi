@@ -84,6 +84,9 @@ export function useProviderLogin({
 	login(providerId: string): Promise<void>;
 	submitLoginInput(value: string): Promise<void>;
 	cancelLogin(): Promise<void>;
+	/** Close the panel WITHOUT aborting the daemon flow (the flow may
+	 *  already have completed daemon-side; its reply settles on its own). */
+	dismissLogin(): void;
 } {
 	const [loginState, setLoginState] = useState<ProviderLoginState | null>(null);
 	// Per-provider so a pending login only disables THAT provider's buttons.
@@ -207,7 +210,11 @@ export function useProviderLogin({
 		setPendingLogins(p => p.filter(x => x !== id));
 	};
 
-	return { loginState, pendingLogins, login, submitLoginInput, cancelLogin };
+	const dismissLogin = (): void => {
+		setLoginState(null);
+	};
+
+	return { loginState, pendingLogins, login, submitLoginInput, cancelLogin, dismissLogin };
 }
 
 export function useProviderCatalog({

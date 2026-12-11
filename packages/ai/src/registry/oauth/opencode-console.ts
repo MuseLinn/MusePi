@@ -304,7 +304,12 @@ export async function loginOpenCodeConsole(ctrl: OAuthController): Promise<OAuth
 	// Attach email + workspace name (the official client's post-exchange step).
 	// Degraded, not fatal: a token-only credential still logs in, it just
 	// dedupes/labels by workspace until a later login recovers the identity.
-	const identity = await fetchConsoleIdentity(credentials.access, fetchImpl, ctrl.signal).catch(() => undefined);
+	const identity = await fetchConsoleIdentity(credentials.access, fetchImpl, ctrl.signal).catch(err => {
+		// A cancel that lands during the identity fetch must still cancel the
+		// login (nothing stored), not degrade into a token-only credential.
+		if (ctrl.signal?.aborted) throw new AIError.LoginCancelledError();
+		return undefined;
+	});
 	if (!identity) return credentials;
 	const org =
 		credentials.orgId !== undefined

@@ -642,6 +642,7 @@ function ProviderSetup({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		login: catalogLogin,
 		submitLoginInput: catalogSubmitLoginInput,
 		cancelLogin,
+		dismissLogin,
 	} = useProviderLogin({ rpc, onLoginSuccess: loadProviders });
 
 	const login = async (providerId: string): Promise<void> => {
@@ -1083,6 +1084,12 @@ function ProviderSetup({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								<DeviceCode code={loginState.userCode} />
 							</div>
 						)}
+						{!loginState.waitingInput && !loginState.url && (
+							<div className="gui-github-flow-waiting">
+								<span className="gui-flow-spinner" aria-hidden="true" />
+								{t("transcript.waitingLogin")}
+							</div>
+						)}
 						{loginState.instructions && <div className="gui-obo-login-msg">{loginState.instructions}</div>}
 						{loginState.message && <div className="gui-obo-login-msg">{loginState.message}</div>}
 						{loginState.waitingInput ? (
@@ -1117,7 +1124,7 @@ function ProviderSetup({ rpc }: { rpc: RpcClient | null }): ReactNode {
 									type="button"
 									className="gui-btn gui-btn-approve"
 									onClick={() => {
-										void cancelLogin();
+										dismissLogin();
 										void loadProviders();
 									}}
 								>

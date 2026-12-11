@@ -56,8 +56,11 @@ const REQUEST_TIMEOUT_MS = 45_000;
 
 /** OAuth logins keep the request open while the user authorizes in a
  *  browser — routinely far beyond {@link REQUEST_TIMEOUT_MS}. The daemon
- *  flow is abortable via `providers.loginCancel`. */
-export const PROVIDER_LOGIN_TIMEOUT_MS = 300_000;
+ *  flow is abortable via `providers.loginCancel`. Ceiling covers the
+ *  longest device-code lifetime servers mint (Console: 600s) plus slack:
+ *  a 5-minute cap read as a failed login when approval simply took longer,
+ *  while the credential had in fact been stored daemon-side. */
+export const PROVIDER_LOGIN_TIMEOUT_MS = 660_000;
 
 /** Per-call overrides for {@link RpcClient.request}. */
 export interface RpcRequestOptions {

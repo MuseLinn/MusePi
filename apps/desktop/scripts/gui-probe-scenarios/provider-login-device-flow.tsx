@@ -29,6 +29,7 @@ let submitDisabledBeforeType = false;
 let importFooterRightAligned = false;
 let rejectLogin: ((error: Error) => void) | null = null;
 let menuOpened = false;
+let preAuthSpinner = false;
 let deviceCodePresent = false;
 let deviceCodeCentered = false;
 let spinnerRunning = false;
@@ -123,6 +124,7 @@ async function driveToWaiting(root: HTMLElement): Promise<void> {
 	listeners.clear();
 	snap = { dialog: null, primaryBtn: null, deviceCode: null, spinner: null, hint: null, cancelBtn: null };
 	deviceCodePresent = false;
+	preAuthSpinner = false;
 	deviceCodeCentered = false;
 	spinnerRunning = false;
 	instructionsVisible = false;
@@ -144,6 +146,11 @@ async function driveToWaiting(root: HTMLElement): Promise<void> {
 	);
 	loginItem?.click();
 	await sleep(300);
+	// Pre-auth moment: dialog is already open (title + cancel) and must show
+	// the waiting spinner, not a blank shell, before the auth event lands.
+	preAuthSpinner =
+		document.querySelector(".gui-provider-flow-dialog .gui-flow-spinner") !== null &&
+		document.querySelector(".gui-provider-flow-dialog .gui-btn-primary") === null;
 
 	// Daemon side of the device flow — emitted BACK-TO-BACK in one tick,
 	// exactly like the real login (onAuth then onProgress adjacent calls).
@@ -254,6 +261,7 @@ export default {
 		measure() {
 			return {
 				menuOpened,
+				preAuthSpinner,
 				loginCalls,
 				cancelCalls,
 				spinnerRunning,
@@ -277,6 +285,8 @@ export default {
 		},
 		expect: {
 			...waitingExpect,
+			// No blank shell before the auth event: spinner already showing.
+			preAuthSpinner: true,
 			// The merge regression: progress must not erase the instructions
 			// (device code) the auth event showed.
 			instructionsVisible: true,
@@ -306,6 +316,7 @@ export default {
 		measure() {
 			return {
 				menuOpened,
+				preAuthSpinner,
 				loginCalls,
 				cancelCalls,
 				spinnerRunning,

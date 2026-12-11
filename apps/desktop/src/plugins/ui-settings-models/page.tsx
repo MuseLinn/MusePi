@@ -876,7 +876,6 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 							title={editingFallback ? t("settings.cancel") : t("general.addFallback")}
 							aria-label={editingFallback ? t("settings.cancel") : t("general.addFallback")}
 							onClick={() => {
-								setFallbackEditIndex(null);
 								setFallbackEditor(editingFallback ? null : role);
 							}}
 						>
@@ -1307,7 +1306,10 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 									</button>
 								</div>
 							</>
-						) : s.url && pendingLogins.includes(s.providerId) ? (
+						) : pendingLogins.includes(s.providerId) ? (
+							// Pre-auth moment included: opening the dialog on login()
+							// used to paint a title-only shell until the device/code
+							// round-trip returned — the spinner row covers that gap.
 							<div className="gui-github-flow-waiting">
 								<span className="gui-flow-spinner" aria-hidden="true" />
 								{s.message ?? t("transcript.waitingLogin")}
