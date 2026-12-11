@@ -5524,20 +5524,26 @@
 
 .gui-notification-row-open[data-active="true"] {
 	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 30%, transparent);
+	/* The ring COMPOSES with the shared pane glow instead of replacing it:
+	 * the reference centre's selected card is a tint step over the same
+	 * `0 0 18px` shadow every other card wears (its `.glass-shadow` never
+	 * comes off for selection). Replacing the whole shadow here dropped
+	 * the glow on exactly the selected row. */
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 30%, transparent),
+		var(--glass-pane-shadow);
 }
 
-/* Feed rows carry NO outer pane shadow. The list insets cards by only 4px
- * (groups padding) inside a clipping scroll container, so the shared
- * glass outer shadow (12–32px of warm falloff) was sliced squarely at the
- * container edge — on the selected row its accent wash made the clipped
- * halo read as highlight bleeding outside the card (reported on real
- * screens; the card box itself measured identical). The pane's edge here
- * is the ::after rim + hairlines, which paint inside the box; elevation
- * in a flat list on a transparent panel comes from that edge, not a
- * drop shadow the container cannot host. */
-.gui-notification-row-open {
-	--glass-pane-shadow: none;
+/* Feed rows keep the shared pane glow (`0 0 18px`, the reference centre's
+ * `.glass-shadow` verbatim) — verified against the reference: its cards
+ * carry the same glow at the same 12px sheet inset (parent `px-3`), and
+ * the selected state is a tint step over it, never a shadow removal. The
+ * glow's falloff past the inset is the token's designed soft edge, not a
+ * clipped defect. What the reference does reserve is list inset on the
+ * PAGE surface (`px-4`): the page variant below matches it, where our
+ * inset was only the groups' 4px. */
+.gui-notification-feed[data-variant="page"] .gui-notification-groups {
+	padding: 4px 16px;
 }
 
 /* Hover and press.

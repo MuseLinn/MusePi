@@ -226,7 +226,7 @@ backdrop-filter 表面只有在它与合成器之间没有东西动错时才采�
 1. **动效打在外盒上，玻璃面只负责绘制。** 一个元素既要动（FLIP、折叠、退场飞行、滑动）又要磨砂时就拆开：外盒管定位与所有动画，内层玻璃面管填充/背景采样/阴影且永不动画。卡堆露边藏的是玻璃面的*内容*、不是玻璃面本身——它自己的边缘就是露边。纯 transform 的入场可以仍骑在玻璃面自身上（悬浮卡配方已在真机证实，见 `implementation.md` §6.5）；缩放行程与 opacity 不可以。
 2. **退让用色调台阶，永不在宿主上用 opacity。** 玻璃面自身或其上任意一层低于 1 的 opacity 都会让自己的模糊失效。静音/被动/卡堆壳状态靠把色调往透明混（`.gui-pane-faded`、壳），而不是调 opacity。
 3. **可接受的例外很窄**：*正在离开*的元素可以淡出（玻璃随它一起消失看不出来）；遮罩只能在首个已合成帧之后淡入（两阶段入场）；整视图过渡可以交叉淡入整个世界。其余一切——到达、折叠、祖先上的成员入场——只动 transform。
-4. **外溢绘制需要容器留宽。** 玻璃面的外层阴影与描边发丝线画在盒子之外；裁剪滚动容器承载这些玻璃面时，内距必须大于阴影的伸展，否则玻璃面就放弃外层阴影（列表行的做法：只用 `::after` 描边的内沿，这条是在选中行光晕于 4px 列表内距处被方形裁切之后确立的）。契约：`apps/desktop/test/action-toast.test.ts` 与 `packages/client-core/test/toasts.test.tsx`（外盒/玻璃面结构、纯 transform 到达）、`apps/desktop/test/update-toast.test.tsx`、`apps/desktop/test/notification-feed-fold.test.tsx`（折叠行程无 opacity 关键帧）。
+4. **外溢绘制需要容器留宽。** 玻璃面的外层阴影与描边发丝线画在盒子之外；裁剪滚动容器承载这些玻璃面时，内距要留足辉光伸展，否则辉光会在裁剪边缘被方形切掉（参考中心每张列表卡都保留同一条 `0 0 18px` 辉光，侧栏内距 12px、页面列表 16px 就是为此留的；选中态是叠在同一辉光上的色调台阶，从不改阴影）。契约：`apps/desktop/test/action-toast.test.ts` 与 `packages/client-core/test/toasts.test.tsx`（外盒/玻璃面结构、纯 transform 到达）、`apps/desktop/test/update-toast.test.tsx`、`apps/desktop/test/notification-feed-fold.test.tsx`（折叠行程无 opacity 关键帧）。
 
 ## 护栏(代码胜于文字)
 
