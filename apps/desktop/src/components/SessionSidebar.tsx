@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { isElectron, openPathInFileManager, pickDirectory } from "../lib/electron";
+import { animateFlip, captureRectsByKey, type FlipPoint } from "../lib/flip";
 import { useHoverCardEnabled } from "../lib/hover-card-pref";
 import type { ModeLabelEntry } from "../lib/mode-label";
 import { pathBaseName, projectLabel, projectLabels } from "../lib/project-label";
@@ -611,6 +612,25 @@ export function SessionSidebar({
 			return left - right;
 		});
 	}, [projects, projectOrder]);
+	// FLIP settle on project-block reorder: block tops captured at drop time
+	// (in the block/head onDrop handlers), played once the new order commits.
+	const projectFlipRef = useRef<{ root: HTMLElement; rects: Map<string, FlipPoint> } | null>(null);
+	const captureProjectFlip = (el: Element): void => {
+		const wrap = el.closest("[data-project-root]");
+		const root = wrap?.parentElement;
+		if (!(root instanceof HTMLElement)) return;
+		projectFlipRef.current = {
+			root,
+			rects: captureRectsByKey(root, "[data-project-root]", "data-project-root"),
+		};
+	};
+	const projectRootsKey = JSON.stringify(orderedProjects.map(p => p.root));
+	useLayoutEffect(() => {
+		const pending = projectFlipRef.current;
+		if (!pending) return;
+		projectFlipRef.current = null;
+		animateFlip(pending.root, "[data-project-root]", "data-project-root", pending.rects);
+	}, [projectRootsKey]);
 	/** Insert-edge hint while dragging a project head (M2.8): which block
 	 * shows the shared .gui-drop-line, and on which edge. The block body
 	 * keeps its swap-on-drop semantics; the head offers precise
@@ -1776,6 +1796,7 @@ export function SessionSidebar({
 														return (
 															<div
 																key={path}
+																data-project-root={path}
 																className="mb-1.5"
 																onDragOver={e => {
 																	e.preventDefault();
@@ -1787,15 +1808,15 @@ export function SessionSidebar({
 																	if (!data.startsWith("project:")) return;
 																	const from = data.slice(8);
 																	if (from === path) return;
-																	setProjectOrder(() => {
-																		const next = orderedProjects.map(project => project.root);
-																		const fi = next.indexOf(from);
-																		const ti = next.indexOf(path);
-																		if (fi < 0 || ti < 0) return next;
-																		const [moved] = next.splice(fi, 1);
-																		next.splice(ti, 0, moved!);
-																		return next;
-																	});
+																	const next = orderedProjects.map(project => project.root);
+																	const fi = next.indexOf(from);
+																	const ti = next.indexOf(path);
+																	if (fi < 0 || ti < 0) return;
+																	const [moved] = next.splice(fi, 1);
+																	next.splice(ti, 0, moved!);
+																	// FLIP: snapshot block tops before the reorder commits.
+																	captureProjectFlip(e.currentTarget);
+																	setProjectOrder(next);
 																}}
 															>
 																<div
@@ -1874,17 +1895,16 @@ export function SessionSidebar({
 																			if (!data.startsWith("project:")) return;
 																			const from = data.slice(8);
 																			if (from === path) return;
-																			setProjectOrder(() => {
-																				const next = orderedProjects
-																					.map(project => project.root)
-																					.filter(root => root !== from);
-																				let ti = next.indexOf(path);
-																				if (ti < 0)
-																					return orderedProjects.map(project => project.root);
-																				if (edge === "after") ti += 1;
-																				next.splice(ti, 0, from);
-																				return next;
-																			});
+																			const current = orderedProjects.map(project => project.root);
+																			const next = current.filter(root => root !== from);
+																			let ti = next.indexOf(path);
+																			if (ti < 0) return;
+																			if (edge === "after") ti += 1;
+																			next.splice(ti, 0, from);
+																			if (next.every((root, i) => root === current[i])) return;
+																			// FLIP: snapshot block tops before the reorder commits.
+																			captureProjectFlip(e.currentTarget);
+																			setProjectOrder(next);
 																		}}
 																		onClick={() => toggleProject(path)}
 																		onContextMenu={e => {

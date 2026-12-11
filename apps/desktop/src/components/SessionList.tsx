@@ -2,6 +2,7 @@ import { compactAge, type TranslationKey, t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, ReactNode } from "react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { animateFlip, captureRectsByKey, type FlipPoint } from "../lib/flip";
 import { tapFeedback } from "../lib/haptic";
 import { clearSessionHover, isUserFork, reportSessionHover, type SessionHoverPayload } from "./SessionHoverCard";
 import { flattenTree, sessionAncestorIds, sessionSortKey, sortSessionTree } from "./session-list-shared";
@@ -844,6 +845,36 @@ const SessionRow = memo(function SessionRow({
 	);
 });
 
+/** Where the list's scroll container sat when rects were captured — the
+ *  FLIP baseline has to be corrected for any scrolling between commits, or
+ *  the settle animation would travel by the scroll delta as well. */
+interface FlipAnchor {
+	el: Element;
+	left: number;
+	top: number;
+	scrollLeft: number;
+	scrollTop: number;
+}
+
+function flipAnchorOf(root: HTMLElement): FlipAnchor | null {
+	let el = root.parentElement;
+	while (el) {
+		const style = getComputedStyle(el);
+		const scrollableY =
+			(style.overflowY === "auto" || style.overflowY === "scroll" || style.overflowY === "overlay") &&
+			el.scrollHeight > el.clientHeight;
+		const scrollableX =
+			(style.overflowX === "auto" || style.overflowX === "scroll" || style.overflowX === "overlay") &&
+			el.scrollWidth > el.clientWidth;
+		if (scrollableX || scrollableY) {
+			const rect = el.getBoundingClientRect();
+			return { el, left: rect.left, top: rect.top, scrollLeft: el.scrollLeft, scrollTop: el.scrollTop };
+		}
+		el = el.parentElement;
+	}
+	return null;
+}
+
 function SessionListComponent({
 	nodes,
 	selectedId,
@@ -981,6 +1012,37 @@ function SessionListComponent({
 		}
 		return null;
 	};
+	// FLIP settle on reorder: rows whose slot changed (recency rise, group
+	// member drag, neighbour shifts on insert/remove) slide from where they
+	// were instead of teleporting. Captured after every order change, so
+	// the baseline is the previous commit's geometry, corrected for any
+	// scrolling of the sidebar container in between.
+	const listRef = useRef<HTMLUListElement | null>(null);
+	const flipPrevRef = useRef<{ points: Map<string, FlipPoint>; anchor: FlipAnchor | null } | null>(null);
+	const flatIdsKey = flat.map(f => f.node.entry.id).join("\n");
+	useLayoutEffect(() => {
+		const root = listRef.current;
+		if (!root) {
+			flipPrevRef.current = null;
+			return;
+		}
+		const prev = flipPrevRef.current;
+		const anchor = flipAnchorOf(root);
+		flipPrevRef.current = {
+			points: captureRectsByKey(root, "[data-session-id]", "data-session-id"),
+			anchor,
+		};
+		if (!prev) return;
+		let adjusted = prev.points;
+		if (prev.anchor && anchor && prev.anchor.el === anchor.el) {
+			const dx = anchor.left - prev.anchor.left + (prev.anchor.scrollLeft - anchor.scrollLeft);
+			const dy = anchor.top - prev.anchor.top + (prev.anchor.scrollTop - anchor.scrollTop);
+			if (dx !== 0 || dy !== 0) {
+				adjusted = new Map([...prev.points].map(([id, p]) => [id, { x: p.x + dx, y: p.y + dy }] as const));
+			}
+		}
+		animateFlip(root, "[data-session-id]", "data-session-id", adjusted);
+	}, [flatIdsKey]);
 	if (flat.length === 0) return null;
 	// Parent lookup for fork markers **at the SESSION level** (a session forked
 	// from another session shows a branch glyph + the parent's label on hover).
@@ -988,7 +1050,7 @@ function SessionListComponent({
 	// tree that TUI `/tree` navigates (see lib/message-tree.ts).
 	const byId = new Map(flat.map(f => [f.node.entry.id, f.node]));
 	return (
-		<ul className="gui-session-list">
+		<ul ref={listRef} className="gui-session-list">
 			{flat.map(({ node, indent, continuations }) => {
 				const parent = node.entry.parentId ? byId.get(node.entry.parentId) : null;
 				// Manual status tag wins over the derived one — same precedence

@@ -176,13 +176,11 @@ export default {
 				await sleep(60);
 				// FLIP settle: moved rows carry a running transform animation.
 				flipAnimating = [...document.querySelectorAll<HTMLElement>(".gui-role-fallback-row")].some(row =>
-					row
-						.getAnimations()
-						.some(
-							a =>
-								a.playState === "running" &&
-								(a.effect?.getKeyframes?.() ?? []).some(k => "transform" in k),
-						),
+					row.getAnimations().some(a => {
+						if (a.playState !== "running") return false;
+						const effect = a.effect as KeyframeEffect | null;
+						return (effect?.getKeyframes?.() ?? []).some(k => "transform" in k);
+					}),
 				);
 				await sleep(300);
 				const chainCall = [...setCalls].reverse().find(c => c.key === "retry.fallbackChains");

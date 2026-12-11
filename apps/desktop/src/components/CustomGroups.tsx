@@ -1,7 +1,8 @@
 import { t } from "@musepi/client-core";
 import { Icon, Reveal } from "@musepi/client-ui-primitives";
 import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { animateFlip, captureRectsByKey, type FlipPoint } from "../lib/flip";
 import { SessionList, type SessionListNode, type SessionStatus } from "./SessionList";
 
 export interface CustomGroup {
@@ -113,6 +114,24 @@ export function CustomGroups({
 	// Group member status pin: working sessions first, unread next. Stable
 	// sort — the manual drag-reorder order survives within each rank.
 	const statusRank = (id: string): number => (workingIds?.has(id) ? 2 : 0) + (unread?.has(id) ? 1 : 0);
+	// FLIP settle on group reorder: block rects captured at drop time (in the
+	// head's onDrop, via `captureGroupFlip`), played once the new order
+	// commits. Keyed by group identity (cwd ?? name), not position — blocks
+	// render under index keys, so the data attr is what travels with a group.
+	const groupFlipRef = useRef<{ root: HTMLElement; rects: Map<string, FlipPoint> } | null>(null);
+	const captureGroupFlip = (root: HTMLElement): void => {
+		groupFlipRef.current = {
+			root,
+			rects: captureRectsByKey(root, "[data-group-key]", "data-group-key"),
+		};
+	};
+	const groupOrderKey = groups.map(g => JSON.stringify([g.cwd ?? "", g.name])).join("\n");
+	useLayoutEffect(() => {
+		const pending = groupFlipRef.current;
+		if (!pending) return;
+		groupFlipRef.current = null;
+		animateFlip(pending.root, "[data-group-key]", "data-group-key", pending.rects);
+	}, [groupOrderKey]);
 	return (
 		<div className="gui-groups">
 			{groups.length === 0 && (
@@ -146,6 +165,7 @@ export function CustomGroups({
 					onAddGroup={onAddGroup}
 					onNewSession={onNewSession}
 					onReorder={onReorder}
+					onCaptureGroupFlip={captureGroupFlip}
 					editIndex={editIndex}
 					onEditStart={onEditStart}
 					onRename={onRename}
@@ -181,6 +201,7 @@ function GroupBlock({
 	onAddGroup,
 	onNewSession,
 	onReorder,
+	onCaptureGroupFlip,
 	editIndex,
 	onEditStart,
 	onRename,
@@ -212,6 +233,8 @@ function GroupBlock({
 	/** Empty-group placeholder click starts a new task (label says so). */
 	onNewSession(): void;
 	onReorder?(from: number, to: number): void;
+	/** Snapshot group-block rects before a reorder commits (FLIP settle). */
+	onCaptureGroupFlip?(root: HTMLElement): void;
 	editIndex?: number | null;
 	onEditStart?(index: number): void;
 	onRename?(index: number, name: string): void;
@@ -261,6 +284,7 @@ function GroupBlock({
 	};
 	return (
 		<div
+			data-group-key={group.cwd ?? group.name}
 			className={`gui-group${dragOver ? " gui-group--dragover" : ""}`}
 			onDragOver={e => {
 				e.preventDefault();
@@ -300,7 +324,12 @@ function GroupBlock({
 						e.preventDefault();
 						e.stopPropagation();
 						const from = Number(data.slice(6));
-						if (Number.isInteger(from) && from !== index) onReorder?.(from, index);
+						if (Number.isInteger(from) && from !== index) {
+							// FLIP: snapshot block tops before the reorder commits.
+							const root = e.currentTarget.closest(".gui-groups");
+							if (root instanceof HTMLElement) onCaptureGroupFlip?.(root);
+							onReorder?.(from, index);
+						}
 					} else {
 						// Session drag onto the header row — join the group, same as
 						// the member list area (the outer block's add-drop).

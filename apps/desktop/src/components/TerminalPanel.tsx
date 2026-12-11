@@ -1,10 +1,11 @@
 import { Terminal } from "@xterm/xterm";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { t, useSystemTheme } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
+import { animateFlip, captureRectsByKey, type FlipPoint } from "../lib/flip";
 import { moveTabBefore } from "../lib/terminal-tab-order";
 
 /**
@@ -365,6 +366,17 @@ export function TerminalPanel({
 	// rapid successive closes — the ref never does).
 	const tabCountRef = useRef(tabs.length);
 	tabCountRef.current = tabs.length;
+	// FLIP settle on tab reorder/close (same pattern as the session tab
+	// strip): tabs slide from their previous slot instead of teleporting.
+	const tabsRef = useRef<HTMLDivElement | null>(null);
+	const flipPrevRef = useRef<Map<string, FlipPoint> | null>(null);
+	useLayoutEffect(() => {
+		const root = tabsRef.current;
+		if (!root) return;
+		const prev = flipPrevRef.current;
+		flipPrevRef.current = captureRectsByKey(root, "[data-terminal-tab-key]", "data-terminal-tab-key");
+		if (prev) animateFlip(root, "[data-terminal-tab-key]", "data-terminal-tab-key", prev);
+	}, [tabs]);
 
 	// Persist the tab cwd list whenever it changes (closing the dock keeps
 	// pties alive, so this effect — not onAllClosed — is the save point).
@@ -413,10 +425,11 @@ export function TerminalPanel({
 
 	return (
 		<div className="gui-terminal flex h-full min-h-0 flex-col">
-			<div className="gui-terminal-tabs flex h-9 flex-shrink-0 items-center gap-1 px-2">
+			<div ref={tabsRef} className="gui-terminal-tabs flex h-9 flex-shrink-0 items-center gap-1 px-2">
 				{tabs.map(tab => (
 					<div
 						key={tab.key}
+						data-terminal-tab-key={String(tab.key)}
 						role="tab"
 						aria-selected={tab.key === active}
 						tabIndex={0}
