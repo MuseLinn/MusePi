@@ -1286,7 +1286,7 @@ OpenCode Go provides access to multi-provider subscription models (including Kim
 - **`X-Api-Key` Auth Normalization**: In `packages/ai/src/providers/anthropic.ts` (lines 3045–3046), when `model.provider === "opencode-go"`, the transport deletes auto-generated `Authorization` Bearer headers so `AnthropicMessagesClient` emits `X-Api-Key`. Bearer-only requests to OpenCode Anthropic endpoints fail with HTTP `401 Missing API key` (#6510).
 
 ### Auth & usage
-- **API Key Login Flow**: `opencodeGoProvider` (`packages/ai/src/registry/opencode-go.ts`) lazy-imports `loginOpenCode` from `packages/ai/src/registry/oauth/opencode.ts`. It directs the user to `https://opencode.ai/auth` via `onAuth`, prompts for the API key via `onPrompt`, and returns the trimmed key stored under `OPENCODE_API_KEY`.
+- **Console Device Login Flow**: `opencodeGoProvider` (`packages/ai/src/registry/opencode-go.ts`) lazy-imports `loginOpenCodeConsole` / `refreshOpenCodeConsole` from `packages/ai/src/registry/oauth/opencode-console.ts`. It runs the OpenCode Console RFC 8628 device flow (`POST https://opencode.ai/console/auth/device/code` with `client_id: "musepi"` and `supports_org_scope: true`, then polls `.../auth/device/token`): the browser approval binds the grant to one workspace (picked while approving), and the access token works as the Bearer credential on the Go inference endpoints. Refresh tokens are single-use and rotate on every refresh, so the Go and Zen providers each own a separate sign-in and refresh chain instead of sharing one credential copy. A pasted API key still works via `OPENCODE_API_KEY` or the GUI's key import.
 - **Rolling Spend Windows**: `opencodeGoUsageProvider` (`packages/ai/src/usage/opencode-go.ts`) tracks MusePi-observed request costs across three rolling time windows: `rolling-5h` ($12 / 5 hours), `weekly` ($30 / 7 days), and `monthly` ($60 / 30 days). Costs are aggregated from `ctx.listUsageCosts` via `sumWindowCosts` to compute fractional usage, reset timestamps (`resetsAt`), and limit statuses (`ok`, `warning` at >=80%, `exhausted` at >=100%).
 
 ### Catalog model handling
@@ -1303,7 +1303,7 @@ OpenCode Zen (`opencode-zen`) is a subscription service providing access to mult
 
 ### Auth & usage
 - **API Key Manual Auth**: Configured via the `OPENCODE_API_KEY` environment variable (`CATALOG_PROVIDERS` descriptor in `packages/catalog/src/provider-models/descriptors.ts`).
-- **Interactive CLI Login Flow**: `opencodeZenProvider.login` (`packages/ai/src/registry/opencode-zen.ts`) lazily invokes `loginOpenCode` in `packages/ai/src/registry/oauth/opencode.ts`. Despite residing under `oauth/`, it is an API key prompt flow: it opens `https://opencode.ai/auth` in the browser and prompts the user to paste their API key.
+- **Interactive CLI Login Flow**: `opencodeZenProvider.login` (`packages/ai/src/registry/opencode-zen.ts`) lazily invokes `loginOpenCodeConsole` in `packages/ai/src/registry/oauth/opencode-console.ts` — the same OpenCode Console device flow as OpenCode Go, with its own separate sign-in (Zen-side grants bill credits, Go-side grants draw the subscription quota, so the two are never merged into one credential).
 - **Wire Authentication**: Credentials across both Anthropic and OpenAI-compatible protocol endpoints are passed via `X-Api-Key` headers rather than standard Bearer tokens.
 
 ### Catalog model handling

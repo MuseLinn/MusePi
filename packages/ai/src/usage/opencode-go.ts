@@ -97,10 +97,24 @@ async function readUpstreamErrorMessage(response: Response): Promise<string | un
 	}
 }
 
+/**
+ * Bearer for the usage endpoint: a pasted Go API key, or the access token of
+ * a Console OAuth login. AuthStorage owns refresh (single-flighted), so an
+ * oauth credential already carries a fresh token here; an expired one is
+ * skipped rather than probed — the next cycle carries the refreshed token.
+ */
+function resolveGoBearer(params: UsageFetchParams): string | undefined {
+	const { credential } = params;
+	if (credential.type === "api_key") return credential.apiKey || undefined;
+	if (!credential.accessToken) return undefined;
+	if (credential.expiresAt !== undefined && credential.expiresAt <= Date.now()) return undefined;
+	return credential.accessToken;
+}
+
 async function fetchOpenCodeGoUsage(params: UsageFetchParams, ctx: UsageFetchContext): Promise<UsageReport | null> {
 	if (params.provider !== OPENCODE_GO_PROVIDER) return null;
-	const credential = params.credential;
-	if (credential.type !== "api_key" || !credential.apiKey) return null;
+	const bearer = resolveGoBearer(params);
+	if (!bearer) return null;
 
 	const url = `${normalizeBaseUrl(params.baseUrl)}${USAGE_PATH}`;
 	let payload: unknown;
@@ -108,7 +122,7 @@ async function fetchOpenCodeGoUsage(params: UsageFetchParams, ctx: UsageFetchCon
 		const response = await ctx.fetch(url, {
 			headers: {
 				accept: "application/json",
-				authorization: `Bearer ${credential.apiKey}`,
+				authorization: `Bearer ${bearer}`,
 				// Background poll outside any conversation: attribute with the
 				// stable install id so OpenCode can optimize/service the
 				// request (x-opencode-session required from 09/06). Peers
@@ -180,7 +194,7 @@ async function fetchOpenCodeGoUsage(params: UsageFetchParams, ctx: UsageFetchCon
 export const opencodeGoUsageProvider: UsageProvider = {
 	id: OPENCODE_GO_PROVIDER,
 	fetchUsage: fetchOpenCodeGoUsage,
-	supports: params => params.provider === OPENCODE_GO_PROVIDER && params.credential.type === "api_key",
+	supports: params => params.provider === OPENCODE_GO_PROVIDER && resolveGoBearer(params) !== undefined,
 	validatesCredentials: true,
 };
 

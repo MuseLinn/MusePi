@@ -245,12 +245,39 @@ describe("AuthStorage api-key login upsert", () => {
 
 		getEnvApiKeySpy.mockImplementation(provider => (provider === "opencode-go" ? "old-opencode-key" : undefined));
 
-		await authStorage.login("opencode-go", {
-			onAuth: () => {},
-			onPrompt: async () => "new-opencode-key",
+		// OpenCode Go login is the Console device flow: the fake fetch answers
+		// the device-code request and issues tokens on the first poll.
+		const fetchMock = vi.fn(async (input: string | URL | Request) => {
+			const url = typeof input === "string" ? input : input.toString();
+			if (url.endsWith("/auth/device/code")) {
+				return new Response(
+					JSON.stringify({
+						device_code: "device-1",
+						user_code: "WXYZ-1234",
+						verification_uri_complete: "/console/device?user_code=WXYZ-1234",
+						expires_in: 600,
+						interval: 1,
+					}),
+					{ status: 200, headers: { "Content-Type": "application/json" } },
+				);
+			}
+			return new Response(
+				JSON.stringify({
+					access_token: "new-opencode-access",
+					refresh_token: "new-opencode-refresh",
+					expires_in: 3600,
+				}),
+				{ status: 200, headers: { "Content-Type": "application/json" } },
+			);
 		});
 
-		expect(await authStorage.getApiKey("opencode-go", "session-opencode-go-login")).toBe("new-opencode-key");
-		expect(await authStorage.peekApiKey("opencode-go")).toBe("new-opencode-key");
+		await authStorage.login("opencode-go", {
+			onAuth: () => {},
+			onPrompt: async () => "",
+			fetch: fetchMock as unknown as typeof fetch,
+		});
+
+		expect(await authStorage.getApiKey("opencode-go", "session-opencode-go-login")).toBe("new-opencode-access");
+		expect(await authStorage.peekApiKey("opencode-go")).toBe("new-opencode-access");
 	});
 });
