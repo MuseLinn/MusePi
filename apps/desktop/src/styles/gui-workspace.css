@@ -3398,9 +3398,12 @@
 }
 .traj-ov-tip {
 	position: absolute;
-	/* 悬浮于时间条正上方(提示在 wrap 层,避开 track 的 overflow:hidden)。 */
+	/* 悬浮于时间条正上方(提示在 wrap 层,避开 track 的 overflow:hidden)。
+	 * 横向位置由组件按 wrap 实测钳位(内联 left/transform);max-width 兜底
+	 * 超长标题——单行不换行时气泡必溢出面板被裁(实机回归)。 */
 	bottom: calc(100% + 6px);
 	transform: translateX(-50%);
+	max-width: min(300px, calc(100% - 12px));
 	pointer-events: none;
 	z-index: 5;
 	background: var(--color-surface-raised, var(--color-bg));
@@ -3408,13 +3411,13 @@
 	border-radius: var(--radius-md);
 	padding: 4px 8px;
 	box-shadow: 0 4px 14px rgb(0 0 0 / 0.16);
-	white-space: nowrap;
 	animation: gui-fade-in 120ms ease;
 }
 .traj-ov-tip-title {
 	font-size: 10px;
 	font-weight: 600;
 	color: var(--color-text);
+	overflow-wrap: anywhere;
 }
 .traj-ov-tip-time,
 .traj-ov-tip-dur {
@@ -3563,6 +3566,35 @@
 .traj-mode-btn--on {
 	background: color-mix(in oklab, var(--color-text-faint) 12%, transparent);
 	color: var(--color-text);
+}
+
+/* git log --graph 式车道图(树模式行首):祖先车道竖线 + 分叉折线 + 节点圆点。 */
+.traj-tree-gutter {
+	flex: none;
+	align-self: stretch;
+	height: 100%;
+}
+.traj-tree-line {
+	stroke: var(--color-text-faint);
+	stroke-width: 1.5;
+}
+.traj-tree-gutter--off .traj-tree-line {
+	opacity: 0.45;
+}
+.traj-tree-dot {
+	fill: var(--color-surface, var(--color-bg));
+	stroke: var(--color-text-faint);
+	stroke-width: 1.5;
+}
+.traj-tree-dot--leaf {
+	fill: var(--color-accent);
+	stroke: var(--color-accent);
+}
+.traj-tree-gutter--off .traj-tree-dot {
+	opacity: 0.45;
+}
+.traj-tree-gutter--off .traj-tree-dot--leaf {
+	opacity: 1;
 }
 
 .traj-trow {

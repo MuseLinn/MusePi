@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { timeFormatOptions } from "../lib/appearance";
 import type { TrajectoryTurnGroup } from "./trajectory-data";
 
@@ -70,8 +70,9 @@ export function durationText(ms: number): string {
 }
 
 interface HoverInfo {
-	/** 提示气泡锚定的横向百分比(0-100)。 */
-	leftPct: number;
+	/** 提示气泡锚点:center 在 wrap 坐标系中的 px(由 clientX 换算;旧实现用
+	 *  track 的百分比定位 wrap 内的气泡——坐标系不一致且右侧必溢出面板裁剪)。 */
+	xPx: number;
 	title: string;
 	time: string;
 	duration: string;
@@ -87,9 +88,30 @@ export function TimelineOverview({
 	onSelectionChange(sel: TimelineRange | null): void;
 }): ReactNode {
 	const trackRef = useRef<HTMLDivElement | null>(null);
+	const wrapRef = useRef<HTMLDivElement | null>(null);
+	const tipRef = useRef<HTMLDivElement | null>(null);
 	const [draft, setDraft] = useState<TimelineRange | null>(null);
 	const [hover, setHover] = useState<HoverInfo | null>(null);
 	const [hoverVisible, setHoverVisible] = useState(false);
+	/** 气泡横向修正(px):实测溢出 wrap 后把气泡拉回面板内(长标题 + 靠右
+	 *  锚点时 translateX(-50%) 必溢出——面板 overflow 裁剪直接吃掉文字)。 */
+	const [tipShift, setTipShift] = useState(0);
+	useLayoutEffect(() => {
+		const tip = tipRef.current;
+		const wrap = wrapRef.current;
+		if (!tip || !wrap || !hoverVisible) return;
+		if (tipShift !== 0) {
+			setTipShift(0);
+			return;
+		}
+		const wr = wrap.getBoundingClientRect();
+		const tr = tip.getBoundingClientRect();
+		const pad = 6;
+		let shift = 0;
+		if (tr.right > wr.right - pad) shift = wr.right - pad - tr.right;
+		else if (tr.left < wr.left + pad) shift = wr.left + pad - tr.left;
+		if (shift !== 0) setTipShift(shift);
+	}, [hover, hoverVisible, tipShift]);
 	const dragAnchor = useRef<{ ms: number; x: number } | null>(null);
 	const movedRef = useRef(0);
 	const hideTimer = useRef<Timer | null>(null);
@@ -118,12 +140,14 @@ export function TimelineOverview({
 
 	const pctOf = (ms: number): number => ((ms - domain.min) / domain.span) * 100;
 
-	const showHover = (info: HoverInfo): void => {
+	const showHover = (info: Omit<HoverInfo, "xPx">, clientX: number): void => {
 		if (hideTimer.current) {
 			clearTimeout(hideTimer.current);
 			hideTimer.current = null;
 		}
-		setHover(info);
+		const wrapRect = wrapRef.current?.getBoundingClientRect();
+		setTipShift(0);
+		setHover({ ...info, xPx: wrapRect ? clientX - wrapRect.left : clientX });
 		setHoverVisible(true);
 	};
 	const hideHover = (): void => {
@@ -147,7 +171,7 @@ export function TimelineOverview({
 	};
 
 	return (
-		<div className="traj-ov-wrap" role="group" aria-label={t("settings.trajectoryTimeline")}>
+		<div ref={wrapRef} className="traj-ov-wrap" role="group" aria-label={t("settings.trajectoryTimeline")}>
 			{/* 时钟行在绘图区之外(DSH 标签列 parity 的变体):起止时刻 + 总时长
 			 * 不再 absolute 进 track 内部——旧布局里起点附近的条/点被时钟文字
 			 * 盖住,投影域也被迫横跨含文字的全宽。 */}
@@ -261,15 +285,17 @@ export function TimelineOverview({
 									e.preventDefault();
 									commitRange(start, end);
 								}}
-								onPointerEnter={() => {
-									showHover({
-										leftPct: Math.min(98, left + width / 2),
-										title: t("transcript.turnMapTurnLabel", {
-											turn: group.displayTurnLabel ?? group.displayTurn ?? group.turn,
-										}),
-										time: `${clock(start, longSpan)} → ${clock(end, longSpan)}`,
-										duration: durationText(group.endMs !== undefined ? group.endMs - start : 0),
-									});
+								onPointerEnter={e => {
+									showHover(
+										{
+											title: t("transcript.turnMapTurnLabel", {
+												turn: group.displayTurnLabel ?? group.displayTurn ?? group.turn,
+											}),
+											time: `${clock(start, longSpan)} → ${clock(end, longSpan)}`,
+											duration: durationText(group.endMs !== undefined ? group.endMs - start : 0),
+										},
+										e.clientX,
+									);
 								}}
 							/>
 						);
@@ -293,13 +319,11 @@ export function TimelineOverview({
 										top: 5 + lane * 14,
 										background: KIND_COLOR[ev.kind] ?? "var(--color-text-faint)",
 									}}
-									onPointerEnter={() => {
-										showHover({
-											leftPct: Math.min(98, dl),
-											title: ev.title,
-											time: clockDetail(t),
-											duration: durationText(0),
-										});
+									onPointerEnter={e => {
+										showHover(
+											{ title: ev.title, time: clockDetail(t), duration: durationText(0) },
+											e.clientX,
+										);
 									}}
 								/>
 							);
@@ -330,7 +354,11 @@ export function TimelineOverview({
 			{/* 悬停提示放到 wrap(track 是 overflow:hidden,提示在 track 内会被
 			 * 顶部裁掉 — 2026-08-21 实测 stripped)。wrap 同宽同坐标空间。 */}
 			{hover && hoverVisible && (
-				<div className="traj-ov-tip" style={{ left: `${hover.leftPct}%` }}>
+				<div
+					ref={tipRef}
+					className="traj-ov-tip"
+					style={{ left: `${hover.xPx}px`, transform: `translateX(calc(-50% + ${tipShift}px))` }}
+				>
 					<div className="traj-ov-tip-title">{hover.title}</div>
 					<div className="traj-ov-tip-time">{hover.time}</div>
 					<div className="traj-ov-tip-dur">{hover.duration}</div>

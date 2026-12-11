@@ -72,6 +72,37 @@ describe("trajectory history-window state", () => {
 	});
 });
 
+describe("trajectory tree-mode gutter", () => {
+	it("renders git-style lanes: every row has a dot, branch children get a fork path", async () => {
+		// Regression: tree mode computed lane assignments then rendered a flat
+		// depth-indent list (the lanes were dead code) — branches read as plain
+		// indented rows with no lineage lines. The gutter must actually draw.
+		const branched = [
+			msg("u1", null, "user", "one", 1),
+			msg("a1", "u1", "assistant", "first", 2),
+			msg("u2", "a1", "user", "two", 3),
+			msg("a2", "u2", "assistant", "second", 4),
+			// Re-answer branch: parent is a1 (not the journal predecessor a2).
+			msg("u2b", "a1", "user", "two redone", 5),
+			msg("a2b", "u2b", "assistant", "second redone", 6),
+		];
+		const { container } = await mount(<TrajectoryView entries={branched} />);
+		const tabs = [...container.querySelectorAll<HTMLButtonElement>("button[role='tab']")];
+		expect(tabs.length).toBeGreaterThanOrEqual(2);
+		await act(async () => tabs[1]!.click());
+		await act(async () => Bun.sleep(60));
+
+		const gutters = container.querySelectorAll(".traj-tree-gutter");
+		const rows = container.querySelectorAll("[data-trajectory-entry]");
+		expect(rows.length).toBe(6);
+		expect(gutters.length).toBe(6);
+		// Every row carries its lane dot; the re-answer branch child (u2b/a2b
+		// rows) additionally draws the fork elbow from the parent lane.
+		expect(container.querySelectorAll(".traj-tree-dot").length).toBe(6);
+		expect(container.querySelectorAll("path.traj-tree-line").length).toBeGreaterThan(0);
+	});
+});
+
 describe("trajectory keyboard controls", () => {
 	it("exposes overview turn segments as keyboard buttons", () => {
 		const turns = buildTrajectoryTree([...older, ...tail]).turns;

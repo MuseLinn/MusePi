@@ -41,6 +41,70 @@ const TRAJ_MAX_INDENT = 6;
 /** 时间轴跳转落点的顶部内缩(回合卡不贴列表上沿,避免被浮动层压住)。 */
 const TURN_JUMP_INSET = 12;
 
+/** git log --graph 同款车道 gutter 的几何上限:面板宽约 300px,车道再多
+ *  就横向溢出——超过上限的车道折叠到最后一列(线条仍在,只是共列)。 */
+const TRAJ_LANE_CAP = 6;
+const TRAJ_LANE_W = 14;
+const TRAJ_GUTTER_H = 26;
+
+function trajLaneX(lane: number): number {
+	return 8 + Math.min(lane, TRAJ_LANE_CAP) * TRAJ_LANE_W;
+}
+
+/** 树行左侧 git 式车道图:祖先车道竖线直通、父车道分叉折线汇入本节点圆点。
+ *  行高可变(单行文本 26px 上下浮动),SVG 以 viewBox 固定高 + preserveAspectRatio
+ *  none 拉伸——线条横向坐标不变,竖向拉伸不改变拓扑读法。 */
+function TreeGutter({
+	width,
+	lane,
+	parentLane,
+	ancestorLanes,
+	hasChild,
+	onPath,
+	isLeaf,
+}: {
+	width: number;
+	lane: number;
+	parentLane: number | null;
+	ancestorLanes: readonly number[];
+	hasChild: boolean;
+	onPath: boolean;
+	isLeaf: boolean;
+}): ReactNode {
+	const ownX = trajLaneX(lane);
+	const cy = TRAJ_GUTTER_H / 2;
+	const fork = parentLane !== null && parentLane !== lane;
+	const ownTop = parentLane !== null && !fork;
+	return (
+		<svg
+			className={`traj-tree-gutter${onPath ? "" : " traj-tree-gutter--off"}`}
+			width={width}
+			viewBox={`0 0 ${width} ${TRAJ_GUTTER_H}`}
+			preserveAspectRatio="none"
+			aria-hidden="true"
+		>
+			{ancestorLanes.map(l => (
+				<line key={l} className="traj-tree-line" x1={trajLaneX(l)} y1={0} x2={trajLaneX(l)} y2={TRAJ_GUTTER_H} />
+			))}
+			{fork && parentLane !== null && (
+				<path
+					className="traj-tree-line"
+					d={`M ${trajLaneX(parentLane)} 0 L ${trajLaneX(parentLane)} ${cy} L ${ownX} ${cy}`}
+					fill="none"
+				/>
+			)}
+			{ownTop && <line className="traj-tree-line" x1={ownX} y1={0} x2={ownX} y2={cy} />}
+			{hasChild && <line className="traj-tree-line" x1={ownX} y1={cy} x2={ownX} y2={TRAJ_GUTTER_H} />}
+			<circle
+				className={`traj-tree-dot${isLeaf ? " traj-tree-dot--leaf" : ""}`}
+				cx={ownX}
+				cy={cy}
+				r={isLeaf ? 3.5 : 3}
+			/>
+		</svg>
+	);
+}
+
 /** 单条轨迹事件行(折叠树展开后 + 无 onJumpToEntry 时的平铺回退)。
  *  点击行 = 选中进检视器;右上跳转按钮 = 跳转 transcript(事件不冒泡)。 */
 function EventRow({
@@ -61,6 +125,7 @@ function EventRow({
 	return (
 		<div
 			className="traj-row"
+			data-trajectory-event={ev.id}
 			role="button"
 			tabIndex={0}
 			aria-pressed={selected}
@@ -280,6 +345,7 @@ export function TreeNodeRow({
 	onBranchTo,
 	onSwitchTo,
 	onForkAt,
+	gutter,
 }: {
 	node: MessageTreeNode;
 	depth: number;
@@ -289,6 +355,9 @@ export function TreeNodeRow({
 	isCollapsed: boolean;
 	onToggleCollapse(id: string): void;
 	onJump(id: string): void;
+	/** git 式车道图(在行首渲染):给了 gutter 就不再用深度缩进——
+	 *  车道本身表达层级,缩进只会让行首对不齐。 */
+	gutter?: ReactNode;
 	/** user 消息节点:branchAt 重答(定位父级 + 回填草稿)。 */
 	onBranchTo?(id: string): void;
 	/** 非 user 节点:branchAt 即纯切换(leaf 落到该节点,不回填草稿)。 */
@@ -299,9 +368,10 @@ export function TreeNodeRow({
 	return (
 		<div
 			className={`traj-trow${onPath ? "" : " traj-trow--off"}${isLeaf ? " traj-trow--leaf" : ""}`}
-			style={{ paddingLeft: Math.min(depth, TRAJ_MAX_INDENT) * 14 }}
+			style={gutter ? undefined : { paddingLeft: Math.min(depth, TRAJ_MAX_INDENT) * 14 }}
 			data-trajectory-entry={node.id}
 		>
+			{gutter}
 			<button
 				type="button"
 				className="traj-trow-main"
@@ -526,25 +596,26 @@ export function TrajectoryView({
 		io.observe(el);
 		return () => io.disconnect();
 	}, [treeHasMore, mode, treeVisible]);
-	// 分支列布局(垂直生长,不右延):第一子继承父列,其余子开新列;
-	// 每列 = 一个 flex column,节点按序垂直堆叠。列首显示分支来源摘要。
-	const treeLanes = useMemo(() => {
+	// git log --graph 式车道分配(此前算出却从未渲染——列布局被扁平缩进列表
+	// 取代后 laneOf 成了死代码,分支树读起来只剩缩进):第一子继承父车道,
+	// 其余子在首子整棵子树之后依次开新车道。分配算法与旧列布局逐字一致
+	// (显式栈模拟递归,深线性链不爆栈),渲染改为行首 gutter。
+	const treeGraph = useMemo(() => {
 		const laneOf = new Map<string, number>();
+		const parentOf = new Map<string, MessageTreeNode | null>();
 		const nextLane = { n: 0 };
-		// 显式栈模拟递归 assign:顺序与槽位编号必须和原递归完全一致
-		// (首子继承父列深入,余子依次开新列——新列号在首子整棵子树
-		// 之后才分配),深线性链(每消息一层)会把递归走到爆栈。
-		const stack: { children: readonly MessageTreeNode[]; i: number; lane: number }[] = [];
-		const emit = (node: MessageTreeNode, inherited: number): void => {
+		const stack: { children: readonly MessageTreeNode[]; i: number; lane: number; parent: MessageTreeNode }[] = [];
+		const emit = (node: MessageTreeNode, inherited: number, parent: MessageTreeNode | null): void => {
 			const lane = laneOf.get(node.id) ?? inherited;
 			laneOf.set(node.id, lane);
-			if (node.children.length > 0) stack.push({ children: node.children, i: 0, lane });
+			parentOf.set(node.id, parent);
+			if (node.children.length > 0) stack.push({ children: node.children, i: 0, lane, parent: node });
 		};
 		for (const root of treeRoots) {
 			if (!laneOf.has(root.id)) {
 				laneOf.set(root.id, nextLane.n++);
 			}
-			emit(root, laneOf.get(root.id)!);
+			emit(root, laneOf.get(root.id)!, null);
 		}
 		while (stack.length > 0) {
 			const f = stack[stack.length - 1]!;
@@ -555,38 +626,44 @@ export function TrajectoryView({
 			const i = f.i++;
 			const child = f.children[i]!;
 			if (i === 0) {
-				emit(child, f.lane);
+				emit(child, f.lane, f.parent);
 			} else {
 				const nl = nextLane.n++;
 				laneOf.set(child.id, nl);
-				emit(child, nl);
+				emit(child, nl, f.parent);
 			}
 		}
-		const byLane = new Map<number, { node: MessageTreeNode; isLeaf: boolean; onPath: boolean }[]>();
-		// Iterative pre-order (deep linear chains overflow a recursive walk).
-		const walkStack: MessageTreeNode[] = [];
-		for (let i = treeRoots.length - 1; i >= 0; i--) walkStack.push(treeRoots[i]!);
-		while (walkStack.length > 0) {
-			const node = walkStack.pop()!;
+		return { laneOf, parentOf };
+	}, [treeRoots]);
+	// 每行 gutter 的几何量(可见行预序遍历中父先于子,祖先车道可增量并集):
+	// ancestorLanes = 祖先链上异于本行车道的车道集合(竖线直通本行)。
+	const treeGutterById = useMemo(() => {
+		const { laneOf, parentOf } = treeGraph;
+		const visibleIds = new Set(visibleTreeRows.map(r => r.node.id));
+		const byId = new Map<
+			string,
+			{ lane: number; parentLane: number | null; ancestorLanes: number[]; hasChild: boolean }
+		>();
+		let maxLane = 0;
+		for (const { node } of visibleTreeRows) {
 			const lane = laneOf.get(node.id) ?? 0;
-			const arr = byLane.get(lane) ?? [];
-			arr.push({
-				node,
-				isLeaf: leafId != null && node.id === leafId,
-				onPath: !activePathIds || activePathIds.has(node.id),
-			});
-			byLane.set(lane, arr);
-			if (collapsedNodes.has(node.id)) continue;
-			for (let i = node.children.length - 1; i >= 0; i--) walkStack.push(node.children[i]!);
-		}
-		return [...byLane.entries()]
-			.sort((a, b) => a[0] - b[0])
-			.map(([lane, rows]) => ({
+			if (lane > maxLane) maxLane = lane;
+			const parent = parentOf.get(node.id) ?? null;
+			const parentVisible = parent !== null && visibleIds.has(parent.id);
+			const parentLane = parentVisible ? (laneOf.get(parent!.id) ?? 0) : null;
+			const parentGutter = parentVisible ? byId.get(parent!.id) : undefined;
+			const ancestors = new Set<number>(parentGutter?.ancestorLanes ?? []);
+			if (parentLane !== null && parentLane !== lane) ancestors.add(parentLane);
+			if (parentGutter && parentGutter.lane !== lane) ancestors.add(parentGutter.lane);
+			byId.set(node.id, {
 				lane,
-				rows,
-				head: lane === 0 ? undefined : rows[0] ? treeTextOf(rows[0].node.entry).slice(0, 60) : undefined,
-			}));
-	}, [treeRoots, collapsedNodes, leafId, activePathIds]);
+				parentLane,
+				ancestorLanes: [...ancestors].filter(l => Math.min(l, TRAJ_LANE_CAP) !== Math.min(lane, TRAJ_LANE_CAP)),
+				hasChild: node.children.some(c => visibleIds.has(c.id)),
+			});
+		}
+		return { byId, width: 12 + (Math.min(maxLane, TRAJ_LANE_CAP) + 1) * TRAJ_LANE_W };
+	}, [visibleTreeRows, treeGraph]);
 	// 性能:进入树模式时默认折叠非当前路径的多子分支(懒展开——折叠节点
 	// 的子行只在展开后渲染)。以 leafId 作会话标识,切会话重新播种。
 	const seededCollapseFor = useRef<string | null>(null);
@@ -653,15 +730,21 @@ export function TrajectoryView({
 	};
 	useEffect(() => {
 		if (!range) return;
+		// 落点 = 区间内第一条事件(不是整轮起点):框选落在轮中段时只滚到轮头
+		// 会让用户在视图里找不到刚框的那段落在哪。树模式本就按事件行定位。
 		let firstTurn: string | null = null;
+		let firstEventId: string | null = null;
 		for (const group of turns) {
-			if (group.events.some(ev => isTrajectoryEventInRange(ev, range.startMs, range.endMs))) {
+			const ev = group.events.find(ev => isTrajectoryEventInRange(ev, range.startMs, range.endMs));
+			if (ev) {
 				firstTurn = trajectoryTurnKey(group);
+				firstEventId = ev.id;
 				break;
 			}
 		}
 		if (firstTurn === null) return;
 		const target = firstTurn;
+		const targetEventId = firstEventId;
 		setCollapsed(prev => {
 			if (!prev.has(target)) return prev;
 			const next = new Set(prev);
@@ -712,6 +795,16 @@ export function TrajectoryView({
 					setTreeVisible(treeRows.length);
 					afterPaint(() => scrollToTarget(attempts + 1));
 				}
+				return;
+			}
+			// 时间线模式:优先落到区间内第一条事件行(展开其所在轮后),找不到
+			// 才回退轮头行。
+			const eventRow =
+				targetEventId !== null
+					? scroller.querySelector<HTMLElement>(`[data-trajectory-event="${CSS.escape(targetEventId)}"]`)
+					: null;
+			if (eventRow) {
+				scrollToRow(eventRow);
 				return;
 			}
 			const row = scroller.querySelector<HTMLElement>(`[data-trajectory-turn="${CSS.escape(target)}"]`);
@@ -869,6 +962,20 @@ export function TrajectoryView({
 									depth={row.depth}
 									isLeaf={leafId != null && row.node.id === leafId}
 									onPath={!activePathIds || activePathIds.has(row.node.id)}
+									gutter={(() => {
+										const g = treeGutterById.byId.get(row.node.id);
+										return g ? (
+											<TreeGutter
+												width={treeGutterById.width}
+												lane={g.lane}
+												parentLane={g.parentLane}
+												ancestorLanes={g.ancestorLanes}
+												hasChild={g.hasChild}
+												onPath={!activePathIds || activePathIds.has(row.node.id)}
+												isLeaf={leafId != null && row.node.id === leafId}
+											/>
+										) : undefined;
+									})()}
 									childCount={row.node.children.length}
 									isCollapsed={collapsedNodes.has(row.node.id)}
 									onToggleCollapse={id =>
