@@ -50,11 +50,11 @@ Validate workers with `omp --smoke-test` (or a sibling probe for a different mod
 Two different things, one word — keep them apart:
 
 - **Service seam** — an abstract interface a second implementation REPLACES (`ctx.llm`, a provider registry, a memory backend). The question is "who implements this capability".
-- **Seat** — a UI position a contributor OCCUPIES (`main.conversation`, `chat.session-info.<id>`, `settings.section`). The question is "who renders this position".
+- **Slot** — a UI position a contributor OCCUPIES (`main.conversation`, `chat.session-info.<id>`, `settings.section`). The question is "who renders this position".
 
-Rule of thumb: replaceable implementation is a seam; replaceable interface block is a seat. A package may do both, and then it gets a row in each table.
+Rule of thumb: replaceable implementation is a seam; replaceable interface block is a slot. A package may do both, and then it gets a row in each table.
 
-A seat a component renders is parent-owned (dsh `children` = declaration + authorization): the rendering component declares it in its registration's `provides`, exactly one parent renders it, and a second declaration is a composition error the daemon rejects. Hosts and shells must not mount a seat behind the declaring parent's back (no prefix scans, no tail renders) — that is how one card renders twice. Settings follow the same shape: a page plugin declares (`provides`) and renders its `settings.item.<page>.<row>` seats and `settings.general.item` in-page; the settings shell renders none of them, and a seat no parent declares renders nowhere.
+A slot a component renders is parent-owned (dsh `children` = declaration + authorization): the rendering component declares it in its registration's `provides`, exactly one parent renders it, and a second declaration is a composition error the daemon rejects. Hosts and shells must not mount a slot behind the declaring parent's back (no prefix scans, no tail renders) — that is how one card renders twice. Settings follow the same shape: a page plugin declares (`provides`) and renders its `settings.item.<page>.<row>` slots and `settings.general.item` in-page; the settings shell renders none of them, and a slot no parent declares renders nowhere.
 
 New L2 services, `BUILTIN_TOOLS` entries, slash-command domains, registration methods, widgets, and slot families declare in their authoritative registry:
 
@@ -65,7 +65,7 @@ New L2 services, `BUILTIN_TOOLS` entries, slash-command domains, registration me
 5. Conflicts.
 6. Inspection entry point.
 
-Register the declaration anchor in `docs/capability-seams.md` — mark the row `kind: "seat"` when it occupies a position rather than providing a replaceable service; the generator renders the two tables separately. Prefer overlay-controlled activation; always-on behavior requires a reason. New extension APIs also update both language versions of `docs/extensions-dev.md`.
+Register the declaration anchor in `docs/capability-seams.md` — mark the row `kind: "slot"` when it occupies a position rather than providing a replaceable service; the generator renders the two tables separately. Prefer overlay-controlled activation; always-on behavior requires a reason. New extension APIs also update both language versions of `docs/extensions-dev.md`.
 
 A package that ships several independently switchable units declares them in `musepi.components` (parent fiber + child fibers, state keyed `<package>/<component>`). That is NOT a bundle: a bundle is a patch layer a profile stacks, and the two are unrelated mechanisms.
 

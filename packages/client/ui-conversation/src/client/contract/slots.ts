@@ -12,7 +12,7 @@ export const HERO_WORKSPACE_SLOT = defineSlot("conversation.hero.workspace");
 export const HERO_AGENT_PRESET_SLOT = defineSlot("conversation.hero.agentPreset");
 export const HERO_OPTIONS_SLOT = defineSlot("conversation.hero.options");
 
-/** One chat-node seat, dispatched by node kind. */
+/** One chat-node slot, dispatched by node kind. */
 export const CONVERSATION_CHAT_NODE_SLOT = defineSlot("conversation.chat.node");
 
 /** Session-info card sections (`chat.session-info.<id>`). */

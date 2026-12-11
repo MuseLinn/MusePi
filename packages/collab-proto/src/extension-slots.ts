@@ -22,8 +22,8 @@
  *
  * ## 会话层级
  *
- * `conversation.chat.node` —— 「聊天节点 seat」槽，按节点 kind（entryKey）
- * 分发；turn-tail / tool / user / assistant 都是该 seat 的节点 kind，而非
+ * `conversation.chat.node` —— 「聊天节点 slot」槽，按节点 kind（entryKey）
+ * 分发；turn-tail / tool / user / assistant 都是该 slot 的节点 kind，而非
  * 独立槽。宿主按 kind 派发到注册的渲染器，无注册时回退到内建渲染。
  *
  * 工具卡片的**按工具名**插槽是 `tool.call.toolview.<wire tool name>`：

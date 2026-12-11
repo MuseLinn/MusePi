@@ -39,11 +39,6 @@ import {
 	SESSION_INFO_SLOT_PREFIX,
 } from "@musepi/client-ui-conversation/client";
 import {
-	SETTINGS_EXTENSION_SLOT,
-	SETTINGS_ITEM_SLOT_PREFIX,
-	SETTINGS_SECTION_SLOT,
-} from "@musepi/client-ui-settings/client";
-import {
 	BROWSER_HOST_SLOT,
 	CAPABILITY_CENTER_SLOT,
 	CONVERSATION_SLOT,
@@ -56,6 +51,11 @@ import {
 	RIGHT_RAIL_SLOT,
 	SHELL_OVERLAY_SLOT,
 } from "@musepi/client-ui-layout/client";
+import {
+	SETTINGS_EXTENSION_SLOT,
+	SETTINGS_ITEM_SLOT_PREFIX,
+	SETTINGS_SECTION_SLOT,
+} from "@musepi/client-ui-settings/client";
 import {
 	CAPABILITY_PANEL_SLOT,
 	SCHEDULED_PANEL_SLOT,
@@ -244,11 +244,6 @@ function exposeHostReact(): void {
  */
 
 export {
-	SETTINGS_EXTENSION_SLOT,
-	SETTINGS_ITEM_SLOT_PREFIX,
-	SETTINGS_SECTION_SLOT,
-} from "@musepi/client-ui-settings/client";
-export {
 	BROWSER_HOST_SLOT,
 	CAPABILITY_CENTER_SLOT,
 	CONVERSATION_SLOT,
@@ -261,6 +256,11 @@ export {
 	RIGHT_RAIL_SLOT,
 	SHELL_OVERLAY_SLOT,
 } from "@musepi/client-ui-layout/client";
+export {
+	SETTINGS_EXTENSION_SLOT,
+	SETTINGS_ITEM_SLOT_PREFIX,
+	SETTINGS_SECTION_SLOT,
+} from "@musepi/client-ui-settings/client";
 export {
 	CAPABILITY_PANEL_SLOT,
 	SCHEDULED_PANEL_SLOT,
@@ -352,15 +352,15 @@ export interface SlotComponent {
 	order?: number;
 	/** Entry identity within its slot (one dock entry per pill); the mount key
 	 *  and the injected stylesheet key include it, so two entries from one
-	 *  plugin in the same list seat stay distinct. */
+	 *  plugin in the same list slot stay distinct. */
 	id?: string;
 	/** On-demand panel tabs render when opened but have no rail launcher. */
 	availability?: "always" | "on-demand";
-	/** conversation.chat.node seat: node kinds (transcriptNodeKind entryKey) this
+	/** conversation.chat.node slot: node kinds (transcriptNodeKind entryKey) this
 	 *  renderer owns. No entryKinds → does not participate in per-kind
 	 *  dispatch (targets other exact slots). */
 	entryKinds?: string[];
-	/** Keyed-seat dispatch key (entryKey): the key this contribution renders
+	/** Keyed-slot dispatch key (entryKey): the key this contribution renders
 	 *  for. `entryKinds` is the multi-key spelling chat.node uses. */
 	key?: string;
 	/** Settings-page nav identity (dsh `settings.section` owner options): the
@@ -569,7 +569,7 @@ export interface ExtensionRegistryData {
 	 *  an older daemon omits the field entirely. */
 	destinations?: ExtensionDestinationItem[];
 	/** Slot contract from the daemon (collab-proto single authority). `catalog`
-	 *  carries each seat's contract and occupants; older daemons omit it. */
+	 *  carries each slot's contract and occupants; older daemons omit it. */
 	slots: {
 		exact: readonly string[];
 		prefixes: readonly string[];
@@ -726,7 +726,7 @@ export interface PluginClientContext {
 	effect(dispose: () => void, label?: string): void;
 	/** Aborted when this module load is superseded or unmounted. */
 	readonly signal: AbortSignal;
-	/** The seat this component was mounted into (`conversation.input.model`, …). */
+	/** The slot this component was mounted into (`conversation.input.model`, …). */
 	readonly slot: string;
 	/** The extension entry path this component came from. */
 	readonly extensionId: string;
@@ -742,11 +742,11 @@ export interface NotificationsPageNavigation {
 	onBack(): void;
 }
 export interface SlotComponentProps {
-	/** Host content the entry wraps (hoc seats only). A contribution must
+	/** Host content the entry wraps (hoc slots only). A contribution must
 	 *  render it as-is; a fragment adds no box, so the owner's layout is
-	 *  untouched. Absent on additive seats. */
+	 *  untouched. Absent on additive slots. */
 	children?: ReactNode;
-	/** Chain seats only: the value this entry's `select(owner)` returned to
+	/** Chain slots only: the value this entry's `select(owner)` returned to
 	 *  win the election (dsh `matched`). Absent on every other kind. */
 	matched?: unknown;
 	/** Daemon RPC bridge (models.list / session.setModel / …). */
@@ -828,13 +828,13 @@ export interface SlotComponentProps {
 	 *  (ext.call RPC). Bound to the component's extensionId; absent when
 	 *  no rpc bridge is available. */
 	extensionCall?: (method: string, params?: unknown) => Promise<unknown>;
-	/** conversation.chat.node seat。宿主(渲染器)按节点
+	/** conversation.chat.node slot。宿主(渲染器)按节点
 	 *  kind(entryKey)派发到注册组件;组件可用 `children`(内建 MusePi 渲染)做
-	 *  增强/追加,或独立渲染。核心消息渲染仍由宿主持有 —— 扩展只贡献到 seat。 */
+	 *  增强/追加,或独立渲染。核心消息渲染仍由宿主持有 —— 扩展只贡献到 slot。 */
 	node?: {
 		/** 该 transcript 条目的原始 wire 值。 */
 		entry: SessionEntry;
-		/** transcriptNodeKind(entry) —— seat 的派发键(entryKey)。 */
+		/** transcriptNodeKind(entry) —— slot 的派发键(entryKey)。 */
 		kind: string;
 		/** 归属回合序号(可选)。 */
 		turnIndex?: number;
@@ -974,7 +974,7 @@ export function useUnhostedSlots(rpc: RpcClient | null): string[] {
 }
 
 /**
- * List-seat identity: an entry with an `id` is ONE addressable contribution, so
+ * List-slot identity: an entry with an `id` is ONE addressable contribution, so
  * a later contributor with the same id replaces the earlier one in place
  * (reference semantics: replace or add a single pill by id). Entries without
  * an id cannot be addressed, so they all stay.
@@ -1018,7 +1018,7 @@ export function preloadSlotModules(components: readonly SlotComponent[]): void {
 }
 
 /** Pick compiled components registered for one exact slot. For `keyed`
- *  seats the caller passes the dispatch key (`entryKey`): only entries
+ *  slots the caller passes the dispatch key (`entryKey`): only entries
  *  whose `key` (or `entryKinds`, the chat-node spelling) carries it match,
  *  and the winner takes the cell like `single`. */
 export function useSlotComponents(rpc: RpcClient | null, slot: string, entryKey?: string): SlotComponent[] {
@@ -1033,8 +1033,8 @@ export function useSlotComponents(rpc: RpcClient | null, slot: string, entryKey?
 			if (entryKey === undefined) return [];
 			return matching.filter(c => c.key === entryKey || c.entryKinds?.includes(entryKey) === true).slice(-1);
 		}
-		// `single` seats hold ONE occupant: the last contributor (by order, then
-		// registration order) takes the seat, the earlier ones give way. Rendering
+		// `single` slots hold ONE occupant: the last contributor (by order, then
+		// registration order) takes the slot, the earlier ones give way. Rendering
 		// both would put two competing readouts in one place — e.g. two model
 		// balances side by side with no way to tell which is authoritative.
 		if (kind === "single") return matching.slice(-1);
@@ -1092,9 +1092,9 @@ export function useSlotComponentsByPrefix(rpc: RpcClient | null, prefix: string)
 	}, [data, prefixKey]);
 }
 
-/** conversation.chat.node seat 派发: 从注册到 `conversation.chat.node`
+/** conversation.chat.node slot 派发: 从注册到 `conversation.chat.node`
  *  的组件中挑出声明处理该 kind 的。无 entryKinds 的组件不参与按 kind 派发
- *  (它面向其它精确槽位)。命中列表为空 -> seat 回退到内建渲染;
+ *  (它面向其它精确槽位)。命中列表为空 -> slot 回退到内建渲染;
  *  命中 -> 命中组件"拥有"该节点渲染(可包含 children 基座做增强或完全自绘)。 */
 export function selectTranscriptNodeComponents(components: readonly SlotComponent[], kind: string): SlotComponent[] {
 	return components
@@ -1183,7 +1183,7 @@ export function SlotComponentHost({
 }: {
 	rpc: RpcClient | null;
 	slot: string;
-	/** Keyed seats only: the dispatch key this occurrence renders for. */
+	/** Keyed slots only: the dispatch key this occurrence renders for. */
 	entryKey?: string;
 	sessionId?: string | null;
 	cwd?: string;
@@ -1202,7 +1202,7 @@ export function SlotComponentHost({
 	children?: ReactNode;
 }): ReactNode {
 	const items = useSlotComponents(rpc, slot, entryKey);
-	// Chain seats: load each candidate's module once to read its optional
+	// Chain slots: load each candidate's module once to read its optional
 	// `select(owner)` export, elect the first non-null in order, and render
 	// only the winner (with `matched`). While electing (or on no match) the
 	// fallback renders, exactly the no-contribution path below.
@@ -1342,7 +1342,7 @@ export function SlotComponentMount({
 	panelTab?: SlotComponentProps["panelTab"];
 	/** Host-owned file workspace contract (panel.tab.files only). */
 	fileWorkspace?: SlotComponentProps["fileWorkspace"];
-	/** conversation.chat.node seat 节点上下文: 命中
+	/** conversation.chat.node slot 节点上下文: 命中
 	 *  kind 的组件收到它,可用 node.children 增强或完全自绘。 */
 	node?: SlotComponentProps["node"];
 	/** turn 级上下文。 */
@@ -1352,9 +1352,9 @@ export function SlotComponentMount({
 	/** 该组件的 config form(宿主从 pluginConfig.* 构造);缺省时本组件
 	 *  按 extensionId 自行构造一个。 */
 	configForm?: SlotConfigForm | null;
-	/** Chain winner's `matched` value (chain seats only). */
+	/** Chain winner's `matched` value (chain slots only). */
 	matched?: unknown;
-	/** hoc seats: the owner's content, rendered by the contribution. */
+	/** hoc slots: the owner's content, rendered by the contribution. */
 	children?: ReactNode;
 }): ReactNode {
 	const [error, setError] = useState<string | null>(null);
@@ -1635,7 +1635,7 @@ const EMPTY_DESTINATIONS: ExtensionDestinationItem[] = [];
 /**
  * The slot surface a compiled plugin binds to.
  *
- * Every seat constant, selector and mount component a plugin may import lives
+ * Every slot constant, selector and mount component a plugin may import lives
  * here: the compiler replaces the import with this object, so the plugin
  * mounts through the host's registry instead of owning a second one that polls
  * `extensions.list` by itself. The React bindings stay out — compiled modules

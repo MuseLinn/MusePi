@@ -172,9 +172,9 @@ kind 只改变前置图标的颜色，其余一律不变——卡面、描边与
 
 持久化在渲染进程的 `localStorage`（键 `musepi-notification-history`），形态是 `{ version: 1, entries }`。读取逐字段校验：坏行丢弃、未知版本直接空启动，坏 payload 不会让应用起不来；写入失败（配额、被策略禁用）静默忽略，不会影响触发它的那条 toast。
 
-**两处视图共用一个列表，归属同一个插件**：`apps/desktop/src/plugins/notification-center/` 是一个 Cordis 插件（id `notification-center`），占住两个 single 席位——`header.notifications`（铃铛与其侧栏）与 `main.notifications`（收件箱页）。宿主经 `SlotComponentHost` 挂载，不保留内建副本；停用插件即同时撤掉铃铛与页面，不会留下第二份实现漂移。铃铛席位有两个宿主：`GuiHeader`，以及设置外壳的拖拽条（`SettingsView`）——聊天头栏在设置填满列时随 keeper 一起隐藏，没有第二个挂载点的话，通知中心恰恰在配置通知的地方够不到；藏着的聊天铃铛量不到尺寸、不发布锚点，所以卡堆在设置打开时对齐的是看得见的那一个。
+**两处视图共用一个列表，归属同一个插件**：`apps/desktop/src/plugins/notification-center/` 是一个 Cordis 插件（id `notification-center`），占住两个 single 插槽——`header.notifications`（铃铛与其侧栏）与 `main.notifications`（收件箱页）。宿主经 `SlotComponentHost` 挂载，不保留内建副本；停用插件即同时撤掉铃铛与页面，不会留下第二份实现漂移。铃铛插槽有两个宿主：`GuiHeader`，以及设置外壳的拖拽条（`SettingsView`）——聊天头栏在设置填满列时随 keeper 一起隐藏，没有第二个挂载点的话，通知中心恰恰在配置通知的地方够不到；藏着的聊天铃铛量不到尺寸、不发布锚点，所以卡堆在设置打开时对齐的是看得见的那一个。
 
-注册里有两条约束是「错了也不报错」的：**入口所在目录名就是插件 id**（两个插件同名会让扩展能力判定遮蔽，被遮蔽者的席位永远不挂载），并且被注册的模块必须 **default export** 组件（槽位宿主导入的是默认导出；只有具名导出时席位静默留空）。`test/plugins/plugin-id-uniqueness.test.ts`、`bundled-plugin-inventory.test.ts` 与 `slot-module-default-export.test.ts` 把这两点钉住。`apps/desktop/src/components/notifications/NotificationFeed.tsx` 负责按日分组（今天 / 昨天 / 本周 / 更早，周一为周首）、未读点、行内删除与焦点移交；`NotificationDetailPanel.tsx` 负责正文、`details` 等宽块、来源、已读切换与删除。宿主持有选中项，所以铃铛和收件箱的选中行为完全一致。
+注册里有两条约束是「错了也不报错」的：**入口所在目录名就是插件 id**（两个插件同名会让扩展能力判定遮蔽，被遮蔽者的插槽永远不挂载），并且被注册的模块必须 **default export** 组件（槽位宿主导入的是默认导出；只有具名导出时插槽静默留空）。`test/plugins/plugin-id-uniqueness.test.ts`、`bundled-plugin-inventory.test.ts` 与 `slot-module-default-export.test.ts` 把这两点钉住。`apps/desktop/src/components/notifications/NotificationFeed.tsx` 负责按日分组（今天 / 昨天 / 本周 / 更早，周一为周首）、未读点、行内删除与焦点移交；`NotificationDetailPanel.tsx` 负责正文、`details` 等宽块、来源、已读切换与删除。宿主持有选中项，所以铃铛和收件箱的选中行为完全一致。
 
 - **铃铛侧栏**（`NotificationCenter`）：贴右缘的 400px 纵栏，从顶栏下方一直到窗口底部，从边缘滑入（进 420ms、出 240ms，位移是 `transform` 过渡——所以中途反向会从当前位置继续）。面板本身不画任何东西——没有底色、边框或模糊——卡片之间能透出页面，这正是避免材质在浮层边界画出一条硬边的原因。标题、每一行和底部入口各自是一张液态玻璃卡。铃铛是顶栏的最后一个控件，所以侧栏与通知卡堆共用同一条右缘。
 

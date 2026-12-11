@@ -185,23 +185,23 @@ export default function (pi: ExtensionAPI): void {
 
 **槽位清单**(daemon `assertKnownComponentSlot` 校验,未知槽名注册会抛错;单一权威见 `packages/collab-proto/src/extension-slots.ts`):
 
-**Slot ids are plugin API.** A rename is a breaking change: migrate every caller explicitly and record it in the CHANGELOG — never rename a slot silently. The right-sidebar panel seat (`panel.tab.dock`) is provided and mounted by the host; plugins contribute only the component rendered inside it, never the host panel itself.
+**Slot ids are plugin API.** A rename is a breaking change: migrate every caller explicitly and record it in the CHANGELOG — never rename a slot silently. The right-sidebar panel slot (`panel.tab.dock`) is provided and mounted by the host; plugins contribute only the component rendered inside it, never the host panel itself.
 
 - `panel.tab.<id>` — 右面板动态 tab。默认提供 rail 启动入口；声明 `availability: "on-demand"` 时不进入 rail、空状态或新建菜单，只由会话内容或工具结果中的 `details.panelTab` 描述符打开。描述符使用 `surface: "ext:panel.tab.<id>"`，可携带 `target`、`dedupeKey` 和 `label`；失败工具结果不会打开标签。`panel.tab.files` 是保留特例：它映射到持久化 surface `files`，不进入通用扩展 launcher，也不接受 `ext:panel.tab.files` 作为第二个 surface。
 - `panel.shell` — full right-panel shell (single). The `panel` plugin owns tabs, split layout, and maximize presentation; `main.conversation` does not bundle it.
-- `shell.overlay` — root-level fixed overlay (single): a plugin-owned layer portalled to `document.body`; the host renders nothing when no contribution is mounted. The scrollbar is native and does not use this seat.
+- `shell.overlay` — root-level fixed overlay (single): a plugin-owned layer portalled to `document.body`; the host renders nothing when no contribution is mounted. The scrollbar is native and does not use this slot.
 - `browser.host` — persistent managed-browser peer host (single), mounted at the app root independently of `panel.tab.browser`. Both artifacts bind the same `window.MusePiManagedBrowserHost` store instead of bundling separate copies.
 - `settings.section` — a settings nav page (dsh's one slot). Each entry carries its nav identity: `id` (the page id, which may be a capability alias such as `sessions` / `memory`), `label`, `order`, `icon` and `keywords`; an entry without an `id` is not a page. When `id` resolves through `SECTION_ALIAS` to an existing page it takes that page over in place: the built-in row keeps its id, keywords and deep links, the entry's label/icon/order/keywords override the row, and no `ext:` row is added. The content area mounts the registered entry; built-in branches are only the fallback when it is absent or fails to compile. A mounted page receives `settingsSection: { id, close }` and `onApplyPrompt(text)` (hand an example to the composer and leave settings). The settings shell itself (nav, routing, search, ⌘K) is host-owned, not a plugin.
-- `settings.subnav.session-memory` — one tab in the Sessions & Memory subnav (list). An entry whose `id` is a built-in tab (`session`, `memory`, `prompts`) replaces that tab's content and, when given, its label; any other `id` appends a tab. This is the seat for a feature that lives inside an existing settings page rather than owning a nav row: the memory backend settings use it, so a backend plugin can present its own pane without adding a page. Built-in content renders when no entry names the tab, and a contribution that fails to compile falls back the same way.
+- `settings.subnav.session-memory` — one tab in the Sessions & Memory subnav (list). An entry whose `id` is a built-in tab (`session`, `memory`, `prompts`) replaces that tab's content and, when given, its label; any other `id` appends a tab. This is the slot for a feature that lives inside an existing settings page rather than owning a nav row: the memory backend settings use it, so a backend plugin can present its own pane without adding a page. Built-in content renders when no entry names the tab, and a contribution that fails to compile falls back the same way.
 - `sidebar.panel.<destination id>` — 二级左栏面板(2026-11-08):宿主按 rail 目的地 id 取唯一贡献,挂进 `.gui-side-keeper`,由 `data-panel` 决定显隐;几何读 keeper 上的 `--gui-side-w`,不接宿主专用 props。编译插件通过宿主模块表共享 `lib/scheduled-task-nav`(`task-nav`),否则会拿到另一份快照 store。插件停用或编译失败时宿主回退内置面板,目的地仍可用。
 - `rail.<id>` — 右缘图标轨(前缀命名空间;`rail.right` 是保留的精确槽)
 - `main.conversation` (single) / `main.capability` (single) — root `main` keys: the complete conversation page (welcome + transcript) and the capability-center page. One occupant per key; the host renders its built-in page when nothing is mounted.
 - `conversation.composer.bar` (single) — the whole input card in hero and session states; the `chat-view` plugin owns it alongside `main.conversation`.
-- `conversation.input.dock` / `conversation.composer.dock` — full-width rows above / below the input card (list; multiple contributors may share the seat). One plugin may own several entries in one seat by giving each a distinct `id`: the stats plugin registers its `activity` and `usage` pills as two entries (`order` 0/1), so another plugin can replace one pill by id instead of the whole readout.
+- `conversation.input.dock` / `conversation.composer.dock` — full-width rows above / below the input card (list; multiple contributors may share the slot). One plugin may own several entries in one slot by giving each a distinct `id`: the stats plugin registers its `activity` and `usage` pills as two entries (`order` 0/1), so another plugin can replace one pill by id instead of the whole readout.
 - `conversation.input.left` / `conversation.input.right` / `conversation.input.overlay` — the tool row ends and the in-card floating layer (list).
 - `conversation.input.model` / `.attachments` / `.permission` / `.plan` / `.activity` (single) — the composer controls; a later contributor replaces the earlier one.
-- `conversation.hero.brand.mark` / `.workspace` / `.agentPreset` (single) and `conversation.hero.options` (list) — empty-state seats with built-in fallbacks. `conversation.hero.frame` is a **hoc** seat (dsh `conversation.hero.frame` parity): the contribution receives the whole hero body as `children` and must render it unchanged (a fragment adds no box, so the flex layout is untouched); it owns the layer behind that content. The built-in brand plugin `apps/desktop/src/plugins/ui-brand` fills it with the dot-matrix backdrop, and the host keeps the same backdrop as its fallback, so disabling the plugin never blanks the seat. Omitting `children` blanks the welcome surface — the one thing a contribution here must not do.
-- `conversation.chat.node` (list) — transcript node seat, dispatched by node kind (see §10).
+- `conversation.hero.brand.mark` / `.workspace` / `.agentPreset` (single) and `conversation.hero.options` (list) — empty-state slots with built-in fallbacks. `conversation.hero.frame` is a **hoc** slot (dsh `conversation.hero.frame` parity): the contribution receives the whole hero body as `children` and must render it unchanged (a fragment adds no box, so the flex layout is untouched); it owns the layer behind that content. The built-in brand plugin `apps/desktop/src/plugins/ui-brand` fills it with the dot-matrix backdrop, and the host keeps the same backdrop as its fallback, so disabling the plugin never blanks the slot. Omitting `children` blanks the welcome surface — the one thing a contribution here must not do.
+- `conversation.chat.node` (list) — transcript node slot, dispatched by node kind (see §10).
 - `panel.right` / `settings.extensions` — 旧保留槽(仍可用)。**`settings.extensions` 是插件自带设置面板的推荐槽位**（2026-10-10 起由 `ExtensionsCenter` 承载,见下):注册到该槽的组件与 `settings.item.<extId>` 卡片一并按扩展分组渲染,并注入 `settingsScope` 读写代理。
 - `settings.item.<extId>` — 扩展设置卡片(2026-08-17;2026-08-20 起展示于**扩展中心底部**,随插件 inventory):按扩展 id 派发一张卡片,组件经 `settingsScope` prop 读写设置键(见下)。
 - `settings.general.item` — 「常规」页的行级偏好席位(dsh `settings.general.item`,精确 list 槽,2026-11-20):功能插件贡献一行偏好即可,无需整页;行自己负责文案、当前值与写入。常规页插件在注册时用 `provides` 声明该席位并在页内渲染(dsh `children` = 声明即授权;席位寿命随该页,见 `slot-contracts.ts` 的 `lifetime: "component"`)。唯一拼写,旧的 `settings.action.<id>` 前缀已删除。
@@ -506,9 +506,9 @@ pi.registerScrollbarSkin({
 - **编译插件共享注册表**：`scrollbar-skins` 在 `EXTENSION_HOST_MODULES` 中（路径 `plugins/ui-theme/skins`），编译后的外观卡读取的是宿主实例，而不是打包副本（见 §19）。
 - **参考实现**：`packages/client/ui-theme/`（`skins.ts` / `skins.css` / `settings.tsx` / `index.ts`）。
 
-## 10. 扩展 transcript 节点渲染(conversation.chat.node seat, 2026-08-27)
+## 10. 扩展 transcript 节点渲染(conversation.chat.node slot, 2026-08-27)
 
-扩展为**指定节点 kind** 贡献 transcript 渲染器。`conversation.chat.node` 是单一「聊天节点 seat」槽：按节点 kind(entryKey) 分发，命中即「拥有」该条目的渲染，未命中回退到内建渲染(fallback)。
+扩展为**指定节点 kind** 贡献 transcript 渲染器。`conversation.chat.node` 是单一「聊天节点 slot」槽：按节点 kind(entryKey) 分发，命中即「拥有」该条目的渲染，未命中回退到内建渲染(fallback)。
 
 **注册**:
 
@@ -529,7 +529,7 @@ pi.registerComponent({
 
 **分派**: daemon 编译(透传 `entryKinds`) -> `extensions.list.components` -> GUI `useSlotComponents(rpc, "conversation.chat.node")` -> `renderTranscriptNode`(ChatView) 按 kind 过滤(`selectTranscriptNodeComponents`) -> 命中组件收到 `node` 上下文拥有渲染, 未命中回退内建。组件集只在 `extensions.changed` 变化, 不随 stream 帧变(memo 安全)。
 
-**防置换**: 扩展声明的 kind 只影响该 kind 条目的渲染; 内建类型(message/compaction/branch_summary/model_change 等)仍由宿主持有, 扩展只能经 `children` 基座增强声明的 kind。官方 sidebar/conversation 的 owner 始终是宿主, 插件贡献到 seat, 不覆写核心。
+**防置换**: 扩展声明的 kind 只影响该 kind 条目的渲染; 内建类型(message/compaction/branch_summary/model_change 等)仍由宿主持有, 扩展只能经 `children` 基座增强声明的 kind。官方 sidebar/conversation 的 owner 始终是宿主, 插件贡献到 slot, 不覆写核心。
 
 **参考实现**: `packages/client-core/src/components/transcript/Transcript.tsx`(`transcriptNodeKind`/`renderTranscriptNode`)、`apps/desktop/src/lib/slot-host.tsx`(`selectTranscriptNodeComponents`/`SlotComponentMount`)、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`(`collectSlotComponents` 透传 `entryKinds`)。
 
@@ -895,7 +895,7 @@ export function apply(ctx: PluginClientContext): void {   // optional: module-le
 |---|---|
 | `effect(dispose, label?)` | Register a teardown. Runs in **reverse** order (a later contribution may depend on an earlier one). |
 | `signal: AbortSignal` | Aborted when this module load is superseded or unmounted. Pass it to `fetch`/`EventSource` instead of tracking lifetime by hand. |
-| `slot: string` | The seat this component mounted into (`conversation.input.model`, `settings.section`, …). |
+| `slot: string` | The slot this component mounted into (`conversation.input.model`, `settings.section`, …). |
 | `extensionId: string` | The extension entry path that produced the component. |
 
 ### Why this seam has to exist

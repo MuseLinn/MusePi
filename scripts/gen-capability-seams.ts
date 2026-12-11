@@ -169,7 +169,7 @@ function renderTable(packages: PackageEntry[]): string {
 	const header = ["| 域 | 权威锚点 | 声明位置 |", "|---|---|---|"];
 
 	const seams = render(SEAM_ROWS.filter(row => (row.kind ?? "seam") === "seam"));
-	const seats = render(SEAM_ROWS.filter(row => row.kind === "seat"));
+	const seats = render(SEAM_ROWS.filter(row => row.kind === "slot"));
 	return [
 		"### 服务 seam（实现可被替换）",
 		"",
@@ -178,9 +178,9 @@ function renderTable(packages: PackageEntry[]): string {
 		...header,
 		...seams,
 		"",
-		"### 座位（UI 位置可被占据）",
+		"### 插槽（UI 位置可被占据）",
 		"",
-		"一个界面位置；`single` 席位后注册者取代前者，`list` 席位并排。问的是「谁渲染这个位置」。",
+		"一个界面位置；`single` 插槽后注册者取代前者，`list` 插槽并排。问的是「谁渲染这个位置」。",
 		"",
 		...header,
 		...seats,

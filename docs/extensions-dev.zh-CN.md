@@ -185,16 +185,16 @@ export default function (pi: ExtensionAPI): void {
 - `rail.<id>` — 右缘图标轨（前缀命名空间；`rail.right` 是保留的精确槽）
 - `main.conversation`（single）/ `main.capability`（single）—— 根级 `main` 保留键：完整会话页（欢迎页 + transcript）与能力中心页。一个键只有一个占据者，无贡献时宿主渲染内建页面。
 - `conversation.composer.bar`（single）—— 整个输入卡（hero 与 session 两种状态），由 `chat-view` 插件与 `main.conversation` 一起拥有。
-- `conversation.input.dock` / `conversation.composer.dock` —— 输入卡上方 / 下方的整行条目（list，多扩展可同槽）。一个插件可以用不同的 `id` 在同一座位拥有多条条目：stats 插件把 `activity` 与 `usage` 两枚胶囊注册成两条条目（`order` 0/1），第三方可以只替换其中一枚，而不是整行读数。
+- `conversation.input.dock` / `conversation.composer.dock` —— 输入卡上方 / 下方的整行条目（list，多扩展可同槽）。一个插件可以用不同的 `id` 在同一插槽拥有多条条目：stats 插件把 `activity` 与 `usage` 两枚胶囊注册成两条条目（`order` 0/1），第三方可以只替换其中一枚，而不是整行读数。
 - `conversation.input.left` / `conversation.input.right` / `conversation.input.overlay` —— 工具栏两端与输入卡内的浮层（list）。
 - `conversation.input.model` / `.attachments` / `.permission` / `.plan` / `.activity`（single）—— 输入卡控件；后注册者取代先注册者。
-- `conversation.hero.brand.mark` / `.workspace` / `.agentPreset`（single）与 `conversation.hero.options`（list）—— 空态席位，均有内建回退。`conversation.hero.frame` 是 **hoc** 席位（对齐 dsh `conversation.hero.frame`）：贡献组件收到整个 hero body 作为 `children`，必须原样渲染（fragment 不产生盒子，flex 布局不变），并拥有内容背后那一层。内置品牌插件 `apps/desktop/src/plugins/ui-brand` 用它承载点阵背景，宿主保留同一背景作为回退——停用插件也不会让座位变空。丢掉 `children` 会让欢迎区整块消失，这是该座位唯一不能做的事。
+- `conversation.hero.brand.mark` / `.workspace` / `.agentPreset`（single）与 `conversation.hero.options`（list）—— 空态插槽，均有内建回退。`conversation.hero.frame` 是 **hoc** 插槽（对齐 dsh `conversation.hero.frame`）：贡献组件收到整个 hero body 作为 `children`，必须原样渲染（fragment 不产生盒子，flex 布局不变），并拥有内容背后那一层。内置品牌插件 `apps/desktop/src/plugins/ui-brand` 用它承载点阵背景，宿主保留同一背景作为回退——停用插件也不会让插槽变空。丢掉 `children` 会让欢迎区整块消失，这是该插槽唯一不能做的事。
 - `conversation.chat.node`（list）—— transcript 节点 seat，按节点 kind 派发（见 §10）。
 - `panel.right` / `settings.extensions` — 旧保留槽（仍可用）。**`settings.extensions` 是插件自带设置面板的推荐槽位**（2026-10-10 起由 `ExtensionsCenter` 承载，见下）：注册到该槽的组件与 `settings.item.<extId>` 卡片一并按扩展分组渲染，并注入 `settingsScope` 读写代理。
 - `settings.item.<extId>` — 扩展设置卡片（2026-08-17；2026-08-20 起展示于**扩展中心底部**，随插件 inventory）：按扩展 id 派发一张卡片，组件经 `settingsScope` prop 读写设置键（见下）。
-- `settings.subnav.session-memory` — 「会话与记忆」子导航的一个标签（list）。`id` 命中内置标签（`session`、`memory`、`prompts`）时替换该标签的内容，并可用 `label` 覆盖标签名；其他 `id` 追加为新标签。这是“功能位于既有设置页内、而不是自成一页”时使用的席位：记忆后端设置就走这里，后端插件因此可以在不新增导航页的前提下提供自己的面板。没有条目命名该标签时渲染内置内容，贡献编译失败时同样回退内置内容。
-- `settings.general.item` — 「常规」页的行级偏好席位（精确 list 槽）：功能插件贡献一行偏好即可，无需整页；常规页插件在注册时用 `provides` 声明该席位并在页内渲染（dsh `children` = 声明即授权，寿命随该页）。行自己负责文案、当前值与写入。
-- `settings.item.<page>.<row>` — 页面自有行/分区席位（dsh `children` 粒度）：声明该页的插件在注册时用 `provides` 声明它渲染的子席位，并在页内声明位置渲染，`settings.item.<page>.*` 不会变成导航项；设置壳不再按前缀扫描兜底渲染，未被页面声明/渲染的席位不渲染——同一席位只有一个父级渲染。插件**自己选择座位**：放页内行、放扩展中心（`settings.item.<extId>`）、或两处都注册；组件收到注入的 `slot`，可为不同座位渲染不同内容。当前座位按 list 语义挂载（dsh 的 `children` 容量声明——`single`/`keyed`——尚未实现）。`ui-theme` 用 `settings.item.appearance.rail` 把滚动条设置放回外观页（与 dsh 的 theme bundle 同构）；外观页插件声明并渲染该席位与 `settings.item.appearance.seasonal`。
+- `settings.subnav.session-memory` — 「会话与记忆」子导航的一个标签（list）。`id` 命中内置标签（`session`、`memory`、`prompts`）时替换该标签的内容，并可用 `label` 覆盖标签名；其他 `id` 追加为新标签。这是“功能位于既有设置页内、而不是自成一页”时使用的插槽：记忆后端设置就走这里，后端插件因此可以在不新增导航页的前提下提供自己的面板。没有条目命名该标签时渲染内置内容，贡献编译失败时同样回退内置内容。
+- `settings.general.item` — 「常规」页的行级偏好插槽（精确 list 槽）：功能插件贡献一行偏好即可，无需整页；常规页插件在注册时用 `provides` 声明该插槽并在页内渲染（dsh `children` = 声明即授权，寿命随该页）。行自己负责文案、当前值与写入。
+- `settings.item.<page>.<row>` — 页面自有行/分区插槽（dsh `children` 粒度）：声明该页的插件在注册时用 `provides` 声明它渲染的子插槽，并在页内声明位置渲染，`settings.item.<page>.*` 不会变成导航项；设置壳不再按前缀扫描兜底渲染，未被页面声明/渲染的插槽不渲染——同一插槽只有一个父级渲染。插件**自己选择插槽**：放页内行、放扩展中心（`settings.item.<extId>`）、或两处都注册；组件收到注入的 `slot`，可为不同插槽渲染不同内容。当前插槽按 list 语义挂载（dsh 的 `children` 容量声明——`single`/`keyed`——尚未实现）。`ui-theme` 用 `settings.item.appearance.rail` 把滚动条设置放回外观页（与 dsh 的 theme bundle 同构）；外观页插件声明并渲染该插槽与 `settings.item.appearance.seasonal`。
 
 **设置面板宿主**（2026-10-10）：注册到 `settings.extensions` 的组件由**扩展控制中心**底部
 的「扩展设置」分区承载 —— 与 `settings.item.<extId>` 卡片同框，按 `extensionId`（扩展入口路径）
@@ -253,7 +253,7 @@ pi.registerDestination({
 
 **与 slots 的分工**：目的地负责**导航**（左侧栏那一列按钮），`sidebar.panel.<destination id>` 负责**那个目的地自己的二级面板**——两者是两件事，可以只注册其一。只注册目的地则悬停浮不出面板、停靠时左列留空；只注册面板则没有入口。面板 id 不是宿主写死的白名单：活动或悬停目的地声明的那个 id 就是 `data-panel` 的值，所以插件目的地可以指向自己的 pane。
 
-**与 `gen-slot-catalog` 的关系**：目的地不是席位，不进槽位目录——`gen-slot-catalog` 不扫 `destinations.register`。插件编译清单会记录 `destinations` 这一可选面（与 `toolViews`、`widgets`、`statusBar`、`skins` 同一张表），声明没有贡献的插件会被 collector 跳过；这张表同时认平铺的 `registerDestination` 与 `ctx.destinations.register` 两种写法。daemon 把这些目的地随 `extensions.list` 下发；较旧的 daemon 不下发该字段时，客户端读作「没有贡献」，照常显示内建目的地。
+**与 `gen-slot-catalog` 的关系**：目的地不是插槽，不进槽位目录——`gen-slot-catalog` 不扫 `destinations.register`。插件编译清单会记录 `destinations` 这一可选面（与 `toolViews`、`widgets`、`statusBar`、`skins` 同一张表），声明没有贡献的插件会被 collector 跳过；这张表同时认平铺的 `registerDestination` 与 `ctx.destinations.register` 两种写法。daemon 把这些目的地随 `extensions.list` 下发；较旧的 daemon 不下发该字段时，客户端读作「没有贡献」，照常显示内建目的地。
 
 **启停**：注册属于扩展实例，卸载、热重载与会话关闭时一并释放，重新注册同 id 即覆盖（重载安全）。目的地本身没有内建回退——停用插件或编译失败时那一行消失，宿主不会保留一份离线版本。已经打开的会话不随之丢失（它是普通会话，仍可从「首页」进入）。参考实现：`apps/desktop/src/plugins/bot-lane`（贡献 `bot` 目的地与 `sidebar.panel.bot`）。
 
@@ -493,7 +493,7 @@ pi.registerScrollbarSkin({
 - **校验**：loader 要求 `id`/`displayName`/`base`/三个颜色/数值 `size`；颜色值若含 `url()`、`image-set()`、`expression()` 直接抛错（这些值会写入 CSS 自定义属性，不能成为网络/执行面）；`pacGlyph` 只接受 `data:` URL。
 - **数据流**：daemon 装载 → `collectScrollbarSkins` → `extensions.list.scrollbarSkins` → 桌面 `useExtensionScrollbarSkins`（ChatView）→ `scrollbar-skins` 宿主模块 → 原生条皮肤应用与外观选择器读同一份目录。
 - **优先级**：contributed → imported（用户导入的 zip）→ built-in，按 `id` 去重，插件可覆盖内置皮肤。插件停用后 contributed 清空，内置目录仍在，轨不会失去皮肤。
-- **内置目录归 `ui-theme` 渲染端 bundle 所有**：`packages/client/ui-theme/` 内的 `skins.ts` 定义 classic / builtin-snake / builtin-gummy-rainbow（配方 CSS 在 `skins.css`，原生条只换色与拇指配方，见 ADR 0008），`settings.tsx` 提供外观卡；`index.ts` 只注册 `settings.item.appearance.rail` 一个席位。bundle 停用或编译失败时仅外观卡消失，`classic` 配方与原生条仍工作。
+- **内置目录归 `ui-theme` 渲染端 bundle 所有**：`packages/client/ui-theme/` 内的 `skins.ts` 定义 classic / builtin-snake / builtin-gummy-rainbow（配方 CSS 在 `skins.css`，原生条只换色与拇指配方，见 ADR 0008），`settings.tsx` 提供外观卡；`index.ts` 只注册 `settings.item.appearance.rail` 一个插槽。bundle 停用或编译失败时仅外观卡消失，`classic` 配方与原生条仍工作。
 - **daemon 主题插件仍可贡献皮肤**：`registerScrollbarSkin` 是给 daemon 侧主题包的稳定缝；内置目录不再由 `builtin-themes` 注册，避免两个所有者。
 - **编译插件共享注册表**：`scrollbar-skins` 在 `EXTENSION_HOST_MODULES` 中（路径 `plugins/ui-theme/skins`），编译后的外观卡读取的是宿主实例，而不是打包副本（见 §19）。
 - **参考实现**：`packages/client/ui-theme/`（`skins.ts` / `skins.css` / `settings.tsx` / `index.ts`）。
@@ -849,7 +849,7 @@ Preset 组合同一套规则：同一 runtime 上同一 preset 只挂载一次�
 `export default` 组件外,**可以**再导出一个 `apply(ctx)`:
 
 ```ts
-export default function Panel(props) { ... }   // 必选:挂到座位里的组件
+export default function Panel(props) { ... }   // 必选:挂到插槽里的组件
 
 export function apply(ctx: PluginClientContext): void {   // 可选:模块级装配
   const style = document.createElement("style");
@@ -868,7 +868,7 @@ export function apply(ctx: PluginClientContext): void {   // 可选:模块级装
 |---|---|
 | `effect(dispose, label?)` | 登记一次拆卸。**逆序执行**(后装的贡献可能依赖先装的) |
 | `signal: AbortSignal` | 本模块被取代/卸载时中止;交给 `fetch`/`EventSource`,不要手工跟踪生命周期 |
-| `slot: string` | 挂载到的座位(`conversation.input.model`、`settings.section` …) |
+| `slot: string` | 挂载到的插槽(`conversation.input.model`、`settings.section` …) |
 | `extensionId: string` | 产出该组件的扩展入口路径 |
 
 ### 为什么必须存在这条缝

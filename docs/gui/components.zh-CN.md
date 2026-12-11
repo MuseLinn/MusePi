@@ -60,24 +60,26 @@ scope:
 
 ## UI 能力包
 
-每个 UI 能力拥有一个 `packages/client/<能力>` 目录下的包，名为 `@musepi/client-<能力>`（dsh 的 `dsh-client-<能力>` 在这里折叠成产品 scope）。组件与 CSS Modules 在 `src/client/`，座位在 `src/client/contract/slots.ts` 声明，桌面宿主按座位渲染宿主适配器。只有存在真实消费者时才声明座位；组件在座位与测试迁入时一起迁入。
+每个 UI 能力拥有一个 `packages/client/<能力>` 目录下的包，名为 `@musepi/client-<能力>`（dsh 的 `dsh-client-<能力>` 在这里折叠成产品 scope）。组件与 CSS Modules 在 `src/client/`，插槽在 `src/client/contract/slots.ts` 声明，桌面宿主按插槽渲染宿主适配器。只有存在真实消费者时才声明插槽；组件在插槽与测试迁入时一起迁入。
 
-### 座位、贡献与 fallback 规则
+### 插槽、贡献与 fallback 规则
 
-**默认 UI 本身就是这个座位的贡献，而不是它旁边的一份硬编码拷贝**：座位渲染注册进来的东西，没人注册就什么都不画。把 app 自己的实现写两遍——一份当插件贡献、一份当硬编码 `fallback`——就是让同一个设置有两个家，迟早漂移。两个参考实现都是这么做的（`ds-bot` 的默认设置行本身就是 `slots.register({ name: 'settings.general.item', … })`，客户端里根本没有槽位 fallback；`dsh` 让默认 UI 本身成为插件，fallback 只留给下面两种窄情形）。
+**默认 UI 本身就是这个插槽的贡献，而不是它旁边的一份硬编码拷贝**：插槽渲染注册进来的东西，没人注册就什么都不画。把 app 自己的实现写两遍——一份当插件贡献、一份当硬编码 `fallback`——就是让同一个设置有两个家，迟早漂移。两个参考实现都是这么做的（`ds-bot` 的默认设置行本身就是 `slots.register({ name: 'settings.general.item', … })`，客户端里根本没有槽位 fallback；`dsh` 让默认 UI 本身成为插件，fallback 只留给下面两种窄情形）。
 
 `SlotComponentHost` 的 `fallback` 只为两种情形存在：
 
-- **座位不能留白** —— 拥有者有内置读数的信息面板。只在没有任何可渲染贡献时才渲染 fallback。
-- **`overlay` —— fallback 里持有状态。** 输入卡座位的 fallback 就是真正的 composer，草稿住在它里面。带 `overlay` 时 fallback 在整个座位生命周期里保持挂载：它就是可见内容时包在一层 `display: contents` 的盒子里（这样它按直接子元素参与布局），有贡献接管时切成 `display: none`。**绝不要条件渲染或卸载它**——那正是打字打到一半草稿消失的原因。`test/slot-host-overlay.test.tsx` 同时钉住节点身份与两种 display 状态。
+- **插槽不能留白** —— 拥有者有内置读数的信息面板。只在没有任何可渲染贡献时才渲染 fallback。
+- **`overlay` —— fallback 里持有状态。** 输入卡插槽的 fallback 就是真正的 composer，草稿住在它里面。带 `overlay` 时 fallback 在整个插槽生命周期里保持挂载：它就是可见内容时包在一层 `display: contents` 的盒子里（这样它按直接子元素参与布局），有贡献接管时切成 `display: none`。**绝不要条件渲染或卸载它**——那正是打字打到一半草稿消失的原因。`test/slot-host-overlay.test.tsx` 同时钉住节点身份与两种 display 状态。
 
 | 包 | 负责 | 状态 |
 | --- | --- | --- |
 | `@musepi/client-ui-slots` | `defineSlot` 与声明权威的再导出 | 已落地 |
-| `@musepi/client-ui-conversation` | composer、input、hero、chat-node 与 session-info 座位 | 契约已落地；组件仍在 `apps/desktop` |
-| `@musepi/client-ui-shell` | main、panel、rail、shell-overlay 与 browser-host 座位 | 契约已落地 |
-| `@musepi/client-ui-settings` | settings extension、section 与 item 座位 | 契约已落地 |
-| `@musepi/client-ui-sidebar` | sidebar-panel 座位 | 契约已落地 |
+| `@musepi/client-ui-composer` | composer bar/dock 与 input 插槽 | 契约已落地 |
+| `@musepi/client-ui-conversation` | hero、chat-node 与 session-info 插槽 | 契约已落地；组件仍在 `apps/desktop` |
+| `@musepi/client-ui-layout` | main、panel、rail、shell-overlay 与 browser-host 插槽 | 契约已落地 |
+| `@musepi/client-ui-shell` | client-ui-layout 的兼容 barrel | 已落地（barrel） |
+| `@musepi/client-ui-settings` | settings extension、section 与 item 插槽 | 契约已落地 |
+| `@musepi/client-ui-sidebar` | sidebar-panel 插槽 | 契约已落地 |
 | `@musepi/client-locale` | 类型化词表、locale 偏好、编译期 en parity | 已落地 |
 | `@musepi/client-ui-primitives` | `FoldRegion`、`Reveal`（含 `useCollapse`）、`SearchField` 与滚动边缘羽化（`useScrollShadow` / `useDeepScrollShadow`） | 已落地 |
 | `@musepi/client-ui-charts` | 零依赖响应式图表 | 已落地 |
@@ -87,7 +89,7 @@ scope:
 
 **命名。** `client-ui-plugin-market` 对应 dsh 的 `ui-plugin-market`，持有插件目录网格；peer 绑定（`MarketplacePanel` → `SessionClient`）留在 `client-core` 作为宿主适配器。`client-ui-charts` 是软件自己的图表（设置 → 用量）。模型写的 ```ui 回答块属于独立的 `client-ui-answer-blocks` 包：块目录里的 `BarChart`/`LineChart` 是模型可见的块类型，不是这些 React 组件。若把设置里的用量页抽出来，它是 `client-ui-usage`，不是 Cordis 插件。
 
-迁移期间桌面宿主在 `slot-host.tsx` 里再导出已搬走的座位常量，现有 import 不变；新代码直接引用能力包。
+迁移期间桌面宿主在 `slot-host.tsx` 里再导出已搬走的插槽常量，现有 import 不变；新代码直接引用能力包。设置与侧栏目前仍是单个契约包：按 dsh 粒度它们要等到页面/面板成为插件时才逐页/逐面板拆分，MusePi 的页面当前仍是桌面内置分区，为尚不存在的消费者先拆包只是仪式（上文原则：有真实消费者才声明）。
 
 ## 桌面壳（`apps/desktop/src/components/`）
 

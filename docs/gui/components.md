@@ -62,24 +62,26 @@ The floating pane is one primitive: `liquid-glass.css` paints it, `tokens.css` o
 
 ## UI capability packages
 
-A UI capability owns one package at `packages/client/<capability>`, named `@musepi/client-<capability>` (dsh's `dsh-client-<capability>` collapses into our product scope). Components and their CSS Modules live in `src/client/`, seats are declared in `src/client/contract/slots.ts`, and the desktop host renders one adapter per seat. Declare a seat only with a real consumer; components move in with their seats and tests.
+A UI capability owns one package at `packages/client/<capability>`, named `@musepi/client-<capability>` (dsh's `dsh-client-<capability>` collapses into our product scope). Components and their CSS Modules live in `src/client/`, slots are declared in `src/client/contract/slots.ts`, and the desktop host renders one adapter per slot. Declare a slot only with a real consumer; components move in with their slots and tests.
 
-### Seats, contributions and the fallback rule
+### Slots, contributions and the fallback rule
 
-The default UI is itself a contribution to the seat, not a hardcoded copy beside it: a seat renders what is registered, and an unregistered seat renders nothing. Writing the app's own implementation twice — once as a plugin contribution, once as a hardcoded `fallback` — gives one setting two homes that drift. The reference clients both work this way (`ds-bot` registers its default settings rows with `slots.register({ name: 'settings.general.item', … })` and never keeps a slot fallback; `dsh` makes the default UI a plugin and reserves its fallback for the narrow cases below).
+The default UI is itself a contribution to the slot, not a hardcoded copy beside it: a slot renders what is registered, and an unregistered slot renders nothing. Writing the app's own implementation twice — once as a plugin contribution, once as a hardcoded `fallback` — gives one setting two homes that drift. The reference clients both work this way (`ds-bot` registers its default settings rows with `slots.register({ name: 'settings.general.item', … })` and never keeps a slot fallback; `dsh` makes the default UI a plugin and reserves its fallback for the narrow cases below).
 
 `SlotComponentHost`'s `fallback` exists for exactly two cases:
 
-- **The seat must never be blank** — a readout panel whose owner ships a built-in reading. The fallback renders only when no contribution is renderable.
-- **`overlay` — the fallback holds state.** The composer seat's fallback *is* the real composer, so the draft lives inside it. With `overlay` the fallback stays mounted for the whole life of the seat: wrapped in a `display: contents` box while it is the visible content (so it lays out as a direct child), and switched to `display: none` when a contribution takes over. Never render it conditionally or unmount it — that is how a draft disappears mid-typing. `test/slot-host-overlay.test.tsx` pins both the identity and the two display modes.
+- **The slot must never be blank** — a readout panel whose owner ships a built-in reading. The fallback renders only when no contribution is renderable.
+- **`overlay` — the fallback holds state.** The composer slot's fallback *is* the real composer, so the draft lives inside it. With `overlay` the fallback stays mounted for the whole life of the slot: wrapped in a `display: contents` box while it is the visible content (so it lays out as a direct child), and switched to `display: none` when a contribution takes over. Never render it conditionally or unmount it — that is how a draft disappears mid-typing. `test/slot-host-overlay.test.tsx` pins both the identity and the two display modes.
 
 | Package | Owns | Status |
 | --- | --- | --- |
 | `@musepi/client-ui-slots` | `defineSlot` and the declaration authority | landed |
-| `@musepi/client-ui-conversation` | composer, input, hero, chat-node and session-info seats | contract only; components still in `apps/desktop` |
-| `@musepi/client-ui-shell` | main, panel, rail, shell-overlay and browser-host seats | contract landed |
-| `@musepi/client-ui-settings` | settings extension, section and item seats | contract landed |
-| `@musepi/client-ui-sidebar` | sidebar-panel seats | contract landed |
+| `@musepi/client-ui-composer` | composer bar/dock and input slots | contract landed |
+| `@musepi/client-ui-conversation` | hero, chat-node and session-info slots | contract only; components still in `apps/desktop` |
+| `@musepi/client-ui-layout` | main, panel, rail, shell-overlay and browser-host slots | contract landed |
+| `@musepi/client-ui-shell` | compatibility barrel over client-ui-layout | landed (barrel) |
+| `@musepi/client-ui-settings` | settings extension, section and item slots | contract landed |
+| `@musepi/client-ui-sidebar` | sidebar-panel slots | contract landed |
 | `@musepi/client-locale` | typed dictionaries, locale preference, compile-time en parity | landed |
 | `@musepi/client-ui-primitives` | `FoldRegion`, `Reveal` (with `useCollapse`), `SearchField`, and scroll-edge feathering (`useScrollShadow` / `useDeepScrollShadow`) | landed |
 | `@musepi/client-ui-charts` | zero-dependency responsive charts | landed |
@@ -89,7 +91,7 @@ The default UI is itself a contribution to the seat, not a hardcoded copy beside
 
 **Naming.** `client-ui-plugin-market` is dsh's `ui-plugin-market` and holds the plugin catalog grid; the peer binding (`MarketplacePanel` → `SessionClient`) stays in `client-core` as the host adapter. `client-ui-charts` holds the app's own charts (settings → usage). Model-authored ```ui answer blocks belong to a separate `client-ui-answer-blocks` package: the block catalog's `BarChart`/`LineChart` are model-visible block types, not these React components. A settings usage page, if extracted, is `client-ui-usage`, not a Cordis plugin.
 
-The desktop host re-exports the moved seat constants from `slot-host.tsx` during migration, so existing imports keep working; new code imports the capability package directly.
+The desktop host re-exports the moved slot constants from `slot-host.tsx` during migration, so existing imports keep working; new code imports the capability package directly. Settings and sidebar stay single contract packages for now: at dsh granularity they split per page/panel plugin, and MusePi's pages are still built-in desktop sections — a package with no consumer yet would be ceremony (declare a slot/package only with a real consumer, per above).
 
 ## Desktop shell (`apps/desktop/src/components/`)
 
