@@ -1,0 +1,90 @@
+/**
+ * The team section of a bot session's system prompt.
+ *
+ * A bot used to learn its team from almost nothing: the persona said who IT
+ * was, and nothing said who else existed, which tools reach them, or which
+ * verb creates a teammate. Asked to test private + group chat, a bot quite
+ * reasonably reported that it had `bot_profile` and `bot_message`, that
+ * `list_agents` showed "No other agents", and that creating bots was somebody
+ * else's job — every clause true of the tools it had been given, and the
+ * whole answer wrong about the fleet. The tools exist now (`list_bots`,
+ * `create_bot`, `create_group`, `post_to_group`); this section is what tells
+ * the model they exist and which one answers which question, and it carries a
+ * roster snapshot so the first turn does not need a discovery call to know
+ * the team is not empty.
+ *
+ * The snapshot is taken when the session is built and goes stale the moment a
+ * bot is created through `create_bot`; that is why the section says, in its
+ * first line, that `list_bots` is the truth and the snapshot is a starting
+ * point. DS Bot's prompt carries the same sentence for the same reason.
+ *
+ * Pure: the caller reads the stores and hands the rows in, so the rendering
+ * is testable without a filesystem and the section has exactly one author.
+ */
+import type { GroupIdentity } from "../groups/store";
+import type { BotIdentity } from "./store";
+
+export interface BotTeamPromptInput {
+	/** The bot this session belongs to. */
+	bot: Pick<BotIdentity, "id" | "name" | "main">;
+	/** Every bot on the machine, itself included. */
+	bots: readonly Pick<BotIdentity, "id" | "name" | "title" | "main" | "archivedAt">[];
+	/** Every group on the machine. */
+	groups: readonly Pick<GroupIdentity, "id" | "name" | "memberIds" | "dm">[];
+}
+
+/** One roster line: name, id, role label and marks, duty-only facts per bot. */
+function botLine(bot: BotTeamPromptInput["bots"][number], selfId: string): string {
+	const marks = [
+		bot.id === selfId ? "你自己" : null,
+		bot.main === true ? "主 bot（可 create_bot / create_group）" : null,
+		bot.title?.trim() ? bot.title.trim() : null,
+		bot.archivedAt !== undefined ? "已归档" : null,
+	]
+		.filter((entry): entry is string => entry !== null)
+		.join(" · ");
+	return `- ${bot.name}（id: ${bot.id}）${marks ? ` — ${marks}` : ""}`;
+}
+
+/** The appended system-prompt section describing this bot's team surface. */
+export function renderBotTeamSection(input: BotTeamPromptInput): string {
+	const { bot, bots, groups } = input;
+	const others = bots.filter(entry => entry.id !== bot.id);
+	const main = bots.find(entry => entry.main === true);
+	const lines = [
+		"## 你的队伍",
+		"",
+		`你是一个名为「${bot.name}」（id: ${bot.id}）的 bot，运行在自己的会话里，工作目录、模型与记忆都属于你自己。队伍的现状以 \`list_bots\` 为准——它变化时以工具返回为准，不要凭这段快照或记忆作答。`,
+		"",
+		"和其他 bot 打交道只有这四个工具（工作台的 `list_agents` / `send_message` 在本会话不可用，它们描述的是子代理，不是你的队友）：",
+		"",
+		"- **发现**：`list_bots` 列出全部 bot 与群组（id、名字、主 bot 标记、群成员）。需要知道谁存在、谁能建群、某个名字对应哪个 id 时先调它，不要编造。",
+		"- **私聊**：`bot_message` 给某个 bot 发消息——`ask` 等它回复并把回复带回，`tell` 交付已完成的工作（对方被唤醒），`note` 留一条不唤醒对方的静默便签。对方看不到本次对话，消息必须自包含。",
+		"- **群聊**：`post_to_group` 往你所在的群里以你的名义发一条消息并收集回复（你不会答自己）。先 `list_bots` 确认群名与成员。",
+		"- **建队友/建群**：只有主 bot 能 `create_bot` / `create_group`。若你不是主 bot，用 `bot_message`（ask）请主 bot 代建并说清建什么；对方因权限拒绝时把这点如实告诉人，不要假装已建好。",
+		"",
+		others.length > 0 ? "当前队伍快照（建会话时）： " : "当前队伍快照（建会话时）： 只有你自己，还没有其他 bot。 ",
+	];
+	if (others.length > 0) {
+		for (const other of others) lines.push(botLine(other, bot.id));
+	}
+	if (groups.length > 0) {
+		lines.push("已有的群：");
+		for (const group of groups) {
+			const names = group.memberIds.map(id => bots.find(entry => entry.id === id)?.name ?? id).join("、");
+			lines.push(`- ${group.name}（id: ${group.id}）${group.dm === true ? " · 私聊" : ""} — 成员：${names}`);
+		}
+	}
+	if (main && main.id !== bot.id) {
+		lines.push("", `主 bot 是「${main.name}」（id: ${main.id}）：创建 bot 或群组的事它有权决定，你可以请它代建。`);
+	}
+	if (others.length === 0) {
+		lines.push(
+			"",
+			bot.main === true
+				? "你是主 bot：需要队友时用 `create_bot` 建，再用 `create_group` 把大家拉进群，然后 `post_to_group` 跑群聊。"
+				: "队伍里没有主 bot 或主 bot 不是你：需要队友时先向人如实说明当前没有可创建的 bot，或请已存在的主 bot 代建（用 `list_bots` 确认谁是主 bot）。",
+		);
+	}
+	return lines.join("\n");
+}

@@ -59,8 +59,24 @@ export type BuiltinToolName = (typeof BUILTIN_TOOL_NAMES)[number];
  */
 export const PLUGIN_TOOL_NAMES = ["widget", "board"] as const;
 
+/**
+ * Bot-lane tools, injected into a bot's own session by the daemon host rather
+ * than the built-in factory table. They are part of the nameable vocabulary
+ * (a preset or `--tools` list may name them; outside a bot session they simply
+ * never register), so the vocabulary must know them even though no factory
+ * builds them.
+ */
+export const BOT_TOOL_NAMES = [
+	"bot_profile",
+	"bot_message",
+	"list_bots",
+	"create_bot",
+	"create_group",
+	"post_to_group",
+] as const;
+
 /** Every tool name a user may name in `--tools`, an advisor config or a preset. */
-export const KNOWN_BUILTIN_TOOL_NAMES = [...BUILTIN_TOOL_NAMES, ...PLUGIN_TOOL_NAMES] as const;
+export const KNOWN_BUILTIN_TOOL_NAMES = [...BUILTIN_TOOL_NAMES, ...PLUGIN_TOOL_NAMES, ...BOT_TOOL_NAMES] as const;
 
 export const HIDDEN_TOOL_NAMES = ["yield", "goal", "think"] as const;
 

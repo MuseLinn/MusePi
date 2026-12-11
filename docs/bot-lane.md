@@ -7,6 +7,7 @@ scope:
   - packages/coding-agent/src/bots
   - packages/coding-agent/src/daemon/services/bot-service.ts
   - packages/coding-agent/src/daemon/session-host.ts
+  - packages/coding-agent/src/tools/bot-team.ts
   - packages/coding-agent/src/daemon/session-list-kind.ts
   - packages/wire/src/index.ts
   - apps/desktop/src/plugins/bot-lane
@@ -291,7 +292,7 @@ The model is the one field that must also reach the runtime: a bot's `model` ove
 
 **Delete** is the menu's last item and asks first: the confirm says what goes (the conversation and the persona notes) and what stays (the workspace, which may be one of the person's own folders). The main bot offers no delete at all — the bot the lane opens by default is not removed by reflex, and the reference hides the action rather than refusing it after the click. A delete the host refuses (a streaming turn) leaves the row in place and reports why; the row disappears only after the daemon answers.
 
-**Create** pre-fills a free name (`Bot`, `Bot 2`, …) so it is one Enter press, and opens the new bot's conversation once it exists — a created-but-unopened bot leaves the person unsure whether it worked. The first bot in an empty lane becomes the main one.
+**Create** pre-fills a free name (`Bot`, `Bot 2`, …) so it is one Enter press, and opens the new bot's conversation once it exists — a created-but-unopened bot leaves the person unsure whether it worked. The first bot in an empty lane becomes the main one. The form's head is a row — face beside name and role label — with the one-line description and a single IDENTITY note ("who it is") as ordinary body fields, and the look picker collapsed behind its own toggle: who the bot is comes before its face, and the full persona tabs stay in settings for a bot that exists. Editing the role label or description alone is a real edit now (both count toward the form's dirty state and save).
 
 **A new bot asks what it is for.** The reference clients put a "set me up" step under a new bot's greeting; here the empty conversation carries it instead, because that is the moment it is useful and the transcript is otherwise blank. One sentence goes to the bot's `IDENTITY` note through `bot.personaWrite` — one part only, never the whole persona. A separate "job" field would be a second place saying who the bot is, and the two would drift; the identity note is already folded into the system prompt and is editable afterwards in Bot settings.
 
@@ -352,12 +353,27 @@ Mobile and web peers do not read `session.list`; they render the host's `workspa
 
 The card also carries `ownerName`, because a peer has no way to look an identity up: it never calls `bot.list`, so the card is the only artifact it receives. Without the name, every bot row in the mobile directory showed its transcript's auto title — several bots all reading 新会话, with nothing saying which one you were about to open. A bot or room row now leads with that name and puts the transcript's title on the second line, where a project row keeps its path; a bot's folder says nothing about who it is. The name is read once by the host through the same cached lookup `session.list` uses, so a rename reaches every client on the next push, and it stays absent for a project card or a deleted identity — the row then falls back to its title rather than showing an empty name slot.
 
+## The team's verbs
+
+A bot reaches its team through its own tools — one per verb, the references' shape (DS Bot's `list_bots` / `create_bot` / `create_group` / `post_to_group`, OpenMausBot's agents bridge carrying the same four):
+
+| Tool | What it does |
+| --- | --- |
+| `list_bots` | Every bot (id, name, title, description, model, marks) and every group (members, answering rule, `dm`), read fresh; marks `self` and states `canCreate`. |
+| `bot_message` | Private message to one bot: `ask` waits for the reply, `tell` wakes it without waiting, `note` leaves a silent note. |
+| `create_bot` | A new identity from a name (the id is minted collision-free) plus optional title, description, persona notes, model, preset and workspace — validated by the same workspace law `bot.upsert` enforces. |
+| `create_group` | A new room over resolved members; the creator joins automatically as first member, the name defaults to the member names, and the answering rule may be chosen. |
+| `post_to_group` | Post into a room the sender belongs to: the line lands under the posting bot's own name, then the routed members answer in their own sessions and their replies come back in the result. The poster never answers its own post. |
+| `bot_profile` | The bot's own name, face, colour and persona notes. |
+
+Two gates live in the tools, not in prompting. **Only the main bot creates**: a refusal names the main bot and sends the asker to it with `bot_message` (ask), because the lane's one `main` is its accountable head — the same rule DS Bot applies to a Main Bot. **A duplicate display name is refused** at creation, so name-based addressing never becomes ambiguous after the fact. A system-prompt team section (`bots/team-prompt.ts`) states all of this — plus a roster snapshot from session build time — because tools the model does not know exist might as well not: `list_bots` remains the truth when the snapshot goes stale. Group posting reuses the room turn itself (`runRoomTurn` with the poster as speaker), so routing, the decider and member attribution are the person's and the bot's one path, not two. Every verb has a transcript card (`bot-team.tsx` in client-core) so a refused call in the bot lane — shown even with tool cards hidden — reads as a reason, not a JSON dump.
+
 ## What a bot session deliberately without
 
 A bot runs the standard harness — the same tools, presets and prompt assembly as the workbench — minus a small, named set. The lane's rules live in one module (`src/bots/lane-policy.ts`) and are applied to that session's **settings clone**, never to the shared discovery cache other sessions read, so a workbench session keeps its own behaviour.
 
 - **No advisor.** `advisor.enabled` is forced off in the lane's clone *and* `SessionAdvisors` refuses every enable request for the session (`lockedOff`), so a global setting, `/advisor`, or `session.setAdvisorEnabled` all answer "off". An advisor exists to review a coding run; in someone's bot conversation it would speak a second voice the lane offers no control to silence. The workbench is unchanged. There is no bot-facing advisor surface to hide — the bot panel, manage sheet and settings never offered one.
-- **No coding-only tools.** `goal`, `task` and `workflow` are denied in bot sessions only, unioned with whatever the person already denies — the goal tool and delegation/subagents. `ask` is deliberately **kept**: it is the bot questionnaire (options, multi-select, custom text), and in a bot session it defaults to a non-blocking ask so the bot is not parked behind a card only a person can dismiss. Everything else stays: `bot_profile`, files, memory, knowledge, todo and scheduled tasks are the bot's working surface, not workbench extras.
+- **No coding-only tools, and no workbench peer verbs.** `goal`, `task` and `workflow` are denied in bot sessions only, unioned with whatever the person already denies — the goal tool and delegation/subagents. `send_message`, `list_agents` and `check_inbox` are denied for the same reason in the other direction: they address subagents *inside* the conversation, a bot spawns none, and their empty roster read as "no other agents" when a bot was asked about its team. The bot's peer surface is the team's verbs above. `ask` is deliberately **kept**: it is the bot questionnaire (options, multi-select, custom text), and in a bot session it defaults to a non-blocking ask so the bot is not parked behind a card only a person can dismiss. Everything else stays: `bot_profile`, files, memory, knowledge, todo and scheduled tasks are the bot's working surface, not workbench extras.
 - **Identity memory on.** When nothing is configured, `memory.backend` becomes `mnemopi` (the bank the daemon already scopes to `bot:<id>`) and `autolearn.enabled` / `memory.idleEnqueueEnabled` switch on, so a bot follows up its own memory after a turn and tidies it while idle. A backend the person chose explicitly is left alone, and so is one that was deliberately set to `off`.
 
 The overrides are applied **before** the tool slate is built — `memory.backend` decides whether the memory tools exist at all, so a value applied afterwards could only prune, never add — and re-asserted after the preset so a preset cannot re-enable what the lane forbids. Resume rebuilds the rules too: reactivation constructs a fresh session from the persisted owner, not from the create call.

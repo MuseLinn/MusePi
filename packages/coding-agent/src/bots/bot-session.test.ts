@@ -356,10 +356,29 @@ describe("bot lane policy", () => {
 		for (const name of ["goal", "task", "workflow"]) {
 			expect(botTools.has(name)).toBe(false);
 		}
+		// The workbench peer verbs describe subagents inside this conversation;
+		// a bot spawns none, and their empty roster read as "no teammates" when
+		// a bot asked about its team. The bot's own peer surface replaces them.
+		for (const name of ["send_message", "list_agents", "check_inbox"]) {
+			expect(botTools.has(name)).toBe(false);
+		}
 		// Identity and everyday working tools are NOT part of the denylist: a bot
 		// edits its files, remembers its person, runs scheduled work — and asks
 		// its person through the same questionnaire card the workbench renders.
-		for (const name of ["read", "write", "edit", "ask", "bot_profile", "knowledge", "todo"]) {
+		for (const name of [
+			"read",
+			"write",
+			"edit",
+			"ask",
+			"bot_profile",
+			"bot_message",
+			"list_bots",
+			"create_bot",
+			"create_group",
+			"post_to_group",
+			"knowledge",
+			"todo",
+		]) {
 			expect(botTools.has(name)).toBe(true);
 		}
 

@@ -68,17 +68,36 @@ export interface RoomTurnResult {
  */
 export async function runRoomTurn(
 	deps: RoomTurnDeps,
-	input: { groupId: string; text: string; picked?: readonly string[] },
+	input: {
+		groupId: string;
+		text: string;
+		picked?: readonly string[];
+		/** A member bot posting into its own room, instead of the person speaking.
+		 *  The line is attributed to that bot, and the poster is never routed back
+		 *  onto its own message — answering yourself turns one post into a loop. */
+		postedBy?: { kind: "bot"; botId: string };
+	},
 ): Promise<RoomTurnResult> {
 	const roomSessionId = await deps.roomSession(input.groupId);
-	// The person's line lands first: the members should read the room as it now
-	// stands, including the message that just arrived.
-	await deps.appendRoomMessage(roomSessionId, { speaker: { kind: "person" }, text: input.text });
+	// The triggering line lands first: the members should read the room as it now
+	// stands, including the message that just arrived. Whoever triggered the turn
+	// — the person, or a member bot posting through `post_to_group` — is its
+	// speaker; attributing a bot's post to the person would put words in the
+	// wrong mouth in the one timeline everyone reads.
+	const speaker = input.postedBy ?? ({ kind: "person" } as const);
+	await deps.appendRoomMessage(roomSessionId, { speaker, text: input.text });
 
 	const routed = await deps.route(input.groupId, input.text);
-	const targets = routed.kind === "everyone" ? await deps.memberIds(input.groupId) : routeTargets(routed);
+	const routedTargets = routed.kind === "everyone" ? await deps.memberIds(input.groupId) : routeTargets(routed);
+	const targets = input.postedBy ? routedTargets.filter(botId => botId !== input.postedBy!.botId) : routedTargets;
 	if (targets.length === 0) {
-		return { spoke: [], failed: [], ...(routed.kind === "none" ? { skipped: routed.reason } : {}) };
+		const skipped =
+			routed.kind === "none"
+				? routed.reason
+				: input.postedBy && routedTargets.length > 0
+					? "the routed answer was the posting bot itself"
+					: undefined;
+		return { spoke: [], failed: [], ...(skipped ? { skipped } : {}) };
 	}
 
 	// The reason travels with the turn: a member named by "@" answers a

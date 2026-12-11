@@ -11,6 +11,13 @@
  *   the user cannot see or stop it and is cancelled when the conversation moves
  *   on, so its conclusion is lost. A bot that needs parallel work hands it to
  *   another bot.
+ * - the workbench peer verbs (`send_message`, `list_agents`, `check_inbox`):
+ *   they address subagents INSIDE this conversation, and a bot session spawns
+ *   none (delegation is denied above), so the roster they report is empty by
+ *   construction. Offering them made bots answer "no other agents" when asked
+ *   about their team, because the tool named like discovery was describing a
+ *   different set. The bot's peer surface is its own: `list_bots` discovery,
+ *   `bot_message` private messages, `post_to_group` for rooms.
  *
  * `ask` is NOT on this list. The reference harness removes its own
  * `ask_user_question` only because bots get a different questionnaire tool in
@@ -37,7 +44,14 @@ import type { BotPermission } from "./store";
  * denying it here keeps a bot from acquiring it through a preset or goal mode
  * that would otherwise force the tool back in.
  */
-export const BOT_DENIED_TOOL_NAMES: readonly string[] = ["goal", "task", "workflow"] as const;
+export const BOT_DENIED_TOOL_NAMES: readonly string[] = [
+	"goal",
+	"task",
+	"workflow",
+	"send_message",
+	"list_agents",
+	"check_inbox",
+] as const;
 
 /**
  * Settings one bot session runs under, derived from the settings it inherits.

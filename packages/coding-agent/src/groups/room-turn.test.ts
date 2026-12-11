@@ -70,6 +70,38 @@ describe("runRoomTurn", () => {
 		expect(result).toEqual({ spoke: [], failed: [], skipped: "no-member" });
 	});
 
+	it("attributes a member bot's post to that bot and never routes it back to the poster", async () => {
+		const { deps, written, turns } = room({
+			routes: { 报平安: { kind: "everyone", reason: "default" } },
+		});
+		const result = await runRoomTurn(deps, {
+			groupId: "design",
+			text: "报平安",
+			postedBy: { kind: "bot", botId: "hagen" },
+		});
+		// The poster's line is the bot's own words in the one shared timeline —
+		// attributing it to the person would put words in the wrong mouth — and
+		// `everyone` still excludes the poster: answering yourself is a loop,
+		// not a conversation.
+		expect(written[0]).toEqual({ speaker: { kind: "bot", botId: "hagen" }, text: "报平安" });
+		expect(turns).toEqual(["leo"]);
+		expect(result.spoke.map(entry => entry.botId)).toEqual(["leo"]);
+	});
+
+	it("reports when the only routed answer was the posting bot itself", async () => {
+		const { deps, turns } = room({});
+		const result = await runRoomTurn(deps, {
+			groupId: "design",
+			text: "在吗",
+			postedBy: { kind: "bot", botId: "hagen" },
+		});
+		// The room's default responder IS the poster: filtering it leaves nobody
+		// to answer, and the caller must hear that instead of a silent success.
+		expect(turns).toEqual([]);
+		expect(result.spoke).toEqual([]);
+		expect(result.skipped).toBe("the routed answer was the posting bot itself");
+	});
+
 	it("does not record a member whose turn produced no prose", async () => {
 		const { deps, written } = room({ replies: { hagen: "  " } });
 		const result = await runRoomTurn(deps, { groupId: "design", text: "在吗" });

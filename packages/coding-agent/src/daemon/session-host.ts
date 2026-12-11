@@ -29,6 +29,7 @@ import type { AgentEvent } from "@musepi/pi-agent-core";
 import { AgentPauseGate } from "@musepi/pi-agent-core";
 import { DesktopSession } from "@musepi/pi-natives";
 import { getAgentDir, getSessionsDir, logger, removeWithRetries } from "@musepi/pi-utils";
+import { freeBotId } from "@musepi/pi-utils/bot-id";
 import {
 	advisorNoteText,
 	isTurnStartEntry,
@@ -44,7 +45,16 @@ import { MaterializedView, messageKey, type Static, type sessionSnapshot } from 
 import { botLaneSettings, botPermissionSettings } from "../bots/lane-policy";
 import { renderBotPersona } from "../bots/persona";
 import { pickBotSession, pickGroupSession } from "../bots/session-lookup";
-import { type BotIdentity, botNameForListing, listBots, readBot, resolveBotWorkspace } from "../bots/store";
+import {
+	type BotIdentity,
+	botNameForListing,
+	listBots,
+	readBot,
+	resolveBotWorkspace,
+	writeBot,
+	writeBotPersonaPart,
+} from "../bots/store";
+import { renderBotTeamSection } from "../bots/team-prompt";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
@@ -58,7 +68,9 @@ import { FileIndexService } from "../file-index";
 import { GoalContinuationController } from "../goals/continuation-controller";
 import { goalFromModeData } from "../goals/state";
 import { groupDecider } from "../groups/decider";
-import { type GroupIdentity, groupWorkspaceDir, readGroup } from "../groups/store";
+import { runRoomTurn } from "../groups/room-turn";
+import { resolveAutoChoice, routeMessage } from "../groups/routing";
+import { type GroupIdentity, groupWorkspaceDir, listGroups, readGroup, responderOf, writeGroup } from "../groups/store";
 import type { MCPManager, MCPServerConfig } from "../mcp";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
 import { initializeExtensions } from "../modes/runtime-init";
@@ -79,6 +91,13 @@ import { resolvePromptInput } from "../system-prompt";
 import type { ConfiguredThinkingLevel } from "../thinking";
 import { createBotMessageTool } from "../tools/bot-message";
 import { createBotProfileTool } from "../tools/bot-profile";
+import {
+	type BotTeamHandle,
+	createCreateBotTool,
+	createCreateGroupTool,
+	createListBotsTool,
+	createPostToGroupTool,
+} from "../tools/bot-team";
 import type { CollabToolHandle } from "../tools/collab";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
 import type { ScheduledTaskHandle } from "../tools/schedule-task";
@@ -159,11 +178,32 @@ async function botSessionPromptInputs(
 	const base = await desktopSessionPromptInputs(cwd);
 	if (!botId) return base;
 	const persona = renderBotPersona(botId, agentDir);
-	if (!persona) return base;
+	// The team section is not part of the persona: a bot with blank persona
+	// files still needs to know its team tools exist (that was the reported
+	// failure — persona-only prompting left a bot describing its fleet from
+	// the workbench peer roster). A roster that cannot be read contributes
+	// nothing rather than failing the session, the same degradation the
+	// persona itself gets.
+	let team: string | null = null;
+	try {
+		const bot = readBot(botId, agentDir);
+		if (bot) {
+			team = renderBotTeamSection({
+				bot: { id: bot.id, name: bot.name, main: bot.main },
+				bots: listBots(agentDir),
+				groups: listGroups(agentDir),
+			});
+		}
+	} catch (error) {
+		logger.warn("bot team section unreadable", { id: botId, error: String(error) });
+	}
+	const sections = [persona, team].filter((entry): entry is string => entry !== null && entry.length > 0);
+	if (sections.length === 0) return base;
+	const appended = sections.join(String.fromCharCode(10, 10));
 	const separator = String.fromCharCode(10, 10);
 	return {
 		...base,
-		appendSystemPrompt: base.appendSystemPrompt ? base.appendSystemPrompt + separator + persona : persona,
+		appendSystemPrompt: base.appendSystemPrompt ? base.appendSystemPrompt + separator + appended : appended,
 	};
 }
 
@@ -1661,12 +1701,191 @@ export class DaemonSessionHost {
 		return createPluginManagerTools(() => handle);
 	}
 
+	/** Resolve a bot by exact id, or by a display name only when ONE bot has it.
+	 *
+	 *  Opening or messaging the wrong teammate on a guess is worse than saying
+	 *  the name is ambiguous, which is why the name path refuses a tie instead
+	 *  of picking the first. Shared by `bot_message` and the team tools so both
+	 *  address the same roster the same way. */
+	#resolveBotTarget(target: string): { botId: string; name: string } | { error: string } {
+		const bots = listBots(this.agentDir());
+		const byId = bots.find(bot => bot.id === target);
+		if (byId) return { botId: byId.id, name: byId.name };
+		const byName = bots.filter(bot => bot.name === target);
+		if (byName.length === 1) return { botId: byName[0]!.id, name: byName[0]!.name };
+		if (byName.length > 1) {
+			return { error: `${byName.length} bots are named "${target}"; use an id instead` };
+		}
+		return { error: `no bot matches "${target}" (neither an id nor a display name)` };
+	}
+
+	/** Resolve a group the same way: exact id wins, a tied name refuses. */
+	#resolveGroupTarget(target: string): { groupId: string; name: string; memberIds: string[] } | { error: string } {
+		const groups = listGroups(this.agentDir());
+		const byId = groups.find(group => group.id === target);
+		if (byId) return { groupId: byId.id, name: byId.name, memberIds: [...byId.memberIds] };
+		const byName = groups.filter(group => group.name === target);
+		if (byName.length === 1)
+			return { groupId: byName[0]!.id, name: byName[0]!.name, memberIds: [...byName[0]!.memberIds] };
+		if (byName.length > 1) {
+			return { error: `${byName.length} groups are named "${target}"; use an id instead` };
+		}
+		return { error: `no group matches "${target}" (neither an id nor a display name)` };
+	}
+
+	/** The team handle behind `list_bots` / `create_bot` / `create_group` /
+	 *  `post_to_group`: store reads and writes for this session's bot. */
+	#botTeamHandle(self: string): BotTeamHandle {
+		const agentDir = () => this.agentDir();
+		return {
+			sender: () => self,
+			isMain: () => readBot(self, agentDir())?.main === true,
+			mainBot: () => {
+				const main = listBots(agentDir()).find(bot => bot.main === true);
+				return main ? { id: main.id, name: main.name } : null;
+			},
+			roster: () => {
+				const bots = listBots(agentDir());
+				const byId = new Map(bots.map(bot => [bot.id, bot]));
+				return {
+					bots: bots.map(bot => ({
+						id: bot.id,
+						name: bot.name,
+						...(bot.title ? { title: bot.title } : {}),
+						...(bot.description ? { description: bot.description } : {}),
+						...(bot.model ? { model: bot.model } : {}),
+						...(bot.main === true ? { main: true } : {}),
+						...(bot.pinned === true ? { pinned: true } : {}),
+						...(bot.hidden === true ? { hidden: true } : {}),
+						...(bot.archivedAt !== undefined ? { archived: true } : {}),
+					})),
+					groups: listGroups(agentDir()).map(group => ({
+						id: group.id,
+						name: group.name,
+						memberIds: [...group.memberIds],
+						memberNames: group.memberIds.map(id => byId.get(id)?.name ?? id),
+						responderKind: responderOf(group).kind,
+						...(group.dm === true ? { dm: true } : {}),
+					})),
+				};
+			},
+			resolveBot: target => this.#resolveBotTarget(target),
+			resolveGroup: target => this.#resolveGroupTarget(target),
+			createBot: input => {
+				const dir = agentDir();
+				const id = freeBotId(
+					input.name,
+					listBots(dir).map(bot => bot.id),
+				);
+				const identity: BotIdentity = {
+					id,
+					name: input.name,
+					...(input.title ? { title: input.title } : {}),
+					...(input.description ? { description: input.description } : {}),
+					...(input.model ? { model: input.model } : {}),
+					...(input.preset ? { preset: input.preset } : {}),
+					...(input.workspace ? { workspace: input.workspace } : {}),
+				};
+				// The same workspace law the session-create path enforces, checked
+				// at write time (like `bot.upsert`): a bot that could never start
+				// its session is never minted.
+				const workspace = resolveBotWorkspace(identity, dir);
+				if ("error" in workspace) return { error: workspace.error };
+				writeBot(identity, dir);
+				for (const part of ["identity", "soul", "user"] as const) {
+					const text = input[part];
+					if (text) writeBotPersonaPart(id, part, text, dir);
+				}
+				return { botId: id, name: input.name };
+			},
+			createGroup: input => {
+				const dir = agentDir();
+				const group: GroupIdentity = {
+					id: freeBotId(
+						input.name,
+						listGroups(dir).map(entry => entry.id),
+					),
+					name: input.name,
+					memberIds: [...input.memberIds],
+					...(input.bulletin ? { bulletin: input.bulletin } : {}),
+					...(input.responderKind === "everyone" || input.responderKind === "mentions"
+						? { responder: { kind: input.responderKind } }
+						: input.responderKind === "auto"
+							? {
+									responder: input.responderBotId
+										? { kind: "auto", fallbackBotId: input.responderBotId }
+										: { kind: "auto" },
+								}
+							: {
+									responder: {
+										kind: "member",
+										botId: input.responderBotId ?? input.memberIds[0] ?? "",
+									},
+								}),
+				};
+				writeGroup(group, dir);
+				return { groupId: group.id, name: group.name, memberIds: [...group.memberIds] };
+			},
+			postToGroup: input => this.postBotToGroup(input),
+			onChanged: () => this.#onBotsChanged?.(),
+		};
+	}
+
+	/** Post into a room as a member bot: the bot's line lands under its own name,
+	 *  then the routed members answer in their own sessions — the same turn the
+	 *  person's `group.send` runs, with the poster as speaker. Routing reuses
+	 *  the group's own rules (including the decider for `auto`) and passes the
+	 *  poster as `speakingAs`, so a direct room answers with the peer. */
+	async postBotToGroup(input: { groupId: string; fromBotId: string; text: string }): Promise<{
+		spoke: Array<{ botId: string; text: string }>;
+		failed: Array<{ botId: string; reason: string }>;
+		skipped?: string;
+	}> {
+		const agentDir = this.agentDir();
+		const route = async (groupId: string, text: string) => {
+			const group = readGroup(groupId, agentDir);
+			if (!group) return { kind: "none" as const, reason: "no-member" as const };
+			const bots = listBots(agentDir);
+			const members = group.memberIds.flatMap(id => {
+				const bot = bots.find(candidate => candidate.id === id);
+				return bot ? [{ id: bot.id, name: bot.name }] : [];
+			});
+			const routed = routeMessage({ group, members, text, speakingAs: input.fromBotId });
+			if (routed.kind !== "auto") return routed;
+			let choice: string | null = null;
+			try {
+				choice = await this.decideGroupResponder({ group, members, text });
+			} catch {
+				choice = null;
+			}
+			return resolveAutoChoice(choice, members, routed.fallbackBotId);
+		};
+		return runRoomTurn(
+			{
+				roomSession: async groupId => (await this.createSession({ groupId })).sessionId,
+				runMemberTurn: memberInput => this.runRoomMemberTurn(memberInput),
+				appendRoomMessage: (roomSessionId, message) => this.appendRoomMessage(roomSessionId, message),
+				route,
+				memberIds: async groupId => readGroup(groupId, agentDir)?.memberIds ?? [],
+				memberName: (_groupId, botId) => readBot(botId, agentDir)?.name ?? null,
+			},
+			{
+				groupId: input.groupId,
+				text: input.text,
+				postedBy: { kind: "bot", botId: input.fromBotId },
+			},
+		);
+	}
+
 	/** Offered only in a bot's own session: the model can change this bot's
-	 *  name, face and colour, and message its peers. A project or room session
-	 *  does not get either tool — it has no bot identity and no roster. */
+	 *  name, face and colour, message its peers, discover the team, create
+	 *  teammates and groups (main bot only), and post into its groups. A
+	 *  project or room session does not get any of these — it has no bot
+	 *  identity and no roster. */
 	#botProfileTools(botId: string | undefined): CustomTool[] {
 		if (!botId) return [];
 		const self = botId;
+		const team = this.#botTeamHandle(self);
 		return [
 			createBotProfileTool({
 				botId,
@@ -1675,22 +1894,13 @@ export class DaemonSessionHost {
 			}),
 			createBotMessageTool({
 				sender: () => self,
-				resolve: target => {
-					const bots = listBots(this.agentDir());
-					// An exact id wins outright; a name is accepted only when it
-					// identifies ONE bot, because opening or messaging the wrong
-					// teammate on a guess is worse than saying the name is ambiguous.
-					const byId = bots.find(bot => bot.id === target);
-					if (byId) return { botId: byId.id, name: byId.name };
-					const byName = bots.filter(bot => bot.name === target);
-					if (byName.length === 1) return { botId: byName[0]!.id, name: byName[0]!.name };
-					if (byName.length > 1) {
-						return { error: `${byName.length} bots are named "${target}"; use an id instead` };
-					}
-					return { error: `no bot matches "${target}" (neither an id nor a display name)` };
-				},
+				resolve: target => this.#resolveBotTarget(target),
 				send: input => this.sendBotMessage({ ...input, fromBotId: self }),
 			}),
+			createListBotsTool(team),
+			createCreateBotTool(team),
+			createCreateGroupTool(team),
+			createPostToGroupTool(team),
 		];
 	}
 

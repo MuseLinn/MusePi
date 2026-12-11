@@ -1,0 +1,43 @@
+import { describe, expect, test } from "bun:test";
+import type { Settings } from "../config/settings";
+import { BOT_DENIED_TOOL_NAMES, botLaneSettings } from "./lane-policy";
+
+/** A settings-shaped fake: only the two reads `botLaneSettings` performs. */
+function inherited(denied: unknown, configured = true): Pick<Settings, "get" | "isConfigured"> {
+	return {
+		get: ((key: string) => (key === "tools.disabled" ? denied : undefined)) as never,
+		isConfigured: (() => configured) as never,
+	} as Pick<Settings, "get" | "isConfigured">;
+}
+
+function overrides(denied: unknown): Array<[string, unknown]> {
+	return botLaneSettings(inherited(denied)) as Array<[string, unknown]>;
+}
+
+describe("botLaneSettings", () => {
+	test("denies the coding-only tools and the workbench peer verbs, unioned with the person's own denylist", () => {
+		const applied = new Map(overrides(["reader"]));
+		const disabled = applied.get("tools.disabled") as string[];
+		// The peer verbs are denied because they describe subagents inside the
+		// conversation — a bot spawns none, so their roster is empty by
+		// construction and read as "no teammates" when a bot asked about its team.
+		for (const name of ["goal", "task", "workflow", "send_message", "list_agents", "check_inbox"]) {
+			expect(disabled).toContain(name);
+		}
+		// The person's own denylist survives the union.
+		expect(disabled).toContain("reader");
+		expect([...BOT_DENIED_TOOL_NAMES]).toContain("list_agents");
+	});
+
+	test("keeps ask and the bot's own surface out of the denylist", () => {
+		const disabled = new Map(overrides(undefined)).get("tools.disabled") as string[];
+		for (const name of ["ask", "bot_profile", "bot_message", "list_bots", "create_bot", "read"]) {
+			expect(disabled).not.toContain(name);
+		}
+	});
+
+	test("does not duplicate a name the person already denies", () => {
+		const disabled = new Map(overrides(["task"])).get("tools.disabled") as string[];
+		expect(disabled.filter(name => name === "task")).toHaveLength(1);
+	});
+});
