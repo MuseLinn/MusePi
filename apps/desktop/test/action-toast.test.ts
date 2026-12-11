@@ -9,6 +9,7 @@ import {
 	ttlFor,
 	WARNING_TOAST_TTL_MS,
 } from "@musepi/client-core/src/lib/action-toast";
+import { listNotificationHistory } from "@musepi/client-core/src/lib/notification-history";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { ActionToastStack as ActionToastStackComponent } from "../src/components/ActionToast";
@@ -85,6 +86,13 @@ function closeFirst(): void {
 	const close = toastElement().querySelector<HTMLButtonElement>(".gui-action-toast-close");
 	if (!close) throw new Error("toast close button did not render");
 	act(() => close.click());
+}
+
+/** Click the first card's cancel button: the fly-to-bell dismissal path. */
+function cancelFirst(): void {
+	const cancel = toastElement().querySelector<HTMLButtonElement>(".gui-action-toast-cancel");
+	if (!cancel) throw new Error("toast cancel button did not render");
+	act(() => cancel.click());
 }
 
 /** Recorded `element.animate()` calls: the deck's motion surface in a DOM with no layout. */
@@ -226,7 +234,7 @@ describe("ActionToastStack", () => {
 		expect(activeCount()).toBe(0);
 	});
 
-	test("an error stays until dismissed and is announced assertively", () => {
+	test("an error stays until dismissed and is announced assertively", async () => {
 		vi.useFakeTimers();
 		mountStack();
 		act(() => void pushActionToast({ message: "操作失败", kind: "error" }));
@@ -236,7 +244,12 @@ describe("ActionToastStack", () => {
 
 		advance(60_000);
 		expect(activeCount()).toBe(1);
-		closeFirst();
+		// × plays the dust exit (real-clock animejs) before the note clears.
+		vi.useRealTimers();
+		await act(async () => closeFirst());
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 400));
+		});
 		expect(activeCount()).toBe(0);
 	});
 
@@ -288,11 +301,33 @@ describe("ActionToastStack", () => {
 		expect(toast.querySelector(".gui-notification-message")?.textContent).toBe("Dictation is off");
 	});
 
-	test("a dismissed row stays visible through its exit, then unmounts", () => {
+	test("the close button clears the notification itself, not only its card", async () => {
+		// × is "clear this note": the history entry goes too, so the centre does
+		// not keep a notification the reader just threw away. (Expiry is the
+		// opposite: the card flies INTO the centre and stays readable there.)
+		mountStack();
+		await act(async () => void pushActionToast({ message: "delete me" }));
+		const id = getToasts()[0]!.id;
+		expect(listNotificationHistory().some(entry => entry.id === id)).toBe(true);
+
+		await act(async () => closeFirst());
+		// The clear plays the dust exit first; removal lands when it resolves.
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 400));
+		});
+		expect(getToasts().some(toast => toast.id === id)).toBe(false);
+		expect(listNotificationHistory().some(entry => entry.id === id)).toBe(false);
+	});
+
+	test("an expired row stays visible through its fly-to-bell exit, then unmounts", () => {
+		// Expiry (and actions) retire the card INTO the centre: it stays
+		// mounted for the 240ms flight. (× is different — dust, then gone;
+		// covered by the close-clears test above.)
 		vi.useFakeTimers();
+		setSystemTime(10_000);
 		mountStack();
 		act(() => void pushActionToast({ message: "bye" }));
-		closeFirst();
+		advance(ACTION_TOAST_TTL_MS);
 		expect(rows()).toHaveLength(1);
 		advance(239);
 		expect(rows()).toHaveLength(1);
@@ -338,9 +373,9 @@ describe("ActionToastStack", () => {
 	test("re-pushing a source drops its still-exiting row", () => {
 		vi.useFakeTimers();
 		mountStack();
-		act(() => void pushActionToast({ message: "已归档会话" }));
-		closeFirst();
-		act(() => void pushActionToast({ message: "已归档会话" }));
+		act(() => void pushActionToast({ message: "已归档会话", cancelLabel: "取消", onCancel: () => {} }));
+		cancelFirst();
+		act(() => void pushActionToast({ message: "已归档会话", cancelLabel: "取消", onCancel: () => {} }));
 		expect(rows()).toHaveLength(1);
 		// The exit keyframe is 240ms (a card flies to the bell, which takes longer
 		// than a fade); the row stays mounted for exactly that long.
@@ -351,10 +386,10 @@ describe("ActionToastStack", () => {
 	test("closing a re-pushed toast leaves one row that then unmounts", () => {
 		vi.useFakeTimers();
 		mountStack();
-		act(() => void pushActionToast({ message: "已归档会话" }));
-		closeFirst();
-		act(() => void pushActionToast({ message: "已归档会话" }));
-		closeFirst();
+		act(() => void pushActionToast({ message: "已归档会话", cancelLabel: "取消", onCancel: () => {} }));
+		cancelFirst();
+		act(() => void pushActionToast({ message: "已归档会话", cancelLabel: "取消", onCancel: () => {} }));
+		cancelFirst();
 		expect(rows()).toHaveLength(1);
 		// The exit keyframe is 240ms (a card flies to the bell, which takes longer
 		// than a fade); the row stays mounted for exactly that long.
@@ -415,17 +450,20 @@ describe("the deck's shape", () => {
 		// it is dismissed, so the card behind it slides into the head's slot
 		// immediately (and a second close lands under the pointer) instead of
 		// waiting out the 240ms exit before anything moves.
+		// Driven through the action button: × now dusts first (its own exit
+		// precedes removal), while an action dismissal flies — popLayout is
+		// the fly path's contract.
 		vi.useFakeTimers();
 		mountStack();
 		act(() => {
-			pushActionToast({ message: "first", dedupeKey: "pop-first" });
-			pushActionToast({ message: "second", dedupeKey: "pop-second" });
+			pushActionToast({ message: "first", dedupeKey: "pop-first", actionLabel: "Open", onAction: () => {} });
+			pushActionToast({ message: "second", dedupeKey: "pop-second", actionLabel: "Open", onAction: () => {} });
 		});
 		const [first, second] = rows();
 		expect(second?.dataset.stackIndex).toBe("0");
 		expect(first?.dataset.stackIndex).toBe("1");
-		const close = second!.querySelector<HTMLButtonElement>(".gui-action-toast-close")!;
-		act(() => close.click());
+		const action = second!.querySelector<HTMLButtonElement>(".gui-action-toast-btn")!;
+		act(() => action.click());
 
 		// Neither the exit timer nor any other clock has run: the follower is
 		// already the head, and the leaving card is on its way out.

@@ -2085,12 +2085,12 @@
 
 .sh-toasts[data-deck="true"] .sh-toast[data-stack-index="1"] {
 	z-index: 2;
-	transform: translateY(-4px) scale(0.98);
+	transform: translateY(-6px) scale(0.97);
 }
 
 .sh-toasts[data-deck="true"] .sh-toast[data-stack-index="2"] {
 	z-index: 1;
-	transform: translateY(-8px) scale(0.96);
+	transform: translateY(-12px) scale(0.94);
 }
 
 /* A leaving card exits flow at once while the deck is folded: pinned to the
@@ -2200,6 +2200,7 @@
 }
 
 .sh-toast-close {
+	position: relative;
 	flex: none;
 	display: inline-flex;
 	padding: 1px;
@@ -2207,6 +2208,46 @@
 	background: none;
 	border: none;
 	border-radius: var(--radius-sm);
+}
+
+/* The remaining lifetime drains around the × (desktop parity): full circle
+ * on arrival, empty at expiry, frozen while the strip is held. */
+.sh-toast .sh-toast-ring {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	color: var(--fg-muted);
+	pointer-events: none;
+	transform: rotate(-90deg);
+	animation-name: sh-toast-ring;
+	animation-timing-function: linear;
+	animation-fill-mode: forwards;
+}
+
+.sh-toast-ring circle {
+	stroke-dasharray: 100;
+	stroke-dashoffset: 0;
+}
+
+.sh-toast[data-paused="true"] .sh-toast-ring {
+	animation-play-state: paused;
+}
+
+@keyframes sh-toast-ring {
+	to {
+		stroke-dashoffset: 100;
+	}
+}
+
+.gui-motion-off .sh-toast-ring {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-toast-ring {
+		display: none;
+	}
 }
 
 .sh-toast-close:hover,

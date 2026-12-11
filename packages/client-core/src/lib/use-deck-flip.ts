@@ -59,10 +59,17 @@ export function useDeckFlip(options: {
 			const dy = before.top - after.top;
 			const scaleBy = before.width > 0 && after.width > 0 ? before.width / after.width : 1;
 			if (Math.abs(dy) < 0.5 && Math.abs(scaleBy - 1) < 0.005) continue;
+			// Land on the card's COMPUTED transform, not `none`: in the folded
+			// state the destination is the deck's own translate+scale, and
+			// ending at `none` made the CSS transition replay that move a
+			// second time when the WAAPI effect released — cards below the
+			// head visibly travelled twice (the head, whose destination is
+			// `none` either way, never showed it).
+			const destination = getComputedStyle(element).transform;
 			element.animate(
 				[
 					{ transform: `translateY(${dy}px) scale(${scaleBy})`, transformOrigin },
-					{ transform: "none", transformOrigin },
+					{ transform: destination, transformOrigin },
 				],
 				{ duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
 			);

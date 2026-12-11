@@ -1,5 +1,5 @@
 import { t, useLocale } from "@musepi/client-core";
-import { originFromKey } from "@musepi/client-core/src/lib/notification-history";
+import { originFromKey, removeNotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import { useDeckFlip } from "@musepi/client-core/src/lib/use-deck-flip";
 import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -13,6 +13,7 @@ import {
 	subscribeActionToasts,
 	ttlFor,
 } from "../lib/action-toast";
+import { disintegrate } from "../lib/disintegrate";
 import { notificationRelativeTime } from "../lib/notification-format";
 import { openNotificationNote, subscribeNotificationSheetState } from "../lib/notification-nav";
 import { NotificationFace } from "./NotificationFace";
@@ -35,6 +36,15 @@ function kindHeadline(kind: ActionToast["kind"]): string {
 /** Matches the exit keyframe; the row stays mounted for this long. */
 /** The exit keyframe's duration, matched to `gui-action-toast-out`. */
 const EXIT_MS = 240;
+/**
+ * How long the deck stays unfolded after the pointer leaves. The FLIP moves
+ * cards under a stationary pointer, so an instant fold on mouseleave sends
+ * the card under the cursor sliding back out, re-enters hover, folds again —
+ * the flicker readers saw on every card below the head. The timers resume
+ * the instant the pointer leaves (hover intent only delays the FOLD), and
+ * re-entry within the window cancels the fold outright.
+ */
+const HOVER_LEAVE_MS = 300;
 
 /**
  * One live card: the same note face the sheet's rows wear — kind glyph,
@@ -57,6 +67,7 @@ function ActionToastItem({
 	exitVector,
 	cardRef,
 	onDismiss,
+	onClose,
 	onExpandDeck,
 	locale,
 }: {
@@ -72,6 +83,8 @@ function ActionToastItem({
 	/** Register the card's box so the deck can FLIP it across a layout change. */
 	cardRef?(element: HTMLDivElement | null): void;
 	onDismiss(toast: ActionToast): void;
+	/** × pressed: clear the notification outright (dust exit + history removal). */
+	onClose(toast: ActionToast): void;
 	/** Expand the collapsed deck (its count pill was pressed). */
 	onExpandDeck(): void;
 	/** Locale for the arrival stamp; the stack reads it once for every row. */
@@ -188,7 +201,14 @@ function ActionToastItem({
 			<button
 				type="button"
 				className="gui-action-toast-close"
-				onClick={() => onDismiss(toast)}
+				onClick={async event => {
+					// × CLEARS the note — the dust exit the feed's row dismiss
+					// plays, then the history entry goes. Expiry and actions
+					// only retire the card (into the centre); × is the reader
+					// throwing the note away, so it must not survive anywhere.
+					await disintegrate(event.currentTarget.closest<HTMLElement>(".gui-action-toast"));
+					onClose(toast);
+				}}
 				title={t("settings.dismiss")}
 				aria-label={t("settings.dismiss")}
 			>
@@ -235,10 +255,15 @@ export function ActionToastStack(): ReactNode {
 	const [sheetOpen, setSheetOpen] = useState(false);
 	useEffect(() => subscribeNotificationSheetState(setSheetOpen), []);
 	const [hovered, setHovered] = useState(false);
+	/** Hover with intent applied: stays true for HOVER_LEAVE_MS after the
+	 *  pointer leaves, so the fold doesn't chase the FLIP under the cursor. */
+	const [hoverSettled, setHoverSettled] = useState(false);
+	const leaveTimer = useRef<number | null>(null);
 	const [focused, setFocused] = useState(false);
 	const [leaving, setLeaving] = useState<readonly ActionToast[]>([]);
 	const exitTimers = useRef(new Set<number>());
 	const paused = hovered || focused;
+	const deckHeld = hoverSettled || focused;
 
 	/**
 	 * Where a leaving card travels: the viewport vector from the deck's own right
@@ -265,6 +290,14 @@ export function ActionToastStack(): ReactNode {
 		};
 	}, []);
 
+	/** × pressed (after its dust exit): the note is deleted, not retired.
+	 *  No fly-to-bell exit — the card already eroded; removing it from the
+	 *  store directly lets the FLIP carry the followers into its slot. */
+	const close = useCallback((toast: ActionToast): void => {
+		removeNotificationHistoryEntry(toast.id);
+		dismissActionToast(toast.id);
+	}, []);
+
 	const dismiss = useCallback(
 		(toast: ActionToast): void => {
 			// The vector is measured NOW, while the card is still on screen: after
@@ -287,6 +320,7 @@ export function ActionToastStack(): ReactNode {
 		return () => {
 			for (const timer of exitTimers.current) window.clearTimeout(timer);
 			exitTimers.current.clear();
+			if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
 		};
 	}, []);
 
@@ -340,7 +374,7 @@ export function ActionToastStack(): ReactNode {
 	// The deck folds NEWEST-first: distance from the head is measured off the
 	// end. A pointer or focus inside the stack expands it, and a single row is
 	// never a deck.
-	const deck = !paused && rows.length > 1;
+	const deck = !deckHeld && rows.length > 1;
 	/**
 	 * A card's deck slot. ACTIVE cards count from the newest active card —
 	 * a head on its way out keeps the slot it is leaving (its card is still
@@ -379,8 +413,25 @@ export function ActionToastStack(): ReactNode {
 			role="status"
 			aria-live="polite"
 			aria-atomic="false"
-			onMouseEnter={() => setHovered(true)}
-			onMouseLeave={() => setHovered(false)}
+			onMouseEnter={() => {
+				if (leaveTimer.current !== null) {
+					window.clearTimeout(leaveTimer.current);
+					leaveTimer.current = null;
+				}
+				setHovered(true);
+				setHoverSettled(true);
+			}}
+			onMouseLeave={() => {
+				// Timers resume at once; the FOLD waits out the hover intent
+				// window so a FLIP sliding a card back under the pointer does
+				// not re-trigger expansion (the flicker on cards below the head).
+				setHovered(false);
+				if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
+				leaveTimer.current = window.setTimeout(() => {
+					leaveTimer.current = null;
+					setHoverSettled(false);
+				}, HOVER_LEAVE_MS);
+			}}
 			onFocusCapture={() => setFocused(true)}
 			onBlurCapture={event => {
 				if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
@@ -398,7 +449,11 @@ export function ActionToastStack(): ReactNode {
 					exitVector={exitVectors.current.get(toast.id)}
 					cardRef={element => registerCard(toast.id, element)}
 					onDismiss={dismiss}
-					onExpandDeck={() => setHovered(true)}
+					onClose={close}
+					onExpandDeck={() => {
+						setHovered(true);
+						setHoverSettled(true);
+					}}
 					locale={locale}
 				/>
 			))}

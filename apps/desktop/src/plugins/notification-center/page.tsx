@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { prefillComposer } from "../../lib/composer-prefill";
+import { disintegrateAllNotificationCards, disintegrateNotificationCards } from "../../lib/disintegrate";
 import { filterNotificationHistory, originLabel } from "../../lib/notification-format";
 import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { openNotificationSession } from "../../lib/notification-nav";
@@ -195,7 +196,11 @@ function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 				<button
 					type="button"
 					className="gui-notification-clear"
-					onClick={clearNotificationHistory}
+					onClick={() => {
+						// Same dust exit as a single row's dismiss: every visible
+						// card erodes, then the store empties.
+						void disintegrateAllNotificationCards(document).then(clearNotificationHistory);
+					}}
 					disabled={entries.length === 0}
 				>
 					{t("shell.clearAllNotifications")}
@@ -238,7 +243,11 @@ function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 							onToggleRead={entry =>
 								entry.read ? markNotificationHistoryUnread(entry.id) : markNotificationHistoryRead(entry.id)
 							}
-							onDelete={entry => removeNotificationHistoryEntry(entry.id)}
+							onDelete={entry => {
+								void disintegrateNotificationCards([entry.id]).then(() =>
+									removeNotificationHistoryEntry(entry.id),
+								);
+							}}
 							onFixWithAgent={fixWithAgent}
 							onOpenSession={sessionId => {
 								onBack();

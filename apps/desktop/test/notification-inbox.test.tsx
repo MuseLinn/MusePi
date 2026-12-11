@@ -161,6 +161,11 @@ describe("NotificationInbox", () => {
 		await settle();
 		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-detail-delete")!.click());
 		await settle();
+		// The delete dusts the row first; removal (and the detail closing on
+		// the missing entry) lands when the dust resolves.
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 500));
+		});
 		expect(document.querySelector(".gui-notification-detail") === null).toBe(true);
 		expect(listNotificationHistory().length).toBe(1);
 	});

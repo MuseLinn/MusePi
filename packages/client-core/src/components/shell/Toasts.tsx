@@ -9,7 +9,9 @@ import {
 	pauseActionToast,
 	resumeActionToast,
 	subscribeActionToasts,
+	ttlFor,
 } from "../../lib/action-toast";
+import { removeNotificationHistoryEntry } from "../../lib/notification-history";
 import { useDeckFlip } from "../../lib/use-deck-flip";
 
 /** Status glyph per kind — the only colour cue on an otherwise neutral card. */
@@ -22,19 +24,26 @@ const TOAST_ICON = {
 
 /** Matches the exit keyframe (`sh-toast-out`); the card stays mounted this long. */
 const EXIT_MS = 240;
+/** Hover-intent window for the fold (see ActionToastStack): timers resume at
+ *  once on leave, the deck fold waits this long so a FLIP sliding a card back
+ *  under the pointer cannot re-trigger expansion. */
+const HOVER_LEAVE_MS = 300;
 
 function ToastItem({
 	toast,
 	closing,
+	paused,
 	stackIndex,
 	activeCount,
 	collapsed,
 	cardRef,
 	onDismiss,
+	onClose,
 	onToggleDeck,
 }: {
 	toast: ActionToast;
 	closing: boolean;
+	paused: boolean;
 	/** Distance from the deck's head; older rows collapse to a glass edge. */
 	stackIndex: number;
 	/** Active toasts in the strip — the deck exists only above one. */
@@ -44,6 +53,8 @@ function ToastItem({
 	/** Register the card's box so the deck can FLIP it across a layout change. */
 	cardRef(element: HTMLElement | null): void;
 	onDismiss(toast: ActionToast): void;
+	/** × pressed: clear the notification outright (history entry included). */
+	onClose(toast: ActionToast): void;
 	/** Toggle the collapsed deck open or shut (the head card's count pill). */
 	onToggleDeck(): void;
 }): ReactNode {
@@ -56,6 +67,7 @@ function ToastItem({
 			className={`sh-toast sh-toast-${toast.kind}${closing ? " sh-toast--closing" : ""}`}
 			data-stack-index={stackIndex}
 			data-toast-id={toast.id}
+			data-paused={paused ? "true" : undefined}
 			role={isError ? "alert" : undefined}
 			aria-live={isError ? "assertive" : undefined}
 			aria-atomic={isError ? "true" : undefined}
@@ -88,11 +100,32 @@ function ToastItem({
 				className="sh-toast-close"
 				onClick={event => {
 					event.stopPropagation();
-					onDismiss(toast);
+					onClose(toast);
 				}}
 				title={t("settings.dismiss")}
 				aria-label={t("settings.dismiss")}
 			>
+				{/* The remaining lifetime drains around the × (desktop parity):
+				 * full on arrival, empty at expiry, frozen while the strip is
+				 * held. A card that never expires carries no ring. */}
+				{!isError && Number.isFinite(ttlFor(toast.kind, toast.priority)) && (
+					<svg
+						className="sh-toast-ring"
+						viewBox="0 0 24 24"
+						aria-hidden="true"
+						style={{ animationDuration: `${ttlFor(toast.kind, toast.priority)}ms` }}
+					>
+						<circle
+							cx="12"
+							cy="12"
+							r="10.5"
+							pathLength="100"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="1.5"
+						/>
+					</svg>
+				)}
 				<X size={12} />
 			</button>
 		</div>
@@ -106,8 +139,12 @@ const EMPTY_TOASTS = [] as const;
 export function Toasts(): ReactNode {
 	const toasts = useSyncExternalStore(subscribeActionToasts, getToasts, () => EMPTY_TOASTS);
 	const [hovered, setHovered] = useState(false);
+	/** Hover with intent applied (see HOVER_LEAVE_MS): holds the deck open. */
+	const [hoverSettled, setHoverSettled] = useState(false);
+	const leaveTimer = useRef<number | null>(null);
 	const [focused, setFocused] = useState(false);
 	const paused = hovered || focused;
+	const deckHeld = hoverSettled || focused;
 	const [expanded, setExpanded] = useState(false);
 	const [leaving, setLeaving] = useState<readonly ActionToast[]>([]);
 	const exitTimers = useRef(new Set<number>());
@@ -122,10 +159,20 @@ export function Toasts(): ReactNode {
 		exitTimers.current.add(timer);
 	}, []);
 
+	/** × pressed: delete the note (history included), then retire its card. */
+	const close = useCallback(
+		(toast: ActionToast): void => {
+			removeNotificationHistoryEntry(toast.id);
+			dismiss(toast);
+		},
+		[dismiss],
+	);
+
 	useEffect(() => {
 		return () => {
 			for (const timer of exitTimers.current) window.clearTimeout(timer);
 			exitTimers.current.clear();
+			if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
 		};
 	}, []);
 
@@ -175,7 +222,7 @@ export function Toasts(): ReactNode {
 	// ACTIVE cards, so a dismissed head's follower is the head in the same
 	// commit — the reference banner's `popLayout` — while the leaving card
 	// keeps the slot it is exiting from.
-	const collapsed = !expanded && !paused && toasts.length > 1;
+	const collapsed = !expanded && !deckHeld && toasts.length > 1;
 	const activeSorted = [...toasts].sort((a, b) => a.id - b.id);
 	const activeIndexById = new Map(activeSorted.map((toast, index) => [toast.id, activeSorted.length - 1 - index]));
 	const stackIndex = (toast: ActionToast): number =>
@@ -195,8 +242,22 @@ export function Toasts(): ReactNode {
 			role="status"
 			aria-live="polite"
 			aria-atomic="false"
-			onMouseEnter={() => setHovered(true)}
-			onMouseLeave={() => setHovered(false)}
+			onMouseEnter={() => {
+				if (leaveTimer.current !== null) {
+					window.clearTimeout(leaveTimer.current);
+					leaveTimer.current = null;
+				}
+				setHovered(true);
+				setHoverSettled(true);
+			}}
+			onMouseLeave={() => {
+				setHovered(false);
+				if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
+				leaveTimer.current = window.setTimeout(() => {
+					leaveTimer.current = null;
+					setHoverSettled(false);
+				}, HOVER_LEAVE_MS);
+			}}
 			onFocusCapture={() => setFocused(true)}
 			onBlurCapture={event => {
 				if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
@@ -208,11 +269,13 @@ export function Toasts(): ReactNode {
 					key={toast.id}
 					toast={toast}
 					closing={!activeIds.has(toast.id)}
+					paused={paused}
 					stackIndex={stackIndex(toast)}
 					activeCount={toasts.length}
 					collapsed={collapsed}
 					cardRef={element => registerCard(toast.id, element)}
 					onDismiss={dismiss}
+					onClose={close}
 					onToggleDeck={() => setExpanded(previous => !previous)}
 				/>
 			))}

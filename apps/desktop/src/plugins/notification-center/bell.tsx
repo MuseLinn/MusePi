@@ -15,6 +15,7 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { prefillComposer } from "../../lib/composer-prefill";
+import { disintegrateAllNotificationCards, disintegrateNotificationCards } from "../../lib/disintegrate";
 import {
 	openNotificationChat,
 	openNotificationInbox,
@@ -227,7 +228,11 @@ function NotificationCenterBell(): ReactNode {
 									<button
 										type="button"
 										className="gui-notification-icon-btn"
-										onClick={clearNotificationHistory}
+										onClick={() => {
+											// Clear-all dusts every visible card first (one
+											// destructive act, one exit language), then empties.
+											void disintegrateAllNotificationCards(document).then(clearNotificationHistory);
+										}}
 										disabled={entries.length === 0}
 										title={t("shell.clearAllNotifications")}
 										aria-label={t("shell.clearAllNotifications")}
@@ -298,7 +303,9 @@ function NotificationCenterBell(): ReactNode {
 								locale={locale}
 								onClose={() => setSelectedId(null)}
 								onToggleRead={toggleRead}
-								onDelete={dismiss}
+								onDelete={entry => {
+									void disintegrateNotificationCards([entry.id]).then(() => dismiss(entry));
+								}}
 								onFixWithAgent={fixWithAgent}
 								onOpenSession={sessionId => {
 									sheet.close();

@@ -48,6 +48,33 @@ function motionOff(): boolean {
 	return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 }
 
+/**
+ * Dust every notification card under `root`, then resolve. Clear-all is a
+ * destructive act on the whole visible list, so it plays the same exit a
+ * single row's dismiss does — only cards actually on screen erode (a 100-note
+ * history's off-screen rows would spawn thousands of particles for nobody);
+ * the caller clears the store when this resolves, and off-screen rows leave
+ * with it.
+ */
+export async function disintegrateAllNotificationCards(root: ParentNode): Promise<void> {
+	const cards = [...root.querySelectorAll<HTMLElement>(".gui-notification-card")].filter(card => {
+		const rect = card.getBoundingClientRect();
+		return rect.width > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
+	});
+	await Promise.all(cards.map(card => disintegrate(card)));
+}
+
+/** Dust the feed cards for `ids` (a stack clear, a detail-panel delete). */
+export async function disintegrateNotificationCards(ids: readonly number[]): Promise<void> {
+	const cards: HTMLElement[] = [];
+	for (const id of ids) {
+		const item = document.querySelector<HTMLElement>(`[data-flip-key="${id}"]`);
+		const card = item?.querySelector<HTMLElement>(".gui-notification-card");
+		if (card) cards.push(card);
+	}
+	await Promise.all(cards.map(card => disintegrate(card)));
+}
+
 export function disintegrate(el: HTMLElement | null, options: DisintegrateOptions = {}): Promise<void> {
 	return new Promise<void>(resolve => {
 		if (!el) {

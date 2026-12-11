@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Toasts } from "../src/components/shell/Toasts";
 import { dismissActionToast, getToasts, pushActionToast } from "../src/lib/action-toast";
+import { clearNotificationHistory, listNotificationHistory } from "../src/lib/notification-history";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -86,6 +87,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	restoreAnimate?.();
+	clearNotificationHistory();
 	while (roots.length > 0) {
 		const root = roots.pop();
 		if (root) act(() => root.unmount());
@@ -178,6 +180,10 @@ describe("Toasts", () => {
 		hover(document.querySelectorAll(".sh-toast")[0] as HTMLElement, true);
 		expect(stripDeck()).toBeNull();
 		hover(document.querySelectorAll(".sh-toast")[0] as HTMLElement, false);
+		// The fold waits out the hover-intent window (a FLIP sliding a card
+		// back under the pointer must not re-expand it); timers resume at once.
+		expect(stripDeck()).toBeNull();
+		advance(300);
 		expect(stripDeck()).toBe("true");
 	});
 
@@ -215,6 +221,15 @@ describe("Toasts", () => {
 		advance(240);
 		expect(document.querySelectorAll(".sh-toast")).toHaveLength(1);
 		expect(document.querySelector(".sh-toast")).toBe(first);
+	});
+
+	test("the close button clears the notification itself, not only its card", () => {
+		mount();
+		act(() => void pushActionToast({ message: "delete me", dedupeKey: "close-delete" }));
+		const id = getToasts()[0]!.id;
+		expect(listNotificationHistory().some(entry => entry.id === id)).toBe(true);
+		act(() => toast("info").querySelector<HTMLButtonElement>(".sh-toast-close")!.click());
+		expect(listNotificationHistory().some(entry => entry.id === id)).toBe(false);
 	});
 
 	test("hovering the strip pauses every visible toast", () => {

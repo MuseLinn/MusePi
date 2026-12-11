@@ -1,5 +1,5 @@
 import "./happy-dom-shim";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import {
 	clearNotificationHistory,
@@ -154,6 +154,39 @@ describe("NotificationCenter", () => {
 		await settle();
 		expect(listNotificationHistory().length).toBe(1);
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(1);
+	});
+
+	test("clear-all dusts the cards away before the store empties", async () => {
+		// The trash can is a destructive act on every visible card: they turn
+		// to dust first (the same exit a single row's dismiss plays), and the
+		// store clears only once the dust lands — clearing synchronously
+		// underneath the animation would strand it or skip it entirely.
+		// happy-dom has no layout, so cards report a real box or the dust
+		// helper (correctly) finds nothing worth eroding.
+		const originalRect = HTMLElement.prototype.getBoundingClientRect;
+		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+			if (this.classList.contains("gui-notification-card")) {
+				return { x: 0, y: 0, top: 0, left: 0, bottom: 60, right: 380, width: 380, height: 60 } as DOMRect;
+			}
+			return originalRect.call(this);
+		});
+		try {
+			await act(async () => {
+				record(1);
+				record(2);
+			});
+			await openPopover();
+			const clear = document.querySelector<HTMLButtonElement>('.gui-notification-icon-btn[aria-label="Clear all"]')!;
+			await act(async () => clear.click());
+			expect(listNotificationHistory().length).toBe(2);
+			await settle();
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 700));
+			});
+			expect(listNotificationHistory().length).toBe(0);
+		} finally {
+			vi.restoreAllMocks();
+		}
 	});
 
 	test("clearing leaves the empty state and keeps the panel open", async () => {

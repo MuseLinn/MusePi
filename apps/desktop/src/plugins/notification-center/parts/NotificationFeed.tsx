@@ -4,7 +4,7 @@ import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NotificationFace } from "../../../components/NotificationFace";
-import { disintegrate } from "../../../lib/disintegrate";
+import { disintegrate, disintegrateNotificationCards } from "../../../lib/disintegrate";
 import { noteCopy } from "../../../lib/note-copy";
 import { notificationPreview, notificationRelativeTime } from "../../../lib/notification-format";
 import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
@@ -664,12 +664,16 @@ export function NotificationFeed({
 	 * on is about to unmount with the notes.
 	 */
 	const clearStack = (ids: readonly number[], key: string): void => {
-		const doomed = entries.filter(entry => ids.includes(entry.id));
-		if (onClearStack) onClearStack(doomed);
-		else for (const entry of doomed) onDismiss(entry);
-		// The notes are already gone: nothing is left to fold back into the
-		// head, so the group closes in the one-commit FLIP path.
-		collapse(key, true);
+		void (async () => {
+			// The group's cards dust away first — the same exit a single row's
+			// dismiss plays — then the notes go and the head folds in the
+			// one-commit FLIP path (nothing left to travel back).
+			await disintegrateNotificationCards(ids);
+			const doomed = entries.filter(entry => ids.includes(entry.id));
+			if (onClearStack) onClearStack(doomed);
+			else for (const entry of doomed) onDismiss(entry);
+			collapse(key, true);
+		})();
 	};
 
 	// A dismissal removes the row under the pointer; hand focus to the next

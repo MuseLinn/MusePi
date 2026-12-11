@@ -4559,7 +4559,7 @@
  * padding — without it the peek is clipped by whatever box follows. */
 .gui-action-toasts[data-deck="true"] {
 	position: relative;
-	padding-bottom: 12px;
+	padding-bottom: 18px;
 }
 
 .gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="0"] {
@@ -4587,12 +4587,12 @@
 
 .gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"] {
 	z-index: 20;
-	transform: translateY(4px) scale(0.98);
+	transform: translateY(6px) scale(0.97);
 }
 
 .gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] {
 	z-index: 10;
-	transform: translateY(8px) scale(0.96);
+	transform: translateY(12px) scale(0.94);
 }
 
 /* A leaving card exits flow at once (`popLayout`): pinned to the head's slot
@@ -4796,23 +4796,36 @@
 	inset: 0;
 	width: 100%;
 	height: 100%;
-	color: var(--color-text-faint);
+	color: var(--color-text-muted);
 	pointer-events: none;
 	transform: rotate(-90deg);
 	animation-name: gui-toast-ring;
 	animation-timing-function: linear;
 	animation-fill-mode: forwards;
 }
+/* The ring DRAINS: full circle on arrival (dashoffset 0), empty at expiry.
+ * It ran the other way (empty → full), so a fresh card showed no ring at
+ * all — the countdown was invisible exactly when it had the most to say. */
 .gui-toast-ring circle {
 	stroke-dasharray: 100;
-	stroke-dashoffset: 100;
+	stroke-dashoffset: 0;
 }
 .gui-action-toast[data-paused="true"] .gui-toast-ring {
 	animation-play-state: paused;
 }
 @keyframes gui-toast-ring {
 	to {
-		stroke-dashoffset: 0;
+		stroke-dashoffset: 100;
+	}
+}
+/* Reduced motion removes the countdown's meaning (no travelling deadline to
+ * show), so the ring hides rather than freezing full. */
+.gui-motion-off .gui-toast-ring {
+	display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.gui-toast-ring {
+		display: none;
 	}
 }
 .gui-action-toast-close:hover {
@@ -5423,7 +5436,9 @@
 .gui-notification-group-label {
 	position: sticky;
 	top: 0;
-	z-index: 1;
+	/* Above the cards (z-index 2): the label floats over scrolling cards
+	 * instead of sliding underneath them. */
+	z-index: 3;
 	padding: 6px 8px 4px;
 	/* A label floating on the transparent panel, not on a painted header: an
 	 * opaque strip here would draw exactly the band the sheet avoids. */
@@ -5649,6 +5664,10 @@
  * header is a sibling of the card inside the same item. */
 .gui-notification-card {
 	position: relative;
+	/* Above its deck shells (z-index 1/0): the head paints OVER the tucked
+	 * edges, so the shells read as further cards behind it — painted after
+	 * the card in the DOM, they previously printed ON its tail. */
+	z-index: 2;
 	display: flex;
 	align-items: stretch;
 	border-radius: var(--radius-2xl);
@@ -5679,7 +5698,7 @@
 	align-items: center;
 	/* Tucked under the card above: the shells overlap it by 1px each, so only
 	 * the part past its lower edge is visible. */
-	margin-top: -5px;
+	margin-top: -6px;
 	gap: 2px;
 	/* The card below clears them by its own margin; the shells sit in the item's
 	 * flow, so the list stays honest about its height and no absolute offset has
@@ -5716,28 +5735,34 @@
 }
 
 .gui-notification-stack-edges > span {
+	position: relative;
 	flex: none;
 	/* Tall enough to read as a card's lower edge rather than a divider line: the
 	 * reference's shells are 12px with a 6px tuck, which is what makes two of
-	 * them look like a deck instead of a border. */
-	height: 9px;
+	 * them look like a deck instead of a border. (At 9px they read as stray
+	 * rules under the card — the "奇怪" readers reported.) */
+	height: 12px;
 	border-radius: 0 0 var(--radius-2xl) var(--radius-2xl);
 	border: 1px solid var(--glass-hairline);
 	border-top: 0;
+	box-shadow: var(--glass-shadow);
 	/* A faded step of the card's own glass, not a flat wash: the deck has to read
 	 * as the same material at lower opacity. `color` below 1 would void the
 	 * pane's backdrop sampling, so the tint is mixed instead. */
-	background: color-mix(in oklab, var(--glass-card-bg, transparent) 55%, transparent);
+	background: color-mix(in oklab, var(--glass-card-bg, transparent) 68%, transparent);
 }
 
-/* First shell: almost the card's width, tucked 1px under it. */
+/* First shell: almost the card's width, tucked under the head (z-index below
+ * the card's 2, above the second shell's 0 — the reference deck's ladder). */
 .gui-notification-stack-edges > span:first-child {
 	width: calc(100% - 16px);
+	z-index: 1;
 }
 
 /* Second shell: narrower and below, so the deck's silhouette steps inward. */
 .gui-notification-stack-edges > span:last-child {
 	width: calc(100% - 32px);
+	z-index: 0;
 }
 
 /* The open group's own header: who sent it, then the two controls the group
