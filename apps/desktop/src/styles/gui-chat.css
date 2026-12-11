@@ -7667,37 +7667,16 @@ body.gui-resizing .gui-pane-right {
 	border-color: color-mix(in oklab, var(--color-accent) 34%, var(--glass-hairline));
 	background: color-mix(in srgb, var(--color-surface-raised) 84%, transparent);
 }
-/* Compact badge: idle with nothing to say (no notice, no pods), the pill
- * rests as the avatar alone and morphs back to full width on hover/focus —
- * the reference island's compact mode. The width travel rides the same
- * max-width transition as the notice stretch, so both shape changes share
- * one motion; the copy fades with it instead of reflowing. */
-.gui-agent-island[data-compact="true"] {
-	max-width: 46px;
-	padding-right: 8px;
-}
-.gui-agent-island[data-compact="true"] .gui-agent-island-copy,
-.gui-agent-island[data-compact="true"] .gui-agent-island-go {
-	opacity: 0;
-	visibility: hidden;
-}
-.gui-agent-island[data-compact="true"]:hover,
-.gui-agent-island[data-compact="true"]:focus-visible {
-	max-width: min(58%, 360px);
-}
-.gui-agent-island[data-compact="true"]:hover .gui-agent-island-copy,
-.gui-agent-island[data-compact="true"]:focus-visible .gui-agent-island-copy,
-.gui-agent-island[data-compact="true"]:hover .gui-agent-island-go,
-.gui-agent-island[data-compact="true"]:focus-visible .gui-agent-island-go {
-	opacity: 1;
-	visibility: visible;
-}
+/* No avatar-only compact: the pill always carries its avatar, name and
+ * state (neither reference island shrinks it). The resting fold hides the
+ * DECK only — see `[data-collapsed]` on `.gui-island-deck` — and this badge
+ * is the count that stays visible on the pill meanwhile. */
 .gui-agent-island-copy,
 .gui-agent-island-go {
 	transition: opacity 160ms ease-out;
 }
-/* Compact-with-pods badge: pending work counts on the resting badge (the
- * reference island's compactBadge). */
+/* Pending count while the deck rests folded (the reference island's
+ * compactBadge): approvals + jobs + todos + goals still to look at. */
 .gui-agent-island-badge {
 	position: absolute;
 	top: -4px;
@@ -7854,6 +7833,18 @@ body.gui-resizing .gui-pane-right {
 /* No pods: the deck is absent, not an empty card. */
 .gui-island-deck[data-empty] {
 	display: none;
+}
+/* Resting fold (idle, pointer away): HeightMorph has springed the body to
+ * zero height, so the card chrome must vanish with it — otherwise the
+ * empty card's hairline box stays painted where the pods were. Pointer
+ * events go too: the folded deck is not a hover target (the pill is). */
+.gui-island-deck[data-collapsed] {
+	border-color: transparent;
+	background: transparent;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+	box-shadow: none;
+	pointer-events: none;
 }
 .gui-island-deck-body {
 	display: flex;

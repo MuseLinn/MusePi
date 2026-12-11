@@ -47,25 +47,39 @@ export interface IslandPodModel {
 
 export function IslandDeck({
 	pods,
+	hidden = false,
 	openId,
 	onToggle,
 	deckRef,
 }: {
 	pods: readonly IslandPodModel[];
+	/** Resting fold: the deck stays MOUNTED but springs to zero height (the
+	 *  caller hides it only while idle with the pointer away, the reference
+	 *  island's compact mode). Unmounting would pop the pods in on hover;
+	 *  folding through HeightMorph gives the spring both ways. The card
+	 *  chrome goes transparent while folded (CSS `[data-collapsed]`). */
+	hidden?: boolean;
 	/** Id of the open pod, or null. Single-open: the caller owns the choice. */
 	openId: string | null;
 	onToggle(id: string): void;
 	deckRef?: RefObject<HTMLDivElement | null>;
 }): ReactNode {
 	// Length is part of the key: a pod appearing/disappearing while another is
-	// open still morphs to the deck's new height.
-	const morphKey = `${pods.map(pod => pod.id).join(",")}|${openId ?? ""}`;
+	// open still morphs to the deck's new height, and folding/unfolding is a
+	// key change too — that is what makes the hover reveal spring instead
+	// of mounting at full height.
+	const morphKey = `${hidden ? "folded" : "open"}|${pods.map(pod => pod.id).join(",")}|${openId ?? ""}`;
 	return (
-		<div className="gui-island-deck" data-empty={pods.length === 0 ? "" : undefined} ref={deckRef}>
+		<div
+			className="gui-island-deck"
+			data-empty={pods.length === 0 ? "" : undefined}
+			data-collapsed={hidden && pods.length > 0 ? "" : undefined}
+			ref={deckRef}
+		>
 			<HeightMorph morphKey={morphKey} className="gui-island-deck-body">
-				{pods.map(pod => (
-					<IslandPodRow key={pod.id} pod={pod} open={openId === pod.id} onToggle={onToggle} />
-				))}
+				{hidden
+					? null
+					: pods.map(pod => <IslandPodRow key={pod.id} pod={pod} open={openId === pod.id} onToggle={onToggle} />)}
 			</HeightMorph>
 		</div>
 	);

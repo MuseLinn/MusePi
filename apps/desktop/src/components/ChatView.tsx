@@ -2549,24 +2549,35 @@ export function ChatView({
 		}),
 	].filter((pod): pod is IslandPodModel => pod !== null);
 	const islandPodIds = islandPods.map(pod => pod.id).join(",");
-	/** Idle with nothing open, the pill rests as the compact avatar badge
-	 *  (data-compact) — pods included: hover/focus expands it back to full
-	 *  width and mounts the deck, the reference island's hover-reveal compact
-	 *  mode. Notices, work, an open pod, an open pod panel and the Agent tab
-	 *  all hold it expanded. */
+	/** The pill NEVER shrinks to avatar-only — neither reference island does
+	 *  that (DS Bot's compact and KiroCrew's pill both keep the labelled
+	 *  pill). What rests hidden is the DECK (islandDeckHidden below, after
+	 *  roomGoalPods): kept mounted and folded to zero height by HeightMorph
+	 *  so hover springs it back instead of popping it in. */
 	const [islandHover, setIslandHover] = useState(false);
-	const islandCompact =
-		agentIdentity.status.key === "idle" &&
-		!islandNotice &&
-		openIslandPod === null &&
-		!agentInfoExpanded &&
-		agentRole.id !== "group";
-	const islandCompactEffective = islandCompact && !islandHover;
+	const islandHoverTimer = useRef<number | null>(null);
+	const islandHoverEnter = useCallback((): void => {
+		if (islandHoverTimer.current !== null) {
+			window.clearTimeout(islandHoverTimer.current);
+			islandHoverTimer.current = null;
+		}
+		setIslandHover(true);
+	}, []);
+	// The pill and the deck are separate hit targets with a 6px gap between
+	// them; a short close delay bridges the travel so the deck does not
+	// fold shut mid-journey (the standard hover-intent dwell).
+	const islandHoverLeave = useCallback((): void => {
+		if (islandHoverTimer.current !== null) window.clearTimeout(islandHoverTimer.current);
+		islandHoverTimer.current = window.setTimeout(() => {
+			islandHoverTimer.current = null;
+			setIslandHover(false);
+		}, 180);
+	}, []);
 	/* Width morph (shared scene-morph hook): the pill's width follows its
-	 * content (status text, notice, compact↔full) as one spring instead of
-	 * jumping — the CSS max-width ceiling transition alone never moved
-	 * (content sat under both ceilings). */
-	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${islandCompactEffective ? "c" : "f"}|${agentInfoExpanded ? "x" : ""}`;
+	 * content (status text, notice) as one spring instead of jumping — the
+	 * CSS max-width ceiling transition alone never moved (content sat
+	 * under both ceilings). */
+	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${agentInfoExpanded ? "x" : ""}`;
 	useMorphWidth(agentIslandRef, islandWidthKey, { maxWidth: 520 });
 	// A pod that stops applying must not leave its panel open.
 	useEffect(() => {
@@ -3748,6 +3759,23 @@ export function ChatView({
 			onSetStatus: setRoomGoalStatus,
 		}),
 	].filter((pod): pod is IslandPodModel => pod !== null);
+	// The full pod list and the resting-hidden deck decision live here,
+	// after BOTH pod sources exist (session pods above, room goal here).
+	const allIslandPods = [...roomGoalPods, ...islandPods];
+	const islandPendingCount =
+		(snap?.approvals.length ?? 0) +
+		runningJobs.length +
+		(todoBoard.hasActive ? 1 : 0) +
+		roomGoalPods.length +
+		(goalSurface === "island" && sessionGoalDetail?.enabled ? 1 : 0);
+	const islandDeckHidden =
+		agentIdentity.status.key === "idle" &&
+		!islandNotice &&
+		(snap?.approvals.length ?? 0) === 0 &&
+		openIslandPod === null &&
+		!agentInfoExpanded &&
+		!islandHover &&
+		allIslandPods.length > 0;
 
 	/** The bot this conversation belongs to, so the right-hand pane can
 	 *  describe THAT identity instead of the coding-session inspector.
@@ -4357,9 +4385,9 @@ export function ChatView({
 													}
 													data-agent-role={agentRole.id}
 													data-notice={islandNotice ? islandNotice.kind : undefined}
-													data-compact={islandCompactEffective ? "true" : undefined}
-													onMouseEnter={() => setIslandHover(true)}
-													onMouseLeave={() => setIslandHover(false)}
+													onMouseEnter={islandHoverEnter}
+													onMouseLeave={islandHoverLeave}
+													onFocus={islandHoverEnter}
 													aria-expanded={agentInfoExpanded}
 													title={t(agentInfoExpanded ? "general.agentInfoHide" : "general.agentInfoShow")}
 													onClick={toggleAgentInfo}
@@ -4484,19 +4512,9 @@ export function ChatView({
 													<span className="gui-agent-island-go" aria-hidden="true">
 														<Icon name="arrow-right-s" className="h-3 w-3" />
 													</span>
-													{islandCompactEffective &&
-													(snap?.approvals.length ?? 0) +
-														runningJobs.length +
-														(todoBoard.hasActive ? 1 : 0) +
-														roomGoalPods.length +
-														(goalSurface === "island" && sessionGoalDetail?.enabled ? 1 : 0) >
-														0 ? (
+													{islandDeckHidden && islandPendingCount > 0 ? (
 														<span className="gui-agent-island-badge" aria-hidden="true">
-															{(snap?.approvals.length ?? 0) +
-																runningJobs.length +
-																(todoBoard.hasActive ? 1 : 0) +
-																roomGoalPods.length +
-																(goalSurface === "island" && sessionGoalDetail?.enabled ? 1 : 0)}
+															{islandPendingCount}
 														</span>
 													) : null}
 												</button>
@@ -4506,13 +4524,11 @@ export function ChatView({
 											 *  compact rows under the pill and expands in place; the
 											 *  deck morphs its height on the shared spring, so a pod
 											 *  appearing or a panel opening is one shape change. */}
-											{viewMode === "chat" && !islandCompactEffective && (
-												<div
-													onMouseEnter={() => setIslandHover(true)}
-													onMouseLeave={() => setIslandHover(false)}
-												>
+											{viewMode === "chat" && (
+												<div onMouseEnter={islandHoverEnter} onMouseLeave={islandHoverLeave}>
 													<IslandDeck
-														pods={[...roomGoalPods, ...islandPods]}
+														pods={allIslandPods}
+														hidden={islandDeckHidden}
 														openId={openIslandPod}
 														onToggle={id => setOpenIslandPod(open => (open === id ? null : id))}
 														deckRef={islandDeckRef}

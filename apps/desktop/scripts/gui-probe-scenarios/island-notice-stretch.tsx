@@ -20,7 +20,7 @@ import { mount, readBox, readElement } from "../gui-probe-helpers";
  *  island must stay inside. */
 const BAND = 52;
 
-function island(notice: string | null, compact = false): React.ReactNode {
+function island(notice: string | null): React.ReactNode {
 	return (
 		<div style={{ padding: "6px 12px", background: "var(--bg)", width: 720 } as CSSProperties}>
 			<button
@@ -29,7 +29,6 @@ function island(notice: string | null, compact = false): React.ReactNode {
 				data-agent-status="idle"
 				data-agent-role="bot"
 				{...(notice ? { "data-notice": "memory" } : {})}
-				{...(compact ? { "data-compact": "true" } : {})}
 			>
 				<span className="gui-agent-island-avatar">
 					<span className="gui-agent-avatar" style={{ width: 28, height: 28, display: "block" }} />
@@ -138,13 +137,14 @@ const scenarios = {
 		},
 	},
 
-	// Compact badge: idle with nothing to say, the pill rests as the avatar
-	// alone (width animates back out on hover/focus via the same max-width
-	// transition the notice stretch uses).
-	"island-compact": {
+	// The pill NEVER rests as avatar-only: neither reference island shrinks
+	// the labelled pill. The resting fold hides the DECK only (see the
+	// island-deck scenarios); at rest with nothing to say the pill keeps
+	// its avatar, name and state at full width.
+	"island-pill-always-full": {
 		capture: "body",
 		async render(root: HTMLElement) {
-			await mount(island(null, true), root);
+			await mount(island(null), root);
 			await new Promise(resolve => setTimeout(resolve, 400));
 		},
 		async measure(body: ParentNode) {
@@ -153,16 +153,87 @@ const scenarios = {
 			const box = readBox(pill);
 			return {
 				box,
-				compactWidth: box !== null && box.w <= 48,
+				fullWidth: box !== null && box.w > 48,
 				height: box?.h ?? null,
-				copyHidden: copy ? getComputedStyle(copy).opacity === "0" : false,
+				copyVisible: copy ? getComputedStyle(copy).opacity === "1" : false,
 				transition: pill ? getComputedStyle(pill).transitionProperty : null,
 			};
 		},
 		expect: {
-			compactWidth: true,
+			fullWidth: true,
 			height: 40,
-			copyHidden: true,
+			copyVisible: true,
+		},
+	},
+
+	// The resting fold: deck mounted but springed to zero height, chrome
+	// transparent, pods unmounted — hover springs it back (HeightMorph),
+	// it does not pop in unmounted.
+	"island-deck-collapsed": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { IslandDeck } = await import("../../src/components/agent-island/island-deck");
+			await mount(
+				<div style={{ position: "relative", height: 180, background: "var(--bg)", width: 720 } as CSSProperties}>
+					<IslandDeck
+						pods={[{ id: "todos", label: "任务", panelLabel: "任务" }]}
+						hidden={true}
+						openId={null}
+						onToggle={() => {}}
+					/>
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 400));
+		},
+		async measure(body: ParentNode) {
+			const deck = body.querySelector<HTMLElement>(".gui-island-deck");
+			const box = readBox(deck);
+			return {
+				box,
+				collapsed: deck?.hasAttribute("data-collapsed") ?? false,
+				podRows: body.querySelectorAll(".gui-island-pod").length,
+				borderTransparent: deck ? getComputedStyle(deck).borderTopColor === "rgba(0, 0, 0, 0)" : false,
+				pointerEvents: deck ? getComputedStyle(deck).pointerEvents : null,
+			};
+		},
+		expect: {
+			collapsed: true,
+			podRows: 0,
+			borderTransparent: true,
+			pointerEvents: "none",
+		},
+	},
+
+	"island-deck-expanded": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { IslandDeck } = await import("../../src/components/agent-island/island-deck");
+			await mount(
+				<div style={{ position: "relative", height: 180, background: "var(--bg)", width: 720 } as CSSProperties}>
+					<IslandDeck
+						pods={[{ id: "todos", label: "任务", panelLabel: "任务" }]}
+						hidden={false}
+						openId={null}
+						onToggle={() => {}}
+					/>
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 400));
+		},
+		async measure(body: ParentNode) {
+			const deck = body.querySelector<HTMLElement>(".gui-island-deck");
+			const box = readBox(deck);
+			return {
+				box,
+				deckHeight: box !== null && box.h >= 32,
+				podRows: body.querySelectorAll(".gui-island-pod").length,
+			};
+		},
+		expect: {
+			deckHeight: true,
+			podRows: 1,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
