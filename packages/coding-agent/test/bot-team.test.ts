@@ -4,10 +4,17 @@ import {
 	type BotTeamBot,
 	type BotTeamGroup,
 	type BotTeamHandle,
+	type BotTeamWork,
+	createAskBackTool,
+	createCancelWorkTool,
+	createCheckWorkTool,
 	createCreateBotTool,
 	createCreateGroupTool,
+	createDelegateBotTool,
+	createListBotModelsTool,
 	createListBotsTool,
 	createPostToGroupTool,
+	createUpdateBotTool,
 } from "@musepi/pi-coding-agent/tools/bot-team";
 
 /**
@@ -33,6 +40,9 @@ function team(senderId: string) {
 	const createdBots: Array<Record<string, unknown>> = [];
 	const createdGroups: Array<Record<string, unknown>> = [];
 	const posted: Array<Record<string, unknown>> = [];
+	const updatedBots: Array<Record<string, unknown>> = [];
+	const works: BotTeamWork[] = [];
+	let workSeq = 0;
 	const handle: BotTeamHandle = {
 		sender: () => senderId,
 		isMain: () => bots.find(bot => bot.id === senderId)?.main === true,
@@ -71,8 +81,53 @@ function team(senderId: string) {
 			posted.push({ ...input });
 			return { spoke: [{ botId: "writer", text: "收到" }], failed: [] };
 		},
+		listBotModels: async () => [
+			{
+				ref: "mock/mock-model",
+				name: "Mock Model",
+				provider: "mock",
+				providerLabel: "Mock",
+				efforts: ["low", "high"],
+			},
+		],
+		updateBot: input => {
+			updatedBots.push({ ...input });
+			const bot = bots.find(row => row.id === input.botId);
+			if (!bot) return { error: `no bot "${input.botId}" exists` };
+			if (input.name) bot.name = input.name;
+			if (input.model !== undefined) bot.model = input.model || undefined;
+			return { botId: bot.id, name: bot.name };
+		},
+		delegateBot: input => {
+			workSeq += 1;
+			const work: BotTeamWork = {
+				id: `w${workSeq}-aa`,
+				...input,
+				status: "running",
+				createdAt: workSeq,
+				updatedAt: workSeq,
+			};
+			works.push(work);
+			return { workId: work.id, status: work.status };
+		},
+		listWorks: fromBotId => works.filter(work => work.fromBotId === fromBotId).reverse(),
+		readWork: workId => works.find(work => work.id === workId) ?? null,
+		cancelWork: async input => {
+			const work = works.find(row => row.id === input.workId);
+			if (!work) return { error: `no delegation "${input.workId}" exists` };
+			if (work.fromBotId !== input.fromBotId) return { error: "not yours" };
+			work.status = "cancelled";
+			return { workId: work.id, status: work.status };
+		},
+		askBack: async input => {
+			const work = works.find(row => row.id === input.workId);
+			if (!work || work.toBotId !== input.fromBotId) return { error: "not handed to this bot" };
+			work.question = input.question;
+			work.questionAnswer = "1200×630";
+			return { reply: "1200×630" };
+		},
 	};
-	return { handle, bots, groups, createdBots, createdGroups, posted };
+	return { handle, bots, groups, createdBots, createdGroups, posted, updatedBots, works };
 }
 
 async function run(tool: CustomTool, args: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -188,5 +243,88 @@ describe("post_to_group", () => {
 		expect(result.ok).toBe(false);
 		expect(String(result.error)).toContain("not a member");
 		expect(posted).toHaveLength(0);
+	});
+});
+
+describe("list_bot_models", () => {
+	test("returns provider/id references with their efforts", async () => {
+		const { handle } = team("writer");
+		const result = await run(createListBotModelsTool(handle), {});
+		expect(result.ok).toBe(true);
+		const models = result.models as Array<Record<string, unknown>>;
+		expect(models[0]).toMatchObject({ ref: "mock/mock-model", efforts: ["low", "high"] });
+	});
+});
+
+describe("update_bot", () => {
+	test("the main bot updates another bot's fields", async () => {
+		const { handle, updatedBots } = team("chief");
+		const result = await run(createUpdateBotTool(handle), { bot: "Writer", model: "mock/mock-model", title: "画师" });
+		expect(result.ok).toBe(true);
+		expect(updatedBots[0]).toMatchObject({ botId: "writer", model: "mock/mock-model", title: "画师" });
+	});
+
+	test("a non-main bot is redirected to the main bot", async () => {
+		const { handle, updatedBots } = team("writer");
+		const result = await run(createUpdateBotTool(handle), { bot: "Chief", name: "Boss" });
+		expect(result.ok).toBe(false);
+		expect(String(result.error)).toContain("Chief");
+		expect(updatedBots).toHaveLength(0);
+	});
+
+	test("an empty patch is refused in the tool, not written", async () => {
+		const { handle, updatedBots } = team("chief");
+		const result = await run(createUpdateBotTool(handle), { bot: "Writer" });
+		expect(result.ok).toBe(false);
+		expect(updatedBots).toHaveLength(0);
+	});
+});
+
+describe("delegate_bot / check_work / cancel_work / ask_back", () => {
+	test("delegate returns a reference; check lists it; cancel marks it", async () => {
+		const { handle, works } = team("chief");
+		const delegated = await run(createDelegateBotTool(handle), { to: "Writer", task: "画图" });
+		expect(delegated.ok).toBe(true);
+		const work = delegated.work as Record<string, unknown>;
+		expect(String(work.id)).toMatch(/^w1-/);
+
+		const listed = await run(createCheckWorkTool(handle), {});
+		const rows = listed.works as Array<Record<string, unknown>>;
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({ workId: work.id, status: "running" });
+
+		const cancelled = await run(createCancelWorkTool(handle), { workId: work.id });
+		expect(cancelled.ok).toBe(true);
+		expect(works[0]?.status).toBe("cancelled");
+	});
+
+	test("check_work refuses another bot's delegation", async () => {
+		const mine = team("chief");
+		await run(createDelegateBotTool(mine.handle), { to: "Writer", task: "画图" });
+		const theirs = team("writer");
+		theirs.works.push(...mine.works);
+		const result = await run(createCheckWorkTool(theirs.handle), { workId: "w1-aa" });
+		expect(result.ok).toBe(false);
+		expect(String(result.error)).toContain("not handed out by this bot");
+	});
+
+	test("ask_back only works for the receiver and records the exchange", async () => {
+		const { handle, works } = team("chief");
+		await run(createDelegateBotTool(handle), { to: "Writer", task: "画图" });
+		const asReceiver = { ...handle, sender: () => "writer" };
+		const result = await run(createAskBackTool(asReceiver), { workId: "w1-aa", question: "尺寸？" });
+		expect(result.ok).toBe(true);
+		expect(result.reply).toBe("1200×630");
+		expect(works[0]).toMatchObject({ question: "尺寸？", questionAnswer: "1200×630" });
+		// The delegator cannot ask_back its own delegation.
+		const wrong = await run(createAskBackTool(handle), { workId: "w1-aa", question: "？" });
+		expect(wrong.ok).toBe(false);
+	});
+
+	test("delegating to yourself is refused", async () => {
+		const { handle } = team("chief");
+		const result = await run(createDelegateBotTool(handle), { to: "Chief", task: "自己干" });
+		expect(result.ok).toBe(false);
+		expect(String(result.error)).toContain("another one");
 	});
 });

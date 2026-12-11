@@ -27,6 +27,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { AgentEvent } from "@musepi/pi-agent-core";
 import { AgentPauseGate } from "@musepi/pi-agent-core";
+import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
 import { DesktopSession } from "@musepi/pi-natives";
 import { getAgentDir, getSessionsDir, logger, removeWithRetries } from "@musepi/pi-utils";
 import { freeBotId } from "@musepi/pi-utils/bot-id";
@@ -43,6 +44,7 @@ import {
 import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
 import { botLaneSettings, botPermissionSettings } from "../bots/lane-policy";
+import { BOT_PROFILE_NAME_MAX, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
 import { renderBotPersona } from "../bots/persona";
 import { pickBotSession, pickGroupSession } from "../bots/session-lookup";
 import {
@@ -55,6 +57,7 @@ import {
 	writeBotPersonaPart,
 } from "../bots/store";
 import { renderBotTeamSection } from "../bots/team-prompt";
+import { type BotWork, createBotWork, listBotWorks, readBotWork, updateBotWork } from "../bots/work";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
@@ -93,10 +96,16 @@ import { createBotMessageTool } from "../tools/bot-message";
 import { createBotProfileTool } from "../tools/bot-profile";
 import {
 	type BotTeamHandle,
+	createAskBackTool,
+	createCancelWorkTool,
+	createCheckWorkTool,
 	createCreateBotTool,
 	createCreateGroupTool,
+	createDelegateBotTool,
+	createListBotModelsTool,
 	createListBotsTool,
 	createPostToGroupTool,
+	createUpdateBotTool,
 } from "../tools/bot-team";
 import type { CollabToolHandle } from "../tools/collab";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
@@ -1843,6 +1852,104 @@ export class DaemonSessionHost {
 				writeGroup(group, dir);
 				return { groupId: group.id, name: group.name, memberIds: [...group.memberIds] };
 			},
+			listBotModels: async () => {
+				const registry = await this.ensureRegistry();
+				if (!registry) return [];
+				await registry.refreshIfStale();
+				return registry.getAvailable().map(model => ({
+					ref: `${model.provider}/${model.id}`,
+					name: model.name ?? model.id,
+					provider: model.provider,
+					providerLabel: registry.getProviderLabel(model.provider) ?? model.provider,
+					efforts: [...getSupportedEfforts(model)],
+				}));
+			},
+			updateBot: input => {
+				const dir = agentDir();
+				const current = readBot(input.botId, dir);
+				if (!current) return { error: `no bot "${input.botId}" exists` };
+				let name = current.name;
+				if (input.name !== undefined) {
+					const trimmed = input.name.trim();
+					if (!trimmed) return { error: "name must not be empty" };
+					if (trimmed.length > BOT_PROFILE_NAME_MAX) {
+						return { error: `name must be at most ${BOT_PROFILE_NAME_MAX} characters` };
+					}
+					name = trimmed;
+				}
+				let avatar = current.avatar;
+				if (input.avatar !== undefined) {
+					const trimmed = input.avatar.trim();
+					const valid = validateBotAvatar(trimmed, input.botId);
+					if (!valid.ok) return { error: valid.error };
+					avatar = trimmed || undefined;
+				}
+				let color = current.color;
+				if (input.color !== undefined) {
+					const trimmed = input.color.trim();
+					if (!trimmed) color = undefined;
+					else if (!isLegalBotTint(trimmed)) {
+						return { error: `unknown colour "${input.color}": use one of the twelve catalogue hex values` };
+					} else color = matchingTint(trimmed);
+				}
+				const cleared = (value: string | undefined, fallback: string | undefined): string | undefined =>
+					value === undefined ? fallback : value.trim() || undefined;
+				const next: BotIdentity = {
+					...current,
+					name,
+					title: cleared(input.title, current.title),
+					description: cleared(input.description, current.description),
+					avatar,
+					color,
+					model: cleared(input.model, current.model),
+					preset: cleared(input.preset, current.preset),
+					workspace: cleared(input.workspace, current.workspace),
+				};
+				const workspace = resolveBotWorkspace(next, dir);
+				if ("error" in workspace) return { error: workspace.error };
+				writeBot(next, dir);
+				const failedParts: string[] = [];
+				for (const part of ["identity", "soul", "user"] as const) {
+					const text = input[part];
+					if (text === undefined) continue;
+					try {
+						writeBotPersonaPart(input.botId, part, text, dir);
+					} catch {
+						failedParts.push(part);
+					}
+				}
+				return {
+					botId: next.id,
+					name: next.name,
+					...(failedParts.length > 0
+						? {
+								warning: `bot updated, but persona note(s) ${failedParts.join(", ")} could not be written; fix them from its settings or with bot_profile in its own session`,
+							}
+						: {}),
+				};
+			},
+			delegateBot: input => {
+				const dir = agentDir();
+				const work: BotWork = createBotWork(input, dir);
+				void this.runBotWork(work.id).catch(() => {
+					// runBotWork records its own failure; this only guards the kick.
+				});
+				return { workId: work.id, status: work.status };
+			},
+			listWorks: fromBotId => {
+				const dir = agentDir();
+				return listBotWorks({ fromBotId }, dir).map(work => ({
+					...work,
+					toName: botNameForListing(work.toBotId, dir) ?? undefined,
+				}));
+			},
+			readWork: workId => {
+				const dir = agentDir();
+				const work = readBotWork(workId, dir);
+				return work ? { ...work, toName: botNameForListing(work.toBotId, dir) ?? undefined } : null;
+			},
+			cancelWork: input => this.cancelBotWork(input),
+			askBack: input => this.askBackOnWork(input),
 			postToGroup: input => this.postBotToGroup(input),
 			onChanged: () => this.#onBotsChanged?.(),
 		};
@@ -1918,6 +2025,12 @@ export class DaemonSessionHost {
 			createCreateBotTool(team),
 			createCreateGroupTool(team),
 			createPostToGroupTool(team),
+			createListBotModelsTool(team),
+			createUpdateBotTool(team),
+			createDelegateBotTool(team),
+			createCheckWorkTool(team),
+			createCancelWorkTool(team),
+			createAskBackTool(team),
 		];
 	}
 
@@ -1970,6 +2083,15 @@ export class DaemonSessionHost {
 		// `ask` waits for it.
 		if (input.mode === "tell") return { delivered: true, woke: true };
 
+		const reply = this.#lastAssistantReplyAfter(sessionId, baseline);
+		return { delivered: true, woke: true, ...(reply ? { reply } : {}) };
+	}
+
+	/** The newest assistant prose a settled turn left after `baseline` (the
+	 *  store seq before the turn was sent). Shared by bot_message ask, room
+	 *  member turns and delegated work: `sendUserMessage` resolves when the
+	 *  turn settles, so the session transcript itself is the answer record. */
+	#lastAssistantReplyAfter(sessionId: string, baseline: number): string {
 		const messages = this.#store.messagesFor(sessionId, 50, true);
 		let reply = "";
 		for (const entry of messages) {
@@ -1979,7 +2101,94 @@ export class DaemonSessionHost {
 			const flat = typeof message.content === "string" ? message.content : "";
 			if (flat.trim()) reply = flat.trim();
 		}
-		return { delivered: true, woke: true, ...(reply ? { reply } : {}) };
+		return reply;
+	}
+
+	/** Run one delegated work in the receiver's own session and record the
+	 *  outcome. The turn settles before this resolves (`sendUserMessage`
+	 *  awaits it), so the reply is read back from the receiver's transcript
+	 *  like `bot_message` ask. A work cancelled mid-turn stays cancelled:
+	 *  `updateBotWork` refuses to move it out of `cancelled`. */
+	async runBotWork(workId: string): Promise<void> {
+		const dir = this.agentDir();
+		const work = readBotWork(workId, dir);
+		if (work?.status !== "running") return;
+		try {
+			const { sessionId } = await this.createSession({ botId: work.toBotId });
+			const live = this.get(sessionId) ?? (await this.activate(sessionId));
+			if (!live) throw new Error(`bot ${work.toBotId} has no session to work in`);
+			const senderName = botNameForListing(work.fromBotId, dir) ?? work.fromBotId;
+			const before = this.#store.messagesFor(sessionId, 1, true).at(-1) as { seq?: number } | undefined;
+			const baseline = typeof before?.seq === "number" ? before.seq : 0;
+			const body = [
+				`[Delegate ${work.id} from ${senderName}]`,
+				...(work.context ? [work.context] : []),
+				work.task,
+				`（被卡住时可用 ask_back 工具向 ${senderName} 提一个阻塞问题，workId="${work.id}"。）`,
+			].join(String.fromCharCode(10));
+			await live.agentSession.sendUserMessage(body);
+			const reply = this.#lastAssistantReplyAfter(sessionId, baseline);
+			updateBotWork(work.id, reply ? { status: "done", reply } : { status: "done" }, dir);
+		} catch (error) {
+			updateBotWork(
+				work.id,
+				{ status: "failed", error: error instanceof Error ? error.message : String(error) },
+				dir,
+			);
+		}
+	}
+
+	/** Cancel one running delegation: mark it first (so a finishing turn
+	 *  cannot overwrite the outcome), then abort the receiver's live turn. */
+	async cancelBotWork(input: {
+		workId: string;
+		fromBotId: string;
+	}): Promise<{ workId: string; status: string } | { error: string }> {
+		const dir = this.agentDir();
+		const work = readBotWork(input.workId, dir);
+		if (!work) return { error: `no delegation "${input.workId}" exists` };
+		if (work.fromBotId !== input.fromBotId) {
+			return { error: `delegation "${input.workId}" was not handed out by this bot` };
+		}
+		if (work.status !== "running") return { workId: work.id, status: work.status };
+		updateBotWork(work.id, { status: "cancelled" }, dir);
+		try {
+			const sessionId = this.findBotSession(work.toBotId);
+			const live = sessionId ? (this.get(sessionId) ?? (await this.activate(sessionId).catch(() => null))) : null;
+			await live?.agentSession.abort();
+		} catch {
+			// The record already says cancelled; an abort that misses a
+			// just-finished turn changes nothing observable.
+		}
+		return { workId: work.id, status: "cancelled" };
+	}
+
+	/** A receiver's blocking question back to the delegator, answered through
+	 *  the same ask path `bot_message` uses, recorded on the work. */
+	async askBackOnWork(input: {
+		workId: string;
+		fromBotId: string;
+		question: string;
+	}): Promise<{ reply: string } | { error: string }> {
+		const dir = this.agentDir();
+		const work = readBotWork(input.workId, dir);
+		if (!work) return { error: `no delegation "${input.workId}" exists` };
+		if (work.toBotId !== input.fromBotId) {
+			return { error: `delegation "${input.workId}" was not handed to this bot` };
+		}
+		if (work.status !== "running") {
+			return { error: `delegation "${input.workId}" is ${work.status} and can no longer be asked about` };
+		}
+		const sent = await this.sendBotMessage({
+			fromBotId: input.fromBotId,
+			botId: work.fromBotId,
+			mode: "ask",
+			message: input.question,
+			context: `re ${work.id}`,
+		});
+		updateBotWork(work.id, { question: input.question, questionAnswer: sent.reply ?? "" }, dir);
+		if (!sent.reply) return { error: "the delegator did not answer" };
+		return { reply: sent.reply };
 	}
 
 	#dynamicPluginTools(): CustomTool[] {
@@ -2448,15 +2657,7 @@ export class DaemonSessionHost {
 		await live.agentSession.sendUserMessage(`${context}${input.text}`);
 		// sendUserMessage resolves when the turn settles, so the newest assistant
 		// text after `baseline` is this turn's answer.
-		const messages = this.#store.messagesFor(sessionId, 50, true);
-		let reply = "";
-		for (const entry of messages) {
-			const message = entry as unknown as { seq?: number; role?: string; content?: unknown };
-			if (typeof message.seq !== "number" || message.seq <= baseline) continue;
-			if (message.role !== "assistant") continue;
-			const flat = typeof message.content === "string" ? message.content : "";
-			if (flat.trim()) reply = flat.trim();
-		}
+		const reply = this.#lastAssistantReplyAfter(sessionId, baseline);
 		return reply || null;
 	}
 

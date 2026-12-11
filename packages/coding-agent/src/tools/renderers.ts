@@ -15,6 +15,7 @@ import { askToolRenderer } from "./ask";
 import { astEditToolRenderer } from "./ast-edit";
 import { astGrepToolRenderer } from "./ast-grep";
 import { bashToolRenderer } from "./bash";
+import { createBotTeamToolRenderer } from "./bot-team";
 import { browserToolRenderer } from "./browser/render";
 import { computerToolRenderer } from "./computer-renderer";
 import {
@@ -171,6 +172,20 @@ export const toolRenderers: Record<string, ToolRenderer> = {
 	vibe_kill: createVibeToolRenderer("kill") as ToolRenderer,
 	vibe_list: createVibeToolRenderer("list") as ToolRenderer,
 	write: writeToolRenderer as ToolRenderer,
+	// The bot team's verbs: one factory closes over the kind, same shaping as
+	// the GUI cards (target in the title, parsed result lines in the body).
+	bot_profile: createBotTeamToolRenderer("bot_profile") as ToolRenderer,
+	bot_message: createBotTeamToolRenderer("bot_message") as ToolRenderer,
+	list_bots: createBotTeamToolRenderer("list_bots") as ToolRenderer,
+	create_bot: createBotTeamToolRenderer("create_bot") as ToolRenderer,
+	create_group: createBotTeamToolRenderer("create_group") as ToolRenderer,
+	post_to_group: createBotTeamToolRenderer("post_to_group") as ToolRenderer,
+	list_bot_models: createBotTeamToolRenderer("list_bot_models") as ToolRenderer,
+	update_bot: createBotTeamToolRenderer("update_bot") as ToolRenderer,
+	delegate_bot: createBotTeamToolRenderer("delegate_bot") as ToolRenderer,
+	check_work: createBotTeamToolRenderer("check_work") as ToolRenderer,
+	cancel_work: createBotTeamToolRenderer("cancel_work") as ToolRenderer,
+	ask_back: createBotTeamToolRenderer("ask_back") as ToolRenderer,
 };
 
 // Wire the xd:// render delegation. Injected (instead of the xdev module

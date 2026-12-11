@@ -73,6 +73,12 @@ export const BOT_TOOL_NAMES = [
 	"create_bot",
 	"create_group",
 	"post_to_group",
+	"list_bot_models",
+	"update_bot",
+	"delegate_bot",
+	"check_work",
+	"cancel_work",
+	"ask_back",
 ] as const;
 
 /** Every tool name a user may name in `--tools`, an advisor config or a preset. */

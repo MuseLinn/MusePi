@@ -130,7 +130,12 @@ const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
  * here — the orb's copy called every tool "searching" while Aora saw the real
  * one — so the projection is the only place a phase is interpreted.
  */
-export function botFaceState(activity: BotRow["activity"]): OrbState {
+export function botFaceState(activity: BotRow["activity"], unread = false): OrbState {
+	// Settled with an unread reply: the face holds the composing expression
+	// until read — the completion state in the avatar's own vocabulary (the
+	// orb has no "done"; composing is its just-finished-a-reply look). A bot
+	// still working never wears it: its face already says working.
+	if (unread && activity && activity.working !== true) return "composing";
 	return orbStateFromSignals(botFaceSignals(activity));
 }
 
@@ -1404,7 +1409,7 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 									style={faceBoxStyle(bot, { transition: true })}
 								>
 									<AgentAvatar
-										state={botFaceState(bot.activity)}
+										state={botFaceState(bot.activity, unread.has(bot.id))}
 										signals={botFaceSignals(bot.activity)}
 										size={64}
 										preset={faceOf(bot).preset}
@@ -1652,7 +1657,7 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 								aria-hidden="true"
 							>
 								<AgentAvatar
-									state={botFaceState(bot.activity)}
+									state={botFaceState(bot.activity, unread.has(bot.id))}
 									signals={botFaceSignals(bot.activity)}
 									size={32}
 									preset={faceOf(bot).preset}

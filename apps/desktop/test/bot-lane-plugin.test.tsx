@@ -673,6 +673,12 @@ describe("a row's face", () => {
 		expect(botFaceState({ text: "", working: true, phase: "tool", tool: "write", updatedAt: 1 })).toBe("composing");
 		expect(face("thinking", true)).toBe("working");
 		expect(face("idle", false)).toBe("listening");
+		// Settled with an unread reply: the just-finished expression until read.
+		// Still working never wears it — its face already says working.
+		expect(botFaceState({ text: "done", working: false, phase: "idle", updatedAt: 2 }, true)).toBe("composing");
+		expect(botFaceState({ text: "", working: true, phase: "tool", tool: "bash", updatedAt: 2 }, true)).toBe(
+			"working",
+		);
 		// Rows from a daemon that predates `phase` fall back on the boolean.
 		expect(face(undefined, true)).toBe("working");
 		expect(face(undefined, false)).toBe("listening");

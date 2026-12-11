@@ -1,0 +1,160 @@
+/**
+ * Tracked delegations between bots: one file per delegation under
+ * `<agentDir>/works/<id>.json`.
+ *
+ * `bot_message` is a plain message: ask waits, tell fires and forgets. A
+ * delegation is a piece of work with a lifecycle — running, done with a
+ * reply, failed, or cancelled by the bot that handed it out — and the caller
+ * needs a reference it can check and cancel later instead of blocking its
+ * whole turn on the answer. One file per delegation (not one shared list)
+ * so two bots delegating at once never race a read-modify-write of the same
+ * record; a status transition re-reads its own file and only moves forward
+ * out of `running`, which is what makes a cancel racing a finish resolve to
+ * exactly one outcome.
+ */
+import { randomBytes } from "node:crypto";
+import { type Dirent, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { getAgentDir, isEnoent } from "@musepi/pi-utils";
+
+export type BotWorkStatus = "running" | "done" | "failed" | "cancelled";
+
+export interface BotWork {
+	id: string;
+	fromBotId: string;
+	toBotId: string;
+	task: string;
+	context?: string;
+	status: BotWorkStatus;
+	reply?: string;
+	error?: string;
+	/** A blocking question the receiver asked back, and the delegator's answer. */
+	question?: string;
+	questionAnswer?: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
+const WORK_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
+
+export function isValidWorkId(id: string): boolean {
+	return WORK_ID_PATTERN.test(id) && !id.startsWith(".");
+}
+
+export function worksDir(agentDir: string = getAgentDir()): string {
+	return join(agentDir, "works");
+}
+
+function workPath(id: string, agentDir: string): string {
+	if (!isValidWorkId(id)) throw new Error(`Invalid work id "${id}"`);
+	return join(worksDir(agentDir), `${id}.json`);
+}
+
+/** The next short reference: the highest existing sequence +1, short random
+ *  suffix against two delegations minted in the same instant. */
+function mintWorkId(agentDir: string): string {
+	let max = 0;
+	try {
+		for (const entry of readdirSync(worksDir(agentDir))) {
+			const match = /^w(\d+)/i.exec(entry);
+			if (match) max = Math.max(max, Number(match[1]));
+		}
+	} catch (error) {
+		if (!isEnoent(error)) throw error;
+	}
+	return `w${max + 1}-${randomBytes(2).toString("hex")}`;
+}
+
+function readWorkFile(id: string, agentDir: string): BotWork | null {
+	let raw: string;
+	try {
+		raw = readFileSync(workPath(id, agentDir), "utf8");
+	} catch (error) {
+		if (isEnoent(error)) return null;
+		throw error;
+	}
+	try {
+		const parsed = JSON.parse(raw) as Partial<BotWork>;
+		if (typeof parsed.id !== "string" || typeof parsed.fromBotId !== "string" || typeof parsed.toBotId !== "string") {
+			return null;
+		}
+		return parsed as BotWork;
+	} catch {
+		return null;
+	}
+}
+
+function writeWorkFile(work: BotWork, agentDir: string): void {
+	mkdirSync(worksDir(agentDir), { recursive: true });
+	writeFileSync(workPath(work.id, agentDir), `${JSON.stringify(work, null, 2)}\n`, "utf8");
+}
+
+export function createBotWork(
+	input: { fromBotId: string; toBotId: string; task: string; context?: string },
+	agentDir: string = getAgentDir(),
+	now: number = Date.now(),
+): BotWork {
+	const work: BotWork = {
+		id: mintWorkId(agentDir),
+		fromBotId: input.fromBotId,
+		toBotId: input.toBotId,
+		task: input.task,
+		...(input.context ? { context: input.context } : {}),
+		status: "running",
+		createdAt: now,
+		updatedAt: now,
+	};
+	writeWorkFile(work, agentDir);
+	return work;
+}
+
+export function readBotWork(id: string, agentDir: string = getAgentDir()): BotWork | null {
+	return isValidWorkId(id) ? readWorkFile(id, agentDir) : null;
+}
+
+/** Every delegation, newest first. A corrupt file is skipped, never fatal:
+ *  one broken record must not hide the rest of the team's work. */
+export function listBotWorks(
+	filter: { fromBotId?: string; toBotId?: string } = {},
+	agentDir: string = getAgentDir(),
+): BotWork[] {
+	let entries: Dirent[];
+	try {
+		entries = readdirSync(worksDir(agentDir), { withFileTypes: true });
+	} catch (error) {
+		if (isEnoent(error)) return [];
+		throw error;
+	}
+	const works: BotWork[] = [];
+	for (const entry of entries) {
+		if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+		const work = readWorkFile(entry.name.slice(0, -".json".length), agentDir);
+		if (!work) continue;
+		if (filter.fromBotId && work.fromBotId !== filter.fromBotId) continue;
+		if (filter.toBotId && work.toBotId !== filter.toBotId) continue;
+		works.push(work);
+	}
+	return works.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/**
+ * Merge a patch over one delegation's record. Status only ever moves OUT of
+ * `running` through here (a cancelled work stays cancelled when its turn
+ * later settles), except recording a question/answer on a still-running
+ * work. Returns the stored record, or null when it does not exist.
+ */
+export function updateBotWork(
+	id: string,
+	patch: Partial<Pick<BotWork, "status" | "reply" | "error" | "question" | "questionAnswer">>,
+	agentDir: string = getAgentDir(),
+	now: number = Date.now(),
+): BotWork | null {
+	const current = readBotWork(id, agentDir);
+	if (!current) return null;
+	if (current.status !== "running" && patch.status !== undefined && patch.status !== current.status) {
+		return current;
+	}
+	const next: BotWork = { ...current, ...patch, updatedAt: now };
+	writeWorkFile(next, agentDir);
+	return next;
+}

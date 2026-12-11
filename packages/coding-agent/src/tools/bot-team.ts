@@ -23,12 +23,24 @@
  * be tested against a two-bot in-memory roster.
  */
 import { type } from "@musepi/musepi-type";
+import type { Component } from "@musepi/pi-tui";
+import { Text } from "@musepi/pi-tui";
 import { BOT_PROFILE_NAME_MAX } from "../bots/look";
-import type { AgentToolResult, CustomTool } from "../extensibility/custom-tools/types";
+import type { AgentToolResult, CustomTool, RenderResultOptions } from "../extensibility/custom-tools/types";
+import askBackDescription from "../prompts/tools/ask-back.md" with { type: "text" };
+import cancelWorkDescription from "../prompts/tools/cancel-work.md" with { type: "text" };
+import checkWorkDescription from "../prompts/tools/check-work.md" with { type: "text" };
 import createBotDescription from "../prompts/tools/create-bot.md" with { type: "text" };
 import createGroupDescription from "../prompts/tools/create-group.md" with { type: "text" };
+import delegateBotDescription from "../prompts/tools/delegate-bot.md" with { type: "text" };
+import listBotModelsDescription from "../prompts/tools/list-bot-models.md" with { type: "text" };
 import listBotsDescription from "../prompts/tools/list-bots.md" with { type: "text" };
 import postToGroupDescription from "../prompts/tools/post-to-group.md" with { type: "text" };
+import updateBotDescription from "../prompts/tools/update-bot.md" with { type: "text" };
+import { replaceTabs } from "../render/render-utils";
+import type { Theme } from "../render/theme/theme";
+import { oneLineLabel } from "../task/types";
+import { renderStatusLine } from "../tui";
 
 /** One bot as `list_bots` reports it: identity facts only, never persona text. */
 export interface BotTeamBot {
@@ -93,8 +105,66 @@ export interface BotTeamHandle {
 		failed: Array<{ botId: string; reason: string }>;
 		skipped?: string;
 	}>;
+	/** The model catalog as `provider/id` references, for create/update. */
+	listBotModels(): Promise<
+		Array<{ ref: string; name: string; provider: string; providerLabel: string; efforts: string[] }>
+	>;
+	/** Merge a patch over another bot's identity (main bot only, enforced here). */
+	updateBot(input: {
+		botId: string;
+		name?: string;
+		title?: string;
+		description?: string;
+		avatar?: string;
+		color?: string;
+		model?: string;
+		preset?: string;
+		workspace?: string;
+		identity?: string;
+		soul?: string;
+		user?: string;
+	}): { botId: string; name: string; warning?: string } | { error: string };
+	/** Hand out one tracked delegation and wake the receiver (non-blocking). */
+	delegateBot(input: {
+		fromBotId: string;
+		toBotId: string;
+		task: string;
+		context?: string;
+	}): { workId: string; status: string } | { error: string };
+	/** Delegations this bot handed out, newest first. */
+	listWorks(fromBotId: string): BotTeamWork[];
+	/** One delegation by reference, or null when it does not exist. */
+	readWork(workId: string): BotTeamWork | null;
+	/** Cancel a running delegation of the caller's; finished ones answer as-is. */
+	cancelWork(input: {
+		workId: string;
+		fromBotId: string;
+	}): Promise<{ workId: string; status: string } | { error: string }>;
+	/** A receiver's blocking question back to the delegator; awaits its answer. */
+	askBack(input: {
+		workId: string;
+		fromBotId: string;
+		question: string;
+	}): Promise<{ reply: string } | { error: string }>;
 	/** Fired after a creation so the desktop lane refreshes without a poll. */
 	onChanged?(): void;
+}
+
+/** One tracked delegation as the work tools report it. */
+export interface BotTeamWork {
+	id: string;
+	fromBotId: string;
+	toBotId: string;
+	toName?: string;
+	task: string;
+	context?: string;
+	status: string;
+	reply?: string;
+	error?: string;
+	question?: string;
+	questionAnswer?: string;
+	createdAt: number;
+	updatedAt: number;
 }
 
 function textResult(value: unknown): AgentToolResult<unknown, unknown> {
@@ -106,7 +176,7 @@ function refusal(handle: BotTeamHandle, verb: string): Record<string, unknown> {
 	return {
 		ok: false,
 		error: main
-			? `only the main bot (${main.name}, id "${main.id}") can ${verb}; ask it with bot_message (mode "ask") and state exactly what to create`
+			? `only the main bot (${main.name}, id "${main.id}") can ${verb}; ask it with bot_message (mode "ask") and state exactly what you need`
 			: `only the main bot can ${verb}, and this team has no main bot right now; tell the person to set one in the bot lane`,
 	};
 }
@@ -348,6 +418,470 @@ export function createPostToGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 				})),
 				...(result.skipped ? { skipped: result.skipped } : {}),
 			});
+		},
+	};
+}
+
+const listBotModelsSchema = type({});
+
+export function createListBotModelsTool(handle: BotTeamHandle): CustomTool<typeof listBotModelsSchema> {
+	return {
+		name: "list_bot_models",
+		label: "List bot models",
+		loadMode: "essential",
+		description: listBotModelsDescription.trim(),
+		parameters: listBotModelsSchema,
+		approval: () => "read",
+		async execute(): Promise<AgentToolResult<unknown, unknown>> {
+			if (!handle.sender()) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const models = await handle.listBotModels();
+			return textResult({ ok: true, models });
+		},
+	};
+}
+
+const updateBotSchema = type({
+	bot: type("string").describe("Target bot: its id, or its display name when unambiguous (from list_bots)."),
+	"name?": type("string").describe("New display name, 1–40 characters after trimming."),
+	"title?": type("string").describe("Short role label. Empty clears it."),
+	"description?": type("string").describe("One sentence saying what this bot is for. Empty clears it."),
+	"avatar?": type("string").describe("Face token from the bot_profile catalogue. Empty clears it."),
+	"color?": type("string").describe("One of the twelve catalogue hex colours. Empty clears it."),
+	"model?": type("string").describe(
+		"provider/id model selector, optionally with a :level suffix (see list_bot_models). Empty clears it back to the default.",
+	),
+	"preset?": type("string").describe("Agent preset id. Empty clears it."),
+	"workspace?": type("string").describe(
+		"Absolute path of an existing folder. Empty clears it back to the bot's own folder.",
+	),
+	"identity?": type("string").describe("Replace IDENTITY.md, this bot's note about who it is."),
+	"soul?": type("string").describe("Replace SOUL.md, this bot's note about how it behaves."),
+	"user?": type("string").describe("Replace USER.md, this bot's note about who it serves."),
+});
+
+export type UpdateBotParams = typeof updateBotSchema.infer;
+
+export function createUpdateBotTool(handle: BotTeamHandle): CustomTool<typeof updateBotSchema> {
+	return {
+		name: "update_bot",
+		label: "Update a bot",
+		loadMode: "essential",
+		description: updateBotDescription.trim(),
+		parameters: updateBotSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: UpdateBotParams): Promise<AgentToolResult<unknown, unknown>> {
+			if (!handle.sender()) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			if (!handle.isMain()) return textResult(refusal(handle, "update other bots"));
+			const target = handle.resolveBot(params.bot.trim());
+			if ("error" in target) return textResult({ ok: false, error: target.error });
+			const patch: Parameters<BotTeamHandle["updateBot"]>[0] = { botId: target.botId };
+			let fields = 0;
+			const set = (
+				key:
+					| "name"
+					| "title"
+					| "description"
+					| "avatar"
+					| "color"
+					| "model"
+					| "preset"
+					| "workspace"
+					| "identity"
+					| "soul"
+					| "user",
+				value: string | undefined,
+			) => {
+				if (value === undefined) return;
+				patch[key] = value;
+				fields += 1;
+			};
+			set("name", params.name);
+			set("title", params.title);
+			set("description", params.description);
+			set("avatar", params.avatar);
+			set("color", params.color);
+			set("model", params.model);
+			set("preset", params.preset);
+			set("workspace", params.workspace);
+			set("identity", params.identity);
+			set("soul", params.soul);
+			set("user", params.user);
+			if (fields === 0) {
+				return textResult({ ok: false, error: "update needs at least one field to change" });
+			}
+			const updated = handle.updateBot(patch);
+			if ("error" in updated) return textResult({ ok: false, error: updated.error });
+			handle.onChanged?.();
+			return textResult({
+				ok: true,
+				bot: { botId: updated.botId, name: updated.name },
+				...(updated.warning ? { warning: updated.warning } : {}),
+			});
+		},
+	};
+}
+
+const delegateBotSchema = type({
+	to: type("string").describe("Target bot: its id, or its display name when unambiguous among this team's bots."),
+	task: type("string").describe("What to do. Self-contained: the receiver does not see this conversation."),
+	"context?": type("string").describe(
+		"Optional one-line label for why this was delegated (a task name, a decision id).",
+	),
+});
+
+export type DelegateBotParams = typeof delegateBotSchema.infer;
+
+export function createDelegateBotTool(handle: BotTeamHandle): CustomTool<typeof delegateBotSchema> {
+	return {
+		name: "delegate_bot",
+		label: "Delegate work to a bot",
+		loadMode: "essential",
+		description: delegateBotDescription.trim(),
+		parameters: delegateBotSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: DelegateBotParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const task = params.task.trim();
+			if (!task) return textResult({ ok: false, error: "task must not be empty" });
+			const target = handle.resolveBot(params.to.trim());
+			if ("error" in target) return textResult({ ok: false, error: target.error });
+			if (target.botId === sender) {
+				return textResult({ ok: false, error: "this session belongs to that bot; delegate to another one" });
+			}
+			const delegated = handle.delegateBot({
+				fromBotId: sender,
+				toBotId: target.botId,
+				task,
+				...(params.context ? { context: params.context } : {}),
+			});
+			if ("error" in delegated) return textResult({ ok: false, error: delegated.error });
+			return textResult({
+				ok: true,
+				work: { id: delegated.workId, status: delegated.status, to: target },
+				hint: "the work is running in the receiver's own session; check it later with check_work, or cancel_work to stop it",
+			});
+		},
+	};
+}
+
+const checkWorkSchema = type({
+	"workId?": type("string").describe(
+		"One delegation reference from delegate_bot. Leave unset to list your delegations, newest first.",
+	),
+});
+
+export type CheckWorkParams = typeof checkWorkSchema.infer;
+
+function workView(work: BotTeamWork): Record<string, unknown> {
+	return {
+		workId: work.id,
+		to: work.toName ? { botId: work.toBotId, name: work.toName } : { botId: work.toBotId },
+		task: work.task,
+		...(work.context ? { context: work.context } : {}),
+		status: work.status,
+		...(work.reply ? { reply: work.reply } : {}),
+		...(work.error ? { error: work.error } : {}),
+		...(work.question ? { question: work.question, questionAnswer: work.questionAnswer ?? null } : {}),
+		createdAt: work.createdAt,
+		updatedAt: work.updatedAt,
+	};
+}
+
+export function createCheckWorkTool(handle: BotTeamHandle): CustomTool<typeof checkWorkSchema> {
+	return {
+		name: "check_work",
+		label: "Check delegated work",
+		loadMode: "essential",
+		description: checkWorkDescription.trim(),
+		parameters: checkWorkSchema,
+		approval: () => "read",
+		async execute(_toolCallId: string, params: CheckWorkParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const workId = params.workId?.trim();
+			if (workId) {
+				const work = handle.readWork(workId);
+				if (!work) return textResult({ ok: false, error: `no delegation "${workId}" exists` });
+				if (work.fromBotId !== sender) {
+					return textResult({ ok: false, error: `delegation "${workId}" was not handed out by this bot` });
+				}
+				return textResult({ ok: true, work: workView(work) });
+			}
+			return textResult({ ok: true, works: handle.listWorks(sender).slice(0, 20).map(workView) });
+		},
+	};
+}
+
+const cancelWorkSchema = type({
+	workId: type("string").describe("The delegation reference from delegate_bot."),
+});
+
+export type CancelWorkParams = typeof cancelWorkSchema.infer;
+
+export function createCancelWorkTool(handle: BotTeamHandle): CustomTool<typeof cancelWorkSchema> {
+	return {
+		name: "cancel_work",
+		label: "Cancel delegated work",
+		loadMode: "essential",
+		description: cancelWorkDescription.trim(),
+		parameters: cancelWorkSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: CancelWorkParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const workId = params.workId.trim();
+			if (!workId) return textResult({ ok: false, error: "workId must not be empty" });
+			const cancelled = await handle.cancelWork({ workId, fromBotId: sender });
+			if ("error" in cancelled) return textResult({ ok: false, error: cancelled.error });
+			return textResult({ ok: true, work: cancelled });
+		},
+	};
+}
+
+const askBackSchema = type({
+	workId: type("string").describe(
+		"The delegation reference from your prompt header, e.g. [Delegate w3-1a2b from Chief].",
+	),
+	question: type("string").describe(
+		"The blocking question. Self-contained: the delegator does not see this conversation.",
+	),
+});
+
+export type AskBackParams = typeof askBackSchema.infer;
+
+export function createAskBackTool(handle: BotTeamHandle): CustomTool<typeof askBackSchema> {
+	return {
+		name: "ask_back",
+		label: "Ask the delegator back",
+		loadMode: "essential",
+		description: askBackDescription.trim(),
+		parameters: askBackSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: AskBackParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const question = params.question.trim();
+			if (!question) return textResult({ ok: false, error: "question must not be empty" });
+			const answered = await handle.askBack({ workId: params.workId.trim(), fromBotId: sender, question });
+			if ("error" in answered) return textResult({ ok: false, error: answered.error });
+			return textResult({ ok: true, workId: params.workId.trim(), reply: answered.reply });
+		},
+	};
+}
+
+// ── TUI renderer ─────────────────────────────────────────────────────────
+// The terminal card for each verb: one status line naming the target, then
+// the parsed result as plain lines (the tools answer with one JSON block;
+// the generic card dumped it raw). Same shaping as the GUI card in
+// client-core's bot-team renderer, in text form.
+
+export type BotTeamRenderKind =
+	| "bot_profile"
+	| "bot_message"
+	| "list_bots"
+	| "create_bot"
+	| "create_group"
+	| "post_to_group"
+	| "list_bot_models"
+	| "update_bot"
+	| "delegate_bot"
+	| "check_work"
+	| "cancel_work"
+	| "ask_back";
+
+type BotRenderArgs = Record<string, unknown>;
+
+function botFrameText(value: unknown, max: number): string {
+	return typeof value === "string" ? oneLineLabel(replaceTabs(value), max) : "";
+}
+
+function describeBotCall(kind: BotTeamRenderKind, args: BotRenderArgs | undefined): string {
+	switch (kind) {
+		case "list_bots":
+			return "the team";
+		case "create_bot":
+			return `create ${botFrameText(args?.name, 40) || "bot"}`;
+		case "create_group":
+			return `create group${botFrameText(args?.name, 40) ? ` ${botFrameText(args?.name, 40)}` : ""}`;
+		case "post_to_group":
+			return `post to ${botFrameText(args?.group, 40) || "group"}`;
+		case "bot_message":
+			return `${botFrameText(args?.mode, 12) || "message"} → ${botFrameText(args?.to, 40) || "?"}`;
+		case "bot_profile":
+			return args?.action === "get"
+				? "own profile"
+				: `update profile${botFrameText(args?.name, 40) ? ` → ${botFrameText(args?.name, 40)}` : ""}`;
+		case "list_bot_models":
+			return "models";
+		case "update_bot":
+			return `update ${botFrameText(args?.bot, 40) || "bot"}`;
+		case "delegate_bot":
+			return `delegate → ${botFrameText(args?.to, 40) || "?"}`;
+		case "check_work":
+			return args?.workId ? `work ${botFrameText(args?.workId, 24)}` : "delegations";
+		case "cancel_work":
+			return `cancel ${botFrameText(args?.workId, 24) || "work"}`;
+		case "ask_back":
+			return `ask back on ${botFrameText(args?.workId, 24) || "work"}`;
+	}
+}
+
+function parseBotResultText(text: string | undefined): Record<string, unknown> | null {
+	const trimmed = text?.trim();
+	if (!trimmed?.startsWith("{")) return null;
+	try {
+		const value: unknown = JSON.parse(trimmed);
+		return value !== null && typeof value === "object" && !Array.isArray(value)
+			? (value as Record<string, unknown>)
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+function botResultLines(kind: BotTeamRenderKind, parsed: Record<string, unknown>): string[] {
+	const lines: string[] = [];
+	const push = (value: string) => {
+		if (value) lines.push(`  ${value}`);
+	};
+	if (typeof parsed.error === "string") return [parsed.error];
+	switch (kind) {
+		case "list_bots": {
+			const bots = Array.isArray(parsed.bots) ? parsed.bots : [];
+			for (const bot of bots.slice(0, 12)) {
+				if (bot !== null && typeof bot === "object") {
+					const row = bot as Record<string, unknown>;
+					push(
+						`${String(row.name ?? row.id ?? "?")} (${String(row.id ?? "")})${row.main === true ? " · main" : ""}${row.self === true ? " · you" : ""}`,
+					);
+				}
+			}
+			const groups = Array.isArray(parsed.groups) ? parsed.groups : [];
+			for (const group of groups.slice(0, 6)) {
+				if (group !== null && typeof group === "object") {
+					const row = group as Record<string, unknown>;
+					push(`group ${String(row.name ?? row.id ?? "?")}`);
+				}
+			}
+			break;
+		}
+		case "create_bot":
+		case "update_bot": {
+			const bot = parsed.bot as Record<string, unknown> | undefined;
+			push(`created ${String(bot?.name ?? "")}`.trim());
+			break;
+		}
+		case "create_group": {
+			const group = parsed.group as Record<string, unknown> | undefined;
+			push(`group ${String(group?.name ?? "")}`.trim());
+			break;
+		}
+		case "post_to_group": {
+			for (const entry of Array.isArray(parsed.spoke) ? parsed.spoke : []) {
+				if (entry !== null && typeof entry === "object") {
+					const row = entry as Record<string, unknown>;
+					push(`${String(row.name ?? row.botId ?? "?")}: ${botFrameText(row.text, 110)}`);
+				}
+			}
+			for (const entry of Array.isArray(parsed.failed) ? parsed.failed : []) {
+				if (entry !== null && typeof entry === "object") {
+					const row = entry as Record<string, unknown>;
+					push(`failed ${String(row.name ?? row.botId ?? "?")}: ${botFrameText(row.reason, 110)}`);
+				}
+			}
+			break;
+		}
+		case "bot_message": {
+			if (typeof parsed.reply === "string") push(botFrameText(parsed.reply, 160));
+			break;
+		}
+		case "bot_profile": {
+			push(`${String(parsed.name ?? "")} ${String(parsed.avatar ?? "")}`.trim());
+			break;
+		}
+		case "list_bot_models": {
+			const models = Array.isArray(parsed.models) ? parsed.models : [];
+			for (const model of models.slice(0, 12)) {
+				if (model !== null && typeof model === "object") {
+					const row = model as Record<string, unknown>;
+					push(String(row.ref ?? row.id ?? "?"));
+				}
+			}
+			if (models.length > 12) push(`… +${models.length - 12} more`);
+			break;
+		}
+		case "delegate_bot": {
+			const work = parsed.work as Record<string, unknown> | undefined;
+			push(`${String(work?.id ?? "")} · ${String(work?.status ?? "")}`.trim());
+			break;
+		}
+		case "check_work": {
+			const one = parsed.work as Record<string, unknown> | undefined;
+			const many = Array.isArray(parsed.works) ? parsed.works : one ? [one] : [];
+			for (const entry of many.slice(0, 10)) {
+				if (entry !== null && typeof entry === "object") {
+					const row = entry as Record<string, unknown>;
+					push(
+						`${String(row.workId ?? row.id ?? "?")} · ${String(row.status ?? "")}${typeof row.reply === "string" ? ` · ${botFrameText(row.reply, 80)}` : ""}`,
+					);
+				}
+			}
+			break;
+		}
+		case "cancel_work": {
+			const work = parsed.work as Record<string, unknown> | undefined;
+			push(`${String(work?.workId ?? work?.id ?? "")} · ${String(work?.status ?? "")}`.trim());
+			break;
+		}
+		case "ask_back": {
+			if (typeof parsed.reply === "string") push(botFrameText(parsed.reply, 160));
+			break;
+		}
+	}
+	if (typeof parsed.warning === "string") push(`warning: ${botFrameText(parsed.warning, 160)}`);
+	return lines;
+}
+
+/** Build the shared bot-team TUI renderer for one tool name. */
+export function createBotTeamToolRenderer(kind: BotTeamRenderKind) {
+	return {
+		inline: true,
+		mergeCallAndResult: true,
+		animatedPendingPreview: (): boolean => false,
+
+		renderCall(args: BotRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
+			void options;
+			return new Text(
+				renderStatusLine({ icon: "pending", title: `bot ${describeBotCall(kind, args)}` }, uiTheme),
+				0,
+				0,
+			);
+		},
+
+		renderResult(
+			result: { content: Array<{ type: string; text?: string }>; details?: unknown; isError?: boolean },
+			options: RenderResultOptions,
+			uiTheme: Theme,
+			args?: BotRenderArgs,
+		): Component {
+			void options;
+			const fallback = result.content.find(part => part.type === "text")?.text ?? "";
+			const parsed = parseBotResultText(fallback);
+			const header = renderStatusLine(
+				{ icon: result.isError ? "error" : "done", title: `bot ${describeBotCall(kind, args)}` },
+				uiTheme,
+			);
+			const bodyLines = parsed
+				? botResultLines(kind, parsed)
+				: fallback
+					? fallback
+							.split("\n")
+							.slice(0, 6)
+							.map(line => `  ${line}`)
+					: [];
+			const body = bodyLines.length > 0 ? `\n${bodyLines.join("\n")}` : "";
+			return new Text(`${header}${body}`, 0, 0);
 		},
 	};
 }

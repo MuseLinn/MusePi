@@ -65,6 +65,26 @@ function Summary(props: ToolRenderProps): ReactNode {
 				</span>
 			);
 		}
+		case "list_bot_models":
+			return <span>{t("tools.botListingModels")}</span>;
+		case "update_bot": {
+			const bot = str(args.bot);
+			return <span>{bot ? t("tools.botUpdatingBotNamed", { name: bot }) : t("tools.toolUpdateBot")}</span>;
+		}
+		case "delegate_bot": {
+			const to = str(args.to);
+			return <span>{to ? t("tools.botDelegatingTo", { name: to }) : t("tools.toolDelegateBot")}</span>;
+		}
+		case "check_work": {
+			const workId = str(args.workId);
+			return <span>{workId ? t("tools.botCheckingWorkNamed", { id: workId }) : t("tools.botCheckingWork")}</span>;
+		}
+		case "cancel_work": {
+			const workId = str(args.workId);
+			return <span>{workId ? t("tools.botCancellingWork", { id: workId }) : t("tools.toolCancelWork")}</span>;
+		}
+		case "ask_back":
+			return <span>{t("tools.botAskingBack")}</span>;
 		case "bot_profile": {
 			const action = str(args.action);
 			const name = str(args.name);
@@ -206,6 +226,78 @@ function Body(props: ToolRenderProps): ReactNode {
 					{reply ? <p className="tv-progress-update">{truncate(reply, 600)}</p> : null}
 				</>
 			);
+		}
+		case "list_bot_models": {
+			const models = Array.isArray(parsed.models) ? parsed.models : [];
+			return (
+				<div className="tv-list">
+					{models.slice(0, 30).map((entry, index) =>
+						isRecord(entry) ? (
+							<Row key={index} k={str(entry.ref) ?? str(entry.id) ?? ""}>
+								{str(entry.name) ?? ""}
+							</Row>
+						) : null,
+					)}
+					{models.length > 30 ? (
+						<Row k="">
+							<span className="tv-faint">{`+${models.length - 30}`}</span>
+						</Row>
+					) : null}
+				</div>
+			);
+		}
+		case "update_bot": {
+			const bot = isRecord(parsed.bot) ? parsed.bot : null;
+			return (
+				<>
+					<div className="tv-list">
+						<Row k={str(bot?.name) ?? ""}>{str(bot?.botId) ?? ""}</Row>
+					</div>
+					{str(parsed.warning) ? <Note tone="warn">{str(parsed.warning)}</Note> : null}
+				</>
+			);
+		}
+		case "delegate_bot": {
+			const work = isRecord(parsed.work) ? parsed.work : null;
+			return (
+				<div className="tv-list">
+					<Row k={str(work?.id) ?? ""}>{str(work?.status) ?? ""}</Row>
+					{str(parsed.hint) ? (
+						<Row k="">
+							<span className="tv-faint">{str(parsed.hint)}</span>
+						</Row>
+					) : null}
+				</div>
+			);
+		}
+		case "check_work": {
+			const one = isRecord(parsed.work) ? parsed.work : null;
+			const many = Array.isArray(parsed.works) ? parsed.works : one ? [one] : [];
+			return (
+				<div className="tv-list">
+					{many.map((entry, index) =>
+						isRecord(entry) ? (
+							<Row key={index} k={str(entry.workId) ?? str(entry.id) ?? ""}>
+								{str(entry.status) ?? ""}
+								{str(entry.reply) ? ` · ${truncate(str(entry.reply) ?? "", 80)}` : ""}
+								{str(entry.error) ? <span className="tv-err-text">{` · ${str(entry.error)}`}</span> : null}
+							</Row>
+						) : null,
+					)}
+				</div>
+			);
+		}
+		case "cancel_work": {
+			const work = isRecord(parsed.work) ? parsed.work : null;
+			return (
+				<div className="tv-list">
+					<Row k={str(work?.workId) ?? ""}>{str(work?.status) ?? ""}</Row>
+				</div>
+			);
+		}
+		case "ask_back": {
+			const reply = str(parsed.reply);
+			return reply ? <p className="tv-progress-update">{truncate(reply, 600)}</p> : null;
 		}
 		case "bot_profile": {
 			const name = str(parsed.name);
