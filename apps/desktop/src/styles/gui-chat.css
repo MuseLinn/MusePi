@@ -1794,6 +1794,7 @@ html.gui-vt-surface-only::view-transition-new(root),
 	display: flex;
 	flex-shrink: 0;
 	align-items: center;
+	gap: 4px;
 }
 
 /* Windows/Linux draw their own controls at the far right and have no traffic
@@ -1899,6 +1900,56 @@ html.gui-vt-surface-only::view-transition-new(root),
 .gui-header-menu-btn[aria-expanded="true"] {
 	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
 	color: var(--color-text);
+}
+
+/* History arrows at the ends of the stack: present, visibly inert, and
+ * honest about it — no hover wash on a control that cannot act. */
+.gui-header-menu-btn:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+.gui-header-menu-btn:disabled:hover {
+	background: transparent;
+	color: var(--color-text-muted);
+}
+
+/* Command capsule (KiroCrew's centred 「运行命令」): the palette trigger in
+ * capsule form, on the shared liquid-glass material. The label ellipsises
+ * before the capsule itself ever shrinks — the tab strip truncates first. */
+.gui-header-command {
+	display: inline-flex;
+	height: 28px;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 6px;
+	padding: 0 12px;
+	border-radius: var(--radius-full);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+	transition:
+		background 120ms ease-out,
+		color 120ms ease-out;
+}
+.gui-header-command:hover {
+	color: var(--color-text);
+}
+.gui-header-command:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+.gui-header-command-label {
+	min-width: 0;
+	max-width: 140px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-header-command-key {
+	font-family: ui-monospace, "SF Mono", "Cascadia Mono", monospace;
+	font-size: 10px;
+	line-height: 16px;
+	color: var(--color-text-faint);
 }
 
 /* §5t collapsed-sidebar carve spacer: the float cluster is position:fixed,

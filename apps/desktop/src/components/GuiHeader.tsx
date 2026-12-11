@@ -108,9 +108,10 @@ function formatPauseElapsed(pausedAt: number): string {
 /**
  * Window header — the container layer between the session sidebar and the
  * chat surface.
- * Full-width drag region; the app-menu hamburger floats at the window's
- * leading edge, the current-instance pill leads the in-flow row, the
- * session title/tabs follow as the switcher trigger, and the
+ * Full-width drag region; the leading cluster (hamburger, history arrows,
+ * current-instance pill) floats window-anchored over the shared 48px band,
+ * the session title/tabs follow as the switcher trigger, a centred command
+ * capsule opens the palette, and the
  * top-right cluster (mini chat, open-in, more) closes the row; the terminal
  * toggle lives in the right rail.
  * No divider line in the welcome state.
@@ -156,6 +157,10 @@ export function GuiHeader({
 	onOpenMiniChat,
 	onReorderTabs,
 	instanceControl,
+	onGoBack,
+	onGoForward,
+	canGoBack = false,
+	canGoForward = false,
 }: {
 	store: GuiSessionStore | null;
 	rpc: RpcClient;
@@ -218,11 +223,20 @@ export function GuiHeader({
 	onOpenMiniChat?(sessionId: string): void;
 	onReorderTabs?(activeId: string, overId: string): void;
 	/** The current-instance pill (host switcher + instance manager entry),
-	 *  leading the in-flow row after the collapsed-sidebar spacer. A slot,
+	 *  seated in the fixed leading cluster after the history arrows. A slot,
 	 *  not props: the shell owns the connection facts and the pill is one
 	 *  self-contained control (`InstanceButton`). Absent in hosts without
 	 *  instance switching (tests, previews). */
 	instanceControl?: ReactNode;
+	/** Window navigation history (destinations + settings shell — see
+	 *  `lib/nav-history.ts`). Rendered in the fixed leading cluster beside
+	 *  the hamburger, KiroCrew's titlebar order; either handler's absence
+	 *  drops its button, and the `can*` flags disable at the stack ends
+	 *  instead of leaving a dead control. */
+	onGoBack?(): void;
+	onGoForward?(): void;
+	canGoBack?: boolean;
+	canGoForward?: boolean;
 }): ReactNode {
 	const noopSubscribe = (): (() => void) => () => {};
 	const snap = useStore(
@@ -255,7 +269,9 @@ export function GuiHeader({
 	const openInBtnRef = useRef<HTMLButtonElement | null>(null);
 	// §5t titlebar avoidance: the fixed float cluster publishes its measured
 	// width as --gui-float-controls-width; the collapsed-sidebar spacer carves
-	// exactly that much.
+	// exactly that much. The cluster div is the ONLY element carrying this
+	// ref — the project capsule on the right once shared it, and last-mount
+	// won, so the spacer carved the wrong width.
 	const floatRef = useRef<HTMLDivElement | null>(null);
 	useEffect(() => {
 		const el = floatRef.current;
@@ -736,10 +752,13 @@ export function GuiHeader({
 				...(hasOverlay ? { paddingRight: 150 } : {}),
 			}}
 		>
-			{/* Left titlebar control: ONE hamburger menu, project/dev controls at the
-			 * trailing edge. The dev capsule used to sit here as a FIXED overlay,
-			 * which collided with the traffic lights on narrow windows and read as
-			 * a second, floating toolbar. */}
+			{/* Left titlebar cluster (window-anchored, over the 48px band above
+			 * the rail/sidebar cards — the band every column shares): hamburger
+			 * menu, back/forward history arrows, then the current-instance
+			 * pill. Project/dev controls stay at the trailing edge; the dev
+			 * capsule used to sit here as a FIXED overlay, which collided with
+			 * the traffic lights on narrow windows and read as a second,
+			 * floating toolbar. */}
 			<div className="gui-header-menu" ref={floatRef}>
 				<button
 					type="button"
@@ -778,6 +797,42 @@ export function GuiHeader({
 						onClose={() => setAppMenuOpen(false)}
 					/>
 				</MenuPopup>
+				{/* History arrows: destinations + settings shell only (see
+				 * lib/nav-history.ts). Disabled at the stack ends. */}
+				{onGoBack && (
+					<button
+						type="button"
+						data-header-nav="back"
+						className="gui-header-menu-btn"
+						title={t("general.goBack")}
+						aria-label={t("general.goBack")}
+						disabled={!canGoBack}
+						onClick={onGoBack}
+					>
+						<Icon name="arrow-left-s" className="h-4 w-4" />
+					</button>
+				)}
+				{onGoForward && (
+					<button
+						type="button"
+						data-header-nav="forward"
+						className="gui-header-menu-btn"
+						title={t("general.goForward")}
+						aria-label={t("general.goForward")}
+						disabled={!canGoForward}
+						onClick={onGoForward}
+					>
+						<Icon name="arrow-right-s" className="h-4 w-4" />
+					</button>
+				)}
+				{/* Current-instance pill: the identity of the machine every
+				 * session here runs on, leading the top row the way KiroCrew's
+				 * does. In the fixed cluster (not in-flow): the 48px band above
+				 * the cards is empty drag surface on every column, so the pill
+				 * floats over the rail+sidebar band alike and the spacer below
+				 * carves its overlap out of the chat column when the sidebar
+				 * folds. */}
+				{instanceControl}
 			</div>
 			{/* §5t collapsed-sidebar carve spacer: reserves the part of the
 			 * fixed float cluster that overlaps the chat column. A page
@@ -789,12 +844,6 @@ export function GuiHeader({
 				data-collapsed={sideCollapsed || !panelAvailable ? "true" : undefined}
 				aria-hidden="true"
 			/>
-			{/* Current-instance pill: the identity of the machine every session
-			 * here runs on, in the seat the collapsed spacer used to leave as
-			 * the row's only empty stretch. In-flow (not part of the fixed
-			 * hamburger cluster) so it follows the spacer instead of floating
-			 * over the rail brand header in the wide rail. */}
-			{instanceControl && <div className="flex shrink-0 items-center">{instanceControl}</div>}
 			<div className="flex min-w-0 flex-1 items-center gap-0.5">
 				{/* Session title = switcher trigger: clicking opens 新建会话 +
 				 * recent sessions. Essential when the sidebar is collapsed. */}
@@ -1069,12 +1118,32 @@ export function GuiHeader({
 					</div>
 				)}
 			</div>
+			{/* Command capsule (KiroCrew's centred 「运行命令」): opens the same
+			 * ⌘K palette the hamburger's Search action reaches. In-flow between
+			 * the tabs and the right cluster so the tab strip truncates first
+			 * on narrow widths instead of the capsule sliding under anything;
+			 * hosts without a palette (tests/previews) pass no onOpenSearch
+			 * and get no capsule. */}
+			{onOpenSearch && (
+				<button
+					type="button"
+					data-header-trigger="command"
+					className="gui-header-command gui-liquid-glass"
+					title={t("general.commandCapsule")}
+					aria-label={t("general.commandCapsule")}
+					onClick={() => onOpenSearch()}
+				>
+					<Icon name="search" className="h-3.5 w-3.5" />
+					<span className="gui-header-command-label">{t("general.commandCapsule")}</span>
+					<kbd className="gui-header-command-key">{shellPlatform() === "darwin" ? "⌘K" : "Ctrl+K"}</kbd>
+				</button>
+			)}
 			<div className="ml-auto flex shrink-0 items-center gap-1">
 				{/* Project + dev-server capsule: trailing edge, beside the session
 				 * controls. It used to float at the window's top-left. */}
 				{/* TitlebarLeftControls: the project-actions capsule stays fixed to
 				 * the drag header; the sidebar toggle lives in the panel itself. */}
-				<div className="gui-float-controls gui-float-controls--overlay" ref={floatRef}>
+				<div className="gui-float-controls gui-float-controls--overlay">
 					<div className="gui-openin-capsule gui-liquid-glass">
 						<button
 							type="button"

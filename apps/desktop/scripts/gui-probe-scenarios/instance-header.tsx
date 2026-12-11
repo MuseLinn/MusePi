@@ -61,13 +61,18 @@ const hosts = [
 	{ id: "h2", label: "laptop", url: "ws://127.0.0.1:9400" },
 ];
 
-const header = (connected: boolean): ReactNode => (
+const header = (connected: boolean, sideCollapsed = false): ReactNode => (
 	<GuiHeader
 		store={null}
 		rpc={rpc}
-		sideCollapsed={false}
+		sideCollapsed={sideCollapsed}
 		onNewSession={() => {}}
 		onOpenSettings={() => {}}
+		onOpenSearch={() => {}}
+		onGoBack={() => {}}
+		onGoForward={() => {}}
+		canGoBack={false}
+		canGoForward
 		terminalOpen={false}
 		onToggleTerminal={() => {}}
 		project={null}
@@ -98,18 +103,35 @@ function pillGeometry(body: ParentNode) {
 	const title = body.querySelector<HTMLElement>('[data-header-trigger="switcher"]');
 	const p = pill?.getBoundingClientRect();
 	const t = title?.getBoundingClientRect();
+	const back = body.querySelector<HTMLButtonElement>('[data-header-nav="back"]');
+	const forward = body.querySelector<HTMLButtonElement>('[data-header-nav="forward"]');
+	const capsule = body.querySelector<HTMLElement>('[data-header-trigger="command"]');
+	const c = capsule?.getBoundingClientRect();
 	return {
 		pill: readElement(pill),
 		pillBeforeTitle: Boolean(p && t && p.right <= t.left),
 		overlap: Boolean(p && t && p.right > t.left && t.right > p.left),
 		offline: pill?.classList.contains("gui-instance-btn--offline") ?? null,
 		pillCount: countAll(body, '[data-header-trigger="instance"]'),
+		// The leading cluster (hamburger row): arrows between hamburger and
+		// pill, disabled at the stack end instead of dead-looking live ones.
+		backDisabled: back?.disabled ?? null,
+		forwardDisabled: forward?.disabled ?? null,
+		arrowsInCluster: Boolean(
+			body.querySelector(".gui-header-menu")?.contains(back) &&
+				body.querySelector(".gui-header-menu")?.contains(forward),
+		),
+		pillInCluster: body.querySelector(".gui-header-menu")?.contains(pill) ?? false,
+		capsule: readElement(capsule),
+		capsuleAfterTitle: Boolean(c && t && c.left >= t.left),
 	};
 }
 
 const scenarios = {
 	"header-instance-pill": {
-		capture: ".gui-header",
+		// The pill lives in the fixed leading cluster now, outside the
+		// header element's own box — capture the cluster.
+		capture: ".gui-header-menu",
 		async render(root: HTMLElement) {
 			await mount(header(true), root);
 		},
@@ -124,6 +146,11 @@ const scenarios = {
 			overlap: false,
 			offline: false,
 			pillCount: 1,
+			backDisabled: true,
+			forwardDisabled: false,
+			arrowsInCluster: true,
+			pillInCluster: true,
+			capsuleAfterTitle: true,
 		},
 	},
 	"header-instance-offline": {
@@ -138,6 +165,26 @@ const scenarios = {
 			pill: { "box.h": { min: 24, max: 32 } },
 			offline: true,
 			pillCount: 1,
+		},
+	},
+	"header-instance-collapsed": {
+		// Sidebar folded: the spacer must carve the whole fixed cluster
+		// (hamburger + arrows + pill) out of the chat column, or the
+		// session title slides underneath the pill. This is the scenario
+		// the floatRef double-attach bug broke silently.
+		capture: ".gui-header",
+		async render(root: HTMLElement) {
+			await mount(header(true, true), root);
+			await sleep(200);
+		},
+		async measure(body: ParentNode) {
+			return { elements: measure(body, { pill: '[data-header-trigger="instance"]' }), ...pillGeometry(body) };
+		},
+		expect: {
+			pill: { text: "build-box", "box.h": { min: 24, max: 32 } },
+			pillBeforeTitle: true,
+			overlap: false,
+			pillInCluster: true,
 		},
 	},
 	"settings-instance-pill": {

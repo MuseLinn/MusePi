@@ -32,6 +32,7 @@ export function InstanceButton({
 	onReconnect,
 	onOpenManager,
 	onOpenDisclaimer,
+	onOpenSettings,
 	/** Rail geometry (36px row, label hidden by the rail's narrow CSS): kept
 	 *  for hosts that seat the control in the destination column. The desktop
 	 *  shell uses the header pill. */
@@ -46,6 +47,9 @@ export function InstanceButton({
 	onReconnect(): void;
 	onOpenManager(): void;
 	onOpenDisclaimer(): void;
+	/** The 设置 row (KiroCrew's dropdown carries one): opens app settings.
+	 *  Optional so hosts without a settings surface simply omit the row. */
+	onOpenSettings?(): void;
 	compact?: boolean;
 }): ReactNode {
 	const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -110,10 +114,14 @@ export function InstanceButton({
 
 	const instanceMenuBody = (
 		<>
-			{/* Current instance: name, live status/latency, endpoint and shell
-			 * version in one block — the facts a switch decision needs, and the
-			 * manual re-probe. One row per instance: the old shape repeated the
-			 * local daemon as a second, hoverable-but-inert row below this. */}
+			{/* 这台电脑: the local machine's daemon — name, live status/latency,
+			 * endpoint and shell version in one block, the facts a switch
+			 * decision needs, and the manual re-probe. One row per instance:
+			 * the old shape repeated the local daemon as a second,
+			 * hoverable-but-inert row below this. */}
+			<div className="px-2 py-1 text-[10.5px] uppercase tracking-wider text-[var(--color-text-faint)]">
+				{t("settings.thisComputer")}
+			</div>
 			<div className="flex items-center gap-2 px-2 py-1.5">
 				<span className="flex h-6 w-6 items-center justify-center rounded-md bg-[var(--color-surface-sunken)]">
 					<Icon name="stack" className="h-3.5 w-3.5" />
@@ -191,7 +199,7 @@ export function InstanceButton({
 			)}
 			<div className="my-1 border-t border-[var(--border)]" />
 			<div className="px-2 py-1 text-[10.5px] uppercase tracking-wider text-[var(--color-text-faint)]">
-				{t("settings.instances")}
+				{t("settings.remoteInstances")}
 			</div>
 			{hosts.length === 0 ? (
 				<div className="px-2 pb-1 text-[11px] text-[var(--color-text-faint)]">
@@ -267,9 +275,22 @@ export function InstanceButton({
 					onOpenManager();
 				}}
 			>
-				<Icon name="settings-3" className="h-3.5 w-3.5" />
-				<span>{t("settings.connectionLocations")}</span>
+				<Icon name="add" className="h-3.5 w-3.5" />
+				<span>{t("settings.addRemoteInstance")}</span>
 			</button>
+			{onOpenSettings && (
+				<button
+					type="button"
+					className="gui-view-opt"
+					onClick={() => {
+						setOpen(false);
+						onOpenSettings();
+					}}
+				>
+					<Icon name="settings-3" className="h-3.5 w-3.5" />
+					<span>{t("settings.settings")}</span>
+				</button>
+			)}
 			<div className="my-1 border-t border-[var(--border)]" />
 			<button
 				type="button"

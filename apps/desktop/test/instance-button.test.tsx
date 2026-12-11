@@ -25,8 +25,11 @@ import type { RpcClient } from "../src/lib/rpc";
  *    sibling that never triggers a switch, hover-revealed by hover +
  *    `:focus-visible` only;
  *  * the active host cannot be "switched to", the empty list says so;
- *  * 实例管理 leaves the popover (shell-level dialog stays interactive);
- *  * in the header the pill leads the session tabs and toggles its menu.
+ *  * 添加远程实例 leaves the popover (shell-level dialog stays interactive),
+ *    设置 opens app settings;
+ *  * in the header the pill seats in the fixed leading cluster, the
+ *    history arrows disable at the stack ends, and the centred command
+ *    capsule opens the palette.
  */
 
 setLocale("zh-CN");
@@ -72,6 +75,7 @@ interface Calls {
 	reconnect: number;
 	manager: number;
 	disclaimer: number;
+	settings: number;
 }
 
 function makeRpc(calls: Calls): RpcClient {
@@ -89,7 +93,7 @@ function makeRpc(calls: Calls): RpcClient {
 }
 
 function makeCalls(): Calls {
-	return { meta: 0, switchHost: [], remove: [], reconnect: 0, manager: 0, disclaimer: 0 };
+	return { meta: 0, switchHost: [], remove: [], reconnect: 0, manager: 0, disclaimer: 0, settings: 0 };
 }
 
 function renderPill(overrides: { connected?: boolean; daemonUrl?: string; hosts?: RemoteHost[]; calls?: Calls } = {}): {
@@ -120,6 +124,9 @@ function renderPill(overrides: { connected?: boolean; daemonUrl?: string; hosts?
 				}}
 				onOpenDisclaimer={() => {
 					calls.disclaimer += 1;
+				}}
+				onOpenSettings={() => {
+					calls.settings += 1;
 				}}
 			/>,
 		);
@@ -187,6 +194,9 @@ describe("the instance menu", () => {
 		});
 		expect(calls.meta).toBeGreaterThanOrEqual(1);
 		const text = menu.textContent ?? "";
+		// KiroCrew's grouping: this computer first, then the remote section.
+		expect(text).toContain(t("settings.thisComputer"));
+		expect(text).toContain(t("settings.remoteInstances"));
 		expect(text).toContain(t("settings.localDaemon"));
 		expect(text).toContain("127.0.0.1:8300");
 		expect(text).toContain("已连接");
@@ -246,6 +256,28 @@ describe("the instance menu", () => {
 		expect(css).toContain(".gui-instance-host-remove:focus-visible");
 		expect(/:focus-within[^{]*gui-instance-host-remove/.test(css)).toBe(false);
 		expect(/\.gui-instance-host[^{]*:focus-within/.test(css)).toBe(false);
+	});
+
+	test("add-remote and settings rows fire their callbacks", async () => {
+		const { calls, trigger } = renderPill();
+		const menu = await openMenu(trigger);
+		const addRemote = [...menu.querySelectorAll<HTMLButtonElement>("button")].find(b =>
+			(b.textContent ?? "").includes(t("settings.addRemoteInstance")),
+		);
+		expect(addRemote).toBeDefined();
+		await act(async () => addRemote?.click());
+		expect(calls.manager).toBe(1);
+		await settleMenuExit();
+
+		const menu2 = await openMenu(trigger);
+		const settings = [...menu2.querySelectorAll<HTMLButtonElement>("button")].find(
+			b => (b.textContent ?? "").trim() === t("settings.settings"),
+		);
+		expect(settings).toBeDefined();
+		await act(async () => settings?.click());
+		expect(calls.settings).toBe(1);
+		await settleMenuExit();
+		expect(document.querySelector(".gui-instance-menu")).toBeNull();
 	});
 
 	test("manager, disclaimer, reconnect and quit rows fire their callbacks", async () => {
@@ -321,7 +353,7 @@ describe("the instance menu", () => {
 		const pill = host.querySelector<HTMLButtonElement>(".gui-instance-btn")!;
 		const menu = await openMenu(() => pill);
 		const manage = [...menu.querySelectorAll<HTMLButtonElement>("button")].find(b =>
-			(b.textContent ?? "").includes(t("settings.connectionLocations")),
+			(b.textContent ?? "").includes(t("settings.addRemoteInstance")),
 		);
 		expect(manage).toBeDefined();
 		await act(async () => manage?.click());
@@ -381,6 +413,9 @@ describe("the pill in the header", () => {
 		const pill = host.querySelector<HTMLButtonElement>('[data-header-trigger="instance"]');
 		expect(pill).not.toBeNull();
 		expect(pill?.textContent).toContain("build-box");
+		// The pill seats in the fixed leading cluster (hamburger row), over
+		// the shared 48px band — not in the chat column's flow.
+		expect(host.querySelector(".gui-header-menu")?.contains(pill)).toBe(true);
 		// The pill precedes the session switcher in the header row.
 		const title = host.querySelector<HTMLButtonElement>('[data-header-trigger="switcher"]');
 		expect(title).not.toBeNull();
@@ -393,6 +428,65 @@ describe("the pill in the header", () => {
 		await settleMenuExit();
 		expect(document.querySelector(".gui-instance-menu")).toBeNull();
 		expect(pill?.getAttribute("aria-expanded")).toBe("false");
+	});
+
+	test("history arrows and the command capsule live in the leading cluster / centre", async () => {
+		const calls = { back: 0, forward: 0, search: 0 };
+		const rpc = makeRpc(makeCalls());
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		mounted.push(root);
+		await act(async () => {
+			root.render(
+				<GuiHeader
+					store={null}
+					rpc={rpc}
+					sideCollapsed={false}
+					onNewSession={() => {}}
+					onOpenSettings={() => {}}
+					terminalOpen={false}
+					onToggleTerminal={() => {}}
+					project={null}
+					onAddProject={() => {}}
+					sessions={[]}
+					onSelectSession={() => {}}
+					onRenameSession={() => {}}
+					onOpenCollab={() => {}}
+					onDeleteSession={async () => true}
+					onOpenSearch={() => {
+						calls.search += 1;
+					}}
+					onGoBack={() => {
+						calls.back += 1;
+					}}
+					onGoForward={() => {
+						calls.forward += 1;
+					}}
+					canGoBack={false}
+					canGoForward
+				/>,
+			);
+		});
+		const back = host.querySelector<HTMLButtonElement>('[data-header-nav="back"]');
+		const forward = host.querySelector<HTMLButtonElement>('[data-header-nav="forward"]');
+		expect(back).not.toBeNull();
+		expect(forward).not.toBeNull();
+		// Both arrows sit in the fixed cluster with the hamburger.
+		expect(host.querySelector(".gui-header-menu")?.contains(back)).toBe(true);
+		expect(host.querySelector(".gui-header-menu")?.contains(forward)).toBe(true);
+		// Stack ends disable instead of leaving dead controls.
+		expect(back?.disabled).toBe(true);
+		expect(forward?.disabled).toBe(false);
+		await act(async () => back?.click());
+		expect(calls.back).toBe(0);
+		await act(async () => forward?.click());
+		expect(calls.forward).toBe(1);
+		// The centred command capsule opens the palette.
+		const capsule = host.querySelector<HTMLButtonElement>('[data-header-trigger="command"]');
+		expect(capsule?.textContent).toContain(t("general.commandCapsule"));
+		await act(async () => capsule?.click());
+		expect(calls.search).toBe(1);
 	});
 });
 

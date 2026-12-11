@@ -202,6 +202,15 @@ import { applyGlass, applyGlassMaterial, applyGlassTint, readGlassTint } from ".
 import { syncLidSleepToShell } from "./lib/lid-sleep-sync";
 import { watchManagedBrowserBridge } from "./lib/managed-browser-bridge";
 import { applyMotionPreference, readMotionPreference } from "./lib/motion-pref";
+import {
+	canGoBack as canGoBackInHistory,
+	canGoForward as canGoForwardInHistory,
+	createNavHistory,
+	goBack as goBackInHistory,
+	goForward as goForwardInHistory,
+	type NavPlace,
+	pushNavPlace,
+} from "./lib/nav-history";
 import { dispatchNotification, dispatchScheduledRun } from "./lib/notify";
 import { installPanelMaximizeController } from "./lib/panel-maximize";
 import { PromptProvider, useConfirm } from "./lib/prompt-dialog";
@@ -5566,6 +5575,86 @@ function AppInner(): ReactNode {
 	// selectContributedDestination is defined below; the Bot step reaches the
 	// latest one through this ref (the viewSwapRef pattern above).
 	const selectContributedRef = useRef((_id: string): void => {});
+	// Window navigation history (header back/forward arrows): places are rail
+	// destinations and the settings shell — never session switches, which are
+	// content inside `home` (see lib/nav-history.ts). The current place is
+	// DERIVED from the same flags every surface predicate reads, and user
+	// navigations push themselves via the effect below, so every entrance
+	// (rail click, ⌘,, palette jump, settings back) lands in the stack
+	// without each call site remembering to record it. Arrow-driven moves
+	// set navApplyTargetRef first; the effect recognises its own landing
+	// place and does not push it a second time. The 150ms view-swap timers
+	// flip the derived place exactly once per move, which is what makes the
+	// recognition reliable. (Declared here, above the early return, with
+	// the other hooks — the destination decorations below are plain consts
+	// and may sit after it.)
+	const currentNavPlaceNow: NavPlace =
+		settingsOpen || leavingSettings
+			? "settings"
+			: contributedDestinationId
+				? `ext:${contributedDestinationId}`
+				: boardOpen
+					? "board"
+					: scheduledOpen
+						? "scheduled"
+						: capabilityOpen
+							? "capability"
+							: prBoardOpen
+								? "prboard"
+								: notificationsOpen
+									? "notifications"
+									: "home";
+	const [navHistory, setNavHistory] = useState(() => createNavHistory("home"));
+	const navApplyTargetRef = useRef<NavPlace | null>(null);
+	const lastNavPlaceRef = useRef<NavPlace>(currentNavPlaceNow);
+	useEffect(() => {
+		const place = currentNavPlaceNow;
+		if (place === lastNavPlaceRef.current) return;
+		lastNavPlaceRef.current = place;
+		const target = navApplyTargetRef.current;
+		if (target !== null) {
+			navApplyTargetRef.current = null;
+			if (place === target) return;
+			// The user navigated again mid-apply (or the target vanished, e.g.
+			// the capability gate closed): record wherever they landed.
+		}
+		setNavHistory(history => pushNavPlace(history, place));
+	}, [currentNavPlaceNow]);
+	const applyNavPlace = (place: NavPlace): void => {
+		navApplyTargetRef.current = place;
+		if (place === "settings") {
+			openSettings();
+			return;
+		}
+		if (place.startsWith("ext:")) {
+			selectContributedRef.current(place.slice("ext:".length));
+			return;
+		}
+		if (place === "home") {
+			closeSettings();
+			viewSwapRef.current("chat");
+			setContributedDestinationId(null);
+			revealSidePanel();
+			return;
+		}
+		if (place === "scheduled" || place === "capability") revealSidePanel();
+		viewSwapRef.current(place as "board" | "scheduled" | "capability" | "prboard" | "notifications");
+	};
+	// Plain render-scope arrows, like the destination decorations below:
+	// they close over this render's history, which is exactly the stack the
+	// click acts on.
+	const goNavBack = (): void => {
+		const { history, place } = goBackInHistory(navHistory);
+		if (!place) return;
+		setNavHistory(history);
+		applyNavPlace(place);
+	};
+	const goNavForward = (): void => {
+		const { history, place } = goForwardInHistory(navHistory);
+		if (!place) return;
+		setNavHistory(history);
+		applyNavPlace(place);
+	};
 	useEffect(() => {
 		const refreshGettingStarted = (): void => {
 			const current = readGettingStarted();
@@ -6119,6 +6208,7 @@ function AppInner(): ReactNode {
 			onReconnect={() => void boot()}
 			onOpenManager={() => requestRemoteAccess(() => setInstanceManagerOpen(true))}
 			onOpenDisclaimer={viewRemoteDisclaimer}
+			onOpenSettings={() => openSettings()}
 		/>
 	);
 	/** The getting-started capsule rides at the rail's bottom edge, above the
@@ -6503,6 +6593,10 @@ function AppInner(): ReactNode {
 								onOpenMiniChat={openMiniChatFor}
 								onReorderTabs={handleReorderTabs}
 								instanceControl={instanceControl}
+								onGoBack={goNavBack}
+								onGoForward={goNavForward}
+								canGoBack={canGoBackInHistory(navHistory)}
+								canGoForward={canGoForwardInHistory(navHistory)}
 							/>
 							{/* 表面区(会话 / 看板 / 任务中心 / 智能体 / 能力中心):chat
 							 * keeper 绝对定位填满本区,alt 页面在流内替换——二者互不争抢
