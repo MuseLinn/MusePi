@@ -198,8 +198,11 @@ export function SessionSidebar({
 	/** Hover/press warm-up for a row (snapshot prefetch): intent arrives
 	 *  before the click lands, so the open joins an in-flight fetch instead
 	 *  of paying the daemon latency serially. Delegated at the aside via
-	 *  `data-session-id` row roots, so no per-row prop threading. */
-	onPrefetchSession?(sessionId: string): void;
+	 *  `data-session-id` row roots, so no per-row prop threading. "press"
+	 *  (pointerdown) is certain intent and fetches immediately; "hover"
+	 *  may be debounced host-side so a pointer sweep doesn't warm every
+	 *  row it crosses. */
+	onPrefetchSession?(sessionId: string, intent: "hover" | "press"): void;
 	onNewSession(memoryMode?: SessionMemoryMode): void;
 	/** Create a session rooted at one project row (hover "+"). */
 	onNewSessionInProject?(cwd: string): void;
@@ -241,9 +244,8 @@ export function SessionSidebar({
 	onRetitleSession?(sessionId: string): Promise<SessionRetitleResult>;
 	/** Reload a session from disk (daemon session.reload), then reopen it. */
 	onReloadSession?(sessionId: string): void;
-	/** Pane width in px (draggable resize); a CSS juristic string (the capsule
-	 *  token) is accepted for the folded form. */
-	width?: number | string;
+	/** Pane width in px (draggable resize). */
+	width?: number;
 	/** Unread session ids (daemon-owned read state, projected by the app's
 	 *  `session.list` poll — shared with the phone and other windows). */
 	unread?: ReadonlySet<string>;
@@ -1126,12 +1128,12 @@ export function SessionSidebar({
 			},
 		]);
 	};
-	const prefetchFromPointerTarget = (target: EventTarget | null): void => {
+	const prefetchFromPointerTarget = (target: EventTarget | null, intent: "hover" | "press"): void => {
 		const id =
 			target instanceof HTMLElement
 				? target.closest<HTMLElement>("[data-session-id]")?.dataset.sessionId
 				: undefined;
-		if (id) onPrefetchSession?.(id);
+		if (id) onPrefetchSession?.(id, intent);
 	};
 	// Capsule form: the folded panel keeps its place at icon scale (new,
 	// search, then one letter button per session) instead of vanishing — the
@@ -1196,9 +1198,9 @@ export function SessionSidebar({
 		<aside
 			className="gui-pane-side gui-pane-side--immersive flex h-full flex-shrink-0 flex-col overflow-hidden"
 			style={{ width: width ?? 256 }}
-			onPointerOver={e => prefetchFromPointerTarget(e.target)}
-			onPointerDown={e => prefetchFromPointerTarget(e.target)}
-			onFocus={e => prefetchFromPointerTarget(e.target)}
+			onPointerOver={e => prefetchFromPointerTarget(e.target, "hover")}
+			onPointerDown={e => prefetchFromPointerTarget(e.target, "press")}
+			onFocus={e => prefetchFromPointerTarget(e.target, "hover")}
 		>
 			<div className="flex h-full min-h-0 w-full flex-col">
 				{/* Traffic-light clearance (macOS overlay title bar, y=14). */}

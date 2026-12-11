@@ -3268,7 +3268,7 @@ function AppInner(): ReactNode {
 	const prefetchInitialsRef = useRef(
 		new Map<string, { client: RpcClient; promise: Promise<SessionInitialSnapshot>; startedAt: number }>(),
 	);
-	const prefetchSession = useCallback((sessionId: string): void => {
+	const startPrefetch = useCallback((sessionId: string): void => {
 		const client = rpcRef.current;
 		if (!client) return;
 		if (storeRef.current?.sessionId === sessionId) return;
@@ -3284,6 +3284,38 @@ function AppInner(): ReactNode {
 		promise.catch(() => {});
 		prefetchInitialsRef.current.set(sessionId, { client, promise, startedAt: Date.now() });
 	}, []);
+	// Hover intent debounce: a pointer sweep across the sidebar must not
+	// kick a daemon activation per row passed over (each warm-up resume
+	// backgrounds an AgentSession build). Hover waits 150ms of dwell;
+	// press (pointerdown) is certain intent and fetches immediately.
+	const prefetchHoverTimerRef = useRef<{ sessionId: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+	useEffect(
+		() => () => {
+			if (prefetchHoverTimerRef.current) clearTimeout(prefetchHoverTimerRef.current.timer);
+		},
+		[],
+	);
+	const prefetchSession = useCallback(
+		(sessionId: string, intent: "hover" | "press" = "hover"): void => {
+			const pending = prefetchHoverTimerRef.current;
+			if (pending && (intent === "press" || pending.sessionId !== sessionId)) {
+				clearTimeout(pending.timer);
+				prefetchHoverTimerRef.current = null;
+			}
+			if (intent === "press") {
+				startPrefetch(sessionId);
+				return;
+			}
+			if (prefetchHoverTimerRef.current?.sessionId === sessionId) return;
+			const timer = setTimeout(() => {
+				prefetchHoverTimerRef.current = null;
+				startPrefetch(sessionId);
+			}, 150);
+			(timer as { unref?: () => void }).unref?.();
+			prefetchHoverTimerRef.current = { sessionId, timer };
+		},
+		[startPrefetch],
+	);
 	// Give up on a session and return to the welcome page: dispose the dead
 	// store and clear the selection so the next open starts clean. Only the
 	// session still on screen may be abandoned — a newer selection owns the
@@ -3512,9 +3544,11 @@ function AppInner(): ReactNode {
 				let initial: SessionInitialSnapshot | null = null;
 				const prefetched = prefetchInitialsRef.current.get(sessionId);
 				if (prefetched) prefetchInitialsRef.current.delete(sessionId);
+				let consumedPrefetch = false;
 				if (prefetched && prefetched.client === client && Date.now() - prefetched.startedAt < 30_000) {
 					try {
 						initial = await prefetched.promise;
+						consumedPrefetch = true;
 					} catch {
 						initial = await fetchSessionInitial(client, sessionId);
 					}
@@ -3663,6 +3697,11 @@ function AppInner(): ReactNode {
 				);
 				storeRef.current = next;
 				setStore(next);
+				// A consumed prefetch snapshot can be up to 30s behind the
+				// journal (a turn may have run and settled while hovering);
+				// replay the delta past its watermark instead of painting
+				// the stale snapshot until the next live event.
+				if (consumedPrefetch) next.requestCatchupReplay();
 				return finishOpen(next);
 			} catch (err) {
 				if (sessionLoadingTimerRef.current !== null) {
