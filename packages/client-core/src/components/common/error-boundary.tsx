@@ -21,6 +21,7 @@
  * built-in face; the slot host uses this for the chain owner fallback and for
  * the plugin-contributed `error.fallback` face.
  */
+import { Reveal } from "@musepi/client-ui-primitives/src/client/Reveal";
 import type { ErrorInfo, ReactNode } from "react";
 import { Component, Fragment, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -104,6 +105,7 @@ export interface InlineErrorProps {
  * a `!` mark, title and message carry the severity, no alarm panel.
  */
 export function InlineError({ title, message, details, onRetry, region, className = "" }: InlineErrorProps): ReactNode {
+	const [detailsOpen, setDetailsOpen] = useState(false);
 	return (
 		<div
 			className={`gui-inline-error${region ? " gui-inline-error--region" : ""}${className ? ` ${className}` : ""}`}
@@ -114,11 +116,20 @@ export function InlineError({ title, message, details, onRetry, region, classNam
 				<div className="gui-inline-error-title">{title ?? t("general.guiInlineErrorTitle")}</div>
 				{message ? <div className="gui-inline-error-message">{message}</div> : null}
 				{details ? (
-					<details className="gui-inline-error-details">
-						<summary>{t("general.guiCrashDetails")}</summary>
-						<pre>{details}</pre>
+					<div className="gui-inline-error-details">
+						<button
+							type="button"
+							className="gui-inline-error-toggle"
+							aria-expanded={detailsOpen}
+							onClick={() => setDetailsOpen(value => !value)}
+						>
+							{t("general.guiCrashDetails")}
+						</button>
 						<CopyDetailsButton text={details} />
-					</details>
+						<Reveal open={detailsOpen}>
+							<pre>{details}</pre>
+						</Reveal>
+					</div>
 				) : null}
 			</div>
 			{onRetry ? (
@@ -143,6 +154,7 @@ export interface CrashScreenProps {
 /** The root crash page. Self-contained by contract: bundled copy and native
  *  reload only, plus whatever shell actions the host passes in. */
 export function CrashScreen({ error, componentStack, actions, onReload }: CrashScreenProps): ReactNode {
+	const [detailsOpen, setDetailsOpen] = useState(false);
 	const details = formatGuiErrorDetails(error, componentStack);
 	return (
 		<div className="gui-crash-screen" role="alert">
@@ -166,12 +178,20 @@ export function CrashScreen({ error, componentStack, actions, onReload }: CrashS
 					</button>
 					{actions}
 				</div>
-				<details className="gui-crash-details">
-					<summary>
-						{t("general.guiCrashDetails")} <CopyDetailsButton text={details} />
-					</summary>
-					<pre>{details}</pre>
-				</details>
+				<div className="gui-crash-details">
+					<button
+						type="button"
+						className="gui-crash-toggle"
+						aria-expanded={detailsOpen}
+						onClick={() => setDetailsOpen(value => !value)}
+					>
+						{t("general.guiCrashDetails")}
+					</button>
+					<CopyDetailsButton text={details} />
+					<Reveal open={detailsOpen}>
+						<pre>{details}</pre>
+					</Reveal>
+				</div>
 			</div>
 		</div>
 	);

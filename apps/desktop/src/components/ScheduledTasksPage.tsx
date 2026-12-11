@@ -1,5 +1,5 @@
 import { archiveSession, t } from "@musepi/client-core";
-import { DialogFrame, GuiSelect, Icon } from "@musepi/client-ui-primitives";
+import { DialogFrame, Disclosure, GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { Calendar as CalendarIconData, Kanban as KanbanIconData, ListChecks as ListChecksIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -576,8 +576,11 @@ export function ScheduledTasksPage({
 									<span className="gui-scheduled-detail-status-key">{t("settings.scheduledPrompt")}</span>
 									<p className="gui-scheduled-detail-prompt-text">{selected.prompt || "—"}</p>
 								</div>
-								<details className="gui-scheduled-runs">
-									<summary className="gui-scheduled-runs-summary">{t("settings.taskRunHistory")}</summary>
+								<Disclosure
+									className="gui-scheduled-runs"
+									summaryClassName="gui-scheduled-runs-summary"
+									summary={t("settings.taskRunHistory")}
+								>
 									{history.length === 0 ? (
 										<p className="gui-scheduled-runs-empty">—</p>
 									) : (
@@ -610,7 +613,7 @@ export function ScheduledTasksPage({
 											))}
 										</ul>
 									)}
-								</details>
+								</Disclosure>
 								<div className="gui-scheduled-detail-actions">
 									<button
 										type="button"

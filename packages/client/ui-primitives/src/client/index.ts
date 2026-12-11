@@ -1,4 +1,5 @@
 export * from "./DialogFrame";
+export * from "./Disclosure";
 export * from "./FoldRegion";
 export * from "./GuiSelect";
 export * from "./HeightMorph";

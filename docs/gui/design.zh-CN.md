@@ -79,6 +79,7 @@ lang: zh-CN
 |---|---|---|
 | 条件块（显隐跟随另一个选项） | `<Reveal open>`（`components/Reveal.tsx`） | 240ms `cubic-bezier(0.22,1,0.36,1)` 折叠高度 + 160ms 淡入；关闭态 `aria-hidden` + `inert`，节点常驻（销毁用 `HeightMorph`） |
 | 已挂载但高度变化（切 tab、列表增长） | `<HeightMorph morphKey>`（`components/HeightMorph.tsx`） | 记录旧高 → 提交新内容 → 过渡高度 → 落到 `auto`；同样的 160ms 淡入按 key 重来；morph 期间用 `overflow: hidden` 裁剪，否则新内容立即填满、只看到盒子边缘移动；高度不变时跳过 pin，避免滚动条消失 |
+| 静态披露（details 折叠：错误详情、运行历史、技术细节块） | `<Disclosure>`（`client-ui-primitives`） | 摘要按钮（`aria-expanded`）+ `<Reveal>`；wrapper 带 `data-open` 供 chevron CSS。原生 `<details>` 开关是突变的，应用内折叠禁用——仅剩两类合法用途：details 当菜单（picker，自带点外/Escape 语义）与静态导出 HTML（无运行时可动效） |
 
 - **HeightMorph 铁律**：子节点直接渲染进带 ref 的外层，不包中间 div——调用方传自己的布局 class，包一层会让 grid 只剩一个子节点。morph 由共享 JS 弹簧（`client-core/lib/spring-motion`）驱动，不用 CSS transition：贝塞尔只是时间的函数，无法同时表达过冲与落定。过冲随高度差缩小，以像素封顶（2–12px）。弹簧收敛即释放 pin，不等硬上限。
 - **禁止**用 `grid-template-rows: 0fr↔1fr` 折叠（单向动画，见 `useCollapse`）；分区切换是定高容器。**凭据表单这类关闭须销毁的内容改用 `HeightMorph`（key 收敛 `null`）。**- **时长**：高度/morph 240ms `cubic-bezier(0.22,1,0.36,1)`；淡入 160ms ease；KITT 1.7s 同曲线；控件状态 120–140ms `ease`。应用点：条件项、模型 tab、网格、分区切换。
@@ -119,7 +120,7 @@ lang: zh-CN
 
 一次失败、一个归属面——转录错误面遵循的同一条规则，落到组件树失败上只有一个边界原语（client-core 的 `components/common/error-boundary.tsx`，样式在其旁），三个作用域；再出现第二份边界实现就是缺陷。
 
-- **整页（page）**：根崩溃脸（`CrashScreen`）——品牌、发生了什么、错误自身的信息、重新加载按钮、宿主的 shell 动作（桌面端传 `BootRecoveryActions`：导出诊断 / 重启应用，走 shell IPC），以及可折叠可复制的详情（信息 + 堆栈 + 组件栈）。整页脸刻意自给自足：不走 daemon RPC、不查插件注册表，因为两者可能正是崩溃源头。
+- **整页（page）**：根崩溃脸（`CrashScreen`）——品牌、发生了什么、错误自身的信息、重新加载按钮、宿主的 shell 动作（桌面端传 `BootRecoveryActions`：导出诊断 / 重启应用，走 shell IPC），以及可折叠可复制的详情（信息 + 堆栈 + 组件栈，经 `Reveal` 动效、与应用内所有折叠同一规范）。整页脸刻意自给自足：不走 daemon RPC、不查插件注册表，因为两者可能正是崩溃源头。
 - **区域（region）**：一个外壳面（会话列，以会话 id 为 key，切换会话自动重武装；页面目的地经 `ChatSurfaceShell`；设置）——脸是 `InlineError` 的区域变体带原地重试，周边的窗口 chrome 照常工作。某个会话的渲染崩溃不再把整窗拖到根页。
 - **条目（inline）**：一个槽位或 widget 条目——每个 `SlotComponentMount` 按条目包裹（`SlotEntryGuard`），`WidgetErrorBoundary` 是同一原语固定到此作用域的预置。chain 席位静默回退到 owner 内容；其余席位显示行内错误脸。占住 `error.fallback` 槽的插件可自绘这张脸（以 `matched` 收到 `{error, scope, slotKey, extensionId, label, reset}`）；根整页脸绝不路由到那里，脸自身再崩则落回内置 `InlineError`。编译/加载失败渲染同一张行内脸（保留 `gui-slot-error` 类名）。
 

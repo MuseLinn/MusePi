@@ -450,7 +450,7 @@
 	font-size: 10px;
 }
 
-.tv-browser-raw summary {
+.tv-browser-raw .gui-disclosure-summary {
 	width: fit-content;
 	cursor: pointer;
 }
@@ -674,7 +674,7 @@
 	font-size: 10.5px;
 }
 
-.tv-browser-rest summary {
+.tv-browser-rest .gui-disclosure-summary {
 	cursor: pointer;
 }
 

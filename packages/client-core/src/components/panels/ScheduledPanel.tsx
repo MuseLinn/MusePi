@@ -1,3 +1,4 @@
+import { Disclosure } from "@musepi/client-ui-primitives/client";
 import type { CronRun, CronSchedule, CronTask } from "@musepi/pi-wire";
 import { Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -98,8 +99,7 @@ export function ScheduledPanel({ client, cwd, readOnly }: ScheduledPanelProps): 
 					))}
 				</ul>
 			)}
-			<details className="sh-runs">
-				<summary className="sh-runs-summary">{t("peer.runHistory")}</summary>
+			<Disclosure className="sh-runs" summaryClassName="sh-runs-summary" summary={t("peer.runHistory")}>
 				{runs.length === 0 ? (
 					<p className="sh-panel-muted">{t("peer.noRunsYet")}</p>
 				) : (
@@ -118,7 +118,7 @@ export function ScheduledPanel({ client, cwd, readOnly }: ScheduledPanelProps): 
 						</tbody>
 					</table>
 				)}
-			</details>
+			</Disclosure>
 		</div>
 	);
 }

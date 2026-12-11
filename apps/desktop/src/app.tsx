@@ -5522,6 +5522,83 @@ function AppInner(): ReactNode {
 	// React's "more hooks than during the previous render".
 	useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
 
+	/** Getting-started panel actions arrive over the window-event seam: the
+	 *  Cordis plugin panel owns no host callbacks, so it asks here and the
+	 *  shell opens the REAL entry point per step. The panel marks a row done
+	 *  only when this handler answers with the ARRIVED event — dispatched
+	 *  solely after the open actually happened (an unavailable capability
+	 *  center answers with a toast instead, and no arrival). The pending
+	 *  count and the rail-entry hide flag mirror from the panel's changed
+	 *  event (and cross-tab storage writes): the dot while steps remain, the
+	 *  destination filtered out of the rail while dismissed. Declared here,
+	 *  above the boot / connection / mini early returns, for the same reason
+	 *  as the unread subscription directly above. */
+	const [gettingStartedPending, setGettingStartedPending] = useState(() =>
+		pendingGettingStartedCount(readGettingStarted()),
+	);
+	const [gettingStartedDismissed, setGettingStartedDismissed] = useState(() => readGettingStarted().dismissed);
+	// selectContributedDestination is defined below; the SHOW listener (back
+	// from Settings) reaches the latest one through this ref, the same
+	// pattern viewSwapRef uses for the destinations effect above.
+	const selectContributedRef = useRef((_id: string): void => {});
+	useEffect(() => {
+		const refreshPending = (): void => {
+			const current = readGettingStarted();
+			setGettingStartedPending(pendingGettingStartedCount(current));
+			setGettingStartedDismissed(current.dismissed);
+		};
+		const onOpenStep = (event: Event): void => {
+			const id = (event as CustomEvent<string>).detail as GettingStartedStepId | undefined;
+			let opened = true;
+			if (id === "appearance") openSettings("appearance");
+			else if (id === "provider") openSettings("providers");
+			else if (id === "voice") openSettings("voice");
+			else if (id === "import") setImportOpen(true);
+			else if (id === "task") viewSwapRef.current("scheduled");
+			else if (id === "board") viewSwapRef.current("board");
+			else if (id === "firstChat") startNewTask();
+			else if (id === "capability") {
+				if (capabilityAvailable) {
+					window.dispatchEvent(new CustomEvent("musepi-open-capability"));
+				} else {
+					// Nothing opened: say so, and answer with no ARRIVED so the
+					// row stays honestly pending instead of false-completing.
+					opened = false;
+					window.dispatchEvent(
+						new CustomEvent("musepi-gui-toast", { detail: t("settings.gettingStartedCapabilityUnavailable") }),
+					);
+				}
+			} else opened = false;
+			if (opened && id) window.dispatchEvent(new CustomEvent(GETTING_STARTED_ARRIVED_EVENT, { detail: id }));
+		};
+		const onShowEntry = (): void => {
+			const current = readGettingStarted();
+			if (current.dismissed) writeGettingStarted({ ...current, dismissed: false });
+			refreshPending();
+			selectContributedRef.current("gettingStarted");
+		};
+		window.addEventListener(GETTING_STARTED_OPEN_EVENT, onOpenStep);
+		window.addEventListener(GETTING_STARTED_SHOW_EVENT, onShowEntry);
+		window.addEventListener(GETTING_STARTED_CHANGED_EVENT, refreshPending);
+		window.addEventListener("storage", refreshPending);
+		return () => {
+			window.removeEventListener(GETTING_STARTED_OPEN_EVENT, onOpenStep);
+			window.removeEventListener(GETTING_STARTED_SHOW_EVENT, onShowEntry);
+			window.removeEventListener(GETTING_STARTED_CHANGED_EVENT, refreshPending);
+			window.removeEventListener("storage", refreshPending);
+		};
+	}, [openSettings, startNewTask, capabilityAvailable]);
+	// Hiding the getting-started rail entry from inside its own panel: if
+	// that panel is current, go home — the destination is filtered out of
+	// the rail below, so staying would strand an invisible selection.
+	useEffect(() => {
+		if (gettingStartedDismissed && contributedDestinationId === "gettingStarted") {
+			setContributedDestinationId(null);
+			viewSwapRef.current("chat");
+			revealSidePanel();
+		}
+	}, [gettingStartedDismissed, contributedDestinationId, revealSidePanel]);
+
 	// ── Boot / error page (opencode-style: splash while starting, error
 	// only when the local daemon can't be reached at all) ───────────────
 	// Splash gates on `booting` ALONE — not `!rpc && booting`: rpc connects
@@ -5883,70 +5960,6 @@ function AppInner(): ReactNode {
 	 *  destinations, and had been duplicated here. */
 	const peekOpen = peekEligible && peekHovered && activePanelId !== null;
 	const notificationUnread = unreadNotificationHistoryCount();
-	/** Getting-started panel actions arrive over the window-event seam: the
-	 *  Cordis plugin panel owns no host callbacks, so it asks here and the
-	 *  shell opens the REAL entry point per step. The panel marks a row done
-	 *  only when this handler answers with the ARRIVED event — dispatched
-	 *  solely after the open actually happened (an unavailable capability
-	 *  center answers with a toast instead, and no arrival). The pending
-	 *  count and the rail-entry hide flag mirror from the panel's changed
-	 *  event (and cross-tab storage writes): the dot while steps remain, the
-	 *  destination filtered out of the rail while dismissed. */
-	const [gettingStartedPending, setGettingStartedPending] = useState(() =>
-		pendingGettingStartedCount(readGettingStarted()),
-	);
-	const [gettingStartedDismissed, setGettingStartedDismissed] = useState(() => readGettingStarted().dismissed);
-	// selectContributedDestination is defined below; the SHOW listener (back
-	// from Settings) reaches the latest one through this ref, the same
-	// pattern viewSwapRef uses for the destinations effect above.
-	const selectContributedRef = useRef((_id: string): void => {});
-	useEffect(() => {
-		const refreshPending = (): void => {
-			const current = readGettingStarted();
-			setGettingStartedPending(pendingGettingStartedCount(current));
-			setGettingStartedDismissed(current.dismissed);
-		};
-		const onOpenStep = (event: Event): void => {
-			const id = (event as CustomEvent<string>).detail as GettingStartedStepId | undefined;
-			let opened = true;
-			if (id === "appearance") openSettings("appearance");
-			else if (id === "provider") openSettings("providers");
-			else if (id === "voice") openSettings("voice");
-			else if (id === "import") setImportOpen(true);
-			else if (id === "task") viewSwapRef.current("scheduled");
-			else if (id === "board") viewSwapRef.current("board");
-			else if (id === "firstChat") startNewTask();
-			else if (id === "capability") {
-				if (capabilityAvailable) {
-					window.dispatchEvent(new CustomEvent("musepi-open-capability"));
-				} else {
-					// Nothing opened: say so, and answer with no ARRIVED so the
-					// row stays honestly pending instead of false-completing.
-					opened = false;
-					window.dispatchEvent(
-						new CustomEvent("musepi-gui-toast", { detail: t("settings.gettingStartedCapabilityUnavailable") }),
-					);
-				}
-			} else opened = false;
-			if (opened && id) window.dispatchEvent(new CustomEvent(GETTING_STARTED_ARRIVED_EVENT, { detail: id }));
-		};
-		const onShowEntry = (): void => {
-			const current = readGettingStarted();
-			if (current.dismissed) writeGettingStarted({ ...current, dismissed: false });
-			refreshPending();
-			selectContributedRef.current("gettingStarted");
-		};
-		window.addEventListener(GETTING_STARTED_OPEN_EVENT, onOpenStep);
-		window.addEventListener(GETTING_STARTED_SHOW_EVENT, onShowEntry);
-		window.addEventListener(GETTING_STARTED_CHANGED_EVENT, refreshPending);
-		window.addEventListener("storage", refreshPending);
-		return () => {
-			window.removeEventListener(GETTING_STARTED_OPEN_EVENT, onOpenStep);
-			window.removeEventListener(GETTING_STARTED_SHOW_EVENT, onShowEntry);
-			window.removeEventListener(GETTING_STARTED_CHANGED_EVENT, refreshPending);
-			window.removeEventListener("storage", refreshPending);
-		};
-	}, [openSettings, startNewTask, capabilityAvailable]);
 	// Plugin destinations select their own panel; the chat column keeps the
 	// helper surface (chat). Clearing the four built-in page flags is what makes
 	// "the plugin destination is current" true for every predicate below.
@@ -5958,16 +5971,6 @@ function AppInner(): ReactNode {
 		revealSidePanel();
 	};
 	selectContributedRef.current = selectContributedDestination;
-	// Hiding the getting-started rail entry from inside its own panel: if
-	// that panel is current, go home — the destination is filtered out of
-	// the rail below, so staying would strand an invisible selection.
-	useEffect(() => {
-		if (gettingStartedDismissed && contributedDestinationId === "gettingStarted") {
-			setContributedDestinationId(null);
-			viewSwapRef.current("chat");
-			revealSidePanel();
-		}
-	}, [gettingStartedDismissed, contributedDestinationId, revealSidePanel]);
 	/** Built-in destinations as plain data, so a plugin contribution can be
 	 *  merged over them by id (`mergeDestinations`). `order` keeps the groups
 	 *  apart: primary destinations first, the notification inbox last. */

@@ -7767,7 +7767,7 @@ button.traj-error-note:hover {
 	font-size: 11px;
 }
 
-.gui-pr-review-diff summary {
+.gui-pr-review-diff .gui-disclosure-summary {
 	cursor: pointer;
 	color: var(--color-text-faint);
 }

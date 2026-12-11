@@ -1,5 +1,5 @@
 import { Markdown, t, useLocale } from "@musepi/client-core";
-import { DialogFrame } from "@musepi/client-ui-primitives";
+import { DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
 	downloadUpdate,
@@ -233,12 +233,15 @@ export function UpdateDialog(): ReactNode {
 				</div>
 			)}
 			{mode === "failure" && failureInfo && (failureInfo.message || failureInfo.technicalDetails) && (
-				<details className="mt-2 text-xs opacity-70">
-					<summary className="cursor-pointer select-none">{t("update.technicalDetails")}</summary>
+				<Disclosure
+					className="mt-2 text-xs opacity-70"
+					summaryClassName="cursor-pointer select-none"
+					summary={t("update.technicalDetails")}
+				>
 					<pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all">
 						{failureInfo.technicalDetails ?? failureInfo.message}
 					</pre>
-				</details>
+				</Disclosure>
 			)}
 			<div className="mt-4 flex justify-end gap-2">
 				{installing ? (

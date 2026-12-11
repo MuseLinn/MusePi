@@ -13,7 +13,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Markdown, SearchField, Segmented, type SegmentedOption, type TranslationKey, t } from "@musepi/client-core";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Disclosure, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copyToClipboard, openExternalUrl } from "../lib/electron";
@@ -462,10 +462,9 @@ function ReviewCommentList({
 							)}
 						</div>
 						{root.diffHunk && (
-							<details className="gui-pr-review-diff">
-								<summary>{t("pr review diff")}</summary>
+							<Disclosure className="gui-pr-review-diff" summary={t("pr review diff")}>
 								<pre>{root.diffHunk}</pre>
-							</details>
+							</Disclosure>
 						)}
 						{replies.map(reply => (
 							<div key={reply.id} className="gui-pr-comment gui-pr-review-reply">

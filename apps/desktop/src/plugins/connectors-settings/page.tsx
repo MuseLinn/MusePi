@@ -12,7 +12,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, SearchField, t, useLocale } from "@musepi/client-core";
-import { DialogFrame } from "@musepi/client-ui-primitives";
+import { DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
 import { Copy, CornerDownLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -175,10 +175,9 @@ function ConnectorFailure({ message, detail }: { message: string; detail?: strin
 		<>
 			<div className="text-[12px] text-[var(--color-danger)]">{failure.text}</div>
 			{raw && raw !== failure.text && (
-				<details className="gui-connector-failure-details">
-					<summary>{t("settings.connectorsErrorDetails")}</summary>
+				<Disclosure className="gui-connector-failure-details" summary={t("settings.connectorsErrorDetails")}>
 					<pre>{raw}</pre>
-				</details>
+				</Disclosure>
 			)}
 		</>
 	);

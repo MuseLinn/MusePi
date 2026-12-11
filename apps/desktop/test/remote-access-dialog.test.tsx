@@ -203,7 +203,7 @@ describe("RemoteAccessDialog sharing surface", () => {
 			const visible = alert?.querySelector("p");
 			expect(visible?.textContent).toContain("检查网络方式后重试");
 			expect(visible?.textContent).not.toContain("relay port unavailable");
-			expect(alert?.querySelector("details")?.textContent).toContain("relay port unavailable");
+			expect(alert?.querySelector(".gui-collab-technical")?.textContent).toContain("relay port unavailable");
 			const retries = Array.from(dialog.querySelectorAll("button")).filter(el => el.textContent?.includes("重试"));
 			expect(retries).toHaveLength(1);
 			expect(Array.from(dialog.querySelectorAll("button")).some(el => el.textContent?.includes("开始共享"))).toBe(
@@ -562,14 +562,15 @@ describe("RemoteAccessDialog hierarchy", () => {
 		try {
 			const dialog = harness.dialog();
 			const card = exposureCard(dialog, "Cloudflare Tunnel");
-			const details = card.querySelector("details");
+			const details = card.querySelector(".gui-collab-exposure-more");
 			// Collapsed by default so a missing prerequisite cannot outrank the
 			// choice it belongs to, and scoped to that option rather than
 			// repeated as a standalone card.
-			expect(details?.open).toBe(false);
+			expect(details?.dataset.open).toBeUndefined();
+			expect(card.querySelector(".gui-disclosure-summary")?.getAttribute("aria-expanded")).toBe("false");
 			expect(details?.textContent).toContain("brew install cloudflared");
 			expect(dialog.querySelectorAll(".gui-collab-exposure-more").length).toBe(1);
-			expect(exposureCard(dialog, "局域网").querySelector("details") === null).toBe(true);
+			expect(exposureCard(dialog, "局域网").querySelector(".gui-collab-exposure-more") === null).toBe(true);
 		} finally {
 			await harness.unmount();
 		}

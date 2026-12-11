@@ -3119,7 +3119,7 @@
 
 /* Prerequisite guidance belongs to the option that needs it, not to the
  * column: collapsed, it costs one line and stops competing with the choice. */
-.gui-collab-exposure-more > summary {
+.gui-collab-exposure-more > .gui-disclosure-summary {
 	display: flex;
 	align-items: center;
 	gap: 6px;
@@ -3130,15 +3130,11 @@
 	list-style: none;
 }
 
-.gui-collab-exposure-more > summary::-webkit-details-marker {
-	display: none;
-}
-
-.gui-collab-exposure-more > summary::before {
+.gui-collab-exposure-more > .gui-disclosure-summary::before {
 	content: "▸" / "";
 }
 
-.gui-collab-exposure-more[open] > summary::before {
+.gui-collab-exposure-more[data-open="true"] > .gui-disclosure-summary::before {
 	content: "▾" / "";
 }
 
@@ -3264,7 +3260,7 @@
 	line-height: 1.5;
 }
 
-.gui-collab-technical summary {
+.gui-collab-technical .gui-disclosure-summary {
 	width: fit-content;
 	cursor: pointer;
 }
@@ -3593,7 +3589,7 @@
 	border-top: 1px solid var(--border);
 }
 
-.gui-collab-plugins summary {
+.gui-collab-plugins .gui-disclosure-summary {
 	display: flex;
 	align-items: center;
 	gap: 7px;
@@ -3604,15 +3600,11 @@
 	list-style: none;
 }
 
-.gui-collab-plugins summary::-webkit-details-marker {
-	display: none;
-}
-
-.gui-collab-plugins summary::before {
+.gui-collab-plugins .gui-disclosure-summary::before {
 	content: "▸" / "";
 }
 
-.gui-collab-plugins[open] summary::before {
+.gui-collab-plugins[data-open="true"] .gui-disclosure-summary::before {
 	content: "▾" / "";
 }
 
@@ -3732,7 +3724,7 @@
 	background: var(--color-surface-raised);
 }
 
-.gui-remote-disclaimer-details summary {
+.gui-remote-disclaimer-details .gui-disclosure-summary {
 	font-size: 12px;
 	font-weight: 500;
 	cursor: pointer;
@@ -7574,7 +7566,7 @@ body.gui-resizing {
 	color: var(--color-text-muted);
 }
 
-.gui-connector-failure-details summary {
+.gui-connector-failure-details .gui-disclosure-summary {
 	cursor: pointer;
 	color: var(--color-text-faint);
 }

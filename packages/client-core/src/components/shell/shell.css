@@ -9110,7 +9110,7 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	transition: transform 120ms ease-out;
 }
 
-.sh-runs[open] .sh-runs-summary::before {
+.sh-runs[data-open="true"] .sh-runs-summary::before {
 	transform: rotate(90deg);
 }
 

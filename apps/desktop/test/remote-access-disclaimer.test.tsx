@@ -62,10 +62,10 @@ describe("RemoteAccessDisclaimerDialog", () => {
 		const harness = await renderDialog(true);
 		expect(harness.dialog.textContent).toContain("已同意");
 		expect(harness.dialog.textContent).not.toContain("同意并继续");
-		const summary = harness.dialog.querySelector("summary");
-		expect(summary).not.toBeNull();
+		const summary = harness.dialog.querySelector(".gui-disclosure-summary");
+		expect(summary === null).toBe(false);
 		act(() => (summary as HTMLElement).click());
-		expect(harness.dialog.querySelector("details")?.hasAttribute("open")).toBe(true);
+		expect(harness.dialog.querySelector(".gui-remote-disclaimer-details")?.dataset.open).toBe("true");
 		const close = Array.from(harness.dialog.querySelectorAll("button")).find(el => el.textContent === "关闭");
 		act(() => (close as HTMLButtonElement).click());
 		expect(harness.calls).toEqual(["close"]);

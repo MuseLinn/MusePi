@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { fmtDuration, t } from "@musepi/client-core";
-import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { DialogFrame, Disclosure, Icon, Reveal } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openExternalUrl } from "../lib/electron";
@@ -616,10 +616,9 @@ export function RemoteAccessDialog({
 			<div className="gui-collab-recovery-content">
 				<h3>{errorAction === "start" ? t("settings.shareStartFailed") : t("settings.shareActionFailed")}</h3>
 				<p>{t("settings.shareFailedHint")}</p>
-				<details className="gui-collab-technical">
-					<summary>{t("settings.technicalDetails")}</summary>
+				<Disclosure className="gui-collab-technical" summary={t("settings.technicalDetails")}>
 					<pre>{error}</pre>
-				</details>
+				</Disclosure>
 			</div>
 		</div>
 	) : null;
@@ -629,10 +628,9 @@ export function RemoteAccessDialog({
 			<Icon name="information" className="h-4 w-4" />
 			<div>
 				<p>{t("settings.shareConfigWarning")}</p>
-				<details className="gui-collab-technical">
-					<summary>{t("settings.technicalDetails")}</summary>
+				<Disclosure className="gui-collab-technical" summary={t("settings.technicalDetails")}>
 					<pre>{info.warning}</pre>
-				</details>
+				</Disclosure>
 			</div>
 		</div>
 	) : null;
@@ -781,10 +779,12 @@ export function RemoteAccessDialog({
 											<p>{shareEndReason(info.lastEnd)}</p>
 											<p>{info.lastEnd.hint ?? t("settings.shareEndedNextStep")}</p>
 											{info.lastEnd.detail ? (
-												<details className="gui-collab-technical">
-													<summary>{t("settings.technicalDetails")}</summary>
+												<Disclosure
+													className="gui-collab-technical"
+													summary={t("settings.technicalDetails")}
+												>
 													<pre>{info.lastEnd.detail}</pre>
-												</details>
+												</Disclosure>
 											) : null}
 										</div>
 									</div>
@@ -886,12 +886,12 @@ export function RemoteAccessDialog({
 															</span>
 														</button>
 														{entry.health === "unavailable" && entry.install ? (
-															<details className="gui-collab-exposure-more">
-																<summary>
-																	{t("settings.exposureInstallTitle", {
-																		name: exposureName(entry.id),
-																	})}
-																</summary>
+															<Disclosure
+																className="gui-collab-exposure-more"
+																summary={t("settings.exposureInstallTitle", {
+																	name: exposureName(entry.id),
+																})}
+															>
 																<div className="gui-collab-install-body">
 																	<p>{t("settings.exposureInstallNote")}</p>
 																	{entry.install?.note ? (
@@ -914,7 +914,7 @@ export function RemoteAccessDialog({
 																		<span>{t("settings.viewInstallGuide")}</span>
 																	</button>
 																</div>
-															</details>
+															</Disclosure>
 														) : null}
 													</div>
 												);
@@ -922,11 +922,10 @@ export function RemoteAccessDialog({
 										</div>
 									)}
 									{selectedExposure?.hint || selectedExposure?.detail ? (
-										<details className="gui-collab-technical">
-											<summary>{t("settings.technicalDetails")}</summary>
+										<Disclosure className="gui-collab-technical" summary={t("settings.technicalDetails")}>
 											{selectedExposure.hint ? <p>{selectedExposure.hint}</p> : null}
 											{selectedExposure.detail ? <pre>{selectedExposure.detail}</pre> : null}
-										</details>
+										</Disclosure>
 									) : null}
 								</div>
 								{error ? errorBlock : null}
@@ -1124,11 +1123,15 @@ export function RemoteAccessDialog({
 								</ul>
 							)}
 						</div>
-						<details className="gui-collab-plugins">
-							<summary>
-								<span>{t("settings.channelPlugins")}</span>
-								<span className="gui-collab-plugin-count">{plugins?.length ?? 0}</span>
-							</summary>
+						<Disclosure
+							className="gui-collab-plugins"
+							summary={
+								<>
+									<span>{t("settings.channelPlugins")}</span>
+									<span className="gui-collab-plugin-count">{plugins?.length ?? 0}</span>
+								</>
+							}
+						>
 							<div className="gui-collab-plugin-body">
 								<button
 									type="button"
@@ -1150,7 +1153,7 @@ export function RemoteAccessDialog({
 									) : null}
 								</div>
 							</div>
-						</details>
+						</Disclosure>
 					</section>
 				</div>
 				<ScrollEdgeBlur edge="top" />

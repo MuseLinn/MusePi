@@ -7,8 +7,11 @@
  * retry interaction (covered by the boundary unit tests) and copy-to-clipboard.
  */
 import { ErrorBoundary as GuiErrorBoundary } from "@musepi/client-core";
+import { LongErrorText } from "@musepi/client-core/src/components/transcript/long-error-text";
 import { ErrorBoundary, RegionBoundary } from "../../src/components/ErrorBoundary";
-import { type GuiScenario, countAll, measure, mount } from "../gui-probe-helpers";
+import { type GuiScenario, clickText, countAll, measure, mount } from "../gui-probe-helpers";
+
+const LONG_TEXT = `${"provider failure body line. ".repeat(120)}ENDTAIL`;
 
 function Thrower(): never {
 	throw new Error("probe crash: session.thinkingInfo is null");
@@ -113,6 +116,54 @@ export default {
 			faceTitle: { display: "block" },
 			faceRetry: { display: "block", "box.h": { min: 20 } },
 			faces: 1,
+		},
+	},
+	"long-error-fold-collapsed": {
+		async render(root) {
+			await mount(
+				<div style={{ width: "520px" }}>
+					<LongErrorText text={LONG_TEXT}>{visible => <div className="probe-long-text">{visible}</div>}</LongErrorText>
+				</div>,
+				root,
+			);
+		},
+		async measure(body) {
+			return {
+				elements: measure(body, { box: ".probe-long-text", toggle: ".tr-error-fold-toggle" }),
+				tailVisible: (body.querySelector(".probe-long-text")?.textContent ?? "").includes("ENDTAIL"),
+			};
+		},
+		expect: {
+			// Collapsed: only the preview renders, so the tail is absent and
+			// the box stays at preview height.
+			box: { "box.h": { max: 200 } },
+			tailVisible: false,
+		},
+	},
+
+	"long-error-fold-expanded": {
+		async render(root) {
+			await mount(
+				<div style={{ width: "520px" }}>
+					<LongErrorText text={LONG_TEXT}>{visible => <div className="probe-long-text">{visible}</div>}</LongErrorText>
+				</div>,
+				root,
+			);
+			await clickText(root, "button", "展开");
+			// Let the HeightMorph spring settle (0.32s) before measuring.
+			await new Promise(resolve => setTimeout(resolve, 500));
+		},
+		async measure(body) {
+			return {
+				elements: measure(body, { box: ".tr-error-fold-full", toggle: ".tr-error-fold-toggle" }),
+				tailVisible: (body.querySelector(".probe-long-text")?.textContent ?? "").includes("ENDTAIL"),
+			};
+		},
+		expect: {
+			// Expanded: the full body shows (capped at the 24rem scroll box)
+			// with the tail reachable, morphed rather than snapped.
+			box: { "box.h": { min: 200, max: 400 } },
+			tailVisible: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

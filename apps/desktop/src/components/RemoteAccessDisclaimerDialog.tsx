@@ -1,5 +1,5 @@
 import { type TranslationKey, t } from "@musepi/client-core";
-import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
+import { DialogFrame, Disclosure, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { FadeScroll } from "./FadeScroll";
 
@@ -55,14 +55,16 @@ export function RemoteAccessDisclaimerDialog({
 						<li key={key}>{t(key)}</li>
 					))}
 				</ol>
-				<details className="gui-remote-disclaimer-details">
-					<summary>{t("settings.remoteDisclaimerDetailsSummary")}</summary>
+				<Disclosure
+					className="gui-remote-disclaimer-details"
+					summary={t("settings.remoteDisclaimerDetailsSummary")}
+				>
 					<ol className="gui-remote-disclaimer-risks" start={CORE_RISKS.length + 1}>
 						{DETAILED_RISKS.map(key => (
 							<li key={key}>{t(key)}</li>
 						))}
 					</ol>
-				</details>
+				</Disclosure>
 			</FadeScroll>
 			<div className="gui-remote-disclaimer-actions">
 				{consented ? (

@@ -1,3 +1,4 @@
+import { HeightMorph } from "@musepi/client-ui-primitives/client";
 import type { ReactNode } from "react";
 import { useId, useMemo, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -42,7 +43,9 @@ export interface LongErrorTextProps {
  * The fold is keyed on the text rather than on a boolean, so a different error
  * arriving in the same place starts collapsed again instead of inheriting the
  * previous one's open state. The full text is never rendered while collapsed, so
- * a huge error costs nothing until someone asks to read it.
+ * a huge error costs nothing until someone asks to read it. The swap rides the
+ * shared HeightMorph track (content stays visible, height springs between the
+ * preview box and the capped full box) instead of snapping.
  */
 export function LongErrorText({ text, children }: LongErrorTextProps): ReactNode {
 	const [expandedText, setExpandedText] = useState<string | null>(null);
@@ -58,13 +61,15 @@ export function LongErrorText({ text, children }: LongErrorTextProps): ReactNode
 		<div className="tr-error-fold" aria-live="off">
 			{/* The full text scrolls inside its own box so the collapse button stays
 			 * right under it. tabIndex lets keyboard users scroll that box. */}
-			<div
-				id={contentId}
-				tabIndex={expanded ? 0 : undefined}
-				className={expanded ? "tr-error-fold-full" : undefined}
-			>
-				{children(expanded ? text : preview)}
-			</div>
+			<HeightMorph morphKey={expanded ? "full" : "preview"}>
+				<div
+					id={contentId}
+					tabIndex={expanded ? 0 : undefined}
+					className={expanded ? "tr-error-fold-full" : undefined}
+				>
+					{children(expanded ? text : preview)}
+				</div>
+			</HeightMorph>
 			<button
 				type="button"
 				className="tr-error-fold-toggle"

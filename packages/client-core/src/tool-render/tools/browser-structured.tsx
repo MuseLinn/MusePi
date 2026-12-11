@@ -1,3 +1,4 @@
+import { Disclosure } from "@musepi/client-ui-primitives/client";
 import { Camera, FileText, Globe, ListChecks, MessageSquareWarning, MousePointerClick } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
@@ -87,10 +88,9 @@ function Row({ label, value, mono = false }: { label: string; value: string; mon
 function RawData({ value }: { value?: string }): ReactNode {
 	if (!value) return null;
 	return (
-		<details className="tv-browser-raw">
-			<summary>{t("tools.rawData")}</summary>
+		<Disclosure className="tv-browser-raw" summary={t("tools.rawData")}>
 			<pre>{value}</pre>
-		</details>
+		</Disclosure>
 	);
 }
 
@@ -766,8 +766,7 @@ export function OtherBrowserFields({ result }: { result: ToolRenderProps["result
 	}
 	if (rows.length === 0) return null;
 	return (
-		<details className="tv-browser-rest">
-			<summary>{t("tools.browserOtherFields")}</summary>
+		<Disclosure className="tv-browser-rest" summary={t("tools.browserOtherFields")}>
 			<dl>
 				{rows.map(([key, value]) => (
 					<div key={key}>
@@ -776,6 +775,6 @@ export function OtherBrowserFields({ result }: { result: ToolRenderProps["result
 					</div>
 				))}
 			</dl>
-		</details>
+		</Disclosure>
 	);
 }

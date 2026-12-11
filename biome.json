@@ -12,6 +12,7 @@
 			"preset": "recommended",
 			"a11y": "off",
 			"correctness": {
+				"useHookAtTopLevel": "error",
 				"noUnusedImports": "error",
 				"noUnusedVariables": "off",
 				"noVoidTypeReturn": "off",

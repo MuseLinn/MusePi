@@ -1,0 +1,11 @@
+/* Disclosure — summary button reset; site skins layer on top via their
+ * summary class (see Disclosure.tsx). */
+.gui-disclosure-summary {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
