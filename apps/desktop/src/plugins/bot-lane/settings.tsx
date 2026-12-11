@@ -133,15 +133,20 @@ function presetChoices(presets: readonly PresetRow[]): BotChoiceOption[] {
  * The whole identity is read first. `bot.upsert` replaces the record, so
  * sending `{ id, model }` would drop the avatar, the color, the preset and the
  * workspace — a settings dialog that silently deletes the rest of the bot is
- * worse than one that cannot edit it at all.
+ * worse than one that cannot edit it at all. A failed or missing read THROWS
+ * (the caller toasts and writes nothing): merging over an empty object after
+ * a transient read failure is how a settings save quietly wipes a bot. Only
+ * the create flow (`allowMissing`) may merge over a null: the draft does not
+ * exist yet and this write is what brings it into being.
  */
-async function saveIdentity(rpc: BotRpc, botId: string, patch: Partial<BotIdentity>): Promise<BotIdentity> {
-	const current = await rpc.request<BotIdentity | null>("bot.get", { id: botId }).catch(() => null);
-	// A bot that does not exist yet is the create flow, not an error: the dialog
-	// is opened on a draft and this write is what brings it into being. Merging
-	// over a null still preserves every field the draft filled in, and one code
-	// path serves both create and edit — the alternative was a second writer
-	// that could disagree with this one about which fields are optional.
+async function saveIdentity(
+	rpc: BotRpc,
+	botId: string,
+	patch: Partial<BotIdentity>,
+	allowMissing = false,
+): Promise<BotIdentity> {
+	const current = await rpc.request<BotIdentity | null>("bot.get", { id: botId });
+	if (current === null && !allowMissing) throw new Error(`bot "${botId}" no longer exists`);
 	const next = { ...(current ?? {}), ...patch, id: botId } as BotIdentity;
 	await rpc.request("bot.upsert", next);
 	return next;
@@ -217,6 +222,14 @@ export function BotSettingsDialog({
 	const [hidden, setHidden] = useState(bot?.hidden === true);
 	const [pinned, setPinned] = useState(bot?.pinned === true);
 	const [persona, setPersona] = useState<BotPersona>({ identity: "", soul: "", user: "" });
+	/** What the persona held when loaded: save writes only parts that differ,
+	 *  so an untouched note is never resent (and a cleared one still writes). */
+	const [personaBase, setPersonaBase] = useState<BotPersona>({ identity: "", soul: "", user: "" });
+	/** The persona read failed: the textarea shows empty placeholders over a
+	 *  real persona, so it disables rather than inviting an overwrite. */
+	const [personaFailed, setPersonaFailed] = useState(false);
+	const [routinesFailed, setRoutinesFailed] = useState(false);
+	const [memoryFailed, setMemoryFailed] = useState(false);
 	const [personaPart, setPersonaPart] = useState<PersonaPart>("soul");
 	const [models, setModels] = useState<BotChoiceOption[]>([]);
 	const [presets, setPresets] = useState<BotChoiceOption[]>([]);
@@ -245,12 +258,22 @@ export function BotSettingsDialog({
 	useEffect(() => {
 		if (!open || !rpc || !bot) return;
 		let alive = true;
+		// Reset before the read lands: showing the previous bot's persona
+		// under this bot's name invites writing one bot's voice into another.
+		setPersona({ identity: "", soul: "", user: "" });
+		setPersonaBase({ identity: "", soul: "", user: "" });
+		setPersonaFailed(false);
 		void rpc
 			.request<BotPersona>("bot.persona", { id: bot.id })
 			.then(read => {
-				if (alive) setPersona({ identity: read.identity ?? "", soul: read.soul ?? "", user: read.user ?? "" });
+				if (!alive) return;
+				const loaded = { identity: read.identity ?? "", soul: read.soul ?? "", user: read.user ?? "" };
+				setPersona(loaded);
+				setPersonaBase(loaded);
 			})
-			.catch(() => {});
+			.catch(() => {
+				if (alive) setPersonaFailed(true);
+			});
 		return () => {
 			alive = false;
 		};
@@ -261,6 +284,7 @@ export function BotSettingsDialog({
 	useEffect(() => {
 		if (!open || !rpc || !bot) return;
 		let alive = true;
+		setRoutinesFailed(false);
 		void rpc
 			.request("cron.list", {})
 			.then(raw => {
@@ -268,9 +292,11 @@ export function BotSettingsDialog({
 				const tasks = ((raw as { tasks?: unknown } | null)?.tasks ?? []) as Array<Record<string, unknown>>;
 				setRoutines(routinesFor(tasks, [bot.id]));
 			})
-			// A daemon without the route leaves the block empty rather than
-			// claiming the bot has no routines.
-			.catch(() => {});
+			// A failed read says so in the empty hint instead of claiming the
+			// bot has no routines.
+			.catch(() => {
+				if (alive) setRoutinesFailed(true);
+			});
 		return () => {
 			alive = false;
 		};
@@ -283,16 +309,20 @@ export function BotSettingsDialog({
 		if (!open || !rpc || !bot) return;
 		let alive = true;
 		setMemory(null);
+		setMemoryFailed(false);
 		void rpc
 			.request<BotMemoryView>("memory.workspace", { botId: bot.id })
 			.then(read => {
 				if (alive) setMemory(read);
 			})
 			// A backend with no browsable store answers `supported: false`; a
-			// daemon without the route leaves it as "unavailable" rather than
-			// claiming the bot remembers nothing.
+			// failed read is flagged separately so it does not masquerade as
+			// "unsupported" (or as remembering nothing).
 			.catch(() => {
-				if (alive) setMemory({ supported: false, root: "", slug: "", workspaces: [], files: [] });
+				if (alive) {
+					setMemoryFailed(true);
+					setMemory({ supported: false, root: "", slug: "", workspaces: [], files: [] });
+				}
 			});
 		return () => {
 			alive = false;
@@ -376,9 +406,25 @@ export function BotSettingsDialog({
 			(preset.trim() || "") !== (bot.preset ?? "") ||
 			(workspace.trim() || "") !== (bot.workspace ?? "") ||
 			(nextAvatar || "") !== (bot.avatar ?? "") ||
-			(resolvedColor || "") !== (bot.color ?? "")
+			(resolvedColor || "") !== (bot.color ?? "") ||
+			persona.identity !== personaBase.identity ||
+			persona.soul !== personaBase.soul ||
+			persona.user !== personaBase.user
 		);
-	}, [bot, isDraft, name, title, description, model, preset, workspace, nextAvatar, resolvedColor]);
+	}, [
+		bot,
+		isDraft,
+		name,
+		title,
+		description,
+		model,
+		preset,
+		workspace,
+		nextAvatar,
+		resolvedColor,
+		persona,
+		personaBase,
+	]);
 
 	/** How much of the memory budget is spent, and the gauge's tone at that
 	 *  share. Derived once from the file sizes so the row cannot disagree with
@@ -408,23 +454,9 @@ export function BotSettingsDialog({
 		[rpc, bot],
 	);
 
-	/** The open persona part, written on its own route so the other two stand. */
-	const savePersonaPart = useCallback(
-		async (part: PersonaPart, text: string): Promise<void> => {
-			// A draft has not been written yet, so this route would 404. The
-			// notes stay in the form and go out with the create save below.
-			if (!rpc || !bot || busy || isDraft) return;
-			setBusy(true);
-			try {
-				await rpc.request("bot.personaWrite", { id: bot.id, part, text });
-			} catch (error) {
-				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
-			} finally {
-				setBusy(false);
-			}
-		},
-		[rpc, bot, busy, isDraft],
-	);
+	// Persona writes ride the dialog's Confirm, per changed part. They used
+	// to save on blur — which also fired when the click meant Cancel, so a
+	// cancelled dialog still persisted the note, silently.
 
 	const save = useCallback(async (): Promise<void> => {
 		if (!rpc || !bot || busy) return;
@@ -435,27 +467,31 @@ export function BotSettingsDialog({
 		}
 		setBusy(true);
 		try {
-			const next = await saveIdentity(rpc, bot.id, {
-				name: trimmed,
-				// Empty means "unset" here too: a bot with no role label is a
-				// bot whose row shows only its name, and the store writes only
-				// real values.
-				title: title.trim() || undefined,
-				description: description.trim() || undefined,
-				// Empty means "unset", and the store writes only real values —
-				// clearing a field is how a bot returns to the default model.
-				model: model.trim() || undefined,
-				preset: preset.trim() || undefined,
-				workspace: workspace.trim() || undefined,
-				avatar: nextAvatar || undefined,
-				color: resolvedColor || undefined,
-			});
-			// Create kept the three notes in memory; write them now that the
-			// identity exists, so a first save does not drop what was typed.
-			if (isDraft) {
-				for (const part of ["soul", "identity", "user"] as const) {
-					const text = persona[part];
-					if (text.trim()) await rpc.request("bot.personaWrite", { id: bot.id, part, text });
+			const next = await saveIdentity(
+				rpc,
+				bot.id,
+				{
+					name: trimmed,
+					// Empty means "unset" here too: a bot with no role label is a
+					// bot whose row shows only its name, and the store writes only
+					// real values.
+					title: title.trim() || undefined,
+					description: description.trim() || undefined,
+					// Empty means "unset", and the store writes only real values —
+					// clearing a field is how a bot returns to the default model.
+					model: model.trim() || undefined,
+					preset: preset.trim() || undefined,
+					workspace: workspace.trim() || undefined,
+					avatar: nextAvatar || undefined,
+					color: resolvedColor || undefined,
+				},
+				isDraft,
+			);
+			// Persona parts changed since load ride the same Confirm, each on
+			// its own route (draft create included: the identity exists now).
+			for (const part of ["soul", "identity", "user"] as const) {
+				if (persona[part] !== personaBase[part]) {
+					await rpc.request("bot.personaWrite", { id: bot.id, part, text: persona[part] });
 				}
 			}
 			onSaved?.(next);
@@ -479,6 +515,7 @@ export function BotSettingsDialog({
 		nextAvatar,
 		resolvedColor,
 		persona,
+		personaBase,
 		onSaved,
 		onClose,
 	]);
@@ -770,10 +807,12 @@ export function BotSettingsDialog({
 									onChange={event =>
 										setPersona(previous => ({ ...previous, [personaPart]: event.target.value }))
 									}
-									onBlur={() => void savePersonaPart(personaPart, persona[personaPart])}
+									disabled={personaFailed}
 									rows={5}
 								/>
-								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsPersonaHint")}</span>
+								<span className="gui-field-hint gui-bot-settings-hint">
+									{personaFailed ? t("agents.botsLoadFailed") : t("agents.botsPersonaHint")}
+								</span>
 							</div>
 
 							{/* Memory, placement and routines belong to a bot that already
@@ -789,6 +828,8 @@ export function BotSettingsDialog({
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsMemory")}</span>
 								{memory === null ? (
 									<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
+								) : memoryFailed ? (
+									<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsLoadFailed")}</span>
 								) : memory.supported === false ? (
 									<span className="gui-field-hint gui-bot-settings-hint">
 										{t("agents.botsMemoryUnsupported")}
@@ -903,7 +944,7 @@ export function BotSettingsDialog({
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.groupRoutines")}</span>
 								<RoutineList
 									routines={routines}
-									emptyHint={t("agents.botRoutinesEmpty")}
+									emptyHint={routinesFailed ? t("agents.botsLoadFailed") : t("agents.botRoutinesEmpty")}
 									busy={routineBusy}
 									onToggle={(routine, enabled) => {
 										if (!rpc || !bot) return;

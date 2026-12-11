@@ -1823,6 +1823,21 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 					/>
 				</div>
 			)}
+			{/* A failed refresh over rows already shown must say so: silent
+			 * staleness reads as current truth. The error state replaces the
+			 * list only when there are no rows at all (renderBody). */}
+			{bots !== null && loadError !== null ? (
+				<div className="gui-bot-stale-note" role="alert">
+					<span>{t("agents.botsLoadFailed")}</span>
+					<button
+						type="button"
+						className="gui-btn gui-btn--small"
+						onClick={() => setReloadToken(token => token + 1)}
+					>
+						{t("settings.sessionManager.retry")}
+					</button>
+				</div>
+			) : null}
 			{roomSettingsFor !== null ? (
 				<RoomSettingsPane
 					rpc={rpc ?? null}

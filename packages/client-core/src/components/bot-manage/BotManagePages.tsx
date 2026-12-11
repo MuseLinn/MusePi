@@ -10,7 +10,7 @@
 
 import { BookOpen, Brain, CalendarClock, ChevronRight, Folder, Play, Sparkles, User } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
 import { shortenPath } from "../../lib/format";
@@ -160,6 +160,10 @@ export function BotManagePages({
 	const [memory, setMemory] = useState<MemoryView | null>(null);
 	const [notes, setNotes] = useState<KnowledgeNote[] | null>(null);
 	const [persona, setPersona] = useState<Persona | null>(null);
+	/** What the persona held when loaded; a blur that changed nothing writes
+	 *  nothing (an unchanged blur used to resend the shown text, and after a
+	 *  failed load that text was empty over a real persona). */
+	const personaBaseRef = useRef<Persona | null>(null);
 	const [routines, setRoutines] = useState<RoutineView[] | null>(null);
 	const [fileText, setFileText] = useState<string | null>(null);
 	const [fileError, setFileError] = useState(false);
@@ -216,14 +220,19 @@ export function BotManagePages({
 
 	useEffect(() => {
 		let alive = true;
+		// Reset before the read lands, and stay null on failure (the editor
+		// disables while null): an empty persona over a real one invites a
+		// blur-save that wipes the part it claims to show empty.
+		setPersona(null);
+		personaBaseRef.current = null;
 		void rpc
 			.call<Persona>("bot.persona", { id: bot.id })
 			.then(next => {
-				if (alive) setPersona(next);
+				if (!alive) return;
+				setPersona(next);
+				personaBaseRef.current = next;
 			})
-			.catch(() => {
-				if (alive) setPersona({ identity: "", soul: "", user: "" });
-			});
+			.catch(() => {});
 		return () => {
 			alive = false;
 		};
@@ -358,18 +367,24 @@ export function BotManagePages({
 		return String(routines.length);
 	};
 
+	// A failed or missing read throws instead of falling back to the `bot`
+	// prop: merging a patch over a stale snapshot resurrects fields cleared
+	// elsewhere (and a deleted bot back into existence), silently. The caller
+	// toasts and writes nothing.
 	const currentIdentity = useCallback(async (): Promise<BotManageIdentity> => {
-		try {
-			const list = await rpc.call<BotManageIdentity[]>("bot.list");
-			return (Array.isArray(list) ? list.find(row => row.id === bot.id) : undefined) ?? bot;
-		} catch {
-			return bot;
-		}
-	}, [rpc, bot]);
+		const list = await rpc.call<BotManageIdentity[]>("bot.list");
+		const found = Array.isArray(list) ? list.find(row => row.id === bot.id) : undefined;
+		if (!found) throw new Error(`bot "${bot.id}" no longer exists`);
+		return found;
+	}, [rpc, bot.id]);
 
 	const writeIdentity = useCallback(
 		async (patch: Partial<BotManageIdentity>): Promise<boolean> => {
-			if (readOnly || busy) return false;
+			if (readOnly) return false;
+			if (busy) {
+				pushActionToast({ kind: "error", message: t("agents.botsBusySave") });
+				return false;
+			}
 			setBusy(true);
 			try {
 				const current = await currentIdentity();
@@ -392,7 +407,11 @@ export function BotManagePages({
 
 	const writeFlags = useCallback(
 		async (flag: "pinned" | "hidden", next: boolean): Promise<boolean> => {
-			if (readOnly || busy) return false;
+			if (readOnly) return false;
+			if (busy) {
+				pushActionToast({ kind: "error", message: t("agents.botsBusySave") });
+				return false;
+			}
 			setBusy(true);
 			try {
 				await rpc.call("bot.flags", { id: bot.id, [flag]: next });
@@ -411,7 +430,14 @@ export function BotManagePages({
 	const writePersona = useCallback(
 		async (part: PersonaPart, text: string): Promise<void> => {
 			if (readOnly) return;
-			await rpc.call("bot.personaWrite", { id: bot.id, part, text });
+			if (personaBaseRef.current !== null && personaBaseRef.current[part] === text) return;
+			try {
+				await rpc.call("bot.personaWrite", { id: bot.id, part, text });
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+				return;
+			}
+			if (personaBaseRef.current) personaBaseRef.current = { ...personaBaseRef.current, [part]: text };
 			setPersona(previous => ({ identity: "", soul: "", user: "", ...previous, [part]: text }));
 		},
 		[bot.id, readOnly, rpc],

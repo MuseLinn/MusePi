@@ -947,6 +947,19 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	min-width: 0;
 }
 
+/* A failed refresh over rows already on screen: one quiet line under the
+ * search field, title in the error tone, retry beside it. */
+.gui-bot-stale-note {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--gui-space-2);
+	margin: 0 var(--gui-side-panel-inset) var(--gui-space-2);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
 .gui-bot-add {
 	display: flex;
 	flex-shrink: 0;

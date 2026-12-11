@@ -299,7 +299,11 @@ export function RoomSettingsPane({
 			todoId?: string;
 			done?: boolean;
 		}) => {
-			if (!rpc || !room || busy) return;
+			if (!rpc || !room) return;
+			if (busy) {
+				pushActionToast({ kind: "error", message: t("agents.botsBusySave") });
+				return;
+			}
 			setBusy(true);
 			try {
 				const result = await rpc.request<{ todos: RoomTodo[] }>("group.todo", { id: room.id, ...params });

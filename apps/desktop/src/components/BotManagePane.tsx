@@ -118,9 +118,13 @@ function presetChoices(presets: readonly PresetRow[]): BotChoiceOption[] {
 		.map(preset => ({ value: preset.id, label: preset.label ?? preset.id }));
 }
 
+// A failed or missing read throws: merging over {} after a transient failure
+// would write a whole-replace upsert carrying only the patch, silently
+// wiping the bot's model/preset/workspace/avatar. Callers toast the error.
 async function saveIdentity(rpc: RpcClient, botId: string, patch: Partial<BotIdentity>): Promise<BotIdentity> {
-	const current = await rpc.request<BotIdentity | null>("bot.get", { id: botId }).catch(() => null);
-	const next = { ...(current ?? {}), ...patch, id: botId } as BotIdentity;
+	const current = await rpc.request<BotIdentity | null>("bot.get", { id: botId });
+	if (current === null) throw new Error(`bot "${botId}" no longer exists`);
+	const next = { ...current, ...patch, id: botId } as BotIdentity;
 	await rpc.request("bot.upsert", next);
 	return next;
 }
@@ -274,7 +278,12 @@ export function BotManagePane({
 	}, [rpc, bot.id]);
 
 	const writeLook = async (next: { avatar?: string; color?: string }): Promise<void> => {
-		if (busy) return;
+		// A pick dropped by the busy guard must say so: the picker is live, and
+		// a silent drop reads as "applied" until the next render reverts it.
+		if (busy) {
+			pushActionToast({ kind: "error", message: t("agents.botsBusySave") });
+			return;
+		}
 		setBusy(true);
 		try {
 			const identity = await saveIdentity(rpc, bot.id, {
@@ -294,7 +303,10 @@ export function BotManagePane({
 	};
 
 	const writeField = async (patch: Partial<BotIdentity>): Promise<void> => {
-		if (busy) return;
+		if (busy) {
+			pushActionToast({ kind: "error", message: t("agents.botsBusySave") });
+			return;
+		}
 		setBusy(true);
 		try {
 			const identity = await saveIdentity(rpc, bot.id, patch);
