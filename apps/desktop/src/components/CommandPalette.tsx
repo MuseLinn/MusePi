@@ -11,8 +11,10 @@ import { createPortal } from "react-dom";
 import { tapFeedback } from "../lib/haptic";
 import { matchSettingRows, useSettingSearchRows } from "../lib/settings-search";
 import { useFocusTrap } from "../lib/use-focus-trap";
+import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { MENU_ANIM_MS } from "./MenuPopup";
+import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
 import { navGroups } from "./SettingsNav";
 
 type PaletteTab = "all" | "actions" | "sessions";
@@ -98,6 +100,18 @@ export function CommandPalette({
 	// otherwise it captures no opener, installs no Tab handler, and never retries.
 	const dialogRef = useFocusTrap<HTMLDivElement>(open && visible);
 	const enteredCls = useTwoPhaseEnter(open);
+	// Opened by the capsule's shared-surface morph: the browser owns the
+	// geometry for this open cycle, so the palette's own two-phase entrance
+	// must stay suppressed (DialogFrame parity) — otherwise it replays when
+	// the transition marker leaves and reads as a flash after the morph.
+	const vtSuppressedRef = useRef(false);
+	if (!open) {
+		vtSuppressedRef.current = false;
+	} else if (typeof document !== "undefined" && document.documentElement.classList.contains("gui-view-transition")) {
+		vtSuppressedRef.current = true;
+	}
+	const vtSuppressed = vtSuppressedRef.current;
+	useScrollShadow(listRef);
 	useEffect(() => {
 		if (open) {
 			setVisible(true);
@@ -391,7 +405,7 @@ export function CommandPalette({
 		<div className={`gui-palette-backdrop${closing ? " gui-palette-backdrop--closing" : ""}`} onClick={onClose}>
 			<div
 				ref={dialogRef}
-				className={`gui-palette${enteredCls ? " gui-palette--entered" : ""}${closing ? " gui-palette--closing" : ""}`}
+				className={`gui-palette${vtSuppressed ? " gui-palette--static" : enteredCls ? " gui-palette--entered" : ""}${closing ? " gui-palette--closing" : ""}`}
 				role="dialog"
 				aria-modal="true"
 				aria-label={t("settings.search")}
@@ -447,52 +461,56 @@ export function CommandPalette({
 						</button>
 					))}
 				</div>
-				<div className="gui-palette-body" id="gui-palette-listbox" role="listbox" ref={listRef}>
-					{/* 高度形变 (HeightMorph): a tab switch morphs the panel from the
-					 * old body height, instead of snapping to the new one. Only the
-					 * tab is the morph key — typing already streams rows in, and a
-					 * height spring per keystroke would read as jitter. */}
-					<HeightMorph morphKey={tab}>
-						{sections.map((section, sectionIndex) => (
-							<div className="gui-palette-section" key={section.title}>
-								<div className="gui-palette-section-title">{section.title}</div>
-								{section.rows.length === 0 ? (
-									queryText ? (
-										<div className="gui-palette-empty">{searching ? "…" : t("general.noResults")}</div>
-									) : null
-								) : (
-									section.rows.map((row, rowIndex) => {
-										const idx = sectionOffsets[sectionIndex] + rowIndex;
-										return (
-											<button
-												key={`${row.label}-${idx}`}
-												type="button"
-												role="option"
-												id={`gui-palette-option-${idx}`}
-												aria-selected={active === idx}
-												tabIndex={-1}
-												data-palette-row={idx}
-												className={`gui-palette-row${active === idx ? " gui-palette-row--active" : ""}`}
-												onMouseEnter={() => setActive(idx)}
-												onClick={() => run(row.fn)}
-											>
-												<Icon name={row.icon as never} className="h-4 w-4 flex-shrink-0" />
-												<span className="min-w-0 flex-1">
-													<span className="block truncate text-left">{row.label}</span>
-													{row.snippet && (
-														<span className="block truncate text-left text-[11.5px] text-[var(--color-text-faint)]">
-															{row.snippet}
-														</span>
-													)}
-												</span>
-												{row.hint && <span className="gui-palette-kbd">{shortcutLabel(row.hint)}</span>}
-											</button>
-										);
-									})
-								)}
-							</div>
-						))}
-					</HeightMorph>
+				<div className="gui-scroll-frame gui-palette-frame">
+					<div className="gui-palette-body" id="gui-palette-listbox" role="listbox" ref={listRef}>
+						{/* 高度形变 (HeightMorph): a tab switch morphs the panel from the
+						 * old body height, instead of snapping to the new one. Only the
+						 * tab is the morph key — typing already streams rows in, and a
+						 * height spring per keystroke would read as jitter. */}
+						<HeightMorph morphKey={tab}>
+							{sections.map((section, sectionIndex) => (
+								<div className="gui-palette-section" key={section.title}>
+									<div className="gui-palette-section-title">{section.title}</div>
+									{section.rows.length === 0 ? (
+										queryText ? (
+											<div className="gui-palette-empty">{searching ? "…" : t("general.noResults")}</div>
+										) : null
+									) : (
+										section.rows.map((row, rowIndex) => {
+											const idx = sectionOffsets[sectionIndex] + rowIndex;
+											return (
+												<button
+													key={`${row.label}-${idx}`}
+													type="button"
+													role="option"
+													id={`gui-palette-option-${idx}`}
+													aria-selected={active === idx}
+													tabIndex={-1}
+													data-palette-row={idx}
+													className={`gui-palette-row${active === idx ? " gui-palette-row--active" : ""}`}
+													onMouseEnter={() => setActive(idx)}
+													onClick={() => run(row.fn)}
+												>
+													<Icon name={row.icon as never} className="h-4 w-4 flex-shrink-0" />
+													<span className="min-w-0 flex-1">
+														<span className="block truncate text-left">{row.label}</span>
+														{row.snippet && (
+															<span className="block truncate text-left text-[11.5px] text-[var(--color-text-faint)]">
+																{row.snippet}
+															</span>
+														)}
+													</span>
+													{row.hint && <span className="gui-palette-kbd">{shortcutLabel(row.hint)}</span>}
+												</button>
+											);
+										})
+									)}
+								</div>
+							))}
+						</HeightMorph>
+					</div>
+					<ScrollEdgeBlur edge="top" />
+					<ScrollEdgeBlur edge="end" />
 				</div>
 				<div className="gui-palette-footer">
 					<button type="button" className="gui-palette-config" onClick={() => run(onSettings)}>

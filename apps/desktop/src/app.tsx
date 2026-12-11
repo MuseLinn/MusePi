@@ -286,7 +286,7 @@ import { readHiddenSurfaces, readSurfaceOrder, surfaceById } from "./lib/surface
 import { isDockOpen, setDockOpen, toggleDockOpen } from "./lib/terminal-dock-state";
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
-import { morphSurfaceClip, withViewTransition } from "./lib/view-transition";
+import { morphSurfaceBack, morphSurfaceClip, morphSurfaceFrom, withViewTransition } from "./lib/view-transition";
 import { createProject, type WorkspaceMutationResult } from "./lib/workspace-projects";
 import "./styles/gui.css";
 import "./styles/gui-taskcenter.css";
@@ -2020,7 +2020,28 @@ function AppInner(): ReactNode {
 		return () => window.removeEventListener("musepi-gui-open-settings-section", onOpenSection);
 	}, [openSettings]);
 	// Command palette (⌘K / sidebar 搜索): quick actions + session search.
+	// A capsule click morphs the palette out of the capsule (and back on
+	// close); ⌘K and menu invocations open plainly.
 	const [paletteOpen, setPaletteOpen] = useState(false);
+	const paletteOriginRef = useRef<HTMLElement | null>(null);
+	const openPalette = (origin?: HTMLElement | null): void => {
+		paletteOriginRef.current = origin ?? null;
+		if (origin) {
+			morphSurfaceFrom(origin, "command-palette", () => setPaletteOpen(true));
+		} else {
+			setPaletteOpen(true);
+		}
+	};
+	const closePalette = (): void => {
+		const origin = paletteOriginRef.current;
+		if (origin?.isConnected) {
+			morphSurfaceBack(document.querySelector(".gui-palette"), origin, "command-palette", () =>
+				setPaletteOpen(false),
+			);
+		} else {
+			setPaletteOpen(false);
+		}
+	};
 	// Keyboard-shortcuts reference. Always mounted:
 	// DialogFrame plays its own exit animation when `open` flips false.
 	const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -6651,7 +6672,7 @@ function AppInner(): ReactNode {
 							onRenameSession={renameSession}
 							onReloadSession={reloadSession}
 							onQuickReply={quickReply}
-							onOpenSearch={() => setPaletteOpen(true)}
+							onOpenSearch={openPalette}
 							onOpenMiniChat={openMiniChatFor}
 							unread={unreadSessions}
 							failed={failedSessions}
@@ -6796,7 +6817,7 @@ function AppInner(): ReactNode {
 								}}
 								onToggleFocusMode={() => withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true })}
 								onOpenShortcuts={() => setShortcutsOpen(true)}
-								onOpenSearch={() => setPaletteOpen(true)}
+								onOpenSearch={openPalette}
 								terminalOpen={bottomTerminal}
 								onToggleTerminal={toggleTerminalDock}
 								project={project}
@@ -7252,10 +7273,14 @@ function AppInner(): ReactNode {
 			 * animation when `open` flips false (Pop/DialogFrame parity). */}
 			{/* Keyboard shortcuts — always mounted so DialogFrame can play its
 			 * exit animation (CommandPalette parity). */}
-			<ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />{" "}
+			<ShortcutsDialog
+				open={shortcutsOpen}
+				onClose={() => setShortcutsOpen(false)}
+				onOpenSettings={() => openSettings("shortcuts")}
+			/>{" "}
 			<CommandPalette
 				open={paletteOpen}
-				onClose={() => setPaletteOpen(false)}
+				onClose={closePalette}
 				rpc={rpc}
 				sessions={recentSessions}
 				onNewSession={startNewTask}

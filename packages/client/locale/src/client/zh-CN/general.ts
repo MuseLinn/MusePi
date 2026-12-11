@@ -576,6 +576,7 @@ export const general = {
 	"general.shortcutCaptureHint": "按下新的组合键，Esc 取消",
 	"general.shortcutConflict": "该组合已被「{label}」占用",
 	"general.shortcutReset": "恢复默认",
+	"general.shortcutManageInSettings": "在设置中管理",
 	"general.shortcutEdit": "修改快捷键",
 	"general.shortcutModified": "已修改",
 	"general.attachCaptureScreen": "截屏",

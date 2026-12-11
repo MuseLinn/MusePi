@@ -3458,10 +3458,13 @@
  * automatic minimum size already floors them and the shrink never reaches
  * them. Measured on a 420px-tall window, both boxes are identical with and
  * without one. */
+.gui-shortcuts-frame {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
 .gui-shortcuts-grid {
-	--shortcut-fade: 22px;
-	--fade-top: 0px;
-	--fade-bottom: 0px;
 	display: grid;
 	grid-template-columns: 1fr;
 	gap: 0 32px;
@@ -3474,25 +3477,14 @@
 	min-height: 0;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	/* Feather each edge only while content hides behind it. Hard-clipping a
-	 * scrolling list against the dialog's rounded border reads as a rendering
-	 * fault, and a permanent mask would dim the first and last row of a dialog
-	 * whose columns happen to fit — so the component sets these two flags from
-	 * the live scroll position. */
-	mask-image: linear-gradient(
-		to bottom,
-		transparent var(--fade-top),
-		#000 calc(var(--fade-top) + 1px),
-		#000 calc(100% - var(--fade-bottom) - 1px),
-		transparent 100%
-	);
+	/* Scroll-edge feathering is the shared frame's job now (ScrollEdgeBlur
+	 * bands driven by useScrollShadow flags on this scroller). */
 	overflow-x: clip;
 }
-.gui-shortcuts-grid[data-scrolled-top="true"] {
-	--fade-top: var(--shortcut-fade);
-}
-.gui-shortcuts-grid[data-scrolled-bottom="true"] {
-	--fade-bottom: var(--shortcut-fade);
+.gui-shortcuts-foot {
+	display: flex;
+	justify-content: flex-end;
+	padding-top: 10px;
 }
 /* One column on a narrow window: two 400px columns of key chips wrap the
  * combos instead of listing them. */

@@ -591,6 +591,7 @@ export const general = {
 	"general.shortcutCaptureHint": "Press a new key combo, Esc to cancel",
 	"general.shortcutConflict": 'Already used by "{label}"',
 	"general.shortcutReset": "Reset to default",
+	"general.shortcutManageInSettings": "Manage in Settings",
 	"general.shortcutEdit": "Edit shortcut",
 	"general.shortcutModified": "Modified",
 	"general.attachCaptureScreen": "Screenshot",

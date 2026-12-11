@@ -5164,6 +5164,9 @@
 }
 
 .gui-palette {
+	/* Shared-surface morph target: the capsule holds this name in the old
+	   snapshot when clicked (docs/gui/dialogs.md). */
+	view-transition-name: command-palette;
 	width: min(620px, calc(100vw - 48px));
 	max-height: min(70vh, 560px);
 	display: flex;
@@ -5171,8 +5174,10 @@
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-2xl);
 	background: var(--glass-sheen), var(--glass-bg-strong);
-	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	/* Dialog-tier glass (the thick rung, same as .gui-dialog): the standard
+	   rung read as a flat dark card over the page. */
+	backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--gui-glass-saturate));
+	-webkit-backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--gui-glass-saturate));
 	box-shadow: var(--glass-shadow);
 	overflow: hidden;
 	/* Two-phase enter (useTwoPhaseEnter): pending at opacity 0, --entered
@@ -5189,6 +5194,24 @@
 
 .gui-palette--closing {
 	animation: gui-menu-out var(--gui-motion-menu-out) ease-in forwards;
+}
+
+/* Opened by the capsule morph: the browser owns the geometry this cycle,
+   so no entrance animation may run on top (or replay after it ends). */
+.gui-palette--static {
+	opacity: 1;
+	animation: none;
+}
+.gui-view-transition .gui-palette {
+	opacity: 1;
+	animation: none;
+}
+.gui-palette-backdrop:has(> .gui-palette--static) {
+	opacity: 1;
+}
+.gui-view-transition .gui-palette-backdrop {
+	opacity: 1;
+	animation: none;
 }
 
 .gui-motion-off .gui-palette--entered,
@@ -5257,7 +5280,15 @@
 	border-bottom-color: var(--color-accent);
 }
 
+.gui-palette-frame {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+
 .gui-palette-body {
+	flex: 1 1 auto;
 	min-height: 0;
 	overflow-y: auto;
 	overflow-x: hidden;

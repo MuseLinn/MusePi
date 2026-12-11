@@ -9,6 +9,8 @@ import {
 	type ShortcutEntry,
 } from "@musepi/client-ui-primitives";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useScrollShadow } from "../lib/use-scroll-shadow";
+import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
 
 /**
  * Keyboard-shortcuts reference (openchamber `HelpDialog` parity).
@@ -30,8 +32,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
  * Divergence: openchamber hand-assigns each section to a column and says so.
  * We do too, for the same reason — greedy packing keeps the columns balanced
  * but scrambles reading order (a reader would meet 会话 next to 布局), and
- * reading order is the point of grouping. Adding a group therefore means
- * choosing its column here; the registry order is preserved within a column.
+ * reading order is the point of grouping. The assignment lives on the
+ * registry entries (`column`), so this dialog only partitions; registry
+ * order is preserved within a column. Rebinding itself lives in
+ * 设置 → 快捷键; the footer button there is the way in.
  */
 
 interface ShortcutSection {
@@ -39,14 +43,17 @@ interface ShortcutSection {
 	entries: ShortcutEntry[];
 }
 
-/** Column assignment, by design rather than by packing — see the note above. */
-const LEFT_COLUMN_GROUPS: ReadonlySet<string> = new Set([
-	"shortcut group session",
-	"shortcut group composer",
-	"shortcut group selection",
-]);
-
-export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose(): void }): React.ReactNode {
+export function ShortcutsDialog({
+	open,
+	onClose,
+	onOpenSettings,
+}: {
+	open: boolean;
+	onClose(): void;
+	/** Opens Settings → Shortcuts (the rebind surface). Optional so hosts
+	 *  without a settings shell simply omit the footer entry point. */
+	onOpenSettings?(): void;
+}): React.ReactNode {
 	// Re-read on the registry's change event: a rebind in Settings must be
 	// visible here immediately, not on the next open.
 	const [, bump] = useState(0);
@@ -57,48 +64,25 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose(): v
 		return () => window.removeEventListener(SHORTCUTS_CHANGED_EVENT, onChanged);
 	}, [open]);
 
-	// Which scroll edges are still covered. A mask that always feathers would dim
-	// the first and last row of a dialog whose columns happen to fit, so the
-	// gradients follow the actual scroll position instead.
 	const gridRef = useRef<HTMLDivElement>(null);
-	const [edges, setEdges] = useState({ top: false, bottom: false });
-	useEffect(() => {
-		if (!open) return;
-		const el = gridRef.current;
-		if (!el) return;
-		const measure = (): void => {
-			const slack = el.scrollHeight - el.clientHeight;
-			setEdges({
-				top: el.scrollTop > 1,
-				bottom: slack > 1 && el.scrollTop < slack - 1,
-			});
-		};
-		measure();
-		el.addEventListener("scroll", measure, { passive: true });
-		const observer = new ResizeObserver(measure);
-		observer.observe(el);
-		for (const child of Array.from(el.children)) observer.observe(child);
-		return () => {
-			el.removeEventListener("scroll", measure);
-			observer.disconnect();
-		};
-	}, [open]);
+	useScrollShadow(gridRef);
 
-	const sections = useMemo<ShortcutSection[]>(() => {
-		const byGroup = new Map<string, ShortcutEntry[]>();
+	const columns = useMemo<ShortcutSection[][]>(() => {
+		const byColumn = [new Map<string, ShortcutEntry[]>(), new Map<string, ShortcutEntry[]>()];
 		for (const entry of SHORTCUTS) {
 			// Entries without a group still belong in the dialog; park them
 			// under an untitled bucket rather than dropping them.
+			const byGroup = byColumn[entry.column ?? 1];
 			const key = entry.groupKey ?? "";
 			const bucket = byGroup.get(key);
 			if (bucket) bucket.push(entry);
 			else byGroup.set(key, [entry]);
 		}
-		return [...byGroup].map(([groupKey, entries]) => ({ groupKey, entries }));
+		return byColumn.map(byGroup => [...byGroup].map(([groupKey, entries]) => ({ groupKey, entries })));
 	}, []);
 
-	const left = sections.filter(s => LEFT_COLUMN_GROUPS.has(s.groupKey));
-	const right = sections.filter(s => !LEFT_COLUMN_GROUPS.has(s.groupKey));
+	const left = columns[0];
+	const right = columns[1];
 	const paletteBinding = getEntry("search") ? bindingLabel("search") : "";
 
 	const renderColumn = (column: ShortcutSection[], withTips: boolean) => (
@@ -143,15 +127,29 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose(): v
 				</div>
 			</div>
 			<p className="gui-shortcuts-lede">{t("general.keyboardShortcutsDesc")}</p>
-			<div
-				ref={gridRef}
-				className="gui-shortcuts-grid"
-				data-scrolled-top={edges.top ? "true" : "false"}
-				data-scrolled-bottom={edges.bottom ? "true" : "false"}
-			>
-				{renderColumn(left, false)}
-				{renderColumn(right, true)}
+			<div className="gui-scroll-frame gui-shortcuts-frame">
+				<div ref={gridRef} className="gui-shortcuts-grid">
+					{renderColumn(left, false)}
+					{renderColumn(right, true)}
+				</div>
+				<ScrollEdgeBlur edge="top" />
+				<ScrollEdgeBlur edge="end" />
 			</div>
+			{onOpenSettings && (
+				<div className="gui-shortcuts-foot">
+					<button
+						type="button"
+						className="gui-btn gui-btn-sm"
+						onClick={() => {
+							onClose();
+							onOpenSettings();
+						}}
+					>
+						<Icon name="settings-3" className="h-3.5 w-3.5" />
+						{t("general.shortcutManageInSettings")}
+					</button>
+				</div>
+			)}
 		</DialogFrame>
 	);
 }

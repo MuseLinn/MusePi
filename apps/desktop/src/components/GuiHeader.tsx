@@ -188,7 +188,10 @@ export function GuiHeader({
 	onToggleRightPanel?(): void;
 	onToggleFocusMode?(): void;
 	onOpenShortcuts?(): void;
-	onOpenSearch?(): void;
+	/** Receives the capsule element when the click came from it, so the
+	 *  host can morph the palette out of the capsule; keyboard/menu
+	 *  invocations pass nothing and open plainly. */
+	onOpenSearch?(origin?: HTMLElement | null): void;
 	terminalOpen: boolean;
 	onToggleTerminal(): void;
 	project: string | null;
@@ -1131,7 +1134,7 @@ export function GuiHeader({
 					className="gui-header-command gui-liquid-glass"
 					title={t("general.commandCapsule")}
 					aria-label={t("general.commandCapsule")}
-					onClick={() => onOpenSearch()}
+					onClick={event => onOpenSearch?.(event.currentTarget)}
 				>
 					<Icon name="search" className="h-3.5 w-3.5" />
 					<span className="gui-header-command-label">{t("general.commandCapsule")}</span>

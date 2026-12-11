@@ -6,8 +6,52 @@
  */
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { useEffect, useRef, useState } from "react";
-import { morphSurfaceFrom } from "../../src/lib/view-transition";
+import { CommandPalette } from "../../src/components/CommandPalette";
+import { ShortcutsDialog } from "../../src/components/ShortcutsDialog";
+import { morphSurfaceBack, morphSurfaceFrom } from "../../src/lib/view-transition";
 import { type GuiScenario, clickText, countAll, mount } from "../gui-probe-helpers";
+
+const MANY_SESSIONS = Array.from({ length: 30 }, (_, i) => ({ id: `s-${i}`, label: `Session number ${i}` }));
+
+function PaletteHost(): React.ReactNode {
+	const [open, setOpen] = useState(false);
+	const originRef = useRef<HTMLElement | null>(null);
+	const rpc = {
+		request: async () => ({ matches: [], sessions: [] }),
+		addEventListener: () => () => {},
+	} as never;
+	return (
+		<div style={{ padding: "24px" }}>
+			<button
+				type="button"
+				style={{ width: "220px", height: "40px" }}
+				onClick={event => {
+					originRef.current = event.currentTarget;
+					morphSurfaceFrom(event.currentTarget, "command-palette", () => setOpen(true));
+				}}
+			>
+				capsule
+			</button>
+			<CommandPalette
+				open={open}
+				onClose={() =>
+					morphSurfaceBack(document.querySelector(".gui-palette"), originRef.current, "command-palette", () =>
+						setOpen(false),
+					)
+				}
+				rpc={rpc}
+				sessions={MANY_SESSIONS}
+				onNewSession={() => {}}
+				onOpenWorkspace={() => {}}
+				onSettings={() => {}}
+				onToggleSidebar={() => {}}
+				onToggleTerminal={() => {}}
+				onTogglePreview={() => {}}
+				onSelectSession={() => {}}
+			/>
+		</div>
+	);
+}
 
 function MorphHost({ framed, reopen = false }: { framed: boolean; reopen?: boolean }): React.ReactNode {
 	const [open, setOpen] = useState(false);
@@ -143,6 +187,51 @@ export default {
 			// "closing" phase would capture its transparent end frame and
 			// the morph would read as a sudden appearance.
 			transparentDuringVt: false,
+		},
+	},
+	"palette-capsule-morph": {
+		async render(root) {
+			await mount(<PaletteHost />, root);
+			await clickText(root, "button", "capsule");
+			await new Promise(resolve => setTimeout(resolve, 700));
+		},
+		async measure(body) {
+			const palette = body.querySelector(".gui-palette");
+			return {
+				palettes: countAll(body, ".gui-palette"),
+				edgeBands: countAll(body, ".gui-palette-frame > .gui-edge-blur"),
+				viewTransitionName: palette ? getComputedStyle(palette).viewTransitionName : null,
+				staticWhileOpen: palette?.className.includes("gui-palette--static") ?? false,
+			};
+		},
+		expect: {
+			palettes: 1,
+			edgeBands: 2,
+			viewTransitionName: "command-palette",
+			staticWhileOpen: true,
+		},
+	},
+	"shortcuts-dialog-shell": {
+		async render(root) {
+			await mount(
+				<div style={{ width: "800px", height: "200px" }}>
+					<ShortcutsDialog open onClose={() => {}} onOpenSettings={() => {}} />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 300));
+		},
+		async measure(body) {
+			return {
+				edgeBands: countAll(body, ".gui-shortcuts-frame > .gui-edge-blur"),
+				manageButtons: countAll(body, ".gui-shortcuts-foot .gui-btn"),
+				columns: countAll(body, ".gui-shortcuts-grid > div"),
+			};
+		},
+		expect: {
+			edgeBands: 2,
+			manageButtons: 1,
+			columns: 2,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
