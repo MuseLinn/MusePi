@@ -7,12 +7,12 @@
  *
  * Fail-closed: `add` throws on any grant failure and the caller disposes the
  * instance (revoking every path granted so far); `dispose` revokes every
- * revocable grant, leaves the standing workspace edits in place, and reports
- * every cleanup failure.
+ * grant — workspace and temp alike — and reports every cleanup failure, so
+ * no ACE, deny, or Low label outlives the grant that applied it.
  * @module @deepseek-ai/dsh-sandbox-windows-acl/grant
  */
 
-import { grantWrite, revokeWrite } from "./acl.ts";
+import { assertGrantableRoot, grantWrite, revokeWrite } from "./acl.ts";
 import type { NativePtr, Win32Bindings } from "./ffi.ts";
 import { allocPtrSlot, decodePtr, isNullPtr, throwLastError, win32Sync } from "./ffi.ts";
 import { makeWellKnownSid } from "./token.ts";
@@ -22,12 +22,13 @@ import * as abi from "./win32-abi.ts";
  * One write SID's provider-lifetime grant materialization: the parsed SID
  * pointer plus every directory whose DACL currently carries its ACE and whose
  * label ACL carries the Low mandatory label. Workspace paths are added
- * STANDING (their security descriptor edits are the cross-session reuse cache
- * and outlive the grant — dispose() skips revoking them, or the next
- * provision would re-propagate the whole tree); temp paths are revocable
- * (dispose() revokes them — an inheritable ACE must not outlive its
- * session's temp directory). Create with {@link AclWriteGrant.create};
- * dispose revokes the revocable paths and frees every SID.
+ * STANDING: while the grant lives, the exact-ACE skip makes repeat
+ * provisions O(1) instead of re-propagating the whole tree. The edits do
+ * NOT outlive the grant — dispose() revokes standing paths too, because a
+ * Low label or delete-deny left on a shared tree silently changes how
+ * unrelated processes (editors, git, other agents) can operate there.
+ * Create with {@link AclWriteGrant.create}; dispose revokes every path and
+ * frees every SID.
  */
 export class AclWriteGrant {
 	/** The write SID in SDDL string form. */
@@ -98,11 +99,12 @@ export class AclWriteGrant {
 	 * materialization and dispose the instance to revoke the paths granted so
 	 * far.
 	 * @param path - the directory whose DACL and label gain the grant.
-	 * @param standing - the edits outlive this grant (the workspace reuse
-	 *   cache; dispose() skips revoking it). Default false (revoked on
-	 *   dispose — the temp-directory lifecycle).
+	 * @param standing - long-lived workspace grant: the exact-ACE skip keeps
+	 *   repeat provisions O(1) while the grant lives. Revoked by dispose()
+	 *   like every other path. Default false (temp-directory lifecycle).
 	 */
 	add(path: string, standing = false): void {
+		assertGrantableRoot(path);
 		(standing ? this.standingPaths : this.revocablePaths).push(path);
 		grantWrite(this.api, path, this.sidPtr, this.lowLabelSidPtr, this.worldSidPtr);
 	}
@@ -112,10 +114,10 @@ export class AclWriteGrant {
 		return [...this.standingPaths, ...this.revocablePaths];
 	}
 
-	/** Revoke every revocable grant (standing security descriptor edits stay) and free the SIDs; reports every cleanup failure. */
+	/** Revoke every grant — standing workspace paths and revocable temp paths alike — and free the SIDs; reports every cleanup failure. */
 	dispose(): void {
 		const failures: unknown[] = [];
-		for (const path of this.revocablePaths) {
+		for (const path of [...this.standingPaths, ...this.revocablePaths]) {
 			try {
 				revokeWrite(this.api, path, this.sidPtr);
 			} catch (error) {

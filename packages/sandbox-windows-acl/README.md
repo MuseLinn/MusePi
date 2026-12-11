@@ -6,8 +6,10 @@ The Windows sandbox backend: a restricted token plus per-workspace ACL grants.
 
 - `index.ts` — `AclSandbox`: builds the restricted token, provisions the workspace ACE once
   per workspace, grants a private temp directory per session, and spawns confined children.
-  Nothing happens until `init()`; `dispose()` revokes the temp grants and leaves the
-  workspace grant standing by design (it is the cross-session reuse cache).
+  Nothing happens until `init()`; `dispose()` revokes every grant it materialized
+  (workspace and temp), so no ACE, delete-deny, or Low label outlives the instance.
+  `grantWrite` refuses overly broad roots (fewer than three segments below the
+  drive) so a multi-repo parent can never be labeled by accident.
 - `workspace-sid.ts` — the two identities: the workspace SID derived from the canonical
   workspace path (so two sessions in one workspace share an ACE) and the per-directory temp
   SID (so one session cannot write into another's temp space).

@@ -265,11 +265,10 @@ export class AclSandbox {
 
 			// manageDacls: false — the caller (the sandbox seam's grant) already
 			// materialized the ACEs; this instance must neither add nor remove any.
-			// When this instance owns the DACLs, writableDir ACEs are STANDING (the
-			// per-workspace reuse cache — dispose() never revokes them, or the next
-			// provision would re-propagate the whole tree) and the temp ACE is
-			// REVOCABLE (dispose() removes it before the private directory is
-			// deleted; the ambient temp root is never granted).
+			// When this instance owns the DACLs, writableDir and temp grants are
+			// both recorded and revoked by dispose(): no ACE, deny, or Low label
+			// outlives the instance that applied it. The ambient temp root is
+			// never granted.
 			// The Low label SID and the world SID the grants deny and label with.
 			const lowLabelSid = makeWellKnownSid(api, abi.WinLowLabelSid);
 			const worldSid = makeWellKnownSid(api, abi.WinWorldSid);
@@ -278,6 +277,9 @@ export class AclSandbox {
 			if (this.manageDacls) {
 				if (this.writeSidPtr !== undefined) {
 					for (const path of this.writableDirs) {
+						// Record BEFORE granting (same fail-closed rule as the temp
+						// grant below): a post-apply throw must still revoke it.
+						this.grantedPaths.push({ path, sidPtr: this.writeSidPtr });
 						grantWrite(api, path, this.writeSidPtr, lowLabelSid, worldSid);
 					}
 					if (tempDir !== null && this.tempWriteSidPtr !== undefined) {
@@ -321,10 +323,9 @@ export class AclSandbox {
 			currentTokenOpen = false;
 			this.api = api;
 		} catch (error) {
-			// Fail-closed cleanup: never leave a revocable (temp) grant or SID
-			// allocation behind a failed init. Standing workspace ACEs are NOT
-			// revoked — they are the intended end state (the reuse cache), not an
-			// error artifact.
+			// Fail-closed cleanup: never leave a grant (workspace or temp) or SID
+			// allocation behind a failed init — every path recorded in
+			// grantedPaths is revoked below.
 			const cleanupFailures: unknown[] = [];
 			if (currentTokenOpen && api.closeHandle(currentToken) === 0) {
 				cleanupFailures.push(
@@ -428,9 +429,8 @@ export class AclSandbox {
 	}
 
 	/**
-	 * Revoke the revocable (temp) grants, free the SID, close the token; the
-	 * standing workspace ACEs stay (the reuse cache). Reports every cleanup
-	 * failure.
+	 * Revoke every grant this instance materialized (workspace and temp),
+	 * free the SIDs, close the token. Reports every cleanup failure.
 	 */
 	dispose(): void {
 		const api = this.api;
