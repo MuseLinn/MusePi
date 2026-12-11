@@ -51,6 +51,8 @@ export type SfxEvent =
 	| "switch" // 切换会话
 	| "stop" // 停止当前回合
 	| "tool" // 工具结果到达
+	| "dictation-start" // 听写开始录音
+	| "dictation-stop" // 听写定稿/取消
 	| "error"; // 错误（连接失败等）
 
 export const SFX_EVENTS: readonly SfxEvent[] = [
@@ -65,6 +67,8 @@ export const SFX_EVENTS: readonly SfxEvent[] = [
 	"switch",
 	"stop",
 	"tool",
+	"dictation-start",
+	"dictation-stop",
 	"error",
 ];
 
@@ -80,6 +84,8 @@ export const DEFAULT_SFX: Record<SfxEvent, SfxChoice> = {
 	switch: "none",
 	stop: "release",
 	tool: "none",
+	"dictation-start": "toggle",
+	"dictation-stop": "release",
 	error: "error",
 };
 

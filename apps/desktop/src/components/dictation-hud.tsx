@@ -8,8 +8,9 @@ import {
 	Mic as MicIcon,
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatDictationRunMeta } from "../lib/dictation-postprocess";
+import { sfxFor } from "../lib/sfx";
 import { TextMorph } from "./TextMorph";
 
 export type DictationPhase = "hidden" | "recording" | "downloading" | "transcribing" | "inserting" | "done" | "error";
@@ -164,5 +165,12 @@ export function Hud(): React.ReactNode {
 			setState(next);
 		});
 	}
+	// Rise/fall cues on phase entry, mirroring the in-composer strip sounds.
+	// Best-effort in this no-focus window (autoplay failures are silent).
+	const phase = state.phase;
+	useEffect(() => {
+		if (phase === "recording") sfxFor("dictation-start");
+		else if (phase === "done") sfxFor("dictation-stop");
+	}, [phase]);
 	return <DictationHudView state={state} />;
 }

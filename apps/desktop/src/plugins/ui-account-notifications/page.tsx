@@ -167,7 +167,7 @@ function SoundEventRow({ ev }: { ev: SfxEvent }): ReactNode {
 		<div className="gui-sfx-event-row">
 			<div className="min-w-0 flex-1">
 				<div className="gui-settings-row-label">{t(SFX_EVENT_KEY[ev] ?? ev)}</div>
-				<div className="gui-settings-row-desc">{t(SFX_EVENT_DESC_KEY[ev] ?? ev)}</div>
+				{SFX_EVENT_DESC_KEY[ev] && <div className="gui-settings-row-desc">{t(SFX_EVENT_DESC_KEY[ev])}</div>}
 			</div>
 			<SoundPicker ev={ev} />
 		</div>

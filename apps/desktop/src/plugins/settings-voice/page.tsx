@@ -45,6 +45,7 @@ import { VoiceInputDevicePicker } from "../../components/VoiceInputDevicePicker"
 import { useAvatarPreference } from "../../lib/avatar-preference";
 import { applyDictationPostprocess } from "../../lib/dictation-postprocess";
 import { useConfirm } from "../../lib/prompt-dialog";
+import { sfxFor } from "../../lib/sfx";
 import { useExtensionRegistry } from "../../lib/slot-host";
 import {
 	createIncrementalSpeaker,
@@ -912,6 +913,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 		// deterministic pipeline before it lands as a preview message.
 		const spoken = { committed: "", hypothesis: "" };
 		const finishPreview = (transcript: string): void => {
+			sfxFor("dictation-stop");
 			const processed = applyDictationPostprocess(transcript, pipelineRef.current);
 			if (processed.text) setDictatedMessages(prev => [...prev, processed.text]);
 			setLiveDictationText("");
@@ -971,6 +973,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 			setDictationPhase("settings.idle");
 			return;
 		}
+		sfxFor("dictation-start");
 		stopRef.current = stop;
 	};
 

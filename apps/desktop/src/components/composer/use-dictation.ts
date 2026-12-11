@@ -2,6 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyDictationPostprocess, shouldSkipEnhance } from "../../lib/dictation-postprocess";
 import { registerGlobalDictationTarget } from "../../lib/global-dictation-target";
+import { sfxFor } from "../../lib/sfx";
 import {
 	cancelActiveDictation,
 	evaluateSubmitTrigger,
@@ -147,6 +148,7 @@ export function useDictation(opts: {
 	// Discard: the user withdrew the utterance, so the draft must go back to
 	// what it was before dictation wrote anything.
 	const discard = useCallback((): void => {
+		if (phaseRef.current !== "idle") sfxFor("dictation-stop");
 		runSeqRef.current++;
 		stopRef.current = null;
 		optsRef.current.editor?.current?.cancelDictation();
@@ -204,6 +206,7 @@ export function useDictation(opts: {
 				cleanup: settings?.cleanup ?? false,
 			});
 			const complete = (finalText: string, enhanced: boolean): void => {
+				sfxFor("dictation-stop");
 				if (finalText) {
 					spoken.committed = finalText;
 					spoken.hypothesis = "";
@@ -310,7 +313,10 @@ export function useDictation(opts: {
 			},
 		});
 		stopRef.current = stop ?? null;
-		if (stop) setPhase("recording");
+		if (stop) {
+			setPhase("recording");
+			sfxFor("dictation-start");
+		}
 	}, [rpc, settle, showError]);
 
 	useEffect(() => {
@@ -328,6 +334,7 @@ export function useDictation(opts: {
 			if (e.key !== "Escape") return;
 			e.preventDefault();
 			e.stopPropagation();
+			sfxFor("dictation-stop");
 			cancelActiveDictation();
 			runSeqRef.current++;
 			stopRef.current = null;
