@@ -21,7 +21,14 @@ function MorphHost({ framed, reopen = false }: { framed: boolean; reopen?: boole
 		const iv = window.setInterval(() => {
 			const dialog = document.querySelector(".gui-dialog--connector") as HTMLElement | null;
 			const cs = dialog ? getComputedStyle(dialog) : null;
-			const label = `${Math.round(performance.now() - t0)}ms vt=${document.documentElement.classList.contains("gui-view-transition") ? 1 : 0} anim=${document.getAnimations({ subtree: true }).length} op=${cs?.opacity ?? "-"}`;
+			const anims = document.getAnimations({ subtree: true });
+			const names = anims
+				.map(a => {
+					const t = a.effect?.target as (Node & { pseudoElement?: string }) | null;
+					return `${a.animationName}|${t?.pseudoElement ?? String(t)}`;
+				})
+				.join(";");
+			const label = `${Math.round(performance.now() - t0)}ms vt=${document.documentElement.classList.contains("gui-view-transition") ? 1 : 0} anim=${anims.length} op=${cs?.opacity ?? "-"} [${names}]`;
 			setSamples(prev => [...prev.slice(-60), label]);
 			if (performance.now() - t0 > 600) window.clearInterval(iv);
 		}, 25);
@@ -91,10 +98,15 @@ const scenario = (framed: boolean) => ({
 			dialogs: countAll(body, ".gui-dialog--connector"),
 			samples: text,
 			vtRan: /vt=1/.test(text),
+			// The named group must actually animate — root-only animations
+			// mean the destination was absent from the new snapshot (the
+			// DialogFrame mounted-state race) and the morph silently
+			// degraded to a sudden appearance.
+			namedGroupRan: text.includes("-ua-view-transition-group-anim-connector-surface"),
 			finishedAt: /finished@(\d+)ms/.exec(text)?.[1] ?? null,
 		};
 	},
-	expect: { dialogs: 1 },
+	expect: { dialogs: 1, namedGroupRan: true },
 });
 
 export default {

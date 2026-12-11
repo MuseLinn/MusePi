@@ -38,6 +38,16 @@ export function DialogFrame({
 }): ReactNode {
 	const [mounted, setMounted] = useState(open);
 	const [phase, setPhase] = useState<"enter" | "open" | "closing">(open ? "enter" : "open");
+	// Mount synchronously with the open flip (render-phase adjustment), not
+	// in the effect below: a shared-surface transition captures its new
+	// snapshot right after the update flushes, and a dialog that only
+	// appears once passive effects run is absent from that snapshot — no
+	// named destination, no pair, and the morph degrades to a plain
+	// crossfade the eye reads as the dialog suddenly appearing.
+	if (open && !mounted) {
+		setMounted(true);
+		setPhase("enter");
+	}
 	const rafRef = useRef<number | null>(null);
 	const timerRef = useRef<Timer | null>(null);
 	const dialogRef = useModalFocus<HTMLDivElement>(mounted);
@@ -134,7 +144,13 @@ export function DialogFrame({
 					: " gui-dialog-backdrop--entered"
 	}`;
 	const dialogCls = `gui-dialog${className ? ` ${className}` : ""}${
-		suppressed ? " gui-dialog--static" : phase === "closing" ? " gui-dialog--closing" : phase === "enter" ? " gui-dialog--pending" : " gui-dialog--entered"
+		suppressed
+			? " gui-dialog--static"
+			: phase === "closing"
+				? " gui-dialog--closing"
+				: phase === "enter"
+					? " gui-dialog--pending"
+					: " gui-dialog--entered"
 	}`;
 
 	// Portal to document.body: a backdrop-filter ancestor (e.g. the

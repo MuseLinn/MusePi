@@ -21,7 +21,7 @@
  * built-in face; the slot host uses this for the chain owner fallback and for
  * the plugin-contributed `error.fallback` face.
  */
-import { Reveal } from "@musepi/client-ui-primitives/src/client/Reveal";
+import { Reveal } from "@musepi/client-ui-primitives/client";
 import type { ErrorInfo, ReactNode } from "react";
 import { Component, Fragment, useState } from "react";
 import { t } from "../../i18n/index.js";
