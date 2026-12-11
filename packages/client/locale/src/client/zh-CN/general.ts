@@ -213,6 +213,7 @@ export const general = {
 	"general.sessionWorkspace": "任务工作空间",
 	"general.goalStatusActive": "进行中",
 	"general.goalSurfacePreview": "目标出现在哪里——选择一种表面：",
+	"general.goalSurfacePreviewObjective": "写完 0.8.0 发布说明",
 	"general.goalSurfaceComposer": "Composer 卡片",
 	"general.goalSurfaceIsland": "Agent 岛",
 	"general.goalStatusPaused": "已暂停",

@@ -32,6 +32,7 @@ import {
 	userPunkSeed,
 } from "../../components/avatar-presets";
 import { ColorPickerPanel } from "../../components/ColorPicker";
+import { GoalSurfacePreview } from "../../components/GoalSurfacePreview";
 import { MockConversationPreview } from "../../components/MockConversationPreview";
 import { RightRail } from "../../components/RightRail";
 import { ChatSection } from "../../components/settings-sections/chat";
@@ -740,6 +741,17 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 				<SlotComponentHost rpc={rpc ?? null} slot="settings.item.appearance.seasonal" />
 			</div>
 
+			{/* ── 目标出现位置 — where an active workbench goal is managed:
+			 * the schema select plus its live preview (the real island pill +
+			 * deck and the real composer chip + card, both explorable), so the
+			 * choice is judged by the surfaces themselves. The goal's own
+			 * switches stay in Tasks → Modes. ── */}
+			<div className="gui-settings-section">
+				<div className="gui-settings-section-title">{t("general.goalSurfacePreview")}</div>
+				<SchemaTabSection rpc={rpc ?? null} tabs={["appearance"]} groups={["Goal Display"]} />
+				<GoalSurfacePreview rpc={rpc ?? null} />
+			</div>
+
 			{/* ── Agent 头像 — the conversation avatar's animation style. The
 			 * 效果 section above owns whether avatars show at all; this owns
 			 * which one, and the ball-only detail rides under its preset. ── */}
@@ -1122,7 +1134,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 				<div className="gui-settings-section-desc">
 					{tLoose("Affects the terminal (TUI) interface only; desktop settings live above")}
 				</div>
-				<SchemaTabSection rpc={rpc ?? null} tabs={["appearance"]} excludeGroups={["Images"]} />
+				<SchemaTabSection rpc={rpc ?? null} tabs={["appearance"]} excludeGroups={["Images", "Goal Display"]} />
 			</div>
 			{/* Chat display settings (previously the 聊天设置 tab): transcript
 			 * rendering prefs are appearance — merged into one 外观 page. */}

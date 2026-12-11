@@ -275,6 +275,46 @@ const scenarios = {
 		},
 	},
 
+	// The goal-surface preview: REAL components (island pill + deck + goal
+	// pod, composer chip + goal card) against a stub goal — the choice is
+	// judged by the surfaces themselves, and both start expended/open.
+	"goal-surface-preview": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { GoalSurfacePreview } = await import("../../src/components/GoalSurfacePreview");
+			const stubRpc = {
+				request: async (method: string, params: { keys?: string[] }) => {
+					if (method === "settings.get") return { "goal.surface": "island" };
+					if (params?.keys) return {};
+					return {};
+				},
+				addEventListener: () => () => {},
+			};
+			await mount(
+				<div style={{ background: "var(--bg)", width: 900, padding: 16 } as CSSProperties}>
+					<GoalSurfacePreview rpc={stubRpc as never} />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 700));
+		},
+		async measure(body: ParentNode) {
+			const text = body.textContent ?? "";
+			return {
+				composerCard: text.includes("Composer") || text.includes("Composer 卡片"),
+				islandCard: text.includes("Agent 岛") || text.includes("Agent island"),
+				goalPodVisible: body.querySelector(".gui-island-deck") !== null,
+				goalCardVisible: body.querySelector(".gui-goal-actions") !== null || text.includes("目标模式") || text.includes("Goal"),
+			};
+		},
+		expect: {
+			composerCard: true,
+			islandCard: true,
+			goalPodVisible: true,
+			goalCardVisible: true,
+		},
+	},
+
 	// The asks pod: a pending questionnaire rides as a warn-toned jump row
 	// (the card itself stays docked above the composer).
 	"island-asks-pod": {

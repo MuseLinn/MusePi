@@ -5580,8 +5580,12 @@ export const SETTINGS_SCHEMA = {
 		values: ["composer", "island"] as const,
 		default: "composer",
 		ui: {
-			tab: "tasks",
-			group: "Modes",
+			// Appearance, not Tasks: where the goal surfaces is a display
+			// choice, and the Appearance page carries its live preview
+			// (GoalSurfacePreview) beside this select. The goal's own
+			// switches (enabled, budget, continuation) stay in Tasks/Modes.
+			tab: "appearance",
+			group: "Goal Display",
 			label: "Goal Surface",
 			description:
 				"Where an active workbench goal is managed: the composer goal card, or a pod on the agent island (the composer chip and card then hide)",

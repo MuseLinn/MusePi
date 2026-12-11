@@ -223,6 +223,7 @@ export const general = {
 	"general.sessionWorkspace": "Workspace",
 	"general.goalStatusActive": "active",
 	"general.goalSurfacePreview": "Where the goal lives — pick a surface:",
+	"general.goalSurfacePreviewObjective": "Ship the 0.8.0 release notes",
 	"general.goalSurfaceComposer": "Composer card",
 	"general.goalSurfaceIsland": "Agent island",
 	"general.goalStatusPaused": "paused",
