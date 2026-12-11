@@ -419,6 +419,9 @@ function deliverDesktopNotification(
 	}
 }
 
+/** Sequence for test sends: each press is its own note (see below). */
+let testNotificationSeq = 0;
+
 /** Settings → 通知与音效 → 发送测试通知. Resolves with delivery outcome so
  *  the settings UI can surface success/failure instead of staying silent. */
 export function sendTestNotification(): Promise<{ ok: boolean; reason?: string }> {
@@ -427,12 +430,17 @@ export function sendTestNotification(): Promise<{ ok: boolean; reason?: string }
 	const body = isZh() ? "通知设置已生效" : "Notifications are working";
 	// The test exercises both surfaces the notification pipeline can use:
 	// the system notification below and the bottom-right in-app toast.
+	// Every press gets its OWN dedupe key (under one shared group): a single
+	// shared key replaced the previous card on each press, so clicking
+	// repeatedly never showed the deck stack the button exists to demonstrate.
 	if (inAppToastEnabled()) {
+		testNotificationSeq += 1;
 		pushActionToast({
 			kind: "info",
 			title,
 			message: body,
-			dedupeKey: "notify:test",
+			dedupeKey: `notify:test:${testNotificationSeq}`,
+			group: "notify:test",
 		});
 	}
 	const silent = !notifySoundEnabled();

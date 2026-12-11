@@ -188,13 +188,26 @@ describe("test notification", () => {
 		const result = await sendTestNotification();
 		expect(result.ok).toBe(true);
 		expect(shown.length).toBe(before + 1);
-		expect(getToasts().some(toast => toast.dedupeKey === "notify:test")).toBe(true);
+		expect(getToasts().some(toast => toast.dedupeKey?.startsWith("notify:test:"))).toBe(true);
+	});
+
+	it("repeated sends stack as separate notes instead of replacing each other", async () => {
+		// The button exists so a reader can SEE the notification surface,
+		// deck included. One shared dedupe key made every press replace the
+		// last card: clicking repeatedly never showed a stack at all.
+		await sendTestNotification();
+		await sendTestNotification();
+		const tests = getToasts().filter(toast => toast.dedupeKey?.startsWith("notify:test:"));
+		expect(tests).toHaveLength(2);
+		expect(new Set(tests.map(toast => toast.dedupeKey)).size).toBe(2);
+		// One feed group, so the history reads them as one test run's stack.
+		expect(tests.every(toast => toast.group === "notify:test")).toBe(true);
 	});
 
 	it("skips the in-app toast when in-app notifications are off", async () => {
 		localStorage.setItem("musepi-gui-notify-toast", "0");
 		await sendTestNotification();
-		expect(getToasts().some(toast => toast.dedupeKey === "notify:test")).toBe(false);
+		expect(getToasts().some(toast => toast.dedupeKey?.startsWith("notify:test:"))).toBe(false);
 	});
 });
 
