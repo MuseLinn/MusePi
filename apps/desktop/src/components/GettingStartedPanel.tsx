@@ -1,4 +1,3 @@
-import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -16,8 +15,9 @@ import { MenuPopup } from "./MenuPopup";
  * (`sidebar.panel.gettingStarted`, see `src/plugins/getting-started/`): the
  * plugin contributes ONLY this slot's content; the host owns the capsule,
  * the popover anchoring (shared `MenuPopup` flip) and the rail visibility.
- * A slot mount receives the host rpc bridge and nothing else — geometry is
- * the popover's own (384px column, viewport-clamped height, body scrolls).
+ * Geometry is the popover's own (384px column, viewport-clamped height,
+ * body scrolls); factual seeds are host-owned (see below), so the panel
+ * itself needs no rpc at all.
  *
  * Inside: a head (progress ring + title + overflow menu), the ONE next step
  * as a hero card, then grouped step rows — every row carries an action label
@@ -43,13 +43,16 @@ import { MenuPopup } from "./MenuPopup";
  * circle themselves (onboarding already covers appearance + provider, so a
  * forced re-visit to clear a row would be dead weight). Completion DATES are
  * recorded on arrival/manual marks, which is all the progress section reads.
- * The one daemon probe is the provider seed: when `setup.status` answers
- * `model: "ready"` the provider row is seeded done WITHOUT a date (it was
- * completed long before this panel recorded anything, and back-dating it
- * would fabricate a streak day). The fact wins over a manual unmark: the
- * row claims "a model is connected", so a stale unmark re-seeds on the next
- * probe (panel mount, providers-changed) instead of asking the user to
- * click a step that is already true. Everything else stays unprobed:
+ * Factual seeds are host-owned so the capsule is already correct before
+ * the panel is ever opened: `app.tsx` gathers three provable facts —
+ * `setup.status` ready (provider), a session with user messages already on
+ * disk (firstChat), the default STT model cached with dictation enabled
+ * (voice) — and folds them in through `applyGettingStartedSeeds`. Seeded
+ * rows get NO completion date (back-dating would fabricate a streak day).
+ * The provider fact wins over a manual unmark (a connection is
+ * current-state, re-seeded whenever the probe finds it ready); firstChat
+ * and voice seed once (`probed` remembers), so their unmarks stick.
+ * Everything else stays unprobed:
  * real event counting, activity streaks and badges would need a server-side
  * milestones system; this panel does not fake them from local guesses.
  */
@@ -126,6 +129,11 @@ export interface GettingStartedState {
 	 *  Informational only — seeding is fact-driven and re-applies whenever
 	 *  the probe finds `ready`, so this flag never gates anything. */
 	providerSeeded: boolean;
+	/** Steps whose one-time factual seed has already spoken (firstChat,
+	 *  voice). Seeding those is a historical fact, so a manual unmark after
+	 *  the seed sticks; the provider row is the exception (a connection is
+	 *  current-state, re-seeded whenever the probe finds it ready). */
+	probed: string[];
 }
 
 const INITIAL: GettingStartedState = {
@@ -134,6 +142,7 @@ const INITIAL: GettingStartedState = {
 	doneAt: {},
 	dismissed: false,
 	providerSeeded: false,
+	probed: [],
 };
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -162,6 +171,7 @@ export function readGettingStarted(): GettingStartedState {
 			doneAt,
 			dismissed: parsed.dismissed === true,
 			providerSeeded: parsed.providerSeeded === true,
+			probed: Array.isArray(parsed.probed) ? parsed.probed.filter(id => typeof id === "string") : [],
 		};
 	} catch {
 		return INITIAL;
@@ -179,6 +189,55 @@ export function writeGettingStarted(next: GettingStartedState): void {
 /** Steps still pending — the rail dot's source (the host reads it on change). */
 export function pendingGettingStartedCount(state: GettingStartedState): number {
 	return GETTING_STARTED_STEPS.filter(step => !state.done.includes(step.id)).length;
+}
+
+/** Facts the host shell can prove without a click (see the header comment). */
+export interface GettingStartedFacts {
+	/** `setup.status` answered `model: "ready"` — a model is connected now. */
+	providerReady?: boolean;
+	/** Some non-auxiliary session already carries user messages. */
+	hasSessionWithMessages?: boolean;
+	/** The default STT model is cached and dictation is not disabled. */
+	voiceReady?: boolean;
+}
+
+/**
+ * Fold proven facts into the done set — the single seeding rule, shared by
+ * the host's probes. Pure: returns the SAME state reference when nothing
+ * changes, so callers can skip the storage write. Seeded rows get no
+ * `doneAt` date (the fact is old; inventing today would fabricate a streak
+ * day). Provider re-seeds whenever ready (a connection is current-state);
+ * firstChat/voice seed once (`probed` remembers), so a manual unmark of
+ * those sticks.
+ */
+export function applyGettingStartedSeeds(state: GettingStartedState, facts: GettingStartedFacts): GettingStartedState {
+	let done = state.done;
+	let probed = state.probed;
+	let providerSeeded = state.providerSeeded;
+	let changed = false;
+	const addDone = (id: GettingStartedStepId): void => {
+		if (!done.includes(id)) {
+			done = [...done, id];
+			changed = true;
+		}
+	};
+	if (facts.providerReady) {
+		addDone("provider");
+		if (!providerSeeded) {
+			providerSeeded = true;
+			changed = true;
+		}
+	}
+	const seedOnce = (id: GettingStartedStepId, fact: boolean | undefined): void => {
+		if (fact && !probed.includes(id)) {
+			probed = [...probed, id];
+			addDone(id);
+			changed = true;
+		}
+	};
+	seedOnce("firstChat", facts.hasSessionWithMessages);
+	seedOnce("voice", facts.voiceReady);
+	return changed ? { ...state, done, probed, providerSeeded } : state;
 }
 
 function dayOrdinal(dayKey: string): number {
@@ -240,13 +299,7 @@ export function GettingStartedRing({ done, total }: { done: number; total: numbe
 	);
 }
 
-export function GettingStartedPanel({
-	rpc,
-}: {
-	/** Host RPC bridge (slot mounts receive it); only the provider seed reads
-	 *  it. Absent on direct mounts/tests — the seed then simply never runs. */
-	rpc?: RpcClient | null;
-}): ReactNode {
+export function GettingStartedPanel(): ReactNode {
 	const [state, setState] = useState<GettingStartedState>(readGettingStarted);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const moreRef = useRef<HTMLButtonElement | null>(null);
@@ -316,36 +369,6 @@ export function GettingStartedPanel({
 		window.addEventListener(GETTING_STARTED_ARRIVED_EVENT, onArrived);
 		return () => window.removeEventListener(GETTING_STARTED_ARRIVED_EVENT, onArrived);
 	}, [setDone]);
-
-	// Provider seed: `setup.status` is the one honest probe (the same read the
-	// welcome composer gates its recovery card on). Seeded done WITHOUT a
-	// date, and re-applied whenever the probe finds `ready` — the row claims
-	// a fact about the connection, so a manual unmark of a connected model
-	// does not stick. Fail-open: an unreachable RPC just leaves the row to
-	// the manual paths.
-	useEffect(() => {
-		if (!rpc) return;
-		let cancelled = false;
-		const probe = (): void => {
-			void rpc
-				.request<{ model?: "ready" | "none" } | null>("setup.status", {})
-				.then(status => {
-					if (!cancelled && status?.model === "ready" && !stateRef.current.done.includes("provider")) {
-						setDone("provider", true, false);
-						update({ providerSeeded: true });
-					}
-				})
-				.catch(() => {});
-		};
-		probe();
-		window.addEventListener("musepi-gui-providers-changed", probe);
-		window.addEventListener("musepi-onboarding-finished", probe);
-		return () => {
-			cancelled = true;
-			window.removeEventListener("musepi-gui-providers-changed", probe);
-			window.removeEventListener("musepi-onboarding-finished", probe);
-		};
-	}, [rpc, setDone, update]);
 
 	const renderRow = (step: (typeof GETTING_STARTED_STEPS)[number]): ReactNode => {
 		const done = state.done.includes(step.id);

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
+	applyGettingStartedSeeds,
 	completionStreak,
 	GETTING_STARTED_ARRIVED_EVENT,
 	GETTING_STARTED_CHANGED_EVENT,
@@ -10,6 +11,7 @@ import {
 	GETTING_STARTED_STEPS,
 	GETTING_STARTED_STORAGE_KEY,
 	GettingStartedPanel,
+	type GettingStartedState,
 	gettingStartedTodayKey,
 	pendingGettingStartedCount,
 	readGettingStarted,
@@ -55,18 +57,12 @@ async function mount(panel: React.ReactNode): Promise<HTMLElement> {
 	return host;
 }
 
-const panel = (props?: { rpc?: unknown }) => createElement(GettingStartedPanel, props);
+const panel = () => createElement(GettingStartedPanel);
 
 /** Simulate the host shell confirming it opened a step's entry point. */
 async function arrive(id: string): Promise<void> {
 	await act(async () => {
 		window.dispatchEvent(new CustomEvent(GETTING_STARTED_ARRIVED_EVENT, { detail: id }));
-	});
-}
-
-async function flushProbe(): Promise<void> {
-	await act(async () => {
-		await Bun.sleep(20);
 	});
 }
 
@@ -162,34 +158,6 @@ describe("GettingStartedPanel", () => {
 		expect(heard.changed).toBeGreaterThan(0);
 	});
 
-	it("seeds the provider row from setup.status without fabricating a date", async () => {
-		const ready = { request: async () => ({ model: "ready" }) };
-		const host = await mount(panel({ rpc: ready }));
-		await flushProbe();
-		expect(readGettingStarted().done).toEqual(["provider"]);
-		expect(readGettingStarted().doneAt.provider).toBeUndefined();
-		expect(readGettingStarted().providerSeeded).toBe(true);
-		expect(host.querySelector('[data-step="provider"]')?.className).toContain("--done");
-
-		// The row claims a fact (a model IS connected), so a manual unmark
-		// does not stick: the next mount's probe re-seeds it. The user should
-		// never have to click a step that is already true.
-		await act(async () => host.querySelectorAll<HTMLButtonElement>(".gui-getting-started-check")[0]?.click());
-		expect(readGettingStarted().done).toEqual([]);
-		const remounted = await mount(panel({ rpc: ready }));
-		await flushProbe();
-		expect(readGettingStarted().done).toEqual(["provider"]);
-		expect(remounted.querySelector('[data-step="provider"]')?.className).toContain("--done");
-	});
-
-	it("does not seed when no model is ready", async () => {
-		const none = { request: async () => ({ model: "none" }) };
-		await mount(panel({ rpc: none }));
-		await flushProbe();
-		expect(readGettingStarted().done).toEqual([]);
-		expect(readGettingStarted().providerSeeded).toBe(false);
-	});
-
 	it("a legacy v1 payload (done without dates) still reads, with no streak lines", async () => {
 		window.localStorage.setItem(
 			GETTING_STARTED_STORAGE_KEY,
@@ -207,11 +175,52 @@ describe("GettingStartedPanel", () => {
 			doneAt: {},
 			dismissed: false,
 			providerSeeded: false,
+			probed: [],
 		});
 		const host = await mount(panel());
 		expect(host.querySelector(".gui-getting-started-hero-try")).toBeNull();
 		expect(host.querySelector(".gui-getting-started-hero-blurb")?.textContent?.trim()).not.toBe("");
 		expect(pendingGettingStartedCount(readGettingStarted())).toBe(0);
+	});
+});
+
+describe("applyGettingStartedSeeds (host-owned factual seeds)", () => {
+	const base = (): GettingStartedState => ({
+		collapsed: false,
+		done: [],
+		doneAt: {},
+		dismissed: false,
+		providerSeeded: false,
+		probed: [],
+	});
+
+	it("provider ready seeds done without a date, and is idempotent", () => {
+		const seeded = applyGettingStartedSeeds(base(), { providerReady: true });
+		expect(seeded.done).toEqual(["provider"]);
+		expect(seeded.doneAt).toEqual({});
+		expect(seeded.providerSeeded).toBe(true);
+		// Same facts again: no change, same reference (host skips the write).
+		expect(applyGettingStartedSeeds(seeded, { providerReady: true })).toBe(seeded);
+	});
+
+	it("provider fact wins over a manual unmark (re-seeds on next probe)", () => {
+		const unmarked: GettingStartedState = { ...base(), providerSeeded: true };
+		expect(applyGettingStartedSeeds(unmarked, { providerReady: true }).done).toEqual(["provider"]);
+	});
+
+	it("no facts leaves state untouched (same reference)", () => {
+		const state = base();
+		expect(applyGettingStartedSeeds(state, {})).toBe(state);
+		expect(applyGettingStartedSeeds(state, { providerReady: false })).toBe(state);
+	});
+
+	it("firstChat and voice seed once via probed; an unmark afterwards sticks", () => {
+		const seeded = applyGettingStartedSeeds(base(), { hasSessionWithMessages: true, voiceReady: true });
+		expect(seeded.done).toEqual(["firstChat", "voice"]);
+		expect(seeded.probed).toEqual(["firstChat", "voice"]);
+		expect(seeded.doneAt).toEqual({});
+		const unmarked: GettingStartedState = { ...seeded, done: [] };
+		expect(applyGettingStartedSeeds(unmarked, { hasSessionWithMessages: true, voiceReady: true })).toBe(unmarked);
 	});
 });
 

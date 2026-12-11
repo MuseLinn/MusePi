@@ -3,8 +3,7 @@
  * - 名称+ns：`getting-started` 桌面 Cordis 插件、`sidebar.panel.gettingStarted` 前缀席位。
  *   本插件不注册 rail 目的地：入口是宿主在 rail 底部渲染的竖胶囊，点开经共享
  *   MenuPopup 浮层打开本席位内容——浮层不替换第二级栏目的会话列表。
- * - 输入：宿主共享的 rpc 桥（仅供应商种子探针读 `setup.status`）、浮层显隐由宿主
- *   `useFloatingMenu` 状态决定；面板动作经窗口事件 `musepi-getting-started-open`
+ * - 输入：浮层显隐由宿主 `useFloatingMenu` 状态决定；面板动作经窗口事件 `musepi-getting-started-open`
  *   （detail 为步骤 id）回宿主打开真实入口，宿主回 `musepi-getting-started-arrived`
  *   后面板才标完成。
  * - 输出：悬浮面板内容——下一步英雄区、入门/探索两组步骤、你的进度（完成计数、

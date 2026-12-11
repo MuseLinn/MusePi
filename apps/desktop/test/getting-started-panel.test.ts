@@ -98,11 +98,14 @@ describe("getting-started panel", () => {
 		expect(src).toContain("window.addEventListener(GETTING_STARTED_ARRIVED_EVENT, onArrived)");
 	});
 
-	test("the provider seed reads setup.status and never fabricates a date", () => {
+	test("seeding is the shared pure rule the host probes feed", () => {
 		const src = read(PANEL);
-		expect(src).toContain('"setup.status"');
-		expect(src).toContain('status?.model === "ready"');
-		expect(src).toContain('setDone("provider", true, false)');
+		expect(src).toContain("export function applyGettingStartedSeeds");
+		expect(src).toContain("providerReady");
+		expect(src).toContain("hasSessionWithMessages");
+		expect(src).toContain("voiceReady");
+		// The panel itself probes nothing — facts arrive from the host shell.
+		expect(src).not.toContain('"setup.status"');
 	});
 
 	test("the panel root wears liquid glass and the popover shell steps aside", () => {

@@ -29,6 +29,7 @@ import type {
 	MessageDisplayContext,
 	SessionEntry,
 	SessionPresence,
+	SttModelStatusResponse,
 	SubagentProgressPayload,
 } from "@musepi/pi-wire";
 import type { CSSProperties, ReactNode } from "react";
@@ -83,6 +84,7 @@ import { uploadAttachmentFiles } from "./components/composer/use-attachments";
 import { ErrorBoundary, RegionBoundary } from "./components/ErrorBoundary";
 import { GettingStartedCapsule } from "./components/GettingStartedCapsule";
 import {
+	applyGettingStartedSeeds,
 	completionStreak,
 	GETTING_STARTED_ARRIVED_EVENT,
 	GETTING_STARTED_CHANGED_EVENT,
@@ -5559,7 +5561,10 @@ function AppInner(): ReactNode {
 	 *  summary (done/total/streak) and the rail-entry hide flag mirror from
 	 *  the panel's changed event (and cross-tab storage writes); while
 	 *  dismissed the capsule is not mounted at all (a legacy card dismissal
-	 *  reads the same way), and Settings → 开始使用 opens it again. Declared
+	 *  reads the same way), and Settings → 开始使用 opens it again. The same
+	 *  effect owns the factual seeds (provider-ready, cached dictation
+	 *  model) so the capsule count is right before the panel is ever
+	 *  opened; the first-chat seed rides the session poll below. Declared
 	 *  here, above the boot / connection / mini early returns, for the same
 	 *  reason as the unread subscription directly above. */
 	const summarizeGettingStarted = (current: GettingStartedState) => ({
@@ -5661,6 +5666,51 @@ function AppInner(): ReactNode {
 			setGettingStartedSummary(summarizeGettingStarted(current));
 			if (current.dismissed) setGettingStartedOpen(false);
 		};
+		// Host-owned factual seeds (the panel itself probes nothing): a
+		// connected model and a cached dictation model are provable from the
+		// daemon, so those rows complete themselves — before the panel is
+		// ever opened, which is what makes the capsule count right on first
+		// sight. `applyGettingStartedSeeds` owns the done/probed bookkeeping
+		// and returns the same reference when nothing changed. Fail-open:
+		// an unreadable probe leaves the row to the manual paths.
+		const applySeeds = (facts: Parameters<typeof applyGettingStartedSeeds>[1]): void => {
+			const current = readGettingStarted();
+			const next = applyGettingStartedSeeds(current, facts);
+			if (next !== current) {
+				writeGettingStarted(next);
+				refreshGettingStarted();
+			}
+		};
+		const probeSeeds = (): void => {
+			if (!rpc) return;
+			void rpc
+				.request<{ model?: "ready" | "none" } | null>("setup.status", {})
+				.then(status => {
+					if (status?.model === "ready") applySeeds({ providerReady: true });
+				})
+				.catch(() => {});
+			if (!readGettingStarted().probed.includes("voice")) {
+				void rpc
+					.request<SttModelStatusResponse>("stt.modelStatus", {})
+					.then(async status => {
+						const defaultKey = status.defaultKey ?? status.models[0]?.key;
+						if (!defaultKey) return;
+						const cached = status.models.find(m => m.key === defaultKey)?.cached ?? status.defaultCached ?? false;
+						if (!cached) return;
+						let enabled = true;
+						try {
+							const settings = await rpc.request<Record<string, unknown> | null>("settings.get", {
+								keys: ["stt.enabled"],
+							});
+							enabled = settings?.["stt.enabled"] !== false;
+						} catch {
+							// Settings unreadable: cached model still counts.
+						}
+						if (enabled) applySeeds({ voiceReady: true });
+					})
+					.catch(() => {});
+			}
+		};
 		const onOpenStep = (event: Event): void => {
 			const id = (event as CustomEvent<string>).detail as GettingStartedStepId | undefined;
 			let opened = true;
@@ -5701,17 +5751,40 @@ function AppInner(): ReactNode {
 			refreshGettingStarted();
 			setGettingStartedOpen(true);
 		};
+		probeSeeds();
 		window.addEventListener(GETTING_STARTED_OPEN_EVENT, onOpenStep);
 		window.addEventListener(GETTING_STARTED_SHOW_EVENT, onShowEntry);
 		window.addEventListener(GETTING_STARTED_CHANGED_EVENT, refreshGettingStarted);
 		window.addEventListener("storage", refreshGettingStarted);
+		window.addEventListener("musepi-gui-providers-changed", probeSeeds);
+		window.addEventListener("musepi-onboarding-finished", probeSeeds);
+		window.addEventListener("focus", probeSeeds);
 		return () => {
 			window.removeEventListener(GETTING_STARTED_OPEN_EVENT, onOpenStep);
 			window.removeEventListener(GETTING_STARTED_SHOW_EVENT, onShowEntry);
 			window.removeEventListener(GETTING_STARTED_CHANGED_EVENT, refreshGettingStarted);
 			window.removeEventListener("storage", refreshGettingStarted);
+			window.removeEventListener("musepi-gui-providers-changed", probeSeeds);
+			window.removeEventListener("musepi-onboarding-finished", probeSeeds);
+			window.removeEventListener("focus", probeSeeds);
 		};
-	}, [openSettings, startNewTask, capabilityAvailable, contributedDestinations]);
+	}, [rpc, openSettings, startNewTask, capabilityAvailable, contributedDestinations]);
+	// First-chat seed from the session poll the shell already runs: sessions
+	// carrying user messages (auxiliary subagent/advisor rows excluded) prove
+	// the step historical-factively. `probed` in applyGettingStartedSeeds
+	// makes it one-time, so a manual unmark afterwards sticks.
+	useEffect(() => {
+		const hasSessionWithMessages = [...sessionMeta.values()].some(
+			row => !row.subagent && !row.advisor && (row.messageCount ?? 0) > 0,
+		);
+		if (!hasSessionWithMessages) return;
+		const current = readGettingStarted();
+		const next = applyGettingStartedSeeds(current, { hasSessionWithMessages: true });
+		if (next !== current) {
+			writeGettingStarted(next);
+			setGettingStartedSummary(summarizeGettingStarted(next));
+		}
+	}, [sessionMeta]);
 
 	// ── Boot / error page (opencode-style: splash while starting, error
 	// only when the local daemon can't be reached at all) ───────────────
