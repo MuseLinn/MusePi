@@ -73,13 +73,10 @@ export interface ProviderCatalog {
 export function useProviderLogin({
 	rpc,
 	sessionId,
-	providerEvent,
 	onLoginSuccess,
 }: {
 	rpc: RpcClient | null;
 	sessionId?: string | null;
-	/** Daemon auth/prompt/progress envelopes for the inline login panel. */
-	providerEvent: StreamEvent | null;
 	onLoginSuccess?: () => void | Promise<void>;
 }): {
 	loginState: ProviderLoginState | null;
@@ -92,8 +89,20 @@ export function useProviderLogin({
 	// Per-provider so a pending login only disables THAT provider's buttons.
 	const [pendingLogins, setPendingLogins] = useState<string[]>([]);
 
+	// Subscribe directly and apply each envelope in arrival order. The
+	// previous shape (latest-event state + effect) lost events emitted in
+	// the same batch — device flows fire auth then progress back-to-back,
+	// and React kept only the last, so the dialog showed a bare progress
+	// line with no URL/code (user report from the onboarding flow).
 	useEffect(() => {
-		if (!providerEvent) return;
+		if (!rpc) return;
+		return rpc.addEventListener(providerEvent => {
+			if (!providerEvent.kind.startsWith("provider-")) return;
+			applyProviderEvent(providerEvent);
+		});
+	}, [rpc]);
+
+	function applyProviderEvent(providerEvent: StreamEvent): void {
 		const p = providerEvent.payload as {
 			providerId?: string;
 			url?: string;
@@ -136,7 +145,7 @@ export function useProviderLogin({
 				...(s?.waitingInput ? { waitingInput: true } : {}),
 			}));
 		}
-	}, [providerEvent]);
+	}
 
 	const login = async (providerId: string): Promise<void> => {
 		// `providers.login` only needs providerId — a session is NOT required.
@@ -204,12 +213,14 @@ export function useProviderLogin({
 export function useProviderCatalog({
 	rpc,
 	sessionId,
-	providerEvent,
 }: {
 	rpc: RpcClient | null;
 	sessionId: string | null;
-	/** Daemon auth/prompt/progress envelopes for the inline login panel. */
-	providerEvent: StreamEvent | null;
+	/**
+	 * @deprecated Login envelopes are consumed by useProviderLogin's own
+	 * subscription now; kept in the type so existing callers compile.
+	 */
+	providerEvent?: StreamEvent | null;
 }): ProviderCatalog {
 	const [providers, setProviders] = useState<ProviderInfo[] | null>(null);
 	const [apiProviders, setApiProviders] = useState<ApiProviderInfo[]>([]);
@@ -277,7 +288,6 @@ export function useProviderCatalog({
 	const { loginState, pendingLogins, login, submitLoginInput, cancelLogin } = useProviderLogin({
 		rpc,
 		sessionId,
-		providerEvent,
 		onLoginSuccess: loadProviders,
 	});
 

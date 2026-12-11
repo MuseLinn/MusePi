@@ -534,13 +534,7 @@ function SessionTabsSetup({ enabled, onChange }: { enabled: boolean; onChange(en
 
 /** Step 4 — provider setup: builtin OAuth/API-key rows + custom
  *  OpenAI-compatible form with a live connection test. */
-function ProviderSetup({
-	rpc,
-	providerEvent,
-}: {
-	rpc: RpcClient | null;
-	providerEvent: StreamEvent | null;
-}): ReactNode {
+function ProviderSetup({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [tab, setTab] = useState<"builtin" | "custom">("builtin");
 	const [builtins, setBuiltins] = useState<BuiltinProviderInfo[] | null>(null);
 	const [apiProviders, setApiProviders] = useState<ApiProviderInfo[]>([]);
@@ -648,7 +642,7 @@ function ProviderSetup({
 		login: catalogLogin,
 		submitLoginInput: catalogSubmitLoginInput,
 		cancelLogin,
-	} = useProviderLogin({ rpc, providerEvent, onLoginSuccess: loadProviders });
+	} = useProviderLogin({ rpc, onLoginSuccess: loadProviders });
 
 	const login = async (providerId: string): Promise<void> => {
 		if (!rpc) {
@@ -1391,10 +1385,10 @@ function AppearanceSetup(): ReactNode {
 
 export function OnboardingOverlay({
 	rpc,
-	providerEvent,
 }: {
 	rpc: RpcClient | null;
-	providerEvent: StreamEvent | null;
+	/** @deprecated Login envelopes are consumed by useProviderLogin's own subscription now. */
+	providerEvent?: StreamEvent | null;
 }): ReactNode {
 	const [open, setOpen] = useState(onboardingPending);
 	const [step, setStep] = useState(0);
@@ -1599,7 +1593,7 @@ export function OnboardingOverlay({
 									<AppearanceSetup />
 								</>
 							)}
-							{step === 1 && <ProviderSetup rpc={rpc} providerEvent={providerEvent} />}
+							{step === 1 && <ProviderSetup rpc={rpc} />}
 							{step === 2 && (
 								<SessionTabsSetup
 									enabled={sessionTabsEnabled}

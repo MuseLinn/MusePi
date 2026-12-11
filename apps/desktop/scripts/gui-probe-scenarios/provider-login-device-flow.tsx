@@ -145,7 +145,10 @@ async function driveToWaiting(root: HTMLElement): Promise<void> {
 	loginItem?.click();
 	await sleep(300);
 
-	// Daemon side of the device flow: auth URL + instructions, then progress.
+	// Daemon side of the device flow — emitted BACK-TO-BACK in one tick,
+	// exactly like the real login (onAuth then onProgress adjacent calls).
+	// The previous latest-event-state consumption lost the auth envelope in
+	// this batch, leaving a bare progress line on screen.
 	emit("provider-auth", {
 		providerId: "opencode-go",
 		url: "https://opencode.ai/console/device?user_code=ABCD-EFGH",
@@ -153,12 +156,11 @@ async function driveToWaiting(root: HTMLElement): Promise<void> {
 		instructions:
 			"Open this URL, confirm the code ABCD-EFGH matches, and pick the workspace to sign in to.",
 	});
-	await sleep(500);
 	emit("provider-progress", {
 		providerId: "opencode-go",
 		message: "Waiting for OpenCode Console approval...",
 	});
-	await sleep(350);
+	await sleep(600);
 
 	// Snapshot the waiting state NOW: measure() runs after render.
 	const dialog = document.querySelector<HTMLElement>(".gui-provider-flow-dialog");
