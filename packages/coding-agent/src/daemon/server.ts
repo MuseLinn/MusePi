@@ -3737,7 +3737,21 @@ export class DaemonServer {
 				} catch {
 					// no models.yml yet
 				}
-				const model: "ready" | "none" = oauthLoggedIn || apiConfigured || customCount > 0 ? "ready" : "none";
+				// Readiness itself answers from the same availability predicate
+				// the model picker trusts — `getAvailable()` covers every
+				// credential shape that makes a model usable (stored keys,
+				// env-only keys, keyless local providers, extension pools
+				// resolved through runtime discovery), while the hand-rolled
+				// oauth/api/custom union above missed the last three and told
+				// users with a working model that none was connected. The
+				// detail fields stay as the diagnostic breakdown.
+				let anyModelAvailable = false;
+				try {
+					anyModelAvailable = registry !== null && registry.getAvailable().length > 0;
+				} catch {
+					anyModelAvailable = false;
+				}
+				const model: "ready" | "none" = anyModelAvailable ? "ready" : "none";
 				const { listModeIds, ensureModeTemplates } = await import("../presets/resolve");
 				const modesDir = this.#modesDir();
 				ensureModeTemplates(modesDir);

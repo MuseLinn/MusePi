@@ -162,7 +162,7 @@ describe("GettingStartedPanel", () => {
 		expect(heard.changed).toBeGreaterThan(0);
 	});
 
-	it("seeds the provider row from setup.status without fabricating a date, once", async () => {
+	it("seeds the provider row from setup.status without fabricating a date", async () => {
 		const ready = { request: async () => ({ model: "ready" }) };
 		const host = await mount(panel({ rpc: ready }));
 		await flushProbe();
@@ -171,14 +171,15 @@ describe("GettingStartedPanel", () => {
 		expect(readGettingStarted().providerSeeded).toBe(true);
 		expect(host.querySelector('[data-step="provider"]')?.className).toContain("--done");
 
-		// A deliberate unmark seals the row: a later mount's probe must not
-		// resurrect it.
+		// The row claims a fact (a model IS connected), so a manual unmark
+		// does not stick: the next mount's probe re-seeds it. The user should
+		// never have to click a step that is already true.
 		await act(async () => host.querySelectorAll<HTMLButtonElement>(".gui-getting-started-check")[0]?.click());
 		expect(readGettingStarted().done).toEqual([]);
 		const remounted = await mount(panel({ rpc: ready }));
 		await flushProbe();
-		expect(readGettingStarted().done).toEqual([]);
-		expect(remounted.querySelector('[data-step="provider"]')?.className).not.toContain("--done");
+		expect(readGettingStarted().done).toEqual(["provider"]);
+		expect(remounted.querySelector('[data-step="provider"]')?.className).toContain("--done");
 	});
 
 	it("does not seed when no model is ready", async () => {

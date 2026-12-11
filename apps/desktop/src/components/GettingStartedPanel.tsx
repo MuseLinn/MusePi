@@ -46,8 +46,10 @@ import { MenuPopup } from "./MenuPopup";
  * The one daemon probe is the provider seed: when `setup.status` answers
  * `model: "ready"` the provider row is seeded done WITHOUT a date (it was
  * completed long before this panel recorded anything, and back-dating it
- * would fabricate a streak day) — and never re-seeded once the user has
- * claimed or unclaimed that row themselves. Everything else stays unprobed:
+ * would fabricate a streak day). The fact wins over a manual unmark: the
+ * row claims "a model is connected", so a stale unmark re-seeds on the next
+ * probe (panel mount, providers-changed) instead of asking the user to
+ * click a step that is already true. Everything else stays unprobed:
  * real event counting, activity streaks and badges would need a server-side
  * milestones system; this panel does not fake them from local guesses.
  */
@@ -120,8 +122,9 @@ export interface GettingStartedState {
 	 *  hides the destination while it is set (a legacy card dismissal reads
 	 *  as the same preference). */
 	dismissed: boolean;
-	/** The provider probe has spoken (or the user claimed the row manually):
-	 *  `setup.status` must never re-seed over a deliberate unmark. */
+	/** The provider probe has confirmed a ready model at least once.
+	 *  Informational only — seeding is fact-driven and re-applies whenever
+	 *  the probe finds `ready`, so this flag never gates anything. */
 	providerSeeded: boolean;
 }
 
@@ -275,8 +278,7 @@ export function GettingStartedPanel({
 	/**
 	 * Mark/unmark one step. `recordDate: false` is the probe seed: the done
 	 * fact is real but its date is unknown (long past), so no streak day is
-	 * fabricated. Any deliberate claim on the provider row (manual, circle,
-	 * or host-confirmed arrival) seals it against future seeding.
+	 * fabricated.
 	 */
 	const setDone = useCallback(
 		(id: GettingStartedStepId, done: boolean, recordDate = true): void => {
@@ -293,7 +295,6 @@ export function GettingStartedPanel({
 					: recordDate
 						? { ...current.doneAt, [id]: current.doneAt[id] ?? gettingStartedTodayKey() }
 						: current.doneAt,
-				providerSeeded: id === "provider" && recordDate ? true : current.providerSeeded,
 			});
 		},
 		[commit],
@@ -318,18 +319,18 @@ export function GettingStartedPanel({
 
 	// Provider seed: `setup.status` is the one honest probe (the same read the
 	// welcome composer gates its recovery card on). Seeded done WITHOUT a
-	// date, once — `providerSeeded` records that the probe has spoken, so a
-	// deliberate unmark is never overridden on a later mount. Fail-open: an
-	// unreachable RPC just leaves the row to the manual paths.
+	// date, and re-applied whenever the probe finds `ready` — the row claims
+	// a fact about the connection, so a manual unmark of a connected model
+	// does not stick. Fail-open: an unreachable RPC just leaves the row to
+	// the manual paths.
 	useEffect(() => {
 		if (!rpc) return;
 		let cancelled = false;
 		const probe = (): void => {
-			if (stateRef.current.providerSeeded) return;
 			void rpc
 				.request<{ model?: "ready" | "none" } | null>("setup.status", {})
 				.then(status => {
-					if (!cancelled && status?.model === "ready" && !stateRef.current.providerSeeded) {
+					if (!cancelled && status?.model === "ready" && !stateRef.current.done.includes("provider")) {
 						setDone("provider", true, false);
 						update({ providerSeeded: true });
 					}
