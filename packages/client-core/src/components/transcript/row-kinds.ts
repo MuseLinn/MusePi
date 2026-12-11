@@ -92,5 +92,11 @@ export function classifyTranscriptRow(entry: SessionEntry): TranscriptRowKind {
 		if (isHookCustomType(entry.customType)) return "hook";
 		return "custom";
 	}
+	// Payload-only `custom` journal entries (e.g. durable-intent
+	// tool_execution_start markers) land here as "boundary" alongside
+	// compaction/model changes: they render no row, and grouping consumers
+	// must skip them explicitly (buildToolRuns does) rather than treating
+	// them as work — classifying them "work" would invent invisible rows
+	// in the render projection.
 	return "boundary";
 }

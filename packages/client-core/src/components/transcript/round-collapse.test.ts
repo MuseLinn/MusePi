@@ -46,6 +46,12 @@ const toolResult = (toolCallId: string, toolName = "read"): SessionEntry =>
 const custom = (customType: string): SessionEntry =>
 	withId({ type: "custom_message", customType, content: "x", display: true });
 
+/** A payload-only journal entry (`type: "custom"` — never renders a row):
+ *  the durable-intent `tool_execution_start` markers persisted between
+ *  every toolCall and its result in restored sessions. */
+const journalCustom = (customType = "tool_execution_start"): SessionEntry =>
+	withId({ type: "custom", customType, data: {} });
+
 const browserResult = (toolCallId: string, operations: unknown[], isError = false): SessionEntry =>
 	withId({
 		type: "message",
@@ -231,6 +237,29 @@ describe("buildToolRuns (工具调用汇总, Kimi parity)", () => {
 		expect(runs[0]!.edits).toBe(1);
 		expect(runs[0]!.commands).toBe(1);
 		expect(runs[0]!.other).toBe(0);
+	});
+
+	test("journal (custom) markers between call and result do not fragment the run", () => {
+		// Restored sessions carry a `tool_execution_start` custom entry
+		// between every toolCall and its result (live entries are
+		// event-synthesized and lack them). Grouping must see through
+		// them: they render no row and belong to no run's index list.
+		const entries = [
+			userMsg(),
+			assistantToolCall("c1", "read"),
+			journalCustom(),
+			toolResult("c1", "read"),
+			assistantToolCall("c2", "edit"),
+			journalCustom(),
+			toolResult("c2", "edit"),
+			assistantText("done"),
+		];
+		const runs = buildToolRuns(entries, false);
+		expect(runs).toHaveLength(1);
+		expect(runs[0]!.idxs).toEqual([1, 3, 4, 6]);
+		expect(runs[0]!.reads).toBe(1);
+		expect(runs[0]!.edits).toBe(1);
+		expect(buildRoundFolds(entries, false)).toHaveLength(1);
 	});
 
 	test("the run key is the head entry's id — stable across history prepends", () => {

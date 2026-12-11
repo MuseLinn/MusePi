@@ -912,6 +912,13 @@ export function buildToolRuns(entries: readonly SessionEntry[], working: boolean
 	};
 	for (let i = 0; i < entries.length; i++) {
 		const entry = entries[i];
+		// Payload-only journal entries (`type: "custom"` — the wire
+		// contract says no transcript row renders them) are transparent to
+		// grouping: a durable-intent `tool_execution_start` marker sits
+		// between every toolCall and its result in restored sessions, and
+		// classifying it "boundary" fragmented every run (live entries are
+		// event-synthesized without them, so only history broke).
+		if (entry?.type === "custom") continue;
 		// Progress updates are turn content: a run must not swallow one into
 		// its aggregated line, and the row itself is not a summarizable action.
 		if (entry !== undefined && isProgressUpdateRow(entry)) {
