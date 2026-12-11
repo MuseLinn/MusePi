@@ -22,6 +22,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { type TranslationKey, t } from "../../i18n/index.js";
+import { pushActionToast } from "../../lib/action-toast";
 import { useBackLayer } from "../../lib/back-stack";
 import type { SessionActionDetail } from "../../lib/capacitor";
 import { DISMISS_TRANSIENT_EVENT, isHarmonyShell, SESSION_ACTION_EVENT } from "../../lib/capacitor";
@@ -741,9 +742,14 @@ export function HeaderBar({
 					}}
 					onOpenGroup={groupId => {
 						setSheetOpen(false);
-						void client.rpc<{ sessionId?: string }>("group.open", { groupId }).then(res => {
-							if (res?.sessionId) onSelectSession(res.sessionId);
-						});
+						void client
+							.rpc<{ sessionId?: string }>("group.open", { groupId })
+							.then(res => {
+								if (res?.sessionId) onSelectSession(res.sessionId);
+							})
+							.catch(() => {
+								pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
+							});
 					}}
 					onCreateBot={name => {
 						setSheetOpen(false);
@@ -751,42 +757,63 @@ export function HeaderBar({
 						// against the lane's existing ids: re-deriving the slug here and
 						// sending it blind would overwrite the bot that already owns it
 						// (its model, preset and folder). Same rule as the desktop lane.
+						// A list read that fails aborts the create — minting against an
+						// empty taken-list is exactly the blind overwrite above.
 						void (async () => {
 							const list = await client.rpc<unknown>("bot.list").catch(() => null);
-							const taken = Array.isArray(list)
-								? list.map(row => String((row as { id?: unknown })?.id ?? "")).filter(id => id !== "")
-								: [];
+							if (!Array.isArray(list)) {
+								pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
+								return;
+							}
+							const taken = list.map(row => String((row as { id?: unknown })?.id ?? "")).filter(id => id !== "");
 							const id = freeBotId(name, taken);
 							const created = await client.rpc<{ id?: string }>("bot.upsert", { id, name });
 							const opened = await client.rpc<{ sessionId?: string }>("bot.open", { botId: created?.id ?? id });
 							if (opened?.sessionId) onSelectSession(opened.sessionId);
-						})().catch(() => {});
+						})().catch((error: unknown) => {
+							pushActionToast({
+								kind: "error",
+								message: t("agents.botsSaveFailed"),
+								details: error instanceof Error ? error.message : String(error),
+							});
+						});
 					}}
 					onDeleteBot={botId => {
 						// The list is re-read on the next open, so the row leaves by
-						// itself; a daemon refusal (a running turn) leaves it in place.
-						void client.rpc("bot.delete", { botId }).catch(() => {});
+						// itself; a daemon refusal (a running turn) leaves it in place
+						// and says why, instead of failing silently.
+						void client.rpc("bot.delete", { botId }).catch(() => {
+							pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed") });
+						});
 					}}
 					onDeleteGroup={groupId => {
-						void client.rpc("group.delete", { groupId }).catch(() => {});
+						void client.rpc("group.delete", { groupId }).catch(() => {
+							pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed") });
+						});
 					}}
 					onCreateGroup={(name, memberIds) => {
 						setSheetOpen(false);
-						// The daemon validates the member list (two at minimum, and a
-						// room needs real bots), so this only names it and opens it.
-						const id =
-							name
-								.toLowerCase()
-								.replace(/[^a-z0-9._-]+/g, "-")
-								.replace(/^[.-]+|-+$/g, "")
-								.slice(0, 40) || "room";
-						void client
-							.rpc("group.upsert", { id, name, memberIds })
-							.then(() => client.rpc<{ sessionId?: string }>("group.open", { groupId: id }))
-							.then(res => {
-								if (res?.sessionId) onSelectSession(res.sessionId);
-							})
-							.catch(() => {});
+						// Same collision rule as bot creation: `group.upsert`
+						// replaces the whole room, so the id is minted against the
+						// existing groups (a failed listing aborts, never guesses).
+						void (async () => {
+							const list = await client.rpc<unknown>("group.list").catch(() => null);
+							if (!Array.isArray(list)) {
+								pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
+								return;
+							}
+							const taken = list.map(row => String((row as { id?: unknown })?.id ?? "")).filter(id => id !== "");
+							const id = freeBotId(name.trim() || "room", taken);
+							await client.rpc("group.upsert", { id, name, memberIds });
+							const res = await client.rpc<{ sessionId?: string }>("group.open", { groupId: id });
+							if (res?.sessionId) onSelectSession(res.sessionId);
+						})().catch((error: unknown) => {
+							pushActionToast({
+								kind: "error",
+								message: t("agents.botsSaveFailed"),
+								details: error instanceof Error ? error.message : String(error),
+							});
+						});
 					}}
 				/>
 			)}
