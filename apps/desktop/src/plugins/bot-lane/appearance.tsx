@@ -1,7 +1,8 @@
 /**
- * The shared look picker: labelled family chips, a scrollable style grid
- * only when that family has variants (Aora's 71 bodies earn the scroll),
- * then a quiet grid of colour dots with
+ * The shared look picker, shaped like the references': a flat row of family
+ * faces (DS Bot's character grid), then the selected family's styles as one
+ * flat grid under a section caption (OpenMausBot's body groups), then colour
+ * dots. No inner scrollbox — the host surface scrolls.
  * circular Random and palette controls stacked on the right. Reset and Done,
  * when present, stay as a small action row; they are not colour actions.
  *
@@ -63,11 +64,10 @@ export function BotAppearancePicker({
 	});
 	return (
 		<div className="gui-bot-look" data-bot-look="">
-			{/* Level 1: the families as labelled chips, not six anonymous faces.
-			 * The strip used to be tiny previews whose names existed only as
-			 * aria-labels, so the category of the grid below was invisible
-			 * until you hovered. A chip carries its name in plain text; the
-			 * row wraps where the pane is narrow. */}
+			{/* Level 1: the families as a flat row of faces, DS Bot's character
+			 * grid shape — a glyph cell with a ring, its name in the tooltip
+			 * and aria-label. Six glyphs read at a glance; text chips would
+			 * spend the row's width naming what the glyphs already show. */}
 			<div className="gui-bot-look-families" role="radiogroup" aria-label={t("agents.botsAvatar")}>
 				{AVATAR_PRESETS.map(option => {
 					const selected = preset === option.id;
@@ -78,20 +78,25 @@ export function BotAppearancePicker({
 							role="radio"
 							aria-checked={selected}
 							aria-label={tLoose(option.labelKey)}
+							title={tLoose(option.labelKey)}
 							data-bot-face-id={option.id}
 							className={`gui-bot-look-family${selected ? " gui-bot-look-family--active" : ""}`}
 							onClick={() => onPickPreset(option.id)}
 						>
 							<span className="gui-bot-look-family-stage" aria-hidden="true">
-								{option.render("listening", 20, seed, familyLook(option.id))}
+								{option.render("listening", 28, seed, familyLook(option.id))}
 							</span>
-							<span className="gui-bot-look-family-name">{tLoose(option.labelKey)}</span>
 						</button>
 					);
 				})}
 			</div>
 			{familyStyles && onPickStyle ? (
 				<div className="gui-bot-look-styles-wrap">
+					{/* The section caption names whose styles these are —
+					 * OpenMausBot captions each body group the same way. */}
+					<span className="gui-bot-look-caption">
+						{tLoose(AVATAR_PRESETS.find(option => option.id === preset)?.labelKey ?? "avatar aora")}
+					</span>
 					<div
 						className="gui-bot-look-styles"
 						role="radiogroup"
@@ -122,7 +127,7 @@ export function BotAppearancePicker({
 					</div>
 				</div>
 			) : null}
-			<span className="gui-bot-look-caption">{t("agents.botsColor")}</span>
+			<span className="gui-bot-look-caption gui-bot-look-caption--colors">{t("agents.botsColor")}</span>
 			<div className="gui-bot-colors">
 				<div className="gui-bot-colors-dots" role="radiogroup" aria-label={t("agents.botsColor")}>
 					{BOT_TINTS.map(tint => {

@@ -2009,11 +2009,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	flex: 1;
 	/* The body owns the gap between fields; the chrome (hero, actions)
 	 * stays outside the scroll container. The inline padding is the tall
-	 * form tier's (docs/gui/dialogs.md): 20px, so the 400px content column
-	 * sits inside the glass like every other dialog's — this used to be 2px,
-	 * pinning fields against the border while the radius curved away. */
+	 * form tier's (docs/gui/dialogs.md): 24px like every dialog's, on the
+	 * 4px grid the references standardise on — this used to be 2px, pinning
+	 * fields against the border while the radius curved away. */
 	gap: 0;
-	padding: 18px 20px 12px;
+	padding: 20px 24px 16px;
 	overflow: hidden;
 }
 
@@ -2389,12 +2389,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	flex: 1 1 auto;
 	min-height: 0;
 	flex-direction: column;
-	gap: 14px;
+	gap: 16px;
 	overflow-y: auto;
 	overflow-x: clip;
 	overscroll-behavior: contain;
 	scrollbar-gutter: stable;
-	padding: 10px 0 20px;
+	padding: 12px 0 20px;
 }
 
 .gui-bot-settings-actions {
@@ -2404,8 +2404,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	gap: 8px;
 	position: relative;
 	z-index: 1;
-	padding: 12px 0 2px;
-	margin-top: 2px;
+	padding: 16px 0 0;
+	margin-top: 4px;
 	border-top: 1px solid color-mix(in oklab, var(--color-text-muted) 14%, transparent);
 }
 
@@ -3628,7 +3628,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	flex-direction: column;
 	align-items: center;
 	text-align: center;
-	gap: 10px;
+	gap: 12px;
 	border-bottom: none;
 	padding-bottom: 4px;
 }
@@ -3707,86 +3707,81 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	flex-direction: column;
 	align-items: stretch;
-	gap: 10px;
-	padding: 2px 0 4px;
+	gap: 12px;
+	padding: 4px 0;
 }
 
-/* Level 1: the families as labelled chips — a mini face plus its name, so
- * the category is readable before anything is picked. They wrap (two rows
- * in the create dialog, more in the narrow pane): a sideways-scrolling row
- * clips the last chip mid-glyph at the edge, which reads as a rendering
- * fault, not as scrollable. */
+/* Level 1: the families as a flat grid of glyph cells (DS Bot's shape row:
+ * equal cells across the width, ring on the selected glyph). */
 .gui-bot-look-families {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px;
+	display: grid;
+	grid-template-columns: repeat(6, 1fr);
+	gap: 8px;
 	width: 100%;
-	padding: 2px;
 }
 
 .gui-bot-look-family {
 	display: flex;
-	flex: 0 0 auto;
 	align-items: center;
-	gap: 6px;
-	height: 32px;
-	padding: 0 10px 0 6px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-full);
+	justify-content: center;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-lg);
 	background: transparent;
-	color: var(--color-text-muted);
-	font: inherit;
-	font-size: var(--ui-font-size-xs);
 	cursor: pointer;
 }
 
 .gui-bot-look-family:hover {
 	background: color-mix(in oklab, var(--color-text) 6%, transparent);
-	color: var(--color-text);
 }
 
 .gui-bot-look-family--active,
 .gui-bot-look-family[aria-checked="true"] {
-	border-color: color-mix(in oklab, var(--color-accent) 55%, transparent);
-	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
-	color: var(--color-text);
+	box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--color-text) 55%, transparent);
+	background: transparent;
 }
 
 .gui-bot-look-family-stage {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 20px;
-	height: 20px;
+	width: 28px;
+	height: 28px;
 	pointer-events: none;
 }
 
 .gui-bot-look-caption {
+	display: block;
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
 	line-height: 16px;
 	letter-spacing: 0.04em;
 }
 
-/* Level 2: the selected family's concrete styles in a real scroll grid —
- * 40px cells four rows tall. Aora's 71 bodies in an 88px letterbox were
- * unreadable; this is the categorized scroll list the depth earns. */
+/* Colour is separated from the shapes by a rule, DS Bot's `.bt-colors`
+ * border-top — the third property reads as its own section, not row three
+ * of one list. */
+.gui-bot-look-caption--colors {
+	border-top: 1px solid var(--border);
+	padding-top: 12px;
+}
+
+/* Level 2: the selected family's styles as one flat grid under its caption
+ * (OpenMausBot captions each body group this way), on the host surface's
+ * scroll — no nested scrollbox fighting the dialog's wheel. */
 .gui-bot-look-styles-wrap {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 8px;
 }
 
 .gui-bot-look-styles {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, 40px);
 	justify-content: start;
-	gap: 6px;
-	max-height: calc(40px * 4 + 6px * 3 + 4px);
-	overflow-y: auto;
-	overflow-x: clip;
-	scrollbar-gutter: stable;
+	gap: 8px;
 	padding: 2px;
 }
 

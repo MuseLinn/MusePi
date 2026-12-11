@@ -43,7 +43,7 @@ Other private modals, drawers and sheets are not forced onto `DialogFrame`, but 
 | compact | `--radius-xl` | `width: auto; max-width: 380px`, auto height, 22×24 padding | confirm / prompt / update-decision cards (`gui-dialog--confirm`, `--prompt`) |
 | standard | `--radius-2xl` | `min(600px, 90vw)` × `min(420px, 80vh)` | single-column form dialogs, settings panels |
 | wide | `--radius-2xl` | `min(1040px, 94vw)`, height `auto` with `min-height: min(58vh, 620px)` | multi-group lists and reference panels that need a scroller (`.gui-dialog--shortcuts`), and content-defined widths — SaveImage 760px, palette 620px, connect wizard, skill drawer 480px |
-| tall form | `--radius-2xl` | `min(440px, 100vw − 48px)`, height `auto` capped at `min(960px, 100vh − 64px)`, content padding 18px top / 20px inline / 12px bottom | single-column identity/settings forms that outgrow 420px (bot settings, `.gui-dialog--bot-settings`) |
+| tall form | `--radius-2xl` | `min(440px, 100vw − 48px)`, height `auto` capped at `min(960px, 100vh − 64px)`, content padding 20px top / 24px inline / 16px bottom | single-column identity/settings forms that outgrow 420px (bot settings, `.gui-dialog--bot-settings`) |
 | full-screen panel | `--radius-2xl` | capped at `min(88vh, 880px)` | settings centre, extensions centre |
 | tour | `--radius-2xl` | one centred float with ≥80px glass margin on all four sides; each card sets its own reading width — Onboarding `min(1000px, vw−160)` × `min(620px, vh−160)`, Announcement `min(680px, vw−160)` × `min(560px, vh−160)`, Reward `min(520px, vw−120)` × auto | Onboarding / Announcement / Reward |
 
@@ -51,7 +51,7 @@ Other private modals, drawers and sheets are not forced onto `DialogFrame`, but 
 
 **The gap between the scroller and the content must exceed the gap inside a group.** Otherwise several groups read as one long list.
 
-**`.gui-dialog` carries no padding, so every form dialog declares its own inline padding** (compact 24px, tall form 20px, heads 16px). Content sitting 2px from the glass — the bot settings dialog's original sin, and the shortcuts body's recorded one — reads as a rendering fault, not density: the radius curves away from fields that nearly touch the border.
+**`.gui-dialog` carries no padding, so every form dialog declares its own inline padding** (compact and tall-form 24px, heads 16px). Content sitting 2px from the glass — the bot settings dialog's original sin, and the shortcuts body's recorded one — reads as a rendering fault, not density: the radius curves away from fields that nearly touch the border. **Spacing follows a 4px grid** — the references codify exactly this (OpenMausBot's DESIGN.md: "Use the 4px grid. Tailwind's spacing scale."; Rakazo's visual system: the default 4px scale with dialog padding `p-6`), so padding/gap values are multiples of 4 by convention here, not per-dialog inventions; MusePi has no spacing token ladder (only the radius ladder is tokenised and checked), which is why this rule is stated in prose and pinned by probe assertions where it matters.
 
 ### Confirmations: the title states the action, the explanation goes in the body
 
