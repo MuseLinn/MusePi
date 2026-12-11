@@ -54,6 +54,8 @@ Two different things, one word — keep them apart:
 
 Rule of thumb: replaceable implementation is a seam; replaceable interface block is a seat. A package may do both, and then it gets a row in each table.
 
+A seat a component renders is parent-owned (dsh `children` = declaration + authorization): the rendering component declares it in its registration's `provides`, exactly one parent renders it, and a second declaration is a composition error the daemon rejects. Hosts and shells must not mount a seat behind the declaring parent's back (no prefix scans, no tail renders) — that is how one card renders twice. Settings follow the same shape: a page plugin declares (`provides`) and renders its `settings.item.<page>.<row>` seats and `settings.general.item` in-page; the settings shell renders none of them, and a seat no parent declares renders nowhere.
+
 New L2 services, `BUILTIN_TOOLS` entries, slash-command domains, registration methods, widgets, and slot families declare in their authoritative registry:
 
 1. Name and namespace.
