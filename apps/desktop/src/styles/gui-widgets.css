@@ -5696,6 +5696,25 @@
 	}
 }
 
+/* Expanding: the edges fade and settle up into the head while the members
+ * slide out past them — the deck giving way to the spread it was hiding. */
+.gui-notification-stack-edges[data-leaving="true"] {
+	animation: gui-notification-edges-out 160ms ease-in both;
+	transform-origin: 50% 0;
+}
+
+@keyframes gui-notification-edges-out {
+	to {
+		opacity: 0;
+		transform: translateY(-3px) scaleY(0.6);
+	}
+}
+
+/* A group folding back into its head is mid-travel: it takes no presses. */
+.gui-notification-item[data-folding="true"] {
+	pointer-events: none;
+}
+
 .gui-notification-stack-edges > span {
 	flex: none;
 	/* Tall enough to read as a card's lower edge rather than a divider line: the

@@ -10,6 +10,11 @@ import { notificationPreview, notificationRelativeTime } from "../../../lib/noti
 import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
 import { revealScrollbarOnScroll } from "../../../lib/scroll-reveal";
 
+/** Collapse phase-1 length: members fold back into the head card over this long, then unmount. */
+const FOLD_MS = 220;
+/** How long a collapsed stack's edges stay mounted, fading, as the members slide out past them. */
+const EDGES_OUT_MS = 180;
+
 /** Glyph per kind — the only element carrying the kind colour, as in the toast stack. */
 const KIND_ICON: Record<NotificationHistoryEntry["severity"], IconName> = {
 	info: "information",
@@ -278,6 +283,11 @@ export function NotificationFeed({
 	// Stacks are per day, keyed by the note's source. A collapsed stack shows
 	// its newest note plus a count; opening it lists the rest under it.
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+	/** The stack currently folding back into its head (phase 1 of a collapse):
+	 *  its members stay mounted while they travel, then unmount on landing. */
+	const [foldingKey, setFoldingKey] = useState<string | null>(null);
+	/** The stack whose deck edges are fading out as its members slide past them. */
+	const [edgesLeaving, setEdgesLeaving] = useState<string | null>(null);
 	const listRef = useRef<HTMLUListElement | null>(null);
 	const previousLength = useRef(entries.length);
 
@@ -306,10 +316,39 @@ export function NotificationFeed({
 	 */
 	interface PendingFold {
 		day: string;
+		/** `flip`: one commit — measure the natural height after it and animate
+		 *  (expand, or an immediate collapse). `fold`: collapse phase 1 — the
+		 *  members are still mounted and travel into the head while the height
+		 *  closes to the pre-measured `to`; unmount follows on landing. */
+		mode: "flip" | "fold";
+		stackKey: string;
 		from: number;
+		to?: number;
 		before: Map<string, DOMRect>;
+		/** The head card's top at capture: where members start from / return to. */
+		headTop: number;
 	}
 	const pendingFold = useRef<PendingFold | null>(null);
+	/** Day whose fold just landed: its pinned transforms release in the same
+	 *  commit that unmounts the members, so nothing jumps. */
+	const finalizingDay = useRef<string | null>(null);
+	const foldTimer = useRef<number | null>(null);
+	const edgesTimer = useRef<number | null>(null);
+
+	const motionStill = (): boolean =>
+		window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true ||
+		document.documentElement.classList.contains("gui-motion-off");
+
+	const clearFoldTimer = (): void => {
+		if (foldTimer.current !== null) {
+			window.clearTimeout(foldTimer.current);
+			foldTimer.current = null;
+		}
+		if (edgesTimer.current !== null) {
+			window.clearTimeout(edgesTimer.current);
+			edgesTimer.current = null;
+		}
+	};
 
 	/** A stack key is `<day>:<source>`; the list that holds it is keyed by the
 	 *  day alone. Every lookup addresses the LIST, so it goes through this. */
@@ -334,7 +373,49 @@ export function NotificationFeed({
 			const key = row.dataset.flipKey;
 			if (key) before.set(key, row.getBoundingClientRect());
 		}
-		return { day, from: list.getBoundingClientRect().height, before };
+		const head = list.querySelector<HTMLElement>(`[data-stack-key="${CSS.escape(stackKey)}"]`);
+		return {
+			day,
+			mode: "flip",
+			stackKey,
+			from: list.getBoundingClientRect().height,
+			before,
+			headTop: head?.getBoundingClientRect().top ?? 0,
+		};
+	};
+
+	/**
+	 * The list's height with this stack folded, measured on the live DOM by
+	 * hiding the members and the stack header for one synchronous read. No
+	 * prediction from row shapes: whatever the rows actually cost is what the
+	 * height animation spends. Everything is restored before paint.
+	 */
+	const measureCollapsed = (list: HTMLElement, stackKey: string): number => {
+		const stackRows = list.querySelectorAll<HTMLElement>(`[data-stack-key="${CSS.escape(stackKey)}"]`);
+		const hidden: Array<[HTMLElement, string]> = [];
+		stackRows.forEach((row, index) => {
+			if (index === 0) return;
+			hidden.push([row, row.style.display]);
+			row.style.display = "none";
+		});
+		const header = stackRows[0]?.querySelector<HTMLElement>(".gui-notification-stack-head");
+		if (header) {
+			hidden.push([header, header.style.display]);
+			header.style.display = "none";
+		}
+		const height = list.getBoundingClientRect().height;
+		for (const [element, display] of hidden) element.style.display = display;
+		return height;
+	};
+
+	/** Cancel WAAPI transforms a previous fold left on this list's rows, so a
+	 *  filled-forwards fold-in cannot outlive the fold that replaces it. */
+	const cancelRowAnimations = (list: HTMLElement): void => {
+		for (const row of list.querySelectorAll<HTMLElement>("[data-flip-key]")) {
+			if (typeof row.getAnimations === "function") {
+				for (const animation of row.getAnimations()) animation.cancel();
+			}
+		}
 	};
 
 	/**
@@ -365,6 +446,21 @@ export function NotificationFeed({
 	 * "new" height measured here would be the old animation's, not nature's.
 	 */
 	useLayoutEffect(() => {
+		// A fold just landed: release the pinned height and the rows' fold-in
+		// transforms in the same commit that unmounted the members, so the
+		// list's natural collapsed height takes over with no intervening frame.
+		if (finalizingDay.current) {
+			const day = finalizingDay.current;
+			finalizingDay.current = null;
+			const list = listRefs.get(day);
+			if (list) {
+				running.get(day)?.cancel();
+				running.delete(day);
+				delete list.dataset.animating;
+				cancelRowAnimations(list);
+			}
+			return;
+		}
 		const pending = pendingFold.current;
 		if (!pending) return;
 		pendingFold.current = null;
@@ -372,19 +468,112 @@ export function NotificationFeed({
 		if (!list) return;
 		running.get(pending.day)?.cancel();
 		running.delete(pending.day);
+		cancelRowAnimations(list);
+		if (motionStill()) return;
+		const easing = "cubic-bezier(0.32, 0.72, 0, 1)";
+		const stackRows = list.querySelectorAll<HTMLElement>(`[data-stack-key="${CSS.escape(pending.stackKey)}"]`);
+		const members = [...stackRows].slice(1);
+
+		if (pending.mode === "fold") {
+			// Collapse phase 1: members still mounted. They travel back into
+			// the head card (staggered from the bottom up) while the list
+			// height closes to the measured collapsed height and the rows
+			// below ride the removed height up. The height pin fills forwards
+			// until the unmount commit releases it (finalize branch above).
+			const from = pending.from;
+			const to = pending.to ?? from;
+			if (Math.abs(to - from) < 1) {
+				finalizingDay.current = pending.day;
+				setExpanded(previous => {
+					const next = new Set(previous);
+					next.delete(pending.stackKey);
+					return next;
+				});
+				setFoldingKey(previous => (previous === pending.stackKey ? null : previous));
+				return;
+			}
+			const stackIds = new Set([...stackRows].map(row => row.dataset.flipKey ?? ""));
+			for (const [rowKey, rect] of pending.before) {
+				if (stackIds.has(rowKey) || rect.top <= pending.headTop) continue;
+				const element = list.querySelector<HTMLElement>(`[data-flip-key="${CSS.escape(rowKey)}"]`);
+				if (!element) continue;
+				element.animate([{ transform: "none" }, { transform: `translateY(${-(from - to)}px)` }], {
+					duration: FOLD_MS,
+					easing,
+					fill: "forwards",
+				});
+			}
+			members.forEach((member, index) => {
+				const dy = pending.headTop - member.getBoundingClientRect().top;
+				member.animate(
+					[
+						{ transform: "none", opacity: 1 },
+						{ transform: `translateY(${dy}px) scale(0.99)`, opacity: 0 },
+					],
+					{
+						duration: FOLD_MS,
+						delay: (members.length - 1 - index) * 20,
+						easing,
+						fill: "backwards",
+					},
+				);
+			});
+			stackRows[0]?.querySelector<HTMLElement>(".gui-notification-stack-head")?.animate(
+				[
+					{ transform: "none", opacity: 1 },
+					{ transform: "translateY(-4px)", opacity: 0 },
+				],
+				{ duration: 160, easing, fill: "backwards" },
+			);
+			list.dataset.animating = "true";
+			const animation = list.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+				duration: FOLD_MS,
+				easing,
+				fill: "forwards",
+			});
+			running.set(pending.day, animation);
+			clearFoldTimer();
+			foldTimer.current = window.setTimeout(() => {
+				foldTimer.current = null;
+				finalizingDay.current = pending.day;
+				setExpanded(previous => {
+					const next = new Set(previous);
+					next.delete(pending.stackKey);
+					return next;
+				});
+				setFoldingKey(previous => (previous === pending.stackKey ? null : previous));
+			}, FOLD_MS);
+			return;
+		}
+
+		// `flip` mode: one commit. The new natural height is measured now that
+		// the members (or their absence) are laid out.
 		const to = list.getBoundingClientRect().height;
 		const { from, before } = pending;
 		if (Math.abs(to - from) < 1) return;
-		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-		if (reduce || document.documentElement.classList.contains("gui-motion-off")) return;
 		const duration = 200;
-		const easing = "cubic-bezier(0.32, 0.72, 0, 1)";
 		for (const [rowKey, rect] of before) {
 			const element = list.querySelector<HTMLElement>(`[data-flip-key="${CSS.escape(rowKey)}"]`);
 			if (!element) continue;
 			const dy = rect.top - element.getBoundingClientRect().top;
 			if (Math.abs(dy) < 0.5) continue;
 			element.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration, easing });
+		}
+		// The members themselves unfold from the head card's slot: each starts
+		// tucked at the head and slides to its place, staggered behind the one
+		// above — the stack's own motion, not a fade at rest.
+		if (expanded.has(pending.stackKey)) {
+			members.forEach((member, index) => {
+				const dy = pending.headTop - member.getBoundingClientRect().top;
+				if (Math.abs(dy) < 0.5) return;
+				member.animate(
+					[
+						{ transform: `translateY(${dy}px) scale(0.99)`, opacity: 0, transformOrigin: "50% 0" },
+						{ transform: "none", opacity: 1, transformOrigin: "50% 0" },
+					],
+					{ duration: 240, delay: index * 24, easing, fill: "backwards" },
+				);
+			});
 		}
 		list.dataset.animating = "true";
 		const animation = list.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration, easing });
@@ -395,38 +584,65 @@ export function NotificationFeed({
 			if (running.get(pending.day) === animation) running.delete(pending.day);
 			delete list.dataset.animating;
 		};
-	}, [expanded]);
+	}, [expanded, foldingKey]);
 
 	// A fold in flight when the feed unmounts must not outlive it.
 	useEffect(
 		() => () => {
 			for (const animation of running.values()) animation.cancel();
 			running.clear();
+			clearFoldTimer();
 		},
 		[running],
 	);
 
 	/** Open one group, keeping every other group's state. The fold is captured
 	 *  now, while the reader is still looking at the collapsed list; the layout
-	 *  effect above animates it once the members have committed. */
+	 *  effect above animates it once the members have committed — height, rows
+	 *  below, and the members sliding out of the head card. The deck edges
+	 *  stay mounted a beat, fading as the members pass their place. */
 	const expand = (key: string): void => {
+		clearFoldTimer();
+		setFoldingKey(previous => (previous === key ? null : previous));
 		pendingFold.current = captureFold(key);
 		setExpanded(previous => new Set(previous).add(key));
+		setEdgesLeaving(key);
+		edgesTimer.current = window.setTimeout(() => {
+			edgesTimer.current = null;
+			setEdgesLeaving(previous => (previous === key ? null : previous));
+		}, EDGES_OUT_MS);
 	};
 
-	/** Fold one group back to its head, by the same capture-then-animate path
-	 *  as opening — the members unmount with their header in the same commit
-	 *  the height starts closing, so the space they occupied is what the
-	 *  animation spends. (A fade-first variant kept the members mounted while
-	 *  the box shrank around them and read as the group dissolving rather than
-	 *  folding; the FLIP below carries the rows either way.) */
-	const collapse = (key: string): void => {
-		pendingFold.current = captureFold(key);
-		setExpanded(previous => {
-			const next = new Set(previous);
-			next.delete(key);
-			return next;
-		});
+	/** Fold one group back to its head. Two phases in the animated path: the
+	 *  members fold back INTO the head card while the list height closes to the
+	 *  measured collapsed height, then unmount on landing. `immediate` (a clear
+	 *  whose notes are already gone) skips the travel — there is nothing left
+	 *  to fold, and the FLIP carries the rows in one commit. */
+	const collapse = (key: string, immediate = false): void => {
+		clearFoldTimer();
+		const pending = captureFold(key);
+		const foldNow = (): void => {
+			setExpanded(previous => {
+				const next = new Set(previous);
+				next.delete(key);
+				return next;
+			});
+			setFoldingKey(previous => (previous === key ? null : previous));
+		};
+		if (!pending || immediate || motionStill()) {
+			pendingFold.current = pending;
+			foldNow();
+			return;
+		}
+		const list = listRefs.get(pending.day);
+		if (!list) {
+			foldNow();
+			return;
+		}
+		pending.mode = "fold";
+		pending.to = measureCollapsed(list, key);
+		pendingFold.current = pending;
+		setFoldingKey(key);
 	};
 
 	/**
@@ -451,7 +667,9 @@ export function NotificationFeed({
 		const doomed = entries.filter(entry => ids.includes(entry.id));
 		if (onClearStack) onClearStack(doomed);
 		else for (const entry of doomed) onDismiss(entry);
-		collapse(key);
+		// The notes are already gone: nothing is left to fold back into the
+		// head, so the group closes in the one-commit FLIP path.
+		collapse(key, true);
 	};
 
 	// A dismissal removes the row under the pointer; hand focus to the next
@@ -506,6 +724,8 @@ export function NotificationFeed({
 										// plain note below a folding group travels just as far
 										// as a member does, and without a key it teleported.
 										data-flip-key={entry.id}
+										data-stack-key={stackKey ?? undefined}
+										data-folding={foldingKey !== null && foldingKey === stackKey ? "true" : undefined}
 										className="gui-notification-item"
 										data-stack={stackKey ? "true" : undefined}
 										data-member={isChild ? "true" : undefined}
@@ -601,6 +821,15 @@ export function NotificationFeed({
 										 *  shows. */}
 										{collapsedStack && (
 											<span className="gui-notification-stack-edges" aria-hidden="true">
+												<span />
+												<span />
+											</span>
+										)}
+										{/* Expanding keeps the edges mounted a beat while they
+										 *  fade, as the members slide out past the place they
+										 *  occupied — the deck giving way, not vanishing. */}
+										{!collapsedStack && stackKey && edgesLeaving === stackKey && (
+											<span className="gui-notification-stack-edges" data-leaving="true" aria-hidden="true">
 												<span />
 												<span />
 											</span>

@@ -73,7 +73,12 @@ beforeEach(async () => {
 	};
 	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
 		if (this.classList.contains("gui-notification-group-rows")) {
-			return rectOf(0, Math.max(0, this.childElementCount * 66 - 6));
+			// Visible rows only: the fold measures its target height by hiding
+			// the members, exactly as a browser lays the list out without them.
+			const visible = Array.from(this.children).filter(
+				child => (child as HTMLElement).style.display !== "none",
+			).length;
+			return rectOf(0, Math.max(0, visible * 66 - 6));
 		}
 		if (this.classList.contains("gui-notification-item")) {
 			const siblings = this.parentElement ? Array.from(this.parentElement.children) : [];
@@ -145,6 +150,16 @@ function flipKeyframesOn(text: string): string | undefined {
 	return frames[0]?.transform;
 }
 
+/** Every animation started on the item carrying `text` (detached nodes included). */
+function animationsOn(text: string): RecordedAnimation[] {
+	return animations.filter(record => record.element.textContent?.includes(text));
+}
+
+function transformFrames(call: RecordedAnimation | undefined): Array<{ transform?: string; opacity?: number }> {
+	if (!call) return [];
+	return call.keyframes as Array<{ transform?: string; opacity?: number }>;
+}
+
 describe("NotificationFeed fold motion", () => {
 	test("expanding animates the list to its expanded height and carries the rows below", async () => {
 		await openPopover();
@@ -163,6 +178,11 @@ describe("NotificationFeed fold motion", () => {
 		// starts it 132px above its final slot. A plain row has no stack
 		// identity, and used to have no FLIP identity either — it teleported.
 		expect(flipKeyframesOn("Plain A")).toBe("translateY(-132px)");
+		// The members themselves travel: each starts tucked at the head card's
+		// slot (66px / 132px above its own) and slides down into place, so the
+		// stack visibly unfolds from its head instead of fading in at rest.
+		expect(transformFrames(animationsOn("Retry 2")[0])[0]?.transform).toBe("translateY(-66px) scale(0.99)");
+		expect(transformFrames(animationsOn("Retry 1")[0])[0]?.transform).toBe("translateY(-132px) scale(0.99)");
 	});
 
 	test("folding animates the list back to the collapsed height and carries the rows below", async () => {
@@ -177,8 +197,20 @@ describe("NotificationFeed fold motion", () => {
 		await act(async () => fewer.click());
 		await settle();
 
-		expect(document.querySelectorAll(".gui-notification-row-open")).toHaveLength(3);
 		expect(listHeightKeyframes()).toEqual(["324px", "192px"]);
-		expect(flipKeyframesOn("Plain A")).toBe("translateY(132px)");
+		// The members fold back INTO the head card (and out), then unmount —
+		// the collapse is a process on the stack itself, not a vanish.
+		const foldedMember = transformFrames(animationsOn("Retry 1")[0]);
+		expect(foldedMember.at(-1)?.transform).toBe("translateY(-132px) scale(0.99)");
+		expect(foldedMember.at(-1)?.opacity).toBe(0);
+		// Rows below travel the full removed height on the way up.
+		expect(transformFrames(animationsOn("Plain A")[0]).at(-1)?.transform).toBe("translateY(-132px)");
+
+		// Once the fold lands, the group is the collapsed head again.
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 350));
+		});
+		expect(document.querySelectorAll(".gui-notification-row-open")).toHaveLength(3);
+		expect(document.querySelector('[data-collapsed-stack="true"]') !== null).toBe(true);
 	});
 });
