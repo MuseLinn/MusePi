@@ -3,7 +3,7 @@
  * 承载不了的部分：作用域、注册选项、宿主传给组件的 props、谁声明并挂载它）。
  *
  * 为什么单独一份：容量是**校验**用的（daemon 拒绝未声明槽位），契约是
- * **发现**用的（模型写插件前要知道这个座位能挂什么、注册时传什么、组件
+ * **发现**用的（模型写插件前要知道这个插槽能挂什么、注册时传什么、组件
  * 会收到什么）。两者消费方不同，混在一起会让校验表越写越长。
  *
  * 已占者不在这里写死——它由 `bun run gen:slot-catalog` 从真实的
@@ -21,10 +21,10 @@ export interface SlotRegisterOption {
 	doc: string;
 }
 
-/** 一个座位的契约。 */
+/** 一个插槽的契约。 */
 export interface SlotContract {
 	/** `root` 全窗口唯一；`session` 跟随活动会话。 */
-	scope: "root" | "session";
+	scope: "root" | "session" | "session-maybe";
 	/** 一句话：这个位置是干什么的。 */
 	summary: string;
 	/** 注册调用除 `slot` 外可传的选项。 */
@@ -34,12 +34,12 @@ export interface SlotContract {
 	/** 哪个宿主模块渲染它（仓库相对路径）。 */
 	declaredBy: string;
 	/**
-	 * 谁声明这个座位、它什么时候消失。
+	 * 谁声明这个插槽、它什么时候消失。
 	 *
 	 * - `core`：壳层常驻，进程内一直存在；启动时声明一次（`CORE_SEATS`）。
 	 * - `component`：由渲染它的那个组件声明，父组件卸载即塌缩（`provides`）。
 	 *
-	 * 贡献者用 `ctx.slots.inject(slot, …)` 等待任何已声明座位；读到 `component`
+	 * 贡献者用 `ctx.slots.inject(slot, …)` 等待任何已声明插槽；读到 `component`
 	 * 时，它消失与父组件同寿命，而不是随进程。
 	 */
 	lifetime: "core" | "component";
@@ -65,13 +65,13 @@ const ORDER: SlotRegisterOption = {
 	name: "order",
 	requirement: "optional",
 	type: "number",
-	doc: "list 座位的渲染顺序（升序，默认按注册顺序）。",
+	doc: "list 插槽的渲染顺序（升序，默认按注册顺序）。",
 };
 const ID: SlotRegisterOption = {
 	name: "id",
 	requirement: "optional",
 	type: "string",
-	doc: "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。",
+	doc: "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。",
 };
 const AVAILABILITY: SlotRegisterOption = {
 	name: "availability",
@@ -95,7 +95,7 @@ const PROVIDES: SlotRegisterOption = {
 	name: "provides",
 	requirement: "optional",
 	type: "readonly string[]",
-	doc: "本组件渲染的子席位（dsh `children` 声明）；如设置页声明它渲染的页内行席位。",
+	doc: "本组件渲染的子插槽（dsh `children` 声明）；如设置页声明它渲染的页内行插槽。",
 };
 const KEYWORDS: SlotRegisterOption = {
 	name: "keywords",
@@ -104,8 +104,18 @@ const KEYWORDS: SlotRegisterOption = {
 	doc: "设置搜索关键词，叠加在内建词表上。",
 };
 
-/** 精确座位的契约；键必须与 `EXTENSION_SLOT_DECLARATION.exact` 一一对应。 */
+/** 精确插槽的契约；键必须与 `EXTENSION_SLOT_DECLARATION.exact` 一一对应。 */
 export const SLOT_CONTRACTS = {
+	main: {
+		scope: "root",
+		summary:
+			"根级 keyed 页槽：按 entryKey（`key`/`entryKinds`）派发 conversation/capability/notifications；legacy 精确名 `main.<key>` 继续有效并与 keyed 注册同池竞争（同一 order 下后注册者胜）。",
+		registerOptions: [MODULE, LABEL],
+		ownerProps: ["chatView", "page"],
+		declaredBy: "apps/desktop/src/app.tsx",
+		lifetime: "core",
+		replaceRisk: "shadows-shipped-ui",
+	},
 	"main.conversation": {
 		scope: "root",
 		summary: "完整会话页（欢迎页 + transcript），替换宿主内建会话面。",
@@ -215,7 +225,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "additive",
 	},
 	"conversation.composer.bar": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "整个输入卡（hero 与 session 两种模式）。",
 		registerOptions: [MODULE, LABEL],
 		ownerProps: ["rpc", "sessionId", "cwd", "chatView"],
@@ -224,7 +234,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "shadows-shipped-ui",
 	},
 	"conversation.composer.dock": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "输入卡下方的整行条目（读数类，自居中）。",
 		registerOptions: [MODULE, LABEL, ORDER, ID],
 		ownerProps: ["rpc", "sessionId", "formatTokens"],
@@ -233,7 +243,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "additive",
 	},
 	"conversation.input.dock": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "输入卡上方的整行条目（队列、待办）。",
 		registerOptions: [MODULE, LABEL, ORDER, ID],
 		ownerProps: ["rpc", "sessionId"],
@@ -242,7 +252,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "additive",
 	},
 	"conversation.input.overlay": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "输入卡内的浮层（list）。",
 		registerOptions: [MODULE, LABEL, ORDER, ID],
 		ownerProps: ["rpc", "sessionId"],
@@ -251,7 +261,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "additive",
 	},
 	"conversation.input.left": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "工具栏左端（list）。",
 		registerOptions: [MODULE, LABEL, ORDER, ID],
 		ownerProps: ["rpc", "sessionId", "cwd"],
@@ -260,7 +270,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "additive",
 	},
 	"conversation.input.right": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "提交键之前的紧凑控件（list）。",
 		registerOptions: [MODULE, LABEL, ORDER, ID],
 		ownerProps: ["rpc", "sessionId", "cwd"],
@@ -269,7 +279,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "additive",
 	},
 	"conversation.input.requestDraft": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "草稿初始化钩子（list）。",
 		registerOptions: [MODULE, LABEL, ORDER, ID],
 		ownerProps: ["rpc", "sessionId"],
@@ -278,7 +288,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "additive",
 	},
 	"conversation.input.for": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "「为…生成的输入」上下文（list）。",
 		registerOptions: [MODULE, LABEL, ORDER, ID],
 		ownerProps: ["rpc", "sessionId"],
@@ -287,7 +297,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "additive",
 	},
 	"conversation.input.activity": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "模型选择器之后的动作（single）。",
 		registerOptions: [MODULE, LABEL],
 		ownerProps: ["rpc", "sessionId"],
@@ -296,7 +306,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "shadows-shipped-ui",
 	},
 	"conversation.input.attachments": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "附件栏（single）。",
 		registerOptions: [MODULE, LABEL],
 		ownerProps: ["rpc", "sessionId"],
@@ -305,7 +315,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "shadows-shipped-ui",
 	},
 	"conversation.input.plan": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "计划控件（single）。",
 		registerOptions: [MODULE, LABEL],
 		ownerProps: ["rpc", "sessionId"],
@@ -314,7 +324,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "shadows-shipped-ui",
 	},
 	"conversation.input.permission": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "权限控件（single）。",
 		registerOptions: [MODULE, LABEL],
 		ownerProps: ["rpc", "sessionId"],
@@ -323,7 +333,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "shadows-shipped-ui",
 	},
 	"conversation.input.model": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "模型选择器（single）。",
 		registerOptions: [MODULE, LABEL],
 		ownerProps: ["rpc", "sessionId"],
@@ -332,7 +342,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "shadows-shipped-ui",
 	},
 	"conversation.hero.frame": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "欢迎区外框（hoc）：收到宿主内容作为 `children`，必须原样渲染。",
 		registerOptions: [MODULE, LABEL],
 		ownerProps: ["children"],
@@ -341,7 +351,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "shadows-shipped-ui",
 	},
 	"conversation.hero.brand.mark": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "空态品牌标记（single）。",
 		registerOptions: [MODULE, LABEL],
 		ownerProps: [],
@@ -350,7 +360,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "shadows-shipped-ui",
 	},
 	"conversation.hero.workspace": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "空态工作区/项目选择（single）。",
 		registerOptions: [MODULE, LABEL],
 		ownerProps: ["rpc"],
@@ -359,7 +369,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "shadows-shipped-ui",
 	},
 	"conversation.hero.agentPreset": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "空态工作模式选择（single）。",
 		registerOptions: [MODULE, LABEL],
 		ownerProps: ["rpc"],
@@ -368,7 +378,7 @@ export const SLOT_CONTRACTS = {
 		replaceRisk: "shadows-shipped-ui",
 	},
 	"conversation.hero.options": {
-		scope: "session",
+		scope: "session-maybe",
 		summary: "空态输入卡下方的快捷选项（list）。",
 		registerOptions: [MODULE, LABEL, ORDER, ID],
 		ownerProps: ["rpc", "cwd"],
@@ -410,7 +420,7 @@ export const CORE_SEATS: readonly string[] = Object.entries(SLOT_CONTRACTS)
 	.filter(([, contract]) => contract.lifetime === "core")
 	.map(([name]) => name);
 
-/** 前缀座位的契约（任意 `<prefix><id>` 均合法）。 */
+/** 前缀插槽的契约（任意 `<prefix><id>` 均合法）。 */
 export interface SlotPrefixContract {
 	prefix: string;
 	summary: string;
@@ -444,7 +454,7 @@ export const SLOT_PREFIX_CONTRACTS = [
 	{
 		prefix: "settings.item.",
 		summary:
-			"设置卡片与页内行：`settings.item.<extId>` 进扩展中心，`settings.item.<page>.<row>` 由声明该页的插件在其页内声明位置渲染（dsh `children` = 声明即授权）；壳不按前缀兜底渲染，未被页面声明的席位不渲染。",
+			"设置卡片与页内行：`settings.item.<extId>` 进扩展中心，`settings.item.<page>.<row>` 由声明该页的插件在其页内声明位置渲染（dsh `children` = 声明即授权）；壳不按前缀兜底渲染，未被页面声明的插槽不渲染。",
 		suffix: "`<extId>` or `<page>.<row>`",
 		registerOptions: [MODULE, LABEL, ORDER],
 		declaredBy:

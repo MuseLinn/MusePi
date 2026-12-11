@@ -178,7 +178,7 @@ export default function (pi: ExtensionAPI): void {
 
 - `panel.tab.<id>` — 右面板动态 tab。默认提供 rail 启动入口；声明 `availability: "on-demand"` 时不进入 rail、空状态或新建菜单，只由会话内容或工具结果中的 `details.panelTab` 描述符打开。描述符使用 `surface: "ext:panel.tab.<id>"`，可携带 `target`、`dedupeKey` 和 `label`；失败工具结果不会打开标签。`panel.tab.files` 是保留特例：它映射到持久化 surface `files`，不进入通用扩展 launcher，也不接受 `ext:panel.tab.files` 作为第二个 surface。
 - `panel.shell` — 完整右栏壳（single）。`panel` 插件拥有标签、分栏和最大化呈现，`main.conversation` 不再打包右栏。
-- `shell.overlay` — 根级固定覆盖层（single）：插件拥有的覆盖层，自行 portal 到 `document.body`；没有贡献者时宿主不渲染任何内容。滚动条是原生的，不占用此槽位。
+- `shell.overlay` — 根级固定覆盖层（chain）：贡献通过 `select(owner)` 选举，第一非空命中者接管；没有命中时宿主不渲染任何内容。滚动条是原生的，不占用此槽位。
 - `browser.host` — 常驻受管浏览器 peer 宿主（single），在应用根部挂载，独立于 `panel.tab.browser`。两个产物共享 `window.MusePiManagedBrowserHost`，不分别打包 store。
 - `settings.section` — 设置页左侧导航项（dsh 同一槽位）。每个条目自带导航身份：`id`（页 id，可为 `sessions` / `memory` 这类能力别名）、`label`、`order`、`icon` 与 `keywords`；没有 `id` 的条目不是页面。当 `id` 经 `SECTION_ALIAS` 解析后命中既有页面时**原位接管**：内置导航行保留 id、关键词与深链，注册者的 label/icon/order/keywords 覆盖该行，且不再新增 `ext:` 行。内容区挂载注册的条目，内置页分支只作为缺席或编译失败的回退。挂载的页面收到 `settingsSection: { id, close }` 与 `onApplyPrompt(text)`（把示例交给输入框并关闭设置）。设置壳本身（导航、路由、搜索、⌘K 定位）是宿主内建，不是插件。
 - `sidebar.panel.<destination id>` — 二级左栏面板（2026-11-08）：宿主按 rail 目的地 id 取唯一贡献，挂进 `.gui-side-keeper`，由 `data-panel` 决定显隐；几何读 keeper 上的 `--gui-side-w`，不接宿主专用 props。编译插件通过宿主模块表共享 `lib/scheduled-task-nav`（`task-nav`），否则会拿到另一份快照 store。插件停用或编译失败时宿主回退内置面板，目的地仍可用。
@@ -189,7 +189,7 @@ export default function (pi: ExtensionAPI): void {
 - `conversation.input.left` / `conversation.input.right` / `conversation.input.overlay` —— 工具栏两端与输入卡内的浮层（list）。
 - `conversation.input.model` / `.attachments` / `.permission` / `.plan` / `.activity`（single）—— 输入卡控件；后注册者取代先注册者。
 - `conversation.hero.brand.mark` / `.workspace` / `.agentPreset`（single）与 `conversation.hero.options`（list）—— 空态插槽，均有内建回退。`conversation.hero.frame` 是 **hoc** 插槽（对齐 dsh `conversation.hero.frame`）：贡献组件收到整个 hero body 作为 `children`，必须原样渲染（fragment 不产生盒子，flex 布局不变），并拥有内容背后那一层。内置品牌插件 `apps/desktop/src/plugins/ui-brand` 用它承载点阵背景，宿主保留同一背景作为回退——停用插件也不会让插槽变空。丢掉 `children` 会让欢迎区整块消失，这是该插槽唯一不能做的事。
-- `conversation.chat.node`（list）—— transcript 节点 seat，按节点 kind 派发（见 §10）。
+- `conversation.chat.node`（keyed）—— transcript 节点插槽，按节点 kind 派发（见 §10）。
 - `panel.right` / `settings.extensions` — 旧保留槽（仍可用）。**`settings.extensions` 是插件自带设置面板的推荐槽位**（2026-10-10 起由 `ExtensionsCenter` 承载，见下）：注册到该槽的组件与 `settings.item.<extId>` 卡片一并按扩展分组渲染，并注入 `settingsScope` 读写代理。
 - `settings.item.<extId>` — 扩展设置卡片（2026-08-17；2026-08-20 起展示于**扩展中心底部**，随插件 inventory）：按扩展 id 派发一张卡片，组件经 `settingsScope` prop 读写设置键（见下）。
 - `settings.subnav.session-memory` — 「会话与记忆」子导航的一个标签（list）。`id` 命中内置标签（`session`、`memory`、`prompts`）时替换该标签的内容，并可用 `label` 覆盖标签名；其他 `id` 追加为新标签。这是“功能位于既有设置页内、而不是自成一页”时使用的插槽：记忆后端设置就走这里，后端插件因此可以在不新增导航页的前提下提供自己的面板。没有条目命名该标签时渲染内置内容，贡献编译失败时同样回退内置内容。
@@ -498,9 +498,9 @@ pi.registerScrollbarSkin({
 - **编译插件共享注册表**：`scrollbar-skins` 在 `EXTENSION_HOST_MODULES` 中（路径 `plugins/ui-theme/skins`），编译后的外观卡读取的是宿主实例，而不是打包副本（见 §19）。
 - **参考实现**：`packages/client/ui-theme/`（`skins.ts` / `skins.css` / `settings.tsx` / `index.ts`）。
 
-## 11. 扩展 transcript 节点渲染（conversation.chat.node seat，2026-08-27）
+## 11. 扩展 transcript 节点渲染（conversation.chat.node 插槽，2026-08-27）
 
-扩展为**指定节点 kind** 贡献 transcript 渲染器。`conversation.chat.node` 是单一“聊天节点 seat”槽：按节点 kind（entryKey）分发，命中即“拥有”该条目的渲染，未命中回退到内建渲染（fallback）。
+扩展为**指定节点 kind** 贡献 transcript 渲染器。`conversation.chat.node` 是单一“聊天节点”keyed 槽：按节点 kind（entryKey）分发，命中即“拥有”该条目的渲染，未命中回退到内建渲染（fallback）。
 
 **注册**：
 

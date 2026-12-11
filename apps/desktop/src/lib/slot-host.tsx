@@ -63,7 +63,12 @@ import {
 } from "@musepi/client-ui-sidebar/client";
 // The session-info projection is slot contract, so it lives with the slot types.
 import type { SessionInfoAgentRow, SessionInfoPluginRow, SessionInfoSlotData } from "@musepi/client-ui-slots";
-import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES, slotKindOf } from "@musepi/collab-proto/extension-slots";
+import {
+	EXTENSION_SLOT_DECLARATION,
+	EXTENSION_SLOT_NAMES,
+	slotKindOf,
+	slotScopeOf,
+} from "@musepi/collab-proto/extension-slots";
 
 export type { SessionInfoAgentRow, SessionInfoPluginRow, SessionInfoSlotData };
 
@@ -1029,6 +1034,23 @@ export function useSlotComponents(rpc: RpcClient | null, slot: string, entryKey?
 			.filter(c => c.slot === slot && (c.code.length > 0 || c.url || c.error))
 			.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 		const kind = slotKindOf(slot);
+		// Root `main` destinations resolve through ONE pool (dsh keyed
+		// `main`): legacy exact registrations (`main.conversation`, …) and
+		// keyed registrations (`main` + key/entryKinds) compete by order,
+		// then registration order — the winner takes the page either way.
+		if (slot === "main" || slot.startsWith("main.")) {
+			const dest = slot === "main" ? entryKey : slot.slice("main.".length);
+			if (dest === undefined) return [];
+			const pooled = all
+				.filter(
+					c =>
+						(c.slot === slot ||
+							(c.slot === "main" && (c.key === dest || c.entryKinds?.includes(dest) === true))) &&
+						(c.code.length > 0 || c.url || c.error),
+				)
+				.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+			return pooled.slice(-1);
+		}
 		if (kind === "keyed") {
 			if (entryKey === undefined) return [];
 			return matching.filter(c => c.key === entryKey || c.entryKinds?.includes(entryKey) === true).slice(-1);
@@ -1202,6 +1224,10 @@ export function SlotComponentHost({
 	children?: ReactNode;
 }): ReactNode {
 	const items = useSlotComponents(rpc, slot, entryKey);
+	// Scope gate: a `session` slot mounted without a session binding never
+	// mounts its contributions — the fallback (or nothing) stands in, the
+	// same outcome as no contribution. `session-maybe` mounts freely.
+	const scopeGated = slotScopeOf(slot) === "session" && !sessionId;
 	// Chain slots: load each candidate's module once to read its optional
 	// `select(owner)` export, elect the first non-null in order, and render
 	// only the winner (with `matched`). While electing (or on no match) the
@@ -1212,6 +1238,10 @@ export function SlotComponentHost({
 	);
 	useEffect(() => {
 		if (!isChain) return;
+		if (scopeGated) {
+			setChainWinner(null);
+			return;
+		}
 		let alive = true;
 		void (async () => {
 			const selects = new Map<SlotComponent, ChainSelect | undefined>();
@@ -1255,7 +1285,7 @@ export function SlotComponentHost({
 			</SlotComponentMount>
 		);
 	}
-	const renderable = fallback === undefined ? items : items.filter(item => item.error === undefined);
+	const renderable = scopeGated ? [] : fallback === undefined ? items : items.filter(item => item.error === undefined);
 	if (fallback !== undefined && renderable.length === 0 && !overlay) return <>{fallback}</>;
 	return (
 		<>
@@ -1367,6 +1397,36 @@ export function SlotComponentMount({
 	// no namespace simply gets `null`, which is what "no form" means.
 	const ownConfigForm = useConfigForm(rpc ?? null, item.extensionId);
 	const resolvedConfigForm = configForm !== undefined ? configForm : ownConfigForm;
+	// Scope binding generation (dsh session/session-maybe semantics): the
+	// mounted component remounts when its session binding changes — for
+	// `session-maybe` the FIRST binding is adopted without remounting (a
+	// blank entry mounting pre-session keeps its state), later changes
+	// remount. `root` slots never remount for scope. The module-load
+	// effect above is untouched: remounting resets view state, not the
+	// module's apply() lifetime (the mount owns that).
+	const scope = slotScopeOf(item.slot);
+	const scopeGatedMount = scope === "session" && !sessionId;
+	const [gen, setGen] = useState(0);
+	const boundSessionRef = useRef<string | null>(null);
+	const prevSessionRef = useRef(sessionId);
+	useEffect(() => {
+		if (scope === "session-maybe") {
+			if (!sessionId) return;
+			if (boundSessionRef.current === null) {
+				boundSessionRef.current = sessionId;
+				return;
+			}
+			if (boundSessionRef.current !== sessionId) {
+				boundSessionRef.current = sessionId;
+				setGen(g => g + 1);
+			}
+			return;
+		}
+		if (scope === "session" && prevSessionRef.current !== sessionId) {
+			prevSessionRef.current = sessionId;
+			setGen(g => g + 1);
+		}
+	}, [scope, sessionId]);
 	// Component-scoped CSS (daemon extracts it at compile time): inject a
 	// <style> beside the component and drop it on unmount.
 	useEffect(() => {
@@ -1395,6 +1455,7 @@ export function SlotComponentMount({
 		};
 	}, [item.css, item.cssUrl, item.extensionId, item.slot]);
 	useEffect(() => {
+		if (scopeGatedMount) return;
 		let alive = true;
 		// Daemon compile failure (item.error set + empty code): the blob
 		// import of "" would fail with a misleading "must export a default
@@ -1467,7 +1528,7 @@ export function SlotComponentMount({
 			moduleTeardown.current?.();
 			moduleTeardown.current = null;
 		};
-	}, [item.code, item.url, item.error, item.extensionId, item.slot]);
+	}, [item.code, item.url, item.error, item.extensionId, item.slot, scopeGatedMount]);
 	if (error) {
 		return (
 			<div className="gui-slot-error" role="alert">
@@ -1475,6 +1536,7 @@ export function SlotComponentMount({
 			</div>
 		);
 	}
+	if (scopeGatedMount) return null;
 	if (!Comp) return null;
 	// Extension components receive the host's live context as optional props
 	// (RPC bridge, session id, cwd, slot identity) — a component may ignore
@@ -1517,7 +1579,11 @@ export function SlotComponentMount({
 						})
 				: undefined,
 	};
-	return <Comp {...hostProps}>{children}</Comp>;
+	return (
+		<Comp key={gen} {...hostProps}>
+			{children}
+		</Comp>
+	);
 }
 
 /**

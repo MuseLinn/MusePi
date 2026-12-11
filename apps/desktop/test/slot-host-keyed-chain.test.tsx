@@ -84,6 +84,7 @@ describe("SlotComponentHost keyed dispatch", () => {
 				rpc: fake.rpc,
 				slot: "conversation.chat.node",
 				entryKey: "user",
+				sessionId: "s1",
 			}),
 		);
 		fake.setComponents([
@@ -162,5 +163,127 @@ describe("electChainWinner", () => {
 	test("no match elects nobody", () => {
 		const a = item();
 		expect(electChainWinner([a], new Map([[a, () => undefined]]), owner)).toBeNull();
+	});
+});
+
+describe("SlotComponentHost main pool and scope gate", () => {
+	let root: Root | null = null;
+	let container: HTMLDivElement | null = null;
+
+	afterEach(async () => {
+		if (root) await act(async () => root?.unmount());
+		root = null;
+		container?.remove();
+		container = null;
+		for (const attr of [
+			"data-probe-user",
+			"data-probe-tool",
+			"data-probe-legacy",
+			"data-probe-keyed",
+			"data-probe-mounts",
+		]) {
+			document.body.removeAttribute(attr);
+		}
+	});
+
+	function render(element: React.ReactElement): void {
+		container = document.createElement("div");
+		document.body.appendChild(container);
+		root = createRoot(container);
+		void act(() => {
+			root?.render(element);
+		});
+	}
+
+	test("main destinations pool legacy exact and keyed registrations; later wins", async () => {
+		const fake = fakeRpc();
+		render(createElement(SlotComponentHost as never, { rpc: fake.rpc, slot: "main.conversation" }));
+		// Render-time markers (not module-load side effects): the registry
+		// loader prefetches the legacy module, which must not count as a mount.
+		const renderMarker = (marker: string) =>
+			`export default function Probe() { document.body.setAttribute(${JSON.stringify(marker)}, "1"); return null; }`;
+		fake.setComponents([
+			{
+				slot: "main.conversation",
+				extensionId: "/pkg/legacy.ts",
+				label: "legacy",
+				order: 0,
+				error: undefined,
+				code: renderMarker("data-probe-legacy"),
+			},
+			{
+				slot: "main",
+				extensionId: "/pkg/keyed.ts",
+				label: "keyed",
+				order: 0,
+				error: undefined,
+				key: "conversation",
+				code: renderMarker("data-probe-keyed"),
+			},
+		]);
+		await until(() => document.body.hasAttribute("data-probe-keyed"));
+		expect(document.body.hasAttribute("data-probe-legacy")).toBe(false);
+	});
+
+	test("session-scoped slot without a session renders only the fallback", async () => {
+		const fake = fakeRpc();
+		render(
+			createElement(SlotComponentHost as never, {
+				rpc: fake.rpc,
+				slot: "conversation.chat.node",
+				entryKey: "user",
+				fallback: createElement("div", { "data-probe": "fallback" }),
+			}),
+		);
+		fake.setComponents([contribution("conversation.chat.node", "data-probe-user", { entryKinds: ["user"] })]);
+		await until(() => container!.querySelector('[data-probe="fallback"]') !== null);
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 60));
+		});
+		expect(document.body.hasAttribute("data-probe-user")).toBe(false);
+	});
+
+	test("session-maybe mounts adopt the first binding, then remount on later changes", async () => {
+		const fake = fakeRpc();
+		const mountsCode = [
+			"let n = 0;",
+			"export default function Probe() {",
+			"  window.MusePiReact.useEffect(() => { n++; document.body.setAttribute('data-probe-mounts', String(n)); }, []);",
+			"  return null;",
+			"}",
+		].join("\n");
+		const host = (sessionId: string | null) =>
+			createElement(SlotComponentHost as never, {
+				rpc: fake.rpc,
+				slot: "conversation.input.left",
+				sessionId,
+			});
+		render(host(null));
+		fake.setComponents([
+			{
+				slot: "conversation.input.left",
+				extensionId: "/pkg/remount.ts",
+				label: "remount",
+				order: 0,
+				error: undefined,
+				code: mountsCode,
+			},
+		]);
+		await until(() => document.body.getAttribute("data-probe-mounts") === "1");
+		// First binding is adopted without a remount.
+		await act(async () => root?.render(host("s1")));
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 60));
+		});
+		expect(document.body.getAttribute("data-probe-mounts")).toBe("1");
+		// A later binding change remounts (fresh view state per session).
+		await act(async () => root?.render(host("s2")));
+		await until(() => document.body.getAttribute("data-probe-mounts") === "2");
+		// Dropping to no session is not a binding change for session-maybe.
+		await act(async () => root?.render(host(null)));
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 60));
+		});
+		expect(document.body.getAttribute("data-probe-mounts")).toBe("2");
 	});
 });

@@ -14,7 +14,7 @@
  * |---|---|---|
  * | `main.conversation` | **single** | 完整会话页（欢迎页 + 会话 transcript） |
  * | `main.capability` | **single** | 完整能力中心页 |
- * | `shell.overlay` | **single** | 窗口级覆盖层（滚动进度轨），宿主保留回退 |
+ * | `shell.overlay` | **chain** | 窗口级覆盖层（滚动进度轨），select 选举第一命中、无命中走宿主回退 |
  * | `panel.shell` | **single** | 右侧面板外壳，与会话页独立替换 |
  * | `browser.host` | **single** | 常驻的受管浏览器宿主（webview 存活层） |
  * | `header.notifications` | **single** | 顶栏末尾的通知铃铛与其侧栏 |
@@ -106,11 +106,16 @@ export interface SlotDeclaration {
  */
 export const EXTENSION_SLOT_DECLARATION = {
 	exact: {
+		/** Root keyed page slot (dsh `main`): dispatch by entryKey
+		 *  (conversation/capability/notifications). The legacy exact names
+		 *  below remain valid and compete in the same pool — see the host's
+		 *  main resolution; new registrations should prefer `main` + `key`. */
+		main: { kind: "keyed", scope: "root" },
 		"main.conversation": { kind: "single", scope: "root" },
 		"main.capability": { kind: "single", scope: "root" },
 		/** Root-level overlay (floating scroll rail): one contributor owns the
 		 *  whole window layer; the host keeps a built-in fallback. */
-		"shell.overlay": { kind: "single", scope: "root" },
+		"shell.overlay": { kind: "chain", scope: "root" },
 		"panel.shell": { kind: "single", scope: "root" },
 		"browser.host": { kind: "single", scope: "root" },
 		/** The notification bell and its sheet, mounted as the header's last
@@ -133,24 +138,24 @@ export const EXTENSION_SLOT_DECLARATION = {
 		// 输入区(见上表)。list 组在前、single 组在后;全部 session 作用域。
 		/** 整个输入卡本身(single):占住者渲染 hero/session 两种模式,
 		 *  宿主在无贡献或编译失败时渲染内建 Composer。 */
-		"conversation.composer.bar": { kind: "single", scope: "session" },
-		"conversation.composer.dock": { kind: "list", scope: "session" },
-		"conversation.input.dock": { kind: "list", scope: "session" },
-		"conversation.input.overlay": { kind: "list", scope: "session" },
-		"conversation.input.left": { kind: "list", scope: "session" },
-		"conversation.input.right": { kind: "list", scope: "session" },
-		"conversation.input.requestDraft": { kind: "list", scope: "session" },
-		"conversation.input.for": { kind: "list", scope: "session" },
-		"conversation.input.activity": { kind: "single", scope: "session" },
-		"conversation.input.attachments": { kind: "single", scope: "session" },
-		"conversation.input.plan": { kind: "single", scope: "session" },
-		"conversation.input.permission": { kind: "single", scope: "session" },
-		"conversation.input.model": { kind: "single", scope: "session" },
-		"conversation.hero.frame": { kind: "hoc", scope: "session" },
-		"conversation.hero.brand.mark": { kind: "single", scope: "session" },
-		"conversation.hero.workspace": { kind: "single", scope: "session" },
-		"conversation.hero.agentPreset": { kind: "single", scope: "session" },
-		"conversation.hero.options": { kind: "list", scope: "session" },
+		"conversation.composer.bar": { kind: "single", scope: "session-maybe" },
+		"conversation.composer.dock": { kind: "list", scope: "session-maybe" },
+		"conversation.input.dock": { kind: "list", scope: "session-maybe" },
+		"conversation.input.overlay": { kind: "list", scope: "session-maybe" },
+		"conversation.input.left": { kind: "list", scope: "session-maybe" },
+		"conversation.input.right": { kind: "list", scope: "session-maybe" },
+		"conversation.input.requestDraft": { kind: "list", scope: "session-maybe" },
+		"conversation.input.for": { kind: "list", scope: "session-maybe" },
+		"conversation.input.activity": { kind: "single", scope: "session-maybe" },
+		"conversation.input.attachments": { kind: "single", scope: "session-maybe" },
+		"conversation.input.plan": { kind: "single", scope: "session-maybe" },
+		"conversation.input.permission": { kind: "single", scope: "session-maybe" },
+		"conversation.input.model": { kind: "single", scope: "session-maybe" },
+		"conversation.hero.frame": { kind: "hoc", scope: "session-maybe" },
+		"conversation.hero.brand.mark": { kind: "single", scope: "session-maybe" },
+		"conversation.hero.workspace": { kind: "single", scope: "session-maybe" },
+		"conversation.hero.agentPreset": { kind: "single", scope: "session-maybe" },
+		"conversation.hero.options": { kind: "list", scope: "session-maybe" },
 		/** Keyed by transcript node kind (entryKey): the host dispatches each
 		 *  node to the matching renderer (dsh `conversation.chat.node` keyed
 		 *  dispatch); no match falls back to the built-in node rendering. */

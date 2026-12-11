@@ -52,6 +52,34 @@ export interface SlotPrefixCatalogEntry {
 
 export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
+		"name": "main",
+		"kind": "keyed",
+		"scope": "root",
+		"summary": "根级 keyed 页槽：按 entryKey（`key`/`entryKinds`）派发 conversation/capability/notifications；legacy 精确名 `main.<key>` 继续有效并与 keyed 注册同池竞争（同一 order 下后注册者胜）。",
+		"registerOptions": [
+			{
+				"name": "moduleUrl",
+				"requirement": "required",
+				"type": "string (e.g. \"./page.tsx\")",
+				"doc": "扩展内相对模块路径；构建期编译成组件产物。"
+			},
+			{
+				"name": "label",
+				"requirement": "optional",
+				"type": "string",
+				"doc": "显示名（导航行、标签、错误信息）。"
+			}
+		],
+		"ownerProps": [
+			"chatView",
+			"page"
+		],
+		"declaredBy": "apps/desktop/src/app.tsx",
+		"lifetime": "core",
+		"replaceRisk": "shadows-shipped-ui",
+		"occupants": []
+	},
+	{
 		"name": "main.conversation",
 		"kind": "single",
 		"scope": "root",
@@ -119,7 +147,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	},
 	{
 		"name": "shell.overlay",
-		"kind": "single",
+		"kind": "chain",
 		"scope": "root",
 		"summary": "窗口级固定覆盖层（滚动进度轨等），组件自行 portal 到 body。",
 		"registerOptions": [
@@ -296,13 +324,13 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"ownerProps": [
@@ -337,13 +365,13 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"ownerProps": [
@@ -376,7 +404,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			}
 		],
 		"ownerProps": [
@@ -411,7 +439,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "icon",
@@ -435,7 +463,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "provides",
 				"requirement": "optional",
 				"type": "readonly string[]",
-				"doc": "本组件渲染的子席位（dsh `children` 声明）；如设置页声明它渲染的页内行席位。"
+				"doc": "本组件渲染的子插槽（dsh `children` 声明）；如设置页声明它渲染的页内行插槽。"
 			}
 		],
 		"ownerProps": [
@@ -618,13 +646,13 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"ownerProps": [
@@ -640,7 +668,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.composer.bar",
 		"kind": "single",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "整个输入卡（hero 与 session 两种模式）。",
 		"registerOptions": [
 			{
@@ -676,7 +704,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.composer.dock",
 		"kind": "list",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "输入卡下方的整行条目（读数类，自居中）。",
 		"registerOptions": [
 			{
@@ -695,13 +723,13 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"ownerProps": [
@@ -730,7 +758,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.input.dock",
 		"kind": "list",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "输入卡上方的整行条目（队列、待办）。",
 		"registerOptions": [
 			{
@@ -749,13 +777,13 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"ownerProps": [
@@ -770,7 +798,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.input.overlay",
 		"kind": "list",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "输入卡内的浮层（list）。",
 		"registerOptions": [
 			{
@@ -789,13 +817,13 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"ownerProps": [
@@ -810,7 +838,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.input.left",
 		"kind": "list",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "工具栏左端（list）。",
 		"registerOptions": [
 			{
@@ -829,13 +857,13 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"ownerProps": [
@@ -851,7 +879,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.input.right",
 		"kind": "list",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "提交键之前的紧凑控件（list）。",
 		"registerOptions": [
 			{
@@ -870,13 +898,13 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"ownerProps": [
@@ -892,7 +920,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.input.requestDraft",
 		"kind": "list",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "草稿初始化钩子（list）。",
 		"registerOptions": [
 			{
@@ -911,13 +939,13 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"ownerProps": [
@@ -932,7 +960,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.input.for",
 		"kind": "list",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "「为…生成的输入」上下文（list）。",
 		"registerOptions": [
 			{
@@ -951,13 +979,13 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"ownerProps": [
@@ -972,7 +1000,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.input.activity",
 		"kind": "single",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "模型选择器之后的动作（single）。",
 		"registerOptions": [
 			{
@@ -1000,7 +1028,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.input.attachments",
 		"kind": "single",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "附件栏（single）。",
 		"registerOptions": [
 			{
@@ -1028,7 +1056,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.input.plan",
 		"kind": "single",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "计划控件（single）。",
 		"registerOptions": [
 			{
@@ -1056,7 +1084,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.input.permission",
 		"kind": "single",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "权限控件（single）。",
 		"registerOptions": [
 			{
@@ -1084,7 +1112,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.input.model",
 		"kind": "single",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "模型选择器（single）。",
 		"registerOptions": [
 			{
@@ -1112,7 +1140,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.hero.frame",
 		"kind": "hoc",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "欢迎区外框（hoc）：收到宿主内容作为 `children`，必须原样渲染。",
 		"registerOptions": [
 			{
@@ -1145,7 +1173,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.hero.brand.mark",
 		"kind": "single",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "空态品牌标记（single）。",
 		"registerOptions": [
 			{
@@ -1170,7 +1198,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.hero.workspace",
 		"kind": "single",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "空态工作区/项目选择（single）。",
 		"registerOptions": [
 			{
@@ -1197,7 +1225,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.hero.agentPreset",
 		"kind": "single",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "空态工作模式选择（single）。",
 		"registerOptions": [
 			{
@@ -1224,7 +1252,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 	{
 		"name": "conversation.hero.options",
 		"kind": "list",
-		"scope": "session",
+		"scope": "session-maybe",
 		"summary": "空态输入卡下方的快捷选项（list）。",
 		"registerOptions": [
 			{
@@ -1243,13 +1271,13 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"ownerProps": [
@@ -1283,13 +1311,13 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			},
 			{
 				"name": "entryKinds",
@@ -1332,7 +1360,7 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "availability",
@@ -1383,13 +1411,13 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"declaredBy": "apps/desktop/src/components/RightRail.tsx",
@@ -1399,7 +1427,7 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 	},
 	{
 		"prefix": "settings.item.",
-		"summary": "设置卡片与页内行：`settings.item.<extId>` 进扩展中心，`settings.item.<page>.<row>` 由声明该页的插件在其页内声明位置渲染（dsh `children` = 声明即授权）；壳不按前缀兜底渲染，未被页面声明的席位不渲染。",
+		"summary": "设置卡片与页内行：`settings.item.<extId>` 进扩展中心，`settings.item.<page>.<row>` 由声明该页的插件在其页内声明位置渲染（dsh `children` = 声明即授权）；壳不按前缀兜底渲染，未被页面声明的插槽不渲染。",
 		"suffix": "`<extId>` or `<page>.<row>`",
 		"registerOptions": [
 			{
@@ -1418,7 +1446,7 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			}
 		],
 		"declaredBy": "apps/desktop/src/plugins/ui-settings-appearance/page.tsx（页内行）；apps/desktop/src/components/ExtensionsCenter.tsx（扩展卡片）",
@@ -1459,13 +1487,13 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			},
 			{
 				"name": "id",
 				"requirement": "optional",
 				"type": "string",
-				"doc": "list 座位内的条目身份；同插件可在同一座位挂多条，第三方可按 id 精确替换。"
+				"doc": "list 插槽内的条目身份；同插件可在同一插槽挂多条，第三方可按 id 精确替换。"
 			}
 		],
 		"declaredBy": "apps/desktop/src/components/settings-sections/session-memory.tsx",
@@ -1494,7 +1522,7 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"name": "order",
 				"requirement": "optional",
 				"type": "number",
-				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
+				"doc": "list 插槽的渲染顺序（升序，默认按注册顺序）。"
 			}
 		],
 		"declaredBy": "apps/desktop/src/components/session-info-card.tsx",
