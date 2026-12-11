@@ -42,6 +42,9 @@ export interface GroupServiceDeps {
 	groupActivity?(groupId: string): { text: string; working: boolean; updatedAt: number } | null;
 	/** 房间被删除时拆掉它的会话（journal、物化行、transcript）。 */
 	deleteSession(sessionId: string): Promise<void>;
+	/** Clear the room's scoped memory (`group:<id>`) on delete, best-effort.
+	 *  Absent leaves the memory store behind like the identity-only fallback. */
+	scrubGroupMemory?(groupId: string): Promise<void>;
 	/**
 	 * 决策服务的答案：`auto` 规则问它「该谁答」。
 	 *
@@ -215,6 +218,7 @@ export class GroupService implements DaemonService {
 		if (!readGroup(groupId, agentDir)) return { ok: false };
 		const sessionId = this.#deps.groupSession(groupId);
 		if (sessionId) await this.#deps.deleteSession(sessionId);
+		await this.#deps.scrubGroupMemory?.(groupId).catch(() => {});
 		deleteGroup(groupId, agentDir);
 		return { ok: true };
 	}

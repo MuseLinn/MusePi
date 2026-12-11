@@ -78,6 +78,13 @@ import type { DaemonService } from "./types";
 
 /** The host surface delete needs; structural so the service stays unit-testable. */
 export interface BotServiceDeps {
+	/** Whole-footprint deletion, host-side: EVERY session the bot owns
+	 *  (promoted branches included), its routines disabled, its memory
+	 *  cleared, delegation records and dangling group references scrubbed,
+	 *  its daemon-assigned workspace removed, then the identity. Throws on a
+	 *  streaming session before mutating anything. When present this is the
+	 *  delete path; absent, the single-session fallback below applies. */
+	deleteBotEverywhere?(botId: string): Promise<void>;
 	/** The bot's own session, resolved by the host (owner marking, not cwd). */
 	botSession(botId: string): string | null;
 	/** Host teardown: journal, materialized row, transcript, subagent children.
@@ -526,6 +533,14 @@ export class BotService implements DaemonService {
 		// row another window already removed. Read before any teardown so an
 		// unknown id never deletes a lookalike session.
 		if (!readBot(botId, agentDir)) return { ok: false };
+		if (this.#deps.deleteBotEverywhere) {
+			// The host scrubs the whole footprint (all owned sessions, routines,
+			// memory, works, group references, default workspace, identity) and
+			// throws on a streaming session before mutating anything.
+			await this.#deps.deleteBotEverywhere(botId);
+			this.#notifyChanged();
+			return { ok: true };
+		}
 		// The host resolves the bot's session on the owner marking (never on a
 		// directory, which a project session could share) and its own tear-down
 		// refuses a streaming turn — so an in-flight delete removes nothing.

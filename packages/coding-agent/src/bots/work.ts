@@ -15,7 +15,7 @@
 import { randomBytes } from "node:crypto";
 import { type Dirent, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getAgentDir, isEnoent } from "@musepi/pi-utils";
+import { getAgentDir, isEnoent, removeSyncWithRetries } from "@musepi/pi-utils";
 
 export type BotWorkStatus = "running" | "done" | "failed" | "cancelled";
 
@@ -135,6 +135,26 @@ export function listBotWorks(
 		works.push(work);
 	}
 	return works.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/**
+ * Delete every delegation record involving one bot (either side).
+ *
+ * A deleted bot's handed-out and handed-to work is history only the dead
+ * could read: the records would otherwise sit in `works/` forever, still
+ * answering `check_work` for a bot that no longer exists. Returns how many
+ * records went.
+ */
+export function deleteBotWorks(botId: string, agentDir: string = getAgentDir()): number {
+	const doomed = listBotWorks({}, agentDir).filter(work => work.fromBotId === botId || work.toBotId === botId);
+	for (const work of doomed) {
+		try {
+			removeSyncWithRetries(workPath(work.id, agentDir));
+		} catch {
+			// One stuck file must not stop the rest of the scrub.
+		}
+	}
+	return doomed.length;
 }
 
 /**

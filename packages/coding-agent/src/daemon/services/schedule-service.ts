@@ -444,6 +444,31 @@ export class ScheduleService implements DaemonService {
 		return { tasks: this.#cronTasks };
 	}
 
+	/**
+	 * Disable every routine owned by one bot. Called when the bot is deleted:
+	 * the tasks stay visible in the task center (the person's record of what
+	 * existed` — disabling is reversible, deleting is not), but they stop
+	 * firing into a session that can never be created again.
+	 */
+	disableForBot(botId: string): number {
+		let disabled = 0;
+		for (const task of this.#cronTasks) {
+			const target = targetOf(task);
+			const owned =
+				createSpecOf(task).botId === botId || (target.kind === "session" && target.sessionId === `bot:${botId}`);
+			if (owned && task.enabled) {
+				task.enabled = false;
+				task.state.nextRunAt = undefined;
+				disabled += 1;
+			}
+		}
+		if (disabled > 0) {
+			saveCronTasks(this.#cronTasks);
+			this.#deps.onCronsChanged();
+		}
+		return disabled;
+	}
+
 	/** RPC cron.runNow：立即在全新会话中执行一次任务（fire-and-forget）。 */
 	runNow(params: unknown): { ok: true; tasks: CronTask[] } {
 		const { id } = (params ?? {}) as { id?: string };

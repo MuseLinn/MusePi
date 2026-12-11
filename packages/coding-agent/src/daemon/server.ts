@@ -774,6 +774,9 @@ export class DaemonServer {
 		// 会话（按 owner 认，不按目录），工作目录保留（见服务头注释）。
 		this.#services.register(
 			new BotService(() => this.#host.agentDir(), {
+				deleteBotEverywhere: async botId => {
+					await this.#host.deleteBotEverywhere(botId);
+				},
 				botSession: botId => this.#host.findBotSession(botId),
 				deleteSession: sessionId => this.#host.deleteSession(sessionId),
 				botActivity: botId => this.#host.botActivity(botId),
@@ -802,6 +805,7 @@ export class DaemonServer {
 		this.#services.register(
 			new GroupService(() => this.#host.agentDir(), {
 				groupSession: groupId => this.#host.findGroupSession(groupId),
+				scrubGroupMemory: groupId => this.#host.clearGroupMemory(groupId),
 				groupActivity: groupId => this.#host.groupActivity(groupId),
 				deleteSession: sessionId => this.#host.deleteSession(sessionId),
 				decide: async input => this.#host.decideGroupResponder(input),
@@ -869,6 +873,9 @@ export class DaemonServer {
 			onCronsChanged: () => this.#services.get<EventService>("events").broadcastCronsChanged(),
 		});
 		this.#services.register(schedule);
+		// Bot deletion disables the bot's routines through the schedule
+		// service that owns the in-memory task list (the host cannot reach it).
+		this.#host.setBotRoutineDisabler(botId => schedule.disableForBot(botId));
 		this.#services.register(
 			new ExtensionService({
 				settings: () => this.#host.settings(),

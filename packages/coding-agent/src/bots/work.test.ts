@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBotWork, listBotWorks, readBotWork, updateBotWork } from "./work";
+import { createBotWork, deleteBotWorks, listBotWorks, readBotWork, updateBotWork } from "./work";
 
 function tempDir(): string {
 	return mkdtempSync(join(tmpdir(), "bot-work-"));
@@ -21,6 +21,18 @@ describe("bot work store", () => {
 			status: "running",
 		});
 		expect(readBotWork("w999-nope", dir)).toBeNull();
+	});
+
+	test("deleting a bot removes its works from both sides and only those", () => {
+		const dir = tempDir();
+		const handedOut = createBotWork({ fromBotId: "chief", toBotId: "writer", task: "画图" }, dir, 1_000);
+		const handedIn = createBotWork({ fromBotId: "helper", toBotId: "chief", task: "整理" }, dir, 2_000);
+		const untouched = createBotWork({ fromBotId: "helper", toBotId: "writer", task: "别的" }, dir, 3_000);
+		expect(deleteBotWorks("chief", dir)).toBe(2);
+		expect(readBotWork(handedOut.id, dir)).toBeNull();
+		expect(readBotWork(handedIn.id, dir)).toBeNull();
+		expect(readBotWork(untouched.id, dir)).not.toBeNull();
+		expect(deleteBotWorks("chief", dir)).toBe(0);
 	});
 
 	test("a cancelled work stays cancelled when its turn later settles", () => {

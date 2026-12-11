@@ -24,11 +24,29 @@ function pickOwnedSession(
 	return null;
 }
 
+/** Every session owned by one identity, in row order. Branches promoted from
+ *  a bot's conversation carry the same owner, so "the bot's sessions" is a
+ *  set, not a single row — deletion needs the whole set. */
+export function pickOwnedSessions(
+	rows: readonly { sessionId: string; owner: SessionOwner | null }[],
+	kind: OwnedKind,
+	id: string,
+): string[] {
+	return rows.filter(row => row.owner?.kind === kind && row.owner.id === id).map(row => row.sessionId);
+}
+
 export function pickBotSession(
 	rows: readonly { sessionId: string; owner: SessionOwner | null }[],
 	botId: string,
 ): string | null {
 	return pickOwnedSession(rows, "bot", botId);
+}
+
+export function pickBotSessions(
+	rows: readonly { sessionId: string; owner: SessionOwner | null }[],
+	botId: string,
+): string[] {
+	return pickOwnedSessions(rows, "bot", botId);
 }
 
 export function pickGroupSession(

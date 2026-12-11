@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { isolateConfigRootForTest, restoreConfigRootForTest } from "../../test/helpers/isolate-agent-dir";
 import { type CronTask, loadCronTasks, saveCronTasks } from "./crons";
+import { ScheduleService } from "./services/schedule-service";
 
 /**
  * A scheduled task can belong to a bot.
@@ -58,6 +59,33 @@ describe("a scheduled task's bot owner", () => {
 		// Absent rather than an empty string: "" would be a bot id the daemon
 		// would then try to resolve, and fail on, at run time.
 		expect(loaded && "botId" in loaded ? loaded.botId : undefined).toBeUndefined();
+	});
+
+	it("disableForBot stops the deleted bot's routines and leaves others enabled", async () => {
+		await freshConfigRoot();
+		saveCronTasks([
+			task({ id: "cron-bot", botId: "hagen" }),
+			task({ id: "cron-other", botId: "leo" }),
+			task({ id: "cron-anon" }),
+		]);
+		const service = new ScheduleService({
+			createSession: async () => ({ sessionId: "s" }),
+			get: () => undefined,
+			deleteSession: async () => {},
+			onCronsChanged: () => {},
+		});
+		service.start();
+		try {
+			expect(service.disableForBot("hagen")).toBe(1);
+			const byId = new Map(loadCronTasks().map(loaded => [loaded.id, loaded.enabled]));
+			expect(byId.get("cron-bot")).toBe(false);
+			expect(byId.get("cron-other")).toBe(true);
+			expect(byId.get("cron-anon")).toBe(true);
+			// Idempotent: a second scrub disables nothing new.
+			expect(service.disableForBot("hagen")).toBe(0);
+		} finally {
+			service.stop();
+		}
 	});
 
 	it("keeps a bot-owned task's own cwd in the file, even though the run ignores it", async () => {

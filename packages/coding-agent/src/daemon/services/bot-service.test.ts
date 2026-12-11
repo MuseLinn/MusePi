@@ -180,6 +180,22 @@ describe("BotService", () => {
 		expect(readBot("marvin", agentDir)?.name).toBe("Marvin");
 	});
 
+	it("routes deletion through the host's whole-footprint scrub when supplied", async () => {
+		const agentDir = tempAgentDir();
+		const scrubbed: string[] = [];
+		const service = new BotService(agentDir, {
+			...fakeHost().deps,
+			deleteBotEverywhere: async botId => {
+				scrubbed.push(botId);
+			},
+		});
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(await service.delete({ id: "marvin" })).toEqual({ ok: true });
+		expect(scrubbed).toEqual(["marvin"]);
+		// The service-level deleteBot did not run: the dep owns the identity too.
+		expect(readBot("marvin", agentDir)).not.toBeNull();
+	});
+
 	it("deletes a bot that never had a session", async () => {
 		const agentDir = tempAgentDir();
 		writeBot({ id: "marvin", name: "Marvin" }, agentDir);

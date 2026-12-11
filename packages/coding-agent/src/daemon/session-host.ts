@@ -46,11 +46,12 @@ import { MaterializedView, messageKey, type Static, type sessionSnapshot } from 
 import { botLaneSettings, botPermissionSettings, canBotReachBot } from "../bots/lane-policy";
 import { BOT_PROFILE_NAME_MAX, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
 import { renderBotPersona } from "../bots/persona";
-import { pickBotSession, pickGroupSession } from "../bots/session-lookup";
+import { pickBotSession, pickBotSessions, pickGroupSession } from "../bots/session-lookup";
 import {
 	type BotIdentity,
 	botHasAvatarPhoto,
 	botNameForListing,
+	botWorkspaceDir,
 	deleteBot,
 	listBots,
 	readBot,
@@ -61,7 +62,7 @@ import {
 } from "../bots/store";
 import { renderBotTeamSection } from "../bots/team-prompt";
 import { applyBotTemplate, listBotTemplates, readBotTemplate } from "../bots/templates";
-import { type BotWork, createBotWork, listBotWorks, readBotWork, updateBotWork } from "../bots/work";
+import { type BotWork, createBotWork, deleteBotWorks, listBotWorks, readBotWork, updateBotWork } from "../bots/work";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
@@ -1992,16 +1993,12 @@ export class DaemonSessionHost {
 				const bot = readBot(input.botId, dir);
 				if (!bot) return { error: `no bot "${input.botId}" exists` };
 				if (bot.main === true) return { error: "the main bot cannot be deleted" };
-				// Same order as bot.delete: the conversation goes first, and a
-				// streaming refusal leaves identity and session both intact.
-				const sessionId = this.findBotSession(input.botId);
 				try {
-					if (sessionId) await this.deleteSession(sessionId);
+					const deleted = await this.deleteBotEverywhere(input.botId);
+					return { botId: bot.id, name: deleted.name };
 				} catch (error) {
 					return { error: error instanceof Error ? error.message : String(error) };
 				}
-				deleteBot(input.botId, dir);
-				return { botId: bot.id, name: bot.name };
 			},
 			archiveBot: input => {
 				const dir = agentDir();
@@ -2028,6 +2025,9 @@ export class DaemonSessionHost {
 				} catch (error) {
 					return { error: error instanceof Error ? error.message : String(error) };
 				}
+				await this.clearGroupMemory(input.groupId).catch(error => {
+					logger.warn("group delete: clearing memory failed", { groupId: input.groupId, error: String(error) });
+				});
 				deleteGroup(input.groupId, dir);
 				return { groupId: group.id, name: group.name };
 			},
@@ -2787,10 +2787,10 @@ export class DaemonSessionHost {
 		};
 	}
 
-	findBotSession(botId: string): string | null {
-		// The live snapshot header carries the owner only when the SDK wrote it;
-		// the persisted row is the authority for a session whose live view has
-		// no owner, so a live row never shadows a persisted one with null.
+	/** Every live/persisted session's owner, live header first with the
+	 *  persisted row as authority where the live view has none. One collection
+	 *  behind every owner lookup, so they cannot drift apart. */
+	#sessionOwners(): Array<{ sessionId: string; owner: SessionOwner | null }> {
 		const owners = new Map<string, SessionOwner | null>();
 		for (const [id, live] of this.#sessions) {
 			const header = live.view.snapshot().header as { owner?: SessionOwner };
@@ -2799,10 +2799,18 @@ export class DaemonSessionHost {
 		for (const row of this.#store.list()) {
 			if (owners.get(row.sessionId) == null) owners.set(row.sessionId, row.owner);
 		}
-		return pickBotSession(
-			[...owners].map(([sessionId, owner]) => ({ sessionId, owner })),
-			botId,
-		);
+		return [...owners].map(([sessionId, owner]) => ({ sessionId, owner }));
+	}
+
+	findBotSession(botId: string): string | null {
+		return pickBotSession(this.#sessionOwners(), botId);
+	}
+
+	/** EVERY session the bot owns — its one continuous conversation plus any
+	 *  branch promoted out of it. Deletion needs the whole set; the singular
+	 *  lookup above deliberately answers "the conversation to open". */
+	findBotSessions(botId: string): string[] {
+		return pickBotSessions(this.#sessionOwners(), botId);
 	}
 
 	/** 一个房间只有一条共享时间线：返回这条会话的 id，`null` 表示还没有。
@@ -2810,18 +2818,111 @@ export class DaemonSessionHost {
 	 *  判据与 bot 同一条——owner 标记，不是目录。房间会话与 bot 会话的区别只在
 	 *  owner 的 kind，两者共用 session-lookup 的实现。 */
 	findGroupSession(groupId: string): string | null {
-		const owners = new Map<string, SessionOwner | null>();
-		for (const [id, live] of this.#sessions) {
-			const header = live.view.snapshot().header as { owner?: SessionOwner };
-			owners.set(id, header?.owner ?? null);
+		return pickGroupSession(this.#sessionOwners(), groupId);
+	}
+
+	/** Erase one identity scope's memory store (`bot:<id>` / `group:<id>`),
+	 *  through the active backend's own clear — the same derivation the
+	 *  runtime wrote with, so panel and agent never disagree about which
+	 *  store that was. Best-effort by contract of the callers: a backend that
+	 *  refuses must not resurrect a deleted identity. */
+	async #clearScopeMemory(scope: string, cwd: string): Promise<void> {
+		const settings = this.settings();
+		if (!settings) return;
+		const { resolveMemoryBackend } = await import("../memory-backend/resolve");
+		const { memoryDirectoryFor } = await import("../memory-backend/memory-directory");
+		const backend = await resolveMemoryBackend(settings);
+		await backend.clear(this.agentDir(), memoryDirectoryFor(cwd, scope));
+	}
+
+	/** Clear a deleted room's scoped memory. Public for the group service's
+	 *  delete path, which reaches the host through a dep like everything else. */
+	async clearGroupMemory(groupId: string): Promise<void> {
+		await this.#clearScopeMemory(`group:${groupId}`, groupWorkspaceDir(groupId, this.agentDir()));
+	}
+
+	/** The routine disabler the daemon wires to its schedule service: the
+	 *  cron store lives there, so the host gets a provider rather than
+	 *  reaching into another instance's state (the scheduled-task chain). */
+	#botRoutineDisabler: ((botId: string) => number) | null = null;
+	setBotRoutineDisabler(fn: (botId: string) => number): void {
+		this.#botRoutineDisabler = fn;
+	}
+
+	/**
+	 * Delete a bot with its whole footprint — the alignment the references
+	 * promise when they say "delete": every session it owns (branches
+	 * included), its routines disabled (visible, reversible, never firing
+	 * into nothing), its scoped memory cleared, delegation records naming
+	 * it removed, group memberships scrubbed (a room it alone populated
+	 * goes with it, session included), its daemon-assigned workspace
+	 * removed, then the identity itself. An explicit workspace — possibly
+	 * the person's own project — is never touched.
+	 *
+	 * A streaming session anywhere in scope refuses BEFORE anything is
+	 * mutated: the precheck is the whole set's, so a delete either happens
+	 * completely or not at all. Memory/routine/file scrubs after the
+	 * sessions are best-effort (logged): refusing mid-scrub would strand a
+	 * half-deleted bot the person can neither open nor re-delete cleanly.
+	 */
+	async deleteBotEverywhere(botId: string): Promise<{ name: string }> {
+		const dir = this.agentDir();
+		const identity = readBot(botId, dir);
+		if (!identity) throw new Error(`unknown bot "${botId}"`);
+		if (identity.main === true) throw new Error("the main bot cannot be deleted");
+		const groups = listGroups(dir);
+		const doomedGroups = groups.filter(group => group.memberIds.includes(botId) && group.memberIds.length === 1);
+		const doomedGroupIds = new Set(doomedGroups.map(group => group.id));
+		const sessionIds = this.findBotSessions(botId);
+		const groupSessionIds = doomedGroups
+			.map(group => this.findGroupSession(group.id))
+			.filter((sessionId): sessionId is string => sessionId !== null);
+		for (const sessionId of [...sessionIds, ...groupSessionIds]) {
+			const live = this.get(sessionId);
+			if (live && (live.view.snapshot().state.isStreaming || live.agentSession.isStreaming)) {
+				throw new Error("Cannot delete the session while streaming.");
+			}
 		}
-		for (const row of this.#store.list()) {
-			if (owners.get(row.sessionId) == null) owners.set(row.sessionId, row.owner);
+		try {
+			this.#botRoutineDisabler?.(botId);
+		} catch (error) {
+			logger.warn("bot delete: disabling routines failed", { botId, error: String(error) });
 		}
-		return pickGroupSession(
-			[...owners].map(([sessionId, owner]) => ({ sessionId, owner })),
-			groupId,
-		);
+		for (const sessionId of sessionIds) await this.deleteSession(sessionId);
+		for (const sessionId of groupSessionIds) await this.deleteSession(sessionId);
+		const botCwd = identity.workspace?.trim() || botWorkspaceDir(botId, dir);
+		await this.#clearScopeMemory(`bot:${botId}`, botCwd).catch(error => {
+			logger.warn("bot delete: clearing memory failed", { botId, error: String(error) });
+		});
+		try {
+			deleteBotWorks(botId, dir);
+		} catch (error) {
+			logger.warn("bot delete: scrubbing works failed", { botId, error: String(error) });
+		}
+		for (const group of groups) {
+			if (!group.memberIds.includes(botId)) continue;
+			if (doomedGroupIds.has(group.id)) {
+				deleteGroup(group.id, dir);
+				await this.clearGroupMemory(group.id).catch(error => {
+					logger.warn("bot delete: clearing doomed group memory failed", {
+						groupId: group.id,
+						error: String(error),
+					});
+				});
+				continue;
+			}
+			const memberIds = group.memberIds.filter(id => id !== botId);
+			const next: GroupIdentity = { ...group, memberIds, adminIds: adminsOf({ ...group, memberIds }) };
+			next.responder = responderOf(next);
+			writeGroup(next, dir);
+		}
+		if (!identity.workspace?.trim()) {
+			await removeWithRetries(botWorkspaceDir(botId, dir)).catch(error => {
+				logger.warn("bot delete: removing default workspace failed", { botId, error: String(error) });
+			});
+		}
+		deleteBot(botId, dir);
+		return { name: identity.name };
 	}
 
 	/** 房间最后说了什么，用于列表预览。与 botActivity 同源同形。 */
