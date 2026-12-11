@@ -1120,6 +1120,9 @@ export class DaemonServer {
 					if (live) this.#resumeLiveByConn.set(conn, live as LiveSession);
 					else this.#resumeLiveByConn.delete(conn);
 				},
+				setResumePending: (conn, pending) => {
+					this.#resumePendingByConn.set(conn, pending as unknown as Promise<LiveSession | null>);
+				},
 				resolveLive: sessionId => this.#host.get(sessionId),
 				activateLive: sessionId => this.#host.activate(sessionId),
 				projectionsSnapshot: sessionId => this.#host.projectionsSnapshot(sessionId),
@@ -1490,6 +1493,13 @@ export class DaemonServer {
 	 *  by the client's sessionId guard, or mixed). WeakMap so a dropped
 	 *  connection never leaks its LiveSession reference. */
 	#resumeLiveByConn = new WeakMap<object, LiveSession>();
+
+	/** Background-activation attach, PER CONNECTION: a snapshot-first
+	 *  resume of a history session registers the in-flight activation here;
+	 *  catchupIfNeeded consumes it and attaches this connection when the
+	 *  activation lands (touch + subscribe replay the same pending
+	 *  approvals/asks/projection baseline an eager attach would have). */
+	#resumePendingByConn = new WeakMap<object, Promise<LiveSession | null>>();
 
 	/** Lazily start the LAN pair endpoint (pair.resolve only). Bound to
 	 *  0.0.0.0 so the mobile app can fetch the full collab link from a
@@ -2346,6 +2356,8 @@ export class DaemonServer {
 		// connections (A could attach to B's just-resumed session).
 		const live = this.#resumeLiveByConn.get(conn);
 		this.#resumeLiveByConn.delete(conn);
+		const pending = this.#resumePendingByConn.get(conn);
+		this.#resumePendingByConn.delete(conn);
 		try {
 			if (typeof p.cursor === "number") {
 				await this.#host.catchup(p.sessionId, p.cursor, conn);
@@ -2354,6 +2366,20 @@ export class DaemonServer {
 			if (live) {
 				this.#host.touch(live.sessionId);
 				await this.#host.subscribe(live.sessionId, conn);
+			} else if (pending) {
+				// Snapshot-first resume of a history session: the response is
+				// already written, so attach when the background activation
+				// lands instead of holding this connection's request loop
+				// behind it. subscribe() replays pending approvals/asks and
+				// the projection baseline, converging to the eager-attach
+				// state; a failed activation (null) stays snapshot-only.
+				void pending
+					.then(async activated => {
+						if (!activated) return;
+						this.#host.touch(activated.sessionId);
+						await this.#host.subscribe(activated.sessionId, conn);
+					})
+					.catch(() => {});
 			}
 		}
 	}

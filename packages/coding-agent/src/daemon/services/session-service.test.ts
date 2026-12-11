@@ -122,6 +122,71 @@ describe("SessionService (P2 cordis 化首服务)", () => {
 		expect(r.compactedThrough).toBe(false);
 	});
 
+	it("resume: history session ships the snapshot without awaiting activation; pending registration resolves to the live handle", async () => {
+		// Regression (2026-12-11 GUI hang): a cold history open waited for
+		// activation (discovery + AgentSession build over the session cwd)
+		// before the snapshot response was written, so a slow activation
+		// left the GUI on the previous screen for tens of seconds although
+		// the snapshot was already in hand. Snapshot-first: the response
+		// resolves while activation is still pending; the pending promise
+		// registered for this connection resolves to the live handle when
+		// the background build lands (server attaches then).
+		let release!: (handle: { autoTitle: boolean }) => void;
+		const activation = new Promise<{ autoTitle: boolean }>(resolve => {
+			release = resolve;
+		});
+		let activated = 0;
+		let pendingConn: unknown = "unset";
+		let pending!: Promise<unknown>;
+		let registeredLive: unknown = "unset";
+		const svc = new SessionService(
+			deps({
+				snapshot: async () => ({ entries: [{ seq: 1 }] }),
+				resolveLive: () => undefined,
+				activateLive: () => {
+					activated += 1;
+					return activation;
+				},
+				setResumeLive: (_conn, l) => {
+					registeredLive = l;
+				},
+				setResumePending: (conn, p) => {
+					pendingConn = conn;
+					pending = p as Promise<unknown>;
+				},
+			}),
+		);
+		const conn = { id: "conn-9" };
+		const r = await svc.resume({ sessionId: "s1" }, conn);
+		expect(activated).toBe(1);
+		expect(r.stream).toBeNull();
+		expect(r.snapshot.entries).toEqual([{ seq: 1 }]);
+		expect(registeredLive).toBeNull();
+		expect(pendingConn).toBe(conn);
+		expect(pending).not.toBeNull();
+		const handle = { autoTitle: true };
+		release(handle);
+		expect(await pending).toBe(handle);
+	});
+
+	it("resume: a failed background activation resolves pending to null (snapshot-only degradation)", async () => {
+		let pending: Promise<unknown> | null = null;
+		const svc = new SessionService(
+			deps({
+				resolveLive: () => undefined,
+				activateLive: async () => {
+					throw new Error("Unknown session: s1");
+				},
+				setResumePending: (_conn, p) => {
+					pending = p as Promise<unknown>;
+				},
+			}),
+		);
+		const r = await svc.resume({ sessionId: "s1" }, { id: "c" });
+		expect(r.stream).toBeNull();
+		expect(await pending).toBeNull();
+	});
+
 	it("resume: compactedThrough when requested cursor predates the compaction checkpoint", async () => {
 		const svc = new SessionService(
 			deps({

@@ -5238,10 +5238,11 @@ export class DaemonSessionHost {
 		// Explicit stream attach: history sessions (idle-closed / pre-restart)
 		// reactivate on demand so a client that wants the LIVE stream (send
 		// path, resync fallback) gets one, not a dead snapshot. The desktop
-		// open path deliberately does NOT come through here — it opens
-		// snapshot-first via session.resume (P0-6) and only activates on
-		// send/branch, so merely viewing a history session never spins up an
-		// AgentSession / MCP / discovery (MAX_LIVE_SESSIONS stays meaningful).
+		// open path opens snapshot-first via session.resume (P0-6): resume
+		// kicks this same activation in the BACKGROUND (deduped by
+		// #activating) and ships the snapshot immediately, so viewing a
+		// history session paints without waiting for AgentSession / MCP /
+		// discovery to spin up — the attach below then joins that build.
 		let live = this.#sessions.get(sessionId);
 		if (!live) live = await this.activate(sessionId);
 		// Multi-subscription per connection: envelopes carry `sessionId`, so
