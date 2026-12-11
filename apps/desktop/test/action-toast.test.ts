@@ -87,11 +87,50 @@ function closeFirst(): void {
 	act(() => close.click());
 }
 
+/** Recorded `element.animate()` calls: the deck's motion surface in a DOM with no layout. */
+interface RecordedAnimation {
+	element: HTMLElement;
+	keyframes: unknown;
+}
+
+let recordedAnimations: RecordedAnimation[] = [];
+let restoreAnimate: (() => void) | undefined;
+
+/** Replace `animate` with a recorder for one test; restored in `afterEach`. */
+function recordAnimations(): void {
+	recordedAnimations = [];
+	const original = HTMLElement.prototype.animate;
+	HTMLElement.prototype.animate = function (this: HTMLElement, keyframes: Keyframe[] | PropertyIndexedKeyframes) {
+		recordedAnimations.push({ element: this, keyframes });
+		return {
+			cancel: () => {},
+			finish: () => {},
+			playState: "finished",
+			onfinish: null,
+		} as unknown as Animation;
+	};
+	restoreAnimate = () => {
+		if (original) HTMLElement.prototype.animate = original;
+		else delete (HTMLElement.prototype as { animate?: unknown }).animate;
+		restoreAnimate = undefined;
+	};
+}
+
+/** The first keyframe's opacity of the first animation started on `element`. */
+function firstOpacityOn(element: HTMLElement): number | undefined {
+	const call = recordedAnimations.find(record => record.element === element);
+	if (!call) return undefined;
+	const frames = call.keyframes as Array<{ opacity?: number | string }>;
+	const opacity = frames[0]?.opacity;
+	return typeof opacity === "number" ? opacity : opacity === undefined ? undefined : Number(opacity);
+}
+
 afterEach(() => {
 	while (roots.length > 0) {
 		const root = roots.pop();
 		if (root) act(() => root.unmount());
 	}
+	restoreAnimate?.();
 	// Drain by dismissing whatever is left; ids are monotonic so this cannot
 	// disturb a later test's expectations.
 	for (const toast of getToasts()) dismissActionToast(toast.id);
@@ -355,6 +394,63 @@ describe("the deck's shape", () => {
 		// only CSS can apply, so what a DOM test can pin is that each row is still
 		// its own element with its own box rather than a 10px stripe.
 		expect(cards.every(card => card.querySelector(".gui-notification-face") !== null)).toBe(true);
+	});
+
+	test("a newly arrived card animates in instead of popping into place", () => {
+		recordAnimations();
+		mountStack();
+		act(() => void pushActionToast({ message: "arriving" }));
+		// The arrival carries the motion every other surface gives a new card:
+		// it slides/fades in from the edge rather than appearing at rest in the
+		// frame it lands (the enter keyframes existed but nothing played them).
+		expect(firstOpacityOn(toastElement())).toBe(0);
+
+		act(() => void pushActionToast({ message: "second arrival", dedupeKey: "second-arrival" }));
+		const newest = rows().at(-1)!;
+		expect(firstOpacityOn(newest)).toBe(0);
+	});
+
+	test("dismissing the head lets the next card take its slot at once", () => {
+		// `popLayout` in the reference: the leaving card exits flow the instant
+		// it is dismissed, so the card behind it slides into the head's slot
+		// immediately (and a second close lands under the pointer) instead of
+		// waiting out the 240ms exit before anything moves.
+		vi.useFakeTimers();
+		mountStack();
+		act(() => {
+			pushActionToast({ message: "first", dedupeKey: "pop-first" });
+			pushActionToast({ message: "second", dedupeKey: "pop-second" });
+		});
+		const [first, second] = rows();
+		expect(second?.dataset.stackIndex).toBe("0");
+		expect(first?.dataset.stackIndex).toBe("1");
+		const close = second!.querySelector<HTMLButtonElement>(".gui-action-toast-close")!;
+		act(() => close.click());
+
+		// Neither the exit timer nor any other clock has run: the follower is
+		// already the head, and the leaving card is on its way out.
+		expect(second!.classList.contains("gui-action-toast--closing")).toBe(true);
+		expect(first?.dataset.stackIndex).toBe("0");
+
+		advance(240);
+		expect(rows()).toHaveLength(1);
+		expect(rows()[0]).toBe(first);
+	});
+
+	test("a collapsed deck names how many cards it holds, and the count expands it", () => {
+		mountStack();
+		act(() => {
+			pushActionToast({ message: "first", dedupeKey: "count-first" });
+			pushActionToast({ message: "second", dedupeKey: "count-second" });
+		});
+		const head = rows().find(card => card.dataset.stackIndex === "0")!;
+		const pill = head.querySelector<HTMLButtonElement>(".gui-action-toast-deck-count");
+		if (!pill) throw new Error("collapsed deck did not render its count");
+		expect(pill.textContent).toBe("2");
+		expect(pill.getAttribute("aria-label")).toBe("Show all 2 notifications");
+
+		act(() => pill.click());
+		expect(document.querySelector(".gui-action-toasts")?.getAttribute("data-deck") === null).toBe(true);
 	});
 
 	test("hovering expands the deck back to full cards", () => {

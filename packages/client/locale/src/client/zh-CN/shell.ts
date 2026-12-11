@@ -113,6 +113,7 @@ export const shell = {
 	"shell.notificationStackGroup": "{group}（{count}）",
 	"shell.notificationExpandStack": "展开 {group} 的全部 {count} 条通知",
 	"shell.notificationStackOf": "{group} 的 {count} 条",
+	"shell.notificationDeckExpand": "展开全部 {count} 条通知",
 	"shell.notificationNoMatches": "没有匹配的通知",
 	"shell.notificationInboxSubtitle": "所有代理活动、定时任务结果与错误都在这里。",
 	"shell.notificationSelectHint": "选择一条通知",

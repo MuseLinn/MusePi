@@ -1,0 +1,92 @@
+import { useLayoutEffect, useRef } from "react";
+
+/**
+ * FLIP for a card deck that folds/unfolds by switching cards between in-flow
+ * and absolutely-pinned deck slots.
+ *
+ * `position` does not interpolate, so a card returning to flow lands at its
+ * final offset in one frame — measured, every card was already there 90ms
+ * after the fold began. The fix is the one framer-motion's `layout` performs:
+ * capture every card's box before the change, then animate each card FROM
+ * where it was TO where it is now. The layout still jumps in one frame; the
+ * animation is what covers it, which is all `layout` does as well.
+ *
+ * The capture runs after every commit (effects run in declaration order, so
+ * the animate effect reads the PREVIOUS commit's boxes), and the animate
+ * effect runs when `signature` or `collapsed` changes. A card with no
+ * captured box is new: it enters rather than FLIPs, and only once — a deck
+ * that unmounts and remounts (the bell sheet covering the live cards) does
+ * not replay its arrivals on the way back.
+ *
+ * Both shells fold their decks this way — the desktop deck under the bell and
+ * the peer/mobile strip — so the mechanism lives here once; what differs per
+ * shell is the deck's geometry (CSS) and the direction a card enters from.
+ */
+export function useDeckFlip(options: {
+	/** Changes iff the deck's membership or order changed (ids joined upstream). */
+	signature: string;
+	/** Whether the deck currently presents as a collapsed stack. */
+	collapsed: boolean;
+	/** Transform origin the entering/FLIP transform is measured from. */
+	transformOrigin?: string;
+	/** Where a newly arrived card starts, as a CSS transform value. */
+	enterFrom?: string;
+}): (id: number, element: HTMLElement | null) => void {
+	const { signature, collapsed, transformOrigin = "50% 0", enterFrom = "translateX(16px)" } = options;
+	const cardRefs = useRef(new Map<number, HTMLElement>());
+	const lastRects = useRef(new Map<number, DOMRect>());
+	const seenIds = useRef(new Set<number>());
+
+	const animateDeckChange = (from: Map<number, DOMRect>): void => {
+		if (typeof window === "undefined") return;
+		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+		if (reduce || document.documentElement.classList.contains("gui-motion-off")) return;
+		for (const [id, element] of cardRefs.current) {
+			const before = from.get(id);
+			if (!before) {
+				if (!seenIds.current.has(id)) {
+					element.animate(
+						[
+							{ opacity: 0, transform: enterFrom, transformOrigin },
+							{ opacity: 1, transform: "none", transformOrigin },
+						],
+						{ duration: 220, easing: "ease-out" },
+					);
+				}
+				continue;
+			}
+			const after = element.getBoundingClientRect();
+			const dy = before.top - after.top;
+			const scaleBy = before.width > 0 && after.width > 0 ? before.width / after.width : 1;
+			if (Math.abs(dy) < 0.5 && Math.abs(scaleBy - 1) < 0.005) continue;
+			element.animate(
+				[
+					{ transform: `translateY(${dy}px) scale(${scaleBy})`, transformOrigin },
+					{ transform: "none", transformOrigin },
+				],
+				{ duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+			);
+		}
+		// A dismissed card's id is forgotten once it has left, so a later toast
+		// can never be mistaken for an old arrival (or vice versa).
+		for (const id of seenIds.current) {
+			if (!cardRefs.current.has(id)) seenIds.current.delete(id);
+		}
+		for (const id of cardRefs.current.keys()) seenIds.current.add(id);
+	};
+
+	useLayoutEffect(() => {
+		animateDeckChange(lastRects.current);
+	}, [collapsed, signature]);
+
+	useLayoutEffect(() => {
+		const next = new Map<number, DOMRect>();
+		for (const [id, element] of cardRefs.current) next.set(id, element.getBoundingClientRect());
+		lastRects.current = next;
+	});
+
+	return (id, element) => {
+		if (element) cardRefs.current.set(id, element);
+		else cardRefs.current.delete(id);
+	};
+}

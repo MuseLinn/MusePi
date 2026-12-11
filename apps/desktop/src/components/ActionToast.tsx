@@ -1,7 +1,8 @@
 import { t, useLocale } from "@musepi/client-core";
 import { originFromKey } from "@musepi/client-core/src/lib/notification-history";
+import { useDeckFlip } from "@musepi/client-core/src/lib/use-deck-flip";
 import type { CSSProperties, ReactNode } from "react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
 	type ActionToast,
 	dismissActionToast,
@@ -52,9 +53,11 @@ function ActionToastItem({
 	closing,
 	paused,
 	stackIndex,
+	deckCount,
 	exitVector,
 	cardRef,
 	onDismiss,
+	onExpandDeck,
 	locale,
 }: {
 	toast: ActionToast;
@@ -62,11 +65,15 @@ function ActionToastItem({
 	paused: boolean;
 	/** Distance from the deck's head; older rows collapse to a glass edge. */
 	stackIndex: number;
+	/** Active cards in the collapsed deck (0 when expanded or single). */
+	deckCount: number;
 	/** Where this card travels as it leaves: the bell, in viewport pixels. */
 	exitVector?: { dx: number; dy: number };
 	/** Register the card's box so the deck can FLIP it across a layout change. */
 	cardRef?(element: HTMLDivElement | null): void;
 	onDismiss(toast: ActionToast): void;
+	/** Expand the collapsed deck (its count pill was pressed). */
+	onExpandDeck(): void;
 	/** Locale for the arrival stamp; the stack reads it once for every row. */
 	locale: string;
 }): ReactNode {
@@ -162,6 +169,22 @@ function ActionToastItem({
 					</span>
 				)}
 			</button>
+			{/* The deck's count, on the head card's corner — the reference banner's
+			 * "+N" pill, and the only trace of cards deeper than the deck's two
+			 * peeking edges. Pointer-only (`tabIndex` −1): the keyboard path into
+			 * the deck is focusing the card itself, which expands it without the
+			 * pill unmounting under the focus it just took. */}
+			{stackIndex === 0 && deckCount > 1 && (
+				<button
+					type="button"
+					tabIndex={-1}
+					className="gui-action-toast-deck-count"
+					aria-label={t("shell.notificationDeckExpand", { count: deckCount })}
+					onClick={onExpandDeck}
+				>
+					{deckCount}
+				</button>
+			)}
 			<button
 				type="button"
 				className="gui-action-toast-close"
@@ -314,65 +337,39 @@ export function ActionToastStack(): ReactNode {
 		if (!previous || previous.id < toast.id) closingByKey.set(key, toast);
 	}
 	const rows = [...toasts, ...closingByKey.values()].sort((a, b) => a.id - b.id);
-	/**
-	 * FLIP for the deck.
-	 *
-	 * A collapsed deck pins its older cards with `position: absolute` (that is
-	 * what lets two shells sit inside the head's own box). Expanding returns them
-	 * to normal flow — and `position` is not interpolable, so the cards landed in
-	 * one frame. Measured: every card was already at its final offset 90ms in.
-	 *
-	 * The fix is the one the reference gets from framer-motion's `layout`:
-	 * capture every card's box before the change, then animate each one FROM
-	 * where it was TO where it is now. The layout still jumps in one frame; the
-	 * animation is what covers it, which is all `layout` does as well.
-	 */
-	const cardRefs = useRef(new Map<number, HTMLElement>());
-	const lastRects = useRef(new Map<number, DOMRect>());
-	const animateDeckChange = useCallback((from: Map<number, DOMRect>): void => {
-		if (typeof window === "undefined") return;
-		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-		if (reduce || document.documentElement.classList.contains("gui-motion-off")) return;
-		for (const [id, element] of cardRefs.current) {
-			const before = from.get(id);
-			if (!before) continue;
-			const after = element.getBoundingClientRect();
-			const dy = before.top - after.top;
-			const scaleBy = before.width > 0 ? before.width / after.width : 1;
-			if (Math.abs(dy) < 0.5 && Math.abs(scaleBy - 1) < 0.005) continue;
-			element.animate(
-				[
-					{ transform: `translateY(${dy}px) scale(${scaleBy})`, transformOrigin: "50% 0" },
-					{ transform: "none", transformOrigin: "50% 0" },
-				],
-				{ duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
-			);
-		}
-	}, []);
-	// The deck folds NEWEST-first: `rows` is oldest-first, so the distance from
-	// the head is measured off the end. A pointer or focus inside the stack
-	// expands it, and a single row is never a deck.
+	// The deck folds NEWEST-first: distance from the head is measured off the
+	// end. A pointer or focus inside the stack expands it, and a single row is
+	// never a deck.
 	const deck = !paused && rows.length > 1;
-	const stackIndex = (toast: ActionToast): number => Math.max(0, rows.length - 1 - rows.indexOf(toast));
+	/**
+	 * A card's deck slot. ACTIVE cards count from the newest active card —
+	 * a head on its way out keeps the slot it is leaving (its card is still
+	 * flying from there), but the follower behind it is already the head:
+	 * the reference's `popLayout`, where the leaving card exits flow at once
+	 * and the next card slides into its slot instead of waiting out the exit
+	 * before anything moves. Counting the leaving card in (the old rule) froze
+	 * the deck for the exit's full 240ms, then FLIP-jumped it.
+	 */
+	const activeSorted = [...toasts].sort((a, b) => a.id - b.id);
+	const activeIndexById = new Map(activeSorted.map((toast, index) => [toast.id, activeSorted.length - 1 - index]));
+	const stackIndex = (toast: ActionToast): number =>
+		activeIndexById.get(toast.id) ?? Math.max(0, rows.length - 1 - rows.indexOf(toast));
+	const deckCount = deck ? activeSorted.length : 0;
+
+	// FLIP + arrival motion for the deck (shared with the mobile strip): the
+	// signature covers membership in BOTH sets, so a dismissal — which changes
+	// the active set a beat before the leaving card unmounts — animates the
+	// follower into the head's slot on the dismissal commit itself.
+	const registerCard = useDeckFlip({
+		signature: `${toasts.map(toast => toast.id).join(",")}|${rows.map(toast => toast.id).join(",")}`,
+		collapsed: deck,
+	});
 
 	// The sheet is open, so the notes are on screen in the list: a card beside it
 	// would be the same note twice. The reference retires its pending banners on
 	// the same rule (popover open, or the inbox page). The rows are kept — they
 	// are still live and get their timers back when the sheet closes — only the
 	// rendering is withheld.
-	// Declared BEFORE the capture below so it reads the previous commit's boxes:
-	// effects run in declaration order, and the capture would otherwise have
-	// overwritten them with the post-change rects.
-	useLayoutEffect(() => {
-		animateDeckChange(lastRects.current);
-	}, [deck, rows.length, animateDeckChange]);
-
-	useLayoutEffect(() => {
-		const next = new Map<number, DOMRect>();
-		for (const [id, element] of cardRefs.current) next.set(id, element.getBoundingClientRect());
-		lastRects.current = next;
-	});
-
 	if (sheetOpen) return null;
 
 	return (
@@ -397,12 +394,11 @@ export function ActionToastStack(): ReactNode {
 					closing={!activeIds.has(toast.id)}
 					paused={paused}
 					stackIndex={stackIndex(toast)}
+					deckCount={deckCount}
 					exitVector={exitVectors.current.get(toast.id)}
-					cardRef={element => {
-						if (element) cardRefs.current.set(toast.id, element);
-						else cardRefs.current.delete(toast.id);
-					}}
+					cardRef={element => registerCard(toast.id, element)}
 					onDismiss={dismiss}
+					onExpandDeck={() => setHovered(true)}
 					locale={locale}
 				/>
 			))}
