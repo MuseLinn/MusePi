@@ -173,10 +173,15 @@ function MockActivity({ open }: { open: boolean }): ReactNode {
 export function MockComposer({
 	mic,
 	input,
+	overlays,
 }: {
 	mic?: ReactNode;
 	/** Input-area override; defaults to the localized placeholder. */
 	input?: ReactNode;
+	/** Live-state surfaces above the input row (the real composer's
+	 *  VoiceOverlays slot), so a live preview shows the same strip the
+	 *  real composer shows instead of painting status into the input. */
+	overlays?: ReactNode;
 }): ReactNode {
 	const seasonal = useSeasonalTouches();
 	return (
@@ -190,6 +195,7 @@ export function MockComposer({
 			{seasonal.enabled && <ComposerSnowCap season={seasonal.activeSeason} />}
 			<div className="gui-effect-preview-composer gui-composer-frame">
 				{seasonal.enabled && <ComposerFrostCorners textLength={0} season={seasonal.activeSeason} />}
+				{overlays}
 				<div className="gui-effect-preview-inputrow">
 					<span className="gui-effect-preview-input">{input ?? t("composer.placeholderWelcome")}</span>
 				</div>

@@ -22,7 +22,10 @@ body {
 	display: flex;
 	align-items: flex-end;
 	justify-content: center;
-	padding: 4px 4px 8px;
+	/* Transparent inset around the card: the card's shadow blurs ~22px, so
+	 * the window must give it room or the top/side shadow clips at the
+	 * window edge (the window itself is sized +28px for this inset). */
+	padding: 14px;
 	font-family: var(--font-sans, system-ui, sans-serif);
 	color: var(--color-text);
 }

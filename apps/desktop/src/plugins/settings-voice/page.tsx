@@ -34,20 +34,24 @@ import "../../i18n/voice";
 import type { RpcClient } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
+import { VoiceButton } from "../../components/composer/action-buttons";
 import { SpeakerEnrollment } from "../../components/composer/speaker-enrollment";
+import { VoiceOverlays } from "../../components/composer/voice-overlays";
 import { MockComposer, MockConversationPreview, MockUserRow } from "../../components/MockConversationPreview";
 import { DictationHistorySettings } from "../../components/settings-sections/dictation-history";
 import { DictationPipelineSettings } from "../../components/settings-sections/dictation-pipeline";
 import { GlobalDictationSettings } from "../../components/settings-sections/global-dictation";
 import { VoiceInputDevicePicker } from "../../components/VoiceInputDevicePicker";
 import { useAvatarPreference } from "../../lib/avatar-preference";
+import { applyDictationPostprocess } from "../../lib/dictation-postprocess";
 import { useConfirm } from "../../lib/prompt-dialog";
 import { useExtensionRegistry } from "../../lib/slot-host";
 import {
 	createIncrementalSpeaker,
+	getVoiceInputDevice,
 	type IncrementalSpeaker,
 	speak,
-	startDictation,
+	startDictationOpts,
 	type VoiceActivity,
 } from "../../lib/voice";
 
@@ -811,8 +815,8 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 	// enum dropdowns made the tiers unreadable). The shared device picker owns
 	// enumeration and preview capture; local state covers only dictation.
 	// Dictation test state machine: idle → recording (live level meter) →
-	// transcribing → result / error. Phase drives the status copy, the
-	// dictating-capsule mic button and the meter.
+	// transcribing → result / error. Phase drives the shared VoiceButton
+	// and VoiceOverlays strip, exactly as in the real composer.
 	const [dictating, setDictating] = useState(false);
 	const [dictationPhase, setDictationPhase] = useState<"settings.idle" | "recording" | "transcribing">(
 		"settings.idle",
@@ -823,6 +827,13 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 	// preview (re-record = press the mic again — no separate reset affordance).
 	const [dictatedMessages, setDictatedMessages] = useState<string[]>([]);
 	const [dictationError, setDictationError] = useState<string | null>(null);
+	// Live dictated words shown in the mock input while recording — the
+	// preview's equivalent of words landing at the real composer's caret.
+	const [liveDictationText, setLiveDictationText] = useState("");
+	// Pipeline settings for the preview test (same keys the steps UI edits),
+	// read through a ref so the dictation callbacks never go stale.
+	const pipelineRef = useRef({ replacements: "", cleanup: true });
+	const [previewModelKey, setPreviewModelKey] = useState("");
 	const stopRef = useRef<(() => void) | null>(null);
 	const [enrollmentOpen, setEnrollmentOpen] = useState(false);
 	const [hasVoiceProfile, setHasVoiceProfile] = useState(false);
@@ -865,6 +876,22 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 		return () => stopRef.current?.();
 	}, [refreshSpeaker]);
 
+	useEffect(() => {
+		if (!rpc) return;
+		void rpc
+			.request<Record<string, unknown> | null>("settings.get", {
+				keys: ["stt.wordReplacements", "stt.cleanupFillers", "stt.modelName"],
+			})
+			.then(values => {
+				pipelineRef.current = {
+					replacements: typeof values?.["stt.wordReplacements"] === "string" ? values["stt.wordReplacements"] : "",
+					cleanup: values?.["stt.cleanupFillers"] !== false,
+				};
+				setPreviewModelKey(typeof values?.["stt.modelName"] === "string" ? values["stt.modelName"] : "");
+			})
+			.catch(() => {});
+	}, [rpc]);
+
 	const toggleDictation = (): void => {
 		if (dictating) {
 			// Stop = "finish early and transcribe" (#23 D contract): the full
@@ -875,23 +902,51 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 		setDictationError(null);
 		setRecordSeconds(0);
 		setRecordLevel(0);
+		setLiveDictationText("");
 		setDictating(true);
 		setDictationPhase("recording");
-		const stop = startDictation(
-			(text: string) => {
-				setDictatedMessages(prev => [...prev, text]);
+		// Same streaming path as the real composer (startDictationOpts +
+		// VoiceButton/VoiceOverlays below), so the test surface cannot drift
+		// from chat: words appear in the mock input live, the strip above it
+		// carries phase/clock/level, and the finished text runs the same
+		// deterministic pipeline before it lands as a preview message.
+		const spoken = { committed: "", hypothesis: "" };
+		const finishPreview = (transcript: string): void => {
+			const processed = applyDictationPostprocess(transcript, pipelineRef.current);
+			if (processed.text) setDictatedMessages(prev => [...prev, processed.text]);
+			setLiveDictationText("");
+			setDictating(false);
+			setDictationPhase("settings.idle");
+		};
+		const stop = startDictationOpts({
+			rpc,
+			deviceId: getVoiceInputDevice() ?? undefined,
+			streaming: true,
+			onPartial: text => {
+				spoken.hypothesis = text;
+				setLiveDictationText(`${spoken.committed}${spoken.hypothesis}`);
+			},
+			onSegment: text => {
+				spoken.committed = `${spoken.committed}${text}`;
+				spoken.hypothesis = "";
+				setLiveDictationText(spoken.committed);
+			},
+			onReview: finishPreview,
+			onFinal: finishPreview,
+			onEmpty: () => {
+				setLiveDictationText("");
 				setDictating(false);
 				setDictationPhase("settings.idle");
 			},
-			(message: string) => {
-				// startDictation routes known failures through
+			onError: (message: string) => {
+				// startDictationOpts routes known failures through
 				// friendlyDictationError already — surface as-is.
 				setDictationError(message);
+				setLiveDictationText("");
 				setDictating(false);
 				setDictationPhase("settings.idle");
 			},
-			rpc,
-			(a: VoiceActivity) => {
+			onState: (a: VoiceActivity) => {
 				if (a.phase === "recording") {
 					setDictationPhase("recording");
 					setRecordSeconds(a.seconds);
@@ -899,15 +954,17 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 				} else if (a.phase === "transcribing") {
 					setDictationPhase("transcribing");
 				} else if (a.phase === "stopped") {
+					setLiveDictationText("");
 					setDictating(false);
 					setDictationPhase("settings.idle");
 				} else if (a.phase === "error") {
 					setDictationError(a.message);
+					setLiveDictationText("");
 					setDictating(false);
 					setDictationPhase("settings.idle");
 				}
 			},
-		);
+		});
 		if (!stop) {
 			// Neither daemon RPC nor Web Speech fallback available.
 			setDictating(false);
@@ -1023,58 +1080,38 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 					))}
 					composer={
 						<MockComposer
+							overlays={
+								<VoiceOverlays
+									dictation={{
+										phase:
+											dictationPhase === "recording" || dictationPhase === "transcribing"
+												? dictationPhase
+												: "idle",
+										seconds: recordSeconds,
+										level: recordLevel,
+										error: dictationError,
+									}}
+									modelKey={previewModelKey}
+								/>
+							}
 							input={
-								<span aria-live="polite">
-									{dictationError ??
-										(dictationPhase === "recording"
-											? `${tLoose("Listening… speak now")} · ${recordSeconds}s`
-											: dictationPhase === "transcribing"
-												? t("settings.voiceTranscribing")
-												: t("settings.voiceInputTestDescription"))}
-								</span>
+								liveDictationText ? (
+									<span aria-live="polite">{liveDictationText}</span>
+								) : (
+									<span>{t("settings.voiceInputTestDescription")}</span>
+								)
 							}
 							mic={
 								sttOn ? (
-									<button
-										type="button"
-										className={`gui-composer-ico gui-effect-preview-mic${
-											dictationPhase === "recording" ? " gui-composer-ico--dictating" : ""
-										}`}
-										disabled={!rpc}
-										onClick={toggleDictation}
-										aria-label={
+									<VoiceButton
+										state={
 											dictationPhase === "recording" || dictationPhase === "transcribing"
-												? t("settings.stop")
-												: t("settings.voiceInputTest")
+												? dictationPhase
+												: "idle"
 										}
-										title={
-											dictationPhase === "recording"
-												? t("settings.stop")
-												: dictationPhase === "transcribing"
-													? t("settings.voiceTranscribing")
-													: t("settings.voiceInputTest")
-										}
-									>
-										<Icon
-											name={
-												dictationPhase === "recording" || dictationPhase === "transcribing" ? "stop" : "mic"
-											}
-											className="h-3.5 w-3.5"
-										/>
-										{dictationPhase === "recording" && (
-											<>
-												<span className="gui-voice-seconds">{recordSeconds}s</span>
-												{/* Live level meter on the capsule's inner bottom edge.
-												 * This capsule belongs to the mic TEST, which has no
-												 * status strip; the composer mic stays a plain icon and
-												 * shows its clock and meter in the dictation strip. */}
-												<span
-													className="gui-voice-level"
-													style={{ width: `${Math.min(100, Math.round(recordLevel * 100))}%` }}
-												/>
-											</>
-										)}
-									</button>
+										disabled={!rpc}
+										onToggle={toggleDictation}
+									/>
 								) : null
 							}
 						/>

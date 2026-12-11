@@ -22,7 +22,9 @@ const { applyDictationPostprocess } = require("./dictation-postprocess.cjs");
 const SAMPLE_RATE = 16_000;
 const MAX_SECONDS = 600;
 const MIN_SAMPLES = SAMPLE_RATE / 2;
-const HUD_SIZE = { width: 300, height: 190 };
+/** Window size includes the 14px transparent inset around the 300px card
+ *  (dictation.css body padding) so the card shadow is never clipped. */
+const HUD_SIZE = { width: 328, height: 218 };
 
 /** Quantise float samples so streamed chunks stay inside one RPC frame. */
 function quantizeSamples(samples) {
