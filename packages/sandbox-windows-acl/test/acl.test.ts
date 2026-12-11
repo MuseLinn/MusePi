@@ -150,6 +150,23 @@ describe.skipIf(!onWindows)("AclSandbox on Windows", () => {
 		}
 	});
 
+	test("grant residue cleanup retains entries whose holder is still alive", () => {
+		const journal = join(tmpdir(), `acl-journal-alive-${Date.now()}.jsonl`);
+		const previous = process.env["MUSPEI_GRANT_JOURNAL_PATH"];
+		process.env["MUSPEI_GRANT_JOURNAL_PATH"] = journal;
+		try {
+			writeFileSync(
+				journal,
+				`${JSON.stringify({ event: "grant", path: tmpdir(), sid: "S-1-4-1-2", ts: new Date().toISOString(), pid: process.pid })}\n`,
+			);
+			expect(cleanupGrantResidue()).toEqual({ revoked: 0, retained: 1 });
+		} finally {
+			if (previous === undefined) delete process.env["MUSPEI_GRANT_JOURNAL_PATH"];
+			else process.env["MUSPEI_GRANT_JOURNAL_PATH"] = previous;
+			rmSync(journal, { force: true });
+		}
+	});
+
 	test("init() builds a real restricted token through koffi", async () => {
 		// The port hinges on this: koffi must reach CreateRestrictedToken and produce a
 		// handle. A failure here means the backend cannot confine at all.

@@ -429,6 +429,8 @@ export interface GrantJournalEntry {
 	path: string;
 	sid: string;
 	ts: string;
+	/** Pid that wrote the entry; cleanup skips entries whose holder is still alive. */
+	pid?: number;
 }
 
 /**
@@ -453,7 +455,7 @@ export function appendGrantJournal(path: string, sid: string, event: "grant" | "
 	try {
 		const file = grantJournalPath();
 		mkdirSync(dirname(file), { recursive: true });
-		appendFileSync(file, `${JSON.stringify({ event, path, sid, ts: new Date().toISOString() })}\n`);
+		appendFileSync(file, `${JSON.stringify({ event, path, sid, ts: new Date().toISOString(), pid: process.pid })}\n`);
 	} catch {
 		// Best-effort: see function doc.
 	}
@@ -461,11 +463,11 @@ export function appendGrantJournal(path: string, sid: string, event: "grant" | "
 
 /**
  * Revoke every journaled grant whose last lifecycle event is still "grant"
- * (crash residue: the holder died before dispose). Entries that fail to
- * revoke stay in the journal for the next attempt. This is the cleanup a
- * `sandbox doctor` surface calls; it never touches grants this process
- * still holds, whose last event is likewise "grant" — callers must only run
- * it when no live grant holder for those paths exists.
+ * (crash residue: the holder died before dispose). Entries whose holder pid
+ * is still alive are retained untouched — a live holder's grants are not
+ * residue, and revoking under it would break its confined children.
+ * Entries that fail to revoke stay in the journal for the next attempt.
+ * This is the cleanup a `sandbox doctor` surface calls.
  * @returns how many grants were revoked and how many remain journaled.
  */
 export function cleanupGrantResidue(): { revoked: number; retained: number } {
@@ -498,7 +500,22 @@ export function cleanupGrantResidue(): { revoked: number; retained: number } {
 	}
 	let revoked = 0;
 	const retained: string[] = [];
+	const pidAlive = (pid: number | undefined): boolean => {
+		if (pid === undefined) return false;
+		try {
+			process.kill(pid, 0);
+			return true;
+		} catch (error) {
+			return (error as NodeJS.ErrnoException).code === "EPERM";
+		}
+	};
 	for (const entry of pending) {
+		if (pidAlive(entry.pid)) {
+			// The granting holder is still running: its grants are live, not
+			// residue. Retain for a later cleanup pass.
+			retained.push(JSON.stringify(entry));
+			continue;
+		}
 		if (!existsSync(entry.path)) {
 			// The granted directory is gone (temp cleanup, workspace deleted):
 			// its ACEs/label went with it, so the residue is already resolved.
