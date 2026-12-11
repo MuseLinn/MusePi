@@ -1,5 +1,5 @@
 # Consistency record for notifications.md / notifications.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/notifications
-notifications.md: ae40e37337b472cbf4333c279e0eb0ca5dbb5b54
-notifications.zh-CN.md: 26a61c521f4e47ce8ed0b7f42c6ee4d722562278
+notifications.md: d556ba2594c5aac2dbc44e35c0cb6f9f43f3b9d3
+notifications.zh-CN.md: becf474f31d8c4c8d786eebf052c1c73d3f30a83
