@@ -418,22 +418,29 @@
 
 .gui-tray-menu__foot button {
 	flex: 1;
+	min-width: 0;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 5px;
-	padding: 6px 0;
+	gap: 3px;
+	padding: 6px 2px;
 	border: none;
 	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
 	color: var(--color-text);
-	font-size: 12px;
+	font-size: 10.5px;
 	cursor: pointer;
 }
 
+.gui-tray-menu__foot button span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .gui-tray-menu__foot button svg {
-	width: 13px;
-	height: 13px;
+	width: 11px;
+	height: 11px;
 	flex: none;
 }
 

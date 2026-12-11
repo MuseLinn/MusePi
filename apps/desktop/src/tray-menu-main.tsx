@@ -16,7 +16,7 @@
  */
 
 import { ensureLiquidGlass } from "@musepi/client-core";
-import { AppWindow, MessageSquare, Plus, Power } from "lucide";
+import { AppWindow, MessageSquare, Plus, Power } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { t } from "./i18n/index.js";
@@ -169,7 +169,7 @@ function barWidth(fraction: number): string {
 	return `${Math.min(100, Math.max(2, fraction * 100))}%`;
 }
 
-function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
+export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 	const sessions = Array.isArray(snap.sessions) ? snap.sessions : [];
 	const approvals = Array.isArray(snap.approvals) ? snap.approvals : [];
 	const usage = snap.usage && typeof snap.usage === "object" ? snap.usage : null;
@@ -367,6 +367,9 @@ function TrayMenuApp(): ReactNode {
 
 // Arm the liquid-glass warp layers for the root pane (the tray window is
 // a full-window surface; without enhancement it keeps tint+rim only).
-ensureLiquidGlass();
-
-createRoot(document.getElementById("root")!).render(<TrayMenuApp />);
+// Self-mount only in the real tray window (marked root); probe scenarios
+// import `Menu` directly without this entry side effect.
+if (document.querySelector("[data-tray-menu-root]")) {
+	ensureLiquidGlass();
+	createRoot(document.getElementById("root")!).render(<TrayMenuApp />);
+}
