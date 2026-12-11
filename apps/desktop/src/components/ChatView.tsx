@@ -24,6 +24,7 @@ import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/Tu
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
 import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
+import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
 import {
 	createChatQuoteContext,
@@ -2557,40 +2558,12 @@ export function ChatView({
 		islandPods.length === 0 &&
 		!agentInfoExpanded &&
 		agentRole.id !== "group";
-	/* Width morph: the pill's width follows its content (status text, notice,
-	 * compact↔full), and an auto width cannot transition — so measure the
-	 * new content width, pin the old one, then spring to the new. The CSS
-	 * max-width ceiling transition alone never moved (content sat under both
-	 * ceilings), which made every state swap a jump. Measured with the
-	 * ceiling lifted, capped at the notice ceiling, then released. */
-	const islandPrevWidth = useRef<number | null>(null);
+	/* Width morph (shared scene-morph hook): the pill's width follows its
+	 * content (status text, notice, compact↔full) as one spring instead of
+	 * jumping — the CSS max-width ceiling transition alone never moved
+	 * (content sat under both ceilings). */
 	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${islandCompact ? "c" : "f"}|${agentInfoExpanded ? "x" : ""}`;
-	useEffect(() => {
-		const el = agentIslandRef.current;
-		if (!el) return;
-		el.style.transition = "none";
-		el.style.width = "auto";
-		el.style.maxWidth = "none";
-		const measured = Math.min(el.offsetWidth, 520);
-		const prev = islandPrevWidth.current;
-		islandPrevWidth.current = measured;
-		if (prev === null || prev === measured || document.documentElement.classList.contains("gui-motion-off")) {
-			el.style.width = "";
-			el.style.maxWidth = "";
-			el.style.transition = "";
-			return;
-		}
-		el.style.width = `${prev}px`;
-		void el.offsetWidth;
-		el.style.transition = "width 280ms cubic-bezier(0.22, 1, 0.36, 1)";
-		el.style.width = `${measured}px`;
-		const done = window.setTimeout(() => {
-			el.style.width = "";
-			el.style.maxWidth = "";
-			el.style.transition = "";
-		}, 320);
-		return () => window.clearTimeout(done);
-	}, [islandWidthKey]);
+	useMorphWidth(agentIslandRef, islandWidthKey, { maxWidth: 520 });
 	// A pod that stops applying must not leave its panel open.
 	useEffect(() => {
 		if (openIslandPod !== null && !islandPodIds.split(",").includes(openIslandPod)) setOpenIslandPod(null);

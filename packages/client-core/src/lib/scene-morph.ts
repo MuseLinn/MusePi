@@ -154,6 +154,59 @@ export function useMorphTarget<T extends HTMLElement>(id: string | null): RefObj
 	return ref;
 }
 
+// ── Content-driven width morph ──
+
+/**
+ * Spring an element's width between measured content widths when `morphKey`
+ * changes — the island pill (status text, notices, compact↔full) is the
+ * first caller. An auto width cannot transition, so the new width is
+ * measured with any ceiling lifted, the previous width pinned, then the
+ * one-take spring runs to the new one; inline styles release afterwards so
+ * CSS owns the resting geometry again.
+ *
+ * Siblings, not substitutes — the morph family by job:
+ * - `morphSurfaceClip` (view-transition.ts): a surface clips out of / back
+ *   into its trigger rect (panel folds, anchored dialogs).
+ * - `flyElement` / `useMorphTarget` (above): a shared element TRAVELS
+ *   between scenes/slots.
+ * - `HeightMorph` (ui-primitives): content HEIGHT changes.
+ * - this hook: content WIDTH changes on one persistent element.
+ */
+export function useMorphWidth<T extends HTMLElement>(
+	ref: RefObject<T | null>,
+	morphKey: string,
+	opts?: { maxWidth?: number },
+): void {
+	const prev = useRef<number | null>(null);
+	const cap = opts?.maxWidth;
+	useLayoutEffect(() => {
+		const el = ref.current;
+		if (!el) return;
+		el.style.transition = "none";
+		el.style.width = "auto";
+		el.style.maxWidth = "none";
+		const measured = Math.min(el.offsetWidth, cap ?? Number.POSITIVE_INFINITY);
+		const before = prev.current;
+		prev.current = measured;
+		const release = (): void => {
+			el.style.width = "";
+			el.style.maxWidth = "";
+			el.style.transition = "";
+		};
+		if (before === null || before === measured || motionDisabled()) {
+			release();
+			return;
+		}
+		const motion = oneTakeMotion();
+		el.style.width = `${before}px`;
+		void el.offsetWidth;
+		el.style.transition = `width ${motion.durationMs}ms ${motion.easing}`;
+		el.style.width = `${measured}px`;
+		const done = window.setTimeout(release, motion.durationMs + 40);
+		return () => window.clearTimeout(done);
+	}, [morphKey, cap, ref]);
+}
+
 // ── Leaving-scene freeze (clone + collapse) ──
 
 /** Copy live canvas bitmaps into the clone (cloneNode clones the element,
