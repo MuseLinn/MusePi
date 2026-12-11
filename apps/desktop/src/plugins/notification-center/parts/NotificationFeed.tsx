@@ -474,6 +474,54 @@ export function NotificationFeed({
 		return height;
 	};
 
+	/**
+	 * Removal displacement, normalized with the deck's FLIP: capture every
+	 * row's box after every commit (skipping rows mid-animation, whose rects
+	 * are animated positions), and whenever the visible entry set changes —
+	 * a row dismissed, deleted from the detail, a day cleared, a filter
+	 * applied — animate each survivor FROM where it was. One path for every
+	 * deletion route; the fold machinery handles stacks' own travel.
+	 */
+	const flipRects = useRef(new Map<string, DOMRect>());
+	const prevVisibleIds = useRef(visibleEntries.map(entry => entry.id).join(","));
+	useLayoutEffect(() => {
+		const ids = visibleEntries.map(entry => entry.id).join(",");
+		const previous = prevVisibleIds.current;
+		prevVisibleIds.current = ids;
+		if (ids === previous || motionStill()) return;
+		const root = feedRef.current;
+		if (!root) return;
+		for (const [key, before] of flipRects.current) {
+			const element = root.querySelector<HTMLElement>(`[data-flip-key="${CSS.escape(key)}"]`);
+			if (!element) continue;
+			const dy = before.top - element.getBoundingClientRect().top;
+			if (Math.abs(dy) < 0.5) continue;
+			element.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], {
+				duration: 200,
+				easing: "cubic-bezier(0.32, 0.72, 0, 1)",
+			});
+		}
+	}, [visibleEntries]);
+	useLayoutEffect(() => {
+		const root = feedRef.current;
+		if (!root) return;
+		const next = new Map<string, DOMRect>();
+		for (const element of root.querySelectorAll<HTMLElement>("[data-flip-key]")) {
+			const key = element.dataset.flipKey;
+			if (!key) continue;
+			const running =
+				typeof element.getAnimations === "function" &&
+				element.getAnimations().some(animation => animation.playState === "running");
+			if (running) {
+				const prev = flipRects.current.get(key);
+				if (prev) next.set(key, prev);
+				continue;
+			}
+			next.set(key, element.getBoundingClientRect());
+		}
+		flipRects.current = next;
+	});
+
 	/** Cancel WAAPI transforms a previous fold left on this list's rows, so a
 	 *  filled-forwards fold-in cannot outlive the fold that replaces it. */
 	const cancelRowAnimations = (list: HTMLElement): void => {

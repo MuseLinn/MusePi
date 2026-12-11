@@ -1,7 +1,11 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
-import { clearNotificationHistory, recordNotificationHistory } from "@musepi/client-core/src/lib/notification-history";
+import {
+	clearNotificationHistory,
+	recordNotificationHistory,
+	removeNotificationHistoryEntry,
+} from "@musepi/client-core/src/lib/notification-history";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import NotificationCenter from "../src/plugins/notification-center/bell";
@@ -212,5 +216,31 @@ describe("NotificationFeed fold motion", () => {
 		});
 		expect(document.querySelectorAll(".gui-notification-row-open")).toHaveLength(3);
 		expect(document.querySelector('[data-collapsed-stack="true"]') !== null).toBe(true);
+	});
+
+	test("removing a row carries the rows below up with it instead of teleporting them", async () => {
+		await openPopover();
+		await act(async () => document.querySelector<HTMLButtonElement>('[data-collapsed-stack="true"]')!.click());
+		await settle();
+		animations = [];
+
+		// Dismiss Plain A through its own row button (dust exit, then delete).
+		const plainRow = [...document.querySelectorAll<HTMLElement>(".gui-notification-item")].find(node =>
+			node.textContent?.includes("Plain A"),
+		)!;
+		await act(async () => plainRow.querySelector<HTMLButtonElement>(".gui-notification-row-dismiss")!.click());
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 700));
+		});
+		// Plain B sat at pitch 4 and lands at pitch 3: FLIP'd up by one pitch.
+		expect(transformFrames(animationsOn("Plain B")[0])[0]?.transform).toBe("translateY(66px)");
+
+		// The same displacement covers deletions that arrive from elsewhere
+		// (the detail panel's delete, a day clear) — one entries-change FLIP
+		// path, not per-caller wiring.
+		animations = [];
+		await act(async () => removeNotificationHistoryEntry(13));
+		await settle();
+		expect(transformFrames(animationsOn("Plain B")[0])[0]?.transform).toBe("translateY(66px)");
 	});
 });
