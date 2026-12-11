@@ -4,6 +4,41 @@ import { join } from "node:path";
 
 const css = readFileSync(join(import.meta.dir, "../src/styles/pet-window.css"), "utf8");
 
+const petMain = readFileSync(join(import.meta.dir, "../src/pet-main.tsx"), "utf8");
+const bubbles = readFileSync(join(import.meta.dir, "../src/companion-bubbles.tsx"), "utf8");
+
+describe("pet quick-bar interaction guards", () => {
+	test("Enter-to-submit is IME-guarded in both pet inputs (candidate confirm must not send)", () => {
+		// Every other Enter-to-submit surface in the app guards composition
+		// (HeroComposer, AskCard, SecretCard...). The pet inputs did not:
+		// confirming a pinyin candidate with Enter submitted mid-composition.
+		for (const [name, src] of [
+			["pet-main", petMain],
+			["companion-bubbles", bubbles],
+		] as const) {
+			expect(src, name).toContain("isComposing");
+			expect(src, name).toContain("229");
+		}
+	});
+
+	test("dragging files over the bar highlights it as a drop target", () => {
+		expect(petMain).toContain("onDragEnter");
+		expect(petMain).toContain("--drag-over");
+		expect(css).toMatch(/\.pet-window__quickbar--drag-over\s*\{[^}]*box-shadow:/);
+	});
+
+	test("the add menu animates in (it was the one hard pop in an animated surface)", () => {
+		const menu = css.match(/\.pet-window__quickbar-menu\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(menu).toMatch(/animation:\s*pet-quickbar-menu-in/);
+		const frames = css.match(/@keyframes pet-quickbar-menu-in\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+		expect(frames).toContain("transform:");
+	});
+
+	test("losing window focus releases a held-open bar (no stuck-expanded state)", () => {
+		expect(petMain).toContain("const onBlur = (): void => setQuickbarHeld(false);");
+	});
+});
+
 describe("pet quick-bar composer CSS", () => {
 	test("the composing state fades out only the row's own buttons", () => {
 		// The field's add and send controls live inside

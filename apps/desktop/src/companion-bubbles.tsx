@@ -866,6 +866,8 @@ export function CompanionBubbles(): ReactNode {
 						value={replyText}
 						onChange={e => setReplyText(e.target.value)}
 						onKeyDown={e => {
+							// IME composition: Enter confirms the candidate — never send mid-composition (229 = legacy IME key).
+							if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
 							if (e.key === "Enter") sendReply(sessionId);
 							if (e.key === "Escape") {
 								setReplyFor(null);

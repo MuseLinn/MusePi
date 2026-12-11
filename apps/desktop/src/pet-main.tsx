@@ -234,6 +234,10 @@ function PetApp(): ReactNode {
 	// can reach the bar without a mouse dwelling in the halo. Released by
 	// pointer-leave (mouse) or a pointer-down outside the bar (touch).
 	const [quickbarHeld, setQuickbarHeld] = useState(false);
+	/** Files hovering the bar: drives the drop-target ring. Depth-counted
+	 *  because dragenter/leave fire per child crossing. */
+	const [dragOverBar, setDragOverBar] = useState(false);
+	const dragDepthRef = useRef(0);
 	const petNear = petNearDebounced || quickbarHeld;
 	// The quick bar in composer state: the same surface has become a text
 	// field. Kept separate from `petNear` because the composer survives the
@@ -289,6 +293,22 @@ function PetApp(): ReactNode {
 		window.addEventListener("pointerdown", onPointer, true);
 		return () => window.removeEventListener("pointerdown", onPointer, true);
 	}, [quickbarHeld, composerOpen]);
+	// Losing window focus releases a held-open bar (clicking the pet raises
+	// the main window; the bar must not stay expanded behind it forever).
+	// Composer state is exempt — it has its own blur dismissal above.
+	useEffect(() => {
+		if (!quickbarHeld || composerOpen) return;
+		const onBlur = (): void => setQuickbarHeld(false);
+		window.addEventListener("blur", onBlur);
+		return () => window.removeEventListener("blur", onBlur);
+	}, [quickbarHeld, composerOpen]);
+	// A closed composer clears any stale drag-hover state.
+	useEffect(() => {
+		if (!composerOpen) {
+			dragDepthRef.current = 0;
+			setDragOverBar(false);
+		}
+	}, [composerOpen]);
 	// Focus safety: collapsing while a row button holds focus would strand
 	// it inside an aria-hidden subtree. Blur first (every render, like the
 	// deck's stranded-focus guard); the composer state is exempt.
@@ -1533,7 +1553,7 @@ function PetApp(): ReactNode {
 						quickbarRef(element);
 						quickbarNodeRef.current = element;
 					}}
-					className={`pet-window__quickbar${composerOpen ? " pet-window__quickbar--composing" : petNear ? " pet-window__quickbar--expanded" : " pet-window__quickbar--collapsed"}${attachments.length > 0 ? " pet-window__quickbar--attachments" : ""}`}
+					className={`pet-window__quickbar${composerOpen ? " pet-window__quickbar--composing" : petNear ? " pet-window__quickbar--expanded" : " pet-window__quickbar--collapsed"}${attachments.length > 0 ? " pet-window__quickbar--attachments" : ""}${dragOverBar ? " pet-window__quickbar--drag-over" : ""}`}
 					role={composerOpen ? undefined : "toolbar"}
 					aria-label={t("settings.petQuickbarLabel")}
 					aria-hidden={petNear || composerOpen ? undefined : true}
@@ -1549,13 +1569,28 @@ function PetApp(): ReactNode {
 					onPointerLeave={e => {
 						if (e.pointerType === "mouse") setQuickbarHeld(false);
 					}}
+					onDragEnter={e => {
+						if (!composerOpen) return;
+						if ([...e.dataTransfer.items].some(item => item.kind === "file")) {
+							e.preventDefault();
+							dragDepthRef.current++;
+							setDragOverBar(true);
+						}
+					}}
+					onDragLeave={() => {
+						dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+						if (dragDepthRef.current === 0) setDragOverBar(false);
+					}}
 					onDragOver={e => {
 						if (!composerOpen) return;
 						if ([...e.dataTransfer.items].some(item => item.kind === "file")) {
 							e.preventDefault();
+							e.dataTransfer.dropEffect = "copy";
 						}
 					}}
 					onDrop={e => {
+						dragDepthRef.current = 0;
+						setDragOverBar(false);
 						if (!composerOpen) return;
 						const files = [...e.dataTransfer.files];
 						if (files.length === 0) return;
@@ -1772,6 +1807,10 @@ function PetApp(): ReactNode {
 							}}
 							onKeyDown={e => {
 								if (e.key === "Enter") {
+									// IME composition: Enter confirms the candidate —
+									// never submit mid-composition (229 = legacy
+									// IME processing keyCode, still emitted by some IMEs).
+									if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
 									e.preventDefault();
 									submitComposer();
 								} else if (e.key === "Escape") {

@@ -224,7 +224,9 @@
 	 * and stomp the spring's value. Only the opacity cross-fade stays here:
 	 * the buttons and the field are swapped by class, and their fade is a
 	 * separate concern from the surface's shape. */
-	transition: opacity var(--duration-quick) var(--ease-appear-snappy);
+	transition:
+		opacity var(--duration-quick) var(--ease-appear-snappy),
+		box-shadow var(--duration-quick) var(--ease-appear-snappy);
 }
 
 /* Collapsed: the row rests as a faded sliver — visible enough to discover,
@@ -251,6 +253,14 @@
 .pet-window__quickbar--collapsed .pet-window__quickbar-composer {
 	opacity: 0;
 	pointer-events: none;
+}
+
+/* Files hovering the pill: an accent ring says "drop lands here" while the
+ * drag is live (previously the drop worked with zero affordance). */
+.pet-window__quickbar--drag-over {
+	box-shadow:
+		0 0 0 2px color-mix(in oklab, var(--color-accent) 70%, transparent),
+		var(--pet-bubble-shadow);
 }
 
 .pet-window__quickbar--expanded {
@@ -527,6 +537,21 @@
 	border-radius: var(--radius-lg);
 	background: var(--color-surface-raised);
 	box-shadow: var(--shadow-md, 0 8px 24px rgb(0 0 0 / 0.18));
+	/* Enter only (the app menu pattern): the surface is solid, so the fade
+	 * is safe; origin at the pill edge it grows from. */
+	transform-origin: 4px 100%;
+	animation: pet-quickbar-menu-in 160ms var(--ease-appear-snappy) both;
+}
+
+@keyframes pet-quickbar-menu-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px) scale(0.97);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
 }
 
 .pet-window__quickbar-menu-row {
