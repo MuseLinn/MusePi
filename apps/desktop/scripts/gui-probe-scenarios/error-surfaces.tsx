@@ -7,6 +7,8 @@
  * retry interaction (covered by the boundary unit tests) and copy-to-clipboard.
  */
 import { ErrorBoundary as GuiErrorBoundary } from "@musepi/client-core";
+import { CustomProviderForm, type CustomProviderDraft } from "../../src/components/CustomProviderForm";
+import { CustomProviderPane } from "../../src/plugins/ui-settings-models/custom-provider";
 import { LongErrorText } from "@musepi/client-core/src/components/transcript/long-error-text";
 import { ErrorBoundary, RegionBoundary } from "../../src/components/ErrorBoundary";
 import { type GuiScenario, clickText, countAll, measure, mount } from "../gui-probe-helpers";
@@ -164,6 +166,97 @@ export default {
 			// with the tail reachable, morphed rather than snapped.
 			box: { "box.h": { min: 200, max: 400 } },
 			tailVisible: true,
+		},
+	},
+	"provider-model-row-fold": {
+		async render(root) {
+			const draft: CustomProviderDraft = {
+				label: "",
+				name: "probe-provider",
+				baseUrl: "http://127.0.0.1:9",
+				apiKey: "",
+				api: "openai-completions",
+				models: [
+					{ row: "m1", id: "model-a" },
+					{ row: "m2", id: "model-b" },
+				],
+			};
+			await mount(
+				<div style={{ width: "640px" }}>
+					<CustomProviderForm rpc={null} mode="create" initial={draft} submitLabel="Save" onSubmit={() => {}} />
+				</div>,
+				root,
+			);
+			await clickText(root, ".gui-cpf-model-toggle", "model-a");
+			// Let the FoldRegion track (double rAF + 200ms) settle open.
+			await new Promise(resolve => setTimeout(resolve, 500));
+		},
+		async measure(body) {
+			const rowA = body.querySelectorAll(".gui-cpf-model")[0] ?? null;
+			const rowB = body.querySelectorAll(".gui-cpf-model")[1] ?? null;
+			const boxOf = (el: Element | null) => {
+				if (!el) return null;
+				const r = el.getBoundingClientRect();
+				return { w: Math.round(r.width), h: Math.round(r.height) };
+			};
+			return {
+				elements: measure(body, {
+					rowA: ".gui-cpf-model",
+					rowB: ".gui-cpf-models > div:nth-of-type(2)",
+					body: ".gui-cpf-model-body",
+				}),
+				rowABox: boxOf(rowA),
+				rowBBox: boxOf(rowB),
+				openRows: body.querySelectorAll(".gui-cpf-model[data-open]").length,
+			};
+		},
+		expect: {
+			// Expanded row carries its capability body; the untouched sibling
+			// stays at header height (its body never mounted).
+			openRows: 1,
+			body: { "box.h": { min: 120 } },
+			rowB: { "box.h": { max: 80 } },
+		},
+	},
+	"provider-dialog-shell": {
+		async render(root) {
+			const rpc = {
+				request: async () => ({}),
+				addEventListener: () => () => {},
+			} as never;
+			await mount(
+				<div style={{ width: "640px", padding: "16px" }}>
+					<CustomProviderPane custom={[]} rpc={rpc} sessionId={null} onChanged={() => {}} />
+				</div>,
+				root,
+			);
+			await clickText(root, ".gui-connect-add", "添加自定义供应商");
+			// Shared-surface morph (280ms) + dialog two-phase entrance settle.
+			await new Promise(resolve => setTimeout(resolve, 700));
+		},
+		async measure(body) {
+			const dialog = body.querySelector(".gui-dialog--cpf");
+			const name = dialog ? getComputedStyle(dialog).viewTransitionName : null;
+			return {
+				elements: measure(body, {
+					dialog: ".gui-dialog--cpf",
+					head: ".gui-dialog--cpf .gui-dialog-head",
+					frame: ".gui-cpf-scroll-frame",
+					scroller: ".gui-cpf-scroll",
+				}),
+				dialogs: countAll(body, ".gui-dialog--cpf"),
+				edgeBands: countAll(body, ".gui-cpf-scroll-frame > .gui-edge-blur"),
+				viewTransitionName: name,
+			};
+		},
+		expect: {
+			// One-take wiring: the dialog carries the morph name its trigger
+			// held, the head is fixed above a framed scroller, and both
+			// progressive-blur edge bands are mounted as frame siblings.
+			dialogs: 1,
+			edgeBands: 2,
+			viewTransitionName: "cpf-dialog",
+			frame: { display: "flex" },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

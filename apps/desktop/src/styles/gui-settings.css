@@ -12,6 +12,37 @@
 }
 
 
+/* Custom-provider dialog: fixed height from the settings tier, but the head
+   stays put and only the form scrolls (frame + edge bands), instead of the
+   whole dialog scrolling under its title. The name pairs the dialog with
+   its trigger row for the shared-surface morph (docs/gui/dialogs.md). */
+.gui-dialog--cpf {
+	view-transition-name: cpf-dialog;
+	display: flex;
+	flex-direction: column;
+	overflow-x: clip;
+	overflow-y: hidden;
+}
+.gui-dialog.gui-dialog--cpf > .gui-dialog-morph {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+.gui-cpf-scroll-frame {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+.gui-cpf-scroll {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	overflow-x: clip;
+}
+
 /* Custom provider form (settings dialog + onboarding guide): labelled fields,
    one model list where discovered and hand-typed rows are the same shape, and
    a per-row capability override panel. */
@@ -97,6 +128,12 @@
 	cursor: pointer;
 	text-align: left;
 	font-size: 13px;
+}
+.gui-cpf-model-toggle svg {
+	transition: transform 160ms ease;
+}
+.gui-cpf-model[data-open] .gui-cpf-model-toggle svg {
+	transform: rotate(90deg);
 }
 .gui-cpf-model-id {
 	font-family: var(--font-mono);
@@ -187,6 +224,7 @@
 /* Fetched-model dialog: two checkbox groups (new rows, rows the endpoint
    dropped) instead of one add-only list. */
 .gui-dialog.gui-dialog--models {
+	view-transition-name: cpf-models;
 	width: min(520px, 92vw);
 	height: auto;
 	max-height: min(70vh, 560px);

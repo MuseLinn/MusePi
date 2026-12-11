@@ -9,7 +9,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
 	type CustomProviderDraft,
 	CustomProviderForm,
@@ -17,8 +17,11 @@ import {
 	customProviderDraftFrom,
 	emptyCustomProviderDraft,
 } from "../../components/CustomProviderForm";
+import { ScrollEdgeBlur } from "../../components/ScrollEdgeBlur";
 import { reportRequestFailure } from "../../lib/report-request-failure";
 import { addProviderModels } from "../../lib/rpc-commands";
+import { useScrollShadow } from "../../lib/use-scroll-shadow";
+import { morphSurfaceBack, morphSurfaceFrom } from "../../lib/view-transition";
 
 export interface CustomProvider {
 	name: string;
@@ -64,21 +67,39 @@ export function CustomProviderPane({
 	const [formError, setFormError] = useState<string | null>(null);
 	const [addedName, setAddedName] = useState<string | null>(null);
 
+	/** The row/button the dialog grew out of, for the reverse morph on close. */
+	const originRef = useRef<HTMLElement | null>(null);
+	const scrollRef = useRef<HTMLDivElement | null>(null);
+	useScrollShadow(scrollRef);
+
 	const closeForm = (): void => {
-		setAddOpen(false);
-		setEditingProvider(null);
-		setFormError(null);
+		morphSurfaceBack(document.querySelector(".gui-dialog--cpf"), originRef.current, "cpf-dialog", () => {
+			setAddOpen(false);
+			setEditingProvider(null);
+			setFormError(null);
+		});
 	};
 
-	const openCreate = (): void => {
-		setDraft(emptyCustomProviderDraft());
-		setEditingProvider(null);
-		setFormError(null);
-		setFormEpoch(epoch => epoch + 1);
-		setAddOpen(true);
+	const openCreate = (origin?: Element | null): void => {
+		originRef.current = (origin as HTMLElement | undefined) ?? null;
+		morphSurfaceFrom(origin ?? null, "cpf-dialog", () => {
+			setDraft(emptyCustomProviderDraft());
+			setEditingProvider(null);
+			setFormError(null);
+			setFormEpoch(epoch => epoch + 1);
+			setAddOpen(true);
+		});
 	};
 
-	const openEdit = async (name: string): Promise<void> => {
+	const openEdit = (name: string, origin?: Element | null): void => {
+		originRef.current = (origin as HTMLElement | undefined) ?? null;
+		// The morph snapshot is taken now; the dialog itself mounts when the
+		// config arrives, so for edit the browser pairs nothing and the grew-
+		// from effect degrades to the ordinary entrance (docs/gui/dialogs.md).
+		morphSurfaceFrom(origin ?? null, "cpf-dialog", () => void loadEdit(name));
+	};
+
+	const loadEdit = async (name: string): Promise<void> => {
 		if (!rpc) return;
 		try {
 			const cfg = await rpc.request<{
@@ -160,7 +181,7 @@ export function CustomProviderPane({
 								className="gui-btn"
 								title={t("settings.editCustomProvider")}
 								aria-label={t("settings.editCustomProvider")}
-								onClick={() => void openEdit(provider.name)}
+								onClick={event => openEdit(provider.name, event.currentTarget)}
 							>
 								<Icon name="edit-2" className="h-3.5 w-3.5" />
 							</button>
@@ -181,7 +202,7 @@ export function CustomProviderPane({
 						<span>{t("settings.providerAdded")}</span>
 					</div>
 				) : (
-					<button type="button" className="gui-connect-add" onClick={openCreate}>
+					<button type="button" className="gui-connect-add" onClick={event => openCreate(event.currentTarget)}>
 						<Icon name="add-circle" className="h-4 w-4" />
 						<span>{t("settings.addCustomProvider")}</span>
 					</button>
@@ -190,7 +211,7 @@ export function CustomProviderPane({
 			<DialogFrame
 				open={addOpen}
 				onClose={closeForm}
-				className="gui-dialog--settings gui-cpf-dialog"
+				className="gui-dialog--settings gui-dialog--cpf"
 				label={editingProvider ? t("settings.editCustomProvider") : t("settings.addCustomProvider")}
 			>
 				<div className="gui-dialog-head">
@@ -206,17 +227,23 @@ export function CustomProviderPane({
 						<Icon name="close" className="h-3.5 w-3.5" />
 					</button>
 				</div>
-				<CustomProviderForm
-					key={`${editingProvider ?? "new"}-${formEpoch}`}
-					rpc={rpc}
-					mode={editingProvider ? "edit" : "create"}
-					initial={draft}
-					busy={formBusy}
-					error={formError}
-					submitLabel={editingProvider ? t("settings.saveChanges") : t("settings.addProvider")}
-					onSubmit={submit}
-					onCancel={closeForm}
-				/>
+				<div className="gui-scroll-frame gui-cpf-scroll-frame">
+					<div ref={scrollRef} className="gui-cpf-scroll">
+						<CustomProviderForm
+							key={`${editingProvider ?? "new"}-${formEpoch}`}
+							rpc={rpc}
+							mode={editingProvider ? "edit" : "create"}
+							initial={draft}
+							busy={formBusy}
+							error={formError}
+							submitLabel={editingProvider ? t("settings.saveChanges") : t("settings.addProvider")}
+							onSubmit={submit}
+							onCancel={closeForm}
+						/>
+					</div>
+					<ScrollEdgeBlur edge="top" />
+					<ScrollEdgeBlur edge="end" />
+				</div>
 			</DialogFrame>
 		</>
 	);

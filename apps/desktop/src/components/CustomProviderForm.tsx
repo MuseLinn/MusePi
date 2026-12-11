@@ -11,9 +11,10 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
+import { FoldRegion, GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { morphSurfaceFrom } from "../lib/view-transition";
 import { EndpointCandidatesDialog, QuickProviderChips, URL_HINTS, useEndpointModels } from "./provider-setup-shared";
 
 export const PROVIDER_APIS = ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"];
@@ -179,6 +180,8 @@ export function CustomProviderForm({
 	// fetched list opens (unchecking keeps a private alias).
 	const [pickedStale, setPickedStale] = useState<ReadonlySet<string>>(new Set());
 	const [showApiKey, setShowApiKey] = useState(false);
+	/** Fetch button the candidates picker morphs back to on close. */
+	const fetchButtonRef = useRef<HTMLButtonElement | null>(null);
 	const [invalid, setInvalid] = useState<{ name?: boolean; baseUrl?: boolean; models?: boolean; message?: string }>(
 		{},
 	);
@@ -425,11 +428,15 @@ export function CustomProviderForm({
 					</div>
 					<div className="gui-cpf-models-actions">
 						<button
+							ref={fetchButtonRef}
 							type="button"
 							className="gui-btn"
 							disabled={!draft.baseUrl || ep.fetchingModels || busy || submitting}
 							title={draft.baseUrl ? undefined : t("settings.enterBaseUrlFetch")}
-							onClick={() => void ep.fetchModels()}
+							onClick={event => {
+								fetchButtonRef.current = event.currentTarget;
+								morphSurfaceFrom(event.currentTarget, "cpf-models", () => void ep.fetchModels());
+							}}
 						>
 							{ep.fetchingModels ? t("settings.fetchingModels") : t("settings.fetchAvailableModels")}
 						</button>
@@ -456,7 +463,7 @@ export function CustomProviderForm({
 											aria-expanded={open}
 											onClick={() => toggleModel(model.row)}
 										>
-											<Icon name={open ? "arrow-down-s" : "arrow-right-s"} className="h-3.5 w-3.5" />
+											<Icon name="arrow-right-s" className="h-3.5 w-3.5" />
 											<span className="gui-cpf-model-id" data-invalid={missing || undefined}>
 												{model.id.trim() || t("settings.modelNewRow")}
 											</span>
@@ -472,7 +479,7 @@ export function CustomProviderForm({
 											<Icon name="delete-bin" className="h-3.5 w-3.5" />
 										</button>
 									</div>
-									{open ? (
+									<FoldRegion open={open}>
 										<div className="gui-cpf-model-body">
 											<div className="gui-cpf-row">
 												<label className="gui-cpf-field">
@@ -609,7 +616,7 @@ export function CustomProviderForm({
 												</label>
 											</div>
 										</div>
-									) : null}
+									</FoldRegion>
 								</div>
 							);
 						})}
@@ -650,6 +657,7 @@ export function CustomProviderForm({
 				onToggleAllStale={toggleAllStale}
 				onApply={applyFetched}
 				onClose={closeFetched}
+				triggerRef={fetchButtonRef}
 			/>
 		</div>
 	);

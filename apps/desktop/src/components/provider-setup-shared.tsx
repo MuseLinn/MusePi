@@ -17,9 +17,10 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { DialogFrame } from "@musepi/client-ui-primitives";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useState } from "react";
 import { tapFeedback } from "../lib/haptic";
+import { morphSurfaceBack } from "../lib/view-transition";
 import { FadeScroll } from "./FadeScroll";
 
 /** One-tap fills for common OpenAI-compatible providers — the object of
@@ -204,6 +205,7 @@ export function EndpointCandidatesDialog({
 	onToggleAllStale,
 	onApply,
 	onClose,
+	triggerRef,
 }: {
 	candidates: { id: string; name?: string }[] | null;
 	/** Ids already in the draft: offered as listed, not as new rows. */
@@ -220,20 +222,30 @@ export function EndpointCandidatesDialog({
 	onToggleAllStale(): void;
 	onApply(): void;
 	onClose(): void;
+	/** The fetch button that opened this picker; close morphs back to it. */
+	triggerRef?: RefObject<HTMLElement | null>;
 }): ReactNode {
+	const closeWithMorph = (): void => {
+		morphSurfaceBack(
+			document.querySelector(".gui-dialog--models"),
+			triggerRef?.current ?? null,
+			"cpf-models",
+			onClose,
+		);
+	};
 	const added = (candidates ?? []).filter(model => picked.has(model.id) && !existing.has(model.id)).length;
 	const removed = pickedStale.size;
 	const nothingToDo = added === 0 && removed === 0;
 	return (
 		<DialogFrame
 			open={candidates !== null}
-			onClose={onClose}
+			onClose={closeWithMorph}
 			className="gui-dialog--models"
 			label={t("settings.availableModels")}
 		>
 			<div className="gui-dialog-head">
 				<div className="text-[14px] font-medium">{t("settings.availableModels")}</div>
-				<button type="button" className="gui-btn" onClick={onClose}>
+				<button type="button" className="gui-btn" onClick={closeWithMorph}>
 					{t("settings.close")}
 				</button>
 			</div>
