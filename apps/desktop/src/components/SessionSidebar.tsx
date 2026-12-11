@@ -245,8 +245,9 @@ export function SessionSidebar({
 	onRetitleSession?(sessionId: string): Promise<SessionRetitleResult>;
 	/** Reload a session from disk (daemon session.reload), then reopen it. */
 	onReloadSession?(sessionId: string): void;
-	/** Pane width in px (draggable resize). */
-	width?: number;
+	/** Pane width in px (draggable resize); a CSS juristic string (the capsule
+	 *  token) is accepted for the folded form. */
+	width?: number | string;
 	/** Unread session ids (daemon-owned read state, projected by the app's
 	 *  `session.list` poll — shared with the phone and other windows). */
 	unread?: ReadonlySet<string>;
@@ -1135,10 +1136,69 @@ export function SessionSidebar({
 				: undefined;
 		if (id) onPrefetchSession?.(id);
 	};
+	// Capsule form: the folded panel keeps its place at icon scale (new,
+	// search, then one letter button per session) instead of vanishing — the
+	// fold toggle above the seat expands it back, and names ride titles.
+	if (collapsed) {
+		const flat: Array<{ id: string; label: string }> = [];
+		const walkCapsule = (ns: SessionListNode[]): void => {
+			for (const node of ns) {
+				if (node.entry.type === "session") {
+					flat.push({ id: node.entry.id, label: node.label ?? node.entry.label ?? node.entry.id });
+				}
+				walkCapsule(node.children ?? []);
+			}
+		};
+		walkCapsule(nodes);
+		return (
+			<aside
+				className="gui-pane-side gui-pane-side--immersive gui-pane-side--collapsed flex h-full flex-shrink-0 flex-col overflow-hidden"
+				style={{ width: "var(--gui-side-capsule-w)" }}
+				aria-label={t("general.sessions")}
+			>
+				<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
+				<div className="gui-side-capsule">
+					<span className="gui-sidebar-toggle-seat" aria-hidden="true" />
+					<button
+						type="button"
+						className="gui-side-capsule-btn"
+						title={t("general.newSession")}
+						aria-label={t("general.newSession")}
+						onClick={() => onNewSession()}
+					>
+						<Icon name="add" className="h-4 w-4" />
+					</button>
+					<button
+						type="button"
+						className="gui-side-capsule-btn"
+						title={t("settings.search")}
+						aria-label={t("settings.search")}
+						onClick={() => onOpenSearch()}
+					>
+						<Icon name="search" className="h-4 w-4" />
+					</button>
+					<span className="gui-side-capsule-sep" aria-hidden="true" />
+					{flat.slice(0, 24).map(session => (
+						<button
+							key={session.id}
+							type="button"
+							className={`gui-side-capsule-btn${session.id === selectedId ? " gui-side-capsule-btn--active" : ""}`}
+							title={session.label}
+							aria-label={session.label}
+							data-session-id={session.id}
+							onClick={() => onSelect(session.id)}
+						>
+							{[...session.label][0]?.toUpperCase() ?? "?"}
+						</button>
+					))}
+				</div>
+			</aside>
+		);
+	}
 	return (
 		<aside
-			className={`gui-pane-side gui-pane-side--immersive flex h-full flex-shrink-0 flex-col overflow-hidden${collapsed ? " gui-pane-side--collapsed" : ""}`}
-			style={{ width: collapsed ? 0 : (width ?? 256) }}
+			className="gui-pane-side gui-pane-side--immersive flex h-full flex-shrink-0 flex-col overflow-hidden"
+			style={{ width: width ?? 256 }}
 			onPointerOver={e => prefetchFromPointerTarget(e.target)}
 			onPointerDown={e => prefetchFromPointerTarget(e.target)}
 			onFocus={e => prefetchFromPointerTarget(e.target)}

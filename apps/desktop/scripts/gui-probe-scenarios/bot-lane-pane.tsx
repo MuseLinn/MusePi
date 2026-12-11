@@ -139,6 +139,83 @@ const scenarios = {
 			contributed: { opacity: "0" },
 		},
 	},
+	// The capsule form: the same contributed pane folded to the shared
+	// capsule width, faces in a column — still visible and clickable, unlike
+	// the old zero-width fold that left the toggle floating over the chat.
+	"bot-lane-capsule": {
+		capture: ".gui-main",
+		async render(root: HTMLElement) {
+			const capsulePane = (
+				<BotPanel
+					collapsed
+					rpc={
+						{
+							request: async (method: string) =>
+								method === "bot.list"
+									? [
+											{ id: "marvin", name: "Marvin" },
+											{ id: "trillian", name: "Trillian" },
+										]
+									: method === "group.list"
+										? []
+										: null,
+						} as never
+					}
+				/>
+			);
+			await mount(
+				<div className="gui-workspace-keeper" style={{ width: 1100, height: 640 }}>
+					<div className="gui-main relative flex min-h-0 flex-1">
+						{rail}
+						<div
+							className="gui-side-keeper"
+							data-panel="bot"
+							data-capsule="true"
+							data-docked-panel="bot"
+							style={{ "--gui-side-w": `${PANE_W}px` } as CSSProperties}
+						>
+							<SidebarToggleButton
+								collapsed
+								panelId="bot"
+								onToggle={() => {}}
+								sessions={[]}
+								onSelectSession={() => {}}
+								onNewSession={() => {}}
+							/>
+							{capsulePane}
+						</div>
+						<div className="gui-chat-col flex min-w-0 flex-1 flex-col">
+							<div className="gui-header flex h-12 flex-shrink-0 items-center px-4" />
+							<div className="gui-chat-column flex-1" />
+						</div>
+					</div>
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 250));
+		},
+		async measure(body: ParentNode) {
+			const contributed = body.querySelector(".gui-contributed-slot");
+			return {
+				elements: {
+					contributed: readElement(contributed),
+					create: readElement(body.querySelector("[data-bot-action='create']")),
+				},
+				// One face button per bot, still carrying the bot id for the
+				// click path; the full list rows are gone in this form.
+				faceIds: [...body.querySelectorAll<HTMLElement>(".gui-side-capsule [data-bot-id]")].map(
+					node => node.dataset.botId ?? "",
+				),
+				toggleCollapsed: body.querySelector<HTMLElement>(".gui-sidebar-toggle")?.dataset.collapsed ?? null,
+			};
+		},
+		expect: {
+			contributed: { "box.w": 56, opacity: "1" },
+			create: { "box.w": { min: 24 }, "box.h": { min: 24 } },
+			faceIds: ["marvin", "trillian"],
+			toggleCollapsed: "true",
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

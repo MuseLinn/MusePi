@@ -1,7 +1,9 @@
 import {
 	bindTranslationNamespace,
+	ErrorBoundary,
 	fmtTokens,
 	getLocaleSnapshot,
+	InlineError,
 	importCompiledModule,
 	loadExtensionWidgets,
 	registerExternalToolRenderers,
@@ -9,6 +11,7 @@ import {
 	registerTranslationNamespace,
 	subscribeLocale,
 	type ToolRenderer,
+	t,
 	unregisterTranslationNamespace,
 } from "@musepi/client-core";
 import type { ExtensionWidgetArtifact } from "@musepi/client-core/src/widgets/extension-widgets";
@@ -758,6 +761,13 @@ export interface SlotComponentProps {
 	matched?: unknown;
 	/** Daemon RPC bridge (models.list / session.setModel / …). */
 	rpc?: RpcClient | null;
+	/** Second-tier panel fold state: true renders the capsule (icon strip)
+	 *  form instead of the full panel. Only sidebar.panel.* mounts receive
+	 *  it; absent means expanded, as everywhere else. */
+	collapsed?: boolean;
+	/** The sidebar slot's current width (expanded geometry), for panels that
+	 *  size themselves inline instead of inheriting `--gui-side-w`. */
+	width?: number | string;
 	/** Active session id, when the host has one. */
 	sessionId?: string | null;
 	/** Session working directory, when the host has one. */
@@ -1058,18 +1068,73 @@ export function useSlotComponents(rpc: RpcClient | null, slot: string, entryKey?
 	}, [data, slot, entryKey]);
 }
 
-/** Chain crash fallback (dsh): an elected layer that throws while rendering
- *  falls back to the owner's content for the rest of this mount occurrence
- *  instead of taking the host down with it. Keyed by winner identity at the
- *  call site, so a different winner gets a fresh boundary. */
-class ChainFallbackBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-	override state = { failed: false };
-	static getDerivedStateFromError(): { failed: boolean } {
-		return { failed: true };
+/** Crash-face seat (`error.fallback`, single/root in collab-proto): a plugin
+ *  occupying it renders the region/inline error face for other seats. */
+export const ERROR_FALLBACK_SLOT = "error.fallback";
+
+/** Per-entry crash isolation for one slot mount (dsh per-entry supervision):
+ *  a contributor that throws while rendering degrades to its slot's fallback
+ *  (chain) or an inline crash face — never to the app root. The face is the
+ *  `error.fallback` plugin's when one occupies the seat, receiving
+ *  {error, scope, slotKey, extensionId, label, reset} as `matched`; a face
+ *  that itself crashes lands on the built-in face because the face's own
+ *  mount skips the plugin lookup. Every catch is reported by the shared
+ *  boundary into the renderer diagnostic ring with slot + extension
+ *  identity. `resetKey` (mount generation + module identity) re-arms the
+ *  boundary when the contribution is recompiled or remounted. */
+function SlotEntryGuard({
+	item,
+	rpc,
+	resetKey,
+	fallback,
+	children,
+}: {
+	item: SlotComponent;
+	rpc?: RpcClient | null;
+	resetKey: string;
+	/** Chain seats: the owner's content, rendered silently on crash. */
+	fallback?: ReactNode;
+	children: ReactNode;
+}): ReactNode {
+	const isFaceSeat = item.slot === ERROR_FALLBACK_SLOT;
+	const faceItems = useSlotComponents(isFaceSeat ? null : (rpc ?? null), ERROR_FALLBACK_SLOT);
+	const faceItem = isFaceSeat ? undefined : faceItems[0];
+	const label = item.label ?? item.slot;
+	if (fallback !== undefined) {
+		return (
+			<ErrorBoundary fallback={fallback} scope={item.slot} label={label} resetKey={resetKey}>
+				{children}
+			</ErrorBoundary>
+		);
 	}
-	override render(): ReactNode {
-		return this.state.failed ? this.props.fallback : this.props.children;
-	}
+	return (
+		<ErrorBoundary
+			variant="inline"
+			scope={item.slot}
+			label={label}
+			resetKey={resetKey}
+			fallback={
+				faceItem
+					? info => (
+							<SlotComponentMount
+								item={faceItem}
+								rpc={rpc}
+								matched={{
+									error: { name: info.error.name, message: info.error.message, stack: info.error.stack },
+									scope: item.slot,
+									slotKey: item.slot,
+									extensionId: item.extensionId,
+									label,
+									reset: info.reset,
+								}}
+							/>
+						)
+					: undefined
+			}
+		>
+			{children}
+		</ErrorBoundary>
+	);
 }
 
 /** Owner context a chain contribution's `select` judges (plain data only —
@@ -1276,23 +1341,23 @@ export function SlotComponentHost({
 		const winner = chainWinner;
 		if (!winner) return fallback ?? null;
 		return (
-			<ChainFallbackBoundary key={`${winner.item.extensionId}:${winner.item.slot}`} fallback={fallback ?? null}>
-				<SlotComponentMount
-					item={winner.item}
-					rpc={rpc}
-					sessionId={sessionId}
-					cwd={cwd}
-					page={page}
-					chatView={chatView}
-					composer={composer}
-					panelShell={panelShell}
-					browser={browser}
-					sessionInfo={sessionInfo}
-					matched={winner.matched}
-				>
-					{children}
-				</SlotComponentMount>
-			</ChainFallbackBoundary>
+			<SlotComponentMount
+				key={`${winner.item.extensionId}:${winner.item.slot}`}
+				item={winner.item}
+				rpc={rpc}
+				sessionId={sessionId}
+				cwd={cwd}
+				page={page}
+				chatView={chatView}
+				composer={composer}
+				panelShell={panelShell}
+				browser={browser}
+				sessionInfo={sessionInfo}
+				matched={winner.matched}
+				guardFallback={fallback ?? null}
+			>
+				{children}
+			</SlotComponentMount>
 		);
 	}
 	const keyedUngated = slotKindOf(slot) === "keyed" && entryKey === undefined;
@@ -1360,6 +1425,9 @@ export function SlotComponentMount({
 	sessionInfo,
 	configForm,
 	matched,
+	guardFallback,
+	collapsed,
+	width,
 	children,
 }: {
 	item: SlotComponent;
@@ -1396,6 +1464,13 @@ export function SlotComponentMount({
 	configForm?: SlotConfigForm | null;
 	/** Chain winner's `matched` value (chain slots only). */
 	matched?: unknown;
+	/** Crash fallback for this mount (chain seats): the owner's content,
+	 *  rendered when the contribution throws. Undefined → inline crash face. */
+	guardFallback?: ReactNode;
+	/** Second-tier fold state forwarded to sidebar.panel.* mounts. */
+	collapsed?: boolean;
+	/** Sidebar slot width forwarded alongside `collapsed`. */
+	width?: number | string;
 	/** hoc slots: the owner's content, rendered by the contribution. */
 	children?: ReactNode;
 }): ReactNode {
@@ -1543,9 +1618,11 @@ export function SlotComponentMount({
 	}, [item.code, item.url, item.error, item.extensionId, item.slot, scopeGatedMount]);
 	if (error) {
 		return (
-			<div className="gui-slot-error" role="alert">
-				<strong>{item.label ?? item.slot}</strong> 组件加载失败 — {error}
-			</div>
+			<InlineError
+				className="gui-slot-error"
+				title={`${item.label ?? item.slot} · ${t("general.guiSlotLoadFailed")}`}
+				message={error}
+			/>
 		);
 	}
 	if (scopeGatedMount) return null;
@@ -1578,6 +1655,8 @@ export function SlotComponentMount({
 		turn,
 		sessionInfo,
 		matched,
+		collapsed,
+		width,
 		// 扩展 RPC 桥(registerRpc):绑定当前
 		// 组件的 extensionId,组件直接调自己扩展的 daemon 侧方法。
 		extensionCall:
@@ -1592,9 +1671,16 @@ export function SlotComponentMount({
 				: undefined,
 	};
 	return (
-		<Comp key={gen} {...hostProps}>
-			{children}
-		</Comp>
+		<SlotEntryGuard
+			item={item}
+			rpc={rpc}
+			resetKey={`${gen}:${item.code.length}:${item.url ?? ""}`}
+			fallback={guardFallback}
+		>
+			<Comp key={gen} {...hostProps}>
+				{children}
+			</Comp>
+		</SlotEntryGuard>
 	);
 }
 

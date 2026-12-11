@@ -41,7 +41,7 @@ export function CapabilitySidePanel({
 	collapsed,
 }: {
 	/** Optional geometry override; plugin mounts inherit the CSS variable. */
-	width?: number;
+	width?: number | string;
 	collapsed?: boolean;
 }): ReactNode {
 	const nav = useSyncExternalStore(subscribeCapabilityNav, readCapabilityNav, readCapabilityNav);
@@ -56,10 +56,49 @@ export function CapabilitySidePanel({
 	const q = query.trim().toLowerCase();
 	const visible = q ? entries.filter(entry => entry.label.toLowerCase().includes(q)) : entries;
 
+	// Capsule form: add plus the three tab glyphs, selected ringed.
+	if (collapsed) {
+		return (
+			<aside
+				className="gui-pane-side gui-pane-side--immersive gui-pane-side--collapsed gui-capability-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden"
+				style={{ width: "var(--gui-side-capsule-w)" }}
+				aria-label={t("tools.capabilityCenter")}
+			>
+				<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
+				<div className="gui-side-capsule">
+					<span className="gui-sidebar-toggle-seat" aria-hidden="true" />
+					<button
+						type="button"
+						className="gui-side-capsule-btn"
+						title={t("tools.capabilityPanelAdd")}
+						aria-label={t("tools.capabilityPanelAdd")}
+						onClick={() => emitCapabilityNavAction({ type: "add" })}
+					>
+						<Icon name="add" className="h-4 w-4" />
+					</button>
+					<span className="gui-side-capsule-sep" aria-hidden="true" />
+					{entries.map(entry => (
+						<button
+							key={entry.id}
+							type="button"
+							className={`gui-side-capsule-btn${nav.tab === entry.id ? " gui-side-capsule-btn--active" : ""}`}
+							title={entry.label}
+							aria-label={entry.label}
+							aria-selected={nav.tab === entry.id}
+							onClick={() => emitCapabilityNavAction({ type: "select", tab: entry.id })}
+						>
+							<Icon name={entry.icon} className="h-4 w-4" />
+						</button>
+					))}
+				</div>
+			</aside>
+		);
+	}
+
 	return (
 		<aside
-			className={`gui-pane-side gui-pane-side--immersive gui-capability-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden${collapsed ? " gui-pane-side--collapsed" : ""}`}
-			style={width === undefined ? undefined : { width: collapsed ? 0 : width }}
+			className="gui-pane-side gui-pane-side--immersive gui-capability-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden"
+			style={width === undefined ? undefined : { width }}
 			aria-label={t("tools.capabilityCenter")}
 		>
 			<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />

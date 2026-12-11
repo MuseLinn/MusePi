@@ -26,6 +26,9 @@
 	--gui-side-panel-inset: 10px;
 	--gui-side-panel-row-h: 32px;
 	--gui-side-panel-control-h: 30px;
+	/* Capsule width: the folded second-tier panel's icon strip, shared by
+	 * every destination so the fold lands at one width everywhere. */
+	--gui-side-capsule-w: 56px;
 }
 
 /* ── One slot, three mounted panes, NO display switching ────────────────
@@ -81,6 +84,75 @@
 	opacity: 1;
 	visibility: visible;
 	pointer-events: auto;
+}
+
+/* Capsule fold: the same active pane at the shared capsule width. The panel
+ * itself renders its capsule branch there (icon column, one toggle seat);
+ * peek and the narrow drawer clear `data-capsule` and keep full width. */
+.gui-side-keeper[data-capsule="true"][data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
+.gui-side-keeper[data-capsule="true"][data-panel="scheduled"] > .gui-scheduled-slot,
+.gui-side-keeper[data-capsule="true"][data-panel="capability"] > .gui-capability-slot,
+.gui-side-keeper[data-capsule="true"][data-panel]:not([data-panel="home"]):not([data-panel="scheduled"]):not([data-panel="capability"])
+	> .gui-contributed-slot {
+	width: var(--gui-side-capsule-w) !important;
+}
+
+/* The capsule column every folded panel shares: centered 32px glyph buttons
+ * under the toggle seat, one accent for the active row, names in tooltips —
+ * the panel's own content at icon scale, never a second navigation. */
+.gui-side-capsule {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 2px 0 8px;
+}
+
+.gui-side-capsule-btn {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	flex-shrink: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.gui-side-capsule-btn:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+	color: var(--color-text);
+}
+
+.gui-side-capsule-btn--active {
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+	color: var(--color-text);
+}
+
+.gui-side-capsule-btn svg {
+	width: 16px;
+	height: 16px;
+}
+
+.gui-side-capsule-sep {
+	width: 20px;
+	height: 1px;
+	margin: 4px 0;
+	background: var(--color-border);
+	flex-shrink: 0;
+}
+
+.gui-side-capsule-face {
+	border-radius: 9999px;
+	overflow: hidden;
 }
 
 .gui-sidebar-header {
@@ -156,7 +228,6 @@
 }
 
 .gui-sidebar-toggle {
-	--panel-nudge: -2px;
 	position: absolute;
 	top: calc(var(--gui-header-h) + var(--gui-card-gutter) * 2);
 	left: calc(var(--gui-card-gutter) + var(--gui-side-panel-inset));
@@ -176,48 +247,16 @@
 	transition: background 140ms ease, color 140ms ease;
 }
 
-.gui-sidebar-toggle[data-collapsed="true"] {
-	--panel-nudge: 2px;
-}
-
 .gui-sidebar-toggle:hover {
 	background: var(--color-hover);
 	color: var(--color-text);
 }
 
+/* One static panel glyph in every width state (the reference panels' fold
+ * control): state reads from the icon's own open/closed variant, not from a
+ * hover nudge — the button is furniture, not a toy. */
 .gui-sidebar-toggle svg {
-	transition: transform 180ms var(--spring-snappy, cubic-bezier(0.34, 1.56, 0.64, 1));
-}
-
-.gui-sidebar-toggle:hover svg,
-.gui-sidebar-toggle:focus-visible svg {
-	transform: translateX(var(--panel-nudge));
-}
-
-.gui-sidebar-toggle:active svg {
-	transform: translateX(var(--panel-nudge)) scale(0.92);
-}
-
-.gui-motion-off .gui-sidebar-toggle svg {
-	transition: none;
-}
-
-.gui-motion-off .gui-sidebar-toggle:hover svg,
-.gui-motion-off .gui-sidebar-toggle:focus-visible svg,
-.gui-motion-off .gui-sidebar-toggle:active svg {
-	transform: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.gui-sidebar-toggle svg {
-		transition: none;
-	}
-
-	.gui-sidebar-toggle:hover svg,
-	.gui-sidebar-toggle:focus-visible svg,
-	.gui-sidebar-toggle:active svg {
-		transform: none;
-	}
+	display: block;
 }
 
 /* ── Rounded card surface: same tokens as .gui-chat-column / .gui-page-card

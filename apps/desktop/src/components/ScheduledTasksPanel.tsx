@@ -32,7 +32,7 @@ export function ScheduledTasksPanel({
 	collapsed,
 }: {
 	/** Optional geometry override; plugin mounts inherit the CSS variable. */
-	width?: number;
+	width?: number | string;
 	collapsed?: boolean;
 }): ReactNode {
 	const nav = useSyncExternalStore(subscribeTaskNav, readTaskNav, readTaskNav);
@@ -84,10 +84,48 @@ export function ScheduledTasksPanel({
 	}, [visible]);
 	const folderGroups = groups.filter(group => group.botId === undefined);
 	const labels = useMemo(() => projectLabels(folderGroups.map(group => group.cwd)), [folderGroups]);
+	// Capsule form: new-task plus one timer glyph per task, names in titles.
+	if (collapsed) {
+		return (
+			<aside
+				className="gui-pane-side gui-pane-side--immersive gui-pane-side--collapsed gui-scheduled-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden"
+				style={{ width: "var(--gui-side-capsule-w)" }}
+				aria-label={t("settings.scheduledTasks")}
+			>
+				<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
+				<div className="gui-side-capsule">
+					<span className="gui-sidebar-toggle-seat" aria-hidden="true" />
+					<button
+						type="button"
+						className="gui-side-capsule-btn"
+						disabled={nav.busy}
+						title={t("settings.scheduledNew")}
+						aria-label={t("settings.scheduledNew")}
+						onClick={() => emitTaskNavAction({ type: "new" })}
+					>
+						<Icon name="add" className="h-4 w-4" />
+					</button>
+					<span className="gui-side-capsule-sep" aria-hidden="true" />
+					{nav.tasks.slice(0, 24).map(task => (
+						<button
+							key={task.id}
+							type="button"
+							className={`gui-side-capsule-btn${nav.selectedId === task.id ? " gui-side-capsule-btn--active" : ""}`}
+							title={task.name || t("settings.scheduledUntitled")}
+							aria-label={task.name || t("settings.scheduledUntitled")}
+							onClick={() => emitTaskNavAction({ type: "select", id: task.id })}
+						>
+							<Icon name={task.botId ? "robot-2" : "timer"} className="h-4 w-4" />
+						</button>
+					))}
+				</div>
+			</aside>
+		);
+	}
 	return (
 		<aside
-			className={`gui-pane-side gui-pane-side--immersive gui-scheduled-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden${collapsed ? " gui-pane-side--collapsed" : ""}`}
-			style={width === undefined ? undefined : { width: collapsed ? 0 : width }}
+			className="gui-pane-side gui-pane-side--immersive gui-scheduled-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden"
+			style={width === undefined ? undefined : { width }}
 			aria-label={t("settings.scheduledTasks")}
 		>
 			<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />

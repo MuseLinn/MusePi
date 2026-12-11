@@ -8,9 +8,9 @@
  * the computed transition on each region plus the layout the narrowing pane
  * leaves behind.
  *
- * The assertions are the contract: each region declares the fold transition,
- * the body's is delayed behind the head's, and the folded regions keep their
- * expanded width instead of reflowing into the shrinking column.
+ * The assertions are the contract: expanded panes take the full sidebar
+ * width; folded panes stay mounted as the capsule strip at the shared
+ * capsule width (the pane renders its icon column there), never vanishing.
  */
 import type { CSSProperties, ReactNode } from "react";
 import { CapabilitySidePanel } from "../../src/components/CapabilitySidePanel";
@@ -26,12 +26,15 @@ const REGIONS = {
 	scroll: ".gui-side-panel-scroll",
 };
 
-/** A keeper as `app.tsx` mounts it: one visible pane, the others out of flow. */
+/** A keeper as `app.tsx` mounts it: one visible pane, the others out of flow.
+ *  Folded keeps `data-panel` and gains `data-capsule` (the pane renders its
+ *  capsule branch at the shared capsule width). */
 const keeper = (panel: string, collapsed: boolean, pane: ReactNode) => (
 	<div className="gui-main" style={{ width: 1000, height: 600 }}>
 		<div
 			className="gui-side-keeper"
-			data-panel={collapsed ? undefined : panel}
+			data-panel={panel}
+			data-capsule={collapsed ? "true" : undefined}
 			style={{ "--gui-side-w": `${PANE_W}px` } as CSSProperties}
 		>
 			{pane}
@@ -80,13 +83,9 @@ const scenarios = {
 			return { elements: withFoldStyles(body) };
 		},
 		expect: {
-			// A folded pane is out of flow and invisible; only its border box can
-			// still report a couple of pixels, so the clip is the assertion.
-			pane: { "box.w": { max: 4 }, opacity: "0" },
-			// A region that was never given a transition reports `all`; the shape,
-			// not the timing, is what tells the two situations apart.
-			head: { transitionProperty: "opacity, transform" },
-			scroll: { transitionProperty: "opacity, transform", transitionDelay: "0.025s" },
+			// The capsule form: pane visible at the shared capsule width, its
+			// icon column inside (no head/scroll regions in this branch).
+			pane: { "box.w": 56, opacity: "1" },
 		},
 	},
 	"capability-expanded": {
@@ -110,9 +109,7 @@ const scenarios = {
 			return { elements: withFoldStyles(body) };
 		},
 		expect: {
-			pane: { "box.w": { max: 4 }, opacity: "0" },
-			head: { transitionProperty: "opacity, transform" },
-			scroll: { transitionProperty: "opacity, transform" },
+			pane: { "box.w": 56, opacity: "1" },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

@@ -27,6 +27,8 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 	onOpenSession?: (arg: string) => void;
 	onCloseSession?: (arg: string) => void;
+	/** Host fold state: true renders the capsule (faces column) form. */
+	collapsed?: boolean;
 }
 
 import { type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
@@ -486,7 +488,7 @@ export function tiledBots(ordered: readonly BotRow[]): BotRow[] {
 	return ordered.filter(bot => bot.main === true || bot.pinned === true);
 }
 
-export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: SlotProps): ReactNode {
+export default function BotLanePanel({ rpc, onOpenSession, onCloseSession, collapsed }: SlotProps): ReactNode {
 	const [bots, setBots] = useState<BotRow[] | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [reloadToken, setReloadToken] = useState(0);
@@ -1761,6 +1763,93 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 			</>
 		);
 	};
+
+	// Capsule form: one face per bot (the tile row's own glyphs at row size),
+	// rooms under a rule, names in tooltips. Clicking a face opens the same
+	// conversation the full row would; the fold toggle above the seat
+	// expands back. Creation stays one click (the quick-create dialog the
+	// "+" menu's first item opens) — import/drag-onto-Pin are full-form acts.
+	if (collapsed) {
+		return (
+			<aside
+				className="gui-pane-side gui-pane-side--immersive gui-pane-side--collapsed gui-contributed-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden"
+				style={{ width: "var(--gui-side-capsule-w)" }}
+				aria-label={t("agents.botsTitle")}
+			>
+				<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
+				<div className="gui-side-capsule">
+					<span className="gui-sidebar-toggle-seat" aria-hidden="true" />
+					<button
+						type="button"
+						className="gui-bot-add"
+						data-bot-action="create"
+						aria-label={t("agents.botsCreate")}
+						title={t("agents.botsCreate")}
+						disabled={rpc === null || rpc === undefined || busy}
+						onClick={() => create()}
+					>
+						+
+					</button>
+					<span className="gui-side-capsule-sep" aria-hidden="true" />
+					{(bots ?? []).map(bot => (
+						<button
+							key={bot.id}
+							type="button"
+							className={`gui-side-capsule-btn gui-side-capsule-face${bot.id === selectedId ? " gui-side-capsule-btn--active" : ""}`}
+							title={bot.name}
+							aria-label={bot.name}
+							aria-current={bot.id === selectedId ? "true" : undefined}
+							data-bot-id={bot.id}
+							onClick={() => {
+								setSelectedId(bot.id);
+								void openBot(bot);
+							}}
+						>
+							<AgentAvatar
+								state={botFaceState(bot.activity, unread.has(bot.id))}
+								signals={botFaceSignals(bot.activity)}
+								size={28}
+								preset={faceOf(bot).preset}
+								seed={faceOf(bot).seed}
+								style={faceOf(bot).style}
+								tint={bot.color}
+								photoSrc={botPhotos[bot.id]}
+							/>
+						</button>
+					))}
+					{rooms.length > 0 ? <span className="gui-side-capsule-sep" aria-hidden="true" /> : null}
+					{rooms.map(group => (
+						<button
+							key={group.id}
+							type="button"
+							className="gui-side-capsule-btn"
+							title={group.name}
+							aria-label={group.name}
+							data-group-id={group.id}
+							onClick={() => void openGroup(group)}
+						>
+							<svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4">
+								<path
+									d="M4 6.5h16v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5z"
+									fill="none"
+									stroke="currentColor"
+									strokeWidth="1.6"
+									strokeLinejoin="round"
+								/>
+								<path
+									d="M4 6.5 12 3l8 3.5"
+									fill="none"
+									stroke="currentColor"
+									strokeWidth="1.6"
+									strokeLinejoin="round"
+								/>
+							</svg>
+						</button>
+					))}
+				</div>
+			</aside>
+		);
+	}
 
 	return (
 		<aside

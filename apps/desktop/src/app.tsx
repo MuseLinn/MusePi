@@ -79,7 +79,7 @@ import { ConnectDialog } from "./components/ConnectDialog";
 import { ConnectionGate } from "./components/ConnectionGate";
 import type { CreationMessage } from "./components/CreationModeRow";
 import { uploadAttachmentFiles } from "./components/composer/use-attachments";
-import { ErrorBoundary } from "./components/ErrorBoundary";
+import { ErrorBoundary, RegionBoundary } from "./components/ErrorBoundary";
 import {
 	GETTING_STARTED_ARRIVED_EVENT,
 	GETTING_STARTED_CHANGED_EVENT,
@@ -567,7 +567,9 @@ function ChatSurfaceShell({ leave, children }: { leave?: boolean; children: Reac
 				 * the surface: a band inside it would turn the card draggable. */}
 				<div className="gui-drag-strip" aria-hidden />
 				<div className="gui-chat-surface flex min-h-0 flex-1 flex-col" style={{ margin: "var(--gui-card-gutter)" }}>
-					<div className="gui-page-card flex min-h-0 flex-1 flex-col">{children}</div>
+					<div className="gui-page-card flex min-h-0 flex-1 flex-col">
+						<RegionBoundary scope="page">{children}</RegionBoundary>
+					</div>
 				</div>
 			</div>
 		</div>
@@ -6209,6 +6211,7 @@ function AppInner(): ReactNode {
 						// docked destination, or the panel owned by the hovered
 						// rail button. CSS never guesses from destination flags.
 						data-panel={activePanelId ?? undefined}
+						data-capsule={sideCollapsed && !peekOpen && !narrowSidebarOpen ? "true" : undefined}
 						data-docked-panel={togglePanelId ?? undefined}
 						data-peek={peekEligible ? "true" : undefined}
 						data-peek-open={peekOpen ? "true" : undefined}
@@ -6324,7 +6327,12 @@ function AppInner(): ReactNode {
 						 * bug. The Cordis plugin owns the contribution; the same
 						 * built-in component is the offline / disabled fallback. */}
 						{scheduledPanelContribution ? (
-							<SlotComponentMount item={scheduledPanelContribution} rpc={rpc} />
+							<SlotComponentMount
+								item={scheduledPanelContribution}
+								rpc={rpc}
+								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
+								width={sideWidth}
+							/>
 						) : (
 							<ScheduledTasksPanel
 								width={sideWidth}
@@ -6338,7 +6346,12 @@ function AppInner(): ReactNode {
 						 * and expanded session groups survive destination changes and
 						 * hover-peek. Plugin contribution first, built-in fallback. */}
 						{capabilityPanelContribution ? (
-							<SlotComponentMount item={capabilityPanelContribution} rpc={rpc} />
+							<SlotComponentMount
+								item={capabilityPanelContribution}
+								rpc={rpc}
+								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
+								width={sideWidth}
+							/>
 						) : (
 							<CapabilitySidePanel
 								width={sideWidth}
@@ -6356,6 +6369,8 @@ function AppInner(): ReactNode {
 							<SlotComponentMount
 								item={contributedPanelContribution}
 								rpc={rpc}
+								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
+								width={sideWidth}
 								// A contributed pane that starts a conversation must be able to
 								// OPEN it: without this a lane like the bot column could only
 								// tell the user to go find the session. The host owns session
@@ -6594,7 +6609,9 @@ function AppInner(): ReactNode {
 															: "gui-chat-keeper-fill"
 													}
 												>
-													{chatSurface}
+													<RegionBoundary scope="session" resetKey={selectedId ?? "none"}>
+														{chatSurface}
+													</RegionBoundary>
 												</div>
 											</div>
 											{contributedDestinationId === "bot" && selectedId === null && botCount !== null ? (
@@ -6774,20 +6791,22 @@ function AppInner(): ReactNode {
 						 * for the blur-out. */}
 						{settingsActive ? (
 							<div className={leavingSettings ? "gui-view-leave" : "gui-view-enter"}>
-								<SettingsView
-									rpc={rpc}
-									sessionId={store?.sessionId ?? null}
-									providerEvent={providerEvent}
-									initialSection={settingsSection}
-									initialRow={settingsRow}
-									onBack={closeSettings}
-									cwd={sessionMeta.get(store?.sessionId ?? "")?.cwd}
-									onOpenSession={sessionId => {
-										closeSettings();
-										void openSession(sessionId);
-									}}
-									onCreateChat={onPresetCreate}
-								/>
+								<RegionBoundary scope="settings">
+									<SettingsView
+										rpc={rpc}
+										sessionId={store?.sessionId ?? null}
+										providerEvent={providerEvent}
+										initialSection={settingsSection}
+										initialRow={settingsRow}
+										onBack={closeSettings}
+										cwd={sessionMeta.get(store?.sessionId ?? "")?.cwd}
+										onOpenSession={sessionId => {
+											closeSettings();
+											void openSession(sessionId);
+										}}
+										onCreateChat={onPresetCreate}
+									/>
+								</RegionBoundary>
 							</div>
 						) : null}
 					</div>
