@@ -1042,6 +1042,10 @@ function AppInner(): ReactNode {
 	 *  counter reads as "it is working". */
 	const [waitSeconds, setWaitSeconds] = useState(0);
 	const sessionLoadingTimerRef = useRef<Timer | null>(null);
+	/** Monotonic token for the deferred skeleton clear: each arm and each
+	 *  scheduled clear bumps it, so a superseded open's delayed clear can
+	 *  never dismiss a newer open's skeleton. */
+	const sessionLoadingTokenRef = useRef(0);
 	// Panel collapse: side rail and context panel fold to thin
 	// strips with a reopen button.
 	const [sideCollapsed, setSideCollapsed] = useState(() => localStorage.getItem("musepi-gui-side") === "0");
@@ -3204,6 +3208,8 @@ function AppInner(): ReactNode {
 			// the previous transcript's scroll does not keep painting under the new
 			// selection. From the welcome page, keep a short flicker threshold.
 			const armLoading = (): void => {
+				// Invalidate any deferred clear scheduled by a previous open.
+				sessionLoadingTokenRef.current += 1;
 				setSessionLoading(true);
 				// Elapsed counter for the skeleton: the wait is real work (a
 				// cold history open reactivates on demand), and a live number
@@ -3386,6 +3392,18 @@ function AppInner(): ReactNode {
 									(initial as { header?: { kind?: string; owner?: { kind?: string } } } | null)?.header,
 								),
 							),
+						// Who speaks in this session, for the stamps on its notes:
+						// a bot/group lane's owner id + published name (the same
+						// agentRole the lane label reads). Resolved per dispatch
+						// from the live meta map, so a rename lands immediately.
+						notifySender: () => {
+							const role = sessionMetaRef.current.get(sessionId)?.agentRole;
+							if (!role?.ownerId || (role.id !== "bot" && role.id !== "group")) return undefined;
+							return {
+								member: role.ownerId,
+								...(role.name?.trim() ? { memberLabel: role.name.trim() } : {}),
+							};
+						},
 						// M1.4 gap fill: the store detected a journal-seq hole in
 						// the event stream — replay everything after its
 						// watermark through the normal push channel.
@@ -3457,22 +3475,38 @@ function AppInner(): ReactNode {
 				// View swap deferred to here: the chat frame renders with the
 				// new session content already mounted (no welcome flash).
 				viewSwapRef.current("chat");
-				// Cold-open skeleton cleared the moment the store mounts.
-				if (sessionLoadingTimerRef.current !== null) {
-					clearTimeout(sessionLoadingTimerRef.current);
-					sessionLoadingTimerRef.current = null;
-				}
-				setSessionLoading(false);
-				setWaitSeconds(0);
-				// its pause-state envelopes via the live stream).
-				try {
-					const st = await client.request<{
-						paused: boolean;
-						pausedAt: number | null;
-					}>("session.pauseStatus", {
-						sessionId,
-					});
-					if (st) {
+				// Cold-open skeleton cleared AFTER the new store's first paint
+				// (two frames): clearing it in the same commit as the transcript
+				// mount starved the fade-in (the mount is a long synchronous
+				// task — the browser never painted an intermediate frame, and
+				// the switch read as a freeze-then-cut with no transition).
+				// Holding the skeleton two frames lets the mount paint under it
+				// and the fade-in animation start on a free main thread.
+				const loadToken = sessionLoadingTokenRef.current;
+				let skeletonCleared = false;
+				const clearSkeleton = (): void => {
+					if (skeletonCleared) return;
+					skeletonCleared = true;
+					if (sessionLoadingTokenRef.current !== loadToken) return;
+					if (sessionLoadingTimerRef.current !== null) {
+						clearTimeout(sessionLoadingTimerRef.current);
+						sessionLoadingTimerRef.current = null;
+					}
+					setSessionLoading(false);
+					setWaitSeconds(0);
+				};
+				requestAnimationFrame(() => requestAnimationFrame(clearSkeleton));
+				// rAF pauses in a background/minimized window — the timeout
+				// guarantees the skeleton still lifts (same belt-and-braces
+				// shape as TrajectoryView's afterPaint).
+				setTimeout(clearSkeleton, 250);
+				// Pause status rides along but must NOT gate the open verdict:
+				// awaiting it held the scheduler (and thus the next click) for
+				// a full round-trip after the session was already on screen.
+				void client
+					.request<{ paused: boolean; pausedAt: number | null }>("session.pauseStatus", { sessionId })
+					.then(st => {
+						if (!st) return;
 						setPauseInfo({
 							sessionId,
 							paused: st.paused === true,
@@ -3484,10 +3518,10 @@ function AppInner(): ReactNode {
 							next.set(sessionId, { ...row, paused: st.paused === true });
 							return next;
 						});
-					}
-				} catch {
-					// older daemon without pause RPC — header button stays hidden
-				}
+					})
+					.catch(() => {
+						// older daemon without pause RPC — header button stays hidden
+					});
 				return { status: "opened" };
 			} catch (err) {
 				if (sessionLoadingTimerRef.current !== null) {
