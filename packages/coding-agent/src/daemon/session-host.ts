@@ -712,12 +712,15 @@ export interface TailInfo {
 	hasMore: boolean;
 	beforeId: string | null;
 }
-export function tailSnapshot<T extends { entries?: readonly unknown[] }>(snap: T): T & { tail: TailInfo } {
+export function applyTailWindow<T extends { entries?: readonly unknown[] }>(
+	snap: T,
+	limit: number,
+): T & { tail: TailInfo } {
 	const entries = snap.entries ?? [];
-	if (entries.length <= TAIL_ENTRIES) {
+	if (entries.length <= limit) {
 		return { ...snap, tail: { hasMore: false, beforeId: null } };
 	}
-	const firstKept = entries[entries.length - TAIL_ENTRIES] as { id?: unknown } | undefined;
+	const firstKept = entries[entries.length - limit] as { id?: unknown } | undefined;
 	if (typeof firstKept?.id !== "string") {
 		// SessionEntry.id is typed required, so this is "impossible" — but when
 		// it happens (corrupted/compacted row) the old contract shipped
@@ -735,9 +738,13 @@ export function tailSnapshot<T extends { entries?: readonly unknown[] }>(snap: T
 	}
 	return {
 		...snap,
-		entries: entries.slice(-TAIL_ENTRIES),
+		entries: entries.slice(-limit),
 		tail: { hasMore: true, beforeId: typeof firstKept?.id === "string" ? firstKept.id : null },
 	};
+}
+
+export function tailSnapshot<T extends { entries?: readonly unknown[] }>(snap: T): T & { tail: TailInfo } {
+	return applyTailWindow(snap, TAIL_ENTRIES);
 }
 /** Full-turn index item — the wire shape of client-core's TurnIndexItem
  *  (M1.11 turn-index.ts). session.turns ships these so the GUI's TurnRail
@@ -4569,7 +4576,12 @@ export class DaemonSessionHost {
 		}
 	}
 
-	async snapshot(sessionId: string): Promise<Static<typeof sessionSnapshot>> {
+	async snapshot(
+		sessionId: string,
+		options?: { tailEntries?: number },
+	): Promise<Static<typeof sessionSnapshot> & { tail?: TailInfo }> {
+		const tailLimit =
+			typeof options?.tailEntries === "number" && options.tailEntries > 0 ? options.tailEntries : undefined;
 		const live = this.#sessions.get(sessionId);
 		if (live) {
 			const snap = live.view.snapshot() as Static<typeof sessionSnapshot> & {
@@ -4628,7 +4640,7 @@ export class DaemonSessionHost {
 			snap.pendingConnectors = [...live.approvals.pendingConnectors.values()].map(connectorRequestPayload);
 			snap.pendingMcpAuth = [...live.pendingMcpAuth.values()];
 			snap.projections = this.#projections.snapshot(sessionId);
-			return snap;
+			return tailLimit ? applyTailWindow(snap, tailLimit) : snap;
 		}
 		// History path: no running session — serve the persisted materialized
 		// snapshot, degrading to a journal replay when the cache is absent.
@@ -4642,7 +4654,10 @@ export class DaemonSessionHost {
 		// overlap idempotently, instead of the stamp punching a silent hole
 		// over records the snapshot never contained.
 		const tail = await AppendJournal.readTailSeq(path.join(JOURNAL_DIR, `${sessionId}.journal.jsonl`));
-		const idleHistory = (view: MaterializedView): Static<typeof sessionSnapshot> => {
+		const idleHistory = (
+			view: MaterializedView,
+			opts?: { seedProjections?: boolean },
+		): Static<typeof sessionSnapshot> => {
 			const snap = view.snapshot();
 			snap.cursor = tail;
 			snap.state.isStreaming = false;
@@ -4654,10 +4669,46 @@ export class DaemonSessionHost {
 			// Archived open: fold the persisted transcript once so the client
 			// still gets a baseline before the session activates. Capacity is
 			// unknown without a live model, so the first live sample corrects it.
-			this.#projections.seedIfAbsent(sessionId, { entries: snap.entries });
+			// Skipped for partial (tail-windowed) folds: a tail-only context
+			// occupancy would seed a wrong baseline; the persisted/live one
+			// (or the first live sample after activation) stays authoritative.
+			if (opts?.seedProjections !== false) {
+				this.#projections.seedIfAbsent(sessionId, { entries: snap.entries });
+			}
 			snap.projections = this.#projections.snapshot(sessionId);
 			return snap;
 		};
+		// Tail fast path (LIMIT-style paging): parse only the last
+		// `tailLimit` persisted entries instead of the whole snapshot blob +
+		// full fold. Any miss falls through to the full paths below; the
+		// SDK-supersede check still runs on the tail's newest timestamp.
+		if (tailLimit) {
+			const tailed = this.#store.loadTail(sessionId, tailLimit);
+			if (tailed && tailed.totalEntries > 0) {
+				const header = tailed.snapshot.header as { cwd?: unknown } | undefined;
+				const headerCwd = header && typeof header === "object" ? String(header.cwd ?? "") : "";
+				const view = MaterializedView.fromSnapshot(sessionId, headerCwd, tailed.snapshot);
+				if (view) {
+					const newestPersistedTs =
+						tailed.snapshot.entries.findLast(entry => typeof entry.timestamp === "string")?.timestamp ?? null;
+					if (!(await this.#sdkSupersedesCachedHistory(sessionId, newestPersistedTs))) {
+						const complete = tailed.totalEntries <= tailLimit;
+						const snap = idleHistory(view, { seedProjections: complete });
+						const firstKept = snap.entries[0] as { id?: unknown } | undefined;
+						return {
+							...snap,
+							tail: {
+								hasMore: tailed.totalEntries > snap.entries.length,
+								beforeId:
+									tailed.totalEntries > snap.entries.length && typeof firstKept?.id === "string"
+										? firstKept.id
+										: null,
+							},
+						};
+					}
+				}
+			}
+		}
 		const persisted = this.#store.load(sessionId);
 		let preferSdkTranscript = false;
 		if (persisted) {
@@ -4691,7 +4742,8 @@ export class DaemonSessionHost {
 					? (MaterializedView.fromSnapshot(sessionId, "", checkpoint.snapshot) ??
 						MaterializedView.replay(sessionId, "", events))
 					: MaterializedView.replay(sessionId, "", events);
-				return idleHistory(view);
+				const snap = idleHistory(view);
+				return tailLimit ? applyTailWindow(snap, tailLimit) : snap;
 			}
 		} finally {
 			void journal.close();
@@ -4704,7 +4756,7 @@ export class DaemonSessionHost {
 		const match = await resolveResumableSession(sessionId, this.#options.cwd ?? "");
 		if (!match) throw new Error(`Unknown session: ${sessionId}`);
 		const fallback = await snapshotFromJsonl(match.session.path, sessionId, tail);
-		return fallback;
+		return tailLimit ? applyTailWindow(fallback, tailLimit) : fallback;
 	}
 
 	/** Checkpoint seq for a session (0 when never compacted) — resume uses it

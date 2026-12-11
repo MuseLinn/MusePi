@@ -124,6 +124,141 @@ function contentToText(content: unknown): string {
 	return "";
 }
 
+function skipJsonWs(json: string, i: number): number {
+	while (i < json.length && (json[i] === " " || json[i] === "\n" || json[i] === "\r" || json[i] === "\t")) i++;
+	return i;
+}
+
+/** Index just past the closing quote of the string starting at `i` (which must point at `"`), or -1. */
+function scanJsonStringEnd(json: string, i: number): number {
+	i++;
+	while (i < json.length) {
+		const ch = json[i];
+		if (ch === "\\") i += 2;
+		else if (ch === '"') return i + 1;
+		else i++;
+	}
+	return -1;
+}
+
+/** Index just past the JSON value starting at or after `i` (leading ws skipped by caller contract: `i` is at the value), or -1 when malformed. */
+function scanJsonValueEnd(json: string, i: number): number {
+	const ch = json[i];
+	if (ch === '"') return scanJsonStringEnd(json, i);
+	if (ch === "{" || ch === "[") {
+		let depth = 0;
+		while (i < json.length) {
+			const c = json[i];
+			if (c === '"') {
+				i = scanJsonStringEnd(json, i);
+				if (i < 0) return -1;
+				continue;
+			}
+			if (c === "{" || c === "[") depth++;
+			else if (c === "}" || c === "]") {
+				depth--;
+				if (depth === 0) return i + 1;
+				if (depth < 0) return -1;
+			}
+			i++;
+		}
+		return -1;
+	}
+	// Primitive (number/true/false/null): runs to the next delimiter.
+	let j = i;
+	while (
+		j < json.length &&
+		json[j] !== "," &&
+		json[j] !== "}" &&
+		json[j] !== "]" &&
+		json[j] !== " " &&
+		json[j] !== "\n" &&
+		json[j] !== "\r" &&
+		json[j] !== "\t"
+	)
+		j++;
+	return j > i ? j : -1;
+}
+
+export interface ScannedSnapshotTail {
+	/** Top-level value spans per key (entries excluded — see entrySpans). */
+	fields: Map<string, readonly [number, number]>;
+	/** Spans of the LAST `limit` entries-array elements, oldest first. */
+	entrySpans: Array<readonly [number, number]>;
+	totalEntries: number;
+}
+
+/**
+ * Forward string-aware scan of a snapshot JSON document: records the spans
+ * of top-level values and of the last `limit` elements of the "entries"
+ * array. Never parses values — callers JSON.parse only the spans they keep,
+ * so cost stays O(document bytes) in cheap char scanning with O(limit)
+ * materialization. Returns undefined on any structural surprise.
+ */
+export function scanSnapshotTail(json: string, limit: number): ScannedSnapshotTail | undefined {
+	let i = skipJsonWs(json, 0);
+	if (json[i] !== "{") return undefined;
+	i++;
+	const fields = new Map<string, readonly [number, number]>();
+	let entrySpans: Array<readonly [number, number]> = [];
+	let totalEntries = 0;
+	let sawEntries = false;
+	i = skipJsonWs(json, i);
+	if (json[i] === "}") return undefined;
+	for (;;) {
+		i = skipJsonWs(json, i);
+		if (json[i] !== '"') return undefined;
+		const keyEnd = scanJsonStringEnd(json, i);
+		if (keyEnd < 0) return undefined;
+		let key: string;
+		try {
+			key = JSON.parse(json.slice(i, keyEnd)) as string;
+		} catch {
+			return undefined;
+		}
+		i = skipJsonWs(json, keyEnd);
+		if (json[i] !== ":") return undefined;
+		i = skipJsonWs(json, i + 1);
+		if (key === "entries") {
+			sawEntries = true;
+			if (json[i] !== "[") return undefined;
+			i++;
+			const spans: Array<readonly [number, number]> = [];
+			i = skipJsonWs(json, i);
+			if (json[i] !== "]") {
+				for (;;) {
+					const start = i;
+					const end = scanJsonValueEnd(json, i);
+					if (end < 0) return undefined;
+					spans.push([start, end]);
+					totalEntries++;
+					i = skipJsonWs(json, end);
+					if (json[i] === ",") {
+						i = skipJsonWs(json, i + 1);
+						continue;
+					}
+					break;
+				}
+			}
+			if (json[i] !== "]") return undefined;
+			entrySpans = spans.slice(-limit);
+			i++;
+		} else {
+			const end = scanJsonValueEnd(json, i);
+			if (end < 0) return undefined;
+			fields.set(key, [i, end]);
+			i = end;
+		}
+		i = skipJsonWs(json, i);
+		if (json[i] === ",") {
+			i++;
+			continue;
+		}
+		if (json[i] === "}") return sawEntries ? { fields, entrySpans, totalEntries } : undefined;
+		return undefined;
+	}
+}
+
 export class ViewStore {
 	readonly #db: Database;
 	readonly #hooks: ViewStoreOptions["hooks"];
@@ -646,6 +781,45 @@ export class ViewStore {
 		if (!row) return undefined;
 		try {
 			return JSON.parse(row.snapshot) as SessionSnapshot;
+		} catch {
+			return undefined;
+		}
+	}
+
+	/**
+	 * Load only the LAST `limit` entries of the persisted snapshot without
+	 * materializing the whole blob: the snapshot row is one JSON document,
+	 * so a string-aware forward scan records top-level value spans and the
+	 * entries-array element spans, and JSON.parse runs only on the retained
+	 * tail (plus the small header/state/cursor fields). This is the daemon
+	 * side of opencode-style LIMIT paging — a 42k-entry session's open cost
+	 * stops scaling with its full history. Any structural surprise returns
+	 * undefined and the caller falls back to {@link load}.
+	 */
+	loadTail(sessionId: string, limit: number): { snapshot: SessionSnapshot; totalEntries: number } | undefined {
+		if (!Number.isInteger(limit) || limit <= 0) return undefined;
+		const row = this.#db.query("SELECT snapshot FROM materialized_sessions WHERE session_id = ?").get(sessionId) as {
+			snapshot: string;
+		} | null;
+		if (!row) return undefined;
+		const scanned = scanSnapshotTail(row.snapshot, limit);
+		if (!scanned) return undefined;
+		try {
+			const field = (key: string): unknown => {
+				const span = scanned.fields.get(key);
+				return span ? JSON.parse(row.snapshot.slice(span[0], span[1])) : undefined;
+			};
+			const entries = scanned.entrySpans.map(
+				([start, end]) => JSON.parse(row.snapshot.slice(start, end)) as unknown,
+			);
+			const snapshot = {
+				header: field("header"),
+				entries,
+				state: field("state") ?? {},
+				agents: field("agents") ?? [],
+				cursor: typeof field("cursor") === "number" ? (field("cursor") as number) : 0,
+			} as unknown as SessionSnapshot;
+			return { snapshot, totalEntries: scanned.totalEntries };
 		} catch {
 			return undefined;
 		}

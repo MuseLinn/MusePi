@@ -5,6 +5,7 @@ import {
 	type ProjectionDefinition,
 	type ProjectionHandle,
 } from "../../session/session-projections";
+import { TAIL_ENTRIES } from "../session-host";
 import type { DaemonService } from "./types";
 
 /** The projection domains this service owns: context occupancy, which is folded
@@ -90,9 +91,9 @@ export interface SessionServiceDeps {
 	knownSessions(): Promise<readonly SessionTreeRow[]>;
 	/** live 会话本体（宿主 session-host.get；undefined = 会话不存在）。 */
 	getSession(sessionId: string): ToolGateSession | undefined;
-	/** resume 的快照（宿主 session-host.snapshot，调用方 tailSnapshot；
-	 *  结构面只要求 entries——tailSnapshot 的泛型约束）。 */
-	snapshot(sessionId: string): Promise<{ entries?: readonly unknown[] }>;
+	/** resume 的快照（宿主 session-host.snapshot；tailEntries 让宿主直达
+	 *  尾部页加载（LIMIT 式），不再物化全量后切尾）。 */
+	snapshot(sessionId: string, options?: { tailEntries?: number }): Promise<{ entries?: readonly unknown[] }>;
 	/** 压缩检查点序号（宿主 session-host.checkpointSeq）。 */
 	checkpointSeq(sessionId: string): Promise<number>;
 	/** 写 resumeLive 登记（server `#resumeLiveByConn` 的写半；按连接归属——
@@ -257,7 +258,7 @@ export class SessionService implements DaemonService {
 		};
 		compactedThrough: boolean;
 	}> {
-		const snapshot = await this.#deps.snapshot(params.sessionId);
+		const snapshot = await this.#deps.snapshot(params.sessionId, { tailEntries: TAIL_ENTRIES });
 		const live = this.#deps.resolveLive?.(params.sessionId) ?? null;
 		if (!live && this.#deps.activateLive) {
 			// Snapshot-first (P0-6): activation builds discovery + an

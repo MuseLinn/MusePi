@@ -429,7 +429,6 @@ import {
 	renderDebugTranscript,
 	SOCKET_DIR,
 	TAIL_ENTRIES,
-	tailSnapshot,
 } from "./session-host";
 import { type DaemonWebHandle, startDaemonWeb } from "./static-web";
 import { generateAndStore, transcriptPathForSession, transcriptSignature } from "./summary-service";
@@ -1113,7 +1112,7 @@ export class DaemonServer {
 			new SessionService({
 				knownSessions: () => this.#host.knownSessions(),
 				getSession: sessionId => this.#host.get(sessionId),
-				snapshot: sessionId => this.#host.snapshot(sessionId),
+				snapshot: (sessionId, opts) => this.#host.snapshot(sessionId, opts),
 				checkpointSeq: sessionId => this.#host.checkpointSeq(sessionId),
 				setResumeLive: (conn, live) => {
 					// Per-connection attribution (P0-7): see #resumeLiveByConn.
@@ -3332,7 +3331,7 @@ export class DaemonServer {
 				return {
 					stream: conn.id,
 					initial: {
-						...tailSnapshot(await this.#host.snapshot(p.sessionId)),
+						...(await this.#host.snapshot(p.sessionId, { tailEntries: TAIL_ENTRIES })),
 						...(live
 							? {
 									activeTools: [...live.activeToolCalls.values()],
@@ -3357,7 +3356,7 @@ export class DaemonServer {
 				// its events into the GUI's single-store routing).
 				const p = (params ?? {}) as { sessionId: string };
 				if (!p.sessionId) throw new Error("sessionId required");
-				return tailSnapshot(await this.#host.snapshot(p.sessionId));
+				return this.#host.snapshot(p.sessionId, { tailEntries: TAIL_ENTRIES });
 			}
 			case "index.status": {
 				// Workspace file-index state (settings → 索引库 → 代码库).
@@ -4302,14 +4301,15 @@ export class DaemonServer {
 			}
 			case "session.resume": {
 				// 实现归 SessionService（resumeLive 登记 + 压缩检查点判定）；
-				// tailSnapshot 在委托边界外应用（展示层约束，与 snapshot case 同）。
+				// 尾窗由宿主 snapshot 的 tailEntries 在物化层完成（LIMIT 式），
+				// 不再在委托边界外切尾。
 				const p = (params ?? {}) as { sessionId: string; cursor?: number };
 				const r = await this.#services.get<SessionService>("session-tree").resume(p, conn);
 				// The snapshot excludes already-settled cards, but this client
 				// may still hold one from an earlier render. Replay the recent
 				// settlements so the snapshot→attach window cannot strand it.
 				this.#host.replayRecentResolutions?.(p.sessionId, conn);
-				return { ...r, snapshot: tailSnapshot(r.snapshot) };
+				return r;
 			}
 			case "session.catchup": {
 				// 委托 EventService（P1 服务抽取；入参校验在服务内，补推实现
