@@ -100,6 +100,13 @@ function measureDialog(body: ParentNode) {
 			return hero ? getComputedStyle(hero).borderTopWidth !== "0px" : null;
 		})(),
 		pinSwitch: dialog?.querySelector<HTMLElement>("[data-bot-pinned]")?.dataset.botPinned ?? null,
+		// Content inset from the dialog's own edge: the tall-form tier's 20px.
+		// This dialog once declared 2px, pinning every field against the
+		// glass border while the radius curved away — measured, not eyeballed.
+		insetLeft:
+			dialog && rows[0]
+				? Math.round(rows[0].getBoundingClientRect().left - dialog.getBoundingClientRect().left)
+				: null,
 		// The dialog is in the modal band, not inside the pane.
 		portalled: body.querySelector(".gui-dialog--bot-settings") !== null,
 	};
@@ -121,6 +128,8 @@ const scenarios = {
 			dialog: { "box.w": { min: 300 } },
 			placement: { "box.w": { min: 200 } },
 			hideRow: { "box.w": { min: 200 } },
+			// The tall-form tier's inline padding (20px), never the old 2px.
+			insetLeft: { min: 16 },
 		},
 	},
 	// The face grid: a bot's avatar used to be a typed id, which meant the one
@@ -165,7 +174,7 @@ const scenarios = {
 			// its look in the right pane), open in the form.
 			// Pick the third card: a preset, so the written value must name one
 			// rather than clear the field.
-			const cards = [...host.querySelectorAll<HTMLElement>(".gui-bot-look-faces .gui-bot-look-face")];
+			const cards = [...host.querySelectorAll<HTMLElement>(".gui-bot-look-families .gui-bot-look-family")];
 			cards[2]?.click();
 			await new Promise(resolve => setTimeout(resolve, 80));
 			const log = host.querySelector<HTMLElement>("[data-call-log]");
@@ -180,8 +189,8 @@ const scenarios = {
 		async measure(body: ParentNode) {
 			const raw = body.querySelector<HTMLElement>("[data-call-log]")?.textContent ?? "[]";
 			const calls = JSON.parse(raw || "[]") as Array<{ method: string; params: unknown }>;
-			const cards = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-faces .gui-bot-look-face")];
-			const stages = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-faces .gui-bot-look-face-stage")];
+			const cards = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-families .gui-bot-look-family")];
+			const stages = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-families .gui-bot-look-family-stage")];
 			const upsert = calls.find(call => call.method === "bot.upsert");
 			const written = (upsert?.params as { avatar?: string } | undefined)?.avatar ?? null;
 			// A card is only usable if the art inside it has a real box: the
@@ -190,7 +199,7 @@ const scenarios = {
 			const smallestStage = stages.reduce((min, node) => Math.min(min, node.getBoundingClientRect().height), Infinity);
 			return {
 				elements: {
-					grid: readElement(body.querySelector(".gui-bot-look-faces")),
+					grid: readElement(body.querySelector(".gui-bot-look-families")),
 					firstCard: readElement(cards[0] ?? null),
 				},
 				cards: cards.length,
@@ -205,14 +214,14 @@ const scenarios = {
 			};
 		},
 		expect: {
-			// The faces must be one wrapping row of real targets, never a single
-			// unreadable column: the look picker's faces are 40px circles (the
-			// old 78px preset-card grid left this form with the look picker).
+			// The family chips must be one labelled row of real targets at the
+			// content width, never a single unreadable column; each chip's
+			// face preview is a 20px glyph inside a 32px target.
 			grid: { "box.w": { min: 260 } },
-			firstCard: { "box.w": { min: 36 }, "box.h": { min: 36 } },
+			firstCard: { "box.w": { min: 36 } },
 			offersEveryFace: true,
 			selected: 1,
-			stageHeight: { min: 24 },
+			stageHeight: { min: 18 },
 		},
 	},
 	// The main bot has no switch: hiding the one the lane opens on would leave

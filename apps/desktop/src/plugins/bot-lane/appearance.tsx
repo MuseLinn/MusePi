@@ -1,6 +1,7 @@
 /**
- * The shared look picker: a compact family strip, a subordinate style grid
- * only when that family has variants, then a quiet grid of colour dots with
+ * The shared look picker: labelled family chips, a scrollable style grid
+ * only when that family has variants (Aora's 71 bodies earn the scroll),
+ * then a quiet grid of colour dots with
  * circular Random and palette controls stacked on the right. Reset and Done,
  * when present, stay as a small action row; they are not colour actions.
  *
@@ -62,7 +63,12 @@ export function BotAppearancePicker({
 	});
 	return (
 		<div className="gui-bot-look" data-bot-look="">
-			<div className="gui-bot-look-faces" role="radiogroup" aria-label={t("agents.botsAvatar")}>
+			{/* Level 1: the families as labelled chips, not six anonymous faces.
+			 * The strip used to be tiny previews whose names existed only as
+			 * aria-labels, so the category of the grid below was invisible
+			 * until you hovered. A chip carries its name in plain text; the
+			 * row wraps where the pane is narrow. */}
+			<div className="gui-bot-look-families" role="radiogroup" aria-label={t("agents.botsAvatar")}>
 				{AVATAR_PRESETS.map(option => {
 					const selected = preset === option.id;
 					return (
@@ -73,46 +79,50 @@ export function BotAppearancePicker({
 							aria-checked={selected}
 							aria-label={tLoose(option.labelKey)}
 							data-bot-face-id={option.id}
-							className={`gui-bot-look-face${selected ? " gui-bot-look-face--active" : ""}`}
+							className={`gui-bot-look-family${selected ? " gui-bot-look-family--active" : ""}`}
 							onClick={() => onPickPreset(option.id)}
 						>
-							<span className="gui-bot-look-face-stage" aria-hidden="true">
-								{option.render("listening", 28, seed, familyLook(option.id))}
+							<span className="gui-bot-look-family-stage" aria-hidden="true">
+								{option.render("listening", 20, seed, familyLook(option.id))}
 							</span>
+							<span className="gui-bot-look-family-name">{tLoose(option.labelKey)}</span>
 						</button>
 					);
 				})}
 			</div>
 			{familyStyles && onPickStyle ? (
-				<div
-					className="gui-bot-look-styles"
-					role="radiogroup"
-					aria-label={preset === "pet" ? t("avatar pet") : t("avatar aora")}
-				>
-					{familyStyles.map(shape => {
-						const selected = (style ?? (preset === "pet" ? "sphere" : "")) === shape;
-						return (
-							<button
-								key={shape}
-								type="button"
-								role="radio"
-								aria-checked={selected}
-								aria-label={shape}
-								{...(preset === "aora" ? { "data-bot-aora-shape": shape } : { "data-bot-pet-body": shape })}
-								className={`gui-bot-look-style${selected ? " gui-bot-look-style--active" : ""}`}
-								onClick={() => onPickStyle(shape)}
-							>
-								<span className="gui-bot-look-style-stage" aria-hidden="true">
-									{AVATAR_PRESETS.find(option => option.id === preset)?.render("listening", 22, seed, {
-										tint: color,
-										style: shape,
-									})}
-								</span>
-							</button>
-						);
-					})}
+				<div className="gui-bot-look-styles-wrap">
+					<div
+						className="gui-bot-look-styles"
+						role="radiogroup"
+						aria-label={preset === "pet" ? t("avatar pet") : t("avatar aora")}
+					>
+						{familyStyles.map(shape => {
+							const selected = (style ?? (preset === "pet" ? "sphere" : "")) === shape;
+							return (
+								<button
+									key={shape}
+									type="button"
+									role="radio"
+									aria-checked={selected}
+									aria-label={shape}
+									{...(preset === "aora" ? { "data-bot-aora-shape": shape } : { "data-bot-pet-body": shape })}
+									className={`gui-bot-look-style${selected ? " gui-bot-look-style--active" : ""}`}
+									onClick={() => onPickStyle(shape)}
+								>
+									<span className="gui-bot-look-style-stage" aria-hidden="true">
+										{AVATAR_PRESETS.find(option => option.id === preset)?.render("listening", 28, seed, {
+											tint: color,
+											style: shape,
+										})}
+									</span>
+								</button>
+							);
+						})}
+					</div>
 				</div>
 			) : null}
+			<span className="gui-bot-look-caption">{t("agents.botsColor")}</span>
 			<div className="gui-bot-colors">
 				<div className="gui-bot-colors-dots" role="radiogroup" aria-label={t("agents.botsColor")}>
 					{BOT_TINTS.map(tint => {

@@ -1,5 +1,5 @@
 # Consistency record for dialogs.md / dialogs.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/dialogs
-dialogs.md: 9112da933d37fad8d25deeee8e898c0d71161db2
-dialogs.zh-CN.md: 052d0ac80c9a0abeae860f3fb1d4c297e1cf5b33
+dialogs.md: e9ccafc327aa57682f9cc47334197b56b2366785
+dialogs.zh-CN.md: 5f41bf2a49573ef615f3e55849dd8a7547f5cd12

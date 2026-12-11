@@ -1998,7 +1998,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * column and lives here. One column of labelled fields, the way the
  * settings pages read — a two-column form in a 420px dialog squeezes the
  * inputs and the hints into each other. */
-.gui-dialog--bot-settings {
+.gui-dialog.gui-dialog--bot-settings {
 	width: min(440px, calc(100vw - 48px));
 }
 
@@ -2008,9 +2008,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	min-height: 0;
 	flex: 1;
 	/* The body owns the gap between fields; the chrome (hero, actions)
-	 * stays outside the scroll container. */
+	 * stays outside the scroll container. The inline padding is the tall
+	 * form tier's (docs/gui/dialogs.md): 20px, so the 400px content column
+	 * sits inside the glass like every other dialog's — this used to be 2px,
+	 * pinning fields against the border while the radius curved away. */
 	gap: 0;
-	padding: 4px 2px 2px;
+	padding: 18px 20px 12px;
 	overflow: hidden;
 }
 
@@ -2391,7 +2394,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	overflow-x: clip;
 	overscroll-behavior: contain;
 	scrollbar-gutter: stable;
-	padding: 6px 2px 20px;
+	padding: 10px 0 20px;
 }
 
 .gui-bot-settings-actions {
@@ -2401,7 +2404,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	gap: 8px;
 	position: relative;
 	z-index: 1;
-	padding: 10px 2px 2px;
+	padding: 12px 0 2px;
 	margin-top: 2px;
 	border-top: 1px solid color-mix(in oklab, var(--color-text-muted) 14%, transparent);
 }
@@ -2411,7 +2414,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * and varies with its hints, so this one sizes to its content and scrolls only
  * when the window itself is short — a fixed height would clip the action row,
  * which is the one thing a dialog must never hide. */
-.gui-dialog--bot-settings {
+.gui-dialog.gui-dialog--bot-settings {
 	display: flex;
 	flex-direction: column;
 	height: auto;
@@ -2432,7 +2435,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * wrapper a column flex container passes the height limit down. The form
  * itself no longer scrolls: the body column does, so the bar cannot sit
  * over the hero or the commit row. */
-.gui-dialog--bot-settings > .gui-dialog-morph {
+.gui-dialog.gui-dialog--bot-settings > .gui-dialog-morph {
 	display: flex;
 	flex: 1 1 auto;
 	flex-direction: column;
@@ -2440,7 +2443,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	overflow: hidden;
 }
 
-.gui-dialog--bot-settings .gui-bot-settings {
+.gui-dialog.gui-dialog--bot-settings .gui-bot-settings {
 	min-height: 0;
 	overflow: hidden;
 }
@@ -3703,68 +3706,96 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-look {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	gap: 12px;
+	align-items: stretch;
+	gap: 10px;
 	padding: 2px 0 4px;
 }
 
-/* Level 1: one tight row (or wrap) of equal, quietly rounded family previews. */
-.gui-bot-look-faces {
+/* Level 1: the families as labelled chips — a mini face plus its name, so
+ * the category is readable before anything is picked. They wrap (two rows
+ * in the create dialog, more in the narrow pane): a sideways-scrolling row
+ * clips the last chip mid-glyph at the edge, which reads as a rendering
+ * fault, not as scrollable. */
+.gui-bot-look-families {
 	display: flex;
 	flex-wrap: wrap;
-	justify-content: center;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
 	width: 100%;
+	padding: 2px;
 }
 
-.gui-bot-look-face {
+.gui-bot-look-family {
 	display: flex;
+	flex: 0 0 auto;
 	align-items: center;
-	justify-content: center;
-	width: 40px;
-	height: 40px;
-	padding: 0;
-	border: 0;
-	border-radius: 9999px;
+	gap: 6px;
+	height: 32px;
+	padding: 0 10px 0 6px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
 	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
 	cursor: pointer;
 }
 
-.gui-bot-look-face-stage {
+.gui-bot-look-family:hover {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text);
+}
+
+.gui-bot-look-family--active,
+.gui-bot-look-family[aria-checked="true"] {
+	border-color: color-mix(in oklab, var(--color-accent) 55%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-text);
+}
+
+.gui-bot-look-family-stage {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 28px;
-	height: 28px;
+	width: 20px;
+	height: 20px;
 	pointer-events: none;
 }
 
-.gui-bot-look-face--active,
-.gui-bot-look-face[aria-checked="true"] {
-	box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--color-text) 55%, transparent);
-	background: transparent;
+.gui-bot-look-caption {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	letter-spacing: 0.04em;
 }
 
-/* Level 2: subordinate concrete styles, only when the family has variants. */
+/* Level 2: the selected family's concrete styles in a real scroll grid —
+ * 40px cells four rows tall. Aora's 71 bodies in an 88px letterbox were
+ * unreadable; this is the categorized scroll list the depth earns. */
+.gui-bot-look-styles-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
 .gui-bot-look-styles {
 	display: grid;
-	grid-template-columns: repeat(7, 26px);
-	justify-content: center;
-	gap: 4px;
-	max-height: 88px;
+	grid-template-columns: repeat(auto-fill, 40px);
+	justify-content: start;
+	gap: 6px;
+	max-height: calc(40px * 4 + 6px * 3 + 4px);
 	overflow-y: auto;
 	overflow-x: clip;
 	scrollbar-gutter: stable;
-	padding: 2px 0;
+	padding: 2px;
 }
 
 .gui-bot-look-style {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 26px;
-	height: 26px;
+	width: 40px;
+	height: 40px;
 	padding: 0;
 	border: 0;
 	border-radius: 9999px;
@@ -3788,7 +3819,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * right — one circular tool per row — so there is no extra button row. */
 .gui-bot-colors {
 	display: flex;
-	justify-content: center;
+	justify-content: flex-start;
 	align-items: center;
 	gap: 10px;
 	width: 100%;

@@ -44,12 +44,15 @@ lang: zh-CN
 | 紧凑 | `--radius-xl` | `width: auto; max-width: 380px`，高 auto，22×24 内边距 | 确认框、输入框、更新决策卡（`.gui-dialog--confirm` / `--prompt`） |
 | 标准 | `--radius-2xl` | `min(600px, 90vw)` × `min(420px, 80vh)` | 单列表单类设置面板 |
 | 宽 | `--radius-2xl` | `min(1040px, 94vw)`，高 `auto` + `min-height: min(58vh, 620px)` | 多分组列表、需要滚动容器的参考面板（`.gui-dialog--shortcuts`），以及由内容定宽的：SaveImage 760px、命令面板 620px、连接向导、技能抽屉 480px |
+| 高瘦表单 | `--radius-2xl` | `min(440px, 100vw − 48px)`，高 `auto` 上限 `min(960px, 100vh − 64px)`，内容内边距上 18px / 两侧 20px / 下 12px | 超过 420px 的单列身份/设置表单（bot 设置，`.gui-dialog--bot-settings`） |
 | 全屏面板 | `--radius-2xl` | 上限 `min(88vh, 880px)` | 设置中心、扩展中心 |
 | tour | `--radius-2xl` | 一个居中的浮面，四边各留 ≥80px 玻璃留白；每张卡自定阅读宽度——Onboarding `min(1000px, vw−160)` × `min(620px, vh−160)`、Announcement `min(680px, vw−160)` × `min(560px, vh−160)`、Reward `min(520px, vw−120)` × auto | Onboarding / Announcement / Reward |
 
 **弹窗高度由内容撑开，不由固定值撑开。** 只在「内容可能超过视口」时才给 `min-height`，并同时加大行距去填满它——只给 `min-height` 会留下一块与内容无关的死空间。
 
 **滚动区与内容区的间距必须大于组内间距。** 否则多个分组会读成一整串列表。
+
+**`.gui-dialog` 自身不带内边距，所以每个表单弹窗都要自己声明横向内边距**（紧凑档 24px、高瘦表单档 20px、标题行 16px）。内容距玻璃只有 2px——bot 设置弹窗的老毛病，快捷键弹窗记录过同一种翻车——读起来是渲染故障，不是紧凑：圆角从几乎贴着边框的字段旁弯走了。
 
 ### 确认框：标题只写动作，解释进正文
 
