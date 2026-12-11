@@ -708,6 +708,37 @@ export interface SttModelStatusResponse {
 }
 
 /**
+ * One finished dictation as kept by `stt.history*` (local JSONL store in
+ * the agent dir). `rawText` is the transcript as recognized;
+ * `finalText` is what landed after cleanup → replacements → enhance.
+ * Retention is governed by `stt.historyEnabled` /
+ * `stt.historyRetentionDays`; audio itself is never stored.
+ */
+export interface SttHistoryEntry {
+	id: string;
+	/** Epoch ms when the run finished. */
+	ts: number;
+	rawText: string;
+	finalText: string;
+	replacedCount: number;
+	cleaned: boolean;
+	enhanced: boolean;
+	processingMs: number;
+	audioSeconds: number;
+	modelKey: string;
+	/** Where the dictation ran: "composer" | "hero" | "global". */
+	source: string;
+}
+
+/** `stt.historyList` payload, newest first. */
+export interface SttHistoryListResponse {
+	entries: SttHistoryEntry[];
+}
+
+/** `stt.historyAdd` request entry: a finished run without id/ts (daemon assigns both). */
+export type SttHistoryDraftEntry = Omit<SttHistoryEntry, "id" | "ts">;
+
+/**
  * Speech-model download events. These ride the daemon's **global** event
  * stream (`events.subscribe`), not the session stream — `stt.modelDownload`
  * is fire-and-forget (GB-scale fetches outlive the 15s RPC timeout), so

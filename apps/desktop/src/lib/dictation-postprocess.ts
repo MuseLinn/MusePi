@@ -200,6 +200,56 @@ export function formatDictationRunMeta(info: DictationRunMetaInfo, tr: (key: str
 	return parts.join(" · ");
 }
 
+/** A single contiguous user correction inside a dictated span. */
+export interface CorrectionSuggestion {
+	from: string;
+	to: string;
+}
+
+const MAX_CORRECTION_TOKENS = 24;
+
+/**
+ * Diff a dictated span against what the user left in the draft before
+ * sending. Returns a replacement pair only when the edit is one
+ * contiguous span of modest size — broad rewrites and pure
+ * insertions/deletions are not correction pairs and return null.
+ * Tokenization is CJK-char / word-run based, so it works for spaceless
+ * Chinese and spaced English alike.
+ */
+export function suggestCorrection(dictated: string, current: string): CorrectionSuggestion | null {
+	const tokenize = (text: string): string[] =>
+		text.match(/\s+|[\u3400-\u9fff\uf900-\ufaff]|[^\s\u3400-\u9fff\uf900-\ufaff]+/g) ?? [];
+	const before = tokenize(dictated);
+	const after = tokenize(current);
+	if (before.join("") === after.join("")) return null;
+	let prefix = 0;
+	while (prefix < before.length && prefix < after.length && before[prefix] === after[prefix]) prefix++;
+	let suffix = 0;
+	while (
+		suffix < before.length - prefix &&
+		suffix < after.length - prefix &&
+		before[before.length - 1 - suffix] === after[after.length - 1 - suffix]
+	) {
+		suffix++;
+	}
+	const rawFrom = before.slice(prefix, before.length - suffix);
+	const rawTo = after.slice(prefix, after.length - suffix);
+	if (rawFrom.length === 0 || rawTo.length === 0) return null;
+	// Widen the span by one token of context on each side that has any:
+	// a bare `三 -> 四` pair would rewrite every 三 in future dictation,
+	// while `周三 -> 周四` carries enough context to be a safe rule.
+	const start = prefix > 0 ? prefix - 1 : 0;
+	const endBefore = suffix > 0 ? before.length - suffix + 1 : before.length;
+	const endAfter = suffix > 0 ? after.length - suffix + 1 : after.length;
+	const fromTokens = before.slice(start, endBefore);
+	const toTokens = after.slice(start, endAfter);
+	if (fromTokens.length > MAX_CORRECTION_TOKENS || toTokens.length > MAX_CORRECTION_TOKENS) return null;
+	const from = fromTokens.join("").trim();
+	const to = toTokens.join("").trim();
+	if (!from || !to || from === to) return null;
+	return { from, to };
+}
+
 export interface DictationPostprocessOptions {
 	/** Raw `stt.wordReplacements` setting text. */
 	replacements: string;

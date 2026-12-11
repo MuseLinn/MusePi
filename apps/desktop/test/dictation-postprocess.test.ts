@@ -6,6 +6,7 @@ import {
 	cleanupDictationText,
 	parseWordReplacements,
 	shouldSkipEnhance,
+	suggestCorrection,
 } from "../src/lib/dictation-postprocess";
 
 describe("parseWordReplacements", () => {
@@ -96,6 +97,31 @@ describe("shouldSkipEnhance", () => {
 
 	test("ordinary sentences do not skip", () => {
 		expect(shouldSkipEnhance("帮我把部署流程整理成一个清单发给小袁")).toBe(false);
+	});
+});
+
+describe("suggestCorrection", () => {
+	test("single-span zh and en corrections become pairs", () => {
+		expect(suggestCorrection("Cordis放到周三", "Cordis放到周四")).toEqual({ from: "周三", to: "周四" });
+		expect(suggestCorrection("把预算写成三千发下去", "把预算写成八千发下去")).toEqual({
+			from: "成三千",
+			to: "成八千",
+		});
+		expect(suggestCorrection("deploy it on Tuesday", "deploy it on Wednesday")).toEqual({
+			from: "Tuesday",
+			to: "Wednesday",
+		});
+	});
+
+	test("identical, pure insertion, and pure deletion are not pairs", () => {
+		expect(suggestCorrection("没有改动", "没有改动")).toBeNull();
+		expect(suggestCorrection("部署到生产", "部署到生产环境")).toBeNull();
+		expect(suggestCorrection("部署到生产环境", "部署到生产")).toBeNull();
+	});
+
+	test("broad rewrites are not pairs", () => {
+		const long = "这是一个非常长的句子需要整体重写才能把意思完整清楚地表达出来";
+		expect(suggestCorrection(long, "完全换了一种说法来表达同样的意思")).toBeNull();
 	});
 });
 

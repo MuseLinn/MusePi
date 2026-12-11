@@ -755,6 +755,207 @@
 	overflow-wrap: anywhere;
 }
 
+/* Dictation history (Settings → Voice): list + detail inside one hairline
+ * card, the same split the steps list uses. Rows are quiet until selected. */
+.gui-dictation-history-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+}
+
+.gui-dictation-history-body {
+	display: grid;
+	grid-template-columns: 240px minmax(0, 1fr);
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	overflow: hidden;
+}
+
+.gui-dictation-history-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 10px;
+	border-right: 0.5px solid var(--border);
+	min-height: 180px;
+	max-height: 340px;
+	overflow-y: auto;
+}
+
+.gui-dictation-history-search {
+	height: 30px;
+	padding: 0 10px;
+	margin-bottom: 6px;
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-dictation-history-item {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 7px 9px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-dictation-history-item:hover {
+	background: var(--color-surface-raised);
+}
+
+.gui-dictation-history-item--on {
+	background: var(--color-surface-raised);
+}
+
+.gui-dictation-history-item-title {
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 18px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-dictation-history-item-meta {
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+	line-height: 14px;
+}
+
+.gui-dictation-history-clear {
+	margin-top: auto;
+	padding: 6px 9px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-dictation-history-clear:hover {
+	color: var(--color-danger);
+}
+
+.gui-dictation-history-detail {
+	padding: 16px 18px;
+	min-width: 0;
+}
+
+.gui-dictation-history-final {
+	margin: 0 0 12px;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	line-height: 21px;
+	overflow-wrap: anywhere;
+}
+
+.gui-dictation-history-raw-label {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	margin-bottom: 4px;
+}
+
+.gui-dictation-history-raw {
+	margin: 0 0 12px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+	line-height: 20px;
+	overflow-wrap: anywhere;
+}
+
+.gui-dictation-history-fact {
+	display: flex;
+	gap: 12px;
+	padding: 5px 0;
+	border-top: 0.5px solid var(--border);
+	font-size: var(--ui-font-size-sm);
+	line-height: 18px;
+}
+
+.gui-dictation-history-fact-label {
+	flex: none;
+	width: 110px;
+	color: var(--color-text-muted);
+}
+
+.gui-dictation-history-fact-value {
+	color: var(--color-text);
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
+.gui-dictation-history-actions {
+	display: flex;
+	gap: 8px;
+	margin-top: 14px;
+}
+
+.gui-dictation-history-empty {
+	padding: 18px 10px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+	text-align: center;
+}
+
+@media (max-width: 640px) {
+	.gui-dictation-history-body {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.gui-dictation-history-list {
+		border-right: 0;
+		border-bottom: 0.5px solid var(--border);
+		max-height: 200px;
+	}
+}
+
+/* Correction suggestion chip (composer, after sending edited dictation). */
+.gui-dictation-correction {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 6px 2px 0;
+	padding: 6px 12px;
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+}
+
+.gui-dictation-correction-text {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.gui-dictation-correction-btn {
+	flex: none;
+	padding: 2px 8px;
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	cursor: pointer;
+}
+
+.gui-dictation-correction-btn:hover {
+	background: var(--color-surface);
+}
+
 
 @container (max-width: 480px) {
 	/* Narrow composer: the approval pill keeps its shield (tap target and

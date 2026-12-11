@@ -5746,6 +5746,18 @@ export class DaemonServer {
 				// 实现归 SpeechService（语音模型下载/识别/合成语义不变）。
 				return this.#services.get<SpeechService>("speech").sttTranscribe(params ?? {});
 			}
+			case "stt.historyAdd": {
+				return this.#services.get<SpeechService>("speech").sttHistoryAdd(params ?? {});
+			}
+			case "stt.historyList": {
+				return this.#services.get<SpeechService>("speech").sttHistoryList(params ?? {});
+			}
+			case "stt.historyDelete": {
+				return this.#services.get<SpeechService>("speech").sttHistoryDelete(params ?? {});
+			}
+			case "stt.historyClear": {
+				return this.#services.get<SpeechService>("speech").sttHistoryClear();
+			}
 			case "tts.rewrite": {
 				// 实现归 SpeechService（语音模型下载/识别/合成语义不变）。
 				return this.#services.get<SpeechService>("speech").ttsRewrite(params ?? {});

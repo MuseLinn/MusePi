@@ -518,6 +518,9 @@ export function HeroComposer({
 			autoEnhance: false,
 			modelKey: sttModelKey,
 		},
+		onRunComplete: info => {
+			void rpc?.request("stt.historyAdd", { entry: { ...info, source: "hero" } }).catch(() => {});
+		},
 		onSubmit: text => {
 			// Welcome parity: the auto-send path trims before firing (a
 			// transcript that is only a "submit" tail sends nothing).

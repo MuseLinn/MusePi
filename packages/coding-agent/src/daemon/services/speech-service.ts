@@ -12,6 +12,8 @@
  */
 
 import type {
+	SttHistoryDraftEntry,
+	SttHistoryListResponse,
 	SttModelRow,
 	SttModelStatusResponse,
 	TtsModelRow,
@@ -28,6 +30,10 @@ export class SpeechService implements DaemonService {
 		"stt.modelDelete": "sttModelDelete",
 		"stt.modelDownload": "sttModelDownload",
 		"stt.transcribe": "sttTranscribe",
+		"stt.historyAdd": "sttHistoryAdd",
+		"stt.historyList": "sttHistoryList",
+		"stt.historyDelete": "sttHistoryDelete",
+		"stt.historyClear": "sttHistoryClear",
 		"tts.rewrite": "ttsRewrite",
 		"tts.synthesize": "ttsSynthesize",
 		"tts.modelStatus": "ttsModelStatus",
@@ -189,6 +195,66 @@ export class SpeechService implements DaemonService {
 			...(p.language ? { language: p.language } : {}),
 		});
 		return { text };
+	}
+
+	/**
+	 * Dictation history (`stt.historyEnabled` / `stt.historyRetentionDays`):
+	 * finished runs land here from the composer and from global dictation.
+	 * The store coerces malformed fields and assigns id/ts; this route
+	 * only gates on the enabled setting and shapes the draft.
+	 */
+	async sttHistoryAdd(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { entry?: Partial<SttHistoryDraftEntry> };
+		const entry = p.entry;
+		if (!entry || typeof entry.finalText !== "string" || !entry.finalText.trim()) {
+			return { ok: true, stored: false };
+		}
+		const { settings: appSettings } = await import("../../config/settings");
+		if (appSettings.get("stt.historyEnabled") === false) return { ok: true, stored: false };
+		const retentionDays = Number(appSettings.get("stt.historyRetentionDays") ?? 7);
+		const { appendSttHistoryEntry, sttHistoryFilePath } = await import("../../stt/history-store");
+		const stored = await appendSttHistoryEntry(
+			sttHistoryFilePath(),
+			{
+				rawText: typeof entry.rawText === "string" ? entry.rawText : entry.finalText,
+				finalText: entry.finalText,
+				replacedCount: typeof entry.replacedCount === "number" ? entry.replacedCount : 0,
+				cleaned: entry.cleaned === true,
+				enhanced: entry.enhanced === true,
+				processingMs: typeof entry.processingMs === "number" ? entry.processingMs : 0,
+				audioSeconds: typeof entry.audioSeconds === "number" ? entry.audioSeconds : 0,
+				modelKey: typeof entry.modelKey === "string" ? entry.modelKey : "",
+				source: typeof entry.source === "string" ? entry.source : "composer",
+			},
+			Number.isFinite(retentionDays) ? retentionDays : 7,
+		);
+		return { ok: true, stored: stored !== null };
+	}
+
+	async sttHistoryList(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { query?: string; limit?: number };
+		const { settings: appSettings } = await import("../../config/settings");
+		const retentionDays = Number(appSettings.get("stt.historyRetentionDays") ?? 7);
+		const { listSttHistoryEntries, sttHistoryFilePath } = await import("../../stt/history-store");
+		const entries = await listSttHistoryEntries(sttHistoryFilePath(), {
+			query: typeof p.query === "string" ? p.query : undefined,
+			limit: typeof p.limit === "number" ? p.limit : undefined,
+			retentionDays: Number.isFinite(retentionDays) ? retentionDays : 7,
+		});
+		return { entries } satisfies SttHistoryListResponse;
+	}
+
+	async sttHistoryDelete(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { id?: string };
+		if (!p.id) throw new Error("id required");
+		const { deleteSttHistoryEntry, sttHistoryFilePath } = await import("../../stt/history-store");
+		return { ok: true, deleted: await deleteSttHistoryEntry(sttHistoryFilePath(), p.id) };
+	}
+
+	async sttHistoryClear(): Promise<unknown> {
+		const { clearSttHistory, sttHistoryFilePath } = await import("../../stt/history-store");
+		await clearSttHistory(sttHistoryFilePath());
+		return { ok: true };
 	}
 
 	async ttsRewrite(params: unknown): Promise<unknown> {

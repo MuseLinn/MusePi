@@ -3418,6 +3418,8 @@ export const settings = {
 	"Word replacements": "替换词",
 	"Clean up fillers": "清理口头语",
 	"Auto-enhance dictation": "自动增强听写",
+	"Dictation history": "听写历史",
+	"History retention (days)": "历史保留（天）",
 	"Speaker Verification": "机主声纹验证",
 	"Speech Enhancement": "语音降噪",
 	"Prefer enrolled voice": "优先机主声音",
@@ -4363,6 +4365,10 @@ export const settings = {
 		"从定稿中移除口头填充词、紧邻重复与简单自我纠正。",
 	"Rewrite finished dictation with the session model automatically (numbers, code, and very short text skip; failures keep the original). The manual Enhance button still works.":
 		"用会话模型自动改写定稿（纯数字、代码与极短文本跳过，失败保留原文）。手动增强按钮仍可用。",
+	"Keep finished dictations (raw and final text) so they can be searched and reused. Audio is never stored.":
+		"保留已完成的听写（原文与定稿），以便搜索与复用；不存储音频。",
+	"Days to keep dictation history entries. 0 keeps them until cleared manually.":
+		"听写历史保留天数。0 表示直到手动清空为止。",
 	Release: "松开即提交",
 	"Release with complete sentence": "完整句子后提交",
 	"When I Say Submit": "说到「提交」时",

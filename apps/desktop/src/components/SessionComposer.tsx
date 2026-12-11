@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { composerPlaceholder } from "@musepi/client-core";
+import { composerPlaceholder, tLoose } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation";
 import { normalizeQueueSnapshot, type QueueGroup, type QueueSnapshot } from "@musepi/client-core/src/lib/message-queue";
 import {
@@ -25,6 +25,7 @@ import type { CompanionMood, CompanionState } from "../lib/companion";
 import type { ComposerAttachRef } from "../lib/composer-attach";
 import { ComposerFrame } from "../lib/composer-frame";
 import { isContextCommand } from "../lib/context-command";
+import { type CorrectionSuggestion, suggestCorrection } from "../lib/dictation-postprocess";
 import { tapFeedback } from "../lib/haptic";
 import { createSendCorrelation } from "../lib/send-identity";
 import type { SessionUsageSnapshot } from "../lib/session-usage-types";
@@ -352,14 +353,25 @@ export function SessionComposer({
 		return () => window.removeEventListener("musepi-gui-insert-text", onInsert);
 	}, []);
 	const [enhance, setEnhance] = useState<EnhanceState>("idle");
+	// Correction learning: where the last dictation landed in the draft.
+	// On send, a single-span user edit inside that span becomes a
+	// suggested word-replacement pair (see dictation-postprocess).
+	const dictationAnchorRef = useRef<{ prefix: string; finalText: string } | null>(null);
+	const [correctionSuggestion, setCorrectionSuggestion] = useState<CorrectionSuggestion | null>(null);
 	// Image paste/drop attachments (extracted: composer/use-attachments).
 	// The entry owns the intake in the app; a direct mount (tests, alternate
 	// hosts) keeps its own so this component never requires the entry.
 	const surface = useComposerSurface();
 	// One send contract (ADR 0004). The positional handler stays for direct
 	// mounts; through the entry the payload is mode-independent.
-	const dispatchSend = (value: string, payload: ComposerSendPayload = {}) =>
-		surface?.send
+	const dispatchSend = (value: string, payload: ComposerSendPayload = {}) => {
+		const anchor = dictationAnchorRef.current;
+		dictationAnchorRef.current = null;
+		if (anchor && value.startsWith(anchor.prefix)) {
+			const suggestion = suggestCorrection(anchor.finalText, value.slice(anchor.prefix.length));
+			if (suggestion) setCorrectionSuggestion(suggestion);
+		}
+		return surface?.send
 			? surface.send(value, payload)
 			: onSend(
 					value,
@@ -369,6 +381,21 @@ export function SessionComposer({
 					payload.videos,
 					payload.correlation,
 				);
+	};
+	const addCorrectionPair = (): void => {
+		if (!correctionSuggestion || !rpc) return;
+		const pair = `${correctionSuggestion.from} => ${correctionSuggestion.to}`;
+		const lines = wordReplacements
+			.split(/\r?\n/)
+			.map(line => line.trim())
+			.filter(Boolean);
+		if (!lines.includes(pair)) {
+			const next = [...lines, pair].join("\n");
+			setWordReplacements(next);
+			void rpc.request("settings.set", { key: "stt.wordReplacements", value: next }).catch(() => {});
+		}
+		setCorrectionSuggestion(null);
+	};
 	const localIntake = useAttachments(rpc);
 	const { attachments, setAttachments, addFiles, onPaste } = surface?.intake ?? attachmentsApi ?? localIntake;
 	const { marks, resolveMention } = useComposerMarks(text, attachments, rpc);
@@ -1083,6 +1110,12 @@ export function SessionComposer({
 		onSubmit: onSend,
 		postprocess: { replacements: wordReplacements, cleanup: cleanupFillers, autoEnhance, modelKey: sttModelKey },
 		enhanceFinal: text => enhancePrompt(text, rpc, sessionId),
+		onRunComplete: info => {
+			void rpc?.request("stt.historyAdd", { entry: { ...info, source: "composer" } }).catch(() => {});
+			const domText = taRef.current?.dom?.textContent ?? "";
+			const idx = info.finalText ? domText.lastIndexOf(info.finalText) : -1;
+			dictationAnchorRef.current = idx >= 0 ? { prefix: domText.slice(0, idx), finalText: info.finalText } : null;
+		},
 	});
 	// First-use voice guide (快赢包 A3): mic clicks pass through this gate —
 	// model cached ⇒ straight into dictation; missing ⇒ the liquid-glass setup
@@ -2479,6 +2512,23 @@ export function SessionComposer({
 				}
 			>
 				<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} showHint />
+				{correctionSuggestion && (
+					<div className="gui-dictation-correction" role="status">
+						<span className="gui-dictation-correction-text">
+							{tLoose("Correction suggestion")}: “{correctionSuggestion.from}” → “{correctionSuggestion.to}”
+						</span>
+						<button type="button" className="gui-dictation-correction-btn" onClick={addCorrectionPair}>
+							{tLoose("Add as replacement")}
+						</button>
+						<button
+							type="button"
+							className="gui-dictation-correction-btn"
+							onClick={() => setCorrectionSuggestion(null)}
+						>
+							{tLoose("Dismiss")}
+						</button>
+					</div>
+				)}
 				{slashNotice && (
 					<SlashNotice level={slashNotice.level} text={slashNotice.text} markdown={slashNotice.markdown} />
 				)}

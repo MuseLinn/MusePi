@@ -36,6 +36,7 @@ import { Icon } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { SpeakerEnrollment } from "../../components/composer/speaker-enrollment";
 import { MockComposer, MockConversationPreview, MockUserRow } from "../../components/MockConversationPreview";
+import { DictationHistorySettings } from "../../components/settings-sections/dictation-history";
 import { DictationPipelineSettings } from "../../components/settings-sections/dictation-pipeline";
 import { GlobalDictationSettings } from "../../components/settings-sections/global-dictation";
 import { VoiceInputDevicePicker } from "../../components/VoiceInputDevicePicker";
@@ -939,6 +940,8 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 					"stt.cleanupFillers",
 					"stt.wordReplacements",
 					"stt.autoEnhance",
+					"stt.historyEnabled",
+					"stt.historyRetentionDays",
 					...(ttsOn ? [] : (["providers.tts"] as const)),
 				]}
 				excludePrefixes={[...(sttOn ? [] : (["stt."] as const)), ...(ttsOn ? [] : (["tts.", "speech."] as const))]}
@@ -946,6 +949,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 			/>
 			<GlobalDictationSettings rpc={rpc} />
 			{sttOn && <DictationPipelineSettings rpc={rpc} />}
+			{sttOn && <DictationHistorySettings rpc={rpc} />}
 			{ttsOn && (
 				<div className="gui-settings-section">
 					<div className="gui-settings-section-title">{tLoose("How the read-aloud settings fit together")}</div>

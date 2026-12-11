@@ -3089,7 +3089,8 @@ export const SETTINGS_SCHEMA = {
 			tab: "voice",
 			group: "Speech",
 			label: "Dictation history",
-			description: "Keep finished dictations (raw and final text) so they can be searched and reused. Audio is never stored.",
+			description:
+				"Keep finished dictations (raw and final text) so they can be searched and reused. Audio is never stored.",
 			condition: "sttPluginEnabled",
 		},
 	},

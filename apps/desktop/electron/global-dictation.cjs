@@ -104,6 +104,7 @@ class GlobalDictation {
 		this.sttEnabled = true;
 		this.wordReplacements = "";
 		this.cleanupFillers = true;
+		this.audioSeconds = 0;
 	}
 
 	async start() {
@@ -416,6 +417,7 @@ class GlobalDictation {
 			this.scheduleHide(1800);
 			return;
 		}
+		this.audioSeconds = this.sampleCount / SAMPLE_RATE;
 		void this.transcribeAndInsert(sessionId, this.generation)
 			.catch(err => {
 				this.log(`dictation transcribe failed: ${err?.message ?? err}`);
@@ -459,6 +461,21 @@ class GlobalDictation {
 			cleaned: processed.cleaned,
 		};
 		this.transcript = text;
+		if (generation === this.generation) {
+			this.request("stt.historyAdd", {
+				entry: {
+					rawText,
+					finalText: text,
+					replacedCount: processed.replacedCount,
+					cleaned: processed.cleaned,
+					enhanced: false,
+					processingMs: meta.processingMs,
+					audioSeconds: this.audioSeconds,
+					modelKey: this.modelKey,
+					source: "global",
+				},
+			}).catch(() => {});
+		}
 		this.show({ phase: "inserting", partialText: text });
 		if (generation !== this.generation) return;
 		const inserted = await this.typeIntoFocusedApp(text);
