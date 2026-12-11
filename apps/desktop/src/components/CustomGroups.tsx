@@ -2,7 +2,7 @@ import { t } from "@musepi/client-core";
 import { Icon, Reveal } from "@musepi/client-ui-primitives";
 import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { animateFlip, captureRectsByKey, type FlipPoint } from "../lib/flip";
+import { animateFlip, captureRectsByKey, type FlipPoint, offerFlipHandoff, pointOf } from "../lib/flip";
 import { SessionList, type SessionListNode, type SessionStatus } from "./SessionList";
 
 export interface CustomGroup {
@@ -109,7 +109,13 @@ export function CustomGroups({
 		e.preventDefault();
 		const id = e.dataTransfer.getData("text/plain");
 		// Group-header drags carry a `group:` payload — never add them as members.
-		if (id && !id.startsWith("group:")) onDropSession(index, id);
+		if (id && !id.startsWith("group:")) {
+			// Cross-list FLIP handoff: remember where the dragged row sits now
+			// so the target group's list can slide it in from there.
+			const src = document.querySelector(`[data-session-id=${JSON.stringify(id)}]`);
+			if (src) offerFlipHandoff(id, pointOf(src));
+			onDropSession(index, id);
+		}
 	};
 	// Group member status pin: working sessions first, unread next. Stable
 	// sort — the manual drag-reorder order survives within each rank.

@@ -2,7 +2,7 @@ import { compactAge, type TranslationKey, t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, ReactNode } from "react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { animateFlip, captureRectsByKey, type FlipPoint } from "../lib/flip";
+import { animateFlip, captureRectsByKey, type FlipPoint, takeFlipHandoff } from "../lib/flip";
 import { tapFeedback } from "../lib/haptic";
 import { clearSessionHover, isUserFork, reportSessionHover, type SessionHoverPayload } from "./SessionHoverCard";
 import { flattenTree, sessionAncestorIds, sessionSortKey, sortSessionTree } from "./session-list-shared";
@@ -1028,10 +1028,17 @@ function SessionListComponent({
 		}
 		const prev = flipPrevRef.current;
 		const anchor = flipAnchorOf(root);
-		flipPrevRef.current = {
-			points: captureRectsByKey(root, "[data-session-id]", "data-session-id"),
-			anchor,
-		};
+		const current = captureRectsByKey(root, "[data-session-id]", "data-session-id");
+		flipPrevRef.current = { points: current, anchor };
+		// Cross-list arrivals: a row with no previous slot here may have been
+		// offered a handoff point where it was dropped from (another list) —
+		// slide it in from there. Runs even on a fresh mount (empty group
+		// receiving its first member).
+		for (const id of current.keys()) {
+			if (prev?.points.has(id)) continue;
+			const from = takeFlipHandoff(id);
+			if (from) animateFlip(root, "[data-session-id]", "data-session-id", new Map([[id, from]]));
+		}
 		if (!prev) return;
 		let adjusted = prev.points;
 		if (prev.anchor && anchor && prev.anchor.el === anchor.el) {

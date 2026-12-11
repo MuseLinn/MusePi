@@ -35,6 +35,8 @@ let listFlipRunning = false;
 let listFirstRow = "";
 let groupFlipRunning = false;
 let groupFirstKey = "";
+let crossFlipRunning = false;
+let crossRowInBeta = false;
 
 function SwapList() {
 	const [rev, setRev] = useState(false);
@@ -74,6 +76,33 @@ function GroupBoard() {
 						return next;
 					})
 				}
+			/>
+		</div>
+	);
+}
+
+function CrossBoard() {
+	const [groups, setGroups] = useState<CustomGroup[]>([
+		{ name: "Alpha", sessions: ["s1"] },
+		{ name: "Beta", sessions: ["s2"] },
+	]);
+	return (
+		<div style={{ width: 340, padding: 16 }}>
+			<CustomGroups
+				groups={groups}
+				nodes={["s1", "s2"].map(node)}
+				selectedId={null}
+				onSelect={() => {}}
+				onAddGroup={() => {}}
+				onNewSession={() => {}}
+				onDropSession={(i, id) =>
+					setGroups(prev =>
+						prev.map((g, gi) =>
+							gi !== i ? g : { ...g, sessions: g.sessions.includes(id) ? g.sessions : [...g.sessions, id] },
+						),
+					)
+				}
+				onContextMenu={() => {}}
 			/>
 		</div>
 	);
@@ -126,5 +155,33 @@ export default {
 			return { groupFlipRunning, groupFirstKey };
 		},
 		expect: { groupFlipRunning: true, groupFirstKey: "Beta" },
+	},
+
+	"custom-groups-cross-drop-flip": {
+		capture: "viewport",
+		async render(root) {
+			crossFlipRunning = false;
+			crossRowInBeta = false;
+			await mount(<CrossBoard />, root);
+			await sleep(600);
+			const row = document.querySelector<HTMLElement>('[data-session-id="s1"]');
+			const beta = document.querySelector<HTMLElement>('[data-group-key="Beta"]');
+			if (!row || !beta) return;
+			// The draggable handler lives on the inner row div; an event
+			// dispatched on the <li> carrying data-session-id never reaches it.
+			const dragEl = row.querySelector<HTMLElement>(".gui-session-row") ?? row;
+			const dt = new DataTransfer();
+			dragEvent("dragstart", dragEl, dt);
+			await sleep(60);
+			dragEvent("drop", beta, dt);
+			await sleep(60);
+			const arrived = document.querySelector<HTMLElement>('[data-group-key="Beta"] [data-session-id="s1"]');
+			crossRowInBeta = arrived !== null;
+			crossFlipRunning = arrived !== null && hasRunningTransform(arrived);
+		},
+		measure() {
+			return { crossFlipRunning, crossRowInBeta };
+		},
+		expect: { crossFlipRunning: true, crossRowInBeta: true },
 	},
 } satisfies Record<string, GuiScenario>;

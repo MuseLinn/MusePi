@@ -5,8 +5,9 @@ import type { QueuedMessageItem, QueueGroup, QueueSnapshot } from "@musepi/clien
 import { Icon } from "@musepi/client-ui-primitives";
 import { Pause as PauseIconData, Play as PlayIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { t } from "../../i18n/index.js";
+import { animateFlip, captureRectsByKey, type FlipPoint } from "../../lib/flip";
 
 /** Pending-message queue with durable ids, pause control and in-group reordering. */
 export function QueuePanel({
@@ -29,11 +30,33 @@ export function QueuePanel({
 	onTogglePause(): void;
 }): ReactNode {
 	const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
+	// FLIP settle after a drag reorder: item rects are captured at dragEnd
+	// (the dragged item still wears its drop transform, siblings their
+	// shifted slots) and played once the parent commits the new order.
+	// dnd-kit transitions the siblings during the drag itself; this covers
+	// the dropped item's own landing; the capture expires if no reorder lands.
+	const panelRef = useRef<HTMLDivElement | null>(null);
+	const flipPendingRef = useRef<{ root: HTMLElement; rects: Map<string, FlipPoint>; at: number } | null>(null);
+	useLayoutEffect(() => {
+		const pending = flipPendingRef.current;
+		if (!pending) return;
+		flipPendingRef.current = null;
+		if (Date.now() - pending.at > 1_000) return;
+		animateFlip(pending.root, "[data-queue-item-id]", "data-queue-item-id", pending.rects);
+	}, [queued]);
 	const handleDragEnd =
 		(group: QueueGroup) =>
 		(event: DragEndEvent): void => {
 			const over = event.over;
 			if (!over || event.active.id === over.id) return;
+			const root = panelRef.current;
+			if (root) {
+				flipPendingRef.current = {
+					root,
+					rects: captureRectsByKey(root, "[data-queue-item-id]", "data-queue-item-id"),
+					at: Date.now(),
+				};
+			}
 			onReorder(group, String(event.active.id), String(over.id));
 		};
 	const renderGroup = (group: QueueGroup, items: readonly QueuedMessageItem[]): ReactNode => {
@@ -66,7 +89,7 @@ export function QueuePanel({
 		// sit on two scaled shells peeking above the top edge, so the pile
 		// reads as cards behind the front one before it is even opened. The
 		// list itself is unchanged — every item stays visible and draggable.
-		<div className="gui-queue-stack" data-count={Math.min(total, 3)}>
+		<div ref={panelRef} className="gui-queue-stack" data-count={Math.min(total, 3)}>
 			<div className="gui-queue-stack-shell" data-depth="2" aria-hidden="true" />
 			<div className="gui-queue-stack-shell" data-depth="1" aria-hidden="true" />
 			<div className="gui-queue-panel" role="region" aria-label={t("general.queuedMessages")}>
@@ -116,6 +139,7 @@ function SortableQueueItem({
 	return (
 		<div
 			ref={setNodeRef}
+			data-queue-item-id={item.id}
 			className={`gui-queue-item${isDragging ? " gui-queue-item--dragging" : ""}`}
 			style={transform ? { transform: CSS.Transform.toString(transform), transition } : undefined}
 		>
