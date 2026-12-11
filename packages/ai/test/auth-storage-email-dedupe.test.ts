@@ -668,7 +668,7 @@ describe("AuthStorage OAuth login upgrade and multi-account coexistence", () => 
 		}
 	});
 
-	it("allows multiple OAuth accounts to coexist and replaces legacy api_key rows on OAuth login", async () => {
+	it("allows multiple OAuth accounts to coexist and keeps legacy api_key rows across OAuth logins", async () => {
 		if (!tempDir) throw new Error("test setup failed");
 
 		const dbPath = path.join(tempDir, "login-upgrade.db");
@@ -710,12 +710,13 @@ describe("AuthStorage OAuth login upgrade and multi-account coexistence", () => 
 				onPrompt: async () => "",
 			});
 
-			// Legacy api_key should be gone/replaced, and first oauth account is active.
-			// getApiKey should now return the first OAuth access token (since the api_key is gone).
+			// The legacy api_key coexists (it may belong to another account —
+			// keys carry no identity to scope a sweep by), and the OAuth
+			// credential wins resolution by type precedence, not by deletion.
 			expect(await authStorage.getApiKey("unit-login-upgrade")).toBe("access-token-1");
 			const firstRows = readStoredIdentityRows(dbPath, "unit-login-upgrade");
 			expect(firstRows).toEqual([
-				{ identity_key: null, disabled_cause: "replaced by oauth login" },
+				{ identity_key: null, disabled_cause: null },
 				{ identity_key: "email:user-1@example.com", disabled_cause: null },
 			]);
 
@@ -732,13 +733,20 @@ describe("AuthStorage OAuth login upgrade and multi-account coexistence", () => 
 				onPrompt: async () => "",
 			});
 
-			// Both OAuth accounts should coexist! No accounts should be disabled
+			// Both OAuth accounts AND the legacy api_key should coexist.
 			const secondRows = readStoredIdentityRows(dbPath, "unit-login-upgrade");
 			expect(secondRows).toEqual([
-				{ identity_key: null, disabled_cause: "replaced by oauth login" },
+				{ identity_key: null, disabled_cause: null },
 				{ identity_key: "email:user-1@example.com", disabled_cause: null },
 				{ identity_key: "email:user-2@example.com", disabled_cause: null },
 			]);
+
+			// Removing both OAuth rows falls back to the surviving api_key —
+			// the cross-account key was never swept.
+			for (const row of authStorage.listStoredCredentials("unit-login-upgrade")) {
+				if (row.credential.type === "oauth") await authStorage.removeCredential("unit-login-upgrade", row.id);
+			}
+			expect(await authStorage.getApiKey("unit-login-upgrade")).toBe("sk-legacy-key");
 		} finally {
 			authStorage.close();
 		}

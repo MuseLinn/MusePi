@@ -1431,13 +1431,14 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 				identityKey: resolveRowCredentialIdentityKey(providerName, row, this.#credentialFromRow(row)),
 			}));
 
-			if (item.type === "oauth") {
-				for (const row of existing) {
-					if (row.credential && row.credential.type === "api_key") {
-						this.#deleteStmt.run("replaced by oauth login", row.id);
-					}
-				}
-			}
+			// Deliberately NOT deleting api_key rows on an OAuth login (the old
+			// blanket sweep): api keys carry no identity, so the sweep could
+			// not distinguish an imported key for another account from a stale
+			// key for this one — it wiped both. Fresh-login precedence needs no
+			// deletion: resolution prefers a valid OAuth credential over any
+			// stored api_key (AuthStorage peek/getApiKey tiers), so the new
+			// login wins while other accounts' keys stay intact and usable as
+			// fallback when the OAuth row is removed or its grant dies.
 
 			let targetId: number | null = null;
 			for (const row of existing) {
