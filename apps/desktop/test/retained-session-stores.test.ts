@@ -149,6 +149,35 @@ describe("RetainedSessionStores", () => {
 		expect(stores.take("a")).toBe(asStore(second));
 	});
 
+	it("evicts unpinned stores before pinned ones under cap pressure, but idle TTL still expires pinned", () => {
+		let now = 0;
+		const stores = new RetainedSessionStores({
+			maxInactive: 2,
+			idleTtlMs: 1_000,
+			now: () => now,
+			onRetain: () => {},
+			onRelease: () => {},
+			isPinned: sessionId => sessionId === "pinned",
+		});
+		const pinned = fakeStore("pinned");
+		const plain = fakeStore("plain");
+		const newest = fakeStore("newest");
+		stores.retain(asStore(pinned));
+		stores.retain(asStore(plain));
+		stores.retain(asStore(newest));
+
+		// Cap pressure evicts the unpinned oldest (plain), not the pinned one
+		// retained earlier.
+		expect(plain.disposed).toBe(1);
+		expect(pinned.disposed).toBe(0);
+		expect(stores.has("pinned")).toBe(true);
+
+		// Idle expiry is not a pin exemption.
+		now = 1_000;
+		stores.sweepIdle();
+		expect(pinned.disposed).toBe(1);
+	});
+
 	it("drop() and disposeAll() unregister and dispose pooled stores", () => {
 		const released: string[] = [];
 		const stores = pool(() => 0, [], released);

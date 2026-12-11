@@ -2039,7 +2039,22 @@ function AppInner(): ReactNode {
 	// paints instantly and reconciles via journal catchup. Declared here,
 	// above the event pump, because the pump consults it for parked-session
 	// envelope routing.
-	const retainedStoresRef = useRef(new RetainedSessionStores());
+	const retainedStoresRef = useRef(
+		new RetainedSessionStores({
+			// Sidebar 置顶 (musepi-gui-pinned, owned by SessionSidebar) is the
+			// person's keep-close set: pinned stores survive cap pressure
+			// longest. Read live per eviction decision — pins change while
+			// the pool instance stays put.
+			isPinned: sessionId => {
+				try {
+					const raw = localStorage.getItem("musepi-gui-pinned");
+					return raw ? (JSON.parse(raw) as string[]).includes(sessionId) : false;
+				} catch {
+					return false;
+				}
+			},
+		}),
+	);
 	useEffect(() => () => retainedStoresRef.current.disposeAll(), []);
 	/** Settlement frames that arrived before the owning store was mounted
 	 *  (snapshot→subscribe window). Applied when the store is created. */

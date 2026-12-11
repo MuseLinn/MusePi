@@ -40,6 +40,12 @@ export interface RetainedSessionStoresOptions {
 	 *  registry so parked stores keep receiving their envelopes. */
 	onRetain?: (store: GuiSessionStore) => void;
 	onRelease?: (store: GuiSessionStore) => void;
+	/** Sidebar-pinned (置顶) sessions: the person's explicit keep-close set.
+	 *  Pinned stores are the LAST eviction candidates under cap pressure
+	 *  (opencode's open-tabs keep, translated to our pin affordance) — but
+	 *  pinning does not exempt them from the idle TTL, so an abandoned
+	 *  pinned session still frees its memory. */
+	isPinned?: (sessionId: string) => boolean;
 }
 
 export class RetainedSessionStores {
@@ -49,6 +55,7 @@ export class RetainedSessionStores {
 	readonly #now: () => number;
 	readonly #onRetain: (store: GuiSessionStore) => void;
 	readonly #onRelease: (store: GuiSessionStore) => void;
+	readonly #isPinned: ((sessionId: string) => boolean) | undefined;
 
 	constructor(options: RetainedSessionStoresOptions = {}) {
 		this.#maxInactive = options.maxInactive ?? MAX_RETAINED_INACTIVE_SESSIONS;
@@ -56,6 +63,7 @@ export class RetainedSessionStores {
 		this.#now = options.now ?? Date.now;
 		this.#onRetain = options.onRetain ?? ((store: GuiSessionStore) => registerSideSessionStore(store));
 		this.#onRelease = options.onRelease ?? ((store: GuiSessionStore) => unregisterSideSessionStore(store.sessionId));
+		this.#isPinned = options.isPinned;
 	}
 
 	get size(): number {
@@ -125,16 +133,21 @@ export class RetainedSessionStores {
 
 	#enforceCap(): void {
 		while (this.#entries.size > this.#maxInactive) {
-			// Oldest unprotected first (Map order is retain order); when
-			// everything left is protected the pool overflows instead of
-			// dropping live work.
+			// Oldest unprotected first (Map order is retain order), pinned
+			// sessions last among the unprotected; when everything left is
+			// protected the pool overflows instead of dropping live work.
 			let victim: RetainedEntry | undefined;
+			let pinnedVictim: RetainedEntry | undefined;
 			for (const entry of this.#entries.values()) {
-				if (!this.#isProtected(entry.store)) {
+				if (this.#isProtected(entry.store)) continue;
+				if (this.#isPinned?.(entry.store.sessionId)) {
+					pinnedVictim ??= entry;
+				} else {
 					victim = entry;
 					break;
 				}
 			}
+			victim ??= pinnedVictim;
 			if (!victim) return;
 			this.#evict(victim);
 		}
