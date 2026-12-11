@@ -60,6 +60,7 @@ import { pushActionToast } from "../lib/action-toast";
 import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "../lib/agent-identity";
 import { type AgentOutcome, agentSignalsFromSnapshot } from "../lib/agent-signals";
 import { botFace } from "../lib/bot-face";
+import { useBotPhoto } from "../lib/bot-photo";
 import { browserPanelDescriptor } from "../lib/browser-panel-tabs";
 import { companionMoodFromSession, companionStateFromSignals } from "../lib/companion";
 import type { ComposerAttachApi } from "../lib/composer-attach";
@@ -3631,6 +3632,13 @@ export function ChatView({
 				: null,
 		[sessionBot],
 	);
+	/** The bot's uploaded photo, fetched only while its face is `photo` — the
+	 *  island and the tail presence draw the same picture the lane draws. */
+	const sessionPhoto = useBotPhoto(
+		rpc,
+		sessionFace?.preset === "photo" ? (sessionBot?.id ?? null) : null,
+		sessionFace?.preset === "photo",
+	);
 	/** Has the bot chat said anything at all?
 	 *
 	 *  Not "has the person spoken": the opening kickoff is stored as a
@@ -4235,6 +4243,7 @@ export function ChatView({
 																			preset={sessionFace?.preset}
 																			style={sessionFace?.style}
 																			tint={sessionBot?.color}
+																			photoSrc={sessionPhoto}
 																		/>
 																	)}
 																</span>
@@ -4727,6 +4736,7 @@ export function ChatView({
 																				preset={sessionFace?.preset}
 																				style={sessionFace?.style}
 																				tint={sessionBot?.color}
+																				photoSrc={sessionPhoto}
 																			/>
 																		) : undefined
 																	}

@@ -461,6 +461,8 @@ export function duplicateBot(
 		const text = persona[part];
 		if (text) writeBotPersonaPart(newId, part, text, agentDir);
 	}
+	const photo = readBotAvatarPhoto(sourceId, agentDir);
+	if (photo) writeBotAvatarPhoto(newId, photo.bytes, photo.mime, agentDir);
 	return readBot(newId, agentDir) ?? copy;
 }
 
@@ -492,6 +494,92 @@ export function writeBotPersonaPart(
 	mkdirSync(dir, { recursive: true });
 	const file = part === "identity" ? IDENTITY_FILE : part === "soul" ? SOUL_FILE : USER_FILE;
 	writeFileSync(join(dir, file), text, "utf8");
+}
+
+/**
+ * A bot's uploaded photo face: one image file beside the identity
+ * (`avatar.<ext>`), referenced by the `photo` avatar token. The bytes never
+ * enter `bot.json` — list polls read identities constantly, and a tenth of a
+ * megabyte of base64 in every poll is waste; surfaces fetch the image on
+ * demand (`bot.avatarRead`) only for bots actually wearing it.
+ */
+export const BOT_AVATAR_PHOTO_MIMES = {
+	"image/png": "png",
+	"image/jpeg": "jpg",
+	"image/webp": "webp",
+	"image/gif": "gif",
+} as const;
+export type BotAvatarPhotoMime = keyof typeof BOT_AVATAR_PHOTO_MIMES;
+
+/** Decoded-size ceiling for an uploaded face (the picker downscales nothing;
+ *  this bounds what a hand-picked file can make every surface carry). */
+export const BOT_AVATAR_PHOTO_MAX_BYTES = 256 * 1024;
+
+const PHOTO_EXT_TO_MIME: Readonly<Record<string, BotAvatarPhotoMime>> = {
+	png: "image/png",
+	jpg: "image/jpeg",
+	webp: "image/webp",
+	gif: "image/gif",
+};
+
+export function botAvatarPhotoPath(id: string, mime: BotAvatarPhotoMime, agentDir: string = getAgentDir()): string {
+	return join(botDir(id, agentDir), `avatar.${BOT_AVATAR_PHOTO_MIMES[mime]}`);
+}
+
+export function botHasAvatarPhoto(id: string, agentDir: string = getAgentDir()): boolean {
+	try {
+		return Object.keys(PHOTO_EXT_TO_MIME).some(ext => existsSync(join(botDir(id, agentDir), `avatar.${ext}`)));
+	} catch {
+		return false;
+	}
+}
+
+/** Write the photo, replacing any previous one (old extension removed). */
+export function writeBotAvatarPhoto(
+	id: string,
+	bytes: Uint8Array,
+	mime: BotAvatarPhotoMime,
+	agentDir: string = getAgentDir(),
+): void {
+	const dir = botDir(id, agentDir);
+	mkdirSync(dir, { recursive: true });
+	for (const ext of Object.keys(PHOTO_EXT_TO_MIME)) {
+		if (ext !== BOT_AVATAR_PHOTO_MIMES[mime]) removeSyncWithRetries(join(dir, `avatar.${ext}`));
+	}
+	writeFileSync(botAvatarPhotoPath(id, mime, agentDir), bytes);
+}
+
+export function readBotAvatarPhoto(
+	id: string,
+	agentDir: string = getAgentDir(),
+): { bytes: Buffer; mime: BotAvatarPhotoMime } | null {
+	assertBotId(id);
+	const dir = botDir(id, agentDir);
+	for (const [ext, mime] of Object.entries(PHOTO_EXT_TO_MIME)) {
+		const path = join(dir, `avatar.${ext}`);
+		if (!existsSync(path)) continue;
+		try {
+			return { bytes: readFileSync(path), mime };
+		} catch {
+			return null;
+		}
+	}
+	return null;
+}
+
+/** Remove the photo file if present. Returns whether one was there. */
+export function deleteBotAvatarPhoto(id: string, agentDir: string = getAgentDir()): boolean {
+	assertBotId(id);
+	const dir = botDir(id, agentDir);
+	let removed = false;
+	for (const ext of Object.keys(PHOTO_EXT_TO_MIME)) {
+		const path = join(dir, `avatar.${ext}`);
+		if (existsSync(path)) {
+			removeSyncWithRetries(path);
+			removed = true;
+		}
+	}
+	return removed;
 }
 
 /** bot 工作目录的根：`MUSEPI_BOT_WORKSPACE` 优先（与 `MUSEPI_MODES_DIR` 同款覆盖），否则 `<agentDir>/workspace`。 */ /** bot 工作目录的根：`MUSEPI_BOT_WORKSPACE` 优先（与 `MUSEPI_MODES_DIR` 同款覆盖），否则 `<agentDir>/workspace`。 */

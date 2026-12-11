@@ -3750,6 +3750,60 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	pointer-events: none;
 }
 
+/* The uploaded photo: its thumbnail is a seventh face cell, ringed like the
+ * families; upload/remove are quiet text actions beside it. */
+.gui-bot-look-photo {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gui-space-2);
+}
+
+.gui-bot-look-photo-row {
+	display: flex;
+	align-items: center;
+	gap: var(--gui-space-2);
+}
+
+.gui-bot-look-photo-thumb {
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: 9999px;
+	background: transparent;
+	cursor: pointer;
+	overflow: hidden;
+}
+
+.gui-bot-look-photo-thumb img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.gui-bot-look-photo-thumb--active {
+	box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--color-text) 55%, transparent);
+}
+
+/* An uploaded photo face: a round picture filling the avatar box; the
+ * letter disc stands in while the image has not loaded. */
+.gui-agent-avatar-photo {
+	display: block;
+	border-radius: 9999px;
+	object-fit: cover;
+}
+
+.gui-agent-avatar-photo-fallback {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 9999px;
+	color: var(--color-surface);
+	font-weight: 600;
+	line-height: 1;
+}
+
 .gui-bot-look-caption {
 	display: block;
 	color: var(--color-text-muted);

@@ -47,22 +47,30 @@
  */
 import { getAgentDir } from "@musepi/pi-utils";
 import type { SessionPresencePhase } from "@musepi/pi-wire";
+import { parseBotAvatar } from "../../bots/look";
 import { botOpeningKickoff } from "../../bots/opening";
 import {
+	BOT_AVATAR_PHOTO_MAX_BYTES,
+	BOT_AVATAR_PHOTO_MIMES,
 	BOT_PERMISSIONS,
+	type BotAvatarPhotoMime,
 	type BotFlags,
 	type BotIdentity,
+	botHasAvatarPhoto,
 	deleteBot,
+	deleteBotAvatarPhoto,
 	duplicateBot,
 	invalidBotIdMessage,
 	isValidBotId,
 	listBots,
 	readBot,
+	readBotAvatarPhoto,
 	readBotPersona,
 	resolveBotWorkspace,
 	setBotArchived,
 	setBotFlags,
 	writeBot,
+	writeBotAvatarPhoto,
 	writeBotPersonaPart,
 } from "../../bots/store";
 import type { DaemonService } from "./types";
@@ -163,6 +171,11 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 	};
 	const avatar = text("avatar");
 	if (avatar !== undefined) identity.avatar = avatar;
+	// A `photo` face must have its image on disk: selecting it before any
+	// upload would mint a bot whose face falls back silently everywhere.
+	if (identity.avatar && parseBotAvatar(identity.avatar, id).preset === "photo" && !botHasAvatarPhoto(id, agentDir)) {
+		throw new Error(`${route}: avatar is "photo" but no photo has been uploaded for this bot`);
+	}
 	const title = text("title");
 	if (title !== undefined) identity.title = title;
 	const description = text("description");
@@ -205,6 +218,9 @@ export class BotService implements DaemonService {
 		"bot.duplicate": "duplicate",
 		"bot.persona": "persona",
 		"bot.personaWrite": "personaWrite",
+		"bot.avatarWrite": "avatarWrite",
+		"bot.avatarRead": "avatarRead",
+		"bot.avatarRemove": "avatarRemove",
 		"bot.opening": "opening",
 		"bot.delete": "delete",
 	} as const;
@@ -356,6 +372,53 @@ export class BotService implements DaemonService {
 		const agentDir = this.#dir();
 		if (!readBot(botId, agentDir)) throw new Error(`bot.personaWrite: unknown bot "${botId}"`);
 		writeBotPersonaPart(botId, part, params.text, agentDir);
+		this.#notifyChanged();
+		return { ok: true };
+	}
+
+	/**
+	 * Write the bot's uploaded photo face from a data URL. Unlike persona
+	 * writes this tolerates a not-yet-written identity: the create dialog
+	 * uploads while its draft id exists but `bot.json` does not yet, and the
+	 * upsert that follows validates the file is there (see toUpsertIdentity).
+	 */
+	avatarWrite(params: { id?: unknown; dataUrl?: unknown } = {}): { token: string; dataUrl: string } {
+		const botId = assertBotId("bot.avatarWrite", params.id);
+		if (typeof params.dataUrl !== "string") throw new Error("bot.avatarWrite: dataUrl must be a string");
+		const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/.exec(params.dataUrl.trim());
+		if (!match) {
+			throw new Error("bot.avatarWrite: dataUrl must be a png, jpeg, webp or gif image");
+		}
+		const mime = match[1] as BotAvatarPhotoMime;
+		if (!(mime in BOT_AVATAR_PHOTO_MIMES)) throw new Error("bot.avatarWrite: unsupported image type");
+		const bytes = Buffer.from(match[2] ?? "", "base64");
+		if (bytes.length === 0) throw new Error("bot.avatarWrite: empty image");
+		if (bytes.length > BOT_AVATAR_PHOTO_MAX_BYTES) {
+			throw new Error(`bot.avatarWrite: image is too large (max ${BOT_AVATAR_PHOTO_MAX_BYTES / 1024} KiB)`);
+		}
+		const agentDir = this.#dir();
+		writeBotAvatarPhoto(botId, bytes, mime, agentDir);
+		this.#notifyChanged();
+		return { token: "photo", dataUrl: `data:${mime};base64,${bytes.toString("base64")}` };
+	}
+
+	/** The uploaded face as a data URL, or null when the bot has none (the
+	 *  caller falls back to its procedural face). Fetched on demand only —
+	 *  `bot.list` never carries image bytes. */
+	avatarRead(params: { id?: unknown } = {}): { dataUrl: string | null } {
+		const botId = assertBotId("bot.avatarRead", params.id);
+		const photo = readBotAvatarPhoto(botId, this.#dir());
+		return { dataUrl: photo ? `data:${photo.mime};base64,${photo.bytes.toString("base64")}` : null };
+	}
+
+	/** Remove the uploaded face. The identity's `photo` token is left for the
+	 *  caller's next write to change — removing the file alone would leave a
+	 *  dangling selection, so callers pair this with picking another face. */
+	avatarRemove(params: { id?: unknown } = {}): { ok: true } {
+		const botId = assertBotId("bot.avatarRemove", params.id);
+		const agentDir = this.#dir();
+		if (!readBot(botId, agentDir)) throw new Error(`bot.avatarRemove: unknown bot "${botId}"`);
+		deleteBotAvatarPhoto(botId, agentDir);
 		this.#notifyChanged();
 		return { ok: true };
 	}

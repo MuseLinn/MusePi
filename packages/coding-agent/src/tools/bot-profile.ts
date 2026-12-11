@@ -9,7 +9,14 @@
  */
 import { type } from "@musepi/musepi-type";
 import { BOT_PROFILE_NAME_MAX, botLookCatalog, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
-import { type BotIdentity, readBot, readBotPersona, writeBot, writeBotPersonaPart } from "../bots/store";
+import {
+	type BotIdentity,
+	botHasAvatarPhoto,
+	readBot,
+	readBotPersona,
+	writeBot,
+	writeBotPersonaPart,
+} from "../bots/store";
 import type { AgentToolResult, CustomTool, CustomToolContext } from "../extensibility/custom-tools/types";
 
 const botProfileSchema = type({
@@ -76,6 +83,12 @@ function applyUpdate(
 		const avatar = params.avatar.trim();
 		const valid = validateBotAvatar(avatar, bot.id);
 		if (!valid.ok) return valid;
+		if ((avatar === "photo" || avatar.startsWith("photo:")) && !botHasAvatarPhoto(bot.id, agentDir)) {
+			return {
+				ok: false,
+				error: "no photo has been uploaded for this bot yet; upload one from its appearance picker in the app first",
+			};
+		}
 		if (avatar) next.avatar = avatar;
 		else delete next.avatar;
 		changed = true;

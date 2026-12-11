@@ -3,7 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderBotPersona } from "../../bots/persona";
-import { botsDir, readBot, readBotPersona, writeBot, writeBotPersonaPart } from "../../bots/store";
+import {
+	botHasAvatarPhoto,
+	botsDir,
+	readBot,
+	readBotAvatarPhoto,
+	readBotPersona,
+	writeBot,
+	writeBotPersonaPart,
+} from "../../bots/store";
 import { BotService, type BotServiceDeps } from "./bot-service";
 
 /** A temp agent dir; `MUSEPI_BOT_WORKSPACE` is cleared so the default
@@ -417,6 +425,73 @@ describe("BotService duplicate", () => {
 		expect(calls).toBe(1);
 		service.personaWrite({ id: "marvin", part: "soul", text: "hi" });
 		expect(calls).toBe(2);
+	});
+});
+
+describe("BotService avatar photo", () => {
+	const pngUrl = `data:image/png;base64,${Buffer.from("fake png bytes").toString("base64")}`;
+	const jpgUrl = `data:image/jpeg;base64,${Buffer.from("fake jpeg bytes").toString("base64")}`;
+
+	it("writes before the identity exists, reads back, and lets the upsert name it", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		// The create-dialog order: the draft id has no bot.json yet.
+		const written = service.avatarWrite({ id: "marvin", dataUrl: pngUrl });
+		expect(written.token).toBe("photo");
+		expect(service.avatarRead({ id: "marvin" }).dataUrl).toBe(pngUrl);
+		expect(botHasAvatarPhoto("marvin", agentDir)).toBe(true);
+		service.upsert({ id: "marvin", name: "Marvin", avatar: "photo" });
+		expect(readBot("marvin", agentDir)?.avatar).toBe("photo");
+	});
+
+	it("refuses a photo token with no image on disk", () => {
+		const service = new BotService(tempAgentDir());
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", avatar: "photo" })).toThrow(
+			/avatar is "photo" but no photo has been uploaded/,
+		);
+	});
+
+	it("replaces the previous photo, whatever its extension was", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.avatarWrite({ id: "marvin", dataUrl: pngUrl });
+		service.avatarWrite({ id: "marvin", dataUrl: jpgUrl });
+		// One image beside the identity: the png is gone, the jpeg is the face.
+		expect(readBotAvatarPhoto("marvin", agentDir)?.mime).toBe("image/jpeg");
+		expect(service.avatarRead({ id: "marvin" }).dataUrl).toBe(jpgUrl);
+	});
+
+	it("refuses a non-image, an svg, and an oversize image", () => {
+		const service = new BotService(tempAgentDir());
+		expect(() => service.avatarWrite({ id: "marvin", dataUrl: "data:text/plain;base64,aGk=" })).toThrow(
+			/png, jpeg, webp or gif/,
+		);
+		expect(() =>
+			service.avatarWrite({ id: "marvin", dataUrl: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" }),
+		).toThrow(/png, jpeg, webp or gif/);
+		const huge = `data:image/png;base64,${Buffer.alloc(300 * 1024).toString("base64")}`;
+		expect(() => service.avatarWrite({ id: "marvin", dataUrl: huge })).toThrow(/too large/);
+	});
+
+	it("removes the photo, and refuses to remove one for an unknown bot", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		expect(() => service.avatarRemove({ id: "nobody" })).toThrow(/unknown bot/);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.avatarWrite({ id: "marvin", dataUrl: pngUrl });
+		service.avatarRemove({ id: "marvin" });
+		expect(botHasAvatarPhoto("marvin", agentDir)).toBe(false);
+		expect(service.avatarRead({ id: "marvin" }).dataUrl).toBeNull();
+	});
+
+	it("duplicate carries the photo to the copy", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.avatarWrite({ id: "marvin", dataUrl: pngUrl });
+		service.upsert({ id: "marvin", name: "Marvin", avatar: "photo" });
+		const copy = service.duplicate({ id: "marvin" });
+		expect(service.avatarRead({ id: copy.id }).dataUrl).toBe(pngUrl);
 	});
 });
 

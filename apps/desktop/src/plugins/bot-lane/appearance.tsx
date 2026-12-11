@@ -14,13 +14,16 @@
  * tint and a quiet rainbow rim. A custom tint opens the same ColorPickerPanel
  * the theme accent setting uses; liquid-glass tokens belong on that panel.
  *
- * Actions that MusePi cannot honour (upload, a photo library) are not offered.
+ * An uploaded photo is the seventh face: its thumbnail sits in its own row
+ * under the families (selecting it writes the `photo` token), with upload
+ * and remove beside it. No library — one bot, one picture.
  */
 import { t, tLoose } from "@musepi/client-core";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
 import { ColorPickerPanel } from "../../components/ColorPicker";
+import { readPhotoFile } from "../../lib/bot-photo";
 import { BOT_TINTS, matchingTint, sameTint, stylesForFamily } from "../../lib/bot-tints";
 
 export function BotAppearancePicker({
@@ -28,9 +31,12 @@ export function BotAppearancePicker({
 	style,
 	seed,
 	color,
+	photoSrc,
 	onPickPreset,
 	onPickStyle,
 	onPickColor,
+	onPickPhoto,
+	onRemovePhoto,
 	onRandom,
 	onReset,
 	onDone,
@@ -41,13 +47,20 @@ export function BotAppearancePicker({
 	seed: string;
 	/** The tint currently shown — a picked value, or the name-derived one. */
 	color: string;
+	/** The uploaded photo's data URL, when this bot has one. Its thumbnail is
+	 *  the seventh face cell; without one there is nothing to select. */
+	photoSrc?: string;
 	onPickPreset(id: string): void;
 	onPickStyle?(id: string): void;
 	onPickColor(hex: string): void;
+	/** A picked image, already face-sized. Absent hides the photo row. */
+	onPickPhoto?(dataUrl: string): void;
+	onRemovePhoto?(): void;
 	onRandom(): void;
 	onReset?(): void;
 	onDone?(): void;
 }): ReactNode {
+	const photoInputRef = useRef<HTMLInputElement | null>(null);
 	const familyStyles = stylesForFamily(preset);
 	const customSelected = matchingTint(color) === undefined;
 	const [pickerOpen, setPickerOpen] = useState(false);
@@ -87,6 +100,60 @@ export function BotAppearancePicker({
 					);
 				})}
 			</div>
+			{onPickPhoto ? (
+				<div className="gui-bot-look-photo">
+					<span className="gui-bot-look-caption">{t("agents.botsPhoto")}</span>
+					<div className="gui-bot-look-photo-row">
+						{photoSrc ? (
+							<button
+								type="button"
+								role="radio"
+								aria-checked={preset === "photo"}
+								aria-label={t("agents.botsPhoto")}
+								title={t("agents.botsPhoto")}
+								data-bot-photo-current=""
+								className={`gui-bot-look-photo-thumb${preset === "photo" ? " gui-bot-look-photo-thumb--active" : ""}`}
+								onClick={() => onPickPreset("photo")}
+							>
+								<img src={photoSrc} alt="" draggable={false} />
+							</button>
+						) : null}
+						<button
+							type="button"
+							className="gui-btn gui-btn--small"
+							data-bot-photo-upload=""
+							onClick={() => photoInputRef.current?.click()}
+						>
+							{t("agents.botsPhotoUpload")}
+						</button>
+						{photoSrc && onRemovePhoto ? (
+							<button
+								type="button"
+								className="gui-btn gui-btn--small"
+								data-bot-photo-remove=""
+								onClick={onRemovePhoto}
+							>
+								{t("agents.botsPhotoRemove")}
+							</button>
+						) : null}
+						<input
+							ref={photoInputRef}
+							type="file"
+							accept="image/png,image/jpeg,image/webp,image/gif"
+							data-bot-photo-input=""
+							hidden
+							onChange={event => {
+								const file = event.target.files?.[0];
+								event.target.value = "";
+								if (!file) return;
+								void readPhotoFile(file).then(dataUrl => {
+									if (dataUrl) onPickPhoto(dataUrl);
+								});
+							}}
+						/>
+					</div>
+				</div>
+			) : null}
 			{familyStyles && onPickStyle ? (
 				<div className="gui-bot-look-styles-wrap">
 					{/* The section caption names whose styles these are. */}

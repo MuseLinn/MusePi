@@ -49,6 +49,7 @@ import { renderBotPersona } from "../bots/persona";
 import { pickBotSession, pickGroupSession } from "../bots/session-lookup";
 import {
 	type BotIdentity,
+	botHasAvatarPhoto,
 	botNameForListing,
 	listBots,
 	readBot,
@@ -1882,6 +1883,11 @@ export class DaemonSessionHost {
 					const trimmed = input.avatar.trim();
 					const valid = validateBotAvatar(trimmed, input.botId);
 					if (!valid.ok) return { error: valid.error };
+					if ((trimmed === "photo" || trimmed.startsWith("photo:")) && !botHasAvatarPhoto(input.botId, dir)) {
+						return {
+							error: "no photo has been uploaded for this bot yet; upload one from its appearance picker in the app first",
+						};
+					}
 					avatar = trimmed || undefined;
 				}
 				let color = current.color;

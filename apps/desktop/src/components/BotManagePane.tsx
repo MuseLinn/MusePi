@@ -27,6 +27,7 @@ import { ChevronLeft, ChevronRight, Folder, Sparkles } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { botFace } from "../lib/bot-face";
+import { setCachedBotPhoto, useBotPhoto } from "../lib/bot-photo";
 import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../lib/bot-tints";
 import type { ComputerControl } from "../lib/computer-control";
 import type { ComputerPlace } from "../lib/computer-place";
@@ -202,6 +203,7 @@ export function BotManagePane({
 	const [defaultModelLabel, setDefaultModelLabel] = useState<string | null>(null);
 	const snapshot = useRef<{ avatar: string; color: string }>({ avatar: bot.avatar ?? "", color: bot.color ?? "" });
 	const face = useMemo(() => botFace(bot, FACE_IDS), [bot]);
+	const photoSrc = useBotPhoto(rpc, bot.id, face.preset === "photo");
 	const tintColor = bot.color?.trim() || tintFromText(bot.name || bot.id);
 	const tint = { "--bot-tint": tintColor } as CSSProperties;
 	/** The identity's model selector, split into the model and its `:level`
@@ -375,6 +377,59 @@ export function BotManagePane({
 		});
 	};
 
+	/** Upload a photo face: the file lands first (the upsert requires it on
+	 *  disk), then the token switches to `photo` on the same immediate-write
+	 *  path as every other look change. */
+	const uploadPhoto = async (dataUrl: string): Promise<void> => {
+		if (busy) {
+			pushActionToast({ kind: "error", message: t("agents.botsBusySave") });
+			return;
+		}
+		setBusy(true);
+		try {
+			const written = await rpc.request<{ dataUrl: string }>("bot.avatarWrite", { id: bot.id, dataUrl });
+			setCachedBotPhoto(bot.id, written.dataUrl);
+			const identity = await saveIdentity(rpc, bot.id, { avatar: "photo", color: tintColor });
+			onSaved?.(identity);
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("agents.botsSaveFailed"),
+				details: errorText(error),
+			});
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	/** Remove the photo: the face moves off `photo` first, so no identity is
+	 *  left pointing at a deleted file, then the file goes. */
+	const removePhoto = async (): Promise<void> => {
+		if (busy) {
+			pushActionToast({ kind: "error", message: t("agents.botsBusySave") });
+			return;
+		}
+		setBusy(true);
+		try {
+			const fallback = AVATAR_PRESETS[0]?.id ?? "";
+			const identity = await saveIdentity(rpc, bot.id, {
+				avatar: encodeBotAvatar(fallback, face.seed, bot.id),
+				color: tintColor,
+			});
+			await rpc.request("bot.avatarRemove", { id: bot.id }).catch(() => {});
+			setCachedBotPhoto(bot.id, null);
+			onSaved?.(identity);
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("agents.botsSaveFailed"),
+				details: errorText(error),
+			});
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	const shuffle = (): void => {
 		const nextPreset = randomPreset(FACE_IDS, face.preset);
 		const nextColor = randomTint(tintColor);
@@ -410,6 +465,7 @@ export function BotManagePane({
 				preset={face.preset}
 				style={face.style}
 				tint={tintColor}
+				photoSrc={photoSrc}
 			/>
 			<div className="gui-agent-info-identity">
 				<span className="gui-agent-info-name" title={bot.name}>
@@ -528,6 +584,9 @@ export function BotManagePane({
 						style={face.style}
 						seed={face.seed}
 						color={tintColor}
+						photoSrc={photoSrc}
+						onPickPhoto={dataUrl => void uploadPhoto(dataUrl)}
+						onRemovePhoto={() => void removePhoto()}
 						onPickPreset={pickPreset}
 						onPickStyle={id =>
 							void writeLook({ avatar: encodeBotAvatar(face.preset, face.seed, bot.id, id), color: tintColor })

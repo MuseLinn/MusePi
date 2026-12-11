@@ -64,6 +64,10 @@ export const EXTENSION_HOST_MODULES = [
 	 *  read the one grammar; a bundled copy per surface would let a bot look
 	 *  like two different bots on two screens. */
 	{ key: "bot-face", path: "lib/bot-face" },
+	/** An uploaded photo face's bytes, fetched once and cached module-wide. The
+	 *  lane, the manage pane and the chat island must read the ONE cache, or an
+	 *  upload in one surface leaves a stale letter disc on another. */
+	{ key: "bot-photo", path: "lib/bot-photo" },
 	/** Bot identity import/export grammar: the lane, the first-run page and the
 	 *  settings dialog all read files through it, and a bundled copy per surface
 	 *  would let one entry point accept a file another rejects. */

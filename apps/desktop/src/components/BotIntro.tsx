@@ -28,6 +28,7 @@ import { t } from "@musepi/client-core";
 import { type CSSProperties, type ReactNode, useCallback, useMemo, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { botFace } from "../lib/bot-face";
+import { useBotPhoto } from "../lib/bot-photo";
 import { AgentAvatar } from "./AgentAvatar";
 import { AVATAR_PRESETS } from "./avatar-presets";
 
@@ -81,6 +82,7 @@ export function BotIntro({
 	 *  silently — the text goes into a prompt, so nothing visible changes. */
 	const [saved, setSaved] = useState(false);
 	const face = useMemo(() => (bot ? botFace({ id: bot.botId, avatar: bot.avatar }, FACE_IDS) : null), [bot]);
+	const photoSrc = useBotPhoto(rpc, bot?.botId ?? null, face?.preset === "photo");
 	const tint = bot?.color ? ({ "--bot-tint": bot.color } as CSSProperties) : undefined;
 
 	const submit = useCallback(async (): Promise<void> => {
@@ -121,6 +123,7 @@ export function BotIntro({
 					preset={face.preset}
 					style={face.style}
 					tint={bot.color}
+					photoSrc={photoSrc}
 				/>
 			</span>
 			<div className="gui-bot-intro-title">{t("agents.botIntroTitle", { name: bot.name })}</div>

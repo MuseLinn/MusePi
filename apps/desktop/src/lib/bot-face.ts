@@ -38,6 +38,9 @@ export function botFace(identity: { id: string; avatar?: string }, known: readon
 	const at = raw.indexOf(":");
 	const head = at === -1 ? raw : raw.slice(0, at);
 	const seed = (at === -1 ? "" : raw.slice(at + 1)).trim() || identity.id;
+	// An uploaded photo face: the image itself is fetched by the surface
+	// (`bot.avatarRead`); this only names the preset it dresses.
+	if (head === "photo") return { preset: "photo", seed };
 	const slash = head.indexOf("/");
 	if (slash > 0) {
 		const preset = head.slice(0, slash);

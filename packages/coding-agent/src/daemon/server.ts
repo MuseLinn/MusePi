@@ -7168,6 +7168,17 @@ export class DaemonServer {
 					.get<BotService>("bots")
 					.personaWrite((params ?? {}) as { id?: unknown; part?: unknown; text?: unknown });
 			}
+			case "bot.avatarWrite": {
+				return this.#services
+					.get<BotService>("bots")
+					.avatarWrite((params ?? {}) as { id?: unknown; dataUrl?: unknown });
+			}
+			case "bot.avatarRead": {
+				return this.#services.get<BotService>("bots").avatarRead((params ?? {}) as { id?: unknown });
+			}
+			case "bot.avatarRemove": {
+				return this.#services.get<BotService>("bots").avatarRemove((params ?? {}) as { id?: unknown });
+			}
 			case "group.list": {
 				return this.#services.get<GroupService>("groups").list();
 			}

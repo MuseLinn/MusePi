@@ -72,6 +72,13 @@ describe("botFace", () => {
 		});
 	});
 
+	test("photo names the uploaded-picture face, seeded or not", () => {
+		// `photo` is not a shipped preset — surfaces fetch the image by bot id —
+		// so it must resolve before the known-preset check, seeded on the id.
+		expect(botFace({ id: "marvin", avatar: "photo" }, KNOWN)).toEqual({ preset: "photo", seed: "marvin" });
+		expect(botFace({ id: "marvin", avatar: "photo:abc" }, KNOWN)).toEqual({ preset: "photo", seed: "abc" });
+	});
+
 	test("the id is the seed when the chosen face carries none", () => {
 		// Two bots on the same face must still be told apart by their own seed.
 		const a = botFace({ id: "a", avatar: "hex" }, KNOWN);

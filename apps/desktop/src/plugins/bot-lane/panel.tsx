@@ -17,6 +17,7 @@ import { pushActionToast } from "../../lib/action-toast";
 import { type AgentSignals, agentSignalsFromPresence, orbStateFromSignals } from "../../lib/agent-signals";
 import { type BotFace, botFace } from "../../lib/bot-face";
 import { freeBotId, identityFromImport } from "../../lib/bot-identity";
+import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
 import { pickFile, saveText } from "../../lib/electron";
 import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
 
@@ -537,6 +538,18 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 	const landed = useRef(false);
 	const { prompt } = usePrompt();
 	const { confirm } = useConfirm();
+	// Uploaded photo faces, fetched once per photo-wearing bot (tiles, rows
+	// and room stacks share the one cache). Bots are the universe; room
+	// members are the same identities under their room ids.
+	const photoBotIds = useMemo(() => {
+		const ids = new Set<string>();
+		for (const bot of bots ?? []) if (isPhotoAvatar(bot.avatar)) ids.add(bot.id);
+		for (const group of groups) {
+			for (const member of group.members) if (isPhotoAvatar(member.avatar)) ids.add(member.id);
+		}
+		return [...ids];
+	}, [bots, groups]);
+	const botPhotos = useBotPhotos(rpc ?? null, photoBotIds);
 
 	// One poll loop owns the list: the first read and every refresh share the
 	// same code so a reload cannot answer differently from the interval.
@@ -1416,6 +1429,7 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 										seed={faceOf(bot).seed}
 										style={faceOf(bot).style}
 										tint={bot.color}
+										photoSrc={botPhotos[bot.id]}
 									/>
 								</span>
 								{/* One mark, on one tile. Being in this row already IS the
@@ -1462,6 +1476,7 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 									seed={faceOf(drag).seed}
 									style={faceOf(drag).style}
 									tint={drag.color}
+									photoSrc={botPhotos[drag.id]}
 								/>
 							</span>
 							<span className="gui-bot-tile-name">{drag.name}</span>
@@ -1513,6 +1528,7 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 												seed={faceOf(member).seed}
 												style={faceOf(member).style}
 												tint={member.color}
+												photoSrc={botPhotos[member.id]}
 											/>
 										</span>
 									))}
@@ -1664,6 +1680,7 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 									seed={faceOf(bot).seed}
 									style={faceOf(bot).style}
 									tint={bot.color}
+									photoSrc={botPhotos[bot.id]}
 								/>
 							</span>
 							<span className="gui-bot-row-text">

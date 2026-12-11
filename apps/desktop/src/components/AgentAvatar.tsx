@@ -39,8 +39,13 @@ export function AgentAvatar({
 	preset: pinnedPreset,
 	tint,
 	style: aoraStyle,
+	photoSrc,
 }: {
 	state?: OrbState;
+	/** Data URL of the bot's uploaded photo, threaded by surfaces that fetch
+	 *  it (`bot.avatarRead`). Only read when the pinned preset is `photo`;
+	 *  without it the photo face renders a letter disc (never a blank box). */
+	photoSrc?: string;
 	/** Rendered box in px. Presets receive the number as-is (a literal union
 	 *  here would force call sites to fake a size they do not want). */
 	size?: number;
@@ -166,6 +171,35 @@ export function AgentAvatar({
 		return preset.renderSignals(merged, size, seed, look);
 	};
 	const tintStyle = tint ? ({ "--bot-tint": tint, "--accent": tint, color: tint } as CSSProperties) : undefined;
+	// A photo face is a picture, not an orb state: while its turn runs, the
+	// ring of motion stays with the procedural faces — a still photo with a
+	// working badge reads better than a wobbling picture. The letter disc is
+	// the honest stand-in while the image has not been fetched yet.
+	const photoNode =
+		pinnedPreset === "photo" ? (
+			photoSrc ? (
+				<img
+					className="gui-agent-avatar-photo"
+					src={photoSrc}
+					alt=""
+					draggable={false}
+					style={{ width: size, height: size }}
+				/>
+			) : (
+				<span
+					className="gui-agent-avatar-photo-fallback"
+					style={{
+						width: size,
+						height: size,
+						fontSize: Math.max(10, Math.round(size * 0.45)),
+						background: tint ?? "var(--color-text-muted)",
+					}}
+					aria-hidden="true"
+				>
+					{[...(seed ?? "?")][0]?.toUpperCase() ?? "?"}
+				</span>
+			)
+		) : null;
 	return (
 		<span
 			className="gui-agent-avatar"
@@ -178,20 +212,21 @@ export function AgentAvatar({
 			// pet preset owns its own click reaction inside its art box.
 			onClick={preset.renderSignals ? poke : undefined}
 		>
-			{cycling && presetId === "orbs" ? (
-				<span className="gui-agent-avatar-cycle">
-					{IDLE_CYCLE.map(s => (
-						<span
-							key={s}
-							className={`gui-agent-avatar-frame${s === active ? " gui-agent-avatar-frame--active" : ""}`}
-						>
-							{draw(s)}
-						</span>
-					))}
-				</span>
-			) : (
-				draw(active)
-			)}
+			{photoNode ??
+				(cycling && presetId === "orbs" ? (
+					<span className="gui-agent-avatar-cycle">
+						{IDLE_CYCLE.map(s => (
+							<span
+								key={s}
+								className={`gui-agent-avatar-frame${s === active ? " gui-agent-avatar-frame--active" : ""}`}
+							>
+								{draw(s)}
+							</span>
+						))}
+					</span>
+				) : (
+					draw(active)
+				))}
 		</span>
 	);
 }

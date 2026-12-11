@@ -22,6 +22,7 @@ import { AgentAvatar } from "../../components/AgentAvatar";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
 import { botFace } from "../../lib/bot-face";
+import { setCachedBotPhoto, useBotPhoto } from "../../lib/bot-photo";
 import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../../lib/bot-tints";
 import { usePrompt } from "../../lib/prompt-dialog";
 import { BotAppearancePicker } from "./appearance";
@@ -206,6 +207,12 @@ export function BotSettingsDialog({
 			),
 		[avatar, bot?.id],
 	);
+	/** A photo picked in this dialog, held until Confirm: the file write is
+	 *  part of the save, so Cancel cannot leave a new picture behind a bot
+	 *  that kept its old face. The preview shows it immediately. */
+	const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
+	const fetchedPhoto = useBotPhoto(rpc, bot?.id ?? null, face.preset === "photo" && pendingPhoto === null);
+	const previewPhoto = pendingPhoto ?? fetchedPhoto;
 	/** The routines that belong to this bot. Editing stays in the task center;
 	 *  pausing and running are the two facts a person acts on from here, and
 	 *  both ride the routes the task center already uses. */
@@ -250,6 +257,7 @@ export function BotSettingsDialog({
 		setColorTouched(Boolean(bot?.color?.trim()));
 		setHidden(bot?.hidden === true);
 		setPinned(bot?.pinned === true);
+		setPendingPhoto(null);
 	}, [bot]);
 
 	// The persona is read per open, not folded into the identity: it lives in
@@ -467,6 +475,16 @@ export function BotSettingsDialog({
 		}
 		setBusy(true);
 		try {
+			// The photo file must exist before the upsert names it: the daemon
+			// refuses a `photo` token with no image on disk.
+			let uploadedPhoto: string | null = null;
+			if (pendingPhoto) {
+				const written = await rpc.request<{ dataUrl: string }>("bot.avatarWrite", {
+					id: bot.id,
+					dataUrl: pendingPhoto,
+				});
+				uploadedPhoto = written.dataUrl;
+			}
 			const next = await saveIdentity(
 				rpc,
 				bot.id,
@@ -494,6 +512,8 @@ export function BotSettingsDialog({
 					await rpc.request("bot.personaWrite", { id: bot.id, part, text: persona[part] });
 				}
 			}
+			if (uploadedPhoto) setCachedBotPhoto(bot.id, uploadedPhoto);
+			setPendingPhoto(null);
 			onSaved?.(next);
 			onClose();
 		} catch (error) {
@@ -516,6 +536,7 @@ export function BotSettingsDialog({
 		resolvedColor,
 		persona,
 		personaBase,
+		pendingPhoto,
 		onSaved,
 		onClose,
 	]);
@@ -591,6 +612,7 @@ export function BotSettingsDialog({
 							preset={face.preset}
 							style={face.style}
 							tint={resolvedColor}
+							photoSrc={previewPhoto}
 						/>
 					</span>
 					<div className="gui-bot-settings-hero-text">
@@ -670,17 +692,32 @@ export function BotSettingsDialog({
 								style={face.style}
 								seed={previewSeed}
 								color={resolvedColor}
-								onPickPreset={id =>
+								photoSrc={previewPhoto}
+								onPickPhoto={dataUrl => {
+									setPendingPhoto(dataUrl);
+									setAvatar("photo");
+								}}
+								onRemovePhoto={() => {
+									// A draft has no stored photo to delete; dropping the
+									// pending pick and returning to the first face is the
+									// whole removal. (Existing bots remove theirs from the
+									// right-hand appearance editor.)
+									setPendingPhoto(null);
+									setAvatar(encodeBotAvatar(AVATAR_PRESETS[0]?.id, previewSeed, fallbackId));
+								}}
+								onPickPreset={id => {
+									if (id !== "photo") setPendingPhoto(null);
 									setAvatar(
 										encodeBotAvatar(id, previewSeed, fallbackId, id === face.preset ? face.style : undefined),
-									)
-								}
+									);
+								}}
 								onPickStyle={id => setAvatar(encodeBotAvatar(face.preset, previewSeed, fallbackId, id))}
 								onPickColor={hex => {
 									setColorTouched(true);
 									setColor(hex);
 								}}
 								onRandom={() => {
+									setPendingPhoto(null);
 									setColorTouched(true);
 									const nextColor = randomTint(resolvedColor);
 									const nextPreset = randomPreset(faceIds, face.preset);

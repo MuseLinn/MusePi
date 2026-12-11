@@ -149,6 +149,9 @@ export function parseBotAvatar(avatar: string | undefined, fallbackId: string): 
 	const at = raw.indexOf(":");
 	const head = at === -1 ? raw : raw.slice(0, at);
 	const seed = (at === -1 ? "" : raw.slice(at + 1)).trim() || fallbackId;
+	// A photo face: the token is plain `photo`; the image itself lives beside
+	// the identity (avatar.<ext> in the bot dir), never inside the token.
+	if (head === "photo") return { preset: "photo", seed };
 	const slash = head.indexOf("/");
 	if (slash > 0) {
 		const preset = head.slice(0, slash);
@@ -196,6 +199,9 @@ export function isLegalBotTint(color: string): color is BotTint {
 export function validateBotAvatar(avatar: string, fallbackId: string): { ok: true } | { ok: false; error: string } {
 	const raw = avatar.trim();
 	if (!raw) return { ok: true };
+	// `photo` is a legal token shape; whether an image actually exists for
+	// this bot is the write boundary's check (it owns the directory).
+	if (raw === "photo" || raw.startsWith("photo:")) return { ok: true };
 	const parsed = parseBotAvatar(raw, fallbackId);
 	if (!parsed.preset) {
 		return {
@@ -229,6 +235,7 @@ export function botLookCatalog(): {
 		families: BOT_FACE_FAMILIES,
 		styles: { aora: AORA_BODY_IDS, pet: PET_BODY_IDS },
 		colors: BOT_TINTS,
-		avatarGrammar: "family, family:seed, family/style, or family/style:seed",
+		avatarGrammar:
+			"family, family:seed, family/style, family/style:seed, or photo (an uploaded picture; upload one in the bot's appearance picker first)",
 	};
 }
