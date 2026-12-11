@@ -8,8 +8,10 @@
  */
 import { MarketplaceGrid, resolveCollections } from "@musepi/client-ui-plugin-market/client";
 import type { ReactNode } from "react";
+import { MarketplaceDetailDialog } from "../../src/components/MarketplaceDetailDialog";
+import { MARKETPLACE_COLLECTIONS } from "../../src/lib/marketplace-collections";
 import type { GuiScenario } from "../gui-probe-helpers";
-import { mount, readBox, typeInto } from "../gui-probe-helpers";
+import { clickText, mount, readBox, typeInto } from "../gui-probe-helpers";
 
 const COLLECTIONS = [
 	{
@@ -41,6 +43,41 @@ const ENTRIES = [
 ];
 
 const resolved = resolveCollections(COLLECTIONS, ENTRIES);
+
+/**
+ * The shipped wiring, with the reported defects as fixtures: a catalog that
+ * lags the newest tag (installed 1.0.3, catalog 1.0.3, latest known 1.0.4)
+ * and collections composed of bundled first-party plugins supplied through
+ * `collectionEntries` — the shape that used to resolve to nothing.
+ */
+const SHIPPED_ENTRIES = [
+	{
+		name: "superpowers",
+		description: "Core skills library for Claude Code: TDD, debugging, collaboration patterns",
+		version: "7.0.2",
+		installed: true,
+		installedVersion: "7.0.2",
+		marketplace: "superpowers-dev",
+	},
+	{
+		name: "modern-web-guidance",
+		description: "Keep your coding agent up to date with the latest web best practices",
+		version: "1.0.3",
+		latestVersion: "1.0.4",
+		installed: true,
+		installedVersion: "1.0.3",
+		updateAvailable: true,
+		marketplace: "googlechrome",
+	},
+];
+
+const BUNDLED_POOL = [
+	{ name: "memory", description: "记忆设置页", installed: true, marketplace: "bundled", bundled: true },
+	{ name: "index-library", description: "索引库设置页", installed: true, marketplace: "bundled", bundled: true },
+	{ name: "file-workspace", description: "文件工作区", installed: true, marketplace: "bundled", bundled: true },
+	{ name: "browser-ui", description: "受管浏览器", installed: true, marketplace: "bundled", bundled: true },
+	{ name: "panel", description: "右侧面板外壳", installed: true, marketplace: "bundled", bundled: true },
+];
 
 const page = (node: ReactNode) => (
 	<div className="gui-main" style={{ width: 1080, height: 760 }}>
@@ -97,6 +134,116 @@ const scenarios = {
 		expect: {
 			layerFolded: true,
 			results: 1,
+		},
+	},
+	"market-bundled-collections-and-update-badge": {
+		capture: ".gui-page-card",
+		async render(root: HTMLElement) {
+			// The search-fold scenario above persisted its filter; start clean.
+			localStorage.removeItem("musepi-gui-marketplace-view-v1");
+			await mount(
+				page(
+					<MarketplaceGrid
+						entries={SHIPPED_ENTRIES}
+						collections={MARKETPLACE_COLLECTIONS}
+						collectionEntries={BUNDLED_POOL}
+					/>,
+				),
+				root,
+			);
+		},
+		async measure(body: ParentNode) {
+			return {
+				collectionCards: body.querySelectorAll(".mpc-card").length,
+				heroTitle: body.querySelector(".mpc-card--hero .mpc-card-title")?.textContent?.trim() ?? null,
+				// Bundled members join collections only — never the card grid.
+				entryCards: body.querySelectorAll(".mp-card").length,
+				bundledCards: body.querySelectorAll('.mp-card[data-marketplace="bundled"]').length,
+				// The catalog lags the newest tag: the badge must name the tag
+				// version the update delivers, not the stale catalog string.
+				updateLabel: body.querySelector(".mp-card-version")?.textContent?.trim() ?? null,
+				updateBadges: body.querySelectorAll(".mp-card-badge--update").length,
+			};
+		},
+		expect: {
+			collectionCards: 3,
+			heroTitle: "从研究到成果",
+			entryCards: 2,
+			bundledCards: 0,
+			updateLabel: "v1.0.3 → v1.0.4",
+			updateBadges: 1,
+		},
+	},
+	"market-bundled-sheet": {
+		capture: ".gui-page-card",
+		async render(root: HTMLElement) {
+			localStorage.removeItem("musepi-gui-marketplace-view-v1");
+			await mount(
+				page(
+					<MarketplaceGrid
+						entries={SHIPPED_ENTRIES}
+						collections={MARKETPLACE_COLLECTIONS}
+						collectionEntries={BUNDLED_POOL}
+					/>,
+				),
+				root,
+			);
+			await clickText(root, ".mpc-card", "把桌面变成工作台");
+		},
+		async measure(body: ParentNode) {
+			const installAll = body.querySelector<HTMLElement>(".mpc-sheet-install-all");
+			return {
+				rowCount: body.querySelectorAll(".mpc-sheet-row").length,
+				// Bundled members are labels, not buttons that open a
+				// marketplace detail which does not exist for them.
+				spanOpeners: body.querySelectorAll("span.mpc-sheet-open").length,
+				buttonOpeners: body.querySelectorAll("button.mpc-sheet-open").length,
+				installedBadges: body.querySelectorAll(".mpc-sheet-installed").length,
+				installAllDisabled: installAll?.hasAttribute("disabled") ?? null,
+			};
+		},
+		expect: {
+			rowCount: 3,
+			spanOpeners: 3,
+			buttonOpeners: 0,
+			installedBadges: 3,
+			installAllDisabled: true,
+		},
+	},
+	"marketplace-detail-loading": {
+		capture: ".gui-marketplace-detail",
+		async render(root: HTMLElement) {
+			await mount(
+				<MarketplaceDetailDialog
+					open={true}
+					entry={{
+						name: "modern-web-guidance",
+						marketplace: "googlechrome",
+						version: "1.0.3",
+						latestVersion: "1.0.4",
+						description: "Keep your coding agent up to date with the latest web best practices",
+						installed: true,
+						installedVersion: "1.0.3",
+						updateAvailable: true,
+					}}
+					busy={false}
+					loading={true}
+					error={null}
+					onClose={() => {}}
+					onAction={async () => {}}
+					onToggleEnabled={async () => {}}
+				/>,
+				root,
+			);
+		},
+		async measure(body: ParentNode) {
+			return {
+				loadingLine: body.querySelector(".gui-marketplace-detail-loading")?.textContent?.trim() ?? null,
+				hasLoading: body.querySelector(".gui-marketplace-detail-loading") !== null,
+			};
+		},
+		expect: {
+			hasLoading: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

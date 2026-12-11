@@ -198,6 +198,10 @@ function stylesheetText() {
 		// as bare text with no background — while the scenario still "passes" whatever
 		// it measured. A `learn` row probe hit exactly that.
 		join(REPO_ROOT, "packages/client-core/src/tool-render/tool-render.css"),
+		// The marketplace detail sheet is imported by `MarketplaceDetailDialog.tsx`
+		// alone, so a detail scenario without it measured bare markup (header and
+		// footer unstyled, meta run together) and still passed its text checks.
+		join(STYLES, "gui-marketplace-detail.css"),
 	];
 	const extra = [
 		transcript,
