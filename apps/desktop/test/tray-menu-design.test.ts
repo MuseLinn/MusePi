@@ -69,13 +69,26 @@ describe("tray menu design", () => {
 
 	test("the root pane step follows the window-material platform branch", () => {
 		// Native-material platforms (macOS vibrancy / Win11 acrylic) get the
-		// regular step so the OS-blurred desktop shows through the tint;
+		// thin step so the OS-blurred desktop shows through the tint;
 		// transparent platforms keep ultrathick for legibility. The main
 		// process passes the branch as ?material=native on loadFile.
 		const src = read(MAIN);
 		expect(src).toContain("gui-pane-ultrathick");
-		expect(src).toContain("gui-pane-regular");
+		expect(src).toContain("gui-pane-thin");
 		expect(src).toContain("material");
 		expect(src).toContain("URLSearchParams");
+	});
+
+	test("the window height follows content (no fixed-height void under short content)", () => {
+		const src = read(MAIN);
+		expect(src).toContain("set-size");
+		expect(src).toContain("scrollHeight");
+		const main = read("apps/desktop/electron/main.cjs");
+		expect(main).toContain('"set-size"');
+	});
+
+	test("zero usage shows only the empty note, not a Token 0 totals line", () => {
+		const src = read(MAIN);
+		expect(src).toContain("usageRows.length > 0");
 	});
 });

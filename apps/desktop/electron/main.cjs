@@ -2075,6 +2075,22 @@ function handleTrayAction(action) {
 		case "quit":
 			app.quit();
 			break;
+		case "set-size": {
+			// Content-sized tray height (renderer reports natural content
+			// height): clamp to the same band the fixed window used, keep
+			// the BOTTOM edge anchored above the tray icon, skip no-ops so
+			// the renderer's ResizeObserver cannot feedback-loop.
+			const win = trayMenuWindow;
+			if (win && !win.isDestroyed() && Number.isFinite(action.height)) {
+				const h = Math.max(180, Math.min(TRAY_MENU_HEIGHT, Math.round(action.height)));
+				const [w, curH] = win.getSize();
+				if (h !== curH) {
+					const [x, y] = win.getPosition();
+					win.setBounds({ x, y: y + curH - h, width: w, height: h });
+				}
+			}
+			break;
+		}
 		default:
 			break;
 	}

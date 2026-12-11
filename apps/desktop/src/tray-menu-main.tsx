@@ -190,6 +190,44 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 	// the last row against the footer border.
 	const scrollRef = useRef<HTMLDivElement>(null);
 	useScrollShadow(scrollRef);
+	const rootRef = useRef<HTMLDivElement>(null);
+	// Content-sized window height: report the NATURAL content height (head +
+	// scroller content + footer) and let the main process resize the fixed
+	// 440px window to fit, bottom-anchored. Short content (the common tray
+	// glance) no longer leaves a void; long content caps at 440 and the
+	// middle scrolls. Natural height is window-size independent (it reads
+	// scrollHeight), so a resize cannot feedback-loop.
+	useEffect(() => {
+		const root = rootRef.current;
+		const scroller = scrollRef.current;
+		if (!root || !scroller) return;
+		let frame = 0;
+		const report = (): void => {
+			const head = root.querySelector<HTMLElement>(".gui-tray-menu__head");
+			const foot = root.querySelector<HTMLElement>(".gui-tray-menu__foot");
+			const styles = getComputedStyle(root);
+			const padding = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
+			const gaps = parseFloat(styles.rowGap || "0") * 2;
+			const natural = Math.ceil(
+				padding + (head?.offsetHeight ?? 0) + scroller.scrollHeight + (foot?.offsetHeight ?? 0) + gaps,
+			);
+			trayApi?.action("set-size", { height: Math.min(440, Math.max(180, natural)) });
+		};
+		const schedule = (): void => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(report);
+		};
+		const ro = new ResizeObserver(schedule);
+		ro.observe(scroller);
+		const mo = new MutationObserver(schedule);
+		mo.observe(root, { childList: true, subtree: true, characterData: true });
+		report();
+		return () => {
+			cancelAnimationFrame(frame);
+			ro.disconnect();
+			mo.disconnect();
+		};
+	}, []);
 	const sessions = Array.isArray(snap.sessions) ? snap.sessions : [];
 	const approvals = Array.isArray(snap.approvals) ? snap.approvals : [];
 	const usage = snap.usage && typeof snap.usage === "object" ? snap.usage : null;
@@ -198,7 +236,8 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 
 	return (
 		<div
-			className={`gui-tray-menu gui-liquid-glass ${trayNativeMaterial ? "gui-pane-regular" : "gui-pane-ultrathick"}`}
+			ref={rootRef}
+			className={`gui-tray-menu gui-liquid-glass ${trayNativeMaterial ? "gui-pane-thin" : "gui-pane-ultrathick"}`}
 		>
 			<header className="gui-tray-menu__head">
 				<span className="gui-tray-menu__brand">MusePi</span>
@@ -294,11 +333,13 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 				{usage && (
 					<section className="gui-tray-menu__section">
 						<div className="gui-tray-menu__sec-title">{t("tools.usage")}</div>
-						<div className="gui-tray-menu__totals">
-							<span>Token {formatTokens(usage.totalTokens)}</span>
-							<span className="gui-tray-menu__totals-sep">·</span>
-							<span>${(Number.isFinite(usage.totalCost) ? usage.totalCost! : 0).toFixed(4)}</span>
-						</div>
+						{usageRows.length > 0 && (
+							<div className="gui-tray-menu__totals">
+								<span>Token {formatTokens(usage.totalTokens)}</span>
+								<span className="gui-tray-menu__totals-sep">·</span>
+								<span>${(Number.isFinite(usage.totalCost) ? usage.totalCost! : 0).toFixed(4)}</span>
+							</div>
+						)}
 						{usageRows.length === 0 ? (
 							<div className="gui-tray-menu__empty">{t("general.noUsageData")}</div>
 						) : (
@@ -357,7 +398,11 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 			</div>
 
 			<footer className="gui-tray-menu__foot">
-				<button type="button" onClick={() => trayApi?.action("new-session")}>
+				<button
+					type="button"
+					className="gui-tray-menu__foot-primary"
+					onClick={() => trayApi?.action("new-session")}
+				>
 					<Plus size={13} aria-hidden="true" />
 					<span>{t("settings.newSession")}</span>
 				</button>
