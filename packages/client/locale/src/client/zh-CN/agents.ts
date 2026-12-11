@@ -266,6 +266,7 @@ export const agents = {
 	"agents.groupsGoal": "群目标",
 	"agents.groupsGoalHint": "全体成员共同推进的一句话目标；会出现在岛上，并带进每个成员的每轮上下文。",
 	"agents.groupsGoalStatus": "目标状态",
+	"agents.asksWaiting": "等你回答",
 	"agents.worksTitle": "委派",
 	"agents.worksRunningLabel": "{count} 个委派在跑",
 	"agents.worksCancel": "取消",

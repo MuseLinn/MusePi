@@ -278,6 +278,7 @@ export const agents = {
 	"agents.groupsGoalHint":
 		"One shared objective every member works toward; it heads the island and rides into each member's turns.",
 	"agents.groupsGoalStatus": "Goal status",
+	"agents.asksWaiting": "Waiting for your answer",
 	"agents.worksTitle": "Delegations",
 	"agents.worksRunningLabel": "{count} delegations running",
 	"agents.worksCancel": "Cancel",

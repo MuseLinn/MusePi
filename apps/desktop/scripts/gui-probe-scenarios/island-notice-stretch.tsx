@@ -237,6 +237,35 @@ const scenarios = {
 		},
 	},
 
+	// The asks pod: a pending questionnaire rides as a warn-toned jump row
+	// (the card itself stays docked above the composer).
+	"island-asks-pod": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { IslandDeck } = await import("../../src/components/agent-island/island-deck");
+			const { asksIslandPod } = await import("../../src/components/agent-island/island-pods");
+			const pod = asksIslandPod({ count: 2, onJump: () => {} });
+			await mount(
+				<div style={{ position: "relative", height: 160, background: "var(--bg)", width: 720 } as CSSProperties}>
+					<IslandDeck pods={pod ? [pod] : []} openId={null} onToggle={() => {}} />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 400));
+		},
+		async measure(body: ParentNode) {
+			const row = body.querySelector<HTMLElement>(".gui-island-pod[data-pod='asks']");
+			return {
+				rowTone: row?.dataset.tone ?? null,
+				countBadge: row?.querySelector(".gui-island-pod-count")?.textContent ?? null,
+			};
+		},
+		expect: {
+			rowTone: "warn",
+			countBadge: "2",
+		},
+	},
+
 	// The delegations pod: a running work with a question waiting on an
 	// answer, an abandoned one offering resume — the person's window into
 	// work the bots handed each other.

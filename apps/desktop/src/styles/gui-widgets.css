@@ -6310,6 +6310,12 @@
 	overflow-wrap: anywhere;
 }
 
+/* A live questionnaire answered in place: the chat's own AskCard, at this
+ * column's width. */
+.gui-notification-detail-ask {
+	margin-top: 12px;
+}
+
 .gui-notification-detail-details {
 	margin-top: 12px;
 }

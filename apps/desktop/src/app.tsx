@@ -222,6 +222,7 @@ import {
 	type NavPlace,
 	pushNavPlace,
 } from "./lib/nav-history";
+import { registerPendingAsk, unregisterPendingAsk } from "./lib/notification-asks";
 import { dispatchNotification, dispatchScheduledRun } from "./lib/notify";
 import { installPanelMaximizeController } from "./lib/panel-maximize";
 import { PromptProvider, useConfirm } from "./lib/prompt-dialog";
@@ -1458,8 +1459,12 @@ function AppInner(): ReactNode {
 	const pendingAsksRef = useRef<Array<AskRequest & { sessionId?: string }>>([]);
 	pendingAsksRef.current = pendingAsks;
 
-	/** Insert/replace one ask in the queue, keeping arrival order. */
+	/** Insert/replace one ask in the queue, keeping arrival order. A NEW ask
+	 *  also raises a stamped centre note (meta.askRequestId, like an
+	 *  approval's) so it can be answered from the notification centre, and
+	 *  mirrors into the pending-ask registry the centre reads payloads from. */
 	const upsertPendingAsk = useCallback((next: AskRequest & { sessionId?: string }): void => {
+		const isNew = !pendingAsksRef.current.some(item => item.requestId === next.requestId);
 		setPendingAsks(current => {
 			const existing = current.findIndex(item => item.requestId === next.requestId);
 			if (existing < 0) return [...current, next];
@@ -1467,10 +1472,24 @@ function AppInner(): ReactNode {
 			copy[existing] = next;
 			return copy;
 		});
+		registerPendingAsk(next);
+		if (isNew) {
+			dispatchNotification(
+				"question",
+				{ lastMessage: next.title },
+				{
+					sessionId: next.sessionId,
+					meta: { askRequestId: next.requestId },
+					details: next.title,
+					dedupeKey: `ask:${next.sessionId ?? "?"}:${next.requestId}`,
+				},
+			);
+		}
 	}, []);
 	/** Drop one ask (answered here or settled by another device). */
 	const removePendingAsk = useCallback((requestId: string): void => {
 		setPendingAsks(current => current.filter(item => item.requestId !== requestId));
+		unregisterPendingAsk(requestId);
 	}, []);
 	// MCP authorization card: one parked browser grant per session. It stays
 	// until the daemon reports a terminal state, so the settling frame carries

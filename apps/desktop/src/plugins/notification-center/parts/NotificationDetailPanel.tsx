@@ -4,9 +4,12 @@ import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notif
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
+import { AskCard } from "../../../components/AskCard";
 import { noteCopy } from "../../../lib/note-copy";
+import { subscribePendingAsks } from "../../../lib/notification-asks";
 import { fullNotificationStamp, originIcon, originLabel, severityLabel } from "../../../lib/notification-format";
 import { approvalRequestOf, type NotificationApprovalHandler } from "./approval-decision";
+import { askRequestOf, type NotificationAskHandler } from "./ask-answer";
 
 /**
  * One note, in full: what it said, the technical context the toast could not
@@ -25,6 +28,7 @@ export function NotificationDetailPanel({
 	onOpenSession,
 	onOpenScheduledTask,
 	onDecideApproval,
+	onAnswerAsk,
 	memberAvatar,
 	closeRef,
 }: {
@@ -43,6 +47,9 @@ export function NotificationDetailPanel({
 	/** Decide a live approval stamped on this note. Absent → no decision
 	 *  controls (the host holds no RPC to send one with). */
 	onDecideApproval?: NotificationApprovalHandler;
+	/** Answer a live questionnaire ask stamped on this note, in place.
+	 *  Absent → the ask card does not render (no RPC to answer with). */
+	onAnswerAsk?: NotificationAskHandler;
 	/** The sender's face for this note, when the host resolved one. */
 	memberAvatar?(entry: NotificationHistoryEntry): ReactNode;
 	closeRef?: React.RefObject<HTMLButtonElement | null>;
@@ -50,11 +57,27 @@ export function NotificationDetailPanel({
 	const bodyRef = useRef<HTMLDivElement | null>(null);
 	const [approvalBusy, setApprovalBusy] = useState(false);
 	const [approvalError, setApprovalError] = useState<string | null>(null);
+	const [askError, setAskError] = useState<string | null>(null);
 	// One note's failed press must not print on the next note opened.
 	useEffect(() => {
 		setApprovalError(null);
 		setApprovalBusy(false);
+		setAskError(null);
 	}, [entry.id]);
+	// The ask payload lives in the shell's pending registry; re-render as
+	// asks land and settle so an answered-elsewhere card folds away here too.
+	const [, setAskTick] = useState(0);
+	useEffect(() => subscribePendingAsks(() => setAskTick(n => n + 1)), []);
+	const pendingAsk = onAnswerAsk ? askRequestOf(entry) : null;
+	const answerAsk = (answer: Parameters<NotificationAskHandler>[1]): void => {
+		if (!onAnswerAsk) return;
+		setAskError(null);
+		void onAnswerAsk(entry, answer)
+			.then(result => {
+				if (!result.ok) setAskError(result.reason);
+			})
+			.catch(() => setAskError(t("shell.notificationApprovalFailed")));
+	};
 	const approval = onDecideApproval ? approvalRequestOf(entry) : null;
 	const decideApproval = (approved: boolean): void => {
 		if (!onDecideApproval || approvalBusy) return;
@@ -134,6 +157,20 @@ export function NotificationDetailPanel({
 				<div className="gui-notification-detail-message">
 					<Markdown text={copy.message} />
 				</div>
+				{/* A live questionnaire answered here, on the note that carries
+				 *  it — the same card the chat dock shows, over the same RPC.
+				 *  The payload comes from the shell's pending registry; when
+				 *  it settles elsewhere the card unmounts with the registry. */}
+				{pendingAsk && (
+					<div className="gui-notification-detail-ask">
+						<AskCard ask={pendingAsk} onAnswer={answerAsk} />
+						{askError && (
+							<span className="gui-notification-approval-error" role="alert">
+								{askError}
+							</span>
+						)}
+					</div>
+				)}
 				{(safeInternalUrl(entry.url) || entry.actions?.length) && (
 					<div className="gui-notification-detail-actions">
 						{safeInternalUrl(entry.url) && (

@@ -27,6 +27,7 @@ import { notificationPrompt } from "../../lib/notification-prompt";
 import { flyToComposer } from "../../lib/quote-flight";
 import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { decideNotificationApproval } from "./parts/approval-decision";
+import { answerNotificationAsk } from "./parts/ask-answer";
 import { useMemberAvatarResolver } from "./parts/BotMemberFace";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
@@ -66,6 +67,10 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 	// cannot send — the feed enforces that by the prop's absence.
 	const onDecideApproval = rpc
 		? (entry: NotificationHistoryEntry, approved: boolean) => decideNotificationApproval(rpc, entry, approved)
+		: undefined;
+	const onAnswerAsk = rpc
+		? (entry: NotificationHistoryEntry, answer: import("../../components/AskCard").AskAnswer) =>
+				answerNotificationAsk(rpc, entry, answer)
 		: undefined;
 	const memberAvatar = useMemberAvatarResolver(rpc);
 	const locale = useLocale();
@@ -349,6 +354,7 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 									openScheduledTask(taskId);
 								}}
 								onDecideApproval={onDecideApproval}
+								onAnswerAsk={onAnswerAsk}
 								memberAvatar={memberAvatar}
 							/>
 						</div>

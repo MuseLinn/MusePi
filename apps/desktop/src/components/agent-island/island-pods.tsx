@@ -4,6 +4,7 @@ import {
 	ArrowRightLeft,
 	ChevronRight,
 	ListChecks,
+	MessageCircle,
 	Pause,
 	Play,
 	RotateCcw,
@@ -337,6 +338,25 @@ export function worksIslandPod({
 				) : null}
 			</div>
 		),
+	};
+}
+
+/** A pending questionnaire ask is a JUMP too: the card itself (options,
+ *  multi-select, custom text) stays docked above the composer where the
+ *  person answers it; the row brings it into view. A bot's background ask
+ *  reaches the person the same way — the turn is not parked, but the
+ *  question is never silent. */
+export function asksIslandPod({ count, onJump }: { count: number; onJump(): void }): IslandPodModel | null {
+	if (count <= 0) return null;
+	return {
+		id: "asks",
+		dotTone: "warn",
+		icon: <MessageCircle size={14} />,
+		label: t("agents.asksWaiting"),
+		count: count > 1 ? String(count) : undefined,
+		tone: "warn",
+		panelLabel: t("agents.asksWaiting"),
+		onJump,
 	};
 }
 

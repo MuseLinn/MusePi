@@ -134,6 +134,7 @@ import { AskPopover } from "./AskPopover";
 import { IslandDeck, type IslandPodModel } from "./agent-island/island-deck";
 import {
 	approvalsIslandPod,
+	asksIslandPod,
 	groupGoalIslandPod,
 	type IslandWorkView,
 	jobsIslandPod,
@@ -1644,6 +1645,18 @@ export function ChatView({
 		window.addEventListener("musepi-gui-focus-approvals", onFocusApprovals);
 		return () => window.removeEventListener("musepi-gui-focus-approvals", onFocusApprovals);
 	}, []);
+	// The asks pod's jump, twin of the approvals one: bring the docked ask
+	// card into view and focus its first control.
+	useEffect(() => {
+		const onFocusAsks = (): void => {
+			const card = document.querySelector<HTMLElement>(".gui-ask-float");
+			if (!card) return;
+			card.scrollIntoView({ block: "nearest" });
+			card.querySelector<HTMLElement>("button, textarea, input")?.focus();
+		};
+		window.addEventListener("musepi-gui-focus-asks", onFocusAsks);
+		return () => window.removeEventListener("musepi-gui-focus-asks", onFocusAsks);
+	}, []);
 	const openCompaction = useCallback(
 		(entry: Extract<SessionEntry, { type: "compaction" }>): void => {
 			if (!extTabsRef.current.some(item => `ext:${item.slot}` === COMPACTION_PANEL_SURFACE)) {
@@ -2601,6 +2614,10 @@ export function ChatView({
 		approvalsIslandPod({
 			count: snap?.approvals.length ?? 0,
 			onJump: () => window.dispatchEvent(new Event("musepi-gui-focus-approvals")),
+		}),
+		asksIslandPod({
+			count: asks.length,
+			onJump: () => window.dispatchEvent(new Event("musepi-gui-focus-asks")),
 		}),
 		todoIslandPod({
 			phases: todoBoard.phases,
@@ -3870,6 +3887,7 @@ export function ChatView({
 	).length;
 	const islandPendingCount =
 		(snap?.approvals.length ?? 0) +
+		asks.length +
 		runningJobs.length +
 		(todoBoard.hasActive ? 1 : 0) +
 		roomGoalPods.length +
