@@ -1,14 +1,13 @@
 /**
  * Tray menu window entry (tray-menu.html) — the self-drawn tray menu on
  * every platform (tray.cjs routes win32+darwin here; the native Menu is
- * classic Win32 chrome / unthemeable). The window is transparent on
- * every platform (a frameless acrylic/vibrancy window only samples the
- * desktop behind it when transparent — electron#38532); the main
- * process tells this renderer via ?material= whether a native material
- * backs it (macOS popover vibrancy / Windows 11 acrylic), and the root
- * pane step follows: thin over native material so the OS-blurred
- * desktop shows through the tint, ultrathick over bare transparency
- * (Windows 10 / Linux).
+ * classic Win32 chrome / unthemeable). The root pane is a solid
+ * self-drawn surface (ultrathick step everywhere): the see-through
+ * transparent-window experiment was reverted because the DWM frame
+ * insets nested visibly inside the pane rim on real windows. Native
+ * platforms run the opaque window branch (macOS popover vibrancy /
+ * Win11 acrylic under the pane); Windows 10 / Linux use the
+ * transparent per-pixel fallback with the same solid pane.
  *
  * The main process owns the window + positioning; this renderer only
  * paints. Snapshot state arrives over IPC (same payload the native menu
@@ -81,21 +80,6 @@ function resolveTrayApi(): TrayMenuBridge | undefined {
 	return undefined;
 }
 const trayApi = resolveTrayApi();
-
-/**
- * Which window backing this tray window got, told by the main process
- * (?material=native on macOS vibrancy / Windows 11 acrylic, none on
- * transparent platforms). Native: the OS-blurred desktop sits behind the
- * whole window, so the root pane wears the regular step and lets it show
- * through the tint. None: nothing blurred exists to sample (per-element
- * backdrop-filter cannot reach the desktop — see docs), so the root
- * keeps the ultrathick step for legibility over bare wallpaper.
- */
-/** Read at render time (not module load) so the branch stays testable and
- *  correct if the URL is ever rewritten before first paint. */
-function trayNativeMaterial(): boolean {
-	return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("material") === "native";
-}
 
 /** Compact relative time (same style as the native menu). */
 function timeLabel(iso?: string): string {
@@ -241,10 +225,7 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 	const usageRows = usage?.accounts ? buildUsageRows(usage.accounts) : [];
 
 	return (
-		<div
-			ref={rootRef}
-			className={`gui-tray-menu gui-liquid-glass ${trayNativeMaterial() ? "gui-pane-thin" : "gui-pane-ultrathick"}`}
-		>
+		<div ref={rootRef} className="gui-tray-menu gui-liquid-glass gui-pane-ultrathick">
 			<header className="gui-tray-menu__head">
 				<span className="gui-tray-menu__brand">MusePi</span>
 				{active > 0 && (

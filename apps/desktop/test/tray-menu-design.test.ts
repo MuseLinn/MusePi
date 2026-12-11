@@ -67,16 +67,16 @@ describe("tray menu design", () => {
 		expect(css).toMatch(/\.gui-tray-menu__scroll::-webkit-scrollbar\s*\{[^}]*display:\s*none/);
 	});
 
-	test("the root pane step follows the window-material platform branch", () => {
-		// Native-material platforms (macOS vibrancy / Win11 acrylic) get the
-		// thin step so the OS-blurred desktop shows through the tint;
-		// transparent platforms keep ultrathick for legibility. The main
-		// process passes the branch as ?material=native on loadFile.
+	test("the root wears the solid ultrathick step on every platform (no see-through experiment)", () => {
+		// The transparent-window acrylic experiment was reverted: on real
+		// Win11 windows the DWM frame insets showed through inside the
+		// pane rim and the tray read as several nested interfaces. The
+		// solid self-drawn surface is the design; native-material
+		// platforms keep the opaque window branch in main.cjs.
 		const src = read(MAIN);
-		expect(src).toContain("gui-pane-ultrathick");
-		expect(src).toContain("gui-pane-thin");
-		expect(src).toContain("material");
-		expect(src).toContain("URLSearchParams");
+		expect(src).toContain("gui-tray-menu gui-liquid-glass gui-pane-ultrathick");
+		expect(src).not.toContain("gui-pane-thin");
+		expect(src).not.toContain("trayNativeMaterial");
 	});
 
 	test("the window height follows content (no fixed-height void under short content)", () => {
@@ -87,20 +87,18 @@ describe("tray menu design", () => {
 		expect(main).toContain('"set-size"');
 	});
 
-	test("the tray window is transparent so the native material can show through", () => {
-		// Electron #38532: a frameless backgroundMaterial window that is
-		// not transparent never samples the desktop behind it — DWM
-		// paints the brush's flat tint color instead (verified with real
-		// windows on Win11 26H2 / Electron 45.3.4: opaque = solid slate,
-		// transparent = blurred desktop through the tint). The tray
-		// canvas is fully covered by the root pane, so transparent is
-		// safe on every platform; Win10/Linux already relied on it.
+	test("the tray window is opaque on native-material platforms (solid surface)", () => {
+		// Transparent frameless acrylic does sample the desktop
+		// (electron#38532), but the DWM frame insets then nest visibly
+		// inside the pane rim on real windows — reverted by design
+		// decision. Opaque on macOS vibrancy / Win11 acrylic, transparent
+		// per-pixel fallback only on Windows 10 / Linux.
 		const main = read("apps/desktop/electron/main.cjs");
 		const at = main.indexOf("function createTrayMenuWindow()");
 		expect(at).toBeGreaterThanOrEqual(0);
 		const block = main.slice(at, main.indexOf("trayMenuWindow.setAlwaysOnTop", at));
-		expect(block).toContain("transparent: true,");
-		expect(block).not.toContain("transparent: !(");
+		expect(block).toContain('transparent: !(process.platform === "darwin"');
+		expect(block).not.toContain("transparent: true,");
 	});
 
 	test("zero usage shows only the empty note, not a Token 0 totals line", () => {

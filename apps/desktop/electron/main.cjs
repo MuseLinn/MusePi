@@ -1698,21 +1698,17 @@ function createTrayMenuWindow() {
 		frame: false,
 		// Self-drawn frosted menu surface (tray.cjs routes BOTH win32 and
 		// darwin here — macOS switched off the native Menu on 2026-08-17):
-		// The window is transparent on EVERY platform so the OS material
-		// can composite under the page surface. A frameless
-		// backgroundMaterial/vibrancy window with transparency off never
-		// samples the desktop behind it — DWM paints the brush's flat
-		// tint color instead (electron#38532; verified with real windows
-		// on Win11 26H2 / Electron 45.3.4: opaque tray options = solid
-		// slate, transparent = blurred desktop through the tint).
-		// - macOS: "popover" vibrancy. Transparent + vibrancy paints the
-		//   material panel under the page (the pet-window lesson — fatal
-		//   for the pet's non-rectangular canvas, exactly right here:
-		//   the tray canvas is fully covered by the root pane anyway).
-		// - Windows 11: DWM Acrylic (backgroundMaterial).
-		// - Windows 10 / Linux: no system material to sample; the
-		//   renderer self-draws the glass surface at the ultrathick step.
-		transparent: true,
+		// Native-material platforms run an opaque window (macOS popover
+		// vibrancy / Win11 acrylic brushes) and the renderer paints the
+		// solid ultrathick pane over it. A transparent window does let
+		// frameless acrylic sample the desktop (electron#38532), but the
+		// DWM frame insets then nest visibly inside the pane rim on real
+		// windows — several nested rectangles instead of one clean panel
+		// (verified on Win11 26H2 / Electron 45.3.4). The solid surface
+		// reads cleaner, so transparency stays off on those branches.
+		// Windows 10 / Linux: transparent per-pixel window; the renderer
+		// self-draws the same ultrathick surface.
+		transparent: !(process.platform === "darwin" || (process.platform === "win32" && IS_WIN11)),
 		...(process.platform === "darwin" ? { vibrancy: "popover" } : {}),
 		...(process.platform === "win32" && IS_WIN11 ? { backgroundMaterial: "acrylic" } : {}),
 		backgroundColor: "#00000000",
@@ -1730,12 +1726,7 @@ function createTrayMenuWindow() {
 		},
 	});
 	trayMenuWindow.setAlwaysOnTop(true, "pop-up-menu");
-	// Tell the renderer which backing it got: native material (the branch
-	// above) lets the root pane wear the thin step so the OS-blurred
-	// desktop shows through; bare-transparency platforms keep ultrathick.
-	const trayMaterial =
-		process.platform === "darwin" || (process.platform === "win32" && IS_WIN11) ? "native" : "none";
-	trayMenuWindow.loadFile(path.join(DIST_DIR, "tray-menu.html"), { query: { material: trayMaterial } });
+	trayMenuWindow.loadFile(path.join(DIST_DIR, "tray-menu.html"));
 	// Diag: is the preload bridge actually exposed to this window?
 	trayMenuWindow.webContents.on("did-finish-load", () => {
 		trayMenuWindow?.webContents
