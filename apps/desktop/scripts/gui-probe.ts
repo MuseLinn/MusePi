@@ -46,7 +46,7 @@
  * value is `{ render(root), measure?(body), expect?, capture? }`. See
  * `scripts/gui-probe-scenarios/` for worked examples.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -491,7 +491,7 @@ function checkExpectations(
 /** Bundle the scenario behind a generated entry that re-exports it as default. */
 async function bundleScenario(scenarioPath: string, workDir: string): Promise<string> {
 	const entryFile = join(workDir, "entry.ts");
-	writeFileSync(entryFile, `export { default } from ${JSON.stringify(scenarioPath)};\n`);
+	await Bun.write(entryFile, `export { default } from ${JSON.stringify(scenarioPath)};\n`);
 	const out = join(workDir, "bundle");
 	const result = await Bun.build({ entrypoints: [entryFile], target: "browser", format: "esm", outdir: out });
 	if (!result.success) {
@@ -516,9 +516,17 @@ if (scenarios.length === 0) {
 	process.exit(2);
 }
 
-const workDir = mkdtempSync(join(tmpdir(), "musepi-gui-probe-"));
-writeFileSync(join(workDir, "probe.css"), stylesheetText());
-mkdirSync(outDir, { recursive: true });
+// Writes go through Bun.write, which creates parent directories itself: the
+// probe must also run in sandboxes that refuse node:fs mkdir/writeSync (the
+// harness shell does), where a pre-created workDir can be handed in instead
+// of minting a fresh temp directory.
+const probeWorkDirOverride = process.env.MUSEPI_GUI_PROBE_WORKDIR;
+const workDir =
+	probeWorkDirOverride && existsSync(probeWorkDirOverride)
+		? probeWorkDirOverride
+		: mkdtempSync(join(tmpdir(), "musepi-gui-probe-"));
+await Bun.write(join(workDir, "probe.css"), stylesheetText());
+await Bun.write(join(outDir, ".probe-keep"), "");
 let exitCode = 0;
 let server: { url: string; stop: () => void } | undefined;
 let browser: Awaited<ReturnType<typeof import("puppeteer-core")["default"]["launch"]>> | undefined;
@@ -535,9 +543,9 @@ try {
 	for (const scenario of scenarios) {
 		for (const theme of themes) {
 			const bootName = `boot-${scenario}-${theme}.mjs`;
-			writeFileSync(join(workDir, bootName), bootScript(bundleName, scenario, theme));
+			await Bun.write(join(workDir, bootName), bootScript(bundleName, scenario, theme));
 			const pageFile = `page-${scenario}-${theme}.html`;
-			writeFileSync(join(workDir, pageFile), pageHtml(theme, bootName, scenario));
+			await Bun.write(join(workDir, pageFile), pageHtml(theme, bootName, scenario));
 
 			const page = await browser.newPage();
 			// Narrow runs emulate a phone, not a narrow desktop window: the sheets
@@ -630,6 +638,9 @@ try {
 	server?.stop();
 	// Nothing here is a deliverable; keep the tree only when asked to debug it.
 	if (process.env.MUSEPI_GUI_PROBE_KEEP) console.log(`kept: ${workDir}`);
-	else rmSync(workDir, { recursive: true, force: true });
+	// A caller-supplied workDir is reused as-is (sandboxes that cannot mkdir
+	// hand in an existing directory); deleting someone else's directory would
+	// be worse than leaving probe scratch behind.
+	else if (!probeWorkDirOverride) rmSync(workDir, { recursive: true, force: true });
 }
 process.exit(exitCode);

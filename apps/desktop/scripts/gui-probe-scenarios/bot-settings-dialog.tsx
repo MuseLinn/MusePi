@@ -151,6 +151,7 @@ const scenarios = {
 								} as never
 							}
 							bot={{ ...baseBot, id: "hagen", name: "Hagen·统筹" }}
+							draft
 							open
 							onClose={() => {}}
 						/>
@@ -160,6 +161,10 @@ const scenarios = {
 			);
 			await mount(monitored, root);
 			const host = document.body;
+			// The face grid lives on the CREATE form, collapsed behind its
+			// toggle (an existing bot changes its look in the right pane).
+			host.querySelector<HTMLElement>("[data-bot-look-toggle]")?.click();
+			await new Promise(resolve => setTimeout(resolve, 80));
 			// Pick the third card: a preset, so the written value must name one
 			// rather than clear the field.
 			const cards = [...host.querySelectorAll<HTMLElement>(".gui-bot-look-faces .gui-bot-look-face")];
@@ -202,11 +207,11 @@ const scenarios = {
 			};
 		},
 		expect: {
-			// The cards must be one row per few presets and never a single
-			// unreadable column; the grid is `auto-fill` at 78px, so a 460px
-			// dialog holds four across.
+			// The faces must be one wrapping row of real targets, never a single
+			// unreadable column: the look picker's faces are 40px circles (the
+			// old 78px preset-card grid left this form with the look picker).
 			grid: { "box.w": { min: 260 } },
-			firstCard: { "box.w": { min: 60 } },
+			firstCard: { "box.w": { min: 36 }, "box.h": { min: 36 } },
 			offersEveryFace: true,
 			selected: 1,
 			stageHeight: { min: 24 },

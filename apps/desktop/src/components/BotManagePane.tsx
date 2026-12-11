@@ -383,6 +383,7 @@ export function BotManagePane({
 			role="button"
 			tabIndex={0}
 			aria-label={t("agents.botsLookEdit")}
+			title={t("agents.botsLookEdit")}
 			aria-expanded={appearOpen}
 			onClick={() => {
 				if (appearOpen) setAppearOpen(false);
@@ -482,6 +483,31 @@ export function BotManagePane({
 			data-bot-manage={bot.id}
 			data-bot-appear-open={appearOpen ? "true" : "false"}
 		>
+			{/* The tab strip never unmounts. Opening the look picker used to
+			 * replace the WHOLE pane — tabs included — with hero+picker, so
+			 * changing the face transported the person out of the section they
+			 * were in. The strip stays; only the body below it swaps, and
+			 * switching tabs closes the picker. */}
+			<div className="gui-bot-manage-tabs">
+				<Segmented<BotTab>
+					value={tab}
+					options={TABS.map(item => ({
+						value: item.id,
+						label: t(item.labelKey),
+						title:
+							item.id === "library" && memoryFileCount > 0
+								? t("agents.botManageTabLibraryWithCount", { count: memoryFileCount })
+								: t(item.labelKey),
+					}))}
+					onChange={next => {
+						setTab(next);
+						setAppearOpen(false);
+					}}
+					ariaLabel={t("agents.botManageTabs")}
+					className="gui-seg--wide"
+				/>
+			</div>
+
 			{appearOpen ? (
 				<>
 					{hero}
@@ -500,92 +526,61 @@ export function BotManagePane({
 						onDone={() => setAppearOpen(false)}
 					/>
 				</>
-			) : (
+			) : tab === "details" ? (
 				<>
-					{/* The island's tab strip. Full-bleed against the pane's own
-					 * 12px inset (same treatment as the identity head) and sticky,
-					 * so switching between "what it is", "what it keeps", "what it
-					 * may do" and "what it can touch" never requires scrolling
-					 * back up. The identity head is NOT repeated here: it sticks
-					 * above this band as the panel's own header. */}
-					<div className="gui-bot-manage-tabs">
-						<Segmented<BotTab>
-							value={tab}
-							options={TABS.map(item => ({
-								value: item.id,
-								// A count on the library tab belongs in the tooltip,
-								// not the label: `Segmented` sizes every segment to
-								// its longest label, so embedding a number would let
-								// the count resize the whole strip.
-								label: t(item.labelKey),
-								title:
-									item.id === "library" && memoryFileCount > 0
-										? t("agents.botManageTabLibraryWithCount", { count: memoryFileCount })
-										: t(item.labelKey),
-							}))}
-							onChange={setTab}
-							ariaLabel={t("agents.botManageTabs")}
-							className="gui-seg--wide"
-						/>
-					</div>
-
-					{tab === "details" ? (
-						<>
-							{page.id !== "home" ? (
-								<button
-									type="button"
-									className="gui-btn bm-pane-back"
-									data-bot-manage-back=""
-									onClick={() => setPage(parentManagePage(page))}
-								>
-									<ChevronLeft size={16} aria-hidden />
-									{botManageTitle(page, bot.name)}
-								</button>
-							) : null}
-							<BotManagePages
-								bot={bot}
-								rpc={call}
-								page={page}
-								onNavigate={setPage}
-								onSaved={next => onSaved?.(next as BotIdentity)}
-								onOpenKnowledge={onOpenKnowledge}
-								hero={page.id === "home" ? hero : undefined}
-								modelField={modelField}
-								presetField={presetField}
-								workspaceField={workspaceField}
-							/>
-						</>
-					) : tab === "library" ? (
-						<BotLibraryPane
-							rpc={rpc}
-							botId={bot.id}
-							onOpenFile={name => {
-								setTab("details");
-								setPage({ id: "memory-file", name });
-							}}
-							onOpenRoutines={onOpenRoutines}
-						/>
-					) : tab === "permission" ? (
-						<BotPermissionPane
-							rpc={rpc}
-							botId={bot.id}
-							value={bot.permission}
-							sessionId={sessionId}
-							busy={busy}
-							onChange={next => void writeField({ permission: next })}
-						/>
-					) : (
-						<BotComputerPane
-							rpc={rpc}
-							sessionId={sessionId}
-							enabled={computerOn}
-							busy={busy}
-							activeTools={activeTools}
-							onOpenWindow={() => setComputerWindowOpen(true)}
-							onToggle={next => void setComputer(next)}
-						/>
-					)}
+					{page.id !== "home" ? (
+						<button
+							type="button"
+							className="gui-btn bm-pane-back"
+							data-bot-manage-back=""
+							onClick={() => setPage(parentManagePage(page))}
+						>
+							<ChevronLeft size={16} aria-hidden />
+							{botManageTitle(page, bot.name)}
+						</button>
+					) : null}
+					<BotManagePages
+						bot={bot}
+						rpc={call}
+						page={page}
+						onNavigate={setPage}
+						onSaved={next => onSaved?.(next as BotIdentity)}
+						onOpenKnowledge={onOpenKnowledge}
+						hero={page.id === "home" ? hero : undefined}
+						modelField={modelField}
+						presetField={presetField}
+						workspaceField={workspaceField}
+					/>
 				</>
+			) : tab === "library" ? (
+				<BotLibraryPane
+					rpc={rpc}
+					botId={bot.id}
+					onOpenFile={name => {
+						setTab("details");
+						setPage({ id: "memory-file", name });
+					}}
+					onOpenRoutines={onOpenRoutines}
+				/>
+			) : tab === "permission" ? (
+				<BotPermissionPane
+					rpc={rpc}
+					botId={bot.id}
+					value={bot.permission}
+					sessionId={sessionId}
+					busy={busy}
+					onChange={next => void writeField({ permission: next })}
+				/>
+			) : (
+				<BotComputerPane
+					rpc={rpc}
+					sessionId={sessionId}
+					enabled={computerOn}
+					busy={busy}
+					activeTools={activeTools}
+					onOpenWindow={() => setComputerWindowOpen(true)}
+					onToggle={next => void setComputer(next)}
+				/>
 			)}
 
 			{/* The full window rides OVER the panel rather than inside its tab

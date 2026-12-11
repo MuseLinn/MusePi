@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
+import { SearchField, t } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import {
 	type CSSProperties,
@@ -1771,7 +1771,11 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 						className="gui-bot-add"
 						data-bot-action="create-room"
 						aria-label={t("agents.groupsCreate")}
-						title={t("agents.groupsCreate")}
+						// A disabled create with no reason reads as a dead button —
+						// the two-bot floor is the daemon's rule, so say it where
+						// the eye already is instead of only in the toast that a
+						// click here can never reach.
+						title={(bots ?? []).length < 2 ? t("agents.groupsCreateNeedsTwo") : t("agents.groupsCreate")}
 						disabled={rpc === null || rpc === undefined || busy || (bots ?? []).length < 2}
 						onClick={() => openCreateGroup()}
 					>
@@ -1804,19 +1808,18 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 			 *  needs the field: counting only bots hid it exactly when the list
 			 *  was long. */}
 			{(bots ?? []).length + rooms.length > 1 && (
-				<div className="gui-side-panel-search">
-					{/* A glyph, not an icon component: a compiled plugin cannot resolve
-					 *  `lucide-react`, and the sibling panels forward host components
-					 *  rather than drawing their own chrome. */}
-					<span className="gui-side-panel-search-mark" aria-hidden="true">
-						⌕
-					</span>
-					<input
-						type="search"
+				// The one shared search field, compact in this narrow lane. It used
+				// to be a hand-rolled box with a text glyph for a magnifier — a
+				// fourth search surface with its own height and fill, which is
+				// exactly the drift the shared component exists to prevent.
+				<div className="gui-side-panel-search gui-bot-lane-search">
+					<SearchField
+						size="compact"
 						value={query}
-						onChange={event => setQuery(event.target.value)}
+						onChange={setQuery}
 						placeholder={t("agents.botsSearch")}
-						aria-label={t("agents.botsSearch")}
+						ariaLabel={t("agents.botsSearch")}
+						className="gui-bot-lane-search-field"
 					/>
 				</div>
 			)}

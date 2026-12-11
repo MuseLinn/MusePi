@@ -933,6 +933,20 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	gap: 2px;
 }
 
+/* The lane's search is the shared SearchField: the wrapper keeps only the
+ * pane inset margin (the `.gui-pane-side > .gui-side-panel-search` rule owns
+ * it), and the field's own surface replaces the hand-rolled box fill. */
+.gui-pane-side > .gui-bot-lane-search {
+	background: transparent;
+	padding: 0;
+	height: auto;
+}
+
+.gui-bot-lane-search-field {
+	flex: 1;
+	min-width: 0;
+}
+
 .gui-bot-add {
 	display: flex;
 	flex-shrink: 0;
@@ -3603,29 +3617,41 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * optional subordinate style grid, then a quiet row of colour dots.
  * Selection is a ring, never a heavy grey box. Colour tints the art itself. */
 
-.gui-bot-settings-hero {
+/* The hero is a row (face beside name/title) — the base rule above already
+ * lays it out that way. This block used to override it into a centred column,
+ * stacking avatar, name and two more labelled inputs above a body whose
+ * fields are all left-aligned rows: two form languages in one dialog. */
+.gui-bot-settings-hero-text {
+	display: flex;
+	flex: 1;
+	min-width: 0;
 	flex-direction: column;
-	align-items: center;
-	text-align: center;
-	gap: 10px;
-	border-bottom: none;
-	padding-bottom: 8px;
+	gap: 6px;
 }
 
 .gui-bot-settings-face {
-	width: 72px;
-	height: 72px;
+	width: 64px;
+	height: 64px;
 	border-radius: 9999px;
 }
 
 .gui-bot-settings-name-input {
 	width: 100%;
-	max-width: 320px;
-	text-align: center;
+	font-size: var(--ui-font-size-lg);
+	font-weight: 600;
+}
+
+.gui-bot-settings-title-input {
+	width: 100%;
+	color: var(--color-text-muted);
 }
 
 .gui-bot-settings-hero .gui-bot-settings-sub {
-	margin-top: -4px;
+	margin-top: 0;
+}
+
+.gui-bot-settings-look-toggle {
+	align-self: flex-start;
 }
 
 .gui-bot-look {

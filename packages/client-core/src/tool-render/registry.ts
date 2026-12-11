@@ -13,6 +13,7 @@ import { astEditRenderer } from "./tools/ast-edit";
 import { astGrepRenderer } from "./tools/ast-grep";
 import { bashRenderer } from "./tools/bash";
 import { boardRenderer } from "./tools/board";
+import { botTeamRenderer } from "./tools/bot-team";
 import { browserRenderer } from "./tools/browser";
 import { computerRenderer } from "./tools/computer";
 import { debugRenderer } from "./tools/debug";
@@ -116,6 +117,14 @@ const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
 	send_message: peerToolRenderer,
 	list_agents: peerToolRenderer,
 	check_inbox: peerToolRenderer,
+	// The bot team's verbs, one card: discovery, creation, group posting and
+	// the private message/profile pair that predates them.
+	bot_profile: botTeamRenderer,
+	bot_message: botTeamRenderer,
+	list_bots: botTeamRenderer,
+	create_bot: botTeamRenderer,
+	create_group: botTeamRenderer,
+	post_to_group: botTeamRenderer,
 	// The job tools, one verb each; same card.
 	job_list: jobRenderer,
 	job_kill: jobRenderer,

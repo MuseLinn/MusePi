@@ -92,6 +92,8 @@ export const agents = {
 	"agents.botsLookReset": "Reset",
 	"agents.botsLookDone": "Done",
 	"agents.botsLookEdit": "Change appearance",
+	"agents.botsLookShow": "Choose a look",
+	"agents.botsLookHide": "Hide the look picker",
 	"agents.botsSettingsNameRequired": "A bot needs a name",
 	"agents.botsFieldName": "Name",
 	"agents.botsFieldModel": "Model",

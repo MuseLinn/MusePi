@@ -1345,6 +1345,7 @@ describe("BotSettingsDialog", () => {
 		// missing here has no UI at all, since `bot.upsert` is the only write.
 		const labels = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-label")].map(l => l.textContent);
 		expect(labels).toEqual([
+			t("agents.botsFieldDescription"),
 			t("agents.botsFieldModel"),
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
@@ -1360,9 +1361,9 @@ describe("BotSettingsDialog", () => {
 			// but adds no input — see the input count below.
 			t("agents.groupRoutines"),
 		]);
-		// The hero carries name, title and description; workspace is the body's
-		// text field. All four use the shared `.gui-input` control, not a
-		// handwritten settings class.
+		// The hero carries name and title only; description and workspace are
+		// body text fields in the same row language as the pickers. All four
+		// use the shared `.gui-input` control, not a handwritten settings class.
 		expect(container.ownerDocument.querySelectorAll("input.gui-input").length).toBe(4);
 		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
 		expect(container.ownerDocument.querySelector("input[type='color']") === null).toBe(true);
@@ -1503,12 +1504,32 @@ describe("BotSettingsDialog", () => {
 		const dialog = document.querySelector<HTMLElement>(".gui-dialog--bot-create, .gui-dialog--bot-settings");
 		expect(dialog?.getAttribute("aria-label")).toBe(t("agents.botsCreate"));
 		const labels = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-label")].map(l => l.textContent);
-		expect(labels).toEqual([t("agents.botsFieldModel"), t("agents.botsFieldPreset")]);
+		// The create form asks, in order: what it is for (description), who it
+		// is (one IDENTITY note), how it looks (collapsed picker), then the
+		// model/preset it runs on. Workspace, the full persona tabs, memory,
+		// placement and routines belong to a bot that already exists.
+		expect(labels).toEqual([
+			t("agents.botsFieldDescription"),
+			t("agents.botsPersonaIdentity"),
+			t("agents.botsLookEdit"),
+			t("agents.botsFieldModel"),
+			t("agents.botsFieldPreset"),
+		]);
 		expect(document.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
 		expect(document.querySelector(".gui-bot-settings-name") === null).toBe(true);
 		expect(document.querySelector("input[type='color']") === null).toBe(true);
+		// The look picker starts collapsed: who the bot is comes before its
+		// face, and opening it is one explicit click, not 200px of faces
+		// pushing model/preset below the fold.
+		expect(document.querySelectorAll("[data-bot-tint]").length).toBe(0);
+		expect(document.querySelector(".gui-bot-look") === null).toBe(true);
+		await click(document.querySelector<HTMLElement>("[data-bot-look-toggle]")!);
+		await flush(4);
 		expect(document.querySelectorAll("[data-bot-tint]").length).toBe(12);
 		expect(document.querySelector(".gui-bot-look")).toBeTruthy();
+		// The purpose note is the bot's IDENTITY: the field the empty
+		// conversation intro will otherwise have to ask for again.
+		expect(document.querySelector("[data-bot-purpose]") !== null).toBe(true);
 		expect(document.querySelector(".gui-bot-settings-body") !== null).toBe(true);
 		expect(document.querySelector(".gui-bot-settings-name-input")?.classList.contains("gui-input")).toBe(true);
 		expect(document.querySelector(".gui-field")).toBeTruthy();

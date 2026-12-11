@@ -218,6 +218,11 @@ export function BotSettingsDialog({
 	const [pinned, setPinned] = useState(bot?.pinned === true);
 	const [persona, setPersona] = useState<BotPersona>({ identity: "", soul: "", user: "" });
 	const [personaPart, setPersonaPart] = useState<PersonaPart>("soul");
+	/** The create form's look picker, collapsed by default: deciding who the
+	 *  bot is comes first, its face second. The picker is ~200px of faces and
+	 *  dots; always-open it pushed model/preset below the fold of a form whose
+	 *  whole point is "name it, say what it's for, create". */
+	const [lookOpen, setLookOpen] = useState(false);
 	const [models, setModels] = useState<BotChoiceOption[]>([]);
 	const [presets, setPresets] = useState<BotChoiceOption[]>([]);
 	const [busy, setBusy] = useState(false);
@@ -370,13 +375,15 @@ export function BotSettingsDialog({
 		if (isDraft) return name.trim().length > 0;
 		return (
 			name.trim() !== bot.name ||
+			title.trim() !== (bot.title ?? "") ||
+			description.trim() !== (bot.description ?? "") ||
 			(model.trim() || "") !== (bot.model ?? "") ||
 			(preset.trim() || "") !== (bot.preset ?? "") ||
 			(workspace.trim() || "") !== (bot.workspace ?? "") ||
 			(nextAvatar || "") !== (bot.avatar ?? "") ||
 			(resolvedColor || "") !== (bot.color ?? "")
 		);
-	}, [bot, isDraft, name, model, preset, workspace, nextAvatar, resolvedColor]);
+	}, [bot, isDraft, name, title, description, model, preset, workspace, nextAvatar, resolvedColor]);
 
 	/** How much of the memory budget is spent, and the gauge's tone at that
 	 *  share. Derived once from the file sizes so the row cannot disagree with
@@ -463,7 +470,23 @@ export function BotSettingsDialog({
 		} finally {
 			setBusy(false);
 		}
-	}, [rpc, bot, busy, isDraft, name, model, preset, workspace, nextAvatar, resolvedColor, persona, onSaved, onClose]);
+	}, [
+		rpc,
+		bot,
+		busy,
+		isDraft,
+		name,
+		title,
+		description,
+		model,
+		preset,
+		workspace,
+		nextAvatar,
+		resolvedColor,
+		persona,
+		onSaved,
+		onClose,
+	]);
 
 	/**
 	 * Flip one placement flag.
@@ -516,62 +539,58 @@ export function BotSettingsDialog({
 				 *  and not about "a bot". The preview follows the face and tint
 				 *  fields, the way the reference create forms do — a static seed
 				 *  left the hero disagreeing with the grid beneath it. */}
+				{/* The hero is a row — face beside name/title — not a centred stack
+				 * of four blocks. It used to pile the avatar, the name input and
+				 * two more labelled inputs vertically, so the "hero" read as a
+				 * second, differently-aligned form above the actual form. The
+				 * description is a body field like model/preset; only who the
+				 * bot is (name, role label) belongs in the identity head. */}
 				<div className="gui-bot-settings-hero">
 					<span className="gui-bot-settings-face" style={heroTint}>
 						<AgentAvatar
 							state="listening"
-							size={72}
+							size={64}
 							seed={previewSeed}
 							preset={face.preset}
 							style={face.style}
 							tint={resolvedColor}
 						/>
 					</span>
-					<input
-						className="gui-input gui-bot-settings-name-input"
-						value={name}
-						onChange={event => setName(event.target.value)}
-						maxLength={40}
-						placeholder={t("agents.botsNamePlaceholder")}
-						aria-label={t("agents.botsFieldName")}
-						autoFocus={isDraft}
-						onKeyDown={event => {
-							if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-								event.preventDefault();
-								void save();
-							}
-						}}
-					/>
-					<label className="gui-bot-settings-field">
-						<span className="gui-bot-settings-field-label">{t("agents.botsFieldTitle")}</span>
+					<div className="gui-bot-settings-hero-text">
 						<input
-							className="gui-input"
+							className="gui-input gui-bot-settings-name-input"
+							value={name}
+							onChange={event => setName(event.target.value)}
+							maxLength={40}
+							placeholder={t("agents.botsNamePlaceholder")}
+							aria-label={t("agents.botsFieldName")}
+							autoFocus={isDraft}
+							onKeyDown={event => {
+								if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+									event.preventDefault();
+									void save();
+								}
+							}}
+						/>
+						<input
+							className="gui-input gui-bot-settings-title-input"
 							value={title}
 							onChange={event => setTitle(event.target.value)}
 							maxLength={24}
 							placeholder={t("agents.botsTitlePlaceholder")}
+							aria-label={t("agents.botsFieldTitle")}
 						/>
-					</label>
-					<label className="gui-bot-settings-field">
-						<span className="gui-bot-settings-field-label">{t("agents.botsFieldDescription")}</span>
-						<input
-							className="gui-input"
-							value={description}
-							onChange={event => setDescription(event.target.value)}
-							maxLength={80}
-							placeholder={t("agents.botsDescriptionPlaceholder")}
-						/>
-					</label>
-					{!isDraft ? (
-						<span className="gui-bot-settings-sub">
-							{[
-								bot?.main === true ? t("agents.botsMain") : null,
-								bot?.pinned === true ? t("agents.botsPinned") : null,
-							]
-								.filter(Boolean)
-								.join(" · ")}
-						</span>
-					) : null}
+						{!isDraft ? (
+							<span className="gui-bot-settings-sub">
+								{[
+									bot?.main === true ? t("agents.botsMain") : null,
+									bot?.pinned === true ? t("agents.botsPinned") : null,
+								]
+									.filter(Boolean)
+									.join(" · ")}
+							</span>
+						) : null}
+					</div>
 				</div>
 
 				{/* Only this column scrolls. The hero and the action row stay put,
@@ -579,39 +598,93 @@ export function BotSettingsDialog({
 				 *  commit button — the stacking the references get by pinning
 				 *  the chrome and scrolling the body alone. */}
 				<div className="gui-bot-settings-body">
+					{/* One sentence about what this bot is FOR, as an ordinary body
+					 *  field — it moved out of the hero, where it read as part of
+					 *  the identity head while every other field below it was a
+					 *  labelled row. Same row language as model/preset. */}
+					<div className="gui-field gui-bot-settings-row">
+						<span className="gui-field-label gui-bot-settings-label">{t("agents.botsFieldDescription")}</span>
+						<input
+							className="gui-input"
+							value={description}
+							onChange={event => setDescription(event.target.value)}
+							maxLength={80}
+							placeholder={t("agents.botsDescriptionPlaceholder")}
+						/>
+					</div>
+
 					{isDraft ? (
 						<>
-							{/* Face and tint stay on the create form; an existing bot
-							 *  changes its look from the right-hand pane, by clicking
-							 *  the avatar, so settings can stay a form for model, preset,
-							 *  folder and persona. */}
-							<BotAppearancePicker
-								preset={face.preset}
-								style={face.style}
-								seed={previewSeed}
-								color={resolvedColor}
-								onPickPreset={id =>
-									setAvatar(
-										encodeBotAvatar(id, previewSeed, fallbackId, id === face.preset ? face.style : undefined),
-									)
-								}
-								onPickStyle={id => setAvatar(encodeBotAvatar(face.preset, previewSeed, fallbackId, id))}
-								onPickColor={hex => {
-									setColorTouched(true);
-									setColor(hex);
-								}}
-								onRandom={() => {
-									setColorTouched(true);
-									const nextColor = randomTint(resolvedColor);
-									const nextPreset = randomPreset(faceIds, face.preset);
-									const nextStyle = randomStyleFor(
-										nextPreset,
-										nextPreset === face.preset ? face.style : undefined,
-									);
-									setColor(nextColor);
-									setAvatar(encodeBotAvatar(nextPreset, previewSeed, fallbackId, nextStyle));
-								}}
-							/>
+							{/* What the bot IS, in its own words: one IDENTITY note, the
+							 *  thing the empty-conversation intro also asks for. The
+							 *  create form used to offer no persona at all, so a bot
+							 *  was born voiceless and its purpose had to be written in
+							 *  a second trip through settings. SOUL/USER keep their
+							 *  tabs in the full settings (existing bots). */}
+							<div className="gui-field gui-bot-settings-row">
+								<span className="gui-field-label gui-bot-settings-label">
+									{t("agents.botsPersonaIdentity")}
+								</span>
+								<textarea
+									className="gui-input gui-textarea"
+									data-bot-purpose=""
+									value={persona.identity}
+									placeholder={t("agents.botsPersonaIdentityHint")}
+									onChange={event => setPersona(previous => ({ ...previous, identity: event.target.value }))}
+									rows={3}
+								/>
+							</div>
+
+							{/* Face and tint stay on the create form, collapsed: an
+							 *  existing bot changes its look from the right-hand pane,
+							 *  by clicking the avatar, so settings can stay a form for
+							 *  model, preset, folder and persona. */}
+							<div className="gui-field gui-bot-settings-row">
+								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsLookEdit")}</span>
+								<button
+									type="button"
+									className="gui-btn gui-btn--small gui-bot-settings-look-toggle"
+									data-bot-look-toggle=""
+									aria-expanded={lookOpen}
+									onClick={() => setLookOpen(previous => !previous)}
+								>
+									{lookOpen ? t("agents.botsLookHide") : t("agents.botsLookShow")}
+								</button>
+								{lookOpen ? (
+									<BotAppearancePicker
+										preset={face.preset}
+										style={face.style}
+										seed={previewSeed}
+										color={resolvedColor}
+										onPickPreset={id =>
+											setAvatar(
+												encodeBotAvatar(
+													id,
+													previewSeed,
+													fallbackId,
+													id === face.preset ? face.style : undefined,
+												),
+											)
+										}
+										onPickStyle={id => setAvatar(encodeBotAvatar(face.preset, previewSeed, fallbackId, id))}
+										onPickColor={hex => {
+											setColorTouched(true);
+											setColor(hex);
+										}}
+										onRandom={() => {
+											setColorTouched(true);
+											const nextColor = randomTint(resolvedColor);
+											const nextPreset = randomPreset(faceIds, face.preset);
+											const nextStyle = randomStyleFor(
+												nextPreset,
+												nextPreset === face.preset ? face.style : undefined,
+											);
+											setColor(nextColor);
+											setAvatar(encodeBotAvatar(nextPreset, previewSeed, fallbackId, nextStyle));
+										}}
+									/>
+								) : null}
+							</div>
 						</>
 					) : null}
 

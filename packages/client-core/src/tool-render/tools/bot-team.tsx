@@ -1,0 +1,226 @@
+/**
+ * Cards for the bot team's verbs (`list_bots`, `create_bot`, `create_group`,
+ * `post_to_group`, plus the older `bot_message` / `bot_profile`).
+ *
+ * These tools answer with one JSON text block, which the generic card rendered
+ * as a raw dump — in a lane whose tool cards are hidden by default except on
+ * failure, that made every bot-team failure a wall of braces and every success
+ * invisible. The summary names the target from the CALL args (it exists before
+ * any result does); the body parses the result JSON into rows: who is on the
+ * team, who was created, who answered in the room. A refusal (`error` in the
+ * payload, which is how these tools report their own gates) renders as a
+ * warning note, because in the bot lane a failed call is shown on purpose.
+ */
+import type { ReactNode } from "react";
+import { t } from "../../i18n/index.js";
+import { Badge, Note, ResultText, Row } from "../parts";
+import type { ToolRenderer, ToolRenderProps } from "../types";
+import { isRecord, resultTextOf, str, truncate } from "../util";
+
+function parsedResult(props: ToolRenderProps): Record<string, unknown> | null {
+	const text = resultTextOf(props.result)?.trim();
+	if (!text?.startsWith("{")) return null;
+	try {
+		const value: unknown = JSON.parse(text);
+		return isRecord(value) ? value : null;
+	} catch {
+		return null;
+	}
+}
+
+function Summary({ name, args }: ToolRenderProps): ReactNode {
+	switch (name) {
+		case "list_bots":
+			return <span>{t("tools.botCheckingTeam")}</span>;
+		case "create_bot": {
+			const label = str(args.name);
+			return <span>{label ? t("tools.botCreatingNamed", { name: label }) : t("tools.botCreating")}</span>;
+		}
+		case "create_group": {
+			const members = Array.isArray(args.members) ? args.members : [];
+			const label = str(args.name);
+			return (
+				<span>
+					{label
+						? t("tools.botCreatingGroupNamed", { name: label })
+						: t("tools.botCreatingGroupWithCount", { count: String(members.length) })}
+				</span>
+			);
+		}
+		case "post_to_group": {
+			const group = str(args.group);
+			return <span>{group ? t("tools.botPostingToNamed", { name: group }) : t("tools.botPostingToGroup")}</span>;
+		}
+		case "bot_message": {
+			const to = str(args.to);
+			const mode = str(args.mode);
+			return (
+				<span>
+					{to ? t("tools.botMessagingNamed", { name: to }) : t("tools.botMessaging")}
+					{mode ? ` · ${mode}` : ""}
+				</span>
+			);
+		}
+		case "bot_profile": {
+			const action = str(args.action);
+			const name = str(args.name);
+			return (
+				<span>
+					{action === "get"
+						? t("tools.botProfileReading")
+						: name
+							? t("tools.botProfileRenamingTo", { name })
+							: t("tools.botProfileUpdating")}
+				</span>
+			);
+		}
+		default:
+			return <span>{name}</span>;
+	}
+}
+
+function botRows(value: unknown): ReactNode {
+	if (!Array.isArray(value)) return null;
+	return value.map((entry, index) => {
+		if (!isRecord(entry)) return null;
+		const name = str(entry.name) ?? str(entry.id) ?? "";
+		const marks = [
+			entry.self === true ? t("tools.botSelf") : null,
+			entry.main === true ? t("tools.botMainMark") : null,
+			str(entry.title),
+			entry.archived === true ? t("tools.botArchivedMark") : null,
+		].filter((part): part is string => part !== null && part !== "");
+		return (
+			<Row key={index} k={name}>
+				{str(entry.id) ?? ""}
+				{marks.length > 0 ? ` · ${marks.join(" · ")}` : ""}
+				{str(entry.description) ? <span className="tv-faint"> — {str(entry.description)}</span> : null}
+			</Row>
+		);
+	});
+}
+
+function groupRows(value: unknown): ReactNode {
+	if (!Array.isArray(value)) return null;
+	return value.map((entry, index) => {
+		if (!isRecord(entry)) return null;
+		const names = Array.isArray(entry.memberNames)
+			? entry.memberNames.filter((part): part is string => typeof part === "string")
+			: [];
+		return (
+			<Row key={index} k={str(entry.name) ?? str(entry.id) ?? ""}>
+				{names.join("、") || (str(entry.id) ?? "")}
+				{entry.dm === true ? (
+					<>
+						{" "}
+						<Badge>{t("tools.botDirectMark")}</Badge>
+					</>
+				) : null}
+			</Row>
+		);
+	});
+}
+
+function Body(props: ToolRenderProps): ReactNode {
+	const parsed = parsedResult(props);
+	if (!parsed) return <ResultText result={props.result} />;
+	const error = str(parsed.error);
+	if (error) return <Note tone="warn">{error}</Note>;
+
+	switch (props.name) {
+		case "list_bots":
+			return (
+				<div className="tv-list">
+					{botRows(parsed.bots)}
+					{groupRows(parsed.groups)}
+				</div>
+			);
+		case "create_bot": {
+			const bot = isRecord(parsed.bot) ? parsed.bot : null;
+			return (
+				<>
+					<div className="tv-list">
+						<Row k={str(bot?.name) ?? ""}>{str(bot?.botId) ?? ""}</Row>
+					</div>
+					{str(parsed.hint) ? <Note>{str(parsed.hint)}</Note> : null}
+				</>
+			);
+		}
+		case "create_group": {
+			const group = isRecord(parsed.group) ? parsed.group : null;
+			const members = Array.isArray(group?.memberIds) ? group.memberIds : [];
+			return (
+				<>
+					<div className="tv-list">
+						<Row k={str(group?.name) ?? ""}>
+							{members.filter((part): part is string => typeof part === "string").join("、")}
+						</Row>
+					</div>
+					{str(parsed.hint) ? <Note>{str(parsed.hint)}</Note> : null}
+				</>
+			);
+		}
+		case "post_to_group": {
+			const spoke = Array.isArray(parsed.spoke) ? parsed.spoke : [];
+			const failed = Array.isArray(parsed.failed) ? parsed.failed : [];
+			return (
+				<div className="tv-list">
+					{spoke.map((entry, index) =>
+						isRecord(entry) ? (
+							<Row key={index} k={str(entry.name) ?? str(entry.botId) ?? ""}>
+								{truncate(str(entry.text) ?? "", 240)}
+							</Row>
+						) : null,
+					)}
+					{failed.map((entry, index) =>
+						isRecord(entry) ? (
+							<Row key={`f${index}`} k={str(entry.name) ?? str(entry.botId) ?? ""}>
+								<span className="tv-err-text">{str(entry.reason) ?? ""}</span>
+							</Row>
+						) : null,
+					)}
+					{str(parsed.skipped) ? (
+						<Row k="">
+							<span className="tv-faint">{str(parsed.skipped)}</span>
+						</Row>
+					) : null}
+				</div>
+			);
+		}
+		case "bot_message": {
+			const reply = str(parsed.reply);
+			const to = isRecord(parsed.to) ? parsed.to : null;
+			return (
+				<>
+					<div className="tv-list">
+						<Row k={str(to?.name) ?? str(args0(props)?.to) ?? ""}>
+							{str(parsed.mode) ?? ""}
+							{parsed.woke === true ? t("tools.botWokeSuffix") : t("tools.botSilentSuffix")}
+						</Row>
+					</div>
+					{reply ? <p className="tv-progress-update">{truncate(reply, 600)}</p> : null}
+				</>
+			);
+		}
+		case "bot_profile": {
+			const name = str(parsed.name);
+			return (
+				<div className="tv-list">
+					<Row k={name ?? ""}>
+						{str(parsed.avatar) ?? ""}
+						{str(parsed.color) ? ` · ${str(parsed.color)}` : ""}
+					</Row>
+				</div>
+			);
+		}
+		default:
+			return <ResultText result={props.result} />;
+	}
+}
+
+function args0(props: ToolRenderProps): Record<string, unknown> | null {
+	return isRecord(props.args) ? props.args : null;
+}
+
+/** One card for every bot-team verb: the team look. */
+export const botTeamRenderer: ToolRenderer = { Summary, Body };
