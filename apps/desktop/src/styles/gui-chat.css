@@ -5235,8 +5235,10 @@ body.gui-resizing .gui-pane-right {
 
 /* Provider login / API-key import inside their modal shell (DialogFrame).
  * The inline flow carried a pane margin; in the dialog the shell owns the
- * spacing, and the URL wraps instead of stretching the dialog. */
-.gui-provider-flow-dialog {
+ * spacing, and the URL wraps instead of stretching the dialog. Compound
+ * selector per dialogs.md: a lone modifier after gui-composer.css in import
+ * order would silently lose to the base class. */
+.gui-dialog.gui-provider-flow-dialog {
 	max-width: 480px;
 }
 .gui-provider-flow-dialog .gui-github-flow {
@@ -5244,9 +5246,38 @@ body.gui-resizing .gui-pane-right {
 	padding: 0;
 	border: 0;
 	background: transparent;
+	display: flex;
+	flex-direction: column;
+	gap: var(--gui-space-3);
+}
+.gui-provider-flow-dialog .gui-github-flow-title {
+	font-size: var(--ui-font-size-lg);
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	line-height: 1.35;
+}
+.gui-provider-flow-dialog .gui-github-flow-hint,
+.gui-provider-flow-dialog .gui-github-flow-code-row,
+.gui-provider-flow-dialog .gui-github-flow-waiting {
+	margin-top: 0;
 }
 .gui-provider-flow-dialog .gui-github-flow-actions {
 	flex-wrap: wrap;
+}
+/* Footer carries the decisive actions (dialogs.md): secondary utilities on
+ * the left, Cancel + primary pinned right so keyboard focus and the primary
+ * action share one edge instead of scattering down the left side. */
+.gui-provider-flow-footer {
+	display: flex;
+	align-items: center;
+	gap: var(--gui-space-2);
+	margin-top: var(--gui-space-1, 4px);
+}
+.gui-provider-flow-footer-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--gui-space-2);
+	margin-left: auto;
 }
 .gui-flow-spinner {
 	width: 12px;

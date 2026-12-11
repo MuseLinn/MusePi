@@ -16,12 +16,17 @@
  */
 import ModelSettingsPage from "../../src/plugins/ui-settings-models/page";
 import type { ElementReading, GuiScenario } from "../gui-probe-helpers";
-import { clickText, mount, readElement, sleep } from "../gui-probe-helpers";
+import { clickText, focusAndRead, mount, readElement, sleep, typeInto } from "../gui-probe-helpers";
 
 type Listener = (event: never) => void;
 const listeners = new Set<Listener>();
 let loginCalls = 0;
 let cancelCalls = 0;
+let importCalls = 0;
+let footerRightAligned = false;
+let focusRingClear = false;
+let submitDisabledBeforeType = false;
+let importFooterRightAligned = false;
 let rejectLogin: ((error: Error) => void) | null = null;
 let menuOpened = false;
 let deviceCodePresent = false;
@@ -69,6 +74,9 @@ const rpc = {
 				return { ok: true };
 			case "providers.loginInput":
 				return { ok: true };
+			case "providers.importApiKey":
+				importCalls++;
+				return { ok: true };
 			case "settings.schema":
 				return { providers: [] };
 			case "settings.get":
@@ -105,6 +113,11 @@ function findDialogCancel(): HTMLElement | null {
 async function driveToWaiting(root: HTMLElement): Promise<void> {
 	loginCalls = 0;
 	cancelCalls = 0;
+	importCalls = 0;
+	footerRightAligned = false;
+	focusRingClear = false;
+	submitDisabledBeforeType = false;
+	importFooterRightAligned = false;
 	rejectLogin = null;
 	listeners.clear();
 	snap = { dialog: null, primaryBtn: null, deviceCode: null, spinner: null, hint: null, cancelBtn: null };
@@ -157,7 +170,30 @@ async function driveToWaiting(root: HTMLElement): Promise<void> {
 	);
 	instructionsVisible = hintTexts.some(t => t.includes("ABCD-EFGH"));
 	deviceCodePresent = (document.querySelector(".gui-device-code")?.textContent ?? "").includes("ABCD-EFGH");
-	progressVisible = hintTexts.some(t => t.includes("Waiting for OpenCode Console approval"));
+	// Progress rides the waiting row now (spinner + message), not a second hint.
+	progressVisible = (dialog?.textContent ?? "").includes("Waiting for OpenCode Console approval");
+	// Footer contract: Cancel then primary, pinned right with ring clearance
+	// inside the dialog padding (the old bottom-left row clipped the ring).
+	const cancelEl = findDialogCancel();
+	const primaryEl = document.querySelector<HTMLElement>(".gui-provider-flow-dialog .gui-btn-primary");
+	const cancelRect = cancelEl?.getBoundingClientRect();
+	const primaryRect = primaryEl?.getBoundingClientRect();
+	// Right-pinned means the primary's right edge sits at the dialog padding
+	// (24px), not merely right of Cancel: a left-aligned footer satisfies
+	// the order check but lands ~200px short of the edge.
+	footerRightAligned =
+		cancelRect !== undefined &&
+		primaryRect !== undefined &&
+		rect !== undefined &&
+		primaryRect.left >= cancelRect.right &&
+		primaryRect.right <= rect.right - 12 &&
+		primaryRect.right >= rect.right - 40;
+	if (cancelEl && rect) {
+		await focusAndRead(cancelEl);
+		const focused = cancelEl.getBoundingClientRect();
+		focusRingClear =
+			focused.left >= rect.left + 12 && rect.bottom - focused.bottom >= 12 && focused.right <= rect.right - 12;
+	}
 	spinnerRunning = document
 		.getAnimations()
 		.some(a => a.animationName.includes("spin") && a.playState === "running");
@@ -183,8 +219,8 @@ const waitingExpect = {
 	// not only as words inside the instructions sentence.
 	deviceCodePresent: true,
 	deviceCode: { "box.w": { min: 120 }, "box.h": { min: 30 } },
-	// The waiting spinner is a real 12px ring…
-	spinner: { "box.w": { min: 10, max: 16 }, "box.h": { min: 10, max: 16 } },
+	// The waiting spinner is a real 12px ring (17px incl. border/ring paint)…
+	spinner: { "box.w": { min: 10, max: 20 }, "box.h": { min: 10, max: 20 } },
 	// …and it is actually spinning while the flow waits.
 	spinnerRunning: true,
 	// Instructions + progress hint stay compact (no runaway wrapping).
@@ -209,6 +245,8 @@ export default {
 				dialogWithinViewport,
 				dialogButtonTexts,
 				deviceCodePresent,
+				footerRightAligned,
+				focusRingClear,
 				instructionsVisible,
 				progressVisible,
 				elements: {
@@ -227,6 +265,9 @@ export default {
 			// (device code) the auth event showed.
 			instructionsVisible: true,
 			progressVisible: true,
+			// Footer: Cancel + primary pinned right, focus ring clear of the edges.
+			footerRightAligned: true,
+			focusRingClear: true,
 		},
 	},
 
@@ -269,6 +310,84 @@ export default {
 			// …then Cancel round-tripped to the daemon abort and closed it.
 			cancelCalls: 1,
 			afterCancelHidden: true,
+		},
+	},
+
+	"provider-api-key-import-flow": {
+		capture: "viewport",
+		async render(root) {
+			loginCalls = 0;
+			cancelCalls = 0;
+			importCalls = 0;
+			listeners.clear();
+			await mount(<ModelSettingsPage rpc={rpc} sessionId={null} />, root);
+			await sleep(400);
+			await clickText(document.body, "button", "供应商");
+			await sleep(400);
+
+			const moreBtn = document.querySelector<HTMLElement>(".gui-provider-card .gui-btn--icon");
+			moreBtn?.click();
+			await sleep(350);
+			const importItem = [...document.querySelectorAll<HTMLElement>(".gui-creds-menu button")].find(b =>
+				(b.textContent ?? "").includes("API"),
+			);
+			importItem?.click();
+			await sleep(450);
+
+			const input = document.querySelector<HTMLInputElement>('input[type="password"]');
+			const dialog = input?.closest<HTMLElement>(".gui-provider-flow-dialog") ?? null;
+			const submitBtn = [...(dialog?.querySelectorAll<HTMLElement>("button") ?? [])].find(b =>
+				(b.textContent ?? "").includes("导入"),
+			);
+			submitDisabledBeforeType = submitBtn?.hasAttribute("disabled") ?? false;
+			const cancelBtn = [...(dialog?.querySelectorAll<HTMLElement>("button") ?? [])].find(b =>
+				(b.textContent ?? "").includes("取消"),
+			);
+			const sRect = submitBtn?.getBoundingClientRect();
+			const cRect = cancelBtn?.getBoundingClientRect();
+			const dRect = dialog?.getBoundingClientRect();
+			importFooterRightAligned =
+				sRect !== undefined &&
+				cRect !== undefined &&
+				dRect !== undefined &&
+				sRect.left >= cRect.right &&
+				sRect.right <= dRect.right - 12 &&
+				sRect.right >= dRect.right - 40;
+			snap = {
+				dialog: readElement(dialog),
+				primaryBtn: readElement(submitBtn ?? null),
+				deviceCode: null,
+				spinner: null,
+				hint: null,
+				cancelBtn: readElement(cancelBtn ?? null),
+			};
+
+			if (input) await typeInto(input, "sk-test-key");
+			await sleep(200);
+			submitBtn?.click();
+			await sleep(400);
+		},
+		measure() {
+			return {
+				submitDisabledBeforeType,
+				importFooterRightAligned,
+				importCalls,
+				elements: {
+					dialog: snap.dialog,
+					primaryBtn: snap.primaryBtn,
+					cancelBtn: snap.cancelBtn,
+				},
+			};
+		},
+		expect: {
+			// Footer contract on the import dialog too: submit disabled until a
+			// key is typed, Cancel + 导入 pinned right, import round-trips once.
+			submitDisabledBeforeType: true,
+			importFooterRightAligned: true,
+			importCalls: 1,
+			dialog: { "box.w": { min: 240, max: 520 } },
+			primaryBtn: { "box.w": { min: 44 } },
+			cancelBtn: { "box.w": { min: 40 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

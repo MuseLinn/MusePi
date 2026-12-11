@@ -1244,16 +1244,47 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 							<Icon name="lock" className="h-3.5 w-3.5" />
 							{t("settings.loginToWithName", { name: providerDisplayName(s.providerId) })}
 						</div>
-						{s.url && (
-							<div className="gui-github-flow-actions">
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary"
-									onClick={() => void openExternalUrl(s.launchUrl ?? s.url!)}
-								>
-									<Icon name="external-link" className="h-3.5 w-3.5" />
-									{t("transcript.openLoginPage")}
-								</button>
+						{s.userCode && (
+							<div className="gui-github-flow-code-row">
+								<DeviceCode code={s.userCode} />
+							</div>
+						)}
+						{s.instructions && <div className="gui-github-flow-hint">{s.instructions}</div>}
+						{s.waitingInput ? (
+							<>
+								{s.message && <div className="gui-github-flow-hint">{s.message}</div>}
+								<div className="flex items-center gap-2">
+									<input
+										className="gui-input flex-1"
+										value={inputValue}
+										onChange={e => setInputValue(e.target.value)}
+										placeholder={t("settings.pasteCodeRedirectUrl")}
+										onKeyDown={e => {
+											if (e.key === "Enter") {
+												void onSubmitInput(inputValue);
+												setInputValue("");
+											}
+										}}
+									/>
+									<button
+										type="button"
+										className="gui-btn gui-btn-approve"
+										onClick={() => void onSubmitInput(inputValue)}
+									>
+										{t("settings.submit2")}
+									</button>
+								</div>
+							</>
+						) : s.url && pendingLogins.includes(s.providerId) ? (
+							<div className="gui-github-flow-waiting">
+								<span className="gui-flow-spinner" aria-hidden="true" />
+								{s.message ?? t("transcript.waitingLogin")}
+							</div>
+						) : (
+							s.message && <div className="gui-github-flow-hint">{s.message}</div>
+						)}
+						<div className="gui-provider-flow-footer">
+							{s.url && (
 								<button
 									type="button"
 									className="gui-link"
@@ -1265,50 +1296,22 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 								>
 									{copied ? t("settings.linkCopied") : t("settings.copyLink")}
 								</button>
-							</div>
-						)}
-						{s.userCode && (
-							<div className="gui-github-flow-code-row">
-								<DeviceCode code={s.userCode} />
-							</div>
-						)}
-						{s.instructions && <div className="gui-github-flow-hint">{s.instructions}</div>}
-						{s.message && <div className="gui-github-flow-hint">{s.message}</div>}
-						{s.waitingInput ? (
-							<div className="mt-2 flex items-center gap-2">
-								<input
-									className="gui-input flex-1"
-									value={inputValue}
-									onChange={e => setInputValue(e.target.value)}
-									placeholder={t("settings.pasteCodeRedirectUrl")}
-									onKeyDown={e => {
-										if (e.key === "Enter") {
-											void onSubmitInput(inputValue);
-											setInputValue("");
-										}
-									}}
-								/>
-								<button
-									type="button"
-									className="gui-btn gui-btn-approve"
-									onClick={() => void onSubmitInput(inputValue)}
-								>
-									{t("settings.submit2")}
+							)}
+							<span className="gui-provider-flow-footer-actions">
+								<button type="button" className="gui-btn" onClick={() => void onCancelLogin()}>
+									{t("settings.cancel")}
 								</button>
-							</div>
-						) : (
-							s.url &&
-							pendingLogins.includes(s.providerId) && (
-								<div className="gui-github-flow-waiting">
-									<span className="gui-flow-spinner" aria-hidden="true" />
-									{t("transcript.waitingLogin")}
-								</div>
-							)
-						)}
-						<div className="gui-github-flow-actions">
-							<button type="button" className="gui-btn" onClick={() => void onCancelLogin()}>
-								{t("settings.cancel")}
-							</button>
+								{s.url && (
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary"
+										onClick={() => void openExternalUrl(s.launchUrl ?? s.url!)}
+									>
+										<Icon name="external-link" className="h-3.5 w-3.5" />
+										{t("transcript.openLoginPage")}
+									</button>
+								)}
+							</span>
 						</div>
 					</div>
 				)}
@@ -1345,23 +1348,27 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 									if (e.key === "Enter" && apiKeyValue.trim()) void submitApiKey();
 								}}
 							/>
-							<button
-								type="button"
-								className="gui-btn gui-btn-approve"
-								disabled={!apiKeyValue.trim()}
-								onClick={() => void submitApiKey()}
-							>
-								{t("general.import")}
-							</button>
-							<button type="button" className="gui-btn" onClick={() => setApiKeyTarget(null)}>
-								{t("settings.cancel")}
-							</button>
 						</div>
 						{apiKeyError && (
 							<div className="gui-github-flow-hint" role="alert">
 								{apiKeyError}
 							</div>
 						)}
+						<div className="gui-provider-flow-footer">
+							<span className="gui-provider-flow-footer-actions">
+								<button type="button" className="gui-btn" onClick={() => setApiKeyTarget(null)}>
+									{t("settings.cancel")}
+								</button>
+								<button
+									type="button"
+									className="gui-btn gui-btn-approve"
+									disabled={!apiKeyValue.trim()}
+									onClick={() => void submitApiKey()}
+								>
+									{t("general.import")}
+								</button>
+							</span>
+						</div>
 					</div>
 				)}
 			</DialogFrame>
