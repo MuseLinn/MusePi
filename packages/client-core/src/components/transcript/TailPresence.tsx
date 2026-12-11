@@ -15,6 +15,9 @@
  *   2. the phrase is one line, ellipsised — this is a status reminder, not copy
  *      to read, so the full wording lives in the title and the detail card;
  *   3. a long silence is stated, never diagnosed: no "stuck", no retry.
+ *   4. the row arrives and leaves as one shape change: enter rise, phrase
+ *      crossfade on rotation, and a short fade-out beat before unmount
+ *      (the `mounted`/`leaving` pair below) — never a hard cut either way.
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -97,6 +100,29 @@ export function TailPresence({
 	const detailId = useId();
 	const expandable = detail !== undefined;
 
+	// Exit orchestration: the row used to unmount the frame `visible` flipped
+	// (reply landed → presence gone, transcript snaps). Keep it mounted for
+	// one short beat with `data-leaving` so the stylesheet fades it out;
+	// a re-show inside the beat cancels the exit. The row sits at the tail,
+	// so its exit cannot shift content above it — no scroll compensation
+	// is needed here (that problem belongs to mid-list rows).
+	const [mounted, setMounted] = useState(visible);
+	const [leaving, setLeaving] = useState(false);
+	useEffect(() => {
+		if (visible) {
+			setMounted(true);
+			setLeaving(false);
+			return;
+		}
+		if (!mounted) return;
+		setLeaving(true);
+		const timer = setTimeout(() => {
+			setMounted(false);
+			setLeaving(false);
+		}, 180);
+		return () => clearTimeout(timer);
+	}, [visible, mounted]);
+
 	useCollapseHeight(open, bodyRef);
 
 	useEffect(() => {
@@ -117,7 +143,7 @@ export function TailPresence({
 		return () => document.removeEventListener("keydown", fold);
 	}, [open]);
 
-	if (!visible) return null;
+	if (!mounted) return null;
 
 	const quiet = quietText(quietMs);
 	const elapsed = since === undefined ? null : formatElapsed(now - since);
@@ -126,7 +152,9 @@ export function TailPresence({
 	// anchored to the phrase's own text box (`.presence-phrase`), not to the
 	// wider toggle, and the bright copy repeats its padding and font metrics.
 	const status = (
-		<span className="presence-phrase" title={current}>
+		// Keyed by the phrase text: a rotation remounts the span, which is
+		// what runs the swap animation (presence-phrase-in in the stylesheet).
+		<span className="presence-phrase" key={current} title={current}>
 			{current}
 			{/* The sheen lives in the phrase's own box: the mask window travels
 			 *  inside the same padding box the glyphs are laid out in, so the
@@ -142,7 +170,7 @@ export function TailPresence({
 	);
 
 	return (
-		<div className={`presence${className ? ` ${className}` : ""}`}>
+		<div className={`presence${className ? ` ${className}` : ""}`} data-leaving={leaving || undefined}>
 			{avatar !== undefined && <span className="presence-avatar">{avatar}</span>}
 			<span className="presence-body">
 				{expandable ? (

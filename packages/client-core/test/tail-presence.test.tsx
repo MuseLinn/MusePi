@@ -147,4 +147,33 @@ describe("tail presence stylesheet contract", () => {
 		expect(css).toMatch(/prefers-reduced-motion[\s\S]*?\.presence-band\s*\{\s*display:\s*none/);
 		expect(css).toMatch(/\.gui-motion-off\s+\.presence-band\s*\{\s*display:\s*none/);
 	});
+
+	it("fades out through data-leaving instead of vanishing when hidden", async () => {
+		const { act } = await import("react");
+		const { createRoot } = await import("react-dom/client");
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		try {
+			await act(async () => {
+				root.render(<TailPresence visible phrase={phrase} seed="s1" />);
+			});
+			expect(host.querySelector(".presence")).not.toBeNull();
+			await act(async () => {
+				root.render(<TailPresence visible={false} phrase={phrase} seed="s1" />);
+			});
+			// The exit beat: still mounted, marked leaving, so the stylesheet
+			// fades it instead of the row snapping out from under the reader.
+			expect(host.querySelector(".presence")?.getAttribute("data-leaving")).toBe("true");
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 280));
+			});
+			expect(host.querySelector(".presence")).toBeNull();
+		} finally {
+			await act(async () => {
+				root.unmount();
+			});
+			host.remove();
+		}
+	});
 });

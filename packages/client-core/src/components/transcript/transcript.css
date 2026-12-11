@@ -3546,6 +3546,36 @@ a.tr-tool-search-title:hover {
 	min-width: 0;
 	min-height: 36px;
 	padding-inline-start: 4px;
+	animation: presence-in 180ms ease-out;
+}
+.presence[data-leaving] {
+	animation: presence-out 180ms ease-in forwards;
+}
+@keyframes presence-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+@keyframes presence-out {
+	to {
+		opacity: 0;
+		transform: translateY(3px);
+	}
+}
+@keyframes presence-phrase-in {
+	from {
+		opacity: 0;
+		transform: translateY(2px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
 }
 
 .presence-avatar {
@@ -3602,6 +3632,7 @@ a.tr-tool-search-title:hover {
 .presence-phrase {
 	position: relative;
 	min-width: 0;
+	animation: presence-phrase-in 160ms ease-out;
 	font-size: 13.5px;
 	line-height: 22px;
 	color: var(--fg-muted);
@@ -3749,6 +3780,10 @@ a.tr-tool-search-title:hover {
 	.presence-detail {
 		transition: none;
 	}
+	.presence,
+	.presence-phrase {
+		animation: none;
+	}
 }
 
 .gui-motion-off .presence-band {
@@ -3757,6 +3792,11 @@ a.tr-tool-search-title:hover {
 
 .gui-motion-off .presence-detail {
 	transition: none;
+}
+
+.gui-motion-off .presence,
+.gui-motion-off .presence-phrase {
+	animation: none;
 }
 
 
