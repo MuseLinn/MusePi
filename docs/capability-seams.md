@@ -64,10 +64,10 @@
 
 | 域 | 权威锚点 | 声明位置 |
 |---|---|---|
-| Cordis 会话页 | `apps/desktop/src/plugins/chat-view/index.ts`（`main.conversation`） | 同文件头部 |
-| Cordis 输入卡 | `apps/desktop/src/plugins/chat-view/index.ts`（`conversation.composer.bar`，与 `main.conversation` 同插件） | 同文件头部 |
+| Cordis 会话页 | `apps/desktop/src/plugins/chat-view/index.ts`（keyed `main`，key `conversation`） | 同文件头部 |
+| Cordis 输入卡 | `apps/desktop/src/plugins/chat-view/index.ts`（`conversation.composer.bar`，与 keyed `main`（conversation 键）同插件） | 同文件头部 |
 | Cordis 空态插槽 | `apps/desktop/src/components/HeroComposer.tsx`（`conversation.hero.brand.mark/workspace/agentPreset/options`，宿主内建回退） | 插槽声明在 `packages/collab-proto/src/extension-slots.ts`；插件占住 single 插槽即替换对应控件 |
-| Cordis 能力中心 | `apps/desktop/src/plugins/capability-center/index.ts`（`main.capability`） | 同文件头部 |
+| Cordis 能力中心 | `apps/desktop/src/plugins/capability-center/index.ts`（keyed `main`，key `capability`） | 同文件头部 |
 | Cordis 右栏壳 | `apps/desktop/src/plugins/panel/index.ts`（`panel.shell`） | 同文件头部；最大化由 `lib/panel-maximize.ts` 宿主控制器提交 |
 | Cordis 内置浏览器 UI | `apps/desktop/src/plugins/browser-ui/index.ts`（`panel.tab.browser` / `browser.host`） | 同文件头部；页面与常驻 peer 宿主分离，store 经 `MusePiManagedBrowserHost` 共享 |
 | Cordis 文件工作区 | `apps/desktop/src/plugins/file-workspace/index.ts`（`panel.tab.files`） | 同文件头部 |

@@ -230,12 +230,13 @@ import { sidebarDrawerThreshold } from "./lib/sidebar-drawer";
 import { dockedPane } from "./lib/sidebar-surface";
 import {
 	BROWSER_HOST_SLOT,
-	CAPABILITY_CENTER_SLOT,
-	CONVERSATION_SLOT,
 	hostReactBindings,
 	hostReactDOMBindings,
 	hostReactDOMClientBindings,
-	NOTIFICATIONS_PAGE_SLOT,
+	MAIN_CAPABILITY_KEY,
+	MAIN_CONVERSATION_KEY,
+	MAIN_NOTIFICATIONS_KEY,
+	MAIN_SLOT,
 	SHELL_OVERLAY_SLOT,
 	SIDEBAR_PANEL_SLOT_PREFIX,
 	SlotComponentHost,
@@ -1395,7 +1396,7 @@ function AppInner(): ReactNode {
 	const [boardOpen, setBoardOpen] = useState(false);
 	const [scheduledOpen, setScheduledOpen] = useState(false);
 	const [capabilityOpen, setCapabilityOpen] = useState(false);
-	const capabilityComponents = useSlotComponents(rpc, CAPABILITY_CENTER_SLOT);
+	const capabilityComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_CAPABILITY_KEY);
 	const capabilityAvailable = capabilityComponents.length > 0;
 	/** The task center's second-tier panel is Cordis-owned
 	 *  (`sidebar.panel.scheduled`). Before the registry is ready — or when the
@@ -5676,7 +5677,8 @@ function AppInner(): ReactNode {
 				</div>
 				<div className="gui-mini-chat relative flex min-h-0 min-w-0 flex-1 flex-col">
 					<SlotComponentHost
-						slot={CONVERSATION_SLOT}
+						slot={MAIN_SLOT}
+						entryKey={MAIN_CONVERSATION_KEY}
 						rpc={rpc}
 						fallback={<ChatBootPlaceholder />}
 						chatView={{
@@ -6268,7 +6270,8 @@ function AppInner(): ReactNode {
 								{(() => {
 									const chatSurface = (
 										<SlotComponentHost
-											slot={CONVERSATION_SLOT}
+											slot={MAIN_SLOT}
+											entryKey={MAIN_CONVERSATION_KEY}
 											rpc={rpc}
 											fallback={<ChatBootPlaceholder />}
 											chatView={{
@@ -6516,7 +6519,8 @@ function AppInner(): ReactNode {
 												<ChatSurfaceShell leave>
 													<SlotComponentHost
 														rpc={rpc}
-														slot={CAPABILITY_CENTER_SLOT}
+														slot={MAIN_SLOT}
+														entryKey={MAIN_CAPABILITY_KEY}
 														page={{
 															tab: capabilityTab,
 															onTabChange: setCapabilityTab,
@@ -6530,7 +6534,8 @@ function AppInner(): ReactNode {
 												<ChatSurfaceShell>
 													<SlotComponentHost
 														rpc={rpc}
-														slot={CAPABILITY_CENTER_SLOT}
+														slot={MAIN_SLOT}
+														entryKey={MAIN_CAPABILITY_KEY}
 														page={{
 															tab: capabilityTab,
 															onTabChange: setCapabilityTab,
@@ -6553,7 +6558,8 @@ function AppInner(): ReactNode {
 												<ChatSurfaceShell leave>
 													<SlotComponentHost
 														rpc={rpc}
-														slot={NOTIFICATIONS_PAGE_SLOT}
+														slot={MAIN_SLOT}
+														entryKey={MAIN_NOTIFICATIONS_KEY}
 														page={{ onBack: () => viewSwapRef.current("chat") }}
 													/>
 												</ChatSurfaceShell>
@@ -6561,7 +6567,8 @@ function AppInner(): ReactNode {
 												<ChatSurfaceShell>
 													<SlotComponentHost
 														rpc={rpc}
-														slot={NOTIFICATIONS_PAGE_SLOT}
+														slot={MAIN_SLOT}
+														entryKey={MAIN_NOTIFICATIONS_KEY}
 														page={{ onBack: () => viewSwapRef.current("chat") }}
 													/>
 												</ChatSurfaceShell>

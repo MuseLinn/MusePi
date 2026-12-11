@@ -1,7 +1,7 @@
 /**
  * 六字段能力缝声明（docs/capability-seams.md 追加「Cordis 通知中心」）：
  * - 名称+ns：`musepi-notification-center` 桌面 Cordis 插件、`header.notifications`
- *   （铃铛 + 右缘侧栏）与 `main.notifications`（收件箱页）两个 single 席位。
+ *   （铃铛 + 右缘侧栏，single）与 `main`（key `notifications`，收件箱页）两个槽位。
  * - 输入：`@musepi/client-core` 的通知历史 store（`notification-history.ts`），
  *   以及外壳的 `notification-nav` 事件（铃铛的「打开收件箱」→ 页面席位）。
  * - 输出：顶栏末尾的铃铛与滑动侧栏；收件箱整页（统计、搜索、列表 + 详情）。
@@ -13,7 +13,7 @@
  */
 interface NotificationsPluginApi {
 	readonly slots: {
-		register(component: { slot: string; moduleUrl: string; label: string }): void;
+		register(component: { slot: string; key?: string; moduleUrl: string; label: string }): void;
 	};
 	setLabel(label: string): void;
 }
@@ -29,7 +29,8 @@ export function apply(ctx: NotificationsPluginApi): void {
 		label: "通知",
 	});
 	ctx.slots.register({
-		slot: "main.notifications",
+		slot: "main",
+		key: "notifications",
 		moduleUrl: "./page.tsx",
 		label: "通知收件箱",
 	});

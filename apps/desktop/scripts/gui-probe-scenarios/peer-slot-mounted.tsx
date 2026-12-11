@@ -65,7 +65,7 @@ async function mountProbe(root: HTMLElement, reachable: boolean): Promise<void> 
 
 	if (reachable) {
 		await mountHostExtensions((async () => ({
-			components: [{ extensionId: "probe-ext", slot: "main.conversation", code: MODULE_SOURCE }],
+			components: [{ extensionId: "probe-ext", slot: "main", key: "conversation", code: MODULE_SOURCE }],
 		})) as never);
 	} else {
 		await mountHostExtensions((async () => {
@@ -85,7 +85,7 @@ async function mountProbe(root: HTMLElement, reachable: boolean): Promise<void> 
 				<div className="sh-mobile-setting-row" style={{ padding: "12px 14px" }}>
 					内建的会话信息
 				</div>
-				<CompatSlotHost slot="main.conversation" className="sh-compat-slot" />
+				<CompatSlotHost slot="main" className="sh-compat-slot" />
 			</div>
 		) as never,
 		root,
@@ -101,7 +101,7 @@ export default {
 			await mountProbe(root, true);
 		},
 		async measure() {
-			const slot = document.querySelector<HTMLElement>("[data-compat-slot='main.conversation']");
+			const slot = document.querySelector<HTMLElement>("[data-compat-slot='main']");
 			const ext = document.querySelector<HTMLElement>("[data-compat-extension='probe-ext']");
 			return {
 				elements: { slot: readElement(slot), contribution: readElement(ext) },

@@ -499,6 +499,7 @@ function declaredComponents(entryPath: string):
 			cssFile?: string;
 			order?: number;
 			id?: string;
+			key?: string;
 			availability?: "always" | "on-demand";
 			icon?: string;
 			keywords?: string[];
@@ -516,6 +517,7 @@ function declaredComponents(entryPath: string):
 		cssFile?: string;
 		order?: number;
 		id?: string;
+		key?: string;
 		availability?: "always" | "on-demand";
 		icon?: string;
 		keywords?: string[];
@@ -537,6 +539,7 @@ function declaredComponents(entryPath: string):
 			...(cssFile ? { cssFile } : {}),
 			...(row.order !== undefined ? { order: row.order } : {}),
 			...(row.id ? { id: row.id } : {}),
+			...(row.key ? { key: row.key } : {}),
 			...(availability ? { availability } : {}),
 		});
 	}
@@ -623,6 +626,8 @@ interface PrebuiltManifest {
 			order?: number;
 			/** Entry identity within the slot (one dock entry per pill). */
 			id?: string;
+			/** Keyed-seat dispatch key (entryKey analog). */
+			key?: string;
 			/** Written by the host's build; validated on read, never trusted raw. */
 			availability?: string;
 			/** Settings-page nav glyph / search keywords (owner options). */
@@ -784,6 +789,7 @@ export async function collectSlotComponents(
 					...(row.cssFile ? { cssFile: row.cssFile } : {}),
 					...(row.order !== undefined ? { order: row.order } : {}),
 					...(row.id ? { id: row.id } : {}),
+					...(row.key ? { key: row.key } : {}),
 					...(row.availability ? { availability: row.availability } : {}),
 					...(row.icon ? { icon: row.icon } : {}),
 					...(row.keywords && row.keywords.length > 0 ? { keywords: row.keywords } : {}),

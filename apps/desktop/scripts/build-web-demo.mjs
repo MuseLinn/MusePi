@@ -21,7 +21,7 @@
  * registered slot is compiled here with the daemon's own slot compiler (same
  * externals, same React instance) into `plugins/`, and the demo's
  * `extensions.list` fixture fetches them at boot. A plugin may own several
- * slots — chat-view contributes both `main.conversation` and the composer bar —
+ * slots — chat-view contributes both the keyed `main` conversation page and the composer bar —
  * so the build reads registrations per slot rather than assuming one each.
  * Their stylesheets repeat the shell's font faces and add the KaTeX faces the
  * demo does not ship, so only the rules survive.
@@ -79,7 +79,8 @@ const PLUGIN_ENTRIES = [
  * one of these boots to a blank surface (no error, just nothing inside the
  * slot host), so the absence is a build failure rather than a silent hole.
  */
-const REQUIRED_SLOTS = ["main.conversation", "conversation.composer.bar", "panel.tab.files", "panel.shell"];
+const REQUIRED_SLOTS = ["main", "conversation.composer.bar", "panel.tab.files", "panel.shell"];
+const REQUIRED_MAIN_KEYS = ["conversation"];
 
 function fail(message) {
 	console.error(`build:web-demo: ${message}`);
@@ -144,7 +145,7 @@ function human(bytes) {
  * The context handed to `apply()` mirrors the daemon's: `ctx.slots.register`
  * and the legacy `ctx.registerComponent` are the same collector (the real
  * loader binds both to `registerComponent`), so a plugin may call either. A
- * plugin may register for several slots — chat-view owns `main.conversation`
+ * plugin may register for several slots — chat-view owns the keyed `main` conversation page
  * and `conversation.composer.bar` — so registrations are consumed keyed by
  * slot, never by a count. Every registered slot the demo mounts gets its own
  * compiled module.
@@ -187,6 +188,7 @@ async function buildPlugins(dir) {
 			}
 			components.push({
 				slot: component.slot,
+				...(component.key ? { key: component.key } : {}),
 				extensionId: entry,
 				label: component.label,
 				...(component.availability ? { availability: component.availability } : {}),
@@ -208,6 +210,11 @@ async function buildPlugins(dir) {
 	for (const slot of REQUIRED_SLOTS) {
 		if (!components.some(component => component.slot === slot)) {
 			fail(`no plugin registered ${slot}, which the demo shell renders`);
+		}
+	}
+	for (const key of REQUIRED_MAIN_KEYS) {
+		if (!components.some(component => component.slot === "main" && component.key === key)) {
+			fail(`no plugin registered main key ${key}, which the demo shell renders`);
 		}
 	}
 	writeFileSync(path.join(dir, "manifest.json"), `${JSON.stringify({ components }, null, "\t")}\n`);

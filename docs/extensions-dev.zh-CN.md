@@ -168,7 +168,7 @@ export default function (pi: ExtensionAPI): void {
 **组件契约**（编译时强制）：
 - 默认导出 React 组件；
 - JSX 使用 `window.MusePiReact.createElement`。`react`、`react-dom`、`react-dom/client` 和 `react/jsx-runtime` 的普通或 type-only import 都由 daemon 映射到宿主 React，不会打包第二份 React；不得绕过这条映射，自行打包或从其他地址加载 React；
-- **注入 props（全部可选，宿主传哪项哪项有值）**：`{ rpc, sessionId, cwd, slot, extensionId, panelTab, fileWorkspace, page, chatView, panelShell, browser, formatTokens }` —— `rpc` 是 daemon RPC 桥；`sessionId`/`cwd` 标识当前会话；`slot`/`extensionId` 标识贡献身份。`panelTab` 仅 `panel.tab.*` 注入，携带当前实例的 `id/surface/target/label/readOnly/dedupeKey`，分栏时也对应本列。保留的 `panel.tab.files` 挂载还会收到 `fileWorkspace`，即宿主拥有的文件标签、草稿、定位请求和编辑历史契约。single `main.conversation` 挂载接收 `chatView`，即宿主拥有的会话、工作区、右栏和终端契约；插件不得复制这些状态。`panel.shell` 通过 `panelShell` 接收完整右栏契约；`panel.tab.browser` 通过 `browser` 接收 `{ open, openRequest, onTakeover }`。整页槽位通过 `page` 注入导航；`main.capability` 具体接收 `page: { tab, onTabChange, onBack }`，不是顶层导航 props。`formatTokens` 让插件读数与宿主 transcript 格式一致。组件不依赖任何一项仍可工作；
+- **注入 props（全部可选，宿主传哪项哪项有值）**：`{ rpc, sessionId, cwd, slot, extensionId, panelTab, fileWorkspace, page, chatView, panelShell, browser, formatTokens }` —— `rpc` 是 daemon RPC 桥；`sessionId`/`cwd` 标识当前会话；`slot`/`extensionId` 标识贡献身份。`panelTab` 仅 `panel.tab.*` 注入，携带当前实例的 `id/surface/target/label/readOnly/dedupeKey`，分栏时也对应本列。保留的 `panel.tab.files` 挂载还会收到 `fileWorkspace`，即宿主拥有的文件标签、草稿、定位请求和编辑历史契约。keyed `main` 的 conversation 挂载接收 `chatView`，即宿主拥有的会话、工作区、右栏和终端契约；插件不得复制这些状态。`panel.shell` 通过 `panelShell` 接收完整右栏契约；`panel.tab.browser` 通过 `browser` 接收 `{ open, openRequest, onTakeover }`。整页槽位通过 `page` 注入导航；keyed `main` 的 capability 目标具体接收 `page: { tab, onTabChange, onBack }`，不是顶层导航 props。`formatTokens` 让插件读数与宿主 transcript 格式一致。组件不依赖任何一项仍可工作；
 - **样式**：组件内 `import "./x.css"` 会被 daemon 提取并在挂载时注入 `<style data-slot-css>`（组件卸载即移除）——不要依赖全局样式文件；
 - **失败可见**：编译失败/加载失败在宿主处以红色错误块显示（不再静默消失）；运行时错误有 `gui-slot-error` 样式。
 
@@ -177,14 +177,14 @@ export default function (pi: ExtensionAPI): void {
 **槽位名即插件 API。** 改名属于破坏性变更：必须显式迁移所有调用方并记入 CHANGELOG，不得默默改名。右侧栏面板槽（`panel.tab.dock`）由宿主提供并挂载，插件只贡献其中的组件内容，不替换宿主面板本身。
 
 - `panel.tab.<id>` — 右面板动态 tab。默认提供 rail 启动入口；声明 `availability: "on-demand"` 时不进入 rail、空状态或新建菜单，只由会话内容或工具结果中的 `details.panelTab` 描述符打开。描述符使用 `surface: "ext:panel.tab.<id>"`，可携带 `target`、`dedupeKey` 和 `label`；失败工具结果不会打开标签。`panel.tab.files` 是保留特例：它映射到持久化 surface `files`，不进入通用扩展 launcher，也不接受 `ext:panel.tab.files` 作为第二个 surface。
-- `panel.shell` — 完整右栏壳（single）。`panel` 插件拥有标签、分栏和最大化呈现，`main.conversation` 不再打包右栏。
+- `panel.shell` — 完整右栏壳（single）。`panel` 插件拥有标签、分栏和最大化呈现，会话页不再打包右栏。
 - `shell.overlay` — 根级固定覆盖层（chain）：贡献通过 `select(owner)` 选举，第一非空命中者接管；没有命中时宿主不渲染任何内容。滚动条是原生的，不占用此槽位。
 - `browser.host` — 常驻受管浏览器 peer 宿主（single），在应用根部挂载，独立于 `panel.tab.browser`。两个产物共享 `window.MusePiManagedBrowserHost`，不分别打包 store。
 - `settings.section` — 设置页左侧导航项（dsh 同一槽位）。每个条目自带导航身份：`id`（页 id，可为 `sessions` / `memory` 这类能力别名）、`label`、`order`、`icon` 与 `keywords`；没有 `id` 的条目不是页面。当 `id` 经 `SECTION_ALIAS` 解析后命中既有页面时**原位接管**：内置导航行保留 id、关键词与深链，注册者的 label/icon/order/keywords 覆盖该行，且不再新增 `ext:` 行。内容区挂载注册的条目，内置页分支只作为缺席或编译失败的回退。挂载的页面收到 `settingsSection: { id, close }` 与 `onApplyPrompt(text)`（把示例交给输入框并关闭设置）。设置壳本身（导航、路由、搜索、⌘K 定位）是宿主内建，不是插件。
 - `sidebar.panel.<destination id>` — 二级左栏面板（2026-11-08）：宿主按 rail 目的地 id 取唯一贡献，挂进 `.gui-side-keeper`，由 `data-panel` 决定显隐；几何读 keeper 上的 `--gui-side-w`，不接宿主专用 props。编译插件通过宿主模块表共享 `lib/scheduled-task-nav`（`task-nav`），否则会拿到另一份快照 store。插件停用或编译失败时宿主回退内置面板，目的地仍可用。
 - `rail.<id>` — 右缘图标轨（前缀命名空间；`rail.right` 是保留的精确槽）
-- `main.conversation`（single）/ `main.capability`（single）—— 根级 `main` 保留键：完整会话页（欢迎页 + transcript）与能力中心页。一个键只有一个占据者，无贡献时宿主渲染内建页面。
-- `conversation.composer.bar`（single）—— 整个输入卡（hero 与 session 两种状态），由 `chat-view` 插件与 `main.conversation` 一起拥有。
+- `main`（keyed）—— 根级页槽，按键派发：`conversation`（完整会话页：欢迎页 + transcript）、`capability`（能力中心页）、`notifications`（通知收件箱页）。一个键只有一个占据者，无贡献时宿主渲染内建页面。注册用 `slot: "main"` 加 `key: "<目标>"`（旧精确名 `main.<key>` 已不再解析）。
+- `conversation.composer.bar`（single）—— 整个输入卡（hero 与 session 两种状态），由 `chat-view` 插件与其 keyed `main` 会话页一起拥有。
 - `conversation.input.dock` / `conversation.composer.dock` —— 输入卡上方 / 下方的整行条目（list，多扩展可同槽）。一个插件可以用不同的 `id` 在同一插槽拥有多条条目：stats 插件把 `activity` 与 `usage` 两枚胶囊注册成两条条目（`order` 0/1），第三方可以只替换其中一枚，而不是整行读数。
 - `conversation.input.left` / `conversation.input.right` / `conversation.input.overlay` —— 工具栏两端与输入卡内的浮层（list）。
 - `conversation.input.model` / `.attachments` / `.permission` / `.plan` / `.activity`（single）—— 输入卡控件；后注册者取代先注册者。

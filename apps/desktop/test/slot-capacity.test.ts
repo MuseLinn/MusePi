@@ -73,7 +73,7 @@ describe("composer slot capacity", () => {
 	});
 
 	it("declares scopes: shell/settings root, conversation session, tab family maybe", () => {
-		expect(slotScopeOf("main.conversation")).toBe("root");
+		expect(slotScopeOf("main")).toBe("root");
 		expect(slotScopeOf("settings.section")).toBe("root");
 		expect(slotScopeOf("conversation.composer.bar")).toBe("session-maybe");
 		expect(slotScopeOf("conversation.chat.node")).toBe("session");
@@ -93,8 +93,8 @@ describe("composer slot capacity", () => {
 	it("root main is keyed and shell.overlay elects by select (chain)", () => {
 		expect(slotKindOf("main")).toBe("keyed");
 		expect(slotScopeOf("main")).toBe("root");
-		// Legacy exact names remain declared and single.
-		expect(slotKindOf("main.conversation")).toBe("single");
+		// Breaking change: the legacy exact names no longer resolve.
+		expect(slotKindOf("main.conversation")).toBeUndefined();
 		expect(slotKindOf("shell.overlay")).toBe("chain");
 	});
 

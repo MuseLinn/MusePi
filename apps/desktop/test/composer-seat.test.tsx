@@ -27,7 +27,7 @@ describe("composer seat owned by chat-view", () => {
 			},
 		} as unknown as ExtensionAPI);
 		expect(components).toEqual([
-			expect.objectContaining({ slot: "main.conversation", moduleUrl: "./page.tsx" }),
+			expect.objectContaining({ slot: "main", key: "conversation", moduleUrl: "./page.tsx" }),
 			expect.objectContaining({ slot: "conversation.composer.bar", moduleUrl: "./composer.tsx" }),
 		]);
 	});

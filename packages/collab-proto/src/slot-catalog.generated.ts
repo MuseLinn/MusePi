@@ -55,7 +55,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		"name": "main",
 		"kind": "keyed",
 		"scope": "root",
-		"summary": "根级 keyed 页槽：按 entryKey（`key`/`entryKinds`）派发 conversation/capability/notifications；legacy 精确名 `main.<key>` 继续有效并与 keyed 注册同池竞争（同一 order 下后注册者胜）。",
+		"summary": "根级 keyed 页槽：按 entryKey（`key`/`entryKinds`）派发 conversation/capability/notifications（旧精确名 `main.<key>` 已取消，注册必须用 `main` + `key`）。",
 		"registerOptions": [
 			{
 				"name": "moduleUrl",
@@ -77,71 +77,21 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		"declaredBy": "apps/desktop/src/app.tsx",
 		"lifetime": "core",
 		"replaceRisk": "shadows-shipped-ui",
-		"occupants": []
-	},
-	{
-		"name": "main.conversation",
-		"kind": "single",
-		"scope": "root",
-		"summary": "完整会话页（欢迎页 + transcript），替换宿主内建会话面。",
-		"registerOptions": [
-			{
-				"name": "moduleUrl",
-				"requirement": "required",
-				"type": "string (e.g. \"./page.tsx\")",
-				"doc": "扩展内相对模块路径；构建期编译成组件产物。"
-			},
-			{
-				"name": "label",
-				"requirement": "optional",
-				"type": "string",
-				"doc": "显示名（导航行、标签、错误信息）。"
-			}
-		],
-		"ownerProps": [
-			"chatView"
-		],
-		"declaredBy": "apps/desktop/src/components/ChatView.tsx",
-		"lifetime": "core",
-		"replaceRisk": "shadows-shipped-ui",
 		"occupants": [
 			{
-				"slot": "main.conversation",
-				"source": "apps/desktop/src/plugins/chat-view/index.ts",
-				"plugin": "musepi-chat-view"
-			}
-		]
-	},
-	{
-		"name": "main.capability",
-		"kind": "single",
-		"scope": "root",
-		"summary": "完整能力中心页。",
-		"registerOptions": [
-			{
-				"name": "moduleUrl",
-				"requirement": "required",
-				"type": "string (e.g. \"./page.tsx\")",
-				"doc": "扩展内相对模块路径；构建期编译成组件产物。"
-			},
-			{
-				"name": "label",
-				"requirement": "optional",
-				"type": "string",
-				"doc": "显示名（导航行、标签、错误信息）。"
-			}
-		],
-		"ownerProps": [
-			"page"
-		],
-		"declaredBy": "apps/desktop/src/components/CapabilityCenter.tsx",
-		"lifetime": "core",
-		"replaceRisk": "shadows-shipped-ui",
-		"occupants": [
-			{
-				"slot": "main.capability",
+				"slot": "main",
 				"source": "apps/desktop/src/plugins/capability-center/index.ts",
 				"plugin": "musepi-capability-center"
+			},
+			{
+				"slot": "main",
+				"source": "apps/desktop/src/plugins/chat-view/index.ts",
+				"plugin": "musepi-chat-view"
+			},
+			{
+				"slot": "main",
+				"source": "apps/desktop/src/plugins/notification-center/index.ts",
+				"plugin": "musepi-notification-center"
 			}
 		]
 	},
@@ -264,39 +214,6 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		"occupants": [
 			{
 				"slot": "header.notifications",
-				"source": "apps/desktop/src/plugins/notification-center/index.ts",
-				"plugin": "musepi-notification-center"
-			}
-		]
-	},
-	{
-		"name": "main.notifications",
-		"kind": "single",
-		"scope": "root",
-		"summary": "完整通知收件箱页；宿主提供返回，其余由插件拥有。",
-		"registerOptions": [
-			{
-				"name": "moduleUrl",
-				"requirement": "required",
-				"type": "string (e.g. \"./page.tsx\")",
-				"doc": "扩展内相对模块路径；构建期编译成组件产物。"
-			},
-			{
-				"name": "label",
-				"requirement": "optional",
-				"type": "string",
-				"doc": "显示名（导航行、标签、错误信息）。"
-			}
-		],
-		"ownerProps": [
-			"page"
-		],
-		"declaredBy": "apps/desktop/src/app.tsx",
-		"lifetime": "core",
-		"replaceRisk": "shadows-shipped-ui",
-		"occupants": [
-			{
-				"slot": "main.notifications",
 				"source": "apps/desktop/src/plugins/notification-center/index.ts",
 				"plugin": "musepi-notification-center"
 			}

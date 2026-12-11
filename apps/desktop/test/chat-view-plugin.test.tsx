@@ -27,7 +27,7 @@ describe("chat-view Cordis plugin", () => {
 			},
 		} as unknown as ExtensionAPI);
 		expect(components).toEqual([
-			expect.objectContaining({ slot: "main.conversation", moduleUrl: "./page.tsx" }),
+			expect.objectContaining({ slot: "main", key: "conversation", moduleUrl: "./page.tsx" }),
 			expect.objectContaining({ slot: "conversation.composer.bar", moduleUrl: "./composer.tsx" }),
 		]);
 	});
@@ -53,7 +53,8 @@ describe("chat-view Cordis plugin", () => {
 			onToggleFocus,
 		} satisfies ChatViewProps;
 		const item = {
-			slot: "main.conversation",
+			slot: "main",
+			key: "conversation",
 			extensionId: "/plugins/chat-view/index.ts",
 			code: `export default function Page(props) {
 				globalThis.__chatViewProps = props.chatView;

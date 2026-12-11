@@ -12,13 +12,11 @@
  *
  * | 插槽 | 容量 | 位置 |
  * |---|---|---|
- * | `main.conversation` | **single** | 完整会话页（欢迎页 + 会话 transcript） |
- * | `main.capability` | **single** | 完整能力中心页 |
+ * | `main` | **keyed** | 根页：entryKey=conversation 挂完整会话页，capability 挂能力中心页，notifications 挂通知收件箱页；无命中渲染内建回退 |
  * | `shell.overlay` | **chain** | 窗口级覆盖层（滚动进度轨），select 选举第一命中、无命中走宿主回退 |
  * | `panel.shell` | **single** | 右侧面板外壳，与会话页独立替换 |
  * | `browser.host` | **single** | 常驻的受管浏览器宿主（webview 存活层） |
  * | `header.notifications` | **single** | 顶栏末尾的通知铃铛与其侧栏 |
- * | `main.notifications` | **single** | 完整通知收件箱页 |
  *
  * ## 会话层级
  *
@@ -107,12 +105,11 @@ export interface SlotDeclaration {
 export const EXTENSION_SLOT_DECLARATION = {
 	exact: {
 		/** Root keyed page slot (dsh `main`): dispatch by entryKey
-		 *  (conversation/capability/notifications). The legacy exact names
-		 *  below remain valid and compete in the same pool — see the host's
-		 *  main resolution; new registrations should prefer `main` + `key`. */
+		 *  (conversation/capability/notifications); registrations carry
+		 *  `key` (or entryKinds). The former exact names `main.<key>` no
+		 *  longer resolve — breaking change, migrated in-tree. */
 		main: { kind: "keyed", scope: "root" },
-		"main.conversation": { kind: "single", scope: "root" },
-		"main.capability": { kind: "single", scope: "root" },
+
 		/** Root-level overlay (floating scroll rail): one contributor owns the
 		 *  whole window layer; the host keeps a built-in fallback. */
 		"shell.overlay": { kind: "chain", scope: "root" },
@@ -121,8 +118,6 @@ export const EXTENSION_SLOT_DECLARATION = {
 		/** The notification bell and its sheet, mounted as the header's last
 		 *  control. Single: one bell, whoever owns it. */
 		"header.notifications": { kind: "single", scope: "root" },
-		/** The full notification inbox page. Single: one page per shell. */
-		"main.notifications": { kind: "single", scope: "root" },
 		"panel.right": { kind: "list", scope: "root" },
 		"rail.right": { kind: "list", scope: "root" },
 		"settings.extensions": { kind: "list", scope: "root" },

@@ -25,7 +25,7 @@ export type SeamCell = string | SeamAnchor;
  *   a provider registry, a memory backend. The question it answers is "who
  *   implements this capability", and a second implementation replaces the
  *   first.
- * - `slot` — a UI position one contributor occupies: `main.conversation`,
+ * - `slot` — a UI position one contributor occupies: `main` (keyed),
  *   `chat.session-info.<id>`, `settings.section`. The question it answers is
  *   "who renders this position", and a second contributor of a `single` slot
  *   replaces the first while a `list` slot shows both.
@@ -178,7 +178,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 	{
 		kind: "slot",
 		domain: "Cordis 会话页",
-		anchor: [{ pkg: "musepi-chat-view", path: "index.ts" }, "（`main.conversation`）"],
+		anchor: [{ pkg: "musepi-chat-view", path: "index.ts" }, "（keyed `main`，key `conversation`）"],
 		declaration: ["同文件头部"],
 	},
 	{
@@ -186,7 +186,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		domain: "Cordis 输入卡",
 		anchor: [
 			{ pkg: "musepi-chat-view", path: "index.ts" },
-			"（`conversation.composer.bar`，与 `main.conversation` 同插件）",
+			"（`conversation.composer.bar`，与 keyed `main`（conversation 键）同插件）",
 		],
 		declaration: ["同文件头部"],
 	},
@@ -206,7 +206,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 	{
 		kind: "slot",
 		domain: "Cordis 能力中心",
-		anchor: [{ pkg: "musepi-capability-center", path: "index.ts" }, "（`main.capability`）"],
+		anchor: [{ pkg: "musepi-capability-center", path: "index.ts" }, "（keyed `main`，key `capability`）"],
 		declaration: ["同文件头部"],
 	},
 	{

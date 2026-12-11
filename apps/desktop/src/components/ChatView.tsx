@@ -5511,5 +5511,5 @@ export function ChatView({
 	);
 }
 
-/** Host-owned session surface contract injected through the main.conversation slot. */
+/** Host-owned session surface contract injected through the keyed main slot (conversation key). */
 export type ChatViewProps = Parameters<typeof ChatView>[0];

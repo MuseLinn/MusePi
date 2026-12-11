@@ -166,6 +166,64 @@ describe("electChainWinner", () => {
 	});
 });
 
+describe("SlotComponentHost chain election (shell.overlay)", () => {
+	let root: Root | null = null;
+	let container: HTMLDivElement | null = null;
+
+	afterEach(async () => {
+		if (root) await act(async () => root?.unmount());
+		root = null;
+		container?.remove();
+		container = null;
+		for (const attr of ["data-probe-a", "data-probe-b"]) document.body.removeAttribute(attr);
+	});
+
+	function render(element: React.ReactElement): void {
+		container = document.createElement("div");
+		document.body.appendChild(container);
+		root = createRoot(container);
+		void act(() => {
+			root?.render(element);
+		});
+	}
+
+	test("first select() returning non-null wins and receives matched; crashed winner falls back", async () => {
+		const fake = fakeRpc();
+		render(
+			createElement(SlotComponentHost as never, {
+				rpc: fake.rpc,
+				slot: "shell.overlay",
+				fallback: createElement("div", { "data-probe": "fallback" }),
+			}),
+		);
+		const marker = (name: string, selectBody: string, crash = false) => ({
+			slot: "shell.overlay",
+			extensionId: `/pkg/${name}.ts`,
+			label: name,
+			order: 0,
+			error: undefined,
+			code: [
+				`export function select(owner) { ${selectBody} }`,
+				`export default function Probe(props) {`,
+				`  document.body.setAttribute(${JSON.stringify(name)}, JSON.stringify(props.matched ?? null));`,
+				crash ? `  throw new Error("winner crashed");` : `  return null;`,
+				`}`,
+			].join("\n"),
+		});
+		fake.setComponents([
+			marker("data-probe-a", `return null;`),
+			marker("data-probe-b", `return owner.slot === "shell.overlay" ? { via: "b" } : null;`, true),
+		]);
+		// B wins the election, crashes on render, and the fallback stands in.
+		// (The fallback also renders while electing, so wait for B's render
+		// marker — set before its throw — then for the boundary's fallback.)
+		await until(() => document.body.hasAttribute("data-probe-b"));
+		await until(() => container!.querySelector('[data-probe="fallback"]') !== null);
+		expect(document.body.getAttribute("data-probe-a")).toBeNull();
+		expect(document.body.getAttribute("data-probe-b")).toBe(JSON.stringify({ via: "b" }));
+	});
+});
+
 describe("SlotComponentHost main pool and scope gate", () => {
 	let root: Root | null = null;
 	let container: HTMLDivElement | null = null;
@@ -195,11 +253,17 @@ describe("SlotComponentHost main pool and scope gate", () => {
 		});
 	}
 
-	test("main destinations pool legacy exact and keyed registrations; later wins", async () => {
+	test("keyed main renders its keyed registration; legacy exact names no longer resolve", async () => {
 		const fake = fakeRpc();
-		render(createElement(SlotComponentHost as never, { rpc: fake.rpc, slot: "main.conversation" }));
+		render(
+			createElement(SlotComponentHost as never, {
+				rpc: fake.rpc,
+				slot: "main",
+				entryKey: "conversation",
+			}),
+		);
 		// Render-time markers (not module-load side effects): the registry
-		// loader prefetches the legacy module, which must not count as a mount.
+		// loader prefetches modules, which must not count as a mount.
 		const renderMarker = (marker: string) =>
 			`export default function Probe() { document.body.setAttribute(${JSON.stringify(marker)}, "1"); return null; }`;
 		fake.setComponents([

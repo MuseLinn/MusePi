@@ -40,10 +40,11 @@ import {
 } from "@musepi/client-ui-conversation/client";
 import {
 	BROWSER_HOST_SLOT,
-	CAPABILITY_CENTER_SLOT,
-	CONVERSATION_SLOT,
+	MAIN_CAPABILITY_KEY,
+	MAIN_CONVERSATION_KEY,
+	MAIN_NOTIFICATIONS_KEY,
+	MAIN_SLOT,
 	NOTIFICATIONS_BELL_SLOT,
-	NOTIFICATIONS_PAGE_SLOT,
 	PANEL_SHELL_SLOT,
 	PANEL_TAB_SLOT_PREFIX,
 	RAIL_SLOT_PREFIX,
@@ -250,10 +251,11 @@ function exposeHostReact(): void {
 
 export {
 	BROWSER_HOST_SLOT,
-	CAPABILITY_CENTER_SLOT,
-	CONVERSATION_SLOT,
+	MAIN_CAPABILITY_KEY,
+	MAIN_CONVERSATION_KEY,
+	MAIN_NOTIFICATIONS_KEY,
+	MAIN_SLOT,
 	NOTIFICATIONS_BELL_SLOT,
-	NOTIFICATIONS_PAGE_SLOT,
 	PANEL_SHELL_SLOT,
 	PANEL_TAB_SLOT_PREFIX,
 	RAIL_SLOT_PREFIX,
@@ -741,7 +743,7 @@ export interface CapabilityCenterPageNavigation {
 	onTabChange(tab: "skills" | "plugins" | "marketplace"): void;
 	onBack(): void;
 }
-/** `main.notifications`: the shell owns the destination, so the page only needs
+/** Keyed `main` notifications destination: the shell owns the destination, so the page only needs
  *  the way back. */
 export interface NotificationsPageNavigation {
 	onBack(): void;
@@ -781,9 +783,9 @@ export interface SlotComponentProps {
 	slot?: string;
 	/** Extension path that contributed this component. */
 	extensionId?: string;
-	/** Navigation contract for the full-page main.capability mount. */
+	/** Navigation contract for the full-page keyed-main (capability) mount. */
 	page?: CapabilityCenterPageNavigation | NotificationsPageNavigation;
-	/** Host-owned welcome and session surface contract for main.conversation. */
+	/** Host-owned welcome and session surface contract for the keyed main conversation destination. */
 	chatView?: ChatViewProps;
 	/** The input card's full contract for conversation.composer.bar: the same props the
 	 *  built-in Composer takes, in either mode. The host keeps state ownership;
@@ -891,7 +893,12 @@ function startRegistryStore(rpc: RpcClient, notify: () => void): void {
 				// moment a session opens, and its parse is the longest single step
 				// on that path. Fetching it together with the registry overlaps it
 				// with everything else the shell does before the first click.
-				const chat = res.components?.find(c => c.slot === CONVERSATION_SLOT && (c.url || c.code));
+				const chat = res.components?.find(
+					c =>
+						c.slot === MAIN_SLOT &&
+						(c.key === MAIN_CONVERSATION_KEY || c.entryKinds?.includes(MAIN_CONVERSATION_KEY) === true) &&
+						(c.url || c.code),
+				);
 				if (chat) {
 					// The module runs against the host's React the moment it
 					// evaluates; publishing it here (the mount path does the same)
@@ -1034,23 +1041,6 @@ export function useSlotComponents(rpc: RpcClient | null, slot: string, entryKey?
 			.filter(c => c.slot === slot && (c.code.length > 0 || c.url || c.error))
 			.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 		const kind = slotKindOf(slot);
-		// Root `main` destinations resolve through ONE pool (dsh keyed
-		// `main`): legacy exact registrations (`main.conversation`, …) and
-		// keyed registrations (`main` + key/entryKinds) compete by order,
-		// then registration order — the winner takes the page either way.
-		if (slot === "main" || slot.startsWith("main.")) {
-			const dest = slot === "main" ? entryKey : slot.slice("main.".length);
-			if (dest === undefined) return [];
-			const pooled = all
-				.filter(
-					c =>
-						(c.slot === slot ||
-							(c.slot === "main" && (c.key === dest || c.entryKinds?.includes(dest) === true))) &&
-						(c.code.length > 0 || c.url || c.error),
-				)
-				.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-			return pooled.slice(-1);
-		}
 		if (kind === "keyed") {
 			if (entryKey === undefined) return [];
 			return matching.filter(c => c.key === entryKey || c.entryKinds?.includes(entryKey) === true).slice(-1);
@@ -1062,6 +1052,20 @@ export function useSlotComponents(rpc: RpcClient | null, slot: string, entryKey?
 		if (kind === "single") return matching.slice(-1);
 		return mergeListSeatEntries(matching);
 	}, [data, slot, entryKey]);
+}
+
+/** Chain crash fallback (dsh): an elected layer that throws while rendering
+ *  falls back to the owner's content for the rest of this mount occurrence
+ *  instead of taking the host down with it. Keyed by winner identity at the
+ *  call site, so a different winner gets a fresh boundary. */
+class ChainFallbackBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+	override state = { failed: false };
+	static getDerivedStateFromError(): { failed: boolean } {
+		return { failed: true };
+	}
+	override render(): ReactNode {
+		return this.state.failed ? this.props.fallback : this.props.children;
+	}
 }
 
 /** Owner context a chain contribution's `select` judges (plain data only —
@@ -1268,21 +1272,23 @@ export function SlotComponentHost({
 		const winner = chainWinner;
 		if (!winner) return fallback ?? null;
 		return (
-			<SlotComponentMount
-				item={winner.item}
-				rpc={rpc}
-				sessionId={sessionId}
-				cwd={cwd}
-				page={page}
-				chatView={chatView}
-				composer={composer}
-				panelShell={panelShell}
-				browser={browser}
-				sessionInfo={sessionInfo}
-				matched={winner.matched}
-			>
-				{children}
-			</SlotComponentMount>
+			<ChainFallbackBoundary key={`${winner.item.extensionId}:${winner.item.slot}`} fallback={fallback ?? null}>
+				<SlotComponentMount
+					item={winner.item}
+					rpc={rpc}
+					sessionId={sessionId}
+					cwd={cwd}
+					page={page}
+					chatView={chatView}
+					composer={composer}
+					panelShell={panelShell}
+					browser={browser}
+					sessionInfo={sessionInfo}
+					matched={winner.matched}
+				>
+					{children}
+				</SlotComponentMount>
+			</ChainFallbackBoundary>
 		);
 	}
 	const renderable = scopeGated ? [] : fallback === undefined ? items : items.filter(item => item.error === undefined);
@@ -1360,7 +1366,7 @@ export function SlotComponentMount({
 	onCreateChat?: SlotComponentProps["onCreateChat"];
 	settingsSection?: SlotComponentProps["settingsSection"];
 	page?: SlotComponentProps["page"];
-	/** Host-owned welcome and session surface contract (main.conversation only). */
+	/** Host-owned welcome and session surface contract (keyed main, conversation key only). */
 	chatView?: SlotComponentProps["chatView"];
 	/** Full input-card contract (conversation.composer.bar only). */
 	composer?: SlotComponentProps["composer"];
@@ -1709,10 +1715,11 @@ const EMPTY_DESTINATIONS: ExtensionDestinationItem[] = [];
  */
 const slotHostBindings = {
 	SETTINGS_EXTENSION_SLOT,
-	CONVERSATION_SLOT,
-	CAPABILITY_CENTER_SLOT,
+	MAIN_SLOT,
+	MAIN_CONVERSATION_KEY,
+	MAIN_CAPABILITY_KEY,
+	MAIN_NOTIFICATIONS_KEY,
 	NOTIFICATIONS_BELL_SLOT,
-	NOTIFICATIONS_PAGE_SLOT,
 	SHELL_OVERLAY_SLOT,
 	PANEL_SHELL_SLOT,
 	BROWSER_HOST_SLOT,

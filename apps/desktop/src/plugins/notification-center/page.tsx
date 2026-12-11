@@ -46,7 +46,7 @@ function NotificationInbox({
 	onBack: onBackProp,
 }: {
 	rpc?: RpcClient | null;
-	/** Slot navigation contract (`main.notifications`): the shell owns the
+	/** Slot navigation contract (keyed `main`, notifications key): the shell owns the
 	 *  destination, the page only needs the way back. The test harness and
 	 *  older mounts pass `onBack` flat; accept both shapes. */
 	page?: { onBack(): void };

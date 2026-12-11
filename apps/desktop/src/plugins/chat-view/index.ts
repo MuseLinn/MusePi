@@ -1,6 +1,6 @@
 /**
  * 能力缝声明（索引：docs/capability-seams.md「Cordis 会话页」）：
- * - 名称+ns：`chat-view` 桌面 Cordis 插件；`main.conversation` 与 `conversation.composer.bar` 两个 single 槽位。
+ * - 名称+ns：`chat-view` 桌面 Cordis 插件；`main`（key `conversation`）与 `conversation.composer.bar` 两个槽位。
  * - 输入：宿主唯一的会话 store、工作区状态和 daemon RPC。
  * - 输出：欢迎页、会话 transcript，以及输入卡（与页面同插件注册，颗粒度对齐参考实现的 conversation 插件）；右栏由 panel.shell 独立挂载。
  * - 生命周期：页面随插件 fiber 与槽位挂载/卸载；宿主状态所有权不变。
@@ -10,7 +10,13 @@
  */
 interface ChatViewPluginApi {
 	readonly slots: {
-		register(component: { slot: string; moduleUrl: string; label: string; availability?: string }): void;
+		register(component: {
+			slot: string;
+			key?: string;
+			moduleUrl: string;
+			label: string;
+			availability?: string;
+		}): void;
 	};
 	setLabel(label: string): void;
 }
@@ -21,7 +27,8 @@ export const provide = [] as const;
 
 export function apply(ctx: ChatViewPluginApi): void {
 	ctx.slots.register({
-		slot: "main.conversation",
+		slot: "main",
+		key: "conversation",
 		moduleUrl: "./page.tsx",
 		label: "会话",
 	});
