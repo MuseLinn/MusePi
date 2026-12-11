@@ -69,6 +69,12 @@ export interface PendingAsk {
 	/** Initial cursor position (select mode, dialogOptions.initialIndex):
 	 *  also the timeout fallback choice on surfaces without a cursor. */
 	initialIndex?: number;
+	/** Caller footer hint (dialogOptions.helpText), rendered muted under
+	 *  the card title on surfaces that support it. */
+	helpText?: string;
+	/** Option indices that cannot be selected (select mode): sanitized to
+	 *  in-range integers at record creation. */
+	disabledIndices?: readonly number[];
 	resolve(choice: PendingAskAnswer): void;
 }
 
@@ -192,6 +198,8 @@ export function askRequestPayload(record: PendingAsk):
 			mode: "select" | "input";
 			timeoutMs?: number;
 			initialIndex?: number;
+			helpText?: string;
+			disabledIndices?: readonly number[];
 	  }
 	| {
 			requestId: string;
@@ -199,10 +207,19 @@ export function askRequestPayload(record: PendingAsk):
 			mode: "dialog";
 			questions: PendingAsk["questions"];
 			timeoutMs?: number;
+			helpText?: string;
 	  } {
 	const timeout = record.timeoutMs && record.timeoutMs > 0 ? { timeoutMs: record.timeoutMs } : {};
+	const help = record.helpText ? { helpText: record.helpText } : {};
 	return record.mode === "dialog"
-		? { requestId: record.requestId, title: record.title, mode: "dialog", questions: record.questions, ...timeout }
+		? {
+				requestId: record.requestId,
+				title: record.title,
+				mode: "dialog",
+				questions: record.questions,
+				...timeout,
+				...help,
+			}
 		: {
 				requestId: record.requestId,
 				title: record.title,
@@ -210,8 +227,17 @@ export function askRequestPayload(record: PendingAsk):
 				multi: record.multi,
 				mode: record.mode,
 				...timeout,
+				...help,
 				...(record.initialIndex !== undefined ? { initialIndex: record.initialIndex } : {}),
+				...(record.disabledIndices?.length ? { disabledIndices: record.disabledIndices } : {}),
 			};
+}
+
+/** Sanitize caller-supplied disabled indices to in-range unique integers. */
+function sanitizeDisabledIndices(raw: readonly number[] | undefined, count: number): readonly number[] | undefined {
+	if (!raw?.length) return undefined;
+	const clean = [...new Set(raw.filter(i => Number.isInteger(i) && i >= 0 && i < count))].sort((a, b) => a - b);
+	return clean.length > 0 ? clean : undefined;
 }
 
 export interface RecentApprovalResolution {
@@ -464,6 +490,7 @@ export function createApprovalBridge(
 			if (dialogOptions?.purpose !== "approval") {
 				const requestId = makeAskId();
 				const { promise, resolve } = Promise.withResolvers<string | undefined>();
+				const disabledIndices = sanitizeDisabledIndices(dialogOptions?.disabledIndices, labels.length);
 				const record: PendingAsk = {
 					requestId,
 					title,
@@ -473,6 +500,8 @@ export function createApprovalBridge(
 					questions: null,
 					...(dialogOptions?.timeout && dialogOptions.timeout > 0 ? { timeoutMs: dialogOptions.timeout } : {}),
 					...(dialogOptions?.initialIndex !== undefined ? { initialIndex: dialogOptions.initialIndex } : {}),
+					...(dialogOptions?.helpText ? { helpText: dialogOptions.helpText } : {}),
+					...(disabledIndices ? { disabledIndices } : {}),
 					resolve: (answer: PendingAskAnswer) => {
 						if (!pendingAsks.has(requestId)) return;
 						pendingAsks.delete(requestId);
@@ -621,6 +650,7 @@ export function createApprovalBridge(
 				mode: "input",
 				questions: null,
 				...(dialogOptions?.timeout && dialogOptions.timeout > 0 ? { timeoutMs: dialogOptions.timeout } : {}),
+				...(dialogOptions?.helpText ? { helpText: dialogOptions.helpText } : {}),
 				resolve: (answer: PendingAskAnswer) => {
 					if (!pendingAsks.has(requestId)) return;
 					pendingAsks.delete(requestId);
@@ -666,6 +696,7 @@ export function createApprovalBridge(
 				mode: "dialog",
 				questions,
 				...(dialogOptions?.timeout && dialogOptions.timeout > 0 ? { timeoutMs: dialogOptions.timeout } : {}),
+				...(dialogOptions?.helpText ? { helpText: dialogOptions.helpText } : {}),
 				resolve: (answer: PendingAskAnswer) => {
 					if (!pendingAsks.has(requestId)) return;
 					pendingAsks.delete(requestId);

@@ -1399,6 +1399,22 @@
 	font-weight: 600;
 }
 
+/* Caller footer hint (dialogOptions.helpText): one muted line under the
+ * title, same tier as the keyboard hint. */
+.gui-ask-help {
+	padding: 6px 12px 0;
+	font-size: 11.5px;
+	line-height: 16px;
+	color: var(--color-text-faint);
+}
+
+/* Select-mode disabled indices: dimmed and inert (TUI renders the same
+ * state; navigation and timeout fallback skip them). */
+.gui-ask-opt--disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
 .gui-ask-opts {
 	display: flex;
 	flex-direction: column;

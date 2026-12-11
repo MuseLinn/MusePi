@@ -101,6 +101,11 @@ export interface AskRequest {
 	timeoutMs?: number;
 	/** Select-mode initial cursor: also the timeout fallback choice. */
 	initialIndex?: number;
+	/** Caller footer hint (dialogOptions.helpText), shown muted under the title. */
+	helpText?: string;
+	/** Select-mode option indices that cannot be selected (dimmed, skipped
+	 *  by the timeout fallback). */
+	disabledIndices?: readonly number[];
 }
 
 /** Answer shape routed to session.askAnswer: a label/text for select/input,
@@ -458,11 +463,13 @@ export function AskCard({
 			closeRef.current({ kind: "submit", results: buildResults(true) } satisfies AskDialogSubmit);
 		} else if (ask.mode === "select") {
 			const opts = ask.options ?? [];
-			if (opts.length === 0) {
+			const disabled = new Set(ask.disabledIndices ?? []);
+			let idx = Math.min(Math.max(ask.initialIndex ?? 0, 0), Math.max(0, opts.length - 1));
+			if (disabled.has(idx)) idx = opts.findIndex((_, i) => !disabled.has(i));
+			if (idx < 0) {
 				answerAndClear(null);
 				return;
 			}
-			const idx = Math.min(Math.max(ask.initialIndex ?? 0, 0), opts.length - 1);
 			answerAndClear(opts[idx]!);
 		} else {
 			answerAndClear(null);
@@ -544,20 +551,24 @@ export function AskCard({
 		return (
 			<>
 				<div className="gui-ask-opts">
-					{(ask.options ?? []).map(label => (
-						<button
-							key={label}
-							type="button"
-							className="gui-ask-opt"
-							onClick={() => {
-								if (isOther(label)) setOtherMode(true);
-								else answerAndClear(label);
-							}}
-						>
-							<Icon name="arrow-right-s" className="h-3.5 w-3.5 flex-none opacity-60" />
-							<span className="min-w-0 flex-1 text-left">{label}</span>
-						</button>
-					))}
+					{(ask.options ?? []).map((label, i) => {
+						const disabled = ask.disabledIndices?.includes(i) === true;
+						return (
+							<button
+								key={label}
+								type="button"
+								className={`gui-ask-opt${disabled ? " gui-ask-opt--disabled" : ""}`}
+								disabled={disabled}
+								onClick={() => {
+									if (isOther(label)) setOtherMode(true);
+									else answerAndClear(label);
+								}}
+							>
+								<Icon name="arrow-right-s" className="h-3.5 w-3.5 flex-none opacity-60" />
+								<span className="min-w-0 flex-1 text-left">{label}</span>
+							</button>
+						);
+					})}
 				</div>
 				<div className="flex justify-end">
 					<button type="button" className="gui-btn" onClick={() => answerAndClear(null)}>
@@ -802,6 +813,7 @@ export function AskCard({
 					{isDialog && !isSubmitTab ? (questions[activeTab]?.question ?? ask.title) : ask.title}
 				</span>
 			</FoldHead>
+			{!collapsed && ask.helpText && <div className="gui-ask-help">{ask.helpText}</div>}
 			{collapsed ? null : isDialog ? (
 				<>
 					{totalTabs > 2 && (

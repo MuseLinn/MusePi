@@ -247,6 +247,9 @@ export interface ExtensionUIDialogOptions {
 	initialIndex?: number;
 	/** Render an outlined list for select dialogs */
 	outline?: boolean;
+	/** Option indices that cannot be selected: rendered dimmed and skipped
+	 *  by cursor/timeout fallback (mirrors HookSelectorOptions). */
+	disabledIndices?: readonly number[];
 	/** Invoked when user presses left arrow in select dialogs */
 	onLeft?: () => void;
 	/** Invoked when user presses right arrow in select dialogs */
