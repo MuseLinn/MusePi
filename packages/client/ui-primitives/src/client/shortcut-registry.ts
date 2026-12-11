@@ -174,6 +174,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘↓",
 		editable: true,
 		groupKey: "shortcut group transcript",
+		column: 0,
 	},
 	{
 		id: "find-in-chat",
@@ -182,6 +183,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘F",
 		editable: true,
 		groupKey: "shortcut group transcript",
+		column: 0,
 	},
 	{
 		id: "stop",
@@ -190,6 +192,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⎋",
 		editable: false,
 		groupKey: "shortcut group transcript",
+		column: 0,
 	},
 	{
 		id: "editor-definition-peek",

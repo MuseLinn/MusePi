@@ -212,6 +212,7 @@ export default {
 		},
 	},
 	"shortcuts-dialog-shell": {
+		capture: ".gui-dialog--shortcuts",
 		async render(root) {
 			await mount(
 				<div style={{ width: "800px", height: "200px" }}>
