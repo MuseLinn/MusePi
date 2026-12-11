@@ -119,8 +119,8 @@ const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
 	check_inbox: peerToolRenderer,
 	// The bot team's verbs, one card: discovery, creation, group posting and
 	// the private message/profile pair that predates them.
-	bot_profile: botTeamRenderer,
-	bot_message: botTeamRenderer,
+	manage_bot_profile: botTeamRenderer,
+	message_bot: botTeamRenderer,
 	list_bots: botTeamRenderer,
 	create_bot: botTeamRenderer,
 	create_group: botTeamRenderer,
@@ -136,7 +136,7 @@ const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
 	delegate_bot: botTeamRenderer,
 	check_work: botTeamRenderer,
 	cancel_work: botTeamRenderer,
-	ask_back: botTeamRenderer,
+	ask_delegator: botTeamRenderer,
 	// The job tools, one verb each; same card.
 	job_list: jobRenderer,
 	job_kill: jobRenderer,

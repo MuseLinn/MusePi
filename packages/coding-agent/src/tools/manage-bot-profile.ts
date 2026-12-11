@@ -1,5 +1,5 @@
 /**
- * `bot_profile` — the model-facing way a bot changes its own name, face and
+ * `manage_bot_profile` — the model-facing way a bot changes its own name, face and
  * colour (and, optionally, one of its persona notes).
  *
  * It is offered only in that bot's own session. Writes go through the same
@@ -19,7 +19,7 @@ import {
 } from "../bots/store";
 import type { AgentToolResult, CustomTool, CustomToolContext } from "../extensibility/custom-tools/types";
 
-const botProfileSchema = type({
+const manageBotProfileSchema = type({
 	action: type('"get" | "update"').describe(
 		"get returns this bot's name, avatar, colour and the legal families, styles and colours; update writes only the fields you send",
 	),
@@ -33,9 +33,9 @@ const botProfileSchema = type({
 	"user?": type("string").describe("replace USER.md, this bot's note about who it serves"),
 });
 
-export type BotProfileParams = typeof botProfileSchema.infer;
+export type BotProfileParams = typeof manageBotProfileSchema.infer;
 
-export interface BotProfileHandle {
+export interface ManageBotProfileHandle {
 	/** The bot this session belongs to. */
 	botId: string;
 	/** Agent data directory, resolved at call time. */
@@ -133,19 +133,19 @@ function applyUpdate(
 }
 
 /**
- * Build the `bot_profile` tool for one bot session.
+ * Build the `manage_bot_profile` tool for one bot session.
  *
  * The bot id is closed over at session create/resume so the tool can never
  * point at a different bot, even if the model invents one in the arguments.
  */
-export function createBotProfileTool(handle: BotProfileHandle): CustomTool<typeof botProfileSchema> {
+export function createManageBotProfileTool(handle: ManageBotProfileHandle): CustomTool<typeof manageBotProfileSchema> {
 	return {
-		name: "bot_profile",
+		name: "manage_bot_profile",
 		label: "Bot profile",
 		loadMode: "essential",
 		description:
 			"Read or update this bot's display name, avatar and colour. get returns the current values plus the families, Aora styles and colours you may legally set. update writes only the fields you send, after reading the current identity — it cannot change this bot's preset, model, workspace or flags, and it cannot change another bot. Optional identity, soul and user fields replace the matching persona note. Allowed in this bot's own session without a confirmation prompt; invalid values are rejected.",
-		parameters: botProfileSchema,
+		parameters: manageBotProfileSchema,
 		approval: (args: unknown) => {
 			const action =
 				args !== null && typeof args === "object" && "action" in args
@@ -159,7 +159,7 @@ export function createBotProfileTool(handle: BotProfileHandle): CustomTool<typeo
 			params: BotProfileParams,
 			_onUpdate,
 			_ctx: CustomToolContext,
-		): Promise<AgentToolResult<any, typeof botProfileSchema.infer>> {
+		): Promise<AgentToolResult<any, typeof manageBotProfileSchema.infer>> {
 			const agentDir = handle.agentDir();
 			const bot = readBot(handle.botId, agentDir);
 			if (!bot) {

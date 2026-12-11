@@ -8,6 +8,6 @@ Create a new bot identity on this team.
 - **`model`** — optional `provider/id` (optionally `:level`). Leave unset to inherit the app default, like the creator does when unset.
 - **`preset`** — optional agent preset id. **`workspace`** — optional absolute path of an existing folder; leave unset for the bot's own folder.
 
-Only the MAIN bot may create bots. Check `list_bots` first to avoid duplicates. If you are not the main bot, ask the main bot with `bot_message` (mode `ask`) to create it, stating the name and purpose. Creating a bot does not open a conversation with it and does not message it — afterwards use `bot_message` or `post_to_group` to talk to it.
+Only the MAIN bot may create bots. Check `list_bots` first to avoid duplicates. If you are not the main bot, ask the main bot with `message_bot` (mode `ask`) to create it, stating the name and purpose. Creating a bot does not open a conversation with it and does not message it — afterwards use `message_bot` or `post_to_group` to talk to it.
 
 A new bot is never made main, pinned or hidden by creation.

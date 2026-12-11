@@ -31,7 +31,7 @@ describe("botLaneSettings", () => {
 
 	test("keeps ask and the bot's own surface out of the denylist", () => {
 		const disabled = new Map(overrides(undefined)).get("tools.disabled") as string[];
-		for (const name of ["ask", "bot_profile", "bot_message", "list_bots", "create_bot", "read"]) {
+		for (const name of ["ask", "manage_bot_profile", "message_bot", "list_bots", "create_bot", "read"]) {
 			expect(disabled).not.toContain(name);
 		}
 	});

@@ -106,12 +106,10 @@ import {
 import type { SnapcompactSavingsEstimate } from "../session/snapcompact-inline";
 import { resolvePromptInput } from "../system-prompt";
 import type { ConfiguredThinkingLevel } from "../thinking";
-import { createBotMessageTool } from "../tools/bot-message";
-import { createBotProfileTool } from "../tools/bot-profile";
 import {
 	type BotTeamHandle,
 	createArchiveBotTool,
-	createAskBackTool,
+	createAskDelegatorTool,
 	createCancelWorkTool,
 	createCheckWorkTool,
 	createCreateBotTool,
@@ -128,6 +126,8 @@ import {
 	createUpdateGroupTool,
 } from "../tools/bot-team";
 import type { CollabToolHandle } from "../tools/collab";
+import { createManageBotProfileTool } from "../tools/manage-bot-profile";
+import { createMessageBotTool } from "../tools/message-bot";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
 import type { ScheduledTaskHandle } from "../tools/schedule-task";
 import type { TodoPhase } from "../tools/todo";
@@ -1734,7 +1734,7 @@ export class DaemonSessionHost {
 	 *
 	 *  Opening or messaging the wrong teammate on a guess is worse than saying
 	 *  the name is ambiguous, which is why the name path refuses a tie instead
-	 *  of picking the first. Shared by `bot_message` and the team tools so both
+	 *  of picking the first. Shared by `message_bot` and the team tools so both
 	 *  address the same roster the same way. */
 	#resolveBotTarget(target: string): { botId: string; name: string } | { error: string } {
 		const bots = listBots(this.agentDir());
@@ -1898,7 +1898,7 @@ export class DaemonSessionHost {
 					name: fields.name,
 					...(failedParts.length > 0
 						? {
-								warning: `bot created, but persona note(s) ${failedParts.join(", ")} could not be written; fix them from its settings or with bot_profile in its own session`,
+								warning: `bot created, but persona note(s) ${failedParts.join(", ")} could not be written; fix them from its settings or with manage_bot_profile in its own session`,
 							}
 						: {}),
 				};
@@ -2137,7 +2137,7 @@ export class DaemonSessionHost {
 					name: next.name,
 					...(failedParts.length > 0
 						? {
-								warning: `bot updated, but persona note(s) ${failedParts.join(", ")} could not be written; fix them from its settings or with bot_profile in its own session`,
+								warning: `bot updated, but persona note(s) ${failedParts.join(", ")} could not be written; fix them from its settings or with manage_bot_profile in its own session`,
 							}
 						: {}),
 				};
@@ -2168,7 +2168,7 @@ export class DaemonSessionHost {
 				return work ? { ...work, toName: botNameForListing(work.toBotId, dir) ?? undefined } : null;
 			},
 			cancelWork: input => this.cancelBotWork(input),
-			askBack: input => this.askBackOnWork(input),
+			askDelegator: input => this.askDelegatorOnWork(input),
 			postToGroup: input => this.postBotToGroup(input),
 			onChanged: () => this.#onBotsChanged?.(),
 		};
@@ -2235,12 +2235,12 @@ export class DaemonSessionHost {
 		const self = botId;
 		const team = this.#botTeamHandle(self);
 		return [
-			createBotProfileTool({
+			createManageBotProfileTool({
 				botId,
 				agentDir: () => this.agentDir(),
 				onChanged: () => this.#onBotsChanged?.(),
 			}),
-			createBotMessageTool({
+			createMessageBotTool({
 				sender: () => self,
 				resolve: target => this.#resolveBotTargetFor(target, self),
 				send: input => this.sendBotMessage({ ...input, fromBotId: self }),
@@ -2260,7 +2260,7 @@ export class DaemonSessionHost {
 			createDelegateBotTool(team),
 			createCheckWorkTool(team),
 			createCancelWorkTool(team),
-			createAskBackTool(team),
+			createAskDelegatorTool(team),
 		];
 	}
 
@@ -2327,7 +2327,7 @@ export class DaemonSessionHost {
 	}
 
 	/** The newest assistant prose a settled turn left after `baseline` (the
-	 *  store seq before the turn was sent). Shared by bot_message ask, room
+	 *  store seq before the turn was sent). Shared by message_bot ask, room
 	 *  member turns and delegated work: `sendUserMessage` resolves when the
 	 *  turn settles, so the session transcript itself is the answer record. */
 	#lastAssistantReplyAfter(sessionId: string, baseline: number): string {
@@ -2346,7 +2346,7 @@ export class DaemonSessionHost {
 	/** Run one delegated work in the receiver's own session and record the
 	 *  outcome. The turn settles before this resolves (`sendUserMessage`
 	 *  awaits it), so the reply is read back from the receiver's transcript
-	 *  like `bot_message` ask. A work cancelled mid-turn stays cancelled:
+	 *  like `message_bot` ask. A work cancelled mid-turn stays cancelled:
 	 *  `updateBotWork` refuses to move it out of `cancelled`. */
 	async runBotWork(workId: string): Promise<void> {
 		const dir = this.agentDir();
@@ -2363,7 +2363,7 @@ export class DaemonSessionHost {
 				`[Delegate ${work.id} from ${senderName}]`,
 				...(work.context ? [work.context] : []),
 				work.task,
-				`（被卡住时可用 ask_back 工具向 ${senderName} 提一个阻塞问题，workId="${work.id}"。）`,
+				`（被卡住时可用 ask_delegator 工具向 ${senderName} 提一个阻塞问题，workId="${work.id}"。）`,
 			].join(String.fromCharCode(10));
 			await live.agentSession.sendUserMessage(body);
 			const reply = this.#lastAssistantReplyAfter(sessionId, baseline);
@@ -2403,8 +2403,8 @@ export class DaemonSessionHost {
 	}
 
 	/** A receiver's blocking question back to the delegator, answered through
-	 *  the same ask path `bot_message` uses, recorded on the work. */
-	async askBackOnWork(input: {
+	 *  the same ask path `message_bot` uses, recorded on the work. */
+	async askDelegatorOnWork(input: {
 		workId: string;
 		fromBotId: string;
 		question: string;

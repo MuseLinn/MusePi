@@ -67,8 +67,8 @@ export const PLUGIN_TOOL_NAMES = ["widget", "board"] as const;
  * builds them.
  */
 export const BOT_TOOL_NAMES = [
-	"bot_profile",
-	"bot_message",
+	"manage_bot_profile",
+	"message_bot",
 	"list_bots",
 	"create_bot",
 	"create_group",
@@ -84,7 +84,7 @@ export const BOT_TOOL_NAMES = [
 	"delegate_bot",
 	"check_work",
 	"cancel_work",
-	"ask_back",
+	"ask_delegator",
 ] as const;
 
 /** Every tool name a user may name in `--tools`, an advisor config or a preset. */

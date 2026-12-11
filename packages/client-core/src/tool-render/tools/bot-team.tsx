@@ -1,6 +1,6 @@
 /**
  * Cards for the bot team's verbs (`list_bots`, `create_bot`, `create_group`,
- * `post_to_group`, plus the older `bot_message` / `bot_profile`).
+ * `post_to_group`, plus the older `message_bot` / `manage_bot_profile`).
  *
  * These tools answer with one JSON text block, which the generic card rendered
  * as a raw dump — in a lane whose tool cards are hidden by default except on
@@ -77,7 +77,7 @@ function Summary(props: ToolRenderProps): ReactNode {
 			const group = str(args.group);
 			return <span>{group ? t("tools.botPostingToNamed", { name: group }) : t("tools.botPostingToGroup")}</span>;
 		}
-		case "bot_message": {
+		case "message_bot": {
 			const to = str(args.to);
 			const mode = str(args.mode);
 			return (
@@ -105,9 +105,9 @@ function Summary(props: ToolRenderProps): ReactNode {
 			const workId = str(args.workId);
 			return <span>{workId ? t("tools.botCancellingWork", { id: workId }) : t("tools.toolCancelWork")}</span>;
 		}
-		case "ask_back":
+		case "ask_delegator":
 			return <span>{t("tools.botAskingBack")}</span>;
-		case "bot_profile": {
+		case "manage_bot_profile": {
 			const action = str(args.action);
 			const name = str(args.name);
 			return (
@@ -308,7 +308,7 @@ function Body(props: ToolRenderProps): ReactNode {
 				</div>
 			);
 		}
-		case "bot_message": {
+		case "message_bot": {
 			const reply = str(parsed.reply);
 			const to = isRecord(parsed.to) ? parsed.to : null;
 			return (
@@ -391,11 +391,11 @@ function Body(props: ToolRenderProps): ReactNode {
 				</div>
 			);
 		}
-		case "ask_back": {
+		case "ask_delegator": {
 			const reply = str(parsed.reply);
 			return reply ? <p className="tv-progress-update">{truncate(reply, 600)}</p> : null;
 		}
-		case "bot_profile": {
+		case "manage_bot_profile": {
 			const name = str(parsed.name);
 			return (
 				<div className="tv-list">

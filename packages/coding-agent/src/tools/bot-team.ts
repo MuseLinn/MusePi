@@ -3,7 +3,7 @@
  * `post_to_group`.
  *
  * One tool per verb, like the workbench's peer tools. A bot formerly had
- * only `bot_message` — private messages to bots it could neither discover nor
+ * only `message_bot` — private messages to bots it could neither discover nor
  * create — and reached for `list_agents`, whose empty subagent roster read
  * like "this team has nobody". Discovery, creation and group posting are the
  * three missing wires; this file is all of them.
@@ -11,11 +11,11 @@
  * Two rules are enforced HERE, in the tool, rather than left to prompting:
  *
  * - **Only the main bot creates**: the lane's one `main` is its accountable
- *   head. A refusal names the main bot and says to ask it with `bot_message`,
+ *   head. A refusal names the main bot and says to ask it with `message_bot`,
  *   so the path forward is in the error.
  * - **A duplicate display name is refused.** Ids are minted free of collision,
  *   but two bots answering to one name make every name-based address ambiguous
- *   (`bot_message` already refuses those), so creation checks the name the way
+ *   (`message_bot` already refuses those), so creation checks the name the way
  *   `list_bots` is expected to be checked first.
  *
  * The handle is injected by the daemon host, which owns the stores; these
@@ -28,7 +28,7 @@ import { Text } from "@musepi/pi-tui";
 import { BOT_PROFILE_NAME_MAX } from "../bots/look";
 import type { AgentToolResult, CustomTool, RenderResultOptions } from "../extensibility/custom-tools/types";
 import archiveBotDescription from "../prompts/tools/archive-bot.md" with { type: "text" };
-import askBackDescription from "../prompts/tools/ask-back.md" with { type: "text" };
+import askDelegatorDescription from "../prompts/tools/ask-delegator.md" with { type: "text" };
 import cancelWorkDescription from "../prompts/tools/cancel-work.md" with { type: "text" };
 import checkWorkDescription from "../prompts/tools/check-work.md" with { type: "text" };
 import createBotDescription from "../prompts/tools/create-bot.md" with { type: "text" };
@@ -186,7 +186,7 @@ export interface BotTeamHandle {
 		fromBotId: string;
 	}): Promise<{ workId: string; status: string } | { error: string }>;
 	/** A receiver's blocking question back to the delegator; awaits its answer. */
-	askBack(input: {
+	askDelegator(input: {
 		workId: string;
 		fromBotId: string;
 		question: string;
@@ -221,7 +221,7 @@ function refusal(handle: BotTeamHandle, verb: string): Record<string, unknown> {
 	return {
 		ok: false,
 		error: main
-			? `only the main bot (${main.name}, id "${main.id}") can ${verb}; ask it with bot_message (mode "ask") and state exactly what you need`
+			? `only the main bot (${main.name}, id "${main.id}") can ${verb}; ask it with message_bot (mode "ask") and state exactly what you need`
 			: `only the main bot can ${verb}, and this team has no main bot right now; tell the person to set one in the bot lane`,
 	};
 }
@@ -322,7 +322,7 @@ export function createCreateBotTool(handle: BotTeamHandle): CustomTool<typeof cr
 				ok: true,
 				bot: { botId: created.botId, name: created.name },
 				...(created.warning ? { warning: created.warning } : {}),
-				hint: "the bot exists but has not been spoken to yet; use bot_message to ask/tell/note it, or post_to_group once it shares a group with you",
+				hint: "the bot exists but has not been spoken to yet; use message_bot to ask/tell/note it, or post_to_group once it shares a group with you",
 			});
 		},
 	};
@@ -461,7 +461,7 @@ export function createUpdateGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 				const main = handle.mainBot();
 				return textResult({
 					ok: false,
-					error: `only this group's admins (${adminNames})${main ? ` or the main bot (${main.name})` : ""} can change its setup; ask one of them with bot_message`,
+					error: `only this group's admins (${adminNames})${main ? ` or the main bot (${main.name})` : ""} can change its setup; ask one of them with message_bot`,
 				});
 			}
 			const touchesRoster =
@@ -649,7 +649,7 @@ export function createDeleteGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 				const main = handle.mainBot();
 				return textResult({
 					ok: false,
-					error: `only this group's admins (${adminNames})${main ? ` or the main bot (${main.name})` : ""} can delete it; ask one of them with bot_message`,
+					error: `only this group's admins (${adminNames})${main ? ` or the main bot (${main.name})` : ""} can delete it; ask one of them with message_bot`,
 				});
 			}
 			const deleted = await handle.deleteGroup({ groupId: resolved.groupId });
@@ -784,7 +784,7 @@ const updateBotSchema = type({
 	"name?": type("string").describe("New display name, 1–40 characters after trimming."),
 	"title?": type("string").describe("Short role label. Empty clears it."),
 	"description?": type("string").describe("One sentence saying what this bot is for. Empty clears it."),
-	"avatar?": type("string").describe("Face token from the bot_profile catalogue. Empty clears it."),
+	"avatar?": type("string").describe("Face token from the manage_bot_profile catalogue. Empty clears it."),
 	"color?": type("string").describe("One of the twelve catalogue hex colours. Empty clears it."),
 	"model?": type("string").describe(
 		"provider/id model selector, optionally with a :level suffix (see list_bot_models). Empty clears it back to the default.",
@@ -978,7 +978,7 @@ export function createCancelWorkTool(handle: BotTeamHandle): CustomTool<typeof c
 	};
 }
 
-const askBackSchema = type({
+const askDelegatorSchema = type({
 	workId: type("string").describe(
 		"The delegation reference from your prompt header, e.g. [Delegate w3-1a2b from Chief].",
 	),
@@ -987,22 +987,22 @@ const askBackSchema = type({
 	),
 });
 
-export type AskBackParams = typeof askBackSchema.infer;
+export type AskDelegatorParams = typeof askDelegatorSchema.infer;
 
-export function createAskBackTool(handle: BotTeamHandle): CustomTool<typeof askBackSchema> {
+export function createAskDelegatorTool(handle: BotTeamHandle): CustomTool<typeof askDelegatorSchema> {
 	return {
-		name: "ask_back",
+		name: "ask_delegator",
 		label: "Ask the delegator back",
 		loadMode: "essential",
-		description: askBackDescription.trim(),
-		parameters: askBackSchema,
+		description: askDelegatorDescription.trim(),
+		parameters: askDelegatorSchema,
 		approval: () => ({ tier: "write", policy: "allow" }),
-		async execute(_toolCallId: string, params: AskBackParams): Promise<AgentToolResult<unknown, unknown>> {
+		async execute(_toolCallId: string, params: AskDelegatorParams): Promise<AgentToolResult<unknown, unknown>> {
 			const sender = handle.sender();
 			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
 			const question = params.question.trim();
 			if (!question) return textResult({ ok: false, error: "question must not be empty" });
-			const answered = await handle.askBack({ workId: params.workId.trim(), fromBotId: sender, question });
+			const answered = await handle.askDelegator({ workId: params.workId.trim(), fromBotId: sender, question });
 			if ("error" in answered) return textResult({ ok: false, error: answered.error });
 			return textResult({ ok: true, workId: params.workId.trim(), reply: answered.reply });
 		},
@@ -1016,8 +1016,8 @@ export function createAskBackTool(handle: BotTeamHandle): CustomTool<typeof askB
 // client-core's bot-team renderer, in text form.
 
 export type BotTeamRenderKind =
-	| "bot_profile"
-	| "bot_message"
+	| "manage_bot_profile"
+	| "message_bot"
 	| "list_bots"
 	| "create_bot"
 	| "create_group"
@@ -1033,7 +1033,7 @@ export type BotTeamRenderKind =
 	| "delegate_bot"
 	| "check_work"
 	| "cancel_work"
-	| "ask_back";
+	| "ask_delegator";
 
 type BotRenderArgs = Record<string, unknown>;
 
@@ -1063,9 +1063,9 @@ function describeBotCall(kind: BotTeamRenderKind, args: BotRenderArgs | undefine
 			return "templates";
 		case "post_to_group":
 			return `post to ${botFrameText(args?.group, 40) || "group"}`;
-		case "bot_message":
+		case "message_bot":
 			return `${botFrameText(args?.mode, 12) || "message"} → ${botFrameText(args?.to, 40) || "?"}`;
-		case "bot_profile":
+		case "manage_bot_profile":
 			return args?.action === "get"
 				? "own profile"
 				: `update profile${botFrameText(args?.name, 40) ? ` → ${botFrameText(args?.name, 40)}` : ""}`;
@@ -1079,7 +1079,7 @@ function describeBotCall(kind: BotTeamRenderKind, args: BotRenderArgs | undefine
 			return args?.workId ? `work ${botFrameText(args?.workId, 24)}` : "delegations";
 		case "cancel_work":
 			return `cancel ${botFrameText(args?.workId, 24) || "work"}`;
-		case "ask_back":
+		case "ask_delegator":
 			return `ask back on ${botFrameText(args?.workId, 24) || "work"}`;
 	}
 }
@@ -1190,11 +1190,11 @@ function botResultLines(kind: BotTeamRenderKind, parsed: Record<string, unknown>
 			}
 			break;
 		}
-		case "bot_message": {
+		case "message_bot": {
 			if (typeof parsed.reply === "string") push(botFrameText(parsed.reply, 160));
 			break;
 		}
-		case "bot_profile": {
+		case "manage_bot_profile": {
 			push(`${String(parsed.name ?? "")} ${String(parsed.avatar ?? "")}`.trim());
 			break;
 		}
@@ -1232,7 +1232,7 @@ function botResultLines(kind: BotTeamRenderKind, parsed: Record<string, unknown>
 			push(`${String(work?.workId ?? work?.id ?? "")} · ${String(work?.status ?? "")}`.trim());
 			break;
 		}
-		case "ask_back": {
+		case "ask_delegator": {
 			if (typeof parsed.reply === "string") push(botFrameText(parsed.reply, 160));
 			break;
 		}

@@ -6,4 +6,4 @@ Only the MAIN bot may delete bots, and never the main bot itself (move the main 
 
 Deletion scrubs the bot's whole footprint: every session it owns (branches promoted out of its conversation included), its memory, its delegation records, and its name from every group's member list (a room it alone populated is deleted with it). Its routines are disabled, not deleted — they stay visible in the task center for the person to remove. An explicit workspace folder (possibly the person's own project) is never touched.
 
-Before deleting, be sure: check `list_bots` and, if the bot holds work you cannot see, ask it with `bot_message` first. Deleting is not how you disagree with a teammate.
+Before deleting, be sure: check `list_bots` and, if the bot holds work you cannot see, ask it with `message_bot` first. Deleting is not how you disagree with a teammate.

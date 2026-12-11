@@ -17,7 +17,7 @@
  *   construction. Offering them made bots answer "no other agents" when asked
  *   about their team, because the tool named like discovery was describing a
  *   different set. The bot's peer surface is its own: `list_bots` discovery,
- *   `bot_message` private messages, `post_to_group` for rooms.
+ *   `message_bot` private messages, `post_to_group` for rooms.
  *
  * `ask` is NOT on this list. The reference harness removes its own
  * `ask_user_question` only because bots get a different questionnaire tool in
@@ -27,7 +27,7 @@
  *
  * The list is deliberately short. Anything not named here stays available in a
  * bot session: file tools, memory, knowledge, the question card, scheduled
- * tasks and the bot's own `bot_profile` tool are the bot's working surface, not
+ * tasks and the bot's own `manage_bot_profile` tool are the bot's working surface, not
  * workbench-only extras.
  */
 

@@ -1,7 +1,7 @@
 /**
  * The faces, colours and avatar tokens a bot may legally wear.
  *
- * The desktop look picker and the model-facing `bot_profile` tool share this
+ * The desktop look picker and the model-facing `manage_bot_profile` tool share this
  * catalogue so a value one side writes is a value the other side can read.
  * Aora body ids are listed here, rather than imported from `@aora-bot/react`,
  * because the plugin compile of the bot lane cannot resolve that package.
@@ -224,7 +224,7 @@ export function validateBotAvatar(avatar: string, fallbackId: string): { ok: tru
 	return { ok: true };
 }
 
-/** The catalogue `bot_profile` get returns, so the model does not invent ids. */
+/** The catalogue `manage_bot_profile` get returns, so the model does not invent ids. */
 export function botLookCatalog(): {
 	families: readonly string[];
 	styles: { aora: readonly string[]; pet: readonly string[] };

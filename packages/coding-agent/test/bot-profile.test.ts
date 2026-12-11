@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AORA_BODY_IDS, BOT_FACE_FAMILIES, BOT_TINTS, PET_BODY_IDS } from "@musepi/pi-coding-agent/bots/look";
 import { readBot, readBotPersona, writeBot, writeBotPersonaPart } from "@musepi/pi-coding-agent/bots/store";
-import { createBotProfileTool } from "@musepi/pi-coding-agent/tools/bot-profile";
+import { createManageBotProfileTool } from "@musepi/pi-coding-agent/tools/manage-bot-profile";
 
 function tempAgentDir(): string {
 	delete process.env.MUSEPI_BOT_WORKSPACE;
@@ -39,14 +39,14 @@ function seed(
 }
 
 async function run(agentDir: string, args: Record<string, unknown>, botId = "marvin") {
-	const tool = createBotProfileTool({ botId, agentDir: () => agentDir });
+	const tool = createManageBotProfileTool({ botId, agentDir: () => agentDir });
 	const result = (await tool.execute("call", args as never, undefined, {} as never, undefined)) as {
 		content: Array<{ text: string }>;
 	};
 	return JSON.parse(result.content[0]!.text) as Record<string, unknown>;
 }
 
-describe("bot_profile", () => {
+describe("manage_bot_profile", () => {
 	test("get returns the current look and the legal catalogue", async () => {
 		const agentDir = tempAgentDir();
 		seed(agentDir);
@@ -164,7 +164,7 @@ describe("bot_profile", () => {
 	});
 
 	test("get and update declare read and auto-approved write tiers", () => {
-		const tool = createBotProfileTool({ botId: "marvin", agentDir: () => tempAgentDir() });
+		const tool = createManageBotProfileTool({ botId: "marvin", agentDir: () => tempAgentDir() });
 		const approval = tool.approval;
 		expect(typeof approval).toBe("function");
 		if (typeof approval !== "function") return;

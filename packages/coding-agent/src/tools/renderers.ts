@@ -174,8 +174,8 @@ export const toolRenderers: Record<string, ToolRenderer> = {
 	write: writeToolRenderer as ToolRenderer,
 	// The bot team's verbs: one factory closes over the kind, same shaping as
 	// the GUI cards (target in the title, parsed result lines in the body).
-	bot_profile: createBotTeamToolRenderer("bot_profile") as ToolRenderer,
-	bot_message: createBotTeamToolRenderer("bot_message") as ToolRenderer,
+	manage_bot_profile: createBotTeamToolRenderer("manage_bot_profile") as ToolRenderer,
+	message_bot: createBotTeamToolRenderer("message_bot") as ToolRenderer,
 	list_bots: createBotTeamToolRenderer("list_bots") as ToolRenderer,
 	create_bot: createBotTeamToolRenderer("create_bot") as ToolRenderer,
 	create_group: createBotTeamToolRenderer("create_group") as ToolRenderer,
@@ -191,7 +191,7 @@ export const toolRenderers: Record<string, ToolRenderer> = {
 	delegate_bot: createBotTeamToolRenderer("delegate_bot") as ToolRenderer,
 	check_work: createBotTeamToolRenderer("check_work") as ToolRenderer,
 	cancel_work: createBotTeamToolRenderer("cancel_work") as ToolRenderer,
-	ask_back: createBotTeamToolRenderer("ask_back") as ToolRenderer,
+	ask_delegator: createBotTeamToolRenderer("ask_delegator") as ToolRenderer,
 };
 
 // Wire the xd:// render delegation. Injected (instead of the xdev module

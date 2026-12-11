@@ -6305,7 +6305,7 @@ a.tr-tool-search-title:hover {
 	}
 }
 
-/* A silent note from another bot (`bot_message(mode: "note")`). It is an aside
+/* A silent note from another bot (`message_bot(mode: "note")`). It is an aside
  * INSIDE the conversation, so it takes the L1 aside treatment — tint plus a
  * hairline — rather than a floating card: a note must not outrank the messages it
  * is quieter than. */

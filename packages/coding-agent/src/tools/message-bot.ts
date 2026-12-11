@@ -1,5 +1,5 @@
 /**
- * `bot_message` — how one bot talks to another.
+ * `message_bot` — how one bot talks to another.
  *
  * Three modes, because they answer three different needs and collapsing them
  * would lose the distinction that matters to the receiver:
@@ -24,7 +24,7 @@
 import { type } from "@musepi/musepi-type";
 import type { AgentToolResult, CustomTool } from "../extensibility/custom-tools/types";
 
-const botMessageSchema = type({
+const messageBotSchema = type({
 	to: type("string").describe(
 		"Target bot: its id, or its display name when that name is unambiguous among this team's bots.",
 	),
@@ -39,10 +39,10 @@ const botMessageSchema = type({
 	),
 });
 
-export type BotMessageParams = typeof botMessageSchema.infer;
+export type BotMessageParams = typeof messageBotSchema.infer;
 
 /** What the daemon injects: the team roster the tool resolves against. */
-export interface BotMessageHandle {
+export interface MessageBotHandle {
 	/** This session's bot, or null when the session is not a bot's own. */
 	sender(): string | null;
 	/** Resolve a recipient by id or unambiguous display name. */
@@ -59,14 +59,14 @@ function textResult(value: unknown): AgentToolResult<unknown, unknown> {
 	return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }
 
-export function createBotMessageTool(handle: BotMessageHandle): CustomTool<typeof botMessageSchema> {
+export function createMessageBotTool(handle: MessageBotHandle): CustomTool<typeof messageBotSchema> {
 	return {
-		name: "bot_message",
+		name: "message_bot",
 		label: "Message a bot",
 		loadMode: "essential",
 		description:
 			"Message another bot on this team. mode=ask when you need an answer to continue; mode=tell to hand on finished work (the receiver is woken); mode=note to leave a silent note the receiver reads next time it works — a note never wakes it and never starts a turn. The receiver does not see this conversation, so the message must stand alone.",
-		parameters: botMessageSchema,
+		parameters: messageBotSchema,
 		approval: () => ({ tier: "write", policy: "allow" }),
 		async execute(_toolCallId: string, params: BotMessageParams): Promise<AgentToolResult<unknown, unknown>> {
 			const sender = handle.sender();

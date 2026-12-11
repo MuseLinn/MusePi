@@ -14,7 +14,7 @@ describe("renderBotTeamSection", () => {
 		expect(text).toContain("create_bot");
 		expect(text).toContain("create_group");
 		expect(text).toContain("post_to_group");
-		expect(text).toContain("bot_message");
+		expect(text).toContain("message_bot");
 		expect(text).toContain("只有你自己，还没有其他 bot");
 		expect(text).toContain("你是主 bot");
 	});

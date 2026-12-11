@@ -2,7 +2,7 @@
  * Tracked delegations between bots: one file per delegation under
  * `<agentDir>/works/<id>.json`.
  *
- * `bot_message` is a plain message: ask waits, tell fires and forgets. A
+ * `message_bot` is a plain message: ask waits, tell fires and forgets. A
  * delegation is a piece of work with a lifecycle — running, done with a
  * reply, failed, or cancelled by the bot that handed it out — and the caller
  * needs a reference it can check and cancel later instead of blocking its

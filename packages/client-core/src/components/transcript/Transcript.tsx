@@ -1093,7 +1093,7 @@ function renderCustomMessage({
 		);
 	}
 	if (customType === "bot-note") {
-		// A silent note from another bot: `bot_message(mode: "note")`. It is drawn
+		// A silent note from another bot: `message_bot(mode: "note")`. It is drawn
 		// as its own row so the reader can tell it apart from a message that woke
 		// this bot — the mode exists precisely because those differ.
 		const note =

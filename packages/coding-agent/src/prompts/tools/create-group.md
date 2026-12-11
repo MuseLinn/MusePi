@@ -5,6 +5,6 @@ Create a group (room): several bots sharing one timeline.
 - **`bulletin`** — optional shared notice every member reads before speaking in the room.
 - **`responder`** — who answers a line when nobody is named: `member` (one bot, default), `everyone` (each member in turn), `mentions` (only when named), or `auto` (a model decides, falling back to `responderBot`). **`responderBot`** — the member `member`/`auto` point at; must be a member of the new group.
 
-Only the MAIN bot may create groups. Check `list_bots` first for exact member ids. If you are not the main bot, ask the main bot with `bot_message` (mode `ask`) to create it.
+Only the MAIN bot may create groups. Check `list_bots` first for exact member ids. If you are not the main bot, ask the main bot with `message_bot` (mode `ask`) to create it.
 
 Creating a group does not post anything into it. Afterwards, talk in it with `post_to_group`; members answer in their own sessions and their lines land in the room timeline. Each member keeps its own conversation, model and working folder.

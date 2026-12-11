@@ -6,7 +6,7 @@ import {
 	type BotTeamHandle,
 	type BotTeamWork,
 	createArchiveBotTool,
-	createAskBackTool,
+	createAskDelegatorTool,
 	createCancelWorkTool,
 	createCheckWorkTool,
 	createCreateBotTool,
@@ -171,7 +171,7 @@ function team(senderId: string) {
 			work.status = "cancelled";
 			return { workId: work.id, status: work.status };
 		},
-		askBack: async input => {
+		askDelegator: async input => {
 			const work = works.find(row => row.id === input.workId);
 			if (!work || work.toBotId !== input.fromBotId) return { error: "not handed to this bot" };
 			work.question = input.question;
@@ -224,7 +224,7 @@ describe("create_bot", () => {
 		const result = await run(createCreateBotTool(handle), { name: "Coder" });
 		expect(result.ok).toBe(false);
 		expect(String(result.error)).toContain("Chief");
-		expect(String(result.error)).toContain("bot_message");
+		expect(String(result.error)).toContain("message_bot");
 		expect(createdBots).toHaveLength(0);
 	});
 
@@ -456,7 +456,7 @@ describe("update_bot", () => {
 	});
 });
 
-describe("delegate_bot / check_work / cancel_work / ask_back", () => {
+describe("delegate_bot / check_work / cancel_work / ask_delegator", () => {
 	test("delegate returns a reference; check lists it; cancel marks it", async () => {
 		const { handle, works } = team("chief");
 		const delegated = await run(createDelegateBotTool(handle), { to: "Writer", task: "画图" });
@@ -484,16 +484,16 @@ describe("delegate_bot / check_work / cancel_work / ask_back", () => {
 		expect(String(result.error)).toContain("not handed out by this bot");
 	});
 
-	test("ask_back only works for the receiver and records the exchange", async () => {
+	test("ask_delegator only works for the receiver and records the exchange", async () => {
 		const { handle, works } = team("chief");
 		await run(createDelegateBotTool(handle), { to: "Writer", task: "画图" });
 		const asReceiver = { ...handle, sender: () => "writer" };
-		const result = await run(createAskBackTool(asReceiver), { workId: "w1-aa", question: "尺寸？" });
+		const result = await run(createAskDelegatorTool(asReceiver), { workId: "w1-aa", question: "尺寸？" });
 		expect(result.ok).toBe(true);
 		expect(result.reply).toBe("1200×630");
 		expect(works[0]).toMatchObject({ question: "尺寸？", questionAnswer: "1200×630" });
-		// The delegator cannot ask_back its own delegation.
-		const wrong = await run(createAskBackTool(handle), { workId: "w1-aa", question: "？" });
+		// The delegator cannot ask_delegator its own delegation.
+		const wrong = await run(createAskDelegatorTool(handle), { workId: "w1-aa", question: "？" });
 		expect(wrong.ok).toBe(false);
 	});
 

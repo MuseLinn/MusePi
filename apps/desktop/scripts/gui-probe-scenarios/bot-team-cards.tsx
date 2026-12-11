@@ -45,7 +45,7 @@ const SAMPLES: Sample[] = [
 		args: { name: "Coder" },
 		result: json({
 			ok: false,
-			error: 'only the main bot (Chief, id "chief") can create bots; ask it with bot_message (mode "ask") and state exactly what to create',
+			error: 'only the main bot (Chief, id "chief") can create bots; ask it with message_bot (mode "ask") and state exactly what to create',
 		}),
 	},
 	{
@@ -71,7 +71,7 @@ const SAMPLES: Sample[] = [
 	},
 	{
 		id: "message",
-		name: "bot_message",
+		name: "message_bot",
 		args: { to: "Writer", mode: "ask", message: "封面用什么尺寸？" },
 		result: json({
 			ok: true,
@@ -83,7 +83,7 @@ const SAMPLES: Sample[] = [
 	},
 	{
 		id: "profile",
-		name: "bot_profile",
+		name: "manage_bot_profile",
 		args: { action: "get" },
 		result: json({ ok: true, id: "chief", name: "Chief", avatar: "orbs", color: "#2563eb", persona: { identity: "", soul: "", user: "" }, families: [], styles: {}, colors: [] }),
 	},
