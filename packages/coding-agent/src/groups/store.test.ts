@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
 	adminsOf,
 	type GroupIdentity,
+	goalRunAfterWrite,
 	groupWorkspaceDir,
 	listGroups,
 	readGroup,
@@ -164,5 +165,74 @@ describe("a room's shared to-do list", () => {
 			}),
 		);
 		expect(readGroup("design", agentDir)?.todos).toEqual([{ id: "ok", text: "kept", createdAt: 3 }]);
+	});
+});
+
+describe("goalRunAfterWrite + hold", () => {
+	const goal = (status: "active" | "paused" | "done", objective = "上线"): GroupIdentity["goal"] => ({
+		objective,
+		status,
+		updatedAt: 1,
+	});
+
+	it("starts a run for a new active goal, coordinated by the first admin", () => {
+		const next = goalRunAfterWrite(room({ goal: goal("active"), adminIds: ["ruanqing"] }), 100);
+		expect(next.goalRun).toMatchObject({
+			status: "working",
+			coordinatorBotId: "ruanqing",
+			turnCount: 0,
+			objective: "上线",
+		});
+		// No admins stored: the first member coordinates.
+		const fallback = goalRunAfterWrite(room({ goal: goal("active") }), 100);
+		expect(fallback.goalRun?.coordinatorBotId).toBe("hagen");
+	});
+
+	it("pauses, resumes and closes the run with the goal; a new objective restarts it", () => {
+		const running = goalRunAfterWrite(room({ goal: goal("active") }), 100);
+		const paused = goalRunAfterWrite({ ...running, goal: goal("paused") }, 200);
+		expect(paused.goalRun?.status).toBe("paused");
+		const resumed = goalRunAfterWrite({ ...paused, goal: goal("active") }, 300);
+		expect(resumed.goalRun).toMatchObject({ status: "working", turnCount: 0 });
+		const done = goalRunAfterWrite({ ...resumed, goal: goal("done") }, 400);
+		expect(done.goalRun?.status).toBe("done");
+		// Same objective re-activated after done starts a FRESH run (turnCount resets).
+		const restarted = goalRunAfterWrite({ ...done, goal: goal("active") }, 500);
+		expect(restarted.goalRun).toMatchObject({ status: "working", turnCount: 0 });
+		// A different objective replaces the run wholesale.
+		const replaced = goalRunAfterWrite({ ...restarted, goal: goal("active", "改版") }, 600);
+		expect(replaced.goalRun).toMatchObject({ objective: "改版", turnCount: 0 });
+		// Unchanged active goal: same record back (callers skip the rewrite).
+		const same = goalRunAfterWrite(restarted, 700);
+		expect(same).toBe(restarted);
+	});
+
+	it("round-trips hold and goalRun through the record, and drops a malformed run", () => {
+		const agentDir = tempAgentDir();
+		writeGroup(
+			room({
+				hold: true,
+				goal: goal("active"),
+				goalRun: {
+					status: "working",
+					coordinatorBotId: "hagen",
+					objective: "上线",
+					turnCount: 3,
+					maxTurns: 20,
+					updatedAt: 9,
+				},
+			}),
+			agentDir,
+		);
+		const read = readGroup("design", agentDir);
+		expect(read?.hold).toBe(true);
+		expect(read?.goalRun).toMatchObject({ turnCount: 3, status: "working" });
+		mkdirSync(join(agentDir, "groups", "design"), { recursive: true });
+		writeFileSync(
+			join(agentDir, "groups", "design", "group.json"),
+			JSON.stringify({ id: "design", name: "Design", memberIds: ["hagen"], goalRun: { junk: 1 } }),
+		);
+		expect(readGroup("design", agentDir)?.goalRun).toBeUndefined();
+		expect(readGroup("design", agentDir)?.name).toBe("Design");
 	});
 });

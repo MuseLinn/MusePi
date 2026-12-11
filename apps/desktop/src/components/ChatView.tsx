@@ -136,6 +136,7 @@ import {
 	approvalsIslandPod,
 	asksIslandPod,
 	groupGoalIslandPod,
+	groupHoldIslandPod,
 	type IslandWorkView,
 	jobsIslandPod,
 	sessionGoalIslandPod,
@@ -3854,10 +3855,34 @@ export function ChatView({
 		},
 		[rpc, roomId, room?.goal],
 	);
+	/** Hold/resume from the island pod: same read-modify-write as the goal. */
+	const setRoomHold = useCallback(
+		(held: boolean): void => {
+			if (!rpc || !roomId) return;
+			void rpc
+				.request<RoomSettingsValue | null>("group.get", { id: roomId })
+				.then(current => {
+					if (!current) return undefined;
+					return rpc.request("group.upsert", { ...current, hold: held || undefined });
+				})
+				.then(() => rpc.request<RoomSettingsValue[]>("group.list", {}))
+				.then(list => {
+					const found = Array.isArray(list) ? list.find(entry => entry.id === roomId) : undefined;
+					if (found) setRoom(found);
+				})
+				.catch(() => {});
+		},
+		[rpc, roomId],
+	);
 	const roomGoalPods: IslandPodModel[] = [
 		groupGoalIslandPod({
 			goal: roomGoal && roomGoal.status !== "done" ? roomGoal : undefined,
+			goalRun: room?.goalRun,
 			onSetStatus: setRoomGoalStatus,
+		}),
+		groupHoldIslandPod({
+			held: room?.hold === true,
+			onResume: () => setRoomHold(false),
 		}),
 	].filter((pod): pod is IslandPodModel => pod !== null);
 	// A room's delegations: works handed out or received by any member.

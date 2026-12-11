@@ -128,22 +128,48 @@ export function jobsIslandPod({
  *  the room settings pane keeps. */
 export function groupGoalIslandPod({
 	goal,
+	goalRun,
 	onSetStatus,
 }: {
 	goal: { objective: string; status: "active" | "paused" | "done"; byBotId?: string } | undefined;
+	goalRun?: { status: string; turnCount: number; maxTurns: number } | undefined;
 	onSetStatus(status: "active" | "paused" | "done"): void;
 }): IslandPodModel | null {
 	if (!goal || goal.status === "done") return null;
 	const statusLabel = goal.status === "paused" ? t("general.goalStatusPaused") : t("general.goalStatusActive");
+	const runMeta =
+		goalRun && goalRun.status === "working"
+			? `${goalRun.turnCount}/${goalRun.maxTurns}`
+			: goalRun?.status === "limit"
+				? t("agents.goalRunLimit")
+				: undefined;
 	return {
 		id: "group-goal",
 		icon: <Target size={14} />,
 		label: goal.objective,
-		meta: statusLabel,
+		meta: runMeta ?? statusLabel,
 		panelLabel: t("agents.groupsGoal"),
 		panel: (
 			<div className="gui-island-goal">
 				<div className="gui-island-goal-objective">{goal.objective}</div>
+				{goalRun ? (
+					<div className="gui-room-settings-hint">
+						{t("agents.goalRunProgress", {
+							status:
+								goalRun.status === "working"
+									? t("agents.workStatusRunning")
+									: goalRun.status === "done"
+										? t("agents.workStatusDone")
+										: goalRun.status === "failed"
+											? t("agents.workStatusFailed")
+											: goalRun.status === "limit"
+												? t("agents.goalRunLimit")
+												: t("general.goalStatusPaused"),
+							turn: String(goalRun.turnCount),
+							max: String(goalRun.maxTurns),
+						})}
+					</div>
+				) : null}
 				<div className="gui-goal-actions">
 					{goal.status === "active" ? (
 						<button type="button" className="gui-goal-btn" onClick={() => onSetStatus("paused")}>
@@ -160,6 +186,28 @@ export function groupGoalIslandPod({
 					)}
 					<button type="button" className="gui-goal-btn" onClick={() => onSetStatus("done")}>
 						{t("general.goalStatusComplete")}
+					</button>
+				</div>
+			</div>
+		),
+	};
+}
+
+/** A held room: nobody can post until it resumes. The pod says so where the
+ *  person already looks, and resumes it in place. */
+export function groupHoldIslandPod({ held, onResume }: { held: boolean; onResume(): void }): IslandPodModel | null {
+	if (!held) return null;
+	return {
+		id: "group-hold",
+		icon: <Pause size={14} />,
+		label: t("agents.groupsHeld"),
+		panelLabel: t("agents.groupsHeld"),
+		panel: (
+			<div className="gui-island-goal">
+				<div className="gui-island-goal-objective">{t("agents.groupsHoldHint")}</div>
+				<div className="gui-goal-actions">
+					<button type="button" className="gui-goal-btn gui-goal-btn--primary" onClick={onResume}>
+						<Play size={13} /> {t("agents.groupsResume")}
 					</button>
 				</div>
 			</div>

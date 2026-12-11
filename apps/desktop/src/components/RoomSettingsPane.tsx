@@ -42,6 +42,13 @@ export interface RoomSettingsValue {
 	members?: Array<{ id: string; name: string }>;
 	bulletin?: string;
 	goal?: { objective: string; status: "active" | "paused" | "done"; byBotId?: string; updatedAt?: number };
+	goalRun?: {
+		status: "working" | "paused" | "done" | "limit" | "failed";
+		coordinatorBotId: string;
+		turnCount: number;
+		maxTurns: number;
+	};
+	hold?: boolean;
 	responder?: Responder;
 	pinned?: boolean;
 	hidden?: boolean;
@@ -188,6 +195,9 @@ export function RoomSettingsPane({
 	 *  that is out of the way, and the switch that puts it back has to be where
 	 *  the room's other facts are. */
 	const [hidden, setHidden] = useState(room?.hidden === true);
+	/** Held rooms take no messages from anyone until resumed — a switch, like
+	 *  hidden, because pausing a room is a glance-and-flip act, not a form. */
+	const [hold, setHold] = useState(room?.hold === true);
 	/** The room's admins as resolved (stored list, first member as fallback). */
 	const [admins, setAdmins] = useState<string[]>(() => (room ? roomAdmins(room) : []));
 
@@ -198,6 +208,7 @@ export function RoomSettingsPane({
 		setResponder(room?.responder ?? { kind: "member", botId: room?.memberIds[0] ?? "" });
 		setPicked(new Set(room?.memberIds ?? []));
 		setHidden(room?.hidden === true);
+		setHold(room?.hold === true);
 		setTodos(room?.todos ?? []);
 		setAdmins(room ? roomAdmins(room) : []);
 	}, [room]);
@@ -351,6 +362,14 @@ export function RoomSettingsPane({
 		setHidden(next);
 		void writeRoom({ hidden: next }).then(ok => {
 			if (!ok) setHidden(!next);
+		});
+	};
+
+	const toggleHold = (): void => {
+		const next = !hold;
+		setHold(next);
+		void writeRoom({ hold: next }).then(ok => {
+			if (!ok) setHold(!next);
 		});
 	};
 
@@ -653,7 +672,49 @@ export function RoomSettingsPane({
 							))}
 						</div>
 					) : null}
+					{room?.goalRun ? (
+						<span className="gui-room-settings-hint" data-goal-run>
+							{t("agents.goalRunProgress", {
+								status: t(
+									room.goalRun.status === "working"
+										? "agents.workStatusRunning"
+										: room.goalRun.status === "done"
+											? "agents.workStatusDone"
+											: room.goalRun.status === "failed"
+												? "agents.workStatusFailed"
+												: room.goalRun.status === "limit"
+													? "agents.goalRunLimit"
+													: "general.goalStatusPaused",
+								),
+								turn: String(room.goalRun.turnCount),
+								max: String(room.goalRun.maxTurns),
+							})}
+						</span>
+					) : null}
 					<span className="gui-room-settings-hint">{t("agents.groupsGoalHint")}</span>
+				</div>
+
+				{/* Hold: the room takes no messages from anyone until resumed,
+				 *  and the goal run stops with it. A switch beside the goal it
+				 *  pauses, because holding is how a person says "not now" to
+				 *  the whole room at once. */}
+				<div className="gui-room-settings-row gui-room-settings-switch">
+					<span className="gui-room-settings-switch-copy">
+						<span className="gui-room-settings-label">{t("agents.groupsHold")}</span>
+						<span className="gui-room-settings-hint">{t("agents.groupsHoldHint")}</span>
+					</span>
+					<button
+						type="button"
+						role="switch"
+						aria-checked={hold}
+						aria-label={t("agents.groupsHold")}
+						data-room-hold={hold ? "true" : "false"}
+						className={`gui-toggle${hold ? " gui-toggle--on" : ""}`}
+						disabled={busy}
+						onClick={toggleHold}
+					>
+						<span className="gui-toggle-knob" />
+					</button>
 				</div>
 
 				{/* Four rules as ONE segmented row plus the chosen rule's own line,

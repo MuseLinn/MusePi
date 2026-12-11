@@ -130,6 +130,7 @@ export interface BotTeamHandle {
 		removeMemberIds?: string[];
 		adminIds?: string[];
 		goal?: { objective?: string; status?: "active" | "paused" | "done" };
+		hold?: boolean;
 	}): { groupId: string; name: string; memberIds: string[]; adminIds: string[] } | { error: string };
 	/** Apply one action to a room's shared to-do list (members or the main
 	 *  bot; the membership gate lives at the tool layer). */
@@ -498,6 +499,9 @@ const updateGroupSchema = type({
 	"goalStatus?": type
 		.enumerated("active", "paused", "done")
 		.describe("Change the goal's status without touching its objective. The group must already have a goal."),
+	"hold?": type("boolean").describe(
+		"true holds the room (nobody can post, the goal loop stops); false resumes it. Leave unset to keep the current state.",
+	),
 });
 
 export type UpdateGroupParams = typeof updateGroupSchema.infer;
@@ -611,6 +615,7 @@ export function createUpdateGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 							},
 						}
 					: {}),
+				...(params.hold !== undefined ? { hold: params.hold } : {}),
 			});
 			if ("error" in updated) return textResult({ ok: false, error: updated.error });
 			handle.onChanged?.();

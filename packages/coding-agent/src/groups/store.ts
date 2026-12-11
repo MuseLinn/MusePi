@@ -43,6 +43,27 @@ export interface GroupGoal {
 	updatedAt: number;
 }
 
+/**
+ * An active goal's autonomous run (OpenMausBot's goal-run shape, trimmed):
+ * a coordinator member advances the objective in bounded turns until the
+ * goal is marked done, the turn budget runs out, or the room is paused /
+ * held. `objective` snapshots the goal this run belongs to — a new
+ * objective replaces the run wholesale (see {@link goalRunAfterWrite}).
+ */
+export type GroupGoalRunStatus = "working" | "paused" | "done" | "limit" | "failed";
+
+export interface GroupGoalRun {
+	status: GroupGoalRunStatus;
+	coordinatorBotId: string;
+	objective: string;
+	turnCount: number;
+	maxTurns: number;
+	updatedAt: number;
+}
+
+/** Default turn budget for one goal run. */
+export const GROUP_GOAL_RUN_MAX_TURNS = 20;
+
 /** 房间共享待办的一条。 */
 export interface GroupTodo {
 	id: string;
@@ -72,6 +93,13 @@ export interface GroupIdentity {
 	bulletin?: string;
 	/** 房间的目标：共同目的，岛上常驻、每轮注入成员上下文。 */
 	goal?: GroupGoal;
+	/** 目标的自主推进轮次（协调者逐轮推进）；由 {@link goalRunAfterWrite} 维护。 */
+	goalRun?: GroupGoalRun;
+	/**
+	 * 房间被按住：没人能再往里发消息（人或 bot），直到有人解除。
+	 * 目标推进循环在按住期间也停摆。解除走 `update_group` 的 `hold` 或房间设置。
+	 */
+	hold?: boolean;
 	/** 房间自己的工作目录；缺席 = 不设，成员各用自己的。 */
 	workspace?: string;
 	/**
@@ -202,6 +230,8 @@ function pickGroup(group: GroupIdentity): GroupIdentity {
 	if (group.responder) picked.responder = group.responder;
 	if (group.bulletin !== undefined) picked.bulletin = group.bulletin;
 	if (group.goal) picked.goal = { ...group.goal };
+	if (group.goalRun) picked.goalRun = { ...group.goalRun };
+	if (group.hold === true) picked.hold = true;
 	if (group.workspace !== undefined) picked.workspace = group.workspace;
 	if (group.todos !== undefined) picked.todos = group.todos.map(todo => ({ ...todo }));
 	if (group.pinned === true) picked.pinned = true;
@@ -249,7 +279,7 @@ function responderFrom(value: unknown): GroupResponder | undefined {
  * 一条坏记录不该让整份房间读不出来 —— 那会把房间从列表里抹掉，比丢一条待办
  * 严重得多。所以逐条校验、只留形状对的：没有 id 或没有正文的不是一条待办。
  */
-function todosFrom(value: unknown): GroupTodo[] {
+export function todosFrom(value: unknown): GroupTodo[] {
 	if (!Array.isArray(value)) return [];
 	const todos: GroupTodo[] = [];
 	for (const raw of value) {
@@ -336,6 +366,79 @@ function goalFrom(value: unknown): GroupGoal | undefined {
 	};
 }
 
+/** goalRun 的解析：形状对的留、其余丢（坏 run 不该让房间读不出来，循环靠缺席自愈）。 */
+function goalRunFrom(value: unknown): GroupGoalRun | undefined {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+	const run = value as {
+		status?: unknown;
+		coordinatorBotId?: unknown;
+		objective?: unknown;
+		turnCount?: unknown;
+		maxTurns?: unknown;
+		updatedAt?: unknown;
+	};
+	if (typeof run.objective !== "string" || !run.objective.trim()) return undefined;
+	if (typeof run.coordinatorBotId !== "string" || !run.coordinatorBotId) return undefined;
+	const status =
+		run.status === "paused" || run.status === "done" || run.status === "limit" || run.status === "failed"
+			? run.status
+			: "working";
+	const num = (v: unknown, fallback: number): number =>
+		typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback;
+	return {
+		status,
+		coordinatorBotId: run.coordinatorBotId,
+		objective: run.objective.trim(),
+		turnCount: num(run.turnCount, 0),
+		maxTurns: Math.max(1, num(run.maxTurns, GROUP_GOAL_RUN_MAX_TURNS)),
+		updatedAt: num(run.updatedAt, 0),
+	};
+}
+
+/**
+ * Reconcile the autonomous goal run after any whole-record write that may
+ * have changed the goal (upsert, update_group): the ONE transition table
+ * both writers share, so the run can never disagree with the goal it
+ * belongs to.
+ *
+ * - goal done/absent → a live run closes as done;
+ * - goal paused → a working run pauses with it;
+ * - goal active → no run / stale objective / finished run starts fresh
+ *   (coordinator = first admin, else first member); a paused run resumes.
+ *
+ * Returns the same record when nothing changes (callers skip the rewrite).
+ */
+export function goalRunAfterWrite(group: GroupIdentity, now: number = Date.now()): GroupIdentity {
+	const run = group.goalRun;
+	const goal = group.goal;
+	if (!goal || goal.status === "done") {
+		if (run && run.status !== "done") return { ...group, goalRun: { ...run, status: "done", updatedAt: now } };
+		return group;
+	}
+	if (goal.status === "paused") {
+		if (run?.status === "working") return { ...group, goalRun: { ...run, status: "paused", updatedAt: now } };
+		return group;
+	}
+	// goal active
+	if (run?.objective === goal.objective && run.status !== "done") {
+		if (run.status === "paused") return { ...group, goalRun: { ...run, status: "working", updatedAt: now } };
+		return group;
+	}
+	const coordinatorBotId = adminsOf(group)[0] ?? group.memberIds[0] ?? "";
+	if (!coordinatorBotId) return group;
+	return {
+		...group,
+		goalRun: {
+			status: "working",
+			coordinatorBotId,
+			objective: goal.objective,
+			turnCount: 0,
+			maxTurns: GROUP_GOAL_RUN_MAX_TURNS,
+			updatedAt: now,
+		},
+	};
+}
+
 /** 解析出来的对象转成房间；缺 id/name，或成员列表不是字符串数组的 JSON 不是房间。 */
 function toGroup(value: Record<string, unknown>): GroupIdentity | null {
 	const { id, name, memberIds } = value;
@@ -356,6 +459,9 @@ function toGroup(value: Record<string, unknown>): GroupIdentity | null {
 	if (typeof value.bulletin === "string") group.bulletin = value.bulletin;
 	const goal = goalFrom(value.goal);
 	if (goal) group.goal = goal;
+	const goalRun = goalRunFrom(value.goalRun);
+	if (goalRun) group.goalRun = goalRun;
+	if (value.hold === true) group.hold = true;
 	if (typeof value.workspace === "string") group.workspace = value.workspace;
 	const todos = todosFrom(value.todos);
 	if (todos.length > 0) group.todos = todos;

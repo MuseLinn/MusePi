@@ -26,12 +26,14 @@ import {
 	type GroupGoalStatus,
 	type GroupIdentity,
 	type GroupTodo,
+	goalRunAfterWrite,
 	invalidGroupIdMessage,
 	isValidGroupId,
 	listGroups,
 	mutateGroupTodos,
 	readGroup,
 	responderOf,
+	todosFrom,
 	writeGroup,
 } from "../../groups/store";
 import type { DaemonService } from "./types";
@@ -69,6 +71,9 @@ export interface GroupServiceDeps {
 		roomSessionId: string,
 		message: { speaker: { kind: "person" } | { kind: "bot"; botId: string }; text: string },
 	): Promise<void>;
+	/** Kick the autonomous goal loop after a write that left an active goal
+	 *  with a working run (upsert, send). Absent = identity-only mode. */
+	kickGoalRun?(groupId: string): void;
 }
 
 const IDENTITY_ONLY: GroupServiceDeps = {
@@ -158,6 +163,19 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, bots: 
 		if (typeof params.workspace !== "string") throw new Error(`${route}: workspace must be a string`);
 		identity.workspace = params.workspace;
 	}
+	// The shared to-do list round-trips through upsert: the settings pane
+	// read-modify-writes the whole identity and expects the list it read to
+	// survive a bulletin edit (dropping it here wiped the room's list on any
+	// settings save). Parsed with the store's own reader — bad rows drop,
+	// the list never refuses the write.
+	if (params.todos !== undefined) {
+		const todos = todosFrom(params.todos);
+		if (todos.length > 0) identity.todos = todos;
+	}
+	if (typeof params.hold === "boolean") identity.hold = params.hold;
+	// goalRun is deliberately NOT taken from params: it is daemon-owned
+	// loop state, and a stale client copy would rewind the turn count.
+	// upsert() preserves the stored run and reconciles it with the goal.
 	// Booleans are a whole-identity replace, so an explicit `false` must clear
 	// them: the settings pane sends the identity it read, and a `hidden: false`
 	// that got dropped would make un-hiding a room impossible.
@@ -230,7 +248,18 @@ export class GroupService implements DaemonService {
 
 	upsert(params: Record<string, unknown> = {}): { ok: true } {
 		const agentDir = this.#dir();
-		writeGroup(toUpsertIdentity("group.upsert", params, listBots(agentDir)), agentDir);
+		const identity = toUpsertIdentity("group.upsert", params, listBots(agentDir));
+		// The goal run is daemon-owned loop state: carry the stored record
+		// over (a stale client copy must never rewind it), then reconcile
+		// it with the goal this write just set — start, pause, resume or
+		// close, through the store's one transition table.
+		const stored = readGroup(identity.id, agentDir);
+		if (stored?.goalRun) identity.goalRun = stored.goalRun;
+		const adjusted = goalRunAfterWrite(identity);
+		writeGroup(adjusted, agentDir);
+		if (adjusted.goal?.status === "active" && adjusted.goalRun?.status === "working") {
+			this.#deps.kickGoalRun?.(adjusted.id);
+		}
 		return { ok: true };
 	}
 
@@ -293,7 +322,12 @@ export class GroupService implements DaemonService {
 		const agentDir = this.#dir();
 		const group = readGroup(groupId, agentDir);
 		if (!group) throw new Error(`group.send: unknown group "${groupId}"`);
-		return runRoomTurn(
+		if (group.hold === true) {
+			throw new Error(
+				`group.send: room "${group.name}" is held; resume it in the room settings (or with update_group hold=false) before sending`,
+			);
+		}
+		const result = await runRoomTurn(
 			{
 				roomSession,
 				runMemberTurn: async input => {
@@ -319,6 +353,10 @@ export class GroupService implements DaemonService {
 					: {}),
 			},
 		);
+		// A human turn is also a goal-run beat: with an active goal the
+		// coordinator keeps advancing after the room falls quiet.
+		this.#deps.kickGoalRun?.(groupId);
+		return result;
 	}
 
 	/**

@@ -282,3 +282,75 @@ describe("GroupService todos", () => {
 		expect(service.todo({ id: "design", action: "remove", todoId: "gone" }).todos).toEqual([]);
 	});
 });
+
+describe("GroupService hold + goal runs", () => {
+	it("an upsert round-trip keeps the room's to-dos (the settings pane writes whole)", () => {
+		const agentDir = seeded();
+		const service = new GroupService(agentDir, fakeDeps());
+		service.upsert({ id: "design", name: "Design", memberIds: ["hagen", "leo"] });
+		service.todo({ id: "design", action: "add", text: "整理 r15" });
+		// The pane read-modify-writes the whole identity for a bulletin edit;
+		// the list it read must survive the write intact.
+		const current = service.get({ id: "design" })!;
+		service.upsert({ ...current, bulletin: "只在工作日回" });
+		expect(service.get({ id: "design" })?.todos?.map(todo => todo.text)).toEqual(["整理 r15"]);
+		expect(service.get({ id: "design" })?.bulletin).toBe("只在工作日回");
+	});
+
+	it("a held room refuses send; resuming lets it through", async () => {
+		const agentDir = seeded();
+		const appended: string[] = [];
+		const service = new GroupService(
+			agentDir,
+			fakeDeps({
+				roomSession: async () => "room-session",
+				runMemberTurn: async () => "收到",
+				appendRoomMessage: async (_id, message) => {
+					appended.push(message.text);
+				},
+			}),
+		);
+		service.upsert({ id: "design", name: "Design", memberIds: ["hagen", "leo"], hold: true });
+		await expect(service.send({ id: "design", text: "在吗" })).rejects.toThrow(/held/);
+		expect(appended).toEqual([]);
+		const current = service.get({ id: "design" })!;
+		service.upsert({ ...current, hold: false });
+		const result = await service.send({ id: "design", text: "在吗" });
+		expect(result.spoke).toHaveLength(1);
+	});
+
+	it("an active-goal upsert starts a run and kicks the loop; done closes it", () => {
+		const kicks: string[] = [];
+		const service = new GroupService(
+			seeded(),
+			fakeDeps({
+				kickGoalRun: groupId => {
+					kicks.push(groupId);
+				},
+			}),
+		);
+		service.upsert({
+			id: "design",
+			name: "Design",
+			memberIds: ["hagen", "leo"],
+			goal: { objective: "上线", status: "active" },
+		});
+		const room = service.get({ id: "design" });
+		expect(room?.goalRun).toMatchObject({ status: "working", coordinatorBotId: "hagen", turnCount: 0 });
+		expect(kicks).toEqual(["design"]);
+		// The run record is daemon-owned: a stale client copy in the next
+		// whole-record write must not rewind it — progress survives a rename.
+		service.upsert({
+			...service.get({ id: "design" })!,
+			name: "Design2",
+			goalRun: { ...room!.goalRun!, turnCount: 99 },
+		});
+		expect(service.get({ id: "design" })?.goalRun?.turnCount).toBe(0);
+		// Done closes the run and stops kicking.
+		kicks.length = 0;
+		const current = service.get({ id: "design" })!;
+		service.upsert({ ...current, goal: { ...current.goal!, status: "done" } });
+		expect(service.get({ id: "design" })?.goalRun?.status).toBe("done");
+		expect(kicks).toEqual([]);
+	});
+});

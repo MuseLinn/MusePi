@@ -284,6 +284,12 @@ export const agents = {
 	"agents.groupsGoalHint":
 		"One shared objective every member works toward; it heads the island and rides into each member's turns.",
 	"agents.groupsGoalStatus": "Goal status",
+	"agents.groupsHold": "Hold room",
+	"agents.groupsHoldHint": "Nobody can post while held, and the goal run pauses. Resume to reopen the room.",
+	"agents.groupsHeld": "Room on hold",
+	"agents.groupsResume": "Resume room",
+	"agents.goalRunProgress": "Goal run: {status} · {turn}/{max} turns",
+	"agents.goalRunLimit": "Turn budget spent",
 	"agents.asksWaiting": "Waiting for your answer",
 	"agents.worksTitle": "Delegations",
 	"agents.worksRunningLabel": "{count} delegations running",

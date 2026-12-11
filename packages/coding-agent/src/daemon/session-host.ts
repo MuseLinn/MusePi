@@ -90,6 +90,7 @@ import {
 	adminsOf,
 	deleteGroup,
 	type GroupIdentity,
+	goalRunAfterWrite,
 	groupWorkspaceDir,
 	listGroups,
 	mutateGroupTodos,
@@ -1416,6 +1417,8 @@ export class DaemonSessionHost {
 	 *  delegator's `answer_work` call fires. The chat-reply path races the same
 	 *  waiter (first answer wins); see askDelegatorOnWork. */
 	#workQuestionWaiters = new Map<string, (answer: string) => void>();
+	/** Rooms whose autonomous goal loop is currently driving turns. */
+	#goalRunsInFlight = new Set<string>();
 	setOnExtensionNotification(handler: (channel: string, message: ExtensionNotificationMessage) => void): void {
 		this.#onExtensionNotification = handler;
 	}
@@ -1505,6 +1508,9 @@ export class DaemonSessionHost {
 		this.#idleScanner = setInterval(() => this.#scanIdle(), IDLE_SCAN_INTERVAL_MS);
 		this.#idleScanner.unref?.();
 		sweepEmptySessionDirs();
+		// Goal runs survive a daemon restart on disk; resume the working ones
+		// once construction settles (the loop reads the store fresh anyway).
+		queueMicrotask(() => this.resumeGoalRunsOnBoot());
 	}
 
 	/**
@@ -2064,6 +2070,7 @@ export class DaemonSessionHost {
 						return { error: "this group has no goal to change the status of; set its objective first" };
 					}
 				}
+				if (input.hold !== undefined) next.hold = input.hold || undefined;
 				if (input.adminIds !== undefined)
 					next.adminIds = input.adminIds.length > 0 ? [...input.adminIds] : undefined;
 				if (input.responderKind !== undefined || input.responderBotId !== undefined) {
@@ -2086,7 +2093,13 @@ export class DaemonSessionHost {
 									: { kind: "auto" }
 								: { kind: "member", botId: pointed ?? "" };
 				}
-				writeGroup(next, dir);
+				// Reconcile the autonomous goal run with the goal this write
+				// set (start / pause / resume / close), then kick it live.
+				const adjusted = goalRunAfterWrite(next);
+				writeGroup(adjusted, dir);
+				if (adjusted.goal?.status === "active" && adjusted.goalRun?.status === "working") {
+					this.startGoalRun(adjusted.id);
+				}
 				return {
 					groupId: next.id,
 					name: next.name,
@@ -2361,6 +2374,14 @@ export class DaemonSessionHost {
 		skipped?: string;
 	}> {
 		const agentDir = this.agentDir();
+		const heldGroup = readGroup(input.groupId, agentDir);
+		if (heldGroup?.hold === true) {
+			return {
+				spoke: [],
+				failed: [],
+				skipped: `room "${heldGroup.name}" is held; resume it in the room settings (or with update_group hold=false) before posting`,
+			};
+		}
 		const route = async (groupId: string, text: string) => {
 			const group = readGroup(groupId, agentDir);
 			if (!group) return { kind: "none" as const, reason: "no-member" as const };
@@ -2384,7 +2405,7 @@ export class DaemonSessionHost {
 			}
 			return resolveAutoChoice(choice, members, routed.fallbackBotId);
 		};
-		return runRoomTurn(
+		const result = await runRoomTurn(
 			{
 				roomSession: async groupId => (await this.createSession({ groupId })).sessionId,
 				runMemberTurn: memberInput => this.runRoomMemberTurn(memberInput),
@@ -2399,6 +2420,123 @@ export class DaemonSessionHost {
 				postedBy: { kind: "bot", botId: input.fromBotId },
 			},
 		);
+		this.startGoalRun(input.groupId);
+		return result;
+	}
+
+	/** Resume every working goal run found on disk (daemon restart). */
+	resumeGoalRunsOnBoot(): void {
+		try {
+			for (const group of listGroups(this.agentDir())) {
+				if (group.goal?.status === "active" && group.goalRun?.status === "working" && group.hold !== true) {
+					this.startGoalRun(group.id);
+				}
+			}
+		} catch {
+			// Boot resume is best-effort: the loop also kicks on the next
+			// room write or message.
+		}
+	}
+
+	/** Start (or note) a room's autonomous goal loop. Idempotent while in
+	 *  flight; the loop itself re-reads the record every turn, so a kick
+	 *  after every relevant write is the whole synchronisation needed. */
+	startGoalRun(groupId: string): void {
+		if (this.#goalRunsInFlight.has(groupId)) return;
+		void this.runGoalLoop(groupId).catch(error => {
+			logger.warn("goal run loop failed", {
+				groupId,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		});
+	}
+
+	/**
+	 * The autonomous goal loop: the coordinator member advances the room
+	 * goal one turn at a time until the goal is done (by its own
+	 * `update_group`, or by saying so), the turn budget ends, the goal is
+	 * paused/replaced, or the room is held. Every turn re-reads the record,
+	 * so person writes and bot writes interleave safely; a turn that fails
+	 * stops the run as `failed` rather than spinning.
+	 */
+	async runGoalLoop(groupId: string): Promise<void> {
+		if (this.#goalRunsInFlight.has(groupId)) return;
+		this.#goalRunsInFlight.add(groupId);
+		try {
+			for (;;) {
+				const dir = this.agentDir();
+				const group = readGroup(groupId, dir);
+				if (!group || group.hold === true) return;
+				const run = group.goalRun;
+				const goal = group.goal;
+				if (run?.status !== "working" || !goal || goal.status !== "active") return;
+				if (run.objective !== goal.objective) return;
+				if (run.turnCount >= run.maxTurns) {
+					writeGroup({ ...group, goalRun: { ...run, status: "limit", updatedAt: Date.now() } }, dir);
+					return;
+				}
+				const coordinator = group.memberIds.includes(run.coordinatorBotId)
+					? run.coordinatorBotId
+					: (adminsOf(group)[0] ?? group.memberIds[0]);
+				if (!coordinator) return;
+				const roomSessionId = this.findGroupSession(groupId) ?? (await this.createSession({ groupId })).sessionId;
+				const promptText = [
+					`[目标推进 ${run.turnCount + 1}/${run.maxTurns}] 房间目标：「${goal.objective}」`,
+					`你是这个目标的协调者：只做这一步真正需要的事并简短汇报进展；需要别人做的部分用 delegate_bot 分派并在汇报里点名。`,
+					`目标达成后调用 update_group 把 goalStatus 设为 done 并说明依据；还没达成不要提前收尾。用 group_todo 维护待办。`,
+				].join(String.fromCharCode(10));
+				let reply: string | null;
+				try {
+					reply = await this.runRoomMemberTurn({
+						botId: coordinator,
+						groupId,
+						roomSessionId,
+						text: promptText,
+						addressed: "picked",
+					});
+				} catch (error) {
+					const current = readGroup(groupId, dir);
+					if (current?.goalRun?.status === "working") {
+						writeGroup(
+							{ ...current, goalRun: { ...current.goalRun, status: "failed", updatedAt: Date.now() } },
+							dir,
+						);
+					}
+					logger.warn("goal run turn failed", {
+						groupId,
+						error: error instanceof Error ? error.message : String(error),
+					});
+					return;
+				}
+				const trimmed = reply?.trim() ?? "";
+				if (trimmed) {
+					await this.appendRoomMessage(roomSessionId, {
+						speaker: { kind: "bot", botId: coordinator },
+						text: trimmed,
+					});
+				}
+				const after = readGroup(groupId, dir);
+				if (!after?.goalRun) return;
+				const saidDone = /目标(已)?(完成|达成)|goal (complete|completed|done|achieved)/i.test(trimmed);
+				const goalDone = after.goal?.status === "done";
+				const nextRun = {
+					...after.goalRun,
+					turnCount: after.goalRun.turnCount + 1,
+					updatedAt: Date.now(),
+				};
+				if (goalDone || saidDone) {
+					const closedGoal =
+						saidDone && after.goal && after.goal.status !== "done"
+							? { ...after.goal, status: "done" as const, updatedAt: Date.now() }
+							: after.goal;
+					writeGroup({ ...after, goal: closedGoal, goalRun: { ...nextRun, status: "done" as const } }, dir);
+					return;
+				}
+				writeGroup({ ...after, goalRun: nextRun }, dir);
+			}
+		} finally {
+			this.#goalRunsInFlight.delete(groupId);
+		}
 	}
 
 	/** Offered only in a bot's own session: the model can change this bot's

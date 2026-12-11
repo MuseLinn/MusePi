@@ -816,6 +816,7 @@ export class DaemonServer {
 				roomSession: async groupId => (await this.#host.createSession({ groupId })).sessionId,
 				runMemberTurn: input => this.#host.runRoomMemberTurn(input),
 				appendRoomMessage: (sessionId, message) => this.#host.appendRoomMessage(sessionId, message),
+				kickGoalRun: groupId => this.#host.startGoalRun(groupId),
 			}),
 		);
 		// 收编第四刀（设计稿 §2 目标形态）：terminal-core builtin 插件单元——
