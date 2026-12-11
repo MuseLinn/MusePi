@@ -3433,16 +3433,7 @@
  * bare, so without this the rows sit flush against both edges and the
  * `overflow: hidden` above shears the right-hand key chips. Left/right match
  * .gui-dialog-head (16px / 12px) so the body text lines up with the title. */
-.gui-shortcuts-body {
-	min-height: 0;
-	padding: 14px 12px 16px 16px;
-	/* Owned here rather than as a Tailwind gap-* utility: the generated
-	 * tailwind.out.css is content-scanned and only carries the utilities the
-	 * scanned sources asked for, so an arbitrary gap-N silently does nothing and
-	 * the sections butt together. That spacing has to outrank the gap between a
-	 * group heading and its first row, or the groups read as one list. */
-	gap: 32px;
-}
+/* Body inset lives on the scroller below (16px / 12px, matching the head). */
 /* The lede is a sibling of .gui-dialog-head, not a child of .gui-shortcuts-body,
  * so the body's inset does not reach it — without its own the sentence starts
  * flush against the dialog's left edge. Same 16px / 12px as the head. */
@@ -3464,22 +3455,25 @@
 	display: flex;
 	flex-direction: column;
 }
-.gui-shortcuts-grid {
-	display: grid;
-	grid-template-columns: 1fr;
-	gap: 0 32px;
-	/* Grow as well as shrink. The flex basis is the full list height, so the
-	 * grid absorbs the whole overflow on its own and stops 122px into a 164px
-	 * slot — leaving 42px of dead space at the dialog's bottom edge. grow:1
-	 * takes it back. Measured on a 420px-tall window; reverting this reproduces
-	 * both numbers. */
+.gui-shortcuts-scroll {
 	flex: 1 1 auto;
 	min-height: 0;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	/* Scroll-edge feathering is the shared frame's job now (ScrollEdgeBlur
-	 * bands driven by useScrollShadow flags on this scroller). */
 	overflow-x: clip;
+	padding: 14px 12px 16px 16px;
+}
+/* Sections flow through CSS multicol: the browser balances the two columns
+ * automatically while groups stay whole (break-inside below) and reading
+ * order stays column-major. No manual column assignment to maintain — a new
+ * registry group just joins the flow. */
+.gui-shortcuts-cols {
+	columns: 2;
+	column-gap: 32px;
+}
+.gui-shortcut-section {
+	break-inside: avoid;
+	margin-bottom: 18px;
 }
 .gui-shortcuts-foot {
 	display: flex;
@@ -3488,15 +3482,10 @@
 }
 /* One column on a narrow window: two 400px columns of key chips wrap the
  * combos instead of listing them. */
-@media (min-width: 720px) {
-	.gui-shortcuts-grid {
-		grid-template-columns: 1fr 1fr;
+@media (max-width: 719px) {
+	.gui-shortcuts-cols {
+		columns: 1;
 	}
-}
-/* A stretched grid item hands its height to this column's flex children; without
- * this they absorb the deficit and their rows collide. */
-.gui-shortcuts-body > * {
-	flex-shrink: 0;
 }
 .gui-shortcut-group {
 	margin: 0 0 8px;
@@ -3530,6 +3519,7 @@
 	white-space: nowrap;
 }
 .gui-shortcut-tips {
+	break-inside: avoid;
 	margin: 4px 0 0;
 	padding: 0;
 	list-style: none;

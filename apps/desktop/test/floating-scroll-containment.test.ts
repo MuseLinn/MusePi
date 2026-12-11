@@ -127,7 +127,7 @@ const SURFACES: readonly Surface[] = [
 		kind: "menu",
 		portal: false,
 	},
-	{ file: "apps/desktop/src/styles/gui-chrome.css", selector: ".gui-shortcuts-grid", kind: "dialog", portal: true },
+	{ file: "apps/desktop/src/styles/gui-chrome.css", selector: ".gui-shortcuts-scroll", kind: "dialog", portal: true },
 	{
 		file: "apps/desktop/src/styles/gui-chrome.css",
 		selector: ".gui-instance-manager-body",

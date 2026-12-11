@@ -29,13 +29,12 @@ import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
  *   - The registry fires `SHORTCUTS_CHANGED_EVENT`, so a dialog left open
  *     while the user rebinds in Settings updates rather than going stale.
  *
- * Divergence: openchamber hand-assigns each section to a column and says so.
- * We do too, for the same reason — greedy packing keeps the columns balanced
- * but scrambles reading order (a reader would meet 会话 next to 布局), and
- * reading order is the point of grouping. The assignment lives on the
- * registry entries (`column`), so this dialog only partitions; registry
- * order is preserved within a column. Rebinding itself lives in
- * 设置 → 快捷键; the footer button there is the way in.
+ * Layout: sections flow through CSS multicol (`columns: 2`, groups kept
+ * whole via `break-inside: avoid`), so the browser balances the column
+ * heights while reading order stays column-major — the same order a
+ * hand assignment would produce, without either column sitting half-empty
+ * when the registry grows. Rebinding itself lives in 设置 → 快捷键; the
+ * footer button there is the way in.
  */
 
 interface ShortcutSection {
@@ -64,54 +63,23 @@ export function ShortcutsDialog({
 		return () => window.removeEventListener(SHORTCUTS_CHANGED_EVENT, onChanged);
 	}, [open]);
 
-	const gridRef = useRef<HTMLDivElement>(null);
-	useScrollShadow(gridRef);
+	const scrollRef = useRef<HTMLDivElement>(null);
+	useScrollShadow(scrollRef);
 
-	const columns = useMemo<ShortcutSection[][]>(() => {
-		const byColumn = [new Map<string, ShortcutEntry[]>(), new Map<string, ShortcutEntry[]>()];
+	const sections = useMemo<ShortcutSection[]>(() => {
+		const byGroup = new Map<string, ShortcutEntry[]>();
 		for (const entry of SHORTCUTS) {
 			// Entries without a group still belong in the dialog; park them
 			// under an untitled bucket rather than dropping them.
-			const byGroup = byColumn[entry.column ?? 1];
 			const key = entry.groupKey ?? "";
 			const bucket = byGroup.get(key);
 			if (bucket) bucket.push(entry);
 			else byGroup.set(key, [entry]);
 		}
-		return byColumn.map(byGroup => [...byGroup].map(([groupKey, entries]) => ({ groupKey, entries })));
+		return [...byGroup].map(([groupKey, entries]) => ({ groupKey, entries }));
 	}, []);
 
-	const left = columns[0];
-	const right = columns[1];
 	const paletteBinding = getEntry("search") ? bindingLabel("search") : "";
-
-	const renderColumn = (column: ShortcutSection[], withTips: boolean) => (
-		<div className="gui-shortcuts-body flex min-w-0 flex-col">
-			{column.map(section => (
-				<section key={section.groupKey || "ungrouped"} className="flex flex-col gap-1.5">
-					{section.groupKey && (
-						<h4 className="gui-shortcut-group">{t(section.groupKey as Parameters<typeof t>[0])}</h4>
-					)}
-					{section.entries.map(entry => (
-						<div key={entry.id} className="gui-shortcut-row">
-							<span className="gui-shortcut-label">{t(entry.labelKey as Parameters<typeof t>[0])}</span>
-							<kbd className="gui-shortcut-key">{bindingLabel(entry.id)}</kbd>
-						</div>
-					))}
-				</section>
-			))}
-			{/* Pro tips ride the tail of the second column: the left one runs
-			    longer here, so a full-width block below both would leave a
-			    visible gap. They are emitted once, not per column — two columns
-			    each carried the pair and the dialog showed both. */}
-			{withTips && (
-				<ul className="gui-shortcut-tips">
-					<li>{t("general.shortcutTipsPalette", { shortcut: paletteBinding })}</li>
-					<li>{t("general.shortcutTipsRebind")}</li>
-				</ul>
-			)}
-		</div>
-	);
 
 	return (
 		<DialogFrame
@@ -128,9 +96,29 @@ export function ShortcutsDialog({
 			</div>
 			<p className="gui-shortcuts-lede">{t("general.keyboardShortcutsDesc")}</p>
 			<div className="gui-scroll-frame gui-shortcuts-frame">
-				<div ref={gridRef} className="gui-shortcuts-grid">
-					{renderColumn(left, false)}
-					{renderColumn(right, true)}
+				<div ref={scrollRef} className="gui-shortcuts-scroll">
+					<div className="gui-shortcuts-cols">
+						{sections.map(section => (
+							<section
+								key={section.groupKey || "ungrouped"}
+								className="gui-shortcut-section flex flex-col gap-1.5"
+							>
+								{section.groupKey && (
+									<h4 className="gui-shortcut-group">{t(section.groupKey as Parameters<typeof t>[0])}</h4>
+								)}
+								{section.entries.map(entry => (
+									<div key={entry.id} className="gui-shortcut-row">
+										<span className="gui-shortcut-label">{t(entry.labelKey as Parameters<typeof t>[0])}</span>
+										<kbd className="gui-shortcut-key">{bindingLabel(entry.id)}</kbd>
+									</div>
+								))}
+							</section>
+						))}
+						<ul className="gui-shortcut-tips">
+							<li>{t("general.shortcutTipsPalette", { shortcut: paletteBinding })}</li>
+							<li>{t("general.shortcutTipsRebind")}</li>
+						</ul>
+					</div>
 				</div>
 				<ScrollEdgeBlur edge="top" />
 				<ScrollEdgeBlur edge="end" />

@@ -15,9 +15,6 @@
 import { isMac, shortcutLabel } from "./shortcuts";
 
 export interface ShortcutEntry {
-	/** Reference-dialog column (0 = left). Absent means right; grouping and
-	 *  order within a column follow registry order. */
-	column?: 0 | 1;
 	id: string;
 	/** i18n key for the row title. */
 	labelKey: string;
@@ -42,7 +39,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘N",
 		editable: true,
 		groupKey: "shortcut group session",
-		column: 0,
 	},
 	{
 		// Tab cycling stays ⌘-prefixed so it cannot collide with panel-surfaces'
@@ -53,7 +49,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘tab",
 		editable: true,
 		groupKey: "shortcut group session",
-		column: 0,
 	},
 	{
 		id: "tab-prev",
@@ -62,7 +57,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘⇧tab",
 		editable: true,
 		groupKey: "shortcut group session",
-		column: 0,
 	},
 	{
 		id: "search",
@@ -71,7 +65,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘K",
 		editable: true,
 		groupKey: "shortcut group session",
-		column: 0,
 	},
 	{
 		id: "settings",
@@ -80,7 +73,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘,",
 		editable: true,
 		groupKey: "shortcut group session",
-		column: 0,
 	},
 	{
 		id: "open-folder",
@@ -89,7 +81,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘O",
 		editable: true,
 		groupKey: "shortcut group session",
-		column: 0,
 	},
 	{
 		id: "capture-screen",
@@ -98,7 +89,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘⇧S",
 		editable: true,
 		groupKey: "shortcut group composer",
-		column: 0,
 	},
 	{
 		id: "send",
@@ -107,7 +97,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘↩",
 		editable: true,
 		groupKey: "shortcut group composer",
-		column: 0,
 	},
 	{
 		id: "quote",
@@ -116,7 +105,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘L",
 		editable: true,
 		groupKey: "shortcut group selection",
-		column: 0,
 	},
 	{
 		id: "ask",
@@ -125,7 +113,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘⇧L",
 		editable: true,
 		groupKey: "shortcut group selection",
-		column: 0,
 	},
 	{
 		id: "toggle-sidebar",
@@ -174,7 +161,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘↓",
 		editable: true,
 		groupKey: "shortcut group transcript",
-		column: 0,
 	},
 	{
 		id: "find-in-chat",
@@ -183,7 +169,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⌘F",
 		editable: true,
 		groupKey: "shortcut group transcript",
-		column: 0,
 	},
 	{
 		id: "stop",
@@ -192,7 +177,6 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		def: "⎋",
 		editable: false,
 		groupKey: "shortcut group transcript",
-		column: 0,
 	},
 	{
 		id: "editor-definition-peek",

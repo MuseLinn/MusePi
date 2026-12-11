@@ -223,16 +223,18 @@ export default {
 			await new Promise(resolve => setTimeout(resolve, 300));
 		},
 		async measure(body) {
+			const cols = body.querySelector(".gui-shortcuts-cols");
 			return {
 				edgeBands: countAll(body, ".gui-shortcuts-frame > .gui-edge-blur"),
 				manageButtons: countAll(body, ".gui-shortcuts-foot .gui-btn"),
-				columns: countAll(body, ".gui-shortcuts-grid > div"),
+				columnCount: cols ? getComputedStyle(cols).columnCount : null,
+				sections: countAll(body, ".gui-shortcuts-cols > .gui-shortcut-section"),
 			};
 		},
 		expect: {
 			edgeBands: 2,
 			manageButtons: 1,
-			columns: 2,
+			columnCount: "2",
 		},
 	},
 } satisfies Record<string, GuiScenario>;
