@@ -33,8 +33,6 @@ export interface NotificationFaceProps {
 	/** Right-hand column: the relative stamp, then the unread dot. */
 	time: string;
 	unread?: boolean;
-	/** A count pill above the time (a collapsed stack's member count). */
-	count?: number;
 	/** Rendered after the time — the feed's "edited" label, a stack's controls. */
 	trailing?: ReactNode;
 	/** Who sent it, when the note names a sender (a bot's display label):
@@ -55,7 +53,6 @@ export function NotificationFace({
 	details,
 	time,
 	unread = false,
-	count,
 	trailing,
 	senderLabel,
 	avatar,
@@ -72,11 +69,6 @@ export function NotificationFace({
 				{details && <span className="gui-notification-details-line">{details}</span>}
 			</span>
 			<span className="gui-notification-trailing">
-				{count !== undefined && count > 1 && (
-					<span className="gui-notification-stack-count" aria-hidden="true">
-						{count}
-					</span>
-				)}
 				<span className="gui-notification-time">{time}</span>
 				{trailing}
 				{unread && <span className="gui-notification-unread-dot" aria-hidden="true" />}

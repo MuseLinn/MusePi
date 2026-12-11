@@ -788,9 +788,9 @@ export function SettingsNav({
 					<Icon name="rocket" className="h-4 w-4" />
 					<span className="gui-settings-nav-label">{t("settings.onboarding")}</span>
 				</button>
-				{/* The getting-started rail entry can be hidden from its panel;
-				 * this is the way back (the shell clears the hide and selects
-				 * the destination). Literal event name, like its neighbours. */}
+				{/* The getting-started rail capsule can be hidden from its panel;
+				 * this is the way back (the shell clears the hide and opens
+				 * the floating panel). Literal event name, like its neighbours. */}
 				<button
 					type="button"
 					className="gui-settings-nav"

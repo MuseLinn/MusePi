@@ -495,7 +495,10 @@ describe("NotificationCenter", () => {
 		// The head opens the stack instead of the note.
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(4);
 		expect(document.querySelectorAll('[data-child="true"]').length).toBe(3);
-		expect(document.querySelectorAll(".gui-notification-stack-count").length).toBe(1);
+		// No count pill anywhere once expanded: the count lives in the
+		// collapsed header, and an open stack's members ARE the count — a
+		// badge on the head contradicted the visible pile (reported).
+		expect(document.querySelectorAll(".gui-notification-stack-count").length).toBe(0);
 		// An open stack is named BY ITS SOURCE above the head card, and the
 		// group's two controls live there — not below the last note.
 		const head = document.querySelector(".gui-notification-stack-head");

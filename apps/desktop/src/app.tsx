@@ -80,11 +80,15 @@ import { ConnectionGate } from "./components/ConnectionGate";
 import type { CreationMessage } from "./components/CreationModeRow";
 import { uploadAttachmentFiles } from "./components/composer/use-attachments";
 import { ErrorBoundary, RegionBoundary } from "./components/ErrorBoundary";
+import { GettingStartedCapsule } from "./components/GettingStartedCapsule";
 import {
+	completionStreak,
 	GETTING_STARTED_ARRIVED_EVENT,
 	GETTING_STARTED_CHANGED_EVENT,
 	GETTING_STARTED_OPEN_EVENT,
 	GETTING_STARTED_SHOW_EVENT,
+	GETTING_STARTED_STEPS,
+	type GettingStartedState,
 	type GettingStartedStepId,
 	pendingGettingStartedCount,
 	readGettingStarted,
@@ -1463,6 +1467,10 @@ function AppInner(): ReactNode {
 	/** The capability center owns the same slot with its own Cordis contribution
 	 *  (`sidebar.panel.capability`); the built-in panel is the offline fallback. */
 	const capabilityPanelContribution = selectSidebarPanelComponent(sidebarPanels, "capability");
+	/** The getting-started checklist floats from the rail capsule instead of
+	 *  docking (`sidebar.panel.gettingStarted`); no built-in fallback — the
+	 *  capsule renders only while this resolves. */
+	const gettingStartedContribution = selectSidebarPanelComponent(sidebarPanels, "gettingStarted");
 	/** Destinations a plugin contributed (`extensions.list.destinations`). An
 	 *  older daemon omits the field, which reads as no contributions. */
 	const contributedDestinations = useExtensionDestinations(rpc);
@@ -5527,25 +5535,28 @@ function AppInner(): ReactNode {
 	 *  shell opens the REAL entry point per step. The panel marks a row done
 	 *  only when this handler answers with the ARRIVED event — dispatched
 	 *  solely after the open actually happened (an unavailable capability
-	 *  center answers with a toast instead, and no arrival). The pending
-	 *  count and the rail-entry hide flag mirror from the panel's changed
-	 *  event (and cross-tab storage writes): the dot while steps remain, the
-	 *  destination filtered out of the rail while dismissed. Declared here,
-	 *  above the boot / connection / mini early returns, for the same reason
-	 *  as the unread subscription directly above. */
-	const [gettingStartedPending, setGettingStartedPending] = useState(() =>
-		pendingGettingStartedCount(readGettingStarted()),
+	 *  center answers with a toast instead, and no arrival). The capsule
+	 *  summary (done/total/streak) and the rail-entry hide flag mirror from
+	 *  the panel's changed event (and cross-tab storage writes); while
+	 *  dismissed the capsule is not mounted at all (a legacy card dismissal
+	 *  reads the same way), and Settings → 开始使用 opens it again. Declared
+	 *  here, above the boot / connection / mini early returns, for the same
+	 *  reason as the unread subscription directly above. */
+	const summarizeGettingStarted = (current: GettingStartedState) => ({
+		done: GETTING_STARTED_STEPS.length - pendingGettingStartedCount(current),
+		total: GETTING_STARTED_STEPS.length,
+		streakCurrent: completionStreak(current.doneAt).current,
+		dismissed: current.dismissed,
+	});
+	const [gettingStartedSummary, setGettingStartedSummary] = useState(() =>
+		summarizeGettingStarted(readGettingStarted()),
 	);
-	const [gettingStartedDismissed, setGettingStartedDismissed] = useState(() => readGettingStarted().dismissed);
-	// selectContributedDestination is defined below; the SHOW listener (back
-	// from Settings) reaches the latest one through this ref, the same
-	// pattern viewSwapRef uses for the destinations effect above.
-	const selectContributedRef = useRef((_id: string): void => {});
+	const [gettingStartedOpen, setGettingStartedOpen] = useState(false);
 	useEffect(() => {
-		const refreshPending = (): void => {
+		const refreshGettingStarted = (): void => {
 			const current = readGettingStarted();
-			setGettingStartedPending(pendingGettingStartedCount(current));
-			setGettingStartedDismissed(current.dismissed);
+			setGettingStartedSummary(summarizeGettingStarted(current));
+			if (current.dismissed) setGettingStartedOpen(false);
 		};
 		const onOpenStep = (event: Event): void => {
 			const id = (event as CustomEvent<string>).detail as GettingStartedStepId | undefined;
@@ -5574,30 +5585,20 @@ function AppInner(): ReactNode {
 		const onShowEntry = (): void => {
 			const current = readGettingStarted();
 			if (current.dismissed) writeGettingStarted({ ...current, dismissed: false });
-			refreshPending();
-			selectContributedRef.current("gettingStarted");
+			refreshGettingStarted();
+			setGettingStartedOpen(true);
 		};
 		window.addEventListener(GETTING_STARTED_OPEN_EVENT, onOpenStep);
 		window.addEventListener(GETTING_STARTED_SHOW_EVENT, onShowEntry);
-		window.addEventListener(GETTING_STARTED_CHANGED_EVENT, refreshPending);
-		window.addEventListener("storage", refreshPending);
+		window.addEventListener(GETTING_STARTED_CHANGED_EVENT, refreshGettingStarted);
+		window.addEventListener("storage", refreshGettingStarted);
 		return () => {
 			window.removeEventListener(GETTING_STARTED_OPEN_EVENT, onOpenStep);
 			window.removeEventListener(GETTING_STARTED_SHOW_EVENT, onShowEntry);
-			window.removeEventListener(GETTING_STARTED_CHANGED_EVENT, refreshPending);
-			window.removeEventListener("storage", refreshPending);
+			window.removeEventListener(GETTING_STARTED_CHANGED_EVENT, refreshGettingStarted);
+			window.removeEventListener("storage", refreshGettingStarted);
 		};
 	}, [openSettings, startNewTask, capabilityAvailable]);
-	// Hiding the getting-started rail entry from inside its own panel: if
-	// that panel is current, go home — the destination is filtered out of
-	// the rail below, so staying would strand an invisible selection.
-	useEffect(() => {
-		if (gettingStartedDismissed && contributedDestinationId === "gettingStarted") {
-			setContributedDestinationId(null);
-			viewSwapRef.current("chat");
-			revealSidePanel();
-		}
-	}, [gettingStartedDismissed, contributedDestinationId, revealSidePanel]);
 
 	// ── Boot / error page (opencode-style: splash while starting, error
 	// only when the local daemon can't be reached at all) ───────────────
@@ -5970,7 +5971,6 @@ function AppInner(): ReactNode {
 		setContributedDestinationId(id);
 		revealSidePanel();
 	};
-	selectContributedRef.current = selectContributedDestination;
 	/** Built-in destinations as plain data, so a plugin contribution can be
 	 *  merged over them by id (`mergeDestinations`). `order` keeps the groups
 	 *  apart: primary destinations first, the notification inbox last. */
@@ -6009,15 +6009,6 @@ function AppInner(): ReactNode {
 				revealSidePanel();
 			},
 		},
-		// The getting-started descriptor is plugin-owned (id/label/icon/panelId
-		// ride its Cordis registration); the host owns only the dot — pending
-		// steps while its panel is not current — and selection through the
-		// same contributed-destination path as any plugin lane.
-		gettingStarted: {
-			active: contributedDestinationId === "gettingStarted",
-			unread: gettingStartedPending > 0 && contributedDestinationId !== "gettingStarted",
-			onSelect: () => selectContributedDestination("gettingStarted"),
-		},
 		scheduled: {
 			morphIcon: { idle: ListTodo, current: CalendarClock },
 			active: scheduledOpen,
@@ -6054,16 +6045,13 @@ function AppInner(): ReactNode {
 			onSelect: () => viewSwapRef.current("notifications"),
 		},
 	};
-	// The getting-started destination is the one plugin row the host can
-	// hide: its panel's ⋯ menu sets the dismissed flag (a legacy card
-	// dismissal reads the same way), and Settings → 开始使用 brings it back.
 	const railDestinations: RailItem[] = railDestinationsFrom(
 		builtinDestinations,
 		contributedDestinations,
 		builtinDecorations,
 		contributedDestinationId,
 		selectContributedDestination,
-	).filter(item => !(item.id === "gettingStarted" && gettingStartedDismissed));
+	);
 	// The user picture replaced the rail's settings gear: the gear was a
 	// single-purpose button for a menu of account/session actions, so the
 	// picture now owns that slot and the menu (Settings / shortcuts / session
@@ -6107,6 +6095,24 @@ function AppInner(): ReactNode {
 				/>
 			)}
 		/>
+	);
+	/** The getting-started capsule rides at the rail's bottom edge, above the
+	 *  footer actions: a vertical pill (ring + count) in the narrow rail, a
+	 *  labelled pill in the wide one. It mounts only while the plugin panel
+	 *  resolves and the entry is not hidden; the popover it opens floats
+	 *  above the capsule and never displaces the second-tier column. */
+	const gettingStartedCapsule = gettingStartedContribution && !gettingStartedSummary.dismissed && (
+		<GettingStartedCapsule
+			done={gettingStartedSummary.done}
+			total={gettingStartedSummary.total}
+			streakCurrent={gettingStartedSummary.streakCurrent}
+			pending={gettingStartedSummary.done < gettingStartedSummary.total}
+			open={gettingStartedOpen}
+			onOpenChange={setGettingStartedOpen}
+			expanded={railExpanded}
+		>
+			<SlotComponentMount item={gettingStartedContribution} rpc={rpc} />
+		</GettingStartedCapsule>
 	);
 	/** The rail's footer keeps no trigger of its own: the instance entry moved
 	 *  into the account menu, leaving the account row as the one permanent
@@ -6176,7 +6182,12 @@ function AppInner(): ReactNode {
 					<AppRail
 						destinations={railDestinations}
 						account={railAccount}
-						footerActions={railFooter}
+						footerActions={
+							<>
+								{gettingStartedCapsule}
+								{railFooter}
+							</>
+						}
 						panelAvailable={(!pageDestinationActive || secondTierPanelVisible) && !settingsActive}
 						onTogglePanel={toggleSidebar}
 						onPeekPanel={peekEligible ? openPeek : undefined}

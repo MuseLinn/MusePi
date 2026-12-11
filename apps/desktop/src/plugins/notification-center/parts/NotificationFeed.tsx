@@ -1081,11 +1081,6 @@ export function NotificationFeed({
 													message={notificationPreview(copy.message)}
 													time={notificationRelativeTime(entry.createdAt, now, locale)}
 													unread={unread}
-													count={
-														stackKey && stackCount > 1 && !isChild && stackExpanded
-															? stackCount
-															: undefined
-													}
 													trailing={
 														entry.replaced ? (
 															<span className="gui-notification-edited">

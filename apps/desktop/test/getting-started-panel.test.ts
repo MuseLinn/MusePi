@@ -20,9 +20,13 @@ const PANEL_CSS = "apps/desktop/src/styles/gui-side-panel.css";
 const GLASS_CSS = "apps/desktop/src/styles/gui-glass.css";
 
 describe("getting-started panel", () => {
-	test("is a contributed second-tier pane, not a nested glass card", () => {
+	test("is a floating popover panel, not a docked pane or nested glass card", () => {
 		const src = read(PANEL);
-		expect(src).toContain("gui-contributed-slot");
+		// The capsule popover owns placement; the panel is flat content with a
+		// dialog role — never a rail destination pane (no gui-pane-side root).
+		expect(src).toContain('className="gui-getting-started-panel"');
+		expect(src).toContain('role="dialog"');
+		expect(src).not.toContain("gui-contributed-slot");
 		expect(src).toContain("gui-side-panel-scroll");
 		// The old bottom-docked card painted the shared liquid-glass material;
 		// the panel must not come back as an L1 pane in the glass sheet.

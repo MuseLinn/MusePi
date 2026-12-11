@@ -5,22 +5,27 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { MenuPopup } from "./MenuPopup";
 
 /**
- * "开始使用" second-tier panel — the rail destination's own left column.
+ * "开始使用" floating panel — opened from the vertical capsule at the bottom
+ * of the left rail (the host-owned `GettingStartedCapsule`), like the
+ * reference client's top-bar explore pill: a slim always-visible entry with
+ * ring + count, and the full checklist in a popover above it. It is NOT a
+ * rail destination and never replaces the second-tier column: the session
+ * list stays put while the popover floats over it.
  *
  * This panel is the Cordis plugin `musepi-getting-started` surface
  * (`sidebar.panel.gettingStarted`, see `src/plugins/getting-started/`): the
- * plugin registers the rail destination and this slot; the host mounts the
- * panel through the same contributed-pane path as the bot lane. Geometry
- * comes from `--gui-side-w` on the keeper, so a slot mount needs no props;
- * direct mounts (tests, probes) may pass width/collapsed like sibling panels.
+ * plugin contributes ONLY this slot's content; the host owns the capsule,
+ * the popover anchoring (shared `MenuPopup` flip) and the rail visibility.
+ * A slot mount receives the host rpc bridge and nothing else — geometry is
+ * the popover's own (384px column, viewport-clamped height, body scrolls).
  *
- * Layout follows the shared second-tier spec: a head (progress ring + title +
- * overflow menu), the ONE next step as a hero card, then grouped step rows —
- * every row carries an action label plus a one-line blurb saying what the step
- * buys — and a "your progress" section. The panel replaced the old
- * bottom-of-sidebar mini card: that narrow dock clipped its own overflow menu
- * and could not hold blurbs, groups or progress without becoming a second
- * session list.
+ * Inside: a head (progress ring + title + overflow menu), the ONE next step
+ * as a hero card, then grouped step rows — every row carries an action label
+ * plus a one-line blurb saying what the step buys — and a "your progress"
+ * section. It replaced first a bottom-of-sidebar mini card (its narrow dock
+ * clipped its own overflow menu), then a docked destination page (which
+ * displaced the session list to show a checklist — the wrong weight for a
+ * popover-shaped feature).
  *
  * Actions leave through window events, the seam every other cross-tree
  * navigation here uses (`musepi-open-capability`, `musepi-open-board`, …):
@@ -207,8 +212,9 @@ function dispatchGettingStarted(event: string, stepId?: GettingStartedStepId): v
 	window.dispatchEvent(new CustomEvent(event, stepId === undefined ? undefined : { detail: stepId }));
 }
 
-/** The thin progress ring: `done/total` as a conic band (no inline SVG). */
-function GettingStartedRing({ done, total }: { done: number; total: number }): ReactNode {
+/** The thin progress ring: `done/total` as a conic band (no inline SVG).
+ *  Shared with the rail capsule, which shows the same ring at pill size. */
+export function GettingStartedRing({ done, total }: { done: number; total: number }): ReactNode {
 	const ratio = total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
 	const band = "radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px))";
 	return (
@@ -226,15 +232,10 @@ function GettingStartedRing({ done, total }: { done: number; total: number }): R
 
 export function GettingStartedPanel({
 	rpc,
-	width,
-	collapsed,
 }: {
 	/** Host RPC bridge (slot mounts receive it); only the provider seed reads
 	 *  it. Absent on direct mounts/tests — the seed then simply never runs. */
 	rpc?: RpcClient | null;
-	/** Optional geometry override; plugin mounts inherit the CSS variable. */
-	width?: number;
-	collapsed?: boolean;
 }): ReactNode {
 	const [state, setState] = useState<GettingStartedState>(readGettingStarted);
 	const [menuOpen, setMenuOpen] = useState(false);
@@ -395,12 +396,7 @@ export function GettingStartedPanel({
 	};
 
 	return (
-		<aside
-			className={`gui-pane-side gui-pane-side--immersive gui-contributed-slot gui-side-panel gui-getting-started-panel flex h-full flex-shrink-0 flex-col overflow-hidden${collapsed ? " gui-pane-side--collapsed" : ""}`}
-			style={width === undefined ? undefined : { width: collapsed ? 0 : width }}
-			aria-label={t("settings.gettingStarted")}
-		>
-			<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
+		<div className="gui-getting-started-panel" role="dialog" aria-label={t("settings.gettingStarted")}>
 			<div className="gui-getting-started-head">
 				<GettingStartedRing done={doneCount} total={total} />
 				<div className="gui-getting-started-head-copy">
@@ -535,6 +531,6 @@ export function GettingStartedPanel({
 					)}
 				</section>
 			</div>
-		</aside>
+		</div>
 	);
 }

@@ -10,12 +10,24 @@
  * copy changes do not turn them red.
  */
 import { t } from "@musepi/client-core";
+import { useState } from "react";
+import { GettingStartedCapsule } from "../../src/components/GettingStartedCapsule";
 import { GettingStartedPanel } from "../../src/components/GettingStartedPanel";
 import { countAll, type GuiScenario, measure, mount, sleep } from "../gui-probe-helpers";
 
-/** A stand-in sidebar column the panel fills, viewport-tall like the shell. */
+/** Controlled capsule for the popover scenario (the shell owns this state). */
+function CapsuleDemo() {
+	const [open, setOpen] = useState(false);
+	return (
+		<GettingStartedCapsule done={0} total={8} streakCurrent={0} pending open={open} onOpenChange={setOpen}>
+			<GettingStartedPanel />
+		</GettingStartedCapsule>
+	);
+}
+
+/** A stand-in surface the floating panel sizes against (384px popover). */
 const frame = () => (
-	<div style={{ height: "100vh", width: 300 }}>
+	<div style={{ height: "100vh", width: 412 }}>
 		<GettingStartedPanel />
 	</div>
 );
@@ -53,8 +65,60 @@ const scenarios = {
 			heroCount: 1,
 			rowCount: 8,
 			heroTitle: t("settings.gettingStartedProvider"),
-			// The panel column itself must not overflow its 300px frame.
-			panel: { "box.w": { max: 320 } },
+			// The floating panel itself must not overflow its frame.
+			panel: { "box.w": { max: 400 } },
+		},
+	},
+
+	"capsule-popover-flips-up": {
+		capture: ".gs-probe-stage",
+		async render(root: HTMLElement) {
+			window.localStorage.clear();
+			await mount(
+				<div
+					className="gs-probe-stage"
+					style={{
+						height: "100vh",
+						display: "flex",
+						flexDirection: "column",
+						justifyContent: "flex-end",
+						alignItems: "flex-start",
+						paddingLeft: 8,
+						paddingBottom: 16,
+					}}
+				>
+					<CapsuleDemo />
+				</div>,
+				root,
+			);
+			root.querySelector<HTMLElement>(".gui-getting-started-capsule")?.click();
+			await sleep(1200);
+		},
+		async measure(body: ParentNode) {
+			const capsule = body.querySelector<HTMLElement>(".gui-getting-started-capsule")?.getBoundingClientRect() ?? null;
+			const popover =
+				body.querySelector<HTMLElement>(".gui-getting-started-popover")?.getBoundingClientRect() ?? null;
+			return {
+				elements: measure(body, {
+					capsule: ".gui-getting-started-capsule",
+					popover: ".gui-getting-started-popover",
+				}),
+				rowCount: countAll(body, ".gui-getting-started-row"),
+				// Anchored at the bottom edge, the popover flips UP: its bottom
+				// edge sits at/above the capsule's top, fully inside the viewport.
+				popoverFlippedUp: popover !== null && capsule !== null && popover.bottom <= capsule.top + 2,
+				popoverInViewport:
+					popover !== null &&
+					popover.top >= 0 &&
+					popover.left >= 0 &&
+					popover.right <= window.innerWidth &&
+					popover.bottom <= window.innerHeight,
+			};
+		},
+		expect: {
+			rowCount: 8,
+			popoverFlippedUp: true,
+			popoverInViewport: true,
 		},
 	},
 

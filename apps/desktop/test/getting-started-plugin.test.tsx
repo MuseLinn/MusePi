@@ -3,18 +3,20 @@ import { describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { t } from "@musepi/client-core";
 import { buildPlugins } from "../scripts/build-plugins";
 import { declaresSurface, parseDeclaredSlots } from "../scripts/plugin-manifest";
 import { apply, name } from "../src/plugins/getting-started/index";
 
 /**
- * The getting-started panel is a plugin-owned destination with no built-in
- * fallback: the two registrations in `apply` ARE the rail entry and its
- * panel, so a missing one does not degrade — the destination disappears.
- * These contracts pin each half plus the build-manifest row that lets the
- * host serve the panel without an on-demand compile. Panel behaviour itself
- * is covered by `getting-started-panel.test.tsx`.
+ * The getting-started plugin contributes ONLY the floating panel's content
+ * slot: the rail capsule, its popover anchoring and its visibility are
+ * host-owned, and there is deliberately NO rail destination — a destination
+ * would displace the second-tier session column to show a checklist, the
+ * wrong weight for a popover-shaped feature. These contracts pin the single
+ * registration, the build-manifest row that lets the host serve the panel
+ * without an on-demand compile, and the absence of a destination. Panel and
+ * capsule behaviour live in `getting-started-panel.test.tsx` and
+ * `getting-started-capsule.test.tsx`.
  */
 
 const PLUGIN_DIR = path.resolve(import.meta.dir, "../src/plugins/getting-started");
@@ -22,31 +24,23 @@ const APP_SRC = path.resolve(import.meta.dir, "../src");
 const INDEX_SOURCE = fs.readFileSync(path.join(PLUGIN_DIR, "index.ts"), "utf8");
 
 function fakeCtx() {
-	const destinations: unknown[] = [];
 	const components: unknown[] = [];
 	return {
-		destinations,
 		components,
 		ctx: {
-			destinations: { register: (d: unknown) => destinations.push(d) },
 			slots: { register: (c: unknown) => components.push(c) },
 		},
 	};
 }
 
 describe("getting-started plugin", () => {
-	it("registers one destination that owns its panel", () => {
-		const { ctx, destinations } = fakeCtx();
-		apply(ctx as never);
-		expect(destinations).toEqual([
-			expect.objectContaining({ id: "gettingStarted", panelId: "gettingStarted", label: expect.any(String) }),
-		]);
-	});
-
-	it("registers the panel under its own prefix seat", () => {
+	it("registers only the floating panel seat — no rail destination", () => {
 		const { ctx, components } = fakeCtx();
 		apply(ctx as never);
 		expect(components).toEqual([expect.objectContaining({ slot: "sidebar.panel.gettingStarted" })]);
+		// The ctx surface has no destinations service at all: registering one
+		// would throw here, which is exactly the shape being pinned.
+		expect((ctx as { destinations?: unknown }).destinations).toBeUndefined();
 	});
 
 	it("names itself for the plugin list", () => {
@@ -59,20 +53,8 @@ describe("getting-started plugin", () => {
 		expect(row?.moduleUrl).toBe("./panel.tsx");
 	});
 
-	it("registers a translated rail label, not a written word", () => {
-		const { ctx, destinations } = fakeCtx();
-		apply(ctx as never);
-		const label = (destinations[0] as { label: string }).label;
-		// The rail resolves a dot-free key through `tLoose`, the same route the
-		// built-in `"rail sessions"` takes; a written label would stay in one
-		// language because the plugin cannot read the renderer's locale.
-		expect(label).toBe("rail getting started");
-		expect(t(label as "rail getting started")).toBe(t("rail getting started"));
-		expect(["开始使用", "Getting started"]).toContain(t("rail getting started"));
-	});
-
-	it("declares the destination surface the build records", () => {
-		expect(declaresSurface(INDEX_SOURCE, "registerDestination")).toBe(true);
+	it("declares no destination surface for the build to record", () => {
+		expect(declaresSurface(INDEX_SOURCE, "registerDestination")).toBe(false);
 	});
 
 	it("compiles into a manifest row under the entry that declares it", async () => {
@@ -116,7 +98,7 @@ describe("getting-started plugin", () => {
 				declarations: Record<string, Array<{ slot: string; file: string }>>;
 			};
 			const entryKey = path.join(pluginRoot, "index.ts").split(path.sep).join("/");
-			expect(manifest.surfaces[entryKey]?.destinations).toBe(true);
+			expect(manifest.surfaces[entryKey]?.destinations).toBeFalsy();
 			const rows = manifest.declarations[entryKey] ?? [];
 			expect(rows.map(row => row.slot)).toEqual(["sidebar.panel.gettingStarted"]);
 			expect(rows[0]?.file).toBe("getting-started-panel.js");
