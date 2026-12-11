@@ -1,5 +1,7 @@
 /**
- * A bot's own permission preset.
+ * A bot's own approval level (`BotIdentity.permission` — not to be confused
+ * with the bot's agent `preset`, which selects a bundled agent composition).
+ * See the naming note in `tools/approval-tiers.ts`.
  *
  * The property that matters: a bot's preset must reach the tool wrapper
  * through the SAME setting the rest of the app reads. If it became a second

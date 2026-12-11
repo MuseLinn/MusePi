@@ -13,10 +13,26 @@
  * reason (`TIER_RANK`, `APPROVAL_MODE_MAX_TIER`); this is the same ordering expressed
  * for the levels themselves, so both can be compared rather than only tested for
  * equality.
+ *
+ * Naming (these words are distinct concepts — do not mix them):
+ * - approval LEVEL (this file): how much a session auto-approves
+ *   (`always-ask` < `write` < `review` < `yolo`), set via `tools.approvalMode`;
+ *   a bot pins one via `BotIdentity.permission`. Not a "preset".
+ * - tool TIER (`tools/approval.ts`): capability class of one tool call
+ *   (`read`/`write`/`exec`) that a level is compared against. Not a level.
+ * - sandbox MODE (`tools.sandboxMode`, `execution/confine.ts`): process
+ *   confinement (`read-only`/`workspace-write`/`danger-full-access`),
+ *   resolved independently of the approval level.
+ * - agent PRESET (`BotIdentity.preset`): which bundled agent composition a
+ *   bot runs ("chat", "work", ...). Unrelated to permissions.
+ * - plan MODE: session phase (planning vs building). Unrelated to both.
+ * Upstream DSH bundles sandbox+approval into a named permission *preset*;
+ * MusePi deliberately has no such bundle — levels and the sandbox knob
+ * resolve independently, so "preset" must never name an approval value here.
  */
 
 /** One level, with everything a selector needs and nothing about how it renders. */
-export interface ApprovalTier {
+export interface ApprovalLevel {
 	/** Wire value; also the setting value. */
 	value: "always-ask" | "write" | "review" | "yolo";
 	/** Ordering, ascending. A higher rank grants more. */
@@ -34,20 +50,20 @@ export interface ApprovalTier {
  * review finishes more work without stopping — but it is not a blank cheque, which is
  * why it stays below `yolo`.
  */
-export const APPROVAL_TIERS: readonly ApprovalTier[] = [
+export const APPROVAL_LEVELS: readonly ApprovalLevel[] = [
 	{ value: "always-ask", rank: 0 },
 	{ value: "write", rank: 1 },
 	{ value: "review", rank: 2, requiresReviewer: true },
 	{ value: "yolo", rank: 3 },
 ] as const;
 
-export type ApprovalTierValue = (typeof APPROVAL_TIERS)[number]["value"];
+export type ApprovalLevelValue = (typeof APPROVAL_LEVELS)[number]["value"];
 
-const BY_VALUE = new Map(APPROVAL_TIERS.map(tier => [tier.value, tier]));
+const BY_VALUE = new Map(APPROVAL_LEVELS.map(tier => [tier.value, tier]));
 
 /** The tier record for a value, or undefined for anything else. */
-export function approvalTierOf(value: string | undefined | null): ApprovalTier | undefined {
-	return value ? BY_VALUE.get(value as ApprovalTierValue) : undefined;
+export function approvalLevelOf(value: string | undefined | null): ApprovalLevel | undefined {
+	return value ? BY_VALUE.get(value as ApprovalLevelValue) : undefined;
 }
 
 /**
@@ -57,8 +73,8 @@ export function approvalTierOf(value: string | undefined | null): ApprovalTier |
  * value the host does not recognise must never read as a permission increase.
  */
 export function approvalWidens(from: string | undefined | null, to: string | undefined | null): boolean {
-	const a = approvalTierOf(from)?.rank ?? 0;
-	const b = approvalTierOf(to)?.rank ?? 0;
+	const a = approvalLevelOf(from)?.rank ?? 0;
+	const b = approvalLevelOf(to)?.rank ?? 0;
 	return b > a;
 }
 
@@ -68,17 +84,17 @@ export function approvalWidens(from: string | undefined | null, to: string | und
  * The question a delegated session asks: may I run at this level when my parent runs at
  * that one? Equal is inside; anything above the ceiling is not.
  */
-export function tierWithin(level: string | undefined | null, limit: string | undefined | null): boolean {
-	return (approvalTierOf(level)?.rank ?? 0) <= (approvalTierOf(limit)?.rank ?? 0);
+export function levelWithin(level: string | undefined | null, limit: string | undefined | null): boolean {
+	return (approvalLevelOf(level)?.rank ?? 0) <= (approvalLevelOf(limit)?.rank ?? 0);
 }
 
 /** The levels a host can offer, given whether it has an approval reviewer. */
-export function availableTiers(hasReviewer: boolean): readonly ApprovalTier[] {
-	return hasReviewer ? APPROVAL_TIERS : APPROVAL_TIERS.filter(tier => tier.requiresReviewer !== true);
+export function availableLevels(hasReviewer: boolean): readonly ApprovalLevel[] {
+	return hasReviewer ? APPROVAL_LEVELS : APPROVAL_LEVELS.filter(tier => tier.requiresReviewer !== true);
 }
 
 /** The next level up, or undefined at the top. Used by "grant a little more" flows. */
-export function stricterThan(value: string | undefined | null): ApprovalTier | undefined {
-	const rank = approvalTierOf(value)?.rank ?? 0;
-	return APPROVAL_TIERS.find(tier => tier.rank > rank);
+export function stricterThan(value: string | undefined | null): ApprovalLevel | undefined {
+	const rank = approvalLevelOf(value)?.rank ?? 0;
+	return APPROVAL_LEVELS.find(tier => tier.rank > rank);
 }

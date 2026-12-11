@@ -5,6 +5,11 @@
  * - normalize user `tools.approval.<tool>: allow | deny | prompt` overrides,
  * - compare a tool capability tier against the active approval mode,
  * - format the generic approval prompt body.
+ *
+ * Terminology: the tiers here are TOOL capability tiers (read/write/exec).
+ * Approval LEVELS (always-ask/write/review/yolo) are defined in
+ * `approval-tiers.ts` — see its naming note; the two "tier" concepts are
+ * unrelated and must not be conflated.
  */
 import type { AgentTool, ToolApprovalDecision, ToolTier } from "@musepi/pi-agent-core";
 import { t } from "../i18n";

@@ -15,7 +15,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
-import { availableTiers } from "@musepi/pi-coding-agent/tools/approval-tiers";
+import { availableLevels } from "@musepi/pi-coding-agent/tools/approval-tiers";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -98,7 +98,7 @@ function choices(reviewAvailable: boolean): PermissionChoice[] {
 			detail: t("agents.botManagePermissionInheritDetail"),
 			tone: "normal",
 		},
-		...availableTiers(reviewAvailable).map(
+		...availableLevels(reviewAvailable).map(
 			(tier): PermissionChoice => ({
 				value: tier.value,
 				...LEVEL_COPY[tier.value],

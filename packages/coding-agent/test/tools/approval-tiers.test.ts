@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
-	APPROVAL_TIERS,
-	approvalTierOf,
+	APPROVAL_LEVELS,
+	approvalLevelOf,
 	approvalWidens,
-	availableTiers,
+	availableLevels,
 	stricterThan,
-	tierWithin,
+	levelWithin,
 } from "../../src/tools/approval-tiers";
 
 /**
@@ -16,22 +16,22 @@ import {
  * tests pin the list AND the comparisons, because a list alone would keep drifting — what
  * makes it a contract is that the rest of the host can ask ordered questions of it.
  */
-describe("the tier list", () => {
+describe("the level list", () => {
 	test("holds the four levels in ascending order", () => {
-		expect(APPROVAL_TIERS.map(tier => tier.value)).toEqual(["always-ask", "write", "review", "yolo"]);
-		expect(APPROVAL_TIERS.map(tier => tier.rank)).toEqual([0, 1, 2, 3]);
+		expect(APPROVAL_LEVELS.map(tier => tier.value)).toEqual(["always-ask", "write", "review", "yolo"]);
+		expect(APPROVAL_LEVELS.map(tier => tier.rank)).toEqual([0, 1, 2, 3]);
 	});
 
 	test("a host without a reviewer cannot offer review", () => {
 		// Offering it would produce a session that promises review and then just prompts.
-		expect(availableTiers(false).map(tier => tier.value)).toEqual(["always-ask", "write", "yolo"]);
-		expect(availableTiers(true).map(tier => tier.value)).toEqual(["always-ask", "write", "review", "yolo"]);
+		expect(availableLevels(false).map(tier => tier.value)).toEqual(["always-ask", "write", "yolo"]);
+		expect(availableLevels(true).map(tier => tier.value)).toEqual(["always-ask", "write", "review", "yolo"]);
 	});
 
-	test("unknown values are not tiers", () => {
-		expect(approvalTierOf("nope")).toBeUndefined();
-		expect(approvalTierOf(undefined)).toBeUndefined();
-		expect(approvalTierOf("yolo")?.rank).toBe(3);
+	test("unknown values are not levels", () => {
+		expect(approvalLevelOf("nope")).toBeUndefined();
+		expect(approvalLevelOf(undefined)).toBeUndefined();
+		expect(approvalLevelOf("yolo")?.rank).toBe(3);
 	});
 });
 
@@ -52,16 +52,16 @@ describe("ordering", () => {
 	});
 
 	test("a level is within a ceiling at or below it", () => {
-		expect(tierWithin("write", "write")).toBe(true);
-		expect(tierWithin("always-ask", "write")).toBe(true);
-		expect(tierWithin("yolo", "write")).toBe(false);
-		expect(tierWithin("review", "write")).toBe(false);
+		expect(levelWithin("write", "write")).toBe(true);
+		expect(levelWithin("always-ask", "write")).toBe(true);
+		expect(levelWithin("yolo", "write")).toBe(false);
+		expect(levelWithin("review", "write")).toBe(false);
 	});
 
 	test("nothing is wider than yolo, and always-ask is inside everything", () => {
 		expect(stricterThan("yolo")).toBeUndefined();
-		for (const tier of APPROVAL_TIERS) {
-			expect(tierWithin("always-ask", tier.value)).toBe(true);
+		for (const tier of APPROVAL_LEVELS) {
+			expect(levelWithin("always-ask", tier.value)).toBe(true);
 		}
 	});
 
