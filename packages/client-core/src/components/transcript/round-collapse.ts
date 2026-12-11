@@ -26,51 +26,15 @@ import {
 import { diffStats } from "../../tool-render/tools/edit";
 import { isRecord } from "../../tool-render/util";
 import { DEFAULT_PRESENTATION_POLICY, type TranscriptPresentationPolicy } from "./presentation-policy";
-import { classifyTranscriptRow, isProgressUpdateRow } from "./row-kinds";
+import { classifyTranscriptRow, isProgressUpdateRow, transcriptTurnStartsAt } from "./row-kinds";
 import { isArtifactTool, resultPicturesOf } from "./tool-media";
 import type { FoldedReplies } from "./transcript-prefs";
 
+// The advisor grouping rule lives in row-kinds (the one turn-start
+// predicate every projection shares); re-exported here for the existing
+// importers (trajectory deriver).
+export { advisorStartsTurnAt, advisorTurnStartDecision, transcriptTurnStartsAt } from "./row-kinds";
 export { isTurnStartEntry as isTurnStart };
-
-/**
- * Display-grouping rule for advisor notes (transcript folds + trajectory/map
- * turn groups share it): an advisor note starts a NEW turn only when the
- * previous turn already produced a terminal assistant reply (or there is no
- * previous turn). An advisor note that lands MID-turn — steering the work
- * the user asked for — belongs to that user turn: splitting there put the
- * turn's actual reply under an advisor-headed fold/card and left the user's
- * own card showing zero replies. The wire predicate (`isTurnStartEntry`)
- * stays unchanged — it also anchors daemon round durations, where an
- * advisor-initiated round with no preceding user message must still count.
- */
-/** The shared core of the rule (streaming consumers like the trajectory
- *  deriver maintain the same two flags incrementally instead of scanning). */
-export function advisorTurnStartDecision(state: { seenTurnStart: boolean; terminalSinceStart: boolean }): boolean {
-	return !state.seenTurnStart || state.terminalSinceStart;
-}
-
-export function advisorStartsTurnAt(entries: readonly SessionEntry[], index: number): boolean {
-	const e = entries[index];
-	if (e?.type !== "custom_message" || e.customType !== "advisor" || e.display !== true) return false;
-	let lastStart = -1;
-	for (let i = index - 1; i >= 0; i--) {
-		if (isTurnStartEntry(entries[i])) {
-			lastStart = i;
-			break;
-		}
-	}
-	if (lastStart < 0) return advisorTurnStartDecision({ seenTurnStart: false, terminalSinceStart: false });
-	// Terminal assistant reply since the last turn-start = previous turn is
-	// done; the advisor opens (or continues its own) next turn.
-	let terminal = false;
-	for (let i = lastStart + 1; i < index; i++) {
-		const m = entries[i];
-		if (m?.type !== "message" || m.message.role !== "assistant") continue;
-		const stop = (m.message as { stopReason?: string }).stopReason;
-		if (stop !== undefined && stop !== "toolUse") terminal = true;
-	}
-	return advisorTurnStartDecision({ seenTurnStart: true, terminalSinceStart: terminal });
-}
 
 /** Rows whose tool output is turn OUTPUT, not process: an artifact card
  *  (`widget` / `board` / `schedule_task` / `notify_user`) or a successful
@@ -443,12 +407,9 @@ export function buildRoundFolds(
 	let userId: string | null = null;
 	for (let i = 0; i < entries.length; i++) {
 		const e = entries[i];
-		// Advisor notes merge into an open user turn (see advisorStartsTurnAt);
-		// every other turn-start keeps splitting exactly as before.
-		const startsTurn =
-			e?.type === "custom_message" && e.customType === "advisor" && e.display === true
-				? advisorStartsTurnAt(entries, i)
-				: isTurnStart(e);
+		// The one shared turn-start predicate (advisor notes merge into an
+		// open user turn — see row-kinds.transcriptTurnStartsAt).
+		const startsTurn = transcriptTurnStartsAt(entries, i);
 		if (!startsTurn) continue;
 		// Close the previous turn: it runs up to the row BEFORE this one.
 		if (userIdx >= 0) pushFold(folds, entries, userIdx, userId, i - 1, policy.foldedReplies, false, scans);
@@ -485,17 +446,6 @@ function trailingRoundFolds(policy: TranscriptPresentationPolicy, working: boole
 	if (policy.deferTrailingFold) return false;
 	return !working;
 }
-
-/** A turn can start at a prompt OR at an advisor note: an advisory that lands
- *  mid-run triggers its own stretch of agent work (custom_message entries with
- *  customType "advisor", display: true), and that work has to fold under an
- *  活动 row like any other turn. Matches the transcript, which renders advisor
- *  notes as first-class rows.
- *
- * Exported for render-units.ts (M1 turn projection) — both modules must agree
- * on what starts a turn, so there is ONE predicate (implemented in pi-wire so
- * the daemon-side recorder shares it). */
-const isTurnStart = isTurnStartEntry;
 
 /** Last assistant index in `(from, to)` whose content carries non-empty TEXT —
  *  the turn's REPLY. The last assistant message overall is not it: a turn can

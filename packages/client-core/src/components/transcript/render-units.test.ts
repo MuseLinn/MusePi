@@ -24,6 +24,14 @@ const userMsg = (text = "hi"): SessionEntry =>
 const assistantText = (text = "ok"): SessionEntry =>
 	withId({ type: "message", message: { role: "assistant", content: [{ type: "text", text }], timestamp: 1 } });
 
+/** A finished reply: stopReason present and not "toolUse" — the terminal
+ *  marker `advisorStartsTurnAt` keys on. */
+const assistantTerminal = (text = "ok"): SessionEntry =>
+	withId({
+		type: "message",
+		message: { role: "assistant", content: [{ type: "text", text }], stopReason: "stop", timestamp: 1 },
+	});
+
 /** thinking-only / toolCall-only assistant row → classified "work". */
 const assistantThinking = (): SessionEntry =>
 	withId({
@@ -174,11 +182,27 @@ describe("buildTurnRenderUnits", () => {
 	});
 
 	test("displayed advisor note starts its own turn (round-collapse parity)", () => {
-		const entries = [userMsg(), assistantText("a"), custom("advisor"), assistantToolCall("c9"), toolResult("c9")];
+		const entries = [userMsg(), assistantTerminal("a"), custom("advisor"), assistantToolCall("c9"), toolResult("c9")];
 		const units = buildTurnRenderUnits(entries, false);
 		expect(units).toHaveLength(2);
 		expect(units[1]!.startIdx).toBe(2);
 		expect(units[1]!.workIdxs).toEqual([3, 4]);
+	});
+
+	test("advisor note mid-turn (no terminal reply yet) merges into the open user turn", () => {
+		const entries = [
+			userMsg(),
+			assistantToolCall("c1"),
+			toolResult("c1"),
+			custom("advisor"),
+			assistantToolCall("c2"),
+			toolResult("c2"),
+			assistantText("steered reply"),
+		];
+		const units = buildTurnRenderUnits(entries, false);
+		expect(units).toHaveLength(1);
+		expect(units[0]!.workIdxs).toEqual([1, 2, 4, 5]);
+		expect(units[0]!.replyIdx).toBe(6);
 	});
 
 	test("rows before the first turn start belong to no unit", () => {
@@ -273,7 +297,7 @@ describe("roundTimerKeyByRow", () => {
 	test("advisor-spawned turn anchors at the advisor note ts", () => {
 		const entries = [
 			msg("user", 1_000),
-			msg("assistant", 1_500),
+			msg("assistant", 1_500, { stopReason: "stop" }),
 			withId({ type: "custom_message", customType: "advisor", content: "note", display: true }),
 			msg("assistant", 9_000),
 		];

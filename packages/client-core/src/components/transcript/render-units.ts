@@ -2,7 +2,7 @@
  * M1 turn render units — the pure projection layer behind the transcript
  * redesign. ZCode `conversationTurnRenderUnits` semantics adapted to our
  * wire model: a turn is a user prompt (or a displayed advisor note, see
- * round-collapse.isTurnStart) through the row before the next turn start.
+ * row-kinds.transcriptTurnStartsAt) through the row before the next turn start.
  *
  * This module owns NO React and NO fold state — it answers three questions
  * the render layer must not re-derive per row:
@@ -36,8 +36,7 @@
  */
 
 import { entryStartMs, type SessionEntry } from "@musepi/pi-wire";
-import { isTurnStart } from "./round-collapse";
-import { classifyTranscriptRow } from "./row-kinds";
+import { classifyTranscriptRow, transcriptTurnStartsAt } from "./row-kinds";
 
 export { classifyTranscriptRow, type TranscriptRowKind } from "./row-kinds";
 
@@ -129,7 +128,7 @@ export function turnUnitSpan(entries: readonly SessionEntry[], startIdx: number,
 export function buildTurnRenderUnits(entries: readonly SessionEntry[], working: boolean): TurnRenderUnit[] {
 	const starts: number[] = [];
 	for (let i = 0; i < entries.length; i++) {
-		if (isTurnStart(entries[i])) starts.push(i);
+		if (transcriptTurnStartsAt(entries, i)) starts.push(i);
 	}
 
 	const units: TurnRenderUnit[] = [];

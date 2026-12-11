@@ -24,12 +24,12 @@ import {
 	buildRoundFolds,
 	buildToolRuns,
 	foldSpan,
-	isTurnStart,
 	type RoundFold,
 	roundFoldFromSpan,
 	roundScansOf,
 	type ToolRunSummary,
 } from "./round-collapse.js";
+import { transcriptTurnStartsAt } from "./row-kinds.js";
 
 export interface TurnDeriveResult {
 	folds: RoundFold[];
@@ -111,11 +111,12 @@ export function deriveTurns(
 	}
 
 	// ── Round segmentation: one cheap predicate scan ─────────────────────
-	// (isTurnStart = a type check + a role compare — microseconds even at
-	// 42k entries, versus the classification work below.)
+	// (transcriptTurnStartsAt — the shared predicate the fold builders use,
+	// advisor refinement included; using the raw wire predicate here made
+	// the cached derive split advisor turns the builders merged.)
 	const starts: number[] = [];
 	for (let i = 0; i < entries.length; i++) {
-		if (isTurnStart(entries[i])) starts.push(i);
+		if (transcriptTurnStartsAt(entries, i)) starts.push(i);
 	}
 
 	// Both whole-transcript scans, once per derivation. Asking for them per round is what
