@@ -227,12 +227,22 @@
 	transition: opacity var(--duration-quick) var(--ease-appear-snappy);
 }
 
-/* Collapsed: the row fades out in place. No scale — the row is absolutely
- * positioned, so shrinking it only moves paint while the hit area (reported
- * separately, and gated on the expanded class) stays put, which would leave
- * an invisible-but-clickable band under the pet. */
+/* Collapsed: the row rests as a faded sliver — visible enough to discover,
+ * clickable to expand (touch and keyboard users have no proximity halo to
+ * summon it). The buttons inside stay inert; the surface itself takes the
+ * click. No scale — the row is absolutely positioned, so shrinking it only
+ * moves paint while the hit area (reported separately) stays put. */
 .pet-window__quickbar--collapsed {
-	opacity: 0;
+	opacity: 0.45;
+	pointer-events: auto;
+}
+
+.pet-window__quickbar--collapsed:hover {
+	opacity: 0.8;
+}
+
+.pet-window__quickbar--collapsed .pet-window__quickbar-btn,
+.pet-window__quickbar--collapsed .pet-window__quickbar-divider {
 	pointer-events: none;
 }
 
@@ -356,13 +366,12 @@
 	outline: none;
 }
 
-/* The leading and trailing buttons inside the composer. They are smaller
- * than the row's own buttons (24px) — a control inside a control would
- * otherwise be as large as the thing it sits in. */
+/* The leading and trailing buttons inside the composer share the row's
+ * 24px target floor (they were 22px — below the minimum target size). */
 .pet-window__quickbar-btn--lead,
 .pet-window__quickbar-btn--send {
-	width: 22px;
-	height: 22px;
+	width: 24px;
+	height: 24px;
 	color: color-mix(in oklab, var(--color-text) 78%, transparent);
 }
 
@@ -467,8 +476,8 @@
 	right: -6px;
 	display: grid;
 	place-items: center;
-	width: 16px;
-	height: 16px;
+	width: 20px;
+	height: 20px;
 	padding: 0;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-full);

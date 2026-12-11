@@ -31,19 +31,7 @@
 import { COMPACT_MORPH_SPRING, setLocale, t } from "@musepi/client-core";
 import { readVersionedOneOf } from "@musepi/client-core/src/lib/storage-keys";
 import { THEME_KEY } from "@musepi/client-core/src/lib/theme";
-import {
-	AppWindow,
-	ArrowUp,
-	AudioLines,
-	Camera,
-	ChevronDown,
-	FilePlus,
-	FileText,
-	ImagePlus,
-	Plus,
-	SquarePen,
-	X,
-} from "lucide";
+import { AppWindow, ArrowUp, AudioLines, Camera, FilePlus, FileText, ImagePlus, Plus, SquarePen, X } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import {
 	type CSSProperties,
@@ -83,6 +71,7 @@ import {
 import type { CompanionGestureInput } from "./lib/companion-gesture";
 import { applyCompanionPalette } from "./lib/companion-palette";
 import { initTooltips } from "./lib/tooltips";
+import { useDebouncedProximity } from "./lib/use-debounced-proximity";
 import { useSpringSize } from "./lib/use-spring-size";
 
 /** Horizontal travel (px) that must accumulate before the pet mirrors its
@@ -235,7 +224,17 @@ function PetApp(): ReactNode {
 	// Cursor within reach of the sprite — the quick bar's expanded state. The
 	// main process owns the 40/56px hysteresis so this flips only on a real
 	// crossing, never on poll-to-poll jitter.
-	const [petNear, setPetNear] = useState(false);
+	const [petNearRaw, setPetNearRaw] = useState(false);
+	// Temporal pass-through filter on top of the distance hysteresis: a
+	// cursor sweeping THROUGH the halo on its way elsewhere must not flash
+	// the bar open (enter waits 140ms of dwell, exit waits 220ms).
+	const petNearDebounced = useDebouncedProximity(petNearRaw);
+	// Held open by an explicit gesture — clicking the collapsed sliver, or
+	// the window taking keyboard focus — so touch taps and Tab-only users
+	// can reach the bar without a mouse dwelling in the halo. Released by
+	// pointer-leave (mouse) or a pointer-down outside the bar (touch).
+	const [quickbarHeld, setQuickbarHeld] = useState(false);
+	const petNear = petNearDebounced || quickbarHeld;
 	// The quick bar in composer state: the same surface has become a text
 	// field. Kept separate from `petNear` because the composer survives the
 	// cursor leaving — the field has to stay reachable while the user types.
@@ -273,6 +272,31 @@ function PetApp(): ReactNode {
 	// a dismissal or just a move inside the bar. The spring hook has its
 	// own callback ref; this one is read-only.
 	const quickbarNodeRef = useRef<HTMLDivElement | null>(null);
+	// Holding the bar open: the window taking focus (a keyboard arrival, an
+	// activation click) holds it so Tab can reach the row buttons; a
+	// pointer-down outside (touch tap elsewhere) releases it. Mouse users
+	// release on pointer-leave at the bar itself (see the bar's handlers).
+	useEffect(() => {
+		const onFocus = (): void => setQuickbarHeld(true);
+		window.addEventListener("focus", onFocus);
+		return () => window.removeEventListener("focus", onFocus);
+	}, []);
+	useEffect(() => {
+		if (!quickbarHeld || composerOpen) return;
+		const onPointer = (event: PointerEvent): void => {
+			if (!quickbarNodeRef.current?.contains(event.target as Node)) setQuickbarHeld(false);
+		};
+		window.addEventListener("pointerdown", onPointer, true);
+		return () => window.removeEventListener("pointerdown", onPointer, true);
+	}, [quickbarHeld, composerOpen]);
+	// Focus safety: collapsing while a row button holds focus would strand
+	// it inside an aria-hidden subtree. Blur first (every render, like the
+	// deck's stranded-focus guard); the composer state is exempt.
+	useEffect(() => {
+		if (petNear || composerOpen) return;
+		const active = document.activeElement;
+		if (active && quickbarNodeRef.current?.contains(active)) (active as HTMLElement).blur();
+	});
 	/* The bar's two shapes. The spring drives the surface between them.
 	 *
 	 * The two widths are MEASURED, not estimated: the row's width comes from
@@ -419,7 +443,7 @@ function PetApp(): ReactNode {
 	// click-through, so the renderer cannot watch the cursor itself.
 	useEffect(() => {
 		if (!bridge?.onPetProximity) return;
-		return bridge.onPetProximity?.(setPetNear);
+		return bridge.onPetProximity?.(setPetNearRaw);
 	}, []);
 
 	// The morph: the surface's width and height are written every frame by
@@ -1063,7 +1087,9 @@ function PetApp(): ReactNode {
 			// The quick bar is part of the interactive surface once expanded —
 			// without it the poll would keep the window click-through exactly
 			// over the buttons the user is reaching for.
-			const quickbar = document.querySelector<HTMLElement>(".pet-window__quickbar--expanded");
+			// The collapsed sliver is interactive too (click = expand), so the
+			// union includes the bar in every state, not just expanded.
+			const quickbar = document.querySelector<HTMLElement>(".pet-window__quickbar");
 			for (const el of [pet, badge, quickbar]) {
 				if (!el) continue;
 				const r = el.getBoundingClientRect();
@@ -1512,6 +1538,17 @@ function PetApp(): ReactNode {
 					aria-label={t("settings.petQuickbarLabel")}
 					aria-hidden={petNear || composerOpen ? undefined : true}
 					onPointerDown={e => e.stopPropagation()}
+					// The collapsed sliver is the touch/keyboard affordance: a
+					// click on it holds the bar open (proximity alone would
+					// never fire for a tap), and leaving it with a mouse
+					// releases the hold. Buttons inside stay inert while
+					// collapsed (CSS), so this click can only be the sliver's.
+					onClick={() => {
+						if (!petNear && !composerOpen) setQuickbarHeld(true);
+					}}
+					onPointerLeave={e => {
+						if (e.pointerType === "mouse") setQuickbarHeld(false);
+					}}
 					onDragOver={e => {
 						if (!composerOpen) return;
 						if ([...e.dataTransfer.items].some(item => item.kind === "file")) {
@@ -1624,7 +1661,7 @@ function PetApp(): ReactNode {
 						tabIndex={petNear && !composerOpen ? 0 : -1}
 						onClick={() => void bridge?.petQuickCommand?.("open-app")}
 					>
-						<MorphIcon icon={ChevronDown} size={14} />
+						<MorphIcon icon={AppWindow} size={14} />
 					</button>
 					{/* The composer is the SAME surface as the row — it appears
 					 * where the buttons were, so the pill morphs into a field
