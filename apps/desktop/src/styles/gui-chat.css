@@ -6344,8 +6344,10 @@ body.gui-resizing .gui-pane-right {
 .gui-mtree-panel {
 	position: absolute;
 	/* Anchored to .gui-chat-head (position: relative), whose height is one
-	 * control row — a percentage max-height would collapse the panel. */
-	top: calc(100% + 6px);
+	 * control row — a percentage max-height would collapse the panel. The
+	 * deck-height term drops it below the expanded island pods instead of
+	 * painting over the island (published on .gui-chat-body by ChatView). */
+	top: calc(100% + 6px + var(--gui-island-deck-h, 0px));
 	right: 12px;
 	z-index: 40;
 	display: flex;
@@ -6532,7 +6534,10 @@ body.gui-resizing .gui-pane-right {
  * inside it. The literal fallback only applies before that first measurement. */
 .gui-find {
 	position: absolute;
-	top: 10px;
+	/* Below the island band (52px) + the expanded pod deck — at the old 10px
+	 * the bar painted over the agent island pill itself. The deck height is
+	 * published on .gui-chat-body by ChatView (same var the scroller reads). */
+	top: calc(58px + var(--gui-island-deck-h, 0px));
 	right: var(--gui-find-inset-end, 14px);
 	z-index: 30;
 	display: flex;

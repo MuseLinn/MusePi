@@ -895,6 +895,11 @@ export function ContextPanel({
 	// reader gets the final answer in the same commit that opens the panel
 	// instead of a rect measured mid-animation.
 	useLayoutEffect(() => {
+		// While the width grip is dragging, publishing occupancy per move
+		// re-renders the whole chat view every frame (the footprint store
+		// feeds ChatView's dock budgeting) — the drag visibly stutters.
+		// The release publishes the settled width explicitly (onDragEnd).
+		if (widthDraggingRef.current) return;
 		setPanelOccupancy({ open, maximized, width });
 	}, [open, maximized, width]);
 	useLayoutEffect(() => () => setPanelOccupancy({ open: false, maximized: false, width: 0 }), []);
@@ -904,6 +909,9 @@ export function ContextPanel({
 	// gesture kept selecting whatever text it crossed.
 	const resizeStartRef = useRef(0);
 	const resizeWidthRef = useRef(0);
+	/** True between grip threshold-crossing and release: gates the occupancy
+	 *  publish above (see its comment). */
+	const widthDraggingRef = useRef(false);
 	/** Snap points for right-panel width (px), taken only when the drag ends
 	 *  within SNAP_RADIUS. The old rule snapped EVERY release to the nearest
 	 *  point, so no other width was reachable (260–300 all landed on 300). */
@@ -993,7 +1001,10 @@ export function ContextPanel({
 			mutations.disconnect();
 			window.removeEventListener("resize", schedule);
 		};
-	}, [width, open]);
+		// NOT [width]: width changes are exactly what the ResizeObserver on
+		// the panel already reports — rebinding the observers on every drag
+		// frame (the old dep) tore down and rebuilt three observers per move.
+	}, [open]);
 	const maxWidthRef = useRef(MAX_PANEL_WIDTH);
 	/**
 	 * Room the panel may take, measured from the CHAT column, not from the panel.
@@ -1033,6 +1044,7 @@ export function ContextPanel({
 	const [gestureShield, setGestureShield] = useState(false);
 	const resizeDrag = usePointerDrag({
 		onDragStart: () => {
+			widthDraggingRef.current = true;
 			resizeStartRef.current = width;
 			resizeWidthRef.current = width;
 			maxWidthRef.current = measureCap();
@@ -1051,11 +1063,16 @@ export function ContextPanel({
 		onDragEnd: () => {
 			document.body.classList.remove("gui-resizing");
 			setGestureShield(false);
+			widthDraggingRef.current = false;
 			// Snap first, then re-clamp: a snap point must not push the chat
 			// below its minimum on a narrow window.
 			const settled = Math.min(maxWidthRef.current, snapWidth(resizeWidthRef.current));
 			setWidth(settled);
 			writePanelWidth(settled);
+			// Publish the settled footprint now (the occupancy effect was
+			// gated during the drag; setWidth alone may bail out when the
+			// settled value equals the last move value).
+			setPanelOccupancy({ open, maximized: maximizedRef.current, width: settled });
 		},
 		onTap: () => setGestureShield(false),
 	});

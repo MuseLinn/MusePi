@@ -3467,8 +3467,15 @@
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
+	/* 窄面板下搜索框换行到第二行,而不是把模式钮压扁成竖排文字(实机回归)。 */
+	flex-wrap: wrap;
 	gap: 6px;
 	padding: 6px 10px 0;
+}
+.traj-mode-row .tm-search {
+	flex: 1 1 170px;
+	width: auto;
+	min-width: 120px;
 }
 /* 一键展开/折叠全部轮(长会话默认全折叠后的逃生口)。 */
 .traj-fold-all {
@@ -3551,6 +3558,8 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
+	flex: none;
+	white-space: nowrap;
 	padding: 3px 8px;
 	border-radius: var(--radius-sm);
 	font-size: 10.5px;
@@ -3577,6 +3586,67 @@
 .traj-tree-line {
 	stroke: var(--color-text-faint);
 	stroke-width: 1.5;
+}
+/* 车道分色(git graph 同款:每条分支lane 一色,分叉处换色可追):色相与
+ * 泳道/事件 kind 色同族(顾问青/工具琥珀/回复紫),低饱和不抢正文。 */
+.traj-tree-line--0 {
+	stroke: color-mix(in oklab, var(--color-accent) 80%, transparent);
+}
+.traj-tree-line--1 {
+	stroke: #6fc3b8;
+}
+.traj-tree-line--2 {
+	stroke: #d4a35c;
+}
+.traj-tree-line--3 {
+	stroke: #b39ddb;
+}
+.traj-tree-line--4 {
+	stroke: #e07a7a;
+}
+.traj-tree-line--5 {
+	stroke: #7aa5d2;
+}
+.traj-tree-dot--0 {
+	stroke: color-mix(in oklab, var(--color-accent) 80%, transparent);
+}
+.traj-tree-dot--1 {
+	stroke: #6fc3b8;
+}
+.traj-tree-dot--2 {
+	stroke: #d4a35c;
+}
+.traj-tree-dot--3 {
+	stroke: #b39ddb;
+}
+.traj-tree-dot--4 {
+	stroke: #e07a7a;
+}
+.traj-tree-dot--5 {
+	stroke: #7aa5d2;
+}
+.traj-tree-dot--leaf.traj-tree-dot--0 {
+	fill: var(--color-accent);
+	stroke: var(--color-accent);
+}
+.traj-tree-dot--leaf.traj-tree-dot--1 {
+	fill: #6fc3b8;
+}
+.traj-tree-dot--leaf.traj-tree-dot--2 {
+	fill: #d4a35c;
+	stroke: #d4a35c;
+}
+.traj-tree-dot--leaf.traj-tree-dot--3 {
+	fill: #b39ddb;
+	stroke: #b39ddb;
+}
+.traj-tree-dot--leaf.traj-tree-dot--4 {
+	fill: #e07a7a;
+	stroke: #e07a7a;
+}
+.traj-tree-dot--leaf.traj-tree-dot--5 {
+	fill: #7aa5d2;
+	stroke: #7aa5d2;
 }
 .traj-tree-gutter--off .traj-tree-line {
 	opacity: 0.45;

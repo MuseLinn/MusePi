@@ -2542,6 +2542,13 @@ export function ChatView({
 			if (scroller.style.getPropertyValue("--gui-island-deck-h") !== value) {
 				scroller.style.setProperty("--gui-island-deck-h", value);
 			}
+			// Also publish on the chat body: the ⌘F find bar and the floating
+			// message-tree panel anchor inside the body (not the scroller) and
+			// must clear the island deck instead of painting over it.
+			const body = scroller.closest<HTMLElement>(".gui-chat-body");
+			if (body && body.style.getPropertyValue("--gui-island-deck-h") !== value) {
+				body.style.setProperty("--gui-island-deck-h", value);
+			}
 			setIslandDeckRestH(prev => (prev === height ? prev : height));
 		};
 		write();

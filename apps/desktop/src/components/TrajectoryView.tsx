@@ -76,6 +76,7 @@ export function TreeGutter({
 	const cy = TRAJ_GUTTER_H / 2;
 	const fork = parentLane !== null && parentLane !== lane;
 	const ownTop = parentLane !== null && !fork;
+	const ownLaneCls = `traj-tree-line--${Math.min(lane, TRAJ_LANE_CAP)}`;
 	return (
 		<svg
 			className={`traj-tree-gutter${onPath ? "" : " traj-tree-gutter--off"}`}
@@ -85,19 +86,28 @@ export function TreeGutter({
 			aria-hidden="true"
 		>
 			{ancestorLanes.map(l => (
-				<line key={l} className="traj-tree-line" x1={trajLaneX(l)} y1={0} x2={trajLaneX(l)} y2={TRAJ_GUTTER_H} />
+				<line
+					key={l}
+					className={`traj-tree-line traj-tree-line--${Math.min(l, TRAJ_LANE_CAP)}`}
+					x1={trajLaneX(l)}
+					y1={0}
+					x2={trajLaneX(l)}
+					y2={TRAJ_GUTTER_H}
+				/>
 			))}
 			{fork && parentLane !== null && (
 				<path
-					className="traj-tree-line"
-					d={`M ${trajLaneX(parentLane)} 0 L ${trajLaneX(parentLane)} ${cy} L ${ownX} ${cy}`}
+					className={`traj-tree-line ${ownLaneCls}`}
+					d={`M ${trajLaneX(parentLane)} 0 C ${trajLaneX(parentLane)} ${cy}, ${ownX} ${cy}, ${ownX} ${cy}`}
 					fill="none"
 				/>
 			)}
-			{ownTop && <line className="traj-tree-line" x1={ownX} y1={0} x2={ownX} y2={cy} />}
-			{hasChild && <line className="traj-tree-line" x1={ownX} y1={cy} x2={ownX} y2={TRAJ_GUTTER_H} />}
+			{ownTop && <line className={`traj-tree-line ${ownLaneCls}`} x1={ownX} y1={0} x2={ownX} y2={cy} />}
+			{hasChild && (
+				<line className={`traj-tree-line ${ownLaneCls}`} x1={ownX} y1={cy} x2={ownX} y2={TRAJ_GUTTER_H} />
+			)}
 			<circle
-				className={`traj-tree-dot${isLeaf ? " traj-tree-dot--leaf" : ""}`}
+				className={`traj-tree-dot traj-tree-dot--${Math.min(lane, TRAJ_LANE_CAP)}${isLeaf ? " traj-tree-dot--leaf" : ""}`}
 				cx={ownX}
 				cy={cy}
 				r={isLeaf ? 3.5 : 3}
