@@ -127,7 +127,15 @@ import { usePointerDrag } from "../lib/use-pointer-drag";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useStore } from "../lib/use-store";
 import { morphSurfaceBack, morphSurfaceFrom } from "../lib/view-transition";
-import { createIncrementalSpeaker, type IncrementalSpeaker, speak } from "../lib/voice";
+import {
+	createIncrementalSpeaker,
+	getVoiceInputDevice,
+	type IncrementalSpeaker,
+	speak,
+	startDictationOpts,
+	stopAllTtsAndResume,
+	voiceAvailable,
+} from "../lib/voice";
 import { AgentAvatar } from "./AgentAvatar";
 import type { AskAnswer, AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";
@@ -864,6 +872,16 @@ export function ChatView({
 	// TTS 自动朗读(tts.autoRead): delta 级边生成边朗读。每次快照更新都把当前
 	// 完整回复喂给同一个控制器；它只挑出新完成的句子合成，第一句出声时模型
 	// 还在写下一段。回合/会话切换时重建控制器，回合结束时 flush 尾句。
+	/** Voice conversation (bot lane, DS-style): dictation sends each utterance
+	 *  as a message and replies are read aloud (the auto-read gate below opens
+	 *  for this session while it is on). One-shot dictation restarts itself per
+	 *  utterance until toggled off; speaking over the bot barges in (pause). */
+	const [voiceMode, setVoiceMode] = useState(false);
+	const voiceModeRef = useRef(false);
+	const voiceStopRef = useRef<(() => void) | null>(null);
+	useEffect(() => {
+		voiceModeRef.current = voiceMode;
+	}, [voiceMode]);
 	const autoSpeakerRef = useRef<IncrementalSpeaker | null>(null);
 	const autoSpeakerKeyRef = useRef<string | null>(null);
 	// The last assistant message already on screen when a session is opened is
@@ -872,7 +890,7 @@ export function ChatView({
 	// aloud on mount.
 	const autoReadBaselineRef = useRef<{ sessionId: string; lastId: string | null } | null>(null);
 	useEffect(() => {
-		if (displaySettings["tts.autoRead"] !== true || !rpc) {
+		if ((displaySettings["tts.autoRead"] !== true && !voiceMode) || !rpc) {
 			autoSpeakerRef.current?.stop();
 			autoSpeakerRef.current = null;
 			autoSpeakerKeyRef.current = null;
@@ -959,6 +977,7 @@ export function ChatView({
 		displaySettings["tts.readMode"],
 		displaySettings["tts.enhanced"],
 		displaySettings["tts.localVoice"],
+		voiceMode,
 	]);
 	useEffect(
 		() => () => {
@@ -1927,6 +1946,45 @@ export function ChatView({
 		},
 		[onSend, snap?.entries, currentLeafKey, roomId, sendToRoom],
 	);
+
+	// 发送走 ref：sendAndCloseJump 的身份随快照变化，若进依赖数组，听写循环会被
+	// 每帧快照反复停起。ref 每次渲染同步最新回调，循环只随开关与 rpc 重启。
+	const sendAndCloseJumpRef = useRef(sendAndCloseJump);
+	sendAndCloseJumpRef.current = sendAndCloseJump;
+	useEffect(() => {
+		if (!voiceMode) return;
+		let stopped = false;
+		const startListener = (): void => {
+			if (stopped || !voiceModeRef.current) return;
+			stopAllTtsAndResume();
+			voiceStopRef.current = startDictationOpts({
+				rpc,
+				bargeIn: "pause",
+				deviceId: getVoiceInputDevice() ?? undefined,
+				onFinal: text => {
+					const trimmed = text.trim();
+					if (trimmed) sendAndCloseJumpRef.current(trimmed);
+					startListener();
+				},
+				onEmpty: () => startListener(),
+				onError: message => {
+					dispatchNotification("error", { lastMessage: message });
+					setVoiceMode(false);
+				},
+				onState: activity => {
+					if (activity.phase === "error") {
+						dispatchNotification("error", { lastMessage: activity.message });
+					}
+				},
+			});
+		};
+		startListener();
+		return () => {
+			stopped = true;
+			voiceStopRef.current?.();
+			voiceStopRef.current = null;
+		};
+	}, [voiceMode, rpc]);
 
 	// 保存为图片 → the export dialog (options + live preview) owns the
 	// rasterization; the transcript row's save button just opens it.
@@ -4480,6 +4538,23 @@ export function ChatView({
 														</span>
 													</button>
 												)}
+												{/* Voice conversation (bot lane): talk instead of type —
+												 *  dictation sends, replies are read aloud. Only where a
+												 *  voice surface exists on this machine. */}
+												{(agentRole.id === "bot" || agentRole.id === "group") && voiceAvailable() ? (
+													<div className="gui-surface-mode">
+														<button
+															type="button"
+															aria-pressed={voiceMode}
+															className={`gui-surface-mode-btn${voiceMode ? " gui-surface-mode-btn--on" : ""}`}
+															title={t("agents.voiceMode")}
+															onClick={() => setVoiceMode(value => !value)}
+														>
+															<Icon name="mic" className="h-3 w-3" />
+															{t("agents.voiceMode")}
+														</button>
+													</div>
+												) : null}
 												{/* Layer-3: Chat | Canvas 顶层切换(canvas = 会话树地图)。
 												 *  bot 与房间会话是单线对话：没有分支可画，也没有 leaf 可切，
 												 *  所以切换器在这里没有第二个选项。 */}

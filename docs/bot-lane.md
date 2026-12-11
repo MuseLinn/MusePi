@@ -287,6 +287,7 @@ The list is drawn the way the reference clients draw theirs:
 
 The dot follows the bot rather than the row, so pinning a bot with unread lines does not hide them — it sits in the tile's top-left corner, clear of the main bot's crown at the face's bottom-right.
 - **Delegations are visible on the island.** A bot chat (or a room, for its members' works) carries a works pod: who handed what to whom, the status, the reply, a receiver question still waiting on an answer — with the same closing moves the bots have (cancel, abandon, resume, and a note into the working bot's turn), because a delegation the person can only watch is half a surface. A question waiting on THIS bot's answer counts on the resting badge, so it is visible before the deck unfolds.
+- **Talking instead of typing.** Bot and room chats carry a Voice toggle (where the machine has a voice surface): dictation sends each utterance as a message — room lines route through the same send path as typing — replies are read aloud by the streaming auto-read speaker for as long as the mode is on, and speaking over a reply pauses it (barge-in). Toggling off stops the listener and restores the auto-read setting.
 - **Selecting is opening.** There is one conversation per bot, so clicking a row or tile starts (or resumes) it; there is no separate "start chat" control.
 - **The panel lands on the main bot** when it first has rows: that bot is selected, not opened, because asking for the lane is not asking for a conversation.
 

@@ -293,6 +293,7 @@ export const agents = {
 	"agents.groupTasks": "Task board",
 	"agents.groupTasksHint": "Members maintain this board with group_task; progress rides into their turns.",
 	"agents.groupTaskOpen": "Open",
+	"agents.voiceMode": "Voice",
 	"agents.memoryPodLabel": "{count} memories",
 	"agents.memoryPodHint": "What this identity has kept. Every fact can be read and removed in the memory dialog.",
 	"agents.memoryPodOpen": "Open memory",

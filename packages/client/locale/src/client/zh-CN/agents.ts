@@ -281,6 +281,7 @@ export const agents = {
 	"agents.groupTasks": "任务板",
 	"agents.groupTasksHint": "成员通过 group_task 维护这块板；进度会进入他们每轮的上下文。",
 	"agents.groupTaskOpen": "未开始",
+	"agents.voiceMode": "语音对话",
 	"agents.memoryPodLabel": "{count} 条记忆",
 	"agents.memoryPodHint": "这个身份记住的东西。每条都可以在记忆弹窗里查看和删除。",
 	"agents.memoryPodOpen": "打开记忆",
