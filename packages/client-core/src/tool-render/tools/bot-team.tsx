@@ -146,6 +146,7 @@ function Body(props: ToolRenderProps): ReactNode {
 					<div className="tv-list">
 						<Row k={str(bot?.name) ?? ""}>{str(bot?.botId) ?? ""}</Row>
 					</div>
+					{str(parsed.warning) ? <Note tone="warn">{str(parsed.warning)}</Note> : null}
 					{str(parsed.hint) ? <Note>{str(parsed.hint)}</Note> : null}
 				</>
 			);

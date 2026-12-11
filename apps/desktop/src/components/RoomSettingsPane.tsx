@@ -10,6 +10,10 @@
  * Layout follows the reference: a hero (the members' faces, the room's name and
  * member count), then the room's own fields — notice, who answers — as flat
  * rows. No tabs: three fields in two tabs is chrome for the sake of symmetry.
+ *
+ * Every field commits as it changes (blur/Enter for text, click for picks):
+ * one write model for the whole pane, todos included — no draft-and-Save
+ * half where Cancel silently keeps the todo edits and drops the rest.
  */
 import { t } from "@musepi/client-core";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
@@ -152,12 +156,11 @@ export function RoomSettingsPane({
 	const [responder, setResponder] = useState<Responder>(room?.responder ?? { kind: "member", botId: "" });
 	const [busy, setBusy] = useState(false);
 	/** A routine write is in flight. Separate from `busy`: toggling one routine
-	 *  must not close the room's Save gate, which `busy` guards — the two are
-	 *  unrelated facts and sharing the flag made pausing a task block the room's
-	 *  own edits until the switch settled. */
+	 *  must not block the room's own field writes — unrelated facts. */
 	const [routineBusy, setRoutineBusy] = useState(false);
-	/** The draft member set. Ticking one is not a write: a room that lost its
-	 *  last member mid-edit could not route, so the change commits with Save. */
+	const [routinesFailed, setRoutinesFailed] = useState(false);
+	/** The member set as shown; ticking writes it immediately (refused shapes
+	 *  — an empty room, a direct chat that is not two — toast instead). */
 	const [picked, setPicked] = useState<Set<string>>(new Set(room?.memberIds ?? []));
 	/** The shared list, kept in step with the room's own answer. Every action
 	 *  writes through `group.todo` and replaces this from its result, so two
@@ -197,72 +200,104 @@ export function RoomSettingsPane({
 		return [...byId.values()];
 	}, [bots, room]);
 	const members = useMemo(() => candidates.filter(candidate => picked.has(candidate.id)), [candidates, picked]);
-	const dirty = useMemo(() => {
-		if (!room) return false;
-		const sameMembers = picked.size === room.memberIds.length && room.memberIds.every(id => picked.has(id));
-		return (
-			name.trim() !== room.name ||
-			bulletin !== (room.bulletin ?? "") ||
-			!sameMembers ||
-			hidden !== (room.hidden === true) ||
-			JSON.stringify(responder) !== JSON.stringify(room.responder ?? null)
-		);
-	}, [room, name, bulletin, responder, picked]);
 
-	const save = useCallback(async (): Promise<void> => {
-		if (!rpc || !room || busy) return;
+	/** One immediate write for the whole pane: read fresh, merge the patch,
+	 *  write the whole identity back. Todos are not in the patch — the fresh
+	 *  read carries the daemon's list, so a field write can never resurrect
+	 *  a todo another window removed. */
+	const writeRoom = useCallback(
+		async (patch: Partial<RoomSettingsValue>): Promise<boolean> => {
+			if (!rpc || !room) return false;
+			if (busy) {
+				pushActionToast({ kind: "error", message: t("agents.botsBusySave") });
+				return false;
+			}
+			setBusy(true);
+			try {
+				const current = await rpc.request<RoomSettingsValue | null>("group.get", { id: room.id });
+				if (current === null) throw new Error(`group.get returned no room for "${room.id}"`);
+				const memberIds = patch.memberIds ?? current.memberIds;
+				let nextResponder = patch.responder ?? current.responder;
+				// A responder pointing at someone who just left would be
+				// re-resolved on read; re-derive it here so the file never
+				// carries the stale pointer.
+				if (nextResponder?.kind === "member" && !memberIds.includes(nextResponder.botId)) {
+					nextResponder = { kind: "member", botId: memberIds[0] ?? "" };
+				}
+				const next: RoomSettingsValue = {
+					...current,
+					...patch,
+					memberIds,
+					...(nextResponder ? { responder: nextResponder } : {}),
+				};
+				await rpc.request("group.upsert", next);
+				onSaved?.(next);
+				return true;
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+				return false;
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, room, busy, onSaved],
+	);
+
+	const commitName = (): void => {
+		if (!room) return;
 		const trimmed = name.trim();
 		if (!trimmed) {
 			pushActionToast({ kind: "error", message: t("agents.groupsNameRequired") });
+			setName(room.name);
 			return;
 		}
-		const refusal = memberRefusal(room.dm === true, picked.size);
+		if (trimmed !== room.name) {
+			void writeRoom({ name: trimmed }).then(ok => {
+				if (!ok) setName(room.name);
+			});
+		}
+	};
+
+	const commitBulletin = (): void => {
+		if (!room || bulletin === (room.bulletin ?? "")) return;
+		void writeRoom({ bulletin }).then(ok => {
+			if (!ok) setBulletin(room.bulletin ?? "");
+		});
+	};
+
+	const commitResponder = (next: Responder): void => {
+		setResponder(next);
+		void writeRoom({ responder: next }).then(ok => {
+			if (!ok && room) setResponder(room.responder ?? { kind: "member", botId: room.memberIds[0] ?? "" });
+		});
+	};
+
+	const toggleMember = (candidateId: string): void => {
+		if (!room) return;
+		const next = new Set(picked);
+		if (next.has(candidateId)) next.delete(candidateId);
+		else next.add(candidateId);
+		const refusal = memberRefusal(room.dm === true, next.size);
 		if (refusal !== null) {
-			// The daemon refuses both too; saying so here explains the disabled
-			// state instead of letting Save fail with a route error.
 			pushActionToast({
 				kind: "error",
 				message: t(refusal === "empty" ? "agents.groupsNeedMember" : "agents.groupsDirectNeedsTwo"),
 			});
 			return;
 		}
-		setBusy(true);
-		try {
-			// Read first, then write the whole identity: the room's members are not
-			// on this form, and an upsert would otherwise clear them.
-			const current = await rpc.request<RoomSettingsValue | null>("group.get", { id: room.id });
-			if (current === null) throw new Error(`group.get returned no room for "${room.id}"`);
-			// A responder that pointed at a member who was just removed would be
-			// re-resolved on read, but sending it would keep a stale pointer in the
-			// file; re-derive it from the surviving members instead.
-			const survivor = responder.kind === "member" ? responder.botId : undefined;
-			const nextResponder =
-				survivor && picked.has(survivor)
-					? responder
-					: survivor
-						? { kind: "member" as const, botId: [...picked][0] ?? "" }
-						: responder;
-			const next: RoomSettingsValue = {
-				...current,
-				name: trimmed,
-				bulletin,
-				responder: nextResponder,
-				memberIds: [...picked],
-				// Both are edited in this pane and neither is in the form's dirty
-				// set the way a text field is — but `group.upsert` replaces the
-				// record, so a rename that omitted them would silently un-hide the
-				// room and wipe its shared list.
-				hidden,
-				todos,
-			};
-			await rpc.request("group.upsert", next);
-			onSaved?.(next);
-		} catch (error) {
-			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
-		} finally {
-			setBusy(false);
-		}
-	}, [rpc, room, busy, name, bulletin, responder, hidden, todos, onSaved]);
+		setPicked(next);
+		void writeRoom({ memberIds: [...next] }).then(ok => {
+			if (!ok) setPicked(new Set(room.memberIds));
+		});
+	};
+
+	const toggleHidden = (): void => {
+		const next = !hidden;
+		setHidden(next);
+		void writeRoom({ hidden: next }).then(ok => {
+			if (!ok) setHidden(!next);
+		});
+	};
 
 	// Read once per room: the list is the daemon's, and this pane only shows
 	// which of those routines are this room's. A bot's routine belongs to the
@@ -270,6 +305,7 @@ export function RoomSettingsPane({
 	useEffect(() => {
 		if (!rpc || !room) return;
 		let alive = true;
+		setRoutinesFailed(false);
 		void rpc
 			.request("cron.list", {})
 			.then(raw => {
@@ -277,9 +313,9 @@ export function RoomSettingsPane({
 				const tasks = ((raw as { tasks?: unknown } | null)?.tasks ?? []) as Array<Record<string, unknown>>;
 				setRoutines(routinesFor(tasks, room.memberIds));
 			})
-			// An older daemon without the route leaves the section empty rather
-			// than claiming the room has no routines.
-			.catch(() => {});
+			.catch(() => {
+				if (alive) setRoutinesFailed(true);
+			});
 		return () => {
 			alive = false;
 		};
@@ -406,15 +442,9 @@ export function RoomSettingsPane({
 										role="checkbox"
 										aria-checked={on}
 										data-member={candidate.id}
+										disabled={busy}
 										className={`gui-room-settings-member${on ? " gui-room-settings-member--on" : ""}`}
-										onClick={() =>
-											setPicked(previous => {
-												const next = new Set(previous);
-												if (next.has(candidate.id)) next.delete(candidate.id);
-												else next.add(candidate.id);
-												return next;
-											})
-										}
+										onClick={() => toggleMember(candidate.id)}
 									>
 										<span className="gui-room-settings-member-face" aria-hidden="true">
 											<AgentAvatar
@@ -481,7 +511,12 @@ export function RoomSettingsPane({
 					<input
 						className="gui-room-settings-input"
 						value={name}
+						disabled={busy}
 						onChange={event => setName(event.target.value)}
+						onBlur={commitName}
+						onKeyDown={event => {
+							if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
+						}}
 						maxLength={60}
 					/>
 				</label>
@@ -491,7 +526,9 @@ export function RoomSettingsPane({
 					<textarea
 						className="gui-room-settings-textarea"
 						value={bulletin}
+						disabled={busy}
 						onChange={event => setBulletin(event.target.value)}
+						onBlur={commitBulletin}
 						rows={4}
 						maxLength={4000}
 						placeholder={t("agents.groupsFieldBulletinHint")}
@@ -527,7 +564,8 @@ export function RoomSettingsPane({
 									className={`gui-room-settings-seg-btn${responder.kind === entry.kind ? " gui-room-settings-seg-btn--on" : ""}`}
 									data-rule={entry.kind}
 									title={entry.hint}
-									onClick={() => setResponder(responderFor(entry.kind, members, responder))}
+									disabled={busy}
+									onClick={() => commitResponder(responderFor(entry.kind, members, responder))}
 								>
 									{entry.label}
 								</button>
@@ -541,9 +579,10 @@ export function RoomSettingsPane({
 								className="gui-room-settings-input"
 								value={responder.kind === "member" ? responder.botId : (responder.fallbackBotId ?? "")}
 								aria-label={t("agents.groupsFieldWhoBot")}
+								disabled={busy}
 								onChange={event => {
 									const botId = event.target.value;
-									setResponder(
+									commitResponder(
 										responder.kind === "member"
 											? { kind: "member", botId }
 											: { kind: "auto", fallbackBotId: botId },
@@ -667,7 +706,7 @@ export function RoomSettingsPane({
 					</div>
 					<RoutineList
 						routines={routines}
-						emptyHint={t("agents.groupRoutinesEmpty")}
+						emptyHint={routinesFailed ? t("agents.botsLoadFailed") : t("agents.groupRoutinesEmpty")}
 						busy={routineBusy}
 						// Pausing and running are one-click facts about a routine this
 						// screen already lists. The reload below is what makes the
@@ -723,27 +762,11 @@ export function RoomSettingsPane({
 						data-room-hidden={hidden ? "true" : "false"}
 						className={`gui-toggle${hidden ? " gui-toggle--on" : ""}`}
 						disabled={busy}
-						onClick={() => setHidden(previous => !previous)}
+						onClick={toggleHidden}
 					>
 						<span className="gui-toggle-knob" />
 					</button>
 				</div>
-			</div>
-
-			{/* The actions stay at the pane's foot: a settings pane is read top to
-			 *  bottom, and the commit belongs at the end of that walk. */}
-			<div className="gui-room-settings-actions">
-				<button type="button" className="gui-btn" onClick={onClose} disabled={busy}>
-					{t("settings.cancel")}
-				</button>
-				<button
-					type="button"
-					className="gui-btn gui-btn-primary"
-					onClick={() => void save()}
-					disabled={busy || !dirty}
-				>
-					{t("settings.confirm")}
-				</button>
 			</div>
 		</aside>
 	);

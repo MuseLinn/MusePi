@@ -78,7 +78,7 @@ export interface BotTeamHandle {
 		identity?: string;
 		soul?: string;
 		user?: string;
-	}): { botId: string; name: string } | { error: string };
+	}): { botId: string; name: string; warning?: string } | { error: string };
 	/** Write one new room over already-resolved member ids. */
 	createGroup(input: {
 		name: string;
@@ -201,7 +201,8 @@ export function createCreateBotTool(handle: BotTeamHandle): CustomTool<typeof cr
 			handle.onChanged?.();
 			return textResult({
 				ok: true,
-				bot: created,
+				bot: { botId: created.botId, name: created.name },
+				...(created.warning ? { warning: created.warning } : {}),
 				hint: "the bot exists but has not been spoken to yet; use bot_message to ask/tell/note it, or post_to_group once it shares a group with you",
 			});
 		},

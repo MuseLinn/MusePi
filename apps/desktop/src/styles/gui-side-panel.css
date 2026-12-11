@@ -2982,18 +2982,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	box-shadow: 0 1px 2px color-mix(in oklab, var(--color-text) 12%, transparent);
 }
 
-.gui-room-settings-actions {
-	display: flex;
-	flex-shrink: 0;
-	justify-content: flex-end;
-	gap: 8px;
-	padding: 8px 14px 12px;
-	border-top: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
-}
-
 /* ── Member list in the room settings pane ──────────────────────────────
- * Ticked, not saved yet: a room that lost its last member mid-edit could not
- * route, so membership commits with the rest of the form. */
+ * Ticking writes immediately; refused shapes (empty, direct chat != 2)
+ * toast and apply nothing. */
 .gui-room-settings-members {
 	display: flex;
 	flex-direction: column;

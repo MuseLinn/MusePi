@@ -182,7 +182,7 @@ A room's name, its shared notice and its answering rule are editable after creat
 
 The pane opens with the room's hero — the members' faces, the name, the member count — then its fields as cards, one per block, each titled by its own label. The four answering rules are one segmented row with the chosen rule's sentence under it, not four rows of label-plus-explanation. The notice is the room's one shared instruction — every member reads it before speaking — which is why it is not folded into any member's persona.
 
-Saving reads the room first and writes the whole identity, because `group.upsert` replaces the record: a write projected from the form's fields would clear `memberIds`, and a room without members cannot route at all. The two rules that name a bot (`member`, `auto`) take a picker over the room's own members rather than a text field — the daemon refuses an id outside the room, and typing one only produces that refusal.
+Every field writes immediately — text on blur/Enter, picks and ticks on click — reading the room fresh and writing the whole identity per change, because `group.upsert` replaces the record: a write projected from the form's fields would clear `memberIds`, and a room without members cannot route at all. One write model for the whole pane (todos included); there is no Cancel/Confirm split where one half commits and the other discards. The two rules that name a bot (`member`, `auto`) take a picker over the room's own members rather than a text field — the daemon refuses an id outside the room, and typing one only produces that refusal.
 
 ### Membership
 
@@ -190,9 +190,9 @@ The settings pane also manages who is in the room, right after the hero — the 
 
 - **A member is also a way into its own conversation.** Each row carries a chat action, revealed on hover or keyboard focus like the lane's row verbs, so the roster still reads as a form. It is offered only for a bot that still exists — a stale member can be removed but not opened, because there is no conversation behind it.
 - **A current member the roster no longer lists is still shown.** A deleted or stale bot that is still a member must stay removable; dropping it from the list would leave the room holding it forever.
-- **A tick is a draft, not a write.** Membership commits with Save, so the room never sits in a zero-member state — a room with no members cannot route at all.
+- **A tick writes immediately, and refused shapes refuse out loud.** Removing the last member (or leaving a direct chat with other than two) toasts why and applies nothing — the room never sits in an unroutable state, and the refusal is the feedback.
 
-Saving re-derives a `member` responder whose bot was just removed, so the file never carries a pointer at someone who left.
+A removal re-derives a `member` responder whose bot just left, in the same write, so the file never carries a pointer at someone who left.
 
 ### A room's faces
 

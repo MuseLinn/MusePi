@@ -159,6 +159,11 @@ export function BotManagePages({
 }): ReactNode {
 	const [memory, setMemory] = useState<MemoryView | null>(null);
 	const [notes, setNotes] = useState<KnowledgeNote[] | null>(null);
+	// A failed read is flagged, not posed as empty/unsupported: the home rows
+	// and pages say "couldn't load" instead of a count of zero.
+	const [memoryFailed, setMemoryFailed] = useState(false);
+	const [notesFailed, setNotesFailed] = useState(false);
+	const [routinesFailed, setRoutinesFailed] = useState(false);
 	const [persona, setPersona] = useState<Persona | null>(null);
 	/** What the persona held when loaded; a blur that changed nothing writes
 	 *  nothing (an unchanged blur used to resend the shown text, and after a
@@ -185,13 +190,17 @@ export function BotManagePages({
 
 	useEffect(() => {
 		let alive = true;
+		setMemoryFailed(false);
 		void rpc
 			.call<MemoryView>("memory.workspace", { botId: bot.id })
 			.then(view => {
 				if (alive) setMemory(view ?? { supported: false, files: [] });
 			})
 			.catch(() => {
-				if (alive) setMemory({ supported: false, files: [] });
+				if (alive) {
+					setMemoryFailed(true);
+					setMemory({ supported: false, files: [] });
+				}
 			});
 		return () => {
 			alive = false;
@@ -205,13 +214,17 @@ export function BotManagePages({
 			return;
 		}
 		let alive = true;
+		setNotesFailed(false);
 		void rpc
 			.call<{ notes?: KnowledgeNote[] }>("notes.list", { cwd })
 			.then(res => {
 				if (alive) setNotes(res.notes ?? []);
 			})
 			.catch(() => {
-				if (alive) setNotes([]);
+				if (alive) {
+					setNotesFailed(true);
+					setNotes([]);
+				}
 			});
 		return () => {
 			alive = false;
@@ -240,13 +253,17 @@ export function BotManagePages({
 
 	useEffect(() => {
 		let alive = true;
+		setRoutinesFailed(false);
 		void rpc
 			.call<{ tasks?: Record<string, unknown>[] }>("cron.list")
 			.then(res => {
 				if (alive) setRoutines(routinesFor(res.tasks ?? [], bot.id));
 			})
 			.catch(() => {
-				if (alive) setRoutines([]);
+				if (alive) {
+					setRoutinesFailed(true);
+					setRoutines([]);
+				}
 			});
 		return () => {
 			alive = false;
@@ -349,6 +366,7 @@ export function BotManagePages({
 	}, [persona]);
 
 	const memoryValue = (): string => {
+		if (memoryFailed) return t("agents.botsLoadFailed");
 		if (memory === null) return t("agents.botsMemoryLoading");
 		if (memory.supported === false) return t("agents.botManageMemoryUnavailable");
 		if (memoryFiles.length === 1) return t("agents.botManageMemoryCountOne");
@@ -357,12 +375,14 @@ export function BotManagePages({
 
 	const knowledgeValue = (): string => {
 		if (!knowledgeReady) return t("agents.botManageKnowledgeNeedsFolderShort");
+		if (notesFailed) return t("agents.botsLoadFailed");
 		if (notes === null) return t("agents.botsMemoryLoading");
 		if (notes.length === 1) return t("agents.botManageKnowledgeCountOne");
 		return t("agents.botManageKnowledgeCount", { count: notes.length });
 	};
 
 	const routinesValue = (): string => {
+		if (routinesFailed) return t("agents.botsLoadFailed");
 		if (routines === null) return t("agents.botsMemoryLoading");
 		return String(routines.length);
 	};
@@ -442,6 +462,28 @@ export function BotManagePages({
 		},
 		[bot.id, readOnly, rpc],
 	);
+
+	// Unmount flush: blur commits cover ordinary navigation (a click blurs
+	// first), but leaving the surface without a blur (shortcut, session
+	// switch) must not silently drop typed persona/name/folder text. The
+	// latest closures are kept in a ref refreshed every render; the cleanup
+	// runs the same commit paths once, against the freshest drafts.
+	const flushRef = useRef<() => void>(() => {});
+	useEffect(() => {
+		flushRef.current = () => {
+			const base = personaBaseRef.current;
+			if (persona && base) {
+				for (const part of ["soul", "identity", "user"] as const) {
+					if (persona[part] !== base[part]) void writePersona(part, persona[part]);
+				}
+			}
+			const nextName = nameDraft.trim();
+			if (nextName && nextName !== bot.name) void writeIdentity({ name: nextName });
+			const nextFolder = folderDraft.trim();
+			if (nextFolder !== (bot.workspace ?? "")) void writeIdentity({ workspace: nextFolder || undefined });
+		};
+	});
+	useEffect(() => () => flushRef.current(), []);
 
 	/** Run one routine now. The daemon answers after it has queued the run. */
 	const runRoutine = useCallback(
@@ -544,7 +586,9 @@ export function BotManagePages({
 	if (page.id === "memory") {
 		return (
 			<div className="bm-page" data-bot-manage-page="memory">
-				{memory === null ? (
+				{memoryFailed ? (
+					<p className="bm-empty">{t("agents.botsLoadFailed")}</p>
+				) : memory === null ? (
 					<p className="bm-empty">{t("agents.botsMemoryLoading")}</p>
 				) : memory.supported === false ? (
 					<p className="bm-empty">{t("agents.botsMemoryUnsupported")}</p>
@@ -593,6 +637,8 @@ export function BotManagePages({
 			<div className="bm-page" data-bot-manage-page="knowledge">
 				{!knowledgeReady ? (
 					<p className="bm-empty">{t("agents.botManageKnowledgeNeedsFolder")}</p>
+				) : notesFailed ? (
+					<p className="bm-empty">{t("agents.botsLoadFailed")}</p>
 				) : notes === null ? (
 					<p className="bm-empty">{t("agents.botsMemoryLoading")}</p>
 				) : notes.length === 0 ? (
@@ -639,7 +685,9 @@ export function BotManagePages({
 	if (page.id === "routines") {
 		return (
 			<div className="bm-page" data-bot-manage-page="routines">
-				{routines === null ? (
+				{routinesFailed ? (
+					<p className="bm-empty">{t("agents.botsLoadFailed")}</p>
+				) : routines === null ? (
 					<p className="bm-empty">{t("agents.botsMemoryLoading")}</p>
 				) : routines.length === 0 ? (
 					<p className="bm-empty">{t("agents.botRoutinesEmpty")}</p>

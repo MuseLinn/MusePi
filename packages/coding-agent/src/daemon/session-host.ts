@@ -1792,11 +1792,28 @@ export class DaemonSessionHost {
 				const workspace = resolveBotWorkspace(identity, dir);
 				if ("error" in workspace) return { error: workspace.error };
 				writeBot(identity, dir);
+				// Persona writes are per part; a failure mid-loop must not report
+				// the whole creation failed (the bot exists, and a retry would
+				// collide on its name) — collect them into a warning instead.
+				const failedParts: string[] = [];
 				for (const part of ["identity", "soul", "user"] as const) {
 					const text = input[part];
-					if (text) writeBotPersonaPart(id, part, text, dir);
+					if (!text) continue;
+					try {
+						writeBotPersonaPart(id, part, text, dir);
+					} catch {
+						failedParts.push(part);
+					}
 				}
-				return { botId: id, name: input.name };
+				return {
+					botId: id,
+					name: input.name,
+					...(failedParts.length > 0
+						? {
+								warning: `bot created, but persona note(s) ${failedParts.join(", ")} could not be written; fix them from its settings or with bot_profile in its own session`,
+							}
+						: {}),
+				};
 			},
 			createGroup: input => {
 				const dir = agentDir();
