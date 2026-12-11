@@ -65,6 +65,8 @@ function fail(detail: string): never {
 
 interface ParsedArgs {
 	workspace: string;
+	extraRoots: string[];
+	extraSids: string[];
 	temp: string;
 	mode: "read-only" | "workspace-write";
 	writeSid: string | undefined;
@@ -79,6 +81,8 @@ function parseArgs(raw: string[]): ParsedArgs {
 	let mode: string | undefined;
 	let writeSid: string | undefined;
 	let parsedTempWriteSid: string | undefined;
+	const extraRoots: string[] = [];
+	const extraSids: string[] = [];
 	let index = 0;
 	for (; index < raw.length; index++) {
 		const token = raw[index];
@@ -92,6 +96,12 @@ function parseArgs(raw: string[]): ParsedArgs {
 		switch (token) {
 			case "--workspace":
 				workspace = value;
+				break;
+			case "--extra-root":
+				extraRoots.push(value);
+				break;
+			case "--extra-sid":
+				extraSids.push(value);
 				break;
 			case "--temp":
 				temp = value;
@@ -115,7 +125,7 @@ function parseArgs(raw: string[]): ParsedArgs {
 	const argv = raw.slice(index);
 	const command = argv[0];
 	if (command === undefined) fail("missing command after --");
-	return { workspace, temp, mode, writeSid, tempWriteSid: parsedTempWriteSid, command, args: argv.slice(1) };
+	return { workspace, extraRoots, extraSids, temp, mode, writeSid, tempWriteSid: parsedTempWriteSid, command, args: argv.slice(1) };
 }
 
 function requireDirectory(label: string, path: string): void {
@@ -135,11 +145,30 @@ async function main(): Promise<number> {
 	if (parsed.mode === "read-only" && seamManaged) {
 		fail("read-only does not accept --write-sid or --temp-write-sid");
 	}
+	if (parsed.mode === "read-only" && (parsed.extraRoots.length > 0 || parsed.extraSids.length > 0)) {
+		fail("read-only does not accept --extra-root or --extra-sid");
+	}
+	if (parsed.extraRoots.length !== parsed.extraSids.length && seamManaged) {
+		fail("--extra-root and --extra-sid must be paired");
+	}
+	if (!seamManaged && parsed.extraSids.length > 0) {
+		fail("--extra-sid requires the seam-managed --write-sid pair");
+	}
 	if (parsed.mode === "workspace-write" && (parsed.writeSid === undefined) !== (parsed.tempWriteSid === undefined)) {
 		fail("workspace-write requires --write-sid and --temp-write-sid together");
 	}
 	if (parsed.mode === "workspace-write") {
-		assertTempRootOutsideWorkspace(parsed.workspace, parsed.temp);
+		for (const root of [parsed.workspace, ...parsed.extraRoots]) {
+			assertTempRootOutsideWorkspace(root, parsed.temp);
+			requireDirectory("--extra-root", root);
+		}
+		if (seamManaged) {
+			parsed.extraRoots.forEach((root, i) => {
+				if (parsed.extraSids[i] !== workspaceWriteSid(root)) {
+					fail(`--extra-sid does not match --extra-root ${root}`);
+				}
+			});
+		}
 	}
 
 	const api = await win32();
@@ -170,8 +199,12 @@ async function main(): Promise<number> {
 				privateTempSid = tempWriteSid(privateTempDir);
 			}
 		}
+		const extraDirWriteSids = Object.fromEntries(
+			parsed.extraRoots.map((root, i) => [root, seamManaged ? parsed.extraSids[i] : workspaceWriteSid(root)]),
+		);
 		sandbox = new AclSandbox({
-			writableDirs: parsed.mode === "workspace-write" ? [parsed.workspace] : [],
+			writableDirs: parsed.mode === "workspace-write" ? [parsed.workspace, ...parsed.extraRoots] : [],
+			...(parsed.extraRoots.length > 0 ? { dirWriteSids: extraDirWriteSids } : {}),
 			tempDir: privateTempDir,
 			mode: parsed.mode,
 			...(writeSid === undefined ? {} : { writeSid }),

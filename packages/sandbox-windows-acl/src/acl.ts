@@ -22,16 +22,20 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { NativePtr, Win32Bindings } from "./ffi.ts";
 import {
+	allocBytes,
 	allocOverlapped,
 	allocPtrSlot,
+	allocUint32,
 	decodePtr,
 	decodeUint8At,
 	decodeUint16At,
 	decodeUint32At,
+	encodeUint32,
 	getTempPath,
 	isInvalidHandle,
 	isNullPtr,
@@ -39,6 +43,7 @@ import {
 	sameSidAt,
 	throwLastError,
 	throwWin32,
+	win32Sync,
 } from "./ffi.ts";
 import * as abi from "./win32-abi.ts";
 
@@ -403,6 +408,123 @@ function hasForeignGrant(oldAcl: NativePtr, sidPtr: NativePtr): boolean {
 }
 
 /**
+ * Refuse grant roots too broad to label safely: a drive root or a shallow
+ * multi-repo parent would propagate the Low label and the delete-deny across
+ * unrelated trees. Workspace and temp roots sit at least three segments
+ * below the drive in practice.
+ * @param path - the directory about to be granted.
+ */
+export function assertGrantableRoot(path: string): void {
+	const segments = path.split(/[\\/]+/).filter((segment) => segment.length > 0 && !/^[a-z]:$/i.test(segment));
+	if (segments.length < 3) {
+		throw new Error(
+			`grantWrite refuses overly broad root "${path}": sandbox grants require a workspace or temp directory at least three levels below the drive root`,
+		);
+	}
+}
+
+/** One journaled grant lifecycle event (see {@link appendGrantJournal}). */
+export interface GrantJournalEntry {
+	event: "grant" | "revoke";
+	path: string;
+	sid: string;
+	ts: string;
+}
+
+/**
+ * Where grant lifecycle events are journaled for crash-residue cleanup.
+ * Override with `MUSPEI_GRANT_JOURNAL_PATH` (tests).
+ * @returns the journal file path.
+ */
+export function grantJournalPath(): string {
+	const override = process.env["MUSPEI_GRANT_JOURNAL_PATH"];
+	if (override !== undefined && override.length > 0) return override;
+	return join(homedir(), ".local", "state", "musepi", "sandbox-grants.jsonl");
+}
+
+/**
+ * Append one grant lifecycle event. Best-effort by design: journal loss must
+ * never break a confinement grant or a revoke already on disk.
+ * @param path - the granted directory.
+ * @param sid - the capability SID string the grant names.
+ * @param event - grant or revoke.
+ */
+export function appendGrantJournal(path: string, sid: string, event: "grant" | "revoke"): void {
+	try {
+		const file = grantJournalPath();
+		mkdirSync(dirname(file), { recursive: true });
+		appendFileSync(file, `${JSON.stringify({ event, path, sid, ts: new Date().toISOString() })}\n`);
+	} catch {
+		// Best-effort: see function doc.
+	}
+}
+
+/**
+ * Revoke every journaled grant whose last lifecycle event is still "grant"
+ * (crash residue: the holder died before dispose). Entries that fail to
+ * revoke stay in the journal for the next attempt. This is the cleanup a
+ * `sandbox doctor` surface calls; it never touches grants this process
+ * still holds, whose last event is likewise "grant" — callers must only run
+ * it when no live grant holder for those paths exists.
+ * @returns how many grants were revoked and how many remain journaled.
+ */
+export function cleanupGrantResidue(): { revoked: number; retained: number } {
+	const file = grantJournalPath();
+	let lines: string[] = [];
+	try {
+		lines = readFileSync(file, "utf8")
+			.split(/\r?\n/)
+			.filter((line) => line.trim().length > 0);
+	} catch {
+		return { revoked: 0, retained: 0 };
+	}
+	const latest = new Map<string, GrantJournalEntry>();
+	for (const line of lines) {
+		try {
+			const entry = JSON.parse(line) as GrantJournalEntry;
+			latest.set(`${entry.sid} ${entry.path}`, entry);
+		} catch {
+			// Malformed line: skip it; the rewrite below drops it.
+		}
+	}
+	const pending = [...latest.values()].filter((entry) => entry.event === "grant");
+	if (pending.length === 0) return { revoked: 0, retained: 0 };
+	const api = win32Sync();
+	const worldSid = allocBytes(abi.SECURITY_MAX_SID_SIZE);
+	const sizeSlot = allocUint32();
+	encodeUint32(sizeSlot, abi.SECURITY_MAX_SID_SIZE);
+	if (api.createWellKnownSid(abi.WinWorldSid, null, worldSid, sizeSlot) === 0) {
+		throwLastError(api, "CreateWellKnownSid", "world SID for grant cleanup");
+	}
+	let revoked = 0;
+	const retained: string[] = [];
+	for (const entry of pending) {
+		const sidSlot = allocPtrSlot();
+		try {
+			if (api.convertStringSidToSidW(entry.sid, sidSlot) === 0) {
+				throwLastError(api, "ConvertStringSidToSidW", entry.sid);
+			}
+			const sidPtr = decodePtr(sidSlot);
+			if (sidPtr === null) throw new Error(`null SID for ${entry.sid}`);
+			try {
+				revokeWrite(api, entry.path, sidPtr, worldSid);
+				revoked++;
+			} catch {
+				retained.push(JSON.stringify(entry));
+			}
+		} catch {
+			retained.push(JSON.stringify(entry));
+		}
+	}
+	try {
+		writeFileSync(file, retained.length > 0 ? `${retained.join("\n")}\n` : "");
+	} catch {
+		// Best-effort rewrite; a stale journal only costs a later retry.
+	}
+	return { revoked, retained: retained.length };
+}
+
+/**
  * Grant `GRANT_MASK` (Write+Delete, displays as "Modify") to the capability SID
  * on `path`, deny the world SID the ambient `FILE_DELETE_CHILD` right, and
  * apply the Low mandatory label — one merge. The deny inherits to containers
@@ -433,6 +555,7 @@ export function grantWrite(
 	lowLabelSidPtr: NativePtr,
 	worldSidPtr: NativePtr,
 ): void {
+	assertGrantableRoot(path);
 	withPathLock(api, path, () => {
 		const { oldAcl, labelAcl, descriptor } = readCurrentSecurity(api, path);
 		if (
@@ -475,20 +598,29 @@ export function grantWrite(
 
 /**
  * Remove every ACE for the capability SID from the directory DACL (REVOKE_ACCESS
- * merge — other entries are preserved). The shared Low label is cleared only
- * when no other capability grant remains on the directory: two grants may
- * target one directory, and the surviving one still needs the label for its
- * child's writes. Returns whether an ACE removal was attempted (false when the
- * directory carries no DACL at all).
+ * merge — other entries are preserved). When no other capability grant
+ * remains on the directory, also remove the ambient-delete deny this
+ * module's grants added (upstream revoke historically left it behind, where
+ * it kept blocking unrelated deletes) and clear the shared Low label: two
+ * grants may target one directory, and the surviving one still needs both
+ * for its child's writes. Returns whether an ACE removal was attempted
+ * (false when the directory carries no DACL at all).
  *
  * Runs under the per-path lock (the whole get-merge-set sequence); the
  * descriptor/ACL allocation contract lives on {@link readCurrentSecurity}.
  * @param api - the binding table.
  * @param path - the directory whose DACL loses the capability-SID ACEs.
  * @param sidPtr - the capability SID whose ACEs are removed.
+ * @param worldSidPtr - the Everyone SID whose ambient-delete deny is removed
+ *   with the last capability grant; omit only for callers that never granted it.
  * @returns whether an ACE removal was attempted (false when the directory carries no DACL at all).
  */
-export function revokeWrite(api: Win32Bindings, path: string, sidPtr: NativePtr): boolean {
+export function revokeWrite(
+	api: Win32Bindings,
+	path: string,
+	sidPtr: NativePtr,
+	worldSidPtr?: NativePtr,
+): boolean {
 	return withPathLock(api, path, () => {
 		const { oldAcl, descriptor } = readCurrentSecurity(api, path);
 		if (oldAcl === null) {
@@ -498,12 +630,19 @@ export function revokeWrite(api: Win32Bindings, path: string, sidPtr: NativePtr)
 			}
 			return false;
 		}
+		const foreign = hasForeignGrant(oldAcl, sidPtr);
+		const entries = [buildExplicitAccess(sidPtr, abi.REVOKE_ACCESS, 0)];
+		if (!foreign && worldSidPtr !== undefined) {
+			entries.push(
+				buildExplicitAccess(worldSidPtr, abi.REVOKE_ACCESS, abi.FILE_DELETE_CHILD, abi.CONTAINER_INHERIT_ACE),
+			);
+		}
 		mergeAndApply(
 			api,
 			path,
-			buildExplicitAccess(sidPtr, abi.REVOKE_ACCESS, 0),
+			Buffer.concat(entries),
 			oldAcl,
-			hasForeignGrant(oldAcl, sidPtr) ? { kind: "keep" } : { kind: "clear" },
+			foreign ? { kind: "keep" } : { kind: "clear" },
 			descriptor,
 			"revokeWrite",
 		);

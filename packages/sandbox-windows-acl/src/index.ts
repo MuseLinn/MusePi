@@ -31,11 +31,12 @@
  *    STATUS_DLL_INIT_FAILED under the restriction);
  *  - the private temp directory and every writable directory must be owned by the
  *    caller (owner-implicit WRITE_DAC);
- *  - grants are standing ACE mutations on real directories. WORKSPACE grants
- *    are deliberately never revoked — the ACE is the cross-session reuse
- *    cache (revoking would force the next session to re-propagate the whole
- *    tree). TEMP grants are revocable: dispose() removes them so a standing
- *    inheritable ACE never outlives its session's temp directory. The
+ *  - grants are ACE mutations on real directories. dispose() revokes every
+ *    grant this instance materialized (workspace and temp alike), so no ACE,
+ *    deny, or Low label outlives its holder; the exact-ACE skip still makes
+ *    repeat provisions O(1) while a grant lives, and a revoked grant simply
+ *    re-propagates on the next provision. Every grant/revoke is journaled
+ *    for crash-residue cleanup ({@link cleanupGrantResidue}). The
  *    ambient temp root is never granted implicitly. With `manageDacls: false`
  *    the CALLER owns the DACLs (the sandbox seam's grant reuse):
  *    init()/dispose() skip grant/revoke entirely and the caller must not
@@ -47,7 +48,7 @@ import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { Win32Error } from "@musepi/win32-process";
 
-import { grantWrite, revokeWrite } from "./acl.ts";
+import { appendGrantJournal, grantWrite, revokeWrite } from "./acl.ts";
 import type { NativePtr, Win32Bindings } from "./ffi.ts";
 import { allocPtrSlot, decodePtr, isNullPtr, throwLastError, win32 } from "./ffi.ts";
 import { assertPrivateTempDisjoint } from "./path-boundary.ts";
@@ -62,6 +63,7 @@ import {
 } from "./token.ts";
 import * as abi from "./win32-abi.ts";
 
+export { cleanupGrantResidue } from "./acl.ts";
 export { AclWriteGrant } from "./grant.ts";
 export { assertTempRootOutsideWorkspace, isTempRootInsideWorkspace } from "./path-boundary.ts";
 export { tempWriteSid, workspaceWriteSid } from "./workspace-sid.ts";
@@ -83,6 +85,15 @@ export interface AclSandboxOptions {
 	 * outlives every instance and later provisions hit the exact-ACE skip.
 	 */
 	writeSid?: string;
+	/**
+	 * Per-directory write SID overrides for {@link writableDirs} entries other
+	 * than the primary workspace root, keyed by directory path (resolved like
+	 * `writableDirs`). Each extra writable root carries its own deterministic
+	 * SID (see {@link workspaceWriteSid} of that root); the restricting list
+	 * carries every dir SID plus the temp SID. Omit for the single-root
+	 * shape, where {@link writeSid} covers every writable dir.
+	 */
+	dirWriteSids?: Readonly<Record<string, string>>;
 	/**
 	 * The private temp directory's write SID. Required whenever
 	 * workspace-write grants a temp directory, absent otherwise. It must be
@@ -159,10 +170,10 @@ function freeSidBestEffort(
 
 /**
  * One write-restricted sandbox instance: token + write-SID grants + spawn.
- * `init()` is fail-closed — any Win32 failure revokes the revocable (temp)
- * grants and throws; `dispose()` revokes the temp grants, leaves the
- * standing workspace ACEs in place (the cross-instance reuse cache), frees
- * every allocation, and reports every cleanup failure. With
+ * `init()` is fail-closed — any Win32 failure revokes every recorded grant
+ * and throws; `dispose()` revokes every grant this instance materialized
+ * (workspace and temp alike), frees every allocation, and reports every
+ * cleanup failure. With
  * `manageDacls: false` the caller owns the grants (the sandbox seam's grant
  * reuse): init() applies none and dispose() revokes none.
  */
@@ -171,6 +182,8 @@ export class AclSandbox {
 	readonly writableDirs: string[];
 	/** The workspace SID string whose ACEs form the workspace allowlist. */
 	readonly writeSid: string | undefined;
+	/** Per-directory write SID strings for writable dirs beyond the primary root, keyed by resolved directory. */
+	readonly dirWriteSids: Readonly<Record<string, string>>;
 	/** The private temp directory's write SID (workspace-write with temp only). */
 	readonly tempWriteSid: string | undefined;
 	/** The file-effect mode — the restricted token's restricting-SID list selection. */
@@ -182,9 +195,11 @@ export class AclSandbox {
 	private token: NativePtr | undefined;
 	private writeSidPtr: NativePtr | undefined;
 	private tempWriteSidPtr: NativePtr | undefined;
+	private dirWriteSidPtrs = new Map<string, NativePtr>();
+	private worldSidPtr: NativePtr | undefined;
 	/** The well-known/logon SID allocations init() makes; freed by dispose() alongside the write SIDs. */
 	private sidAllocations: NativePtr[] = [];
-	private grantedPaths: Array<{ path: string; sidPtr: NativePtr }> = [];
+	private grantedPaths: Array<{ path: string; sidPtr: NativePtr; sid: string }> = [];
 
 	constructor(options: AclSandboxOptions) {
 		this.mode = options.mode;
@@ -198,6 +213,9 @@ export class AclSandbox {
 		});
 		this.tempDirOption = options.tempDir;
 		this.writeSid = options.writeSid;
+		this.dirWriteSids = Object.fromEntries(
+			Object.entries(options.dirWriteSids ?? {}).map(([dir, sid]) => [resolve(dir), sid]),
+		);
 		this.tempWriteSid = options.tempWriteSid;
 		if (this.mode === "workspace-write" && this.writeSid === undefined) {
 			throw new Error(
@@ -223,6 +241,12 @@ export class AclSandbox {
 		}
 		if (this.writeSid !== undefined && this.tempWriteSid === this.writeSid) {
 			throw new Error("AclSandbox workspace and temp write SIDs must be distinct");
+		}
+		if (this.mode === "read-only" && Object.keys(this.dirWriteSids).length > 0) {
+			throw new Error("AclSandbox read-only does not accept write SIDs");
+		}
+		if (this.tempWriteSid !== undefined && Object.values(this.dirWriteSids).includes(this.tempWriteSid)) {
+			throw new Error("AclSandbox temp write SID must be distinct from every writable-dir write SID");
 		}
 	}
 
@@ -250,6 +274,11 @@ export class AclSandbox {
 			};
 			this.writeSidPtr = this.writeSid === undefined ? undefined : parseSid(this.writeSid);
 			this.tempWriteSidPtr = this.tempWriteSid === undefined ? undefined : parseSid(this.tempWriteSid);
+			for (const [dir, sid] of Object.entries(this.dirWriteSids)) {
+				const ptr = parseSid(sid);
+				this.dirWriteSidPtrs.set(dir, ptr);
+				this.sidAllocations.push(ptr);
+			}
 
 			const tempDir = this.mode === "read-only" || this.tempDirOption === null ? null : this.tempDirOption;
 			/* v8 ignore next -- constructor validation requires workspace-write to supply
@@ -265,35 +294,50 @@ export class AclSandbox {
 
 			// manageDacls: false — the caller (the sandbox seam's grant) already
 			// materialized the ACEs; this instance must neither add nor remove any.
-			// When this instance owns the DACLs, writableDir ACEs are STANDING (the
-			// per-workspace reuse cache — dispose() never revokes them, or the next
-			// provision would re-propagate the whole tree) and the temp ACE is
-			// REVOCABLE (dispose() removes it before the private directory is
-			// deleted; the ambient temp root is never granted).
+			// When this instance owns the DACLs, writableDir and temp grants are
+			// both recorded and revoked by dispose(): no ACE, deny, or Low label
+			// outlives the instance that applied it. The ambient temp root is
+			// never granted.
 			// The Low label SID and the world SID the grants deny and label with.
 			const lowLabelSid = makeWellKnownSid(api, abi.WinLowLabelSid);
 			const worldSid = makeWellKnownSid(api, abi.WinWorldSid);
 			this.sidAllocations.push(lowLabelSid, worldSid);
+			this.worldSidPtr = worldSid;
 
 			if (this.manageDacls) {
 				if (this.writeSidPtr !== undefined) {
 					for (const path of this.writableDirs) {
-						grantWrite(api, path, this.writeSidPtr, lowLabelSid, worldSid);
+						// Record BEFORE granting (fail-closed, same rule as temp):
+						// a post-apply throw must still revoke this path at dispose.
+						const sidPtr = this.dirWriteSidPtrs.get(path) ?? this.writeSidPtr;
+						const sid = this.dirWriteSids[path] ?? this.writeSid;
+						this.grantedPaths.push({ path, sidPtr, sid: sid ?? "" });
+						grantWrite(api, path, sidPtr, lowLabelSid, worldSid);
+						if (sid !== undefined) appendGrantJournal(path, sid, "grant");
 					}
 					if (tempDir !== null && this.tempWriteSidPtr !== undefined) {
 						// Record BEFORE granting: grantWrite can throw after a successful
 						// apply (a LocalFree failure), and the fail-closed catch must still
 						// revoke that path (revoking an ungranted path is a no-op merge).
-						this.grantedPaths.push({ path: tempDir, sidPtr: this.tempWriteSidPtr });
+						this.grantedPaths.push({
+							path: tempDir,
+							sidPtr: this.tempWriteSidPtr,
+							sid: this.tempWriteSid ?? "",
+						});
 						grantWrite(api, tempDir, this.tempWriteSidPtr, lowLabelSid, worldSid);
+						if (this.tempWriteSid !== undefined) appendGrantJournal(tempDir, this.tempWriteSid, "grant");
 					}
 				}
 			}
 			const logonSid = findLogonSid(api, currentToken);
 			this.sidAllocations.push(logonSid);
-			const writeSids = [this.writeSidPtr, this.tempWriteSidPtr].filter(
-				(sid): sid is NativePtr => sid !== undefined,
-			);
+			const writeSids = [
+				...new Set(
+					[this.writeSidPtr, ...this.dirWriteSidPtrs.values(), this.tempWriteSidPtr].filter(
+						(sid): sid is NativePtr => sid !== undefined,
+					),
+				),
+			];
 			restrictedToken = createRestrictedToken(
 				api,
 				currentToken,
@@ -321,10 +365,9 @@ export class AclSandbox {
 			currentTokenOpen = false;
 			this.api = api;
 		} catch (error) {
-			// Fail-closed cleanup: never leave a revocable (temp) grant or SID
-			// allocation behind a failed init. Standing workspace ACEs are NOT
-			// revoked — they are the intended end state (the reuse cache), not an
-			// error artifact.
+			// Fail-closed cleanup: never leave a grant (workspace or temp) or SID
+			// allocation behind a failed init — every path recorded in
+			// grantedPaths is revoked below.
 			const cleanupFailures: unknown[] = [];
 			if (currentTokenOpen && api.closeHandle(currentToken) === 0) {
 				cleanupFailures.push(
@@ -338,7 +381,8 @@ export class AclSandbox {
 			}
 			for (const grant of this.grantedPaths) {
 				try {
-					revokeWrite(api, grant.path, grant.sidPtr);
+					revokeWrite(api, grant.path, grant.sidPtr, this.worldSidPtr);
+					appendGrantJournal(grant.path, grant.sid, "revoke");
 				} catch (cleanupError) {
 					cleanupFailures.push(cleanupError);
 				}
@@ -428,9 +472,8 @@ export class AclSandbox {
 	}
 
 	/**
-	 * Revoke the revocable (temp) grants, free the SID, close the token; the
-	 * standing workspace ACEs stay (the reuse cache). Reports every cleanup
-	 * failure.
+	 * Revoke every grant this instance materialized (workspace and temp),
+	 * free the SIDs, close the token. Reports every cleanup failure.
 	 */
 	dispose(): void {
 		const api = this.api;
@@ -439,7 +482,8 @@ export class AclSandbox {
 		if (this.manageDacls) {
 			for (const grant of this.grantedPaths) {
 				try {
-					revokeWrite(api, grant.path, grant.sidPtr);
+					revokeWrite(api, grant.path, grant.sidPtr, this.worldSidPtr);
+					appendGrantJournal(grant.path, grant.sid, "revoke");
 				} catch (error) {
 					failures.push(error);
 				}
@@ -466,6 +510,9 @@ export class AclSandbox {
 		}
 		this.api = undefined;
 		this.token = undefined;
+		this.dirWriteSidPtrs.clear();
+		this.worldSidPtr = undefined;
+		this.grantedPaths = [];
 		this.writeSidPtr = undefined;
 		this.tempWriteSidPtr = undefined;
 		this.grantedPaths = [];

@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, parse } from "node:path";
+import { AclWriteGrant } from "../src/grant";
 import { AclSandbox, tempWriteSid, workspaceWriteSid } from "../src/index";
+
+function icaclsText(path: string): string {
+	return execFileSync("icacls", [path], { encoding: "utf8" });
+}
 
 /**
  * The Windows backend, on the platform it exists for.
@@ -88,6 +94,40 @@ describe.skipIf(!onWindows)("AclSandbox on Windows", () => {
 		} finally {
 			rmSync(a, { recursive: true, force: true });
 			rmSync(b, { recursive: true, force: true });
+		}
+	});
+
+	test("a grant refuses an overly broad shallow root", () => {
+		const grant = AclWriteGrant.create(tempWriteSid(join(tmpdir(), "acl-guard-probe")));
+		try {
+			expect(() => grant.add(join(parse(tmpdir()).root, "acl-shallow-probe"), true)).toThrow(/overly broad/);
+		} finally {
+			grant.dispose();
+		}
+	});
+
+	test("dispose removes the capability ACE, delete deny, and Low label", () => {
+		const dir = mkdtempSync(join(tmpdir(), "acl-revoke-"));
+		const sid = workspaceWriteSid(dir);
+		const grant = AclWriteGrant.create(sid);
+		let disposed = false;
+		try {
+			grant.add(dir, true);
+			expect(icaclsText(dir)).toContain(sid);
+			grant.dispose();
+			disposed = true;
+			const after = icaclsText(dir);
+			expect(after).not.toContain(sid);
+			expect(after).not.toContain("Low Mandatory");
+		} finally {
+			if (!disposed) {
+				try {
+					grant.dispose();
+				} catch {
+					// Best-effort test cleanup only.
+				}
+			}
+			rmSync(dir, { recursive: true, force: true });
 		}
 	});
 
