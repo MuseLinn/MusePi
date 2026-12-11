@@ -4570,7 +4570,7 @@ export function ChatView({
 														? undefined
 														: entry => void switchToNode(entry.id, { backfillDraft: false })
 												}
-												activePathIds={onPathIds}
+												activePathIds={onPathIds ?? undefined}
 											/>
 											{onToggleSessionInfo && (
 												<button
@@ -5480,7 +5480,7 @@ export function ChatView({
 								onLoadOlderHistory: onLoadOlderStable,
 								onJumpToEntry: entryId => requestJump({ entryId }),
 								leafId: effectiveLeaf,
-								activePathIds: onPathIds,
+								activePathIds: onPathIds ?? undefined,
 								pathEntries: pathEntriesOrNull,
 								modeCatalog: modes,
 								onOpenSettings,

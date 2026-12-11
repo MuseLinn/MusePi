@@ -21,11 +21,14 @@ function MorphHost({ framed, reopen = false }: { framed: boolean; reopen?: boole
 		const iv = window.setInterval(() => {
 			const dialog = document.querySelector(".gui-dialog--connector") as HTMLElement | null;
 			const cs = dialog ? getComputedStyle(dialog) : null;
-			const anims = document.getAnimations({ subtree: true });
+			const anims = document.getAnimations();
 			const names = anims
 				.map(a => {
-					const t = a.effect?.target as (Node & { pseudoElement?: string }) | null;
-					return `${a.animationName}|${t?.pseudoElement ?? String(t)}`;
+					const t = (a.effect as KeyframeEffect | null)?.target as
+						| (Node & { pseudoElement?: string })
+						| null;
+					const name = (a as { animationName?: string }).animationName ?? "";
+					return `${name}|${t?.pseudoElement ?? String(t)}`;
 				})
 				.join(";");
 			const label = `${Math.round(performance.now() - t0)}ms vt=${document.documentElement.classList.contains("gui-view-transition") ? 1 : 0} anim=${anims.length} op=${cs?.opacity ?? "-"} [${names}]`;

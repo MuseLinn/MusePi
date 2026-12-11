@@ -208,7 +208,9 @@ const scenarios = {
 			return {
 				...measurements(body),
 				activeRow: readElement(body.querySelector('[data-active="true"]')),
-				activeItem: readElement(body.querySelector('[data-active="true"]')?.closest(".gui-notification-item")),
+				activeItem: readElement(
+					body.querySelector('[data-active="true"]')?.closest(".gui-notification-item") ?? null,
+				),
 				activeShadow: (() => {
 					const el = body.querySelector('[data-active="true"]');
 					return el ? getComputedStyle(el).boxShadow : null;

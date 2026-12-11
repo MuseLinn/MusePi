@@ -93,6 +93,7 @@ function server(rows: Row[]): DaemonServer {
 		setScheduledTaskProvider: () => {},
 		setPluginManagementProvider: () => {},
 		setOnBotsChanged: () => {},
+		setBotRoutineDisabler: () => {},
 		setMcpAuthFlow: () => {},
 		setConnectorConnectPort: () => {},
 		setOnExtensionNotification: () => {},
