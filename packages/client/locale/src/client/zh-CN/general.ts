@@ -1575,6 +1575,7 @@ export const general = {
 	"rail issues short": "反馈",
 	"rail sessions": "会话",
 	"rail bots": "Bot",
+	"rail getting started": "开始使用",
 	"rail star repo": "加星支持",
 	"rail open issues": "问题反馈",
 	"pr checks": "CI 检查",

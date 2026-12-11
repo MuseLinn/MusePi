@@ -167,7 +167,6 @@ export function SessionSidebar({
 	onImportSessions,
 	modeCatalog,
 	showFooter = true,
-	gettingStarted,
 	rpc,
 	connected,
 	daemonUrl,
@@ -266,10 +265,6 @@ export function SessionSidebar({
 	 *  so app.tsx sets false; other hosts (and the sidebar contract tests) keep
 	 *  the default. */
 	showFooter?: boolean;
-	/** Bottom-of-panel getting-started checklist. The host owns the card and
-	 *  its actions; the sidebar only supplies the layout slot so the card
-	 *  folds and peeks together with the session list. */
-	gettingStarted?: ReactNode;
 	/** Mini chat: pop a session row out into the
 	 *  picture-in-picture mini chat window (Electron); non-Electron hosts
 	 *  should fall back to opening the session in place. */
@@ -2127,7 +2122,6 @@ export function SessionSidebar({
 						<ScrollEdgeBlur edge="end" />
 					</div>
 				</div>
-				{gettingStarted}
 				{/* User footer: instance info (connection state, latency, host
 				 * switcher) on the left; the account entry (Settings, shortcuts,
 				 * share, hosts, disconnect) on the right. `showFooter` lets a host

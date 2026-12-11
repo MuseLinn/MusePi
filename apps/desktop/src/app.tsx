@@ -80,7 +80,13 @@ import { ConnectionGate } from "./components/ConnectionGate";
 import type { CreationMessage } from "./components/CreationModeRow";
 import { uploadAttachmentFiles } from "./components/composer/use-attachments";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { GettingStartedCard, type GettingStartedStepId } from "./components/GettingStartedCard";
+import {
+	GETTING_STARTED_CHANGED_EVENT,
+	GETTING_STARTED_OPEN_EVENT,
+	type GettingStartedStepId,
+	pendingGettingStartedCount,
+	readGettingStarted,
+} from "./components/GettingStartedPanel";
 import { GlobalPauseOverlay } from "./components/GlobalPauseOverlay";
 import { GuiHeader } from "./components/GuiHeader";
 import { ImportSessionsSetup } from "./components/ImportSessionsSetup";
@@ -5854,14 +5860,37 @@ function AppInner(): ReactNode {
 	 *  destinations, and had been duplicated here. */
 	const peekOpen = peekEligible && peekHovered && activePanelId !== null;
 	const notificationUnread = unreadNotificationHistoryCount();
-	/** Getting-started rows open REAL entry points; the card records visited
-	 *  rows locally instead of probing daemon state (REA inference). */
-	const handleGettingStarted = (id: GettingStartedStepId): void => {
-		if (id === "appearance") openSettings();
-		else if (id === "provider") openSettings("providers");
-		else if (id === "import") setImportOpen(true);
-		else if (id === "task") viewSwapRef.current("scheduled");
-	};
+	/** Getting-started panel actions arrive over the window-event seam: the
+	 *  Cordis plugin panel owns no host callbacks, so it asks here and the
+	 *  shell opens the REAL entry point per step. Completion stays
+	 *  renderer-local in the panel (it records arrivals/marks itself); this
+	 *  handler only navigates, then mirrors the pending count onto the rail
+	 *  dot from the panel's changed event (and cross-tab storage writes). */
+	const [gettingStartedPending, setGettingStartedPending] = useState(() =>
+		pendingGettingStartedCount(readGettingStarted()),
+	);
+	useEffect(() => {
+		const refreshPending = (): void => setGettingStartedPending(pendingGettingStartedCount(readGettingStarted()));
+		const onOpenStep = (event: Event): void => {
+			const id = (event as CustomEvent<string>).detail as GettingStartedStepId | undefined;
+			if (id === "appearance") openSettings("appearance");
+			else if (id === "provider") openSettings("providers");
+			else if (id === "voice") openSettings("voice");
+			else if (id === "import") setImportOpen(true);
+			else if (id === "task") viewSwapRef.current("scheduled");
+			else if (id === "board") viewSwapRef.current("board");
+			else if (id === "firstChat") startNewTask();
+			else if (id === "capability") window.dispatchEvent(new CustomEvent("musepi-open-capability"));
+		};
+		window.addEventListener(GETTING_STARTED_OPEN_EVENT, onOpenStep);
+		window.addEventListener(GETTING_STARTED_CHANGED_EVENT, refreshPending);
+		window.addEventListener("storage", refreshPending);
+		return () => {
+			window.removeEventListener(GETTING_STARTED_OPEN_EVENT, onOpenStep);
+			window.removeEventListener(GETTING_STARTED_CHANGED_EVENT, refreshPending);
+			window.removeEventListener("storage", refreshPending);
+		};
+	}, [openSettings, startNewTask]);
 	// Plugin destinations select their own panel; the chat column keeps the
 	// helper surface (chat). Clearing the four built-in page flags is what makes
 	// "the plugin destination is current" true for every predicate below.
@@ -5909,6 +5938,15 @@ function AppInner(): ReactNode {
 				setContributedDestinationId(null);
 				revealSidePanel();
 			},
+		},
+		// The getting-started descriptor is plugin-owned (id/label/icon/panelId
+		// ride its Cordis registration); the host owns only the dot — pending
+		// steps while its panel is not current — and selection through the
+		// same contributed-destination path as any plugin lane.
+		gettingStarted: {
+			active: contributedDestinationId === "gettingStarted",
+			unread: gettingStartedPending > 0 && contributedDestinationId !== "gettingStarted",
+			onSelect: () => selectContributedDestination("gettingStarted"),
 		},
 		scheduled: {
 			morphIcon: { idle: ListTodo, current: CalendarClock },
@@ -6208,7 +6246,6 @@ function AppInner(): ReactNode {
 							onAddTarget={addTarget}
 							onRemoveHost={removeHost}
 							showFooter={false}
-							gettingStarted={<GettingStartedCard onAction={handleGettingStarted} />}
 						/>
 						{/* Task center's left panel occupies the SAME slot as the
 						 * session list. Both stay mounted: `data-panel` swaps which

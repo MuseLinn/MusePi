@@ -34,7 +34,6 @@
 .gui-rail,
 .gui-side-keeper > .gui-pane-side,
 .gui-session-info,
-.gui-getting-started,
 .gui-settings-surface,
 .gui-settings-nav-col,
 .gui-effect-preview--session {
@@ -84,7 +83,6 @@
 .gui-menu-item:focus-visible,
 .gui-side-panel-row:hover,
 .gui-side-panel-primary:hover:not(:disabled),
-.gui-getting-started-row:hover,
 .gui-getting-started-menu button:hover,
 .gui-getting-started-more:hover {
 	background: var(--glass-hover-strong);
@@ -102,8 +100,7 @@
 
 .gui-context-item:focus-visible,
 .gui-menu-item:focus-visible,
-.gui-side-panel-row:focus-visible,
-.gui-getting-started-row:focus-visible {
+.gui-side-panel-row:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: -2px;
 }
@@ -113,11 +110,9 @@
 	background: var(--glass-hairline);
 }
 
-/* The getting-started card is a `.gui-liquid-glass` pane now, so its fill,
- * rim and lift come from the shared material and this sheet only keeps the
- * focus ring above. It used to paint its own fill + 4px lift here, which
- * stacked a second shadow under the pane's own and, at 0 % progress, drew the
- * track as an inset hairline that read as a divider rather than a meter. */
+/* The getting-started panel is a plain second-tier column now (no nested
+ * glass pane), so nothing of it belongs to the L1 material list any more; its
+ * progress track keeps the quiet-at-zero rule in gui-side-panel.css. */
 
 @media (prefers-contrast: more) {
 	.gui-float-card,
@@ -128,7 +123,6 @@
 	.gui-terminal-dock,
 	.gui-side-keeper > .gui-pane-side,
 	.gui-session-info,
-	.gui-getting-started,
 	.gui-settings-surface,
 	.gui-settings-nav-col,
 	.gui-effect-preview--session,

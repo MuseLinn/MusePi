@@ -1406,97 +1406,126 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	line-height: 1.5;
 }
 
-/* ── Getting-started card (bottom of the home sidebar, 2026-11-08) ────
- * A compact, collapsible checklist card with a thin completion bar. It sits
- * INSIDE the sidebar card, so it repeats the card's gutter and radius language
- * at one step down rather than inventing a new surface. All state is
+/* ── Getting-started panel (second-tier left column, Cordis plugin) ────
+ * The plugin's panel (`sidebar.panel.gettingStarted`) replaces the old
+ * bottom-of-sidebar mini card: a full-height column with room for a next-step
+ * hero, grouped two-line rows and a progress section, instead of a docked
+ * card whose overflow menu was clipped by the sidebar. Markup follows the
+ * sibling panels (`gui-pane-side` root, `gui-side-panel-scroll`/sections);
+ * only the getting-started-specific pieces live here. All state is
  * renderer-local; no daemon round-trip. */
-/* The card is a `gui-liquid-glass` pane now: it reads as a pane of the same
- * material as the composer and the chips, one elevation BELOW the sidebar card
- * that holds it. Before this it painted its own hairline + 6% wash, which in a
- * stack of glass surfaces read as a second, unrelated material.
- *
- * Elevation here is the shared pane's own rim and spill; the card adds only
- * what a nested surface needs — a slightly tighter radius and no outer lift, so
- * it sits IN the card instead of floating over it. */
-.gui-getting-started {
-	position: relative;
-	flex-shrink: 0;
-	margin: 0 var(--gui-card-gutter) var(--gui-card-gutter);
-	padding: 10px 10px 8px;
-	border-radius: var(--radius-lg);
-	/* Nested pane: no drop shadow of its own, and a shade more tint than the
-	 * card behind it so the two surfaces stay distinguishable in every theme. */
-	--gui-liquid-glass-blur: 12px;
-	box-shadow: none;
-}
-
 .gui-getting-started-head {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 10px;
 	min-width: 0;
+	padding: 2px var(--gui-side-panel-inset) 10px;
 }
 
-.gui-getting-started-toggle {
+.gui-getting-started-ring {
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+	border-radius: 50%;
+}
+
+.gui-getting-started-head-copy {
 	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex: 1;
+	flex-direction: column;
 	min-width: 0;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	color: var(--color-text);
-	cursor: pointer;
-	text-align: left;
+	flex: 1;
 }
 
-.gui-getting-started-title {
-	font-size: 12px;
+.gui-getting-started-head-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 13px;
 	font-weight: 600;
-	letter-spacing: 0.01em;
+	color: var(--color-text);
 }
 
-.gui-getting-started-chevron {
-	width: 7px;
-	height: 7px;
-	flex-shrink: 0;
-	border-right: 1.5px solid var(--color-text-muted);
-	border-bottom: 1.5px solid var(--color-text-muted);
-	transform: rotate(45deg) translateY(-2px);
-	transition: transform 180ms var(--spring);
-}
-
-.gui-getting-started-chevron[data-collapsed="true"] {
-	transform: rotate(-45deg);
-}
-
-/* The count is a reading, not a control: quiet, tabular, and it becomes the
- * accent once the list is finished so completion is visible without a toast. */
-.gui-getting-started-count {
-	flex-shrink: 0;
-	padding: 1px 6px;
-	border-radius: var(--radius-full);
-	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
-	font-size: 10px;
+.gui-getting-started-head-sub {
+	margin-top: 1px;
+	font-size: 11px;
 	font-variant-numeric: tabular-nums;
-	line-height: 1.6;
 	color: var(--color-text-muted);
 }
 
-.gui-getting-started[data-complete="true"] .gui-getting-started-count {
-	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
-	color: var(--color-accent);
+/* The next step, asked once and asked clearly: an accent wash marks the hero
+ * before a word is read, and its actions are the panel's one primary button
+ * plus the quieter mark-done claim. */
+.gui-getting-started-hero {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 2px 6px 0;
+	padding: 10px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
 }
 
-/* The overflow menu is the shared MenuPopup (portal to the root, flips up
- * when the anchor hugs the bottom edge). It used to be a hand-rolled dropdown
- * opening downward from the ⋯, but this card docks at the bottom of an
- * `overflow: hidden` sidebar, so the menu was clipped at the card's lower
- * edge — its first item half-visible under the card. The class below only
- * sizes the shared shell; the shell owns the face, its position and z-index
- * (single-layer ownership), and items use `.gui-menu-item`. */
+.gui-getting-started-hero-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-getting-started-hero-blurb {
+	font-size: 12px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: break-word;
+}
+
+.gui-getting-started-hero-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+	margin-top: 6px;
+}
+
+.gui-getting-started-hero-mark {
+	padding: 4px 6px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+	transition: color 120ms ease-out;
+}
+
+.gui-getting-started-hero-mark:hover {
+	color: var(--color-text);
+}
+
+.gui-getting-started-hero-try {
+	padding: 4px 12px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: transform 120ms ease-out;
+}
+
+.gui-getting-started-hero-try:active {
+	transform: scale(0.97);
+}
+
+/* The overflow menu is the shared MenuPopup (portal to the root, flips when
+ * the anchor hugs an edge). As the old bottom-docked card's hand-rolled
+ * downward dropdown showed, a menu painted inside an overflow-clipped column
+ * gets cut — the shared popup never lives inside the panel at all. The class
+ * below only sizes the shared shell; the shell owns the face, its position
+ * and z-index (single-layer ownership), and items use `.gui-menu-item`. */
 .gui-getting-started-overflow {
 	flex-shrink: 0;
 }
@@ -1528,7 +1557,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * progress bar must not look like. */
 .gui-getting-started-progress {
 	height: 3px;
-	margin-top: 8px;
+	margin: 4px 6px 8px;
 	border-radius: var(--radius-full);
 	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
 	overflow: hidden;
@@ -1546,27 +1575,22 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	transition: width 220ms var(--spring);
 }
 
-.gui-getting-started-list {
+/* Your-progress stat lines: a reading, not controls — label quiet, value
+ * tabular, no pill chrome (the section title already carries the heading). */
+.gui-getting-started-stat {
 	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	max-height: 240px;
-	margin: 8px 0 0;
-	padding: 0;
-	list-style: none;
-	opacity: 1;
-	overflow: hidden;
-	transition:
-		max-height 200ms var(--spring),
-		opacity 160ms ease-out,
-		margin-top 200ms var(--spring);
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 2px 6px;
+	font-size: 12px;
+	color: var(--color-text-muted);
 }
 
-.gui-getting-started-list[data-collapsed="true"] {
-	max-height: 0;
-	margin-top: 0;
-	opacity: 0;
-	pointer-events: none;
+.gui-getting-started-stat-value {
+	color: var(--color-text);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }
 
 /* One checklist item: the done-toggle circle and the open-row button share
@@ -1576,7 +1600,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	align-items: flex-start;
 	gap: 8px;
-	padding: 3px 6px;
+	padding: 5px 6px;
 	border-radius: var(--radius-md);
 	transition: background 120ms ease-out;
 }
@@ -1585,8 +1609,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
 }
 
-/* The first pending row is the card's one ask: an accent wash marks it before
- * a word is read, and its blurb (rendered only there) says why it is first. */
+/* The first pending row is also marked in the list (the hero asks it with
+ * buttons; the wash ties the two together) so the eye can find it again. */
 .gui-getting-started-item--next {
 	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
 }
@@ -1607,7 +1631,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	background: transparent;
 	color: var(--color-text);
 	font: inherit;
-	font-size: 12px;
+	font-size: var(--ui-font-size-sm);
 	text-align: left;
 	cursor: pointer;
 }
@@ -1660,28 +1684,15 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	white-space: nowrap;
 }
 
-/* Only the next row renders its blurb; the other rows stay one line tall so
- * the card never grows into a second session list. */
+/* Every row renders its blurb: the panel scrolls, so two-line rows cost
+ * nothing and a bare step name is exactly what made the old card read as a
+ * chore list. */
 .gui-getting-started-row-blurb {
 	margin-top: 1px;
-	font-size: 11px;
+	font-size: 12px;
 	line-height: 1.45;
 	color: var(--color-text-muted);
 	overflow-wrap: break-word;
-}
-
-/* The next row's named action: a small accent pill, the card's one primary
- * affordance, where the other pending rows keep a quiet chevron. */
-.gui-getting-started-row-try {
-	flex-shrink: 0;
-	padding: 2px 8px;
-	border-radius: var(--radius-full);
-	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
-	color: var(--color-accent);
-	font-size: 10px;
-	font-weight: 600;
-	line-height: 1.6;
-	white-space: nowrap;
 }
 
 /* The trailing chevron is a pending row's affordance; it warms on hover so the
@@ -1711,10 +1722,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 
 @media (prefers-reduced-motion: reduce) {
 	.gui-getting-started-progress > span,
-	.gui-getting-started-list,
-	.gui-getting-started-chevron,
 	.gui-getting-started-item,
-	.gui-getting-started-check {
+	.gui-getting-started-check,
+	.gui-getting-started-hero-try {
 		transition: none;
 	}
 }

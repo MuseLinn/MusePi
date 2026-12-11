@@ -1,0 +1,13 @@
+{
+	"name": "musepi-getting-started",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Cordis-owned getting-started rail destination and second-tier sidebar panel.",
+	"type": "module",
+	"musepi": {
+		"icon": "🚀",
+		"label": "MusePi Getting Started",
+		"description": "Getting-started rail destination and second-tier panel: next step, grouped steps and your progress.",
+		"extensions": ["./index.ts"]
+	}
+}
