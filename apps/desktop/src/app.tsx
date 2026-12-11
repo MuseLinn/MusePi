@@ -2036,29 +2036,8 @@ function AppInner(): ReactNode {
 	const rpcRef = useRef<RpcClient | null>(null);
 	const expectedDisconnectsRef = useRef(new ExpectedDisconnects());
 	const storeRef = useRef<GuiSessionStore | null>(null);
-	// Warm-retention pool for inactive session stores (see
-	// retained-session-stores.ts): switching away parks the outgoing store
-	// — still fed by the event pump — instead of disposing it, so a return
-	// paints instantly and reconciles via journal catchup. Declared here,
-	// above the event pump, because the pump consults it for parked-session
-	// envelope routing.
-	const retainedStoresRef = useRef(
-		new RetainedSessionStores({
-			// Sidebar 置顶 (musepi-gui-pinned, owned by SessionSidebar) is the
-			// person's keep-close set: pinned stores survive cap pressure
-			// longest. Read live per eviction decision — pins change while
-			// the pool instance stays put.
-			isPinned: sessionId => {
-				try {
-					const raw = localStorage.getItem("musepi-gui-pinned");
-					return raw ? (JSON.parse(raw) as string[]).includes(sessionId) : false;
-				} catch {
-					return false;
-				}
-			},
-		}),
-	);
-	useEffect(() => () => retainedStoresRef.current.disposeAll(), []);
+	// (Warm-retention pool is declared further below, after the tab refs it
+	// consults — see retainedStoresRef.)
 	/** Settlement frames that arrived before the owning store was mounted
 	 *  (snapshot→subscribe window). Applied when the store is created. */
 	const deferredResolutionsRef = useRef(new Map<string, { approvals: Set<string>; asks: Set<string> }>());
@@ -2084,6 +2063,30 @@ function AppInner(): ReactNode {
 	const [tabIds, setTabIds] = useState<string[]>(() => loadTabIds());
 	const tabIdsRef = useRef<string[]>(tabIds);
 	tabIdsRef.current = tabIds;
+	// Warm-retention pool for inactive session stores (see
+	// retained-session-stores.ts): switching away parks the outgoing store
+	// — still fed by the event pump — instead of disposing it, so a return
+	// paints instantly and reconciles via journal catchup. Declared here,
+	// above the event pump, because the pump consults it for parked-session
+	// envelope routing. The keep set mirrors opencode's retention `keep`:
+	// sidebar-pinned (置顶, musepi-gui-pinned — read live, pins change while
+	// the pool instance stays put) plus every session with an open header
+	// tab (the working set above). Keeping a store is GUI-memory only — it
+	// never opens or activates a daemon session by itself.
+	const retainedStoresRef = useRef(
+		new RetainedSessionStores({
+			isKept: sessionId => {
+				if (tabsEnabledRef.current && tabIdsRef.current.includes(sessionId)) return true;
+				try {
+					const raw = localStorage.getItem("musepi-gui-pinned");
+					return raw ? (JSON.parse(raw) as string[]).includes(sessionId) : false;
+				} catch {
+					return false;
+				}
+			},
+		}),
+	);
+	useEffect(() => () => retainedStoresRef.current.disposeAll(), []);
 	const [previewTabId, setPreviewTabId] = useState<string | null>(() => loadPreviewTabId());
 	const previewTabIdRef = useRef<string | null>(previewTabId);
 	previewTabIdRef.current = previewTabId;

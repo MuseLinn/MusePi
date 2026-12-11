@@ -15,11 +15,13 @@ import { registerSideSessionStore, unregisterSideSessionStore } from "./side-ses
  * has diverged.
  *
  * Bounds (opencode keeps tabs + the 3 most recent; openchamber keeps 20
- * per directory for 5 idle minutes): at most four inactive stores, idle
- * entries expire after five minutes, and eviction is always whole-session
- * — a partially trimmed history would desync the page cursor and fold
- * identities. Working sessions, pending approvals and in-flight history
- * reads are protected and may overflow the cap rather than be dropped.
+ * per directory for 5 idle minutes): at most four inactive stores by
+ * default, idle entries expire after five minutes, and eviction is always
+ * whole-session — a partially trimmed history would desync the page cursor
+ * and fold identities. Working sessions, pending approvals and in-flight
+ * history reads are protected and may overflow the cap rather than be
+ * dropped; kept sessions (pinned/open tab) are likewise exempt from expiry
+ * and last to be evicted, bounded by the user's own working set.
  * A store whose resync guard already fired is spent (it only answers
  * skips) and is disposed, never retained.
  */
@@ -40,12 +42,15 @@ export interface RetainedSessionStoresOptions {
 	 *  registry so parked stores keep receiving their envelopes. */
 	onRetain?: (store: GuiSessionStore) => void;
 	onRelease?: (store: GuiSessionStore) => void;
-	/** Sidebar-pinned (置顶) sessions: the person's explicit keep-close set.
-	 *  Pinned stores are the LAST eviction candidates under cap pressure
-	 *  (opencode's open-tabs keep, translated to our pin affordance) — but
-	 *  pinning does not exempt them from the idle TTL, so an abandoned
-	 *  pinned session still frees its memory. */
-	isPinned?: (sessionId: string) => boolean;
+	/** The person's explicit keep-close set: sidebar-pinned (置顶) sessions
+	 *  plus every session whose header TAB is open — opencode's retention
+	 *  `keep` (open tabs + recent) translated to our two affordances. Kept
+	 *  stores are exempt from idle expiry and are the LAST eviction
+	 *  candidates under cap pressure, so a working set the person laid out
+	 *  stays warm; the set is bounded by the tab cap (10) plus pins. This
+	 *  only governs GUI-side store memory — keeping a store never opens or
+	 *  activates a daemon session by itself. */
+	isKept?: (sessionId: string) => boolean;
 }
 
 export class RetainedSessionStores {
@@ -55,7 +60,7 @@ export class RetainedSessionStores {
 	readonly #now: () => number;
 	readonly #onRetain: (store: GuiSessionStore) => void;
 	readonly #onRelease: (store: GuiSessionStore) => void;
-	readonly #isPinned: ((sessionId: string) => boolean) | undefined;
+	readonly #isKept: ((sessionId: string) => boolean) | undefined;
 
 	constructor(options: RetainedSessionStoresOptions = {}) {
 		this.#maxInactive = options.maxInactive ?? MAX_RETAINED_INACTIVE_SESSIONS;
@@ -63,7 +68,7 @@ export class RetainedSessionStores {
 		this.#now = options.now ?? Date.now;
 		this.#onRetain = options.onRetain ?? ((store: GuiSessionStore) => registerSideSessionStore(store));
 		this.#onRelease = options.onRelease ?? ((store: GuiSessionStore) => unregisterSideSessionStore(store.sessionId));
-		this.#isPinned = options.isPinned;
+		this.#isKept = options.isKept;
 	}
 
 	get size(): number {
@@ -108,11 +113,17 @@ export class RetainedSessionStores {
 		if (entry) this.#evict(entry);
 	}
 
-	/** Evict every entry idle past the TTL (also driven by per-entry timers). */
+	/** Evict every entry idle past the TTL (also driven by per-entry timers).
+	 *  Protected (working/pending) and kept (pinned/open tab) entries are
+	 *  exempt while their condition holds. */
 	sweepIdle(): void {
 		const now = this.#now();
 		for (const entry of [...this.#entries.values()]) {
-			if (now - entry.touchedAt >= this.#idleTtlMs && !this.#isProtected(entry.store)) {
+			if (
+				now - entry.touchedAt >= this.#idleTtlMs &&
+				!this.#isProtected(entry.store) &&
+				!this.#isKept?.(entry.store.sessionId)
+			) {
 				this.#evict(entry);
 			}
 		}
@@ -137,17 +148,17 @@ export class RetainedSessionStores {
 			// sessions last among the unprotected; when everything left is
 			// protected the pool overflows instead of dropping live work.
 			let victim: RetainedEntry | undefined;
-			let pinnedVictim: RetainedEntry | undefined;
+			let keptVictim: RetainedEntry | undefined;
 			for (const entry of this.#entries.values()) {
 				if (this.#isProtected(entry.store)) continue;
-				if (this.#isPinned?.(entry.store.sessionId)) {
-					pinnedVictim ??= entry;
+				if (this.#isKept?.(entry.store.sessionId)) {
+					keptVictim ??= entry;
 				} else {
 					victim = entry;
 					break;
 				}
 			}
-			victim ??= pinnedVictim;
+			victim ??= keptVictim;
 			if (!victim) return;
 			this.#evict(victim);
 		}
@@ -161,8 +172,8 @@ export class RetainedSessionStores {
 			const idleFor = this.#now() - entry.touchedAt;
 			if (idleFor < this.#idleTtlMs) {
 				this.#scheduleIdleCheck(entry, this.#idleTtlMs - idleFor);
-			} else if (this.#isProtected(entry.store)) {
-				// Protection ending restarts the idle grace from then.
+			} else if (this.#isProtected(entry.store) || this.#isKept?.(entry.store.sessionId)) {
+				// Protection/keep ending restarts the idle grace from then.
 				this.#scheduleIdleCheck(entry, 30_000);
 			} else {
 				this.#evict(entry);

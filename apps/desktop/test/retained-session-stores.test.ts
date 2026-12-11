@@ -149,15 +149,16 @@ describe("RetainedSessionStores", () => {
 		expect(stores.take("a")).toBe(asStore(second));
 	});
 
-	it("evicts unpinned stores before pinned ones under cap pressure, but idle TTL still expires pinned", () => {
+	it("evicts unkept stores before kept ones under cap pressure; kept entries are idle-exempt until unkept", () => {
 		let now = 0;
+		let kept = true;
 		const stores = new RetainedSessionStores({
 			maxInactive: 2,
 			idleTtlMs: 1_000,
 			now: () => now,
 			onRetain: () => {},
 			onRelease: () => {},
-			isPinned: sessionId => sessionId === "pinned",
+			isKept: sessionId => kept && sessionId === "pinned",
 		});
 		const pinned = fakeStore("pinned");
 		const plain = fakeStore("plain");
@@ -166,14 +167,19 @@ describe("RetainedSessionStores", () => {
 		stores.retain(asStore(plain));
 		stores.retain(asStore(newest));
 
-		// Cap pressure evicts the unpinned oldest (plain), not the pinned one
+		// Cap pressure evicts the unkept oldest (plain), not the kept one
 		// retained earlier.
 		expect(plain.disposed).toBe(1);
 		expect(pinned.disposed).toBe(0);
 		expect(stores.has("pinned")).toBe(true);
 
-		// Idle expiry is not a pin exemption.
+		// While kept (pinned / tab open), idle expiry does not apply.
 		now = 1_000;
+		stores.sweepIdle();
+		expect(pinned.disposed).toBe(0);
+
+		// Once unkept (pin removed / tab closed), the next sweep expires it.
+		kept = false;
 		stores.sweepIdle();
 		expect(pinned.disposed).toBe(1);
 	});
