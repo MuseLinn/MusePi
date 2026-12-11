@@ -1042,7 +1042,11 @@ export function useSlotComponents(rpc: RpcClient | null, slot: string, entryKey?
 			.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 		const kind = slotKindOf(slot);
 		if (kind === "keyed") {
-			if (entryKey === undefined) return [];
+			// No dispatch key: return every candidate for caller-side
+			// filtering (ChatView fetches all chat.node components and
+			// dispatches by kind itself). Generic hosts must pass an
+			// entryKey — SlotComponentHost renders fallback without one.
+			if (entryKey === undefined) return mergeListSeatEntries(matching);
 			return matching.filter(c => c.key === entryKey || c.entryKinds?.includes(entryKey) === true).slice(-1);
 		}
 		// `single` slots hold ONE occupant: the last contributor (by order, then
@@ -1291,7 +1295,9 @@ export function SlotComponentHost({
 			</ChainFallbackBoundary>
 		);
 	}
-	const renderable = scopeGated ? [] : fallback === undefined ? items : items.filter(item => item.error === undefined);
+	const keyedUngated = slotKindOf(slot) === "keyed" && entryKey === undefined;
+	const renderable =
+		scopeGated || keyedUngated ? [] : fallback === undefined ? items : items.filter(item => item.error === undefined);
 	if (fallback !== undefined && renderable.length === 0 && !overlay) return <>{fallback}</>;
 	return (
 		<>

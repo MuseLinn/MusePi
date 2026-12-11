@@ -69,6 +69,15 @@ describe("plugin build manifest", () => {
 		]);
 	});
 
+	it("lifts key and entryKinds so keyed dispatch survives the manifest path", () => {
+		const declared = parseDeclaredSlots(
+			`ctx.slots.register({ slot: "main", key: "conversation", entryKinds: ["user"], moduleUrl: "./page.tsx" });`,
+		);
+		expect(declared).toEqual([{ slot: "main", moduleUrl: "./page.tsx", key: "conversation", entryKinds: ["user"] }]);
+		const merged = mergeDeclarations(undefined, declared, { relative: "page.tsx", file: "page.js" });
+		expect(merged).toEqual([{ slot: "main", file: "page.js", key: "conversation", entryKinds: ["user"] }]);
+	});
+
 	it("drops a declaration whose module does not belong to the surface being built", () => {
 		const declared = parseDeclaredSlots(
 			`ctx.slots.register({ slot: "a.one", moduleUrl: "./one.tsx" });\n` +

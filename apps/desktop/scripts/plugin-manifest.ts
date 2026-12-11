@@ -21,6 +21,8 @@ export interface DeclaredSlot {
 	id?: string;
 	/** Keyed-seat dispatch key (entryKey analog). */
 	key?: string;
+	/** chat.node multi-key spelling, lifted like `key` for the manifest path. */
+	entryKinds?: string[];
 	availability?: string;
 	/** Settings-page nav identity (dsh `settings.section` owner options). */
 	icon?: string;
@@ -36,6 +38,7 @@ export interface ManifestDeclaration {
 	order?: number;
 	id?: string;
 	key?: string;
+	entryKinds?: string[];
 	availability?: string;
 	icon?: string;
 	keywords?: string[];
@@ -58,6 +61,10 @@ export function parseDeclaredSlots(source: string): DeclaredSlot[] {
 		const availability = /availability:\s*"([^"]+)"/.exec(body)?.[1];
 		const id = /(?:^|[\s,{])id:\s*"([^"]+)"/.exec(body)?.[1];
 		const key = /(?:^|[\s,{])key:\s*"([^"]+)"/.exec(body)?.[1];
+		const entryKindsRaw = /entryKinds:\s*\[([^\]]*)\]/.exec(body)?.[1];
+		const entryKinds = entryKindsRaw
+			? [...entryKindsRaw.matchAll(/"([^"]+)"/g)].map(match => match[1] as string)
+			: undefined;
 		const icon = /icon:\s*"([^"]+)"/.exec(body)?.[1];
 		const keywordsRaw = /keywords:\s*\[([^\]]*)\]/.exec(body)?.[1];
 		const keywords = keywordsRaw
@@ -70,6 +77,7 @@ export function parseDeclaredSlots(source: string): DeclaredSlot[] {
 			...(order ? { order: Number(order) } : {}),
 			...(id ? { id } : {}),
 			...(key ? { key } : {}),
+			...(entryKinds && entryKinds.length > 0 ? { entryKinds } : {}),
 			...(availability ? { availability } : {}),
 			...(icon ? { icon } : {}),
 			...(keywords && keywords.length > 0 ? { keywords } : {}),
@@ -100,6 +108,7 @@ export function mergeDeclarations(
 				...(row.order !== undefined ? { order: row.order } : {}),
 				...(row.id ? { id: row.id } : {}),
 				...(row.key ? { key: row.key } : {}),
+				...(row.entryKinds && row.entryKinds.length > 0 ? { entryKinds: row.entryKinds } : {}),
 				...(row.availability ? { availability: row.availability } : {}),
 				...(row.icon ? { icon: row.icon } : {}),
 				...(row.keywords && row.keywords.length > 0 ? { keywords: row.keywords } : {}),

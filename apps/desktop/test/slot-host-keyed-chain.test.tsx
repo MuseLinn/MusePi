@@ -99,6 +99,24 @@ describe("SlotComponentHost keyed dispatch", () => {
 		expect(document.body.hasAttribute("data-probe-tool")).toBe(false);
 	});
 
+	test("keyed slot mounted without an entryKey renders the fallback, not every candidate", async () => {
+		const fake = fakeRpc();
+		render(
+			createElement(SlotComponentHost as never, {
+				rpc: fake.rpc,
+				slot: "conversation.chat.node",
+				sessionId: "s1",
+				fallback: createElement("div", { "data-probe": "fallback" }),
+			}),
+		);
+		fake.setComponents([contribution("conversation.chat.node", "data-probe-user", { entryKinds: ["user"] })]);
+		await until(() => container!.querySelector('[data-probe="fallback"]') !== null);
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 60));
+		});
+		expect(document.body.hasAttribute("data-probe-user")).toBe(false);
+	});
+
 	test("no matching key falls back instead of rendering another key's entry", async () => {
 		const fake = fakeRpc();
 		render(

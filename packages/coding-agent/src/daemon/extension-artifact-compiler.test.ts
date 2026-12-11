@@ -291,7 +291,9 @@ describe("build-time slot declarations", () => {
 				stamp: 0,
 				entries: {},
 				declarations: {
-					[entry.replaceAll("\\", "/")]: [{ slot: "main", key: "conversation", file: "demo-page.js", label: "会话" }],
+					[entry.replaceAll("\\", "/")]: [
+						{ slot: "main", key: "conversation", entryKinds: ["user"], file: "demo-page.js", label: "会话" },
+					],
 				},
 			}),
 		);
@@ -304,6 +306,7 @@ describe("build-time slot declarations", () => {
 		expect(components).toHaveLength(1);
 		expect(components[0]?.slot).toBe("main");
 		expect(components[0]?.key).toBe("conversation");
+		expect(components[0]?.entryKinds).toEqual(["user"]);
 		expect(components[0]?.label).toBe("会话");
 		expect(components[0]?.code).toBe("");
 		expect(components[0]?.codeFile).toBe(path.join(artifactDir, "demo-page.js"));
