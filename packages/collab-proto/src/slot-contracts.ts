@@ -91,6 +91,12 @@ const ICON: SlotRegisterOption = {
 	type: "string (icon sprite key)",
 	doc: "导航图标名；未知名字回退默认图标。",
 };
+const PROVIDES: SlotRegisterOption = {
+	name: "provides",
+	requirement: "optional",
+	type: "readonly string[]",
+	doc: "本组件渲染的子席位（dsh `children` 声明）；如设置页声明它渲染的页内行席位。",
+};
 const KEYWORDS: SlotRegisterOption = {
 	name: "keywords",
 	requirement: "optional",
@@ -193,7 +199,7 @@ export const SLOT_CONTRACTS = {
 	"settings.section": {
 		scope: "root",
 		summary: "一个设置页（list）；条目自带导航身份，命中既有页即原位接管。",
-		registerOptions: [PAGE_ID, LABEL, ORDER, ICON, KEYWORDS, MODULE],
+		registerOptions: [PAGE_ID, LABEL, ORDER, ICON, KEYWORDS, MODULE, PROVIDES],
 		ownerProps: ["rpc", "sessionId", "cwd", "settingsSection", "onApplyPrompt"],
 		declaredBy: "apps/desktop/src/components/SettingsView.tsx",
 		lifetime: "core",
@@ -201,11 +207,11 @@ export const SLOT_CONTRACTS = {
 	},
 	"settings.general.item": {
 		scope: "root",
-		summary: "「常规」页的行级偏好（list）：贡献一行即可，无需整页。",
+		summary: "「常规」页的行级偏好（list）：贡献一行即可，无需整页。由常规页插件声明并在页内渲染（dsh `children`）。",
 		registerOptions: [MODULE, LABEL, ORDER, ID],
 		ownerProps: ["rpc", "settingsScope", "configForm"],
-		declaredBy: "packages/client/ui-settings/src/client/contract/slots.ts",
-		lifetime: "core",
+		declaredBy: "apps/desktop/src/plugins/ui-settings-general/page.tsx",
+		lifetime: "component",
 		replaceRisk: "additive",
 	},
 	"conversation.composer.bar": {
@@ -438,10 +444,11 @@ export const SLOT_PREFIX_CONTRACTS = [
 	{
 		prefix: "settings.item.",
 		summary:
-			"设置卡片与页内行：`settings.item.<extId>` 进扩展中心，`settings.item.<page>.<row>` 由该页渲染在正文之后。",
+			"设置卡片与页内行：`settings.item.<extId>` 进扩展中心，`settings.item.<page>.<row>` 由声明该页的插件在其页内声明位置渲染（dsh `children` = 声明即授权）；壳不按前缀兜底渲染，未被页面声明的席位不渲染。",
 		suffix: "`<extId>` or `<page>.<row>`",
 		registerOptions: [MODULE, LABEL, ORDER],
-		declaredBy: "apps/desktop/src/components/ExtensionsCenter.tsx / SettingsView.tsx",
+		declaredBy:
+			"apps/desktop/src/plugins/ui-settings-appearance/page.tsx（页内行）；apps/desktop/src/components/ExtensionsCenter.tsx（扩展卡片）",
 		lifetime: "component",
 		replaceRisk: "additive",
 	},

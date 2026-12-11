@@ -6,6 +6,7 @@
  * - 生命周期：页面随设置页导航挂载/卸载；更新检查状态属页面状态，卸载即丢。
  * - 启停：停用/编译失败时槽位消失，「常规」导航项随之消失（本页无宿主内建回退）。
  * - 冲突：独占 `settings.section` 的 `general` 页；不接管 `system.*` 与更新器实现。
+ * - 子席位：本页声明并渲染 `settings.general.item`（dsh `children` 语义，见 `provides`）。
  * - 检视入口：本目录与 `apps/desktop/test/settings-general-plugin.test.tsx`。
  */
 interface GeneralSettingsPluginApi {
@@ -19,6 +20,8 @@ interface GeneralSettingsPluginApi {
 			order?: number;
 			keywords?: readonly string[];
 			availability: "always";
+			/** Child seats this page renders (dsh `children` declaration). */
+			provides?: readonly string[];
 		}): void;
 	};
 }
@@ -37,5 +40,6 @@ export function apply(ctx: GeneralSettingsPluginApi): void {
 		order: 0,
 		keywords: ["常规", "general", "版本", "version", "更新", "update", "数据目录", "welcome", "欢迎"],
 		availability: "always",
+		provides: ["settings.general.item"],
 	});
 }

@@ -41,6 +41,8 @@ describe("ui-settings-appearance Cordis plugin", () => {
 				order: 1,
 				keywords: ["外观", "appearance", "主题", "theme", "强调色", "accent", "头像", "avatar", "品牌"],
 				availability: "always",
+				// dsh `children`: this page declares (and renders) its row seats.
+				provides: ["settings.item.appearance.seasonal", "settings.item.appearance.rail"],
 			},
 		]);
 		// The page is plugin-owned: no contribution means no nav row, never a blank page.

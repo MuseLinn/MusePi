@@ -41,6 +41,8 @@ describe("ui-settings-general Cordis plugin", () => {
 				order: 0,
 				keywords: ["常规", "general", "版本", "version", "更新", "update", "数据目录", "welcome", "欢迎"],
 				availability: "always",
+				// dsh `children`: this page declares (and renders) its row seat.
+				provides: ["settings.general.item"],
 			},
 		]);
 		// The page is plugin-owned: no contribution means no nav row, never a blank page.

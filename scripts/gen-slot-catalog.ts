@@ -50,6 +50,8 @@ interface Occupant {
 	id?: string;
 	/** `entryKinds`, for chat-node seats. */
 	entryKinds?: string[];
+	/** `provides`, the child seats this component declares it renders (dsh `children`). */
+	provides?: string[];
 }
 
 const REGISTER = /register\(\{([\s\S]*?)\}\)/g;
@@ -85,12 +87,14 @@ async function scan(): Promise<Occupant[]> {
 				if (slot === undefined) continue;
 				const id = field(body, "id");
 				const entryKinds = listField(body, "entryKinds");
+				const provides = listField(body, "provides");
 				occupants.push({
 					slot,
 					source: normalized,
 					plugin,
 					...(id ? { id } : {}),
 					...(entryKinds ? { entryKinds } : {}),
+					...(provides ? { provides } : {}),
 				});
 			}
 		}
@@ -148,6 +152,8 @@ export interface SlotOccupant {
 	id?: string;
 	/** \`entryKinds\`, for chat-node seats. */
 	entryKinds?: string[];
+	/** \`provides\`, the child seats this component declares it renders (dsh \`children\`). */
+	provides?: string[];
 }
 
 /** A declared exact seat. */

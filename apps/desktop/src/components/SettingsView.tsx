@@ -125,8 +125,6 @@ export function SettingsView({
 	// 会话与记忆子导航的标签席位(`settings.subnav.session-memory`):
 	// id 命中内置标签即替换其内容,其余追加为新标签。
 	const sessionMemoryTabs = useSlotComponentsByPrefix(rpc, "settings.subnav.session-memory");
-	// 行级偏好席位(dsh `settings.general.item`):挂到「常规」页末尾。
-	const generalRowItems = useSlotComponents(rpc, "settings.general.item");
 	// Nav groups are the single source of truth for "which section ids exist":
 	// resolved ONCE per render (the nav below AND the id validation read it) so
 	// a section can never be active without a nav row — and every nav row is
@@ -140,9 +138,10 @@ export function SettingsView({
 	const activeSection = resolveActiveSection(section, navSectionIds);
 	// 已注册页面统一走工厂:声明即渲染,内置分支只做缺席回退。
 	const activeExtTab = extTabFor(activeSection);
-	// 页面自有行席位(dsh `children` 粒度):`settings.item.<page>.<row>` 的组件由
-	// 该页承载,当前页只挂载自己的座位,渲染在页面内容之后。
-	const sectionItems = useSlotComponentsByPrefix(rpc, `settings.item.${activeSection}.`);
+	// 页内行席位按 dsh `children` 语义归属页面插件:`settings.item.<page>.<row>`
+	// 与 `settings.general.item` 由声明它们的页面自己渲染 (见该页的 `provides`
+	// 声明与页内 SlotComponentHost),壳不再按前缀扫描兜底渲染——同一席位只有一个
+	// 父级渲染,未声明的席位不渲染。
 	// Fixed settings search: filters the nav by section label (live).
 	const [settingsQuery, setSettingsQuery] = useState("");
 	const settingRows = useSettingSearchRows(rpc);
@@ -422,29 +421,6 @@ export function SettingsView({
 										: null}
 									{activeSection === "browser" && <BrowserSection rpc={rpc} />}
 								</>
-							)}
-							{/* 页面自有行席位(dsh `children` 粒度):`settings.item.<page>.*`
-							 *  的贡献挂在本页内容之后;当前页只挂载自己的座位。 */}
-							{/* 「常规」页的行级偏好席位(`settings.general.item`)：页面本身已归
-							 *  插件,行仍由宿主挂载在该页内容之后,贡献方无需随页面迁移。 */}
-							{activeSection === "general" && generalRowItems.length > 0 && (
-								<div className="gui-settings-row">
-									{generalRowItems.map(item => (
-										<SlotComponentMount key={`${item.slot}:${item.extensionId}`} item={item} rpc={rpc} />
-									))}
-								</div>
-							)}
-							{sectionItems.length > 0 && (
-								<div className="gui-settings-row">
-									{sectionItems.map(item => (
-										<SlotComponentMount
-											key={`${item.slot}:${item.extensionId}`}
-											item={item}
-											rpc={rpc}
-											sessionId={sessionId}
-										/>
-									))}
-								</div>
 							)}
 						</HeightMorph>
 					</div>

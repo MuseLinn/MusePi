@@ -8,9 +8,10 @@ import { navGroups } from "../src/components/SettingsNav";
 import { SettingsView } from "../src/components/SettingsView";
 
 /**
- * `settings.item.<page>.<row>` is a row the NAMED page renders after its own
- * content (SettingsView's `sectionItems`) — never a settings page of its own.
- * Pages ride the single `settings.section` list with an owner-supplied id.
+ * `settings.item.<page>.<row>` is a row the NAMED page declares and renders
+ * itself (dsh `children` = declaration + authorization) — never a settings
+ * page of its own, and never a second copy from the shell's tail. Pages ride
+ * the single `settings.section` list with an owner-supplied id.
  */
 
 const roots = new Set<Root>();
@@ -37,10 +38,17 @@ function uiThemeSeats(): { slot: string; label: string }[] {
 }
 
 /** Minimal stand-in for the 外观 page module the settings-appearance package
- *  compiles to; the loader only needs a non-empty module to mount. */
+ *  compiles to. Like the real page it is the declaring parent: it renders
+ *  exactly the two child seats it declares, through the host's
+ *  SlotComponentHost, and nothing else. */
 const APPEARANCE_PAGE_CODE = [
-	"export default function Page() {",
-	'  return window.MusePiReact.createElement("div", { className: "appearance-page-stub" }, "APPEARANCE_PAGE");',
+	"export default function Page(props) {",
+	'  const Host = window.MusePiHostModules["slot-host"].SlotComponentHost;',
+	"  const R = window.MusePiReact;",
+	"  return R.createElement(R.Fragment, null,",
+	'    R.createElement("div", { className: "appearance-page-stub" }, "APPEARANCE_PAGE"),',
+	'    R.createElement(Host, { rpc: props.rpc ?? null, slot: "settings.item.appearance.seasonal" }),',
+	'    R.createElement(Host, { rpc: props.rpc ?? null, slot: "settings.item.appearance.rail" }));',
 	"}",
 ].join("\n");
 
@@ -49,6 +57,22 @@ const SCROLL_TRACK_CARD = [
 	'  return window.MusePiReact.createElement("div", null, "SCROLL_TRACK_CARD");',
 	"}",
 ].join("\n");
+
+const SEASONAL_CARD = [
+	"export default function Card() {",
+	'  return window.MusePiReact.createElement("div", null, "SEASONAL_CARD");',
+	"}",
+].join("\n");
+
+const UNDECLARED_CARD = [
+	"export default function Card() {",
+	'  return window.MusePiReact.createElement("div", null, "UNDECLARED_CARD");',
+	"}",
+].join("\n");
+
+function occurrences(container: HTMLElement, marker: string): number {
+	return (container.textContent ?? "").split(marker).length - 1;
+}
 
 function rpcWith(components: unknown[]): {
 	request(method: string): Promise<unknown>;
@@ -111,7 +135,14 @@ async function mountAppearance(components: unknown[]): Promise<HTMLElement> {
 			/>,
 		),
 	);
-	await act(async () => Bun.sleep(120));
+	// The stub page mounts its declared children through nested slot hosts,
+	// each a further blob import; poll until they land, then settle so a
+	// duplicate tail mount (the regression this pins) has time to appear.
+	for (let i = 0; i < 40; i++) {
+		await act(async () => Bun.sleep(50));
+		if (occurrences(container, "SEASONAL_CARD") >= 1 && occurrences(container, "SCROLL_TRACK_CARD") >= 1) break;
+	}
+	await act(async () => Bun.sleep(200));
 	return container;
 }
 
@@ -136,8 +167,15 @@ describe("page-owned settings row seats", () => {
 		expect(items.some(item => item.label === "滚动条皮肤")).toBe(false);
 	});
 
-	it("renders the seat inside 外观 while the nav stays free of it", async () => {
+	it("renders each declared seat exactly once, inside 外观, and no undeclared seat", async () => {
 		const container = await mountAppearance([
+			{
+				slot: "settings.item.appearance.seasonal",
+				extensionId: "/plugins/ui-seasonal-touches/settings.tsx",
+				label: "季节氛围皮肤",
+				code: SEASONAL_CARD,
+				availability: "always",
+			},
 			{
 				slot: "settings.item.appearance.rail",
 				extensionId: "/plugins/ui-theme/settings.tsx",
@@ -145,11 +183,23 @@ describe("page-owned settings row seats", () => {
 				code: SCROLL_TRACK_CARD,
 				availability: "always",
 			},
+			{
+				slot: "settings.item.appearance.undeclared",
+				extensionId: "/plugins/undeclared/settings.tsx",
+				label: "未声明",
+				code: UNDECLARED_CARD,
+				availability: "always",
+			},
 		]);
 
-		// The row is on the page it names …
-		expect(container.textContent).toContain("SCROLL_TRACK_CARD");
-		// … and the nav lists 外观 once, with no second page borrowing the label.
+		// The declaring page renders its two children — once each. The shell
+		// used to tail-render the same prefix a second time, which put the
+		// seasonal card on the page twice.
+		expect(occurrences(container, "SEASONAL_CARD")).toBe(1);
+		expect(occurrences(container, "SCROLL_TRACK_CARD")).toBe(1);
+		// A seat no parent declares renders nowhere.
+		expect(occurrences(container, "UNDECLARED_CARD")).toBe(0);
+		// … and the nav lists 外观 once, with no second page borrowing a label.
 		const labels = navRowLabels(container);
 		expect(labels.filter(label => label === t("settings.appearance"))).toHaveLength(1);
 		expect(labels).not.toContain("滚动条皮肤");

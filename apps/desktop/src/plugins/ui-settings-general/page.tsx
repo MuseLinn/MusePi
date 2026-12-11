@@ -25,6 +25,7 @@ interface SlotProps {
 }
 
 import { Icon } from "@musepi/client-ui-primitives";
+import { SlotComponentHost } from "../../lib/slot-host";
 import { localizeUpdateNotes } from "../../lib/update-notes";
 import { UPDATE_ERROR_BODY_KEYS } from "../../lib/update-ux";
 import { readWelcomeGreeting, writeWelcomeGreeting } from "../../lib/welcome-greeting";
@@ -537,6 +538,10 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 					</div>
 				</div>
 			)}
+			{/* Declared child seat (dsh `children`): row-level preferences
+			 * contributed to `settings.general.item` render at this page's tail,
+			 * by this page — the settings shell no longer mounts them itself. */}
+			<SlotComponentHost rpc={rpc ?? null} slot="settings.general.item" />
 		</>
 	);
 }

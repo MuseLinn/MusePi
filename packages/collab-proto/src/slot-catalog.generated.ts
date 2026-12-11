@@ -19,6 +19,8 @@ export interface SlotOccupant {
 	id?: string;
 	/** `entryKinds`, for chat-node seats. */
 	entryKinds?: string[];
+	/** `provides`, the child seats this component declares it renders (dsh `children`). */
+	provides?: string[];
 }
 
 /** A declared exact seat. */
@@ -428,6 +430,12 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"requirement": "required",
 				"type": "string (e.g. \"./page.tsx\")",
 				"doc": "扩展内相对模块路径；构建期编译成组件产物。"
+			},
+			{
+				"name": "provides",
+				"requirement": "optional",
+				"type": "readonly string[]",
+				"doc": "本组件渲染的子席位（dsh `children` 声明）；如设置页声明它渲染的页内行席位。"
 			}
 		],
 		"ownerProps": [
@@ -505,7 +513,11 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"slot": "settings.section",
 				"source": "apps/desktop/src/plugins/ui-settings-appearance/index.ts",
 				"plugin": "musepi-ui-settings-appearance",
-				"id": "appearance"
+				"id": "appearance",
+				"provides": [
+					"settings.item.appearance.seasonal",
+					"settings.item.appearance.rail"
+				]
 			},
 			{
 				"slot": "settings.section",
@@ -523,7 +535,10 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"slot": "settings.section",
 				"source": "apps/desktop/src/plugins/ui-settings-general/index.ts",
 				"plugin": "musepi-ui-settings-general",
-				"id": "general"
+				"id": "general",
+				"provides": [
+					"settings.general.item"
+				]
 			},
 			{
 				"slot": "settings.section",
@@ -585,7 +600,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		"name": "settings.general.item",
 		"kind": "list",
 		"scope": "root",
-		"summary": "「常规」页的行级偏好（list）：贡献一行即可，无需整页。",
+		"summary": "「常规」页的行级偏好（list）：贡献一行即可，无需整页。由常规页插件声明并在页内渲染（dsh `children`）。",
 		"registerOptions": [
 			{
 				"name": "moduleUrl",
@@ -617,8 +632,8 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 			"settingsScope",
 			"configForm"
 		],
-		"declaredBy": "packages/client/ui-settings/src/client/contract/slots.ts",
-		"lifetime": "core",
+		"declaredBy": "apps/desktop/src/plugins/ui-settings-general/page.tsx",
+		"lifetime": "component",
 		"replaceRisk": "additive",
 		"occupants": []
 	},
@@ -1384,7 +1399,7 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 	},
 	{
 		"prefix": "settings.item.",
-		"summary": "设置卡片与页内行：`settings.item.<extId>` 进扩展中心，`settings.item.<page>.<row>` 由该页渲染在正文之后。",
+		"summary": "设置卡片与页内行：`settings.item.<extId>` 进扩展中心，`settings.item.<page>.<row>` 由声明该页的插件在其页内声明位置渲染（dsh `children` = 声明即授权）；壳不按前缀兜底渲染，未被页面声明的席位不渲染。",
 		"suffix": "`<extId>` or `<page>.<row>`",
 		"registerOptions": [
 			{
@@ -1406,7 +1421,7 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"doc": "list 座位的渲染顺序（升序，默认按注册顺序）。"
 			}
 		],
-		"declaredBy": "apps/desktop/src/components/ExtensionsCenter.tsx / SettingsView.tsx",
+		"declaredBy": "apps/desktop/src/plugins/ui-settings-appearance/page.tsx（页内行）；apps/desktop/src/components/ExtensionsCenter.tsx（扩展卡片）",
 		"lifetime": "component",
 		"replaceRisk": "additive",
 		"occupants": [

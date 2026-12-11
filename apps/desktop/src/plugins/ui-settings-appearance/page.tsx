@@ -1127,6 +1127,10 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 			{/* Chat display settings (previously the 聊天设置 tab): transcript
 			 * rendering prefs are appearance — merged into one 外观 page. */}
 			<ChatSection />
+			{/* Declared child seat (dsh `children`): the scrollbar skin card is
+			 * rendered by this page, its declaring parent — the settings shell
+			 * no longer tail-renders `settings.item.<page>.*` behind the page. */}
+			<SlotComponentHost rpc={rpc ?? null} slot="settings.item.appearance.rail" />
 		</>
 	);
 }

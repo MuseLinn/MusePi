@@ -204,8 +204,8 @@ export default function (pi: ExtensionAPI): void {
 - `conversation.chat.node` (list) — transcript node seat, dispatched by node kind (see §10).
 - `panel.right` / `settings.extensions` — 旧保留槽(仍可用)。**`settings.extensions` 是插件自带设置面板的推荐槽位**（2026-10-10 起由 `ExtensionsCenter` 承载,见下):注册到该槽的组件与 `settings.item.<extId>` 卡片一并按扩展分组渲染,并注入 `settingsScope` 读写代理。
 - `settings.item.<extId>` — 扩展设置卡片(2026-08-17;2026-08-20 起展示于**扩展中心底部**,随插件 inventory):按扩展 id 派发一张卡片,组件经 `settingsScope` prop 读写设置键(见下)。
-- `settings.general.item` — 「常规」页的行级偏好席位(dsh `settings.general.item`,精确 list 槽,2026-11-20):功能插件贡献一行偏好即可,无需整页;行自己负责文案、当前值与写入,壳只提供顺序。唯一拼写,旧的 `settings.action.<id>` 前缀已删除。
-- `settings.item.<page>.<row>` — 页面自有行/分区席位(dsh `children` 粒度):某个页面接管导航后,`settings.item.<page>.*` 的组件由该页承载并渲染在页面内容之后,不会变成导航项。插件**自己选择座位**:只放内置页、只放扩展中心(`settings.item.<extId>`)、或两处都注册;组件收到注入的 `slot`,可为不同座位渲染不同内容。当前座位按 list 语义挂载(dsh 的 `children` 容量声明——`single`/`keyed`——尚未实现,出现第二个消费者时再补)。`ui-theme` 用 `settings.item.appearance.rail` 把滚动条设置放回外观页（dsh 的 theme bundle 同构）。
+- `settings.general.item` — 「常规」页的行级偏好席位(dsh `settings.general.item`,精确 list 槽,2026-11-20):功能插件贡献一行偏好即可,无需整页;行自己负责文案、当前值与写入。常规页插件在注册时用 `provides` 声明该席位并在页内渲染(dsh `children` = 声明即授权;席位寿命随该页,见 `slot-contracts.ts` 的 `lifetime: "component"`)。唯一拼写,旧的 `settings.action.<id>` 前缀已删除。
+- `settings.item.<page>.<row>` — 页面自有行/分区席位(dsh `children` 粒度):声明该页的插件在注册时用 `provides` 声明它渲染的子席位,并在页内声明位置渲染,`settings.item.<page>.*` 不会变成导航项;设置壳不再按前缀扫描兜底渲染,未被页面声明/渲染的席位不渲染——同一席位只有一个父级渲染。插件**自己选择座位**:放页内行、放扩展中心(`settings.item.<extId>`)、或两处都注册;组件收到注入的 `slot`,可为不同座位渲染不同内容。当前座位按 list 语义挂载(dsh 的 `children` 容量声明——`single`/`keyed`——尚未实现)。`ui-theme` 用 `settings.item.appearance.rail` 把滚动条设置放回外观页（与 dsh 的 theme bundle 同构）;外观页插件声明并渲染该席位与 `settings.item.appearance.seasonal`。
 
 **设置面板宿主**(2026-10-10):注册到 `settings.extensions` 的组件由**扩展控制中心**
 底部的「扩展设置」分区承载 —— 与 `settings.item.<extId>` 卡片同框,按 `extensionId`

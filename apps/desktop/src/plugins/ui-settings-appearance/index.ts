@@ -7,6 +7,8 @@
  * - 生命周期：页面随设置页导航挂载/卸载；预览与拾色器状态属页面状态，卸载即丢。
  * - 启停：停用/编译失败时槽位消失，「外观」导航项随之消失（本页无宿主内建回退）。
  * - 冲突：独占 `settings.section` 的 `appearance` 页；不接管 `lib/appearance` 的主题应用逻辑。
+ * - 子席位：本页声明并渲染 `settings.item.appearance.seasonal` 与
+ *   `settings.item.appearance.rail`（dsh `children` 语义，见 `provides`）。
  * - 检视入口：本目录与 `apps/desktop/test/settings-appearance-plugin.test.tsx`。
  */
 interface AppearanceSettingsPluginApi {
@@ -20,6 +22,8 @@ interface AppearanceSettingsPluginApi {
 			order?: number;
 			keywords?: readonly string[];
 			availability: "always";
+			/** Child seats this page renders (dsh `children` declaration). */
+			provides?: readonly string[];
 		}): void;
 	};
 }
@@ -38,5 +42,6 @@ export function apply(ctx: AppearanceSettingsPluginApi): void {
 		order: 1,
 		keywords: ["外观", "appearance", "主题", "theme", "强调色", "accent", "头像", "avatar", "品牌"],
 		availability: "always",
+		provides: ["settings.item.appearance.seasonal", "settings.item.appearance.rail"],
 	});
 }
