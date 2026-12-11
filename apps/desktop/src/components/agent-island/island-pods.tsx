@@ -2,6 +2,7 @@ import type { AsyncJobItem } from "@musepi/client-core";
 import { fmtDuration, jobStartMs, jobTypeLabel } from "@musepi/client-core";
 import {
 	ArrowRightLeft,
+	Brain,
 	ChevronRight,
 	ListChecks,
 	MessageCircle,
@@ -11,6 +12,7 @@ import {
 	ShieldAlert,
 	Target,
 	Terminal,
+	WifiOff,
 	X,
 } from "lucide-react";
 import { t } from "../../i18n/index.js";
@@ -405,6 +407,66 @@ export function asksIslandPod({ count, onJump }: { count: number; onJump(): void
 		tone: "warn",
 		panelLabel: t("agents.asksWaiting"),
 		onJump,
+	};
+}
+
+/**
+ * Memory, at a glance: how much this identity has kept, opening the memory
+ * dialog where every fact can be read and removed. The notice already says
+ * "something was just learned"; this pod is the standing answer to "what
+ * does it know" — review lives in the dialog, not in a second surface here.
+ */
+export function memoryIslandPod({ count, onOpen }: { count: number; onOpen(): void }): IslandPodModel | null {
+	if (count <= 0) return null;
+	return {
+		id: "memory",
+		icon: <Brain size={14} />,
+		label: t("agents.memoryPodLabel", { count: String(count) }),
+		panelLabel: t("agents.memoryPodLabel", { count: String(count) }),
+		panel: (
+			<div className="gui-island-goal">
+				<div className="gui-island-goal-objective">{t("agents.memoryPodHint")}</div>
+				<div className="gui-goal-actions">
+					<button type="button" className="gui-goal-btn gui-goal-btn--primary" onClick={onOpen}>
+						{t("agents.memoryPodOpen")}
+					</button>
+				</div>
+			</div>
+		),
+	};
+}
+
+/**
+ * Daemon connection, only while it is not open: the island is the one piece
+ * of chrome that stays readable through a drop, so the state lives here
+ * with its remedy instead of only in the header pill.
+ */
+export function connectionIslandPod({
+	state,
+	onReconnect,
+}: {
+	state: "idle" | "connecting" | "open" | "closed" | undefined;
+	onReconnect(): void;
+}): IslandPodModel | null {
+	if (!state || state === "open") return null;
+	const lost = state !== "connecting";
+	return {
+		id: "connection",
+		icon: <WifiOff size={14} />,
+		dotTone: "danger",
+		label: lost ? t("agents.connectionLost") : t("shell.reconnecting"),
+		tone: "danger",
+		panelLabel: t("agents.connectionPodLabel"),
+		panel: (
+			<div className="gui-island-goal">
+				<div className="gui-island-goal-objective">{t("agents.connectionPodHint")}</div>
+				<div className="gui-goal-actions">
+					<button type="button" className="gui-goal-btn gui-goal-btn--primary" onClick={onReconnect}>
+						<RotateCcw size={13} /> {t("general.reconnect")}
+					</button>
+				</div>
+			</div>
+		),
 	};
 }
 

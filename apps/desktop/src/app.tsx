@@ -6217,6 +6217,8 @@ function AppInner(): ReactNode {
 						chatView={{
 							store,
 							rpc,
+							connectionState: status,
+							onReconnect: () => void boot(),
 							readOnly: selectedIsAdvisor,
 							mini: true,
 							onAddProvider: () => openSettings("providers"),
@@ -6863,6 +6865,8 @@ function AppInner(): ReactNode {
 											chatView={{
 												store,
 												rpc,
+												connectionState: status,
+												onReconnect: () => void boot(),
 												readOnly: selectedIsAdvisor,
 												parentSession: activeParentSession,
 												onOpenParentSession: id => void openSession(id),

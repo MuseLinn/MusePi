@@ -135,10 +135,12 @@ import { IslandDeck, type IslandPodModel } from "./agent-island/island-deck";
 import {
 	approvalsIslandPod,
 	asksIslandPod,
+	connectionIslandPod,
 	groupGoalIslandPod,
 	groupHoldIslandPod,
 	type IslandWorkView,
 	jobsIslandPod,
+	memoryIslandPod,
 	sessionGoalIslandPod,
 	todoIslandPod,
 	worksIslandPod,
@@ -384,6 +386,8 @@ export function ChatView({
 	sessionTitle,
 	sessionInfoOpen = false,
 	onToggleSessionInfo,
+	connectionState,
+	onReconnect,
 }: {
 	store: GuiSessionStore | null;
 	rpc: RpcClient;
@@ -524,6 +528,10 @@ export function ChatView({
 	/** Session info card visibility (app.tsx persists one choice per session). */
 	sessionInfoOpen?: boolean;
 	onToggleSessionInfo?(): void;
+	/** Daemon connection state for the island connection pod; absent or
+	 *  "open" shows nothing. */
+	connectionState?: "idle" | "connecting" | "open" | "closed";
+	onReconnect?(): void;
 }): ReactNode {
 	const noopSubscribe = (): (() => void) => () => {};
 	const snap = useStore(
@@ -2620,6 +2628,18 @@ export function ChatView({
 			count: asks.length,
 			onJump: () => window.dispatchEvent(new Event("musepi-gui-focus-asks")),
 		}),
+		connectionState !== undefined && connectionState !== "open"
+			? connectionIslandPod({
+					state: connectionState,
+					onReconnect: () => onReconnect?.(),
+				})
+			: null,
+		agentRole.id === "bot" || agentRole.id === "group"
+			? memoryIslandPod({
+					count: memoryActivity?.count ?? 0,
+					onOpen: () => setMemoryDialogOpen(true),
+				})
+			: null,
 		todoIslandPod({
 			phases: todoBoard.phases,
 			total: todoBoard.total,
@@ -3921,6 +3941,9 @@ export function ChatView({
 	const islandDeckHidden =
 		agentIdentity.status.key === "idle" &&
 		!islandNotice &&
+		// A dropped connection is exactly when the deck must stay readable:
+		// the connection pod carries the state and its remedy.
+		(connectionState === undefined || connectionState === "open") &&
 		(snap?.approvals.length ?? 0) === 0 &&
 		openIslandPod === null &&
 		!agentInfoExpanded &&

@@ -237,6 +237,44 @@ const scenarios = {
 		},
 	},
 
+	// Memory + connection pods: the standing "what it knows" count and the
+	// dropped-daemon state with its remedy, both in the deck.
+	"island-memory-connection-pods": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { IslandDeck } = await import("../../src/components/agent-island/island-deck");
+			const { connectionIslandPod, memoryIslandPod } = await import(
+				"../../src/components/agent-island/island-pods"
+			);
+			const pods = [
+				memoryIslandPod({ count: 12, onOpen: () => {} }),
+				connectionIslandPod({ state: "closed", onReconnect: () => {} }),
+			].filter(Boolean);
+			await mount(
+				<div style={{ position: "relative", height: 200, background: "var(--bg)", width: 720 } as CSSProperties}>
+					<IslandDeck pods={pods} openId={"connection"} onToggle={() => {}} />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 500));
+		},
+		async measure(body: ParentNode) {
+			const text = body.textContent ?? "";
+			return {
+				podRows: body.querySelectorAll(".gui-island-pod").length,
+				memoryLabel: text.includes("12"),
+				connectionLabel: text.includes("连接断开") || text.includes("Connection lost"),
+				reconnectOffered: text.includes("重新连接") || text.includes("Reconnect"),
+			};
+		},
+		expect: {
+			podRows: 2,
+			memoryLabel: true,
+			connectionLabel: true,
+			reconnectOffered: true,
+		},
+	},
+
 	// The asks pod: a pending questionnaire rides as a warn-toned jump row
 	// (the card itself stays docked above the composer).
 	"island-asks-pod": {
