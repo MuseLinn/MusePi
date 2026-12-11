@@ -44,7 +44,7 @@ lang: zh-CN
 | 紧凑 | `--radius-xl` | `width: auto; max-width: 380px`，高 auto，22×24 内边距 | 确认框、输入框、更新决策卡（`.gui-dialog--confirm` / `--prompt`） |
 | 标准 | `--radius-2xl` | `min(600px, 90vw)` × `min(420px, 80vh)` | 单列表单类设置面板 |
 | 宽 | `--radius-2xl` | `min(1040px, 94vw)`，高 `auto` + `min-height: min(58vh, 620px)` | 多分组列表、需要滚动容器的参考面板（`.gui-dialog--shortcuts`），以及由内容定宽的：SaveImage 760px、命令面板 620px、连接向导、技能抽屉 480px |
-| 高瘦表单 | `--radius-2xl` | `min(440px, 100vw − 48px)`，高 `auto` 上限 `min(960px, 100vh − 64px)`，内容内边距上 20px / 两侧 24px / 下 16px | 超过 420px 的单列身份/设置表单（bot 设置，`.gui-dialog--bot-settings`） |
+| 高瘦表单 | `--radius-2xl` | `min(440px, 100vw − 48px)`，高 `auto` 上限 `min(960px, 100vh − 64px)`，内容内边距 `--gui-space-5/6/4` | 超过 420px 的单列身份/设置表单（bot 设置，`.gui-dialog--bot-settings`） |
 | 全屏面板 | `--radius-2xl` | 上限 `min(88vh, 880px)` | 设置中心、扩展中心 |
 | tour | `--radius-2xl` | 一个居中的浮面，四边各留 ≥80px 玻璃留白；每张卡自定阅读宽度——Onboarding `min(1000px, vw−160)` × `min(620px, vh−160)`、Announcement `min(680px, vw−160)` × `min(560px, vh−160)`、Reward `min(520px, vw−120)` × auto | Onboarding / Announcement / Reward |
 
@@ -52,7 +52,7 @@ lang: zh-CN
 
 **滚动区与内容区的间距必须大于组内间距。** 否则多个分组会读成一整串列表。
 
-**`.gui-dialog` 自身不带内边距，所以每个表单弹窗都要自己声明横向内边距**（紧凑档与高瘦表单档 24px、标题行 16px）。内容距玻璃只有 2px——bot 设置弹窗的老毛病，快捷键弹窗记录过同一种翻车——读起来是渲染故障，不是紧凑：圆角从几乎贴着边框的字段旁弯走了。**间距遵循 4px 网格**——参考实现正是这样成文的（OpenMausBot 的 DESIGN.md：「Use the 4px grid. Tailwind's spacing scale.」；Rakazo 视觉系统：默认 4px 尺度、弹窗内边距 `p-6`），所以这里的内边距/间距值按约定取 4 的倍数，不逐个弹窗发明；MusePi 没有间距令牌阶梯（只有圆角阶梯做了令牌化与检查），这条规则因此写在明处、并在关键处由探针断言钉住。
+**表单弹窗间距已令牌化**：内边距/间距读 `--gui-space-*`（tokens.css，4px 步进；高瘦表单档为 space-5/6/4）。`.gui-dialog` 自身不带内边距——不声明的弹窗会贴着玻璃边。
 
 ### 确认框：标题只写动作，解释进正文
 

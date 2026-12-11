@@ -2008,12 +2008,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	min-height: 0;
 	flex: 1;
 	/* The body owns the gap between fields; the chrome (hero, actions)
-	 * stays outside the scroll container. The inline padding is the tall
-	 * form tier's (docs/gui/dialogs.md): 24px like every dialog's, on the
-	 * 4px grid the references standardise on — this used to be 2px, pinning
-	 * fields against the border while the radius curved away. */
+	 * stays outside the scroll container. */
 	gap: 0;
-	padding: 20px 24px 16px;
+	padding: var(--gui-space-5) var(--gui-space-6) var(--gui-space-4);
 	overflow: hidden;
 }
 
@@ -2023,10 +2020,10 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	flex-shrink: 0;
 	align-items: center;
-	gap: 12px;
+	gap: var(--gui-space-3);
 	position: relative;
 	z-index: 1;
-	padding-bottom: 12px;
+	padding-bottom: var(--gui-space-3);
 	margin-bottom: 2px;
 	border-bottom: 1px solid color-mix(in oklab, var(--color-text-muted) 14%, transparent);
 }
@@ -2389,12 +2386,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	flex: 1 1 auto;
 	min-height: 0;
 	flex-direction: column;
-	gap: 16px;
+	gap: var(--gui-space-4);
 	overflow-y: auto;
 	overflow-x: clip;
 	overscroll-behavior: contain;
 	scrollbar-gutter: stable;
-	padding: 12px 0 20px;
+	padding: var(--gui-space-3) 0 var(--gui-space-5);
 }
 
 .gui-bot-settings-actions {
@@ -2404,8 +2401,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	gap: 8px;
 	position: relative;
 	z-index: 1;
-	padding: 16px 0 0;
-	margin-top: 4px;
+	padding: var(--gui-space-4) 0 0;
+	margin-top: var(--gui-space-1);
 	border-top: 1px solid color-mix(in oklab, var(--color-text-muted) 14%, transparent);
 }
 
@@ -3620,15 +3617,13 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * optional subordinate style grid, then a quiet row of colour dots.
  * Selection is a ring, never a heavy grey box. Colour tints the art itself. */
 
-/* CREATE head: centred like the references' announcement (Rakazo's 96px
- * preview over a centred name, DS Bot's centred mark over the name) — the
- * bot is introduced before it is configured. EDIT keeps the base row rule
- * (face beside name/title) above. */
+/* CREATE head: centred announcement — the bot is introduced before it is
+ * configured. EDIT keeps the base row rule (face beside name/title) above. */
 .gui-bot-settings-hero--create {
 	flex-direction: column;
 	align-items: center;
 	text-align: center;
-	gap: 12px;
+	gap: var(--gui-space-3);
 	border-bottom: none;
 	padding-bottom: 4px;
 }
@@ -3652,7 +3647,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 /* The preview remounts on every look pick (keyed in settings.tsx), so the
- * pick plays once: scale+fade in, DS Bot's pop. */
+ * pick plays once: scale+fade in. */
 @keyframes gui-bot-face-pop {
 	from {
 		transform: scale(0.72);
@@ -3707,16 +3702,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	flex-direction: column;
 	align-items: stretch;
-	gap: 12px;
-	padding: 4px 0;
+	gap: var(--gui-space-3);
+	padding: var(--gui-space-1) 0;
 }
 
-/* Level 1: the families as a flat grid of glyph cells (DS Bot's shape row:
- * equal cells across the width, ring on the selected glyph). */
+/* Level 1: the families as a flat grid of glyph cells — equal cells across
+ * the width, ring on the selected glyph. */
 .gui-bot-look-families {
 	display: grid;
 	grid-template-columns: repeat(6, 1fr);
-	gap: 8px;
+	gap: var(--gui-space-2);
 	width: 100%;
 }
 
@@ -3760,28 +3755,26 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	letter-spacing: 0.04em;
 }
 
-/* Colour is separated from the shapes by a rule, DS Bot's `.bt-colors`
- * border-top — the third property reads as its own section, not row three
- * of one list. */
+/* Colour is separated from the shapes by a rule — the third property reads
+ * as its own section, not row three of one list. */
 .gui-bot-look-caption--colors {
 	border-top: 1px solid var(--border);
-	padding-top: 12px;
+	padding-top: var(--gui-space-3);
 }
 
-/* Level 2: the selected family's styles as one flat grid under its caption
- * (OpenMausBot captions each body group this way), on the host surface's
- * scroll — no nested scrollbox fighting the dialog's wheel. */
+/* Level 2: the selected family's styles as one flat grid under its caption,
+ * on the host surface's scroll — no nested scrollbox fighting the dialog. */
 .gui-bot-look-styles-wrap {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: var(--gui-space-2);
 }
 
 .gui-bot-look-styles {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, 40px);
 	justify-content: start;
-	gap: 8px;
+	gap: var(--gui-space-2);
 	padding: 2px;
 }
 
@@ -3816,7 +3809,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	justify-content: flex-start;
 	align-items: center;
-	gap: 10px;
+	gap: var(--gui-space-3);
 	width: 100%;
 }
 
@@ -3824,13 +3817,13 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: grid;
 	grid-template-columns: repeat(6, 20px);
 	justify-items: center;
-	gap: 8px 10px;
+	gap: var(--gui-space-2);
 }
 
 .gui-bot-colors-tools {
 	display: grid;
 	grid-template-rows: 20px 20px;
-	gap: 8px;
+	gap: var(--gui-space-2);
 	align-content: center;
 }
 

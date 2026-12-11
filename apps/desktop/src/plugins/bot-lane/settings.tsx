@@ -535,14 +535,13 @@ export function BotSettingsDialog({
 				 *  fields, the way the reference create forms do — a static seed
 				 *  left the hero disagreeing with the grid beneath it. */}
 				{/* Two heads for two jobs. CREATE is an introduction: a big centred
-				 * face with the name under it as one centred input, the shape
-				 * every reference uses (Rakazo's 96px preview + centred name,
-				 * DS Bot's centred mark + name) — the bot is announced before it
-				 * is configured. EDIT is a settings head: the smaller face
-				 * beside name and role label, aligned with the rows below. */}
+				 * face with the name under it as one centred input — the bot is
+				 * announced before it is configured. EDIT is a settings head:
+				 * the smaller face beside name and role label, aligned with
+				 * the rows below. */}
 				<div className={`gui-bot-settings-hero${isDraft ? " gui-bot-settings-hero--create" : ""}`}>
-					{/* Remount on every look change so the preview pops, DS Bot's
-					 * pick feedback; edit mode keeps a steady head. */}
+					{/* Remount on every look change so the preview pops on pick;
+					 * edit mode keeps a steady head. */}
 					<span
 						key={isDraft ? `${face.preset}:${face.style ?? ""}:${resolvedColor}` : undefined}
 						className={`gui-bot-settings-face${isDraft ? " gui-bot-settings-face--pop" : ""}`}
@@ -573,10 +572,8 @@ export function BotSettingsDialog({
 								}
 							}}
 						/>
-						{/* The role label is settings copy, not creation copy: no
-						 * reference asks it up front (DS Bot's short form omits it,
-						 * its settings entry is the exception), and the lane row
-						 * reads fine from the name until it is set. */}
+						{/* The role label is settings copy, not creation copy: the
+						 * lane row reads fine from the name until it is set. */}
 						{!isDraft ? (
 							<input
 								className="gui-input gui-bot-settings-title-input"
@@ -623,10 +620,8 @@ export function BotSettingsDialog({
 						</div>
 					) : null}
 
-					{/* The look, in the open: creation's centrepiece in every
-					 * reference (Rakazo's preview + picker is most of the dialog,
-					 * DS Bot leads with preview + look box), not an advanced
-					 * section behind a toggle. What the bot is FOR is asked by
+					{/* The look, in the open: creation's centrepiece, not an
+					 * advanced section behind a toggle. What the bot is FOR is asked by
 					 * its first conversation (the empty-chat intro writes
 					 * IDENTITY) and editable in settings after — one purpose
 					 * conversation, not three text fields racing it here. */}
@@ -693,8 +688,7 @@ export function BotSettingsDialog({
 						/>
 						{/* The hint shows at creation too: "runs on this model, or
 						 * follows the default" is the one decision to get right
-						 * before the first turn, and DS Bot spends its note on
-						 * exactly that. */}
+						 * before the first turn. */}
 						<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsModelHint")}</span>
 					</div>
 

@@ -2,21 +2,17 @@
  * The bot team's verbs: `list_bots`, `create_bot`, `create_group`,
  * `post_to_group`.
  *
- * One tool per verb, the way the workbench splits its peer tools
- * (`send_message` / `list_agents` / `check_inbox`) and the way both reference
- * fleets name theirs (DS Bot's `list_bots` / `create_bot` / `create_group` /
- * `post_to_group`; OpenMausBot's agents bridge carries the same four). A bot
- * formerly had only `bot_message` — private messages to bots it could neither
- * discover nor create — and reached for the workbench's `list_agents`, whose
- * empty subagent roster read like "this team has nobody". Discovery, creation
- * and group posting are the three missing wires; this file is all of them.
+ * One tool per verb, like the workbench's peer tools. A bot formerly had
+ * only `bot_message` — private messages to bots it could neither discover nor
+ * create — and reached for `list_agents`, whose empty subagent roster read
+ * like "this team has nobody". Discovery, creation and group posting are the
+ * three missing wires; this file is all of them.
  *
  * Two rules are enforced HERE, in the tool, rather than left to prompting:
  *
- * - **Only the main bot creates.** DS Bot gates `create_bot`/`create_group` to
- *   a Main Bot for the same reason MusePi has exactly one `main`: the default
- *   entry is the fleet's accountable head. A refusal names the main bot and
- *   says to ask it with `bot_message`, so the path forward is in the error.
+ * - **Only the main bot creates**: the lane's one `main` is its accountable
+ *   head. A refusal names the main bot and says to ask it with `bot_message`,
+ *   so the path forward is in the error.
  * - **A duplicate display name is refused.** Ids are minted free of collision,
  *   but two bots answering to one name make every name-based address ambiguous
  *   (`bot_message` already refuses those), so creation checks the name the way
@@ -252,8 +248,8 @@ export function createCreateGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 					memberNames.set(resolved.botId, resolved.name);
 				}
 			}
-			// The creator joins as the first member, DS Bot's admin rule without
-			// the admin: a poster who is not a member cannot post_to_group, and
+			// The creator joins as the first member: a poster who is not a
+			// member cannot post_to_group, and
 			// the room the person asked for usually includes the bot they asked.
 			if (!memberIds.includes(sender)) {
 				const self = handle.roster().bots.find(bot => bot.id === sender);

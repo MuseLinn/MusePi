@@ -87,6 +87,16 @@
 	--radius-2xl: 16px;
 	--radius-full: 9999px;
 
+	/* spacing — 4px grid steps (docs/gui/dialogs.md). Form-dialog padding/gap
+	 * read these instead of literals, so an off-grid value cannot be typed;
+	 * larger spaces compose (space-6 + space-2) rather than mint new steps. */
+	--gui-space-1: 4px;
+	--gui-space-2: 8px;
+	--gui-space-3: 12px;
+	--gui-space-4: 16px;
+	--gui-space-5: 20px;
+	--gui-space-6: 24px;
+
 	/* ── Pane splitter grip (one primitive for every resizable seam) ───────
 	 * Sidebar | chat, chat | right panel and chat | terminal dock share ONE
 	 * grip: the same pill, the same three states (rest / hover+focus /

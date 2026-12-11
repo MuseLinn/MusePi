@@ -16,7 +16,7 @@
  * The snapshot is taken when the session is built and goes stale the moment a
  * bot is created through `create_bot`; that is why the section says, in its
  * first line, that `list_bots` is the truth and the snapshot is a starting
- * point. DS Bot's prompt carries the same sentence for the same reason.
+ * point.
  *
  * Pure: the caller reads the stores and hands the rows in, so the rendering
  * is testable without a filesystem and the section has exactly one author.

@@ -355,7 +355,7 @@ The card also carries `ownerName`, because a peer has no way to look an identity
 
 ## The team's verbs
 
-A bot reaches its team through its own tools — one per verb, the references' shape (DS Bot's `list_bots` / `create_bot` / `create_group` / `post_to_group`, OpenMausBot's agents bridge carrying the same four):
+A bot reaches its team through its own tools — one per verb:
 
 | Tool | What it does |
 | --- | --- |

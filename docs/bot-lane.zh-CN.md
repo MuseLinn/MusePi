@@ -356,7 +356,7 @@ bot 的例行任务是 `session` 目标的一个特例：宿主把 `botId` 幂�
 
 ## 队伍的动词
 
-bot 通过自己的一组工具够到队伍——一个动词一个工具，与参考实现同形（DS Bot 的 `list_bots` / `create_bot` / `create_group` / `post_to_group`，OpenMausBot 的 agents 桥里也是这四个）：
+bot 通过自己的一组工具够到队伍——一个动词一个工具：
 
 | 工具 | 做什么 |
 | --- | --- |

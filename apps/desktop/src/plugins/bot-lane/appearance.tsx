@@ -1,7 +1,6 @@
 /**
- * The shared look picker, shaped like the references': a flat row of family
- * faces (DS Bot's character grid), then the selected family's styles as one
- * flat grid under a section caption (OpenMausBot's body groups), then colour
+ * The shared look picker: a flat row of family faces, then the selected
+ * family's styles as one flat grid under a section caption, then colour
  * dots. No inner scrollbox — the host surface scrolls.
  * circular Random and palette controls stacked on the right. Reset and Done,
  * when present, stay as a small action row; they are not colour actions.
@@ -64,10 +63,8 @@ export function BotAppearancePicker({
 	});
 	return (
 		<div className="gui-bot-look" data-bot-look="">
-			{/* Level 1: the families as a flat row of faces, DS Bot's character
-			 * grid shape — a glyph cell with a ring, its name in the tooltip
-			 * and aria-label. Six glyphs read at a glance; text chips would
-			 * spend the row's width naming what the glyphs already show. */}
+			{/* Level 1: the families as a flat row of faces — a glyph cell with
+			 * a ring, its name in the tooltip and aria-label. */}
 			<div className="gui-bot-look-families" role="radiogroup" aria-label={t("agents.botsAvatar")}>
 				{AVATAR_PRESETS.map(option => {
 					const selected = preset === option.id;
@@ -92,8 +89,7 @@ export function BotAppearancePicker({
 			</div>
 			{familyStyles && onPickStyle ? (
 				<div className="gui-bot-look-styles-wrap">
-					{/* The section caption names whose styles these are —
-					 * OpenMausBot captions each body group the same way. */}
+					{/* The section caption names whose styles these are. */}
 					<span className="gui-bot-look-caption">
 						{tLoose(AVATAR_PRESETS.find(option => option.id === preset)?.labelKey ?? "avatar aora")}
 					</span>
