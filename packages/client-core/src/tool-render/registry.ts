@@ -139,6 +139,10 @@ const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
 	check_work: botTeamRenderer,
 	cancel_work: botTeamRenderer,
 	ask_delegator: botTeamRenderer,
+	answer_work: botTeamRenderer,
+	abandon_work: botTeamRenderer,
+	resume_work: botTeamRenderer,
+	stop_bot: botTeamRenderer,
 	// The job tools, one verb each; same card.
 	job_list: jobRenderer,
 	job_kill: jobRenderer,

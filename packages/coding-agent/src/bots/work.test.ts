@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBotWork, deleteBotWorks, listBotWorks, readBotWork, updateBotWork } from "./work";
+import { createBotWork, deleteBotWorks, listBotWorks, readBotWork, resumeBotWork, updateBotWork } from "./work";
 
 function tempDir(): string {
 	return mkdtempSync(join(tmpdir(), "bot-work-"));
@@ -51,6 +51,29 @@ describe("bot work store", () => {
 		updateBotWork(work.id, { question: "尺寸？", questionAnswer: "1200×630" }, dir, 1_500);
 		const done = updateBotWork(work.id, { status: "done", reply: "画好了" }, dir, 2_000);
 		expect(done).toMatchObject({ status: "done", reply: "画好了", question: "尺寸？", questionAnswer: "1200×630" });
+	});
+
+	test("an abandoned work stays abandoned when its turn settles, and resumes explicitly", () => {
+		const dir = tempDir();
+		const work = createBotWork({ fromBotId: "chief", toBotId: "writer", task: "画图" }, dir, 1_000);
+		updateBotWork(work.id, { question: "尺寸？", questionAnswer: "1200×630" }, dir, 1_500);
+		expect(updateBotWork(work.id, { status: "abandoned" }, dir, 2_000)?.status).toBe("abandoned");
+		// The aborted turn settling later cannot overwrite the abandonment.
+		expect(updateBotWork(work.id, { status: "done", reply: "硬做完了" }, dir, 3_000)?.status).toBe("abandoned");
+		// Resume is the explicit backward move: error cleared, exchange kept.
+		const resumed = resumeBotWork(work.id, dir, 4_000);
+		expect(resumed).toMatchObject({ status: "running", question: "尺寸？", questionAnswer: "1200×630" });
+		expect(resumed?.error).toBeUndefined();
+		// A running or done work does not resume.
+		expect(resumeBotWork(work.id, dir, 5_000)?.updatedAt).toBe(4_000);
+		updateBotWork(work.id, { status: "done" }, dir, 6_000);
+		expect(resumeBotWork(work.id, dir, 7_000)?.status).toBe("done");
+		// Failed resumes too, with its error cleared.
+		const failed = createBotWork({ fromBotId: "chief", toBotId: "writer", task: "别的" }, dir, 8_000);
+		updateBotWork(failed.id, { status: "failed", error: "boom" }, dir, 9_000);
+		const retried = resumeBotWork(failed.id, dir, 10_000);
+		expect(retried?.status).toBe("running");
+		expect(retried?.error).toBeUndefined();
 	});
 
 	test("lists newest first, filtered by delegator", () => {

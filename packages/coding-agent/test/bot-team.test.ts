@@ -5,6 +5,8 @@ import {
 	type BotTeamGroup,
 	type BotTeamHandle,
 	type BotTeamWork,
+	createAbandonWorkTool,
+	createAnswerWorkTool,
 	createArchiveBotTool,
 	createAskDelegatorTool,
 	createCancelWorkTool,
@@ -21,6 +23,8 @@ import {
 	createListBotTemplatesTool,
 	createPostToGroupTool,
 	createReadGroupChatTool,
+	createResumeWorkTool,
+	createStopBotTool,
 	createUpdateBotTool,
 	createUpdateGroupTool,
 } from "@musepi/pi-coding-agent/tools/bot-team";
@@ -203,6 +207,47 @@ function team(senderId: string) {
 			if (work.fromBotId !== input.fromBotId) return { error: "not yours" };
 			work.status = "cancelled";
 			return { workId: work.id, status: work.status };
+		},
+		answerWork: input => {
+			const work = works.find(row => row.id === input.workId);
+			if (!work) return { error: `no delegation "${input.workId}" exists` };
+			if (work.fromBotId !== input.fromBotId) return { error: "not handed out by this bot" };
+			if (work.status !== "running") return { error: `delegation "${input.workId}" is ${work.status}` };
+			if (!work.question) return { error: "no pending question" };
+			if (work.questionAnswer) return { error: "already answered" };
+			work.questionAnswer = input.answer;
+			return { workId: work.id, status: work.status };
+		},
+		abandonWork: async input => {
+			const work = works.find(row => row.id === input.workId);
+			if (!work) return { error: `no delegation "${input.workId}" exists` };
+			if (work.toBotId !== input.fromBotId) return { error: "not handed to this bot" };
+			if (work.status === "running") work.status = "abandoned";
+			return { workId: work.id, status: work.status };
+		},
+		resumeWork: input => {
+			const work = works.find(row => row.id === input.workId);
+			if (!work) return { error: `no delegation "${input.workId}" exists` };
+			if (work.fromBotId !== input.fromBotId) return { error: "not handed out by this bot" };
+			if (work.status !== "abandoned" && work.status !== "failed") {
+				return {
+					error: `delegation "${input.workId}" is ${work.status}; only abandoned or failed work can resume`,
+				};
+			}
+			work.status = "running";
+			return { workId: work.id, status: work.status };
+		},
+		stopBot: async input => {
+			const bot = bots.find(row => row.id === input.botId);
+			if (!bot) return { error: `no bot "${input.botId}" exists` };
+			let stoppedWorks = 0;
+			for (const work of works) {
+				if (work.toBotId === input.botId && work.status === "running") {
+					work.status = "cancelled";
+					stoppedWorks += 1;
+				}
+			}
+			return { botId: bot.id, name: bot.name, stoppedWorks };
 		},
 		askDelegator: async input => {
 			const work = works.find(row => row.id === input.workId);
@@ -593,5 +638,71 @@ describe("group_todo / read_group_chat", () => {
 		const result = await run(createReadGroupChatTool(handle), { group: "Design" });
 		expect(result.ok).toBe(false);
 		expect(String(result.error)).toContain("members");
+	});
+});
+
+describe("answer_work / abandon_work / resume_work / stop_bot", () => {
+	test("the delegator answers a pending question; the receiver cannot", async () => {
+		const { handle, works } = team("chief");
+		await run(createDelegateBotTool(handle), { to: "Writer", task: "画图" });
+		works[0]!.question = "尺寸？";
+
+		const wrong = await run(createAnswerWorkTool({ ...handle, sender: () => "writer" }), {
+			workId: "w1-aa",
+			answer: "1200×630",
+		});
+		expect(wrong.ok).toBe(false);
+
+		const answered = await run(createAnswerWorkTool(handle), { workId: "w1-aa", answer: "1200×630" });
+		expect(answered.ok).toBe(true);
+		expect(works[0]).toMatchObject({ questionAnswer: "1200×630", status: "running" });
+
+		// A second answer on the same question is refused, not overwritten.
+		const again = await run(createAnswerWorkTool(handle), { workId: "w1-aa", answer: "改口" });
+		expect(again.ok).toBe(false);
+	});
+
+	test("the receiver abandons; the delegator cannot abandon for them", async () => {
+		const { handle, works } = team("chief");
+		await run(createDelegateBotTool(handle), { to: "Writer", task: "画图" });
+		const wrong = await run(createAbandonWorkTool(handle), { workId: "w1-aa" });
+		expect(wrong.ok).toBe(false);
+
+		const asReceiver = { ...handle, sender: () => "writer" };
+		const abandoned = await run(createAbandonWorkTool(asReceiver), { workId: "w1-aa" });
+		expect(abandoned.ok).toBe(true);
+		expect(works[0]?.status).toBe("abandoned");
+	});
+
+	test("resume only moves abandoned/failed work back to running", async () => {
+		const { handle, works } = team("chief");
+		await run(createDelegateBotTool(handle), { to: "Writer", task: "画图" });
+		const running = await run(createResumeWorkTool(handle), { workId: "w1-aa" });
+		expect(running.ok).toBe(false);
+
+		works[0]!.status = "failed";
+		const resumed = await run(createResumeWorkTool(handle), { workId: "w1-aa" });
+		expect(resumed.ok).toBe(true);
+		expect(works[0]?.status).toBe("running");
+	});
+
+	test("stop_bot is main-only, refuses self, and cancels received works", async () => {
+		const { handle, works } = team("chief");
+		await run(createDelegateBotTool(handle), { to: "Writer", task: "画图" });
+
+		const asWriter = team("writer");
+		asWriter.works.push(...works);
+		const notMain = await run(createStopBotTool(asWriter.handle), { bot: "Chief" });
+		expect(notMain.ok).toBe(false);
+		expect(String(notMain.error)).toContain("Chief");
+
+		const self = await run(createStopBotTool(handle), { bot: "Chief" });
+		expect(self.ok).toBe(false);
+		expect(String(self.error)).toContain("yourself");
+
+		const stopped = await run(createStopBotTool(handle), { bot: "Writer", reason: "方向错了" });
+		expect(stopped.ok).toBe(true);
+		expect(stopped.bot).toMatchObject({ name: "Writer", stoppedWorks: 1 });
+		expect(works[0]?.status).toBe("cancelled");
 	});
 });

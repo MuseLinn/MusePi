@@ -27,6 +27,8 @@ import type { Component } from "@musepi/pi-tui";
 import { Text } from "@musepi/pi-tui";
 import { BOT_PROFILE_NAME_MAX } from "../bots/look";
 import type { AgentToolResult, CustomTool, RenderResultOptions } from "../extensibility/custom-tools/types";
+import abandonWorkDescription from "../prompts/tools/abandon-work.md" with { type: "text" };
+import answerWorkDescription from "../prompts/tools/answer-work.md" with { type: "text" };
 import archiveBotDescription from "../prompts/tools/archive-bot.md" with { type: "text" };
 import askDelegatorDescription from "../prompts/tools/ask-delegator.md" with { type: "text" };
 import cancelWorkDescription from "../prompts/tools/cancel-work.md" with { type: "text" };
@@ -43,6 +45,8 @@ import listBotTemplatesDescription from "../prompts/tools/list-bot-templates.md"
 import listBotsDescription from "../prompts/tools/list-bots.md" with { type: "text" };
 import postToGroupDescription from "../prompts/tools/post-to-group.md" with { type: "text" };
 import readGroupChatDescription from "../prompts/tools/read-group-chat.md" with { type: "text" };
+import resumeWorkDescription from "../prompts/tools/resume-work.md" with { type: "text" };
+import stopBotDescription from "../prompts/tools/stop-bot.md" with { type: "text" };
 import updateBotDescription from "../prompts/tools/update-bot.md" with { type: "text" };
 import updateGroupDescription from "../prompts/tools/update-group.md" with { type: "text" };
 import { replaceTabs } from "../render/render-utils";
@@ -209,6 +213,25 @@ export interface BotTeamHandle {
 		fromBotId: string;
 		question: string;
 	}): Promise<{ reply: string } | { error: string }>;
+	/** The delegator answers a receiver's pending question on its work. */
+	answerWork(input: {
+		workId: string;
+		fromBotId: string;
+		answer: string;
+	}): { workId: string; status: string } | { error: string };
+	/** The receiver gives up a delegation handed to it; its turn stops. */
+	abandonWork(input: {
+		workId: string;
+		fromBotId: string;
+	}): Promise<{ workId: string; status: string } | { error: string }>;
+	/** Re-wake an abandoned/failed delegation's receiver (delegator or main). */
+	resumeWork(input: { workId: string; fromBotId: string }): { workId: string; status: string } | { error: string };
+	/** Stop another bot's running turn and its received works (main only). */
+	stopBot(input: {
+		botId: string;
+		fromBotId: string;
+		reason?: string;
+	}): Promise<{ botId: string; name: string; stoppedWorks: number } | { error: string }>;
 	/** Fired after a creation so the desktop lane refreshes without a poll. */
 	onChanged?(): void;
 }
@@ -1150,6 +1173,119 @@ export function createAskDelegatorTool(handle: BotTeamHandle): CustomTool<typeof
 	};
 }
 
+const answerWorkSchema = type({
+	workId: type("string").describe("The delegation reference whose question you are answering, e.g. w3-1a2b."),
+	answer: type("string").describe("The information or decision that unblocks the receiver."),
+});
+
+export type AnswerWorkParams = typeof answerWorkSchema.infer;
+
+export function createAnswerWorkTool(handle: BotTeamHandle): CustomTool<typeof answerWorkSchema> {
+	return {
+		name: "answer_work",
+		label: "Answer a delegated question",
+		loadMode: "essential",
+		description: answerWorkDescription.trim(),
+		parameters: answerWorkSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: AnswerWorkParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const answer = params.answer.trim();
+			if (!answer) return textResult({ ok: false, error: "answer must not be empty" });
+			const answered = handle.answerWork({ workId: params.workId.trim(), fromBotId: sender, answer });
+			if ("error" in answered) return textResult({ ok: false, error: answered.error });
+			return textResult({ ok: true, work: answered });
+		},
+	};
+}
+
+const abandonWorkSchema = type({
+	workId: type("string").describe(
+		"The delegation reference from your prompt header, e.g. [Delegate w3-1a2b from Chief].",
+	),
+});
+
+export type AbandonWorkParams = typeof abandonWorkSchema.infer;
+
+export function createAbandonWorkTool(handle: BotTeamHandle): CustomTool<typeof abandonWorkSchema> {
+	return {
+		name: "abandon_work",
+		label: "Abandon delegated work",
+		loadMode: "essential",
+		description: abandonWorkDescription.trim(),
+		parameters: abandonWorkSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: AbandonWorkParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const abandoned = await handle.abandonWork({ workId: params.workId.trim(), fromBotId: sender });
+			if ("error" in abandoned) return textResult({ ok: false, error: abandoned.error });
+			return textResult({ ok: true, work: abandoned });
+		},
+	};
+}
+
+const resumeWorkSchema = type({
+	workId: type("string").describe("The delegation reference from delegate_bot / check_work, e.g. w3-1a2b."),
+});
+
+export type ResumeWorkParams = typeof resumeWorkSchema.infer;
+
+export function createResumeWorkTool(handle: BotTeamHandle): CustomTool<typeof resumeWorkSchema> {
+	return {
+		name: "resume_work",
+		label: "Resume delegated work",
+		loadMode: "essential",
+		description: resumeWorkDescription.trim(),
+		parameters: resumeWorkSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: ResumeWorkParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			const resumed = handle.resumeWork({ workId: params.workId.trim(), fromBotId: sender });
+			if ("error" in resumed) return textResult({ ok: false, error: resumed.error });
+			return textResult({ ok: true, work: resumed });
+		},
+	};
+}
+
+const stopBotSchema = type({
+	bot: type("string").describe("The bot to stop, by id or unambiguous display name (from list_bots)."),
+	"reason?": type("string").describe("Why it was stopped; logged silently for its next run."),
+});
+
+export type StopBotParams = typeof stopBotSchema.infer;
+
+export function createStopBotTool(handle: BotTeamHandle): CustomTool<typeof stopBotSchema> {
+	return {
+		name: "stop_bot",
+		label: "Stop a bot",
+		loadMode: "essential",
+		description: stopBotDescription.trim(),
+		parameters: stopBotSchema,
+		approval: () => ({ tier: "write", policy: "allow" }),
+		async execute(_toolCallId: string, params: StopBotParams): Promise<AgentToolResult<unknown, unknown>> {
+			const sender = handle.sender();
+			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
+			if (!handle.isMain()) return textResult(refusal(handle, "stop other bots"));
+			const resolved = handle.resolveBot(params.bot.trim());
+			if ("error" in resolved) return textResult({ ok: false, error: resolved.error });
+			if (resolved.botId === sender) {
+				return textResult({ ok: false, error: "you cannot stop yourself; end your own turn normally" });
+			}
+			const stopped = await handle.stopBot({
+				botId: resolved.botId,
+				fromBotId: sender,
+				...(params.reason?.trim() ? { reason: params.reason.trim() } : {}),
+			});
+			if ("error" in stopped) return textResult({ ok: false, error: stopped.error });
+			handle.onChanged?.();
+			return textResult({ ok: true, bot: stopped });
+		},
+	};
+}
+
 // ── TUI renderer ─────────────────────────────────────────────────────────
 // The terminal card for each verb: one status line naming the target, then
 // the parsed result as plain lines (the tools answer with one JSON block;
@@ -1176,7 +1312,11 @@ export type BotTeamRenderKind =
 	| "delegate_bot"
 	| "check_work"
 	| "cancel_work"
-	| "ask_delegator";
+	| "ask_delegator"
+	| "answer_work"
+	| "abandon_work"
+	| "resume_work"
+	| "stop_bot";
 
 type BotRenderArgs = Record<string, unknown>;
 
@@ -1228,6 +1368,14 @@ function describeBotCall(kind: BotTeamRenderKind, args: BotRenderArgs | undefine
 			return `cancel ${botFrameText(args?.workId, 24) || "work"}`;
 		case "ask_delegator":
 			return `ask back on ${botFrameText(args?.workId, 24) || "work"}`;
+		case "answer_work":
+			return `answer on ${botFrameText(args?.workId, 24) || "work"}`;
+		case "abandon_work":
+			return `abandon ${botFrameText(args?.workId, 24) || "work"}`;
+		case "resume_work":
+			return `resume ${botFrameText(args?.workId, 24) || "work"}`;
+		case "stop_bot":
+			return `stop ${botFrameText(args?.bot, 40) || "bot"}`;
 	}
 }
 
@@ -1401,6 +1549,20 @@ function botResultLines(kind: BotTeamRenderKind, parsed: Record<string, unknown>
 		}
 		case "ask_delegator": {
 			if (typeof parsed.reply === "string") push(botFrameText(parsed.reply, 160));
+			break;
+		}
+		case "answer_work":
+		case "abandon_work":
+		case "resume_work": {
+			const work = parsed.work as Record<string, unknown> | undefined;
+			push(`${String(work?.workId ?? work?.id ?? "")} · ${String(work?.status ?? "")}`.trim());
+			break;
+		}
+		case "stop_bot": {
+			const bot = parsed.bot as Record<string, unknown> | undefined;
+			push(
+				`stopped ${String(bot?.name ?? "")}${typeof bot?.stoppedWorks === "number" && bot.stoppedWorks > 0 ? ` · ${bot.stoppedWorks} work(s)` : ""}`.trim(),
+			);
 			break;
 		}
 	}

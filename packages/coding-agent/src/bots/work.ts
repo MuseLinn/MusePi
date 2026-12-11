@@ -17,7 +17,7 @@ import { type Dirent, mkdirSync, readdirSync, readFileSync, writeFileSync } from
 import { join } from "node:path";
 import { getAgentDir, isEnoent, removeSyncWithRetries } from "@musepi/pi-utils";
 
-export type BotWorkStatus = "running" | "done" | "failed" | "cancelled";
+export type BotWorkStatus = "running" | "done" | "failed" | "cancelled" | "abandoned";
 
 export interface BotWork {
 	id: string;
@@ -163,6 +163,25 @@ export function deleteBotWorks(botId: string, agentDir: string = getAgentDir()):
  * later settles), except recording a question/answer on a still-running
  * work. Returns the stored record, or null when it does not exist.
  */
+/**
+ * Move an abandoned or failed work back to `running` for a fresh attempt.
+ * The one sanctioned backward move, kept out of `updateBotWork` (whose
+ * forward-only rule is what makes a cancel racing a finish resolve to one
+ * outcome): resume is an explicit act by the delegator, never a side effect
+ * of a settling turn. The previous error clears; task, context and the
+ * question exchange stay on the record. Returns the stored record (status
+ * unchanged when the work was not resumable), or null when it does not exist.
+ */
+export function resumeBotWork(id: string, agentDir: string = getAgentDir(), now: number = Date.now()): BotWork | null {
+	const current = readBotWork(id, agentDir);
+	if (!current) return null;
+	if (current.status !== "abandoned" && current.status !== "failed") return current;
+	const next: BotWork = { ...current, status: "running", updatedAt: now };
+	delete next.error;
+	writeWorkFile(next, agentDir);
+	return next;
+}
+
 export function updateBotWork(
 	id: string,
 	patch: Partial<Pick<BotWork, "status" | "reply" | "error" | "question" | "questionAnswer">>,

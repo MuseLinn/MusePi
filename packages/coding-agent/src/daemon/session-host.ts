@@ -62,7 +62,15 @@ import {
 } from "../bots/store";
 import { renderBotTeamSection } from "../bots/team-prompt";
 import { applyBotTemplate, listBotTemplates, readBotTemplate } from "../bots/templates";
-import { type BotWork, createBotWork, deleteBotWorks, listBotWorks, readBotWork, updateBotWork } from "../bots/work";
+import {
+	type BotWork,
+	createBotWork,
+	deleteBotWorks,
+	listBotWorks,
+	readBotWork,
+	resumeBotWork as resumeBotWorkRecord,
+	updateBotWork,
+} from "../bots/work";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
@@ -109,6 +117,8 @@ import { resolvePromptInput } from "../system-prompt";
 import type { ConfiguredThinkingLevel } from "../thinking";
 import {
 	type BotTeamHandle,
+	createAbandonWorkTool,
+	createAnswerWorkTool,
 	createArchiveBotTool,
 	createAskDelegatorTool,
 	createCancelWorkTool,
@@ -125,6 +135,8 @@ import {
 	createListBotTemplatesTool,
 	createPostToGroupTool,
 	createReadGroupChatTool,
+	createResumeWorkTool,
+	createStopBotTool,
 	createUpdateBotTool,
 	createUpdateGroupTool,
 } from "../tools/bot-team";
@@ -1400,6 +1412,10 @@ export class DaemonSessionHost {
 	setOnBotsChanged(handler: () => void): void {
 		this.#onBotsChanged = handler;
 	}
+	/** Receivers blocked in `ask_delegator`, keyed by work id: the resolver the
+	 *  delegator's `answer_work` call fires. The chat-reply path races the same
+	 *  waiter (first answer wins); see askDelegatorOnWork. */
+	#workQuestionWaiters = new Map<string, (answer: string) => void>();
 	setOnExtensionNotification(handler: (channel: string, message: ExtensionNotificationMessage) => void): void {
 		this.#onExtensionNotification = handler;
 	}
@@ -2325,6 +2341,10 @@ export class DaemonSessionHost {
 			},
 			cancelWork: input => this.cancelBotWork(input),
 			askDelegator: input => this.askDelegatorOnWork(input),
+			answerWork: input => this.answerDelegatorQuestion(input),
+			abandonWork: input => this.abandonBotWork(input),
+			resumeWork: input => this.resumeBotWork(input),
+			stopBot: input => this.stopBotNow(input),
 			postToGroup: input => this.postBotToGroup(input),
 			onChanged: () => this.#onBotsChanged?.(),
 		};
@@ -2419,6 +2439,10 @@ export class DaemonSessionHost {
 			createCheckWorkTool(team),
 			createCancelWorkTool(team),
 			createAskDelegatorTool(team),
+			createAnswerWorkTool(team),
+			createAbandonWorkTool(team),
+			createResumeWorkTool(team),
+			createStopBotTool(team),
 		];
 	}
 
@@ -2506,7 +2530,7 @@ export class DaemonSessionHost {
 	 *  awaits it), so the reply is read back from the receiver's transcript
 	 *  like `message_bot` ask. A work cancelled mid-turn stays cancelled:
 	 *  `updateBotWork` refuses to move it out of `cancelled`. */
-	async runBotWork(workId: string): Promise<void> {
+	async runBotWork(workId: string, opts?: { resumed?: boolean }): Promise<void> {
 		const dir = this.agentDir();
 		const work = readBotWork(workId, dir);
 		if (work?.status !== "running") return;
@@ -2518,10 +2542,13 @@ export class DaemonSessionHost {
 			const before = this.#store.messagesFor(sessionId, 1, true).at(-1) as { seq?: number } | undefined;
 			const baseline = typeof before?.seq === "number" ? before.seq : 0;
 			const body = [
-				`[Delegate ${work.id} from ${senderName}]`,
+				opts?.resumed ? `[Resume ${work.id} from ${senderName}]` : `[Delegate ${work.id} from ${senderName}]`,
 				...(work.context ? [work.context] : []),
+				...(opts?.resumed && work.question
+					? [`此前你问过：${work.question}`, `对方答：${work.questionAnswer ?? "（无）"}`]
+					: []),
 				work.task,
-				`（被卡住时可用 ask_delegator 工具向 ${senderName} 提一个阻塞问题，workId="${work.id}"。）`,
+				`（被卡住时可用 ask_delegator 工具向 ${senderName} 提一个阻塞问题，workId="${work.id}"；确实做不了时用 abandon_work 放弃并说明，不要硬交一份假成果。）`,
 			].join(String.fromCharCode(10));
 			await live.agentSession.sendUserMessage(body);
 			const reply = this.#lastAssistantReplyAfter(sessionId, baseline);
@@ -2549,6 +2576,7 @@ export class DaemonSessionHost {
 		}
 		if (work.status !== "running") return { workId: work.id, status: work.status };
 		updateBotWork(work.id, { status: "cancelled" }, dir);
+		this.#releaseWorkWaiter(work.id);
 		try {
 			const sessionId = this.findBotSession(work.toBotId);
 			const live = sessionId ? (this.get(sessionId) ?? (await this.activate(sessionId).catch(() => null))) : null;
@@ -2560,8 +2588,21 @@ export class DaemonSessionHost {
 		return { workId: work.id, status: "cancelled" };
 	}
 
-	/** A receiver's blocking question back to the delegator, answered through
-	 *  the same ask path `message_bot` uses, recorded on the work. */
+	/** Release a receiver blocked in `ask_delegator` (answer channel closed
+	 *  with an empty answer: cancel/abandon/stop end the wait as "no answer"). */
+	#releaseWorkWaiter(workId: string): void {
+		const resolve = this.#workQuestionWaiters.get(workId);
+		if (!resolve) return;
+		this.#workQuestionWaiters.delete(workId);
+		resolve("");
+	}
+
+	/** A receiver's blocking question back to the delegator, recorded on the
+	 *  work. Two answer channels race to the same waiter, first wins: the
+	 *  delegator's `answer_work` call (clean, recorded verbatim) and its
+	 *  plain chat reply on the ask turn (the original path). The question is
+	 *  recorded BEFORE the wake, so `answer_work` can validate against it and
+	 *  a delegator that dies mid-thought still leaves the question on record. */
 	async askDelegatorOnWork(input: {
 		workId: string;
 		fromBotId: string;
@@ -2576,16 +2617,152 @@ export class DaemonSessionHost {
 		if (work.status !== "running") {
 			return { error: `delegation "${input.workId}" is ${work.status} and can no longer be asked about` };
 		}
-		const sent = await this.sendBotMessage({
+		updateBotWork(work.id, { question: input.question }, dir);
+		const toolAnswer = new Promise<string>(resolve => {
+			this.#workQuestionWaiters.set(work.id, resolve);
+		});
+		const chatAnswer = this.sendBotMessage({
 			fromBotId: input.fromBotId,
 			botId: work.fromBotId,
 			mode: "ask",
-			message: input.question,
+			message: `${input.question}\n（回答请优先用 answer_work 工具：workId="${work.id}"，answer 填你的答复，答案会干净地记在委派记录上；只在对话里回复我也能收到。）`,
 			context: `re ${work.id}`,
+		})
+			.then(sent => sent.reply ?? "")
+			.catch(() => "");
+		const reply = await Promise.race([toolAnswer, chatAnswer]);
+		// Whichever channel lost keeps running (a delegator turn settling);
+		// drop our waiter so a late answer_work cannot resolve into the void.
+		if (this.#workQuestionWaiters.get(work.id)) this.#workQuestionWaiters.delete(work.id);
+		updateBotWork(work.id, { questionAnswer: reply }, dir);
+		if (!reply) return { error: "the delegator did not answer" };
+		return { reply };
+	}
+
+	/** The delegator answers a pending receiver question (`answer_work`). */
+	answerDelegatorQuestion(input: {
+		workId: string;
+		fromBotId: string;
+		answer: string;
+	}): { workId: string; status: string } | { error: string } {
+		const dir = this.agentDir();
+		const work = readBotWork(input.workId, dir);
+		if (!work) return { error: `no delegation "${input.workId}" exists` };
+		if (work.fromBotId !== input.fromBotId) {
+			return { error: `delegation "${input.workId}" was not handed out by this bot` };
+		}
+		if (work.status !== "running") {
+			return { error: `delegation "${input.workId}" is ${work.status} and can no longer be answered` };
+		}
+		if (!work.question) {
+			return { error: `delegation "${input.workId}" has no pending question to answer` };
+		}
+		if (work.questionAnswer) {
+			return { error: `the question on delegation "${input.workId}" was already answered` };
+		}
+		updateBotWork(work.id, { questionAnswer: input.answer }, dir);
+		const resolve = this.#workQuestionWaiters.get(work.id);
+		if (resolve) {
+			this.#workQuestionWaiters.delete(work.id);
+			resolve(input.answer);
+		}
+		return { workId: work.id, status: work.status };
+	}
+
+	/** The receiver gives up a delegation: mark first (a settling turn must
+	 *  not overwrite), then abort its live turn — same shape as cancel, other
+	 *  side. The main bot may abandon on a receiver's behalf. */
+	async abandonBotWork(input: {
+		workId: string;
+		fromBotId: string;
+	}): Promise<{ workId: string; status: string } | { error: string }> {
+		const dir = this.agentDir();
+		const work = readBotWork(input.workId, dir);
+		if (!work) return { error: `no delegation "${input.workId}" exists` };
+		const isReceiver = work.toBotId === input.fromBotId;
+		const isMain = readBot(input.fromBotId, dir)?.main === true;
+		if (!isReceiver && !isMain) {
+			return { error: `delegation "${input.workId}" was not handed to this bot` };
+		}
+		if (work.status !== "running") return { workId: work.id, status: work.status };
+		updateBotWork(work.id, { status: "abandoned" }, dir);
+		this.#releaseWorkWaiter(work.id);
+		try {
+			const sessionId = this.findBotSession(work.toBotId);
+			const live = sessionId ? (this.get(sessionId) ?? (await this.activate(sessionId).catch(() => null))) : null;
+			await live?.agentSession.abort();
+		} catch {
+			// The record already says abandoned; a missed abort changes nothing.
+		}
+		return { workId: work.id, status: "abandoned" };
+	}
+
+	/** Resume an abandoned/failed delegation: transition first, then re-wake
+	 *  the receiver with the original task (runBotWork's resumed body). */
+	resumeBotWork(input: { workId: string; fromBotId: string }): { workId: string; status: string } | { error: string } {
+		const dir = this.agentDir();
+		const work = readBotWork(input.workId, dir);
+		if (!work) return { error: `no delegation "${input.workId}" exists` };
+		const isDelegator = work.fromBotId === input.fromBotId;
+		const isMain = readBot(input.fromBotId, dir)?.main === true;
+		if (!isDelegator && !isMain) {
+			return { error: `delegation "${input.workId}" was not handed out by this bot` };
+		}
+		if (work.status !== "abandoned" && work.status !== "failed") {
+			return { error: `delegation "${input.workId}" is ${work.status}; only abandoned or failed work can resume` };
+		}
+		const resumed = resumeBotWorkRecord(work.id, dir);
+		if (!resumed) return { error: `no delegation "${input.workId}" exists` };
+		void this.runBotWork(work.id, { resumed: true }).catch(() => {
+			// runBotWork records its own failure; this only guards the kick.
 		});
-		updateBotWork(work.id, { question: input.question, questionAnswer: sent.reply ?? "" }, dir);
-		if (!sent.reply) return { error: "the delegator did not answer" };
-		return { reply: sent.reply };
+		return { workId: work.id, status: resumed.status };
+	}
+
+	/** Stop a bot now (main bot): cancel the works it is RECEIVING (each
+	 *  aborts its own turn), abort any remaining running turn, and leave a
+	 *  silent note with the reason so its next run knows why it stopped.
+	 *  Refuses when nothing is running — stopping an idle bot is a no-op
+	 *  dressed as an action. */
+	async stopBotNow(input: {
+		botId: string;
+		fromBotId: string;
+		reason?: string;
+	}): Promise<{ botId: string; name: string; stoppedWorks: number } | { error: string }> {
+		const dir = this.agentDir();
+		const target = readBot(input.botId, dir);
+		if (!target) return { error: `no bot "${input.botId}" exists` };
+		const senderName = botNameForListing(input.fromBotId, dir) ?? input.fromBotId;
+		const sessionId = this.findBotSession(input.botId);
+		const live = sessionId ? (this.get(sessionId) ?? (await this.activate(sessionId).catch(() => null))) : null;
+		const streaming = live?.agentSession?.isStreaming === true;
+		const runningWorks = listBotWorks({ toBotId: input.botId }, dir).filter(work => work.status === "running");
+		if (!streaming && runningWorks.length === 0) {
+			return {
+				error: `${target.name} is not running right now, so there is nothing to stop; delegate work with delegate_bot instead`,
+			};
+		}
+		for (const work of runningWorks) {
+			await this.cancelBotWork({ workId: work.id, fromBotId: work.fromBotId }).catch(() => undefined);
+		}
+		if (live?.agentSession?.isStreaming === true) {
+			await live.agentSession.abort().catch(() => undefined);
+		}
+		const why = input.reason?.trim() || `Stopped by ${senderName}; previous turn was ended on purpose.`;
+		if (live) {
+			await live.agentSession
+				.sendCustomMessage(
+					{
+						customType: "bot-note",
+						content: `[${senderName} · stopped]\n${why}`,
+						display: true,
+						details: { fromBotId: input.fromBotId, name: senderName, role: "stopped" },
+					},
+					{ triggerTurn: false },
+				)
+				.catch(() => undefined);
+		}
+		return { botId: target.id, name: target.name, stoppedWorks: runningWorks.length };
 	}
 
 	#dynamicPluginTools(): CustomTool[] {

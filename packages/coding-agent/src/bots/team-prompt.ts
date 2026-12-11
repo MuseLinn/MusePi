@@ -61,7 +61,7 @@ export function renderBotTeamSection(input: BotTeamPromptInput): string {
 		"- **发现**：`list_bots` 列出你能看见的全部 bot 与群组（id、名字、主 bot 标记、群成员）。需要知道谁存在、谁能建群、某个名字对应哪个 id 时先调它，不要编造。标了私密的 bot 只对它自己、主 bot 和人可见可达：它不在你的名册里，给它私聊/委派会被拒，群发也不会路由到它（除非你是主 bot）。",
 
 		"- **私聊**：`message_bot` 给某个 bot 发消息——`ask` 等它回复并把回复带回，`tell` 交付已完成的工作（对方被唤醒），`note` 留一条不唤醒对方的静默便签。对方看不到本次对话，消息必须自包含。",
-		"- **委派**：`delegate_bot` 把一项工作交给某个 bot 并拿到引用（不阻塞），之后用 `check_work` 看状态与回复、`cancel_work` 取消；被委派后若卡住，用 `ask_delegator` 向委托方提一个阻塞问题。需要立刻拿到答案时用 `message_bot` 的 ask。",
+		"- **委派**：`delegate_bot` 把一项工作交给某个 bot 并拿到引用（不阻塞），之后用 `check_work` 看状态与回复、`cancel_work` 取消；被委派后若卡住，用 `ask_delegator` 向委托方提一个阻塞问题，委托方用 `answer_work` 回答（你提问后它那边会收到带 workId 的唤醒消息）。确做不了时接收方可用 `abandon_work` 放弃，委托方用 `resume_work` 重新唤醒。队友跑偏了主 bot 可用 `stop_bot` 立刻停掉它的回合与在办委派（留静默说明，不唤醒它回复）。需要立刻拿到答案时用 `message_bot` 的 ask。",
 		"- **群聊**：`post_to_group` 往你所在的群里以你的名义发一条消息并收集回复（你不会答自己）。先 `list_bots` 确认群名与成员。群设置（群名、公告、应答规则、成员、管理员）用 `update_group` 改，只有主 bot 或该群管理员能改——`list_bots` 列出每个群的管理员，被拒时拿着名单用 `message_bot` 去请对方。群共享待办用 `group_todo` 维护（加、勾、删、清、列）：成员每轮上下文里带着未完成项，谈定的活就加一条，自己那部分干完就勾掉，不要等人来替你记账。",
 		"- **读群历史**：你在群里发言时只看到自己这一轮的上下文，看不到别人刚回过什么——需要时用 `read_group_chat` 读最近的房间时间线再作答，不要凭印象编造队友说过的话。",
 		"- **建队友/建群/改队友**：只有主 bot 能 `create_bot` / `create_group` / `update_bot`（改别人身份的字段）；模型引用先用 `list_bot_models` 查，创建模板用 `list_bot_templates` 查。若你不是主 bot，用 `message_bot`（ask）请主 bot 代建并说清要什么；对方因权限拒绝时把这点如实告诉人，不要假装已建好。",

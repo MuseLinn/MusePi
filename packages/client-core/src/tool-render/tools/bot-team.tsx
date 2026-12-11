@@ -121,6 +121,22 @@ function Summary(props: ToolRenderProps): ReactNode {
 		}
 		case "ask_delegator":
 			return <span>{t("tools.botAskingBack")}</span>;
+		case "answer_work": {
+			const workId = str(args.workId);
+			return <span>{workId ? t("tools.botAnsweringWorkNamed", { id: workId }) : t("tools.toolAnswerWork")}</span>;
+		}
+		case "abandon_work": {
+			const workId = str(args.workId);
+			return <span>{workId ? t("tools.botAbandoningWorkNamed", { id: workId }) : t("tools.toolAbandonWork")}</span>;
+		}
+		case "resume_work": {
+			const workId = str(args.workId);
+			return <span>{workId ? t("tools.botResumingWorkNamed", { id: workId }) : t("tools.toolResumeWork")}</span>;
+		}
+		case "stop_bot": {
+			const bot = str(args.bot);
+			return <span>{bot ? t("tools.botStoppingNamed", { name: bot }) : t("tools.toolStopBot")}</span>;
+		}
 		case "manage_bot_profile": {
 			const action = str(args.action);
 			const name = str(args.name);
@@ -436,6 +452,25 @@ function Body(props: ToolRenderProps): ReactNode {
 		case "ask_delegator": {
 			const reply = str(parsed.reply);
 			return reply ? <p className="tv-progress-update">{truncate(reply, 600)}</p> : null;
+		}
+		case "answer_work":
+		case "abandon_work":
+		case "resume_work": {
+			const work = isRecord(parsed.work) ? parsed.work : null;
+			return (
+				<div className="tv-list">
+					<Row k={str(work?.workId) ?? ""}>{str(work?.status) ?? ""}</Row>
+				</div>
+			);
+		}
+		case "stop_bot": {
+			const bot = isRecord(parsed.bot) ? parsed.bot : null;
+			const stoppedWorks = typeof bot?.stoppedWorks === "number" ? bot.stoppedWorks : 0;
+			return (
+				<div className="tv-list">
+					<Row k={str(bot?.name) ?? ""}>{stoppedWorks > 0 ? String(stoppedWorks) : ""}</Row>
+				</div>
+			);
 		}
 		case "manage_bot_profile": {
 			const name = str(parsed.name);
