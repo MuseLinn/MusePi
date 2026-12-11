@@ -28,24 +28,28 @@ function parsedResult(props: ToolRenderProps): Record<string, unknown> | null {
 	}
 }
 
-function Summary({ name, args }: ToolRenderProps): ReactNode {
+function Summary(props: ToolRenderProps): ReactNode {
+	const { name, args } = props;
 	switch (name) {
-		case "list_bots":
-			return <span>{t("tools.botCheckingTeam")}</span>;
+		case "list_bots": {
+			// The label already says 查看队伍; the summary carries the counts
+			// once the result is in, not the same words twice.
+			const parsed = parsedResult(props);
+			const bots = Array.isArray(parsed?.bots) ? parsed.bots.length : 0;
+			const groups = Array.isArray(parsed?.groups) ? parsed.groups.length : 0;
+			return parsed ? (
+				<span>{t("tools.botRosterSummary", { bots: String(bots), groups: String(groups) })}</span>
+			) : null;
+		}
 		case "create_bot": {
 			const label = str(args.name);
 			return <span>{label ? t("tools.botCreatingNamed", { name: label }) : t("tools.botCreating")}</span>;
 		}
 		case "create_group": {
-			const members = Array.isArray(args.members) ? args.members : [];
+			// No count: the creator joins automatically, so args.members.length
+			// undercounts the room it creates.
 			const label = str(args.name);
-			return (
-				<span>
-					{label
-						? t("tools.botCreatingGroupNamed", { name: label })
-						: t("tools.botCreatingGroupWithCount", { count: String(members.length) })}
-				</span>
-			);
+			return <span>{label ? t("tools.botCreatingGroupNamed", { name: label }) : t("tools.botCreatingGroup")}</span>;
 		}
 		case "post_to_group": {
 			const group = str(args.group);

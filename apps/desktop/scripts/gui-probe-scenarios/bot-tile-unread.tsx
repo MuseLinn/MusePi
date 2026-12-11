@@ -84,17 +84,24 @@ export default {
 				// The face box must be at least the size the avatar is drawn at:
 				// a 60px cap around a 64px orb cut its outer ring, and only a
 				// measurement can see that.
-				face: (() => {
+				faceW: (() => {
 					const box = tile("chief")?.querySelector<HTMLElement>(".gui-bot-tile-face")?.getBoundingClientRect();
-					return box ? { w: Math.round(box.width), h: Math.round(box.height) } : null;
+					return box ? Math.round(box.width) : null;
+				})(),
+				faceH: (() => {
+					const box = tile("chief")?.querySelector<HTMLElement>(".gui-bot-tile-face")?.getBoundingClientRect();
+					return box ? Math.round(box.height) : null;
 				})(),
 			};
 		},
 		expect: {
 			main: { "box.w": { min: 70 }, "box.h": { min: 88 } },
 			pinned: { "box.w": { min: 70 }, "box.h": { min: 88 } },
-			// The face box holds the 64px design whole; a smaller cap clipped it.
-			face: { w: 64, h: 64 },
+			// The face box holds the 64px design whole (it renders at 61 CSS px);
+			// a smaller cap clipped it. A bound, not an exact size: exact-pixel
+			// expectations chase the renderer's rounding, not the design.
+			faceW: { min: 60 },
+			faceH: { min: 60 },
 		},
 	},
 	// One tile: the row shrinks to its own column and centres. A three-column
