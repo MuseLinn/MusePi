@@ -13,6 +13,7 @@ import { INSERT_TEXT_EVENT } from "../src/lib/composer-prefill";
 import {
 	OPEN_NOTIFICATION_CHAT_EVENT,
 	OPEN_NOTIFICATION_INBOX_EVENT,
+	openNotificationNote,
 	subscribeNotificationSheetState,
 } from "../src/lib/notification-nav";
 import NotificationCenter from "../src/plugins/notification-center/bell";
@@ -458,6 +459,85 @@ describe("NotificationCenter", () => {
 		await act(async () => feed.dispatchEvent(new Event("scroll")));
 		expect(feed.dataset.topScroll).toBe("true");
 		expect(feed.dataset.bottomScroll).toBe("true");
+	});
+
+	test("silenced notes hide behind a disclosure until asked for", async () => {
+		// Muted-channel notes are readable on demand, not part of the default
+		// list (and never badged — covered in the store suite).
+		await act(async () => {
+			record(1, { message: "Loud one" });
+			record(2, { message: "Muted one", silenced: true });
+		});
+		await openPopover();
+		expect(document.querySelectorAll(".gui-notification-row-open")).toHaveLength(1);
+		const disclosure = [...document.querySelectorAll<HTMLButtonElement>("button")].find(node =>
+			node.textContent?.includes("Show muted"),
+		)!;
+		expect(disclosure).toBeDefined();
+		await act(async () => disclosure.click());
+		await settle();
+		expect(document.querySelectorAll(".gui-notification-row-open")).toHaveLength(2);
+	});
+
+	test("a day's clear button empties only that day, armed by a first press", async () => {
+		await act(async () => {
+			record(1, { message: "Today note" });
+			record(2, { message: "Yesterday note", createdAt: Date.now() - 86_400_000 });
+		});
+		await openPopover();
+		const clearButtons = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-day-clear")];
+		expect(clearButtons.length).toBeGreaterThan(0);
+		const yesterdayClear = clearButtons.find(button => button.getAttribute("aria-label")?.includes("Yesterday"))!;
+		expect(yesterdayClear).toBeDefined();
+		await act(async () => yesterdayClear.click());
+		await settle();
+		// First press only arms: nothing deleted yet. (The dust exit runs on
+		// the confirming press — allow it to land before asserting the clear.)
+		expect(listNotificationHistory().length).toBe(2);
+		await act(async () => yesterdayClear.click());
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 700));
+		});
+		expect(listNotificationHistory().map(entry => entry.message)).toEqual(["Today note"]);
+	});
+
+	test("arrow keys step between rows, pressing the neighbour like a click", async () => {
+		await act(async () => {
+			record(1, { message: "First" });
+			record(2, { message: "Second" });
+			record(3, { message: "Third" });
+		});
+		await openPopover();
+		const rows = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-row-open")];
+		await act(async () => rows[0]!.focus());
+		await act(async () => {
+			rows[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+		});
+		await settle();
+		// The neighbour was pressed (its detail opened) and took focus.
+		expect(document.activeElement).toBe(rows[1]);
+		expect(document.querySelector(".gui-notification-detail")?.textContent).toContain("Second");
+	});
+
+	test("opening a note inside a collapsed stack expands and reveals its row", async () => {
+		await act(async () => {
+			for (let id = 1; id <= 3; id++) record(id, { message: `Retry ${id}`, source: "session:retry" });
+		});
+		// A live card click asks the bell to show THAT note (a stack member):
+		// the sheet opens on it, its stack expands, and its row is revealed.
+		await act(async () => openNotificationNote(2));
+		await settle();
+		expect(document.querySelector(".gui-notification-detail")?.textContent).toContain("Retry 2");
+		expect(document.querySelector('[data-flip-key="2"]') !== null).toBe(true);
+	});
+
+	test("the detail renders the note body as markdown, not raw syntax", async () => {
+		await act(async () => record(1, { message: "The **bold** result and `code`" }));
+		await openPopover();
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		const body = document.querySelector(".gui-notification-detail-message")!;
+		expect(body.querySelector("strong")?.textContent).toBe("bold");
 	});
 
 	test("the detail offers a hand-off that stages the note as a prompt", async () => {

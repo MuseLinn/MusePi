@@ -2085,6 +2085,9 @@
 	/* No transform transition: useDeckFlip's WAAPI FLIP owns every deck
 	 * transform change (one motion path — see the desktop card rule). */
 	transition: opacity 160ms ease;
+	/* The card's own box takes the touch: a swipe starting on it must not be
+	 * claimed as a page scroll (the reference banner's touch-none scope). */
+	touch-action: none;
 }
 
 /* The deck is the cards themselves, shrunk about the bottom centre behind the

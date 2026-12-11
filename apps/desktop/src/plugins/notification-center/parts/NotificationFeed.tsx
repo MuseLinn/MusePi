@@ -1,13 +1,17 @@
 import { t } from "@musepi/client-core";
 import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/client-core/src/lib/notification-history";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
-import type { ReactNode } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NotificationFace } from "../../../components/NotificationFace";
 import { disintegrate, disintegrateNotificationCards } from "../../../lib/disintegrate";
 import { noteCopy } from "../../../lib/note-copy";
 import { notificationPreview, notificationRelativeTime } from "../../../lib/notification-format";
-import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
+import {
+	groupNotificationHistory,
+	type NotificationDayGroup,
+	notificationDayGroup,
+} from "../../../lib/notification-grouping";
 import { revealScrollbarOnScroll } from "../../../lib/scroll-reveal";
 import { useScrollShadow } from "../../../lib/use-scroll-shadow";
 
@@ -255,9 +259,50 @@ function StackHeader({
 	);
 }
 
+/**
+ * A day group's own clear, on its header — the day's notes are one destructive
+ * act right under the label that names them. Two presses like the stack
+ * clear: the first arms the capsule, the second empties the day.
+ */
+function DayClearButton({ group, onClearDay }: { group: NotificationDayGroup; onClearDay(): void }): ReactNode {
+	const [armed, setArmed] = useState(false);
+	const label = GROUP_LABEL[group]();
+	return (
+		<button
+			type="button"
+			className="gui-notification-stack-action gui-notification-day-clear"
+			data-armed={armed ? "true" : undefined}
+			aria-label={
+				armed ? t("shell.notificationClearStackConfirm") : t("shell.notificationClearDayAria", { group: label })
+			}
+			onClick={() => {
+				if (!armed) {
+					setArmed(true);
+					return;
+				}
+				setArmed(false);
+				onClearDay();
+			}}
+			onBlur={() => setArmed(false)}
+			onPointerLeave={() => setArmed(false)}
+			onKeyDown={event => {
+				if (event.key === "Escape" && armed) {
+					event.stopPropagation();
+					setArmed(false);
+				}
+			}}
+		>
+			{armed ? t("shell.notificationClearStackConfirm") : t("shell.notificationClearDay")}
+		</button>
+	);
+}
+
 export interface NotificationFeedProps {
 	entries: readonly NotificationHistoryEntry[];
 	selectedId: number | null;
+	/** A note to bring into view (host-driven: a live card opened the bell on
+	 *  it): expands its collapsed stack and scrolls its row into place. */
+	revealId?: number | null;
 	onSelect(entry: NotificationHistoryEntry): void;
 	onDismiss(entry: NotificationHistoryEntry): void;
 	/** Empties a whole group in one action, from the open stack's header. Falls
@@ -285,6 +330,7 @@ export interface NotificationFeedProps {
 export function NotificationFeed({
 	entries,
 	selectedId,
+	revealId,
 	onSelect,
 	onDismiss,
 	onClearStack,
@@ -294,7 +340,15 @@ export function NotificationFeed({
 	emptyMessage,
 	emptyHint,
 }: NotificationFeedProps): ReactNode {
-	const groups = useMemo(() => groupNotificationHistory(entries, now), [entries, now]);
+	// Silenced (muted-channel) notes are readable on demand, not part of the
+	// default list — and never badged (the store's unread count excludes them).
+	const [showSilenced, setShowSilenced] = useState(false);
+	const silencedCount = useMemo(() => entries.filter(entry => entry.silenced).length, [entries]);
+	const visibleEntries = useMemo(
+		() => (showSilenced ? entries : entries.filter(entry => !entry.silenced)),
+		[entries, showSilenced],
+	);
+	const groups = useMemo(() => groupNotificationHistory(visibleEntries, now), [visibleEntries, now]);
 	// Stacks are per day, keyed by the note's source. A collapsed stack shows
 	// its newest note plus a count; opening it lists the rest under it.
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
@@ -676,6 +730,16 @@ export function NotificationFeed({
 	 * Empty one group from its header, then fold it: the header it was pressed
 	 * on is about to unmount with the notes.
 	 */
+	/** Empty one day group: its visible cards dust away, then every note that
+	 *  day (silenced included) leaves through the host's dismiss. */
+	const clearDay = (group: NotificationDayGroup): void => {
+		const dayEntries = entries.filter(entry => notificationDayGroup(entry.createdAt, now) === group);
+		void (async () => {
+			await disintegrateNotificationCards(dayEntries.map(entry => entry.id));
+			for (const entry of dayEntries) onDismiss(entry);
+		})();
+	};
+
 	const clearStack = (ids: readonly number[], key: string): void => {
 		void (async () => {
 			// The group's cards dust away first — the same exit a single row's
@@ -701,10 +765,71 @@ export function NotificationFeed({
 		listRef.current?.querySelector<HTMLElement>(".gui-notification-row-open")?.focus();
 	}, [entries.length]);
 
-	if (entries.length === 0) {
+	// Reveal (host-driven: a live card opened the bell on this note): expand
+	// its collapsed stack, then bring its row into view. Once per target —
+	// a later entry-list change must not yank the scroll back.
+	const revealedId = useRef<number | null>(null);
+	useEffect(() => {
+		if (revealId == null || revealedId.current === revealId) return;
+		const entry = entries.find(item => item.id === revealId);
+		if (!entry) return;
+		revealedId.current = revealId;
+		const day = notificationDayGroup(entry.createdAt, now);
+		const key = stackKeyOf(day, entry);
+		if (key) {
+			const size = entries.filter(
+				item => notificationDayGroup(item.createdAt, now) === day && stackKeyOf(day, item) === key,
+			).length;
+			if (size > 1) setExpanded(previous => (previous.has(key) ? previous : new Set(previous).add(key)));
+		}
+		if (entry.silenced) setShowSilenced(true);
+		const frame = requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				feedRef.current
+					?.querySelector<HTMLElement>(`[data-flip-key="${CSS.escape(String(revealId))}"]`)
+					?.scrollIntoView({ block: "nearest" });
+			}),
+		);
+		return () => cancelAnimationFrame(frame);
+	}, [entries, now, revealId]);
+
+	// Up/Down on a row's open control presses the neighbouring row (a collapsed
+	// stack is one stop, and pressing it expands rather than opens its head —
+	// exactly what a click there does), then moves focus to it.
+	const onFeedKeyDown = (event: ReactKeyboardEvent): void => {
+		if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+		if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+		const open =
+			event.target instanceof HTMLElement
+				? event.target.closest<HTMLButtonElement>(".gui-notification-row-open")
+				: null;
+		if (!open || event.target !== open) return;
+		const rowsEls = [...(feedRef.current?.querySelectorAll<HTMLButtonElement>(".gui-notification-row-open") ?? [])];
+		const next = rowsEls[rowsEls.indexOf(open) + (event.key === "ArrowDown" ? 1 : -1)];
+		if (!next) return;
+		event.preventDefault();
+		next.click();
+		next.focus();
+	};
+
+	const silencedDisclosure = silencedCount > 0 && (
+		<button
+			type="button"
+			className="gui-notification-stack-action gui-notification-silenced-toggle"
+			aria-expanded={showSilenced}
+			onClick={() => setShowSilenced(previous => !previous)}
+		>
+			{showSilenced
+				? t("shell.notificationHideMuted", { count: silencedCount })
+				: t("shell.notificationShowMuted", { count: silencedCount })}
+		</button>
+	);
+
+	if (visibleEntries.length === 0) {
 		return (
 			<div className="gui-notification-feed gui-notification-feed--empty" data-variant={variant}>
 				<div className="gui-notification-empty">
+					{silencedDisclosure}
 					<Icon name="notification-3" className="gui-notification-empty-icon" />
 					<div className="gui-notification-empty-title">{emptyMessage ?? t("shell.noNotifications")}</div>
 					{emptyHint && <div className="gui-notification-empty-hint">{emptyHint}</div>}
@@ -721,6 +846,7 @@ export function NotificationFeed({
 			data-variant={variant}
 			data-top-scroll="false"
 			data-bottom-scroll="false"
+			onKeyDown={onFeedKeyDown}
 			ref={node => {
 				feedRef.current = node;
 				// Returning the reveal helper's teardown keeps its scroll
@@ -728,10 +854,14 @@ export function NotificationFeed({
 				return revealScrollbarOnScroll(node);
 			}}
 		>
+			{silencedDisclosure}
 			<ul ref={listRef} className="gui-notification-groups">
 				{groups.map(({ group, entries: rows }) => (
 					<li key={group} className="gui-notification-group">
-						<div className="gui-notification-group-label">{GROUP_LABEL[group]()}</div>
+						<div className="gui-notification-group-head">
+							<div className="gui-notification-group-label">{GROUP_LABEL[group]()}</div>
+							<DayClearButton group={group} onClearDay={() => clearDay(group)} />
+						</div>
 						<ul
 							ref={node => {
 								if (node) listRefs.set(group, node);
@@ -842,7 +972,11 @@ export function NotificationFeed({
 													message={notificationPreview(copy.message)}
 													time={notificationRelativeTime(entry.createdAt, now, locale)}
 													unread={unread}
-													count={stackKey && stackCount > 1 && !isChild && stackExpanded ? stackCount : undefined}
+													count={
+														stackKey && stackCount > 1 && !isChild && stackExpanded
+															? stackCount
+															: undefined
+													}
 													trailing={
 														entry.replaced ? (
 															<span className="gui-notification-edited">

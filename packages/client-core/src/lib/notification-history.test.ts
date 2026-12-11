@@ -69,6 +69,14 @@ describe("notification history store", () => {
 		expect(unreadNotificationHistoryCount()).toBe(2);
 	});
 
+	test("silenced notes never count as unread", () => {
+		// A muted channel's note is readable on demand but must not badge:
+		// counting it made the bell cry wolf over notes the reader muted.
+		recordNotificationHistory({ id: 1, kind: "info", message: "loud", createdAt: 10 });
+		recordNotificationHistory({ id: 2, kind: "info", message: "muted", createdAt: 20, silenced: true });
+		expect(unreadNotificationHistoryCount()).toBe(1);
+	});
+
 	test("removes one entry without touching the rest", () => {
 		recordNotificationHistory({ id: 1, kind: "info", message: "one", createdAt: 10 });
 		recordNotificationHistory({ id: 2, kind: "warning", message: "two", createdAt: 20 });

@@ -1,4 +1,4 @@
-import { t } from "@musepi/client-core";
+import { Markdown, t } from "@musepi/client-core";
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
@@ -97,7 +97,9 @@ export function NotificationDetailPanel({
 				</button>
 			</div>
 			<div ref={bodyRef} className="gui-notification-detail-body">
-				<div className="gui-notification-detail-message">{copy.message}</div>
+				<div className="gui-notification-detail-message">
+					<Markdown text={copy.message} />
+				</div>
 				{(entry.url || entry.actions?.length) && (
 					<div className="gui-notification-detail-actions">
 						{entry.url && (

@@ -278,6 +278,7 @@ function NotificationCenterBell(): ReactNode {
 						<NotificationFeed
 							entries={visible}
 							selectedId={selectedId}
+							revealId={selectedId}
 							onSelect={select}
 							onDismiss={dismiss}
 							onClearStack={doomed => {
@@ -302,7 +303,20 @@ function NotificationCenterBell(): ReactNode {
 							<NotificationDetailPanel
 								entry={selected}
 								locale={locale}
-								onClose={() => setSelectedId(null)}
+								onClose={() => {
+									const id = selectedId;
+									setSelectedId(null);
+									// The close control unmounts itself; return focus to
+									// the row it opened (by identity — the active mark
+									// clears with the selection).
+									if (id !== null) {
+										window.requestAnimationFrame(() => {
+											document
+												.querySelector<HTMLElement>(`[data-flip-key="${id}"] .gui-notification-row-open`)
+												?.focus();
+										});
+									}
+								}}
 								onToggleRead={toggleRead}
 								onDelete={entry => {
 									void disintegrateNotificationCards([entry.id]).then(() => dismiss(entry));

@@ -719,3 +719,18 @@ describe("the list's fold motion", () => {
 		expect(report.midTransform).not.toBe("matrix(1, 0, 0, 1, 0, 0)");
 	});
 });
+
+describe("the unread dot", () => {
+	it("breathes instead of sitting static", async () => {
+		await page.setContent(`
+			<style>:root { --radius-sm:4px; --radius-2xl:16px; --radius-full:999px;
+				--color-text:rgb(235,235,235); --color-accent:rgb(240,180,80); --ui-font-size-sm:13px; }
+				body { margin:0; } ${CSS}</style>
+			<span class="gui-notification-unread-dot"></span>`);
+		const anim = await page.evaluate(() => {
+			const dot = document.querySelector<HTMLElement>(".gui-notification-unread-dot")!;
+			return getComputedStyle(dot).animationName;
+		});
+		expect(anim).toBe("gui-notification-dot-breathe");
+	});
+});

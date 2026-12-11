@@ -310,7 +310,9 @@ export function listNotificationHistory(): readonly NotificationHistoryEntry[] {
 }
 
 export function unreadNotificationHistoryCount(): number {
-	return entries.reduce((count, entry) => count + (entry.read ? 0 : 1), 0);
+	// Silenced (muted-channel) notes are readable on demand but never badge:
+	// counting them made the bell cry wolf over notes the reader muted.
+	return entries.reduce((count, entry) => count + (!entry.read && !entry.silenced ? 1 : 0), 0);
 }
 
 /** A note to record; the fields that carry a default are optional here. */

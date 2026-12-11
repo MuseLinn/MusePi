@@ -382,6 +382,25 @@ describe("ActionToastStack", () => {
 		expect(rows()).toHaveLength(0);
 	});
 
+	test("Escape dismisses the whole deck (into the centre, not deleted)", async () => {
+		vi.useFakeTimers();
+		mountStack();
+		act(() => {
+			pushActionToast({ message: "one", dedupeKey: "esc-1" });
+			pushActionToast({ message: "two", dedupeKey: "esc-2" });
+		});
+		await act(async () => {
+			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		expect(getToasts()).toHaveLength(0);
+		advance(240);
+		expect(rows()).toHaveLength(0);
+		// Dismissed into the centre, not cleared: history keeps both notes.
+		expect(
+			listNotificationHistory().filter(entry => entry.source === "esc-1" || entry.source === "esc-2"),
+		).toHaveLength(2);
+	});
+
 	test("the countdown on a self-closing toast runs for exactly its lifetime", () => {
 		vi.useFakeTimers();
 		setSystemTime(10_000);

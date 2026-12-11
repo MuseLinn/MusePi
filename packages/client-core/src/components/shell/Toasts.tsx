@@ -26,6 +26,16 @@ const TOAST_ICON = {
 
 /** Matches the exit keyframe (`sh-toast-out`); the card stays mounted this long. */
 const EXIT_MS = 240;
+
+/**
+ * Touch swipe-to-dismiss thresholds (the reference banner's gesture): past
+ * the slop the axis locks, past the distance the release dismisses. A mouse
+ * never starts a gesture — the × is the pointer path.
+ */
+const SWIPE_SLOP = 10;
+const SWIPE_SCROLL_SLOP = 8;
+const SWIPE_DISMISS_DISTANCE = 80;
+const SWIPE_CLICK_SWALLOW_MS = 350;
 /** Hover-intent window for the fold (see ActionToastStack): timers resume at
  *  once on leave, the deck fold waits this long so a FLIP sliding a card back
  *  under the pointer cannot re-trigger expansion. */
@@ -66,6 +76,35 @@ function ToastItem({
 	const hasCountdown = !isError && Number.isFinite(ttl);
 	const countdown = useToastCountdown(toast.expiresAt, hasCountdown ? ttl : 0, paused);
 
+	// Touch swipe (sideways or up) dismisses the card INTO the centre — the
+	// note stays readable there, unlike × which deletes it. The offset rides
+	// an inline transform on the card itself; the deck FLIP's WAAPI transform
+	// overrides it while running, and snap-back animates through WAAPI too,
+	// so the two never fight over a CSS transition.
+	const [swipeOffset, setSwipeOffset] = useState(0);
+	const [swipeAxis, setSwipeAxis] = useState<"x" | "y">("x");
+	const [swiping, setSwiping] = useState(false);
+	const gesture = useRef<{ pointerId: number; startX: number; startY: number; engaged: "x" | "y" | null } | null>(
+		null,
+	);
+	const swallowUntil = useRef(0);
+	const swipeDismiss = (): void => {
+		gesture.current = null;
+		setSwiping(false);
+		onDismiss(toast);
+	};
+	const snapBack = (element: HTMLElement): void => {
+		gesture.current = null;
+		setSwiping(false);
+		const from = swipeAxis === "x" ? `translateX(${swipeOffset}px)` : `translateY(${swipeOffset}px)`;
+		setSwipeOffset(0);
+		const reducedNow = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+		element.animate([{ transform: from }, { transform: "none" }], {
+			duration: reducedNow ? 0 : 200,
+			easing: "ease-out",
+		});
+	};
+
 	return (
 		<div
 			ref={cardRef}
@@ -73,6 +112,69 @@ function ToastItem({
 			data-stack-index={stackIndex}
 			data-toast-id={toast.id}
 			data-paused={paused ? "true" : undefined}
+			data-swiping={swiping ? "true" : undefined}
+			style={
+				swipeOffset !== 0
+					? { transform: `${swipeAxis === "x" ? "translateX" : "translateY"}(${swipeOffset}px)` }
+					: undefined
+			}
+			onPointerDown={event => {
+				swallowUntil.current = 0;
+				if (event.pointerType === "mouse" || gesture.current) return;
+				gesture.current = {
+					pointerId: event.pointerId,
+					startX: event.clientX,
+					startY: event.clientY,
+					engaged: null,
+				};
+			}}
+			onPointerMove={event => {
+				const g = gesture.current;
+				if (!g || event.pointerId !== g.pointerId) return;
+				const dx = event.clientX - g.startX;
+				const dy = event.clientY - g.startY;
+				if (!g.engaged) {
+					if (dy > SWIPE_SCROLL_SLOP) {
+						gesture.current = null;
+						return;
+					}
+					if (Math.abs(dx) >= SWIPE_SLOP && Math.abs(dx) >= -dy) g.engaged = "x";
+					else if (-dy >= SWIPE_SLOP) g.engaged = "y";
+					else return;
+					setSwiping(true);
+					setSwipeAxis(g.engaged);
+					try {
+						event.currentTarget.setPointerCapture(event.pointerId);
+					} catch {
+						/* uncaptured drag still follows while over the card */
+					}
+				}
+				setSwipeOffset(g.engaged === "x" ? dx : Math.min(dy, 0));
+			}}
+			onPointerUp={event => {
+				const g = gesture.current;
+				if (!g || event.pointerId !== g.pointerId) return;
+				if (!g.engaged) {
+					gesture.current = null;
+					return;
+				}
+				swallowUntil.current = Date.now() + SWIPE_CLICK_SWALLOW_MS;
+				const travel = g.engaged === "x" ? Math.abs(event.clientX - g.startX) : g.startY - event.clientY;
+				if (travel >= SWIPE_DISMISS_DISTANCE) swipeDismiss();
+				else snapBack(event.currentTarget);
+			}}
+			onPointerCancel={event => {
+				const g = gesture.current;
+				if (!g || event.pointerId !== g.pointerId) return;
+				if (g.engaged) snapBack(event.currentTarget);
+				else gesture.current = null;
+			}}
+			onClickCapture={event => {
+				if (Date.now() >= swallowUntil.current) return;
+				swallowUntil.current = 0;
+				event.preventDefault();
+				event.stopPropagation();
+			}}
 			role={isError ? "alert" : undefined}
 			aria-live={isError ? "assertive" : undefined}
 			aria-atomic={isError ? "true" : undefined}

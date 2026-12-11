@@ -392,6 +392,8 @@ describe("a long body", () => {
 		expect(row?.textContent?.endsWith("…")).toBe(true);
 		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
 		await settle();
-		expect(document.querySelector(".gui-notification-detail-message")?.textContent).toBe(long);
+		// The detail renders markdown now: a block paragraph's trailing newline
+		// joins the text, so compare trimmed.
+		expect(document.querySelector(".gui-notification-detail-message")?.textContent?.trim()).toBe(long.trim());
 	});
 });

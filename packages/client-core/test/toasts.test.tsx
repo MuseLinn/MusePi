@@ -132,6 +132,30 @@ describe("Toasts", () => {
 		expect(stripDeck()).toBe("true");
 	});
 
+	test("a touch swipe past the threshold dismisses (keeping the note); a short drag snaps back", () => {
+		mount();
+		act(() => void pushActionToast({ message: "swipe me", dedupeKey: "swipe-1" }));
+		const swipe = (fromX: number, toX: number): void => {
+			const card = toast("info");
+			const fire = (type: string, clientX: number) =>
+				card.dispatchEvent(
+					new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: "touch", clientX, clientY: 100 }),
+				);
+			act(() => {
+				fire("pointerdown", fromX);
+				fire("pointermove", toX);
+				fire("pointerup", toX);
+			});
+		};
+		// Short drag: snaps back, card stays.
+		swipe(200, 160);
+		expect(getToasts()).toHaveLength(1);
+		// Past the 80px dismiss distance: gone (exit plays, note kept in history).
+		swipe(200, 110);
+		expect(getToasts()).toHaveLength(0);
+		expect(listNotificationHistory().some(entry => entry.message === "swipe me")).toBe(true);
+	});
+
 	test("hovering resets the lifetime; leaving resumes the full countdown", () => {
 		mount();
 		act(() => void pushActionToast({ message: "6s" }));

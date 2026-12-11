@@ -5656,6 +5656,36 @@
 	height: 6px;
 	border-radius: var(--radius-full);
 	background: var(--color-accent);
+	/* A breath, not a blink: unread asks for a glance without shouting. */
+	animation: gui-notification-dot-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes gui-notification-dot-breathe {
+	0%,
+	100% {
+		transform: scale(1);
+		opacity: 1;
+	}
+	50% {
+		transform: scale(1.35);
+		opacity: 0.55;
+	}
+}
+
+/* The day label and its clear share one header row; the label keeps the
+ * sticky behaviour, the clear rides the same pill recipe as stack actions. */
+.gui-notification-group-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-notification-group-head .gui-notification-group-label {
+	flex: 1;
+}
+
+.gui-notification-silenced-toggle {
+	margin: 8px 8px 2px;
 }
 
 /* A collapsed stack keeps its head plus two nested card edges behind it: the
@@ -5857,6 +5887,7 @@
 /* Off switches: the fold still happens, it just stops being animated. */
 .gui-motion-off .gui-notification-stack-head,
 .gui-motion-off .gui-notification-stack-shell,
+.gui-motion-off .gui-notification-unread-dot,
 .gui-motion-off .gui-notification-item[data-member="true"] {
 	animation: none;
 }
@@ -5864,6 +5895,7 @@
 @media (prefers-reduced-motion: reduce) {
 	.gui-notification-stack-head,
 	.gui-notification-stack-shell,
+	.gui-notification-unread-dot,
 	.gui-notification-item[data-member="true"] {
 		animation: none;
 	}

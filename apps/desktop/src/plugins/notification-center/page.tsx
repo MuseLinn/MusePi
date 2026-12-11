@@ -107,10 +107,14 @@ function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 	};
 
 	const closeDetail = (): void => {
+		const id = selectedId;
 		setSelectedId(null);
-		// The close control unmounts itself; return focus to the row it opened.
+		// The close control unmounts itself; return focus to the row it opened
+		// (by identity — the active mark clears with the selection).
 		window.requestAnimationFrame(() => {
-			rootRef.current?.querySelector<HTMLElement>(".gui-notification-row-open[data-active='true']")?.focus();
+			if (id !== null) {
+				rootRef.current?.querySelector<HTMLElement>(`[data-flip-key="${id}"] .gui-notification-row-open`)?.focus();
+			}
 		});
 	};
 

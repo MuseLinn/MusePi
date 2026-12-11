@@ -418,6 +418,21 @@ export function ActionToastStack(): ReactNode {
 		activeIndexById.get(toast.id) ?? Math.max(0, rows.length - 1 - rows.indexOf(toast));
 	const deckCount = deck ? activeSorted.length : 0;
 
+	// Escape dismisses the whole deck into the centre (the reference banner's
+	// rule): one press clears every card, so a stack never stands between the
+	// reader and the page under it. Inert while the sheet owns the screen
+	// (its own Escape closes it) and when another layer already claimed the
+	// press (`defaultPrevented`).
+	useEffect(() => {
+		if (sheetOpen || toasts.length === 0) return;
+		const onKey = (event: KeyboardEvent): void => {
+			if (event.key !== "Escape" || event.defaultPrevented) return;
+			for (const toast of toasts) dismiss(toast);
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [dismiss, sheetOpen, toasts]);
+
 	// FLIP + arrival motion for the deck (shared with the mobile strip): the
 	// signature covers membership in BOTH sets, so a dismissal — which changes
 	// the active set a beat before the leaving card unmounts — animates the
