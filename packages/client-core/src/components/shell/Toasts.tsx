@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../../i18n/index.js";
 import {
 	type ActionToast,
@@ -10,6 +10,7 @@ import {
 	resumeActionToast,
 	subscribeActionToasts,
 } from "../../lib/action-toast";
+import { useDeckFlip } from "../../lib/use-deck-flip";
 
 /** Status glyph per kind — the only colour cue on an otherwise neutral card. */
 const TOAST_ICON = {
@@ -19,23 +20,76 @@ const TOAST_ICON = {
 	error: XCircle,
 } as const;
 
-function ToastItem({ toast }: { toast: ActionToast }): ReactNode {
+/** Matches the exit keyframe (`sh-toast-out`); the card stays mounted this long. */
+const EXIT_MS = 240;
+
+function ToastItem({
+	toast,
+	closing,
+	stackIndex,
+	activeCount,
+	collapsed,
+	cardRef,
+	onDismiss,
+	onToggleDeck,
+}: {
+	toast: ActionToast;
+	closing: boolean;
+	/** Distance from the deck's head; older rows collapse to a glass edge. */
+	stackIndex: number;
+	/** Active toasts in the strip — the deck exists only above one. */
+	activeCount: number;
+	/** Whether the strip currently presents as a collapsed deck. */
+	collapsed: boolean;
+	/** Register the card's box so the deck can FLIP it across a layout change. */
+	cardRef(element: HTMLElement | null): void;
+	onDismiss(toast: ActionToast): void;
+	/** Toggle the collapsed deck open or shut (the head card's count pill). */
+	onToggleDeck(): void;
+}): ReactNode {
 	const isError = toast.kind === "error";
 	const Glyph = TOAST_ICON[toast.kind];
 
 	return (
 		<div
-			className={`sh-toast sh-toast-${toast.kind}`}
+			ref={cardRef}
+			className={`sh-toast sh-toast-${toast.kind}${closing ? " sh-toast--closing" : ""}`}
+			data-stack-index={stackIndex}
+			data-toast-id={toast.id}
 			role={isError ? "alert" : undefined}
 			aria-live={isError ? "assertive" : undefined}
 			aria-atomic={isError ? "true" : undefined}
 		>
 			<Glyph size={14} className="sh-toast-icon" aria-hidden />
-			<span className="sh-toast-msg">{toast.message}</span>
+			<span className="sh-toast-copy">
+				{toast.title && <span className="sh-toast-title">{toast.title}</span>}
+				<span className="sh-toast-msg">{toast.message}</span>
+			</span>
+			{/* The deck's count on the head card, as on desktop: the peeking edges
+			 * say "there is more", the pill says how much, and pressed it toggles
+			 * the deck — the touch-sized expand control a hover cannot be. */}
+			{stackIndex === 0 && activeCount > 1 && (
+				<button
+					type="button"
+					className="sh-toast-deck-count"
+					aria-expanded={!collapsed}
+					aria-label={
+						collapsed
+							? t("shell.notificationDeckExpand", { count: activeCount })
+							: t("shell.notificationCollapseStack")
+					}
+					onClick={onToggleDeck}
+				>
+					{activeCount}
+				</button>
+			)}
 			<button
 				type="button"
 				className="sh-toast-close"
-				onClick={() => dismissActionToast(toast.id)}
+				onClick={event => {
+					event.stopPropagation();
+					onDismiss(toast);
+				}}
 				title={t("settings.dismiss")}
 				aria-label={t("settings.dismiss")}
 			>
@@ -54,6 +108,26 @@ export function Toasts(): ReactNode {
 	const [hovered, setHovered] = useState(false);
 	const [focused, setFocused] = useState(false);
 	const paused = hovered || focused;
+	const [expanded, setExpanded] = useState(false);
+	const [leaving, setLeaving] = useState<readonly ActionToast[]>([]);
+	const exitTimers = useRef(new Set<number>());
+
+	const dismiss = useCallback((toast: ActionToast): void => {
+		setLeaving(previous => (previous.some(item => item.id === toast.id) ? previous : [...previous, toast]));
+		dismissActionToast(toast.id);
+		const timer = window.setTimeout(() => {
+			exitTimers.current.delete(timer);
+			setLeaving(previous => previous.filter(item => item.id !== toast.id));
+		}, EXIT_MS);
+		exitTimers.current.add(timer);
+	}, []);
+
+	useEffect(() => {
+		return () => {
+			for (const timer of exitTimers.current) window.clearTimeout(timer);
+			exitTimers.current.clear();
+		};
+	}, []);
 
 	useEffect(() => {
 		if (!paused) return;
@@ -71,17 +145,53 @@ export function Toasts(): ReactNode {
 		if (paused) return;
 		const timers = toasts
 			.filter(toast => Number.isFinite(toast.expiresAt))
-			.map(toast =>
-				window.setTimeout(() => dismissActionToast(toast.id), Math.max(0, toast.expiresAt - Date.now())),
-			);
+			.map(toast => window.setTimeout(() => dismiss(toast), Math.max(0, toast.expiresAt - Date.now())));
 		return () => {
 			for (const timer of timers) window.clearTimeout(timer);
 		};
-	}, [paused, toasts]);
+	}, [dismiss, paused, toasts]);
+
+	// A deck expanded by hand folds itself back once there is nothing behind
+	// its head left to show.
+	useEffect(() => {
+		if (toasts.length <= 1) setExpanded(false);
+	}, [toasts.length]);
+
+	const activeIds = new Set(toasts.map(toast => toast.id));
+	const keyOf = (toast: ActionToast): string => toast.dedupeKey ?? `message:${toast.message}`;
+	const activeKeys = new Set(toasts.map(keyOf));
+	const closingByKey = new Map<string, ActionToast>();
+	for (const toast of leaving) {
+		const key = keyOf(toast);
+		if (activeKeys.has(key)) continue;
+		const previous = closingByKey.get(key);
+		if (!previous || previous.id < toast.id) closingByKey.set(key, toast);
+	}
+	const rows = [...toasts, ...closingByKey.values()].sort((a, b) => a.id - b.id);
+
+	// The strip folds like every other notification surface: the newest card
+	// full at the corner, older cards behind it as edges, expanding on hover,
+	// focus, or the head card's count pill (the touch path). Deck slots count
+	// ACTIVE cards, so a dismissed head's follower is the head in the same
+	// commit — the reference banner's `popLayout` — while the leaving card
+	// keeps the slot it is exiting from.
+	const collapsed = !expanded && !paused && toasts.length > 1;
+	const activeSorted = [...toasts].sort((a, b) => a.id - b.id);
+	const activeIndexById = new Map(activeSorted.map((toast, index) => [toast.id, activeSorted.length - 1 - index]));
+	const stackIndex = (toast: ActionToast): number =>
+		activeIndexById.get(toast.id) ?? Math.max(0, rows.length - 1 - rows.indexOf(toast));
+
+	const registerCard = useDeckFlip({
+		signature: `${toasts.map(toast => toast.id).join(",")}|${rows.map(toast => toast.id).join(",")}`,
+		collapsed,
+		transformOrigin: "50% 100%",
+		enterFrom: "translateY(12px)",
+	});
 
 	return (
 		<div
 			className="sh-toasts"
+			data-deck={collapsed ? "true" : undefined}
 			role="status"
 			aria-live="polite"
 			aria-atomic="false"
@@ -93,8 +203,18 @@ export function Toasts(): ReactNode {
 				setFocused(false);
 			}}
 		>
-			{toasts.map(toast => (
-				<ToastItem key={toast.id} toast={toast} />
+			{rows.map(toast => (
+				<ToastItem
+					key={toast.id}
+					toast={toast}
+					closing={!activeIds.has(toast.id)}
+					stackIndex={stackIndex(toast)}
+					activeCount={toasts.length}
+					collapsed={collapsed}
+					cardRef={element => registerCard(toast.id, element)}
+					onDismiss={dismiss}
+					onToggleDeck={() => setExpanded(previous => !previous)}
+				/>
 			))}
 		</div>
 	);

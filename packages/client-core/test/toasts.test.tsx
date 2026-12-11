@@ -40,11 +40,52 @@ function advance(ms: number): void {
 	});
 }
 
+/** Recorded `element.animate()` calls: the arrival motion surface. */
+interface RecordedAnimation {
+	element: HTMLElement;
+	keyframes: unknown;
+}
+
+let recordedAnimations: RecordedAnimation[] = [];
+let restoreAnimate: (() => void) | undefined;
+
+function recordAnimations(): void {
+	recordedAnimations = [];
+	const original = HTMLElement.prototype.animate;
+	HTMLElement.prototype.animate = function (this: HTMLElement, keyframes: Keyframe[] | PropertyIndexedKeyframes) {
+		recordedAnimations.push({ element: this, keyframes });
+		return {
+			cancel: () => {},
+			finish: () => {},
+			playState: "finished",
+			onfinish: null,
+		} as unknown as Animation;
+	};
+	restoreAnimate = () => {
+		if (original) HTMLElement.prototype.animate = original;
+		else delete (HTMLElement.prototype as { animate?: unknown }).animate;
+		restoreAnimate = undefined;
+	};
+}
+
+function firstOpacityOn(element: HTMLElement): number | undefined {
+	const call = recordedAnimations.find(record => record.element === element);
+	if (!call) return undefined;
+	const frames = call.keyframes as Array<{ opacity?: number | string }>;
+	const opacity = frames[0]?.opacity;
+	return typeof opacity === "number" ? opacity : opacity === undefined ? undefined : Number(opacity);
+}
+
+function stripDeck(): string | null {
+	return document.querySelector(".sh-toasts")?.getAttribute("data-deck") ?? null;
+}
+
 beforeEach(() => {
 	vi.useFakeTimers();
 	setSystemTime(20_000);
 });
 afterEach(() => {
+	restoreAnimate?.();
 	while (roots.length > 0) {
 		const root = roots.pop();
 		if (root) act(() => root.unmount());
@@ -83,7 +124,11 @@ describe("Toasts", () => {
 		expect(document.querySelector(".sh-toast-info")).not.toBeNull();
 		hover(toast("info"), false);
 		advance(3000);
-		expect(document.querySelector(".sh-toast-info")).toBeNull();
+		// The lifetime ran out on schedule; the card is spending its exit, the
+		// same 240ms the desktop deck keeps a dismissed row mounted for.
+		expect(document.querySelector(".sh-toast--closing") === null).toBe(false);
+		advance(240);
+		expect(document.querySelector(".sh-toast-info") === null).toBe(true);
 	});
 
 	test("errors stay visible and announce assertively", () => {
@@ -93,6 +138,83 @@ describe("Toasts", () => {
 		expect(element.getAttribute("role")).toBe("alert");
 		advance(60_000);
 		expect(document.querySelector(".sh-toast-error")).not.toBeNull();
+	});
+
+	test("several toasts fold into a deck behind the newest card", () => {
+		mount();
+		act(() => {
+			pushActionToast({ message: "a", dedupeKey: "deck-a" });
+			pushActionToast({ message: "b", dedupeKey: "deck-b" });
+		});
+		// The strip folds like the desktop deck and the bell feed: newest card
+		// full, older cards behind it as edges — instead of a plain column
+		// outside the notification centre, the only place stacking showed.
+		expect(stripDeck()).toBe("true");
+		const cards = [...document.querySelectorAll<HTMLElement>(".sh-toast")];
+		expect(cards.map(card => card.dataset.stackIndex)).toEqual(["1", "0"]);
+
+		const head = cards[1]!;
+		const pill = head.querySelector<HTMLButtonElement>(".sh-toast-deck-count");
+		if (!pill) throw new Error("collapsed deck did not render its count");
+		expect(pill.textContent).toBe("2");
+		expect(pill.getAttribute("aria-label")).toBe("Show all 2 notifications");
+		expect(pill.getAttribute("aria-expanded")).toBe("false");
+
+		act(() => pill.click());
+		expect(stripDeck()).toBeNull();
+		expect(pill.getAttribute("aria-expanded")).toBe("true");
+
+		act(() => pill.click());
+		expect(stripDeck()).toBe("true");
+	});
+
+	test("hovering the strip expands its deck", () => {
+		mount();
+		act(() => {
+			pushActionToast({ message: "a", dedupeKey: "hover-deck-a" });
+			pushActionToast({ message: "b", dedupeKey: "hover-deck-b" });
+		});
+		expect(stripDeck()).toBe("true");
+		hover(document.querySelectorAll(".sh-toast")[0] as HTMLElement, true);
+		expect(stripDeck()).toBeNull();
+		hover(document.querySelectorAll(".sh-toast")[0] as HTMLElement, false);
+		expect(stripDeck()).toBe("true");
+	});
+
+	test("a toast with a title shows the headline over the body", () => {
+		mount();
+		act(() => void pushActionToast({ title: "Saved", message: "All done" }));
+		const card = toast("info");
+		expect(card.textContent).toContain("Saved");
+		expect(card.textContent).toContain("All done");
+	});
+
+	test("a newly arrived card animates in instead of popping into place", () => {
+		recordAnimations();
+		mount();
+		act(() => void pushActionToast({ message: "arriving" }));
+		expect(firstOpacityOn(toast("info"))).toBe(0);
+	});
+
+	test("dismissing a card plays its exit, and the follower takes the head slot at once", () => {
+		mount();
+		act(() => {
+			pushActionToast({ message: "a", dedupeKey: "exit-a" });
+			pushActionToast({ message: "b", dedupeKey: "exit-b" });
+		});
+		const cards = [...document.querySelectorAll<HTMLElement>(".sh-toast")];
+		const [first, second] = cards;
+		act(() => second!.querySelector<HTMLButtonElement>(".sh-toast-close")!.click());
+
+		// The leaving card stays mounted through its exit…
+		expect(second!.classList.contains("sh-toast--closing")).toBe(true);
+		expect(document.querySelectorAll(".sh-toast")).toHaveLength(2);
+		// …and the follower is already the head, not after the exit settles.
+		expect(first?.dataset.stackIndex).toBe("0");
+
+		advance(240);
+		expect(document.querySelectorAll(".sh-toast")).toHaveLength(1);
+		expect(document.querySelector(".sh-toast")).toBe(first);
 	});
 
 	test("hovering the strip pauses every visible toast", () => {

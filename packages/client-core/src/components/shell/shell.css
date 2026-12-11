@@ -2031,8 +2031,14 @@
 
 /* One neutral glass card, same metrics as the desktop stack: a fixed 320px
  * ceiling, 12/14 padding, one status glyph. The kind colour lives on the glyph
- * alone — an accent rail or tinted fill competes with the message. */
+ * alone — an accent rail or tinted fill competes with the message.
+ *
+ * The fold transition lives on the base card, not under `[data-deck]`, so both
+ * directions animate (a transition declared only in the collapsed state is
+ * removed by the same commit that removes the collapsed transform). The FLIP
+ * in `useDeckFlip` covers the flow↔absolute change no transition can. */
 .sh-toast {
+	position: relative;
 	display: flex;
 	align-items: flex-start;
 	gap: 8px;
@@ -2047,6 +2053,105 @@
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-lg);
 	box-shadow: var(--glass-shadow);
+	transform-origin: 50% 100%;
+	transition:
+		transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
+		opacity 160ms ease;
+}
+
+/* The deck is the cards themselves, shrunk about the bottom centre behind the
+ * newest card — the desktop deck mirrored to this strip's bottom anchor, so
+ * the peeking edges sit ABOVE the head card. The head (newest, last in the
+ * column) stays in flow and owns the strip's height; older cards pin to its
+ * box. A peeked card's content is hidden, never opacity: opacity below 1
+ * would void its glass blur. */
+.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="0"] {
+	z-index: 3;
+}
+
+.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="1"],
+.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="2"] {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	pointer-events: none;
+}
+
+.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="1"] > *,
+.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="2"] > * {
+	visibility: hidden;
+}
+
+.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="1"] {
+	z-index: 2;
+	transform: translateY(-4px) scale(0.98);
+}
+
+.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="2"] {
+	z-index: 1;
+	transform: translateY(-8px) scale(0.96);
+}
+
+/* A leaving card exits flow at once while the deck is folded: pinned to the
+ * head's slot as it drops away, so the follower is the head in the same
+ * commit. `[data-stack-index]` ties the slot rules' specificity and the rule
+ * sits after them. */
+.sh-toasts[data-deck="true"] .sh-toast--closing[data-stack-index] {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	z-index: 4;
+}
+
+.sh-toast--closing {
+	pointer-events: none;
+	animation: sh-toast-out 240ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes sh-toast-out {
+	to {
+		opacity: 0;
+		transform: translateY(10px) scale(0.96);
+	}
+}
+
+.gui-motion-off .sh-toast,
+.gui-motion-off .sh-toast--closing {
+	animation: none;
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-toast,
+	.sh-toast--closing {
+		animation: none;
+		transition: none;
+	}
+}
+
+/* The deck's count on the head card (the reference banner's pill, and the
+ * touch-sized expand control): pressed, it toggles the folded deck. */
+.sh-toast-deck-count {
+	position: absolute;
+	top: -9px;
+	left: -6px;
+	z-index: 5;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	color: var(--color-accent-contrast, #fff);
+	font-size: 10px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
 }
 
 .sh-toast-icon {
@@ -2067,16 +2172,31 @@
 	color: var(--err);
 }
 
-.sh-toast-msg {
+/* The copy column owns the card's height ceiling, so a headline and a long
+ * body scroll together inside the card instead of growing it past the cap. */
+.sh-toast-copy {
 	flex: 1;
 	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
 	/* 22px = the card's 10px vertical padding plus both 1px borders: above that
-	 * the message scrolls inside the card instead of growing it past the ceiling. */
+	 * the copy scrolls inside the card instead of growing it past the ceiling. */
 	max-height: calc(var(--sh-toast-max-height) - 22px);
 	overflow-y: auto;
-	overflow-wrap: anywhere;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
+}
+
+.sh-toast-title {
+	font-weight: 600;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+
+.sh-toast-msg {
+	overflow-wrap: anywhere;
+	line-height: 1.45;
 }
 
 .sh-toast-close {
