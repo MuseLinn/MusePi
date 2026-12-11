@@ -35,6 +35,21 @@ export {
 } from "@musepi/client-ui-plugin-market/client";
 export { attachScrollShadow, useDeepScrollShadow, useScrollShadow } from "@musepi/client-ui-primitives/client";
 export { AgentsPanel } from "./components/agents/AgentsPanel";
+/** The one GUI error-boundary primitive (page/region/inline scopes) plus the
+ *  renderer diagnostic-ring writer every shell's uncaught-error path shares. */
+export {
+	CrashScreen,
+	type CrashScreenProps,
+	ErrorBoundary,
+	type ErrorBoundaryProps,
+	formatGuiErrorDetails,
+	GUI_ERROR_LOG_KEY,
+	type GuiErrorFallback,
+	type GuiErrorFallbackInfo,
+	InlineError,
+	type InlineErrorProps,
+	reportGuiError,
+} from "./components/common/error-boundary";
 /** One search field for every list filter (docs/gui/design.md § capability
  *  controls; geometry from the `--control-*` tokens). */
 export { SearchField, type SearchFieldProps } from "./components/common/SearchField";

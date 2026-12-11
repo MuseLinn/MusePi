@@ -2,6 +2,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
+import { ErrorBoundary } from "./components/common/error-boundary.js";
 import { ensureLiquidGlass } from "./lib/liquid-glass";
 import { initTooltips } from "./lib/tooltips";
 import "./styles/tokens.css";
@@ -71,4 +72,8 @@ initTooltips();
 ensureLiquidGlass();
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");
-createRoot(root).render(<App />);
+createRoot(root).render(
+	<ErrorBoundary variant="page">
+		<App />
+	</ErrorBoundary>,
+);

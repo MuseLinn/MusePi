@@ -1510,6 +1510,11 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"plugin": "musepi-capability-panel"
 			},
 			{
+				"slot": "sidebar.panel.gettingStarted",
+				"source": "apps/desktop/src/plugins/getting-started/index.ts",
+				"plugin": "musepi-getting-started"
+			},
+			{
 				"slot": "sidebar.panel.scheduled",
 				"source": "apps/desktop/src/plugins/scheduled-panel/index.ts",
 				"plugin": "musepi-scheduled-panel"

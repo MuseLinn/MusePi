@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
+import { ErrorBoundary } from "./components/common/error-boundary.js";
 import { DotMatrixMark } from "./components/shell/DotMatrixMark";
 import "./styles/tokens.css";
 import "./styles/liquid-glass.css";
@@ -265,7 +266,9 @@ function Root(): React.JSX.Element {
 	const [splash, setSplash] = useState(true);
 	return (
 		<>
-			<App />
+			<ErrorBoundary variant="page">
+				<App />
+			</ErrorBoundary>
 			{splash && <BootSplash onDone={() => setSplash(false)} />}
 		</>
 	);

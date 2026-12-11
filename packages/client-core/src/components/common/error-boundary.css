@@ -1,0 +1,242 @@
+/* GUI error faces (components/common/error-boundary.tsx): the root
+ * CrashScreen and the compact InlineError. Visual language follows the
+ * transcript error banner (transcript.css): an err-tinted mark and surface,
+ * severity carried by the words. Colors are semantic tokens only. */
+
+/* ---- root crash page ---- */
+.gui-crash-screen {
+	display: flex;
+	min-height: 100dvh;
+	background: var(--bg);
+	color: var(--fg);
+}
+
+.gui-crash-card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	margin: auto;
+	width: min(560px, calc(100vw - 48px));
+	padding: 24px 0;
+	text-align: center;
+}
+
+.gui-crash-brand {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 22px;
+	font-weight: 700;
+}
+
+.gui-crash-mark {
+	display: inline-grid;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	border-radius: var(--radius-md);
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 700;
+}
+
+.gui-crash-title {
+	margin: 0;
+	font-size: var(--ui-font-size-lg, 18px);
+	font-weight: 600;
+}
+
+.gui-crash-description {
+	margin: 0;
+	font-size: var(--ui-font-size-sm);
+	color: var(--color-text-muted);
+	line-height: 1.5;
+}
+
+.gui-crash-message {
+	margin: 0;
+	max-width: 100%;
+	font-size: var(--ui-font-size-sm);
+	color: var(--color-danger);
+	overflow-wrap: anywhere;
+}
+
+.gui-crash-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+}
+
+.gui-crash-actions > p {
+	flex-basis: 100%;
+	margin: 0;
+}
+
+/* The host's recovery actions bring their own primary (Restart app on the
+ * boot screens); on the crash page Reload is the one primary, so demote
+ * nested primaries to the plain button recipe. */
+.gui-crash-actions .gui-btn-primary {
+	border: 1px solid var(--border);
+	background: var(--color-surface);
+	color: var(--color-text);
+	font-weight: 400;
+}
+
+.gui-crash-btn {
+	padding: 7px 16px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	cursor: pointer;
+}
+
+.gui-crash-btn--primary {
+	border-color: transparent;
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+	font-weight: 600;
+}
+
+.gui-crash-details {
+	width: 100%;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	text-align: left;
+}
+
+.gui-crash-details summary {
+	cursor: pointer;
+	user-select: none;
+}
+
+.gui-crash-details pre {
+	max-height: 240px;
+	margin: 8px 0 0;
+	padding: 10px 12px;
+	overflow: auto;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	color: var(--color-text-muted);
+	font-family: var(--font-mono, monospace);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	text-align: left;
+}
+
+.gui-crash-copy {
+	margin-left: 8px;
+	padding: 1px 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+/* ---- compact inline/region face ---- */
+.gui-inline-error {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	max-width: 100%;
+	padding: 8px 10px;
+	border: 1px solid color-mix(in oklab, var(--err) 22%, transparent);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--err) 7%, var(--color-surface));
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.45;
+}
+
+.gui-inline-error--region {
+	flex: none;
+	width: min(560px, 100%);
+	margin: auto;
+	align-items: center;
+	justify-content: center;
+	min-height: 120px;
+	padding: 20px;
+	text-align: left;
+}
+
+.gui-inline-error-mark {
+	width: 16px;
+	height: 16px;
+	flex: none;
+	border-radius: 999px;
+	background: color-mix(in oklch, var(--err) 20%, transparent);
+	color: var(--err);
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 16px;
+	text-align: center;
+}
+
+.gui-inline-error-mark::before {
+	content: "!";
+}
+
+.gui-inline-error-body {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.gui-inline-error-title {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.gui-inline-error-message {
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-inline-error-details {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+}
+
+.gui-inline-error-details summary {
+	cursor: pointer;
+	user-select: none;
+}
+
+.gui-inline-error-details pre {
+	max-height: 160px;
+	margin: 6px 0 0;
+	padding: 8px 10px;
+	overflow: auto;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	font-family: var(--font-mono, monospace);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.gui-inline-error-retry {
+	flex: none;
+	padding: 4px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	cursor: pointer;
+}

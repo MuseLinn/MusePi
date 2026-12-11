@@ -115,6 +115,16 @@ lang: zh-CN
 
 **启动页**（`StartupSplash.tsx` / `useBootStatus`）是参考应用：`probe` / `spawn` / `gate` / `connect` 各有预算（`BOOT_TIMINGS.budgets`：8s / 20s / 15s / 8s），两个阈值在每次阶段切换时重置；某阶段超过 `budget + 15s`，或启动超过 60s，升级为 `stalled`。阶段与提示是两个 `StatusText` 槽，放在固定宽度的居中列里，正常的多秒版本门只显示阶段，稍后显示信息性提示。
 
+## 错误界面
+
+一次失败、一个归属面——转录错误面遵循的同一条规则，落到组件树失败上只有一个边界原语（client-core 的 `components/common/error-boundary.tsx`，样式在其旁），三个作用域；再出现第二份边界实现就是缺陷。
+
+- **整页（page）**：根崩溃脸（`CrashScreen`）——品牌、发生了什么、错误自身的信息、重新加载按钮、宿主的 shell 动作（桌面端传 `BootRecoveryActions`：导出诊断 / 重启应用，走 shell IPC），以及可折叠可复制的详情（信息 + 堆栈 + 组件栈）。整页脸刻意自给自足：不走 daemon RPC、不查插件注册表，因为两者可能正是崩溃源头。
+- **区域（region）**：一个外壳面（会话列，以会话 id 为 key，切换会话自动重武装；页面目的地经 `ChatSurfaceShell`；设置）——脸是 `InlineError` 的区域变体带原地重试，周边的窗口 chrome 照常工作。某个会话的渲染崩溃不再把整窗拖到根页。
+- **条目（inline）**：一个槽位或 widget 条目——每个 `SlotComponentMount` 按条目包裹（`SlotEntryGuard`），`WidgetErrorBoundary` 是同一原语固定到此作用域的预置。chain 席位静默回退到 owner 内容；其余席位显示行内错误脸。占住 `error.fallback` 槽的插件可自绘这张脸（以 `matched` 收到 `{error, scope, slotKey, extensionId, label, reset}`）；根整页脸绝不路由到那里，脸自身再崩则落回内置 `InlineError`。编译/加载失败渲染同一张行内脸（保留 `gui-slot-error` 类名）。
+
+每次捕获先经 `reportGuiError` 上报再渲染错误脸：控制台 + 有界的渲染端诊断环（`musepi-gui-error-log`，与 `main.tsx` 未捕获错误监听器写、启动页导出的同一个环），这样边界捕获的崩溃事后也能诊断。不是渲染崩溃的数据失败保留既有界面（`TurnErrorBody`、`SessionErrorBanner`、行内 `gui-error` 文案）；本节只管组件树失败。
+
 ## 转录尾行
 
 回合在跑、还没有回复时，站在「回复将要落下」那个位置的这一行是 `TailPresence`（`packages/client-core/src/components/transcript/TailPresence.tsx`，样式在 `transcript.css`）：agent 的头像、它此刻在做什么、以及本回合已用的时间。它取代了那个槽位里只有计时的旧行，同一个锚点现在还会说明在做什么。它是唯一实现；再出现第二份这样的行就是缺陷。

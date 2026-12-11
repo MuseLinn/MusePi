@@ -17,6 +17,7 @@
  * | `panel.shell` | **single** | 右侧面板外壳，与会话页独立替换 |
  * | `browser.host` | **single** | 常驻的受管浏览器宿主（webview 存活层） |
  * | `header.notifications` | **single** | 顶栏末尾的通知铃铛与其侧栏 |
+ * | `error.fallback` | **single** | 区域/条目级崩溃脸：贡献者收到 `matched`（error/scope/slotKey/extensionId/label/reset），自绘错误面；无贡献时宿主渲染内建 InlineError。根级整页崩溃脸不经此槽（崩溃时插件未必可达） |
  *
  * ## 会话层级
  *
@@ -65,7 +66,7 @@
  * 渲染。这让「插件先占住插槽、宿主随后实现挂载」成为可能。
  */
 
-/** 一个插槽的容量语义（对齐 dsh SlotMap 的 cardinality 轴）。
+/** 一个插槽的容量语义（cardinality 轴）。
  *
  * - `single`：一个单元。后注册者按 order 取胜取代（不是并排）。
  * - `list`：多个贡献者**同时**渲染，按 `order` 排；条目以 `id` 寻址。
@@ -80,7 +81,7 @@
  *   布局不受影响。 */
 export type SlotKind = "single" | "list" | "keyed" | "chain" | "hoc";
 
-/** 插槽的作用域（对齐 dsh scope 轴）：决定宿主向贡献者保证什么绑定。
+/** 插槽的作用域（scope 轴）：决定宿主向贡献者保证什么绑定。
  *  - `root`：窗口级单例，与会话无关。
  *  - `session`：需要当前会话绑定，贡献者收到的会话值确定存在。
  *  - `session-maybe`：可无会话渲染，会话值为可选。
@@ -104,7 +105,7 @@ export interface SlotDeclaration {
  */
 export const EXTENSION_SLOT_DECLARATION = {
 	exact: {
-		/** Root keyed page slot (dsh `main`): dispatch by entryKey
+		/** Root keyed page slot (`main`): dispatch by entryKey
 		 *  (conversation/capability/notifications); registrations carry
 		 *  `key` (or entryKinds). The former exact names `main.<key>` no
 		 *  longer resolve — breaking change, migrated in-tree. */
@@ -118,6 +119,13 @@ export const EXTENSION_SLOT_DECLARATION = {
 		/** The notification bell and its sheet, mounted as the header's last
 		 *  control. Single: one bell, whoever owns it. */
 		"header.notifications": { kind: "single", scope: "root" },
+		/** Region/entry crash face: the occupant receives `matched`
+		 *  ({ error, scope, slotKey, extensionId, label, reset }) and renders
+		 *  its own error surface with an in-place retry; the host's built-in
+		 *  InlineError stands when no plugin occupies the seat (and when the
+		 *  occupant itself crashes). Root page crashes never route here —
+		 *  the plugin registry may be unreachable exactly then. */
+		"error.fallback": { kind: "single", scope: "root" },
 		"panel.right": { kind: "list", scope: "root" },
 		"rail.right": { kind: "list", scope: "root" },
 		"settings.extensions": { kind: "list", scope: "root" },
@@ -126,8 +134,8 @@ export const EXTENSION_SLOT_DECLARATION = {
 		 *  A page whose id names a built-in section takes it over; anything
 		 *  else becomes its own nav row. */
 		"settings.section": { kind: "list", scope: "root" },
-		/** Row-level preference in the General settings page (dsh
-		 *  `settings.general.item`): a feature contributes one row without a page
+		/** Row-level preference in the General settings page
+		 *  (`settings.general.item`): a feature contributes one row without a page
 		 *  of its own. One spelling — no legacy alias. */
 		"settings.general.item": { kind: "list", scope: "root" },
 		// 输入区(见上表)。list 组在前、single 组在后;全部 session 作用域。
@@ -152,7 +160,7 @@ export const EXTENSION_SLOT_DECLARATION = {
 		"conversation.hero.agentPreset": { kind: "single", scope: "session-maybe" },
 		"conversation.hero.options": { kind: "list", scope: "session-maybe" },
 		/** Keyed by transcript node kind (entryKey): the host dispatches each
-		 *  node to the matching renderer (dsh `conversation.chat.node` keyed
+		 *  node to the matching renderer (`conversation.chat.node` keyed
 		 *  dispatch); no match falls back to the built-in node rendering. */
 		"conversation.chat.node": { kind: "keyed", scope: "session" },
 	} as const satisfies Record<string, SlotDeclaration>,

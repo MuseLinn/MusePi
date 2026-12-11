@@ -119,6 +119,10 @@ function stylesheetText() {
 	// backdrop, no named-surface rules, and VT pseudo reads fall back to the
 	// UA defaults — green setups that prove nothing about the flight.
 	const imageLightboxCss = join(REPO_ROOT, "packages/client-core/src/components/image-lightbox.css");
+	// The error-boundary sheet likewise rides on the component's own import;
+	// without it a crash-face scenario measures bare markup (no card, no
+	// buttons) and passes vacuously.
+	const errorBoundaryCss = join(REPO_ROOT, "packages/client-core/src/components/common/error-boundary.css");
 	// The ui-blocks sheet likewise rides in on Markdown's import; a
 	// markdown scenario without it measures unstyled figures (no zoom
 	// cursor, no figure layout) and the numbers lie by omission.
@@ -200,6 +204,7 @@ function stylesheetText() {
 		shellCss,
 		imageStackCss,
 		imageLightboxCss,
+		errorBoundaryCss,
 		uiBlocksCss,
 		...primitiveSheets,
 		...sharedUiSheets,

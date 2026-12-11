@@ -1072,7 +1072,7 @@ export function useSlotComponents(rpc: RpcClient | null, slot: string, entryKey?
  *  occupying it renders the region/inline error face for other seats. */
 export const ERROR_FALLBACK_SLOT = "error.fallback";
 
-/** Per-entry crash isolation for one slot mount (dsh per-entry supervision):
+/** Per-entry crash isolation for one slot mount (per-entry supervision):
  *  a contributor that throws while rendering degrades to its slot's fallback
  *  (chain) or an inline crash face — never to the app root. The face is the
  *  `error.fallback` plugin's when one occupies the seat, receiving

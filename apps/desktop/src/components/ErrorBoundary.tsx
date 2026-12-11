@@ -1,9 +1,6 @@
-import { t } from "@musepi/client-core";
-import { Component, type ErrorInfo, type ReactNode } from "react";
-
-interface ErrorBoundaryState {
-	error: Error | null;
-}
+import { type ErrorBoundaryProps, ErrorBoundary as GuiErrorBoundary } from "@musepi/client-core";
+import type { ReactNode } from "react";
+import { BootRecoveryActions } from "./StartupSplash";
 
 /**
  * App-level error boundary (sleep/wake freeze fix, 2026-08-20).
@@ -15,36 +12,24 @@ interface ErrorBoundaryState {
  * can hit data the crashed window never validated. Catch it here and offer
  * a recovery action (full reload → boot → reconnect) instead of a dead page.
  *
- * Widget-level boundaries exist for extension cards; this one covers the
- * whole app shell.
+ * The face is the shared CrashScreen (client-core): reload + the boot
+ * recovery actions (Export diagnostics / Restart app over shell IPC, so
+ * they work with the daemon down) + the caught error's details. Every catch
+ * is written to the renderer diagnostic ring before the face renders.
+ * Region and slot scopes use {@link RegionBoundary} / the slot host's
+ * per-entry guard instead of this root page.
  */
-export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
-	override state: ErrorBoundaryState = { error: null };
+export function ErrorBoundary({ children }: { children: ReactNode }): ReactNode {
+	return (
+		<GuiErrorBoundary variant="page" scope="app" pageActions={<BootRecoveryActions />}>
+			{children}
+		</GuiErrorBoundary>
+	);
+}
 
-	static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-		return { error };
-	}
-
-	override componentDidCatch(error: Error, info: ErrorInfo): void {
-		console.error("[gui] ErrorBoundary caught:", error, info.componentStack);
-	}
-
-	override render(): ReactNode {
-		if (this.state.error !== null) {
-			return (
-				<div className="gui-shell">
-					<div className="gui-connect-wrap">
-						<div className="gui-brand">
-							<span className="gui-brand-mark">π</span> MusePi
-						</div>
-						<p className="gui-connect-sub">{t("settings.interfaceRenderErrorReconnecting")}</p>
-						<button className="gui-btn gui-btn-primary" type="button" onClick={() => window.location.reload()}>
-							{t("settings.retry")}
-						</button>
-					</div>
-				</div>
-			);
-		}
-		return this.props.children;
-	}
+/** One shell surface's crash boundary (session column, page destinations,
+ *  settings): the rest of the window keeps working and the face retries in
+ *  place. `resetKey` re-arms it when the surface's identity changes. */
+export function RegionBoundary(props: Omit<ErrorBoundaryProps, "variant">): ReactNode {
+	return <GuiErrorBoundary variant="region" {...props} />;
 }

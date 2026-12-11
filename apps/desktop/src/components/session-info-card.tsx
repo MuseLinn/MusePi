@@ -1308,6 +1308,7 @@ export function SessionInfoCard({
 				<SlotComponentHost
 					rpc={rpc}
 					slot={SESSION_INFO_SLOT}
+					sessionId={sessionId}
 					sessionInfo={sessionInfo}
 					fallback={<SessionInfoPluginsFallback sessionInfo={sessionInfo} />}
 				/>

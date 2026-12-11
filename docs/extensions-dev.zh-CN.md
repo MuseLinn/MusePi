@@ -170,7 +170,7 @@ export default function (pi: ExtensionAPI): void {
 - JSX 使用 `window.MusePiReact.createElement`。`react`、`react-dom`、`react-dom/client` 和 `react/jsx-runtime` 的普通或 type-only import 都由 daemon 映射到宿主 React，不会打包第二份 React；不得绕过这条映射，自行打包或从其他地址加载 React；
 - **注入 props（全部可选，宿主传哪项哪项有值）**：`{ rpc, sessionId, cwd, slot, extensionId, panelTab, fileWorkspace, page, chatView, panelShell, browser, formatTokens }` —— `rpc` 是 daemon RPC 桥；`sessionId`/`cwd` 标识当前会话；`slot`/`extensionId` 标识贡献身份。`panelTab` 仅 `panel.tab.*` 注入，携带当前实例的 `id/surface/target/label/readOnly/dedupeKey`，分栏时也对应本列。保留的 `panel.tab.files` 挂载还会收到 `fileWorkspace`，即宿主拥有的文件标签、草稿、定位请求和编辑历史契约。keyed `main` 的 conversation 挂载接收 `chatView`，即宿主拥有的会话、工作区、右栏和终端契约；插件不得复制这些状态。`panel.shell` 通过 `panelShell` 接收完整右栏契约；`panel.tab.browser` 通过 `browser` 接收 `{ open, openRequest, onTakeover }`。整页槽位通过 `page` 注入导航；keyed `main` 的 capability 目标具体接收 `page: { tab, onTabChange, onBack }`，不是顶层导航 props。`formatTokens` 让插件读数与宿主 transcript 格式一致。组件不依赖任何一项仍可工作；
 - **样式**：组件内 `import "./x.css"` 会被 daemon 提取并在挂载时注入 `<style data-slot-css>`（组件卸载即移除）——不要依赖全局样式文件；
-- **失败可见**：编译失败/加载失败在宿主处以红色错误块显示（不再静默消失）；运行时错误有 `gui-slot-error` 样式。
+- **失败可见**：编译失败/加载失败在宿主处以行内错误块显示（`InlineError`，含贡献名与原始错误，不再静默消失）；渲染期抛错由宿主按条目隔离的边界接住——chain 席位静默回退 owner 内容，其余席位显示行内错误脸（名称 + 错误信息 + 可折叠详情 + 原地重试），绝不拖垮整窗。占住 `error.fallback` 槽（single）的插件可接管区域/条目错误脸，经 `matched` 收到 `{ error: { name, message, stack }, scope, slotKey, extensionId, label, reset }`；根整页崩溃脸不经此槽，脸自身再崩由宿主回退内置脸。
 
 **槽位清单**（daemon `assertKnownComponentSlot` 校验，未知槽名注册会抛错；单一权威见 `packages/collab-proto/src/extension-slots.ts`）：
 

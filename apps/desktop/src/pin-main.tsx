@@ -1,4 +1,9 @@
-import { type ExtensionWidgetArtifact, loadExtensionWidgets, registerExternalWidgets } from "@musepi/client-core";
+import {
+	ErrorBoundary,
+	type ExtensionWidgetArtifact,
+	loadExtensionWidgets,
+	registerExternalWidgets,
+} from "@musepi/client-core";
 import * as i18n from "@musepi/client-core/src/i18n";
 import { WidgetErrorBoundary } from "@musepi/client-core/src/widgets/error-boundary";
 import { type WidgetDef, widgetDef } from "@musepi/client-core/src/widgets/registry";
@@ -136,4 +141,8 @@ initTooltips();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");
-createRoot(root).render(<PinApp />);
+createRoot(root).render(
+	<ErrorBoundary variant="inline" scope="pin">
+		<PinApp />
+	</ErrorBoundary>,
+);

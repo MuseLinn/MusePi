@@ -1,3 +1,4 @@
+import { reportGuiError } from "@musepi/client-core";
 import { setShortcutPlatform } from "@musepi/client-ui-primitives";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
@@ -24,17 +25,10 @@ import "./styles/tailwind.out.css";
 // in localStorage so the broken state (blank sidebar, streaming 错位) can
 // be traced after the fact. main.cjs auto-reloads the window on
 // render-process-gone; this log survives the reload.
-const ERROR_LOG_KEY = "musepi-gui-error-log";
+// The ring writer is shared with the error boundaries (client-core
+// reportGuiError): one key, one entry shape, cap 100.
 function captureRenderError(kind: "error" | "rejection", detail: string): void {
-	console.error(`[gui] uncaught ${kind}:`, detail);
-	try {
-		const ring = JSON.parse(localStorage.getItem(ERROR_LOG_KEY) ?? "[]") as string[];
-		ring.push(`${new Date().toISOString()} ${kind}: ${detail}`);
-		if (ring.length > 100) ring.splice(0, ring.length - 100);
-		localStorage.setItem(ERROR_LOG_KEY, JSON.stringify(ring));
-	} catch {
-		// storage unavailable — the console trace above still stands
-	}
+	reportGuiError(`uncaught ${kind}`, detail);
 }
 window.addEventListener("error", event => {
 	// Electron's webview teardown reports "Invalid guestInstanceId" through
