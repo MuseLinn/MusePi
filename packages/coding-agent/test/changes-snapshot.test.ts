@@ -149,6 +149,24 @@ describe("TurnChangeRecorder", () => {
 		}
 	});
 
+	it("serializes finalizes: a slow first turn cannot be overtaken by the next", async () => {
+		const recorder = fastRecorder();
+		recorder.begin("/repo");
+		recorder.notePreImage("/repo/a.ts", "v1");
+		const slow = recorder.finalize(async () => {
+			await new Promise(r => setTimeout(r, 40));
+			return "v2";
+		});
+		recorder.begin("/repo");
+		recorder.notePreImage("/repo/a.ts", "v2");
+		const fast = recorder.finalize(async () => "v3");
+		const [first, second] = await Promise.all([slow, fast]);
+		expect(first?.seq).toBe(1);
+		expect(second?.seq).toBe(2);
+		// Append order follows turn order, not completion order.
+		expect(recorder.summaries().map(t => t.seq)).toEqual([1, 2]);
+	});
+
 	it("caps retained turns at 20, oldest first out", async () => {
 		const recorder = fastRecorder();
 		for (let i = 0; i < 25; i += 1) {

@@ -331,11 +331,21 @@ export class TurnChangeRecorder {
 		})().catch(() => {});
 	}
 
+	/** Serializes recording work (dsh TurnRecorder parity): tree captures
+	 *  and finalizes run one at a time in turn order, so a fast next turn
+	 *  can neither interleave its captures into the previous turn's
+	 *  end-state nor append its snapshot before it. Pre-image capture
+	 *  (notePreImage) stays synchronous outside the chain — it must land
+	 *  before the tool runs. */
+	#chain: Promise<void> = Promise.resolve();
+
 	/** Open a turn at agent_start. An abandoned pending turn (previous run
 	 *  never ended cleanly in this process) is dropped. The whole-tree
-	 *  capture starts now and runs concurrently with the turn. */
+	 *  capture is queued on the recorder chain and runs concurrently with
+	 *  the turn. */
 	begin(cwd: string): void {
-		const treeStart = this.#captureTree(cwd).catch(() => null);
+		const treeStart = this.#chain.then(() => this.#captureTree(cwd)).catch(() => null);
+		this.#chain = treeStart.then(() => {});
 		this.#pending = {
 			seq: this.#nextSeq++,
 			startedAt: Date.now(),
@@ -362,12 +372,24 @@ export class TurnChangeRecorder {
 	}
 
 	/** Close the turn at agent_end: read post-images, compute exact counts,
-	 *  keep the snapshot. Returns null when nothing was touched. */
+	 *  keep the snapshot. Returns null when nothing was touched. Runs on
+	 *  the recorder chain, after every earlier turn's recording work. */
 	async finalize(postReader: (absPath: string) => Promise<string | null>): Promise<TurnSnapshot | null> {
 		const pending = this.#pending;
 		this.#pending = null;
 		if (!pending) return null;
+		const run = this.#chain.then(() => this.#finalizeInner(pending, postReader));
+		this.#chain = run.then(
+			() => {},
+			() => {},
+		);
+		return run;
+	}
 
+	async #finalizeInner(
+		pending: PendingTurn,
+		postReader: (absPath: string) => Promise<string | null>,
+	): Promise<TurnSnapshot | null> {
 		const displayOf = (absPath: string): string => {
 			const rel = path.relative(pending.cwd, absPath);
 			return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel.split(path.sep).join("/") : absPath;
