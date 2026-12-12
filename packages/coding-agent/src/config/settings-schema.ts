@@ -3699,7 +3699,8 @@ export const SETTINGS_SCHEMA = {
 			tab: "memory",
 			group: "settings.memory.group.backend",
 			label: "Memory Backend",
-			description: "Off, MuseMem summaries, Mnemopi SQLite, Hindsight remote memory, or Sharpshooter",
+			description:
+				"Off, MuseMem summaries, Mnemopi SQLite, Hindsight remote memory, or Sharpshooter. Bot and room sessions always use MuseMem — their identity memory is the file store regardless of this setting.",
 			options: [
 				{ value: "off", label: "Off", description: "No memory subsystem runs" },
 				{

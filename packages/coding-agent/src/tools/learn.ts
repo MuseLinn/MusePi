@@ -24,6 +24,9 @@ const learnSchema = type({
 	"scope?": type("'project' | 'thread' | 'global' | 'bot'").describe(
 		"storage scope; defaults to project. thread keeps the note in THIS conversation only — for facts about one matter that must not load into another; global stores a lesson every project recalls, and is only accepted when the active backend and its settings offer one; bot stores the lesson in THIS bot's own memory (follows the bot across folders and conversations) and is only accepted in a bot-owned conversation",
 	),
+	"topic?": type("string").describe(
+		"Optional topic file inside the memory root (MuseMem only): detail that should stay recall-searchable without loading into every prompt — e.g. a project name or subject. Omit for resident lessons.",
+	),
 	"skill?": type({
 		action: "'create' | 'update'",
 		name: type("string").describe("kebab-case skill name"),
@@ -70,6 +73,18 @@ export class LearnTool implements AgentTool<typeof learnSchema> {
 		// A conversation's own notes are a file beside the memory root, which only
 		// the MuseMem backend owns. Reporting "stored" when another backend cannot
 		// place the note would be a silent lie about where the fact went.
+		if (params.topic && !isMusememBackendId(backend)) {
+			return {
+				content: [
+					{
+						type: "text",
+						text: `Topic files need the MuseMem memory backend; ${backend} has no per-topic store. Retry without topic to keep this lesson where the current backend can hold it.`,
+					},
+				],
+				isError: true,
+				details: { scopeUnavailable: true, backend },
+			};
+		}
 		if (params.scope === "thread" && !isMusememBackendId(backend)) {
 			return {
 				content: [
@@ -155,6 +170,7 @@ export class LearnTool implements AgentTool<typeof learnSchema> {
 					source: "coding-agent-learn",
 					importance: 0.8,
 					scope: params.scope,
+					topic: params.topic,
 				},
 			);
 			if (!result || result.stored === 0) {

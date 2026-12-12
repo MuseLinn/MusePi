@@ -73,6 +73,17 @@ export async function listMemoryEntries(
 	if (options.threadFile) {
 		sources.push({ file: options.threadFile, scope: "thread", source: "thread notes" });
 	}
+	// Topic files share the resident scope label; their source names them.
+	try {
+		const names = (await fs.readdir(path.join(memoryRoot, "memory")))
+			.filter(n => n.endsWith(".md") && n !== "archive.md")
+			.sort();
+		for (const name of names.slice(0, 64)) {
+			sources.push({ file: path.join(memoryRoot, "memory", name), scope: learnedScope, source: `memory/${name}` });
+		}
+	} catch {
+		// No topics directory yet — the common case.
+	}
 	for (const source of sources) {
 		const raw = await readIfPresent(source.file);
 		if (!raw) continue;
@@ -148,7 +159,9 @@ export async function editMemoryEntry(
 				? path.join(memoryRoot, "archive.md")
 				: source === "learned.md"
 					? path.join(memoryRoot, "learned.md")
-					: undefined;
+					: source.startsWith("memory/") && path.basename(source) === source.slice("memory/".length)
+						? path.join(memoryRoot, source)
+						: undefined;
 	if (!file) return { ok: false, error: "That entry is no longer there." };
 	// Match by recomputing the id from each candidate's text. That is what makes a
 	// stale id safe: after an edit the text changes, so the old id matches nothing

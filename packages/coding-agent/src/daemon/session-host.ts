@@ -44,7 +44,7 @@ import {
 import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
 import { buildPartHandoff, PART_HANDOFF_CUSTOM_TYPE, type PartSwitchReason } from "../bots/handoff";
-import { botLaneSettings, botPermissionSettings, canBotReachBot } from "../bots/lane-policy";
+import { botLaneSettings, botPermissionSettings, canBotReachBot, laneMemorySettings } from "../bots/lane-policy";
 import { BOT_PROFILE_NAME_MAX, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
 import { renderBotPersona } from "../bots/persona";
 import { pickBotSessions, pickGroupSessions } from "../bots/session-lookup";
@@ -3402,7 +3402,9 @@ export class DaemonSessionHost {
 								...botPermissionSettings(bot.permission),
 							],
 						}
-					: {}),
+					: group
+						? { sessionSettingsOverrides: laneMemorySettings() }
+						: {}),
 				...(bot ? { advisorLockedOff: true, botLane: true, botId: bot.id } : {}),
 			}),
 		);
@@ -4275,10 +4277,12 @@ export class DaemonSessionHost {
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
 				...(resumeMemoryScope ? { memoryScope: resumeMemoryScope } : {}),
-				...(resumedBot
-					? {
-							sessionSettingsOverrides: [
-								...botLaneSettings(discovery.settings),
+				...(persistedOwner?.kind === "group"
+					? { sessionSettingsOverrides: laneMemorySettings() }
+					: resumedBot
+						? {
+								sessionSettingsOverrides: [
+									...botLaneSettings(discovery.settings),
 								// The bot's own permission preset, re-read on every
 								// resume: a person who tightened a bot's permissions
 								// expects the next conversation to honour it, not only

@@ -67,29 +67,40 @@ export const BOT_DENIED_TOOL_NAMES: readonly string[] = [
  * - `advisor.enabled` is forced off. An advisor exists to review a coding run;
  *   in a bot conversation it would speak a second voice into someone else's
  *   chat, and the lane offers no control to turn it off.
- * - `memory.backend` becomes `mnemopi` when nothing is configured: a bot is an
- *   identity that remembers its person across conversations, and mnemopi is the
- *   local bank the daemon already scopes to `bot:<id>`. A backend the person
- *   chose explicitly is left alone.
- * - `autolearn.enabled` and `memory.idleEnqueueEnabled` turn on so memory is
- *   followed up after a turn and tidied while the bot is idle, the bot-lane
- *   equivalent of the reference implementation's steward.
+ * - `memory.backend` is forced to `musemem`: bot-lane memory is the
+ *   identity-scoped file store (auditable, portable, human-editable), and
+ *   the selectable backends (hindsight/mnemopi/…) are workbench options.
+ *   A global backend choice therefore never leaks into bot sessions —
+ *   the separation is by lane, not a default that an explicit setting
+ *   silently overrides.
+ * - `autolearn.enabled`, `memory.idleEnqueueEnabled` and
+ *   `compaction.idleEnabled` turn on so memory is followed up after a
+ *   turn, tidied while the bot is idle, and the bot's context compacts
+ *   while it is quiet — the bot-lane equivalents of the reference
+ *   implementation's always-on steward. A global `compaction.enabled:
+ *   false` still wins over the idle arm (its own gate checks both).
  */
-export function botLaneSettings(inherited: Pick<Settings, "get" | "isConfigured">): Array<[SettingPath, unknown]> {
+export function botLaneSettings(inherited: Pick<Settings, "get">): Array<[SettingPath, unknown]> {
 	const denied = inherited.get("tools.disabled");
 	const disabled = new Set<string>(Array.isArray(denied) ? (denied as string[]) : []);
 	for (const name of BOT_DENIED_TOOL_NAMES) disabled.add(name);
 	const overrides: Array<[SettingPath, unknown]> = [
 		["tools.disabled", [...disabled]],
 		["advisor.enabled", false],
+		...laneMemorySettings(),
+	];
+	return overrides;
+}
+
+/** Memory/compaction overrides every identity-owned session (bot or room)
+ *  runs under, regardless of the workbench's backend choice. */
+export function laneMemorySettings(): Array<[SettingPath, unknown]> {
+	return [
+		["memory.backend", "musemem"],
 		["autolearn.enabled", true],
 		["memory.idleEnqueueEnabled", true],
+		["compaction.idleEnabled", true],
 	];
-	// An explicit backend is the person's choice; only the unconfigured default
-	// (`off`) is replaced, so a bot that was deliberately given no memory keeps
-	// none.
-	if (!inherited.isConfigured("memory.backend")) overrides.push(["memory.backend", "mnemopi"]);
-	return overrides;
 }
 
 /**

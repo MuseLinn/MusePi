@@ -581,9 +581,11 @@ async function tidyLearnedFile(filePath: string): Promise<{ removed: number; arc
 				// Journal is best-effort history; the tidy already landed.
 			}
 		}
-		const archived = [...expired, ...evicted];
-		if (archived.length > 0) await archiveLessons(filePath, archived);
-		return { removed: removedCount, archived: archived.length };
+		if (expired.length > 0) await archiveLessons(filePath, expired);
+		// Cap overflow demotes to the `earlier` topic (still recall-searchable),
+		// unlike expiry, which retires to the archive.
+		if (evicted.length > 0) await moveLinesToTopic(filePath, "earlier", evicted);
+		return { removed: removedCount, archived: expired.length };
 	});
 	const guarded = run.catch(() => {});
 	learnedWriteChains.set(filePath, guarded);
@@ -1618,6 +1620,25 @@ const LEARNED_LESSONS_FILE = "learned.md";
  */
 const THREADS_DIR = "threads";
 
+/**
+ * Topic files: `<memoryRoot>/memory/<topic>.md` — detail that should stay
+ * findable without loading into every prompt. `learned.md` is the resident
+ * set (injected every session); topics are recall-only (keyword-matched
+ * per turn, never resident), which is what keeps the resident set small
+ * enough to stay useful as a bot's memory grows. Cap overflow from the
+ * resident file demotes here (`earlier`) instead of vanishing to the
+ * archive; expiry still retires to `archive.md`.
+ */
+const TOPICS_DIR = "memory";
+const MAX_TOPIC_FILES = 40;
+const TOPIC_READ_MAX_BYTES = 256 * 1024;
+
+/** Validate a topic name into its file name, or null when unusable. */
+export function topicFileName(topic: string): string | null {
+	const t = topic.trim().toLowerCase();
+	return /^[a-z0-9][a-z0-9-_]{0,39}$/.test(t) ? `${t}.md` : null;
+}
+
 /** The thread-note path for a session, or null when the session has no file. */
 export function threadNotePath(agentDir: string, memoryDirectory: string, sessionFile: string): string {
 	return path.join(getMemoryRoot(agentDir, memoryDirectory), THREADS_DIR, `${encodeProjectPath(sessionFile)}.md`);
@@ -1716,6 +1737,58 @@ function normalizeLearnedText(text: string, maxChars: number): string {
 /** Per-path write chains serializing `learned.md` read-modify-write. */
 const learnedWriteChains = new Map<string, Promise<unknown>>();
 
+/** Append one lesson line under the per-file write chain (shared by the
+ *  resident file and topic files so parallel saves never lose a row). */
+async function appendLessonLineChained(
+	filePath: string,
+	line: string,
+	dedupeKey?: (line: string) => string,
+): Promise<void> {
+	const run = (learnedWriteChains.get(filePath) ?? Promise.resolve()).then(() =>
+		appendLearnedLine(filePath, line, dedupeKey),
+	);
+	const guarded = run.catch(() => {});
+	learnedWriteChains.set(filePath, guarded);
+	try {
+		await run;
+	} finally {
+		// Drop the entry once this write is the chain tail, so the map does not
+		// retain one promise per distinct memory root for the process lifetime.
+		if (learnedWriteChains.get(filePath) === guarded) learnedWriteChains.delete(filePath);
+	}
+}
+
+/**
+ * Append lines to a topic file under the same root (dedupe by exact line),
+ * creating `memory/` on first use. Best-effort like {@link archiveLessons}:
+ * the source write already landed, so a failed move must not fail it.
+ */
+async function moveLinesToTopic(
+	fromFilePath: string,
+	topic: string,
+	linesToMove: readonly string[],
+): Promise<void> {
+	if (linesToMove.length === 0) return;
+	const dir = path.join(path.dirname(fromFilePath), TOPICS_DIR);
+	const target = path.join(dir, `${topic}.md`);
+	try {
+		await fs.mkdir(dir, { recursive: true });
+		let existing = "";
+		try {
+			existing = await Bun.file(target).text();
+		} catch (error) {
+			if (!isEnoent(error)) throw error;
+		}
+		const present = new Set(existing.split("\n").map(l => l.trim()));
+		const fresh = linesToMove.filter(l => !present.has(l.trim()));
+		if (fresh.length === 0) return;
+		const body = existing.replace(/\n+$/, "");
+		await writeMemoryFile(target, `${body ? `${body}\n` : ""}${fresh.join("\n")}\n`);
+	} catch {
+		// Best-effort demotion; the rows are out of the resident file either way.
+	}
+}
+
 /**
  * Append one lesson to the project's `learned.md` (newest-first, deduped,
  * capped, secret-redacted, injection-neutralized). The file backs the `learn`
@@ -1744,18 +1817,7 @@ export async function saveLearnedLesson(
 	// Serialize the read-modify-write per file: parallel `learn` calls (sibling
 	// subagents, or two shared tool calls in one turn) share the project memory
 	// root, so an unguarded RMW would let the last writer drop the other's lesson.
-	const run = (learnedWriteChains.get(filePath) ?? Promise.resolve()).then(() =>
-		appendLearnedLine(filePath, storedLine, global ? stripLessonProvenance : undefined),
-	);
-	const guarded = run.catch(() => {});
-	learnedWriteChains.set(filePath, guarded);
-	try {
-		await run;
-	} finally {
-		// Drop the entry once this write is the chain tail, so the map does not
-		// retain one promise per distinct memory root for the process lifetime.
-		if (learnedWriteChains.get(filePath) === guarded) learnedWriteChains.delete(filePath);
-	}
+	await appendLessonLineChained(filePath, storedLine, global ? stripLessonProvenance : undefined);
 	return {
 		backend: "musemem",
 		stored: 1,
@@ -1765,6 +1827,37 @@ export async function saveLearnedLesson(
 				? `Lesson saved to this bot's memory (${LEARNED_LESSONS_FILE}).`
 				: `Lesson saved to ${LEARNED_LESSONS_FILE}.`,
 	};
+}
+
+/**
+ * Append one lesson to a topic file (`memory/<topic>.md`) instead of the
+ * resident `learned.md`: same normalization, dedupe and cap discipline;
+ * topic overflow retires to the topic folder's own `archive.md`. Topics are
+ * recall-only — they never load into the resident prompt snapshot.
+ */
+export async function saveTopicLesson(
+	agentDir: string,
+	cwd: string,
+	topic: string,
+	input: MemoryBackendSaveInput,
+): Promise<MemoryBackendSaveResult> {
+	const fileName = topicFileName(topic);
+	if (!fileName) {
+		return {
+			backend: "musemem",
+			stored: 0,
+			message: `Invalid topic "${topic}": use 1-40 lowercase letters, digits, dashes or underscores, starting with a letter or digit.`,
+		};
+	}
+	const content = normalizeLearnedText(input.content, MAX_LEARNED_CONTENT_CHARS);
+	if (!content) {
+		return { backend: "musemem", stored: 0, message: "Empty lesson; nothing stored." };
+	}
+	const context = input.context ? normalizeLearnedText(input.context, MAX_LEARNED_CONTEXT_CHARS) : "";
+	const line = context ? `- ${content} _(context: ${context})_` : `- ${content}`;
+	const filePath = path.join(getMemoryRoot(agentDir, cwd), TOPICS_DIR, fileName);
+	await appendLessonLineChained(filePath, line);
+	return { backend: "musemem", stored: 1, message: `Lesson saved to memory/${fileName}.` };
 }
 
 /** Drop the source annotation so the same fact learned again replaces the row. */
@@ -1850,7 +1943,12 @@ async function appendLearnedLine(filePath: string, line: string, dedupeKey?: (li
 		// store now would report success as failure and lose the new lesson on
 		// the retry path.
 	}
-	if (evicted.length > 0) await archiveLessons(filePath, evicted);
+	if (evicted.length > 0) {
+		// Resident-file overflow demotes to the `earlier` topic (still
+		// recall-searchable); a topic file's own overflow retires to archive.
+		if (path.basename(filePath) === LEARNED_LESSONS_FILE) await moveLinesToTopic(filePath, "earlier", evicted);
+		else await archiveLessons(filePath, evicted);
+	}
 }
 
 /**
@@ -1898,6 +1996,37 @@ export async function readLearnedLessons(memoryRoot: string): Promise<string> {
 		.split("\n")
 		.map(line => redactSecrets(neutralizeInjection(line)))
 		.join("\n");
+}
+
+/**
+ * Bullet lines from every topic file (`memory/<topic>.md`, archive excluded),
+ * neutralized and redacted like the resident file. Topics are recall-only:
+ * the per-turn keyword recall searches them alongside `learned.md`, but the
+ * resident snapshot never includes them.
+ */
+export async function readTopicLessons(memoryRoot: string): Promise<string> {
+	const dir = path.join(memoryRoot, TOPICS_DIR);
+	let names: string[];
+	try {
+		names = (await fs.readdir(dir)).filter(n => n.endsWith(".md") && n !== "archive.md").sort();
+	} catch {
+		return "";
+	}
+	const lines: string[] = [];
+	for (const name of names.slice(0, MAX_TOPIC_FILES)) {
+		try {
+			const filePath = path.join(dir, name);
+			const stat = await fs.stat(filePath);
+			if (!stat.isFile() || stat.size > TOPIC_READ_MAX_BYTES) continue;
+			const raw = await Bun.file(filePath).text();
+			for (const line of raw.split("\n")) {
+				if (line.trim().startsWith("- ")) lines.push(redactSecrets(neutralizeInjection(line)));
+			}
+		} catch {
+			// One unreadable topic must not sink the recall.
+		}
+	}
+	return lines.join("\n");
 }
 
 function encodeProjectPath(cwd: string): string {

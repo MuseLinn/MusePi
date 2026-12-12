@@ -26,7 +26,7 @@ async function fixture() {
 }
 
 describe("the lessons cap", () => {
-	it("moves the oldest lessons into archive.md instead of deleting them", async () => {
+	it("demotes the oldest lessons to the earlier topic instead of deleting them", async () => {
 		const { agentDir, cwd, root } = await fixture();
 		// 101 lessons: exactly one must fall off the 100-entry cap.
 		for (let index = 0; index < 101; index += 1) {
@@ -38,21 +38,21 @@ describe("the lessons cap", () => {
 		// The first one is gone from the live file…
 		expect(live).not.toContain("lesson number 0");
 
-		// …and present in the archive.
-		const archived = await fs.readFile(path.join(root, "archive.md"), "utf8");
-		expect(archived).toContain("lesson number 0");
-		expect(archived).toContain("archived");
+		// …and present in the overflow topic (still recall-searchable).
+		const earlier = await fs.readFile(path.join(root, "memory", "earlier.md"), "utf8");
+		expect(earlier).toContain("lesson number 0");
 	});
 
-	it("keeps the archive out of what loads", async () => {
+	it("keeps demoted lessons out of the resident prompt", async () => {
 		const { agentDir, cwd, root } = await fixture();
 		for (let index = 0; index < 101; index += 1) {
 			await saveLearnedLesson(agentDir, cwd, { content: `lesson number ${index}` });
 		}
-		// The prompt build reads `learned.md` only; the archive sits beside it.
-		const archived = await Bun.file(path.join(root, "archive.md")).text();
-		expect(archived.length).toBeGreaterThan(0);
+		// The prompt build reads `learned.md` only; the demoted row sits in
+		// the earlier topic beside it, never resident.
+		const earlier = await Bun.file(path.join(root, "memory", "earlier.md")).text();
+		expect(earlier.length).toBeGreaterThan(0);
 		const live = await Bun.file(path.join(root, "learned.md")).text();
-		expect(live).not.toContain("_(archived");
+		expect(live).not.toContain("lesson number 0");
 	});
 });

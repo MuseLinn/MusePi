@@ -13,7 +13,9 @@ import {
 	loadMemoryConfig,
 	noteMemoryRootChanged,
 	readLearnedLessons,
+	readTopicLessons,
 	saveLearnedLesson,
+	saveTopicLesson,
 	startMemoryStartupTask,
 	threadNotePath,
 } from "../memories";
@@ -180,8 +182,10 @@ export const musememBackend: MemoryBackend = {
 		const agentDir = session.settings.getAgentDir();
 		const cwd = memoryDirectoryFor(session.sessionManager.getCwd(), session.getMemoryScope());
 		const root = getMemoryRoot(agentDir, cwd);
-		const lines = (await readLearnedLessons(root))
-			.split("\n")
+		// Resident lessons first, then topic files scored the same way —
+		// topics are recall-only, so this is the one place they load.
+		const [learnedText, topicText] = await Promise.all([readLearnedLessons(root), readTopicLessons(root)]);
+		const lines = [...learnedText.split("\n"), ...topicText.split("\n")]
 			.map(line => line.trim())
 			.filter(line => line.startsWith("- "));
 		if (lines.length === 0) return undefined;
@@ -276,6 +280,30 @@ export const musememBackend: MemoryBackend = {
 				message:
 					'Bot scope needs a bot-owned conversation (this session has no bot identity). Retry with scope "project" to keep this lesson in the current store.',
 			};
+		}
+		// Topic lessons land in memory/<topic>.md inside the same root —
+		// recall-only detail that must not crowd the resident set.
+		if (input.topic) {
+			if (input.scope === "global") {
+				return {
+					backend: "musemem",
+					stored: 0,
+					message:
+						'Topic files live in this memory root, not the cross-project store. Retry without scope "global" (or drop the topic for a global lesson).',
+				};
+			}
+			const written = await saveTopicLesson(context.agentDir, context.cwd, input.topic, input);
+			if (written.stored > 0) {
+				noteMemoryRootChanged(context.agentDir, context.cwd);
+				reportMemoryActivity({
+					kind: "learned",
+					backend: "musemem",
+					scope: input.scope === "bot" ? "bot" : "project",
+					count: written.stored,
+					...(context.session ? { sessionId: context.session.sessionId } : {}),
+				});
+			}
+			return written;
 		}
 		// A conversation's own notes live in the identity's memory root, keyed by
 		// the session file, and are written before the project path so a thread

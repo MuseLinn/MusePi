@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { getMemoryRoot, tidyLearnedLessons } from "@musepi/pi-coding-agent/memories";
+import { listMemoryEntries } from "@musepi/pi-coding-agent/memories/entries";
+import { getMemoryRoot, readTopicLessons, saveTopicLesson, tidyLearnedLessons } from "@musepi/pi-coding-agent/memories";
 import { removeWithRetries } from "@musepi/pi-utils";
 
 /**
@@ -78,8 +79,21 @@ describe("tidyLearnedLessons", () => {
 		expect(kept).toHaveLength(100);
 		expect(text).toContain("- Lesson 101 _(pinned)_");
 		expect(text).not.toContain("- Lesson 100\n");
-		const archive = await Bun.file(path.join(path.dirname(learnedFile), "archive.md")).text();
-		expect(archive).toContain("- Lesson 100");
+		const earlier = await Bun.file(path.join(path.dirname(learnedFile), "memory", "earlier.md")).text();
+		expect(earlier).toContain("- Lesson 100");
+	});
+
+	it("saves topic lessons to their topic file, listed and recallable but not resident", async () => {
+		const result = await saveTopicLesson(agentDir, projCwd, "deploy-notes", { content: "Friday deploys stay banned" });
+		expect(result.stored).toBe(1);
+		const topicFile = path.join(path.dirname(learnedFile), "memory", "deploy-notes.md");
+		expect(await Bun.file(topicFile).text()).toContain("- Friday deploys stay banned");
+		// Not in the resident file.
+		expect(await Bun.file(learnedFile).exists()).toBe(false);
+		// Recall reads topics; the listing surfaces them with their source.
+		expect(await readTopicLessons(getMemoryRoot(agentDir, projCwd))).toContain("Friday deploys");
+		const entries = await listMemoryEntries(getMemoryRoot(agentDir, projCwd));
+		expect(entries.find(e => e.text.includes("Friday deploys"))?.source).toBe("memory/deploy-notes.md");
 	});
 
 	it("is a no-op on a clean file", async () => {

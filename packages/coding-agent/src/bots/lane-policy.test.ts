@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Settings } from "../config/settings";
-import { BOT_DENIED_TOOL_NAMES, botLaneSettings, canBotReachBot } from "./lane-policy";
+import { BOT_DENIED_TOOL_NAMES, botLaneSettings, canBotReachBot, laneMemorySettings } from "./lane-policy";
 
 /** A settings-shaped fake: only the two reads `botLaneSettings` performs. */
 function inherited(denied: unknown, configured = true): Pick<Settings, "get" | "isConfigured"> {
@@ -34,6 +34,23 @@ describe("botLaneSettings", () => {
 		for (const name of ["ask", "manage_bot_profile", "message_bot", "list_bots", "create_bot", "read"]) {
 			expect(disabled).not.toContain(name);
 		}
+	});
+
+	test("forces musemem and idle compaction on for the bot lane regardless of configured backend", () => {
+		const applied = new Map(overrides(undefined));
+		expect(applied.get("memory.backend")).toBe("musemem");
+		expect(applied.get("compaction.idleEnabled")).toBe(true);
+		expect(applied.get("memory.idleEnqueueEnabled")).toBe(true);
+		expect(applied.get("autolearn.enabled")).toBe(true);
+	});
+
+	test("laneMemorySettings is exactly the shared identity-lane memory set", () => {
+		expect(Object.fromEntries(laneMemorySettings())).toEqual({
+			"memory.backend": "musemem",
+			"autolearn.enabled": true,
+			"memory.idleEnqueueEnabled": true,
+			"compaction.idleEnabled": true,
+		});
 	});
 
 	test("does not duplicate a name the person already denies", () => {

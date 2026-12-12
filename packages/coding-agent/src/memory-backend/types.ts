@@ -110,6 +110,12 @@ export interface MemoryBackendSaveInput {
 	 *  explicit destination (and its reporting), not a second store.
 	 */
 	scope?: "project" | "thread" | "global" | "bot";
+	/**
+	 * Topic file inside the memory root (`memory/<topic>.md`): detail that
+	 * stays recall-searchable without loading into every prompt. MuseMem
+	 * only; other backends refuse it (the learn tool guards up front).
+	 */
+	topic?: string;
 }
 
 export interface MemoryBackendSaveResult {
