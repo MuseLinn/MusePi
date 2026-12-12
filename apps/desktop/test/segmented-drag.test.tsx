@@ -6,9 +6,13 @@ import { createRoot, type Root } from "react-dom/client";
 
 /**
  * Segmented drag contract (mirrors the ladders' drag feel): a press that
- * travels commits the nearest segment once on release; a press without
- * travel stays an ordinary click. Geometry is stubbed (happy-dom has no
- * layout): a 304px track → 100px segments after the 2px inset.
+ * travels commits the nearest segment once on release — wherever the
+ * pointer is released, since tracking lives on window listeners, never on
+ * pointer capture (capturing at press retargets the click to the root and
+ * kills ordinary clicks; arming it mid-move proved unreliable in Electron).
+ * A press without travel stays an ordinary button click. Geometry is
+ * stubbed (happy-dom has no layout): a 304px track → 100px segments after
+ * the 2px inset.
  */
 
 let host: HTMLDivElement;
@@ -83,7 +87,7 @@ describe("Segmented drag", () => {
 		await act(async () => pointer("pointerup", 250, seg));
 		expect(calls).toEqual(["three"]);
 		expect(seg.classList.contains("gui-seg--dragging")).toBe(false);
-		// The click the capture retargets cannot re-fire the segment's click.
+		// The trailing click of the drag gesture cannot re-fire the segment.
 		const third = seg.querySelectorAll<HTMLButtonElement>(".gui-seg-item")[2]!;
 		await act(async () => third.click());
 		expect(calls).toEqual(["three"]);
@@ -102,26 +106,22 @@ describe("Segmented drag", () => {
 		expect(calls).toEqual(["two"]);
 	});
 
-	test("capture arms only once a press becomes a drag, never on a plain press", async () => {
+	test("release outside the track still commits (window-tracked drag)", async () => {
 		const calls: string[] = [];
 		await act(async () => {
 			root.render(createElement(Harness, { onChange: (v: string) => calls.push(v) }));
 		});
 		const seg = stubTrackRect();
-		let captures = 0;
-		seg.setPointerCapture = () => {
-			captures += 1;
-		};
-		await act(async () => pointer("pointerdown", 10, seg));
-		// A plain press must stay an ordinary click: capturing on press
-		// retargets the click to the root and the button never sees it.
-		expect(captures).toBe(0);
-		await act(async () => pointer("pointermove", 12, seg));
-		expect(captures).toBe(0);
-		await act(async () => pointer("pointermove", 250, seg));
-		expect(captures).toBe(1);
-		await act(async () => pointer("pointercancel", 250, seg));
+		const first = seg.querySelectorAll<HTMLButtonElement>(".gui-seg-item")[0]!;
+		await act(async () => pointer("pointerdown", 10, first));
+		// The pointer leaves the track entirely: moves and the release land
+		// on document.body, never on the root — window tracking commits.
+		await act(async () => pointer("pointermove", 250, document.body));
 		expect(calls).toEqual([]);
+		expect(seg.classList.contains("gui-seg--dragging")).toBe(true);
+		await act(async () => pointer("pointerup", 250, document.body));
+		expect(calls).toEqual(["three"]);
+		expect(seg.classList.contains("gui-seg--dragging")).toBe(false);
 	});
 
 	test("cancel settles nothing", async () => {

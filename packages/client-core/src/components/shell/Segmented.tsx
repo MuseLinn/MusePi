@@ -124,56 +124,72 @@ export function Segmented<T extends string>({
 		return Math.min(options.length - 1, Math.max(0, (clientX - rect.left - 2) / thumbWidth));
 	};
 
-	// Release commits at the pointer's fresh fractional position (never
-	// the last rendered state, which can lag a fast final move).
-	const onDragPointerUp = (event: React.PointerEvent<HTMLElement>): void => {
-		const drag = dragRef.current;
-		if (!drag || drag.pointerId !== event.pointerId) return;
-		dragRef.current = null;
-		setDragIndex(null);
-		if (!drag.active) return;
-		const fraction = fractionAt(event.clientX);
-		if (fraction === null || disabled) return;
-		const next = options[Math.round(fraction)];
-		if (next && next.value !== value) onChange(next.value);
-		// Pointer capture retargets the trailing click to the root;
-		// swallow it so the segment under the pointer cannot also fire.
-		suppressClickRef.current = true;
-	};
+	// Latest props for the window-level drag listeners (registered on press,
+	// so their closures would otherwise freeze the values at press time).
+	const liveRef = useRef({ value, options, disabled });
+	liveRef.current = { value, options, disabled };
+	const dragCleanupRef = useRef<(() => void) | null>(null);
+	useEffect(() => () => dragCleanupRef.current?.(), []);
 
-	const cancelDrag = (): void => {
-		if (!dragRef.current) return;
-		dragRef.current = null;
-		setDragIndex(null);
-	};
-
+	// Drag tracking lives on WINDOW listeners registered at press time, never
+	// on pointer capture: capturing at press retargets the click to the root
+	// (buttons never see it), and arming capture mid-move proved unreliable
+	// in Electron (the thumb followed a little, then moves stopped reaching
+	// the root and the release never committed). Window listeners see the
+	// gesture wherever it goes, and a plain press stays an ordinary click.
 	const onDragPointerDown = (event: React.PointerEvent<HTMLElement>): void => {
 		if (disabled || event.button !== 0) return;
-		dragRef.current = { pointerId: event.pointerId, startX: event.clientX, active: false };
+		const drag = { pointerId: event.pointerId, startX: event.clientX, active: false };
+		dragRef.current = drag;
 		// Fresh press: clear any swallow armed by a previous drag release —
 		// only that gesture's trailing click is covered.
 		suppressClickRef.current = false;
-		// No pointer capture here: capturing on press retargets the whole
-		// gesture (pointerup AND click) to the root, so a plain press never
-		// reaches the segment button's onClick and only drags can switch.
-		// Capture arms in onDragPointerMove once the press becomes a drag;
-		// until then the press stays an ordinary click, as documented above.
-	};
-
-	const onDragPointerMove = (event: React.PointerEvent<HTMLElement>): void => {
-		const drag = dragRef.current;
-		if (!drag || drag.pointerId !== event.pointerId || disabled) return;
-		if (!drag.active && Math.abs(event.clientX - drag.startX) <= 4) return;
-		if (!drag.active) {
+		const cleanup = (): void => {
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onCancel);
+			if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
+		};
+		const onMove = (moveEvent: PointerEvent): void => {
+			if (dragRef.current !== drag || moveEvent.pointerId !== drag.pointerId || liveRef.current.disabled) return;
+			if (!drag.active && Math.abs(moveEvent.clientX - drag.startX) <= 4) return;
 			drag.active = true;
-			try {
-				event.currentTarget.setPointerCapture?.(event.pointerId);
-			} catch {
-				/* capture is best-effort; the root handlers still see moves over it */
-			}
-		}
-		const fraction = fractionAt(event.clientX);
-		if (fraction !== null) setDragIndex(fraction);
+			const fraction = fractionAt(moveEvent.clientX);
+			if (fraction !== null) setDragIndex(fraction);
+		};
+		// Release commits at the pointer's fresh fractional position (never
+		// the last rendered state, which can lag a fast final move).
+		const onUp = (upEvent: PointerEvent): void => {
+			cleanup();
+			if (dragRef.current !== drag || upEvent.pointerId !== drag.pointerId) return;
+			dragRef.current = null;
+			setDragIndex(null);
+			// The pointerleave during the drag was skipped (drag owns the
+			// thumb), so hover may be stale; drop it or it outranks the
+			// committed index and the thumb settles on the wrong segment.
+			setHoverIndex(null);
+			if (!drag.active) return;
+			const { value: liveValue, options: liveOptions, disabled: liveDisabled } = liveRef.current;
+			if (liveDisabled) return;
+			const fraction = fractionAt(upEvent.clientX);
+			if (fraction === null) return;
+			const next = liveOptions[Math.round(fraction)];
+			if (next && next.value !== liveValue) onChange(next.value);
+			// Swallow the trailing click so the segment under the pointer
+			// cannot also fire for the same gesture.
+			suppressClickRef.current = true;
+		};
+		const onCancel = (): void => {
+			cleanup();
+			if (dragRef.current !== drag) return;
+			dragRef.current = null;
+			setDragIndex(null);
+			setHoverIndex(null);
+		};
+		dragCleanupRef.current = cleanup;
+		window.addEventListener("pointermove", onMove);
+		window.addEventListener("pointerup", onUp);
+		window.addEventListener("pointercancel", onCancel);
 	};
 
 	// Arm the thumb transition one frame after mount: the first paint must
@@ -265,10 +281,6 @@ export function Segmented<T extends string>({
 			onPointerLeave={() => {
 				if (!dragRef.current) setHoverIndex(null);
 			}}
-			onPointerMove={onDragPointerMove}
-			onPointerUp={onDragPointerUp}
-			onPointerCancel={cancelDrag}
-			onLostPointerCapture={cancelDrag}
 			onKeyDown={onKeyDown}
 			// The TRACK presses, not the segments: a finger lands on the control,
 			// and shrinking one segment inside its own row would fight the thumb

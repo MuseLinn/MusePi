@@ -32,6 +32,12 @@ import { createRoot } from "react-dom/client";
 export interface GuiScenarioStep {
 	click?: string;
 	hover?: string;
+	/** Selector whose center the press starts on (see `dragDx`/`dragDy`). */
+	drag?: string;
+	/** Horizontal travel in CSS px from the press point to the release. */
+	dragDx?: number;
+	/** Vertical travel in CSS px (default 0 — straight horizontal drag). */
+	dragDy?: number;
 	waitMs?: number;
 	scrollY?: number;
 }

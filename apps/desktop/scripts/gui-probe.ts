@@ -588,7 +588,15 @@ type ProbePage = Awaited<
 
 async function recordScenarioGif(args: {
 	page: ProbePage;
-	steps: Array<{ click?: string; hover?: string; waitMs?: number; scrollY?: number }>;
+	steps: Array<{
+		click?: string;
+		hover?: string;
+		drag?: string;
+		dragDx?: number;
+		dragDy?: number;
+		waitMs?: number;
+		scrollY?: number;
+	}>;
 	workDir: string;
 	outDir: string;
 	scenario: string;
@@ -652,6 +660,30 @@ async function recordScenarioGif(args: {
 			await args.page.click(step.click).catch(error => {
 				failures.push(`click failed: ${step.click} (${error instanceof Error ? error.message : String(error)})`);
 			});
+		}
+		if (step.drag) {
+			const center = await args.page
+				.evaluate(sel => {
+					const el = document.querySelector(sel);
+					if (!el) return null;
+					const r = el.getBoundingClientRect();
+					return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+				}, step.drag)
+				.catch(() => null);
+			if (center) {
+				const dx = step.dragDx ?? 0;
+				const dy = step.dragDy ?? 0;
+				await args.page.mouse.move(center.x, center.y);
+				await args.page.mouse.down();
+				const increments = 12;
+				for (let i = 1; i <= increments; i++) {
+					await args.page.mouse.move(center.x + (dx * i) / increments, center.y + (dy * i) / increments);
+					await sleep(24);
+				}
+				await args.page.mouse.up();
+			} else {
+				failures.push(`drag target not found: ${step.drag}`);
+			}
 		}
 	}
 	await sleep(300);
