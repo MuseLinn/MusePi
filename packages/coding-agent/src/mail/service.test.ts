@@ -30,7 +30,29 @@ class FakeTransport implements MailTransport {
 		return [];
 	}
 	async read(): Promise<MailDetail> {
-		throw new Error("not used");
+		return {
+			uid: 9,
+			mailbox: "INBOX",
+			from: "a@x.io",
+			to: ["me@example.org"],
+			subject: "带附件",
+			date: null,
+			unread: true,
+			text: "见附件",
+			attachments: [
+				{ filename: "ok.pdf", size: 4 },
+				{ filename: "../evil.txt", size: 4 },
+			],
+		};
+	}
+	async downloadAttachment(
+		_account: ResolvedMailAccount,
+		_uid: number,
+		filename: string,
+	): Promise<{ filename: string; content: Buffer } | null> {
+		const contents: Record<string, string> = { "ok.pdf": "PDF!", "../evil.txt": "EVIL" };
+		const text = contents[filename];
+		return text ? { filename, content: Buffer.from(text) } : null;
 	}
 	async saveDraft(
 		_account: ResolvedMailAccount,
@@ -159,6 +181,21 @@ describe("MailAccountService", () => {
 		);
 		expect(sent.status).toBe("sent");
 		expect(transport.sent[0]?.from).toBe("hagen+writer@mail.example.com");
+	});
+
+	test("saveAttachments flattens hostile names into the destination dir", async () => {
+		const agentDir = tempAgentDir();
+		const transport = new FakeTransport();
+		const svc = service(agentDir, transport);
+		await svc.connect({ kind: "user", address: "me@example.org", password: "app-secret-1" });
+		const destDir = join(agentDir, "dl");
+		const { saved, errors } = await svc.saveAttachments("user", 9, destDir);
+		expect(errors).toEqual([]);
+		expect(saved.map(entry => entry.filename)).toEqual(["ok.pdf", "../evil.txt"]);
+		expect(await Bun.file(join(destDir, "ok.pdf")).text()).toBe("PDF!");
+		// The traversal name landed INSIDE the destination, flattened.
+		expect(await Bun.file(join(destDir, ".._evil.txt")).text()).toBe("EVIL");
+		expect(await Bun.file(join(agentDir, "evil.txt")).exists()).toBe(false);
 	});
 
 	test("user-track From is the account address itself (no tag games)", async () => {

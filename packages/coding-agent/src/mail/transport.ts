@@ -21,6 +21,8 @@ import type {
 
 const MAX_TEXT_CHARS = 40_000;
 const SUMMARY_SCAN_LIMIT = 200;
+/** Per-attachment download ceiling (also the tool's total budget). */
+const MAX_ATTACHMENT_DOWNLOAD_BYTES = 25 * 1024 * 1024;
 
 function decodeBody(raw: string, encoding: string): string {
 	if (encoding === "base64") return Buffer.from(raw.replace(/\s+/g, ""), "base64").toString("utf8");
@@ -242,12 +244,12 @@ export class ImapSmtpMailTransport implements MailTransport {
 				const walk = (node: unknown): void => {
 					if (!node || typeof node !== "object") return;
 					const part = node as {
-						disposition?: { filename?: string } | null;
+						dispositionParameters?: { filename?: string };
 						parameters?: { name?: string };
 						size?: number;
 						childNodes?: unknown[];
 					};
-					const filename = part.disposition?.filename ?? part.parameters?.name;
+					const filename = part.dispositionParameters?.filename ?? part.parameters?.name;
 					if (filename) attachments.push({ filename, size: part.size });
 					for (const child of part.childNodes ?? []) walk(child);
 				};
@@ -257,6 +259,51 @@ export class ImapSmtpMailTransport implements MailTransport {
 					text: message.source ? extractMailText(message.source) : "",
 					attachments,
 				};
+			} finally {
+				lock.release();
+			}
+		});
+	}
+
+	async downloadAttachment(
+		account: ResolvedMailAccount,
+		uid: number,
+		filename: string,
+		mailbox = "INBOX",
+	): Promise<{ filename: string; content: Buffer } | null> {
+		return withImap(account, async client => {
+			const lock = await client.getMailboxLock(mailbox);
+			try {
+				const message = await client.fetchOne(uid, { bodyStructure: true }, { uid: true });
+				const structure = message ? message.bodyStructure : undefined;
+				if (!structure) return null;
+				let partId: string | undefined;
+				const findPart = (node: unknown): void => {
+					if (partId || !node || typeof node !== "object") return;
+					const part = node as {
+						part?: string;
+						dispositionParameters?: { filename?: string };
+						parameters?: { name?: string };
+						childNodes?: unknown[];
+					};
+					const name = part.dispositionParameters?.filename ?? part.parameters?.name;
+					if (name === filename && part.part) partId = part.part;
+					for (const child of part.childNodes ?? []) findPart(child);
+				};
+				findPart(structure);
+				if (!partId) return null;
+				const download = await client.download(uid, partId, { uid: true });
+				if (!download || !("content" in download) || !download.content) return null;
+				const chunks: Buffer[] = [];
+				let total = 0;
+				for await (const chunk of download.content as AsyncIterable<Buffer>) {
+					total += chunk.length;
+					if (total > MAX_ATTACHMENT_DOWNLOAD_BYTES) {
+						throw new Error(`attachment "${filename}" exceeds the 25 MB download cap`);
+					}
+					chunks.push(chunk);
+				}
+				return { filename, content: Buffer.concat(chunks) };
 			} finally {
 				lock.release();
 			}

@@ -142,6 +142,9 @@ const mailReadSchema = type({
 	"account?": accountParam,
 	uid: type("number").describe("message uid from mail_search"),
 	"mailbox?": type("string").describe("folder the uid lives in; default INBOX"),
+	"saveAttachments?": type("boolean").describe(
+		"download this message's attachments into .mail-attachments/<uid>/ under the working folder and return their paths",
+	),
 });
 
 export class MailReadTool implements AgentTool<typeof mailReadSchema> {
@@ -162,10 +165,20 @@ export class MailReadTool implements AgentTool<typeof mailReadSchema> {
 
 	async execute(
 		_id: string,
-		params: { account?: "user" | "bot"; uid: number; mailbox?: string },
+		params: { account?: "user" | "bot"; uid: number; mailbox?: string; saveAttachments?: boolean },
 	): Promise<AgentToolResult> {
-		const detail = await service(this.session).read(accountKind(params), params.uid, params.mailbox);
-		return textResult(detail);
+		const svc = service(this.session);
+		const detail = await svc.read(accountKind(params), params.uid, params.mailbox);
+		if (!params.saveAttachments || detail.attachments.length === 0) return textResult(detail);
+		const destDir = path.join(this.session.cwd, ".mail-attachments", String(params.uid));
+		const { saved, errors } = await svc.saveAttachments(accountKind(params), params.uid, destDir, {
+			mailbox: params.mailbox,
+		});
+		return textResult({
+			...detail,
+			savedAttachments: saved.map(entry => entry.path),
+			...(errors.length > 0 ? { attachmentErrors: errors } : {}),
+		});
 	}
 }
 

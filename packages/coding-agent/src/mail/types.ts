@@ -94,6 +94,13 @@ export interface MailTransport {
 	listMailboxes(account: ResolvedMailAccount): Promise<string[]>;
 	search(account: ResolvedMailAccount, query: MailSearchQuery): Promise<MailSummary[]>;
 	read(account: ResolvedMailAccount, uid: number, mailbox?: string): Promise<MailDetail>;
+	/** One attachment's bytes by filename (first match), or null when absent. */
+	downloadAttachment(
+		account: ResolvedMailAccount,
+		uid: number,
+		filename: string,
+		mailbox?: string,
+	): Promise<{ filename: string; content: Buffer } | null>;
 	saveDraft(
 		account: ResolvedMailAccount,
 		message: MailMessageInput & { from: string },

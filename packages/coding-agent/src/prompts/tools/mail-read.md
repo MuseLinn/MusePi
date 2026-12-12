@@ -1,1 +1,1 @@
-Read one message in full by uid from `mail_search`: headers, plain-text body (capped), and attachment names/sizes. Attachment bytes are not returned inline. Reading is silent.
+Read one message in full by uid from `mail_search`: headers, plain-text body (capped), and attachment names/sizes. With `saveAttachments: true` the attachments are downloaded into `.mail-attachments/<uid>/` in the working folder and their paths returned (bytes never inline). Reading is silent.

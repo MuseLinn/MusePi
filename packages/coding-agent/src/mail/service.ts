@@ -10,6 +10,8 @@
  * Declining (or no confirmation surface at all) sends nothing and says so;
  * the caller can always fall back to a draft.
  */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
 	addMailAccount,
 	findMailAccountByKind,
@@ -184,6 +186,48 @@ export class MailAccountService {
 	async listMailboxes(kind: MailAccountKind, accountId?: string): Promise<string[]> {
 		const account = await this.resolveAccount(kind, accountId);
 		return this.makeTransport().listMailboxes(account);
+	}
+
+	/**
+	 * Download a message's attachments into `destDir` (the caller owns the
+	 * directory choice — the tool passes `<cwd>/.mail-attachments/<uid>`).
+	 * Filenames are flattened to basenames so a hostile `../` name can never
+	 * escape the destination; per-file failures are collected, not thrown.
+	 */
+	async saveAttachments(
+		kind: MailAccountKind,
+		uid: number,
+		destDir: string,
+		opts: { mailbox?: string; accountId?: string } = {},
+	): Promise<{
+		saved: Array<{ filename: string; path: string }>;
+		errors: Array<{ filename: string; error: string }>;
+	}> {
+		const account = await this.resolveAccount(kind, opts.accountId);
+		const transport = this.makeTransport();
+		const detail = await transport.read(account, uid, opts.mailbox);
+		const saved: Array<{ filename: string; path: string }> = [];
+		const errors: Array<{ filename: string; error: string }> = [];
+		for (const attachment of detail.attachments) {
+			try {
+				const downloaded = await transport.downloadAttachment(account, uid, attachment.filename, opts.mailbox);
+				if (!downloaded) {
+					errors.push({ filename: attachment.filename, error: "attachment vanished before download" });
+					continue;
+				}
+				const safeName = attachment.filename.replace(/[\\/]+/g, "_");
+				const target = join(destDir, safeName);
+				mkdirSync(destDir, { recursive: true });
+				writeFileSync(target, downloaded.content);
+				saved.push({ filename: attachment.filename, path: target });
+			} catch (error) {
+				errors.push({
+					filename: attachment.filename,
+					error: error instanceof Error ? error.message : String(error),
+				});
+			}
+		}
+		return { saved, errors };
 	}
 
 	async saveDraft(
