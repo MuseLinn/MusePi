@@ -724,7 +724,7 @@ function isDefinition(line: string): boolean {
 	return /^ {0,3}\[[^\]]+\]:/.test(line);
 }
 function isHtmlStart(line: string): boolean {
-	return /^ {0,3}(?:<!--|<(?:script|pre|style|textarea|address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>))/i.test(
+	return /^ {0,3}(?:<!--|<\/?(?:script|pre|style|textarea|address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>))/i.test(
 		line,
 	);
 }
@@ -1020,11 +1020,19 @@ function blockTokens(src: string, lexer: Lexer, output: Token[]): Token[] {
 			i++;
 			if (line.trimStart().startsWith("<!--")) {
 				while (!raw.includes("-->") && i < lines.length) raw += lines[i++]!;
-			} else if (tag && !new RegExp(`</${tag}>`, "i").test(raw)) {
-				while (i < lines.length) {
-					raw += lines[i++]!;
-					if (new RegExp(`</${tag}>`, "i").test(raw)) break;
+			} else if (tag === "script" || tag === "pre" || tag === "style" || tag === "textarea") {
+				// Raw-text blocks (CommonMark type 1) run to their close tag.
+				if (!new RegExp(`</${tag}>`, "i").test(raw)) {
+					while (i < lines.length) {
+						raw += lines[i++]!;
+						if (new RegExp(`</${tag}>`, "i").test(raw)) break;
+					}
 				}
+			} else {
+				// Container blocks (CommonMark type 6: details, div, table, …)
+				// end at the first blank line — consuming to the closing tag
+				// swallowed every markdown block inside <details> as raw text.
+				while (i < lines.length && !/^\s*$/.test(lines[i]!)) raw += lines[i++]!;
 			}
 			const value = i < lines.length && /^\s*\n$/.test(lines[i]!) ? stripFinalNewline(raw) : raw;
 			output.push({

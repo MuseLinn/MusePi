@@ -141,6 +141,23 @@ describe("marked compatibility", () => {
 		expect(new Marked().parse(src)).toBe("<p>para\n    indented</p>\n");
 	});
 
+	test("container HTML blocks end at the blank line so inner markdown parses", () => {
+		// GitHub <details> bodies carry tables/links inside; consuming the
+		// HTML block to </details> swallowed them as raw text. CommonMark
+		// type-6 blocks end at the first blank line instead.
+		const src = "<details>\n<summary>Head</summary>\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n</details>\n";
+		const html = new Marked().parse(src);
+		expect(html).toContain("<details>");
+		expect(html).toContain("<table>");
+		expect(html).not.toContain("| A | B |");
+
+		// Raw-text blocks still run to their close tag, blank lines included.
+		const script = "<script>\nlet a = 1;\n\nlet b = 2;\n</script>\n\nafter";
+		const [first] = [...Lexer.lex(script)];
+		expect(first.type).toBe("html");
+		expect(first.raw).toContain("let b = 2;");
+	});
+
 	test("4-space indent after a blank line still opens an indented code block", () => {
 		// After whitespace-padded blank lines the indent is detached from the
 		// paragraph, so the block-start probe still fires.
