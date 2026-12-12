@@ -81,4 +81,9 @@
          platform silently drops without this. It is a normal permission: no
          runtime prompt, no user-visible consent. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- LAN discovery: the LanDiscovery plugin holds a multicast lock while
+         listening for daemon beacons; both wifi permissions are normal
+         (install-time, no runtime prompt). -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 </manifest>

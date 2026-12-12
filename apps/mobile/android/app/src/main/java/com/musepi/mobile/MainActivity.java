@@ -67,6 +67,7 @@ public class MainActivity extends BridgeActivity {
 		// built (and plugins loaded) inside super.onCreate(), so the custom
 		// Insets plugin must be queued BEFORE the super call.
 		registerPlugin(InsetsPlugin.class);
+		registerPlugin(LanDiscoveryPlugin.class);
 		// A share-sheet handoff has to become this activity's intent before the
 		// bridge is built: the bridge reads the launch data once in its
 		// constructor, and the App plugin forwards only ACTION_VIEW intents to
