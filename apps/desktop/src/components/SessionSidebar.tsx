@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
-import { t, useArchivedSessions } from "@musepi/client-core";
+import { Segmented, t, useArchivedSessions } from "@musepi/client-core";
+import { Folder, Layers } from "lucide-react";
 import { DialogFrame, Icon, Reveal, shortcutLabel } from "@musepi/client-ui-primitives";
 import type { SessionDirectoryInfo, SessionPresence, WorkspaceProject } from "@musepi/pi-wire";
 import {
@@ -20,7 +21,6 @@ import { useHoverCardEnabled } from "../lib/hover-card-pref";
 import type { ModeLabelEntry } from "../lib/mode-label";
 import { pathBaseName, projectLabel, projectLabels } from "../lib/project-label";
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
-import type { RemoteHost } from "../lib/remote-hosts";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useSlidingThumb } from "../lib/use-sliding-thumb";
 import {
@@ -37,11 +37,10 @@ import {
 	type WorkspaceMutationResult,
 } from "../lib/workspace-projects";
 import { fileRootSelection, isRemoteMirrorCwd, resolveWorkspaceRoot, rootSelectionKey } from "../lib/workspace-roots";
-import { UserAccountButton } from "./AppRail";
+
 import { ContextMenu } from "./ContextMenu";
 import { type CustomGroup, CustomGroups } from "./CustomGroups";
 import { GroupedSessionList } from "./GroupedSessionList";
-import { InstanceButton } from "./InstanceButton";
 import { MemoryModeOptions, type SessionMemoryMode } from "./MemoryModePicker";
 import { MenuPopup } from "./MenuPopup";
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
@@ -144,13 +143,8 @@ export function SessionSidebar({
 	onPrefetchSession,
 	onNewSession,
 	onNewSessionInProject,
-	onDisconnect,
 	onOpenConnect,
-	onOpenSettings,
 	onAddProject,
-	onOpenInstanceManager,
-	onOpenRemoteDisclaimer,
-	onOpenShortcuts,
 	onRenameSession,
 	onQuickReply,
 	onOpenSearch,
@@ -167,14 +161,7 @@ export function SessionSidebar({
 	onToggleUnread,
 	onImportSessions,
 	modeCatalog,
-	showFooter = true,
 	rpc,
-	connected,
-	daemonUrl,
-	onReconnect,
-	hosts,
-	onSwitchHost,
-	onRemoveHost,
 }: {
 	nodes: SessionListNode[];
 	/** session.list metadata (cwd/model/status) keyed by id — archive folder
@@ -209,19 +196,9 @@ export function SessionSidebar({
 	onNewSession(memoryMode?: SessionMemoryMode): void;
 	/** Create a session rooted at one project row (hover "+"). */
 	onNewSessionInProject?(cwd: string): void;
-	onDisconnect(): void;
 	onOpenConnect(): void;
-	onOpenSettings(): void;
 	/** 添加项目 — native directory picker, then the project dialog. */
 	onAddProject?(): void;
-	/** Open the collab remote-control dialog. */
-	onOpenInstanceManager(): void;
-	/** The shared connection manager. Distinct from the instance menu: the
-	 *  host routes it to the one manager component, so this footer never grows
-	 *  a second implementation of the endpoint list. */
-	onOpenRemoteDisclaimer(): void;
-	/** Open the keyboard-shortcuts reference. */
-	onOpenShortcuts?(): void;
 	/** Persist a user-set session title (daemon session.rename). */
 	onRenameSession?(sessionId: string, title: string): void;
 	/** 悬浮卡的快捷回复：把一句话发进目标会话，不要求它是当前选中的那个。 */
@@ -262,12 +239,6 @@ export function SessionSidebar({
 	/** modes.list catalog (builtin + user-created presets) — forwarded to the
 	 *  hover card's mode row (shared naming chain, lib/mode-label.ts). */
 	modeCatalog?: readonly ModeLabelEntry[] | null;
-	/** Render the bottom footer: instance status on the left, the user/account
-	 *  entry on the right. The desktop shell seats the instance pill in the
-	 *  header and the account entry in the rail, so app.tsx sets false;
-	 *  hosts without a GuiHeader (and the sidebar contract tests) keep the
-	 *  default — one shell renders one instance seat, never both. */
-	showFooter?: boolean;
 	/** Mini chat: pop a session row out into the
 	 *  picture-in-picture mini chat window (Electron); non-Electron hosts
 	 *  should fall back to opening the session in place. */
@@ -275,20 +246,6 @@ export function SessionSidebar({
 	/** Daemon RPC client — the projects-tab ghost sweep probes each persisted
 	 *  folder with fs.stat; absent (non-Electron dev hosts) the sweep skips. */
 	rpc?: RpcClient;
-	/** Daemon connection state (footer instance button status dot). */
-	connected: boolean;
-	/** WebSocket endpoint URL of the connected daemon (instance menu host row). */
-	daemonUrl: string;
-	/** Re-run the daemon boot/connect chain (instance menu 重新连接). */
-	onReconnect(): void;
-	/** Saved remote daemon hosts for the instance switcher. */
-	hosts: RemoteHost[];
-	/** Switch the GUI to a host (remote or the implicit local daemon). */
-	onSwitchHost(host: RemoteHost | null): void;
-	/** Remove a saved host by id. Adding one is the instance manager
-	 *  dialog's job, reached from the instance pill — this footer carries
-	 *  no add callback of its own. */
-	onRemoveHost(id: string): void;
 }): ReactNode {
 	// groups ↔ projects is persisted (issue #34): opening Settings unmounts
 	// this whole subtree, so in-memory state silently reset to "groups" on
@@ -309,31 +266,23 @@ export function SessionSidebar({
 			// storage unavailable
 		}
 	};
-	// The capsule holds two content-sized pills; its thumb is measured from
-	// the active pill instead of assuming equal widths (labels differ by
-	// locale). A hidden copy of the labelled capsule reports how much room
-	// the row needs, so the pills morph to icons exactly when the pane can
-	// no longer fit the text — not at a hardcoded pixel width.
+	// The groups/projects switch is the shared Segmented control (compact,
+	// icon+label). It still needs one bespoke behavior Segmented does not
+	// decide itself: morphing to icon-only exactly when the pane can no
+	// longer fit the labels — measured, not a hardcoded breakpoint. A
+	// hidden labelled copy reports how much room the row needs, and the
+	// same ResizeObserver keeps the decision live as the pane resizes.
 	const tabstripRef = useRef<HTMLDivElement | null>(null);
-	const tabCapsuleRef = useRef<HTMLDivElement | null>(null);
 	const tabMeasureRef = useRef<HTMLDivElement | null>(null);
 	const tabActionsRef = useRef<HTMLDivElement | null>(null);
-	const tabPillRefs = useRef<Array<HTMLButtonElement | null>>([]);
 	const [tabsIconOnly, setTabsIconOnly] = useState(false);
 	const syncTabstrip = useCallback((): void => {
 		const strip = tabstripRef.current;
-		const capsule = tabCapsuleRef.current;
 		const measure = tabMeasureRef.current;
 		const actions = tabActionsRef.current;
-		if (!strip || !capsule || !measure || !actions) return;
+		if (!strip || !measure || !actions) return;
 		setTabsIconOnly(measure.offsetWidth + actions.offsetWidth + 4 > strip.clientWidth);
-		const pill = tabPillRefs.current[tab === "groups" ? 0 : 1];
-		if (!pill) return;
-		// The thumb is inset 2px (capsule padding) and offsetLeft is measured
-		// from the capsule's padding box, so subtract that inset.
-		capsule.style.setProperty("--tab-thumb-x", `${pill.offsetLeft - 2}px`);
-		capsule.style.setProperty("--tab-thumb-w", `${pill.offsetWidth}px`);
-	}, [tab]);
+	}, []);
 	useLayoutEffect(() => {
 		syncTabstrip();
 	}, [syncTabstrip, tabsIconOnly]);
@@ -589,6 +538,9 @@ export function SessionSidebar({
 	// row's own left bar keeps its job — marking the row itself — while
 	// the wash carries the position between switches.
 	const sessionThumb = useSlidingThumb(selectedId);
+	// The collapsed capsule is the same single-select shape at icon scale:
+	// its own thumb instance (only one of the two surfaces is mounted).
+	const capsuleThumb = useSlidingThumb(selectedId);
 	// Project blocks (projects tab): the daemon's persisted registry
 	// (`workspace.list`) — explicit managed projects plus implicit rows
 	// backfilled from session cwds. The sidebar keeps no project list of its
@@ -1190,7 +1142,8 @@ export function SessionSidebar({
 				aria-label={t("general.sessions")}
 			>
 				<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
-				<div className="gui-side-capsule">
+				<div className="gui-side-capsule" ref={capsuleThumb.setRoot} onScroll={capsuleThumb.onScroll}>
+					<span className="gui-slide-thumb" ref={capsuleThumb.thumbRef} aria-hidden="true" />
 					<span className="gui-sidebar-toggle-seat" aria-hidden="true" />
 					<button
 						type="button"
@@ -1219,6 +1172,7 @@ export function SessionSidebar({
 							title={session.label}
 							aria-label={session.label}
 							data-session-id={session.id}
+							data-thumb-active={session.id === selectedId ? "" : undefined}
 							onClick={() => onSelect(session.id)}
 						>
 							{[...session.label][0]?.toUpperCase() ?? "?"}
@@ -1312,68 +1266,39 @@ export function SessionSidebar({
 						)}
 					</MenuPopup>
 				</div>
-				<div className="gui-side-menu flex flex-col gap-0.5 px-2.5">
-					<button type="button" className="gui-menu-item" onClick={onOpenSearch} title={t("settings.search")}>
-						<Icon name="search" className="h-4 w-4" />
-						<span>{t("settings.search")}</span>
-						<span className="gui-menu-kbd">{shortcutLabel("⌘K")}</span>
-					</button>
-				</div>
-				{/* Group / project tabs: the capsule wraps ONLY the two pills; the
-				 * right cluster carries a collapse/expand-all quick toggle plus the
-				 * contextual and archive actions. mx-5 keeps the capsule flush with
-				 * the menu row's content above (px-2.5 container + 10px item
-				 * padding), and ml-auto on the cluster mirrors the shortcut
+				{/* Group / project tabs: the shared Segmented control (sliding
+				 * thumb, hover preview, drag, arrows) — the bespoke capsule
+				 * this replaced carried its own measured thumb plus a hidden
+				 * width copy; only the icon-only decision still needs the
+				 * measurement, which the hidden copy below still reports.
+				 * No ⌘K search row here anymore: the header capsule owns
+				 * global search, the cluster's magnifier owns session search.
+				 * mx-5 keeps the switch flush with the header row's content
+				 * above, and ml-auto on the cluster mirrors the shortcut
 				 * symbols' right edge — both scale with pane width. */}
-				<div className="gui-tabstrip mx-5 mt-3 flex items-center" ref={tabstripRef}>
-					{/* Sliding thumb: the capsule tracks the active tab with one
-					 * translating highlight. Pills size to their labels (locale-
-					 * dependent), so the thumb geometry is measured from the active
-					 * pill instead of assuming equal halves. */}
-					<div
-						className={`gui-tabstrip-capsule${tabsIconOnly ? " gui-tabstrip-capsule--icon" : ""}`}
-						ref={tabCapsuleRef}
-					>
-						<span className="gui-tab-thumb" aria-hidden />
-						{/* Hidden label copy: reports the width the row needs for text,
-						 * so the morph below reacts to the real content, not a guess. */}
-						<div className="gui-tab-measure" aria-hidden ref={tabMeasureRef}>
-							<span className="gui-tab-pill gui-tab-pill--fixed">
-								<Icon name="stack" className="h-3.5 w-3.5" />
-								<span className="gui-tab-pill-label">{t("settings.groups")}</span>
-							</span>
-							<span className="gui-tab-pill gui-tab-pill--fixed">
-								<Icon name="folder" className="h-3.5 w-3.5" />
-								<span className="gui-tab-pill-label">{t("settings.projects")}</span>
-							</span>
-						</div>
-						<button
-							type="button"
-							ref={el => {
-								tabPillRefs.current[0] = el;
-							}}
-							className={`gui-tab-pill gui-tab-pill--fixed${tab === "groups" ? " gui-tab-pill--active" : ""}`}
-							title={t("settings.groups")}
-							aria-label={t("settings.groups")}
-							onClick={() => pickTab("groups")}
-						>
+				<div className="gui-tabstrip relative mx-5 mt-3 flex items-center" ref={tabstripRef}>
+					{/* Hidden label copy: reports the width the row needs for text,
+					 * so the icon-only morph reacts to real content, not a guess. */}
+					<div className="gui-tab-measure" aria-hidden ref={tabMeasureRef}>
+						<span className="gui-tab-pill gui-tab-pill--fixed">
 							<Icon name="stack" className="h-3.5 w-3.5" />
 							<span className="gui-tab-pill-label">{t("settings.groups")}</span>
-						</button>
-						<button
-							type="button"
-							ref={el => {
-								tabPillRefs.current[1] = el;
-							}}
-							className={`gui-tab-pill gui-tab-pill--fixed${tab === "projects" ? " gui-tab-pill--active" : ""}`}
-							title={t("settings.projects")}
-							aria-label={t("settings.projects")}
-							onClick={() => pickTab("projects")}
-						>
+						</span>
+						<span className="gui-tab-pill gui-tab-pill--fixed">
 							<Icon name="folder" className="h-3.5 w-3.5" />
 							<span className="gui-tab-pill-label">{t("settings.projects")}</span>
-						</button>
+						</span>
 					</div>
+					<Segmented<"groups" | "projects">
+						value={tab}
+						onChange={pickTab}
+						className="gui-seg--compact"
+						iconOnly={tabsIconOnly}
+						options={[
+							{ value: "groups", label: t("settings.groups"), icon: Layers },
+							{ value: "projects", label: t("settings.projects"), icon: Folder },
+						]}
+					/>
 					{/* Right cluster: never shrinks — the capsule flexes instead, so
 					 * the toggle/add/archive buttons stay fully visible at any pane
 					 * width and always sit flush to the strip's right edge. */}
@@ -2220,40 +2145,10 @@ export function SessionSidebar({
 						<ScrollEdgeBlur edge="end" />
 					</div>
 				</div>
-				{/* User footer: instance info (connection state, latency, host
-				 * switcher) on the left; the account entry (Settings, shortcuts,
-				 * share, disconnect) on the right. Only hosts without a
-				 * GuiHeader render this — the desktop shell's instance seat is
-				 * the header pill, and `showFooter={false}` keeps the two from
-				 * coexisting in one shell. */}
-				{showFooter && (
-					<div className="gui-sidebar-footer flex items-center justify-between gap-1.5 border-t border-[var(--border)] px-3 py-2">
-						<InstanceButton
-							rpc={rpc ?? null}
-							connected={connected}
-							daemonUrl={daemonUrl}
-							hosts={hosts}
-							onSwitchHost={onSwitchHost}
-							onRemoveHost={onRemoveHost}
-							onReconnect={onReconnect}
-							onOpenManager={onOpenInstanceManager}
-							onOpenDisclaimer={onOpenRemoteDisclaimer}
-						/>
-						{/* The account control, not a settings gear: the same user
-						 * picture the rail carries, so a host that renders this
-						 * footer gets one settings entry (in the menu) and never a
-						 * second gear. */}
-						<UserAccountButton
-							rpc={rpc ?? null}
-							cwd={sessionMeta.get(selectedId ?? "")?.cwd ?? ""}
-							connected={connected}
-							onOpenSettings={onOpenSettings}
-							onOpenShortcuts={onOpenShortcuts}
-							onDisconnect={onDisconnect}
-							compact={false}
-						/>
-					</div>
-				)}
+				{/* No sidebar footer: the instance seat is the header pill and
+				 * the account entry lives in the rail — the footer block that
+				 * duplicated both here was already always switched off in
+				 * the desktop shell, so it is gone rather than dormant. */}
 			</div>
 			{/* Session right-click menu: archive, copy id. */}
 			<ContextMenu

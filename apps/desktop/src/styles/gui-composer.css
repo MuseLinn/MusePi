@@ -3334,13 +3334,6 @@ textarea.gui-input,
 .gui-pane-side--collapsed .gui-sessions-tab {
 	transition-delay: 50ms;
 }
-.gui-sidebar-footer {
-	transition: transform 160ms ease-out;
-}
-.gui-pane-side--collapsed .gui-sidebar-footer {
-	transform: translateX(-36px);
-}
-
 /* ── Settings dialog (ZCode/openchamber category tree) ──────────────── */
 
 /* ── Session mode toggles popover (TUI /fast /computer /vision /prewalk

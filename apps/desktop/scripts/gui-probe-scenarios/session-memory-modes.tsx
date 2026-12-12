@@ -16,23 +16,12 @@ const shell = (): ReactNode => (
 				selectedId={null}
 				onSelect={() => {}}
 				onNewSession={() => {}}
-				onDisconnect={() => {}}
 				onOpenConnect={() => {}}
-				onOpenSettings={() => {}}
-				onOpenInstanceManager={() => {}}
-				onOpenRemoteDisclaimer={() => {}}
 				onOpenSearch={() => {}}
 				collapsed={false}
 				width={300}
 				onDeleteArchived={async () => true}
 				onImportSessions={() => {}}
-				connected
-				daemonUrl="ws://127.0.0.1"
-				onReconnect={() => {}}
-				hosts={[]}
-				onSwitchHost={() => {}}
-				onRemoveHost={() => {}}
-				showFooter={false}
 			/>
 		</div>
 		<div className="gui-chat-column flex-1" />

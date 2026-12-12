@@ -805,53 +805,10 @@
 }
 
 /* ── Round 6: compact group/project tab strip + project remove ─────── */
-.gui-tabstrip-capsule {
-	position: relative;
-	display: inline-flex;
-	align-items: center;
-	gap: 2px;
-	padding: 2px;
-	border-radius: 999px;
-	/* No scrim of its own: the strip sits directly on the sidebar glass,
-	 * matching the pane background (a separate capsule read as a bright
-	 * patch in light mode). Selected pill carries the only fill. */
-	border: none;
-	background: transparent;
-	flex: 0 1 auto;
-	min-width: 0;
-}
-
-/* Sliding highlight (分组/项目 segmented control): one thumb translates
- * behind the active pill instead of two backgrounds fading — the switch
- * reads as motion, not a swap. Pills size to their labels, so React writes
- * the active pill's measured offset/width as --tab-thumb-x / -w; the
- * calc() fallback only covers the pre-measurement first frame. */
-.gui-tab-thumb {
-	position: absolute;
-	top: 2px;
-	bottom: 2px;
-	left: 2px;
-	width: var(--tab-thumb-w, calc(50% - 3px));
-	border-radius: 999px;
-	background: var(--color-surface-raised);
-	box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
-	transform: translateX(var(--tab-thumb-x, 0px));
-	transition: transform 200ms var(--spring);
-}
-/* Narrow pane: the row can no longer fit both labels, so the capsule
- * morphs to icon-only pills (tooltips + aria-label keep them named). The
- * switch is driven by measured content width in SessionSidebar, not a
- * fixed breakpoint, because label widths differ by locale. Scoped to the
- * direct pill children so the hidden label measurement keeps its text. */
-.gui-tabstrip-capsule--icon > .gui-tab-pill--fixed {
-	flex: 0 1 24px;
-	min-width: 22px;
-	padding: 4px 0;
-	gap: 0;
-}
-.gui-tabstrip-capsule--icon > .gui-tab-pill--fixed .gui-tab-pill-label {
-	display: none;
-}
+/* The 分组/项目 switch is the shared Segmented control now (compact +
+ * measured icon-only morph driven from SessionSidebar); the bespoke
+ * capsule + measured thumb that lived here are gone. What remains is the
+ * hidden width copy the morph decision still measures. */
 /* Hidden label copy used to measure the row's text requirement. Absolute
  * so it never participates in the visible layout. */
 .gui-tab-measure {
@@ -873,17 +830,6 @@
 .gui-tabstrip .gui-tab-action {
 	width: 20px;
 	height: 20px;
-}
-/* The thumb IS the active fill in the capsule — the pill keeps only the
- * text-color emphasis (base .gui-tab-pill--active fill stays for other
- * users of the class, e.g. the composer). */
-.gui-tabstrip-capsule .gui-tab-pill {
-	position: relative;
-	z-index: 1;
-}
-.gui-tabstrip-capsule .gui-tab-pill--active {
-	background: transparent;
-	box-shadow: none;
 }
 /* Sidebar list pane swap (groups ↔ projects ↔ archive): quick fade so the
  * content replacement follows the thumb instead of popping. */

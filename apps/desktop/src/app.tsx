@@ -6842,12 +6842,7 @@ function AppInner(): ReactNode {
 							onNewSessionInProject={cwd => {
 								void createSession({ cwd });
 							}}
-							onDisconnect={disconnect}
 							onOpenConnect={() => setConnectOpen(true)}
-							onOpenSettings={openSettings}
-							onOpenInstanceManager={() => requestRemoteAccess(() => setInstanceManagerOpen(true))}
-							onOpenRemoteDisclaimer={viewRemoteDisclaimer}
-							onOpenShortcuts={() => setShortcutsOpen(true)}
 							onRenameSession={renameSession}
 							onReloadSession={reloadSession}
 							onQuickReply={quickReply}
@@ -6866,13 +6861,6 @@ function AppInner(): ReactNode {
 							onDeleteSession={deleteSession}
 							onExportSession={exportSessionById}
 							onRetitleSession={retitleSessionById}
-							connected={status === "open"}
-							daemonUrl={url}
-							onReconnect={() => void boot()}
-							hosts={hosts}
-							onSwitchHost={switchHost}
-							onRemoveHost={removeHost}
-							showFooter={false}
 						/>
 						{/* Task center's left panel occupies the SAME slot as the
 						 * session list. Both stay mounted: `data-panel` swaps which

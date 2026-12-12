@@ -41,20 +41,10 @@ function Harness() {
 			selectedId={selectedId}
 			onSelect={setSelectedId}
 			onNewSession={() => {}}
-			onDisconnect={() => {}}
 			onOpenConnect={() => {}}
-			onOpenSettings={() => {}}
-			onOpenInstanceManager={() => {}}
-			onOpenRemoteDisclaimer={() => {}}
 			onOpenSearch={() => {}}
 			onDeleteArchived={async () => true}
 			collapsed={false}
-			connected
-			daemonUrl="ws://localhost:8300"
-			onReconnect={() => {}}
-			hosts={[]}
-			onSwitchHost={() => {}}
-			onRemoveHost={() => {}}
 		/>
 	);
 }

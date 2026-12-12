@@ -108,6 +108,8 @@
  * under the toggle seat, one accent for the active row, names in tooltips —
  * the panel's own content at icon scale, never a second navigation. */
 .gui-side-capsule {
+	position: relative;
+	--slide-thumb-bg: color-mix(in oklab, var(--color-accent) 18%, transparent);
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -118,6 +120,8 @@
 }
 
 .gui-side-capsule-btn {
+	position: relative;
+	z-index: 1;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -139,8 +143,11 @@
 	color: var(--color-text);
 }
 
-.gui-side-capsule-btn--active {
-	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+/* The traveling thumb carries the fill now (shared sliding-thumb
+ * mechanism); the active button keeps only the text emphasis. */
+.gui-side-capsule-btn--active,
+.gui-side-capsule-btn--active:hover {
+	background: transparent;
 	color: var(--color-text);
 }
 
