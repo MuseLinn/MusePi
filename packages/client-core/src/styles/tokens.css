@@ -111,13 +111,13 @@
 	 * sidebar handle used to ride ~24px above the seam), and the dock grip
 	 * sits on the horizontal seam. Position is the owner's business; these
 	 * variables are only the shared look. */
-	--gui-grip-thickness: 5px;
-	--gui-grip-thickness-active: 7px;
-	--gui-grip-length: 40px;
-	--gui-grip-length-active: 52px;
-	--gui-grip-rest: color-mix(in oklab, var(--fg, var(--color-text)) 38%, transparent);
-	--gui-grip-hover: color-mix(in oklab, var(--fg, var(--color-text)) 62%, transparent);
-	--gui-grip-drag: var(--color-accent);
+	--gui-grip-thickness: 6px;
+	--gui-grip-thickness-active: 8px;
+	--gui-grip-length: 44px;
+	--gui-grip-length-active: 58px;
+	--gui-grip-rest: color-mix(in oklab, var(--fg, var(--color-text)) 26%, transparent);
+	--gui-grip-hover: color-mix(in oklab, var(--fg, var(--color-text)) 44%, transparent);
+	--gui-grip-drag: color-mix(in oklab, var(--color-accent) 78%, transparent);
 	--gui-grip-transition: 140ms cubic-bezier(0.22, 1, 0.36, 1);
 
 	/* Shared 4px spacing rhythm and control geometry. Component-specific
