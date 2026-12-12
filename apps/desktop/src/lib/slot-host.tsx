@@ -16,6 +16,7 @@
  * concrete supplier table the engine publishes.
  */
 import "./host-modules";
+import type { PanelShellProps } from "@musepi/client-core/src/lib/panel-shell";
 import type { RpcClient } from "@musepi/client-core/src/lib/rpc";
 import type { ChainOwnerContext, ChainSelect } from "@musepi/client-core/src/lib/slot-core";
 import {
@@ -121,10 +122,9 @@ import {
 } from "@musepi/client-ui-sidebar/client";
 import type { SessionInfoAgentRow, SessionInfoPluginRow, SessionInfoSlotData } from "@musepi/client-ui-slots";
 import { setContributedScrollbarSkins } from "@musepi/client-ui-theme/skins";
-import { type ComponentProps, type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import type { ChatViewProps } from "../components/ChatView";
 import type { ComposerProps } from "../components/Composer";
-import type { ContextPanel } from "../components/ContextPanel";
 
 /**
  * Props every extension component receives when mounted from the desktop
@@ -140,7 +140,7 @@ export interface SlotComponentProps extends SlotComponentBaseProps {
 	 *  a contributor only renders it. */
 	composer?: ComposerProps;
 	/** Full right-panel shell contract for panel.shell. */
-	panelShell?: ComponentProps<typeof ContextPanel>;
+	panelShell?: PanelShellProps;
 }
 
 /** Desktop-typed `SlotComponentHost`: the engine's host with the three
@@ -173,7 +173,7 @@ export function SlotComponentHost({
 	page?: SlotComponentProps["page"];
 	chatView?: ChatViewProps;
 	composer?: ComposerProps;
-	panelShell?: ComponentProps<typeof ContextPanel>;
+	panelShell?: PanelShellProps;
 	settingsShell?: SlotComponentProps["settingsShell"];
 	browser?: SlotComponentProps["browser"];
 	sessionInfo?: SlotComponentProps["sessionInfo"];
