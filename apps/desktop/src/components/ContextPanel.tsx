@@ -98,6 +98,7 @@ import { RoomSettingsPane } from "@musepi/client-ui-agents/src/client/RoomSettin
 import { SubagentAvatar } from "@musepi/client-ui-agents/src/client/SubagentAvatar";
 import { SubagentPanel, SubagentSessionView } from "@musepi/client-ui-agents/src/client/SubagentPanel";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
+import { SideSessionView } from "@musepi/client-ui-conversation/src/client/SideSessionView";
 import { PanelTabsEmptyState } from "@musepi/client-ui-layout/src/client/panel-tabs-empty-state";
 import { SurfaceTabStripSortable } from "@musepi/client-ui-layout/src/client/surface-tabs";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
@@ -130,7 +131,7 @@ import { copyToClipboard, openExternalUrl } from "../lib/electron";
 import { RIGHT_PANEL_SLOT, SlotComponentHost, SlotComponentMount, selectPanelTabComponent } from "../lib/slot-host";
 import { JobsPane } from "../plugins/panel-jobs/JobsPane";
 import { BotManagePane } from "./BotManagePane";
-import { SideSessionView } from "./SideSessionView";
+import { Composer } from "./Composer";
 
 /** Electron <webview> tag (managed browser peer, mounted by
  *  ManagedBrowserHost): the DOM element exposes loadURL/executeJavaScript/etc.
@@ -1778,6 +1779,7 @@ export function ContextPanel({
 			})()
 		) : bodyView === "session" ? (
 			<SideSessionView
+				renderComposer={props => <Composer {...props} />}
 				sessionId={bodyTab?.target ?? null}
 				label={bodyTab?.label ?? t("general.sideSession")}
 				readOnly={bodyTab?.readOnly === true}

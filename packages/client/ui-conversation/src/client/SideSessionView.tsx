@@ -10,12 +10,12 @@ import { subscribeSideSessionEvents } from "@musepi/client-core/src/lib/side-ses
 import { useSideSessionStore } from "@musepi/client-core/src/lib/use-side-session-store";
 import type { DisplayContext, MessageDisplayContext } from "@musepi/client-core/src/messages/display-context";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import { Icon } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Composer } from "./Composer";
 
 function clientId(): string {
 	let id = localStorage.getItem("musepi-gui-client-id");
@@ -42,6 +42,7 @@ export function SideSessionView({
 	rpc,
 	activeSessionId,
 	onOpenSession,
+	renderComposer,
 }: {
 	sessionId: string | null;
 	label: string;
@@ -51,6 +52,10 @@ export function SideSessionView({
 	rpc: RpcClient | null;
 	activeSessionId: string | null;
 	onOpenSession?(id: string): void;
+	/** Host-composer renderer injected by the desktop shell (the draft /
+	 *  attach handoff lives in the desktop wrapper). Absent renders the
+	 *  package SessionComposer directly. */
+	renderComposer?(props: SessionComposerProps): ReactNode;
 }): ReactNode {
 	const { store, loading, error, retry } = useSideSessionStore(sessionId, rpc, activeSessionId);
 
@@ -91,6 +96,7 @@ export function SideSessionView({
 			readOnly={readOnly}
 			rpc={rpc}
 			onOpenSession={onOpenSession}
+			renderComposer={renderComposer}
 		/>
 	);
 }
@@ -102,6 +108,7 @@ function SideSessionBody({
 	readOnly,
 	rpc,
 	onOpenSession,
+	renderComposer,
 }: {
 	store: NonNullable<ReturnType<typeof useSideSessionStore>["store"]>;
 	sessionId: string;
@@ -109,6 +116,8 @@ function SideSessionBody({
 	readOnly: boolean;
 	rpc: RpcClient | null;
 	onOpenSession?(id: string): void;
+	/** Host-composer renderer (see SideSessionViewProps.renderComposer). */
+	renderComposer?(props: SessionComposerProps): ReactNode;
 }): ReactNode {
 	const subscribe = useMemo(() => (listener: () => void) => store.subscribe(listener), [store]);
 	const getSnapshot = useMemo(() => () => store.getSnapshot(), [store]);
@@ -385,18 +394,33 @@ function SideSessionBody({
 					<span>{t("general.advisorTranscriptReadonly")}</span>
 				</div>
 			) : rpc ? (
-				<Composer
-					working={snap.working}
-					onSend={send}
-					onStop={stop}
-					rpc={rpc}
-					sessionId={sessionId}
-					cwd={store.cwd}
-					entries={snap.entries}
-					thinkingLevel={snap.state?.thinkingLevel ?? null}
-					quotes={quotes}
-					onQuotesChange={setQuotes}
-				/>
+				renderComposer ? (
+					renderComposer({
+						working: snap.working,
+						onSend: send,
+						onStop: stop,
+						rpc,
+						sessionId,
+						cwd: store.cwd,
+						entries: snap.entries,
+						thinkingLevel: snap.state?.thinkingLevel ?? null,
+						quotes,
+						onQuotesChange: setQuotes,
+					})
+				) : (
+					<SessionComposer
+						working={snap.working}
+						onSend={send}
+						onStop={stop}
+						rpc={rpc}
+						sessionId={sessionId}
+						cwd={store.cwd}
+						entries={snap.entries}
+						thinkingLevel={snap.state?.thinkingLevel ?? null}
+						quotes={quotes}
+						onQuotesChange={setQuotes}
+					/>
+				)
 			) : null}
 		</div>
 	);
