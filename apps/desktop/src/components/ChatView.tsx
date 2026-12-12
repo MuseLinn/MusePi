@@ -19,7 +19,7 @@ import {
 	t,
 	useAsyncJobs,
 } from "@musepi/client-core";
-import { openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
+import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
 import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
@@ -31,6 +31,7 @@ import {
 	type DisplayContext,
 	type MessageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
+import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowledge";
 import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
@@ -1727,21 +1728,33 @@ export function ChatView({
 		store: GuiSessionStore | null;
 		baseline: boolean;
 		seen: Set<string>;
-	}>({ store: null, baseline: false, seen: new Set() });
+		knowledgeSeen: Set<string>;
+	}>({ store: null, baseline: false, seen: new Set(), knowledgeSeen: new Set() });
 	useEffect(() => {
 		const state = toolPanelRequests.current;
 		if (state.store !== store) {
 			state.store = store;
 			state.baseline = false;
 			state.seen.clear();
+			state.knowledgeSeen.clear();
 		}
 		const requests = (snap?.entries ?? []).flatMap(entry => {
 			const descriptor = toolPanelTabDescriptor(entry);
 			return descriptor ? [{ id: entry.id, descriptor }] : [];
 		});
+		// `knowledge` show results in the same scan: a NEW show auto-opens its
+		// panel destination once (the tool summary already claims "opened" —
+		// until now only the card click made that true). Baseline entries are
+		// marked seen without acting, so history never re-opens on load.
+		const knowledgeShows = (snap?.entries ?? []).flatMap(entry => {
+			if (entry.type !== "message" || entry.message.role !== "toolResult") return [];
+			const shown = knowledgeShowOf(entry.message);
+			return shown ? [{ id: entry.id, shown }] : [];
+		});
 		if (!state.baseline) {
 			state.baseline = true;
 			for (const request of requests) state.seen.add(request.id);
+			for (const request of knowledgeShows) state.knowledgeSeen.add(request.id);
 			return;
 		}
 		for (const request of requests) {
@@ -1750,6 +1763,13 @@ export function ChatView({
 			state.seen.add(request.id);
 			panelTabs.open(request.descriptor);
 			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+		}
+		for (const request of knowledgeShows) {
+			if (state.knowledgeSeen.has(request.id)) continue;
+			state.knowledgeSeen.add(request.id);
+			const { shown } = request;
+			if (shown.kind === "plan") openPlanFromChat(shown.directory, shown.id, shown.title);
+			else openNoteFromChat(shown.directory, shown.id, shown.title);
 		}
 	}, [store, snap?.entries, panelTabs.open, rightPanelOpen, focusMode, onExpandRightPanel]);
 	// conversation.chat.node seat dispatch: extensions register renderers for specific

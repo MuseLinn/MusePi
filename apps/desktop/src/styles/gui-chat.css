@@ -5642,6 +5642,44 @@ body.gui-resizing .gui-pane-right {
 	transform-origin: right center;
 }
 
+/* Reveal glow (dsh parity): re-activating the tab already on screen flashes
+ * the pane edge once so the click lands somewhere visible. The pane's own
+ * card shadow rides both keyframe ends — animating `box-shadow` alone would
+ * drop it for the flash's duration. Reduced motion / motion-off hold the
+ * ring steady for the same window instead of fading it. */
+.gui-pane-right--reveal {
+	animation: gui-pane-reveal 600ms ease-out;
+}
+
+@keyframes gui-pane-reveal {
+	from {
+		box-shadow:
+			inset 0 0 0 2px color-mix(in oklab, var(--color-accent) 65%, transparent),
+			var(--gui-card-shadow);
+	}
+	to {
+		box-shadow:
+			inset 0 0 0 2px transparent,
+			var(--gui-card-shadow);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-pane-right--reveal {
+		animation: none;
+		box-shadow:
+			inset 0 0 0 2px color-mix(in oklab, var(--color-accent) 65%, transparent),
+			var(--gui-card-shadow);
+	}
+}
+
+.gui-motion-off .gui-pane-right--reveal {
+	animation: none;
+	box-shadow:
+		inset 0 0 0 2px color-mix(in oklab, var(--color-accent) 65%, transparent),
+		var(--gui-card-shadow);
+}
+
 .gui-pane-right--inner--closed {
 	width: 0 !important;
 	border-left-width: 0;

@@ -63,20 +63,36 @@ function detailsOf(result: unknown): KnowledgeDetails {
 	};
 }
 
-/** The plan a `show` call asked to open, or null for any other call. */
-function planToShow(result: unknown): { id: string; title: string; directory: string } | null {
+/**
+ * The item a `show` call asked to put in front of the user (plan to open,
+ * note to expand), or null for any other call. Exported for the shell's
+ * entry scan: a NEW show result auto-opens its panel destination once (the
+ * tool's summary already claims "opened"), while historical results only
+ * open via the card click below.
+ */
+export function knowledgeShowOf(
+	result: unknown,
+): { kind: "plan" | "note"; id: string; title: string; directory: string } | null {
 	const details = detailsOf(result);
 	const plan = details.showPlan;
-	if (!plan?.id || !plan.directory) return null;
-	return { id: plan.id, title: plan.title ?? plan.id, directory: plan.directory };
+	if (plan?.id && plan.directory) {
+		return { kind: "plan", id: plan.id, title: plan.title ?? plan.id, directory: plan.directory };
+	}
+	const note = details.showNote;
+	if (note?.id && note.directory) {
+		return { kind: "note", id: note.id, title: note.title ?? note.id, directory: note.directory };
+	}
+	return null;
 }
 
-/** The note a `show` call asked to expand in the panel, or null. */
+function planToShow(result: unknown): { id: string; title: string; directory: string } | null {
+	const shown = knowledgeShowOf(result);
+	return shown?.kind === "plan" ? shown : null;
+}
+
 function noteToShow(result: unknown): { id: string; title: string; directory: string } | null {
-	const details = detailsOf(result);
-	const note = details.showNote;
-	if (!note?.id || !note.directory) return null;
-	return { id: note.id, title: note.title ?? note.id, directory: note.directory };
+	const shown = knowledgeShowOf(result);
+	return shown?.kind === "note" ? shown : null;
 }
 
 function Summary({ result }: ToolRenderProps): ReactNode {

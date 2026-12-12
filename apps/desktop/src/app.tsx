@@ -283,6 +283,7 @@ import {
 	useSlotComponentsByPrefix,
 } from "./lib/slot-host";
 import { readHiddenSurfaces, readSurfaceOrder, surfaceById } from "./lib/surfaces/registry";
+import { startTeamActivityWatcher } from "./lib/team-notifications";
 import { isDockOpen, setDockOpen, toggleDockOpen } from "./lib/terminal-dock-state";
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
@@ -1256,6 +1257,30 @@ function AppInner(): ReactNode {
 		};
 	}, [peekPanel, holdPeek, closePeek]);
 	const [narrowSidebarOpen, setNarrowSidebarOpen] = useState(false);
+	// Drawer keyboard contract (dsh): Escape closes the drawer (capture phase,
+	// so the global Escape turn-interrupt never sees it), focus lands on the
+	// drawer's own toggle seat, and closing returns focus to the invoker when
+	// nothing else claimed it meanwhile.
+	useEffect(() => {
+		if (!narrowSidebarOpen) return;
+		const invoker = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		const keeper = document.getElementById("gui-sidebar-list-region");
+		keeper?.querySelector<HTMLElement>(".gui-sidebar-toggle")?.focus({ preventScroll: true });
+		const onKey = (event: KeyboardEvent): void => {
+			if (event.key !== "Escape") return;
+			event.preventDefault();
+			event.stopPropagation();
+			setNarrowSidebarOpen(false);
+		};
+		document.addEventListener("keydown", onKey, true);
+		return () => {
+			document.removeEventListener("keydown", onKey, true);
+			const active = document.activeElement;
+			if (invoker && document.contains(invoker) && (active === document.body || keeper?.contains(active))) {
+				invoker.focus({ preventScroll: true });
+			}
+		};
+	}, [narrowSidebarOpen]);
 	/** Drawer mode is computed from the width the session column actually
 	 *  needs (see sidebarDrawerThreshold), not a fixed window breakpoint: a
 	 *  docked panel changes the answer. The ref is a render-time mirror of
@@ -2264,6 +2289,16 @@ function AppInner(): ReactNode {
 	rpcRef.current = rpc;
 	storeRef.current = store;
 	welcomeModeIdRef.current = welcomeModeId;
+
+	// Team activity into the notification centre: per-bot learning proposals
+	// and delegation transitions raise stamped notes (meta identity +
+	// registry payloads) so they are decidable/answerable outside the
+	// owning bot's chat — the centre twin of the island pods. Poll-based
+	// like the island's own cadence; the first poll only seeds.
+	useEffect(() => {
+		if (!rpc) return;
+		return startTeamActivityWatcher(rpc);
+	}, [rpc]);
 
 	// ── Connect to the daemon ──────────────────────────────────────────────
 	/** Project the host read state into the local marker sets. The daemon answers

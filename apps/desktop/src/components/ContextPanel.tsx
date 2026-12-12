@@ -1206,6 +1206,28 @@ export function ContextPanel({
 			clearPanelMaximizedGeometry(panel);
 		};
 	}, [maximized, open, snap?.sessionId]);
+	// Reveal glow (dsh parity): re-activating the tab that is ALREADY on screen
+	// (rail click, shortcut) flashes the pane edge once so the click visibly
+	// lands somewhere. Detected as the active tab's touchedAt advancing while
+	// its id stays put; a switch to a background tab changes id and never
+	// glows, because that change is already visible. Maximized/sheet panels
+	// are excluded — the glow is a docked-pane affordance.
+	const [revealFlash, setRevealFlash] = useState(false);
+	const prevActiveRef = useRef<{ id: string | null; touchedAt: number }>({ id: null, touchedAt: 0 });
+	const activePanelTabForGlow = panelTabs.tabs.find(tb => tb.id === panelTabs.activeId);
+	useEffect(() => {
+		const prev = prevActiveRef.current;
+		const current = {
+			id: activePanelTabForGlow?.id ?? null,
+			touchedAt: activePanelTabForGlow?.touchedAt ?? 0,
+		};
+		prevActiveRef.current = current;
+		if (!current.id || prev.id !== current.id || prev.touchedAt === 0 || prev.touchedAt === current.touchedAt) return;
+		if (!open || maximized) return;
+		setRevealFlash(true);
+		const timer = window.setTimeout(() => setRevealFlash(false), 650);
+		return () => window.clearTimeout(timer);
+	}, [activePanelTabForGlow, open, maximized]);
 	const layout = useShellLayout();
 	// A compact or medium window cannot keep a docked bot column beside the
 	// chat. The same pane becomes a SessionsSheet-style card over the transcript,
@@ -1214,7 +1236,7 @@ export function ContextPanel({
 	const sheetOpen = asSheet && open;
 	const panelClass = sheetOpen
 		? `ss-card bm-sheet gui-bot-manage-sheet${className ? ` ${className}` : ""}`
-		: `gui-pane-right gui-pane-right--inner${open && !asSheet ? "" : " gui-pane-right--inner--closed"}${maximized ? " gui-pane-right--maximized" : ""}${className ? ` ${className}` : ""}`;
+		: `gui-pane-right gui-pane-right--inner${open && !asSheet ? "" : " gui-pane-right--inner--closed"}${maximized ? " gui-pane-right--maximized" : ""}${revealFlash ? " gui-pane-right--reveal" : ""}${className ? ` ${className}` : ""}`;
 	// The width seam only exists while the panel is DOCKED. Maximized, the
 	// panel floats over the very card the seam is shared with, so the card's
 	// right edge sits under the panel and the "seam" is a line inside it —
