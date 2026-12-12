@@ -1,10 +1,17 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
+import { setLocale } from "@musepi/client-core";
 import {
+	builtinDescription,
+	builtinDisplayName,
+	heldBackPluginsFor,
+	isHeldBackOfficial,
 	isPluginLaneEntry,
 	manageablePluginCount,
 	officialPluginsFor,
 	type PluginPackageEntry,
+	packageKeyOf,
+	packageLabelOf,
 	pluginGroupOf,
 	pluginSurface,
 } from "../src/components/UnifiedPluginsView";
@@ -87,6 +94,67 @@ describe("plugin surface layering", () => {
 		expect(pluginGroupOf({ ...configurable, id: "exp", name: "exp", experimental: true })).toBe("experimental");
 		// 用户安装的模块不是官方包——它才是「已安装」。
 		expect(pluginGroupOf(installed)).toBe("installed");
+	});
+
+	it("holds listedByDefault:false officials out of the main list until enabled", () => {
+		const held = builtin({
+			id: "musepi-subagent-codex",
+			name: "subagent-codex",
+			listedByDefault: false,
+			state: "disabled",
+		});
+		const enabledHeld = {
+			...held,
+			id: "musepi-subagent-claude-code",
+			name: "subagent-claude-code",
+			state: "active" as const,
+		};
+		expect(isHeldBackOfficial(held)).toBe(true);
+		expect(isHeldBackOfficial(enabledHeld)).toBe(false);
+		expect(heldBackPluginsFor([held, enabledHeld, manageable]).map(e => e.name)).toEqual(["subagent-codex"]);
+		// 主列表不含被扣住的，设置库存面照常全量；启用后 pin 回主列表。
+		expect(officialPluginsFor("list", [held, enabledHeld]).map(e => e.name)).toEqual(["subagent-claude-code"]);
+		expect(officialPluginsFor("cards", [held, enabledHeld]).map(e => e.name)).toEqual([
+			"subagent-codex",
+			"subagent-claude-code",
+		]);
+		// 计数含主列表 + 更多区（面板能看到的全部，不重复）。
+		expect(manageablePluginCount([held, enabledHeld, manageable], [], "list")).toBe(3);
+	});
+
+	it("groups same-package modules under their daemon package identity", () => {
+		const a = builtin({ id: "voice-stt", name: "stt", packageName: "musepi-voice", packagePath: "/pkg/voice" });
+		const b = builtin({ id: "voice-tts", name: "tts", packageName: "musepi-voice", packagePath: "/pkg/voice" });
+		const solo = builtin({ id: "board", name: "board" });
+		expect(packageKeyOf(a)).toBe("/pkg/voice");
+		expect(packageKeyOf(a)).toBe(packageKeyOf(b));
+		expect(packageLabelOf(a)).toBe("musepi-voice");
+		// 没有 packagePath 的模块自成一组，不会被别的模块误并。
+		expect(packageKeyOf(solo)).toBe(solo.id);
+	});
+
+	it("resolves builtin display text from the package's own locale first", () => {
+		setLocale("zh-CN");
+		try {
+			const localized = builtin({
+				id: "musepi-voice",
+				name: "voice",
+				displayName: "MusePi Voice",
+				description: "Voice bundle",
+				displayNameI18n: { en: "MusePi Voice", "zh-CN": "MusePi 语音" },
+				descriptionI18n: { en: "Voice bundle", "zh-CN": "语音包" },
+			});
+			expect(builtinDisplayName(localized)).toBe("MusePi 语音");
+			expect(builtinDescription(localized)).toBe("语音包");
+			// 没有自带文案的旧注册表单元仍走 GUI 覆盖表（ext builtin shell 有现成译文）。
+			const legacy = builtin({ id: "shell", name: "shell", displayName: "Shell" });
+			expect(builtinDisplayName(legacy)).toBe("MusePi 桌面外壳");
+			// 两者皆无时回退 daemon 原文，不留空。
+			const bare = builtin({ id: "zzz-none", name: "zzz-none", displayName: "Zzz None" });
+			expect(builtinDisplayName(bare)).toBe("Zzz None");
+		} finally {
+			setLocale("en-US");
+		}
 	});
 
 	it("counts what the pane can show, without double-counting packaged modules", () => {

@@ -7,6 +7,7 @@ import {
 	sanitizeSkillName,
 	writeManagedSkill,
 } from "../autolearn/managed-skills";
+import { parkPendingLearning } from "../bots/learnings";
 import { isNameClaimedByAuthoredSkill } from "../extensibility/skills";
 import manageSkillDescription from "../prompts/tools/manage-skill.md" with { type: "text" };
 import type { ToolSession } from ".";
@@ -45,14 +46,69 @@ export class ManageSkillTool implements AgentTool<typeof manageSkillSchema> {
 	readonly loadMode = "essential" as const;
 	readonly summary = "Create, update, or delete an isolated managed skill";
 
-	constructor(private readonly refreshSkills?: () => Promise<void>) {}
+	constructor(
+		private readonly refreshSkills?: () => Promise<void>,
+		/** This session's bot id in the bot lane: writes park as pending
+		 *  learnings for approval instead of landing in the global dir. */
+		private readonly botId?: string,
+	) {}
 
 	static createIf(session: ToolSession): ManageSkillTool | null {
 		if (!session.settings.get("autolearn.enabled")) return null;
-		return new ManageSkillTool(session.refreshSkills);
+		return new ManageSkillTool(session.refreshSkills, session.botLane ? session.botId : undefined);
 	}
 
 	async execute(_id: string, params: ManageSkillParams): Promise<AgentToolResult> {
+		if (this.botId) {
+			// A bot's own conversation: managed-skill writes queue for the
+			// person's approval (bots/learnings.ts) instead of landing in the
+			// shared dir every other bot reads. Deleting a GLOBAL managed
+			// skill from here is refused outright — it is not this bot's to
+			// remove (approved per-bot skills are removed via the island
+			// queue's reject path or by the person, not by this tool).
+			if (params.action === "delete") {
+				return {
+					content: [
+						{
+							type: "text",
+							text: `Cannot delete managed skill "${params.name}" from a bot conversation: managed skills are shared, and removing one is the person's call in settings. Your own proposed skills wait for approval on the island instead.`,
+						},
+					],
+					isError: true,
+					details: { action: "delete", name: params.name },
+				};
+			}
+			if (!params.description || !params.body) {
+				throw new Error(`"${params.action}" requires both "description" and "body".`);
+			}
+			if (params.action === "create" && isNameClaimedByAuthoredSkill(sanitizeSkillName(params.name))) {
+				return {
+					content: [
+						{
+							type: "text",
+							text: `Cannot create managed skill "${params.name}": an authored skill of that name already exists, and managed skills cannot override authored ones. Choose a different name.`,
+						},
+					],
+					isError: true,
+					details: { action: "create", name: params.name, shadowed: true },
+				};
+			}
+			const queued = parkPendingLearning(this.botId, {
+				action: params.action,
+				name: params.name,
+				description: params.description,
+				body: params.body,
+			});
+			return {
+				content: [
+					{
+						type: "text",
+						text: `Queued managed skill "${params.name}" for the person's approval on the island (learning ${queued.id}). It is NOT active yet — continue without it and do not claim it exists.`,
+					},
+				],
+				details: { action: params.action, name: params.name, pendingApproval: true },
+			};
+		}
 		if (params.action === "delete") {
 			await deleteManagedSkill(params.name);
 			await this.refreshSkills?.();

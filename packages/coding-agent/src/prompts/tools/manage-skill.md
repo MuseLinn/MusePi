@@ -6,6 +6,8 @@ User-authored skills separate; tool NEVER edits them.
 - `action: "update"` — overwrites body; fails if skill absent.
 - `action: "delete"` — fails if skill absent.
 
+In a bot's own conversation, writes do not land directly in the shared managed dir: they queue as pending learnings for the person's approval on the island (create/update), and delete is refused — shared managed skills are removed by the person, not by a bot. A queued skill is not active; never claim it exists until the person approves it.
+
 `name`: kebab-case (lowercase letters, digits, hyphens).
 `description`: specific; drives discovery.
 No frontmatter in `body`; generated from `name` and `description`.

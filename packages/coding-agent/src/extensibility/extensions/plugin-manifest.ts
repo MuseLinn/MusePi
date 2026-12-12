@@ -24,6 +24,7 @@
  */
 import { readdir } from "node:fs/promises";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { isEacces, isEnoent, logger } from "@musepi/pi-utils";
 import type {
 	ConfigFieldDesc,
@@ -83,6 +84,21 @@ export interface ExtensionPluginMeta {
 	presetOnly?: boolean;
 	experimental?: boolean;
 	host?: ExtensionHostBinding;
+	/**
+	 * Owns package identity (`package.json` name + the directory holding it),
+	 * resolved from the same manifest every other field comes from. The GUI
+	 * groups a package's modules under one package row (dsh's package-level
+	 * plugin list), so the grouping key travels with the entry instead of
+	 * being re-derived from paths on the client.
+	 */
+	packageName?: string;
+	packagePath?: string;
+	/**
+	 * dsh `listedByDefault` 同形：清单显式声明为 false 时，能力中心把它扣在
+	 * 「更多官方插件」区，启用后 pin 回主列表（设置库存面不受影响）。
+	 * 只有字面 `false` 有意义，true/缺省同为默认显示。
+	 */
+	listedByDefault?: boolean;
 }
 
 function parseHostBinding(raw: unknown): ExtensionHostBinding | undefined {
@@ -123,8 +139,19 @@ export async function readExtensionPluginMeta(entryPath: string): Promise<Extens
 	const label = typeof raw.label === "string" && raw.label.trim() ? raw.label.trim() : undefined;
 	const description =
 		typeof raw.description === "string" && raw.description.trim() ? raw.description.trim() : undefined;
-	const icon = typeof raw.icon === "string" && raw.icon.trim() ? raw.icon.trim() : undefined;
+	let icon = typeof raw.icon === "string" && raw.icon.trim() ? raw.icon.trim() : undefined;
+	// 相对路径图标（dsh 式 `./icon.svg`）绝对化为 file://，GUI 才能直接渲染；
+	// 文件不存在时保留声明原文（渲染端按普通字形回退，不留空）。标识符式
+	// 图标名（`wrench`/`lucide:wrench`）与 emoji 不是路径，不动。
+	if (icon && !/^(?:https?:\/\/|file:\/\/)/.test(icon) && !/^[a-z0-9][a-z0-9:-]*$/i.test(icon)) {
+		const candidate = path.resolve(manifest.root, icon);
+		if (await Bun.file(candidate).exists()) icon = pathToFileURL(candidate).href;
+	}
 	const presetOnly = raw.presetOnly === true;
+	const listedByDefault = raw.listedByDefault === false ? false : undefined;
+	const packageName =
+		typeof manifest.pkg.name === "string" && manifest.pkg.name.trim() ? manifest.pkg.name.trim() : undefined;
+	const packagePath = packageName !== undefined ? manifest.root : undefined;
 	// 语言文案只在包里带了 locale 文件时读目录；没有就是空表,不产生多余字段。
 	const locale = manifest.root ? await readLocaleText(manifest.root) : { titles: {}, descriptions: {} };
 	const labelText = Object.keys(locale.titles).length > 0 ? localizedPluginText(label, locale.titles) : undefined;
@@ -140,7 +167,9 @@ export async function readExtensionPluginMeta(entryPath: string): Promise<Extens
 		!description &&
 		!icon &&
 		!presetOnly &&
-		!experimental
+		!experimental &&
+		!packageName &&
+		listedByDefault === undefined
 	) {
 		return null;
 	}
@@ -157,6 +186,9 @@ export async function readExtensionPluginMeta(entryPath: string): Promise<Extens
 		...(presetOnly ? { presetOnly } : {}),
 		...(experimental ? { experimental } : {}),
 		...(host ? { host } : {}),
+		...(packageName ? { packageName } : {}),
+		...(packagePath ? { packagePath } : {}),
+		...(listedByDefault === false ? { listedByDefault: false } : {}),
 	};
 }
 
@@ -170,6 +202,7 @@ interface ManifestBlock {
 	presetOnly?: unknown;
 	experimental?: unknown;
 	host?: unknown;
+	listedByDefault?: unknown;
 }
 
 interface PackageManifest {

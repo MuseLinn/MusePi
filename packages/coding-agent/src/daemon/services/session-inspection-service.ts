@@ -28,7 +28,7 @@ export class SessionInspectionService implements DaemonService {
 		"session.thinkingInfo": "thinkingInfo",
 	} as const;
 
-	constructor(private readonly host: Pick<DaemonSessionHost, "get">) {}
+	constructor(private readonly host: Pick<DaemonSessionHost, "get" | "snapshot" | "projectionsSnapshot">) {}
 
 	async contextUsage(params: unknown): Promise<unknown> {
 		// Live context-window usage (TUI status-line parity): the
@@ -37,7 +37,13 @@ export class SessionInspectionService implements DaemonService {
 		// estimate when the experimental settings are enabled.
 		const p = (params ?? {}) as { sessionId: string };
 		const live = this.host.get(p.sessionId);
-		if (!live) throw new Error(`Unknown session: ${p.sessionId}`);
+		if (!live) {
+			// Pure-read fallback (opencode parity): a history session nobody has
+			// activated yet still answers from its persisted projection — the
+			// ring already renders from exactly this value.
+			const projection = this.host.projectionsSnapshot(p.sessionId)?.values?.contextUsage;
+			return projection ?? null;
+		}
 		const stats = live.agentSession.getSessionStats();
 		const usage = stats.contextUsage ?? null;
 		if (!usage) return usage;
@@ -152,7 +158,35 @@ export class SessionInspectionService implements DaemonService {
 		// effort ladder). Powers the GUI selector's disabled levels.
 		const p = (params ?? {}) as { sessionId: string };
 		const live = this.host.get(p.sessionId);
-		if (!live) throw new Error(`Unknown session: ${p.sessionId}`);
+		if (!live) {
+			// Pure-read fallback: answer from the persisted snapshot state
+			// (level/model/efforts ladder) instead of forcing an activation
+			// just to read the thinking controls. Ceiling/resolved are
+			// live-only signals and stay undefined until activation.
+			const snap = await this.host.snapshot(p.sessionId, { tailEntries: 200 });
+			const state = (snap.state ?? {}) as {
+				model?: { id?: string; provider?: string; name?: string; api?: string };
+				thinkingLevel?: string;
+			};
+			let efforts: string[] = [];
+			if (state.model?.id) {
+				try {
+					efforts = getSupportedEfforts(state.model as never).map(e => String(e));
+				} catch {
+					efforts = [];
+				}
+			}
+			return {
+				ceiling: undefined,
+				level: state.thinkingLevel,
+				auto: state.thinkingLevel === "auto",
+				resolved: undefined,
+				efforts,
+				model: state.model?.id
+					? { id: state.model.id, name: state.model.name ?? state.model.id, provider: state.model.provider }
+					: null,
+			};
+		}
 		// AgentSession exposes the live controls on its model bus. The
 		// current model rides along so the settings card can label the
 		// live session's model without a separate snapshot round-trip.

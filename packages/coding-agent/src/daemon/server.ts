@@ -337,6 +337,7 @@ import {
 	setVersionExemption,
 } from "../extensibility/plugins/compat/compatibility-store";
 import { mergePluginTrackRows, uninstallIdentityOf } from "../extensibility/plugins/profile/plugin-management";
+import { setKnowledgeChangeListener } from "../knowledge/store";
 import { USER_INTERRUPT_LABEL } from "../session/messages";
 import { collectTurns } from "../session/summary-transcript";
 import { dropManagedBrowserBridge } from "../tools/browser/managed-bridge";
@@ -346,6 +347,7 @@ import { openPath } from "../utils/open";
 import { installWindowsSpawnGuard } from "../utils/windows-spawn-guard";
 import { type ArtifactServerHandle, startArtifactServer, tryStartArtifactServer } from "./artifact-server";
 import { applyPluginChangeToSessions, type LiveApplySummary, type LiveApplyTarget } from "./live-plugin-apply";
+import { readPauseSidecar } from "./pause-sidecar";
 import { AgentsService } from "./services/agents-service";
 import { ApprovalService } from "./services/approval-service";
 import { ArchiveService } from "./services/archive-service";
@@ -1145,11 +1147,7 @@ export class DaemonServer {
 					if (live) this.#resumeLiveByConn.set(conn, live as LiveSession);
 					else this.#resumeLiveByConn.delete(conn);
 				},
-				setResumePending: (conn, pending) => {
-					this.#resumePendingByConn.set(conn, pending as unknown as Promise<LiveSession | null>);
-				},
 				resolveLive: sessionId => this.#host.get(sessionId),
-				activateLive: sessionId => this.#host.activate(sessionId),
 				projectionsSnapshot: sessionId => this.#host.projectionsSnapshot(sessionId),
 				cronSessionIds: () => this.#services.get<ScheduleService>("schedule").sessionIds(),
 				firstUserMessage: sessionId => this.#services.get<ViewStoreService>("views").firstUserMessage(sessionId),
@@ -1196,6 +1194,9 @@ export class DaemonServer {
 		this.#services.register(new MemoryService(this.#host));
 		// Project notes/plans/todos (right-panel knowledge), stored under the agent dir.
 		this.#services.register(new KnowledgeService(this.#host));
+		// Every knowledge write (panel RPC and the `knowledge` tool share the
+		// store) broadcasts so mounted panels re-read instead of going stale.
+		setKnowledgeChangeListener(() => this.#services.get<EventService>("events").broadcastKnowledgeChanged());
 		// Agent presets: modes editor surface + agentPresets parity routes.
 		this.#services.register(
 			new PresetsService({
@@ -1536,13 +1537,6 @@ export class DaemonServer {
 	 *  by the client's sessionId guard, or mixed). WeakMap so a dropped
 	 *  connection never leaks its LiveSession reference. */
 	#resumeLiveByConn = new WeakMap<object, LiveSession>();
-
-	/** Background-activation attach, PER CONNECTION: a snapshot-first
-	 *  resume of a history session registers the in-flight activation here;
-	 *  catchupIfNeeded consumes it and attaches this connection when the
-	 *  activation lands (touch + subscribe replay the same pending
-	 *  approvals/asks/projection baseline an eager attach would have). */
-	#resumePendingByConn = new WeakMap<object, Promise<LiveSession | null>>();
 
 	/** Lazily start the LAN pair endpoint (pair.resolve only). Bound to
 	 *  0.0.0.0 so the mobile app can fetch the full collab link from a
@@ -2399,30 +2393,17 @@ export class DaemonServer {
 		// connections (A could attach to B's just-resumed session).
 		const live = this.#resumeLiveByConn.get(conn);
 		this.#resumeLiveByConn.delete(conn);
-		const pending = this.#resumePendingByConn.get(conn);
-		this.#resumePendingByConn.delete(conn);
 		try {
 			if (typeof p.cursor === "number") {
 				await this.#host.catchup(p.sessionId, p.cursor, conn);
 			}
 		} finally {
+			// Only an already-live session attaches here. A history session
+			// opened snapshot-only stays detached until first send/subscribe
+			// activates it (send subscribes this connection itself).
 			if (live) {
 				this.#host.touch(live.sessionId);
 				await this.#host.subscribe(live.sessionId, conn);
-			} else if (pending) {
-				// Snapshot-first resume of a history session: the response is
-				// already written, so attach when the background activation
-				// lands instead of holding this connection's request loop
-				// behind it. subscribe() replays pending approvals/asks and
-				// the projection baseline, converging to the eager-attach
-				// state; a failed activation (null) stays snapshot-only.
-				void pending
-					.then(async activated => {
-						if (!activated) return;
-						this.#host.touch(activated.sessionId);
-						await this.#host.subscribe(activated.sessionId, conn);
-					})
-					.catch(() => {});
 			}
 		}
 	}
@@ -3457,8 +3438,12 @@ export class DaemonServer {
 				// `pause-state` envelopes once subscribed.
 				const p = (params ?? {}) as { sessionId?: string };
 				if (!p.sessionId) throw new Error("sessionId required");
-				const live = this.#host.get(p.sessionId) ?? (await this.#host.activate(p.sessionId));
-				return { paused: live.pauseGate.paused, pausedAt: live.pauseGate.pausedAt ?? null };
+				// Pure read: answer from the persisted sidecar when the session
+				// is not live — reading pause state must not activate it (the
+				// GUI fires this on every open).
+				const live = this.#host.get(p.sessionId);
+				if (live) return { paused: live.pauseGate.paused, pausedAt: live.pauseGate.pausedAt ?? null };
+				return readPauseSidecar(p.sessionId, JOURNAL_DIR);
 			}
 			case "session.pause": {
 				const p = (params ?? {}) as { sessionId?: string };
@@ -4223,6 +4208,10 @@ export class DaemonServer {
 			case "github.prComment": {
 				// 实现归 GitHubService（github.* 面语义不变）。
 				return this.#services.get<GitHubService>("github").prComment(params ?? {});
+			}
+			case "github.summary": {
+				// 手动触发的 AI 摘要（编译归 GitHubService；模型未配置时直接报错，不拉 gh）。
+				return this.#services.get<GitHubService>("github").summary(params ?? {});
 			}
 			case "github.authStatus": {
 				// 实现归 GitHubService（github.* 面语义不变）。
@@ -7380,6 +7369,14 @@ export class DaemonServer {
 			case "bot.sections": {
 				return this.#services.get<BotService>("bots").sections();
 			}
+			case "bot.learnings": {
+				return this.#services.get<BotService>("bots").learnings((params ?? {}) as { id?: unknown });
+			}
+			case "bot.learningDecide": {
+				return this.#services
+					.get<BotService>("bots")
+					.learningDecide((params ?? {}) as { id?: unknown; learningId?: unknown; approve?: unknown });
+			}
 			case "bot.sectionsSave": {
 				return this.#services.get<BotService>("bots").sectionsSave((params ?? {}) as { sections?: unknown });
 			}
@@ -7605,7 +7602,15 @@ export async function startDaemon(
 			} catch (error) {
 				logger.warn("Extension mode preload failed", { cwd, error: String(error) });
 			}
+			// Same loop, second warm-up: fill the per-cwd discovery cache so a
+			// first send into a known workspace doesn't pay full discovery
+			// inline (opencode loads its global config once at boot; ours is
+			// per-cwd by design, so prewarm is the equivalent).
+			await host.prewarmDiscovery(cwd);
 		}
+		// Sessions whose cwd is not a registered workspace (CLI-created,
+		// parent-dir sessions): warm those too, most-recent first.
+		await host.prewarmRecentSessionDiscovery();
 	})();
 
 	// Process-global freeze state rides to every subscribed GUI (daemon-wide

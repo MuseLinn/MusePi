@@ -11,6 +11,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	capWindowEnd,
 	resolveTranscriptWindow,
+	TRANSCRIPT_FIRST_FRAME_ROWS,
 	TRANSCRIPT_WINDOW_MAX,
 	TRANSCRIPT_WINDOW_SIZE,
 	TRANSCRIPT_WINDOW_STEP,
@@ -24,6 +25,15 @@ import {
 const rows = (n: number) => Array.from({ length: n }, (_, i) => `row-${i}`);
 
 describe("transcript window", () => {
+	test("first-frame window is a strict prefix of the resting window", () => {
+		// Cold mounts paint TRANSCRIPT_FIRST_FRAME_ROWS rows, then Transcript
+		// expands upward to TRANSCRIPT_WINDOW_SIZE — the expansion delta must
+		// stay positive and the first-frame start must be the expansion base.
+		expect(TRANSCRIPT_FIRST_FRAME_ROWS).toBeLessThan(TRANSCRIPT_WINDOW_SIZE);
+		expect(tailWindowStart(500, TRANSCRIPT_FIRST_FRAME_ROWS)).toBe(500 - TRANSCRIPT_FIRST_FRAME_ROWS);
+		expect(tailWindowStart(10, TRANSCRIPT_FIRST_FRAME_ROWS)).toBe(0);
+	});
+
 	test("a window following the tail is exactly the newest rows", () => {
 		const { visible, earlierCount, laterCount } = resolveTranscriptWindow(rows(500), {
 			start: tailWindowStart(500),

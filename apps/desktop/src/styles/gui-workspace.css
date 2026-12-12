@@ -4238,6 +4238,25 @@
 	color: var(--color-text-muted);
 	padding: 4px 2px 6px;
 }
+/* 同包多模块的包头：只在组内出现第二个包时留间距，首个包头不额外空行。 */
+.gui-ext-package-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 10px 4px 2px;
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	font-weight: 650;
+}
+.gui-ext-group-title + .gui-ext-package-head {
+	padding-top: 2px;
+}
+.gui-ext-package-count {
+	font-size: 11px;
+	font-weight: 550;
+	opacity: 0.75;
+}
 /* Overview filter row: stat cards double as scope filters and the preset
  * selector names the session plane. */
 .gui-ext-preset-select {
@@ -6838,15 +6857,6 @@ button.traj-error-note:hover {
 }
 
 /* PR/issue center — check rollup dots, merge/review lines, create form. */
-.gui-pr-meta {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px 10px;
-	font-size: 11.5px;
-	color: var(--color-text-muted);
-}
-
 /* ── Diff size: the row's change bar plus its +A −D counts ─────────────
  * One glance answers "how big is this PR", which a title alone cannot. The bar
  * is a fixed five-cell strip (git's own proportion made readable at a glance
@@ -6916,11 +6926,6 @@ button.traj-error-note:hover {
 
 .gui-pr-merge--conflict {
 	color: var(--color-warning, #f87171);
-}
-
-.gui-pr-actions {
-	display: flex;
-	gap: 6px;
 }
 
 .gui-pr-create {
@@ -7103,16 +7108,6 @@ button.traj-error-note:hover {
 	grid-template-columns: auto minmax(0, 1fr);
 	align-items: center;
 	gap: 8px;
-	min-width: 0;
-}
-
-.gui-pr-filter-row .gui-issue-filters {
-	display: flex;
-	grid-column: 2;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 6px;
 	min-width: 0;
 }
 
@@ -7303,6 +7298,29 @@ button.traj-error-note:hover {
 	padding: 2px 4px 8px;
 }
 
+/* One sliding thumb per independently-selected rail group (shared
+ * mechanism: lib/use-sliding-thumb.ts). The wash matches the row's own
+ * former active fill (accent 16%) at the row's radius; the active row
+ * itself goes transparent so the thumb is the fill that travels. */
+.gui-pr-thumb-group {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	--slide-thumb-bg: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	--slide-thumb-radius: var(--radius-md);
+}
+
+.gui-pr-thumb-group .gui-side-panel-row {
+	position: relative;
+	z-index: 1;
+}
+
+.gui-pr-thumb-group .gui-side-panel-row--active,
+.gui-pr-thumb-group .gui-side-panel-row--active:hover {
+	background: transparent;
+}
+
 .gui-pr-scope-heading {
 	padding: 8px 8px 4px;
 	font-size: 10.5px;
@@ -7487,11 +7505,12 @@ button.traj-error-note:hover {
 	font-weight: 600;
 }
 
+/* The toolbar is the subtabs alone now: search lives at the top of each
+ * list column, sort and refresh have their own permanent homes (rail,
+ * footbar), so there is nothing left to lay out beside the tabs. */
 .gui-pr-toolbar {
-	display: grid;
-	grid-template-columns: auto minmax(220px, 1fr);
+	display: flex;
 	align-items: center;
-	gap: 12px;
 	border-bottom: 1px solid var(--border);
 	margin-bottom: 6px;
 }
@@ -7499,13 +7518,6 @@ button.traj-error-note:hover {
 .gui-pr-toolbar .gui-pane-subtabs {
 	border-bottom: 0;
 	margin-bottom: 0;
-}
-
-@container (max-width: 560px) {
-	.gui-pr-toolbar {
-		grid-template-columns: minmax(0, 1fr);
-		gap: 0;
-	}
 }
 
 /* 看板搜索行：胶囊占满内容宽（面板是横向 flex，继承 200px 基准宽）。 */
@@ -7539,41 +7551,48 @@ button.traj-error-note:hover {
 	padding: 28px 8px;
 }
 
-/* 头部项目切换器：看板自己的项目记忆，切换不影响 app 其余部分
+/* 轨内仓库切换器：看板自己的项目记忆，切换不影响 app 其余部分
  *  （details/summary 承载，选一项即关）。 */
-.gui-prboard-picker {
+.gui-pr-repo-picker {
 	position: relative;
+	margin-bottom: 10px;
 }
 
-.gui-prboard-picker > summary {
-	display: inline-flex;
+.gui-pr-repo-picker > summary {
+	display: flex;
 	align-items: center;
-	gap: 4px;
-	max-width: 220px;
-	padding: 2px 8px;
-	border-radius: var(--radius);
+	gap: 7px;
+	width: 100%;
+	padding: 7px 10px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface, transparent);
 	font-size: 12.5px;
-	color: var(--color-text-faint);
+	font-weight: 550;
+	color: var(--color-text);
 	list-style: none;
 	cursor: pointer;
 	user-select: none;
 }
 
-.gui-prboard-picker > summary::-webkit-details-marker {
+.gui-pr-repo-picker > summary::-webkit-details-marker {
 	display: none;
 }
 
-.gui-prboard-picker > summary:hover {
-	background: color-mix(in oklab, var(--color-text) 8%, transparent);
-	color: var(--color-text);
+.gui-pr-repo-picker > summary:hover {
+	border-color: var(--color-accent);
 }
 
-.gui-prboard-picker[open] > summary {
-	background: color-mix(in oklab, var(--color-text) 8%, transparent);
-	color: var(--color-text);
+.gui-pr-repo-picker > summary:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
 }
 
-.gui-prboard-picker-menu {
+.gui-pr-repo-picker[open] > summary {
+	border-color: var(--color-accent);
+}
+
+.gui-pr-repo-picker-menu {
 	position: absolute;
 	top: calc(100% + 4px);
 	left: 0;
@@ -7591,7 +7610,7 @@ button.traj-error-note:hover {
 	overflow-x: clip;
 }
 
-.gui-prboard-picker-item {
+.gui-pr-repo-picker-item {
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -7602,11 +7621,11 @@ button.traj-error-note:hover {
 	color: var(--color-text);
 }
 
-.gui-prboard-picker-item:hover {
+.gui-pr-repo-picker-item:hover {
 	background: color-mix(in oklab, var(--color-text) 8%, transparent);
 }
 
-.gui-prboard-picker-item--active {
+.gui-pr-repo-picker-item--active {
 	color: var(--color-accent);
 }
 
@@ -7790,10 +7809,6 @@ button.traj-error-note:hover {
 	font-size: 12px;
 }
 
-.gui-pr-detail .gui-pr-actions {
-	flex-wrap: wrap;
-}
-
 /* 详情里可移除芯片（标签/审查者）上的 × 钮。 */
 .gui-chip-x {
 	margin-left: 3px;
@@ -7899,16 +7914,17 @@ button.traj-error-note:hover {
 	animation: gui-pr-pending-pulse 1.6s ease-in-out infinite;
 }
 
-/* 问题过滤行：标签/作者输入与状态分段并排，窄屏换行。 */
-.gui-issue-filters {
+/* Issue rail inputs (label/author server filters): full-width pills
+ * stacked in the rail, where the state rows above them already live. */
+.gui-pr-rail-inputs {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
+	flex-direction: column;
 	gap: 6px;
+	padding: 2px 8px 4px;
 }
 
-.gui-issue-filters input {
-	width: 130px;
+.gui-pr-rail-input {
+	width: 100%;
 	border: 1px solid var(--color-border);
 	border-radius: 999px;
 	background: var(--color-bg, transparent);
@@ -7917,7 +7933,12 @@ button.traj-error-note:hover {
 	font-size: 11.5px;
 }
 
-/* ── Board refresh: card rows, label chips, sort, footbar, detail rail ── */
+.gui-pr-rail-input:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+/* ── Board refresh: card rows, label chips, footbar, detail rail ── */
 
 /* Rows are cards in one flex column: the gap is the separation the old
  * sunken wrapper box used to paint, now spacing instead of a second
@@ -8050,25 +8071,8 @@ button.traj-error-note:hover {
 	white-space: nowrap;
 }
 
-/* Sort select in the filter row, same control recipe as the merge picker. */
-.gui-pr-sort {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	font-size: 11.5px;
-	color: var(--color-text-faint);
-}
-
-.gui-pr-sort select {
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-lg);
-	background: var(--color-bg, transparent);
-	color: var(--color-text);
-	padding: 4px 6px;
-	font-size: 12px;
-}
-
-/* Slim status bar under the workspace: visible count + last refresh. */
+/* Slim status bar under the workspace: visible count + last refresh,
+ * with the refresh action itself at the far right. */
 .gui-pr-footbar {
 	display: flex;
 	align-items: center;
@@ -8078,6 +8082,40 @@ button.traj-error-note:hover {
 	font-size: 11px;
 	color: var(--color-text-faint);
 	font-variant-numeric: tabular-nums;
+}
+
+.gui-pr-footbar-right {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-pr-footbar-refresh {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-pr-footbar-refresh:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+
+.gui-pr-footbar-refresh:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-pr-footbar-refresh:disabled {
+	opacity: 0.55;
+	cursor: default;
 }
 
 /* Create-PR disclosure: one quiet row over the list; the form opens
@@ -8171,6 +8209,58 @@ button.traj-error-note:hover {
 	flex-direction: column;
 	gap: 14px;
 	min-width: 0;
+}
+
+/* Manual AI summary card: quiet until clicked (mounting spends no
+ * token), accent-tinted border so the slot reads as the one generated
+ * block on the page. */
+.gui-pr-ai-summary {
+	border: 1px solid color-mix(in oklab, var(--color-accent) 35%, transparent);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-accent) 6%, var(--color-surface-sunken, transparent));
+	padding: 10px 12px;
+	min-width: 0;
+}
+
+.gui-pr-ai-summary-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11.5px;
+	font-weight: 600;
+	color: var(--color-accent);
+	margin-bottom: 8px;
+}
+
+.gui-pr-ai-regenerate {
+	margin-left: auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-pr-ai-regenerate:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+
+.gui-pr-ai-regenerate:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-pr-ai-summary-body {
+	font-size: 12.5px;
+	line-height: 1.6;
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 .gui-pr-body-card {

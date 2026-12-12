@@ -30,7 +30,6 @@ import {
 	PluginManifestSections,
 	pluginStateLabel,
 	sourceLevelLabel,
-	UnifiedPluginsView,
 } from "./UnifiedPluginsView";
 
 /**
@@ -689,9 +688,8 @@ export function ExtensionsCenter({
 					{t("tools.extInventory")}
 					<span className="gui-ext-tab-count">{(extensions ?? []).length}</span>
 				</button>
-				{/* 插件 tab:完整库存(UnifiedPluginsView, variant=cards)—— 内置插件
-				 * 单元（含只读包与预设专用 persona）与插件包同屏，行内带技术身份；
-				 * 能力中心的「插件」只收可启停/可配置的 manage 层。 */}
+				{/* 插件 tab:库存已并入能力中心单一管理面（全部库存模式），这里只留
+				 * 深链——第二份库存树与能力中心互斥维护是此前的重复面。 */}
 				<button
 					type="button"
 					role="tab"
@@ -746,15 +744,27 @@ export function ExtensionsCenter({
 				) : view === "diagnostics" ? (
 					<DiagnosticsView rpc={rpc} extensions={extensions} tabs={tabs} />
 				) : view === "plugins" ? (
-					<UnifiedPluginsView
-						rpc={rpc}
-						plugins={plugins}
-						pluginsError={pluginsError}
-						onTogglePackage={togglePlugin}
-						onOpenMarketplace={() => setView("marketplace")}
-						onError={reportError}
-						variant="cards"
-					/>
+					// 插件库存已并入能力中心单一管理面（全部库存模式）；这里只留深链，
+					// 不再渲染第二份 UnifiedPluginsView 库存树。
+					<div className="gui-ext-empty-state">
+						<Icon name="plug-2" className="h-5 w-5 opacity-40" />
+						<div className="gui-ext-empty-state-title">{t("tools.extPluginsMovedTitle")}</div>
+						<p className="gui-ext-empty-state-desc">{t("tools.extPluginsMovedDesc")}</p>
+						<button
+							type="button"
+							className="gui-btn"
+							onClick={() =>
+								window.dispatchEvent(
+									new CustomEvent("musepi-open-capability", {
+										detail: { tab: "plugins", pluginsMode: "inventory" },
+									}),
+								)
+							}
+						>
+							<Icon name="plug-2" className="h-3.5 w-3.5" />
+							{t("tools.extPluginsOpenCapability")}
+						</button>
+					</div>
 				) : view === "marketplace" ? (
 					<MarketplaceView rpc={rpc} />
 				) : (

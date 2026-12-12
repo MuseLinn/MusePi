@@ -160,6 +160,35 @@ export function planSteps(body: string): { done: number; total: number } | undef
 	return total > 0 ? { done, total } : undefined;
 }
 
+/**
+ * Change notification for the ONE write path every knowledge writer shares
+ * (the daemon RPC service and the `knowledge` tool both land here). The
+ * daemon host registers one listener that broadcasts `knowledge.changed`
+ * to GUI clients; without it a panel mounted in another window — or simply
+ * mounted before the agent saved — kept showing the pre-write lists until
+ * refocused. Emission is best-effort: a throwing listener never fails the
+ * write it reports.
+ */
+let changeListener: (() => void) | null = null;
+
+export function setKnowledgeChangeListener(listener: (() => void) | null): void {
+	changeListener = listener;
+}
+
+function emitKnowledgeChanged(): void {
+	try {
+		changeListener?.();
+	} catch {
+		// Notification is advisory; the write already landed.
+	}
+}
+
+/** Notify listeners of a knowledge write made outside this module (the RPC
+ *  service's own direct file writes), so every writer shares one signal. */
+export function notifyKnowledgeChanged(): void {
+	emitKnowledgeChanged();
+}
+
 /** Filename stamp for a new item: sortable, filesystem-safe. */
 function stamp(): string {
 	return new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -220,6 +249,7 @@ export async function createNote(slug: string, body: string): Promise<KnowledgeN
 	const file = path.join(dir, `${id}.md`);
 	await fs.writeFile(file, body, "utf8");
 	const st = await fs.stat(file);
+	emitKnowledgeChanged();
 	return {
 		id,
 		body,
@@ -251,12 +281,14 @@ export async function updateNote(slug: string, id: string, body: string, expecte
 		if (current !== expected) throw new KnowledgeConflictError("note", id);
 	}
 	await fs.writeFile(file, body, "utf8");
+	emitKnowledgeChanged();
 }
 
 export async function deleteNote(slug: string, id: string): Promise<boolean> {
 	if (!isValidKnowledgeId(id)) throw new Error("invalid note id");
 	try {
 		await fs.unlink(path.join(notesDir(slug), `${id}.md`));
+		emitKnowledgeChanged();
 		return true;
 	} catch {
 		return false;
@@ -292,6 +324,8 @@ async function writeTodos(slug: string, todos: KnowledgeTodo[]): Promise<void> {
 	const tmp = `${file}.tmp-${process.pid}`;
 	await fs.writeFile(tmp, JSON.stringify(todos, null, 2), "utf8");
 	await fs.rename(tmp, file);
+	// Every todo mutation (create/update/delete/replace/import) lands here.
+	emitKnowledgeChanged();
 }
 
 export async function createTodo(slug: string, text: string): Promise<KnowledgeTodo> {
@@ -503,6 +537,7 @@ export async function savePlan(slug: string, body: string, id?: string, expected
 		planId = `${stamp()}-${titleSlug}`;
 	}
 	await fs.writeFile(path.join(dir, `${planId}.md`), body, "utf8");
+	emitKnowledgeChanged();
 	const heading = /^#\s+(.+)$/m.exec(body);
 	return { id: planId, title: heading ? heading[1]!.trim() : planId, createdAt: planId.slice(0, 15), body };
 }
@@ -511,6 +546,7 @@ export async function deletePlan(slug: string, id: string): Promise<boolean> {
 	if (!isValidKnowledgeId(id)) throw new Error("invalid plan id");
 	try {
 		await fs.unlink(path.join(plansDir(slug), `${id}.md`));
+		emitKnowledgeChanged();
 		return true;
 	} catch {
 		return false;

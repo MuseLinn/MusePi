@@ -46,7 +46,7 @@
  * value is `{ render(root), measure?(body), expect?, capture? }`. See
  * `scripts/gui-probe-scenarios/` for worked examples.
  */
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -367,7 +367,11 @@ function pageHtml(theme: string, bootName: string, scenario: string): string {
 <style>
   /* Point 4: a bare page has no inherited colour. */
   html { color: var(--color-text); }
-  body { margin: 0; padding: 20px; }
+  /* The probe page is viewport-sized like the real window: fluid stages
+   * (height: 100%) fill the capture instead of leaving the canvas showing
+   * around a short fixed-size stage. Fixed-size stages are unaffected. */
+  html, body, #root { height: 100%; }
+  body { margin: 0; padding: 20px; box-sizing: border-box; }
 
   /* Point 7: the desktop shell is deliberately transparent at html/body so the
    * native window material shows through; gui-base.css then paints the canvas
@@ -532,7 +536,9 @@ with open(os.path.join(frames_dir, "clip.json")) as f:
 with open(os.path.join(frames_dir, "stamps.json")) as f:
     stamps = json.load(f)
 paths = sorted(glob.glob(os.path.join(frames_dir, "f*.png")))
-assert paths and len(paths) == len(stamps), (len(paths), len(stamps))
+assert paths, "no frames captured"
+n = min(len(paths), len(stamps))
+paths, stamps = paths[:n], stamps[:n]
 scale = Image.open(paths[0]).width / meta["viewportCssWidth"]
 box = (int(meta["x"] * scale), int(meta["y"] * scale), int((meta["x"] + meta["width"]) * scale), int((meta["y"] + meta["height"]) * scale))
 
@@ -607,12 +613,14 @@ async function recordScenarioGif(args: {
 	const stamps: number[] = [];
 	let frameCount = 0;
 	const t0 = Date.now();
-	client.on("Page.screencastFrame", async (event: { data: string; sessionId: number }) => {
+	client.on("Page.screencastFrame", (event: { data: string; sessionId: number }) => {
+		// Synchronous write: an async write still in flight at stop time left
+		// stamps claiming frames that never landed (162 files vs 165 stamps).
 		const name = `f${String(frameCount).padStart(3, "0")}.png`;
-		await Bun.write(join(framesDir, name), Buffer.from(event.data, "base64"));
+		writeFileSync(join(framesDir, name), Buffer.from(event.data, "base64"));
 		stamps.push(Date.now() - t0);
 		frameCount += 1;
-		await client.send("Page.screencastFrameAck", { sessionId: event.sessionId }).catch(() => {});
+		void client.send("Page.screencastFrameAck", { sessionId: event.sessionId }).catch(() => {});
 	});
 	await client.send("Page.startScreencast", {
 		format: "png",

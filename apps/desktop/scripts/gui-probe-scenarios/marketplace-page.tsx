@@ -104,8 +104,8 @@ const BUNDLED_POOL = [
 ];
 
 const page = (node: ReactNode) => (
-	<div className="gui-main" style={{ width: 1080, height: 760 }}>
-		<div className="gui-page-card flex min-h-0 flex-1 flex-col" style={{ width: 1080, height: 760 }}>
+	<div className="gui-main" style={{ width: "100%", height: "100%" }}>
+		<div className="gui-page-card flex min-h-0 flex-1 flex-col" style={{ width: "100%", height: "100%" }}>
 			{node}
 		</div>
 	</div>

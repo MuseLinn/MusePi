@@ -148,6 +148,15 @@ export function HeightMorph({
 		node.style.overflow = "hidden";
 		void node.offsetHeight;
 
+		// The target is mutable: panel content often lands AFTER the morph
+		// starts (a fetch resolves mid-spring, a list grows or shrinks).
+		// Retargeting in the progress callback below keeps the spring chasing
+		// the real height instead of settling at the stale one and snapping
+		// to natural layout on release — the "opens halfway, then jumps" bug,
+		// in both directions (a skeleton replaced by shorter content snapped
+		// DOWN on release the same way).
+		let targetHeight = target;
+		let fromHeight = from;
 		const spring: SpringOptions = {
 			from: 0,
 			to: 1,
@@ -175,12 +184,29 @@ export function HeightMorph({
 		stop = animateSpring(
 			spring,
 			(progress: number, _elapsed: number, velocity: number) => {
+				// Content changed size mid-flight (async panel data landing,
+				// either way): retarget and re-anchor `from` so the CURRENT
+				// height is preserved — h = from' + (T' - from') * p  =>
+				// from' = (h - T'*p) / (1-p). scrollHeight reads the full
+				// content height under the clip. The progress<1 guard keeps
+				// the overshoot tail (p>1) on the original target: by then
+				// the remaining travel is sub-pixel and a late retarget
+				// would only re-anchor the bounce.
+				const natural = node.scrollHeight;
+				// natural > 0: a zero read is no-layout environments (tests)
+				// or a genuinely empty body — the empty case already arrived
+				// as target 0 at measure time, so never retarget onto it.
+				if (natural > 0 && Math.abs(natural - targetHeight) > 1 && progress < 1) {
+					const current = fromHeight + (targetHeight - fromHeight) * progress;
+					targetHeight = natural;
+					fromHeight = (current - targetHeight * progress) / Math.max(0.05, 1 - progress);
+				}
 				// The height follows the spring's RAW progress, including the
 				// overshoot past 1 — that overshoot IS the morph. The
 				// container is clipped, so a height past the target simply
 				// means the box is taller than its content for a moment;
 				// the content does not move.
-				node.style.height = `${from + (target - from) * progress}px`;
+				node.style.height = `${fromHeight + (targetHeight - fromHeight) * progress}px`;
 				// Release as soon as the spring has CONVERGED, rather than
 				// waiting for the hard cap: past this point the remaining
 				// motion is under a pixel and only the clip is visible.
@@ -194,8 +220,8 @@ export function HeightMorph({
 				// UP the spring passes within half a pixel of the target
 				// before sailing past it, and releasing there would cut the
 				// overshoot — the very thing the spring is for.
-				const remainingPx = Math.abs(target - from) * Math.abs(progress - 1);
-				const movingPx = Math.abs(target - from) * Math.abs(velocity);
+				const remainingPx = Math.abs(targetHeight - fromHeight) * Math.abs(progress - 1);
+				const movingPx = Math.abs(targetHeight - fromHeight) * Math.abs(velocity);
 				if (remainingPx < 0.5 && movingPx < 4) settle();
 			},
 			settle,

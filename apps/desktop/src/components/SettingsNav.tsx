@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SECTION_ALIAS, type SectionId, type SectionRequest } from "../lib/settings-nav";
 import { matchSettingRows, type SettingSearchRow } from "../lib/settings-search";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
+import { useSlidingThumb } from "../lib/use-sliding-thumb";
 import { MenuPopup } from "./MenuPopup";
 
 /**
@@ -603,6 +604,10 @@ export function SettingsNav({
 	const wasCollapsed = useRef(collapsedNav);
 	const navRef = useRef<HTMLDivElement | null>(null);
 	useScrollShadow(navRef);
+	// One traveling wash for the whole nav (shared with the model rail and
+	// the PR board rail): switching sections slides it between rows
+	// instead of repainting a second row's background.
+	const thumb = useSlidingThumb(activeSection);
 	const closeSearch = useCallback(() => {
 		setSearchOpen(false);
 		onQueryChange("");
@@ -735,7 +740,17 @@ export function SettingsNav({
 					}
 				/>
 			)}
-			<div ref={navRef} className="gui-settings-nav-scroll" data-top-scroll="false" data-bottom-scroll="false">
+			<div
+				ref={el => {
+					navRef.current = el;
+					thumb.setRoot(el);
+				}}
+				className="gui-settings-nav-scroll"
+				data-top-scroll="false"
+				data-bottom-scroll="false"
+				onScroll={thumb.onScroll}
+			>
+				<span className="gui-slide-thumb" ref={thumb.thumbRef} aria-hidden="true" />
 				{!collapsedNav && settingMatches.length > 0 && (
 					<div className="gui-settings-nav-matches">
 						<div className="gui-settings-nav-group">{t("settings.matchingSettings")}</div>
@@ -765,6 +780,7 @@ export function SettingsNav({
 								type="button"
 								title={item.enabled ? item.label : `${item.label} · ${t("settings.comingSoon")}`}
 								className={`gui-settings-nav${activeSection === item.id ? " gui-settings-nav--active" : ""}${!item.enabled ? " gui-settings-nav--disabled" : ""}`}
+								data-thumb-active={activeSection === item.id ? "" : undefined}
 								onClick={() => {
 									if (item.enabled) onSelect(item.id as SectionRequest);
 								}}

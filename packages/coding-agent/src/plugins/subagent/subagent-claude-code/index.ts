@@ -57,7 +57,7 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 	registerExternalExecutableProbe(ctx, "claude");
 	const executor = Promise.resolve(createClaudeCodeExecutor(config));
 	ctx.subagents.register({
-		name: "claude-code",
+		name: config?.providerName?.trim() || "claude-code",
 		description: "Experimental: delegate a one-shot coding task to the native Claude Code CLI.",
 		external: context => executor.then(run => run(context)),
 	});

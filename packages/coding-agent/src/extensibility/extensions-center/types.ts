@@ -89,6 +89,11 @@ export interface Extension {
 	icon?: string;
 	/** 只在 Agent 预设里按会话提供（persona 包）：不构成独立的用户启停面。 */
 	presetOnly?: boolean;
+	/** Owns 包身份（package.json name + 包目录）：GUI 按它把同包模块收进一个包行。 */
+	packageName?: string;
+	packagePath?: string;
+	/** 清单声明默认不进能力中心主列表（dsh `listedByDefault` 同形）；启用后 pin 回主列表。 */
+	listedByDefault?: boolean;
 	/** Trigger pattern (slash command, glob, regex) */
 	trigger?: string;
 	/** Absolute path to source file */

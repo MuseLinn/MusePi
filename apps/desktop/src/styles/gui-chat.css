@@ -3441,6 +3441,9 @@ body.gui-resizing .gui-pane-right {
 }
 
 .gui-settings-nav-scroll {
+	position: relative;
+	--slide-thumb-bg: var(--color-accent-soft);
+	--slide-thumb-radius: var(--radius-md);
 	min-height: 0;
 	flex: 1;
 	overflow-y: auto;
@@ -5653,6 +5656,99 @@ body.gui-resizing .gui-pane-right {
 		transform 220ms var(--spring),
 		opacity 160ms ease;
 	transform-origin: right center;
+}
+
+/* Reveal glow (dsh parity): re-activating the tab already on screen flashes
+ * the pane edge once so the click lands somewhere visible. The pane's own
+ * card shadow rides both keyframe ends — animating `box-shadow` alone would
+ * drop it for the flash's duration. Reduced motion / motion-off hold the
+ * ring steady for the same window instead of fading it. */
+.gui-pane-right--reveal {
+	animation: gui-pane-reveal 600ms ease-out;
+}
+
+@keyframes gui-pane-reveal {
+	from {
+		box-shadow:
+			inset 0 0 0 2px color-mix(in oklab, var(--color-accent) 65%, transparent),
+			var(--gui-card-shadow);
+	}
+	to {
+		box-shadow:
+			inset 0 0 0 2px transparent,
+			var(--gui-card-shadow);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-pane-right--reveal {
+		animation: none;
+		box-shadow:
+			inset 0 0 0 2px color-mix(in oklab, var(--color-accent) 65%, transparent),
+			var(--gui-card-shadow);
+	}
+}
+
+.gui-motion-off .gui-pane-right--reveal {
+	animation: none;
+	box-shadow:
+		inset 0 0 0 2px color-mix(in oklab, var(--color-accent) 65%, transparent),
+		var(--gui-card-shadow);
+}
+
+/* Floating panel tab (dsh dockkit float parity, reduced): a docked tab
+ * lifted into a viewport-fixed card that drags by its head, resizes from
+ * the corner, docks back from its head button, and persists its rect per
+ * session. Stacking: above the maximized panel (850), below menus. */
+.gui-pane-float {
+	position: fixed;
+	display: flex;
+	flex-direction: column;
+	background: var(--color-surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2xl);
+	box-shadow: var(--gui-card-shadow);
+	overflow: hidden;
+	z-index: 880;
+}
+
+.gui-pane-float-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+	padding: 6px 8px 6px 12px;
+	border-bottom: 1px solid var(--border);
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+
+.gui-pane-float-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+}
+
+.gui-pane-float-body {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.gui-pane-float-resize {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	width: 16px;
+	height: 16px;
+	cursor: nwse-resize;
+	touch-action: none;
 }
 
 .gui-pane-right--inner--closed {

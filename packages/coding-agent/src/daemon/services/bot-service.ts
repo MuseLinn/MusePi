@@ -47,6 +47,8 @@
  */
 import { getAgentDir } from "@musepi/pi-utils";
 import type { SessionPresencePhase } from "@musepi/pi-wire";
+import { writeManagedSkill } from "../../autolearn/managed-skills";
+import { botSkillsDir, type PendingLearning, readPendingLearnings, removePendingLearning } from "../../bots/learnings";
 import { parseBotAvatar } from "../../bots/look";
 import { botOpeningKickoff } from "../../bots/opening";
 import { type BotSection, readBotSections, writeBotSections } from "../../bots/sections";
@@ -255,6 +257,8 @@ export class BotService implements DaemonService {
 		"bot.opening": "opening",
 		"bot.sections": "sections",
 		"bot.sectionsSave": "sectionsSave",
+		"bot.learnings": "learnings",
+		"bot.learningDecide": "learningDecide",
 		"bot.works": "works",
 		"bot.workCancel": "workCancel",
 		"bot.workResume": "workResume",
@@ -610,6 +614,48 @@ export class BotService implements DaemonService {
 		const saved = writeBotSections(sections, agentDir);
 		this.#notifyChanged();
 		return saved;
+	}
+
+	/** A bot's pending learnings (managed-skill writes awaiting approval). */
+	learnings(params: { id?: unknown } = {}): PendingLearning[] {
+		const botId = assertBotId("bot.learnings", params.id);
+		return readPendingLearnings(botId, this.#dir());
+	}
+
+	/**
+	 * Decide one pending learning. Approve writes it into the bot's OWN
+	 * skills dir (its workspace project skills — discovered only in that
+	 * bot's sessions); reject drops it. The queue entry is removed only
+	 * after a successful write, so a failed approval stays decidable.
+	 */
+	async learningDecide(params: { id?: unknown; learningId?: unknown; approve?: unknown } = {}): Promise<{
+		ok: true;
+		learningId: string;
+		approved: boolean;
+	}> {
+		const botId = assertBotId("bot.learningDecide", params.id);
+		if (typeof params.learningId !== "string" || !params.learningId) {
+			throw new Error("bot.learningDecide: learningId must be a non-empty string");
+		}
+		if (typeof params.approve !== "boolean") throw new Error("bot.learningDecide: approve must be a boolean");
+		const agentDir = this.#dir();
+		const pending = readPendingLearnings(botId, agentDir).find(entry => entry.id === params.learningId);
+		if (!pending)
+			throw new Error(`bot.learningDecide: no pending learning "${params.learningId}" for bot "${botId}"`);
+		if (params.approve) {
+			const rootDir = botSkillsDir(botId, agentDir);
+			if (!rootDir) throw new Error(`bot.learningDecide: bot "${botId}" has no resolvable workspace for its skills`);
+			await writeManagedSkill({
+				action: pending.action,
+				name: pending.name,
+				description: pending.description,
+				body: pending.body,
+				rootDir,
+			});
+		}
+		removePendingLearning(botId, pending.id, agentDir);
+		this.#notifyChanged();
+		return { ok: true, learningId: pending.id, approved: params.approve };
 	}
 
 	/**

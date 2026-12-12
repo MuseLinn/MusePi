@@ -2304,6 +2304,8 @@ export const settings = {
 	"settings.messageAutoFoldDescription":
 		"Fold a turn's working process when it completes, showing only the summary; never folds while streaming.",
 	"settings.sessionTabs": "Session tabs",
+	"settings.autoOpenGit": "Auto-open Git panel",
+	"settings.autoOpenGitDescription": "When a turn changes files, open the Git surface in the side panel",
 	"settings.sessionTabsDescription":
 		"Show recently opened sessions as tabs in the window header; drag to reorder, and closing a tab never deletes the session",
 	"settings.hoverCard": "Hover quick-reply card",
@@ -4002,6 +4004,7 @@ export const settings = {
 	"settings.knowledge": "Project knowledge",
 	"settings.knowledgeCallFailed": "Knowledge call failed",
 	"settings.knowledgePlanOpened": "Opened plan “{title}”",
+	"settings.knowledgeNoteOpened": "Opened note “{title}”",
 	"settings.knowledgeOpenPanel": "Open in project knowledge",
 	"AGENTS.md": "AGENTS.md",
 	APFS: "APFS",

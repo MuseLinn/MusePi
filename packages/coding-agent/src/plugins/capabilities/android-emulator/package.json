@@ -37,6 +37,7 @@
 		"icon": "▣",
 		"label": "Android Emulator",
 		"description": "View and operate Android emulators, install APKs, inspect UI trees and read logcat.",
+		"listedByDefault": false,
 		"extensions": [
 			"./index.ts"
 		]

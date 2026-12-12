@@ -88,6 +88,10 @@ export interface WriteManagedSkillInput {
 	name: string;
 	description: string;
 	body: string;
+	/** Alternate root (a bot's own skills dir for approved learnings).
+	 *  Defaults to the global managed dir; the same symlink/hardlink guards
+	 *  apply to whichever root is chosen. */
+	rootDir?: string;
 }
 
 /**
@@ -116,8 +120,8 @@ function serializeSkillMutation<T>(name: string, op: () => Promise<T>): Promise<
  * valid name write/delete outside the isolated directory (e.g. onto authored
  * skills). Checked before composing any child path.
  */
-async function assertManagedRootSafe(): Promise<void> {
-	const rootStat = await fs.lstat(getManagedSkillsDir()).catch(err => {
+async function assertManagedRootSafe(rootDir: string = getManagedSkillsDir()): Promise<void> {
+	const rootStat = await fs.lstat(rootDir).catch(err => {
 		if (isEnoent(err)) return null;
 		throw err;
 	});
@@ -173,9 +177,10 @@ export async function writeManagedSkill(input: WriteManagedSkillInput): Promise<
 			`Managed skill is ${bytes} bytes; the limit is ${MAX_MANAGED_SKILL_BYTES}. Trim the body or description.`,
 		);
 	}
-	return serializeSkillMutation(name, async () => {
-		await assertManagedRootSafe();
-		const dir = path.join(getManagedSkillsDir(), name);
+	const rootDir = input.rootDir ?? getManagedSkillsDir();
+	return serializeSkillMutation(`${rootDir}:${name}`, async () => {
+		await assertManagedRootSafe(rootDir);
+		const dir = path.join(rootDir, name);
 		const file = path.join(dir, "SKILL.md");
 		// Reject a symlinked skill directory: an intermediate symlink would let the
 		// write escape the isolated managed root. lstat does not follow the final

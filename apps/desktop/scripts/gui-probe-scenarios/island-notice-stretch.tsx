@@ -142,6 +142,319 @@ const scenarios = {
 		},
 	},
 
+	// The memory-update notice as it actually plays: resting pill, a memory
+	// write lands (useIslandNotice posts), the notice REPLACES the state line
+	// and the body springs wide via useMorphWidth, holds ~2.6s, then shrinks
+	// back to resting shape. The static scenarios above measure the two ends;
+	// this one records the travel between them as a GIF.
+	"island-memory-notice-animate": {
+		capture: "body",
+		// The click stands in for the memory-write event landing: the GIF phase
+		// replays steps AFTER the static capture, so a mount timer would fire
+		// (and expire) before recording starts.
+		steps: [
+			{ waitMs: 700 },
+			{ click: ".gui-agent-island" },
+			{ waitMs: 1400 },
+			{ waitMs: 1500 },
+			{ waitMs: 900 },
+		],
+		async render(root: HTMLElement) {
+			const { useEffect, useRef } = await import("react");
+			const { useIslandNotice } = await import("../../src/lib/island-notice");
+			const { useMorphWidth } = await import("@musepi/client-core/src/lib/scene-morph");
+			function MemoryNoticeIsland(): React.ReactNode {
+				const bodyRef = useRef<HTMLDivElement | null>(null);
+				const tickRef = useRef<HTMLDivElement | null>(null);
+				const { notice, post } = useIslandNotice();
+				useMorphWidth(bodyRef, notice?.text ?? "", { maxWidth: 520 });
+				// Frame ticker, recording-only: headless screencast produces a
+				// frame only when the page requests one (input or rAF), so the
+				// timer-driven expiry would otherwise never be captured. The
+				// real island's orb rAF does this job in the app; here a
+				// sub-perceptual opacity flip keeps BeginFrames coming so the
+				// real hooks' paints (including the CSS width transition,
+				// which ticks on those frames) are recorded. It changes
+				// nothing the eye can see.
+				useEffect(() => {
+					let raf = 0;
+					let flip = false;
+					const loop = (): void => {
+						flip = !flip;
+						if (tickRef.current) tickRef.current.style.opacity = flip ? "1" : "0.999";
+						raf = requestAnimationFrame(loop);
+					};
+					raf = requestAnimationFrame(loop);
+					return () => cancelAnimationFrame(raf);
+				}, []);
+				return (
+					// The wrapper is the containing block and the body keeps its
+					// real absolute positioning: in-flow, `width: fit-content`
+					// resolves against the 720px parent up to the 520px
+					// max-width, so useMorphWidth measures 520 for BOTH states
+					// and the equal-width branch releases without ever
+					// transitioning (measured in the transition scenario).
+					<div
+						ref={tickRef}
+						style={{
+							position: "relative",
+							height: 64,
+							padding: "6px 12px",
+							background: "var(--bg)",
+							width: 720,
+						} as CSSProperties}
+					>
+						<div ref={bodyRef} className="gui-agent-island-body">
+							<button
+								type="button"
+								className="gui-agent-island"
+								data-agent-status="idle"
+								data-agent-role="bot"
+								{...(notice ? { "data-notice": "memory" } : {})}
+								onClick={() =>
+									post({
+										kind: "memory",
+										text: "记忆已更新",
+										title: "mnemopi · bot:forge · 12 facts",
+									})
+								}
+							>
+								<span className="gui-agent-island-avatar">
+									<span className="gui-agent-avatar" style={{ width: 28, height: 28, display: "block" }} />
+								</span>
+								<span className="gui-agent-island-copy">
+									<span className="gui-agent-island-line">
+										<span className="gui-agent-island-name">Forge</span>
+										<span className="gui-agent-role-tag">Chief of Staff</span>
+									</span>
+									<span className="gui-agent-island-meta">
+										{notice ? (
+											<span className="gui-agent-island-notice" data-kind="memory" title={notice.title}>
+												<span className="gui-agent-island-notice-icon" />
+												<span className="gui-agent-island-notice-text">{notice.text}</span>
+											</span>
+										) : (
+											<>
+												<span className="gui-agent-island-dot" aria-hidden="true" />
+												<span className="gui-agent-island-status">空闲</span>
+												<span className="gui-agent-island-sep" aria-hidden="true" />
+												<span className="gui-agent-island-time">2h</span>
+											</>
+										)}
+									</span>
+								</span>
+								<span className="gui-agent-island-go" aria-hidden="true" />
+							</button>
+						</div>
+					</div>
+				);
+			}
+			await mount(<MemoryNoticeIsland />, root);
+			await new Promise(resolve => setTimeout(resolve, 400));
+		},
+		async measure(body: ParentNode) {
+			const pill = body.querySelector<HTMLElement>(".gui-agent-island");
+			const box = pill ? readBox(pill) : null;
+			return {
+				// By the end of the steps the notice has expired (2.6s hold) and
+				// the pill is back at resting shape.
+				hasNotice: body.querySelector(".gui-agent-island-notice") !== null,
+				stillInsideBand: box !== null && box.h <= BAND,
+			};
+		},
+		expect: {
+			hasNotice: false,
+			stillInsideBand: true,
+		},
+	},
+
+	// Is the width TRANSITION itself gradual, measured inside the page?
+	// The GIF recording showed resting→notice width jumping in one captured
+	// frame interval; this scenario samples getBoundingClientRect().width on
+	// rAF after posting the notice, so it separates "transition never ran"
+	// (a real useMorphWidth/harness bug) from "ran but screencast didn't
+	// tick it" (a recording limitation).
+	"island-memory-notice-transition": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { useRef } = await import("react");
+			const { useIslandNotice } = await import("../../src/lib/island-notice");
+			const { useMorphWidth } = await import("@musepi/client-core/src/lib/scene-morph");
+			function TraceIsland(): React.ReactNode {
+				const bodyRef = useRef<HTMLDivElement | null>(null);
+				const { notice, post } = useIslandNotice();
+				useMorphWidth(bodyRef, notice?.text ?? "", { maxWidth: 520 });
+				return (
+					// Same containing-block wrapper as the animate scenario:
+					// in-flow fit-content measures the 520px cap for both
+					// states and the morph never runs. Absolute island body,
+					// real positioning, real measurement.
+					<div
+						style={{
+							position: "relative",
+							height: 64,
+							padding: "6px 12px",
+							background: "var(--bg)",
+							width: 720,
+						} as CSSProperties}
+					>
+						<div ref={bodyRef} className="gui-agent-island-body">
+							<button
+								type="button"
+								className="gui-agent-island"
+								data-agent-status="idle"
+								data-agent-role="bot"
+								{...(notice ? { "data-notice": "memory" } : {})}
+								onClick={() => post({ kind: "memory", text: "记忆已更新" })}
+							>
+								<span className="gui-agent-island-avatar">
+									<span className="gui-agent-avatar" style={{ width: 28, height: 28, display: "block" }} />
+								</span>
+								<span className="gui-agent-island-copy">
+									<span className="gui-agent-island-line">
+										<span className="gui-agent-island-name">Forge</span>
+										<span className="gui-agent-role-tag">Chief of Staff</span>
+									</span>
+									<span className="gui-agent-island-meta">
+										{notice ? (
+											<span className="gui-agent-island-notice" data-kind="memory">
+												<span className="gui-agent-island-notice-icon" />
+												<span className="gui-agent-island-notice-text">{notice.text}</span>
+											</span>
+										) : (
+											<>
+												<span className="gui-agent-island-dot" aria-hidden="true" />
+												<span className="gui-agent-island-status">空闲</span>
+												<span className="gui-agent-island-sep" aria-hidden="true" />
+												<span className="gui-agent-island-time">2h</span>
+											</>
+										)}
+									</span>
+								</span>
+								<span className="gui-agent-island-go" aria-hidden="true" />
+							</button>
+						</div>
+					</div>
+				);
+			}
+			await mount(<TraceIsland />, root);
+			await new Promise(resolve => setTimeout(resolve, 300));
+			const bodyEl = root.querySelector<HTMLElement>(".gui-agent-island-body");
+			const btn = root.querySelector<HTMLElement>(".gui-agent-island");
+			if (!bodyEl || !btn) return;
+			const widths: number[] = [];
+			const t0 = performance.now();
+			const sampled = new Promise<void>(resolve => {
+				const step = (): void => {
+					widths.push(Math.round(bodyEl.getBoundingClientRect().width));
+					if (performance.now() - t0 < 1000) requestAnimationFrame(step);
+					else resolve();
+				};
+				requestAnimationFrame(step);
+			});
+			setTimeout(() => btn.click(), 150);
+			await sampled;
+			root.dataset.widthTrace = widths.join(",");
+		},
+		async measure(body: ParentNode) {
+			const host = body.querySelector<HTMLElement>("[data-width-trace]") ?? (body as HTMLElement);
+			const trace = (host.dataset?.widthTrace ?? "")
+				.split(",")
+				.map(Number)
+				.filter(n => Number.isFinite(n) && n > 0);
+			const start = trace[0] ?? null;
+			const end = trace[trace.length - 1] ?? null;
+			const lo = start !== null && end !== null ? Math.min(start, end) : null;
+			const hi = start !== null && end !== null ? Math.max(start, end) : null;
+			return {
+				samples: trace.length,
+				start,
+				end,
+				distinct: new Set(trace).size,
+				hasIntermediate:
+					lo !== null && hi !== null && trace.some(w => w > lo + 2 && w < hi - 2),
+				hasNotice: body.querySelector(".gui-agent-island-notice") !== null,
+				traceHead: trace.slice(0, 12),
+			};
+		},
+		expect: {
+			hasNotice: true,
+			hasIntermediate: true,
+		},
+	},
+
+	// The settings preview's island must morph width like the real island:
+	// toggling the goal pod inside the hover popover springs the body width
+	// (same useMorphWidth, same key space), it does not snap. Samples the
+	// popover island body's width on rAF across a pod close.
+	"goal-preview-width-transition": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { GoalSurfacePreview } = await import("../../src/components/GoalSurfacePreview");
+			const stubRpc = {
+				request: async (method: string, params: { keys?: string[] }) => {
+					if (method === "settings.get") return { "goal.surface": "island" };
+					if (params?.keys) return {};
+					return {};
+				},
+				addEventListener: () => () => {},
+			};
+			await mount(
+				<div style={{ background: "var(--bg)", width: 900, padding: 16 } as CSSProperties}>
+					<GoalSurfacePreview rpc={stubRpc as never} />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 500));
+			const eye = root.querySelector<HTMLElement>('[data-goal-preview-button="island"]');
+			if (!eye) return;
+			// A real click toggles the popover open (synthetic mouseover does
+			// not reliably drive the floating menu's React hover handlers).
+			eye.click();
+			await new Promise(resolve => setTimeout(resolve, 600));
+			const pods = [...document.querySelectorAll<HTMLElement>('.gui-island-pod[data-pod="session-goal"]')].filter(
+				el => !el.closest("[data-goal-banner]"),
+			);
+			const popPod = pods[0];
+			const popBody = popPod?.closest<HTMLElement>(".gui-agent-island-body");
+			if (!popPod || !popBody) return;
+			const widths: number[] = [];
+			const t0 = performance.now();
+			const sampled = new Promise<void>(resolve => {
+				const step = (): void => {
+					widths.push(Math.round(popBody.getBoundingClientRect().width));
+					if (performance.now() - t0 < 1000) requestAnimationFrame(step);
+					else resolve();
+				};
+				requestAnimationFrame(step);
+			});
+			setTimeout(() => popPod.click(), 150);
+			await sampled;
+			root.dataset.widthTrace = widths.join(",");
+		},
+		async measure(body: ParentNode) {
+			const host = (body.querySelector<HTMLElement>("[data-width-trace]") ?? body) as HTMLElement;
+			const trace = (host.dataset?.widthTrace ?? "")
+				.split(",")
+				.map(Number)
+				.filter(n => Number.isFinite(n) && n > 0);
+			const start = trace[0] ?? null;
+			const end = trace[trace.length - 1] ?? null;
+			const lo = start !== null && end !== null ? Math.min(start, end) : null;
+			const hi = start !== null && end !== null ? Math.max(start, end) : null;
+			return {
+				samples: trace.length,
+				start,
+				end,
+				distinct: new Set(trace).size,
+				hasIntermediate: lo !== null && hi !== null && trace.some(w => w > lo + 2 && w < hi - 2),
+			};
+		},
+		expect: {
+			hasIntermediate: true,
+		},
+	},
+
 	// The pill NEVER rests as avatar-only: neither reference island shrinks
 	// the labelled pill. The resting fold hides the DECK only (see the
 	// island-deck scenarios); at rest with nothing to say the pill keeps
@@ -341,6 +654,188 @@ const scenarios = {
 			optionRows: 2,
 			previewButtons: 2,
 			deckGap: 0,
+		},
+	},
+
+	// The integrated island body expanding: pill row + deck in ONE surface.
+	// The regression this guards: body width must morph WITH the height
+	// spring when the pod opens (not snap wide first), and the height spring
+	// must run to completion (not stop halfway and jump).
+	"island-body-animate": {
+		capture: "body",
+		steps: [
+			{ waitMs: 600 },
+			{ hover: '[data-goal-preview-button="island"]' },
+			{ waitMs: 1300 },
+			{ hover: '[data-goal-preview-button="composer"]' },
+			{ waitMs: 1000 },
+		],
+		async render(root: HTMLElement) {
+			const { GoalSurfacePreview } = await import("../../src/components/GoalSurfacePreview");
+			const stubRpc = {
+				request: async (method: string, params: { keys?: string[] }) => {
+					if (method === "settings.get") return { "goal.surface": "island" };
+					if (params?.keys) return {};
+					return {};
+				},
+				addEventListener: () => () => {},
+			};
+			await mount(
+				<div style={{ background: "var(--bg)", width: 900, padding: 16 } as CSSProperties}>
+					<GoalSurfacePreview rpc={stubRpc as never} />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 400));
+		},
+		async measure(body: ParentNode) {
+			const banner = body.querySelector<HTMLElement>("[data-goal-banner]");
+			return {
+				bannerHeight: banner ? Math.round(banner.getBoundingClientRect().height) : null,
+				bodyPresent: body.querySelector(".gui-agent-island-body") !== null,
+			};
+		},
+		expect: {
+			bannerHeight: 132,
+			bodyPresent: true,
+		},
+	},
+
+	// Every live activity in one deck: approvals/asks jump rows, todo/jobs/
+	// works/learning/goal panels, memory + connection pods. The steps walk the
+	// expandable ones open one at a time (single-open, like the real island).
+	"island-activities": {
+		capture: "body",
+		steps: [
+			{ waitMs: 500 },
+			{ click: '.gui-island-pod[data-pod="todo"]' },
+			{ waitMs: 900 },
+			{ click: '.gui-island-pod[data-pod="jobs"]' },
+			{ waitMs: 900 },
+			{ click: '.gui-island-pod[data-pod="works"]' },
+			{ waitMs: 900 },
+			{ click: '.gui-island-pod[data-pod="learning"]' },
+			{ waitMs: 900 },
+			{ click: '.gui-island-pod[data-pod="session-goal"]' },
+			{ waitMs: 1100 },
+		],
+		async render(root: HTMLElement) {
+			const { useState } = await import("react");
+			const { IslandDeck } = await import("../../src/components/agent-island/island-deck");
+			const podsMod = await import("../../src/components/agent-island/island-pods");
+			const stubRpc = {
+				request: async () => ({
+					enabled: true,
+					objective: "Ship the 0.8.0 release notes",
+					status: "active",
+					tokensUsed: 123400,
+					tokenBudget: 200000,
+					timeUsedSeconds: 754,
+				}),
+				addEventListener: () => () => {},
+			};
+			function ActivitiesDeck(): React.ReactNode {
+				const [openId, setOpenId] = useState<string | null>(null);
+				const pods = [
+					podsMod.approvalsIslandPod({ count: 1, onJump: () => {} }),
+					podsMod.asksIslandPod({ count: 1, onJump: () => {} }),
+					podsMod.todoIslandPod({
+						phases: [
+							{
+								name: "Ship",
+								done: 0,
+								total: 2,
+								tasks: [
+									{ content: "write the pod", status: "in_progress" },
+									{ content: "verify the morph", status: "pending" },
+								],
+							},
+						] as never,
+						total: 2,
+						done: 0,
+						hasActive: true,
+						current: "write the pod",
+						appendText: "",
+						onAppendChange: () => {},
+						onOp: () => {},
+					}),
+					podsMod.jobsIslandPod({
+						running: [
+							{ id: "job-1", type: "bash", status: "running", label: "bun test", startTime: Date.now() },
+						] as never,
+						now: Date.now(),
+						onCancel: () => {},
+						onDetails: () => {},
+					}),
+					podsMod.worksIslandPod({
+						works: [
+							{
+								id: "w2-aa",
+								fromBotId: "chief",
+								toBotId: "writer",
+								fromName: "Chief",
+								toName: "Writer",
+								task: "做 A 版海报",
+								status: "running",
+								question: "尺寸用多大？",
+								createdAt: 1,
+								updatedAt: 2,
+							},
+						],
+						nudges: {},
+						onNudgeChange: () => {},
+						onCancel: () => {},
+						onResume: () => {},
+						onAbandon: () => {},
+						onNudge: () => {},
+						onOpenBotChat: () => {},
+					}),
+					podsMod.sessionGoalIslandPod({
+						detail: {
+							enabled: true,
+							objective: "Ship the 0.8.0 release notes",
+							status: "active",
+							tokensUsed: 123400,
+							tokenBudget: 200000,
+							timeUsedSeconds: 754,
+						},
+						rpc: stubRpc as never,
+						sessionId: "preview",
+						onChanged: () => {},
+						onClose: () => setOpenId(null),
+					}),
+					podsMod.learningIslandPod({
+						items: [
+							{
+								id: "learn-aa",
+								action: "create",
+								name: "poster-flow",
+								description: "画海报的流程：先定尺寸再排版",
+								body: "# 海报流程",
+								at: 1,
+							},
+						],
+						onDecide: () => {},
+					}),
+					podsMod.memoryIslandPod({ count: 12, onOpen: () => {} }),
+					podsMod.connectionIslandPod({ state: "closed", onReconnect: () => {} }),
+				].filter((pod): pod is NonNullable<typeof pod> => pod !== null);
+				return (
+					<div style={{ position: "relative", height: 640, background: "var(--bg)", width: 720 } as CSSProperties}>
+						<IslandDeck pods={pods} openId={openId} onToggle={id => setOpenId(open => (open === id ? null : id))} />
+					</div>
+				);
+			}
+			await mount(<ActivitiesDeck />, root);
+			await new Promise(resolve => setTimeout(resolve, 500));
+		},
+		async measure(body: ParentNode) {
+			return {
+				podRows: body.querySelectorAll(".gui-island-pod").length,
+			};
+		},
+		expect: {
+			podRows: 9,
 		},
 	},
 

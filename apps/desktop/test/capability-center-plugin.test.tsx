@@ -26,7 +26,9 @@ describe("capability-center Cordis plugin", () => {
 				},
 			},
 		} as unknown as ExtensionAPI);
-		expect(components).toEqual([expect.objectContaining({ slot: "main", key: "capability", moduleUrl: "./page.tsx" })]);
+		expect(components).toEqual([
+			expect.objectContaining({ slot: "main", key: "capability", moduleUrl: "./page.tsx" }),
+		]);
 	});
 
 	it("moves the three tabs out of the page header into the second-tier panel bridge", async () => {
@@ -163,6 +165,52 @@ describe("capability-center Cordis plugin", () => {
 		// The session info card owns the running-plugin readout now; this
 		// management page keeps only the unified plugin list.
 		expect(host.textContent).not.toContain(t("settings.extensionsRunning", { count: "1" }));
+		await act(async () => root.unmount());
+	});
+
+	it("opens the plugins pane in inventory mode from the controlled prop and reports mode switches", async () => {
+		const rpc = {
+			request: async (method: string): Promise<unknown> => {
+				if (method === "extensions.list") {
+					return {
+						extensions: [
+							{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" },
+						],
+					};
+				}
+				if (method === "plugins.packages") return { plugins: [] };
+				if (method === "skills.list") return { skills: [] };
+				if (method === "marketplace.list") return { entries: [] };
+				if (method === "marketplace.sources.list") return { sources: [] };
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+		const host = document.createElement("div");
+		const root = createRoot(host);
+		const modes: string[] = [];
+		const page = {
+			tab: "plugins" as const,
+			pluginsMode: "inventory" as const,
+			onPluginsModeChange: (mode: "manage" | "inventory") => modes.push(mode),
+			onTabChange() {},
+			onBack() {},
+		};
+		await act(async () => {
+			root.render(createElement(CapabilityCenterPage, { rpc, page }));
+		});
+		await act(async () => {
+			await Promise.resolve();
+			await Promise.resolve();
+		});
+		// Inventory variant renders its scope hint; the mode toggle leads back to manage.
+		expect(host.textContent).toContain(t("tools.pluginsInventoryScopeHint"));
+		const manageButton = [...host.querySelectorAll<HTMLButtonElement>(".gui-capability-subtab")].find(b =>
+			b.textContent?.includes(t("tools.pluginsModeManage")),
+		);
+		expect(manageButton).toBeDefined();
+		await act(async () => manageButton!.click());
+		expect(modes).toEqual(["manage"]);
 		await act(async () => root.unmount());
 	});
 

@@ -674,6 +674,8 @@ export interface CreateAgentSessionOptions {
 	 * non-blocking ask here so a bot is not parked waiting for an answer.
 	 */
 	botLane?: boolean;
+	/** The bot id when `botLane` is set (per-bot learnings capture). */
+	botId?: string;
 	/** Display name for the agent in IRC. Default: "main" or "sub". */
 	agentDisplayName?: string;
 	/** Optional shared agent registry for IRC routing. Default: AgentRegistry.global(). */
@@ -2353,6 +2355,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			// instead of silently routing into the owning session (issue #1923).
 			asyncJobManager: scopedAsyncJobManager,
 			...(options.botLane ? { botLane: true } : {}),
+			...(options.botId ? { botId: options.botId } : {}),
 		};
 
 		// Wire process-wide internal URL singletons owned by their real classes.

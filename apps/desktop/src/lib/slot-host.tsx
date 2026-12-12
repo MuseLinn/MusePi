@@ -470,6 +470,11 @@ export interface ExtensionItem {
 	icon?: string;
 	/** 只在 Agent 预设里按会话提供（persona 包）。 */
 	presetOnly?: boolean;
+	/** Owns 包身份（package.json name + 包目录）：能力中心按它把同包模块收成包行组。 */
+	packageName?: string;
+	packagePath?: string;
+	/** 清单声明默认不进能力中心主列表；启用后 pin 回主列表（设置库存面不受影响）。 */
+	listedByDefault?: boolean;
 	trigger?: string;
 	path: string;
 	source: { provider: string; providerName: string; level: "user" | "project" | "native" };
@@ -744,6 +749,9 @@ export interface PluginClientContext {
 export interface CapabilityCenterPageNavigation {
 	tab: "skills" | "plugins" | "marketplace";
 	onTabChange(tab: "skills" | "plugins" | "marketplace"): void;
+	/** 插件页模式（受控）：缺省管理面；设置深链以 inventory 进入全部库存。 */
+	pluginsMode?: "manage" | "inventory";
+	onPluginsModeChange?(mode: "manage" | "inventory"): void;
 	onBack(): void;
 }
 /** Keyed `main` notifications destination: the shell owns the destination, so the page only needs

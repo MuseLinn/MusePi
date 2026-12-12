@@ -94,8 +94,10 @@ import {
 import { TRANSCRIPT_PREFS_CHANGED_EVENT } from "./transcript-prefs.js";
 import {
 	resolveTranscriptWindow,
+	TRANSCRIPT_FIRST_FRAME_ROWS,
 	TRANSCRIPT_WINDOW_AHEAD_VIEWPORTS,
 	TRANSCRIPT_WINDOW_MIN_AHEAD_PX,
+	TRANSCRIPT_WINDOW_SIZE,
 	type TranscriptWindowBounds,
 	tailWindowStart,
 	windowAfterPrepend,
@@ -2441,9 +2443,32 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	 * to reach are already mounted.
 	 */
 	const [windowBounds, setWindowBounds] = useState<TranscriptWindowBounds>(() => ({
-		start: tailWindowStart(renderRows.length),
+		start: tailWindowStart(renderRows.length, TRANSCRIPT_FIRST_FRAME_ROWS),
 		end: null,
 	}));
+	// First-frame expansion: a cold mount paints only TRANSCRIPT_FIRST_FRAME_ROWS
+	// rows; once two frames have painted, widen upward to the resting window —
+	// but only if the reader is still following the tail with the bounds
+	// untouched since mount (any scroll/step in between owns the window now).
+	const initialWindowBoundsRef = useRef(windowBounds);
+	useEffect(() => {
+		let inner = 0;
+		const outer = requestAnimationFrame(() => {
+			inner = requestAnimationFrame(() => {
+				if (!followingRef.current) return;
+				const initial = initialWindowBoundsRef.current;
+				setWindowBounds(current => {
+					if (current.end !== null || current.start !== initial.start) return current;
+					const expanded = Math.max(0, current.start - (TRANSCRIPT_WINDOW_SIZE - TRANSCRIPT_FIRST_FRAME_ROWS));
+					return expanded === current.start ? current : { start: expanded, end: null };
+				});
+			});
+		});
+		return () => {
+			cancelAnimationFrame(outer);
+			cancelAnimationFrame(inner);
+		};
+	}, []);
 
 	// The window over `renderRows`: which slice is mounted.
 	//

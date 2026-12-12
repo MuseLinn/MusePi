@@ -153,6 +153,7 @@ rtk bun apps/desktop/scripts/gui-probe.ts apps/desktop/scripts/gui-probe-scenari
 - **screencast 帧是 CSS 像素尺寸，不是设备像素**：哪怕设了 `deviceScaleFactor: 2`，帧宽仍是视口 CSS 宽。组装时裁剪缩放必须用 `frameWidth / viewportCssWidth` 实测比值，写死 ×2 会裁出界补黑边（录制 GIF「一大半是黑的」就是这条）。
 - **组装走系统 `python3` + Pillow**（探针不自带编码器）：找不到 python 或 Pillow 时只保留帧目录并在输出里明说。组装脚本由探针生成在 workDir 的 `gif-assemble.py`，逻辑是裁剪→合并重复帧→抽稀到 ~10fps→`optimize=True`。
 - **steps 在测量之后执行**：`expect` 断言的仍是静止态；PNG 截图则是 steps 结束后的终态。需要断言中间态时，在场景自己的 `render` 里用现成的点击助手先操作再测。
+- **无头 screencast 只在页面请求帧时产帧；且 harness 定位错会让量测形变永远走释放分支**：无头 Chrome 只在输入事件或 `requestAnimationFrame` 时产帧——纯定时器驱动的状态切换（如通知过期）若其后没有 rAF/输入，连那一帧都不会被录到（整段只录到点击帧）。录这类序列时在 harness 里挂一个无害的 rAF ticker（对不可见元素做 1↔0.999 的 opacity 翻转）只负责催帧，CSS 过渡会随这些帧正常推进并录到中间值。另一个实测坑是量测口径：`useMorphWidth` 量的是元素 `width:auto` 时的 `offsetWidth`——harness 若把真实代码里的绝对定位元素改成流内 `relative`，`fit-content` 会在父宽内撑到 `max-width` 上限，两态量到同一个值，`before === measured` 恒真、永远走立即释放、看起来像"过渡没跑"。素养：harness 必须保留被测组件真实的定位上下文（该 absolute 就 absolute，包一层相对定位的容器即可），动画类断言先用页面内 rAF 采样轨迹证明过渡存在（见场景 `island-memory-notice-transition`），再谈录制。
 
 ## 交互态怎么验
 

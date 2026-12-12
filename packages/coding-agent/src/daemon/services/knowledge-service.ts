@@ -20,6 +20,8 @@ import {
 	importLegacyTodos,
 	type KnowledgeTodo,
 	listTodos,
+	notifyKnowledgeChanged,
+	planSteps,
 	projectSlug,
 	replaceTodos,
 	updateTodo,
@@ -72,6 +74,7 @@ export class KnowledgeService implements DaemonService {
 				await fs.promises.mkdir(dir, { recursive: true });
 				const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 				await fs.promises.writeFile(path.join(dir, `${stamp}-note.md`), legacyText, "utf8");
+				notifyKnowledgeChanged();
 			}
 			await fs.promises.rm(legacy, { force: true });
 		} catch {
@@ -114,6 +117,7 @@ export class KnowledgeService implements DaemonService {
 		const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 		const id = `${stamp}-note`;
 		await fs.promises.writeFile(path.join(dir, `${id}.md`), body, "utf8");
+		notifyKnowledgeChanged();
 		return { id, createdAt: stamp };
 	}
 
@@ -127,6 +131,7 @@ export class KnowledgeService implements DaemonService {
 		const file = path.join(getAgentDir(), "notes", slug, `${p.id}.md`);
 		try {
 			await fs.promises.writeFile(file, body, "utf8");
+			notifyKnowledgeChanged();
 			return { ok: true };
 		} catch {
 			return { error: "note not found" };
@@ -140,6 +145,7 @@ export class KnowledgeService implements DaemonService {
 		const slug = await hashProjectPath(cwd);
 		try {
 			await fs.promises.unlink(path.join(getAgentDir(), "notes", slug, `${p.id}.md`));
+			notifyKnowledgeChanged();
 			return { ok: true };
 		} catch {
 			return { error: "note not found" };
@@ -166,10 +172,14 @@ export class KnowledgeService implements DaemonService {
 			const id = f.slice(0, -3);
 			let title = id.split("-").slice(1).join("-") || id;
 			let createdAt = f.slice(0, 15);
+			let steps: { done: number; total: number } | undefined;
 			try {
 				const head = await fs.promises.readFile(path.join(dir, f), "utf8");
 				const heading = /^#\s+(.+)$/m.exec(head);
 				if (heading) title = heading[1]!.trim();
+				// Same `## Steps` progress the store's listPlans reports — the
+				// panel row shows it, so the RPC must not strip it.
+				steps = planSteps(head);
 			} catch {
 				// keep fallback title
 			}
@@ -179,7 +189,7 @@ export class KnowledgeService implements DaemonService {
 			} catch {
 				// keep filename date
 			}
-			plans.push({ id, title, createdAt });
+			plans.push({ id, title, createdAt, path: path.join(dir, f), steps });
 		}
 		return { plans: plans.reverse() };
 	}
@@ -190,8 +200,9 @@ export class KnowledgeService implements DaemonService {
 		const slug = await hashProjectPath(cwd);
 		if (!p.id || /[^a-zA-Z0-9-]/.test(p.id)) return { error: "invalid plan id" };
 		try {
-			const body = await fs.promises.readFile(path.join(getAgentDir(), "plans", slug, `${p.id}.md`), "utf8");
-			return { title: (/^#\s+(.+)$/m.exec(body)?.[1] ?? p.id).trim(), body };
+			const file = path.join(getAgentDir(), "plans", slug, `${p.id}.md`);
+			const body = await fs.promises.readFile(file, "utf8");
+			return { title: (/^#\s+(.+)$/m.exec(body)?.[1] ?? p.id).trim(), body, path: file, steps: planSteps(body) };
 		} catch {
 			return { error: "plan not found" };
 		}
@@ -218,6 +229,7 @@ export class KnowledgeService implements DaemonService {
 							.slice(0, 48) || "plan"
 					}`;
 		await fs.promises.writeFile(path.join(dir, `${id}.md`), body, "utf8");
+		notifyKnowledgeChanged();
 		return { id, title, createdAt: stamp };
 	}
 
@@ -228,6 +240,7 @@ export class KnowledgeService implements DaemonService {
 		if (!p.id || /[^a-zA-Z0-9-]/.test(p.id)) return { error: "invalid plan id" };
 		try {
 			await fs.promises.unlink(path.join(getAgentDir(), "plans", slug, `${p.id}.md`));
+			notifyKnowledgeChanged();
 			return { ok: true };
 		} catch {
 			return { error: "plan not found" };

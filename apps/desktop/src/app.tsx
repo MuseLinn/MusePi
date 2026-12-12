@@ -19,6 +19,7 @@ import {
 	SIDEBAR_WIDTH_MIN_PX,
 } from "@musepi/client-core/src/lib/layout-metrics";
 import {
+	findNotificationHistoryBySource,
 	listNotificationHistory,
 	subscribeNotificationHistory,
 	unreadNotificationHistoryCount,
@@ -223,6 +224,7 @@ import {
 	pushNavPlace,
 } from "./lib/nav-history";
 import { registerPendingAsk, unregisterPendingAsk } from "./lib/notification-asks";
+import { mcpAuthRequests } from "./lib/notification-requests";
 import { dispatchNotification, dispatchScheduledRun } from "./lib/notify";
 import { installPanelMaximizeController } from "./lib/panel-maximize";
 import { PromptProvider, useConfirm } from "./lib/prompt-dialog";
@@ -283,6 +285,7 @@ import {
 	useSlotComponentsByPrefix,
 } from "./lib/slot-host";
 import { readHiddenSurfaces, readSurfaceOrder, surfaceById } from "./lib/surfaces/registry";
+import { startTeamActivityWatcher } from "./lib/team-notifications";
 import { isDockOpen, setDockOpen, toggleDockOpen } from "./lib/terminal-dock-state";
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
@@ -669,6 +672,10 @@ const SIDE_WIDTH_MIN = SIDEBAR_WIDTH_MIN_PX;
 const SIDE_WIDTH_MAX = SIDEBAR_WIDTH_MAX_PX;
 const SIDE_WIDTH_DEFAULT = SIDEBAR_WIDTH_DEFAULT_PX;
 const SIDE_WIDTH_STORAGE_KEY = "musepi-gui-side-w";
+/** Rail destination pins (dsh panellist parity): null = everything pinned
+ *  (factory state); a stored array is the pinned set, the rest live behind
+ *  the rail's More menu. `home` is never unpinnable (AppRail enforces). */
+const RAIL_PINNED_STORAGE_KEY = "musepi-gui-rail-pinned";
 
 /** Snapshot shape shared by the resume and subscribe open paths. */
 interface SessionInitialSnapshot {
@@ -1149,6 +1156,16 @@ function AppInner(): ReactNode {
 	 *  its sessions sidebar fold separately, and a person who wants labels but no
 	 *  session list should not have to choose. */
 	const [railExpanded, setRailExpanded] = useState(() => localStorage.getItem("musepi-gui-rail-wide") === "1");
+	const [railPinnedIds, setRailPinnedIds] = useState<ReadonlySet<string> | null>(() => {
+		try {
+			const raw = localStorage.getItem(RAIL_PINNED_STORAGE_KEY);
+			if (!raw) return null;
+			const parsed = JSON.parse(raw) as unknown;
+			return Array.isArray(parsed) ? new Set(parsed.filter((id): id is string => typeof id === "string")) : null;
+		} catch {
+			return null;
+		}
+	});
 	const toggleRailExpanded = useCallback((): void => {
 		// Plain state change: the rail's own CSS width transition (180ms,
 		// gui-chrome.css) is the animation. Wrapping this in a view transition
@@ -1256,6 +1273,30 @@ function AppInner(): ReactNode {
 		};
 	}, [peekPanel, holdPeek, closePeek]);
 	const [narrowSidebarOpen, setNarrowSidebarOpen] = useState(false);
+	// Drawer keyboard contract (dsh): Escape closes the drawer (capture phase,
+	// so the global Escape turn-interrupt never sees it), focus lands on the
+	// drawer's own toggle seat, and closing returns focus to the invoker when
+	// nothing else claimed it meanwhile.
+	useEffect(() => {
+		if (!narrowSidebarOpen) return;
+		const invoker = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		const keeper = document.getElementById("gui-sidebar-list-region");
+		keeper?.querySelector<HTMLElement>(".gui-sidebar-toggle")?.focus({ preventScroll: true });
+		const onKey = (event: KeyboardEvent): void => {
+			if (event.key !== "Escape") return;
+			event.preventDefault();
+			event.stopPropagation();
+			setNarrowSidebarOpen(false);
+		};
+		document.addEventListener("keydown", onKey, true);
+		return () => {
+			document.removeEventListener("keydown", onKey, true);
+			const active = document.activeElement;
+			if (invoker && document.contains(invoker) && (active === document.body || keeper?.contains(active))) {
+				invoker.focus({ preventScroll: true });
+			}
+		};
+	}, [narrowSidebarOpen]);
 	/** Drawer mode is computed from the width the session column actually
 	 *  needs (see sidebarDrawerThreshold), not a fixed window breakpoint: a
 	 *  docked panel changes the answer. The ref is a render-time mirror of
@@ -1767,6 +1808,9 @@ function AppInner(): ReactNode {
 	// 侧边栏悬停菜单点另一个 tab 只更新了 state、组件不重挂载，永远不跳）。
 	// musepi-open-capability 事件的可选 detail.tab 载荷与侧边栏悬停菜单都写这里。
 	const [capabilityTab, setCapabilityTab] = useState<"skills" | "plugins" | "marketplace">("skills");
+	// 插件页模式（管理面/全部库存）：设置深链写入这里、能力中心插件页切换回写；
+	// 侧栏计数锚在管理面口径，所以库存模式不改计数来源。
+	const [capabilityPluginsMode, setCapabilityPluginsMode] = useState<"manage" | "inventory">("manage");
 	const swapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const viewSwapRef = useRef(
 		(_to: "board" | "scheduled" | "capability" | "prboard" | "notifications" | "chat"): void => {},
@@ -1792,8 +1836,11 @@ function AppInner(): ReactNode {
 		// 调用方保持默认 skills tab。
 		const onOpenCapability = (e: Event): void => {
 			if (!capabilityAvailable) return;
-			const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab;
-			setCapabilityTab(tab === "marketplace" || tab === "plugins" ? tab : "skills");
+			const detail = (e as CustomEvent<{ tab?: string; pluginsMode?: string }>).detail;
+			setCapabilityTab(detail?.tab === "marketplace" || detail?.tab === "plugins" ? detail.tab : "skills");
+			if (detail?.pluginsMode === "inventory" || detail?.pluginsMode === "manage") {
+				setCapabilityPluginsMode(detail.pluginsMode);
+			}
 			viewSwapRef.current("capability");
 		};
 		window.addEventListener("musepi-open-capability", onOpenCapability);
@@ -2265,6 +2312,16 @@ function AppInner(): ReactNode {
 	storeRef.current = store;
 	welcomeModeIdRef.current = welcomeModeId;
 
+	// Team activity into the notification centre: per-bot learning proposals
+	// and delegation transitions raise stamped notes (meta identity +
+	// registry payloads) so they are decidable/answerable outside the
+	// owning bot's chat — the centre twin of the island pods. Poll-based
+	// like the island's own cadence; the first poll only seeds.
+	useEffect(() => {
+		if (!rpc) return;
+		return startTeamActivityWatcher(rpc);
+	}, [rpc]);
+
 	// ── Connect to the daemon ──────────────────────────────────────────────
 	/** Project the host read state into the local marker sets. The daemon answers
 	 *  `session.list.read`; every client shows that answer instead of tracking a
@@ -2633,11 +2690,30 @@ function AppInner(): ReactNode {
 				// record it with its owning session even while another session is
 				// displayed (the daemon replays it on subscribe).
 				if (event.kind === "mcp-auth-request") {
+					const payload = event.payload as McpAuthRequest;
 					setPendingMcpAuth({
-						...(event.payload as McpAuthRequest),
+						...payload,
 						sessionId: event.sessionId,
 						state: "pending",
 					});
+					// Mirror the parked grant for the notification centre and
+					// stamp its note once per request (subscribe replays of a
+					// still-pending grant must not re-raise it — the approval
+					// source guard's twin).
+					mcpAuthRequests.register({ ...payload, sessionId: event.sessionId });
+					const sourceKey = `mcp-auth:${payload.requestId}`;
+					if (typeof payload.requestId === "string" && !findNotificationHistoryBySource(sourceKey)) {
+						dispatchNotification(
+							"question",
+							{ lastMessage: payload.serverName },
+							{
+								sessionId: event.sessionId,
+								meta: { mcpAuthRequestId: payload.requestId },
+								details: payload.serverName,
+								dedupeKey: sourceKey,
+							},
+						);
+					}
 					return;
 				}
 				if (event.kind === "mcp-auth-request-end") {
@@ -2651,6 +2727,7 @@ function AppInner(): ReactNode {
 							? { ...current, state, error: typeof payload.error === "string" ? payload.error : undefined }
 							: current,
 					);
+					mcpAuthRequests.unregister(requestId);
 					// A landed grant resolves the parked tool call; keep the confirmation
 					// on screen briefly, then let the transcript take over.
 					if (state === "success") {
@@ -2772,10 +2849,17 @@ function AppInner(): ReactNode {
 			client.request("events.subscribe", {}).catch(() => {});
 			// Git-dir push: HEAD/index/refs changed outside this window. Drop the
 			// affected cache entries and tell mounted surfaces to re-read — no
-			// per-directory timer.
+			// per-directory timer. Knowledge push: any project-knowledge write
+			// (panel RPC from another window, the model's `knowledge` tool in
+			// any session) re-reads the mounted panel's lists via the same
+			// GUI-local event its own writes already dispatch.
 			client.addEventListener(event => {
 				if (event.kind !== "global-event") return;
 				const payload = event.payload as { type?: unknown; roots?: unknown } | undefined;
+				if (payload?.type === "knowledge.changed") {
+					window.dispatchEvent(new CustomEvent("musepi-notes-changed"));
+					return;
+				}
 				if (payload?.type !== "git.statusChanged") return;
 				const roots = Array.isArray(payload.roots)
 					? payload.roots.filter((root): root is string => typeof root === "string")
@@ -3678,7 +3762,12 @@ function AppInner(): ReactNode {
 				}
 				for (const pending of initial.pendingAsks ?? []) upsertPendingAsk({ ...pending, sessionId });
 				const firstPendingMcpAuth = initial.pendingMcpAuth?.[0];
-				if (firstPendingMcpAuth) setPendingMcpAuth({ ...firstPendingMcpAuth, sessionId, state: "pending" });
+				if (firstPendingMcpAuth) {
+					setPendingMcpAuth({ ...firstPendingMcpAuth, sessionId, state: "pending" });
+					// Seeded payload only (no note — the live event stamps it,
+					// and a replayed pending grant is not a new ask).
+					mcpAuthRequests.register({ ...firstPendingMcpAuth, sessionId });
+				}
 				// A newer user action (another session opened while this RPC was
 				// in flight) supersedes this result: mounting the stale session's
 				// store would paint the wrong transcript under the new highlight
@@ -3821,10 +3910,11 @@ function AppInner(): ReactNode {
 				// A consumed prefetch snapshot can be up to 30s behind the
 				// journal (a turn may have run and settled while hovering);
 				// replay the delta past its watermark instead of painting
-				// the stale snapshot until the next live event. The warm-up
-				// itself was a read-only snapshot (no attach), so also fire
-				// the resume that attaches this connection and kicks the
-				// background activation; its response is not needed here.
+				// the stale snapshot until the next live event. Also fire the
+				// (now pure-read) resume so the server replays recent card
+				// settlements this connection may have missed; its snapshot
+				// response is not needed here. Activation happens lazily on
+				// first send/subscribe.
 				if (consumedPrefetch) {
 					next.requestCatchupReplay();
 					void client.request("session.resume", { sessionId }).catch(() => {});
@@ -6622,6 +6712,22 @@ function AppInner(): ReactNode {
 						community={<RailCommunityLinks expanded={railExpanded} />}
 						expanded={railExpanded}
 						onToggleExpanded={toggleRailExpanded}
+						customizable={{
+							pinnedIds: railPinnedIds ?? new Set(railDestinations.map(d => d.id)),
+							onTogglePin: id => {
+								setRailPinnedIds(current => {
+									const next = new Set(current ?? railDestinations.map(d => d.id));
+									if (next.has(id)) next.delete(id);
+									else next.add(id);
+									try {
+										localStorage.setItem(RAIL_PINNED_STORAGE_KEY, JSON.stringify([...next]));
+									} catch {
+										// storage unavailable — pin choice is cosmetic
+									}
+									return next;
+								});
+							},
+						}}
 					/>
 					{narrowSidebarOpen && (
 						<button
@@ -7172,6 +7278,8 @@ function AppInner(): ReactNode {
 														page={{
 															tab: capabilityTab,
 															onTabChange: setCapabilityTab,
+															pluginsMode: capabilityPluginsMode,
+															onPluginsModeChange: setCapabilityPluginsMode,
 															onBack: () => viewSwapRef.current("chat"),
 														}}
 													/>
@@ -7187,6 +7295,8 @@ function AppInner(): ReactNode {
 														page={{
 															tab: capabilityTab,
 															onTabChange: setCapabilityTab,
+															pluginsMode: capabilityPluginsMode,
+															onPluginsModeChange: setCapabilityPluginsMode,
 															onBack: () => viewSwapRef.current("chat"),
 														}}
 													/>

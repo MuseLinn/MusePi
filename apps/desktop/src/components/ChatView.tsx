@@ -19,10 +19,11 @@ import {
 	t,
 	useAsyncJobs,
 } from "@musepi/client-core";
-import { openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
+import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
 import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
+import { findNotificationHistoryBySource } from "@musepi/client-core/src/lib/notification-history";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
@@ -31,6 +32,7 @@ import {
 	type DisplayContext,
 	type MessageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
+import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowledge";
 import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
@@ -60,6 +62,7 @@ import {
 import { pushActionToast } from "../lib/action-toast";
 import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "../lib/agent-identity";
 import { type AgentOutcome, agentSignalsFromSnapshot } from "../lib/agent-signals";
+import { readAutoOpenGit } from "../lib/auto-open-git";
 import { botFace } from "../lib/bot-face";
 import { useBotPhoto } from "../lib/bot-photo";
 import { browserPanelDescriptor } from "../lib/browser-panel-tabs";
@@ -86,8 +89,12 @@ import { HISTORY_PAGE_MESSAGES } from "../lib/history-batch";
 import { useIslandNotice } from "../lib/island-notice";
 import { type JumpTarget, resolveJumpEntryId } from "../lib/jump-target";
 import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "../lib/leaf-walk";
+import {
+	connectorRequests as connectorRequestRegistry,
+	secretRequests as secretRequestRegistry,
+} from "../lib/notification-requests";
 import { dispatchNotification } from "../lib/notify";
-import { toolPanelTabDescriptor } from "../lib/panel-tabs";
+import { panelTabId, toolPanelTabDescriptor } from "../lib/panel-tabs";
 import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "../lib/panel-width";
 import { type PendingToolCallWire, pendingToolCallsNotice } from "../lib/pending-tool-calls";
 import { useConfirm } from "../lib/prompt-dialog";
@@ -146,8 +153,10 @@ import {
 	connectionIslandPod,
 	groupGoalIslandPod,
 	groupHoldIslandPod,
+	type IslandPendingLearning,
 	type IslandWorkView,
 	jobsIslandPod,
+	learningIslandPod,
 	memoryIslandPod,
 	sessionGoalIslandPod,
 	todoIslandPod,
@@ -609,6 +618,23 @@ export function ChatView({
 				setSecretRequests(current =>
 					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
 				);
+				// Centre mirror + stamped note (the approval twin): the card
+				// stays the only place a secret VALUE can be typed; the note
+				// carries identity only, so the ask is findable from anywhere.
+				secretRequestRegistry.register(next);
+				const secretKey = `secret:${sessionId}:${next.requestId}`;
+				if (!findNotificationHistoryBySource(secretKey)) {
+					dispatchNotification(
+						"question",
+						{ lastMessage: next.name },
+						{
+							sessionId,
+							meta: { secretRequestId: next.requestId },
+							details: next.purpose,
+							dedupeKey: secretKey,
+						},
+					);
+				}
 				return;
 			}
 			// Another device answered, or the request timed out as cancel.
@@ -618,6 +644,7 @@ export function ChatView({
 				// broadcast for it is this window's own write coming back.
 				if (typeof requestId === "string" && !answeredSecretRequestsRef.current.has(requestId)) {
 					setSecretRequests(current => current.filter(item => item.requestId !== requestId));
+					secretRequestRegistry.unregister(requestId);
 				}
 			}
 		});
@@ -641,6 +668,7 @@ export function ChatView({
 				answeredSecretRequestsRef.current.delete(answer.requestId);
 				throw err;
 			}
+			secretRequestRegistry.unregister(answer.requestId);
 		},
 		[rpc],
 	);
@@ -676,12 +704,27 @@ export function ChatView({
 				setConnectorRequests(current =>
 					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
 				);
+				connectorRequestRegistry.register(next);
+				const connectorKey = `connector:${sessionId}:${next.requestId}`;
+				if (!findNotificationHistoryBySource(connectorKey)) {
+					dispatchNotification(
+						"question",
+						{ lastMessage: next.name },
+						{
+							sessionId,
+							meta: { connectorRequestId: next.requestId },
+							details: next.purpose,
+							dedupeKey: connectorKey,
+						},
+					);
+				}
 				return;
 			}
 			if (event.kind === "connector-request-end") {
 				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
 				if (typeof requestId === "string" && !answeredConnectorRequestsRef.current.has(requestId)) {
 					setConnectorRequests(current => current.filter(item => item.requestId !== requestId));
+					connectorRequestRegistry.unregister(requestId);
 				}
 			}
 		});
@@ -698,6 +741,7 @@ export function ChatView({
 				answeredConnectorRequestsRef.current.delete(request.requestId);
 				throw err;
 			}
+			connectorRequestRegistry.unregister(request.requestId);
 		},
 		[rpc],
 	);
@@ -1725,21 +1769,33 @@ export function ChatView({
 		store: GuiSessionStore | null;
 		baseline: boolean;
 		seen: Set<string>;
-	}>({ store: null, baseline: false, seen: new Set() });
+		knowledgeSeen: Set<string>;
+	}>({ store: null, baseline: false, seen: new Set(), knowledgeSeen: new Set() });
 	useEffect(() => {
 		const state = toolPanelRequests.current;
 		if (state.store !== store) {
 			state.store = store;
 			state.baseline = false;
 			state.seen.clear();
+			state.knowledgeSeen.clear();
 		}
 		const requests = (snap?.entries ?? []).flatMap(entry => {
 			const descriptor = toolPanelTabDescriptor(entry);
 			return descriptor ? [{ id: entry.id, descriptor }] : [];
 		});
+		// `knowledge` show results in the same scan: a NEW show auto-opens its
+		// panel destination once (the tool summary already claims "opened" —
+		// until now only the card click made that true). Baseline entries are
+		// marked seen without acting, so history never re-opens on load.
+		const knowledgeShows = (snap?.entries ?? []).flatMap(entry => {
+			if (entry.type !== "message" || entry.message.role !== "toolResult") return [];
+			const shown = knowledgeShowOf(entry.message);
+			return shown ? [{ id: entry.id, shown }] : [];
+		});
 		if (!state.baseline) {
 			state.baseline = true;
 			for (const request of requests) state.seen.add(request.id);
+			for (const request of knowledgeShows) state.knowledgeSeen.add(request.id);
 			return;
 		}
 		for (const request of requests) {
@@ -1748,6 +1804,13 @@ export function ChatView({
 			state.seen.add(request.id);
 			panelTabs.open(request.descriptor);
 			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+		}
+		for (const request of knowledgeShows) {
+			if (state.knowledgeSeen.has(request.id)) continue;
+			state.knowledgeSeen.add(request.id);
+			const { shown } = request;
+			if (shown.kind === "plan") openPlanFromChat(shown.directory, shown.id, shown.title);
+			else openNoteFromChat(shown.directory, shown.id, shown.title);
 		}
 	}, [store, snap?.entries, panelTabs.open, rightPanelOpen, focusMode, onExpandRightPanel]);
 	// conversation.chat.node seat dispatch: extensions register renderers for specific
@@ -1865,6 +1928,67 @@ export function ChatView({
 		};
 		window.addEventListener("musepi-open-plan", onOpenPlan);
 		return () => window.removeEventListener("musepi-open-plan", onOpenPlan);
+	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
+	// `knowledge` show on a note: same bridge, expanding the note in its list
+	// instead of opening an editor (there is no separate note view).
+	const [noteShowRequest, setNoteShowRequest] = useState<{
+		directory: string;
+		id: string;
+		title: string;
+		nonce: number;
+	} | null>(null);
+	useEffect(() => {
+		const onOpenNote = (ev: Event): void => {
+			const detail = (ev as CustomEvent<{ directory?: string; id?: string; title?: string }>).detail;
+			const id = detail?.id;
+			const directory = detail?.directory;
+			if (typeof id !== "string" || !id || typeof directory !== "string" || !directory) return;
+			setNoteShowRequest(prev => ({
+				directory,
+				id,
+				title: detail.title ?? "",
+				nonce: (prev?.nonce ?? 0) + 1,
+			}));
+			setActiveView("notes");
+			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+		};
+		window.addEventListener("musepi-open-note", onOpenNote);
+		return () => window.removeEventListener("musepi-open-note", onOpenNote);
+	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
+	// Generic content channel (openContentFromChat): open-or-focus the kind's
+	// tab, then deliver the payload on the next frame so the body has mounted
+	// its subscription. Unknown kinds are dropped — a kind nothing registered
+	// is a wiring mistake, and opening a dead tab would be worse.
+	useEffect(() => {
+		const onOpenContent = (ev: Event): void => {
+			const detail = (ev as CustomEvent<{ kind?: string; content?: unknown; key?: string | null }>).detail;
+			const kind = detail?.kind;
+			if (typeof kind !== "string" || !kind) return;
+			const known = surfaceById(kind) !== undefined || extTabsRef.current.some(item => `ext:${item.slot}` === kind);
+			if (!known) return;
+			const descriptor = { surface: kind, target: detail.key ?? null, label: tabLabelFor(kind) };
+			panelTabs.open(descriptor);
+			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			const tabId = panelTabId(descriptor);
+			const content = detail.content;
+			requestAnimationFrame(() => {
+				window.dispatchEvent(new CustomEvent("musepi-panel-content", { detail: { tabId, content } }));
+			});
+		};
+		window.addEventListener("musepi-open-content", onOpenContent);
+		return () => window.removeEventListener("musepi-open-content", onOpenContent);
+	}, [panelTabs.open, rightPanelOpen, focusMode, onExpandRightPanel, tabLabelFor]);
+	// Auto-open-Git preference: a finished turn that changed files opens the
+	// Git surface (once per turn, announced by the session store). Default
+	// off; the toggle lives in Settings → Chat.
+	useEffect(() => {
+		const onFilesChanged = (): void => {
+			if (!readAutoOpenGit()) return;
+			setActiveView("git");
+			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+		};
+		window.addEventListener("musepi-session-files-changed", onFilesChanged);
+		return () => window.removeEventListener("musepi-session-files-changed", onFilesChanged);
 	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
 	// Tree-path transcript pulse (TUI parity): branchAt / revertTo /
 	// forkAt / btwBranch all mutate the CURRENT session's message flow
@@ -2568,7 +2692,44 @@ export function ChatView({
 	// piece of status, one panel open at a time, and the island morphs to host
 	// it on MusePi's own height-morph spring (see agent-island/island-deck).
 	const todoBoard = useSessionTodos(rpc, store?.sessionId ?? null, visibleEntries);
-	const { running: runningJobs, cancel: cancelIslandJob } = useAsyncJobs(rpc, store?.sessionId ?? null);
+	const {
+		snapshot: jobsSnapshot,
+		running: runningJobs,
+		cancel: cancelIslandJob,
+	} = useAsyncJobs(rpc, store?.sessionId ?? null);
+	// A background job finishing while this chat is open still earns its
+	// centre note (the transcript delivery is the detail; the note is the
+	// "done — come look" signal, like the subtask twin). First snapshot for
+	// a session only seeds: jobs finished before the window opened are
+	// history, not news. Cancelled stays silent (the kill press's own echo).
+	const seenFinishedJobsRef = useRef<Set<string>>(new Set());
+	const finishedJobsSeededForRef = useRef<string | null>(null);
+	useEffect(() => {
+		const sessionId = store?.sessionId;
+		if (!sessionId || !jobsSnapshot) return;
+		const recent = jobsSnapshot.recent ?? [];
+		if (finishedJobsSeededForRef.current !== sessionId) {
+			finishedJobsSeededForRef.current = sessionId;
+			seenFinishedJobsRef.current = new Set(recent.map(job => job.id));
+			return;
+		}
+		for (const job of recent) {
+			if (seenFinishedJobsRef.current.has(job.id)) continue;
+			seenFinishedJobsRef.current.add(job.id);
+			if (job.status === "cancelled") continue;
+			const failed = job.status === "failed" || job.status === "lost";
+			dispatchNotification(
+				failed ? "error" : "subtask",
+				{ lastMessage: job.label },
+				{
+					sessionId,
+					meta: { jobId: job.id },
+					details: job.label,
+					dedupeKey: `job:${sessionId}:${job.id}:${job.status}`,
+				},
+			);
+		}
+	}, [jobsSnapshot, store?.sessionId]);
 	const [islandNow, setIslandNow] = useState(() => Date.now());
 	useEffect(() => {
 		if (runningJobs.length === 0) return undefined;
@@ -2634,17 +2795,37 @@ export function ChatView({
 	 * cadence like the room record; actions refresh immediately.
 	 */
 	const [botWorks, setBotWorks] = useState<IslandWorkView[]>([]);
+	const [botLearnings, setBotLearnings] = useState<IslandPendingLearning[]>([]);
 	const [workNudges, setWorkNudges] = useState<Record<string, string>>({});
 	const refreshBotWorks = useCallback((): void => {
 		if (!rpc || (!sessionBotId && !roomId)) {
 			setBotWorks([]);
+			setBotLearnings([]);
 			return;
 		}
 		void rpc
 			.request<IslandWorkView[]>("bot.works", {})
 			.then(list => setBotWorks(Array.isArray(list) ? list : []))
 			.catch(() => {});
+		if (sessionBotId) {
+			// Pending learnings ride the same cadence: a bot proposes during
+			// its turns and the pod appears without a manual refresh.
+			void rpc
+				.request<IslandPendingLearning[]>("bot.learnings", { id: sessionBotId })
+				.then(list => setBotLearnings(Array.isArray(list) ? list : []))
+				.catch(() => {});
+		}
 	}, [rpc, sessionBotId, roomId]);
+	const decideLearning = useCallback(
+		(learningId: string, approve: boolean): void => {
+			if (!rpc || !sessionBotId) return;
+			void rpc
+				.request("bot.learningDecide", { id: sessionBotId, learningId, approve })
+				.then(refreshBotWorks)
+				.catch(() => refreshBotWorks());
+		},
+		[rpc, sessionBotId, refreshBotWorks],
+	);
 	useEffect(() => {
 		refreshBotWorks();
 		if (!sessionBotId && !roomId) return undefined;
@@ -2732,6 +2913,10 @@ export function ChatView({
 			onNudge: nudgeBotWork,
 			onOpenBotChat: botId => void openBotChat(botId),
 		}),
+		learningIslandPod({
+			items: sessionBotId ? botLearnings : [],
+			onDecide: decideLearning,
+		}),
 		jobsIslandPod({
 			running: runningJobs,
 			now: islandNow,
@@ -2771,7 +2956,11 @@ export function ChatView({
 	 * content (status text, notice) as one spring instead of jumping — the
 	 * CSS max-width ceiling transition alone never moved (content sat
 	 * under both ceilings). */
-	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${agentInfoExpanded ? "x" : ""}`;
+	// The deck's presence is part of the width story: when pods appear (or
+	// the deck unfolds on hover, or a pod panel opens) the body must spring
+	// to deck width WITH its height morph, not snap wide first and then
+	// animate tall — the reported "宽度突变，然后展开到一半" sequence.
+	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${agentInfoExpanded ? "x" : ""}|${islandPods.length > 0 ? "d" : ""}|${openIslandPod ?? ""}|${islandHover ? "v" : ""}`;
 	useMorphWidth(islandBodyRef, islandWidthKey, { maxWidth: 520 });
 	// A pod that stops applying must not leave its panel open.
 	useEffect(() => {
@@ -4009,6 +4198,7 @@ export function ChatView({
 		(todoBoard.hasActive ? 1 : 0) +
 		roomGoalPods.length +
 		pendingWorkQuestions +
+		botLearnings.length +
 		(goalSurface === "island" && sessionGoalDetail?.enabled ? 1 : 0);
 	const islandDeckHidden =
 		agentIdentity.status.key === "idle" &&
@@ -5731,6 +5921,7 @@ export function ChatView({
 								onOpenSettings,
 								onAddProvider,
 								planShowRequest,
+								noteShowRequest,
 								onBranchTo: readOnly
 									? undefined
 									: id => {

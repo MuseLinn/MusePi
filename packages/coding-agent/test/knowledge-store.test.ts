@@ -14,6 +14,7 @@ import {
 	replaceTodos,
 	resolveProject,
 	savePlan,
+	setKnowledgeChangeListener,
 	updateNote,
 	updateTodo,
 } from "@musepi/pi-coding-agent/knowledge/store";
@@ -63,6 +64,40 @@ afterAll(async () => {
 
 beforeEach(() => {
 	freshProject();
+});
+
+describe("change notification", () => {
+	it("fires once per successful write across all three kinds, never on reads or failures", async () => {
+		let fired = 0;
+		setKnowledgeChangeListener(() => {
+			fired += 1;
+		});
+		try {
+			await listNotes(SLUG);
+			await listTodos(SLUG);
+			expect(fired).toBe(0);
+
+			const note = await createNote(SLUG, "a note");
+			expect(fired).toBe(1);
+			await updateNote(SLUG, note.id, "edited");
+			expect(fired).toBe(2);
+
+			const todo = await createTodo(SLUG, "a todo");
+			expect(fired).toBe(3);
+			await updateTodo(SLUG, todo.id, { done: true });
+			expect(fired).toBe(4);
+
+			await savePlan(SLUG, "# Plan\n\nbody");
+			expect(fired).toBe(5);
+
+			// A rejected write writes nothing and must not claim a change.
+			await expect(createNote(SLUG, "   ")).rejects.toThrow();
+			await expect(updateNote(SLUG, "no-such-note", "x", "expected")).rejects.toThrow();
+			expect(fired).toBe(5);
+		} finally {
+			setKnowledgeChangeListener(null);
+		}
+	});
 });
 
 describe("todos", () => {

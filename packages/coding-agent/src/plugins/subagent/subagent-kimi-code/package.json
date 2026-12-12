@@ -21,6 +21,7 @@
 		"*.tsx",
 		"*.md",
 		"*.json",
+		"icon.svg",
 		"locale",
 		"skills"
 	],
@@ -31,10 +32,11 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "K",
+		"icon": "./icon.svg",
 		"label": "Kimi Code Subagent",
 		"description": "Run the native Kimi Code CLI through the existing task tool.",
 		"experimental": true,
+		"listedByDefault": false,
 		"extensions": [
 			"./index.ts"
 		]

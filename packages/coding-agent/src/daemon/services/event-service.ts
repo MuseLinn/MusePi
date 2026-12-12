@@ -117,6 +117,14 @@ export class EventService implements DaemonService {
 		this.broadcast({ type: "bots.changed", at: Date.now() });
 	}
 
+	/** Broadcast knowledge.changed after any project-knowledge write (panel
+	 *  RPC, the `knowledge` tool, another window): the project-knowledge
+	 *  panel re-reads its lists instead of waiting for a tab switch or
+	 *  window refocus. Payload is only a timestamp. */
+	broadcastKnowledgeChanged(): void {
+		this.broadcast({ type: "knowledge.changed", at: Date.now() });
+	}
+
 	/** 全局事件广播原语：全部全局事件（含 STT/TTS 下载进度等任意载荷）共用
 	 *  同一 seq 计数——与原 #globalEventSeq 语义一致。
 	 *

@@ -44,7 +44,7 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 	registerExternalExecutableProbe(ctx, "codex");
 	const executor = Promise.resolve(createCodexExecutor(config));
 	ctx.subagents.register({
-		name: "codex",
+		name: config?.providerName?.trim() || "codex",
 		description: "Experimental: delegate a one-shot coding task to the native Codex app-server.",
 		external: context => executor.then(run => run(context)),
 	});

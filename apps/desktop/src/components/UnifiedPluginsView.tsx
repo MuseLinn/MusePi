@@ -1,12 +1,12 @@
 import type { RpcClient } from "@musepi/client-core";
-import { SearchField, t } from "@musepi/client-core";
+import { getLocaleSnapshot, SearchField, t } from "@musepi/client-core";
 import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
-import { coerceConfigValues } from "@musepi/pi-wire";
+import { coerceConfigValues, resolveLocalizedText } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { type ExternalExecutableProbeResult, externalAgentBinary } from "../lib/external-agent-config";
 import { readPluginPackages } from "../lib/plugin-management";
 import { useConfirm } from "../lib/prompt-dialog";
-import { type ExtensionItem, useExtensionRegistry } from "../lib/slot-host";
+import { type ExtensionItem, extensionDescription, extensionDisplayName, useExtensionRegistry } from "../lib/slot-host";
 import { ConfigFormRenderer } from "./ConfigFormRenderer";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { PluginDetailDialog } from "./PluginDetailDialog";
@@ -123,11 +123,41 @@ export function pluginSurface(e: ExtensionItem): PluginSurface {
 	return e.readonly && !actionable ? "inventory" : "manage";
 }
 
-/** 一个入口要展示的官方条目：能力中心只取 manage，设置取完整库存。 */
+/**
+ * dsh held-back 官方包同形：清单声明默认不进主列表的官方插件。未启用时扣在
+ * 「更多官方插件」区，启用（state 变为 active）即 pin 回主列表，与 dsh 的
+ * `pinnedToMainList`（不在 MORE 名单或已启用）同语义；判定只吃清单事实。
+ */
+export function isHeldBackOfficial(e: ExtensionItem): boolean {
+	return e.builtin === true && e.listedByDefault === false && e.state !== "active";
+}
+
+/** 扣在「更多」区、但本身可管理的官方插件（设置库存面不受此影响）。 */
+export function heldBackPluginsFor(modules: ExtensionItem[]): ExtensionItem[] {
+	return modules.filter(e => isHeldBackOfficial(e) && pluginSurface(e) === "manage");
+}
+
+/** 一个入口要展示的官方条目：能力中心只取 manage 且不含被扣住的，设置取完整库存。 */
 export function officialPluginsFor(variant: "list" | "cards", modules: ExtensionItem[]): ExtensionItem[] {
 	const lane =
 		variant === "list" ? modules.filter(e => e.kind === "plugin-module" || e.kind === "extension-module") : modules;
-	return lane.filter(e => e.builtin && (variant === "cards" || pluginSurface(e) === "manage"));
+	return lane.filter(
+		e => e.builtin && (variant === "cards" || (pluginSurface(e) === "manage" && !isHeldBackOfficial(e))),
+	);
+}
+
+/**
+ * 同包模块的分组键与包行标签：键用 daemon 给的 packagePath，缺失时模块自成
+ * 一组（不加包头）。包行的存在只来自清单事实，不维护第二份包名单。
+ */
+export function packageKeyOf(e: ExtensionItem): string {
+	return e.packagePath ?? e.id;
+}
+
+export function packageLabelOf(e: ExtensionItem): string {
+	if (e.packageName) return e.packageName;
+	const base = (e.packagePath ?? "").split(/[\\/]/).filter(Boolean).pop();
+	return base ?? e.name;
 }
 
 /**
@@ -204,11 +234,14 @@ export function manageablePluginCount(
 	variant: "list" | "cards" = "list",
 ): number {
 	const official = officialPluginsFor(variant, modules);
+	// 扣住条目在能力中心以「更多官方插件」区照样可见，计数随之计入（管理面，
+	// 不是主列表面）；设置库存面里它们本就在 official 里，不重复计。
+	const heldBack = variant === "list" ? heldBackPluginsFor(modules).length : 0;
 	const packaged = new Set(
 		modules.filter(e => !e.builtin && packages.some(p => isPathInside(e.path, p.path))).map(e => e.id),
 	);
 	const standalone = modules.filter(e => !e.builtin && !packaged.has(e.id)).length;
-	return official.length + packages.length + standalone;
+	return official.length + heldBack + packages.length + standalone;
 }
 
 /** i18n 键探测：命中返回译文，未命中返回 null（fallback 到 daemon 原文）。 */
@@ -217,18 +250,31 @@ export function builtinText(key: string): string | null {
 	return label === key ? null : label;
 }
 
-/** 内置插件单元的 GUI 侧 i18n 覆盖：builtin-registry 的 displayName/
- *  description 是 daemon 硬编码英文原文，GUI 按 `ext builtin <name>[ desc]`
- *  键查译文，未命中回退原文（与 kindTag 同模式，不改 daemon 避免
- *  TUI/GUI 双端分叉）。 */
-export function builtinDisplayName(e: ExtensionItem): string {
-	if (!e.builtin) return e.displayName || e.name;
-	return builtinText(`ext builtin ${e.name}`) ?? e.displayName ?? e.name;
+/** 内置插件单元的显示名解析：包自带的本地化文案（daemon `locale/*.json`
+ *  按语言分列下发）优先；没有自带文案的旧 builtin-registry 单元再查 GUI
+ *  覆盖表 `ext builtin <name>[ desc]`（与 kindTag 同模式，不改 daemon 避免
+ *  TUI/GUI 双端分叉）；最后回退 daemon 原文。非内置条目同样先走本地化。 */
+export function builtinDisplayName(e: ExtensionItem, locale: string = getLocaleSnapshot()): string {
+	// 包自带的本地化文案（daemon 按语言分列下发）优先——它随包发布、随包更新；
+	// GUI 覆盖表只为没有自带文案的旧注册表单元兜底。此前这里只查覆盖表，
+	// 所有带 locale 文件的内置插件在中文界面下都显示英文 label。
+	const localized = e.displayNameI18n ? resolveLocalizedText(e.displayNameI18n, locale) : undefined;
+	if (localized) return localized;
+	if (e.builtin) {
+		const override = builtinText(`ext builtin ${e.name}`);
+		if (override) return override;
+	}
+	return extensionDisplayName(e, locale);
 }
 
-export function builtinDescription(e: ExtensionItem): string | undefined {
-	if (!e.builtin) return e.description;
-	return builtinText(`ext builtin ${e.name} desc`) ?? e.description;
+export function builtinDescription(e: ExtensionItem, locale: string = getLocaleSnapshot()): string | undefined {
+	const localized = e.descriptionI18n ? resolveLocalizedText(e.descriptionI18n, locale) : undefined;
+	if (localized) return localized;
+	if (e.builtin) {
+		const override = builtinText(`ext builtin ${e.name} desc`);
+		if (override) return override;
+	}
+	return extensionDescription(e, locale);
 }
 
 /**
@@ -703,6 +749,13 @@ export function UnifiedPluginsView({
 			),
 		[officialPool, normalizedQuery],
 	);
+	const heldBack = useMemo(
+		() =>
+			heldBackPluginsFor(modules).filter(e =>
+				matchesQuery([e.name, e.displayName, e.id, e.description, builtinDescription(e)], normalizedQuery),
+			),
+		[modules, normalizedQuery],
+	);
 	const installedModules = useMemo(
 		() =>
 			modules.filter(
@@ -831,6 +884,42 @@ export function UnifiedPluginsView({
 		[packageDetail, data],
 	);
 
+	// 同包模块收进一个包头之下（组内仍是逐模块行与开关）；单模块包不加头，
+	// 与改版前逐行渲染一致。分组键只来自 daemon 的 packagePath 事实。
+	const renderGroupedRows = (items: readonly ExtensionItem[]): ReactNode[] => {
+		const groups = new Map<string, ExtensionItem[]>();
+		for (const e of items) {
+			const key = packageKeyOf(e);
+			const group = groups.get(key);
+			if (group) group.push(e);
+			else groups.set(key, [e]);
+		}
+		const out: ReactNode[] = [];
+		for (const [key, members] of groups) {
+			if (members.length > 1) {
+				out.push(
+					<div className="gui-ext-package-head" key={`pkg:${key}`}>
+						<span>{packageLabelOf(members[0]!)}</span>
+						<span className="gui-ext-package-count">{members.length}</span>
+					</div>,
+				);
+			}
+			for (const e of members) {
+				out.push(
+					<ModuleRow
+						key={e.id}
+						e={e}
+						rpc={rpc}
+						busy={busyId !== null}
+						onToggle={toggleModule}
+						onOpen={item => setDetailId(item.id)}
+					/>,
+				);
+			}
+		}
+		return out;
+	};
+
 	const toggleModule = (e: ExtensionItem): void => {
 		if (!rpc || busyId) return;
 		setBusyId(e.id);
@@ -844,7 +933,13 @@ export function UnifiedPluginsView({
 
 	// 双清空才是真空态：任一链路有货就展示统一清单。能力中心按 manage 层
 	// 计数——只有只读库存时不该声称「已加载插件」。
-	if (plugins.length === 0 && officialPool.length === 0 && standaloneModules.length === 0 && !pluginsError) {
+	if (
+		plugins.length === 0 &&
+		officialPool.length === 0 &&
+		heldBack.length === 0 &&
+		standaloneModules.length === 0 &&
+		!pluginsError
+	) {
 		return (
 			<div className="gui-ext-plugins" data-variant={variant}>
 				{/* Empty state with an exit: a bald「未加载插件」read as a
@@ -875,11 +970,15 @@ export function UnifiedPluginsView({
 					onChange={setQuery}
 					placeholder={t("tools.extSearchPlugins")}
 				/>
-				<span className="gui-ext-plugins-toolbar-count">
-					{t("tools.extPluginsConfig")} {grouped.settings.length} · {t("tools.extPluginsExperimental")}{" "}
-					{grouped.experimental.length} · {t("tools.extPluginsInstalled")}{" "}
-					{grouped.installed.length + filteredPackages.length + standaloneModules.length}
-				</span>
+				{/* 计数行是管理面口径（grouped 只数 manage 池）；库存模式下概览统计卡
+				 * 已经报库存数，同一行再报管理面数只会误导，隐藏。 */}
+				{variant === "list" && (
+					<span className="gui-ext-plugins-toolbar-count">
+						{t("tools.extPluginsConfig")} {grouped.settings.length} · {t("tools.extPluginsExperimental")}{" "}
+						{grouped.experimental.length} · {t("tools.extPluginsInstalled")}{" "}
+						{grouped.installed.length + filteredPackages.length + standaloneModules.length}
+					</span>
+				)}
 				<button
 					type="button"
 					className="gui-btn gui-btn--sm gui-cap-action gui-cap-action--primary"
@@ -1035,21 +1134,25 @@ export function UnifiedPluginsView({
 					 * 实验性插件、其余随应用提供的官方包、最后才是用户装的包。
 					 * 官方包绝不进「已安装」，否则用户会以为是自己装的可卸载。
 					 * 预设平面的归类在设置里。 */}
+					{/* 内置插件配置（dsh basicCards 同形）：声明了配置项的官方插件单独成
+					 * 卡区，点开即进详情配置；与下方官方组互斥（同一模块只出现一次）。 */}
 					{grouped.settings.length > 0 && (
 						<div className="gui-ext-group">
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsConfig")} · {grouped.settings.length}
 							</div>
-							{grouped.settings.map(e => (
-								<ModuleRow
-									key={e.id}
-									e={e}
-									rpc={rpc}
-									busy={busyId !== null}
-									onToggle={toggleModule}
-									onOpen={item => setDetailId(item.id)}
-								/>
-							))}
+							<div className="gui-plugin-cards">
+								{grouped.settings.map(e => (
+									<ModuleCard
+										key={e.id}
+										e={e}
+										rpc={rpc}
+										busy={busyId !== null}
+										onToggle={toggleModule}
+										onOpen={item => setDetailId(item.id)}
+									/>
+								))}
+							</div>
 						</div>
 					)}
 					{grouped.experimental.length > 0 && (
@@ -1057,16 +1160,7 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsExperimental")} · {grouped.experimental.length}
 							</div>
-							{grouped.experimental.map(e => (
-								<ModuleRow
-									key={e.id}
-									e={e}
-									rpc={rpc}
-									busy={busyId !== null}
-									onToggle={toggleModule}
-									onOpen={item => setDetailId(item.id)}
-								/>
-							))}
+							{renderGroupedRows(grouped.experimental)}
 						</div>
 					)}
 					{grouped.official.length > 0 && (
@@ -1074,7 +1168,16 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsBundled")} · {grouped.official.length}
 							</div>
-							{grouped.official.map(e => (
+							{renderGroupedRows(grouped.official)}
+						</div>
+					)}
+					{heldBack.length > 0 && (
+						<div className="gui-ext-group">
+							<div className="gui-ext-group-title">
+								{t("tools.extPluginsMoreOfficial")} · {heldBack.length}
+							</div>
+							<div className="gui-ext-plugins-scope">{t("tools.extPluginsMoreOfficialHint")}</div>
+							{heldBack.map(e => (
 								<ModuleRow
 									key={e.id}
 									e={e}

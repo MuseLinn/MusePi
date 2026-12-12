@@ -768,7 +768,7 @@ function omitBlock(block: unknown, entryId: string): unknown {
 }
 
 /** Copy-on-write omission pass; entries without heavy blocks return as-is. */
-export function omitHeavyEntryPayloads<T extends { id?: unknown }>(entries: readonly T[]): T[] {
+export function omitHeavyEntryPayloads<T>(entries: readonly T[]): T[] {
 	return entries.map(entry => {
 		const raw = entry as unknown as Record<string, unknown>;
 		const entryId = typeof raw.id === "string" ? raw.id : "";
@@ -780,7 +780,7 @@ export function omitHeavyEntryPayloads<T extends { id?: unknown }>(entries: read
 				if (omitted !== block) changed = true;
 				return omitted;
 			});
-			if (changed) return { ...(entry as object), message: { ...message, content } } as T;
+			if (changed) return { ...(entry as object), message: { ...message, content } } as unknown as T;
 			return entry;
 		}
 		// String-carried content (bashExecution/custom_message rows).
@@ -789,7 +789,7 @@ export function omitHeavyEntryPayloads<T extends { id?: unknown }>(entries: read
 				...(entry as object),
 				content: "",
 				omittedPayload: { entryId, bytes: raw.content.length },
-			} as T;
+			} as unknown as T;
 		}
 		return entry;
 	});
@@ -1169,7 +1169,11 @@ export interface CachedSessionDiscovery {
  * restart; file mtimes catch content edits of the flat config files.
  * Existence-tolerant: a missing root hashes as "0".
  */
-async function discoveryMtimeKey(cwd: string, agentDir: string): Promise<string> {
+async function discoveryMtimeKey(
+	cwd: string,
+	agentDir: string,
+	extraSkillRoots: readonly string[] = [],
+): Promise<string> {
 	const roots = [
 		agentDir,
 		path.join(agentDir, "config.yml"),
@@ -1215,6 +1219,11 @@ async function discoveryMtimeKey(cwd: string, agentDir: string): Promise<string>
 		path.join(cwd, ".musepi", "WATCHDOG.md"),
 		path.join(cwd, ".musepi", "WATCHDOG.yml"),
 		path.join(cwd, ".musepi", "WATCHDOG.yaml"),
+		// Extra skill roots (a room's member bots' workspaces): the root
+		// itself plus its project-skills dir, so an approved learning
+		// landing in a member's `.musepi/skills` invalidates the cached
+		// room discovery instead of waiting for an unrelated mtime bump.
+		...extraSkillRoots.flatMap(root => [root, path.join(root, ".musepi", "skills")]),
 	];
 	const stats = await Promise.all(
 		roots.map(async root => {
@@ -1228,6 +1237,31 @@ async function discoveryMtimeKey(cwd: string, agentDir: string): Promise<string>
 		}),
 	);
 	return stats.join("|");
+}
+
+/**
+ * A room's member bots' workspace roots, as extra skill roots for the room
+ * session's discovery: a skill a bot learned and the person approved into
+ * its own workspace (`.musepi/skills`) must follow the bot into rooms it
+ * speaks in, not only surface in its direct chat (whose cwd is that
+ * workspace). Resolution failures (deleted bot, unresolvable workspace)
+ * contribute nothing; the room's own project skills still win collisions
+ * via the primary-root rule in loadSkillsWithRoots.
+ */
+export function groupSkillRoots(
+	group: Pick<GroupIdentity, "memberIds">,
+	agentDir: string,
+	primaryCwd: string,
+): string[] {
+	const roots: string[] = [];
+	for (const botId of group.memberIds) {
+		const identity = readBot(botId, agentDir);
+		if (!identity) continue;
+		const resolved = resolveBotWorkspace(identity, agentDir);
+		if ("error" in resolved || resolved.path === primaryCwd || roots.includes(resolved.path)) continue;
+		roots.push(resolved.path);
+	}
+	return roots;
 }
 
 /**
@@ -1522,21 +1556,67 @@ export class DaemonSessionHost {
 	 * the cached values and pass them via createAgentSession options (the
 	 * sdk short-circuits each discovery when the option is present).
 	 */
-	async #discoveryFor(cwd: string, agentDir: string): Promise<CachedSessionDiscovery> {
-		const key = `${cwd}\u0000${agentDir}`;
-		const [mtimeKey, cached] = [await discoveryMtimeKey(cwd, agentDir), this.#discoveryCache.get(key)];
+	async #discoveryFor(
+		cwd: string,
+		agentDir: string,
+		extraSkillDirs: readonly string[] = [],
+	): Promise<CachedSessionDiscovery> {
+		const sortedExtra = [...extraSkillDirs].sort();
+		const key = `${cwd}\u0000${agentDir}\u0000${sortedExtra.join("\u0000")}`;
+		const [mtimeKey, cached] = [await discoveryMtimeKey(cwd, agentDir, sortedExtra), this.#discoveryCache.get(key)];
 		if (cached && cached.mtimeKey === mtimeKey) {
 			if (discoverySettingsFingerprint(cached.value.settings) === cached.fingerprint) {
 				return cached.value;
 			}
 		}
-		const value = await this.#runDiscovery(cwd, agentDir);
+		const value = await this.#runDiscovery(cwd, agentDir, sortedExtra);
 		this.#discoveryCache.set(key, {
 			mtimeKey,
 			fingerprint: discoverySettingsFingerprint(value.settings),
 			value,
 		});
 		return value;
+	}
+
+	/**
+	 * Warm the per-(cwd, agentDir) discovery cache without opening any
+	 * session (pure reads, fire-and-forget at daemon start for known
+	 * workspaces): the first send into a prewarmed cwd then hits the cache
+	 * instead of paying full discovery inline. Errors are logged and
+	 * swallowed — a cold cache entry just means the usual first-activation
+	 * cost, never a startup failure.
+	 */
+	async prewarmDiscovery(cwd: string): Promise<void> {
+		try {
+			await this.#discoveryFor(cwd, getAgentDir());
+		} catch (error) {
+			logger.warn("Discovery prewarm failed", { cwd, error: String(error) });
+		}
+	}
+
+	/**
+	 * Warm discovery for the cwds of the most recently active sessions
+	 * (bounded, sequential, fire-and-forget from daemon start). Registered
+	 * workspaces are already covered by the preset preload loop; this adds
+	 * session cwds outside the registry (CLI-created sessions, parent-dir
+	 * sessions like D:\Projects) whose first send would otherwise pay full
+	 * discovery inline. knownSessions ordering is most-recent-first for
+	 * store rows, so first-seen cwds are the freshest.
+	 */
+	async prewarmRecentSessionDiscovery(limit = 8): Promise<void> {
+		try {
+			const rows = await this.knownSessions();
+			const seen = new Set<string>();
+			for (const row of rows) {
+				const cwd = row.cwd;
+				if (!cwd || seen.has(cwd)) continue;
+				seen.add(cwd);
+				await this.prewarmDiscovery(cwd);
+				if (seen.size >= limit) break;
+			}
+		} catch (error) {
+			logger.warn("Recent-session discovery prewarm failed", { error: String(error) });
+		}
 	}
 
 	/**
@@ -1548,7 +1628,11 @@ export class DaemonSessionHost {
 	 * Lazy imports keep the daemon startup cheap (startDaemon prewarms the
 	 * sdk module graph in the background, so this resolves instantly).
 	 */
-	async #runDiscovery(cwd: string, agentDir: string): Promise<CachedSessionDiscovery> {
+	async #runDiscovery(
+		cwd: string,
+		agentDir: string,
+		extraSkillDirs: readonly string[] = [],
+	): Promise<CachedSessionDiscovery> {
 		const { Settings } = await import("../config/settings");
 		const settings = await logger.time("settings", Settings.init, { cwd, agentDir });
 		const {
@@ -1573,10 +1657,15 @@ export class DaemonSessionHost {
 			logger.time("discoverPromptTemplates", discoverPromptTemplates, cwd, agentDir),
 			logger.time("discoverSlashCommands", discoverSlashCommands, cwd),
 			logger.time("discoverSkills", () =>
-				discoverSkills(cwd, agentDir, {
-					...skillsSettings,
-					disabledExtensions: disabledExtensionIds,
-				}),
+				discoverSkills(
+					cwd,
+					agentDir,
+					{
+						...skillsSettings,
+						disabledExtensions: disabledExtensionIds,
+					},
+					extraSkillDirs,
+				),
 			),
 			logger.time("discoverSessionExtensionPaths", () =>
 				discoverSessionExtensionPaths(
@@ -3113,7 +3202,11 @@ export class DaemonSessionHost {
 		// paths). The cwd-scoped MCP manager is built lazily here too so each
 		// daemon session gets one discovery + one set of server subprocesses
 		// for its project's MCP config.
-		const discovery = await this.#discoveryFor(cwd, getAgentDir());
+		const discovery = await this.#discoveryFor(
+			cwd,
+			getAgentDir(),
+			group ? groupSkillRoots(group, getAgentDir(), cwd) : [],
+		);
 		const mcpManager = await this.#ensureMcpManager(cwd, discovery);
 		// Owned subagent frames must be tagged with this session's id so the
 		// per-session stream fan-out routes them here only. session.create
@@ -3192,7 +3285,7 @@ export class DaemonSessionHost {
 							],
 						}
 					: {}),
-				...(bot ? { advisorLockedOff: true, botLane: true } : {}),
+				...(bot ? { advisorLockedOff: true, botLane: true, botId: bot.id } : {}),
 			}),
 		);
 		const live = await this.#adoptAgentSession(
@@ -3724,20 +3817,40 @@ export class DaemonSessionHost {
 		// Lazy import: SessionManager is the interactive runtime's manager —
 		// only resume paths need it (same rationale as createSession's SDK).
 		const { SessionManager } = await import("../session/session-manager");
-		const manager = await SessionManager.open(match.session.path, undefined, undefined, {
-			suppressBreadcrumb: true,
-		});
 		const { createAgentSession } = await import("../sdk");
-		// Rehydrate a persisted pause: a session archived (idle-close/restart)
-		// while paused comes back frozen, so a long sleep never silently
-		// releases the user's pause.
-		const pauseGate = new AgentPauseGate(await readPauseSidecar(sessionId, JOURNAL_DIR));
 		const resumeCwd = match.session.cwd || cwd;
-		// Same per-(cwd, agentDir) discovery cache as createSession; the
-		// cwd-scoped MCP manager may already exist (or is built here on first
-		// need) so resumed sessions reuse the same server subprocesses.
-		const discovery = await this.#discoveryFor(resumeCwd, getAgentDir());
-		const mcpManager = await this.#ensureMcpManager(resumeCwd, discovery);
+		// Open, discovery, and pause rehydration are independent reads — run
+		// them concurrently so first-send latency is max(open, discovery)
+		// instead of their sum. Discovery is the per-(cwd, agentDir) cache
+		// shared with createSession (prewarmed at daemon start for known
+		// workspaces); the cwd-scoped MCP manager may already exist (or is
+		// built here on first need) so resumed sessions reuse the same
+		// server subprocesses.
+		const [manager, discoveryBundle, pauseGate] = await Promise.all([
+			SessionManager.open(match.session.path, undefined, undefined, { suppressBreadcrumb: true }),
+			(async () => {
+				// A resumed room re-discovers with its CURRENT members' skill
+				// roots (the owner stamp names the room; membership may have
+				// changed since the session was archived).
+				const persistedHeader = this.#store.load(sessionId)?.header as
+					| { owner?: { kind?: string; id?: string } }
+					| undefined;
+				const owner = persistedHeader?.owner;
+				const room = owner?.kind === "group" && owner.id ? readGroup(owner.id, getAgentDir()) : null;
+				const discovery = await this.#discoveryFor(
+					resumeCwd,
+					getAgentDir(),
+					room ? groupSkillRoots(room, getAgentDir(), resumeCwd) : [],
+				);
+				const mcpManager = await this.#ensureMcpManager(resumeCwd, discovery);
+				return { discovery, mcpManager };
+			})(),
+			// Rehydrate a persisted pause: a session archived (idle-close/restart)
+			// while paused comes back frozen, so a long sleep never silently
+			// releases the user's pause.
+			readPauseSidecar(sessionId, JOURNAL_DIR).then(sidecar => new AgentPauseGate(sidecar)),
+		]);
+		const { discovery, mcpManager } = discoveryBundle;
 		// M3 §3: rehydrate the creation-surface project metadata from the
 		// persisted snapshot header. The SDK prompt builder only sees metadata
 		// passed at create time, so a design-system choice (or any creation
@@ -3848,7 +3961,7 @@ export class DaemonSessionHost {
 							],
 						}
 					: {}),
-				...(resumedBot ? { advisorLockedOff: true, botLane: true } : {}),
+				...(resumedBot ? { advisorLockedOff: true, botLane: true, botId: resumedBotId } : {}),
 			}),
 		);
 		// The resumed manager adopts the transcript's header id; a mismatch
@@ -5883,11 +5996,11 @@ export class DaemonSessionHost {
 		// Explicit stream attach: history sessions (idle-closed / pre-restart)
 		// reactivate on demand so a client that wants the LIVE stream (send
 		// path, resync fallback) gets one, not a dead snapshot. The desktop
-		// open path opens snapshot-first via session.resume (P0-6): resume
-		// kicks this same activation in the BACKGROUND (deduped by
-		// #activating) and ships the snapshot immediately, so viewing a
-		// history session paints without waiting for AgentSession / MCP /
-		// discovery to spin up — the attach below then joins that build.
+		// open path deliberately does NOT come through here — it opens
+		// snapshot-first via session.resume (P0-6), which is a pure read:
+		// merely viewing a history session never spins up an AgentSession /
+		// MCP / discovery (MAX_LIVE_SESSIONS stays meaningful). Activation
+		// happens here, on send, or on explicit pause actions.
 		let live = this.#sessions.get(sessionId);
 		if (!live) live = await this.activate(sessionId);
 		// Multi-subscription per connection: envelopes carry `sessionId`, so

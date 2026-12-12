@@ -13,6 +13,9 @@
  */
 
 import * as path from "node:path";
+import { type Api, completeSimple, type Model } from "@musepi/pi-ai";
+import { isModelRoleAliasValue, resolveModelRoleValue, resolveRoleSelection } from "../../config/model-resolver";
+import { resolveSessionSummaryModel } from "../../session/summary-model";
 import {
 	listGitAccounts,
 	normalizeGitHost,
@@ -34,6 +37,52 @@ import { readGithubPrReviewComments } from "../github-pr-review";
 import type { DaemonSessionHost } from "../session-host";
 import type { DaemonService } from "./types";
 
+const GITHUB_SUMMARY_SYSTEM_PROMPT =
+	"You summarize a GitHub pull request or issue for a developer mid-scan. " +
+	"Reply in markdown, at most ~180 words: what it does, why, the notable risks or open questions, and the current state. " +
+	"Use only the material given; never invent file names, numbers, or decisions that are not in it.";
+
+function truncate(text: string, max: number): string {
+	return text.length > max ? `${text.slice(0, max)}\n…(truncated)` : text;
+}
+
+/** The user-turn payload for `summary`: title/state/author, diff size for
+ *  PRs, body, and the first comments — each field capped so one huge PR
+ *  body cannot blow the context budget of a summary call. Pure; exported
+ *  for tests. */
+export function buildGithubSummaryPrompt(
+	kind: "pr" | "issue",
+	item: {
+		title?: unknown;
+		body?: unknown;
+		state?: unknown;
+		author?: { login?: unknown } | null;
+		additions?: unknown;
+		deletions?: unknown;
+		changedFiles?: unknown;
+		comments?: Array<{ author?: { login?: unknown }; body?: unknown }> | null;
+	},
+): string {
+	const lines: string[] = [
+		`${kind === "pr" ? "Pull request" : "Issue"}: ${String(item.title ?? "")}`,
+		`State: ${String(item.state ?? "")} · Author: ${String(item.author?.login ?? "")}`,
+	];
+	if (kind === "pr") {
+		lines.push(
+			`Diff: +${String(item.additions ?? "?")} −${String(item.deletions ?? "?")} across ${String(item.changedFiles ?? "?")} file(s)`,
+		);
+	}
+	lines.push("", "Body:", truncate(String(item.body ?? ""), 6000));
+	const comments = (item.comments ?? []).slice(0, 10);
+	if (comments.length > 0) {
+		lines.push("", "Recent comments:");
+		for (const comment of comments) {
+			lines.push(`- @${String(comment.author?.login ?? "")}: ${truncate(String(comment.body ?? ""), 600)}`);
+		}
+	}
+	return lines.join("\n");
+}
+
 export class GitHubService implements DaemonService {
 	readonly key = "github";
 	readonly routes = {
@@ -51,6 +100,7 @@ export class GitHubService implements DaemonService {
 		"github.issueState": "issueState",
 		"github.issueComment": "issueComment",
 		"github.prComment": "prComment",
+		"github.summary": "summary",
 		"github.authStatus": "authStatus",
 		"github.authStart": "authStart",
 		"github.authPoll": "authPoll",
@@ -60,7 +110,12 @@ export class GitHubService implements DaemonService {
 		"github.authLogout": "authLogout",
 	} as const;
 
-	constructor(private readonly host: Pick<DaemonSessionHost, "cwd">) {}
+	constructor(
+		// registry/settings are optional here: every other github route
+		// works host-less, and only `summary` needs a model. Optional keeps
+		// the route-coverage fake (cwd only) compiling.
+		private readonly host: Pick<DaemonSessionHost, "cwd"> & Partial<Pick<DaemonSessionHost, "registry" | "settings">>,
+	) {}
 
 	async prs(params: unknown): Promise<unknown> {
 		// Pull-request list for the right-pane PR center. Uses the
@@ -398,6 +453,81 @@ export class GitHubService implements DaemonService {
 		const p = (params ?? {}) as { cwd?: string; number?: unknown; body?: unknown };
 		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
 		return commentOnGithub(cwd, kind, Number(p.number), typeof p.body === "string" ? p.body : "", runGh);
+	}
+
+	/**
+	 * Manual AI summary for one PR/issue detail (the board's 生成摘要 button).
+	 *
+	 * Deliberately NOT automatic: opening a detail spends nothing; the
+	 * caller clicks, this resolves a summary-capable model (the session
+	 * summary chain — override → smol → tiny → first available), and only
+	 * then makes one completion call. Model resolution happens FIRST, so
+	 * a daemon with no registry/settings/model configured fails in
+	 * milliseconds without touching gh or a provider. The result is
+	 * returned, not stored — the client caches it per item+updatedAt.
+	 */
+	async summary(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { cwd?: unknown; kind?: unknown; number?: unknown };
+		const kind = p.kind === "issue" ? "issue" : p.kind === "pr" ? "pr" : null;
+		if (!kind) return { error: "kind required" };
+		const num = Number(p.number);
+		if (!Number.isInteger(num) || num <= 0) return { error: "number required" };
+		const registry = this.host.registry?.();
+		const settings = this.host.settings?.();
+		if (!registry || !settings) return { error: "no summary model configured" };
+		const available = registry.getAvailable();
+		const overrideRaw = (settings.get as (key: string) => unknown)("session.summary.model");
+		const configured = typeof overrideRaw === "string" ? overrideRaw.trim() : "";
+		const model: Model<Api> | undefined = resolveSessionSummaryModel({
+			override: configured,
+			roles: {
+				smol: resolveRoleSelection(["smol"], settings, available)?.model,
+				tiny: resolveRoleSelection(["tiny"], settings, available)?.model,
+			},
+			fallback: available[0],
+			available,
+			resolveAlias: value =>
+				isModelRoleAliasValue(value, settings)
+					? resolveModelRoleValue(value, available, { settings }).model
+					: undefined,
+		});
+		if (!model) return { error: "no summary model configured" };
+
+		const detailRes = (
+			kind === "pr"
+				? await this.prView({ cwd: p.cwd, number: num })
+				: await this.issueView({ cwd: p.cwd, number: num })
+		) as { pr?: Record<string, unknown> | null; issue?: Record<string, unknown> | null; error?: string };
+		const item = detailRes.pr ?? detailRes.issue;
+		if (!item) return { error: detailRes.error ?? "not found" };
+
+		try {
+			const response = await completeSimple(
+				model,
+				{
+					systemPrompt: [GITHUB_SUMMARY_SYSTEM_PROMPT],
+					messages: [{ role: "user", content: buildGithubSummaryPrompt(kind, item), timestamp: Date.now() }],
+				},
+				{
+					apiKey: registry.resolver(model, `github-summary-${kind}-${num}`),
+					maxTokens: 900,
+					temperature: 0,
+					signal: AbortSignal.timeout(60_000),
+				},
+			);
+			if (response.stopReason === "error") {
+				return { error: response.errorMessage ?? "summary failed" };
+			}
+			const text = Array.isArray(response.content)
+				? response.content
+						.map(block => (block && typeof block === "object" && "text" in block ? String(block.text ?? "") : ""))
+						.join("\n")
+				: String(response.content ?? "");
+			const summary = text.trim();
+			return summary ? { summary } : { error: "summary failed" };
+		} catch (error) {
+			return { error: error instanceof Error ? error.message : String(error) };
+		}
 	}
 
 	async authStatus(params: unknown): Promise<unknown> {

@@ -285,6 +285,9 @@ export class GuiSessionStore {
 	#view: MaterializedView;
 	#streaming = false;
 	#activeTools = new Map<string, ActiveTool>();
+	/** True once an edit/write tool succeeded in the current run; consumed at
+	 *  agent_end to announce "this turn changed files" exactly once. */
+	#turnFileChanged = false;
 	#working = false;
 	#agents = new Map<string, AgentSnapshot>();
 	#progress = new Map<string, SubagentProgressPayload>();
@@ -1600,6 +1603,8 @@ export class GuiSessionStore {
 					// pet bubbles (user-visible popups), but the error sound
 					// stays audible so the failure is still heard.
 					sfxFor("error");
+				} else if (toolName === "edit" || toolName === "write") {
+					this.#turnFileChanged = true;
 				} else if (toolName === "knowledge") {
 					// The model just wrote the project-knowledge store the right
 					// panel renders (notes/todos/plans share one store between
@@ -1668,6 +1673,15 @@ export class GuiSessionStore {
 				// covers the window before a daemon restart picks that up.)
 				const rec = roundDurationRecord(this.#view.snapshot().entries);
 				if (rec) this.#roundDurations.set(rec.turnStartMs, rec.durationMs);
+				// The turn changed files: announce once at run end so surfaces
+				// that track working-tree state (the auto-open-Git preference)
+				// can react per turn instead of per tool call.
+				if (this.#turnFileChanged) {
+					this.#turnFileChanged = false;
+					if (typeof window !== "undefined") {
+						window.dispatchEvent(new CustomEvent("musepi-session-files-changed"));
+					}
+				}
 				break;
 			}
 			case "prompt_dropped": {

@@ -3,7 +3,7 @@ import { act } from "react";
 import { NotesPane } from "../../src/components/notes-pane";
 import { filePreviewBuffers } from "../../src/lib/file-workspace";
 import { FilePane } from "../../src/plugins/file-workspace/FilePane";
-import { countAll, measure, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
+import { clickText, countAll, measure, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
 
 /**
  * Right-panel tab heads at docked-panel widths. Two defects these pin down:
@@ -46,7 +46,28 @@ const knowledgeRpc = {
 		if (method === "todos.list") {
 			return { todos: [{ id: "t1", text: "Ship it", done: false, createdAt: 1 }] };
 		}
-		if (method === "plans.list") return { plans: [] };
+		if (method === "plans.list") {
+			return {
+				plans: [
+					{
+						id: "2026-01-01T00-00-00-release-plan",
+						title: "Release plan",
+						createdAt: "2026-01-01T00-00",
+						steps: { done: 2, total: 5 },
+					},
+				],
+			};
+		}
+		if (method === "plans.get") return { title: "Release plan", body: "# Release plan\n\nsteps" };
+		if (method === "memory.entries") {
+			return {
+				supported: true,
+				entries: [
+					{ id: "m1", text: "Prefers bun", scope: "project", added: "2026-01-02T00:00:00Z" },
+					{ id: "m2", text: "Uses windows", scope: "global", added: "2026-01-03T00:00:00Z" },
+				],
+			};
+		}
 		return {};
 	},
 } as unknown as RpcClient;
@@ -113,10 +134,43 @@ export default {
 		expect: {
 			// Toggle-opened search spans the panel instead of a clipped fixed
 			// input; the old vertical nav is gone; at 340px labels still show.
+			// Four tabs: notes / todos / plans / memory.
 			navCount: 0,
-			tabCount: 3,
+			tabCount: 4,
 			search: { "box.w": { min: 280 } },
 			firstLabel: { display: "block" },
+		},
+	},
+	"knowledge-split": {
+		capture: ".gui-knowledge-tabs",
+		async render(root) {
+			await mount(
+				<div style={{ width: 1100, height: 640 }}>
+					<NotesPane rpc={knowledgeRpc} cwd="/workspace" />
+				</div>,
+				root,
+			);
+			await clickText(root, "button", "计划");
+			await act(async () => {
+				root.querySelector<HTMLElement>(".gui-notes-plan-open-btn")?.click();
+				await sleep(120);
+			});
+		},
+		async measure(body) {
+			return {
+				elements: measure(body, {
+					listRow: ".gui-notes-plan-row",
+					detailEditor: ".border-l .gui-notes-editor",
+				}),
+				planRowCount: countAll(body, ".gui-notes-plan-row"),
+			};
+		},
+		expect: {
+			// At ≥1040px the plan list stays visible beside its editor (the
+			// reference split), instead of the editor replacing the list.
+			planRowCount: 1,
+			detailEditor: { "box.w": { min: 300 } },
+			listRow: { "box.w": { min: 300 } },
 		},
 	},
 	"knowledge-head-narrow": {

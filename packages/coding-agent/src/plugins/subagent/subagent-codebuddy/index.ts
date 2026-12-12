@@ -56,7 +56,7 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 	registerExternalExecutableProbe(ctx, "codebuddy");
 	const executor = Promise.resolve(createCodeBuddyExecutor(config));
 	ctx.subagents.register({
-		name: "codebuddy",
+		name: config?.providerName?.trim() || "codebuddy",
 		description: "Experimental: delegate a one-shot coding task to the native CodeBuddy CLI.",
 		external: context => executor.then(run => run(context)),
 	});

@@ -388,6 +388,7 @@ export function AppRail({
 	community,
 	expanded = false,
 	onToggleExpanded,
+	customizable,
 }: {
 	destinations: readonly RailItem[];
 	/** The persistent user/account entry that replaced the settings
@@ -416,6 +417,11 @@ export function AppRail({
 	/** Present only where the rail may widen; its absence keeps the rail a
 	 *  fixed icon strip (the settings preview renders it that way). */
 	onToggleExpanded?(): void;
+	/** Destination pin customization (dsh panellist parity): the host owns the
+	 *  pinned set (the rail stays dumb); rows absent from it are hidden behind
+	 *  the More menu, where each row can be re-pinned. `home` is never
+	 *  unpinnable. Absent = fixed destination list (settings preview). */
+	customizable?: { pinnedIds: ReadonlySet<string>; onTogglePin(id: string): void };
 	/** The community line. Rendered AFTER the account so it closes the rail,
 	 *  whatever order the host passes its other footer controls in. */
 	community?: ReactNode;
@@ -430,6 +436,14 @@ export function AppRail({
 		if (event.target instanceof Element && event.target.closest("button")) return;
 		onTogglePanel();
 	};
+	const [moreOpen, setMoreOpen] = useState(false);
+	const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+	// Visibility is derived here from the host's pinned set: `home` and the
+	// active destination always show; everything unpinned hides behind More.
+	const visibleDestinations = customizable
+		? destinations.filter(d => d.id === "home" || d.active === true || customizable.pinnedIds.has(d.id))
+		: destinations;
+	const hiddenCount = destinations.length - visibleDestinations.length;
 	return (
 		<nav
 			className={`gui-rail${expanded ? " gui-rail--wide" : ""}`}
@@ -475,7 +489,7 @@ export function AppRail({
 				<div className="gui-rail-top" aria-hidden="true" />
 			)}
 			<div className="gui-rail-scroll">
-				{destinations.map(item => (
+				{visibleDestinations.map(item => (
 					<RailButton
 						key={item.id}
 						item={item}
@@ -484,6 +498,62 @@ export function AppRail({
 						onPeekEnd={onPeekEnd}
 					/>
 				))}
+				{customizable && hiddenCount > 0 && (
+					<>
+						<button
+							type="button"
+							ref={moreBtnRef}
+							className={`gui-rail-btn${expanded ? " gui-rail-btn--wide" : ""}`}
+							title={expanded ? undefined : t("general.moreTools")}
+							aria-label={t("general.moreTools")}
+							aria-haspopup="menu"
+							aria-expanded={moreOpen}
+							onClick={() => setMoreOpen(v => !v)}
+						>
+							<Icon name="more" className="gui-rail-icon" />
+							{expanded ? <span className="gui-rail-label">{t("general.moreTools")}</span> : null}
+						</button>
+						<MenuPopup
+							open={moreOpen}
+							className="gui-account-menu"
+							anchor={moreBtnRef.current}
+							align="left"
+							onOpenChange={setMoreOpen}
+						>
+							{destinations.map(item => {
+								const pinned = customizable.pinnedIds.has(item.id);
+								return (
+									<div key={item.id} className="gui-menu-item">
+										<button
+											type="button"
+											className="flex min-w-0 flex-1 items-center gap-2 text-left"
+											onClick={() => {
+												setMoreOpen(false);
+												item.onSelect();
+											}}
+										>
+											<Icon name={item.icon} className="h-3.5 w-3.5 flex-shrink-0" />
+											<span className="truncate">{tLoose(item.label)}</span>
+											{item.active ? <Icon name="check" className="h-3.5 w-3.5 flex-shrink-0" /> : null}
+										</button>
+										{item.id !== "home" && (
+											<button
+												type="button"
+												className="gui-btn gui-btn-icon flex-shrink-0"
+												aria-pressed={pinned}
+												title={pinned ? t("general.unpinItem") : t("general.pinItem")}
+												aria-label={pinned ? t("general.unpinItem") : t("general.pinItem")}
+												onClick={() => customizable.onTogglePin(item.id)}
+											>
+												<Icon name={pinned ? "pushpin-2-fill" : "pushpin"} className="h-3.5 w-3.5" />
+											</button>
+										)}
+									</div>
+								);
+							})}
+						</MenuPopup>
+					</>
+				)}
 			</div>
 			<div className="gui-rail-group">
 				{footerActions}

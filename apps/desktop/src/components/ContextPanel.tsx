@@ -108,6 +108,7 @@ import {
 	setPanelOccupancy,
 } from "../lib/panel-width";
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
+import { resolvePanelTabForPath } from "../lib/resource-tabs";
 import type { GuiSessionState } from "../lib/session-store";
 import {
 	RIGHT_PANEL_SLOT,
@@ -432,6 +433,7 @@ export function ContextPanel({
 	onForkAt,
 	onJumpToEntry,
 	planShowRequest,
+	noteShowRequest,
 	overviewEntries,
 	overviewLoading,
 	overviewError,
@@ -554,6 +556,9 @@ export function ContextPanel({
 	 *  project-knowledge surface consumes it to open that plan once its list
 	 *  has loaded. Nonce-bumped by ChatView so a repeat re-opens. */
 	planShowRequest?: { directory: string; id: string; title: string; nonce: number } | null;
+	/** `knowledge` show on a note: expand that note in the notes list (same
+	 *  nonce contract as `planShowRequest`). */
+	noteShowRequest?: { directory: string; id: string; title: string; nonce: number } | null;
 	/** Open the settings surface at a section — the agent info tab's memory
 	 *  entrance uses it (`memory`). */
 	onOpenSettings?(section?: string): void;
@@ -723,8 +728,23 @@ export function ContextPanel({
 		if (!openRequest || openRequest.nonce === revealedNonceRef.current.file) return;
 		if (!selectPanelTabComponent(extTabs, FILE_WORKSPACE_SURFACE)) return;
 		revealedNonceRef.current.file = openRequest.nonce;
-		onViewChange(FILE_WORKSPACE_SURFACE);
 		const name = openRequest.path.split(/[\\/]/).pop() || openRequest.path;
+		// Resource resolver (dsh parity): a registered pattern may claim this
+		// path for another surface (extension > builtin > files fallback).
+		// The claim only wins when that surface's component is actually
+		// registered — a stale pattern must never open a dead tab.
+		const resolved = resolvePanelTabForPath(openRequest.path);
+		if (resolved !== FILE_WORKSPACE_SURFACE && selectPanelTabComponent(extTabs, resolved)) {
+			onViewChange(resolved);
+			panelTabs.open({
+				surface: resolved,
+				target: openRequest.path,
+				label: name,
+				preview: openRequest.pin !== true,
+			});
+			return;
+		}
+		onViewChange(FILE_WORKSPACE_SURFACE);
 		panelTabs.open({
 			surface: FILE_WORKSPACE_SURFACE,
 			target: openRequest.path,
@@ -890,6 +910,69 @@ export function ContextPanel({
 	// class, the measured geometry and the FLIP. This component only reads the
 	// store for the labels/icon and tags its buttons with `data-panel-maximize`.
 	const maximized = useSyncExternalStore(subscribePanelMaximize, getPanelMaximized, getPanelMaximized);
+	// Floating tabs (dsh dockkit float parity, reduced): a tab lifted out of
+	// the docked columns into a viewport-fixed card. Rects persist per
+	// session; the tab stays in panelTabs state (strip membership is derived
+	// by filtering floated ids out of the docked views below).
+	const floatStorageKey = `musepi-gui-panel-floats:${snap?.sessionId ?? cwd}`;
+	const [floatRects, setFloatRects] = useState<Record<string, FloatRect>>(() => loadFloatRects(floatStorageKey));
+	useEffect(() => {
+		setFloatRects(loadFloatRects(floatStorageKey));
+	}, [floatStorageKey]);
+	const updateFloatRect = (id: string, rect: FloatRect): void => {
+		setFloatRects(current => {
+			const next = { ...current, [id]: rect };
+			saveFloatRects(floatStorageKey, next);
+			return next;
+		});
+	};
+	const floatedIds = useMemo(
+		() => new Set(Object.keys(floatRects).filter(id => panelTabs.tabs.some(t => t.id === id))),
+		[floatRects, panelTabs.tabs],
+	);
+	// Prune rects for tabs that no longer exist (closed elsewhere).
+	useEffect(() => {
+		const stale = Object.keys(floatRects).filter(id => !panelTabs.tabs.some(t => t.id === id));
+		if (stale.length === 0) return;
+		setFloatRects(current => {
+			const next = { ...current };
+			for (const id of stale) delete next[id];
+			saveFloatRects(floatStorageKey, next);
+			return next;
+		});
+	}, [floatRects, panelTabs.tabs, floatStorageKey]);
+	const floatTab = (id: string): void => {
+		const w = Math.min(720, Math.max(360, Math.round(window.innerWidth * 0.55)));
+		const h = Math.min(540, Math.max(300, Math.round(window.innerHeight * 0.65)));
+		const cascade = floatedIds.size * 36;
+		updateFloatRect(id, {
+			x: 120 + (cascade % 240),
+			y: 90 + (cascade % 160),
+			w,
+			h,
+		});
+	};
+	const dockTab = (id: string): void => {
+		setFloatRects(current => {
+			const next = { ...current };
+			delete next[id];
+			saveFloatRects(floatStorageKey, next);
+			return next;
+		});
+	};
+	const bringFloatForward = (id: string): void => {
+		setFloatRects(current => {
+			const rect = current[id];
+			if (!rect) return current;
+			const next = { ...current };
+			delete next[id];
+			next[id] = rect;
+			return next;
+		});
+	};
+	const dockedTabs = panelTabs.tabs.filter(t => !floatedIds.has(t.id));
+	const dockedActiveTab =
+		dockedTabs.find(t => t.id === panelTabs.activeId) ?? dockedTabs[dockedTabs.length - 1] ?? null;
 	// Publish the row footprint for the surfaces that budget beside this panel
 	// (the session info dock). The width here is the user's setting, so the
 	// reader gets the final answer in the same commit that opens the panel
@@ -1202,6 +1285,28 @@ export function ContextPanel({
 			clearPanelMaximizedGeometry(panel);
 		};
 	}, [maximized, open, snap?.sessionId]);
+	// Reveal glow (dsh parity): re-activating the tab that is ALREADY on screen
+	// (rail click, shortcut) flashes the pane edge once so the click visibly
+	// lands somewhere. Detected as the active tab's touchedAt advancing while
+	// its id stays put; a switch to a background tab changes id and never
+	// glows, because that change is already visible. Maximized/sheet panels
+	// are excluded — the glow is a docked-pane affordance.
+	const [revealFlash, setRevealFlash] = useState(false);
+	const prevActiveRef = useRef<{ id: string | null; touchedAt: number }>({ id: null, touchedAt: 0 });
+	const activePanelTabForGlow = dockedActiveTab;
+	useEffect(() => {
+		const prev = prevActiveRef.current;
+		const current = {
+			id: activePanelTabForGlow?.id ?? null,
+			touchedAt: activePanelTabForGlow?.touchedAt ?? 0,
+		};
+		prevActiveRef.current = current;
+		if (!current.id || prev.id !== current.id || prev.touchedAt === 0 || prev.touchedAt === current.touchedAt) return;
+		if (!open || maximized) return;
+		setRevealFlash(true);
+		const timer = window.setTimeout(() => setRevealFlash(false), 650);
+		return () => window.clearTimeout(timer);
+	}, [activePanelTabForGlow, open, maximized]);
 	const layout = useShellLayout();
 	// A compact or medium window cannot keep a docked bot column beside the
 	// chat. The same pane becomes a SessionsSheet-style card over the transcript,
@@ -1210,7 +1315,7 @@ export function ContextPanel({
 	const sheetOpen = asSheet && open;
 	const panelClass = sheetOpen
 		? `ss-card bm-sheet gui-bot-manage-sheet${className ? ` ${className}` : ""}`
-		: `gui-pane-right gui-pane-right--inner${open && !asSheet ? "" : " gui-pane-right--inner--closed"}${maximized ? " gui-pane-right--maximized" : ""}${className ? ` ${className}` : ""}`;
+		: `gui-pane-right gui-pane-right--inner${open && !asSheet ? "" : " gui-pane-right--inner--closed"}${maximized ? " gui-pane-right--maximized" : ""}${revealFlash ? " gui-pane-right--reveal" : ""}${className ? ` ${className}` : ""}`;
 	// The width seam only exists while the panel is DOCKED. Maximized, the
 	// panel floats over the very card the seam is shared with, so the card's
 	// right edge sits under the panel and the "seam" is a line inside it —
@@ -1415,7 +1520,8 @@ export function ContextPanel({
 		useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
 		useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
 	);
-	const tabsCol = (col: PanelColumn): PanelTab[] => tabsInColumn(panelTabs.tabs, col);
+	const tabsCol = (col: PanelColumn): PanelTab[] =>
+		tabsInColumn(panelTabs.tabs, col).filter(t => !floatedIds.has(t.id));
 	// Column 0's share of the split track. The divider drags it and it is
 	// persisted with the rest of the panel layout, so a session reopens with
 	// the columns where the user left them.
@@ -1796,7 +1902,14 @@ export function ContextPanel({
 			(typeof bodyView === "string" && bodyView.startsWith("ext:")) ? (
 			<FadeScroll className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-1.5">
 				{bodyView === "notes" ? (
-					<NotesPane rpc={rpc} cwd={cwd} showPlanRequest={planShowRequest} />
+					<NotesPane
+						rpc={rpc}
+						cwd={cwd}
+						sessionId={snap?.sessionId ?? null}
+						showPlanRequest={planShowRequest}
+						showNoteRequest={noteShowRequest}
+						onSendTodoToNewSession={onNewSession ? text => onNewSession(text) : undefined}
+					/>
 				) : bodyView === "artifacts" ? (
 					/* Artifacts panel (设计板 W3): artifact.manifest.json
 					 * sidecars discovered by the daemon, each card opening
@@ -2130,6 +2243,14 @@ export function ContextPanel({
 									},
 								},
 								{
+									label: floatedIds.has(menuTab.id) ? t("general.dockTab") : t("general.floatTab"),
+									onSelect: () => {
+										setTabMenu(null);
+										if (floatedIds.has(menuTab.id)) dockTab(menuTab.id);
+										else floatTab(menuTab.id);
+									},
+								},
+								{
 									label: t("general.duplicateTab"),
 									icon: "file-copy-2",
 									onSelect: () => duplicateTab(menuTab.id),
@@ -2199,6 +2320,14 @@ export function ContextPanel({
 							];
 						}
 						return [
+							{
+								label: floatedIds.has(tabMenu.id) ? t("general.dockTab") : t("general.floatTab"),
+								onSelect: () => {
+									setTabMenu(null);
+									if (floatedIds.has(tabMenu.id)) dockTab(tabMenu.id);
+									else floatTab(tabMenu.id);
+								},
+							},
 							{
 								label: t("general.duplicateTab"),
 								icon: "file-copy-2",
@@ -2420,12 +2549,30 @@ export function ContextPanel({
 														}
 													/>
 													{colTab === null ? (
-														<div className="gui-pane-tab-empty">
-															<span className="gui-pane-tab-empty-icon">
-																<Icon name="layout-column" />
-															</span>
-															<p className="gui-pane-tab-empty-title">{t("settings.dropTabsHere")}</p>
-														</div>
+														/* Empty column shows the guide (dsh default-page
+														 * parity): the same launchable entries as the
+														 * zero-tabs state, opening into THIS column. The
+														 * column droppable still accepts tab drops. */
+														<PanelTabsEmptyState
+															heading={t("general.startHere")}
+															items={primarySurfaces.map(s => {
+																const launchable = surfaceLaunchable(s);
+																return {
+																	id: s.id,
+																	label: t(s.label as TranslationKey),
+																	icon: <Icon name={s.icon as IconName} className="h-4 w-4" />,
+																	disabled: !launchable,
+																	hint: launchable ? undefined : t("general.sessionRequired"),
+																	onSelect: () =>
+																		s.id === "browser"
+																			? openBrowserPanel({ column: col, forceNew: true })
+																			: panelTabs.open(
+																					{ surface: s.id, label: t(s.label as TranslationKey) },
+																					{ column: col },
+																				),
+																};
+															})}
+														/>
 													) : (
 														renderPanelBody(colTab.surface, colTab)
 													)}
@@ -2451,16 +2598,16 @@ export function ContextPanel({
 								 * parity) instead of needing the toggle first. */}
 								<PanelHead
 									strip={
-										panelTabs.tabs.length > 0 ? (
+										dockedTabs.length > 0 ? (
 											<SurfaceTabStripSortable
-												tabs={panelTabs.tabs.map(t => ({
+												tabs={dockedTabs.map(t => ({
 													...surfaceTabVisual(t),
 													preview: t.preview,
 													id: t.id,
 													title: t.label,
 													dirty: t.dirty,
 												}))}
-												activeId={panelTabs.activeId}
+												activeId={dockedActiveTab?.id ?? null}
 												closeLabel={t("general.closeTab")}
 												onActivate={activateTab}
 												onClose={closeTabWithGuard}
@@ -2522,7 +2669,7 @@ export function ContextPanel({
 									}
 								/>
 								<div className="gui-pane-body-wrap">
-									{panelTabs.tabs.length === 0 ? (
+									{dockedTabs.length === 0 ? (
 										/* Zero tabs → empty-state navigation page (Kimi "从这里开始"
 										 * parity): the rail's primary surfaces as launchable entries.
 										 * Session-scoped ones stay listed but disabled before a
@@ -2542,7 +2689,7 @@ export function ContextPanel({
 											})}
 										/>
 									) : (
-										renderPanelBody(view, activePanelTab)
+										renderPanelBody(dockedActiveTab?.surface ?? null, dockedActiveTab)
 									)}
 									<PanelSplitZone active={stripDragId !== null} />
 								</div>
@@ -2569,7 +2716,150 @@ export function ContextPanel({
 					</div>
 				</aside>,
 			)}
+			{/* Floating tabs: portaled so they escape the panel's clip and the
+			 * chat column's stacking context; render order is paint order and
+			 * interacting raises a float to the end. */}
+			{[...floatedIds].map(id => {
+				const tab = panelTabs.tabs.find(t => t.id === id);
+				const rect = floatRects[id];
+				if (!tab || !rect) return null;
+				return createPortal(
+					<FloatPanel
+						key={id}
+						tab={tab}
+						rect={rect}
+						onRect={next => updateFloatRect(id, next)}
+						onDock={() => dockTab(id)}
+						onClose={() => void closeTabWithGuard(id)}
+						onFocus={() => bringFloatForward(id)}
+					>
+						{renderPanelBody(tab.surface, tab)}
+					</FloatPanel>,
+					document.body,
+				);
+			})}
 		</>
+	);
+}
+
+/** A floating tab's viewport rect, persisted per session. */
+export interface FloatRect {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}
+
+function loadFloatRects(key: string): Record<string, FloatRect> {
+	try {
+		const raw = JSON.parse(localStorage.getItem(key) ?? "null") as Record<string, unknown> | null;
+		if (!raw || typeof raw !== "object") return {};
+		const out: Record<string, FloatRect> = {};
+		for (const [id, value] of Object.entries(raw)) {
+			const rect = value as Partial<FloatRect>;
+			if (
+				typeof rect?.x === "number" &&
+				typeof rect?.y === "number" &&
+				typeof rect?.w === "number" &&
+				typeof rect?.h === "number"
+			) {
+				out[id] = { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
+			}
+		}
+		return out;
+	} catch {
+		return {};
+	}
+}
+
+function saveFloatRects(key: string, rects: Record<string, FloatRect>): void {
+	try {
+		localStorage.setItem(key, JSON.stringify(rects));
+	} catch {
+		// storage unavailable — floats are cosmetic placement
+	}
+}
+
+/** One floating panel: drag by the head, resize from the corner, dock back
+ *  or close from the head buttons. Bodies render through the same
+ *  renderPanelBody the docked columns use, so a floated tab keeps its full
+ *  behavior (editors, browser host slot) at a free-floating rect. */
+function FloatPanel({
+	tab,
+	rect,
+	onRect,
+	onDock,
+	onClose,
+	onFocus,
+	children,
+}: {
+	tab: PanelTab;
+	rect: FloatRect;
+	onRect(rect: FloatRect): void;
+	onDock(): void;
+	onClose(): void;
+	onFocus(): void;
+	children: ReactNode;
+}): ReactNode {
+	const startRef = useRef(rect);
+	const moveDrag = usePointerDrag({
+		onDragStart: () => {
+			startRef.current = rect;
+		},
+		onDragMove: ({ dx, dy }) => {
+			const start = startRef.current;
+			onRect({
+				...start,
+				x: Math.min(Math.max(8, start.x + dx), Math.max(8, window.innerWidth - 80)),
+				y: Math.min(Math.max(8, start.y + dy), Math.max(8, window.innerHeight - 48)),
+			});
+		},
+	});
+	const resizeDrag = usePointerDrag({
+		onDragStart: () => {
+			startRef.current = rect;
+		},
+		onDragMove: ({ dx, dy }) => {
+			const start = startRef.current;
+			onRect({
+				...start,
+				w: Math.min(Math.max(320, start.w + dx), Math.max(320, window.innerWidth - 16)),
+				h: Math.min(Math.max(240, start.h + dy), Math.max(240, window.innerHeight - 16)),
+			});
+		},
+	});
+	return (
+		<div
+			className="gui-pane-float"
+			style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
+			onPointerDownCapture={onFocus}
+		>
+			<div className="gui-pane-float-head" {...moveDrag}>
+				<span className="gui-pane-float-title">{tab.label}</span>
+				<button
+					type="button"
+					className="gui-pane-tool"
+					title={t("general.dockTab")}
+					aria-label={t("general.dockTab")}
+					onPointerDown={e => e.stopPropagation()}
+					onClick={onDock}
+				>
+					<Icon name="arrow-left" className="h-3.5 w-3.5" />
+				</button>
+				<button
+					type="button"
+					className="gui-pane-tool"
+					title={t("general.closeTab")}
+					aria-label={t("general.closeTab")}
+					onPointerDown={e => e.stopPropagation()}
+					onClick={onClose}
+				>
+					<Icon name="close" className="h-3.5 w-3.5" />
+				</button>
+			</div>
+			<div className="gui-pane-float-body">{children}</div>
+			<div className="gui-pane-float-resize" {...resizeDrag} aria-hidden />
+		</div>
 	);
 }
 

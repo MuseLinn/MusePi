@@ -15,6 +15,9 @@
 /** The three capability destinations. Single source for page + panel. */
 export type CapabilityTab = "skills" | "plugins" | "marketplace";
 
+/** Plugins pane mode: manage surface (list) vs full inventory (cards). */
+export type CapabilityPluginsMode = "manage" | "inventory";
+
 export interface CapabilityNavSnapshot {
 	/** Active destination tab; drives the panel's single selected row. */
 	tab: CapabilityTab;
@@ -25,7 +28,7 @@ export interface CapabilityNavSnapshot {
 }
 
 export type CapabilityNavAction =
-	| { type: "select"; tab: CapabilityTab }
+	| { type: "select"; tab: CapabilityTab; pluginsMode?: CapabilityPluginsMode }
 	/** The panel's full-width primary action: jump to the marketplace. */
 	| { type: "add" };
 

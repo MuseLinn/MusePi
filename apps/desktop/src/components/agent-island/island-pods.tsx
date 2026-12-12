@@ -217,6 +217,74 @@ export function groupHoldIslandPod({ held, onResume }: { held: boolean; onResume
 	};
 }
 
+/** One pending learning as the island pod reads it (`bot.learnings` rows). */
+export interface IslandPendingLearning {
+	id: string;
+	action: "create" | "update";
+	name: string;
+	description: string;
+	body: string;
+	at: number;
+}
+
+/**
+ * Pending learnings: managed skills this bot proposed that have not landed
+ * anywhere yet. Approve writes the skill into the bot's own skills dir
+ * (its workspace project skills — only its sessions discover them);
+ * reject drops the proposal. This is the reference island's learning pod:
+ * the bot's own learning, gated by the person, in the island.
+ */
+export function learningIslandPod({
+	items,
+	onDecide,
+}: {
+	items: readonly IslandPendingLearning[];
+	onDecide(learningId: string, approve: boolean): void;
+}): IslandPodModel | null {
+	if (items.length === 0) return null;
+	return {
+		id: "learning",
+		icon: <Brain size={14} />,
+		dotTone: "warn",
+		label: t("agents.learningPodLabel", { count: String(items.length) }),
+		meta: items[0]?.name,
+		count: items.length > 1 ? String(items.length) : undefined,
+		panelLabel: t("agents.learningPodLabel", { count: String(items.length) }),
+		panel: (
+			<div className="gui-island-works">
+				{items.slice(0, 8).map(item => (
+					<div key={item.id} className="gui-island-work">
+						<div className="gui-island-work-head">
+							<span className="gui-island-work-route">{item.name}</span>
+							<span className="gui-island-work-status">
+								{item.action === "create" ? t("agents.learningNew") : t("agents.learningUpdate")}
+							</span>
+						</div>
+						<div className="gui-island-work-task" title={item.body}>
+							{item.description}
+						</div>
+						<div className="gui-island-work-actions">
+							<button
+								type="button"
+								className="gui-goal-btn gui-goal-btn--primary"
+								onClick={() => onDecide(item.id, true)}
+							>
+								{t("agents.learningApprove")}
+							</button>
+							<button type="button" className="gui-goal-btn" onClick={() => onDecide(item.id, false)}>
+								{t("agents.learningReject")}
+							</button>
+						</div>
+					</div>
+				))}
+				{items.length > 8 ? (
+					<div className="gui-island-work-more">{t("agents.worksMore", { count: String(items.length - 8) })}</div>
+				) : null}
+			</div>
+		),
+	};
+}
+
 /** A workbench session goal on the island (the opt-in surface): the full
  *  GoalDetailCard — objective, budget, lifecycle actions — rides as the pod
  *  panel instead of the composer popover. */

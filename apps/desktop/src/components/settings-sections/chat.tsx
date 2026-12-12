@@ -15,6 +15,7 @@ import {
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
+import { AUTO_OPEN_GIT_KEY, setAutoOpenGit } from "../../lib/auto-open-git";
 import { tapFeedback } from "../../lib/haptic";
 import { useChatHighlight } from "../../lib/highlight";
 import { HOVER_CARD_ENABLED_KEY, setHoverCardEnabled } from "../../lib/hover-card-pref";
@@ -484,6 +485,13 @@ export function ChatSection(): ReactNode {
 					description={t("settings.hoverCardDescription")}
 					storageKey={HOVER_CARD_ENABLED_KEY}
 					onChange={on => setHoverCardEnabled(on)}
+				/>
+				<PrefToggle
+					label={t("settings.autoOpenGit")}
+					description={t("settings.autoOpenGitDescription")}
+					storageKey={AUTO_OPEN_GIT_KEY}
+					on={false}
+					onChange={on => setAutoOpenGit(on)}
 				/>
 			</div>
 

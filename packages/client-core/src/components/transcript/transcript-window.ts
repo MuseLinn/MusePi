@@ -28,6 +28,17 @@
 /** Rows drawn at rest, anchored to the newest row. */
 export const TRANSCRIPT_WINDOW_SIZE = 120;
 
+/**
+ * Rows mounted on the very first frame of a fresh transcript mount. Cold
+ * opens paint a 120-row window synchronously (DOM + markdown + highlight),
+ * which is the single biggest first-frame cost now that data arrives as a
+ * tail page; starting at 40 rows and expanding to the resting window a
+ * couple of frames later (Transcript's mount effect, only while still
+ * following the tail) cuts that first paint sharply while keeping the
+ * resting window identical.
+ */
+export const TRANSCRIPT_FIRST_FRAME_ROWS = 40;
+
 /** The most rows mounted at once; past this, rows leave from the far edge. */
 export const TRANSCRIPT_WINDOW_MAX = 2 * TRANSCRIPT_WINDOW_SIZE;
 

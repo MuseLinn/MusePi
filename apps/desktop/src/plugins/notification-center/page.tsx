@@ -26,8 +26,12 @@ import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { decideNotificationApproval } from "./parts/approval-decision";
 import { answerNotificationAsk } from "./parts/ask-answer";
 import { useMemberAvatarResolver } from "./parts/BotMemberFace";
+import { actOnNotificationGroup } from "./parts/group-action";
+import { decideNotificationLearning } from "./parts/learning-decision";
+import { actOnNotificationMcpAuth } from "./parts/mcp-auth-action";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
+import { actOnNotificationWork } from "./parts/work-action";
 
 /** `popover` stacks the detail over the list; `page` keeps them side by side
  *  until the column is too narrow for both. Kept as one observer so the two
@@ -63,6 +67,21 @@ function NotificationInbox({
 	const onAnswerAsk = rpc
 		? (entry: NotificationHistoryEntry, answer: import("../../components/AskCard").AskAnswer) =>
 				answerNotificationAsk(rpc, entry, answer)
+		: undefined;
+	const onDecideLearning = rpc
+		? (entry: NotificationHistoryEntry, approve: boolean) => decideNotificationLearning(rpc, entry, approve)
+		: undefined;
+	const onActWork = rpc
+		? (entry: NotificationHistoryEntry, action: Parameters<typeof actOnNotificationWork>[2]) =>
+				actOnNotificationWork(rpc, entry, action)
+		: undefined;
+	const onActGroup = rpc
+		? (entry: NotificationHistoryEntry, action: Parameters<typeof actOnNotificationGroup>[2]) =>
+				actOnNotificationGroup(rpc, entry, action)
+		: undefined;
+	const onActMcpAuth = rpc
+		? (entry: NotificationHistoryEntry, action: Parameters<typeof actOnNotificationMcpAuth>[2]) =>
+				actOnNotificationMcpAuth(rpc, entry, action)
 		: undefined;
 	const memberAvatar = useMemberAvatarResolver(rpc);
 	const locale = useLocale();
@@ -352,6 +371,10 @@ function NotificationInbox({
 							}}
 							onDecideApproval={onDecideApproval}
 							onAnswerAsk={onAnswerAsk}
+							onDecideLearning={onDecideLearning}
+							onActWork={onActWork}
+							onActGroup={onActGroup}
+							onActMcpAuth={onActMcpAuth}
 							memberAvatar={memberAvatar}
 						/>
 					</div>

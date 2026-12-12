@@ -1,5 +1,6 @@
 /** Shared process and JSONL protocol support for external product subagents. */
 
+import { statSync } from "node:fs";
 import { prompt } from "@musepi/pi-utils";
 import { AbortError, type ChildProcess, spawn } from "@musepi/pi-utils/ptree";
 import externalTaskTemplate from "../prompts/system/external-subagent-user-prompt.md" with { type: "text" };
@@ -11,6 +12,8 @@ export const DEFAULT_EXTERNAL_DISPOSE_GRACE_MS = 3_000;
 
 /** Configuration fields shared by the bundled external product plugins. */
 export interface ExternalProductConfig {
+	/** Registration name override (dsh `providerName`); empty keeps the plugin's default. */
+	providerName?: string;
 	executable?: string;
 	model?: string;
 	permissionMode?: string;
@@ -25,6 +28,7 @@ export function externalProductConfigFrom(values: Record<string, unknown> | unde
 		typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 	const disposeGraceMs = values?.disposeGraceMs;
 	return {
+		providerName: text(values?.providerName),
 		executable: text(values?.executable),
 		model: text(values?.model),
 		permissionMode: text(values?.permissionMode),
@@ -66,6 +70,15 @@ export interface ExternalJsonlSpec {
 }
 
 export function spawnExternalProcess(command: string[], options: ExternalProcessOptions): ExternalChildProcess {
+	// dsh asserts a usable cwd before startup: a bad cwd otherwise surfaces
+	// as an async spawn error far from the provider that caused it.
+	let usableCwd = false;
+	try {
+		usableCwd = statSync(options.cwd).isDirectory();
+	} catch {
+		usableCwd = false;
+	}
+	if (!usableCwd) throw new Error(`external process cwd is not a usable directory: ${options.cwd}`);
 	const spawnOptions = {
 		cwd: options.cwd,
 		env: options.env,
