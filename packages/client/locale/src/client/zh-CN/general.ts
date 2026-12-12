@@ -929,6 +929,12 @@ export const general = {
 	"connectorRequest.decline": "暂不",
 	"connectorRequest.connected": "已连接，正在继续刚才需要它的任务。",
 	"connectorRequest.declined": "未连接",
+	"mailSend.title": "发送这封邮件？",
+	"mailSend.send": "发送",
+	"mailSend.decline": "暂不",
+	"mailSend.sent": "已发送，正在继续刚才的任务。",
+	"mailSend.declined": "未发送",
+	"mailSend.attachments": "{count} 个附件",
 	// 技能市场 · 发现（能力中心 → 技能 tab）:SkillHub + skills.sh。
 	"general.prevPage": "上一页",
 	"general.nextPage": "下一页",

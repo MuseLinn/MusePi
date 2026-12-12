@@ -1,0 +1,265 @@
+import type { RpcClient } from "@musepi/client-core";
+import { t } from "@musepi/client-core";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+
+/**
+ * The Email section of Settings → Connectors: connected mailboxes (the
+ * person's own, plus the team's one shared bot address) and the connect
+ * form. Passwords go straight to `mail.connect` and are never shown back;
+ * server fields left empty are guessed from the address domain daemon-side.
+ */
+
+interface MailAccountView {
+	id: string;
+	kind: "user" | "bot";
+	address: string;
+	sendingProblem?: string;
+}
+
+const KIND_OPTIONS = [
+	{ value: "user", labelKey: "settings.mailKindUser" },
+	{ value: "bot", labelKey: "settings.mailKindBot" },
+] as const;
+
+type Kind = (typeof KIND_OPTIONS)[number]["value"];
+
+function Field({
+	label,
+	value,
+	onChange,
+	type = "text",
+	placeholder,
+	autoComplete,
+}: {
+	label: string;
+	value: string;
+	onChange(value: string): void;
+	type?: string;
+	placeholder?: string;
+	autoComplete?: string;
+}): ReactNode {
+	return (
+		<label className="block">
+			<span className="text-[11.5px] text-[var(--color-text-muted)]">{label}</span>
+			<input
+				className="gui-input mt-1 w-full"
+				type={type}
+				value={value}
+				placeholder={placeholder}
+				autoComplete={autoComplete}
+				onChange={event => onChange(event.target.value)}
+			/>
+		</label>
+	);
+}
+
+export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
+	const [accounts, setAccounts] = useState<MailAccountView[] | null>(null);
+	const [kind, setKind] = useState<Kind>("user");
+	const [address, setAddress] = useState("");
+	const [password, setPassword] = useState("");
+	const [smtpPassword, setSmtpPassword] = useState("");
+	const [advanced, setAdvanced] = useState(false);
+	const [imapHost, setImapHost] = useState("");
+	const [imapPort, setImapPort] = useState("");
+	const [smtpHost, setSmtpHost] = useState("");
+	const [smtpPort, setSmtpPort] = useState("");
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+
+	const load = useCallback(async (): Promise<void> => {
+		if (!rpc) return;
+		try {
+			const list = await rpc.request<MailAccountView[]>("mail.accounts", {});
+			setAccounts(Array.isArray(list) ? list : []);
+		} catch {
+			setAccounts([]);
+		}
+	}, [rpc]);
+
+	useEffect(() => {
+		void load();
+	}, [load]);
+
+	const hasBotAccount = accounts?.some(account => account.kind === "bot") ?? false;
+
+	const connect = async (): Promise<void> => {
+		if (!rpc || busy) return;
+		setBusy(true);
+		setError(null);
+		try {
+			await rpc.request("mail.connect", {
+				kind,
+				address: address.trim(),
+				password,
+				...(smtpPassword.trim() ? { smtpPassword: smtpPassword.trim() } : {}),
+				imap: {
+					...(imapHost.trim() ? { host: imapHost.trim() } : {}),
+					...(imapPort.trim() ? { port: Number(imapPort) } : {}),
+				},
+				smtp: {
+					...(smtpHost.trim() ? { host: smtpHost.trim() } : {}),
+					...(smtpPort.trim() ? { port: Number(smtpPort) } : {}),
+				},
+			});
+			setPassword("");
+			setSmtpPassword("");
+			await load();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const disconnect = async (id: string): Promise<void> => {
+		if (!rpc || busy) return;
+		setBusy(true);
+		setError(null);
+		try {
+			await rpc.request("mail.disconnect", { id });
+			await load();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const testSending = async (id: string): Promise<void> => {
+		if (!rpc || busy) return;
+		setBusy(true);
+		setError(null);
+		try {
+			await rpc.request("mail.test", { id });
+			await load();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	return (
+		<section className="gui-settings-section" data-mail-accounts-section="">
+			<h3 className="gui-settings-page-title" style={{ fontSize: 15 }}>
+				{t("settings.mailTitle")}
+			</h3>
+			<p className="gui-settings-page-desc">{t("settings.mailDesc")}</p>
+
+			{accounts && accounts.length > 0 && (
+				<ul className="bm-list" style={{ marginBottom: 12 }}>
+					{accounts.map(account => (
+						<li key={account.id} className="bm-row bm-row--static" data-mail-account={account.id}>
+							<span className="bm-row-label">
+								{account.address}{" "}
+								<span className="text-[11px] text-[var(--color-text-muted)]">
+									{account.kind === "bot" ? t("settings.mailKindBot") : t("settings.mailKindUser")}
+								</span>
+							</span>
+							{account.sendingProblem ? (
+								<span className="bm-row-value" role="alert">
+									{t("settings.mailSendingProblem", { error: account.sendingProblem })}
+								</span>
+							) : null}
+							<button
+								type="button"
+								className="gui-btn-ghost"
+								disabled={busy}
+								onClick={() => void testSending(account.id)}
+							>
+								{t("settings.mailTest")}
+							</button>
+							{account.kind === "bot" ? (
+								<span className="text-[11px] text-[var(--color-text-muted)]">
+									{t("settings.mailBotPermanent")}
+								</span>
+							) : (
+								<button
+									type="button"
+									className="gui-btn-ghost"
+									disabled={busy}
+									onClick={() => void disconnect(account.id)}
+								>
+									{t("settings.mailDisconnect")}
+								</button>
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+
+			<div className="flex flex-col gap-2" style={{ maxWidth: 420 }}>
+				<div className="flex items-center gap-1.5" role="radiogroup" aria-label={t("settings.mailTitle")}>
+					{KIND_OPTIONS.map(option => (
+						<button
+							key={option.value}
+							type="button"
+							role="radio"
+							aria-checked={kind === option.value}
+							disabled={option.value === "bot" && hasBotAccount}
+							className={`gui-skill-market-chip${kind === option.value ? " gui-skill-market-chip--on" : ""}`}
+							onClick={() => setKind(option.value)}
+						>
+							{t(option.labelKey)}
+						</button>
+					))}
+				</div>
+				{kind === "bot" && (
+					<p className="text-[11px] text-[var(--color-text-muted)]">{t("settings.mailBotPermanent")}</p>
+				)}
+				<Field
+					label={t("settings.mailAddress")}
+					value={address}
+					onChange={setAddress}
+					placeholder="you@example.com"
+				/>
+				<Field
+					label={t("settings.mailPassword")}
+					type="password"
+					value={password}
+					onChange={setPassword}
+					autoComplete="current-password"
+				/>
+				<Field
+					label={t("settings.mailSmtpPassword")}
+					type="password"
+					value={smtpPassword}
+					onChange={setSmtpPassword}
+					autoComplete="current-password"
+				/>
+				<button
+					type="button"
+					className="gui-btn-ghost text-left text-[12px]"
+					aria-expanded={advanced}
+					onClick={() => setAdvanced(open => !open)}
+				>
+					{t("settings.mailAdvanced")} {advanced ? "▾" : "▸"}
+				</button>
+				{advanced && (
+					<>
+						<Field label="IMAP host" value={imapHost} onChange={setImapHost} placeholder="imap.example.com" />
+						<Field label="IMAP port" value={imapPort} onChange={setImapPort} placeholder="993" />
+						<Field label="SMTP host" value={smtpHost} onChange={setSmtpHost} placeholder="smtp.example.com" />
+						<Field label="SMTP port" value={smtpPort} onChange={setSmtpPort} placeholder="587" />
+					</>
+				)}
+				{error && (
+					<div className="gui-mcp-auth-error" role="alert">
+						{error}
+					</div>
+				)}
+				<div>
+					<button
+						type="button"
+						className="gui-btn gui-btn-primary"
+						disabled={busy || !address.trim() || !password}
+						onClick={() => void connect()}
+					>
+						{t("settings.mailConnect")}
+					</button>
+				</div>
+			</div>
+		</section>
+	);
+}

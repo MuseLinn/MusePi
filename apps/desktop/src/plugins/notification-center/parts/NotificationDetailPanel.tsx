@@ -10,12 +10,18 @@ import { subscribePendingAsks } from "../../../lib/notification-asks";
 import { fullNotificationStamp, originIcon, originLabel, severityLabel } from "../../../lib/notification-format";
 import { subscribeGroupSnapshots } from "../../../lib/notification-groups";
 import { subscribePendingLearnings } from "../../../lib/notification-learnings";
-import { connectorRequests, mcpAuthRequests, secretRequests } from "../../../lib/notification-requests";
+import {
+	connectorRequests,
+	mailSendRequests,
+	mcpAuthRequests,
+	secretRequests,
+} from "../../../lib/notification-requests";
 import { subscribeWorkViews } from "../../../lib/notification-works";
 import { approvalRequestOf, type NotificationApprovalHandler } from "./approval-decision";
 import { askRequestOf, type NotificationAskHandler } from "./ask-answer";
 import { groupOf, type NotificationGroupAction, type NotificationGroupHandler } from "./group-action";
 import { learningOf, type NotificationLearningHandler } from "./learning-decision";
+import { mailSendOf, type NotificationMailSendHandler } from "./mail-send-decision";
 import { mcpAuthOf, type NotificationMcpAuthAction, type NotificationMcpAuthHandler } from "./mcp-auth-action";
 import { type NotificationWorkAction, type NotificationWorkHandler, workOf } from "./work-action";
 
@@ -58,6 +64,7 @@ export function NotificationDetailPanel({
 	onActWork,
 	onActGroup,
 	onActMcpAuth,
+	onActMailSend,
 	memberAvatar,
 	closeRef,
 }: {
@@ -92,6 +99,9 @@ export function NotificationDetailPanel({
 	/** Authorize or abandon the MCP browser grant a note names. Absent →
 	 *  the grant renders read-only (the chat card still acts). */
 	onActMcpAuth?: NotificationMcpAuthHandler;
+	/** Confirm or decline the parked mail send a note names. Absent → the
+	 *  draft renders read-only (the chat card still decides). */
+	onActMailSend?: NotificationMailSendHandler;
 	/** The sender's face for this note, when the host resolved one. */
 	memberAvatar?(entry: NotificationHistoryEntry): ReactNode;
 	closeRef?: React.RefObject<HTMLButtonElement | null>;
@@ -109,6 +119,8 @@ export function NotificationDetailPanel({
 	const [groupError, setGroupError] = useState<string | null>(null);
 	const [mcpBusy, setMcpBusy] = useState(false);
 	const [mcpError, setMcpError] = useState<string | null>(null);
+	const [mailBusy, setMailBusy] = useState(false);
+	const [mailError, setMailError] = useState<string | null>(null);
 	// One note's failed press must not print on the next note opened.
 	useEffect(() => {
 		setApprovalError(null);
@@ -123,6 +135,8 @@ export function NotificationDetailPanel({
 		setGroupBusy(false);
 		setMcpError(null);
 		setMcpBusy(false);
+		setMailError(null);
+		setMailBusy(false);
 	}, [entry.id]);
 	// The ask payload lives in the shell's pending registry; re-render as
 	// asks land and settle so an answered-elsewhere card folds away here too.
@@ -137,6 +151,7 @@ export function NotificationDetailPanel({
 	useEffect(() => mcpAuthRequests.subscribe(() => setActivityTick(n => n + 1)), []);
 	useEffect(() => secretRequests.subscribe(() => setActivityTick(n => n + 1)), []);
 	useEffect(() => connectorRequests.subscribe(() => setActivityTick(n => n + 1)), []);
+	useEffect(() => mailSendRequests.subscribe(() => setActivityTick(n => n + 1)), []);
 	const pendingAsk = onAnswerAsk ? askRequestOf(entry) : null;
 	const answerAsk = (answer: Parameters<NotificationAskHandler>[1]): void => {
 		if (!onAnswerAsk) return;
@@ -212,6 +227,18 @@ export function NotificationDetailPanel({
 			})
 			.catch(() => setMcpError(t("shell.notificationApprovalFailed")))
 			.finally(() => setMcpBusy(false));
+	};
+	const mailSend = onActMailSend ? mailSendOf(entry) : null;
+	const actOnMailSend = (decision: "send" | "decline"): void => {
+		if (!onActMailSend || mailBusy) return;
+		setMailBusy(true);
+		setMailError(null);
+		void onActMailSend(entry, decision)
+			.then(result => {
+				if (!result.ok) setMailError(result.reason);
+			})
+			.catch(() => setMailError(t("shell.notificationApprovalFailed")))
+			.finally(() => setMailBusy(false));
 	};
 	const secretRequest = entry.meta?.secretRequestId ? secretRequests.forKey(entry.meta.secretRequestId) : undefined;
 	const connectorRequest = entry.meta?.connectorRequestId
@@ -398,6 +425,27 @@ export function NotificationDetailPanel({
 							<span className="gui-island-work-route">{connectorRequest.name}</span>
 						</div>
 						<div className="gui-island-work-task">{connectorRequest.purpose}</div>
+					</div>
+				)}
+				{/* A parked draft awaiting confirmation: the exact text that
+				 * would leave. The decision buttons live in the footer; the
+				 * send itself happens daemon-side only after "send". */}
+				{mailSend && (
+					<div className="gui-notification-detail-ask">
+						<div className="gui-island-work-head">
+							<span className="gui-island-work-route">{mailSend.subject}</span>
+							<span className="gui-island-work-status">{mailSend.from}</span>
+						</div>
+						<div className="gui-island-work-task">
+							→ {mailSend.to.join(", ")}
+							{mailSend.attachmentNames.length > 0
+								? ` · ${t("mailSend.attachments", { count: String(mailSend.attachmentNames.length) })}`
+								: ""}
+						</div>
+						<div className="gui-island-work-task" style={{ whiteSpace: "pre-wrap" }}>
+							{mailSend.text.slice(0, 600)}
+							{mailSend.text.length > 600 ? "…" : ""}
+						</div>
 					</div>
 				)}
 				{(safeInternalUrl(entry.url) || entry.actions?.length) && (
@@ -626,6 +674,31 @@ export function NotificationDetailPanel({
 						{mcpError && (
 							<span className="gui-notification-approval-error" role="alert">
 								{mcpError}
+							</span>
+						)}
+					</>
+				)}
+				{mailSend && (
+					<>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn"
+							disabled={mailBusy}
+							onClick={() => actOnMailSend("send")}
+						>
+							{t("mailSend.send")}
+						</button>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn gui-notification-approval-deny"
+							disabled={mailBusy}
+							onClick={() => actOnMailSend("decline")}
+						>
+							{t("mailSend.decline")}
+						</button>
+						{mailError && (
+							<span className="gui-notification-approval-error" role="alert">
+								{mailError}
 							</span>
 						)}
 					</>

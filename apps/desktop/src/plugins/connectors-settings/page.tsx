@@ -33,6 +33,7 @@ import { morphSurfaceBack, morphSurfaceFrom } from "../../lib/view-transition";
 import { CONNECTOR_BRAND_GLYPHS } from "./connector-brand-icons.generated";
 import { ConnectorImportDialog } from "./connector-import-dialog";
 import { DeviceGrantPanel } from "./device-grant-panel";
+import { MailAccountsSection } from "./mail-accounts-section";
 
 interface CatalogConnector {
 	id: string;
@@ -1174,6 +1175,8 @@ ${connector.category ?? ""}`.toLowerCase();
 				<h2 className="gui-settings-page-title">{t("settings.connectors")}</h2>
 				<p className="gui-settings-page-desc">{t("settings.connectorsDesc")}</p>
 			</div>
+
+			<MailAccountsSection rpc={rpc ?? null} />
 
 			{/* The device sign-in owns its own dialog so it cannot hide behind a
 			    row; closing it cancels the pending flow rather than stranding it. */}

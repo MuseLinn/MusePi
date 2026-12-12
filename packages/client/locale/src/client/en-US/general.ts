@@ -950,6 +950,12 @@ export const general = {
 	"connectorRequest.decline": "Not now",
 	"connectorRequest.connected": "Connected. Continuing the task that asked for it.",
 	"connectorRequest.declined": "Not connected",
+	"mailSend.title": "Send this mail?",
+	"mailSend.send": "Send",
+	"mailSend.decline": "Not now",
+	"mailSend.sent": "Sent. Continuing the task that asked for it.",
+	"mailSend.declined": "Not sent",
+	"mailSend.attachments": "{count} attachment(s)",
 	// 技能市场 · 发现（能力中心 → 技能 tab）:SkillHub + skills.sh。
 	"general.prevPage": "Prev",
 	"general.nextPage": "Next",

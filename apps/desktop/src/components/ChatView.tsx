@@ -91,6 +91,7 @@ import { type JumpTarget, resolveJumpEntryId } from "../lib/jump-target";
 import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "../lib/leaf-walk";
 import {
 	connectorRequests as connectorRequestRegistry,
+	mailSendRequests as mailSendRequestRegistry,
 	secretRequests as secretRequestRegistry,
 } from "../lib/notification-requests";
 import { dispatchNotification } from "../lib/notify";
@@ -175,6 +176,7 @@ import type { CreationMessage } from "./CreationModeRow";
 import { flushPendingConnectorSelection } from "./composer/connector-panel";
 import type { GoalDetail } from "./composer/goal-detail-card";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "./DockCards";
+import { MailSendCard, type MailSendDecision, type MailSendRequest } from "./MailSendCard";
 import { McpAuthCard, type McpAuthCardState, type McpAuthRequest } from "./McpAuthCard";
 import { MemoryDialog } from "./MemoryDialog";
 import type { SessionMemoryMode } from "./MemoryModePicker";
@@ -729,6 +731,86 @@ export function ChatView({
 			}
 		});
 	}, [rpc, store?.sessionId]);
+	// Mail send confirmations: same lifecycle as secret/connector — the
+	// daemon parks the send on this session's stream, the card decides, and
+	// `mail.sendAnswer` settles it (the actual SMTP send happens daemon-side
+	// only after a "send" decision). The centre mirror stamps the same way.
+	const [mailSendRequests, setMailSendRequests] = useState<readonly MailSendRequest[]>([]);
+	const answeredMailSendRequestsRef = useRef<Set<string>>(new Set());
+	useEffect(() => {
+		const sessionId = store?.sessionId;
+		return rpc.addEventListener(event => {
+			if (!sessionId || event.sessionId !== sessionId) return;
+			if (event.kind === "mail-send-request") {
+				const payload = event.payload as Partial<MailSendRequest> | undefined;
+				if (
+					!payload ||
+					typeof payload.requestId !== "string" ||
+					typeof payload.from !== "string" ||
+					typeof payload.subject !== "string" ||
+					typeof payload.text !== "string" ||
+					!Array.isArray(payload.to)
+				) {
+					return;
+				}
+				const next: MailSendRequest = {
+					requestId: payload.requestId,
+					accountKind: payload.accountKind === "bot" ? "bot" : "user",
+					from: payload.from,
+					to: payload.to.filter((address): address is string => typeof address === "string"),
+					subject: payload.subject,
+					text: payload.text,
+					...(typeof payload.tag === "string" ? { tag: payload.tag } : {}),
+					attachmentNames: Array.isArray(payload.attachmentNames)
+						? payload.attachmentNames.filter((name): name is string => typeof name === "string")
+						: [],
+					...(typeof payload.botId === "string" ? { botId: payload.botId } : {}),
+				};
+				setMailSendRequests(current =>
+					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
+				);
+				mailSendRequestRegistry.register({ ...next, sessionId });
+				const mailKey = `mail-send:${sessionId}:${next.requestId}`;
+				if (!findNotificationHistoryBySource(mailKey)) {
+					dispatchNotification(
+						"question",
+						{ lastMessage: next.subject },
+						{
+							sessionId,
+							meta: { mailSendRequestId: next.requestId },
+							details: `${next.from} → ${next.to.join(", ")}`,
+							dedupeKey: mailKey,
+						},
+					);
+				}
+				return;
+			}
+			if (event.kind === "mail-send-request-end") {
+				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
+				if (typeof requestId === "string" && !answeredMailSendRequestsRef.current.has(requestId)) {
+					setMailSendRequests(current => current.filter(item => item.requestId !== requestId));
+					mailSendRequestRegistry.unregister(requestId);
+				}
+			}
+		});
+	}, [rpc, store?.sessionId]);
+	const answerMailSend = useCallback(
+		async (request: MailSendRequest, decision: MailSendDecision): Promise<void> => {
+			answeredMailSendRequestsRef.current.add(request.requestId);
+			try {
+				await rpc.request("mail.sendAnswer", {
+					requestId: request.requestId,
+					decision,
+					sessionId: store?.sessionId,
+				});
+			} catch (err) {
+				answeredMailSendRequestsRef.current.delete(request.requestId);
+				throw err;
+			}
+			mailSendRequestRegistry.unregister(request.requestId);
+		},
+		[rpc, store?.sessionId],
+	);
 	const answerConnector = useCallback(
 		async (request: ConnectorRequest, decision: "connect" | "decline"): Promise<void> => {
 			answeredConnectorRequestsRef.current.add(request.requestId);
@@ -4622,6 +4704,30 @@ export function ChatView({
 				focused: focusMode,
 				onToggleFocus,
 				onBtw: q => setBtwQuestion(q),
+				botId: sessionBotId,
+				// /new-part: archive this part and continue in a fresh one (the
+				// daemon refuses while streaming/pending approval — say so).
+				onNewPart: () => {
+					if (!rpc || !sessionBotId) return;
+					void rpc
+						.request<{ ok: boolean; sessionId?: string; reason?: string }>("bot.newPart", { id: sessionBotId })
+						.then(res => {
+							if (res?.ok && res.sessionId) {
+								onOpenSession?.(res.sessionId);
+							} else {
+								pushActionToast({
+									kind: "error",
+									message:
+										res?.reason === "busy" || res?.reason === "pending-approval"
+											? t("agents.botNewPartBusy")
+											: t("agents.botNewPartFailed"),
+								});
+							}
+						})
+						.catch(() =>
+							pushActionToast({ kind: "error", message: t("agents.botNewPartFailed") }),
+						);
+				},
 				activeTask:
 					displaySettings["display.taskCardStyle"] === "classic"
 						? null
@@ -5813,6 +5919,17 @@ export function ChatView({
 										onSettled={requestId => {
 											answeredConnectorRequestsRef.current.delete(requestId);
 											setConnectorRequests(current => current.filter(item => item.requestId !== requestId));
+										}}
+									/>
+								))}
+								{mailSendRequests.map(request => (
+									<MailSendCard
+										key={request.requestId}
+										request={request}
+										onAnswer={decision => answerMailSend(request, decision)}
+										onSettled={requestId => {
+											answeredMailSendRequestsRef.current.delete(requestId);
+											setMailSendRequests(current => current.filter(item => item.requestId !== requestId));
 										}}
 									/>
 								))}
