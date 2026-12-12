@@ -69,6 +69,17 @@ import {
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { type ReminderRow, RemindersPanel } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
+import {
+	fmtQuotaDuration,
+	type UsageActiveAccountView,
+	type UsageDisabledCredentialView,
+	UsageGapLines,
+	UsageProviderSection,
+	type UsageReloginDeadlineView,
+	type UsageReportsData,
+	type UsageReportView,
+	type UsageUnreportedAccountView,
+} from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import { StartFromPicker } from "@musepi/client-ui-composer/src/composer/start-from-picker";
@@ -114,17 +125,6 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { projectName } from "../lib/electron";
 import { SlotComponentHost } from "../lib/slot-host";
 import { ONBOARDING_PROVIDER_STEP } from "./OnboardingOverlay";
-import {
-	fmtQuotaDuration,
-	type UsageActiveAccountView,
-	type UsageDisabledCredentialView,
-	UsageGapLines,
-	UsageProviderSection,
-	type UsageReloginDeadlineView,
-	type UsageReportsData,
-	type UsageReportView,
-	type UsageUnreportedAccountView,
-} from "./SessionComposer";
 
 /** Time-aware greeting: seven brackets — 清晨 / 早上 / 中午 /
  * 下午 / 晚上 / 深夜. Each bracket carries its own tone so the welcome

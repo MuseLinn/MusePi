@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { setLocale } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { SessionComposer } from "../src/components/SessionComposer";
+import { SessionComposer } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import type { RpcClient } from "../src/lib/rpc";
 
 /**

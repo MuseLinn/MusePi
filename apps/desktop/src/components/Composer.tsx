@@ -9,12 +9,17 @@
  * long-paste, the frame). `mode` is optional for the session state so existing
  * session call sites read unchanged; the empty state must say `mode="hero"`.
  */
+
+import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
+import {
+	type ComposerSurface,
+	ComposerSurfaceContext,
+	createSurfaceSend,
+} from "@musepi/client-ui-composer/src/composer/surface";
+import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { type ComponentProps, type ReactNode, useCallback, useState } from "react";
 import { registerHostModule } from "../lib/host-modules";
-import { type ComposerSurface, ComposerSurfaceContext, createSurfaceSend } from "@musepi/client-ui-composer/src/composer/surface";
-import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { HeroComposer } from "./HeroComposer";
-import { SessionComposer, type SessionComposerProps } from "./SessionComposer";
 
 export type HeroComposerProps = ComponentProps<typeof HeroComposer>;
 

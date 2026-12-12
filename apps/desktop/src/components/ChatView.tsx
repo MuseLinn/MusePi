@@ -22,21 +22,42 @@ import {
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
+import { type AgentOutcome, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
+import { companionMoodFromSession, companionStateFromSignals } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachApi } from "@musepi/client-core/src/lib/composer-attach";
 import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
+import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
 import { findNotificationHistoryBySource } from "@musepi/client-core/src/lib/notification-history";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
+import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
+import {
+	createIncrementalSpeaker,
+	getVoiceInputDevice,
+	type IncrementalSpeaker,
+	speak,
+	startDictationOpts,
+	stopAllTtsAndResume,
+	voiceAvailable,
+} from "@musepi/client-core/src/lib/voice";
 import {
 	createChatQuoteContext,
 	type DisplayContext,
 	type MessageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
 import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowledge";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import { flushPendingConnectorSelection } from "@musepi/client-ui-composer/src/composer/connector-panel";
 import type { GoalDetail } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
+import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
+import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
+import type { SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
+import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
@@ -65,12 +86,10 @@ import {
 } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "../lib/agent-identity";
-import { type AgentOutcome, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { readAutoOpenGit } from "../lib/auto-open-git";
 import { botFace } from "../lib/bot-face";
 import { useBotPhoto } from "../lib/bot-photo";
 import { browserPanelDescriptor } from "../lib/browser-panel-tabs";
-import { companionMoodFromSession, companionStateFromSignals } from "@musepi/client-core/src/lib/companion";
 import { redirectKeyToComposer, redirectPasteToComposer } from "../lib/composer-input-redirect";
 import {
 	publishComposerInsets,
@@ -87,7 +106,6 @@ import {
 } from "../lib/composer-tail-inset";
 import { containingBlockOrigin } from "../lib/containing-block-origin";
 import { openExternalUrl } from "../lib/electron";
-import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
 import { useChatHighlight } from "../lib/highlight";
 import { HISTORY_PAGE_MESSAGES } from "../lib/history-batch";
 import { useIslandNotice } from "../lib/island-notice";
@@ -104,7 +122,6 @@ import { dispatchNotification } from "../lib/notify";
 import { panelTabId, toolPanelTabDescriptor } from "../lib/panel-tabs";
 import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "../lib/panel-width";
 import { type PendingToolCallWire, pendingToolCallsNotice } from "../lib/pending-tool-calls";
-import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { rasterizeToBlob } from "../lib/rasterize";
 import type { GuiSessionStore } from "../lib/session-store";
 import {
@@ -139,17 +156,6 @@ import { type UsePanelTabsResult, usePanelTabs } from "../lib/use-panel-tabs";
 import { usePointerDrag } from "../lib/use-pointer-drag";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useStore } from "../lib/use-store";
-import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
-import {
-	createIncrementalSpeaker,
-	getVoiceInputDevice,
-	type IncrementalSpeaker,
-	speak,
-	startDictationOpts,
-	stopAllTtsAndResume,
-	voiceAvailable,
-} from "@musepi/client-core/src/lib/voice";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import type { AskAnswer, AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";
 import { IslandDeck, type IslandPodModel } from "./agent-island/island-deck";
@@ -169,7 +175,6 @@ import {
 	worksIslandPod,
 } from "./agent-island/island-pods";
 import { useSessionTodos } from "./agent-island/use-session-todos";
-import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { BotDirectMessageButton } from "./BotDirectMessageButton";
 import { BotIntro } from "./BotIntro";
 import { BtwFloatingCard } from "./BtwFloatingCard";
@@ -178,7 +183,6 @@ import { ChatFind, type FindHit } from "./ChatFind";
 import { Composer, type HeroComposerProps } from "./Composer";
 import { ComputerHandoffCard, type ComputerHandoffDecision, type ComputerHandoffRequest } from "./ComputerHandoffCard";
 import { type ConnectorRequest, ConnectorRequestCard } from "./ConnectorRequestCard";
-import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "./DockCards";
 import {
 	MailConnectCard,
@@ -189,9 +193,7 @@ import {
 import { MailSendCard, type MailSendDecision, type MailSendRequest } from "./MailSendCard";
 import { McpAuthCard, type McpAuthCardState, type McpAuthRequest } from "./McpAuthCard";
 import { MemoryDialog } from "./MemoryDialog";
-import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { MessageTreeButton } from "./MessageTree";
-import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import { RightRail } from "./RightRail";
 import { RoomFaceStack } from "./RoomFaceStack";
 import type { RoomSettingsValue } from "./RoomSettingsPane";
@@ -199,12 +201,10 @@ import { SaveImageDialog } from "./SaveImageDialog";
 import type { SecretAnswer, SecretRequest } from "./SecretCard";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { SessionArtifactPreviewDialog, type SessionArtifactPreviewRequest } from "./SessionArtifactPreviewDialog";
-import type { SessionComposerProps } from "./SessionComposer";
 import { type BreadcrumbSegment, SessionTreeNav } from "./SessionTreeNav";
 import { SplitterGrip } from "./SplitterGrip";
 import { SESSION_INFO_PANEL_ROW_PX, SessionInfoCard, sessionInfoSeat } from "./session-info-card";
 import { TerminalPanel } from "./TerminalPanel";
-import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { TurnMapCanvas } from "./TurnMapCanvas";
 import { TurnNavigator } from "./TurnNavigator";
 
@@ -5016,6 +5016,7 @@ export function ChatView({
 				},
 				rpc,
 				sessionId: store.sessionId,
+				slotHost: SlotComponentHost,
 				cwd: store.cwd,
 				// Only a bot's own chat or a room can address other bots. A
 				// workbench (coder) session has nobody to name, so its "@" menu
