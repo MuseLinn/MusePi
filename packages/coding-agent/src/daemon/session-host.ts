@@ -123,6 +123,7 @@ import {
 import type { SnapcompactSavingsEstimate } from "../session/snapcompact-inline";
 import { resolvePromptInput } from "../system-prompt";
 import type { ConfiguredThinkingLevel } from "../thinking";
+import { createBotHistoryTool } from "../tools/bot-history";
 import {
 	type BotTeamHandle,
 	createAbandonWorkTool,
@@ -2751,6 +2752,20 @@ export class DaemonSessionHost {
 				agentDir: () => this.agentDir(),
 				onChanged: () => this.#onBotsChanged?.(),
 			}),
+			// Read-back across this bot's parts (FTS5 over the materialized
+			// message index — parts were all adopted here, so the store holds
+			// them; no disk scan, no new index to keep warm).
+			createBotHistoryTool({
+				parts: () => {
+					const archived = readBot(self, this.agentDir())?.parts ?? [];
+					const current = this.findBotSession(self);
+					const ids = [...archived];
+					if (current && !ids.includes(current)) ids.push(current);
+					return ids.map((sessionId, i) => ({ index: i + 1, sessionId, current: sessionId === current }));
+				},
+				search: (sessionId, query, limit) => this.#store.search(query, limit, sessionId),
+				browse: (sessionId, limit, tail) => this.#store.messagesFor(sessionId, limit, tail),
+			}),
 			createMessageBotTool({
 				sender: () => self,
 				resolve: target => this.#resolveBotTargetFor(target, self),
@@ -3667,6 +3682,9 @@ export class DaemonSessionHost {
 		}
 		if (verdict === "compact") {
 			try {
+				// The configured compaction method order governs (soft/remote, or
+				// snapcompact when the user opted into image archiving) — the
+				// steward only decides THAT compaction happens, not how.
 				await live.agentSession.compact();
 			} catch {
 				// Compaction failed: fall through to the switch below only when

@@ -65,7 +65,7 @@ export function buildPartHandoff(
 	const lines: string[] = [
 		`[New conversation part ${opts.partIndex}]`,
 		`This is a fresh part of your ongoing conversation with the user as ${opts.botName}; the previous part ended because ${REASON_TEXT[opts.reason]}.`,
-		"Your identity, instructions, working folder and memory are unchanged, and your long-term memory is already in this prompt. Earlier parts are archived whole in the session store and stay searchable; they are simply not loaded into this part's context.",
+		"Your identity, instructions, working folder and memory are unchanged, and your long-term memory is already in this prompt. Earlier parts are archived whole and are not loaded into this part's context; use the bot_history tool to search or browse them when you need something from before.",
 	];
 
 	let summary: string | null = null;

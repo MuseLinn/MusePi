@@ -88,6 +88,7 @@ export const BOT_TOOL_NAMES = [
 	"list_bot_templates",
 	"post_to_group",
 	"list_bot_models",
+	"bot_history",
 	"update_bot",
 	"delegate_bot",
 	"check_work",
