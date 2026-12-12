@@ -90,6 +90,14 @@ const SECTION_LABEL: Record<Section, string> = {
 	memory: t("general.memory"),
 };
 
+/** One tidy/contradiction journal batch (`memory.journal` RPC). */
+interface MemoryBatchView {
+	batch: string;
+	at: number;
+	removed: number;
+	added: number;
+}
+
 /** Agent-memory entries (`memory.entries` RPC; same shape the memory dialog
  *  renders). `added`/`source` are display metadata only. */
 interface MemoryEntryView {
@@ -986,11 +994,17 @@ function PlanEditor({
 function MemorySection({
 	entries,
 	query,
+	batches,
+	undoingBatch,
 	onRemove,
+	onUndoBatch,
 }: {
 	entries: MemoryEntryView[] | null;
 	query: string;
+	batches: MemoryBatchView[] | null;
+	undoingBatch: string | null;
 	onRemove(entry: MemoryEntryView): void;
+	onUndoBatch(batch: string): void;
 }): ReactNode {
 	const needle = query.trim().toLowerCase();
 	if (entries === null) {
@@ -1042,6 +1056,27 @@ function MemorySection({
 						</div>
 					);
 				})
+			)}
+			{batches && batches.length > 0 && (
+				<div className="flex flex-col gap-1.5">
+					<div className="gui-group-label px-2">{t("agents.memoryJournalTitle")}</div>
+					{batches.slice(0, 5).map(b => (
+						<div key={b.batch} className="gui-knowledge-card flex items-center gap-2 px-2 py-1.5">
+							<span className="min-w-0 flex-1 truncate text-[12px] text-[var(--color-text)]">
+								{new Date(b.at).toLocaleString()} ·{" "}
+								{t("agents.memoryBatchSummary", { removed: b.removed, added: b.added })}
+							</span>
+							<button
+								type="button"
+								className="gui-btn gui-btn--sm flex-shrink-0"
+								disabled={undoingBatch === b.batch}
+								onClick={() => onUndoBatch(b.batch)}
+							>
+								{t("agents.memoryUndoBatch")}
+							</button>
+						</div>
+					))}
+				</div>
 			)}
 		</div>
 	);
@@ -1157,6 +1192,8 @@ export function NotesPane({
 			setMemoryViewedIds(new Set());
 		}
 	}, [viewedKey]);
+	const [memoryBatches, setMemoryBatches] = useState<MemoryBatchView[] | null>(null);
+	const [undoingBatch, setUndoingBatch] = useState<string | null>(null);
 	const loadMemory = useCallback((): void => {
 		void rpc
 			.request<{ supported?: boolean; entries?: MemoryEntryView[] }>("memory.entries", {
@@ -1164,7 +1201,30 @@ export function NotesPane({
 			})
 			.then(res => setMemoryEntries(res.supported === false ? [] : (res.entries ?? [])))
 			.catch(() => setMemoryEntries([]));
+		void rpc
+			.request<{ supported?: boolean; batches?: MemoryBatchView[] }>("memory.journal", {
+				...(sessionId ? { sessionId } : {}),
+			})
+			.then(res =>
+				setMemoryBatches(
+					res.supported === false
+						? []
+						: (res.batches ?? []).filter(b => b.batch.startsWith("tidy-") || b.batch.startsWith("contradict-")),
+				),
+			)
+			.catch(() => setMemoryBatches([]));
 	}, [rpc, sessionId]);
+	const undoMemoryBatch = useCallback(
+		(batch: string): void => {
+			setUndoingBatch(batch);
+			void rpc
+				.request("memory.undoBatch", { batch, ...(sessionId ? { sessionId } : {}) })
+				.then(() => loadMemory())
+				.catch(() => loadMemory())
+				.finally(() => setUndoingBatch(null));
+		},
+		[rpc, sessionId, loadMemory],
+	);
 	useEffect(() => {
 		loadMemory();
 	}, [loadMemory]);
@@ -1550,7 +1610,14 @@ export function NotesPane({
 					/>
 				)}
 				{section === "memory" && (
-					<MemorySection entries={memoryEntries} query={query} onRemove={removeMemoryEntry} />
+					<MemorySection
+						entries={memoryEntries}
+						query={query}
+						batches={memoryBatches}
+						undoingBatch={undoingBatch}
+						onRemove={removeMemoryEntry}
+						onUndoBatch={undoMemoryBatch}
+					/>
 				)}
 				{section === "plans" && split && sortedPlans !== null && (
 					<div className="flex min-h-0 flex-1">

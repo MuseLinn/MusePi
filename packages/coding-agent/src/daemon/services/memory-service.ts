@@ -35,6 +35,8 @@ export class MemoryService implements DaemonService {
 		// remove one.
 		"memory.entries": "entries",
 		"memory.entryEdit": "entryEdit",
+		"memory.journal": "journal",
+		"memory.undoBatch": "undoBatch",
 		// One input that either answers a question about memory or changes it.
 		"memory.ask": "ask",
 	} as const;
@@ -339,6 +341,62 @@ export class MemoryService implements DaemonService {
 			op === "update" ? { op: "update", id: p.id, text: p.text as string } : { op: "forget", id: p.id },
 		);
 		return result;
+	}
+
+	/** Resolve the memory directory a journal request targets: an explicit
+	 *  bot id wins, then the named live session's scope, then cwd. Null when
+	 *  the active backend is not the file-backed MuseMem store (journal
+	 *  batches are a file-store concept; other backends keep their own
+	 *  history or none). */
+	async #journalCwd(p: { sessionId?: unknown; cwd?: unknown; botId?: unknown }): Promise<string | null> {
+		const settings = this.host.settings();
+		if (!settings) return null;
+		const { resolveMemoryBackend } = await import("../../memory-backend/resolve");
+		const backend = await resolveMemoryBackend(settings);
+		if (backend.id !== "musemem" && backend.id !== "local") return null;
+		const { memoryDirectoryFor } = await import("../../memory-backend/memory-directory");
+		if (typeof p.botId === "string" && p.botId.trim()) {
+			return memoryDirectoryFor(this.host.cwd(), `bot:${p.botId.trim()}`);
+		}
+		if (typeof p.sessionId === "string" && p.sessionId) {
+			const live = [...this.host.allSessions()].find(l => l.sessionId === p.sessionId);
+			if (live) return memoryDirectoryFor(live.cwd, live.agentSession.getMemoryScope?.());
+		}
+		return typeof p.cwd === "string" && p.cwd.length > 0 ? path.resolve(p.cwd) : this.host.cwd();
+	}
+
+	/** Tidy/contradiction batches recorded in the memory journal, newest
+	 *  first, for the memory tab's undo list. */
+	async journal(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { sessionId?: unknown; cwd?: unknown; botId?: unknown };
+		const cwd = await this.#journalCwd(p);
+		if (cwd === null) return { supported: false, batches: [] };
+		const { listMemoryBatches } = await import("../../memories");
+		return { supported: true, batches: await listMemoryBatches(getAgentDir(), cwd) };
+	}
+
+	/** Undo one journal batch whole (tidy/contradiction passes), then refresh
+	 *  the live session's frozen memory snapshot when one is named. */
+	async undoBatch(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { sessionId?: unknown; cwd?: unknown; botId?: unknown; batch?: unknown };
+		if (typeof p.batch !== "string" || !p.batch) throw new Error("batch is required");
+		const cwd = await this.#journalCwd(p);
+		if (cwd === null) return { ok: false, undone: 0, skipped: 0 };
+		const { undoMemoryBatch } = await import("../../memories");
+		const result = await undoMemoryBatch(getAgentDir(), cwd, p.batch);
+		if (typeof p.sessionId === "string" && p.sessionId) {
+			const live = [...this.host.allSessions()].find(l => l.sessionId === p.sessionId);
+			try {
+				if (live) {
+					const { clearMemoryToolDeveloperInstructionsCache } = await import("../../memories");
+					clearMemoryToolDeveloperInstructionsCache(live.agentSession);
+					await live.agentSession.refreshBaseSystemPrompt();
+				}
+			} catch {
+				// Next rebuild picks the restored rows up regardless.
+			}
+		}
+		return { ok: true, ...result };
 	}
 
 	/**

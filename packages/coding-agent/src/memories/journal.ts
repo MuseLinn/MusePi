@@ -68,6 +68,9 @@ export interface JournalRow {
 	after?: string;
 	/** Which backend performed it, for diagnostics. */
 	backend?: string;
+	/** Batch this row belongs to (one tidy/contradiction pass), so the whole
+	 *  pass can be undone together. Absent on ordinary single writes. */
+	batch?: string;
 }
 
 export function journalPath(memoryRoot: string): string {
@@ -157,5 +160,6 @@ export function journalRow(input: Omit<JournalRow, "id" | "at"> & { at?: number 
 		...(input.before !== undefined ? { before: input.before } : {}),
 		...(input.after !== undefined ? { after: input.after } : {}),
 		...(input.backend !== undefined ? { backend: input.backend } : {}),
+		...(input.batch !== undefined ? { batch: input.batch } : {}),
 	};
 }

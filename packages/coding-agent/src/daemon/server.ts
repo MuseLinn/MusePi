@@ -6740,6 +6740,23 @@ export class DaemonServer {
 				// 实现归 MemoryService（记忆后端状态/统计/工作区语义不变）。
 				return this.#services.get<MemoryService>("memory").workspaceReveal(params ?? {});
 			}
+			case "memory.entries": {
+				// 实现归 MemoryService（记忆条目对话框面；此前 switch 缺失该 case，
+				// 路由覆盖反向门禁已记录，GUI 已实际请求不到）。
+				return this.#services.get<MemoryService>("memory").entries(params ?? {});
+			}
+			case "memory.entryEdit": {
+				return this.#services.get<MemoryService>("memory").entryEdit(params ?? {});
+			}
+			case "memory.ask": {
+				return this.#services.get<MemoryService>("memory").ask(params ?? {});
+			}
+			case "memory.journal": {
+				return this.#services.get<MemoryService>("memory").journal(params ?? {});
+			}
+			case "memory.undoBatch": {
+				return this.#services.get<MemoryService>("memory").undoBatch(params ?? {});
+			}
 			case "session.shake": {
 				// TUI /shake parity:剥离工具结果/大块/图片释放上下文。
 				const p = (params ?? {}) as { sessionId: string; mode?: "elide" | "images" };
