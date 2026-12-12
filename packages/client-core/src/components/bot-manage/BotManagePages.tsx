@@ -919,64 +919,68 @@ export function BotManagePages({
 		<div className="bm-page" data-bot-manage-page="home" data-bot-manage={bot.id}>
 			{hero ?? defaultHero}
 			<section className="bm-section">
-				{modelField ?? catalogRow("model", model)}
-				{presetField ?? catalogRow("preset", preset)}
-				{workspaceField ?? (
-					<div className="bm-row bm-row--static" title={folder}>
-						<Folder size={16} className="bm-row-icon" aria-hidden />
-						<span className="bm-row-label">{t("agents.botsWorkspace")}</span>
-						<span className="bm-row-value">{bot.workspace?.trim() ? shortenPath(bot.workspace) : folder}</span>
-					</div>
-				)}
+				<div className="bm-card">
+					{modelField ?? catalogRow("model", model)}
+					{presetField ?? catalogRow("preset", preset)}
+					{workspaceField ?? (
+						<div className="bm-row bm-row--static" title={folder}>
+							<Folder size={16} className="bm-row-icon" aria-hidden />
+							<span className="bm-row-label">{t("agents.botsWorkspace")}</span>
+							<span className="bm-row-value">{bot.workspace?.trim() ? shortenPath(bot.workspace) : folder}</span>
+						</div>
+					)}
+					<button
+						type="button"
+						className="bm-row"
+						data-bot-manage-persona=""
+						onClick={() => (onOpenSettings ? onOpenSettings() : onNavigate({ id: "settings" }))}
+					>
+						<User size={16} className="bm-row-icon" aria-hidden />
+						<span className="bm-row-label">{t("agents.botsPersona")}</span>
+						<span className="bm-row-value" title={personaTeaser || undefined}>
+							{personaTeaser || t("agents.botManagePersonaEmpty")}
+						</span>
+						<ChevronRight size={16} aria-hidden className="bm-row-go" />
+					</button>
+				</div>
 			</section>
-			<button
-				type="button"
-				className="bm-row"
-				data-bot-manage-persona=""
-				onClick={() => (onOpenSettings ? onOpenSettings() : onNavigate({ id: "settings" }))}
-			>
-				<User size={16} className="bm-row-icon" aria-hidden />
-				<span className="bm-row-label">{t("agents.botsPersona")}</span>
-				<span className="bm-row-value" title={personaTeaser || undefined}>
-					{personaTeaser || t("agents.botManagePersonaEmpty")}
-				</span>
-				<ChevronRight size={16} aria-hidden className="bm-row-go" />
-			</button>
 			<section className="bm-section" data-bot-manage-library="">
 				<div className="bm-section-label">{t("agents.botManageLibrary")}</div>
-				<button
-					type="button"
-					className="bm-row"
-					data-bot-manage-memory=""
-					onClick={() => onNavigate({ id: "memory" })}
-				>
-					<Brain size={16} className="bm-row-icon" aria-hidden />
-					<span className="bm-row-label">{t("agents.botsMemory")}</span>
-					<span className="bm-row-value">{memoryValue()}</span>
-					<ChevronRight size={16} aria-hidden className="bm-row-go" />
-				</button>
-				<button
-					type="button"
-					className="bm-row"
-					data-bot-manage-knowledge=""
-					onClick={() => onNavigate({ id: "knowledge" })}
-				>
-					<BookOpen size={16} className="bm-row-icon" aria-hidden />
-					<span className="bm-row-label">{t("agents.botManageKnowledge")}</span>
-					<span className="bm-row-value">{knowledgeValue()}</span>
-					<ChevronRight size={16} aria-hidden className="bm-row-go" />
-				</button>
-				<button
-					type="button"
-					className="bm-row"
-					data-bot-manage-routines=""
-					onClick={() => onNavigate({ id: "routines" })}
-				>
-					<CalendarClock size={16} className="bm-row-icon" aria-hidden />
-					<span className="bm-row-label">{t("agents.botRoutines")}</span>
-					<span className="bm-row-value">{routinesValue()}</span>
-					<ChevronRight size={16} aria-hidden className="bm-row-go" />
-				</button>
+				<div className="bm-card">
+					<button
+						type="button"
+						className="bm-row"
+						data-bot-manage-memory=""
+						onClick={() => onNavigate({ id: "memory" })}
+					>
+						<Brain size={16} className="bm-row-icon" aria-hidden />
+						<span className="bm-row-label">{t("agents.botsMemory")}</span>
+						<span className="bm-row-value">{memoryValue()}</span>
+						<ChevronRight size={16} aria-hidden className="bm-row-go" />
+					</button>
+					<button
+						type="button"
+						className="bm-row"
+						data-bot-manage-knowledge=""
+						onClick={() => onNavigate({ id: "knowledge" })}
+					>
+						<BookOpen size={16} className="bm-row-icon" aria-hidden />
+						<span className="bm-row-label">{t("agents.botManageKnowledge")}</span>
+						<span className="bm-row-value">{knowledgeValue()}</span>
+						<ChevronRight size={16} aria-hidden className="bm-row-go" />
+					</button>
+					<button
+						type="button"
+						className="bm-row"
+						data-bot-manage-routines=""
+						onClick={() => onNavigate({ id: "routines" })}
+					>
+						<CalendarClock size={16} className="bm-row-icon" aria-hidden />
+						<span className="bm-row-label">{t("agents.botRoutines")}</span>
+						<span className="bm-row-value">{routinesValue()}</span>
+						<ChevronRight size={16} aria-hidden className="bm-row-go" />
+					</button>
+				</div>
 			</section>
 			<div className="bm-actions">
 				<button

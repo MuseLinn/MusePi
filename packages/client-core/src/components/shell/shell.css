@@ -9668,6 +9668,26 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	cursor: pointer;
 }
 
+/* Grouped rows (ds-bot Section language): one hairline card per section,
+ * rows divided by hairlines instead of floating in whitespace. */
+.bm-card {
+	display: flex;
+	flex-direction: column;
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--bg) 55%, transparent);
+	overflow: hidden;
+}
+
+.bm-card .bm-row {
+	border-radius: 0;
+	padding-inline: 12px;
+}
+
+.bm-card .bm-row + .bm-row {
+	border-top: 0.5px solid var(--border);
+}
+
 button.bm-row:hover,
 button.bm-row:focus-visible {
 	background: var(--glass-bg-strong);

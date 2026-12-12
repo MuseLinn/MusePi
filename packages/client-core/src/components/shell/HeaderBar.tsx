@@ -638,6 +638,18 @@ export function HeaderBar({
 						</>,
 						document.body,
 					)}
+				{(mobile || narrow) && currentBotId !== null && manageBot !== null && activePanel === null ? (
+					<button
+						type="button"
+						className={iconClass(false)}
+						data-bot-manage-open=""
+						onClick={() => setManageOpen(true)}
+						title={t("agents.botManageOpen")}
+						aria-label={t("agents.botManageOpen")}
+					>
+						<CircleUser size={16} />
+					</button>
+				) : null}
 				{mobile || narrow
 					? focusedSessionId !== null &&
 						activePanel === null &&
