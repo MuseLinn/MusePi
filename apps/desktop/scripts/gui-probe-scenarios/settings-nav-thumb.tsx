@@ -9,7 +9,7 @@
 import { useState } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount, sleep } from "../gui-probe-helpers";
-import { SettingsNav } from "../../src/components/SettingsNav";
+import { SettingsNav } from "../../src/plugins/settings-shell/SettingsNav";
 
 function Harness() {
 	const [active, setActive] = useState<string>("appearance");

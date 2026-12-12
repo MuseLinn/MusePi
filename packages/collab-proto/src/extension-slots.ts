@@ -115,6 +115,9 @@ export const EXTENSION_SLOT_DECLARATION = {
 		 *  whole window layer; the host keeps a built-in fallback. */
 		"shell.overlay": { kind: "chain", scope: "root" },
 		"panel.shell": { kind: "single", scope: "root" },
+		/** Settings shell (nav column + section outlet): the panel.shell
+		 *  counterpart for the settings surface; the host keeps no fallback. */
+		"settings.shell": { kind: "single", scope: "root" },
 		"browser.host": { kind: "single", scope: "root" },
 		/** The notification bell and its sheet, mounted as the header's last
 		 *  control. Single: one bell, whoever owns it. */

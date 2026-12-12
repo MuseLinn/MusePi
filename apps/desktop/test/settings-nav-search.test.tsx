@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SettingsNav } from "../src/components/SettingsNav";
+import { SettingsNav } from "../src/plugins/settings-shell/SettingsNav";
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;

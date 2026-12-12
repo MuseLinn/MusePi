@@ -45,6 +45,30 @@ it("serves a published module with an ETag and revalidates it to 304", async () 
 });
 
 /**
+ * Revision replacement (dsh parity: a new rev supersedes the old one): when a
+ * slot republishes under a new revisioned key, the previous revision's entry
+ * is dropped so the origin does not accumulate every version ever served,
+ * while other slots' entries survive untouched.
+ */
+it("prunes predecessor revisions of a slot while keeping the current one", async () => {
+	const server = startArtifactServer();
+	try {
+		const oldUrl = server.publish("slot-abc-rev1", "export const A = 1;");
+		const otherUrl = server.publish("tool-xyz-rev1", "export const B = 1;");
+		const newUrl = server.publish("slot-abc-rev2", "export const A = 2;");
+		server.prunePrefix("slot-abc-", new Set(["slot-abc-rev2"]));
+
+		expect((await fetch(oldUrl)).status).toBe(404);
+		const current = await fetch(newUrl);
+		expect(current.status).toBe(200);
+		expect(await current.text()).toContain("A = 2");
+		expect((await fetch(otherUrl)).status).toBe(200);
+	} finally {
+		await server.close();
+	}
+});
+
+/**
  * Build-time artifacts are served from disk: the daemon must not read the whole
  * composition into memory to answer a registry call, and the validator has to
  * change when the file does.

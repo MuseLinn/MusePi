@@ -6,9 +6,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { GuiHeader } from "../src/components/GuiHeader";
 import { InstanceButton } from "../src/components/InstanceButton";
 import { InstanceManagerDialog } from "../src/components/InstanceManagerDialog";
-import { SettingsView } from "../src/components/SettingsView";
 import type { RemoteHost } from "../src/lib/remote-hosts";
 import type { RpcClient } from "../src/lib/rpc";
+import { SettingsView } from "../src/plugins/settings-shell/SettingsView";
 
 /**
  * Instance pill contract — the header's leading seat.
@@ -536,10 +536,10 @@ describe("the pill in the settings shell", () => {
 				<SettingsView
 					rpc={rpc}
 					sessionId={null}
-					providerEvent={null}
-					onBack={() => {}}
-					instanceControl={
-						withPill ? (
+					settingsShell={{
+						providerEvent: null,
+						onBack: () => {},
+						instanceControl: withPill ? (
 							<InstanceButton
 								rpc={rpc}
 								connected
@@ -551,8 +551,8 @@ describe("the pill in the settings shell", () => {
 								onOpenManager={() => {}}
 								onOpenDisclaimer={() => {}}
 							/>
-						) : undefined
-					}
+						) : undefined,
+					}}
 				/>,
 			);
 			await new Promise(resolve => setTimeout(resolve, 60));

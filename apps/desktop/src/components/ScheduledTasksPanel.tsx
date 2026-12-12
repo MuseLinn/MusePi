@@ -32,7 +32,7 @@ export function ScheduledTasksPanel({
 	collapsed,
 }: {
 	/** Optional geometry override; plugin mounts inherit the CSS variable. */
-	width?: number | string;
+	width?: number;
 	collapsed?: boolean;
 }): ReactNode {
 	const nav = useSyncExternalStore(subscribeTaskNav, readTaskNav, readTaskNav);

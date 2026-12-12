@@ -2,11 +2,11 @@ import { SearchField, t, tLoose } from "@musepi/client-core";
 import { Icon, type IconName, iconSpriteData } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SECTION_ALIAS, type SectionId, type SectionRequest } from "../lib/settings-nav";
-import { matchSettingRows, type SettingSearchRow } from "../lib/settings-search";
-import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { useSlidingThumb } from "../lib/use-sliding-thumb";
-import { MenuPopup } from "./MenuPopup";
+import { MenuPopup } from "../../components/MenuPopup";
+import { SECTION_ALIAS, type SectionId, type SectionRequest } from "../../lib/settings-nav";
+import { matchSettingRows, type SettingSearchRow } from "../../lib/settings-search";
+import { useScrollShadow } from "../../lib/use-scroll-shadow";
+import { useSlidingThumb } from "../../lib/use-sliding-thumb";
 
 /**
  * The settings navigation column as a controlled component (2026-09-24 slot

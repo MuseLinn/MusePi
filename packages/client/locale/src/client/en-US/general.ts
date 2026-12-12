@@ -526,6 +526,7 @@ export const general = {
 	"general.knowledgeResizeSections": "Resize sections",
 	"general.addKnowledgeNote": "Add note",
 	"general.noNotesYet": "No notes yet. Write one.",
+	"general.knowledgeNotesEmptyHint": "Saved here, project knowledge stays readable by you and the assistant.",
 	"general.deleteNote": "Delete note",
 	"general.saved": "Saved",
 	"general.save": "Save",

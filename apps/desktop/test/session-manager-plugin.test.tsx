@@ -10,7 +10,7 @@ import {
 } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { navGroups } from "../src/components/SettingsNav";
+import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
 import { PromptProvider } from "../src/lib/prompt-dialog";
 import { apply } from "../src/plugins/session-manager/index";
 import SessionManagerPage from "../src/plugins/session-manager/page";

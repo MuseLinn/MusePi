@@ -3,8 +3,8 @@ import { afterAll, afterEach, describe, expect, test, vi } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { SettingsNav } from "../src/components/SettingsNav";
-import { computeSettingsShellState } from "../src/lib/settings-shell";
+import { SettingsNav } from "../src/plugins/settings-shell/SettingsNav";
+import { computeSettingsShellState, settingsOpenAction } from "../src/lib/settings-shell";
 
 /**
  * Settings-shell slot-replacement contracts (2026-09-24):
@@ -152,6 +152,30 @@ describe("computeSettingsShellState", () => {
 		expect(s.sideKeeperHidden).toBe(true);
 		expect(s.chatColKeeperHidden).toBe(true);
 		expect(s.navSlotMounted).toBe(true);
+	});
+});
+
+describe("settingsOpenAction (open-settings request routing)", () => {
+	// The overview's cards/quick links dispatch while settings is ALREADY
+	// open: the request must switch section in place (the row-nonce channel
+	// ⌘K uses), not drop on the floor — the old bare `if (settingsOpen)
+	// return` made every in-shell dispatch a dead button.
+	test("closed: the blur-open path runs, with or without a target", () => {
+		expect(settingsOpenAction({ settingsOpen: false, leavingSettings: false }, "model")).toBe("open");
+		expect(settingsOpenAction({ settingsOpen: false, leavingSettings: false }, undefined)).toBe("open");
+	});
+
+	test("open with a target: switch in place", () => {
+		expect(settingsOpenAction({ settingsOpen: true, leavingSettings: false }, "connectors")).toBe("switch");
+		expect(settingsOpenAction({ settingsOpen: true, leavingSettings: false }, "appearance")).toBe("switch");
+	});
+
+	test("open without a target: noop (event-prop accident keeps the current page)", () => {
+		expect(settingsOpenAction({ settingsOpen: true, leavingSettings: false }, undefined)).toBe("noop");
+	});
+
+	test("leaving (close window): noop, the close wins", () => {
+		expect(settingsOpenAction({ settingsOpen: true, leavingSettings: true }, "model")).toBe("noop");
 	});
 });
 

@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
+import { Segmented, t } from "@musepi/client-core";
 import { BarChart, LineChart } from "@musepi/client-ui-charts/client";
 import { LoaderCircle as LoaderCircleIconData, RefreshCw as RefreshCwIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
@@ -313,34 +313,39 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 		data: days.map(d => byDay.get(keyOf(d))?.get(m) ?? 0),
 	}));
 	const trendLabels = days.map(d => fmtDay(d));
+	// Hero strip (dsbot usage-card parity): today's tokens and the per-day
+	// average behind the range total, from the same day buckets the bars use.
+	const todayTokens = series
+		.filter(p => keyOf(p.timestamp) === keyOf(todayStart))
+		.reduce((a, p) => a + (p.tokens ?? 0), 0);
+	const avgDayTokens = tokensTotal / rangeDays;
+	// Token composition (input / output / cache): the stacked share bar under
+	// the summary cards, same legend pattern as the by-agent split below.
+	const composition = overall
+		? [
+				{ label: t("settings.inputTokens"), value: overall.totalInputTokens, color: "#4c8dff" },
+				{ label: t("settings.outputTokens"), value: overall.totalOutputTokens, color: "#34b97c" },
+				{ label: t("settings.cacheTokens"), value: cacheTokensTotal, color: "#9b7bff" },
+			]
+		: [];
 	return (
-		<>
+		<div className="gui-usage-page">
 			<h2 className="gui-settings-page-title">{t("settings.usageStatistics")}</h2>
 			<p className="gui-settings-page-desc">{t("settings.usageStatisticsDescription")}</p>
 			<div className="flex items-center justify-between">
-				<div className="flex gap-1 rounded-lg border border-[var(--border)] p-0.5">
-					{(["7d", "30d"] as const).map(r => (
-						<button
-							key={r}
-							type="button"
-							className={`rounded-md px-3 py-1 text-[12.5px] transition-colors duration-150${
-								range === r ? " bg-[var(--color-accent)] shadow-sm" : " hover:bg-[var(--color-surface-raised)]"
-							}`}
-							style={
-								range === r
-									? { color: "var(--color-accent-fg)", fontWeight: 600 }
-									: { color: "var(--color-text-muted)" }
-							}
-							onClick={() => {
-								tapFeedback();
-								setRange(r);
-								persistRange(r);
-							}}
-						>
-							{t(r === "7d" ? "settings.last7Days" : "settings.last30Days")}
-						</button>
-					))}
-				</div>
+				<Segmented<"7d" | "30d">
+					className="gui-seg--compact"
+					ariaLabel={t("settings.usageStatistics")}
+					value={range}
+					options={[
+						{ value: "7d", label: t("settings.last7Days") },
+						{ value: "30d", label: t("settings.last30Days") },
+					]}
+					onChange={r => {
+						setRange(r);
+						persistRange(r);
+					}}
+				/>
 				<button
 					type="button"
 					className="gui-btn min-w-[92px] justify-center"
@@ -368,7 +373,43 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 				<div className="gui-settings-row text-[13px] text-[var(--color-text-faint)]">…</div>
 			) : (
 				<>
-					<div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3">
+					{/* Hero: the range headline (dsbot's near-7-days card at page
+					 * width) — total tokens, daily bars, today + average + cost. */}
+					<div className="gui-usage-hero">
+						<div className="flex items-center gap-2 text-[12px] font-medium text-[var(--color-text-muted)]">
+							<Icon name="bar-chart-box" className="h-3.5 w-3.5" />
+							<span>{t(range === "7d" ? "settings.last7Days" : "settings.last30Days")}</span>
+							<span className="ml-auto tabular-nums" title={t("settings.cost")}>
+								{fmtCost(overall.totalCost)}
+							</span>
+						</div>
+						<div className="flex items-end justify-between gap-4">
+							<div className="min-w-0">
+								<span className="font-mono text-[28px] font-semibold leading-none">
+									{fmtCompact(tokensTotal)}
+								</span>
+								<span className="ml-1.5 text-[12px] text-[var(--color-text-muted)]">Token</span>
+								<div className="mt-1.5 text-[11.5px] text-[var(--color-text-faint)]">
+									{t("settings.overviewCardTodayTokens", { value: fmtCompact(todayTokens) })} ·{" "}
+									{t("settings.usageDailyAvg", { value: fmtCompact(avgDayTokens) })}
+								</div>
+							</div>
+							<div className="gui-overview-bars" style={{ height: 40 }} aria-hidden="true">
+								{windowDays.map(d => {
+									const v = dayIndex.get(keyOf(d))?.tokens ?? 0;
+									const max = Math.max(1, ...windowDays.map(w => dayIndex.get(keyOf(w))?.tokens ?? 0));
+									return (
+										<span
+											key={d}
+											className={`gui-overview-bar${v <= 0 ? " gui-overview-bar--zero" : ""}`}
+											style={{ height: v > 0 ? `${Math.max(10, (v / max) * 100)}%` : undefined }}
+										/>
+									);
+								})}
+							</div>
+						</div>
+					</div>
+					<div className="grid grid-cols-2 gap-2 pt-3 sm:grid-cols-3">
 						{[
 							{ icon: "flashlight", label: t("settings.tokenUsage"), value: fmtCompact(tokensTotal), sub: null },
 							{
@@ -436,8 +477,50 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 							</div>
 						))}
 					</div>
+					{/* Token composition: input / output / cache share of the range. */}
+					{tokensTotal > 0 && (
+						<div className="gui-settings-section gui-usage-panel">
+							<div className="gui-settings-section-title">{t("settings.usageCompositionTitle")}</div>
+							<div
+								className="mt-3 flex h-3 w-full overflow-hidden rounded-full"
+								style={{ background: "var(--border)" }}
+							>
+								{composition.map(seg => {
+									const share = tokensTotal > 0 ? seg.value / tokensTotal : 0;
+									if (share <= 0) return null;
+									return (
+										<div
+											key={seg.label}
+											className="h-full"
+											style={{ width: `${share * 100}%`, background: seg.color }}
+											title={`${seg.label}: ${fmtCompact(seg.value)}`}
+										/>
+									);
+								})}
+							</div>
+							<div className="mt-2.5 space-y-1.5">
+								{composition.map(seg => (
+									<div key={seg.label} className="flex items-center justify-between gap-3 text-[12px]">
+										<div className="flex min-w-0 items-center gap-2">
+											<span
+												className="h-2.5 w-2.5 shrink-0 rounded-full"
+												style={{ background: seg.color }}
+											/>
+											<span className="truncate text-[var(--color-text-primary)]">{seg.label}</span>
+										</div>
+										<div className="flex items-center gap-3 whitespace-nowrap">
+											<span className="text-[var(--color-text-muted)]">{fmtCompact(seg.value)} tok</span>
+											<span className="font-mono font-semibold tabular-nums text-[var(--color-text-primary)]">
+												{Math.round((seg.value / tokensTotal) * 100)}%
+											</span>
+										</div>
+									</div>
+								))}
+							</div>
+						</div>
+					)}
 					{/* Active heatmap: one cell per day, depth = tokens */}
-					<div className="gui-settings-section">
+					<div className="gui-settings-section gui-usage-panel">
 						<div className="flex items-center justify-between">
 							<div className="gui-settings-section-title">{t("settings.activeHeatmap")}</div>
 							<div className="flex items-center gap-1 text-[10.5px] text-[var(--color-text-muted)]">
@@ -541,7 +624,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					</div>
 					{/* Token usage by agent (main / subagent / advisor) — CLI parity */}
 					{agentTotalTokens > 0 && (
-						<div className="gui-settings-section">
+						<div className="gui-settings-section gui-usage-panel">
 							<div className="gui-settings-section-title">{t("settings.byAgent")}</div>
 							<div
 								className="mt-2 flex h-3 w-full overflow-hidden rounded-full"
@@ -593,7 +676,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					 * zero-dependency <LineChart> (responsive pixel-coordinate
 					 * SVG, no preserveAspectRatio stretch, CSS-var theme). */}
 					{series.length > 0 && (
-						<div className="gui-settings-section">
+						<div className="gui-settings-section gui-usage-panel">
 							<div className="gui-settings-section-title">{t("settings.requestsErrors")}</div>
 							<LineChart
 								className="mt-2"
@@ -622,7 +705,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					 * No more hand-rolled flex bars + FLIP morph: the component
 					 * measures its container and renders stacked SVG rects. */}
 					{days.length > 0 && (
-						<div className="gui-settings-section">
+						<div className="gui-settings-section gui-usage-panel">
 							<div className="gui-settings-section-title">{t("settings.dailyTokenTrend")}</div>
 							<BarChart
 								className="mt-2"
@@ -660,6 +743,15 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 											{m.provider} · {fmtCompact(m.totalRequests)} {t("settings.requests")} ·{" "}
 											{fmtCompact(m.totalInputTokens + m.totalOutputTokens)} tok · {fmtCost(m.totalCost)}
 										</div>
+										{/* Request share of the range, so the roster reads as a
+										 * ranking at a glance, not only in the numbers. */}
+										<div className="gui-usage-share" aria-hidden="true">
+											<span
+												style={{
+													width: `${overall.totalRequests > 0 ? Math.max(2, (m.totalRequests / overall.totalRequests) * 100) : 0}%`,
+												}}
+											/>
+										</div>
 									</div>
 									<div className="text-right font-mono text-[12px] text-[var(--color-text-muted)]">
 										{fmtMs(m.avgDuration)}
@@ -688,6 +780,6 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					)}
 				</>
 			)}
-		</>
+		</div>
 	);
 }

@@ -4,8 +4,8 @@ import { getLocaleSnapshot, setLocale, t } from "@musepi/client-core";
 import { apply as applyUiTheme } from "@musepi/client-ui-theme";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { navGroups } from "../src/components/SettingsNav";
-import { SettingsView } from "../src/components/SettingsView";
+import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
+import { SettingsView } from "../src/plugins/settings-shell/SettingsView";
 
 /**
  * `settings.item.<page>.<row>` is a row the NAMED page declares and renders
@@ -129,9 +129,7 @@ async function mountAppearance(components: unknown[]): Promise<HTMLElement> {
 			<SettingsView
 				rpc={rpcWith(components) as never}
 				sessionId={null}
-				providerEvent={null}
-				onBack={() => {}}
-				initialSection="appearance"
+				settingsShell={{ providerEvent: null, onBack: () => {}, initialSection: "appearance" }}
 			/>,
 		),
 	);

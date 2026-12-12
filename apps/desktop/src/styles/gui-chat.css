@@ -906,17 +906,11 @@
 	pointer-events: none;
 }
 
-/* Notes pane height drag handle (bottom edge of the note editor). */
-.gui-notes-resize-y {
-	height: 5px;
-	margin: 0 2px 1px;
-	border-radius: var(--radius-sm);
-	cursor: row-resize;
-	touch-action: none;
-}
-
-.gui-notes-resize-y:hover {
-	background: color-mix(in oklab, var(--color-accent) 22%, transparent);
+/* Knowledge-section empty state: the shared pane-empty recipe with the
+ * breathing room a full-height column affords — the section's remaining
+ * space belongs to the empty desk, not a bordered strip under the composer. */
+.gui-knowledge-empty {
+	padding: 44px 14px 28px;
 }
 
 /* Project-knowledge section tabs (openchamber's current toolbar): one row of
@@ -955,7 +949,7 @@
 	height: 28px;
 	padding: 0 8px;
 	border: 0;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-full);
 	background: transparent;
 	font-size: var(--ui-font-size-xs);
 	color: var(--color-text-muted);
@@ -971,13 +965,53 @@
 	color: var(--color-text);
 }
 
+/* Same on-pane glass selection as the panel-head tabs (one recipe): tint
+ * step plus the material's 1px edge, accent mixed into tint and bands. */
 .gui-knowledge-tab--active {
-	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 12%, var(--glass-on-pane-tint));
 	color: var(--color-text);
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, var(--color-accent) 12%, var(--glass-pane-band)),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 color-mix(in srgb, var(--color-accent) 12%, var(--glass-pane-band)),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent),
+		0 1px 3px oklch(0 0 0 / 12%);
 }
 
 .gui-knowledge-tab--active:hover {
-	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 16%, var(--glass-on-pane-tint-hover));
+	color: var(--color-text);
+}
+
+/* The knowledge content column owns the panel's only vertical scroll.
+ * overflow-x is named clip (overflow contract): a lone overflow-y computes
+ * the other axis to auto and grows the phantom horizontal bar under
+ * complete content. clip (not hidden) keeps sticky children working. */
+.gui-knowledge-content {
+	overflow-y: auto;
+	overflow-x: clip;
+}
+
+/* Sticky note composer: the add field stays reachable while the list
+ * scrolls under it. The band paints the card surface so rows passing
+ * underneath never show through the field's own sunken fill. */
+.gui-notes-composer {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	background: var(--color-surface);
+	padding-bottom: 6px;
+}
+
+/* Auto-growing note field: one line at rest, grows with the draft, scrolls
+ * internally past the cap. Replaces the fixed 160px resizable box that
+ * spent a fifth of the panel on an empty field. */
+.gui-notes-composer-input {
+	field-sizing: content;
+	max-height: 132px;
+	overflow-y: auto;
+	overflow-x: clip;
 }
 
 .gui-knowledge-tab-label {

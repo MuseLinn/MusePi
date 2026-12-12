@@ -168,7 +168,7 @@ export default function (pi: ExtensionAPI): void {
 **组件契约**（编译时强制）：
 - 默认导出 React 组件；
 - JSX 使用 `window.MusePiReact.createElement`。`react`、`react-dom`、`react-dom/client` 和 `react/jsx-runtime` 的普通或 type-only import 都由 daemon 映射到宿主 React，不会打包第二份 React；不得绕过这条映射，自行打包或从其他地址加载 React；
-- **注入 props（全部可选，宿主传哪项哪项有值）**：`{ rpc, sessionId, cwd, slot, extensionId, panelTab, fileWorkspace, page, chatView, panelShell, browser, formatTokens }` —— `rpc` 是 daemon RPC 桥；`sessionId`/`cwd` 标识当前会话；`slot`/`extensionId` 标识贡献身份。`panelTab` 仅 `panel.tab.*` 注入，携带当前实例的 `id/surface/target/label/readOnly/dedupeKey`，分栏时也对应本列。保留的 `panel.tab.files` 挂载还会收到 `fileWorkspace`，即宿主拥有的文件标签、草稿、定位请求和编辑历史契约。keyed `main` 的 conversation 挂载接收 `chatView`，即宿主拥有的会话、工作区、右栏和终端契约；插件不得复制这些状态。`panel.shell` 通过 `panelShell` 接收完整右栏契约；`panel.tab.browser` 通过 `browser` 接收 `{ open, openRequest, onTakeover }`。整页槽位通过 `page` 注入导航；keyed `main` 的 capability 目标具体接收 `page: { tab, onTabChange, onBack }`，不是顶层导航 props。`formatTokens` 让插件读数与宿主 transcript 格式一致。组件不依赖任何一项仍可工作；
+- **注入 props（全部可选，宿主传哪项哪项有值）**：`{ rpc, sessionId, cwd, slot, extensionId, panelTab, fileWorkspace, page, chatView, panelShell, settingsShell, browser, knowledge, artifacts, formatTokens }` —— `rpc` 是 daemon RPC 桥；`sessionId`/`cwd` 标识当前会话；`slot`/`extensionId` 标识贡献身份。`panelTab` 仅 `panel.tab.*` 注入，携带当前实例的 `id/surface/target/label/readOnly/dedupeKey`，分栏时也对应本列。保留的 `panel.tab.files` 挂载还会收到 `fileWorkspace`，即宿主拥有的文件标签、草稿、定位请求和编辑历史契约。keyed `main` 的 conversation 挂载接收 `chatView`，即宿主拥有的会话、工作区、右栏和终端契约；插件不得复制这些状态。`panel.shell` 通过 `panelShell` 接收完整右栏契约；`panel.tab.browser` 通过 `browser` 接收 `{ open, openRequest, onTakeover }`。`settings.shell` 挂载通过 `settingsShell` 接收宿主的活边缘（provider 事件流、返回动作、落点分区/行 nonce、开会话与建新会话动作、实例 pill 元素），导航与分区状态归壳自己。`panel.tab.notes` 通过 `knowledge` 接收（agent 的 show 计划/笔记定位请求、待办转新会话交接）。`panel.tab.artifacts` 通过 `artifacts` 接收（宿主按实时快照派生的本会话文件，以及打开文件/浏览文件夹/打开产物库动作）；keyed `main` 的 artifacts 整页在 `page` 下接收 `{ onBack, jumpDir, onJumpConsumed }`。整页槽位通过 `page` 注入导航；keyed `main` 的 capability 目标具体接收 `page: { tab, onTabChange, onBack }`，不是顶层导航 props。`formatTokens` 让插件读数与宿主 transcript 格式一致。组件不依赖任何一项仍可工作；
 - **样式**：组件内 `import "./x.css"` 会被 daemon 提取并在挂载时注入 `<style data-slot-css>`（组件卸载即移除）——不要依赖全局样式文件；
 - **失败可见**：编译失败/加载失败在宿主处以行内错误块显示（`InlineError`，含贡献名与原始错误，不再静默消失）；渲染期抛错由宿主按条目隔离的边界接住——chain 席位静默回退 owner 内容，其余席位显示行内错误脸（名称 + 错误信息 + 可折叠详情 + 原地重试），绝不拖垮整窗。占住 `error.fallback` 槽（single）的插件可接管区域/条目错误脸，经 `matched` 收到 `{ error: { name, message, stack }, scope, slotKey, extensionId, label, reset }`；根整页崩溃脸不经此槽，脸自身再崩由宿主回退内置脸。
 
@@ -176,14 +176,15 @@ export default function (pi: ExtensionAPI): void {
 
 **槽位名即插件 API。** 改名属于破坏性变更：必须显式迁移所有调用方并记入 CHANGELOG，不得默默改名。右侧栏面板槽（`panel.tab.dock`）由宿主提供并挂载，插件只贡献其中的组件内容，不替换宿主面板本身。
 
-- `panel.tab.<id>` — 右面板动态 tab。默认提供 rail 启动入口；声明 `availability: "on-demand"` 时不进入 rail、空状态或新建菜单，只由会话内容或工具结果中的 `details.panelTab` 描述符打开。描述符使用 `surface: "ext:panel.tab.<id>"`，可携带 `target`、`dedupeKey` 和 `label`；失败工具结果不会打开标签。`panel.tab.files` 是保留特例：它映射到持久化 surface `files`，不进入通用扩展 launcher，也不接受 `ext:panel.tab.files` 作为第二个 surface。
+- `panel.tab.<id>` — 右面板动态 tab。默认提供 rail 启动入口；声明 `availability: "on-demand"` 时不进入 rail、空状态或新建菜单，只由会话内容或工具结果中的 `details.panelTab` 描述符打开。描述符使用 `surface: "ext:panel.tab.<id>"`，可携带 `target`、`dedupeKey` 和 `label`；失败工具结果不会打开标签。`panel.tab.files` 是保留特例：它映射到持久化 surface `files`，不进入通用扩展 launcher，也不接受 `ext:panel.tab.files` 作为第二个 surface。`panel.tab.notes` 与 `panel.tab.artifacts` 是固定 id 的内置插件表面（`panel-notes`/`panel-artifacts` 包）：停用插件即移除 rail 与新建菜单入口，已打开的标签显示宿主的「插件未启用」空态，宿主不保留备用组件。
 - `panel.shell` — 完整右栏壳（single）。`panel` 插件拥有标签、分栏和最大化呈现，会话页不再打包右栏。
+- `settings.shell` — 设置壳（single，root）：导航列、分区出口、窗口拖拽条。内置 `settings-shell` 插件拥有它，壳内渲染 `settings.section` 贡献；宿主挂载该槽位并注入 `settingsShell` 通道，不保留回退——停用插件即移除整个设置面。
 - `shell.overlay` — 根级固定覆盖层（chain）：贡献通过 `select(owner)` 选举，第一非空命中者接管；没有命中时宿主不渲染任何内容。滚动条是原生的，不占用此槽位。
 - `browser.host` — 常驻受管浏览器 peer 宿主（single），在应用根部挂载，独立于 `panel.tab.browser`。两个产物共享 `window.MusePiManagedBrowserHost`，不分别打包 store。
-- `settings.section` — 设置页左侧导航项（dsh 同一槽位）。每个条目自带导航身份：`id`（页 id，可为 `sessions` / `memory` 这类能力别名）、`label`、`order`、`icon` 与 `keywords`；没有 `id` 的条目不是页面。当 `id` 经 `SECTION_ALIAS` 解析后命中既有页面时**原位接管**：内置导航行保留 id、关键词与深链，注册者的 label/icon/order/keywords 覆盖该行，且不再新增 `ext:` 行。内容区挂载注册的条目，内置页分支只作为缺席或编译失败的回退。挂载的页面收到 `settingsSection: { id, close }` 与 `onApplyPrompt(text)`（把示例交给输入框并关闭设置）。设置壳本身（导航、路由、搜索、⌘K 定位）是宿主内建，不是插件。
+- `settings.section` — 设置页左侧导航项（dsh 同一槽位）。每个条目自带导航身份：`id`（页 id，可为 `sessions` / `memory` 这类能力别名）、`label`、`order`、`icon` 与 `keywords`；没有 `id` 的条目不是页面。当 `id` 经 `SECTION_ALIAS` 解析后命中既有页面时**原位接管**：内置导航行保留 id、关键词与深链，注册者的 label/icon/order/keywords 覆盖该行，且不再新增 `ext:` 行。内容区挂载注册的条目，内置页分支只作为缺席或编译失败的回退。挂载的页面收到 `settingsSection: { id, close }` 与 `onApplyPrompt(text)`（把示例交给输入框并关闭设置）。设置壳本身即 `settings.shell` 插件（导航、路由、搜索、⌘K 定位）；宿主注入 `settingsShell` 通道并渲染该槽位。
 - `sidebar.panel.<destination id>` — 二级左栏面板（2026-11-08）：宿主按 rail 目的地 id 取唯一贡献，挂进 `.gui-side-keeper`，由 `data-panel` 决定显隐；几何读 keeper 上的 `--gui-side-w`，不接宿主专用 props。编译插件通过宿主模块表共享 `lib/scheduled-task-nav`（`task-nav`），否则会拿到另一份快照 store。插件停用或编译失败时宿主回退内置面板，目的地仍可用。
 - `rail.<id>` — 右缘图标轨（前缀命名空间；`rail.right` 是保留的精确槽）
-- `main`（keyed）—— 根级页槽，按键派发：`conversation`（完整会话页：欢迎页 + transcript）、`capability`（能力中心页）、`notifications`（通知收件箱页）。一个键只有一个占据者，无贡献时宿主渲染内建页面。注册用 `slot: "main"` 加 `key: "<目标>"`（旧精确名 `main.<key>` 已不再解析）。
+- `main`（keyed）—— 根级页槽，按键派发：`conversation`（完整会话页：欢迎页 + transcript）、`capability`（能力中心页）、`notifications`（通知收件箱页）、`artifacts`（产物库整页；无宿主回退，插件缺席时该目的地退回聊天页，如能力中心）。一个键只有一个占据者，无贡献时宿主渲染内建页面。注册用 `slot: "main"` 加 `key: "<目标>"`（旧精确名 `main.<key>` 已不再解析）。
 - `conversation.composer.bar`（single）—— 整个输入卡（hero 与 session 两种状态），由 `chat-view` 插件与其 keyed `main` 会话页一起拥有。
 - `conversation.input.dock` / `conversation.composer.dock` —— 输入卡上方 / 下方的整行条目（list，多扩展可同槽）。一个插件可以用不同的 `id` 在同一插槽拥有多条条目：stats 插件把 `activity` 与 `usage` 两枚胶囊注册成两条条目（`order` 0/1），第三方可以只替换其中一枚，而不是整行读数。
 - `conversation.input.left` / `conversation.input.right` / `conversation.input.overlay` —— 工具栏两端与输入卡内的浮层（list）。
@@ -230,7 +231,7 @@ extLegacyPiLoadTag），onLoad 钩子把它盖到每个相对 import 上，整�
 - **忙会话门控**：会话 streaming（`isStreaming`）时重载挂起到单槽 pending，`agent_end`（含延迟 agent_end flush）空闲时补做；不引入队列/锁。
 - **MCP 不随扩展关闭**：MCP 连接由配置层启动、`MCPManager` 按 cwd 多会话共享，`SourceMeta` 是配置来源非扩展来源 —— 扩展重载不触碰 MCP server 生命周期；扩展自行管理自有连接。
 
-**参考实现**：`examples/extension-component/`（示例）、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`（编译/聚合）、`apps/desktop/src/lib/slot-host.tsx`（渲染）、`ExtensionRunner.reloadExtension` + `AgentSession.reloadExtension`（v2 会话级重载）。
+**参考实现**：`examples/extension-component/`（示例）、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`（编译/聚合）、`apps/desktop/src/lib/slot-host.tsx`（订阅/挂载/同步缓存）与 `lib/slot-core.ts`（纯选择逻辑，经前者再导出）、`ExtensionRunner.reloadExtension` + `AgentSession.reloadExtension`（v2 会话级重载）。
 
 ## 6.1 左栏目的地贡献（registerDestination）
 
@@ -523,7 +524,7 @@ pi.registerComponent({
 
 **防置换**：扩展声明的 kind 只影响该 kind 条目的渲染；内建类型（message/compaction/branch_summary/model_change 等）仍由宿主持有，扩展只能经 `children` 基座增强声明的 kind。官方 sidebar/conversation 的 owner 始终是宿主，插件贡献到 seat，不覆写核心。
 
-**参考实现**：`packages/client-core/src/components/transcript/Transcript.tsx`（`transcriptNodeKind`/`renderTranscriptNode`）、`apps/desktop/src/lib/slot-host.tsx`（`selectTranscriptNodeComponents`/`SlotComponentMount`）、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`（`collectSlotComponents` 透传 `entryKinds`）。
+**参考实现**：`packages/client-core/src/components/transcript/Transcript.tsx`（`transcriptNodeKind`/`renderTranscriptNode`）、`apps/desktop/src/lib/slot-core.ts`（`selectTranscriptNodeComponents`，纯选择，经 `slot-host.tsx` 再导出）、`apps/desktop/src/lib/slot-host.tsx`（`SlotComponentMount` 挂载）、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`（`collectSlotComponents` 透传 `entryKinds`）。
 
 ## 12. 桌面壳与 Shell 模式（desktop-shell, dsh-desktop parity, 2026-08-28）
 
@@ -925,7 +926,7 @@ daemon 侧 artifact compiler（`packages/coding-agent/src/daemon/extension-artif
 
 编译产物落在磁盘（`~/.musepi/cache/extension-artifacts`，可用 `MUSEPI_EXTENSION_ARTIFACT_CACHE` 改位置），并按 `apps/*/src` 与 `packages/*/src` 下的最新 mtime、以及入口自身的 mtime 与大小校验。刚启动的 daemon 因此直接沿用上一个进程编译的结果，而不是重建整套组合；任何源码改动都会让可能包含它的产物全部失效。写缓存是尽力而为：目录不可写只意味着启动慢一点，不会让编译失败。
 
-投递按资源进行。传 `delivery: "url"` 的调用方（桌面端）拿到的是每个模块、每个组件样式表各一个 URL，而不是字节本身：daemon 把它们发布在 loopback 构件原点上——`GET /extensions/artifacts/<key>`，`cache-control: no-cache`、内容 ETag、`If-None-Match` 命中回 `304`，带 `file://` 壳需要的 CORS 头与各自的 content-type——槽位只取它即将挂载的那一份。原点端口记录在 `~/.musepi/run/artifacts.port` 并复用，资源 URL 因此能跨 daemon 重启存活，渲染端做的是复验而不是重新下载。不传该参数的调用方（中继传输、兼容壳）仍收到内联代码。
+投递按资源进行。传 `delivery: "url"` 的调用方（桌面端）拿到的是每个模块、每个组件样式表各一个 URL，而不是字节本身：daemon 把它们发布在 loopback 构件原点上——`GET /extensions/artifacts/<key>`，`cache-control: no-cache`、内容 ETag、`If-None-Match` 命中回 `304`，带 `file://` 壳需要的 CORS 头与各自的 content-type——槽位只取它即将挂载的那一份。原点端口记录在 `~/.musepi/run/artifacts.port` 并复用，资源 URL 因此能跨 daemon 重启存活，渲染端做的是复验而不是重新下载。不传该参数的调用方（中继传输、兼容壳）仍收到内联代码。key 按内容带 rev（`<kind>-<identity>-<rev>`，即 dsh 的"rev 标识期望代码、URL 只选不可变投递资源"模型）：相同字节跨重启保持同一 URL，字节变了换新 URL，发布新 rev 时原点上该槽位的前任 rev 条目随之清理。渲染端每个 rev 只物化一次（`importCompiledModule` 按 URL 或内联源码作键、前任在替换时逐出），解析出的组件同步缓存，重挂载同一帧渲染；`apply()` 仍每次挂载运行。
 构件集的共享 chunk 在采纳前做过测量：把 19 个入口一次性 `splitting` 构建得到 379 个产物、合计 33.5MB，而逐入口产物合计约 40MB——只有约 15%，因为重库按表面分布（侧栏是 chart/mermaid/katex，聊天是 konva/xterm/katex），样式表也仍是逐入口。这点收益不足以把投递契约改成 chunk 命名空间。
 
 宿主也可以把自己的插件界面在构建期产出，而不是让 daemon 在启动时编译。`apps/desktop/scripts/build-plugins.ts`（应用的 `build:plugins`）用 daemon 同一份 `componentBuildConfig` 编译第一方插件声明的每个表面——`page.tsx`、`rail.tsx`、`settings.tsx`、`host.tsx`，以及 bundled 插件的 `ui/*`——产出 `dist/plugins/<plugin>-<file>.js` 与清单。daemon 通过 `MUSEPI_PLUGIN_ARTIFACTS` 读取清单：清单仍然描述当前输入（入口 mtime 与大小、工作区源码 stamp）时直接提供该文件，覆盖不到的（第三方插件、构建后又改了源码）回退到即时编译。这一层纯粹是构建期优化：不改变任何契约，清单缺失或过期走的就是原来的路径。
@@ -960,7 +961,7 @@ const hostModules = {
 | `floating-menu` | `lib/use-floating-menu.tsx` | 模块级菜单 mutex |
 | `update-ux` | `lib/update-ux.ts` | 更新提示/对话框共享的标志位与订阅者集合 |
 | `tooltips` | `lib/tooltips.ts` | 提示气泡元素、计时器与 hover/focus 状态 |
-| `slot-host` | `lib/slot-host.tsx` | slot 注册表 store、挂载函数与 slot 契约常量 |
+| `slot-host` | `lib/slot-host.tsx` | slot 注册表 store、挂载函数、同步组件缓存与 slot 契约常量（纯选择逻辑在 `lib/slot-core.ts`，由此再导出） |
 | `monaco-runtime` | `lib/monaco-runtime.ts` | `monacoPromise`、全局 `MonacoEnvironment` 与 worker 工厂：所有编辑面共用一份 Monaco 实例与一套 worker |
 | `monaco-lsp` | `lib/monaco-lsp.ts` | LSP `documents`、provider 注册、peek model 与编辑器 opener：宿主与所有插件共用一套 LSP 运行时与 provider 集合 |
 | `voice` | `lib/voice.ts` | 活跃 TTS/听写会话、播放上下文与停止/恢复句柄：音频状态与取消操作不能跨 bundle 分叉 |

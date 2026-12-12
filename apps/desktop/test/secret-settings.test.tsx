@@ -3,7 +3,7 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { navGroups } from "../src/components/SettingsNav";
+import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
 import { PromptProvider } from "../src/lib/prompt-dialog";
 import type { RpcClient } from "../src/lib/rpc";
 import { resolveActiveSection } from "../src/lib/settings-nav";

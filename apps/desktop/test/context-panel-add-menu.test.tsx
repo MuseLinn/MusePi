@@ -57,6 +57,8 @@ const snap = {
 const extTabs = [
 	{ slot: "panel.tab.browser", extensionId: "browser-ui", code: "", error: "test browser surface" },
 	{ slot: "panel.tab.files", extensionId: "file-workspace", code: "", error: "test file surface" },
+	{ slot: "panel.tab.notes", extensionId: "panel-notes", code: "", error: "test notes surface" },
+	{ slot: "panel.tab.artifacts", extensionId: "panel-artifacts", code: "", error: "test artifacts surface" },
 ];
 
 function electronApi(): Window["electronAPI"] {
@@ -422,6 +424,14 @@ describe("ContextPanel browser projection regressions", () => {
 						components: [
 							{ slot: "panel.shell", extensionId: "panel", code },
 							{ slot: "panel.tab.browser", extensionId: "browser-ui", code: "", error: "test browser surface" },
+							{ slot: "panel.tab.files", extensionId: "file-workspace", code: "", error: "test file surface" },
+							{ slot: "panel.tab.notes", extensionId: "panel-notes", code: "", error: "test notes surface" },
+							{
+								slot: "panel.tab.artifacts",
+								extensionId: "panel-artifacts",
+								code: "",
+								error: "test artifacts surface",
+							},
 						],
 						toolViews: [],
 						widgets: [],
@@ -722,7 +732,8 @@ describe("ContextPanel welcome scene", () => {
 		expect(items.length).toBeGreaterThan(0);
 
 		const disabled = items.filter(item => item.disabled);
-		expect(disabled).toHaveLength(3);
+		// Session-scoped primaries: context / trajectory / review / agents.
+		expect(disabled).toHaveLength(4);
 		for (const item of disabled) expect(item.textContent).toContain(t("general.sessionRequired"));
 
 		const files = items.find(item => item.textContent?.includes(t("files")));

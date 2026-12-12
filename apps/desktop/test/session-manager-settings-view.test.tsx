@@ -3,7 +3,7 @@ import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { getLocaleSnapshot, setLocale, t } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SettingsView } from "../src/components/SettingsView";
+import { SettingsView } from "../src/plugins/settings-shell/SettingsView";
 
 /**
  * The 会话 section is host-owned until a `settings.section` entry with id `sessions` is
@@ -66,9 +66,7 @@ async function mountSettings(components: unknown[], initialSection: string): Pro
 			<SettingsView
 				rpc={rpcWith(components) as never}
 				sessionId={null}
-				providerEvent={null}
-				onBack={() => {}}
-				initialSection={initialSection}
+				settingsShell={{ providerEvent: null, onBack: () => {}, initialSection }}
 			/>,
 		),
 	);
@@ -86,9 +84,7 @@ async function mountSessions(components: unknown[]): Promise<HTMLElement> {
 			<SettingsView
 				rpc={rpcWith(components) as never}
 				sessionId={null}
-				providerEvent={null}
-				onBack={() => {}}
-				initialSection="sessions"
+				settingsShell={{ providerEvent: null, onBack: () => {}, initialSection: "sessions" }}
 			/>,
 		),
 	);

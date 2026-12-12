@@ -524,7 +524,7 @@ const scenarios = {
 				...measured,
 				elements: {
 					...measured.elements,
-					privateSwitch: readElement(priv),
+					privateSwitch: readElement(priv ?? null),
 					privateRow: readElement(priv?.closest<HTMLElement>(".gui-bot-settings-switchrow") ?? null),
 				},
 				privateState: priv?.dataset.botPrivate ?? null,

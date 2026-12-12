@@ -1,7 +1,7 @@
 import "./happy-dom-shim";
 import { afterAll, describe, expect, it } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
-import { navGroups } from "../src/components/SettingsNav";
+import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
 import * as indexLibrary from "../src/plugins/index-library/index";
 import { apply } from "../src/plugins/index-library/index";
 

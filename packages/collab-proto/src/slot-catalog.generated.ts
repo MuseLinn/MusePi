@@ -92,6 +92,11 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"slot": "main",
 				"source": "apps/desktop/src/plugins/notification-center/index.ts",
 				"plugin": "musepi-notification-center"
+			},
+			{
+				"slot": "main",
+				"source": "apps/desktop/src/plugins/panel-artifacts/index.ts",
+				"plugin": "musepi-panel-artifacts"
 			}
 		]
 	},
@@ -150,6 +155,39 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"slot": "panel.shell",
 				"source": "apps/desktop/src/plugins/panel/index.ts",
 				"plugin": "musepi-panel"
+			}
+		]
+	},
+	{
+		"name": "settings.shell",
+		"kind": "single",
+		"scope": "root",
+		"summary": "设置外壳（导航列 + 分区出口），与主布局槽位替换。",
+		"registerOptions": [
+			{
+				"name": "moduleUrl",
+				"requirement": "required",
+				"type": "string (e.g. \"./page.tsx\")",
+				"doc": "扩展内相对模块路径；构建期编译成组件产物。"
+			},
+			{
+				"name": "label",
+				"requirement": "optional",
+				"type": "string",
+				"doc": "显示名（导航行、标签、错误信息）。"
+			}
+		],
+		"ownerProps": [
+			"settingsShell"
+		],
+		"declaredBy": "apps/desktop/src/plugins/settings-shell/SettingsView.tsx",
+		"lifetime": "core",
+		"replaceRisk": "shadows-shipped-ui",
+		"occupants": [
+			{
+				"slot": "settings.shell",
+				"source": "apps/desktop/src/plugins/settings-shell/index.ts",
+				"plugin": "musepi-settings-shell"
 			}
 		]
 	},
@@ -390,7 +428,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 			"settingsSection",
 			"onApplyPrompt"
 		],
-		"declaredBy": "apps/desktop/src/components/SettingsView.tsx",
+		"declaredBy": "apps/desktop/src/plugins/settings-shell/SettingsView.tsx",
 		"lifetime": "core",
 		"replaceRisk": "shadows-shipped-ui",
 		"occupants": [
@@ -526,6 +564,12 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"source": "apps/desktop/src/plugins/ui-settings-models/index.ts",
 				"plugin": "musepi-ui-settings-models",
 				"id": "model"
+			},
+			{
+				"slot": "settings.section",
+				"source": "apps/desktop/src/plugins/ui-settings-overview/index.ts",
+				"plugin": "musepi-ui-settings-overview",
+				"id": "overview"
 			},
 			{
 				"slot": "settings.section",
@@ -1326,6 +1370,11 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"plugin": "musepi-android-emulator"
 			},
 			{
+				"slot": "panel.tab.artifacts",
+				"source": "apps/desktop/src/plugins/panel-artifacts/index.ts",
+				"plugin": "musepi-panel-artifacts"
+			},
+			{
 				"slot": "panel.tab.browser",
 				"source": "apps/desktop/src/plugins/browser-ui/index.ts",
 				"plugin": "musepi-browser-ui"
@@ -1334,6 +1383,11 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"slot": "panel.tab.compaction",
 				"source": "packages/coding-agent/src/plugins/workspace/compaction-summary/index.ts",
 				"plugin": "musepi-compaction-summary"
+			},
+			{
+				"slot": "panel.tab.notes",
+				"source": "apps/desktop/src/plugins/panel-notes/index.ts",
+				"plugin": "musepi-panel-notes"
 			}
 		]
 	},

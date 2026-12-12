@@ -79,6 +79,9 @@
 | Cordis 右栏壳 | `apps/desktop/src/plugins/panel/index.ts`（`panel.shell`） | 同文件头部；最大化由 `lib/panel-maximize.ts` 宿主控制器提交 |
 | Cordis 内置浏览器 UI | `apps/desktop/src/plugins/browser-ui/index.ts`（`panel.tab.browser` / `browser.host`） | 同文件头部；页面与常驻 peer 宿主分离，store 经 `MusePiManagedBrowserHost` 共享 |
 | Cordis 文件工作区 | `apps/desktop/src/plugins/file-workspace/index.ts`（`panel.tab.files`） | 同文件头部 |
+| Cordis 项目知识面板 | `apps/desktop/src/plugins/panel-notes/index.ts`（`panel.tab.notes`） | 同文件头部；宿主经 `knowledge` 通道注入 agent 的 show 请求与待办交接，停用即移除入口、无宿主备用面 |
+| Cordis 产物面板与产物库整页 | `apps/desktop/src/plugins/panel-artifacts/index.ts`（`panel.tab.artifacts` + keyed `main` key `artifacts`） | 同文件头部；面板与整页共用一次 `artifact.list` 扫描与同一入口预览，停用即移除入口与整页目的地 |
+| Cordis 设置外壳 | `apps/desktop/src/plugins/settings-shell/index.ts`（`settings.shell`） | 同文件头部；宿主经 `settingsShell` 通道注入事件流/返回/落点/开会话/实例 pill，无宿主备用壳，分区页仍由 `settings.section` 贡献 |
 | Cordis 会话管理 | `apps/desktop/src/plugins/session-manager/index.ts`（`settings.section`，id `sessions`） | 同文件头部；接管内置会话设置页，插件缺失或编译失败时宿主回退 `SessionsSection` |
 | Cordis 连接器设置页 | `apps/desktop/src/plugins/connectors-settings/index.ts`（`settings.section`，id `connectors`） | 同文件头部；原位接管内置连接器页，停用/编译失败回退 `ConnectorsSection`；页面实现暂由宿主源持有、构建期内联 |
 | Cordis 索引库设置页 | `apps/desktop/src/plugins/index-library/index.ts`（`settings.section`，id `indexes`） | 同文件头部；原位接管内置索引库页，停用/编译失败回退 `IndexesSection` |

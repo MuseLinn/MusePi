@@ -24,6 +24,33 @@
  *                            panel in that slot (2026-11-08).
  */
 
+/**
+ * What an open-settings request does, given the shell's current flags
+ * (app.tsx's `openSettings` is the single caller):
+ *
+ *   closed              → "open": the blur-out + timer path lands the pane
+ *                         on the target (or the default when targetless).
+ *   open + target       → "switch": the shell is already up (overview quick
+ *                         links, bell/palette deep links), so the request
+ *                         switches section in place through the row-nonce
+ *                         channel instead of re-opening.
+ *   open, no target     → "noop": a targetless call is an event-prop accident
+ *                         (`onClick={openSettings}`), never a navigation —
+ *                         the current page stays.
+ *   leaving (close win) → "noop": the close in flight wins; the request
+ *                         would land on a pane that is already gone.
+ */
+export type SettingsOpenAction = "open" | "switch" | "noop";
+
+export function settingsOpenAction(
+	state: { settingsOpen: boolean; leavingSettings: boolean },
+	target: string | undefined,
+): SettingsOpenAction {
+	if (!state.settingsOpen) return "open";
+	if (state.leavingSettings || target === undefined) return "noop";
+	return "switch";
+}
+
 export interface SettingsShellState {
 	/** True while the settings shell occupies the slots (open OR leaving). */
 	settingsActive: boolean;

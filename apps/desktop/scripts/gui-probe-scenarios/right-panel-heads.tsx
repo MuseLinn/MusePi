@@ -1,8 +1,11 @@
 import type { RpcClient } from "@musepi/client-core";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
+import { ArtifactsPanel } from "../../src/plugins/panel-artifacts/panel";
 import { GitPanel } from "../../src/components/git-panel";
-import { NotesPane } from "../../src/components/notes-pane";
+import { NotesPane } from "../../src/plugins/panel-notes/NotesPane";
+import { SurfaceTabStrip } from "../../src/components/surface-tabs";
 import { ReviewPane } from "../../src/components/review-pane";
 import { filePreviewBuffers } from "../../src/lib/file-workspace";
 import { FilePane } from "../../src/plugins/file-workspace/FilePane";
@@ -73,6 +76,38 @@ const knowledgeRpc = {
 		}
 		return {};
 	},
+} as unknown as RpcClient;
+
+const emptyKnowledgeRpc = {
+	request: async (method: string) => {
+		if (method === "notes.list") return { notes: [] };
+		if (method === "plans.list") return { plans: [] };
+		if (method === "todos.list") return { todos: [] };
+		if (method === "memory.entries") return { supported: false, entries: [] };
+		if (method === "memory.journal") return { supported: false, batches: [] };
+		return {};
+	},
+} as unknown as RpcClient;
+
+const artifactRpc = {
+	request: async (method: string) =>
+		method === "artifact.list"
+			? {
+					rootPath: "/workspace",
+					truncated: false,
+					artifacts: [
+						{ dir: "home", dirName: "home", title: "Home", entry: "index.html", kind: "page", renderer: "html" },
+						{
+							dir: "card",
+							dirName: "card",
+							title: "Card",
+							entry: "index.html",
+							kind: "component",
+							renderer: "html",
+						},
+					],
+				}
+			: {},
 } as unknown as RpcClient;
 
 async function openKnowledgeSearch(root: HTMLElement): Promise<void> {
@@ -306,6 +341,123 @@ export default {
 			worktreeChipCount: 0,
 			branchText: 1,
 			search: { "box.w": { min: 200 } },
+		},
+	},
+	"knowledge-composer-empty": {
+		async render(root) {
+			// The split scenario above persisted its section; start on notes.
+			localStorage.removeItem("musepi-gui-notes-section");
+			await mount(
+				<div style={{ width: 340, height: 640 }}>
+					<NotesPane rpc={emptyKnowledgeRpc} cwd="/workspace" />
+				</div>,
+				root,
+			);
+		},
+		async measure(body) {
+			return {
+				elements: measure(body, {
+					composer: ".gui-notes-composer-input",
+					empty: ".gui-knowledge-empty",
+				}),
+				resizeHandleCount: countAll(body, ".gui-notes-resize-y"),
+				badgeCount: countAll(body, ".gui-knowledge-tab-count"),
+				// The content column is the one scroller: it names overflow-x
+				// clip instead of computing the phantom horizontal bar.
+				contentOverflowX: (() => {
+					const el = body.querySelector(".gui-knowledge-content");
+					return el ? getComputedStyle(el).overflowX : "";
+				})(),
+			};
+		},
+		expect: {
+			// Empty project: the composer is a one-line field (the fixed 160px
+			// box spent a fifth of the panel), no drag handle remains, zero
+			// count badges render, and the empty desk is centered below.
+			resizeHandleCount: 0,
+			badgeCount: 0,
+			contentOverflowX: "clip",
+			composer: { "box.h": { max: 72 } },
+			empty: { display: "flex" },
+		},
+	},
+	"pane-tab-glass": {
+		capture: ".gui-pane-head",
+		async render(root) {
+			await mount(
+				<div style={{ width: 340 }}>
+					<div className="gui-pane-head">
+						<div className="gui-pane-head-strip">
+							<SurfaceTabStrip
+								tabs={[
+									{ id: "notes", title: "项目知识", icon: <Icon name="book-open" className="h-3.5 w-3.5" /> },
+									{ id: "files", title: "文件", icon: <Icon name="folder" className="h-3.5 w-3.5" /> },
+								]}
+								activeId="notes"
+								onActivate={() => {}}
+								onClose={() => {}}
+								onReorder={() => {}}
+							/>
+						</div>
+					</div>
+				</div>,
+				root,
+			);
+		},
+		async measure(body) {
+			const active = body.querySelector<HTMLElement>(".gui-surface-tab--active");
+			const style = active ? getComputedStyle(active) : null;
+			return {
+				elements: measure(body, { activeTab: ".gui-surface-tab--active" }),
+				// Liquid-glass selection is the on-pane edge: inset lit bands in
+				// the computed shadow stack, never a flat accent fill.
+				activeHasInsetEdge: style && style.boxShadow.includes("inset") ? 1 : 0,
+				activeRadiusFull: style && Number.parseFloat(style.borderTopLeftRadius) >= 100 ? 1 : 0,
+			};
+		},
+		expect: {
+			activeHasInsetEdge: 1,
+			activeRadiusFull: 1,
+			activeTab: { "box.h": { min: 24 } },
+		},
+	},
+	"artifacts-panel": {
+		capture: ".gui-art-root",
+		async render(root) {
+			await mount(
+				<div style={{ width: 340, height: 640 }}>
+					<ArtifactsPanel
+						rpc={artifactRpc}
+						cwd="/workspace"
+						sessionFiles={[{ path: "src/out.html", added: 4, removed: 1, hasDiff: true }]}
+						onOpenFile={() => {}}
+						onBrowseFolder={() => {}}
+						onOpenLibrary={() => {}}
+					/>
+				</div>,
+				root,
+			);
+		},
+		async measure(body) {
+			return {
+				elements: measure(body, {
+					firstCard: ".gui-art-library .gui-art-card",
+					search: ".gui-art-library .gui-search-input",
+				}),
+				sessionRowCount: countAll(body, ".gui-art-session-row"),
+				libraryCardCount: countAll(body, ".gui-art-library .gui-art-card"),
+				sessionEmptyCount: countAll(body, ".gui-art-session-empty"),
+			};
+		},
+		expect: {
+			// Two identified sources: the chat's own file row on top, the
+			// searchable library below — and no empty-chat placeholder when
+			// the chat did produce something.
+			sessionRowCount: 1,
+			libraryCardCount: 2,
+			sessionEmptyCount: 0,
+			search: { "box.w": { min: 200 } },
+			firstCard: { "box.w": { min: 200 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

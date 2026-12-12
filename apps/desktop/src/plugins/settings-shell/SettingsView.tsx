@@ -1,20 +1,22 @@
-import type { RpcClient, StreamEvent } from "@musepi/client-core";
+import type { StreamEvent } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { shellPlatform } from "../lib/electron";
-import { DEFAULT_SECTION, resolveActiveSection, type SectionId, type SectionRequest } from "../lib/settings-nav";
-import { useSettingSearchRows } from "../lib/settings-search";
+import { shellPlatform } from "../../lib/electron";
+import { DEFAULT_SECTION, resolveActiveSection, type SectionId, type SectionRequest } from "../../lib/settings-nav";
+import { useSettingSearchRows } from "../../lib/settings-search";
 import {
 	NOTIFICATIONS_BELL_SLOT,
+	preloadSlotComponent,
 	SETTINGS_SECTION_SLOT,
 	SlotComponentHost,
 	SlotComponentMount,
+	type SlotComponentProps,
 	useExtensionRegistry,
 	useSlotComponents,
-} from "../lib/slot-host";
-import { useProviderCatalog } from "../lib/use-provider-catalog";
-import { useScrollShadow } from "../lib/use-scroll-shadow";
+} from "../../lib/slot-host";
+import { useProviderCatalog } from "../../lib/use-provider-catalog";
+import { useScrollShadow } from "../../lib/use-scroll-shadow";
 import { navGroups, SettingsNav } from "./SettingsNav";
 
 /** Entry points address a section by CAPABILITY, the nav addresses it by
@@ -66,42 +68,20 @@ interface CustomProvider {
  * models.yml.
  */
 export function SettingsView({
-	rpc,
-	sessionId,
-	providerEvent,
-	onBack,
-	initialSection,
-	initialRow,
-	onOpenSession,
-	onCreateChat,
+	rpc: rpcProp,
+	sessionId: sessionIdProp,
 	cwd,
-	instanceControl,
-}: {
-	rpc: RpcClient | null;
-	sessionId: string | null;
-	providerEvent: StreamEvent | null;
-	onBack(): void;
-	/** The current-instance pill, leading the drag strip — the same control
-	 *  `GuiHeader` seats in its leading row. It needs this second mount for
-	 *  the same reason the bell does: the chat header hides with the keeper
-	 *  while settings fills the column, so an instance switch must not mean
-	 *  leaving settings first. Absent in standalone/test mounts. */
-	instanceControl?: ReactNode;
-	/** Section to land on when the pane opens (sidebar 技能 entry, composer
-	 *  添加供应商 entry). A capability alias is accepted and resolved to its
-	 *  page — see lib/settings-nav.ts. */
-	initialSection?: string;
-	/** ⌘K result: open the owning page and scroll to this schema row once it
-	 *  renders. `key` empty means "just land on the page". */
-	initialRow?: { section: string; key: string; nonce: number } | null;
-	/** Open a session from the 索引库 search results (app layer owns openSession). */
-	onOpenSession?: (sessionId: string) => void;
-	/** DSH creation-flow entry: settings preset 新建 sends a natural-language
-	 *  description to a Creator session that designs & saves the preset. */
-	onCreateChat?: (text: string) => void;
-	/** Active session's workspace dir — the 代码库 index scans this. */
-	cwd?: string | null;
-}): ReactNode {
+	settingsShell,
+}: SlotComponentProps): ReactNode {
+	const rpc = rpcProp ?? null;
+	const sessionId = sessionIdProp ?? null;
+	const providerEvent = settingsShell?.providerEvent ?? null;
+	const onBack = settingsShell?.onBack ?? (() => {});
+	const initialSection = settingsShell?.initialSection;
+	const initialRow = settingsShell?.initialRow;
+	const onOpenSession = settingsShell?.onOpenSession;
+	const onCreateChat = settingsShell?.onCreateChat;
+	const instanceControl = settingsShell?.instanceControl;
 	const [section, setSection] = useState<SectionRequest | string>(() => {
 		return initialSection ?? DEFAULT_SECTION;
 	});
@@ -142,8 +122,42 @@ export function SettingsView({
 	// and pending-row effects already skip those subtrees).
 	const [visitedSections, setVisitedSections] = useState<string[]>([]);
 	useEffect(() => {
-		setVisitedSections(prev => (prev.includes(activeSection) ? prev : [...prev, activeSection]));
+		// Bounded keep-alive: beyond eight visited pages the oldest unmounts
+		// (its timers/subscriptions die with it; revisiting re-mounts
+		// synchronously from the component cache, losing only local state —
+		// the same trade dsbot's lazy pages make). The active section is
+		// always the last entry, never the eviction candidate.
+		setVisitedSections(prev => {
+			if (prev.includes(activeSection)) return prev;
+			const next = [...prev, activeSection];
+			while (next.length > 8) next.splice(0, 1);
+			return next;
+		});
 	}, [activeSection]);
+	// Idle preload (dsbot's Lazy.preload parity): warm every section module
+	// after the shell settles, so the first visit to each page renders from
+	// the component cache instead of flashing blank through an import.
+	useEffect(() => {
+		if (extSettingsTabs.length === 0) return;
+		if ((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT) return;
+		let cancelled = false;
+		const run = (): void => {
+			if (cancelled) return;
+			for (const tab of extSettingsTabs) void preloadSlotComponent(tab);
+		};
+		let idle: number | undefined;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		if (typeof window.requestIdleCallback === "function") {
+			idle = window.requestIdleCallback(run, { timeout: 3000 });
+		} else {
+			timer = setTimeout(run, 400);
+		}
+		return () => {
+			cancelled = true;
+			if (idle !== undefined) window.cancelIdleCallback?.(idle);
+			if (timer !== undefined) clearTimeout(timer);
+		};
+	}, [extSettingsTabs]);
 	const mountedSections = visitedSections.includes(activeSection)
 		? visitedSections
 		: [...visitedSections, activeSection];
@@ -415,3 +429,5 @@ export function SettingsView({
 
 /** Accent preset → swatch color (display tints readable on both schemes;
  *  the tokens own the real values: brand = gold #d9a441). */
+
+export default SettingsView;

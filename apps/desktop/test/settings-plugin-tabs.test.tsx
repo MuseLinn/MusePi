@@ -1,7 +1,7 @@
 import "./happy-dom-shim";
 import { describe, expect, test } from "bun:test";
 import { EXTENSION_SLOT_DECLARATION, slotKindOf } from "@musepi/collab-proto/extension-slots";
-import { navGroups } from "../src/components/SettingsNav";
+import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
 import { apply as applyConnectors } from "../src/plugins/connectors-settings/index";
 import { apply as applyIndexes } from "../src/plugins/index-library/index";
 

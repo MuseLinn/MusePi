@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { parse as babelParse } from "@babel/parser";
 import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/tools/browser/launch";
-import { SettingsNav } from "../src/components/SettingsNav";
+import { SettingsNav } from "../src/plugins/settings-shell/SettingsNav";
 
 /**
  * Window-chrome drag contract (gui-window-drag.css).

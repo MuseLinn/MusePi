@@ -63,6 +63,8 @@ export const HORIZONTAL_SCROLLERS: Readonly<Record<string, string>> = {
 	".gui-ext-detail-code pre": "extension source preview: preformatted code keeps its width",
 	".gui-agents-center-table":
 		"agents-center data table: five-column grid with hard minimums (~540px); clipping would drop the last column",
+	".gui-knowledge-tabs-row":
+		"project-knowledge section tabs: four labelled tabs in one row, scrolled (scrollbar hidden) when the panel is too narrow for the labels",
 };
 
 export interface OverflowProblem {

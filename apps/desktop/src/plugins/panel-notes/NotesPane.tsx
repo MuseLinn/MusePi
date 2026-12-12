@@ -22,10 +22,10 @@ import { Check as CheckIconData, Download as DownloadIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { copyToClipboard } from "../lib/electron";
-import { useConfirm, usePrompt } from "../lib/prompt-dialog";
-import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { ContextMenu } from "./ContextMenu";
+import { ContextMenu } from "../../components/ContextMenu";
+import { copyToClipboard } from "../../lib/electron";
+import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
+import { useScrollShadow } from "../../lib/use-scroll-shadow";
 
 /**
  * Project knowledge panel (right-panel 项目知识): notes / todos / plans in
@@ -73,7 +73,6 @@ const TODO_TEXT_MAX = 120;
 const NOTE_BODY_MAX = 3000;
 const NOTE_SAVE_DEBOUNCE_MS = 400;
 const SECTION_KEY = "musepi-gui-notes-section";
-const COMPOSER_H_KEY = "musepi-gui-notes-h";
 
 type Section = "notes" | "todos" | "plans" | "memory";
 const SECTIONS: Section[] = ["notes", "todos", "plans", "memory"];
@@ -145,13 +144,19 @@ function pinnedFirst<T extends { id: string }>(items: readonly T[], pinned: Read
 	return [...items].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)));
 }
 
-function readNum(key: string, fallback: number, min: number, max: number): number {
-	try {
-		const v = Number.parseInt(localStorage.getItem(key) ?? "", 10);
-		return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
-	} catch {
-		return fallback;
-	}
+/** Centered empty state for a knowledge section (icon + title + hint, the
+ *  shared pane-empty recipe). A search miss stays a one-line note instead:
+ *  the reader is mid-query, not at an empty desk. */
+function KnowledgeEmpty({ icon, title, hint }: { icon: IconName; title: string; hint?: string }): ReactNode {
+	return (
+		<div className="gui-pane-tab-empty gui-knowledge-empty">
+			<span className="gui-pane-tab-empty-icon">
+				<Icon name={icon} />
+			</span>
+			<p className="gui-pane-tab-empty-title">{title}</p>
+			{hint ? <p className="gui-pane-tab-empty-hint">{hint}</p> : null}
+		</div>
+	);
 }
 
 /* ── Note card (openchamber v1.19 KnowledgeCard parity) ──────────────── */
@@ -375,31 +380,8 @@ function NotesSection({
 	split?: boolean;
 }): ReactNode {
 	const [composer, setComposer] = useState("");
-	const [composerH, setComposerH] = useState(() => readNum(COMPOSER_H_KEY, 160, 80, 400));
 	const composerRef = useRef<HTMLTextAreaElement | null>(null);
 	useScrollShadow(composerRef);
-	const resizeRef = useRef<{ startY: number; startH: number } | null>(null);
-	const onResizeStart = (e: React.PointerEvent<HTMLDivElement>): void => {
-		resizeRef.current = { startY: e.clientY, startH: composerH };
-		const move = (ev: PointerEvent): void => {
-			const s = resizeRef.current;
-			if (!s) return;
-			const next = Math.min(400, Math.max(80, s.startH + (ev.clientY - s.startY)));
-			setComposerH(next);
-			try {
-				localStorage.setItem(COMPOSER_H_KEY, String(next));
-			} catch {
-				// storage unavailable
-			}
-		};
-		const up = (): void => {
-			resizeRef.current = null;
-			window.removeEventListener("pointermove", move);
-			window.removeEventListener("pointerup", up);
-		};
-		window.addEventListener("pointermove", move);
-		window.addEventListener("pointerup", up);
-	};
 
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 	// `knowledge` show: expand the requested note once it is in the list. The
@@ -433,24 +415,37 @@ function NotesSection({
 	const selectedNote = expandedId ? notes.find(n => n.id === expandedId) : undefined;
 	const listColumn = (
 		<>
-			{/* Composer: fixed-height resizable field + counter + add (the add
-			 * lives in the field's own footer, not beside it). */}
-			<div className="flex flex-col">
+			{/* Composer: an auto-growing field (one line at rest, growing with
+			 * the draft — openchamber parity) in a sticky band, so adding a
+			 * note never costs a scroll back to the top and an empty field
+			 * never spends 160px of the panel. Ctrl/Cmd+Enter submits. */}
+			<div className="gui-notes-composer flex flex-col">
 				<textarea
 					ref={composerRef}
-					className="gui-notes-editor resize-none overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)] p-2.5 text-[12.5px] leading-relaxed text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-faint)]"
-					style={{ height: composerH }}
+					rows={1}
+					className="gui-notes-editor gui-notes-composer-input w-full resize-none rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)] p-2.5 text-[12.5px] leading-relaxed text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-faint)]"
 					value={composer}
 					maxLength={NOTE_BODY_MAX}
 					placeholder={t("general.notesPlaceholder")}
 					spellCheck={false}
 					onChange={e => setComposer(e.target.value.slice(0, NOTE_BODY_MAX))}
+					onKeyDown={e => {
+						if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+							e.preventDefault();
+							void addNote();
+						}
+					}}
 				/>
-				<div className="gui-notes-resize-y" onPointerDown={onResizeStart} aria-hidden />
-				<div className="flex items-center justify-between px-0.5 pt-0.5">
-					<span className="text-[11px] text-[var(--color-text-faint)]">
-						{composer.length}/{NOTE_BODY_MAX}
-					</span>
+				<div className="flex items-center justify-between px-0.5 pt-1">
+					{/* The counter is drafting state, not furniture: it appears
+					 * only once there is a draft to measure. */}
+					{composer.length > 0 ? (
+						<span className="text-[11px] text-[var(--color-text-faint)]">
+							{composer.length}/{NOTE_BODY_MAX}
+						</span>
+					) : (
+						<span />
+					)}
 					<button
 						type="button"
 						className="gui-btn gui-btn-icon"
@@ -464,9 +459,15 @@ function NotesSection({
 				</div>
 			</div>
 			{filtered.length === 0 ? (
-				<p className="rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)]/40 px-3 py-3 text-[12px] text-[var(--color-text-faint)]">
-					{needle ? t("general.knowledgeNoResults") : t("general.noNotesYet")}
-				</p>
+				needle ? (
+					<p className="px-3 py-2 text-[12px] text-[var(--color-text-faint)]">{t("general.knowledgeNoResults")}</p>
+				) : (
+					<KnowledgeEmpty
+						icon="sticky-note"
+						title={t("general.noNotesYet")}
+						hint={t("general.knowledgeNotesEmptyHint")}
+					/>
+				)
 			) : (
 				<ul className="flex flex-col gap-1.5">
 					{filtered.map(note => (
@@ -489,8 +490,10 @@ function NotesSection({
 	if (!split) return <div className="flex flex-col gap-2">{listColumn}</div>;
 	return (
 		<div className="flex min-h-0 flex-1">
-			<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto px-2.5 pb-3">{listColumn}</div>
-			<div className="min-w-0 flex-1 overflow-y-auto border-l px-2.5 pb-3 pt-2">
+			<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden px-2.5 pb-3">
+				{listColumn}
+			</div>
+			<div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden border-l px-2.5 pb-3 pt-2">
 				{selectedNote ? (
 					<ul className="flex flex-col gap-1.5">
 						<NoteCard
@@ -662,11 +665,13 @@ function TodosSection({
 				</button>
 			</div>
 			{filtered.length === 0 ? (
-				<p className="rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)]/40 px-3 py-3 text-[12px] text-[var(--color-text-faint)]">
-					{needle ? t("general.knowledgeNoResults") : t("general.noTodosYet")}
-				</p>
+				needle ? (
+					<p className="px-3 py-2 text-[12px] text-[var(--color-text-faint)]">{t("general.knowledgeNoResults")}</p>
+				) : (
+					<KnowledgeEmpty icon="checkbox-circle" title={t("general.noTodosYet")} />
+				)
 			) : (
-				<div className="mt-1 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)]/40">
+				<div className="mt-1">
 					<DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
 						<SortableContext items={filtered.map(t => t.id)} strategy={verticalListSortingStrategy}>
 							<ul className="gui-notes-todo-list">
@@ -806,11 +811,13 @@ function PlansSection({
 				</button>
 			</div>
 			{filtered.length === 0 ? (
-				<p className="rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)]/40 px-3 py-3 text-[12px] text-[var(--color-text-faint)]">
-					{needle ? t("general.knowledgeNoResults") : t("general.noPlansYet")}
-				</p>
+				needle ? (
+					<p className="px-3 py-2 text-[12px] text-[var(--color-text-faint)]">{t("general.knowledgeNoResults")}</p>
+				) : (
+					<KnowledgeEmpty icon="file-text" title={t("general.noPlansYet")} />
+				)
 			) : (
-				<div className="mt-1 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)]/40">
+				<div className="mt-1">
 					<ul className="gui-notes-plan-list">
 						{filtered.map(plan => (
 							<li
@@ -1025,9 +1032,11 @@ function MemorySection({
 	return (
 		<div className="flex flex-col gap-3">
 			{filtered.length === 0 ? (
-				<p className="rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)]/40 px-3 py-3 text-[12px] text-[var(--color-text-faint)]">
-					{needle ? t("general.knowledgeNoResults") : t("agents.memoryDialogEmptyText")}
-				</p>
+				needle ? (
+					<p className="px-3 py-2 text-[12px] text-[var(--color-text-faint)]">{t("general.knowledgeNoResults")}</p>
+				) : (
+					<KnowledgeEmpty icon="brain" title={t("agents.memoryDialogEmptyText")} />
+				)
 			) : (
 				order.map(scope => {
 					const rows = filtered.filter(entry => entry.scope === scope);
@@ -1548,7 +1557,9 @@ export function NotesPane({
 						>
 							<Icon name={SECTION_ICONS[s]} className="h-3.5 w-3.5 flex-shrink-0" />
 							<span className="gui-knowledge-tab-label">{SECTION_LABEL[s]}</span>
-							<span className="gui-knowledge-tab-count">{counts[s]}</span>
+							{/* A zero count is noise in a 300px strip: the badge appears
+							 * only once the section holds something. */}
+							{counts[s] > 0 && <span className="gui-knowledge-tab-count">{counts[s]}</span>}
 							{s === "memory" && memoryUnseen > 0 && (
 								<span className="gui-knowledge-tab-count">+{memoryUnseen}</span>
 							)}
@@ -1588,7 +1599,7 @@ export function NotesPane({
 				className={
 					split
 						? "flex min-h-0 min-w-0 flex-1 flex-col"
-						: `min-h-0 min-w-0 flex-1 px-2.5 pb-3${planOpen ? " overflow-hidden" : " overflow-y-auto"}`
+						: `min-h-0 min-w-0 flex-1 px-2.5 pb-3${planOpen ? " overflow-hidden" : " gui-knowledge-content"}`
 				}
 			>
 				{section === "notes" && sortedNotes !== null && (
@@ -1627,7 +1638,7 @@ export function NotesPane({
 				)}
 				{section === "plans" && split && sortedPlans !== null && (
 					<div className="flex min-h-0 flex-1">
-						<div className="min-w-0 flex-1 overflow-y-auto px-2.5 pb-3">
+						<div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-2.5 pb-3">
 							{planMissing && (
 								<div className="gui-panel-empty-label" role="status">
 									{t("general.planNotFound")}

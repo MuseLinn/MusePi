@@ -1969,6 +1969,9 @@
 }
 
 /* Todo list (项目笔记 待办, openchamber parity). */
+/* The knowledge content column is the ONE scroller (openchamber parity):
+ * these lists flow inside it instead of capping at 220px with a second
+ * scrollbar trapped inside the panel scroll. */
 .gui-notes-todo-list,
 .gui-notes-plan-list {
 	list-style: none;
@@ -1977,9 +1980,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: 1px;
-	max-height: 220px;
-	overflow-y: auto;
-	overflow-x: hidden;
+	overflow: visible;
 }
 
 .gui-notes-todo-row,
@@ -5945,8 +5946,14 @@ body.gui-resizing {
 }
 
 .gui-pane-tool:hover {
-	background: var(--color-surface-raised);
+	background: var(--glass-on-pane-tint-hover);
 	color: var(--color-text-muted);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
 }
 
 .gui-pane-tool--active {
@@ -6063,10 +6070,30 @@ body.gui-resizing {
 	color: var(--color-text);
 }
 
+/* Liquid-glass selection (on-pane material, docs/gui/components.md § Glass
+ * pane): a control inside an opaque card cannot bend a backdrop of its own —
+ * the pane is the stack's one glass surface — so the active tab takes the
+ * on-pane tint plus the material's own 1px edge (both lit bands, two dark
+ * sides, the dim bevel), never a border. The accent mixes into tint AND
+ * bands at one share, like the hue panes: light through tinted glass carries
+ * the tint, so a plain band would read as a white frame. */
 .gui-surface-tab--active {
-	background: var(--color-accent-soft);
-	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 12%, var(--glass-on-pane-tint));
+	color: var(--color-text);
 	font-weight: 600;
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, var(--color-accent) 12%, var(--glass-pane-band)),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 color-mix(in srgb, var(--color-accent) 12%, var(--glass-pane-band)),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent),
+		0 1px 3px oklch(0 0 0 / 12%);
+}
+
+/* Panel-head tabs read as pills: the strip is a floating label row, and the
+ * full radius is what makes the glass edge read as one bent rim. */
+.gui-pane-head .gui-surface-tab {
+	border-radius: var(--radius-full);
 }
 
 .gui-surface-tab--entering {
@@ -8081,7 +8108,48 @@ body.gui-resizing {
 /* Usage-statistics summary card (ZCode parity): vertical layout — the
  * value sits on top in a large mono face, the label (icon + caption) and
  * optional sub-metric (e.g. 占比) bottom row. Fixed min-height keeps all
- * six cards the same size regardless of label length or sub presence. */
+ * six cards the same size regardless of label length or sub presence.
+ *
+ * The face is the on-pane glass material (see gui-overview.css): one tint
+ * step plus the material's 1px edge, never a border — the flat bordered
+ * white card read as a plain box next to the glass shell. The hero strip,
+ * chart panels and this page's agent-card rows wear the same face. */
+.gui-stats-card,
+.gui-usage-hero,
+.gui-usage-panel,
+.gui-usage-page .gui-agent-card {
+	position: relative;
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent),
+		0 1px 3px oklch(0 0 0 / 8%);
+}
+
+.gui-stats-card::before,
+.gui-usage-hero::before,
+.gui-usage-panel::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: var(--glass-sheen);
+	pointer-events: none;
+	z-index: 0;
+}
+
+.gui-stats-card > *,
+.gui-usage-hero > *,
+.gui-usage-panel > * {
+	position: relative;
+	z-index: 1;
+}
+
 .gui-stats-card {
 	display: flex;
 	flex-direction: column;
@@ -8089,9 +8157,45 @@ body.gui-resizing {
 	gap: 8px;
 	min-height: 84px;
 	padding: 12px 14px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+}
+
+/* Hero strip: the range's headline token total with its daily bars; chart
+ * panels group each chart on the same face instead of bare on the page. */
+.gui-usage-hero {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 14px 16px;
+	margin-top: 12px;
+}
+
+.gui-usage-panel {
+	padding: 14px 16px;
+	margin-top: 12px;
+}
+
+/* A panel that is also a settings section: the section rule (gui-chat.css,
+ * loaded later) would otherwise win the padding tie and leave the panel
+ * flush full-bleed with its title on the edge, misaligned with the hero. */
+.gui-settings-section.gui-usage-panel {
+	padding: 14px 16px;
+	border-top: 0;
+}
+
+/* Per-model request-share bar under the row's meta line. */
+.gui-usage-share {
+	height: 4px;
+	margin-top: 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	overflow: hidden;
+}
+
+.gui-usage-share > span {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--color-accent);
 }
 
 /* Range-switch blur morph (trend chart): when the 7d↔30d toggle swaps

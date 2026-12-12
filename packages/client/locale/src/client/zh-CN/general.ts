@@ -511,6 +511,7 @@ export const general = {
 	"general.knowledgeResizeSections": "调整分区宽度",
 	"general.addKnowledgeNote": "添加笔记",
 	"general.noNotesYet": "还没有笔记，写一条吧。",
+	"general.knowledgeNotesEmptyHint": "记在这里，项目知识你和助手都能读到。",
 	"general.deleteNote": "删除笔记",
 	"general.saved": "已保存",
 	"general.save": "保存",

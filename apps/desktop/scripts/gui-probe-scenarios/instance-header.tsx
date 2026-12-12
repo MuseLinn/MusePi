@@ -14,7 +14,7 @@
 import type { ReactNode } from "react";
 import { GuiHeader } from "../../src/components/GuiHeader";
 import { InstanceButton } from "../../src/components/InstanceButton";
-import { SettingsView } from "../../src/components/SettingsView";
+import { SettingsView } from "../../src/plugins/settings-shell/SettingsView";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount, readElement, sleep } from "../gui-probe-helpers";
 
@@ -195,7 +195,11 @@ const scenarios = {
 		capture: ".gui-settings-drag",
 		async render(root: HTMLElement) {
 			await mount(
-				<SettingsView rpc={rpc} sessionId={null} providerEvent={null} onBack={() => {}} instanceControl={instancePill(true)} />,
+				<SettingsView
+					rpc={rpc}
+					sessionId={null}
+					settingsShell={{ providerEvent: null, onBack: () => {}, instanceControl: instancePill(true) }}
+				/>,
 				root,
 			);
 			await sleep(200);

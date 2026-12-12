@@ -6,7 +6,7 @@ import {
 	declaredProvide,
 	resolvePluginEntry,
 } from "../../../packages/coding-agent/src/extensibility/plugins/runtime/cordis-entry";
-import { navGroups } from "../src/components/SettingsNav";
+import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
 import * as plugin from "../src/plugins/ui-settings-media/index";
 import { apply } from "../src/plugins/ui-settings-media/index";
 

@@ -2,7 +2,7 @@
 // the shim must precede it (same reason the other component tests do this).
 import "../../test/happy-dom-shim";
 import { describe, expect, it } from "bun:test";
-import { navGroups } from "../components/SettingsNav";
+import { navGroups } from "../plugins/settings-shell/SettingsNav";
 import { DEFAULT_SECTION, resolveActiveSection, SECTION_ALIAS } from "./settings-nav";
 
 /** The nav ids the pane really exposes, read from the same `navGroups` the

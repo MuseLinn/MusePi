@@ -77,6 +77,26 @@ describe("assertWritableUnder", () => {
 			expect(boundary.message).toContain("yolo");
 		}
 	});
+
+	test("a read-only sandbox refuses writes even inside the workspace", () => {
+		expect(() => assertWritableUnder("/work/project/a.ts", "/work/project", "yolo", "read-only")).toThrow(
+			WorkspaceBoundaryError,
+		);
+	});
+
+	test("a workspace-write sandbox fences file tools even at yolo", () => {
+		expect(() => assertWritableUnder("/etc/passwd", "/work/project", "yolo", "workspace-write")).toThrow(
+			WorkspaceBoundaryError,
+		);
+		expect(() => assertWritableUnder("/work/project/a.ts", "/work/project", "yolo", "workspace-write")).not.toThrow();
+	});
+
+	test("any of several writable roots counts as inside", () => {
+		expect(() => assertWritableUnder("/work/extra/a.ts", ["/work/project", "/work/extra"], "review")).not.toThrow();
+		expect(() => assertWritableUnder("/etc/passwd", ["/work/project", "/work/extra"], "review")).toThrow(
+			WorkspaceBoundaryError,
+		);
+	});
 });
 
 void isAbsolute;

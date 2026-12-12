@@ -138,11 +138,23 @@ describe("preset composition owns selection, packages own persona text", () => {
 		}
 	});
 
-	it("moves the revision-9 text byte for byte, and creator appends its publishing path", () => {
+	it("moves the revision-9 text byte for byte, with the artifact contract extended in place, and creator appends its publishing path", () => {
 		const texts = (entries: readonly unknown[] | undefined): string[] =>
 			(entries ?? []).map(entry => (typeof entry === "string" ? entry : (entry as { text: string }).text));
 		expect(chatPersonaSections.map(section => section.text)).toEqual(texts(LEGACY_TEMPLATES[9]?.chat?.prompt));
-		expect(designPersonaSections.map(section => section.text)).toEqual(texts(LEGACY_TEMPLATES[9]?.design?.prompt));
+		// Design's role/workflow/brief/boundary still move byte for byte. The
+		// artifact contract was deliberately extended in the package (invalid
+		// manifests now surface their errors in the artifacts panel and
+		// library page), so pin what it must state; tier 9 keeps rev9's literal
+		// for the on-disk upgrade chain.
+		const designTier9 = texts(LEGACY_TEMPLATES[9]?.design?.prompt);
+		const designTexts = designPersonaSections.map(section => section.text);
+		expect(designTexts[0]).toEqual(designTier9[0]);
+		expect(designTexts[1]).toEqual(designTier9[1]);
+		expect(designTexts[2]).toEqual(designTier9[2]);
+		expect(designTexts[4]).toEqual(designTier9[4]);
+		expect(designTexts[3]).toContain("artifact.manifest.json");
+		expect(designTexts[3]).toContain("标为无效并列出具体错误");
 		// Creator's persona was rewritten for the installable-package model rather
 		// than extended from revision 9: the current text routes creation through
 		// read-only inspection plus `plugin_manager`, so pin what it must state

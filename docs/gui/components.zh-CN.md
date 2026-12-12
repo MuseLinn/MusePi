@@ -71,14 +71,14 @@ scope:
 - **插槽不能留白** —— 拥有者有内置读数的信息面板。只在没有任何可渲染贡献时才渲染 fallback。
 - **`overlay` —— fallback 里持有状态。** 输入卡插槽的 fallback 就是真正的 composer，草稿住在它里面。带 `overlay` 时 fallback 在整个插槽生命周期里保持挂载：它就是可见内容时包在一层 `display: contents` 的盒子里（这样它按直接子元素参与布局），有贡献接管时切成 `display: none`。**绝不要条件渲染或卸载它**——那正是打字打到一半草稿消失的原因。`test/slot-host-overlay.test.tsx` 同时钉住节点身份与两种 display 状态。
 
-**基数与作用域（对齐 dsh）。** 每个精确插槽都声明 `kind`——`single`（后注册者胜出）、`list`（全部渲染，按 order）、`keyed`（宿主按 entryKey 派发；`conversation.chat.node` 按节点 kind）、`chain`（各贡献的纯函数 `select(owner)` 按序选举，第一非空命中者渲染并收到 `matched`；`shell.overlay` 是现成例子）、`hoc`（包装宿主内容）——并声明 `scope`：`root`（窗口级）、`session`（必须有会话绑定才挂贡献、绑定变化时重挂；`session-maybe` 首次绑定不重挂、之后变化重挂，欢迎页的输入卡插槽是这一类）。根级 `main` 是按目标派发的 keyed 插槽（conversation/capability/notifications）；legacy 精确名 `main.<目标>` 继续有效，与 keyed 注册同池竞争，后注册者胜。
+**基数与作用域（对齐 dsh）。** 每个精确插槽都声明 `kind`——`single`（后注册者胜出）、`list`（全部渲染，按 order）、`keyed`（宿主按 entryKey 派发；`conversation.chat.node` 按节点 kind）、`chain`（各贡献的纯函数 `select(owner)` 按序选举，第一非空命中者渲染并收到 `matched`；`shell.overlay` 是现成例子）、`hoc`（包装宿主内容）——并声明 `scope`：`root`（窗口级）、`session`（必须有会话绑定才挂贡献、绑定变化时重挂；`session-maybe` 首次绑定不重挂、之后变化重挂，欢迎页的输入卡插槽是这一类）。根级 `main` 是按目标派发的 keyed 插槽（conversation/capability/notifications/artifacts）；legacy 精确名 `main.<目标>` 继续有效，与 keyed 注册同池竞争，后注册者胜。
 
 | 包 | 负责 | 状态 |
 | --- | --- | --- |
 | `@musepi/client-ui-slots` | `defineSlot` 与声明权威的再导出 | 已落地 |
 | `@musepi/client-ui-composer` | composer bar/dock 与 input 插槽 | 契约已落地 |
 | `@musepi/client-ui-conversation` | hero、chat-node 与 session-info 插槽 | 契约已落地；组件仍在 `apps/desktop` |
-| `@musepi/client-ui-layout` | main、panel、rail、shell-overlay 与 browser-host 插槽 | 契约已落地 |
+| `@musepi/client-ui-layout` | main、panel、rail、settings-shell、shell-overlay 与 browser-host 插槽 | 契约已落地 |
 | `@musepi/client-ui-shell` | client-ui-layout 的兼容 barrel | 已落地（barrel） |
 | `@musepi/client-ui-settings` | settings extension、section 与 item 插槽 | 契约已落地 |
 | `@musepi/client-ui-sidebar` | sidebar-panel 插槽 | 契约已落地 |
@@ -91,7 +91,7 @@ scope:
 
 **命名。** `client-ui-plugin-market` 对应 dsh 的 `ui-plugin-market`，持有插件目录网格；peer 绑定（`MarketplacePanel` → `SessionClient`）留在 `client-core` 作为宿主适配器。`client-ui-charts` 是软件自己的图表（设置 → 用量）。模型写的 ```ui 回答块属于独立的 `client-ui-answer-blocks` 包：块目录里的 `BarChart`/`LineChart` 是模型可见的块类型，不是这些 React 组件。若把设置里的用量页抽出来，它是 `client-ui-usage`，不是 Cordis 插件。
 
-迁移期间桌面宿主在 `slot-host.tsx` 里再导出已搬走的插槽常量，现有 import 不变；新代码直接引用能力包。设置与侧栏目前仍是单个契约包：按 dsh 粒度它们要等到页面/面板成为插件时才逐页/逐面板拆分，MusePi 的页面当前仍是桌面内置分区，为尚不存在的消费者先拆包只是仪式（上文原则：有真实消费者才声明）。
+迁移期间桌面宿主在 `slot-host.tsx` 里再导出已搬走的插槽常量，现有 import 不变；新代码直接引用能力包。纯选择逻辑（列表合并、chain 选举、按 kind/槽位/前缀挑选）在 `lib/slot-core.ts`；`slot-host.tsx` 留订阅、挂载与同步组件缓存。设置此后已在壳层拆分：`settings-shell` 插件占据 `settings.shell` 席位并在壳内渲染 `settings.section` 贡献；知识/产物表面已成为 `panel-notes`/`panel-artifacts` 插件（`panel.tab.notes`、`panel.tab.artifacts`、keyed `main` 的 `artifacts`）。侧栏仍是单个契约包，直到出现真实消费者再拆。
 
 ## 桌面壳（`apps/desktop/src/components/`）
 
@@ -103,6 +103,7 @@ scope:
 | `WorkspacePageHeader` | 页面级标题头（图标/标题/描述/动作） | 看板、任务中心、能力中心等页面 |
 | `RightRail` | 右边缘 44px 图标栏 | 右面板的入口；**面板收起时也必须渲染** |
 | `ContextPanel` | 右侧面板本体（标签页、分栏、最大化） | 右面板内容的唯一容器 |
+| `ArtifactsPage` | 左栏「产物」整页：工作区产物画廊 + 入口预览 | 同插件面板表面的整页孪生（`plugins/panel-artifacts/page.tsx`）；两者共用 `useArtifactScan` 与 `ArtifactEntryView`，产物库在两种宽度下只有一个扫描、一个预览 |
 | `SidebarToggleButton` | 常驻左上折叠、随目的地变化的小菜单与 clip 锚点 | `.gui-side-keeper` 只挂一个按钮；头部预留 26px 按钮位，折叠保留一个 8px rail/聊天卡间距；小菜单跟随当前面板 |
 | `MemoryModePicker` | 共享 persistent / incognito / temporary 选项与空态 chip | 所有创建入口；不另写文案、隐私规则或与连接器、项目 chip 共用左对齐可换行 `gui-liquid-glass` 行的约定 |
 | `NotificationCenter` | toast 历史铃铛、徽标、列表+详情浮层与收件箱入口 | 头部右侧动作组；历史只读 `notification-history.ts`，收件箱是同一份列表的全窗浮层 |

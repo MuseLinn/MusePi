@@ -5515,7 +5515,11 @@ export class DaemonSessionHost {
 				await this.setSessionConnectors(sessionId, selected);
 				return true;
 			}
-			const next = off ? current.filter(n => n !== serverName) : current.includes(serverName) ? current : [...current, serverName];
+			const next = off
+				? current.filter(n => n !== serverName)
+				: current.includes(serverName)
+					? current
+					: [...current, serverName];
 			if (next.length === current.length && next.every((n, i) => n === current[i])) return false;
 			await this.setSessionConnectors(sessionId, next);
 			return true;
@@ -5877,6 +5881,9 @@ export class DaemonSessionHost {
 				pendingAsks?: ReturnType<typeof askRequestPayload>[];
 				pendingSecrets?: ReturnType<typeof secretRequestPayload>[];
 				pendingConnectors?: ReturnType<typeof connectorRequestPayload>[];
+				pendingMailSends?: ReturnType<typeof mailSendRequestPayload>[];
+				pendingComputerHandoffs?: ReturnType<typeof computerHandoffRequestPayload>[];
+				pendingMailConnects?: ReturnType<typeof mailConnectRequestPayload>[];
 				pendingMcpAuth?: McpAuthRequest[];
 				state: {
 					goalMode?: unknown;
@@ -5926,6 +5933,11 @@ export class DaemonSessionHost {
 			snap.pendingAsks = [...live.approvals.pendingAsks.values()].map(askRequestPayload);
 			snap.pendingSecrets = [...live.approvals.pendingSecrets.values()].map(secretRequestPayload);
 			snap.pendingConnectors = [...live.approvals.pendingConnectors.values()].map(connectorRequestPayload);
+			snap.pendingMailSends = [...live.approvals.pendingMailSends.values()].map(mailSendRequestPayload);
+			snap.pendingComputerHandoffs = [...live.approvals.pendingComputerHandoffs.values()].map(
+				computerHandoffRequestPayload,
+			);
+			snap.pendingMailConnects = [...live.approvals.pendingMailConnects.values()].map(mailConnectRequestPayload);
 			snap.pendingMcpAuth = [...live.pendingMcpAuth.values()];
 			snap.projections = this.#projections.snapshot(sessionId);
 			return tailLimit ? applyTailWindow(snap, tailLimit) : snap;
@@ -6653,6 +6665,30 @@ export class DaemonSessionHost {
 				seq: 0,
 				sessionId,
 				payload: connectorRequestPayload(record),
+			});
+		}
+		for (const record of live.approvals.pendingMailSends.values()) {
+			this.emitEvent(conn, {
+				kind: "mail-send-request",
+				seq: 0,
+				sessionId,
+				payload: mailSendRequestPayload(record),
+			});
+		}
+		for (const record of live.approvals.pendingComputerHandoffs.values()) {
+			this.emitEvent(conn, {
+				kind: "computer-handoff-request",
+				seq: 0,
+				sessionId,
+				payload: computerHandoffRequestPayload(record),
+			});
+		}
+		for (const record of live.approvals.pendingMailConnects.values()) {
+			this.emitEvent(conn, {
+				kind: "mail-connect-request",
+				seq: 0,
+				sessionId,
+				payload: mailConnectRequestPayload(record),
 			});
 		}
 		this.replayRecentResolutions(sessionId, conn);

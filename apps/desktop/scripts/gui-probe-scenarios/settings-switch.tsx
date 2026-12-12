@@ -6,7 +6,7 @@
  * the scroll container at rest.
  */
 import type { RpcClient } from "@musepi/client-core";
-import { SettingsView } from "../../src/components/SettingsView";
+import { SettingsView } from "../../src/plugins/settings-shell/SettingsView";
 import { clickText, countAll, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
 
 function fixtureCode(tag: string): string {
@@ -68,9 +68,7 @@ export default {
 					<SettingsView
 						rpc={rpc}
 						sessionId={null}
-						providerEvent={null}
-						onBack={() => {}}
-						initialSection="probe-a"
+						settingsShell={{ providerEvent: null, onBack: () => {}, initialSection: "probe-a" }}
 					/>
 				</div>,
 				root,

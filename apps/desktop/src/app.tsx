@@ -123,7 +123,6 @@ import type { SessionListNode } from "./components/SessionList";
 import type { SessionRetitleResult } from "./components/SessionSidebar";
 import { SessionSidebar } from "./components/SessionSidebar";
 import type { SessionTabRow } from "./components/SessionTabsStrip";
-import { SettingsView } from "./components/SettingsView";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { SidebarToggleButton } from "./components/SidebarToggleButton";
 import { SplitterGrip } from "./components/SplitterGrip";
@@ -264,7 +263,7 @@ import {
 	saveTabIds,
 	useSessionTabsEnabled,
 } from "./lib/session-tabs";
-import { computeSettingsShellState } from "./lib/settings-shell";
+import { computeSettingsShellState, settingsOpenAction } from "./lib/settings-shell";
 import { sfxFor } from "./lib/sfx";
 import { applySideSessionEvent } from "./lib/side-session-stores";
 import { sidebarDrawerThreshold } from "./lib/sidebar-drawer";
@@ -274,10 +273,13 @@ import {
 	hostReactBindings,
 	hostReactDOMBindings,
 	hostReactDOMClientBindings,
+	MAIN_ARTIFACTS_KEY,
 	MAIN_CAPABILITY_KEY,
 	MAIN_CONVERSATION_KEY,
 	MAIN_NOTIFICATIONS_KEY,
 	MAIN_SLOT,
+	preloadSlotModules,
+	SETTINGS_SHELL_SLOT,
 	SHELL_OVERLAY_SLOT,
 	SIDEBAR_PANEL_SLOT_PREFIX,
 	SlotComponentHost,
@@ -1619,6 +1621,17 @@ function AppInner(): ReactNode {
 	const [capabilityOpen, setCapabilityOpen] = useState(false);
 	const capabilityComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_CAPABILITY_KEY);
 	const capabilityAvailable = capabilityComponents.length > 0;
+	// Artifacts library page is plugin-owned (panel-artifacts, keyed main):
+	// the destination exists only while its contribution resolves.
+	const artifactsPageComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_ARTIFACTS_KEY);
+	const artifactsPageAvailable = artifactsPageComponents.length > 0;
+	// Settings shell is plugin-owned (settings-shell package, settings.shell
+	// slot): preload its module at boot so the first open renders sync from
+	// the component cache instead of flashing blank through the import.
+	const settingsShellComponents = useSlotComponents(rpc, SETTINGS_SHELL_SLOT);
+	useEffect(() => {
+		preloadSlotModules(settingsShellComponents);
+	}, [settingsShellComponents]);
 	/** The task center's second-tier panel is Cordis-owned
 	 *  (`sidebar.panel.scheduled`). Before the registry is ready — or when the
 	 *  plugin is disabled / fails to compile — the host mounts the same built-in
@@ -1676,6 +1689,11 @@ function AppInner(): ReactNode {
 		};
 	}, [rpc, readBotCount]);
 	const [prBoardOpen, setPrBoardOpen] = useState(false);
+	// 产物 library page (left rail 产物): the workspace scan at page width,
+	// twin of the right panel's artifacts surface. A jump dir from the
+	// panel's browse-all preselects one artifact on arrival.
+	const [artifactsOpen, setArtifactsOpen] = useState(false);
+	const [artifactsJumpDir, setArtifactsJumpDir] = useState<string | null>(null);
 	// Notifications page: the bell's "open inbox" and the rail's entry both land
 	// here. A shell destination rather than a modal, so a reader can keep a note
 	// open while switching to the session that produced it.
@@ -1816,7 +1834,7 @@ function AppInner(): ReactNode {
 	// Board / scheduled / chat surface swap with the same blur transition
 	// as the board home ↔ collection swap (150ms leave blur, 300ms enter).
 	const [leavingView, setLeavingView] = useState<
-		"board" | "scheduled" | "capability" | "prboard" | "notifications" | "chat" | null
+		"board" | "scheduled" | "capability" | "prboard" | "artifacts" | "notifications" | "chat" | null
 	>(null);
 	// 能力中心当前 tab（受控：CapabilityCenterPage 始终挂载，切 tab 只改
 	// 这里，页面内部不再各自 useState(initialTab)——否则人在能力中心时经
@@ -1828,7 +1846,7 @@ function AppInner(): ReactNode {
 	const [capabilityPluginsMode, setCapabilityPluginsMode] = useState<"manage" | "inventory">("manage");
 	const swapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const viewSwapRef = useRef(
-		(_to: "board" | "scheduled" | "capability" | "prboard" | "notifications" | "chat"): void => {},
+		(_to: "board" | "scheduled" | "capability" | "prboard" | "artifacts" | "notifications" | "chat"): void => {},
 	);
 	useEffect(() => {
 		const onOpenBoard = (e: Event) => {
@@ -1859,6 +1877,14 @@ function AppInner(): ReactNode {
 			viewSwapRef.current("capability");
 		};
 		window.addEventListener("musepi-open-capability", onOpenCapability);
+		// The right panel's 浏览全部 (and any artifact card that names its
+		// library entry): land on the library page, preselecting the dir.
+		const onOpenArtifacts = (e: Event) => {
+			const dir = (e as CustomEvent<{ dir?: string }>).detail?.dir;
+			setArtifactsJumpDir(typeof dir === "string" && dir ? dir : null);
+			viewSwapRef.current("artifacts");
+		};
+		window.addEventListener("musepi-open-artifacts-page", onOpenArtifacts);
 		// The bell's "open inbox" lives in the header, the page in this shell:
 		// the same window event seam the destinations above use.
 		const unsubscribeNotices = subscribeNotificationInboxRequest(() => viewSwapRef.current("notifications"));
@@ -1884,6 +1910,7 @@ function AppInner(): ReactNode {
 			window.removeEventListener("musepi-open-board", onOpenBoard);
 			window.removeEventListener("musepi-open-scheduled-task", onOpenScheduledTask);
 			window.removeEventListener("musepi-open-capability", onOpenCapability);
+			window.removeEventListener("musepi-open-artifacts-page", onOpenArtifacts);
 		};
 	}, [capabilityAvailable]);
 	// Section the settings pane lands on (sidebar 技能 entry + welcome
@@ -1915,7 +1942,19 @@ function AppInner(): ReactNode {
 			// Settings takes the surface from every destination, including a
 			// plugin one (its own page never renders behind the shell).
 			setContributedDestinationId(null);
-			if (settingsOpen) return;
+			// Already inside the shell (overview quick links, in-shell deep
+			// links): switch section in place through the row-nonce channel
+			// the ⌘K jump uses — SettingsView only reads initialSection at
+			// mount, so a bare setSettingsSection would not move it. The old
+			// bare `if (settingsOpen) return` dropped every such dispatch,
+			// which read as dead buttons on the overview page.
+			const action = settingsOpenAction({ settingsOpen, leavingSettings }, target);
+			if (action === "noop") return;
+			if (action === "switch" && target !== undefined) {
+				setSettingsSection(target);
+				setSettingsRow({ section: target, key: "", nonce: Date.now() });
+				return;
+			}
 			// Blur the current surface out first (leavingView keeps it mounted).
 			setLeavingView(
 				boardOpen
@@ -1926,9 +1965,11 @@ function AppInner(): ReactNode {
 							? "capability"
 							: prBoardOpen
 								? "prboard"
-								: notificationsOpen
-									? "notifications"
-									: "chat",
+								: artifactsOpen
+									? "artifacts"
+									: notificationsOpen
+										? "notifications"
+										: "chat",
 			);
 			clearTimeout(settingsTimerRef.current ?? undefined);
 			settingsTimerRef.current = setTimeout(() => {
@@ -1938,7 +1979,16 @@ function AppInner(): ReactNode {
 				setSettingsOpen(true);
 			}, 150);
 		},
-		[boardOpen, scheduledOpen, prBoardOpen, notificationsOpen, settingsOpen],
+		[
+			boardOpen,
+			scheduledOpen,
+			capabilityOpen,
+			prBoardOpen,
+			artifactsOpen,
+			notificationsOpen,
+			settingsOpen,
+			leavingSettings,
+		],
 	);
 	const closeSettings = useCallback((): void => {
 		if (!settingsOpen || leavingSettings) return;
@@ -1950,7 +2000,9 @@ function AppInner(): ReactNode {
 			setSettingsOpen(false);
 		}, 150);
 	}, [settingsOpen, leavingSettings]);
-	viewSwapRef.current = (to: "board" | "scheduled" | "capability" | "prboard" | "notifications" | "chat"): void => {
+	viewSwapRef.current = (
+		to: "board" | "scheduled" | "capability" | "prboard" | "artifacts" | "notifications" | "chat",
+	): void => {
 		const from = boardOpen
 			? "board"
 			: scheduledOpen
@@ -1959,9 +2011,11 @@ function AppInner(): ReactNode {
 					? "capability"
 					: prBoardOpen
 						? "prboard"
-						: notificationsOpen
-							? "notifications"
-							: "chat";
+						: artifactsOpen
+							? "artifacts"
+							: notificationsOpen
+								? "notifications"
+								: "chat";
 		// A same-target call must still clear any stale leave state — a
 		// leftover leavingView keeps the leave frame mounted at opacity 0
 		// (forwards fill) and the surface appears blank. Settings can be open
@@ -1995,12 +2049,16 @@ function AppInner(): ReactNode {
 			setScheduledOpen(to === "scheduled");
 			setCapabilityOpen(to === "capability");
 			setPrBoardOpen(to === "prboard");
+			setArtifactsOpen(to === "artifacts");
 			setNotificationsOpen(to === "notifications");
 		}, 150);
 	};
 	useEffect(() => {
 		if (capabilityOpen && !capabilityAvailable) viewSwapRef.current("chat");
 	}, [capabilityOpen, capabilityAvailable]);
+	useEffect(() => {
+		if (artifactsOpen && !artifactsPageAvailable) viewSwapRef.current("chat");
+	}, [artifactsOpen, artifactsPageAvailable]);
 	// Settings shell visible across the whole close transition (blur-out
 	// 150ms before unmount). While active it REPLACES the main layout by
 	// slot: the nav column fills the sidebar slot (.gui-settings-nav-slot)
@@ -2020,7 +2078,8 @@ function AppInner(): ReactNode {
 	// parity). The destination is plugin-gated, but the panel has a built-in
 	// fallback, so it does not depend on the registry being ready.
 	const capabilityActive = capabilityOpen || leavingView === "capability";
-	const pageDestinationActive = boardOpen || scheduledOpen || capabilityOpen || prBoardOpen || notificationsOpen;
+	const pageDestinationActive =
+		boardOpen || scheduledOpen || capabilityOpen || prBoardOpen || artifactsOpen || notificationsOpen;
 	const shell = computeSettingsShellState({
 		settingsOpen,
 		leavingSettings,
@@ -2064,7 +2123,7 @@ function AppInner(): ReactNode {
 				? "scheduled"
 				: capabilityActive
 					? "capability"
-					: boardOpen || prBoardOpen || notificationsOpen
+					: boardOpen || prBoardOpen || artifactsOpen || notificationsOpen
 						? null
 						: "home";
 	const pageSurfaceActive = pageDestinationActive || contributedDestinationId !== null;
@@ -2140,12 +2199,14 @@ function AppInner(): ReactNode {
 				openSettings("browser");
 				return;
 			}
-			if (section === "skills" || section === "suggestions" || section === "browser" || section === "mcp") {
-				// Pass the section INTO openSettings — its 150ms blur-in timer
-				// owns the final setSettingsSection, so a separate pre-set here
-				// gets overwritten back to undefined.
-				openSettings(section);
-			}
+			// Any section id navigates (overview quick links and attention
+			// actions dispatch general/model/connectors/… here): SettingsView
+			// resolves aliases and page ids, unknown ids fall back to the
+			// default section — the old four-entry whitelist silently ate
+			// every other dispatch, which read as dead buttons. Routing
+			// (open vs in-shell switch) is openSettings' decision via
+			// settingsOpenAction; never pre-set the section here.
+			if (typeof section === "string" && section.length > 0) openSettings(section);
 		};
 		window.addEventListener("musepi-gui-open-settings-section", onOpenSection);
 		return () => window.removeEventListener("musepi-gui-open-settings-section", onOpenSection);
@@ -4886,7 +4947,7 @@ function AppInner(): ReactNode {
 					const failures = Array.isArray(errors) ? errors.length : 0;
 					// The reload already succeeded; a failed re-open must not be
 					// reported as a failed reload (the open path owns its own banner).
-					await openSession(sessionId).catch(() => {});
+					await reopen().catch(() => {});
 					await refreshSessions(client).catch(() => {});
 					pushActionToast(
 						failures > 0
@@ -4898,12 +4959,12 @@ function AppInner(): ReactNode {
 					);
 				})
 				.catch(async error => {
-					await openSession(sessionId).catch(() => {});
+					await reopen().catch(() => {});
 					const detail = error instanceof Error && error.message ? `: ${error.message}` : "";
 					pushActionToast({ kind: "error", message: `${t("general.sessionReloadFailed")}${detail}` });
 				});
 		},
-		[openSession, refreshSessions],
+		[openSession, refreshSessions, scheduler],
 	);
 
 	const decideApproval = useCallback(
@@ -5975,9 +6036,11 @@ function AppInner(): ReactNode {
 							? "capability"
 							: prBoardOpen
 								? "prboard"
-								: notificationsOpen
-									? "notifications"
-									: "home";
+								: artifactsOpen
+									? "artifacts"
+									: notificationsOpen
+										? "notifications"
+										: "home";
 	const [navHistory, setNavHistory] = useState(() => createNavHistory("home"));
 	const navApplyTargetRef = useRef<NavPlace | null>(null);
 	const lastNavPlaceRef = useRef<NavPlace>(currentNavPlaceNow);
@@ -6012,7 +6075,7 @@ function AppInner(): ReactNode {
 			return;
 		}
 		if (place === "scheduled" || place === "capability") revealSidePanel();
-		viewSwapRef.current(place as "board" | "scheduled" | "capability" | "prboard" | "notifications");
+		viewSwapRef.current(place as "board" | "scheduled" | "capability" | "prboard" | "artifacts" | "notifications");
 	};
 	// Plain render-scope arrows, like the destination decorations below:
 	// they close over this render's history, which is exactly the stack the
@@ -6565,6 +6628,10 @@ function AppInner(): ReactNode {
 		{ id: "scheduled", label: "settings.scheduledTasks", icon: "calendar-schedule", panelId: "scheduled", order: 10 },
 		{ id: "board", label: "settings.board", icon: "layout-column", order: 20 },
 		{ id: "prboard", label: "settings.prBoard", icon: "git-pull-request", order: 30 },
+		// Artifacts library page (left rail 产物): the workspace scan at page
+		// width, twin of the right panel's artifacts surface — one scan, one
+		// viewer, two widths. Ordered with the other content pages.
+		{ id: "artifacts", label: "tools.artifacts", icon: "stack", order: 35 },
 		// Capability center is gated on plugin availability, so it joins the rail
 		// at runtime instead of rendering a dead destination.
 		...(capabilityAvailable
@@ -6631,6 +6698,10 @@ function AppInner(): ReactNode {
 			morphIcon: { idle: GitPullRequest, current: GitPullRequest },
 			active: prBoardOpen,
 			onSelect: () => viewSwapRef.current("prboard"),
+		},
+		artifacts: {
+			active: artifactsOpen,
+			onSelect: () => viewSwapRef.current("artifacts"),
 		},
 		capability: {
 			morphIcon: { idle: Star, current: Sparkles },
@@ -7225,6 +7296,7 @@ function AppInner(): ReactNode {
 										scheduledOpen ||
 										capabilityOpen ||
 										prBoardOpen ||
+										artifactsOpen ||
 										notificationsOpen ||
 										(contributedDestinationId !== null && selectedId === null);
 									return (
@@ -7257,8 +7329,9 @@ function AppInner(): ReactNode {
 												 * chat is open, and "还没有 bot" beside a populated list is
 												 * the lie this page must never tell. The bot count is read
 												 * first (`botCount !== null`) so the page never flashes while
-												 * the list is in flight; a populated lane with no chat shows
-												 * the mount placeholder while the landing chat opens. */
+												 * the list is in flight; a populated lane with no chat open
+												 * shows its landing (pick a bot) — entering the lane no longer
+												 * opens one unasked. */
 												<ChatSurfaceShell>
 													{botFirstRunVisible({
 														destinationId: contributedDestinationId,
@@ -7399,6 +7472,34 @@ function AppInner(): ReactNode {
 												<ChatSurfaceShell>
 													<PrBoardPage rpc={rpc} onBack={() => viewSwapRef.current("chat")} />
 												</ChatSurfaceShell>
+											) : leavingView === "artifacts" ? (
+												/* Leaving the artifacts library → chat: blur out first. */
+												<ChatSurfaceShell leave>
+													<SlotComponentHost
+														rpc={rpc}
+														slot={MAIN_SLOT}
+														entryKey={MAIN_ARTIFACTS_KEY}
+														cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
+														page={{ onBack: () => viewSwapRef.current("chat") }}
+													/>
+												</ChatSurfaceShell>
+											) : artifactsOpen ? (
+												/* Artifacts library (left rail 产物, panel-artifacts
+												 * plugin page): the workspace scan at page width
+												 * over the chat column. */
+												<ChatSurfaceShell>
+													<SlotComponentHost
+														rpc={rpc}
+														slot={MAIN_SLOT}
+														entryKey={MAIN_ARTIFACTS_KEY}
+														cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
+														page={{
+															onBack: () => viewSwapRef.current("chat"),
+															jumpDir: artifactsJumpDir,
+															onJumpConsumed: () => setArtifactsJumpDir(null),
+														}}
+													/>
+												</ChatSurfaceShell>
 											) : leavingView === "notifications" ? (
 												<ChatSurfaceShell leave>
 													<SlotComponentHost
@@ -7433,20 +7534,23 @@ function AppInner(): ReactNode {
 						{settingsActive ? (
 							<div className={leavingSettings ? "gui-view-leave" : "gui-view-enter"}>
 								<RegionBoundary scope="settings">
-									<SettingsView
+									<SlotComponentHost
 										rpc={rpc}
+										slot={SETTINGS_SHELL_SLOT}
 										sessionId={store?.sessionId ?? null}
-										providerEvent={providerEvent}
-										initialSection={settingsSection}
-										initialRow={settingsRow}
-										onBack={closeSettings}
-										instanceControl={instanceControl}
 										cwd={sessionMeta.get(store?.sessionId ?? "")?.cwd}
-										onOpenSession={sessionId => {
-											closeSettings();
-											void openSession(sessionId);
+										settingsShell={{
+											providerEvent,
+											onBack: closeSettings,
+											initialSection: settingsSection,
+											initialRow: settingsRow,
+											onOpenSession: sessionId => {
+												closeSettings();
+												void openSession(sessionId);
+											},
+											onCreateChat: onPresetCreate,
+											instanceControl,
 										}}
-										onCreateChat={onPresetCreate}
 									/>
 								</RegionBoundary>
 							</div>

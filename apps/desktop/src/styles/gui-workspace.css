@@ -4475,20 +4475,31 @@
 	background: var(--color-surface-raised);
 	color: var(--color-text);
 }
+/* Selected kind chip wears the same on-pane glass as the tab strips:
+ * tint step plus the material's 1px edge, accent in tint and bands. */
 .gui-art-filter--on {
-	background: var(--color-accent-soft);
-	border-color: var(--color-accent-bd);
+	background: color-mix(in oklab, var(--color-accent) 12%, var(--glass-on-pane-tint));
+	border-color: transparent;
 	color: var(--color-text);
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, var(--color-accent) 12%, var(--glass-pane-band)),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 color-mix(in srgb, var(--color-accent) 12%, var(--glass-pane-band)),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
 }
 .gui-art-filter-count {
 	color: var(--color-text-faint);
 	font-variant-numeric: tabular-nums;
 }
 
+/* Panel cards are one column of compact rows: a ~300px right panel cannot
+ * host a 230px-minimum gallery grid. The library page widens this via
+ * .gui-art-page-cards. */
 .gui-art-cards {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-	gap: 10px;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
 }
 
 .gui-art-card {
@@ -4626,12 +4637,42 @@
 	}
 }
 
-/* Viewer: header (back + title + badges) over the rendered entry. */
+/* Viewer: header (back + title + badges) over the rendered entry. In the
+ * panel the viewer fills the body height and its content scrolls itself;
+ * the page reuses the same box in its detail column. */
 .gui-art-viewer {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
 	padding-top: 2px;
+	height: 100%;
+	min-height: 0;
+}
+
+.gui-art-viewer-body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overflow-x: clip;
+}
+
+.gui-art-viewer-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 3px 12px;
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-art-viewer-meta > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 100%;
 }
 
 .gui-art-viewer-bar {
@@ -4692,6 +4733,229 @@
 	color: var(--color-text);
 	max-height: min(60vh, 640px);
 	overflow: auto;
+}
+
+/* ── Artifacts panel root (KiroCrew two-source shape) ──────────────────
+ * 本会话产物 (compact, capped) over 来自你的产物库 (flex-1, its list is the
+ * panel's remaining scroll). The panel body no longer scrolls as a whole:
+ * each source owns its height, so the library head and browse row stay
+ * put while its rows move. */
+.gui-art-root {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	height: 100%;
+	min-height: 0;
+	padding-top: 2px;
+}
+
+.gui-art-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-height: 0;
+}
+
+.gui-art-library {
+	flex: 1;
+}
+
+.gui-art-section-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.gui-art-section-count {
+	flex: none;
+	padding: 0 6px;
+	border-radius: var(--radius-full);
+	font-size: 10.5px;
+	background: color-mix(in oklab, var(--color-text-faint) 18%, transparent);
+	color: var(--color-text-muted);
+}
+
+.gui-art-session-empty {
+	padding: 18px 14px 8px;
+}
+
+.gui-art-session-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	max-height: 232px;
+	overflow-y: auto;
+	overflow-x: clip;
+}
+
+.gui-art-session-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font-family: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-art-session-row:hover {
+	background: var(--color-surface-raised);
+}
+
+.gui-art-session-row--static {
+	cursor: default;
+}
+
+.gui-art-session-badge {
+	flex: none;
+	min-width: 30px;
+	padding: 1px 5px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text-muted);
+	font-size: 9.5px;
+	font-weight: 600;
+	text-align: center;
+}
+
+.gui-art-session-main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.gui-art-session-name {
+	font-size: 12.5px;
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-art-session-path {
+	font-size: 11px;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-art-session-stats {
+	flex: none;
+	display: inline-flex;
+	gap: 5px;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-art-stat-add {
+	color: var(--color-success, var(--color-accent));
+}
+
+.gui-art-stat-remove {
+	color: var(--color-danger);
+}
+
+.gui-art-library-scroll {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	overflow-y: auto;
+	overflow-x: clip;
+	padding-right: 2px;
+}
+
+.gui-art-browse-row {
+	display: flex;
+	gap: 18px;
+	padding-top: 2px;
+	flex: none;
+}
+
+/* ── Artifacts library page (left rail 产物) ───────────────────────────
+ * Gallery column over the shared scan, viewer column over the shared
+ * entry view. Narrow main columns stack instead of squeezing both. */
+.gui-art-page-body {
+	display: grid;
+	grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+	flex: 1;
+	min-height: 0;
+}
+
+.gui-art-page-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-height: 0;
+	overflow-y: auto;
+	overflow-x: clip;
+	padding: 14px 16px 18px;
+	border-right: 1px solid var(--border);
+}
+
+.gui-art-page-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+	gap: 10px;
+}
+
+.gui-art-card--selected {
+	border-color: color-mix(in oklab, var(--color-accent) 55%, var(--border));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 35%, transparent);
+}
+
+.gui-art-page-detail {
+	min-height: 0;
+	min-width: 0;
+	padding: 14px 18px 18px;
+	overflow-y: auto;
+	overflow-x: clip;
+}
+
+.gui-art-page-detail > .gui-art-viewer {
+	height: auto;
+	min-height: 100%;
+}
+
+.gui-art-page-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	height: 100%;
+	min-height: 240px;
+	padding: 30px 14px;
+	text-align: center;
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+	.gui-art-page-body {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(220px, auto) minmax(0, 1fr);
+	}
+
+	.gui-art-page-list {
+		border-right: none;
+		border-bottom: 1px solid var(--border);
+	}
 }
 
 /* ── 扩展控制中心·概览 tab (设计稿 07): stats cards + needs-attention +

@@ -33,6 +33,15 @@ export interface ArtifactServerHandle {
 	 * tens of megabytes, and reading it to answer a registry call is pure waste.
 	 */
 	publishFile(key: string, file: string, contentType?: string): string;
+	/**
+	 * Drop every entry whose key starts with `prefix`, except the keys in
+	 * `except`. Revisioned publishing calls this after serving a slot's new
+	 * revision so predecessor revisions do not accumulate in the origin
+	 * (dsh's releaseReplaced: the old records go once the replacement is
+	 * live; a client still mounting the old revision re-fetches and gets the
+	 * new bytes under the new key instead).
+	 */
+	prunePrefix(prefix: string, except?: ReadonlySet<string>): void;
 	/** Answer one artifact request (mounted on a host's route table). */
 	handle(request: Request): Response;
 	/** Publish under another origin — the daemon web server's, when it is the
@@ -97,6 +106,11 @@ export function startArtifactServer(
 			const etag = `W/"${info.size}-${Math.trunc(info.mtimeMs)}"`;
 			entries.set(key, { file, etag, contentType });
 			return `${origin}${ARTIFACT_PATH}${key}`;
+		},
+		prunePrefix(prefix, except) {
+			for (const key of [...entries.keys()]) {
+				if (key.startsWith(prefix) && !except?.has(key)) entries.delete(key);
+			}
 		},
 		handle,
 		setOrigin(next) {

@@ -8,10 +8,14 @@ export const MAIN_CONVERSATION_KEY = "conversation";
 export const MAIN_CAPABILITY_KEY = "capability";
 /** Notification inbox destination key. */
 export const MAIN_NOTIFICATIONS_KEY = "notifications";
+/** Artifact library destination key (panel-artifacts plugin page). */
+export const MAIN_ARTIFACTS_KEY = "artifacts";
 /** Window-level overlay layer (floating scroll rail); host keeps a fallback. */
 export const SHELL_OVERLAY_SLOT = defineSlot("shell.overlay");
 /** Full right-panel shell, independently replaceable from main.conversation. */
 export const PANEL_SHELL_SLOT = defineSlot("panel.shell");
+/** Settings shell (nav + section outlet), independently replaceable. */
+export const SETTINGS_SHELL_SLOT = defineSlot("settings.shell");
 /** Always-mounted managed browser peer host. */
 export const BROWSER_HOST_SLOT = defineSlot("browser.host");
 /** The header's trailing notification bell and its sheet. */

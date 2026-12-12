@@ -262,6 +262,31 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 	},
 	{
 		kind: "slot",
+		domain: "Cordis 项目知识面板",
+		anchor: [{ pkg: "musepi-panel-notes", path: "index.ts" }, "（`panel.tab.notes`）"],
+		declaration: [
+			"同文件头部；宿主经 `knowledge` 通道注入 agent 的 show 请求与待办交接，停用即移除入口、无宿主备用面",
+		],
+	},
+	{
+		kind: "slot",
+		domain: "Cordis 产物面板与产物库整页",
+		anchor: [
+			{ pkg: "musepi-panel-artifacts", path: "index.ts" },
+			"（`panel.tab.artifacts` + keyed `main` key `artifacts`）",
+		],
+		declaration: ["同文件头部；面板与整页共用一次 `artifact.list` 扫描与同一入口预览，停用即移除入口与整页目的地"],
+	},
+	{
+		kind: "slot",
+		domain: "Cordis 设置外壳",
+		anchor: [{ pkg: "musepi-settings-shell", path: "index.ts" }, "（`settings.shell`）"],
+		declaration: [
+			"同文件头部；宿主经 `settingsShell` 通道注入事件流/返回/落点/开会话/实例 pill，无宿主备用壳，分区页仍由 `settings.section` 贡献",
+		],
+	},
+	{
+		kind: "slot",
 		domain: "Cordis 会话管理",
 		anchor: [{ pkg: "musepi-session-manager", path: "index.ts" }, "（`settings.section`，id `sessions`）"],
 		declaration: ["同文件头部；接管内置会话设置页，插件缺失或编译失败时宿主回退 `SessionsSection`"],

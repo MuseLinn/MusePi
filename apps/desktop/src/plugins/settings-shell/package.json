@@ -1,0 +1,13 @@
+{
+	"name": "musepi-settings-shell",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Settings shell: navigation column and section outlet for plugin-owned settings pages.",
+	"type": "module",
+	"musepi": {
+		"icon": "⚙️",
+		"label": "MusePi Settings Shell",
+		"description": "The settings shell surface: nav column, section outlet and window-drag strip, rendering settings.section contributions.",
+		"extensions": ["./index.ts"]
+	}
+}

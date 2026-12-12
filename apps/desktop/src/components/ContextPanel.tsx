@@ -46,6 +46,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
+import { sessionArtifactFiles } from "../lib/artifact-index";
 import { browserPanelDescriptor, browserTarget, reconcileBrowserPanelTabs } from "../lib/browser-panel-tabs";
 import { containingBlockOrigin } from "../lib/containing-block-origin";
 import {
@@ -130,12 +131,10 @@ import {
 } from "../lib/surfaces/registry";
 import type { UsePanelTabsResult } from "../lib/use-panel-tabs";
 import { type PointerDragHandlers, usePointerDrag } from "../lib/use-pointer-drag";
-import { ArtifactsPanel } from "./ArtifactsPanel";
 import { BotManagePane } from "./BotManagePane";
 import { ContextMenu } from "./ContextMenu";
 import { FadeScroll } from "./FadeScroll";
 import { GitPanel } from "./git-panel";
-import { NotesPane } from "./notes-pane";
 import { PanelTabsEmptyState } from "./panel-tabs-empty-state";
 import { RoomSettingsPane, type RoomSettingsValue } from "./RoomSettingsPane";
 import { ReviewPane } from "./review-pane";
@@ -667,6 +666,17 @@ export function ContextPanel({
 		return rows;
 	}, [snap?.structureRev, snap?.working]);
 	const hiddenRawMessageCount = Math.max(0, messageCount - rawMessages.length);
+
+	// 本会话产物 (KiroCrew two-source shape): every file this chat produced,
+	// derived from the loaded entries with the transcript cards' own
+	// aggregation (last write wins, newest turn first). Gated like the usage
+	// totals above — a streaming content upsert does not add files, the
+	// settle flip does.
+	const sessionFiles = useMemo(
+		() => sessionArtifactFiles(snap?.entries ?? []),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[snap?.structureRev, snap?.working],
+	);
 
 	// Tool selection is controlled from ChatView (shared with RightRail).
 	// Context-window usage is the host-computed `contextUsage` projection — the
@@ -1500,11 +1510,15 @@ export function ContextPanel({
 	};
 	const fileWorkspaceComponent = selectPanelTabComponent(extTabs, FILE_WORKSPACE_SURFACE);
 	const browserComponent = selectPanelTabComponent(extTabs, "browser");
+	const notesComponent = selectPanelTabComponent(extTabs, "notes");
+	const artifactsComponent = selectPanelTabComponent(extTabs, "artifacts");
 	const primarySurfaces = SURFACES.filter(
 		surface =>
 			surface.group === "primary" &&
 			surface.availability === "always" &&
-			(surface.id !== FILE_WORKSPACE_SURFACE || fileWorkspaceComponent !== undefined),
+			(surface.id !== FILE_WORKSPACE_SURFACE || fileWorkspaceComponent !== undefined) &&
+			(surface.id !== "notes" || notesComponent !== undefined) &&
+			(surface.id !== "artifacts" || artifactsComponent !== undefined),
 	);
 	// Session-scoped surfaces (context / trajectory / agents) stay listed while
 	// the welcome scene owns the panel — an entry that names what is there beats
@@ -1914,27 +1928,88 @@ export function ContextPanel({
 					<p className="gui-pane-tab-empty-title">{t("general.sessionRequired")}</p>
 				</div>
 			)
-		) : bodyView === "notes" ||
-			bodyView === "artifacts" ||
-			bodyView === "agents" ||
+		) : bodyView === "notes" ? (
+			/* Notes render OUTSIDE the feather-scroll (files/trajectory parity):
+			 * NotesPane owns the panel's only scroller (its content column),
+			 * and nesting it inside FadeScroll left a second scroll box whose
+			 * padding-overflow painted a phantom bar under complete content.
+			 * The extension blocks dock below the pane instead of scrolling
+			 * with it. */
+			<div className="flex min-h-0 flex-1 flex-col">
+				<div className="min-h-0 flex-1">
+					{notesComponent ? (
+						<SlotComponentMount
+							item={notesComponent}
+							rpc={rpc}
+							sessionId={snap?.sessionId}
+							cwd={cwd}
+							panelTab={bodyTab ?? undefined}
+							knowledge={{
+								showPlanRequest: planShowRequest,
+								showNoteRequest: noteShowRequest,
+								onSendTodoToNewSession: onNewSession ? text => onNewSession(text) : undefined,
+							}}
+						/>
+					) : (
+						<div className="gui-pane-tab-empty">
+							<span className="gui-pane-tab-empty-icon">
+								<Icon name="book-open" />
+							</span>
+							<p className="gui-pane-tab-empty-title">{t("tools.bundlePluginDisabled")}</p>
+						</div>
+					)}
+				</div>
+				<div className="gui-pane-extension px-2">
+					<SlotComponentHost rpc={rpc} slot={RIGHT_PANEL_SLOT} sessionId={snap?.sessionId} cwd={cwd} />
+				</div>
+			</div>
+		) : bodyView === "artifacts" ? (
+			/* Artifacts, same outside-the-scroll rule: the panel owns its two
+			 * section heights (session list capped, library list flex-1) and
+			 * the viewer fills the body. Session rows preview in the files
+			 * surface; browse-all crosses to the left-rail library page by
+			 * the window-event seam the other destinations use. */
+			<div className="flex min-h-0 flex-1 flex-col px-2.5 pb-3 pt-1.5">
+				<div className="min-h-0 flex-1">
+					{artifactsComponent ? (
+						<SlotComponentMount
+							item={artifactsComponent}
+							rpc={rpc}
+							sessionId={snap?.sessionId}
+							cwd={cwd}
+							panelTab={bodyTab ?? undefined}
+							artifacts={{
+								sessionFiles,
+								onOpenFile: path =>
+									panelTabs.open({
+										surface: FILE_WORKSPACE_SURFACE,
+										target: path,
+										label: path.split(/[\\/]/).pop() || path,
+										preview: true,
+									}),
+								onBrowseFolder: () => panelTabs.open({ surface: FILE_WORKSPACE_SURFACE }),
+								onOpenLibrary: dir =>
+									window.dispatchEvent(new CustomEvent("musepi-open-artifacts-page", { detail: { dir } })),
+							}}
+						/>
+					) : (
+						<div className="gui-pane-tab-empty">
+							<span className="gui-pane-tab-empty-icon">
+								<Icon name="stack" />
+							</span>
+							<p className="gui-pane-tab-empty-title">{t("tools.bundlePluginDisabled")}</p>
+						</div>
+					)}
+				</div>
+				<div className="gui-pane-extension">
+					<SlotComponentHost rpc={rpc} slot={RIGHT_PANEL_SLOT} sessionId={snap?.sessionId} cwd={cwd} />
+				</div>
+			</div>
+		) : bodyView === "agents" ||
 			bodyView === "context" ||
 			(typeof bodyView === "string" && bodyView.startsWith("ext:")) ? (
 			<FadeScroll className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-1.5">
-				{bodyView === "notes" ? (
-					<NotesPane
-						rpc={rpc}
-						cwd={cwd}
-						sessionId={snap?.sessionId ?? null}
-						showPlanRequest={planShowRequest}
-						showNoteRequest={noteShowRequest}
-						onSendTodoToNewSession={onNewSession ? text => onNewSession(text) : undefined}
-					/>
-				) : bodyView === "artifacts" ? (
-					/* Artifacts panel (设计板 W3): artifact.manifest.json
-					 * sidecars discovered by the daemon, each card opening
-					 * the entry-file viewer (iframe/markdown/source). */
-					<ArtifactsPanel rpc={rpc} cwd={cwd} />
-				) : bodyView === "agents" ? (
+				{bodyView === "agents" ? (
 					/* Agents hub (TUI Agent Hub parity): ONE roster for the
 					 * session's subagents — live progress rows merged with the
 					 * daemon's disk-backed scan, so a finished or daemon-restart

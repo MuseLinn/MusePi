@@ -3,7 +3,7 @@ import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SettingsView } from "../src/components/SettingsView";
+import { SettingsView } from "../src/plugins/settings-shell/SettingsView";
 
 /**
  * The bell in settings. The chat header (bell included) hides with the chat
@@ -70,7 +70,11 @@ async function mountSettings(components: unknown[]): Promise<HTMLElement> {
 	roots.add(root);
 	await act(async () =>
 		root.render(
-			<SettingsView rpc={rpcWith(components) as never} sessionId={null} providerEvent={null} onBack={() => {}} />,
+			<SettingsView
+				rpc={rpcWith(components) as never}
+				sessionId={null}
+				settingsShell={{ providerEvent: null, onBack: () => {} }}
+			/>,
 		),
 	);
 	// The slot module loads async (blob import); give the registry poll a beat.

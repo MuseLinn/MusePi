@@ -80,8 +80,13 @@ import type { DaemonService } from "./types";
 
 /**
  * Serve a compiled module from the loopback artifact origin instead of inline
- * code. Keys come from the item's identity, so a slot keeps the same URL across
- * boots and the browser's stored ETag decides whether the bytes travel again.
+ * code. Keys carry the item's identity AND a content revision (dsh parity:
+ * the revision identifies the desired code, the URL only selects its
+ * immutable delivery resource), so a rebuilt module arrives under a NEW URL
+ * and a renderer-side cache keyed by URL can never serve the previous
+ * revision. Re-publishing prunes the slot's predecessor revisions from the
+ * origin. Unchanged content keeps the same URL across boots, so the
+ * browser's stored ETag still decides whether the bytes travel again.
  */
 function publishArtifacts<T extends { code: string; css?: string; codeFile?: string; cssFile?: string }>(
 	items: readonly T[],
@@ -89,33 +94,52 @@ function publishArtifacts<T extends { code: string; css?: string; codeFile?: str
 	identity: (item: T) => string,
 	server: ArtifactServerHandle,
 ): Array<T & { url?: string; cssUrl?: string }> {
+	const fileRev = (file: string): string => {
+		const info = fs.statSync(file);
+		return Bun.hash(`${file}:${info.size}:${Math.trunc(info.mtimeMs)}`).toString(36);
+	};
 	return items.map(item => {
 		const { codeFile, cssFile, ...rest } = item;
 		const base = `${kind}-${Bun.hash(identity(item)).toString(36)}`;
 		if (codeFile) {
 			// Build-time output: hand the origin the file and keep the bytes out of
 			// the daemon's heap (and out of this response).
-			const url = server.publishFile(base, codeFile);
+			const codeKey = `${base}-${fileRev(codeFile)}`;
+			const url = server.publishFile(codeKey, codeFile);
+			const keep = new Set([codeKey]);
+			let cssUrl: string | undefined;
+			if (cssFile) {
+				const cssKey = `${base}-${fileRev(cssFile)}-css`;
+				cssUrl = server.publishFile(cssKey, cssFile, "text/css; charset=utf-8");
+				keep.add(cssKey);
+			}
+			server.prunePrefix(`${base}-`, keep);
 			return {
 				...rest,
 				code: "",
-				...(cssFile
-					? { css: undefined, cssUrl: server.publishFile(`${base}-css`, cssFile, "text/css; charset=utf-8") }
-					: {}),
+				...(cssFile ? { css: undefined, cssUrl } : {}),
 				url,
 			} as T & { url?: string; cssUrl?: string };
 		}
 		if (!item.code) return rest as T & { url?: string; cssUrl?: string };
-		const url = server.publish(base, item.code);
-		if (!item.css) return { ...rest, code: "", url } as T & { url?: string; cssUrl?: string };
-		// Component-scoped CSS is its own resource: a slot's stylesheet is
-		// routinely larger than its code, and it revalidates the same way.
+		const codeKey = `${base}-${Bun.hash(item.code).toString(36)}`;
+		const url = server.publish(codeKey, item.code);
+		const keep = new Set([codeKey]);
+		let cssUrl: string | undefined;
+		if (item.css) {
+			// Component-scoped CSS is its own resource: a slot's stylesheet is
+			// routinely larger than its code, and it revalidates the same way.
+			const cssKey = `${base}-${Bun.hash(item.css).toString(36)}-css`;
+			cssUrl = server.publish(cssKey, item.css, "text/css; charset=utf-8");
+			keep.add(cssKey);
+		}
+		server.prunePrefix(`${base}-`, keep);
 		return {
 			...rest,
 			code: "",
 			css: undefined,
 			url,
-			cssUrl: server.publish(`${base}-css`, item.css, "text/css; charset=utf-8"),
+			...(cssUrl ? { cssUrl } : {}),
 		} as T & { url?: string; cssUrl?: string };
 	});
 }

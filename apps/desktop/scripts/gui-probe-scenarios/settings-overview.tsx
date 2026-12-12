@@ -23,17 +23,33 @@ function fakeRpc(replies: Record<string, unknown>) {
 const healthyRpc = () =>
 	fakeRpc({
 		"memory.status": { id: "local", status: { backend: "local", active: true, projectLessons: 3, globalLessons: 4 } },
-		"bot.list": [{ id: "main" }],
-		"connectors.list": { servers: [{ status: "connected" }, { status: "disconnected" }] },
-		"models.listAvailable": Array.from({ length: 12 }, (_, i) => ({ id: `m${i}` })),
+		"bot.list": [{ id: "main", name: "鲸娘主人" }],
+		"connectors.list": {
+			servers: [
+				{ name: "GitHub", status: "connected" },
+				{ name: "Mail", status: "disconnected" },
+			],
+		},
+		"models.listAvailable": Array.from({ length: 12 }, (_, i) => ({
+			id: `m${i}`,
+			providerLabel: i < 6 ? "DeepSeek" : i < 10 ? "Magpie" : "Custom",
+		})),
+		"stats.dashboard": {
+			overall: { totalInputTokens: 1000, totalOutputTokens: 500, totalCacheReadTokens: 200, totalCacheWriteTokens: 100 },
+			timeSeries: [{ timestamp: Date.now(), tokens: 1800, requests: 3 }],
+		},
 	});
 
 const attentionRpc = () =>
 	fakeRpc({
 		"memory.status": { id: "off", status: { backend: "off", active: false } },
-		"bot.list": [{ id: "main" }],
+		"bot.list": [{ id: "main", name: "鲸娘主人" }],
 		"connectors.list": { servers: [{ status: "disconnected" }, { status: "disconnected" }] },
 		"models.listAvailable": [],
+		"stats.dashboard": {
+			overall: { totalInputTokens: 0, totalOutputTokens: 0, totalCacheReadTokens: 0, totalCacheWriteTokens: 0 },
+			timeSeries: [],
+		},
 	});
 
 const FIRST_TITLE = ".gui-overview .gui-settings-section:first-of-type .gui-settings-section-title";
@@ -43,7 +59,7 @@ const SELECTORS = {
 	title: FIRST_TITLE,
 	attention: ".gui-overview-attention",
 	firstLink: ".gui-overview-link",
-	firstStat: ".gui-stats-card",
+	firstStat: ".gui-overview-card",
 };
 
 function extraMeasure(body: ParentNode) {
@@ -57,7 +73,12 @@ function extraMeasure(body: ParentNode) {
 		// radius; the standard section title carries neither.
 		titleBorderTopWidth: titleStyle?.borderTopWidth ?? "",
 		overflowX: root ? root.scrollWidth - root.clientWidth : -1,
-		statValues: Array.from(body.querySelectorAll(".gui-overview-stat-value")).map(el => el.textContent ?? ""),
+		statValues: Array.from(body.querySelectorAll(".gui-overview-card-number")).map(el => el.textContent ?? ""),
+		// Cards wear the on-pane glass edge (inset bands), never a flat border.
+		cardHasInsetEdge: (() => {
+			const card = body.querySelector<HTMLElement>(".gui-overview-card");
+			return card && getComputedStyle(card).boxShadow.includes("inset") ? 1 : 0;
+		})(),
 	};
 }
 
@@ -85,7 +106,7 @@ const scenarios = {
 			return {
 				elements: measure(body, SELECTORS),
 				...extraMeasure(body),
-				statCount: countAll(body, ".gui-stats-card"),
+				statCount: countAll(body, ".gui-overview-card"),
 				linkCount: countAll(body, ".gui-overview-link"),
 				attentionCount: countAll(body, ".gui-overview-attention"),
 			};
@@ -100,7 +121,10 @@ const scenarios = {
 			attention: { "box.h": { min: 54 } },
 			// Quick links are button cards with a tile, title and chevron.
 			firstLink: { "box.h": { min: 50 }, cursor: "pointer" },
-			statCount: 4,
+			// Six glance cards (models/connectors/usage/bots/lessons/appearance)
+			// on the glass face.
+			statCount: 6,
+			cardHasInsetEdge: 1,
 			linkCount: 6,
 			attentionCount: 1,
 			overflowX: { max: 0 },
@@ -116,7 +140,7 @@ const scenarios = {
 			return {
 				elements: measure(body, SELECTORS),
 				...extraMeasure(body),
-				statCount: countAll(body, ".gui-stats-card"),
+				statCount: countAll(body, ".gui-overview-card"),
 				linkCount: countAll(body, ".gui-overview-link"),
 				attentionCount: countAll(body, ".gui-overview-attention"),
 			};
@@ -125,9 +149,10 @@ const scenarios = {
 			// Memory off, no models, no connected connector: three action rows.
 			attentionCount: 3,
 			attention: { "box.h": { min: 54 } },
-			// The lessons readout hides while memory is off (the attention
-			// card above already carries that state), leaving three stats.
-			statCount: 3,
+			// The lessons card hides while memory is off (the attention
+			// card above already carries that state), leaving five cards.
+			statCount: 5,
+			cardHasInsetEdge: 1,
 			linkCount: 6,
 			overflowX: { max: 0 },
 		},

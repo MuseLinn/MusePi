@@ -1,0 +1,13 @@
+{
+	"name": "musepi-panel-artifacts",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Artifacts panel surface and library page over the daemon workspace scan.",
+	"type": "module",
+	"musepi": {
+		"icon": "🗂️",
+		"label": "MusePi Artifacts",
+		"description": "Artifacts: this chat's produced files plus the searchable workspace artifact library, as a panel and a full page.",
+		"extensions": ["./index.ts"]
+	}
+}

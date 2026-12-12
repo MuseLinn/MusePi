@@ -2,14 +2,19 @@
  * Settings overview page (plugins/ui-settings-overview): the landing pane.
  * The page speaks the standard settings vocabulary — `.gui-settings-section`
  * groups with `.gui-settings-section-title` heads (the same 15px/600 title
- * every other settings page opens with) — and this sheet owns only the
- * overview's own rows: attention cards, stat readouts and quick-link cards.
- * Card faces reuse the house recipes verbatim (`.gui-agent-card` /
- * `.gui-stats-card`: 1px border, `--radius-lg`, surface-raised 60% mix), so
- * the page converges on the finished siblings instead of inventing a face.
+ * every other settings page opens with).
+ *
+ * Card faces wear the on-pane glass material (docs/gui/components.md § Glass
+ * pane): a control inside an opaque card cannot frost its own backdrop, so
+ * it takes one more tint step of the shared neutral (`--glass-on-pane-tint`)
+ * plus the material's own 1px edge — both lit bands, two dark sides, the dim
+ * bevel — never a border. The old flat faces (1px border + raised-surface
+ * mix + radius-lg) read as plain white boxes next to the glass shell; the
+ * dsbot overview this page now follows gets its finish from exactly this
+ * edge, so the recipe is shared here rather than restated per card.
  */
 
-/* Attention row: icon tile + title/body stack + one action, on the agent-card
+/* Attention row: icon tile + title/body stack + one action, on the glass
  * face. The tile carries the severity (warning wash = needs you, accent wash =
  * all clear / navigation), the title carries the fact, and the body is one
  * muted line that wraps instead of truncating — a truncated reason is a
@@ -21,14 +26,51 @@
 	margin-top: 12px;
 }
 
+/* The one card face (attention rows, rich stat cards, quick links). */
+.gui-overview-attention,
+.gui-overview-card,
+.gui-overview-link {
+	position: relative;
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent),
+		0 1px 3px oklch(0 0 0 / 8%);
+	color: var(--color-text);
+	font: inherit;
+}
+
+/* The diagonal sheen wash, clipped to the card and under the content — the
+ * composer-chip material's own pass (gui-composer.css). */
+.gui-overview-attention::before,
+.gui-overview-card::before,
+.gui-overview-link::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: var(--glass-sheen);
+	pointer-events: none;
+	z-index: 0;
+}
+
+.gui-overview-attention > *,
+.gui-overview-card > *,
+.gui-overview-link > * {
+	position: relative;
+	z-index: 1;
+}
+
 .gui-overview-attention {
 	display: flex;
 	align-items: center;
 	gap: 12px;
 	padding: 12px 14px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
 }
 
 .gui-overview-tile {
@@ -74,58 +116,204 @@
 	color: var(--color-text-muted);
 }
 
-/* Status readouts: the usage page's stat card face (value on top, icon +
- * caption row below) with a dashboard-sized mono value. Read-only by design —
- * navigation lives in the quick links below, never duplicated here. */
-.gui-overview-stats {
+/* Rich status cards (dsbot overview parity): head row (tile + label +
+ * chevron), a value row (big readout + unit, visual slot at the right), then
+ * a chips row carrying the facts behind the number — provider names, bot and
+ * connector names, the project/global lesson split. A card with a section
+ * navigates there whole (the chevron + hover lift say so); the Bot card has
+ * no settings section and stays a readout. */
+.gui-overview-cards {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-	gap: 8px;
+	grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+	gap: 10px;
 	margin-top: 12px;
 }
 
-.gui-overview-stat-value {
-	overflow: hidden;
-	font-family: var(--font-mono);
-	font-size: 20px;
-	font-weight: 600;
-	line-height: 1.2;
-	color: var(--color-text);
-	text-overflow: ellipsis;
-	white-space: nowrap;
+.gui-overview-card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	padding: 14px 16px;
+	text-align: left;
 }
 
-.gui-overview-stat-label {
+button.gui-overview-card {
+	cursor: pointer;
+	transition:
+		background-color 140ms ease,
+		box-shadow 140ms ease,
+		transform 140ms var(--spring-snappy);
+}
+
+button.gui-overview-card:hover:not(:disabled) {
+	background: var(--glass-on-pane-tint-hover);
+	transform: translateY(-1px);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent),
+		0 6px 18px oklch(0 0 0 / 14%);
+}
+
+.gui-overview-card-head {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 8px;
 	min-width: 0;
-	font-size: var(--ui-font-size-xs);
-	color: var(--color-text-faint);
 }
 
-.gui-overview-stat-label svg {
-	width: 12px;
-	height: 12px;
+.gui-overview-card-tile {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
 	flex: none;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-accent);
 }
 
-.gui-overview-stat-label-name {
+.gui-overview-card-tile svg {
+	width: 14px;
+	height: 14px;
+}
+
+.gui-overview-card-label {
+	flex: 1;
+	min-width: 0;
 	overflow: hidden;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	color: var(--color-text-muted);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.gui-overview-stat-sub {
-	margin-left: auto;
+.gui-overview-card-go {
+	width: 14px;
+	height: 14px;
 	flex: none;
-	color: var(--color-text-muted);
+	color: var(--color-text-faint);
+	opacity: 0.55;
+	transition:
+		opacity 120ms ease,
+		transform 120ms ease,
+		color 120ms ease;
 }
 
-/* Quick links: agent-card face as a real button — the wash paints exactly
- * the hit area (M86 spirit), the chevron rides hover + `:focus-visible`
- * together (never `:focus-within`), and the tile matches the attention rows
- * so the page reads as one family. */
+button.gui-overview-card:hover .gui-overview-card-go,
+button.gui-overview-card:focus-visible .gui-overview-card-go {
+	opacity: 1;
+	transform: translateX(2px);
+	color: var(--color-accent);
+}
+
+.gui-overview-card-value-row {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 10px;
+	min-width: 0;
+}
+
+.gui-overview-card-value {
+	display: flex;
+	align-items: baseline;
+	gap: 5px;
+	min-width: 0;
+}
+
+.gui-overview-card-number {
+	font-family: var(--font-mono);
+	font-size: 22px;
+	font-weight: 600;
+	line-height: 1.15;
+	white-space: nowrap;
+}
+
+.gui-overview-card-unit {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	white-space: nowrap;
+}
+
+/* Seven-day token bars in the usage card's visual slot: height encodes the
+ * day (inline style), zero days keep a faint stub so the week still reads. */
+.gui-overview-bars {
+	display: flex;
+	align-items: flex-end;
+	gap: 3px;
+	height: 26px;
+	flex: none;
+}
+
+.gui-overview-bar {
+	flex: 1;
+	min-width: 3px;
+	min-height: 3px;
+	border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+	background: color-mix(in oklab, var(--color-accent) 62%, transparent);
+}
+
+.gui-overview-bar--zero {
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+}
+
+/* Appearance card's scheme dots: the active scheme wears the accent ring. */
+.gui-overview-theme-dots {
+	display: inline-flex;
+	gap: 5px;
+	flex: none;
+}
+
+.gui-overview-theme-dot {
+	width: 14px;
+	height: 14px;
+	border-radius: var(--radius-full);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-text) 22%, transparent);
+}
+
+.gui-overview-theme-dot--light {
+	background: #fff;
+}
+
+.gui-overview-theme-dot--dark {
+	background: #26221e;
+}
+
+.gui-overview-theme-dot--on {
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--color-text) 22%, transparent),
+		0 0 0 2px var(--color-accent);
+}
+
+.gui-overview-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+	min-width: 0;
+}
+
+.gui-overview-chip {
+	max-width: 100%;
+	overflow: hidden;
+	padding: 1px 8px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	line-height: 1.6;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Quick links: the same glass face as a real button — the wash paints
+ * exactly the hit area (M86 spirit), the chevron rides hover +
+ * `:focus-visible` together (never `:focus-within`), and the tile matches
+ * the attention rows so the page reads as one family. */
 .gui-overview-links {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -138,22 +326,24 @@
 	align-items: center;
 	gap: 10px;
 	padding: 10px 12px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
-	font: inherit;
-	font-size: var(--ui-font-size);
-	color: var(--color-text);
 	text-align: left;
 	cursor: pointer;
 	transition:
-		border-color 120ms ease,
-		background 120ms ease;
+		background-color 140ms ease,
+		box-shadow 140ms ease,
+		transform 140ms var(--spring-snappy);
 }
 
 .gui-overview-link:hover:not(:disabled) {
-	border-color: color-mix(in oklab, var(--color-accent) 40%, var(--border));
-	background: color-mix(in oklab, var(--color-surface-raised) 72%, transparent);
+	background: var(--glass-on-pane-tint-hover);
+	transform: translateY(-1px);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent),
+		0 6px 18px oklch(0 0 0 / 14%);
 }
 
 .gui-overview-link:focus-visible {

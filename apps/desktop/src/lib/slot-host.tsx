@@ -11,6 +11,7 @@ import {
 	registerExternalWidgets,
 	registerTranslationNamespace,
 	subscribeLocale,
+	type StreamEvent,
 	type ToolRenderer,
 	t,
 	unregisterTranslationNamespace,
@@ -135,7 +136,32 @@ import * as ReactDOMClient from "react-dom/client";
 import type { ChatViewProps } from "../components/ChatView";
 import type { ComposerProps } from "../components/Composer";
 import type { ContextPanel } from "../components/ContextPanel";
-import { FILE_WORKSPACE_SLOT, FILE_WORKSPACE_SURFACE, type FileWorkspaceHost } from "./file-workspace";
+import type { SessionArtifactFile } from "./artifact-index";
+import {
+	type ChainOwnerContext,
+	type ChainSelect,
+	electChainWinner,
+	mergeListSeatEntries,
+	selectLaunchablePanelTabs,
+	selectPanelTabComponent,
+	selectSidebarPanelComponent,
+	selectTranscriptNodeComponents,
+	slotComponentsByPrefix,
+	slotComponentsFor,
+} from "./slot-core";
+
+export {
+	type ChainOwnerContext,
+	type ChainSelect,
+	electChainWinner,
+	mergeListSeatEntries,
+	selectLaunchablePanelTabs,
+	selectPanelTabComponent,
+	selectSidebarPanelComponent,
+	selectTranscriptNodeComponents,
+};
+
+import type { FileWorkspaceHost } from "./file-workspace";
 import { exposeHostModules, registerHostModule } from "./host-modules";
 import {
 	browserTabsForSession,
@@ -255,12 +281,14 @@ function exposeHostReact(): void {
 
 export {
 	BROWSER_HOST_SLOT,
+	MAIN_ARTIFACTS_KEY,
 	MAIN_CAPABILITY_KEY,
 	MAIN_CONVERSATION_KEY,
 	MAIN_NOTIFICATIONS_KEY,
 	MAIN_SLOT,
 	NOTIFICATIONS_BELL_SLOT,
 	PANEL_SHELL_SLOT,
+	SETTINGS_SHELL_SLOT,
 	PANEL_TAB_SLOT_PREFIX,
 	RAIL_SLOT_PREFIX,
 	RIGHT_PANEL_SLOT,
@@ -760,6 +788,26 @@ export interface CapabilityCenterPageNavigation {
 export interface NotificationsPageNavigation {
 	onBack(): void;
 }
+/** Settings shell contract (settings.shell): the shell owns nav + section
+ *  state; the host supplies only the live edges it cannot own (provider
+ *  event stream, back action, landing section/row, session opening, the
+ *  instance pill element). */
+export interface SettingsShellChannel {
+	providerEvent?: StreamEvent | null;
+	onBack(): void;
+	initialSection?: string;
+	initialRow?: { section: string; key: string; nonce: number } | null;
+	onOpenSession?(sessionId: string): void;
+	onCreateChat?(text: string): void;
+	instanceControl?: ReactNode;
+}
+/** Keyed `main` artifact-library destination: the shell owns the destination
+ *  and the preselected artifact (panel browse-all), the page owns the rest. */
+export interface ArtifactsPageNavigation {
+	onBack(): void;
+	jumpDir?: string | null;
+	onJumpConsumed?(): void;
+}
 export interface SlotComponentProps {
 	/** Host content the entry wraps (hoc slots only). A contribution must
 	 *  render it as-is; a fragment adds no box, so the owner's layout is
@@ -777,6 +825,9 @@ export interface SlotComponentProps {
 	/** The sidebar slot's current width (expanded geometry), for panels that
 	 *  size themselves inline instead of inheriting `--gui-side-w`. */
 	width?: number | string;
+	/** Expand the folded sidebar slot back to full width (the capsule's
+	 *  "show full list" action). Absent when the host cannot fold. */
+	onExpandPanel?: () => void;
 	/** Active session id, when the host has one. */
 	sessionId?: string | null;
 	/** Session working directory, when the host has one. */
@@ -803,7 +854,7 @@ export interface SlotComponentProps {
 	/** Extension path that contributed this component. */
 	extensionId?: string;
 	/** Navigation contract for the full-page keyed-main (capability) mount. */
-	page?: CapabilityCenterPageNavigation | NotificationsPageNavigation;
+	page?: CapabilityCenterPageNavigation | NotificationsPageNavigation | ArtifactsPageNavigation;
 	/** Host-owned welcome and session surface contract for the keyed main conversation destination. */
 	chatView?: ChatViewProps;
 	/** The input card's full contract for conversation.composer.bar: the same props the
@@ -812,6 +863,8 @@ export interface SlotComponentProps {
 	composer?: ComposerProps;
 	/** Full right-panel shell contract for panel.shell. */
 	panelShell?: ComponentProps<typeof ContextPanel>;
+	/** Settings shell contract for settings.shell. */
+	settingsShell?: SettingsShellChannel;
 	/** Managed browser pane contract for panel.tab.browser. */
 	browser?: {
 		open: boolean;
@@ -829,6 +882,23 @@ export interface SlotComponentProps {
 	};
 	/** Host-owned file tabs, drafts, reveal requests, and editor history. */
 	fileWorkspace?: FileWorkspaceHost;
+	/** Host-owned project-knowledge reveal requests and the todo hand-off
+	 *  (panel.tab.notes): the agent's `knowledge` show requests land here
+	 *  because only the host session store carries their nonces. */
+	knowledge?: {
+		showPlanRequest?: { directory: string; id: string; title: string; nonce: number } | null;
+		showNoteRequest?: { directory: string; id: string; title: string; nonce: number } | null;
+		onSendTodoToNewSession?(text: string): void;
+	};
+	/** Host-owned artifact reveal actions (panel.tab.artifacts): session
+	 *  files are derived host-side from the live snapshot; opening one
+	 *  previews it in the files surface, which only the host can route. */
+	artifacts?: {
+		sessionFiles?: readonly SessionArtifactFile[];
+		onOpenFile?(path: string): void;
+		onBrowseFolder?(): void;
+		onOpenLibrary?(dir?: string): void;
+	};
 	/** Shared token formatter so plugin readouts match the host transcript. */
 	formatTokens?: (value: number) => string;
 	/** Settings read/write proxy bound to this extension's keys
@@ -1004,31 +1074,6 @@ export function useUnhostedSlots(rpc: RpcClient | null): string[] {
 	}, [data]);
 }
 
-/**
- * List-slot identity: an entry with an `id` is ONE addressable contribution, so
- * a later contributor with the same id replaces the earlier one in place
- * (reference semantics: replace or add a single pill by id). Entries without
- * an id cannot be addressed, so they all stay.
- */
-export function mergeListSeatEntries(items: readonly SlotComponent[]): SlotComponent[] {
-	const out: SlotComponent[] = [];
-	const byId = new Map<string, number>();
-	for (const item of items) {
-		if (item.id === undefined) {
-			out.push(item);
-			continue;
-		}
-		const at = byId.get(item.id);
-		if (at === undefined) {
-			byId.set(item.id, out.length);
-			out.push(item);
-			continue;
-		}
-		out[at] = item;
-	}
-	return out;
-}
-
 /** Warm compiled slot modules without rendering their component.
  *
  *  A slot that mounts lazily (the right-panel shell arms on first open) pays
@@ -1054,27 +1099,7 @@ export function preloadSlotModules(components: readonly SlotComponent[]): void {
  *  and the winner takes the cell like `single`. */
 export function useSlotComponents(rpc: RpcClient | null, slot: string, entryKey?: string): SlotComponent[] {
 	const data = useExtensionRegistry(rpc);
-	return useMemo(() => {
-		const all = data?.components ?? [];
-		const matching = all
-			.filter(c => c.slot === slot && (c.code.length > 0 || c.url || c.error))
-			.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-		const kind = slotKindOf(slot);
-		if (kind === "keyed") {
-			// No dispatch key: return every candidate for caller-side
-			// filtering (ChatView fetches all chat.node components and
-			// dispatches by kind itself). Generic hosts must pass an
-			// entryKey — SlotComponentHost renders fallback without one.
-			if (entryKey === undefined) return mergeListSeatEntries(matching);
-			return matching.filter(c => c.key === entryKey || c.entryKinds?.includes(entryKey) === true).slice(-1);
-		}
-		// `single` slots hold ONE occupant: the last contributor (by order, then
-		// registration order) takes the slot, the earlier ones give way. Rendering
-		// both would put two competing readouts in one place — e.g. two model
-		// balances side by side with no way to tell which is authoritative.
-		if (kind === "single") return matching.slice(-1);
-		return mergeListSeatEntries(matching);
-	}, [data, slot, entryKey]);
+	return useMemo(() => slotComponentsFor(data?.components ?? [], slot, entryKey), [data, slot, entryKey]);
 }
 
 /** Crash-face seat (`error.fallback`, single/root in collab-proto): a plugin
@@ -1173,38 +1198,6 @@ function SlotEntryGuard({
 
 /** Owner context a chain contribution's `select` judges (plain data only —
  *  the dsh chain contract: a pure function of the owner, first non-null wins). */
-export interface ChainOwnerContext {
-	slot: string;
-	sessionId?: string | null;
-	cwd?: string;
-}
-
-export type ChainSelect = (owner: ChainOwnerContext) => unknown;
-
-/** Chain election over already-sorted candidates: the first entry whose
- *  `select` returns non-null wins and receives that value as `matched`;
- *  entries without a select, errored entries, and throwing selects are
- *  skipped. Pure — the host owns module loading, this owns the order. */
-export function electChainWinner<T extends { error?: string }>(
-	items: readonly T[],
-	selects: ReadonlyMap<T, ChainSelect | undefined>,
-	owner: ChainOwnerContext,
-): { item: T; matched: unknown } | null {
-	for (const item of items) {
-		if (item.error !== undefined) continue;
-		const select = selects.get(item);
-		if (select === undefined) continue;
-		let matched: unknown;
-		try {
-			matched = select(owner);
-		} catch {
-			continue;
-		}
-		if (matched != null) return { item, matched };
-	}
-	return null;
-}
-
 /** Pick compiled components whose slot starts with a namespace prefix
  *  (内核级 slot:PANEL_TAB_SLOT_PREFIX 等按前缀自动挂载)。 */
 export function useSlotComponentsByPrefix(rpc: RpcClient | null, prefix: string): SlotComponent[] {
@@ -1213,58 +1206,7 @@ export function useSlotComponentsByPrefix(rpc: RpcClient | null, prefix: string)
 	// joined list so the sort does not rerun under an unchanged registry.
 	const prefixes = typeof prefix === "string" ? [prefix] : prefix;
 	const prefixKey = prefixes.join("\u0000");
-	return useMemo(() => {
-		const all = data?.components ?? [];
-		return all
-			.filter(c => prefixes.some(p => c.slot.startsWith(p)) && (c.code.length > 0 || c.url || c.error))
-			.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-	}, [data, prefixKey]);
-}
-
-/** conversation.chat.node slot 派发: 从注册到 `conversation.chat.node`
- *  的组件中挑出声明处理该 kind 的。无 entryKinds 的组件不参与按 kind 派发
- *  (它面向其它精确槽位)。命中列表为空 -> slot 回退到内建渲染;
- *  命中 -> 命中组件"拥有"该节点渲染(可包含 children 基座做增强或完全自绘)。 */
-export function selectTranscriptNodeComponents(components: readonly SlotComponent[], kind: string): SlotComponent[] {
-	return components
-		.filter(c => (c.entryKinds?.includes(kind) ?? false) === true)
-		.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-}
-
-/**
- * Pick the second-tier sidebar panel contributed for one rail destination.
- * A failed compile is treated as "no contribution" so the host keeps its
- * built-in fallback instead of mounting an error card inside the sidebar.
- */
-export function selectSidebarPanelComponent(
-	components: readonly SlotComponent[],
-	destination: string,
-): SlotComponent | undefined {
-	return components.find(
-		component => component.slot === `${SIDEBAR_PANEL_SLOT_PREFIX}${destination}` && !component.error,
-	);
-}
-
-/** Resolve one extension surface for the column being rendered. */
-export function selectPanelTabComponent(components: readonly SlotComponent[], view: string): SlotComponent | undefined {
-	return components.find(component => {
-		if (component.slot === FILE_WORKSPACE_SLOT) return view === FILE_WORKSPACE_SURFACE;
-		if (view === FILE_WORKSPACE_SURFACE) return false;
-		// Built-in surfaces keep their stable ids (browser); extension surfaces
-		// use the ext:slot form. Both resolve through the same panel.tab registry.
-		return component.slot === `panel.tab.${view}` || `ext:${component.slot}` === view;
-	});
-}
-
-/** Panel tabs the rail already launches through a built-in surface. Their
- *  extension contribution renders the body; a second rail entry would show the
- *  same surface twice (browser appeared as two globes). */
-const HOST_OWNED_PANEL_SLOTS: ReadonlySet<string> = new Set([FILE_WORKSPACE_SLOT, "panel.tab.browser"]);
-
-export function selectLaunchablePanelTabs(components: readonly SlotComponent[]): SlotComponent[] {
-	return components.filter(
-		component => !HOST_OWNED_PANEL_SLOTS.has(component.slot) && component.availability !== "on-demand",
-	);
+	return useMemo(() => slotComponentsByPrefix(data?.components ?? [], prefixes), [data, prefixKey]);
 }
 
 export function resolveManagedBrowserPanelTab(options?: {
@@ -1304,6 +1246,7 @@ export function SlotComponentHost({
 	chatView,
 	composer,
 	panelShell,
+	settingsShell,
 	browser,
 	sessionInfo,
 	fallback,
@@ -1320,6 +1263,7 @@ export function SlotComponentHost({
 	chatView?: SlotComponentProps["chatView"];
 	composer?: SlotComponentProps["composer"];
 	panelShell?: SlotComponentProps["panelShell"];
+	settingsShell?: SlotComponentProps["settingsShell"];
 	browser?: SlotComponentProps["browser"];
 	sessionInfo?: SlotComponentProps["sessionInfo"];
 	/** 无可用贡献时渲染的内容(不传则保持原有「无贡献即空白」语义)。 */
@@ -1385,6 +1329,7 @@ export function SlotComponentHost({
 				chatView={chatView}
 				composer={composer}
 				panelShell={panelShell}
+					settingsShell={settingsShell}
 				browser={browser}
 				sessionInfo={sessionInfo}
 				matched={winner.matched}
@@ -1423,6 +1368,7 @@ export function SlotComponentHost({
 					chatView={chatView}
 					composer={composer}
 					panelShell={panelShell}
+					settingsShell={settingsShell}
 					browser={browser}
 					sessionInfo={sessionInfo}
 				>
@@ -1436,6 +1382,74 @@ export function SlotComponentHost({
 /** 单个槽位组件挂载(动态 tab/rail 注入用——内核级 slot 的宿主侧接收端)。
  *  扩展组件收到 SlotComponentProps(rpc/sessionId/cwd/slot/extensionId),
  *  全部可选 —— 宿主持有哪项传哪项。 */
+/** Materialized slot components by artifact identity (revisioned URL or
+ *  exact inline source): a remount after the first load renders
+ *  synchronously instead of flashing blank through another async import —
+ *  dsh's memoized materialization (`loadCache`), adapted to this host. The
+ *  identity is safe because delivery URLs are revisioned by content
+ *  (extension-service publishArtifacts) and inline code is its own key.
+ *  `apply()` still runs per mount below; only the evaluated module and its
+ *  component are shared, exactly like an ESM module record. */
+interface SlotCompEntry {
+	mod: { default?: unknown; apply?: unknown };
+	Comp: ComponentType<SlotComponentProps>;
+}
+
+const slotCompCache = new Map<string, SlotCompEntry>();
+const SLOT_COMP_CACHE_MAX = 64;
+
+function slotCompKey(item: SlotComponent): string | null {
+	if (item.url) return item.url;
+	return item.code ? item.code : null;
+}
+
+function cacheSlotComp(key: string, entry: SlotCompEntry): void {
+	slotCompCache.delete(key);
+	slotCompCache.set(key, entry);
+	if (slotCompCache.size > SLOT_COMP_CACHE_MAX) {
+		const oldest = slotCompCache.keys().next().value;
+		if (oldest !== undefined) slotCompCache.delete(oldest);
+	}
+}
+
+/** Load (or reuse) a slot module and its component, without running apply(). */
+async function loadSlotModule(item: SlotComponent): Promise<SlotCompEntry> {
+	// Compiled components bind to the HOST react instance via the
+	// `React` identifier (window.MusePiReact) — see
+	// daemon/extension-artifact-compiler.ts. Inject before import.
+	exposeHostReact();
+	const mod = (await importCompiledModule(item)) as {
+		default?: unknown;
+		apply?: (ctx: PluginClientContext) => void;
+	};
+	const Comp = mod?.default;
+	if (typeof Comp !== "function") {
+		throw new Error("component module must export a default React component");
+	}
+	const entry: SlotCompEntry = { mod, Comp: Comp as ComponentType<SlotComponentProps> };
+	const key = slotCompKey(item);
+	if (key) cacheSlotComp(key, entry);
+	return entry;
+}
+
+/** Warm a slot component ahead of its mount (dsbot's lazy `preload()`: the
+ *  resolved component is cached, so the first render is synchronous).
+ *  `apply()` still runs per mount; preloading only fetches and evaluates. */
+export function preloadSlotComponent(item: SlotComponent): Promise<ComponentType<SlotComponentProps> | null> {
+	const key = slotCompKey(item);
+	if (!key || item.error) return Promise.resolve(null);
+	const hit = slotCompCache.get(key);
+	if (hit) return Promise.resolve(hit.Comp);
+	return loadSlotModule(item)
+		.then(entry => entry.Comp)
+		.catch(() => null);
+}
+
+function peekSlotComponent(item: SlotComponent): ComponentType<SlotComponentProps> | null {
+	const key = slotCompKey(item);
+	return key ? (slotCompCache.get(key)?.Comp ?? null) : null;
+}
+
 export function SlotComponentMount({
 	item,
 	rpc,
@@ -1450,10 +1464,13 @@ export function SlotComponentMount({
 	chatView,
 	composer,
 	panelShell,
+	settingsShell,
 	browser,
 	settingsScope,
 	panelTab,
 	fileWorkspace,
+	knowledge,
+	artifacts,
 	node,
 	turn,
 	sessionInfo,
@@ -1462,6 +1479,7 @@ export function SlotComponentMount({
 	guardFallback,
 	collapsed,
 	width,
+	onExpandPanel,
 	children,
 }: {
 	item: SlotComponent;
@@ -1479,6 +1497,7 @@ export function SlotComponentMount({
 	/** Full input-card contract (conversation.composer.bar only). */
 	composer?: SlotComponentProps["composer"];
 	panelShell?: SlotComponentProps["panelShell"];
+	settingsShell?: SlotComponentProps["settingsShell"];
 	browser?: SlotComponentProps["browser"];
 	/** Settings read/write proxy (keyed settings-item hosts inject it). */
 	settingsScope?: SlotComponentProps["settingsScope"];
@@ -1486,6 +1505,10 @@ export function SlotComponentMount({
 	panelTab?: SlotComponentProps["panelTab"];
 	/** Host-owned file workspace contract (panel.tab.files only). */
 	fileWorkspace?: SlotComponentProps["fileWorkspace"];
+	/** Host-owned project-knowledge requests (panel.tab.notes only). */
+	knowledge?: SlotComponentProps["knowledge"];
+	/** Host-owned artifact reveal actions (panel.tab.artifacts only). */
+	artifacts?: SlotComponentProps["artifacts"];
 	/** conversation.chat.node slot 节点上下文: 命中
 	 *  kind 的组件收到它,可用 node.children 增强或完全自绘。 */
 	node?: SlotComponentProps["node"];
@@ -1505,6 +1528,9 @@ export function SlotComponentMount({
 	collapsed?: boolean;
 	/** Sidebar slot width forwarded alongside `collapsed`. */
 	width?: number | string;
+	/** Expand the folded sidebar slot back to full width (the capsule's
+	 *  "show full list" action). Only sidebar.panel.* mounts receive it. */
+	onExpandPanel?: () => void;
 	/** hoc slots: the owner's content, rendered by the contribution. */
 	children?: ReactNode;
 }): ReactNode {
@@ -1513,7 +1539,7 @@ export function SlotComponentMount({
 	// This mount's module-level teardown (see the apply(ctx) call below). Held
 	// resolved — a local would be out of scope by then.
 	const moduleTeardown = useRef<(() => void) | null>(null);
-	const [Comp, setComp] = useState<ComponentType<SlotComponentProps> | null>(null);
+	const [Comp, setComp] = useState<ComponentType<SlotComponentProps> | null>(() => peekSlotComponent(item));
 	// The form is always constructed (never conditionally) — a component with
 	// no namespace simply gets `null`, which is what "no form" means.
 	const ownConfigForm = useConfigForm(rpc ?? null, item.extensionId);
@@ -1575,7 +1601,7 @@ export function SlotComponentMount({
 			style.remove();
 		};
 	}, [item.css, item.cssUrl, item.extensionId, item.slot]);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (scopeGatedMount) return;
 		let alive = true;
 		// Daemon compile failure (item.error set + empty code): the blob
@@ -1587,61 +1613,34 @@ export function SlotComponentMount({
 				alive = false;
 			};
 		}
-		void (async () => {
-			try {
-				// Compiled components bind to the HOST react instance via the
-				// `React` identifier (window.MusePiReact) — see
-				// daemon/extension-artifact-compiler.ts. Inject before import.
-				exposeHostReact();
-				// Compiled modules arrive one URL each: fetching here keeps boot's
-				// payload to metadata and lets the browser revalidate the module
-				// with its ETag on the next mount.
-				const mod = (await importCompiledModule(item)) as {
-					default?: ComponentType;
-					apply?: (ctx: PluginClientContext) => void;
-				};
-				if (!alive) return;
-				const Component = mod.default;
-				if (typeof Component !== "function") {
-					throw new Error("component module must export a default React component");
-				}
-				// Module-level setup: a plugin whose contribution is NOT per-render
-				// (one stylesheet, one shared event source, window listeners) has
-				// nowhere else to put it, and no way to clean it up. `apply(ctx)`
-				// gets a disposer list and an abort signal that this mount owns —
-				// both die with the component, including on a reload that swaps
-				// `item.code` for the recompiled module.
-				//
-				// A module with no `apply` export is the common case (a pure
-				// component) and stays exactly as it was.
-				if (typeof mod.apply === "function") {
-					const controller = new AbortController();
-					const disposers: Array<() => void> = [];
-					moduleTeardown.current = () => {
-						controller.abort();
-						// Reverse order: later contributions may depend on earlier
-						// ones (a listener registered on top of an open connection).
-						for (let i = disposers.length - 1; i >= 0; i--) disposers[i]?.();
-					};
-					mod.apply({
-						effect(dispose, label) {
-							void label;
-							disposers.push(dispose);
-						},
-						signal: controller.signal,
-						slot: item.slot,
-						extensionId: item.extensionId,
-					});
-				}
-				// React 19:setState(函数) 会被当作 updater 执行 —— 直接传
-				// Component 会把它调用一次,state 变成执行结果(JSX 元素),
-				// 渲染时 "<Comp />" 报 "got: <div />"。包一层返回组件本身。
-				setComp(() => Component);
-			} catch (e) {
-				if (alive) setError(String(e));
-			}
-		})();
-		return () => {
+		// Module-level setup: a plugin whose contribution is NOT per-render
+		// (one stylesheet, one shared event source, window listeners) has
+		// nowhere else to put it, and no way to clean it up. `apply(ctx)`
+		// gets a disposer list and an abort signal that this mount owns —
+		// both die with the component, including on a reload that swaps
+		// `item.code` for the recompiled module. A module with no `apply`
+		// export is the common case (a pure component) and stays as it was.
+		const runApply = (mod: { apply?: unknown }): void => {
+			if (typeof mod.apply !== "function") return;
+			const controller = new AbortController();
+			const disposers: Array<() => void> = [];
+			moduleTeardown.current = () => {
+				controller.abort();
+				// Reverse order: later contributions may depend on earlier
+				// ones (a listener registered on top of an open connection).
+				for (let i = disposers.length - 1; i >= 0; i--) disposers[i]?.();
+			};
+			(mod.apply as (ctx: PluginClientContext) => void)({
+				effect(dispose, label) {
+					void label;
+					disposers.push(dispose);
+				},
+				signal: controller.signal,
+				slot: item.slot,
+				extensionId: item.extensionId,
+			});
+		};
+		const cleanup = (): void => {
 			alive = false;
 			// Run the module's teardown BEFORE the next load replaces it: a
 			// reload would otherwise leave the old stylesheet in <head> and the
@@ -1649,6 +1648,31 @@ export function SlotComponentMount({
 			moduleTeardown.current?.();
 			moduleTeardown.current = null;
 		};
+		// Synchronous path (dsh materialization parity): a previously
+		// materialized revision renders this same frame, and apply() runs
+		// in this layout effect — before paint, exactly as the async path
+		// awaited it before first render.
+		const key = slotCompKey(item);
+		const cached = key ? slotCompCache.get(key) : undefined;
+		if (cached) {
+			runApply(cached.mod);
+			if (Comp !== cached.Comp) setComp(() => cached.Comp);
+			return cleanup;
+		}
+		void (async () => {
+			try {
+				const entry = await loadSlotModule(item);
+				if (!alive) return;
+				runApply(entry.mod);
+				// React 19:setState(函数) 会被当作 updater 执行 —— 直接传
+				// Component 会把它调用一次,state 变成执行结果(JSX 元素),
+				// 渲染时 "<Comp />" 报 "got: <div />"。包一层返回组件本身。
+				setComp(() => entry.Comp);
+			} catch (e) {
+				if (alive) setError(String(e));
+			}
+		})();
+		return cleanup;
 	}, [item.code, item.url, item.error, item.extensionId, item.slot, scopeGatedMount]);
 	if (error) {
 		const surface = (
@@ -1679,6 +1703,7 @@ export function SlotComponentMount({
 		chatView,
 		composer,
 		panelShell,
+		settingsShell,
 		browser,
 		slot: item.slot,
 		extensionId: item.extensionId,
@@ -1686,6 +1711,8 @@ export function SlotComponentMount({
 		configForm: resolvedConfigForm,
 		panelTab,
 		fileWorkspace,
+		knowledge,
+		artifacts,
 		formatTokens: fmtTokens,
 		node,
 		turn,
@@ -1693,6 +1720,7 @@ export function SlotComponentMount({
 		matched,
 		collapsed,
 		width,
+		onExpandPanel,
 		// 扩展 RPC 桥(registerRpc):绑定当前
 		// 组件的 extensionId,组件直接调自己扩展的 daemon 侧方法。
 		extensionCall:

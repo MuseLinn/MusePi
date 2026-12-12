@@ -1,0 +1,13 @@
+{
+	"name": "musepi-panel-notes",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Project knowledge panel surface (notes, todos, plans, memory).",
+	"type": "module",
+	"musepi": {
+		"icon": "📝",
+		"label": "MusePi Project Knowledge",
+		"description": "Project knowledge panel: notes, todos, plans and memory over the daemon knowledge store.",
+		"extensions": ["./index.ts"]
+	}
+}

@@ -16,7 +16,7 @@ const raw = JSON.parse(fs.readFileSync(path.resolve(root, "scripts/i18n-key-migr
 const cc: Record<string, string> = raw["client-core"] ?? {};
 
 const FILES = [
-	"apps/desktop/src/components/ArtifactsPanel.tsx",
+	"apps/desktop/src/plugins/panel-artifacts/panel.tsx",
 	"apps/desktop/src/components/ComputerPermissionsDialog.tsx",
 	"apps/desktop/src/components/ContextPanel.tsx",
 	"apps/desktop/src/components/ManagedBrowserPane.tsx",
