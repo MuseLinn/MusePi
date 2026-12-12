@@ -33,9 +33,11 @@ import {
 	messageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
 import { WelcomeBackdrop } from "@musepi/client-ui-brand/welcome-backdrop";
+import { COMPOSER_INPUT_DOCK_SLOT } from "@musepi/client-ui-composer/client";
 import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
 import { FocusButton, VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
+import { CompanionArt, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import {
 	type CreationMessage,
 	CreationModeRow,
@@ -56,6 +58,7 @@ import { DesignSystemRail } from "@musepi/client-ui-composer/src/composer/design
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
+import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
 import {
 	deleteMentionTokenAfter,
 	deleteMentionTokenBefore,
@@ -64,6 +67,7 @@ import {
 } from "@musepi/client-ui-composer/src/composer/mention-token";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { type ReminderRow, RemindersPanel } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
+import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
 import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import { StartFromPicker } from "@musepi/client-ui-composer/src/composer/start-from-picker";
@@ -93,25 +97,21 @@ import {
 } from "@musepi/client-ui-composer/src/composer/use-long-text-paste";
 import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
 import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice-setup";
-import { HeightMorph, Icon, modLabel, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
-import { onSettingsChanged } from "@musepi/client-ui-settings-form";
-import { Plus as PlusIcon, X as XIcon } from "lucide";
-import { MorphIcon } from "morphicons/react";
-import { CompanionArt, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
-import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
-import type { CSSProperties, FormEvent, ReactNode } from "react";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { projectName } from "../lib/electron";
 import {
-	COMPOSER_INPUT_DOCK_SLOT,
 	HERO_AGENT_PRESET_SLOT,
 	HERO_BRAND_MARK_SLOT,
 	HERO_FRAME_SLOT,
 	HERO_OPTIONS_SLOT,
 	HERO_WORKSPACE_SLOT,
-	SlotComponentHost,
-} from "../lib/slot-host";
+} from "@musepi/client-ui-conversation/client";
+import { HeightMorph, Icon, modLabel, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { onSettingsChanged } from "@musepi/client-ui-settings-form";
+import { Plus as PlusIcon, X as XIcon } from "lucide";
+import { MorphIcon } from "morphicons/react";
+import type { CSSProperties, FormEvent, ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { projectName } from "../lib/electron";
+import { SlotComponentHost } from "../lib/slot-host";
 import { MemoryModeChip, type SessionMemoryMode } from "./MemoryModePicker";
 import { ONBOARDING_PROVIDER_STEP } from "./OnboardingOverlay";
 import {

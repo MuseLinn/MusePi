@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { composerPlaceholder, tLoose } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation";
+import { t } from "@musepi/client-core/src/i18n/index.js";
 import type { CompanionMood, CompanionState } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
 import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
@@ -18,6 +19,7 @@ import { createSendCorrelation } from "@musepi/client-core/src/lib/send-identity
 import type { SessionUsageSnapshot } from "@musepi/client-core/src/lib/session-usage-types";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
+import { useSlotComponents } from "@musepi/client-core/src/lib/slot-registry";
 import { isAutoresearchCommand, isDebugCommand, isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
 import type { SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
 import {
@@ -27,6 +29,20 @@ import {
 	messageDisplayContext,
 	normalizeDisplayContexts,
 } from "@musepi/client-core/src/messages/display-context";
+import {
+	COMPOSER_ACTIVITY_SLOT,
+	COMPOSER_ATTACHMENTS_SLOT,
+	COMPOSER_DOCK_SLOT,
+	COMPOSER_FOR_SLOT,
+	COMPOSER_INPUT_DOCK_SLOT,
+	COMPOSER_LEFT_SLOT,
+	COMPOSER_MODEL_SLOT,
+	COMPOSER_OVERLAY_SLOT,
+	COMPOSER_PERMISSION_SLOT,
+	COMPOSER_PLAN_SLOT,
+	COMPOSER_REQUEST_DRAFT_SLOT,
+	COMPOSER_RIGHT_SLOT,
+} from "@musepi/client-ui-composer/client";
 import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
 import { AutoresearchPanel } from "@musepi/client-ui-composer/src/composer/AutoresearchPanel";
 import {
@@ -41,6 +57,7 @@ import {
 } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/agent-status-line";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
+import { CompanionArt, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { ContextRing, type UsageQuotaView } from "@musepi/client-ui-composer/src/composer/ContextRing";
 import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
 import { CompletionMenus, SlashNotice } from "@musepi/client-ui-composer/src/composer/completion-menus";
@@ -53,6 +70,7 @@ import { GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-det
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LargeTextPasteGesture } from "@musepi/client-ui-composer/src/composer/large-text-paste";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
+import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
 import { MagicKeywordTip } from "@musepi/client-ui-composer/src/composer/magic-keyword-tip";
 import {
 	deleteMentionTokenAfter,
@@ -65,6 +83,7 @@ import { GoalChip, PlanChip } from "@musepi/client-ui-composer/src/composer/mode
 import { PlanPanel } from "@musepi/client-ui-composer/src/composer/plan-panel";
 import { QueuePanel } from "@musepi/client-ui-composer/src/composer/queue-panel";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
+import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
 import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { SessionModeToggles } from "@musepi/client-ui-composer/src/composer/session-mode-toggles";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
@@ -112,28 +131,9 @@ import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice
 import { eventMatches, HeightMorph, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
-import { CompanionArt, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
-import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { t } from "../i18n/index.js";
-import {
-	COMPOSER_ACTIVITY_SLOT,
-	COMPOSER_ATTACHMENTS_SLOT,
-	COMPOSER_DOCK_SLOT,
-	COMPOSER_FOR_SLOT,
-	COMPOSER_INPUT_DOCK_SLOT,
-	COMPOSER_LEFT_SLOT,
-	COMPOSER_MODEL_SLOT,
-	COMPOSER_OVERLAY_SLOT,
-	COMPOSER_PERMISSION_SLOT,
-	COMPOSER_PLAN_SLOT,
-	COMPOSER_REQUEST_DRAFT_SLOT,
-	COMPOSER_RIGHT_SLOT,
-	SlotComponentHost,
-	useSlotComponents,
-} from "../lib/slot-host";
+import { SlotComponentHost } from "../lib/slot-host";
 
 // Design style chips (设计稿 08) live in composer/design-styles.tsx —
 // shared with the welcome empty-state composer (same chips, same
