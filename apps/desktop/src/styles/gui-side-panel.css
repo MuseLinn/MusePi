@@ -818,6 +818,34 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 
 
 
+/* The HeightMorph wrapper around the grid (panel.tsx): its height is the
+ * spring's property while a morph runs, the grid inside keeps its own rules.
+ * Plain block otherwise, so at rest it is exactly the grid's height. */
+.gui-bot-tiles-morph {
+	display: block;
+	min-width: 0;
+}
+
+/* Pin/unpin/main morph: the three zones the face travels between carry a
+ * transition name ONLY while this gesture's own class is on <html> (passed as
+ * the transition's extraClass, released with it), so their boxes interpolate
+ * old → new — the tile row grows/shrinks and the list slides to its new place
+ * instead of teleporting in the new root snapshot. Scoped to the gesture for
+ * the same reason the composer-surface name is: an unrelated transition
+ * elsewhere must not capture the zones. The panel fold's clip morph still wins
+ * over these names via its `!important` descendant suppression above. */
+html.gui-vt-bot-pin .gui-bot-tiles {
+	view-transition-name: bot-tiles-zone;
+}
+
+html.gui-vt-bot-pin .gui-bot-rooms {
+	view-transition-name: bot-rooms-zone;
+}
+
+html.gui-vt-bot-pin .gui-bot-list {
+	view-transition-name: bot-list-zone;
+}
+
 /* No tiles and no drag: the row is a drop target with nothing to show. It stays
  * in the DOM — it is the only way to pin by dragging — but takes no space. The
  * armed rules live with the rest of the zone's states below. */

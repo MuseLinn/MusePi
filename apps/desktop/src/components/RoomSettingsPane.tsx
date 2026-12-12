@@ -443,7 +443,12 @@ export function RoomSettingsPane({
 				if (el && name) el.style.setProperty("view-transition-name", name);
 				const commit = (): void => setTodos(next);
 				if (el && name) {
-					withViewTransition(commit, { onFinished: () => el.style.removeProperty("view-transition-name") });
+					// Surface-only: only the named row travels; a root cross-fade here
+					// would flash the whole window on every tick.
+					withViewTransition(commit, {
+						surfaceOnly: true,
+						onFinished: () => el.style.removeProperty("view-transition-name"),
+					});
 				} else {
 					commit();
 				}

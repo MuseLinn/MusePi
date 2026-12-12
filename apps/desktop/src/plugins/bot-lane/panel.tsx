@@ -34,7 +34,7 @@ interface SlotProps {
 	onExpandPanel?: () => void;
 }
 
-import { type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { HeightMorph, type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { withViewTransition } from "../../lib/view-transition";
 import type { OrbState } from "../../vendor/thinking-orbs";
 import { CreateRoomDialog } from "./create-room";
@@ -550,6 +550,16 @@ export default function BotLanePanel({
 	/** The bot currently being dragged, so the source row can dim and the two
 	 *  drop zones can highlight only while a drag is real. */
 	const [draggingId, setDraggingId] = useState<string | null>(null);
+	/**
+	 * The drop the daemon has not answered yet, kept after `dragend` clears
+	 * `draggingId`. The ghost tile (or the armed unpin hint) reads from this, so
+	 * the tile row keeps the column the drop will take until the pin actually
+	 * commits: clearing it at drop collapsed `--tile-cols` and re-centred the
+	 * existing tiles for the length of the RPC, then the committed tile jumped
+	 * them back — the row visibly re-centred twice for one gesture. Cleared by
+	 * `setPinned` when the write settles, success or failure.
+	 */
+	const [pendingPin, setPendingPin] = useState<{ id: string; pinned: boolean } | null>(null);
 	/** Which zone the pointer is over, or null. A zone only lights up for a drop
 	 *  that would change something — see {@link dropPinChange}. */
 	const [dropZone, setDropZone] = useState<BotDropZone | null>(null);
@@ -819,23 +829,46 @@ export default function BotLanePanel({
 	 * landed in: flipping there would pin a bot the user dragged out of the
 	 * tile row if the row's mark was stale.
 	 */
+	/** Drop the in-flight preview for one bot, once its write has settled. */
+	const clearPendingPin = useCallback((id: string, pinned: boolean): void => {
+		setPendingPin(current => (current?.id === id && current.pinned === pinned ? null : current));
+	}, []);
+
 	const setPinned = useCallback(
 		async (target: BotRow, pinned: boolean): Promise<void> => {
-			if (!rpc || busy) return;
-			if ((target.pinned === true) === pinned) return;
+			// Every early return still settles the preview a drop opened: leaving
+			// it set would pin the ghost (or the unpin hint) on screen forever.
+			if (!rpc || busy) {
+				clearPendingPin(target.id, pinned);
+				return;
+			}
+			if ((target.pinned === true) === pinned) {
+				clearPendingPin(target.id, pinned);
+				return;
+			}
 			setBusy(true);
 			try {
 				await pinBot(rpc, target.id, pinned);
-				withViewTransition(() => {
-					setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, pinned } : bot)) ?? null);
-				});
+				// `surfaceOnly`: without it the transition cross-fades the ROOT
+				// snapshots and the whole window flashes for one face's move
+				// (the shared helper's named-surface contract). `gui-vt-bot-pin`
+				// is this gesture's own class: the tile/list zone names in
+				// gui-side-panel.css exist only under it, so an unrelated
+				// transition elsewhere never captures the zones.
+				withViewTransition(
+					() => {
+						setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, pinned } : bot)) ?? null);
+					},
+					{ surfaceOnly: true, extraClass: "gui-vt-bot-pin" },
+				);
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
 			} finally {
 				setBusy(false);
+				clearPendingPin(target.id, pinned);
 			}
 		},
-		[rpc, busy],
+		[rpc, busy, clearPendingPin],
 	);
 
 	const setRoomPinned = useCallback(
@@ -845,9 +878,14 @@ export default function BotLanePanel({
 			setBusy(true);
 			try {
 				await pinRoom(rpc, target.id, pinned);
-				withViewTransition(() => {
-					setGroups(previous => previous.map(group => (group.id === target.id ? { ...group, pinned } : group)));
-				});
+				// Surface-only, as in `setPinned`: a room reorder must not cross-fade
+				// the whole window around it.
+				withViewTransition(
+					() => {
+						setGroups(previous => previous.map(group => (group.id === target.id ? { ...group, pinned } : group)));
+					},
+					{ surfaceOnly: true },
+				);
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.groupsSaveFailed"), details: errorText(error) });
 			} finally {
@@ -874,18 +912,23 @@ export default function BotLanePanel({
 				// The face moves between the tile row and the list, exactly as a pin
 				// does, so it morphs the same way — the mark changing is not the only
 				// thing that happens.
-				withViewTransition(() => {
-					setBots(
-						previous =>
-							previous?.map(bot =>
-								bot.id === target.id
-									? // Promoting unhides in the same write: the daemon refuses a
-										// hidden main bot, so the two facts always move together.
-										{ ...bot, main, hidden: main ? undefined : bot.hidden }
-									: { ...bot, main: undefined },
-							) ?? null,
-					);
-				});
+				withViewTransition(
+					() => {
+						setBots(
+							previous =>
+								previous?.map(bot =>
+									bot.id === target.id
+										? // Promoting unhides in the same write: the daemon refuses a
+											// hidden main bot, so the two facts always move together.
+											{ ...bot, main, hidden: main ? undefined : bot.hidden }
+										: { ...bot, main: undefined },
+								) ?? null,
+						);
+					},
+					// Same surface-only pin morph as `setPinned`: the zones it moves
+					// between stretch with the face instead of the window flashing.
+					{ surfaceOnly: true, extraClass: "gui-vt-bot-pin" },
+				);
 				// Another bot's mark was cleared on disk; only a re-read knows which.
 				setReloadToken(token => token + 1);
 			} catch (error) {
@@ -1170,6 +1213,15 @@ export default function BotLanePanel({
 				onDragStart: (event: DragEvent<HTMLElement>) => {
 					event.dataTransfer.effectAllowed = "move";
 					event.dataTransfer.setData(BOT_DRAG_TYPE, bot.id);
+					// The cursor carries the FACE, not the whole row: the row's own
+					// snapshot is as wide as the panel and lands on top of the ghost
+					// tile previewing in the zone, so the two read as one smear.
+					// Guarded because a synthetic DataTransfer (tests) has no image.
+					const face = event.currentTarget.querySelector<HTMLElement>("[data-bot-face]");
+					if (face && typeof event.dataTransfer.setDragImage === "function") {
+						const box = face.getBoundingClientRect();
+						event.dataTransfer.setDragImage(face, box.width / 2, box.height / 2);
+					}
 					// Both representations, because the two readers differ: the ref
 					// answers `dragover` in the same task, the state paints the
 					// source row and the zones.
@@ -1247,7 +1299,12 @@ export default function BotLanePanel({
 					if (!bot) return;
 					event.preventDefault();
 					const pinned = dropPinChange(zone, bot);
-					if (pinned !== null) void setPinned(bot, pinned);
+					if (pinned === null) return;
+					// Keep the preview alive past `dragend` until the write commits
+					// (see `pendingPin`): the ghost holds its column through the RPC
+					// instead of vanishing and letting the row re-centre twice.
+					setPendingPin({ id: bot.id, pinned });
+					void setPinned(bot, pinned);
 				},
 			};
 		},
@@ -1563,10 +1620,19 @@ export default function BotLanePanel({
 		// Only offer a zone while a draggable bot is in flight: an empty dashed
 		// box on a still panel is chrome for a gesture nobody started. Read from
 		// the ref, so the row that would move is known on the FIRST `dragover`.
-		const dragId = draggingId ?? draggingRef.current;
+		// A dropped-but-unanswered pin still counts as the drag (`pendingPin`):
+		// its ghost/hint holds the layout until the commit replaces it in place.
+		const dragId = pendingPin?.id ?? draggingId ?? draggingRef.current;
 		const drag = dragId === null ? null : ((bots ?? []).find(bot => bot.id === dragId) ?? null);
 		const canPin = drag !== null && dropPinChange("tiles", drag) !== null;
 		const canUnpin = drag !== null && dropPinChange("list", drag) !== null;
+		// Rows the tile grid occupies, the ghost included. This is the
+		// HeightMorph key below: counted WITH the ghost, a drop does not change
+		// it (the ghost becomes the tile in the same cell), so the morph runs
+		// for the gesture's own grow/shrink — armed opening, a ghost wrapping
+		// to a second row, a cancelled drag folding back — and stays out of the
+		// view transition that commits the pin.
+		const tileRows = Math.ceil((tiles.length + (canPin ? 1 : 0)) / 3);
 		return (
 			<>
 				{/* Tiles: the main bot first, then the pinned ones, the reference's
@@ -1582,121 +1648,127 @@ export default function BotLanePanel({
 				 *  BEFORE the pointer arrives, so the row is not created under the
 				 *  pointer mid-gesture: growing it on `dragover` pushed the list
 				 *  down 110px and the target moved out from under the cursor. */}
-				<div
-					className={`gui-bot-tiles${tiles.length === 0 && !canPin ? " gui-bot-tiles--empty" : ""}${dropZone === "tiles" ? " gui-bot-tiles--over" : ""}${canPin ? " gui-bot-tiles--armed" : ""}`}
-					role="group"
-					aria-label={t("agents.botsPinned")}
-					data-bot-zone="tiles"
-					// Column count follows the tiles, capped at three: a short row
-					// then centres as a block instead of hugging the left edge. The
-					// ghost takes the next column while a pin is in flight.
-					style={
-						{
-							"--tile-cols": Math.min(3, Math.max(1, tiles.length + (canPin ? 1 : 0) || 3)),
-						} as CSSProperties
-					}
-					{...zoneProps("tiles")}
-				>
-					{tiles.map(bot => (
-						<button
-							key={bot.id}
-							type="button"
-							className={`gui-bot-tile${draggingId === bot.id ? " gui-bot-tile--dragging" : ""}${bot.main === true ? " gui-bot-tile--main" : ""}`}
-							data-bot-id={bot.id}
-							data-bot-tile={bot.main === true ? "main" : "pinned"}
-							title={bot.name}
-							aria-label={bot.main === true ? `${bot.name} · ${t("agents.botsMain")}` : bot.name}
-							aria-current={bot.id === selectedId ? "true" : undefined}
-							{...dragProps(bot)}
-							onClick={() => {
-								setSelectedId(bot.id);
-								void openBot(bot);
-							}}
-							onContextMenu={event => {
-								event.preventDefault();
-								setSelectedId(bot.id);
-								setMenu({ bot, point: { x: event.clientX, y: event.clientY } });
-							}}
-							onKeyDown={event => {
-								if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
-								event.preventDefault();
-								setSelectedId(bot.id);
-								setMenu({ bot, anchor: event.currentTarget });
-							}}
-						>
-							{/* The face and its marks share ONE positioning context. The crown
-							 *  used to be placed against the whole tile, which also holds the
-							 *  name line — so it landed on the name whenever the face was
-							 *  drawn smaller than the tile. Anchoring the mark to the face
-							 *  itself is what makes it a corner OF the picture. */}
-							<span className="gui-bot-tile-mark">
-								<span
-									className="gui-bot-tile-face"
-									data-bot-face={bot.id}
-									style={faceBoxStyle(bot, { transition: true })}
-								>
+				{/* The grid's height springs (HeightMorph, the height standard) when
+				 * the gesture adds or removes a tile ROW: the list below follows
+				 * the box instead of teleporting by a row. `fade` stays off — the
+				 * tiles carry their own states, a container fade would blink them. */}
+				<HeightMorph morphKey={tileRows} fade={false} className="gui-bot-tiles-morph">
+					<div
+						className={`gui-bot-tiles${tiles.length === 0 && !canPin ? " gui-bot-tiles--empty" : ""}${dropZone === "tiles" ? " gui-bot-tiles--over" : ""}${canPin ? " gui-bot-tiles--armed" : ""}`}
+						role="group"
+						aria-label={t("agents.botsPinned")}
+						data-bot-zone="tiles"
+						// Column count follows the tiles, capped at three: a short row
+						// then centres as a block instead of hugging the left edge. The
+						// ghost takes the next column while a pin is in flight.
+						style={
+							{
+								"--tile-cols": Math.min(3, Math.max(1, tiles.length + (canPin ? 1 : 0) || 3)),
+							} as CSSProperties
+						}
+						{...zoneProps("tiles")}
+					>
+						{tiles.map(bot => (
+							<button
+								key={bot.id}
+								type="button"
+								className={`gui-bot-tile${dragId === bot.id ? " gui-bot-tile--dragging" : ""}${bot.main === true ? " gui-bot-tile--main" : ""}`}
+								data-bot-id={bot.id}
+								data-bot-tile={bot.main === true ? "main" : "pinned"}
+								title={bot.name}
+								aria-label={bot.main === true ? `${bot.name} · ${t("agents.botsMain")}` : bot.name}
+								aria-current={bot.id === selectedId ? "true" : undefined}
+								{...dragProps(bot)}
+								onClick={() => {
+									setSelectedId(bot.id);
+									void openBot(bot);
+								}}
+								onContextMenu={event => {
+									event.preventDefault();
+									setSelectedId(bot.id);
+									setMenu({ bot, point: { x: event.clientX, y: event.clientY } });
+								}}
+								onKeyDown={event => {
+									if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+									event.preventDefault();
+									setSelectedId(bot.id);
+									setMenu({ bot, anchor: event.currentTarget });
+								}}
+							>
+								{/* The face and its marks share ONE positioning context. The crown
+								 *  used to be placed against the whole tile, which also holds the
+								 *  name line — so it landed on the name whenever the face was
+								 *  drawn smaller than the tile. Anchoring the mark to the face
+								 *  itself is what makes it a corner OF the picture. */}
+								<span className="gui-bot-tile-mark">
+									<span
+										className="gui-bot-tile-face"
+										data-bot-face={bot.id}
+										style={faceBoxStyle(bot, { transition: true })}
+									>
+										<AgentAvatar
+											state={botFaceState(bot.activity, unread.has(bot.id))}
+											signals={botFaceSignals(bot.activity)}
+											size={64}
+											preset={faceOf(bot).preset}
+											seed={faceOf(bot).seed}
+											style={faceOf(bot).style}
+											tint={bot.color}
+											photoSrc={botPhotos[bot.id]}
+										/>
+									</span>
+									{/* One mark, on one tile. Being in this row already IS the
+									 *  pin — a star on every pinned tile repeats what the row
+									 *  says — so only the main bot's role is drawn, as the
+									 *  reference's chief badge: a star at the picture's
+									 *  bottom-right, ringed in the pane's own colour so it
+									 *  separates from whatever it covers. A role is read from
+									 *  the picture, not from a corner of the tile. */}
+									{bot.main === true ? (
+										<span className="gui-bot-tile-badge gui-bot-tile-badge--main" aria-hidden="true">
+											<svg viewBox="0 0 24 24" aria-hidden="true">
+												<path
+													d="M12 2.6l2.9 5.88 6.49.94-4.7 4.58 1.11 6.46L12 17.4l-5.8 3.06 1.11-6.46-4.7-4.58 6.49-.94z"
+													strokeLinejoin="round"
+												/>
+											</svg>
+										</span>
+									) : null}
+								</span>
+								<span className="gui-bot-tile-name">{bot.name}</span>
+								{/* The dot follows the bot, not the row: pinning one with unread
+								 *  lines must not hide them, which is what a row-only marker
+								 *  did. Top-left is the one corner neither the crown nor the
+								 *  pin star uses. */}
+								{unread.has(bot.id) ? (
+									<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
+								) : null}
+							</button>
+						))}
+						{/* The dragged bot PREVIEWS itself in this row while a pin would
+						 *  land here: the tile row IS the pinned zone, so the drop has to
+						 *  show what it will add rather than a box describing it. The
+						 *  preview carries the real face and name, dimmed, and takes no
+						 *  pointer events so the drop still reaches the zone behind it. */}
+						{canPin && drag !== null && (
+							<div className="gui-bot-tile gui-bot-tile--ghost" data-bot-ghost={drag.id} aria-hidden="true">
+								<span className="gui-bot-tile-face" style={faceBoxStyle(drag)}>
 									<AgentAvatar
-										state={botFaceState(bot.activity, unread.has(bot.id))}
-										signals={botFaceSignals(bot.activity)}
+										state={botFaceState(drag.activity)}
+										signals={botFaceSignals(drag.activity)}
 										size={64}
-										preset={faceOf(bot).preset}
-										seed={faceOf(bot).seed}
-										style={faceOf(bot).style}
-										tint={bot.color}
-										photoSrc={botPhotos[bot.id]}
+										preset={faceOf(drag).preset}
+										seed={faceOf(drag).seed}
+										style={faceOf(drag).style}
+										tint={drag.color}
+										photoSrc={botPhotos[drag.id]}
 									/>
 								</span>
-								{/* One mark, on one tile. Being in this row already IS the
-								 *  pin — a star on every pinned tile repeats what the row
-								 *  says — so only the main bot's role is drawn, as the
-								 *  reference's chief badge: a star at the picture's
-								 *  bottom-right, ringed in the pane's own colour so it
-								 *  separates from whatever it covers. A role is read from
-								 *  the picture, not from a corner of the tile. */}
-								{bot.main === true ? (
-									<span className="gui-bot-tile-badge gui-bot-tile-badge--main" aria-hidden="true">
-										<svg viewBox="0 0 24 24" aria-hidden="true">
-											<path
-												d="M12 2.6l2.9 5.88 6.49.94-4.7 4.58 1.11 6.46L12 17.4l-5.8 3.06 1.11-6.46-4.7-4.58 6.49-.94z"
-												strokeLinejoin="round"
-											/>
-										</svg>
-									</span>
-								) : null}
-							</span>
-							<span className="gui-bot-tile-name">{bot.name}</span>
-							{/* The dot follows the bot, not the row: pinning one with unread
-							 *  lines must not hide them, which is what a row-only marker
-							 *  did. Top-left is the one corner neither the crown nor the
-							 *  pin star uses. */}
-							{unread.has(bot.id) ? (
-								<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
-							) : null}
-						</button>
-					))}
-					{/* The dragged bot PREVIEWS itself in this row while a pin would
-					 *  land here: the tile row IS the pinned zone, so the drop has to
-					 *  show what it will add rather than a box describing it. The
-					 *  preview carries the real face and name, dimmed, and takes no
-					 *  pointer events so the drop still reaches the zone behind it. */}
-					{canPin && drag !== null && (
-						<div className="gui-bot-tile gui-bot-tile--ghost" data-bot-ghost={drag.id} aria-hidden="true">
-							<span className="gui-bot-tile-face" style={faceBoxStyle(drag)}>
-								<AgentAvatar
-									state={botFaceState(drag.activity)}
-									signals={botFaceSignals(drag.activity)}
-									size={64}
-									preset={faceOf(drag).preset}
-									seed={faceOf(drag).seed}
-									style={faceOf(drag).style}
-									tint={drag.color}
-									photoSrc={botPhotos[drag.id]}
-								/>
-							</span>
-							<span className="gui-bot-tile-name">{drag.name}</span>
-						</div>
-					)}
-				</div>
+								<span className="gui-bot-tile-name">{drag.name}</span>
+							</div>
+						)}
+					</div>
+				</HeightMorph>
 				{/* Rooms read as their own section, above the bots: a room is not a
 				 *  bot with extra members, it is a different thing to open — one
 				 *  shared timeline rather than one identity's conversation. */}
@@ -1706,7 +1778,7 @@ export default function BotLanePanel({
 				 *  here would make the lane claim something that is not a fleet
 				 *  member. */}
 				{rooms.length > 0 && (
-					<div className="gui-side-panel-section" role="group" aria-label={t("agents.groupsTitle")}>
+					<div className="gui-side-panel-section gui-bot-rooms" role="group" aria-label={t("agents.groupsTitle")}>
 						<div className="gui-side-panel-section-title">
 							<span>{t("agents.groupsTitle")}</span>
 							<span className="gui-side-panel-count">{rooms.length}</span>
@@ -1850,7 +1922,7 @@ export default function BotLanePanel({
 										tabIndex={0}
 										data-bot-id={bot.id}
 										aria-selected={bot.id === selectedId}
-										className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}${draggingId === bot.id ? " gui-bot-row--dragging" : ""}`}
+										className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}${dragId === bot.id ? " gui-bot-row--dragging" : ""}`}
 										title={bot.activity?.text}
 										data-archived={bot.archivedAt !== undefined ? "true" : undefined}
 										{...dragProps(bot)}

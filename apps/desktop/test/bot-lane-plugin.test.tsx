@@ -1073,6 +1073,47 @@ describe("BotLanePanel drag", () => {
 		});
 	});
 
+	it("keeps the ghost preview until the pin write lands, so the row never re-centres twice", async () => {
+		// The drop clears the drag at once, but the daemon answers later. If the
+		// preview died with the drag, `--tile-cols` collapsed for the length of
+		// the RPC (the main tile jumped right) and the committed tile jumped it
+		// back — measured as the tile row re-centring twice for one gesture.
+		const flags = Promise.withResolvers<{ ok: true }>();
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.list") {
+					return [fullIdentity({ id: "chief", main: true }), fullIdentity({ id: "a" })];
+				}
+				if (method === "bot.flags") return flags.promise;
+				return { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const tiles = container.querySelector<HTMLElement>("[data-bot-zone='tiles']")!;
+		const row = container.querySelector<HTMLElement>("[data-bot-zone='list'] [data-bot-id='a']")!;
+		const into = transfer();
+		await act(async () => row.dispatchEvent(drag("dragstart", into)));
+		await flush(2);
+		await act(async () => tiles.dispatchEvent(drag("dragover", into)));
+		await flush(2);
+		expect(container.querySelector<HTMLElement>("[data-bot-ghost]")?.dataset.botGhost).toBe("a");
+		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("2");
+
+		await act(async () => tiles.dispatchEvent(drag("drop", into)));
+		await flush(2);
+		// The write is still in flight: the ghost holds the column the drop will
+		// take, and no tile exists yet.
+		expect(container.querySelector<HTMLElement>("[data-bot-ghost]")?.dataset.botGhost).toBe("a");
+		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("2");
+		expect(container.querySelector("[data-bot-tile='pinned'][data-bot-id='a']") !== null).toBe(false);
+
+		flags.resolve({ ok: true });
+		await flush(4);
+		expect(container.querySelector("[data-bot-tile='pinned'][data-bot-id='a']") !== null).toBe(true);
+		expect(container.querySelector("[data-bot-ghost]") !== null).toBe(false);
+		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("2");
+	});
+
 	it("refuses a foreign payload, so a text drag never pins anything", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {
