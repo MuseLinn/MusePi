@@ -69,7 +69,11 @@ export class GitHubService implements DaemonService {
 		// (checks rollup, mergeability, review decision) drive the
 		// list's per-row status dots and the current-branch card.
 		// `state` passes through to gh (open|closed|merged|all,
-		// default open) for the board's state filter.
+		// default open) for the board's state filter. The board now
+		// always asks for `all` and narrows client-side by scope, so
+		// the limit is the one-fetch ceiling for every scope at once —
+		// 100 keeps recently merged PRs from crowding open ones out of
+		// a 50-row window.
 		const p = (params ?? {}) as { cwd?: string; state?: unknown };
 		// Session cwd when the caller passes it (GUI PR pane) — the
 		// host cwd is the daemon launch dir, which may be a different
@@ -83,7 +87,7 @@ export class GitHubService implements DaemonService {
 			"--state",
 			state,
 			"--limit",
-			"50",
+			"100",
 			"--json",
 			"number,title,author,isDraft,state,headRefName,baseRefName,createdAt,updatedAt,url,comments,statusCheckRollup,mergeable,mergeStateStatus,reviewDecision,additions,deletions,changedFiles,reviewRequests,assignees,labels",
 		]);
@@ -352,7 +356,7 @@ export class GitHubService implements DaemonService {
 			"view",
 			String(num),
 			"--json",
-			"number,title,body,state,author,labels,assignees,comments,url,createdAt,updatedAt,closedAt",
+			"number,title,body,state,author,labels,assignees,milestone,comments,url,createdAt,updatedAt,closedAt",
 		]);
 		if (res.exitCode === null) return { error: "gh CLI not installed" };
 		if (res.exitCode !== 0) {
