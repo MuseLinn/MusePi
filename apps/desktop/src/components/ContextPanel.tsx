@@ -432,6 +432,7 @@ export function ContextPanel({
 	onForkAt,
 	onJumpToEntry,
 	planShowRequest,
+	noteShowRequest,
 	overviewEntries,
 	overviewLoading,
 	overviewError,
@@ -554,6 +555,9 @@ export function ContextPanel({
 	 *  project-knowledge surface consumes it to open that plan once its list
 	 *  has loaded. Nonce-bumped by ChatView so a repeat re-opens. */
 	planShowRequest?: { directory: string; id: string; title: string; nonce: number } | null;
+	/** `knowledge` show on a note: expand that note in the notes list (same
+	 *  nonce contract as `planShowRequest`). */
+	noteShowRequest?: { directory: string; id: string; title: string; nonce: number } | null;
 	/** Open the settings surface at a section — the agent info tab's memory
 	 *  entrance uses it (`memory`). */
 	onOpenSettings?(section?: string): void;
@@ -1796,7 +1800,7 @@ export function ContextPanel({
 			(typeof bodyView === "string" && bodyView.startsWith("ext:")) ? (
 			<FadeScroll className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-1.5">
 				{bodyView === "notes" ? (
-					<NotesPane rpc={rpc} cwd={cwd} showPlanRequest={planShowRequest} />
+					<NotesPane rpc={rpc} cwd={cwd} showPlanRequest={planShowRequest} showNoteRequest={noteShowRequest} />
 				) : bodyView === "artifacts" ? (
 					/* Artifacts panel (设计板 W3): artifact.manifest.json
 					 * sidecars discovered by the daemon, each card opening

@@ -3761,6 +3761,7 @@ export const settings = {
 	"settings.knowledge": "项目知识",
 	"settings.knowledgeCallFailed": "知识操作失败",
 	"settings.knowledgePlanOpened": "已打开计划「{title}」",
+	"settings.knowledgeNoteOpened": "已打开笔记「{title}」",
 	"settings.knowledgeOpenPanel": "在项目知识中打开",
 	"1 minute": "1 分钟",
 	"10 items": "10 项",

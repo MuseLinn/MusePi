@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { openPlanFromChat } from "../../components/transcript/canvas-jump.js";
+import { openNoteFromChat, openPlanFromChat } from "../../components/transcript/canvas-jump.js";
 import { t } from "../../i18n/index.js";
 import type { ToolRenderer, ToolRenderProps } from "../types";
 import { isRecord, str } from "../util";
@@ -10,9 +10,10 @@ import { isRecord, str } from "../util";
  * Most actions need no card: the model already narrates "saved a note", and a
  * second box saying the same thing is noise. Two cases earn one:
  *
- *  - `show`: the whole point of the action is that the USER looks at the plan,
- *    so the card carries the jump into the project-knowledge panel. Without it
- *    the model would claim to have opened something the user never saw.
+ *  - `show`: the whole point of the action is that the USER looks at the plan
+ *    (or the expanded note), so the card carries the jump into the
+ *    project-knowledge panel. Without it the model would claim to have
+ *    opened something the user never saw.
  *  - a rejected call (conflict / unknown id): the reason is what the user needs
  *    to act on, and the generic error row hides it behind "error".
  */
@@ -23,6 +24,7 @@ interface KnowledgeDetails {
 	id?: string;
 	projectId?: string;
 	showPlan?: { id?: string; title?: string; directory?: string };
+	showNote?: { id?: string; title?: string; directory?: string };
 	todo?: { id?: string; text?: string; done?: boolean };
 }
 
@@ -37,12 +39,20 @@ function detailsOf(result: unknown): KnowledgeDetails {
 				directory: str(details.showPlan.directory) ?? undefined,
 			}
 		: undefined;
+	const showNote = isRecord(details.showNote)
+		? {
+				id: str(details.showNote.id) ?? undefined,
+				title: str(details.showNote.title) ?? undefined,
+				directory: str(details.showNote.directory) ?? undefined,
+			}
+		: undefined;
 	return {
 		action: str(details.action) ?? undefined,
 		kind: str(details.kind) ?? undefined,
 		id: str(details.id) ?? undefined,
 		projectId: str(details.projectId) ?? undefined,
 		showPlan,
+		showNote,
 		todo: isRecord(details.todo)
 			? {
 					id: str(details.todo.id) ?? undefined,
@@ -61,6 +71,14 @@ function planToShow(result: unknown): { id: string; title: string; directory: st
 	return { id: plan.id, title: plan.title ?? plan.id, directory: plan.directory };
 }
 
+/** The note a `show` call asked to expand in the panel, or null. */
+function noteToShow(result: unknown): { id: string; title: string; directory: string } | null {
+	const details = detailsOf(result);
+	const note = details.showNote;
+	if (!note?.id || !note.directory) return null;
+	return { id: note.id, title: note.title ?? note.id, directory: note.directory };
+}
+
 function Summary({ result }: ToolRenderProps): ReactNode {
 	if (result?.isError) {
 		// The reason (a conflict, a missing id) is the actionable part.
@@ -74,6 +92,10 @@ function Summary({ result }: ToolRenderProps): ReactNode {
 	if (details.action === "show" && details.showPlan) {
 		const title = details.showPlan.title ?? details.showPlan.id ?? "";
 		return <span>{t("settings.knowledgePlanOpened", { title })}</span>;
+	}
+	if (details.action === "show" && details.showNote) {
+		const title = details.showNote.title ?? details.showNote.id ?? "";
+		return <span>{t("settings.knowledgeNoteOpened", { title })}</span>;
 	}
 	if (details.todo) {
 		return <span>{`${details.todo.done ? "✓" : "○"} ${details.todo.text ?? ""}`}</span>;
@@ -97,6 +119,27 @@ function Summary({ result }: ToolRenderProps): ReactNode {
  * card explains that instead of offering a dead button.
  */
 function Body({ result }: ToolRenderProps): ReactNode {
+	const note = noteToShow(result);
+	if (note) {
+		return (
+			<button
+				type="button"
+				className="tr-canvas-jump"
+				onClick={() => openNoteFromChat(note.directory, note.id, note.title)}
+			>
+				<span className="tr-canvas-jump-icon" aria-hidden="true">
+					▤
+				</span>
+				<span className="tr-canvas-jump-text">
+					<span className="tr-canvas-jump-title">{note.title}</span>
+					<span className="tr-canvas-jump-sub">{t("settings.knowledgeOpenPanel")}</span>
+				</span>
+				<span className="tr-canvas-jump-arrow" aria-hidden="true">
+					→
+				</span>
+			</button>
+		);
+	}
 	const plan = planToShow(result);
 	if (!plan) return null;
 	// Same visual language as the board / scheduled-task jump cards: one chat →

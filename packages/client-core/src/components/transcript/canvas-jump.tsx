@@ -92,3 +92,13 @@ export function openPlanFromChat(directory: string, planId: string, title?: stri
 		}),
 	);
 }
+
+/** The note twin of {@link openPlanFromChat}: the shell opens the
+ *  project-knowledge surface on the notes section and expands that note. */
+export function openNoteFromChat(directory: string, noteId: string, title?: string): void {
+	window.dispatchEvent(
+		new CustomEvent("musepi-open-note", {
+			detail: { directory, id: noteId, title: title ?? "" },
+		}),
+	);
+}

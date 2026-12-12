@@ -56,6 +56,9 @@ interface PlanFile {
 	id: string;
 	title: string;
 	createdAt: string;
+	/** `## Steps` checklist progress from the daemon store; absent when the
+	 *  plan has no Steps section (never a made-up 0/0). */
+	steps?: { done: number; total: number };
 }
 
 interface NoteFile {
@@ -265,12 +268,15 @@ function NotesSection({
 	notes,
 	query,
 	onChanged,
+	openNoteRequest,
 }: {
 	rpc: RpcClient;
 	cwd: string;
 	notes: NoteFile[];
 	query: string;
 	onChanged(): void;
+	/** `knowledge` show: expand this note (nonce-keyed). */
+	openNoteRequest?: { id: string; nonce: number } | null;
 }): ReactNode {
 	const [composer, setComposer] = useState("");
 	const [composerH, setComposerH] = useState(() => readNum(COMPOSER_H_KEY, 160, 80, 400));
@@ -300,6 +306,14 @@ function NotesSection({
 	};
 
 	const [expandedId, setExpandedId] = useState<string | null>(null);
+	// `knowledge` show: expand the requested note once it is in the list. The
+	// expanded card's textarea autoFocuses, which also scrolls it into view.
+	const openNoteNonce = openNoteRequest?.nonce ?? 0;
+	useEffect(() => {
+		if (!openNoteRequest) return;
+		if (notes.some(n => n.id === openNoteRequest.id)) setExpandedId(openNoteRequest.id);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [openNoteNonce]);
 	const needle = query.trim().toLowerCase();
 	const filtered = needle ? notes.filter(n => n.body.toLowerCase().includes(needle)) : notes;
 
@@ -455,6 +469,12 @@ function TodosSection({
 	const removeTodo = (id: string): void => {
 		onPersist(todos.filter(t => t.id !== id));
 	};
+	/** Send the todo into the current chat: it lands as a composer quote (the
+	 *  selection-quote channel), so the user reviews and presses send — the
+	 *  panel never dispatches a prompt on its own. */
+	const sendTodo = (text: string): void => {
+		window.dispatchEvent(new CustomEvent("musepi-gui-quote-append", { detail: { text } }));
+	};
 	const clearDone = (): void => {
 		onPersist(todos.filter(t => !t.done));
 	};
@@ -545,6 +565,15 @@ function TodosSection({
 										<button
 											type="button"
 											className="gui-notes-todo-remove"
+											onClick={() => sendTodo(todo.text)}
+											title={t("general.sendTodoToChat")}
+											aria-label={t("general.sendTodoToChat")}
+										>
+											<Icon name="send-plane" className="h-3 w-3" />
+										</button>
+										<button
+											type="button"
+											className="gui-notes-todo-remove"
 											onClick={() => removeTodo(todo.id)}
 											title={t("general.removeTodo")}
 										>
@@ -578,6 +607,14 @@ function TodosSection({
 									onSelect: () => {
 										setTodoMenu(null);
 										void copyToClipboard(todoMenu.todo.text);
+									},
+								},
+								{
+									label: t("general.sendTodoToChat"),
+									icon: "send-plane",
+									onSelect: () => {
+										setTodoMenu(null);
+										sendTodo(todoMenu.todo.text);
 									},
 								},
 								{
@@ -646,7 +683,10 @@ function PlansSection({
 									title={plan.title}
 								>
 									<span className="gui-notes-plan-title">{plan.title}</span>
-									<span className="gui-notes-plan-date">{plan.createdAt}</span>
+									<span className="gui-notes-plan-date">
+										{plan.createdAt}
+										{plan.steps ? ` · ${plan.steps.done}/${plan.steps.total}` : ""}
+									</span>
 								</button>
 								<button
 									type="button"
@@ -784,12 +824,16 @@ export function NotesPane({
 	rpc,
 	cwd,
 	showPlanRequest,
+	showNoteRequest,
 }: {
 	rpc: RpcClient;
 	cwd: string;
 	/** `knowledge` show: open this plan for the user. Consumed on a nonce
 	 *  change so a repeat request re-opens; see {@link openPlanFromChat}. */
 	showPlanRequest?: { directory: string; id: string; title: string; nonce: number } | null;
+	/** `knowledge` show on a note: expand it in the list. Same nonce contract;
+	 *  see {@link openNoteFromChat}. */
+	showNoteRequest?: { directory: string; id: string; title: string; nonce: number } | null;
 }): ReactNode {
 	const { prompt } = usePrompt();
 	const { confirm } = useConfirm();
@@ -825,6 +869,9 @@ export function NotesPane({
 	// `knowledge` show asked for a plan that is not in the list: the panel says
 	// so instead of opening an empty editor (the model believes it showed one).
 	const [planMissing, setPlanMissing] = useState<string | null>(null);
+	/** Consumed `knowledge` show-note: NotesSection expands this id (nonce-keyed
+	 *  so a repeat request re-expands even after the user collapsed it). */
+	const [noteOpenRequest, setNoteOpenRequest] = useState<{ id: string; nonce: number } | null>(null);
 	const [todos, setTodos] = useState<TodoItem[]>([]);
 
 	const loadPlans = useCallback((): void => {
@@ -1010,6 +1057,30 @@ export function NotesPane({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [planShowNonce, cwd]);
 
+	// `knowledge` show on a note: switch to the notes section and hand the
+	// expansion to NotesSection once a fresh list confirms the note exists
+	// (the request can arrive before the list RPC answers, same race as the
+	// plan flow above). A missing note simply leaves the full list; there is
+	// no separate editor to strand empty.
+	const noteShowNonce = showNoteRequest?.nonce ?? 0;
+	useEffect(() => {
+		const request = showNoteRequest;
+		if (!request) return;
+		if (request.directory !== cwd) return;
+		let cancelled = false;
+		void (async () => {
+			const loaded = notes ?? (await rpc.request<{ notes?: NoteFile[] }>("notes.list", { cwd })).notes ?? [];
+			if (cancelled) return;
+			setNotes(loaded);
+			setSection("notes");
+			setNoteOpenRequest({ id: request.id, nonce: request.nonce });
+		})();
+		return () => {
+			cancelled = true;
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [noteShowNonce, cwd]);
+
 	// Cross-section search counts (filtered), per-section on the nav entries.
 	const needle = query.trim().toLowerCase();
 	const notesCount = notes ? notes.filter(n => !needle || n.body.toLowerCase().includes(needle)).length : 0;
@@ -1083,7 +1154,14 @@ export function NotesPane({
 			 * is open the editor scrolls itself and the column stops. */}
 			<div className={`min-h-0 min-w-0 flex-1 px-2.5 pb-3${planOpen ? " overflow-hidden" : " overflow-y-auto"}`}>
 				{section === "notes" && notes !== null && (
-					<NotesSection rpc={rpc} cwd={cwd} notes={notes} query={query} onChanged={loadNotes} />
+					<NotesSection
+						rpc={rpc}
+						cwd={cwd}
+						notes={notes}
+						query={query}
+						onChanged={loadNotes}
+						openNoteRequest={noteOpenRequest}
+					/>
 				)}
 				{section === "notes" && notes === null && (
 					<p className="px-2 pt-1 text-[12.5px] text-[var(--color-text-faint)]">{t("settings.loading")}…</p>

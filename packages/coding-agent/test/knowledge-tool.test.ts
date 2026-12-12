@@ -132,6 +132,9 @@ describe("knowledge tool", () => {
 		// must get the whole text back (user: agent 查不了笔记内容).
 		const shown = await tool.execute("c2", { action: "show", kind: "note", id: noteId! });
 		expect(textOf(shown)).toBe(body);
+		// Like a plan `show`, the details carry what the panel needs to put the
+		// note in front of the user (expand it in the notes list).
+		expect(shown.details?.showNote).toMatchObject({ id: noteId, title: "conclusion line", directory: CWD });
 
 		// A guessed id must fail loudly, and todo show must point at `list`.
 		await expect(tool.execute("c3", { action: "show", kind: "note", id: "nope-nope" })).rejects.toThrow();

@@ -3975,6 +3975,7 @@ export const settings = {
 	"settings.knowledge": "Project knowledge",
 	"settings.knowledgeCallFailed": "Knowledge call failed",
 	"settings.knowledgePlanOpened": "Opened plan “{title}”",
+	"settings.knowledgeNoteOpened": "Opened note “{title}”",
 	"settings.knowledgeOpenPanel": "Open in project knowledge",
 	"AGENTS.md": "AGENTS.md",
 	APFS: "APFS",

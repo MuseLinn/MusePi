@@ -69,6 +69,9 @@ export interface KnowledgeToolDetails {
 	todo?: { id: string; text: string; done: boolean };
 	/** Set by `show`: the plan the panel should open in front of the user. */
 	showPlan?: { id: string; title: string; directory: string };
+	/** Set by `show` on a note: the note the panel should expand in front of
+	 *  the user (same put-it-in-front-of-them contract as `showPlan`). */
+	showNote?: { id: string; title: string; directory: string };
 }
 
 function describeItem(item: { id: string; title?: string; text?: string; done?: boolean; body?: string }): string {
@@ -162,12 +165,17 @@ export class KnowledgeTool implements AgentTool<typeof knowledgeSchema, Knowledg
 				throw new Error("todo text is short — `list` returns it whole; show supports note and plan");
 			if (kind === "note") {
 				// `list` caps note previews at 80 chars; show returns the full
-				// body so the caller can answer "what does that note say".
+				// body so the caller can answer "what does that note say". It
+				// also carries showNote, so the panel expands the note in front
+				// of the user — the same contract as a plan `show` (only the
+				// destination differs: a note expands in its list, a plan opens
+				// its editor).
 				const note = await getNote(projectId, id);
 				if (!note) throw new Error(`no note with id ${id}`);
+				const title = note.body.split("\n")[0]?.trim().slice(0, 60) ?? "";
 				return {
 					content: [{ type: "text", text: note.body }],
-					details: { action, kind, id, projectId },
+					details: { action, kind, id, projectId, showNote: { id: note.id, title, directory } },
 				};
 			}
 			const plan = await getPlan(projectId, id);

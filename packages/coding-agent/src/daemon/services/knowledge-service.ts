@@ -20,6 +20,7 @@ import {
 	importLegacyTodos,
 	type KnowledgeTodo,
 	listTodos,
+	planSteps,
 	projectSlug,
 	replaceTodos,
 	updateTodo,
@@ -166,10 +167,14 @@ export class KnowledgeService implements DaemonService {
 			const id = f.slice(0, -3);
 			let title = id.split("-").slice(1).join("-") || id;
 			let createdAt = f.slice(0, 15);
+			let steps: { done: number; total: number } | undefined;
 			try {
 				const head = await fs.promises.readFile(path.join(dir, f), "utf8");
 				const heading = /^#\s+(.+)$/m.exec(head);
 				if (heading) title = heading[1]!.trim();
+				// Same `## Steps` progress the store's listPlans reports — the
+				// panel row shows it, so the RPC must not strip it.
+				steps = planSteps(head);
 			} catch {
 				// keep fallback title
 			}
@@ -179,7 +184,7 @@ export class KnowledgeService implements DaemonService {
 			} catch {
 				// keep filename date
 			}
-			plans.push({ id, title, createdAt });
+			plans.push({ id, title, createdAt, path: path.join(dir, f), steps });
 		}
 		return { plans: plans.reverse() };
 	}
@@ -190,8 +195,9 @@ export class KnowledgeService implements DaemonService {
 		const slug = await hashProjectPath(cwd);
 		if (!p.id || /[^a-zA-Z0-9-]/.test(p.id)) return { error: "invalid plan id" };
 		try {
-			const body = await fs.promises.readFile(path.join(getAgentDir(), "plans", slug, `${p.id}.md`), "utf8");
-			return { title: (/^#\s+(.+)$/m.exec(body)?.[1] ?? p.id).trim(), body };
+			const file = path.join(getAgentDir(), "plans", slug, `${p.id}.md`);
+			const body = await fs.promises.readFile(file, "utf8");
+			return { title: (/^#\s+(.+)$/m.exec(body)?.[1] ?? p.id).trim(), body, path: file, steps: planSteps(body) };
 		} catch {
 			return { error: "plan not found" };
 		}
