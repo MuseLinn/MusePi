@@ -551,9 +551,9 @@ export const settings = {
 	"settings.deepseekChatTitle": "DeepSeek web chats",
 	"settings.deepseekChatModeFile": "Upload export ZIP",
 	"settings.deepseekChatModeAccount": "Import from account",
-	"settings.deepseekChatZipPlaceholder": "Local path to deepseek_data-*.zip",
+	"settings.deepseekChatZipPlaceholder": "Path to deepseek_data-*.zip",
 	"settings.deepseekChatPickFile": "Choose file",
-	"settings.deepseekChatWorkspacePlaceholder": "Import into workspace (empty = current workspace)",
+	"settings.deepseekChatWorkspacePlaceholder": "Workspace (empty = current)",
 	"settings.deepseekChatImport": "Import DeepSeek chats",
 	"settings.deepseekChatAccountUnavailable":
 		"Account import needs a DeepSeek website account token on the daemon (MUSEPI_DEEPSEEK_CHAT_TOKEN); upload the ZIP instead when it is not configured.",

@@ -510,9 +510,9 @@ export const settings = {
 	"settings.deepseekChatTitle": "DeepSeek 官网会话",
 	"settings.deepseekChatModeFile": "上传导出 ZIP",
 	"settings.deepseekChatModeAccount": "从账号导入",
-	"settings.deepseekChatZipPlaceholder": "deepseek_data-*.zip 的本机路径",
+	"settings.deepseekChatZipPlaceholder": "deepseek_data-*.zip 路径",
 	"settings.deepseekChatPickFile": "选择文件",
-	"settings.deepseekChatWorkspacePlaceholder": "导入到工作区（留空 = 当前工作区）",
+	"settings.deepseekChatWorkspacePlaceholder": "工作区（留空 = 当前）",
 	"settings.deepseekChatImport": "导入 DeepSeek 会话",
 	"settings.deepseekChatAccountUnavailable":
 		"账号导入需要 daemon 配置 DeepSeek 官网账号令牌（环境变量 MUSEPI_DEEPSEEK_CHAT_TOKEN）；未配置时请用 ZIP 上传。",
