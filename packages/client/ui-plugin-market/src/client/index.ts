@@ -17,5 +17,7 @@ export {
 	saveMarketplaceDetailPreference,
 	saveMarketplaceViewPreferences,
 } from "./marketplace-preferences";
+export { PluginIcon } from "./PluginIcon";
+export { PluginInstallDialog } from "./PluginInstallDialog";
 export type { MarketplaceCardAction, MarketplaceCardEntry, MarketplaceSource } from "./types";
 export { hasDesignSystemContent, resolveCardIcon, upgradableVersions } from "./types";

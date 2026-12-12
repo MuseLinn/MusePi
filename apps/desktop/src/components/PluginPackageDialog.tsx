@@ -17,10 +17,11 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
-import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
 	ConfigFormSlotMount,
 	type ExtensionItem,
@@ -28,7 +29,6 @@ import {
 	SETTINGS_ITEM_SLOT_PREFIX,
 	type SlotComponent,
 } from "../lib/slot-host";
-import { PluginIcon } from "./PluginIcon";
 import { type PluginPackageEntry, sourceLevelLabel } from "./UnifiedPluginsView";
 
 export function PluginPackageDialog({

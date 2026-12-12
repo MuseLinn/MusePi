@@ -1,11 +1,11 @@
 import type { MarketplaceCardAction, MarketplaceCardEntry } from "@musepi/client-core";
 import { t, useScrollShadow } from "@musepi/client-core";
 import { MarketplaceVersionChoice, upgradableVersions } from "@musepi/client-ui-plugin-market/client";
+import { PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useRef, useState } from "react";
 import { openExternalUrl } from "../lib/electron";
-import { PluginIcon } from "./PluginIcon";
 import "../styles/gui-marketplace-detail.css";
 
 export interface MarketplaceDetailEntry extends MarketplaceCardEntry {

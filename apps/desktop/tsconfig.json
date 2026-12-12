@@ -36,6 +36,9 @@
 			],
 			"@musepi/client-ui-agents/src/*": [
 				"./../../packages/client/ui-agents/src/*"
+			],
+			"@musepi/client-ui-plugin-market/src/*": [
+				"./../../packages/client/ui-plugin-market/src/*"
 			]
 		}
 	}

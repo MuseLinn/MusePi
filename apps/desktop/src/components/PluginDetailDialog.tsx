@@ -1,10 +1,12 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { VoiceInputDevicePicker } from "@musepi/client-ui-composer/src/composer/VoiceInputDevicePicker";
+import { kindGlyph, PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { isSttDownloadEvent, isTtsDownloadEvent } from "@musepi/pi-wire";
 import { type ReactNode, useState } from "react";
-import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { ExtensionItem } from "../lib/slot-host";
 import {
 	hiddenTiersFromComponents,
@@ -14,7 +16,6 @@ import {
 	TTS_COMPONENT_TIERS,
 	TTS_TIER_META,
 } from "../plugins/settings-voice/page";
-import { kindGlyph, PluginIcon } from "./PluginIcon";
 import {
 	builtinDescription,
 	builtinDisplayName,
@@ -23,7 +24,6 @@ import {
 	pluginStateLabel,
 	sourceLevelLabel,
 } from "./UnifiedPluginsView";
-import { VoiceInputDevicePicker } from "@musepi/client-ui-composer/src/composer/VoiceInputDevicePicker";
 
 /**
  * 插件详情液态玻璃弹层（dsh 插件详情页 parity，交互形态按小袁总决策

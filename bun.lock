@@ -362,6 +362,7 @@
       "name": "@musepi/client-ui-plugin-market",
       "version": "0.8.0",
       "dependencies": {
+        "@musepi/client-core": "workspace:*",
         "@musepi/client-locale": "workspace:*",
         "@musepi/client-motion": "workspace:*",
         "@musepi/client-ui-primitives": "workspace:*",
