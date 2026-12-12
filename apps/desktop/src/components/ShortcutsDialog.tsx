@@ -1,3 +1,21 @@
+import {
+	closestCenter,
+	DndContext,
+	type DragEndEvent,
+	KeyboardSensor,
+	PointerSensor,
+	TouchSensor,
+	useSensor,
+	useSensors,
+} from "@dnd-kit/core";
+import {
+	arrayMove,
+	rectSortingStrategy,
+	SortableContext,
+	sortableKeyboardCoordinates,
+	useSortable,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { t } from "@musepi/client-core";
 import {
 	bindingLabel,
@@ -29,17 +47,75 @@ import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
  *   - The registry fires `SHORTCUTS_CHANGED_EVENT`, so a dialog left open
  *     while the user rebinds in Settings updates rather than going stale.
  *
- * Layout: sections flow through CSS multicol (`columns: 2`, groups kept
- * whole via `break-inside: avoid`), so the browser balances the column
- * heights while reading order stays column-major — the same order a
- * hand assignment would produce, without either column sitting half-empty
- * when the registry grows. Rebinding itself lives in 设置 → 快捷键; the
- * footer button there is the way in.
+ * Layout: two explicit columns split near the balance point by row weight
+ * (auto-arranged, recomputed on reorder) — not CSS multicol, which spawns
+ * implicit overflow columns inside a height-capped scroller instead of
+ * scrolling. Groups can be drag-reordered by their heading grip (the
+ * standardized @dnd-kit sortable); the order persists locally. Rebinding
+ * itself lives in 设置 → 快捷键; the footer button there is the way in.
  */
 
 interface ShortcutSection {
 	groupKey: string;
 	entries: ShortcutEntry[];
+}
+
+/** Drag-sort identity of a section (the ungrouped bucket needs a token). */
+const sectionIdOf = (section: ShortcutSection): string => section.groupKey || "__ungrouped";
+
+/** Persisted group order (drag-reorder). Unknown keys are dropped on read;
+ *  missing groups append in registry order. */
+const GROUP_ORDER_KEY = "musepi.shortcuts-group-order.v1";
+
+function loadGroupOrder(): string[] {
+	try {
+		const raw = localStorage.getItem(GROUP_ORDER_KEY);
+		if (!raw) return [];
+		const parsed = JSON.parse(raw) as unknown;
+		return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === "string") : [];
+	} catch {
+		return [];
+	}
+}
+
+/** One registry group as a sortable section: the grip on its heading is the
+ *  sole drag activator (magnetic snap via closestCenter + transform
+ *  transitions, the standardized @dnd-kit sortable used by the rail, queue
+ *  and favorites), so rows and chips stay clickable underneath. */
+function SortableShortcutSection({ section }: { section: ShortcutSection }): React.ReactNode {
+	const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+		id: sectionIdOf(section),
+	});
+	return (
+		<section
+			ref={setNodeRef}
+			style={transform ? { transform: CSS.Transform.toString(transform), transition } : undefined}
+			className={`gui-shortcut-section flex flex-col gap-1.5${isDragging ? " gui-shortcut-section--dragging" : ""}`}
+		>
+			<div className="gui-shortcut-group-head">
+				<button
+					type="button"
+					ref={setActivatorNodeRef}
+					className="gui-shortcut-grip"
+					title={t("general.dragReorder")}
+					aria-label={t("general.dragReorder")}
+					{...attributes}
+					{...listeners}
+				>
+					<Icon name="draggable" className="h-3.5 w-3.5" />
+				</button>
+				{section.groupKey && (
+					<h4 className="gui-shortcut-group">{t(section.groupKey as Parameters<typeof t>[0])}</h4>
+				)}
+			</div>
+			{section.entries.map(entry => (
+				<div key={entry.id} className="gui-shortcut-row">
+					<span className="gui-shortcut-label">{t(entry.labelKey as Parameters<typeof t>[0])}</span>
+					<kbd className="gui-shortcut-key">{bindingLabel(entry.id)}</kbd>
+				</div>
+			))}
+		</section>
+	);
 }
 
 export function ShortcutsDialog({
@@ -66,6 +142,7 @@ export function ShortcutsDialog({
 	const scrollRef = useRef<HTMLDivElement>(null);
 	useScrollShadow(scrollRef);
 
+	const [groupOrder, setGroupOrder] = useState<string[]>(loadGroupOrder);
 	const sections = useMemo<ShortcutSection[]>(() => {
 		const byGroup = new Map<string, ShortcutEntry[]>();
 		for (const entry of SHORTCUTS) {
@@ -76,10 +153,53 @@ export function ShortcutsDialog({
 			if (bucket) bucket.push(entry);
 			else byGroup.set(key, [entry]);
 		}
-		return [...byGroup].map(([groupKey, entries]) => ({ groupKey, entries }));
-	}, []);
+		const all = [...byGroup].map(([groupKey, entries]) => ({ groupKey, entries }));
+		const rank = new Map(groupOrder.map((key, index) => [key, index]));
+		const rankOf = (s: ShortcutSection): number => rank.get(sectionIdOf(s)) ?? Number.POSITIVE_INFINITY;
+		return all.sort((a, b) => rankOf(a) - rankOf(b));
+	}, [groupOrder]);
+
+	const sensors = useSensors(
+		useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+		useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
+		useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+	);
+	const onDragEnd = (event: DragEndEvent): void => {
+		const { active, over } = event;
+		if (!over || active.id === over.id) return;
+		const keys = sections.map(sectionIdOf);
+		const next = arrayMove(keys, keys.indexOf(String(active.id)), keys.indexOf(String(over.id)));
+		setGroupOrder(next);
+		try {
+			localStorage.setItem(GROUP_ORDER_KEY, JSON.stringify(next));
+		} catch {
+			// Storage unavailable: the reorder still holds for this open.
+		}
+	};
 
 	const paletteBinding = getEntry("search") ? bindingLabel("search") : "";
+
+	// Auto-balance split: sections keep registry (or dragged) order and fill
+	// the left column first; the split point minimizes the height difference
+	// (row count + heading allowance). Two explicit columns — not CSS
+	// multicol, which spawns implicit overflow columns inside a height-
+	// constrained scroller instead of overflowing vertically.
+	const splitAt = useMemo(() => {
+		const weight = (s: ShortcutSection): number => s.entries.length + 1.25;
+		const total = sections.reduce((sum, s) => sum + weight(s), 0);
+		let acc = 0;
+		let best = sections.length;
+		let bestDiff = Number.POSITIVE_INFINITY;
+		for (let i = 0; i <= sections.length; i++) {
+			const diff = Math.abs(total - acc * 2);
+			if (diff < bestDiff) {
+				bestDiff = diff;
+				best = i;
+			}
+			if (i < sections.length) acc += weight(sections[i]);
+		}
+		return best;
+	}, [sections]);
 
 	return (
 		<DialogFrame
@@ -98,26 +218,24 @@ export function ShortcutsDialog({
 			<div className="gui-scroll-frame gui-shortcuts-frame">
 				<div ref={scrollRef} className="gui-shortcuts-scroll">
 					<div className="gui-shortcuts-cols">
-						{sections.map(section => (
-							<section
-								key={section.groupKey || "ungrouped"}
-								className="gui-shortcut-section flex flex-col gap-1.5"
-							>
-								{section.groupKey && (
-									<h4 className="gui-shortcut-group">{t(section.groupKey as Parameters<typeof t>[0])}</h4>
-								)}
-								{section.entries.map(entry => (
-									<div key={entry.id} className="gui-shortcut-row">
-										<span className="gui-shortcut-label">{t(entry.labelKey as Parameters<typeof t>[0])}</span>
-										<kbd className="gui-shortcut-key">{bindingLabel(entry.id)}</kbd>
-									</div>
-								))}
-							</section>
-						))}
-						<ul className="gui-shortcut-tips">
-							<li>{t("general.shortcutTipsPalette", { shortcut: paletteBinding })}</li>
-							<li>{t("general.shortcutTipsRebind")}</li>
-						</ul>
+						<DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+							<SortableContext items={sections.map(sectionIdOf)} strategy={rectSortingStrategy}>
+								<div className="gui-shortcuts-col">
+									{sections.slice(0, splitAt).map(section => (
+										<SortableShortcutSection key={sectionIdOf(section)} section={section} />
+									))}
+								</div>
+								<div className="gui-shortcuts-col">
+									{sections.slice(splitAt).map(section => (
+										<SortableShortcutSection key={sectionIdOf(section)} section={section} />
+									))}
+									<ul className="gui-shortcut-tips">
+										<li>{t("general.shortcutTipsPalette", { shortcut: paletteBinding })}</li>
+										<li>{t("general.shortcutTipsRebind")}</li>
+									</ul>
+								</div>
+							</SortableContext>
+						</DndContext>
 					</div>
 				</div>
 				<ScrollEdgeBlur edge="top" />

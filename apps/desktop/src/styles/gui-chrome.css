@@ -3429,6 +3429,15 @@
 	max-height: min(88vh, 880px);
 	overflow: hidden;
 }
+/* The morph wrapper must continue the dialog's flex column (collab-dialog
+ * precedent): as a block it sizes to content, the scroll frame inside it
+ * never shrinks, and overflow clips instead of scrolling. */
+.gui-dialog.gui-dialog--shortcuts > .gui-dialog-morph {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
 /* .gui-dialog carries no padding of its own and DialogFrame renders children
  * bare, so without this the rows sit flush against both edges and the
  * `overflow: hidden` above shears the right-hand key chips. Left/right match
@@ -3463,16 +3472,22 @@
 	overflow-x: clip;
 	padding: 14px 12px 16px 16px;
 }
-/* Sections flow through CSS multicol: the browser balances the two columns
- * automatically while groups stay whole (break-inside below) and reading
- * order stays column-major. No manual column assignment to maintain — a new
- * registry group just joins the flow. */
+/* Two explicit columns split by the dialog's auto-balance pass. Not CSS
+ * multicol: inside a height-capped scroller multicol spawns implicit
+ * overflow columns past the right edge (clipped, unreachable) instead of
+ * overflowing vertically. */
 .gui-shortcuts-cols {
-	columns: 2;
-	column-gap: 32px;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0 32px;
+	align-items: start;
+}
+.gui-shortcuts-col {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
 }
 .gui-shortcut-section {
-	break-inside: avoid;
 	margin-bottom: 18px;
 }
 .gui-shortcuts-foot {
@@ -3484,7 +3499,7 @@
  * combos instead of listing them. */
 @media (max-width: 719px) {
 	.gui-shortcuts-cols {
-		columns: 1;
+		grid-template-columns: 1fr;
 	}
 }
 .gui-shortcut-group {
@@ -3493,6 +3508,48 @@
 	font-weight: 600;
 	letter-spacing: 0.02em;
 	color: var(--color-text-muted);
+}
+.gui-shortcut-group-head {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	margin-bottom: 8px;
+}
+.gui-shortcut-group-head .gui-shortcut-group {
+	margin: 0;
+}
+/* Section drag grip (standardized @dnd-kit sortable, hover-revealed like
+ * the model favorites grip): the heading row is the sole activator so rows
+ * and chips underneath stay clickable. */
+.gui-shortcut-grip {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	padding: 3px;
+	border: none;
+	background: transparent;
+	color: var(--color-text-faint);
+	cursor: grab;
+	touch-action: none;
+	opacity: 0;
+	transition:
+		opacity 120ms ease,
+		color 120ms ease;
+}
+.gui-shortcut-section:hover .gui-shortcut-grip,
+.gui-shortcut-grip:focus-visible {
+	opacity: 1;
+}
+.gui-shortcut-grip:active {
+	cursor: grabbing;
+}
+.gui-shortcut-grip:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+.gui-shortcut-section--dragging {
+	opacity: 0.6;
 }
 .gui-shortcut-row {
 	display: flex;

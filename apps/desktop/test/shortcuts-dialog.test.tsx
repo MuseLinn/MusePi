@@ -77,6 +77,17 @@ describe("ShortcutsDialog", () => {
 		}
 	});
 
+	test("a persisted group order applies on open (drag-reorder store)", async () => {
+		localStorage.setItem(
+			"musepi.shortcuts-group-order.v1",
+			JSON.stringify(["shortcut group editor", "shortcut group session"]),
+		);
+		const host = await render();
+		const headings = [...host.querySelectorAll(".gui-shortcut-group")].map(h => h.textContent);
+		expect(headings[0]).toBe("编辑器");
+		expect(headings).toContain("会话");
+	});
+
 	test("renders a heading per registry group", async () => {
 		const host = await render();
 		const headings = [...host.querySelectorAll(".gui-shortcut-group")].map(h => h.textContent);
@@ -117,7 +128,7 @@ describe("ShortcutsDialog", () => {
 	test("renders every group once in the balanced flow, and the tips exactly once", async () => {
 		const host = await render();
 		const groupCount = new Set(SHORTCUTS.map(s => s.groupKey ?? "")).size;
-		expect(host.querySelectorAll(".gui-shortcuts-cols > .gui-shortcut-section").length).toBe(groupCount);
+		expect(host.querySelectorAll(".gui-shortcuts-cols .gui-shortcut-section").length).toBe(groupCount);
 		// Failure mode if regressed: the tips live inside the per-column renderer,
 		// so both columns emitted the pair and the dialog showed it twice. A
 		// "> 0" assertion cannot see that; the count has to be exact.

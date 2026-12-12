@@ -224,17 +224,31 @@ export default {
 		},
 		async measure(body) {
 			const cols = body.querySelector(".gui-shortcuts-cols");
+			const scroller = body.querySelector(".gui-shortcuts-scroll");
+			const colHeights = [...body.querySelectorAll<HTMLElement>(".gui-shortcuts-col")].map(el =>
+				Math.round(el.getBoundingClientRect().height),
+			);
 			return {
 				edgeBands: countAll(body, ".gui-shortcuts-frame > .gui-edge-blur"),
 				manageButtons: countAll(body, ".gui-shortcuts-foot .gui-btn"),
-				columnCount: cols ? getComputedStyle(cols).columnCount : null,
-				sections: countAll(body, ".gui-shortcuts-cols > .gui-shortcut-section"),
+				columns: countAll(body, ".gui-shortcuts-cols > .gui-shortcuts-col"),
+				sections: countAll(body, ".gui-shortcuts-cols .gui-shortcut-section"),
+				colHeights,
+				scrollable: scroller ? scroller.scrollHeight > scroller.clientHeight + 4 : false,
+				scrollDims: scroller
+					? `vh=${window.innerHeight} ${scroller.scrollHeight}/${scroller.clientHeight} dialogH=${
+							body.querySelector(".gui-dialog--shortcuts")?.getBoundingClientRect().height
+						} frameH=${body.querySelector(".gui-shortcuts-frame")?.getBoundingClientRect().height}`
+					: "none",
+				gripCount: countAll(body, ".gui-shortcut-grip"),
 			};
 		},
 		expect: {
 			edgeBands: 2,
 			manageButtons: 1,
-			columnCount: "2",
+			columns: 2,
+			sections: { min: 7, max: 8 },
+			gripCount: { min: 6, max: 9 },
 		},
 	},
 } satisfies Record<string, GuiScenario>;
