@@ -1,0 +1,15 @@
+{
+	"name": "musepi-ui-deepseek-import",
+	"version": "0.1.0",
+	"private": true,
+	"description": "DeepSeek web-chat import section for the import dialog (ZIP upload or account export).",
+	"type": "module",
+	"musepi": {
+		"icon": "💬",
+		"label": "DeepSeek Chat Import",
+		"description": "Import DeepSeek web conversations into the import dialog.",
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

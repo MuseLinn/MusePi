@@ -1,0 +1,45 @@
+{
+	"name": "musepi-collab-devices",
+	"version": "0.8.0",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"description": "Authenticated-device directory for collab peers: presence, last seen, per-device revocation.",
+	"main": "./lib/index.js",
+	"types": "./lib/types/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./lib/types/index.d.ts",
+			"default": "./lib/index.js"
+		},
+		"./package.json": "./package.json",
+		"./*": "./*.ts"
+	},
+	"files": [
+		"lib",
+		"*.ts",
+		"*.tsx",
+		"*.md",
+		"*.json",
+		"locale",
+		"skills"
+	],
+	"peerDependencies": {
+		"@musepi/pi-coding-agent": "workspace:*",
+		"@deepseek-ai/cordis": "catalog:"
+	},
+	"scripts": {
+		"check": "tsgo -p tsconfig.json --noEmit"
+	},
+	"musepi": {
+		"label": "Collab Devices",
+		"labelZhCN": "远程设备目录",
+		"description": "Tracks which devices are connected over remote access and revokes them by device.",
+		"descriptionZhCN": "记录远程访问连入的设备（在线状态、读写权限），支持按设备吊销。",
+		"icon": "📱",
+		"scope": "host",
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

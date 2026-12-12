@@ -1,0 +1,46 @@
+{
+	"name": "musepi-tool-terminal",
+	"version": "0.8.0",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"description": "Visible persistent terminals: terminal_open/send/read/list/close/signal plus read-only user terminal views.",
+	"main": "./lib/index.js",
+	"types": "./lib/types/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./lib/types/index.d.ts",
+			"default": "./lib/index.js"
+		},
+		"./package.json": "./package.json",
+		"./*": "./*.ts"
+	},
+	"files": [
+		"lib",
+		"*.ts",
+		"*.tsx",
+		"*.md",
+		"*.json",
+		"locale",
+		"skills"
+	],
+	"peerDependencies": {
+		"@musepi/pi-coding-agent": "workspace:*"
+	},
+	"scripts": {
+		"check": "tsgo -p tsconfig.json --noEmit"
+	},
+	"musepi": {
+		"label": "Terminal Tools",
+		"labelZhCN": "终端工具",
+		"description": "Open visible persistent terminals the user can watch, take over, and hand back.",
+		"descriptionZhCN": "打开用户可见的持久终端，可旁观、接管与交还。",
+		"icon": "⌨️",
+		"extensions": [
+			"./index.ts"
+		],
+		"host": {
+			"readonly": true
+		}
+	}
+}

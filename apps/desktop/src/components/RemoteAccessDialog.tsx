@@ -1,12 +1,12 @@
 import type { RpcClient } from "@musepi/client-core";
 import { fmtDuration, t } from "@musepi/client-core";
-import { formatWhen } from "@musepi/client-core/src/lib/format";
 import { DialogFrame, Disclosure, Icon, Reveal } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openExternalUrl } from "../lib/electron";
 import { useConfirm } from "../lib/prompt-dialog";
 import { channelStateText } from "../lib/remote-access";
+import { SlotComponentHost } from "../lib/slot-host";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { QrCode } from "../vendor/qrcode";
 import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
@@ -18,19 +18,6 @@ interface RemoteAccessGuest {
 	name: string;
 	role: string;
 	readOnly: boolean;
-}
-
-interface RemoteAccessDevice {
-	id: string;
-	name: string;
-	kind?: string;
-	platform?: string;
-	browser?: string;
-	claimed: boolean;
-	canWrite: boolean;
-	online: boolean;
-	lastSeenAt: number;
-	revoked: boolean;
 }
 
 interface ShareEnd {
@@ -53,8 +40,6 @@ interface RemoteAccessInfo {
 	webLink?: string;
 
 	participants?: RemoteAccessGuest[];
-	/** Device directory rows for this daemon (claimed devices + live peers). */
-	devices?: RemoteAccessDevice[];
 	/** Wall-clock end of a time-limited share; absent when it runs until stopped. */
 	expiresAt?: number;
 	lastEnd?: ShareEnd;
@@ -271,16 +256,6 @@ export function RemoteAccessDialog({
 			setWebLink(null);
 		}
 	}, [rpc]);
-
-	const revokeDevice = async (device: RemoteAccessDevice): Promise<void> => {
-		if (!rpc) return;
-		const ok = await confirm(t("settings.revokeDeviceConfirm", { name: device.name }), t("settings.revokeDevice"), {
-			destructive: true,
-		});
-		if (!ok) return;
-		await rpc.request<{ ok: boolean }>("remote-access.revokeDevice", { deviceId: device.id }).catch(() => {});
-		await refresh();
-	};
 
 	const refreshExposures = useCallback(async (): Promise<void> => {
 		if (!rpc) return;
@@ -725,40 +700,7 @@ export function RemoteAccessDialog({
 										))}
 									</div>
 								) : null}
-								{(info?.devices?.length ?? 0) > 0 ? (
-									<div className="gui-collab-devices">
-										<div className="gui-collab-devices-title">{t("settings.remoteDevices")}</div>
-										{(info?.devices ?? []).map(device => (
-											<div key={device.id} className="gui-collab-device">
-												<span
-													className={`gui-collab-device-dot${device.online ? " is-on" : ""}`}
-													aria-hidden="true"
-												/>
-												<span className="gui-collab-device-main">
-													<span className="gui-collab-device-name">{device.name}</span>
-													<span className="gui-collab-device-meta">
-														{[device.platform, device.browser].filter(Boolean).join(" · ")}
-														{device.online
-															? ` · ${t("settings.deviceOnline")}`
-															: ` · ${t("settings.deviceLastSeen", { time: formatWhen(device.lastSeenAt) })}`}
-														{!device.canWrite ? ` · ${t("general.readOnly")}` : ""}
-													</span>
-												</span>
-												{device.revoked ? (
-													<span className="gui-collab-device-revoked">{t("settings.deviceRevoked")}</span>
-												) : (
-													<button
-														type="button"
-														className="gui-btn gui-btn-ghost gui-collab-device-revoke"
-														onClick={() => void revokeDevice(device)}
-													>
-														{t("settings.revokeDevice")}
-													</button>
-												)}
-											</div>
-										))}
-									</div>
-								) : null}
+								<SlotComponentHost rpc={rpc} slot="remoteAccess.devices" />
 								{error ? errorBlock : null}
 								{warningBlock}
 								{webLink ? (

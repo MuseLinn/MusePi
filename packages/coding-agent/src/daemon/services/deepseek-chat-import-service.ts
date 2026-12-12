@@ -62,6 +62,15 @@ export interface DeepseekChatImportServiceDeps {
 	accountFetch?: typeof fetch;
 	/** Session store directory override (tests keep imports out of the real store). */
 	sessionDir?: string;
+	/**
+	 * The `musepi-deepseek-chat-import` host plugin's core, when mounted.
+	 * The daemon-registered instance delegates to it so the plugin owns the
+	 * live job; absent (plugin disabled/not yet mounted) this instance runs
+	 * the job itself.
+	 */
+	hostedCore?: () => DeepseekChatImportService | undefined;
+	/** Mount host plugins before resolving `hostedCore`. */
+	prepare?: () => Promise<void>;
 }
 
 /** Limits snapshot reported to the import dialog. */
@@ -128,13 +137,28 @@ export class DeepseekChatImportService implements DaemonService {
 		this.#job?.controller.abort();
 	}
 
+	/** The hosted plugin core when it differs from this instance. */
+	#target(): DeepseekChatImportService {
+		const hosted = this.#deps.hostedCore?.();
+		return hosted !== undefined && hosted !== this ? hosted : this;
+	}
+
+	async #ensureHosted(): Promise<void> {
+		await this.#deps.prepare?.().catch(() => {});
+	}
+
 	/** The dialog's limits, including whether the account source is usable. */
 	limits(): DeepseekChatLimitsView {
+		const target = this.#target();
+		if (target !== this) return target.limits();
 		return { ...this.#limits, accountAvailable: this.#deps.accountToken() !== undefined };
 	}
 
 	/** Start a ZIP-file import. Refusals (busy/bad workspace) throw before a job exists. */
 	async importFile(params: { path?: string; cwd?: string }): Promise<{ jobId: string }> {
+		await this.#ensureHosted();
+		const target = this.#target();
+		if (target !== this) return target.importFile(params);
 		const archivePath = params?.path?.trim();
 		if (!archivePath) throw new DeepseekChatImportError("unreadable-archive", "no export ZIP path was given");
 		const workspace = await this.#resolveWorkspace(params?.cwd);
@@ -150,6 +174,9 @@ export class DeepseekChatImportService implements DaemonService {
 
 	/** Start an account import (export request → poll → download → import). */
 	async importAccount(params: { cwd?: string }): Promise<{ jobId: string }> {
+		await this.#ensureHosted();
+		const target = this.#target();
+		if (target !== this) return target.importAccount(params);
 		const token = this.#deps.accountToken();
 		if (token === undefined) {
 			throw new DeepseekChatImportError(
@@ -198,6 +225,8 @@ export class DeepseekChatImportService implements DaemonService {
 
 	/** Snapshot of the current/last job; an unknown id is an error, not empty state. */
 	status(params: { jobId?: string }): DeepseekChatImportJobState {
+		const target = this.#target();
+		if (target !== this) return target.status(params);
 		const job = this.#job;
 		if (!job || (params?.jobId !== undefined && params.jobId !== job.snapshot.jobId)) {
 			throw new Error(`unknown DeepSeek chat import job: ${params?.jobId ?? ""}`);
@@ -207,6 +236,8 @@ export class DeepseekChatImportService implements DaemonService {
 
 	/** Abort the running job (its server-side account export, if any, continues). */
 	cancel(params: { jobId?: string }): { ok: true } {
+		const target = this.#target();
+		if (target !== this) return target.cancel(params);
 		const job = this.#job;
 		if (job && (params?.jobId === undefined || params.jobId === job.snapshot.jobId)) {
 			job.controller.abort();

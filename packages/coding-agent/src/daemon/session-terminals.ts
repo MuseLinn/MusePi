@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { Terminal as HeadlessTerminal } from "@xterm/headless";
-import type { TerminalHandle } from "./terminal-registry";
+import { defaultTerminalRegistry, type TerminalHandle, type TerminalRegistry } from "./terminal-registry";
 
 /**
  * Session-owned terminals: the record store behind both the GUI dock
@@ -667,6 +667,111 @@ function sanitizeTitle(value: string | undefined): string | undefined {
 	const trimmed = value.trim();
 	if (trimmed.length === 0 || trimmed.length > TITLE_MAX_CHARS) return undefined;
 	return trimmed;
+}
+
+/** Settings read access the launcher needs (provider selection only). */
+export interface TerminalLauncherSettings {
+	getRaw(key: string): unknown;
+}
+
+export interface TerminalPtyLauncherDeps {
+	/** Live settings read (daemon RPC settings, or the plugin settings facade). */
+	readonly settings: () => Promise<TerminalLauncherSettings | null>;
+	/** Backend registry to resolve providers from. */
+	readonly registry?: TerminalRegistry;
+	/** Ensure provider component fibers are loaded before resolving. */
+	readonly prepare?: () => Promise<void>;
+}
+
+/**
+ * The default PTY launcher: provider resolution (manifest > settings >
+ * auto) and shell/env handling aligned with opencode ($SHELL → platform
+ * default, login shell for bash-likes, TERM/COLORTERM forced, Electron
+ * artifacts stripped). Shared by the daemon's TerminalService fallback and
+ * the `musepi-terminal` host plugin's session-terminals service, so both
+ * launch identically. An explicit argv (sandbox-confined shell) wins over
+ * the default shell pick.
+ */
+export function createTerminalPtyLauncher(deps: TerminalPtyLauncherDeps): TerminalPtyLauncher {
+	const registry = deps.registry ?? defaultTerminalRegistry;
+	return async request => {
+		await deps.prepare?.();
+		const path = await import("node:path");
+		const fs = await import("node:fs");
+		const platform = process.platform;
+		let command = request.command;
+		let args: string[] = request.args ? [...request.args] : [];
+		if (!command) {
+			command = process.env.SHELL || (platform === "win32" ? "powershell.exe" : "bash");
+			const base = path.basename(command).toLowerCase();
+			args = ["bash", "zsh", "sh", "dash", "ksh"].includes(base) ? ["-l"] : [];
+		}
+		let realCwd = request.cwd;
+		try {
+			if (!realCwd || !fs.statSync(realCwd).isDirectory()) realCwd = process.env.HOME || "/";
+		} catch {
+			realCwd = process.env.HOME || "/";
+		}
+		const env: Record<string, string> = {
+			...process.env,
+			TERM: "xterm-256color",
+			COLORTERM: "truecolor",
+			SHELL: command,
+			COLUMNS: String(request.cols),
+			LINES: String(request.rows),
+			// GUI-spawned daemons inherit Electron/node-child artifacts that
+			// would leak into every pty shell (ELECTRON_RUN_AS_NODE turns
+			// `node`/`npx` into Electron's node; NODE_CHANNEL_FD points at a
+			// dead IPC fd; BASH_ENV/ENV silently alter shell startup).
+			APPLE_SUPPRESS_DEVELOPER_TOOL_POPUP: "1",
+			GIT_TERMINAL_PROMPT: "0",
+		};
+		// Caller environment merges under the protected launch variables.
+		if (request.extraEnv) {
+			for (const [key, value] of Object.entries(request.extraEnv)) {
+				if (key === "TERM" || key === "COLORTERM" || key === "SHELL" || key === "COLUMNS" || key === "LINES")
+					continue;
+				env[key] = value;
+			}
+		}
+		for (const k of [
+			"ELECTRON_RUN_AS_NODE",
+			"NODE_CHANNEL_FD",
+			"BASH_ENV",
+			"BASH_XTRACEFD",
+			"ENV",
+			"ARGV0",
+		] as const) {
+			delete env[k];
+		}
+		if (platform === "win32") {
+			env.LC_ALL = "C.UTF-8";
+			env.LC_CTYPE = "C.UTF-8";
+			env.LANG = "C.UTF-8";
+		}
+
+		// No registered backend yet (host plugins not mounted): fall back to
+		// the builtin backends so a bare TerminalService still launches.
+		if (!registry.hasBackend("bun-pty") && !registry.hasBackend("node-pty")) {
+			const { registerBuiltinTerminalBackends } = await import("./terminal-provider.ts");
+			registerBuiltinTerminalBackends(registry);
+		}
+		const { getTerminalProvider, resolveTerminalProvider } = await import("./terminal-provider.ts");
+		const settings = await deps.settings().catch(() => null);
+		const manifestProvider = await (async () => {
+			try {
+				const { getSessionState } = await import("../assembly/index.ts");
+				return getSessionState().manifest?.seams.terminal?.provider ?? null;
+			} catch {
+				return null;
+			}
+		})();
+		const provider = getTerminalProvider(
+			resolveTerminalProvider((settings ?? { getRaw: () => undefined }) as never, manifestProvider ?? undefined),
+			registry,
+		);
+		return provider.open(realCwd, request.cols, request.rows, command, args, env);
+	};
 }
 
 /** Process-wide default registry (tools reach it without daemon wiring). */

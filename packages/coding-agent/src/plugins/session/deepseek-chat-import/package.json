@@ -1,0 +1,45 @@
+{
+	"name": "musepi-deepseek-chat-import",
+	"version": "0.8.0",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"description": "Import DeepSeek web chats from an exported ZIP or the signed-in account.",
+	"main": "./lib/index.js",
+	"types": "./lib/types/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./lib/types/index.d.ts",
+			"default": "./lib/index.js"
+		},
+		"./package.json": "./package.json",
+		"./*": "./*.ts"
+	},
+	"files": [
+		"lib",
+		"*.ts",
+		"*.tsx",
+		"*.md",
+		"*.json",
+		"locale",
+		"skills"
+	],
+	"peerDependencies": {
+		"@musepi/pi-coding-agent": "workspace:*",
+		"@deepseek-ai/cordis": "catalog:"
+	},
+	"scripts": {
+		"check": "tsgo -p tsconfig.json --noEmit"
+	},
+	"musepi": {
+		"label": "DeepSeek Chat Import",
+		"labelZhCN": "DeepSeek 会话导入",
+		"description": "Bring chat.deepseek.com conversations in from an exported ZIP or the signed-in account.",
+		"descriptionZhCN": "从官网导出的 ZIP 或已登录账号导入 DeepSeek 网页对话。",
+		"icon": "💬",
+		"scope": "host",
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

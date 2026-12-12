@@ -138,6 +138,15 @@ export const EXTENSION_SLOT_DECLARATION = {
 		 *  (`settings.general.item`): a feature contributes one row without a page
 		 *  of its own. One spelling — no legacy alias. */
 		"settings.general.item": { kind: "list", scope: "root" },
+		/** DeepSeek web-chat import block inside the import dialog
+		 *  (`import.deepseek`): one contributor owns the export-import
+		 *  section; the host picker renders nothing there without one. */
+		"import.deepseek": { kind: "single", scope: "root" },
+		/** Connected-devices list inside the remote-access dialog
+		 *  (`remoteAccess.devices`): one contributor owns the device rows
+		 *  and their revoke actions; the host share panel renders nothing
+		 *  there without one. */
+		"remoteAccess.devices": { kind: "single", scope: "root" },
 		// 输入区(见上表)。list 组在前、single 组在后;全部 session 作用域。
 		/** 整个输入卡本身(single):占住者渲染 hero/session 两种模式,
 		 *  宿主在无贡献或编译失败时渲染内建 Composer。 */

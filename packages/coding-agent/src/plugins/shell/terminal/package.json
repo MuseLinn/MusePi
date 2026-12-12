@@ -47,6 +47,11 @@
 				"id": "node-pty",
 				"entry": "./node-pty.ts",
 				"description": "Node PTY 终端后端。"
+			},
+			{
+				"id": "session-terminals",
+				"entry": "./session-terminals.ts",
+				"description": "会话终端服务：Agent 可见终端、屏幕渲染与交还状态机。"
 			}
 		],
 		"host": {

@@ -77,6 +77,7 @@ import { loadChannelBindings, saveChannelBindings } from "../channels/bindings";
 import { BUILTIN_PLUGINS, loadChannelPlugins } from "../channels/plugins";
 import { type ExposureStatus, exposureRegistry, LAN_EXPOSURE, lanExposureStatus } from "../collab/exposure";
 import { CollabDeviceDirectory } from "../collab/device-directory";
+import { getHostService } from "../extensibility/plugins/runtime/host-services";
 import { CollabHost } from "../collab/host";
 import { configuredExposure, ensureBuiltinExposures, findLanIpv4, LocalShareManager } from "../collab/local-share";
 import { PairCodes } from "../collab/pair-codes";
@@ -773,12 +774,20 @@ export class DaemonServer {
 		// ArchiveService 无宿主依赖：归档落 agent dir 下，随会话隔离走。
 		this.#services.register(new ArchiveService());
 		// DeepseekChatImportService：官网导出导入是 daemon 本地文件面（与 import.*
-		// 同命名空间）；账号凭据只从环境读，GUI 不接触令牌。
+		// 同命名空间）；账号凭据只从环境读，GUI 不接触令牌。活实例归
+		// `musepi-deepseek-chat-import` host 插件；本注册是其回退（插件未挂载
+		// 时自建核心），prepare 先挂 host 插件再解析。
 		this.#services.register(
 			new DeepseekChatImportService({
 				hostCwd: () => this.#host.cwd() ?? undefined,
 				accountToken: () => process.env.MUSEPI_DEEPSEEK_CHAT_TOKEN || undefined,
 				accountOrigin: process.env.MUSEPI_DEEPSEEK_CHAT_ORIGIN || undefined,
+				hostedCore: () =>
+					getHostService<{ core: DeepseekChatImportService }>("deepseekChatImport")?.core,
+				prepare: async () => {
+					await this.#getDynamicPlugins();
+					await this.#services.get<ExtensionService>("extensions").getExtensionRuntimeLoad();
+				},
 			}),
 		);
 		// BotService：身份目录随 agent dir，会话面接宿主——删除要连带 bot 自己的
@@ -1375,10 +1384,23 @@ export class DaemonServer {
 	 *  host ends, the exposure dies, or the TTL expires. */
 	#collab: CollabShare | null = null;
 
-	/** Device directory shared by every share this daemon hosts: device
-	 *  records and revocations survive individual shares (in-memory only —
+	/** Fallback device directory, used when the `musepi-collab-devices` host
+	 *  plugin is not mounted. The live directory is the plugin's instance
+	 *  (resolved per share in `#resolveDeviceDirectory`); records and
+	 *  revocations survive individual shares either way (in-memory only —
 	 *  a daemon restart forgets both, like a directory reload upstream). */
-	#deviceDirectory = new CollabDeviceDirectory();
+	#ownDeviceDirectory = new CollabDeviceDirectory();
+
+	/** The live device directory: the collab-devices host plugin's instance
+	 *  when mounted, else the daemon's own fallback. Mounts host plugins
+	 *  first (one-shot, cached by the runtime). */
+	async #resolveDeviceDirectory(): Promise<CollabDeviceDirectory> {
+		await this.#services
+			.get<ExtensionService>("extensions")
+			.getExtensionRuntimeLoad()
+			.catch(() => {});
+		return getHostService<{ directory: CollabDeviceDirectory }>("collabDevices")?.directory ?? this.#ownDeviceDirectory;
+	}
 
 	/** Why the last share ended. Clearing the live record is what makes
 	 *  `hosting:false` honest; this keeps the reason (tunnel detail, hint,
@@ -5232,7 +5254,7 @@ export class DaemonServer {
 					},
 				});
 				const collabHost = new CollabHost(stubCtx as never, collabMode, remoteApprovals);
-				collabHost.deviceDirectory = this.#deviceDirectory;
+				collabHost.deviceDirectory = await this.#resolveDeviceDirectory();
 				collabHost.onEnded = reason => {
 					if (this.#collab?.host === collabHost) void this.#stopShare(reason);
 				};
@@ -5357,14 +5379,14 @@ export class DaemonServer {
 				};
 			}
 			case "remote-access.devices": {
-				return { devices: this.#deviceDirectory.list() };
+				return { devices: (await this.#resolveDeviceDirectory()).list() };
 			}
 			case "remote-access.revokeDevice": {
 				const p = (params ?? {}) as { deviceId?: string };
 				if (!p.deviceId) throw new Error("deviceId required");
-				const disconnected =
-					this.#collab?.host.revokeDevice(p.deviceId) ?? this.#deviceDirectory.revoke(p.deviceId).length;
-				return { ok: true, disconnected, devices: this.#deviceDirectory.list() };
+				const directory = await this.#resolveDeviceDirectory();
+				const disconnected = this.#collab?.host.revokeDevice(p.deviceId) ?? directory.revoke(p.deviceId).length;
+				return { ok: true, disconnected, devices: directory.list() };
 			}
 			case "collab.pair.generate":
 			case "remote-access.pair.generate": {

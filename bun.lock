@@ -780,6 +780,14 @@
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
+    "packages/coding-agent/src/plugins/runtime/collab-devices": {
+      "name": "musepi-collab-devices",
+      "version": "0.8.0",
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "catalog:",
+        "@musepi/pi-coding-agent": "workspace:*",
+      },
+    },
     "packages/coding-agent/src/plugins/runtime/hmr": {
       "name": "musepi-hmr",
       "version": "0.8.0",
@@ -823,6 +831,14 @@
       "name": "musepi-shell-seats",
       "version": "0.8.0",
       "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
+      },
+    },
+    "packages/coding-agent/src/plugins/session/deepseek-chat-import": {
+      "name": "musepi-deepseek-chat-import",
+      "version": "0.8.0",
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "catalog:",
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
@@ -870,6 +886,13 @@
     },
     "packages/coding-agent/src/plugins/shell/tool-bash": {
       "name": "musepi-tool-bash",
+      "version": "0.8.0",
+      "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
+      },
+    },
+    "packages/coding-agent/src/plugins/shell/tool-terminal": {
+      "name": "musepi-tool-terminal",
       "version": "0.8.0",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
@@ -3774,6 +3797,8 @@
 
     "musepi-builtin-themes": ["musepi-builtin-themes@workspace:packages/coding-agent/src/plugins/style/builtin-themes"],
 
+    "musepi-collab-devices": ["musepi-collab-devices@workspace:packages/coding-agent/src/plugins/runtime/collab-devices"],
+
     "musepi-compaction-summary": ["musepi-compaction-summary@workspace:packages/coding-agent/src/plugins/workspace/compaction-summary"],
 
     "musepi-compaction-tiers": ["musepi-compaction-tiers@workspace:packages/coding-agent/src/plugins/workspace/compaction-tiers"],
@@ -3781,6 +3806,8 @@
     "musepi-computer": ["musepi-computer@workspace:packages/coding-agent/src/plugins/io/computer"],
 
     "musepi-context-notes": ["musepi-context-notes@workspace:packages/coding-agent/src/plugins/workspace/context-notes"],
+
+    "musepi-deepseek-chat-import": ["musepi-deepseek-chat-import@workspace:packages/coding-agent/src/plugins/session/deepseek-chat-import"],
 
     "musepi-delegation": ["musepi-delegation@workspace:packages/coding-agent/src/plugins/delegate/delegation"],
 
@@ -3897,6 +3924,8 @@
     "musepi-tool-security-scan": ["musepi-tool-security-scan@workspace:packages/coding-agent/src/plugins/capabilities/tool-security-scan"],
 
     "musepi-tool-task": ["musepi-tool-task@workspace:packages/coding-agent/src/plugins/delegate/tool-task"],
+
+    "musepi-tool-terminal": ["musepi-tool-terminal@workspace:packages/coding-agent/src/plugins/shell/tool-terminal"],
 
     "musepi-tool-todo": ["musepi-tool-todo@workspace:packages/coding-agent/src/plugins/workspace/tool-todo"],
 

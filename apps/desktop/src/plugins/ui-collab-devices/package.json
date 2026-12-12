@@ -1,0 +1,15 @@
+{
+	"name": "musepi-ui-collab-devices",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Connected devices list with per-device revocation for the remote access dialog.",
+	"type": "module",
+	"musepi": {
+		"icon": "📱",
+		"label": "Collab Devices",
+		"description": "Shows connected remote-access devices and lets the owner revoke one by device.",
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}
