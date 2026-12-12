@@ -158,6 +158,34 @@ export default function OverviewSettingsPage({ rpc, cwd }: SlotProps): ReactNode
 	}
 
 	const lessons = (memory?.status.projectLessons ?? 0) + (memory?.status.globalLessons ?? 0);
+	// Status readouts on the usage page's stat-card face. A null read shows
+	// the same "—" the usage cards use while loading; the lessons card hides
+	// while memory is off because the attention card above already says so.
+	const stats: Array<{ icon: string; label: string; value: string; sub?: string }> = [
+		{
+			icon: "ai-agent",
+			label: t("settings.overviewStatModels"),
+			value: models === null ? "—" : String(models),
+		},
+		{
+			icon: "robot",
+			label: t("settings.overviewStatBots"),
+			value: bots === null ? "—" : String(bots),
+		},
+		{
+			icon: "plug",
+			label: t("settings.overviewStatConnectors"),
+			value: connectors ? String(connectors.connected) : "—",
+			sub: connectors ? t("settings.overviewConnectorsTotal", { count: connectors.total }) : undefined,
+		},
+	];
+	if (memory?.id !== "off") {
+		stats.push({
+			icon: "brain",
+			label: t("settings.overviewStatLessons"),
+			value: memory ? String(lessons) : "—",
+		});
+	}
 	const quickLinks: Array<{ section: string; label: string; icon: string }> = [
 		{ section: "general", label: t("settings.general2"), icon: "settings-3" },
 		{ section: "model", label: t("settings.modelSettings"), icon: "ai-agent" },
@@ -168,67 +196,78 @@ export default function OverviewSettingsPage({ rpc, cwd }: SlotProps): ReactNode
 	];
 
 	return (
-		<div className="flex flex-col gap-4 px-1 py-1">
-			<div className="flex flex-col gap-2">
-				<div className="gui-group-label px-2">{t("settings.overviewTitle")}</div>
-				{attention.length === 0 ? (
-					<p className="px-2 text-[12.5px] text-[var(--color-text-faint)]">{t("settings.overviewAllClear")}</p>
-				) : (
-					attention.map(item => (
-						<div key={item.key} className="gui-knowledge-card flex items-center gap-2.5 px-3 py-2.5">
-							<Icon name={item.icon as never} className="h-4 w-4 flex-shrink-0" />
-							<span className="min-w-0 flex-1">
-								<span className="block truncate text-[13px] font-medium">{item.title}</span>
-								{item.body && (
-									<span className="block truncate text-[12px] text-[var(--color-text-faint)]">
-										{item.body}
-									</span>
-								)}
+		<div className="gui-overview">
+			<section className="gui-settings-section">
+				<h3 className="gui-settings-section-title">{t("settings.overviewTitle")}</h3>
+				<div className="gui-overview-list">
+					{attention.length === 0 ? (
+						<div className="gui-overview-attention">
+							<span className="gui-overview-tile gui-overview-tile--clear">
+								<Icon name="shield-check" />
 							</span>
-							{item.actionLabel && (
-								<button type="button" className="gui-btn gui-btn--sm flex-shrink-0" onClick={item.onAction}>
-									{item.actionLabel}
-								</button>
-							)}
+							<span className="gui-overview-attention-text">
+								<span className="gui-overview-attention-title">{t("settings.overviewAllClearTitle")}</span>
+								<span className="gui-overview-attention-body">{t("settings.overviewAllClear")}</span>
+							</span>
 						</div>
-					))
-				)}
-			</div>
+					) : (
+						attention.map(item => (
+							<div key={item.key} className="gui-overview-attention">
+								<span className="gui-overview-tile">
+									<Icon name={item.icon as never} />
+								</span>
+								<span className="gui-overview-attention-text">
+									<span className="gui-overview-attention-title">{item.title}</span>
+									{item.body && <span className="gui-overview-attention-body">{item.body}</span>}
+								</span>
+								{item.actionLabel && (
+									<button type="button" className="gui-btn gui-btn--sm" onClick={item.onAction}>
+										{item.actionLabel}
+									</button>
+								)}
+							</div>
+						))
+					)}
+				</div>
+			</section>
 
-			<div className="flex flex-wrap gap-2 px-2">
-				{bots !== null && (
-					<span className="gui-knowledge-card px-2.5 py-1.5 text-[12.5px]">
-						{t("settings.overviewBotsCount", { count: bots })}
-					</span>
-				)}
-				{connectors && (
-					<span className="gui-knowledge-card px-2.5 py-1.5 text-[12.5px]">
-						{t("settings.overviewConnectorsCount", { count: connectors.connected })}
-					</span>
-				)}
-				{memory && memory.id !== "off" && (
-					<span className="gui-knowledge-card px-2.5 py-1.5 text-[12.5px]">
-						{t("settings.overviewLessonsCount", { count: lessons })}
-					</span>
-				)}
-			</div>
+			<section className="gui-settings-section">
+				<h3 className="gui-settings-section-title">{t("settings.overviewStatusTitle")}</h3>
+				<div className="gui-overview-stats">
+					{stats.map(stat => (
+						<div key={stat.label} className="gui-stats-card">
+							<div className="gui-overview-stat-value" title={stat.value}>
+								{stat.value}
+							</div>
+							<div className="gui-overview-stat-label">
+								<Icon name={stat.icon as never} />
+								<span className="gui-overview-stat-label-name">{stat.label}</span>
+								{stat.sub && <span className="gui-overview-stat-sub">{stat.sub}</span>}
+							</div>
+						</div>
+					))}
+				</div>
+			</section>
 
-			<div className="flex flex-col gap-2">
-				<div className="gui-group-label px-2">{t("settings.overviewQuickTitle")}</div>
-				<div className="grid grid-cols-2 gap-2 px-2 sm:grid-cols-3">
+			<section className="gui-settings-section">
+				<h3 className="gui-settings-section-title">{t("settings.overviewQuickTitle")}</h3>
+				<div className="gui-overview-links">
 					{quickLinks.map(link => (
 						<button
 							key={link.section}
 							type="button"
-							className="gui-knowledge-card flex items-center gap-2 px-3 py-2.5 text-left text-[13px]"
+							className="gui-overview-link"
 							onClick={() => openSection(link.section)}
 						>
-							<Icon name={link.icon as never} className="h-4 w-4 flex-shrink-0" />
-							<span className="truncate">{link.label}</span>
+							<span className="gui-overview-tile gui-overview-tile--nav">
+								<Icon name={link.icon as never} />
+							</span>
+							<span className="gui-overview-link-label">{link.label}</span>
+							<Icon name="arrow-right-s" className="gui-overview-link-go" />
 						</button>
 					))}
 				</div>
-			</div>
+			</section>
 		</div>
 	);
 }

@@ -47,6 +47,7 @@ gui-main (flex ROW)
 - **内容列**:840px 居中,左右留白对称;内边距 `calc(32px * density) / calc(48px * density)`。
 - **分区**:`.gui-settings-section`(border-t 1px 分隔线,首区无分隔线)+ 标题/描述;字段行 `.gui-settings-field`(224px 标签列 grid,控件右对齐);开关行 `.gui-settings-row`。
 - 侧栏导航项、分组标题、下拉控件均按 openchamber 1.18 样式移植。
+- **总览页**(`ui-settings-overview`,默认落点):三个 `gui-settings-section` 小节,标题全部使用其他设置页开篇的 `gui-settings-section-title` 标准标题——**需要你注意的事**(实时派生的处理行,卡面与 `gui-agent-card` 同谱:警告色图标块 + 标题 + 可换行的说明 + 一个动作按钮;一切正常时是同一卡面的一行,强调色盾牌对勾块,不再是一行裸露的浅色小字)、**状态速览**(用量页 `gui-stats-card` 卡面的读数:可用模型、Bot、已连通连接器附总数小字、经验;数据未到时显示 `—`,记忆关闭时经验卡隐藏,因为上方提醒行已经表达了这个状态)、**快捷入口**(带图标块与随 hover + `:focus-visible` 点亮的箭头的导航按钮卡)。本页专属行归 `gui-overview.css`,卡面原样复用全屋配方。整页只读:修复在归属页面完成,状态卡是读数、不充当第二套导航(导航归快捷入口)。契约:`scripts/gui-probe-scenarios/settings-overview.tsx`(亮暗双主题、健康与待处理两种状态;第一小节标题钉死在标准标题几何上,旧的会话列表胶囊回来会被立刻抓住)。
 - **一页多组**:「会话与记忆」是第一个合并页。它的导航项(`session-memory`)用分段控件切换三组——会话行为与候选输入建议、记忆后端、预设提示词。记忆独占一屏,因为它带着后端、计数与维护操作;这一屏从上到下是同级的三个小节∶**后端**(先选后端,再把它自己的设置作为分组列在其下)、**工作区记忆**(`local` 后端的文件)与状态/维护。空闲整合开关位于**记忆维护**之下,而不是与后端选择并列——两者的依赖关系由分组表达,而不是靠文字说明。退役的 `sessions` / `memory` / `suggestions` 仍作为能力别名有效(`lib/settings-nav.ts`),扩展 slot `settings.tab.sessions` / `settings.tab.memory` 渲染在自己那一组里,而不是占满整页。
 
 ## 3. 主题体系(三个正交轴)

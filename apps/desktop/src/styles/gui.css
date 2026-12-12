@@ -16,6 +16,9 @@
 @import "./dot-level-meter.css";
 @import "./gui-connection.css";
 @import "./gui-settings.css";
+/* Settings overview page rows; after gui-settings.css so its card faces win
+ * ties against the shared settings recipes they build on. */
+@import "./gui-overview.css";
 @import "./gui-chat.css";
 /* The "this computer" window: its own surface with four tabs and a fixed
  * workplace footer. After the panel sheets so its `cw-` namespace wins inside
