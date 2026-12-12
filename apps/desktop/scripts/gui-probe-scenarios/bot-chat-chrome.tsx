@@ -19,7 +19,7 @@ import type { CSSProperties } from "react";
 import { t } from "@musepi/client-core";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
-import { ContextPanel } from "../../src/components/ContextPanel";
+import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
 import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import type { RpcClient } from "@musepi/client-core";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";

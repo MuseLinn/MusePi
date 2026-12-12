@@ -1,0 +1,23 @@
+{
+	"type": "module",
+	"name": "@musepi/client-ui-panel",
+	"version": "0.8.0",
+	"private": true,
+	"license": "Apache-2.0",
+	"description": "Right-panel shell: the context panel hosting panel.tab surfaces, section bodies and side sessions.",
+	"exports": {
+		".": "./src/index.ts",
+		"./client": "./src/client/index.ts",
+		"./src/*": "./src/*"
+	},
+	"dependencies": {
+		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-agents": "workspace:*",
+		"@musepi/client-ui-conversation": "workspace:*",
+		"@musepi/client-ui-layout": "workspace:*",
+		"@musepi/client-ui-primitives": "workspace:*",
+		"@musepi/client-ui-settings-form": "workspace:*",
+		"@musepi/pi-wire": "workspace:*",
+		"react": "catalog:"
+	}
+}

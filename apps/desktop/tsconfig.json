@@ -51,6 +51,9 @@
 			],
 			"@musepi/client-ui-connection/src/*": [
 				"./../../packages/client/ui-connection/src/*"
+			],
+			"@musepi/client-ui-panel/src/*": [
+				"./../../packages/client/ui-panel/src/*"
 			]
 		}
 	}

@@ -27,6 +27,7 @@ import {
 	pushEditorHistory,
 	updateEditorHistoryCurrent,
 } from "@musepi/client-core/src/lib/editor-navigation";
+import { copyToClipboard, openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import {
 	discardFilePreviewBuffer,
 	FILE_WORKSPACE_SURFACE,
@@ -81,7 +82,12 @@ import {
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { resolvePanelTabForPath } from "@musepi/client-core/src/lib/resource-tabs";
 import { useShellLayout } from "@musepi/client-core/src/lib/responsive-shell";
-import { resolveManagedBrowserPanelTab } from "@musepi/client-core/src/lib/slot-host-engine";
+import { selectPanelTabComponent } from "@musepi/client-core/src/lib/slot-core";
+import {
+	resolveManagedBrowserPanelTab,
+	SlotComponentHost,
+	SlotComponentMount,
+} from "@musepi/client-core/src/lib/slot-host-engine";
 import { surfaceGlyph } from "@musepi/client-core/src/lib/surface-glyphs";
 import {
 	AGENT_INFO_SURFACE,
@@ -99,6 +105,7 @@ import { SubagentAvatar } from "@musepi/client-ui-agents/src/client/SubagentAvat
 import { SubagentPanel, SubagentSessionView } from "@musepi/client-ui-agents/src/client/SubagentPanel";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { SideSessionView } from "@musepi/client-ui-conversation/src/client/SideSessionView";
+import { RIGHT_PANEL_SLOT } from "@musepi/client-ui-layout/client";
 import { PanelTabsEmptyState } from "@musepi/client-ui-layout/src/client/panel-tabs-empty-state";
 import { SurfaceTabStripSortable } from "@musepi/client-ui-layout/src/client/surface-tabs";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
@@ -127,11 +134,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { copyToClipboard, openExternalUrl } from "../lib/electron";
-import { RIGHT_PANEL_SLOT, SlotComponentHost, SlotComponentMount, selectPanelTabComponent } from "../lib/slot-host";
-import { JobsPane } from "../plugins/panel-jobs/JobsPane";
-import { BotManagePane } from "./BotManagePane";
-import { Composer } from "./Composer";
+import { JobsPane } from "./JobsPane";
 
 /** Electron <webview> tag (managed browser peer, mounted by
  *  ManagedBrowserHost): the DOM element exposes loadURL/executeJavaScript/etc.
@@ -435,6 +438,8 @@ export function ContextPanel({
 	onRoomSaved,
 	bot,
 	onBotSaved,
+	renderBotManagePane,
+	renderComposer,
 }: PanelShellProps): ReactNode {
 	// `??` is not enough here: the store's view always carries a cwd STRING, so a
 	// session opened without one hands us "" — a non-null value that would
@@ -1779,7 +1784,7 @@ export function ContextPanel({
 			})()
 		) : bodyView === "session" ? (
 			<SideSessionView
-				renderComposer={props => <Composer {...props} />}
+				renderComposer={renderComposer}
 				sessionId={bodyTab?.target ?? null}
 				label={bodyTab?.label ?? t("general.sideSession")}
 				readOnly={bodyTab?.readOnly === true}
@@ -1822,16 +1827,16 @@ export function ContextPanel({
 				// bot, and the person looks for those here. `bot !== undefined`
 				// is the LANE test (same as `room` above); a null value is the
 				// identity still loading or a bot that has been deleted.
-				bot ? (
+				bot && renderBotManagePane ? (
 					<FadeScroll className="min-h-0 flex-1 overflow-y-auto">
-						<BotManagePane
-							rpc={rpc}
-							bot={bot}
-							sessionId={snap?.sessionId}
-							activeTools={snap?.activeTools}
-							onSaved={onBotSaved}
-							onOpenKnowledge={() => onViewChange?.("notes")}
-						/>
+						{renderBotManagePane({
+							rpc,
+							bot,
+							sessionId: snap?.sessionId,
+							activeTools: snap?.activeTools,
+							onSaved: onBotSaved,
+							onOpenKnowledge: () => onViewChange?.("notes"),
+						})}
 					</FadeScroll>
 				) : (
 					<div className="gui-pane-tab-empty">

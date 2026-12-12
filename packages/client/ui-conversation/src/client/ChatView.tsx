@@ -90,6 +90,7 @@ import {
 } from "@musepi/client-core/src/lib/notification-requests";
 import { dispatchNotification } from "@musepi/client-core/src/lib/notify";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
+import type { BotManagePaneProps } from "@musepi/client-core/src/lib/panel-shell";
 import { panelTabId, toolPanelTabDescriptor } from "@musepi/client-core/src/lib/panel-tabs";
 import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "@musepi/client-core/src/lib/panel-width";
 import { type PendingToolCallWire, pendingToolCallsNotice } from "@musepi/client-core/src/lib/pending-tool-calls";
@@ -439,6 +440,7 @@ export function ChatView({
 	connectionState,
 	onReconnect,
 	renderComposer,
+	renderBotManagePane,
 	useExtensionScrollbarSkins: useScrollbarSkins = () => {},
 }: {
 	store: GuiSessionStore | null;
@@ -588,6 +590,9 @@ export function ChatView({
 	 *  attachment handoff and host-module registration live in the desktop
 	 *  wrapper). Absent renders the package SessionComposer directly. */
 	renderComposer?(props: ChatComposerProps): ReactNode;
+	/** Desktop bot-manage pane renderer, forwarded into the panel-shell
+	 *  payload (see PanelShellProps.renderBotManagePane). */
+	renderBotManagePane?(props: BotManagePaneProps): ReactNode;
 	/** Scrollbar-skin publishing hook injected by the desktop shell (the
 	 *  skins registry lives in ui-theme, which client-core cannot depend on
 	 *  without a cycle). Absent = skins are not published from this surface. */
@@ -6415,6 +6420,8 @@ export function ChatView({
 							slot={PANEL_SHELL_SLOT}
 							rpc={rpc}
 							panelShell={{
+								renderBotManagePane,
+								renderComposer,
 								snap,
 								rpc,
 								cwd: store?.cwd ?? project ?? "",

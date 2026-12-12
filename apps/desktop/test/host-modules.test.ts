@@ -31,7 +31,12 @@ describe("host module table", () => {
 	it("publishes exactly the contract keys on window.MusePiHostModules", () => {
 		const exposed = hostWindow().MusePiHostModules;
 		expect(exposed).toBeDefined();
-		expect(Object.keys(exposed ?? {}).sort()).toEqual(EXTENSION_HOST_MODULES.map(entry => entry.key).sort());
+		// One key may declare several import spellings (e.g. slot-host's
+		// desktop path plus its client-core subpaths); the published table
+		// holds each key once.
+		expect(Object.keys(exposed ?? {}).sort()).toEqual(
+			[...new Set(EXTENSION_HOST_MODULES.map(entry => entry.key))].sort(),
+		);
 	});
 
 	it("binds an instance for every contract key", () => {
@@ -118,10 +123,10 @@ describe("host module table", () => {
 	it("compiles the chat page against the host's shared modules instead of bundling them", async () => {
 		const { code } = await compileComponentModule(path.resolve("src/plugins/chat-view/page.tsx"));
 		expect(code).toContain('missing "slot-host"');
-		// The input card is its own host module; the page must bind to it rather
-		// than pull a second Composer (and its voice/suggestions deps) into the
-		// artifact.
-		expect(code).toContain('missing "composer"');
+		// The desktop Composer wrapper is no longer imported by the page: the
+		// host injects it via ChatViewProps.renderComposer, so the artifact
+		// carries only the package fallback composers. Shared store sheaths
+		// (prompt-dialog) must still bind the host instance, not bundle one.
 		expect(code).toContain('missing "client-core"');
 		expect(code).not.toContain("ConfirmContext");
 	}, 60_000);

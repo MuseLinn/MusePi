@@ -153,9 +153,12 @@ let slotHostBindingsRef: Record<string, unknown> | null = null;
 /**
  * Publish the host bindings (called once by the desktop shell shim at
  * module load) and re-assert the window bridges. Mounts call
- * `ensureSlotHostPublished` before importing a compiled module; with no
- * bindings published (a passive peer bundle) it is a no-op — the window
- * table belongs to the shell that owns the concrete host modules.
+ * `ensureSlotHostPublished` before importing a compiled module: the React
+ * and i18n globals are always (re)installed so a compiled artifact can
+ * evaluate even when no shell shim ran (peer/test bundles mount slots
+ * directly), while the bindings registration and host-module table publish
+ * happen only after a shell actually publishes its bindings — the table
+ * belongs to the shell that owns the concrete host modules.
  */
 export function publishSlotHost(bindings: Record<string, unknown>): void {
 	slotHostBindingsRef = bindings;
@@ -163,7 +166,7 @@ export function publishSlotHost(bindings: Record<string, unknown>): void {
 }
 
 function ensureSlotHostPublished(): void {
-	if (slotHostBindingsRef) exposeHostReact();
+	exposeHostReact();
 }
 
 function exposeHostReact(): void {
@@ -173,8 +176,10 @@ function exposeHostReact(): void {
 	(window as unknown as { MusePiReact: unknown }).MusePiReact = hostReactBindings;
 	(window as unknown as { MusePiReactDOM: unknown }).MusePiReactDOM = hostReactDOMBindings;
 	(window as unknown as { MusePiReactDOMClient: unknown }).MusePiReactDOMClient = hostReactDOMClientBindings;
-	if (slotHostBindingsRef) registerHostModule("slot-host", slotHostBindingsRef);
-	exposeHostModules();
+	if (slotHostBindingsRef) {
+		registerHostModule("slot-host", slotHostBindingsRef);
+		exposeHostModules();
+	}
 	// The plugin's other platform surface: its own translation namespace.
 	//
 	// A compiled plugin module cannot import from client-core, so the namespace

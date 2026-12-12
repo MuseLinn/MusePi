@@ -2,10 +2,10 @@ import "./happy-dom-shim"; // MUST be first: component modules define DOM classe
 import { describe, expect, it } from "bun:test";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
 import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
+import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
 import type { AgentSnapshot } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
 
 // 面板级 tab 状态替身（tab-primary 接线后 ContextPanel 从 panelTabs 派生 view，

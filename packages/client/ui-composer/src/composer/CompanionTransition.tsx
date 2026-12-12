@@ -6,8 +6,9 @@
  *  The layer is pointer-events: none and sits inside `.pet-window__pet`, so
  *  the pet stays hit-testable for the whole animation and the reported
  *  hitbox never moves. */
+
+import { ThinkingOrb } from "@musepi/client-core/src/vendor/thinking-orbs/index";
 import type { ReactNode } from "react";
-import { ThinkingOrb } from "@musepi/client-core/src/vendor/thinking-orbs";
 
 /** Enter: the sphere's settle and the particle convergence share one beat. */
 export const COMPANION_ENTER_MS = 420;

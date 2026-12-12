@@ -1,11 +1,14 @@
 import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t } from "@musepi/client-core";
+import {
+	type ComputerPermissionKind,
+	computerPermissionRows,
+} from "@musepi/client-core/src/lib/computer-permissions/rows";
+import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import type { IconName } from "@musepi/client-ui-primitives";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { type ComputerPermissionKind, computerPermissionRows } from "../lib/computer-permissions/rows";
-import { openExternalUrl } from "../lib/electron";
 
 const SYSTEM_PREFERENCE_URLS: Record<ComputerPermissionKind, string> = {
 	capture: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",

@@ -1,5 +1,5 @@
+import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
 import type { ReactNode } from "react";
-import { ContextPanel } from "../../components/ContextPanel";
 import type { SlotComponentProps } from "../../lib/slot-host";
 
 export default function RightPanelPage({ panelShell }: SlotComponentProps): ReactNode {

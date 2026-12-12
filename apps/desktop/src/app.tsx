@@ -240,6 +240,7 @@ import {
 import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
+import { BotManagePane } from "./components/BotManagePane";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import { Composer } from "./components/Composer";
@@ -6549,6 +6550,7 @@ function AppInner(): ReactNode {
 						rpc={rpc}
 						fallback={<ChatBootPlaceholder />}
 						chatView={{
+							renderBotManagePane: props => <BotManagePane {...props} />,
 							renderComposer: props => <Composer {...props} />,
 							useExtensionScrollbarSkins,
 							store,
@@ -7250,6 +7252,7 @@ function AppInner(): ReactNode {
 											rpc={rpc}
 											fallback={<ChatBootPlaceholder />}
 											chatView={{
+												renderBotManagePane: props => <BotManagePane {...props} />,
 												renderComposer: props => <Composer {...props} />,
 												useExtensionScrollbarSkins,
 												store,

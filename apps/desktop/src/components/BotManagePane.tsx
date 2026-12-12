@@ -32,7 +32,10 @@ import {
 	tintFromText,
 } from "@musepi/client-core/src/lib/bot-tints";
 import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
+import type { ComputerPlace } from "@musepi/client-core/src/lib/computer-place";
+import { currentFrame, findComputerTool } from "@musepi/client-core/src/lib/computer-viewer";
 import { BotLibraryPane } from "@musepi/client-ui-agents/src/client/BotLibraryPane";
+import { type ComputerTabId, ComputerWindow } from "@musepi/client-ui-agents/src/client/ComputerWindow";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { MemoryDialog } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
@@ -49,15 +52,12 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { ComputerPlace } from "../lib/computer-place";
-import { currentFrame, findComputerTool } from "../lib/computer-viewer";
 import { BotAppearancePicker } from "../plugins/bot-lane/appearance";
 import { BotPermissionPane } from "../plugins/bot-lane/BotPermissionPane";
 import { joinBotModel, splitBotModel } from "../plugins/bot-lane/bot-model-level";
 import { type BotChoiceOption, BotChoicePicker } from "../plugins/bot-lane/model-picker";
 import { useModelLadder } from "../plugins/bot-lane/use-model-ladder";
 import { BotComputerPane } from "./BotComputerPane";
-import { type ComputerTabId, ComputerWindow } from "./ComputerWindow";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 

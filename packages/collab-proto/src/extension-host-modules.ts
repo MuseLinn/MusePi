@@ -43,6 +43,15 @@ export const EXTENSION_HOST_MODULES = [
 	{ key: "update-ux", path: "lib/update-ux" },
 	{ key: "tooltips", path: "lib/tooltips" },
 	{ key: "slot-host", path: "lib/slot-host" },
+	/** The mount engine, registry subscription and pure selection moved to
+	 *  client-core; surfaces compiled from packages import those subpaths
+	 *  directly. They must still bind the ONE host slot-host instance (the
+	 *  desktop shim publishes engine + registry + selectors under this key),
+	 *  or the artifact bundles a second registry that never sees the shell's
+	 *  subscription. */
+	{ key: "slot-host", specifier: "@musepi/client-core/src/lib/slot-host-engine" },
+	{ key: "slot-host", specifier: "@musepi/client-core/src/lib/slot-registry" },
+	{ key: "slot-host", specifier: "@musepi/client-core/src/lib/slot-core" },
 	/** The unified input card: the chat-view plugin's composer seat and the
 	 *  host must render the SAME component module (one copy of its hooks and
 	 *  state wiring), and the artifact must not re-bundle it. */

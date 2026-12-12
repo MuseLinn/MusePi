@@ -21,12 +21,11 @@
 		"@musepi/client-ui-shell": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*",
 		"@musepi/client-ui-settings-form": "workspace:*",
+		"@musepi/client-ui-sidebar": "workspace:*",
 		"@musepi/client-ui-slots": "workspace:*",
 		"@musepi/client-ui-status": "workspace:*",
 		"lucide": "^1.29.0",
-		"lucide": "^1.29.0",
 		"lucide-react": "^1.24.0",
-		"morphicons": "^1.7.1",
 		"morphicons": "^1.7.1",
 		"react": "catalog:"
 	}

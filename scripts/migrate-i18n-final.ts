@@ -17,8 +17,8 @@ const cc: Record<string, string> = raw["client-core"] ?? {};
 
 const FILES = [
 	"apps/desktop/src/plugins/panel-artifacts/panel.tsx",
-	"apps/desktop/src/components/ComputerPermissionsDialog.tsx",
-	"apps/desktop/src/components/ContextPanel.tsx",
+	"packages/client/ui-agents/src/client/ComputerPermissionsDialog.tsx",
+	"packages/client/ui-panel/src/client/ContextPanel.tsx",
 	"apps/desktop/src/plugins/browser-ui/ManagedBrowserPane.tsx",
 	"apps/desktop/src/components/NavRail.tsx",
 	"packages/client/ui-composer/src/composer/OnboardingOverlay.tsx",

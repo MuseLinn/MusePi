@@ -1,5 +1,5 @@
 import * as clientCore from "@musepi/client-core";
-import * as clientCoreI18n from "@musepi/client-core/src/i18n";
+import * as clientCoreI18n from "@musepi/client-core/src/i18n/index.js";
 import * as actionToast from "@musepi/client-core/src/lib/action-toast";
 import * as agentSignals from "@musepi/client-core/src/lib/agent-signals";
 import * as botFace from "@musepi/client-core/src/lib/bot-face";

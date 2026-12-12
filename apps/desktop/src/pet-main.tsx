@@ -53,6 +53,11 @@ import {
 	useCompanionArt,
 	useCompanionDecor,
 } from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import {
+	COMPANION_ENTER_MS,
+	CompanionTransition,
+	type CompanionTransitionPhase,
+} from "@musepi/client-ui-composer/src/composer/CompanionTransition";
 import { AppWindow, ArrowUp, AudioLines, Camera, FilePlus, FileText, ImagePlus, Plus, SquarePen, X } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import {
@@ -66,11 +71,6 @@ import {
 	useState,
 } from "react";
 import { createRoot } from "react-dom/client";
-import {
-	COMPANION_ENTER_MS,
-	CompanionTransition,
-	type CompanionTransitionPhase,
-} from "./components/CompanionTransition";
 import { useDebouncedProximity } from "./lib/use-debounced-proximity";
 import { useSpringSize } from "./lib/use-spring-size";
 

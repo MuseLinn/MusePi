@@ -24,6 +24,8 @@
 		"morphicons": "^1.7.1",
 		"react": "catalog:",
 		"@musepi/client-ui-slots": "workspace:*",
+		"@musepi/pi-coding-agent": "workspace:*",
+		"@musepi/pi-utils": "catalog:",
 		"@musepi/pi-wire": "workspace:*"
 	}
 }

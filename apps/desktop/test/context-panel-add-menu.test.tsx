@@ -17,12 +17,16 @@ import { type GuiSessionState, GuiSessionStore } from "@musepi/client-core/src/l
 import { agentTabDescriptor, SURFACES } from "@musepi/client-core/src/lib/surfaces/registry";
 import { type UsePanelTabsResult, usePanelTabs } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
+import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
 import type { AgentSnapshot } from "@musepi/pi-wire";
 import { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { compileComponentModule } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
-import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
+// The compiled panel.shell artifact binds host modules off
+// window.MusePiHostModules; the desktop shim publishes that table at import
+// (ChatView no longer pulls it in transitively after moving to ui-conversation).
+import "../src/lib/slot-host";
 
 const originalLocale = getLocaleSnapshot();
 const originalElectronAPI = window.electronAPI;

@@ -20,9 +20,9 @@ import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ComputerPermissionsSection } from "../lib/computer-permissions/rows";
-import type { ComputerPlace } from "../lib/computer-place";
-import { ComputerPlaces, type ComputerTabId } from "./ComputerWindow";
+import { ComputerPermissionsSection } from "@musepi/client-core/src/lib/computer-permissions/rows";
+import type { ComputerPlace } from "@musepi/client-core/src/lib/computer-place";
+import { ComputerPlaces, type ComputerTabId } from "@musepi/client-ui-agents/src/client/ComputerWindow";
 
 interface ComputerCapabilities {
 	/** 屏幕捕获是否可用。 */
@@ -195,7 +195,12 @@ export function BotComputerPane({
 				<div className="bm-section-label">
 					<span>{t("tools.computerPreview")}</span>
 					{onOpenWindow ? (
-						<button type="button" className="bm-section-action" data-bot-computer-open="" onClick={() => onOpenWindow()}>
+						<button
+							type="button"
+							className="bm-section-action"
+							data-bot-computer-open=""
+							onClick={() => onOpenWindow()}
+						>
 							{t("tools.computerWindowOpen")}
 							<Icon name="arrow-right-s" className="bm-section-action-icon" />
 						</button>

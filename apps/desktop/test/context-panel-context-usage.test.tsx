@@ -3,10 +3,10 @@ import { describe, expect, it } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
 import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
+import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
 
 // context surface 契约:上下文卡片、按角色计数的统计卡、会话总计与最近助手消息的

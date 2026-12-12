@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
 import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
+import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
 
 // 后台作业区块契约(agents surface 内的折叠段):折叠时不挂载 JobsPane —— 因此不花

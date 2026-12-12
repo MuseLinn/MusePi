@@ -6,12 +6,28 @@
  */
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { PdfQuoteAnchor } from "@musepi/pi-wire";
+import type { ReactNode } from "react";
 import type { ToolRenderHost } from "../tool-render/types";
 import type { RoomSettingsValue } from "./room-settings";
 import type { RpcClient } from "./rpc";
 import type { GuiSessionState } from "./session-store";
 import type { SlotComponent } from "./slot-registry";
 import type { UsePanelTabsResult } from "./use-panel-tabs";
+
+/** Props of the desktop bot-manage pane, mirrored structurally so the shell
+ *  contract can inject its renderer without depending on the pane's home
+ *  package (the pane itself joins ui-agents with the computer cluster). */
+export interface BotManagePaneProps {
+	rpc: RpcClient;
+	bot: BotIdentity;
+	sessionId?: string;
+	computerEnabled?: boolean;
+	activeTools?: ReadonlyMap<string, { toolCallId: string; toolName: string; partialResult?: unknown }>;
+	approvalWaiting?: boolean;
+	onComputerChanged?(enabled: boolean): void;
+	onSaved?(next: BotIdentity): void;
+	onOpenKnowledge?(): void;
+}
 
 export interface PanelShellProps {
 	/** 无会话时的目录（欢迎页右栏）：会话内仍以 `snap.state.cwd` 为准。 */
@@ -134,4 +150,13 @@ export interface PanelShellProps {
 	/** The agent info tab's model list carries the same add-a-provider action
 	 *  the composer menu has. */
 	onAddProvider?(): void;
+	/** Desktop bot-manage pane renderer injected by the host shell (the pane
+	 *  still lives with the computer cluster on desktop). Absent renders
+	 *  the unavailable-identity state. */
+	renderBotManagePane?(props: BotManagePaneProps): ReactNode;
+	/** Desktop composer renderer forwarded to side-session surfaces. Typed
+	 *  loosely on purpose: the concrete props type lives in ui-composer,
+	 *  which client-core cannot depend on (cycle). */
+	// biome-ignore lint/suspicious/noExplicitAny: forwarded composer props (see above)
+	renderComposer?(props: any): ReactNode;
 }

@@ -4,9 +4,9 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
 import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
+import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
 
 // The single column and each split column must render their strip through the

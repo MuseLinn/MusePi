@@ -4,7 +4,7 @@ import {
 	loadExtensionWidgets,
 	registerExternalWidgets,
 } from "@musepi/client-core";
-import * as i18n from "@musepi/client-core/src/i18n";
+import * as i18n from "@musepi/client-core/src/i18n/index.js";
 import { initTooltips } from "@musepi/client-core/src/lib/tooltips";
 import { WidgetErrorBoundary } from "@musepi/client-core/src/widgets/error-boundary";
 import { type WidgetDef, widgetDef } from "@musepi/client-core/src/widgets/registry";
