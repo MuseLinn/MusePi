@@ -113,12 +113,14 @@ describe("CapabilitySidePanel in the rail's sidebar slot", () => {
 		expect(activeTab(container)).toBe("skills");
 	});
 
-	it("folds to zero width while keeping the panel mounted", async () => {
+	it("folds to the capsule rail while keeping the panel mounted", async () => {
 		const container = await mount(<CapabilitySidePanel width={256} collapsed />);
 		const slot = container.querySelector<HTMLElement>(".gui-capability-slot");
 		expect(slot?.classList.contains("gui-pane-side--collapsed")).toBe(true);
-		expect(slot?.style.width).toBe("0px");
-		expect(container.querySelector(".gui-side-panel-scroll")).not.toBeNull();
+		expect(slot?.style.width).toBe("var(--gui-side-capsule-w)");
+		expect(container.querySelector(".gui-side-capsule")).not.toBeNull();
+		expect(container.querySelectorAll(".gui-side-capsule-btn")).toHaveLength(4);
+		expect(container.querySelector(".gui-side-panel-scroll")).toBeNull();
 	});
 
 	it("follows the page's published tab and count projection", async () => {

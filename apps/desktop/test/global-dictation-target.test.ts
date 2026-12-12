@@ -8,10 +8,13 @@ function mainHarness() {
 		app: {},
 		BrowserWindow: class {},
 		globalShortcut: {},
-		screen: {},
+		screen: {
+			getCursorScreenPoint: () => ({ x: 0, y: 0 }),
+			getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 800, height: 600 } }),
+		},
 		clipboard: {},
 		shell: {},
-		path: {},
+		path: { join: (...parts: string[]) => parts.join("/") },
 		request: async () => ({}),
 		subscribe: () => {},
 		ensureDaemon: async () => true,
@@ -34,9 +37,25 @@ describe("global dictation target routing", () => {
 		};
 		const win = { webContents, isDestroyed: () => false };
 		let focusedWindow: unknown = win;
-		dictation.BrowserWindow = {
-			getFocusedWindow: () => focusedWindow,
-			getAllWindows: () => [win],
+		dictation.BrowserWindow = class FakeBrowserWindow {
+			webContents = { id: 99, send: () => {}, on: () => {}, isDestroyed: () => false, isLoading: () => false };
+			isDestroyed(): boolean {
+				return false;
+			}
+			isVisible(): boolean {
+				return false;
+			}
+			showInactive(): void {}
+			hide(): void {}
+			setPosition(): void {}
+			setAlwaysOnTop(): void {}
+			loadFile(): void {}
+			static getFocusedWindow(): unknown {
+				return focusedWindow;
+			}
+			static getAllWindows(): unknown[] {
+				return [win];
+			}
 		};
 		dictation.setDictationTarget({ sender: webContents }, { focused: true, active: false });
 		await dictation.toggle();

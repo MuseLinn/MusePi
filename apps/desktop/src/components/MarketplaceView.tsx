@@ -81,7 +81,7 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const bundledEntries = useMemo<MarketplaceCardEntry[]>(() => {
 		if (!registryData) return [];
 		const out: MarketplaceCardEntry[] = [];
-		for (const item of registryData.extensions) {
+		for (const item of registryData.extensions ?? []) {
 			if (item.kind !== "plugin-module") continue;
 			if (item.builtin !== true && item.source?.level !== "native") continue;
 			out.push({

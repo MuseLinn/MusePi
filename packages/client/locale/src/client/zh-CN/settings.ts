@@ -7619,6 +7619,8 @@ export const settings = {
 	Flat: "平铺",
 	"Press twice to toggle": "按两次切换",
 	"Hold while speaking": "说话时按住",
+	"Double-tap to talk hands-free": "双击免提说话",
+	"Hold or double-tap to talk hands-free": "按住或双击免提说话",
 	// ── Schema copy the desktop dictionary lacked (collab, sharing, misc) ──
 	"Raw text": "原始文本",
 	Summarized: "已摘要",

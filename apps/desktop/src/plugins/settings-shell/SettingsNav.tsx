@@ -504,7 +504,13 @@ export function navGroups(
 		}
 	}
 	if (options.contributionsKnown !== false) {
-		const claimed = new Set(extTabs.filter(c => c.id && !c.error).map(c => c.id as string));
+		// Alias entries (sessions / memory) claim their composite page
+		// (session-memory), same resolution as the takeover logic above.
+		const claimed = new Set(
+			extTabs
+				.filter(c => c.id && !c.error)
+				.map(c => (SECTION_ALIAS as Record<string, string | undefined>)[c.id as string] ?? (c.id as string)),
+		);
 		for (const group of groups) {
 			group.items = group.items.filter(item => !PLUGIN_OWNED_SECTIONS.has(item.id) || claimed.has(item.id));
 		}
