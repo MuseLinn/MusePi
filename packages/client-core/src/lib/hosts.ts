@@ -89,6 +89,22 @@ export function addressLabel(address: string): string {
 	return parts.relay ? `${parts.host} · ${t("settings.hostPathRelay")}` : parts.host;
 }
 
+/** ` · N 条线路` when a saved host carries alternate endpoints; empty otherwise. */
+export function routesSuffix(host: Pick<HostRecord, "candidates">): string {
+	return host.candidates.length > 1
+		? ` · ${t("settings.hostRoutesCount", { count: String(host.candidates.length) })}`
+		: "";
+}
+
+/**
+ * The one subtitle every saved-host surface shows: primary address (with the
+ * relay hint) plus the route count. Connect screen, settings list and the
+ * Harmony mirror all read the same words for the same computer.
+ */
+export function hostSubtitle(host: HostRecord): string {
+	return `${addressLabel(host.candidates[0]?.address ?? "")}${routesSuffix(host)}`;
+}
+
 function candidateFor(address: string, id = "primary"): HostCandidate {
 	let lan = false;
 	try {

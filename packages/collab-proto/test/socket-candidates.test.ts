@@ -102,8 +102,10 @@ describe("candidate walk", () => {
 		socket.connect();
 		expect(await until(() => opened)).toBe(true);
 		expect(socket.currentUrl).toBe(TUNNEL);
+		expect(socket.connectionState).toBe("open");
 		expect(attempts).toEqual([LAN, TUNNEL]);
 		socket.close();
+		expect(socket.connectionState).toBe("closed");
 	});
 
 	it("abandons a hanging candidate on the attempt timeout", async () => {

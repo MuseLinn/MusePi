@@ -111,6 +111,9 @@ export interface CollabSocketOptions {
 	plaintext?: boolean;
 }
 
+/** Explicit socket lifecycle (see #state). */
+export type CollabSocketState = "idle" | "dialing" | "open" | "backoff" | "closed";
+
 export class CollabSocket<TReceive, TSend = TReceive> {
 	/** Fires after every successful (re)connect. */
 	onOpen?: () => void;
@@ -145,6 +148,13 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 	#onlineHandler: (() => void) | null = null;
 	#backpressureDrainTimer: Timer | undefined;
 	#attempt = 0;
+	/**
+	 * Explicit lifecycle, written only through #setState:
+	 *   idle ─→ dialing ─→ open ─→ dialing (next candidate) / backoff ─→ dialing
+	 *     └────────────→ closed (intentional close or fatal failure)
+	 * `closed` is terminal until connect() re-arms the socket.
+	 */
+	#state: CollabSocketState = "idle";
 	/** Terminal state: intentional close or fatal failure. Cleared by connect(). */
 	#closed = false;
 	/** 4001 retry streak state; reset by every successful open. */
@@ -171,6 +181,17 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 		];
 	}
 
+	/** The only writer of #state (and of the derived #closed flag). */
+	#setState(next: CollabSocketState): void {
+		this.#state = next;
+		this.#closed = next === "closed";
+	}
+
+	/** Current lifecycle state (diagnostics/tests). */
+	get connectionState(): CollabSocketState {
+		return this.#state;
+	}
+
 	/** Candidate the live (or last attempted) socket dialled, without query. */
 	get currentUrl(): string | null {
 		return this.#currentUrl;
@@ -186,7 +207,6 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 
 	connect(): void {
 		if (this.#ws || this.#retryTimer) return;
-		this.#closed = false;
 		this.#attempt = 0;
 		this.#roomClosed = undefined;
 		this.#order = this.#attemptOrder();
@@ -222,7 +242,7 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 		this.#clearRetry();
 		this.#clearBackpressure();
 		const wasClosed = this.#closed;
-		this.#closed = true;
+		this.#setState("closed");
 		this.#pendingSends.length = 0;
 		const ws = this.#ws;
 		this.#ws = null;
@@ -237,6 +257,7 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 	}
 
 	#openSocket(): void {
+		this.#setState("dialing");
 		const index = this.#order[this.#orderPos] ?? 0;
 		const base = this.#candidates[index] as string;
 		this.#currentUrl = base;
@@ -265,6 +286,7 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 		ws.onopen = () => {
 			if (this.#ws !== ws) return;
 			this.#clearConnectTimer();
+			this.#setState("open");
 			this.#openedCurrent = true;
 			this.#preferredIndex = index;
 			this.#attempt = 0;
@@ -347,7 +369,7 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 				this.#advanceOrBackoff();
 				return;
 			}
-			this.#closed = true;
+			this.#setState("closed");
 			this.#pendingSends.length = 0;
 			this.onClose?.(fatalReason, false);
 			return;
@@ -357,7 +379,7 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 			this.#roomClosed ??= { since: now, retries: 0 };
 			this.#roomClosed.retries++;
 			if (!shouldRetryRoomClosed(this.#roomClosed, now)) {
-				this.#closed = true;
+				this.#setState("closed");
 				this.#pendingSends.length = 0;
 				this.onClose?.("room closed", false);
 				return;
@@ -396,7 +418,7 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 	/** Decryption failure: wrong key or corrupted frame. Never reconnect. */
 	#failFatal(reason: string): void {
 		if (this.#closed) return;
-		this.#closed = true;
+		this.#setState("closed");
 		this.#clearConnectTimer();
 		this.#clearRetry();
 		this.#clearBackpressure();
@@ -414,6 +436,7 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 	}
 
 	#scheduleRetry(): void {
+		this.#setState("backoff");
 		const base = Math.min(BACKOFF_BASE_MS * 2 ** this.#attempt, BACKOFF_MAX_MS);
 		this.#attempt++;
 		const delay = base * (0.75 + Math.random() * 0.5);

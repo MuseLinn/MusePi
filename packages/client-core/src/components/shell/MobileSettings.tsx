@@ -20,8 +20,8 @@ import { useBackLayer } from "../../lib/back-stack";
 import { isHarmonyShell, isNativeShell } from "../../lib/capacitor";
 import type { ConnectionPhase, SessionClient } from "../../lib/client";
 import {
-	addressLabel,
 	hostIdForLink,
+	hostSubtitle,
 	loadResolvedHosts,
 	type ResolvedHost,
 	removeHost,
@@ -275,7 +275,7 @@ function MobileComputers({
 									<span className="sh-mobile-computer-label">{host.label}</span>
 									{isCurrent && <span className="sh-mobile-computer-cur">{t("settings.current")}</span>}
 								</span>
-								{address !== "" && <span className="sh-mobile-computer-addr">{addressLabel(address)}</span>}
+								{address !== "" && <span className="sh-mobile-computer-addr">{hostSubtitle(host)}</span>}
 							</span>
 						</button>
 						<button

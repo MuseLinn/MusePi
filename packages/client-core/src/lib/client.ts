@@ -146,8 +146,6 @@ export interface PeerSnapshot {
 	uiRequestPending: boolean;
 	/** Pending tool approval shared by the daemon host and writable peers. */
 	approvalRequest: ApprovalRequest | null;
-	/** Candidate endpoint the live (or last attempted) socket dialled; null on the host transport. */
-	routeAddress?: string | null;
 }
 const TRANSCRIPT_TIMEOUT_MS = 10_000;
 /** Mirrors the TUI peer's WELCOME_TIMEOUT_MS: a host that never answers hello ends the join. */
@@ -251,6 +249,17 @@ export class PeerClient {
 	#welcomeTimer: Timer | null = null;
 	#snapshotProgressTimer: Timer | null = null;
 
+	/**
+	 * Connection lifecycle. Legal transitions (enforced only by convention at
+	 * the single assignment point {@link PeerClient.#setPhase}; every other
+	 * field mutation commits through #commit):
+	 *
+	 *   connecting ─→ waiting ─→ live ─→ reconnecting ─→ waiting/live/workspace
+	 *       │           │         │            │
+	 *       ├→ workspace┤         ├→ workspace ┤→ ended (terminal)
+	 *       └───────────┴─────────┴────────────┘
+	 *   ended ─→ connecting   (only via an explicit connect() rejoin)
+	 */
 	#phase: ConnectionPhase = "connecting";
 	#endedReason: string | null = null;
 	#header: SessionHeader | null = null;
@@ -315,7 +324,7 @@ export class PeerClient {
 
 	connect(): void {
 		if (this.#phase === "ended") {
-			this.#phase = "connecting";
+			this.#setPhase("connecting");
 			this.#endedReason = null;
 			this.#commit();
 		}
@@ -344,6 +353,11 @@ export class PeerClient {
 	/** Cached stable reference; replaced (with fresh collection refs) per applied frame. */
 	getSnapshot(): PeerSnapshot {
 		return this.#snapshot;
+	}
+
+	/** The only writer of #phase — see the transition table at its declaration. */
+	#setPhase(next: ConnectionPhase): void {
+		this.#phase = next;
 	}
 
 	/** True when this peer joined in plaintext mode (no E2E encryption). */
@@ -473,7 +487,7 @@ export class PeerClient {
 		this.#compacting = false;
 		this.#roundDurations = new Map();
 		this.#clearUiRequests();
-		if (sessionId !== null) this.#phase = "waiting";
+		if (sessionId !== null) this.#setPhase("waiting");
 		this.#socket.send({ t: "workspace-select", sessionId });
 		this.#commit();
 	}
@@ -578,7 +592,7 @@ export class PeerClient {
 		// the `workspace` handler, not here, because the host only admits this
 		// peer once it has processed our `hello`.
 		this.#refocusOnWelcome = this.#everConnected && this.#focusedSessionId !== null;
-		this.#phase = this.#everConnected ? "reconnecting" : "waiting";
+		this.#setPhase(this.#everConnected ? "reconnecting" : "waiting");
 		this.#everConnected = true;
 		this.#commit();
 	}
@@ -596,7 +610,7 @@ export class PeerClient {
 			`collab: socket closed reason=${reason} willReconnect=${willReconnect} phase=${this.#phase} focused=${this.#focusedSessionId ?? "none"}`,
 		);
 		if (willReconnect) {
-			this.#phase = "reconnecting";
+			this.#setPhase("reconnecting");
 			this.#commit();
 			return;
 		}
@@ -629,7 +643,7 @@ export class PeerClient {
 		);
 		this.#clearWelcomeTimer();
 		this.#clearSnapshotProgressTimer();
-		this.#phase = "ended";
+		this.#setPhase("ended");
 		this.#endedReason = reason;
 		for (const [, pending] of this.#pendingTranscripts) {
 			clearTimeout(pending.timer);
@@ -724,7 +738,7 @@ export class PeerClient {
 				this.#clearWelcomeTimer();
 				if (frame.entryCount === 0) {
 					this.#clearSnapshotProgressTimer();
-					this.#phase = "live";
+					this.#setPhase("live");
 				} else {
 					this.#armSnapshotProgressTimer();
 				}
@@ -737,7 +751,7 @@ export class PeerClient {
 				this.#entries = [...this.#entries, ...frame.entries];
 				if (frame.final) {
 					this.#clearSnapshotProgressTimer();
-					this.#phase = "live";
+					this.#setPhase("live");
 				} else {
 					this.#armSnapshotProgressTimer();
 				}
@@ -858,7 +872,7 @@ export class PeerClient {
 				// to KEEP.
 				if (this.#focusedSessionId === null) {
 					this.#clearApprovals();
-					this.#phase = "workspace";
+					this.#setPhase("workspace");
 				} else if (this.#refocusOnWelcome) {
 					// The host has now processed our hello, so a select lands.
 					this.#refocusOnWelcome = false;
@@ -890,7 +904,7 @@ export class PeerClient {
 				// A failed workspace focus returns the peer to the directory.
 				if (this.#workspace !== null && this.#focusedSessionId !== null) {
 					this.#focusedSessionId = null;
-					this.#phase = "workspace";
+					this.#setPhase("workspace");
 				}
 				this.#pushNotice("error", frame.message);
 				break;
@@ -1102,7 +1116,6 @@ export class PeerClient {
 			uiRequest: this.#uiRequest,
 			uiRequestPending: this.#uiRequestPending,
 			approvalRequest: this.#approvalRequest,
-			routeAddress: this.#routeAddress,
 		};
 	}
 

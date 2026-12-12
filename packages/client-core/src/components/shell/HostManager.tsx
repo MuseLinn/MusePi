@@ -13,6 +13,7 @@ import {
 	type ResolvedHost,
 	removeHost,
 	renameHost,
+	routesSuffix,
 } from "../../lib/hosts";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
 import { phaseLabel } from "./phase-label";
@@ -246,8 +247,7 @@ export function HostManager({
 													<span className="sh-switcher-label">{host.label}</span>
 													<span className="sh-switcher-host">
 														{addressParts(host.candidates[0]?.address ?? "").host}
-														{host.candidates.length > 1 &&
-															` · ${t("settings.hostRoutesCount", { count: String(host.candidates.length) })}`}
+														{routesSuffix(host)}
 													</span>
 												</button>
 											)}

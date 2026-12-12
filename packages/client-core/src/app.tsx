@@ -45,7 +45,7 @@ import { CompatSlotHost } from "./lib/compat-slot-host";
 import { useConnectionHealth } from "./lib/connection-health";
 import { electronBridge } from "./lib/electron-bridge";
 import { HostClient } from "./lib/host-client";
-import { addressParts, loadResolvedHosts } from "./lib/hosts";
+import { loadResolvedHosts } from "./lib/hosts";
 import { enableNativeGlass } from "./lib/native-glass";
 import { mountHostExtensions } from "./lib/peer-artifacts";
 import { useShellLayout } from "./lib/responsive-shell";
@@ -1011,7 +1011,6 @@ function Session({
 	// plane (entries/stream/activeTools) — those live in TranscriptPane.
 	const phase = usePeerSelector(client, s => s.phase);
 	const endedReason = usePeerSelector(client, s => s.endedReason);
-	const routeAddress = usePeerSelector(client, s => s.routeAddress ?? null);
 	const header = usePeerSelector(client, s => s.header);
 	const state = usePeerSelector(client, s => s.state);
 	const agents = usePeerSelector(client, s => s.agents);
@@ -1528,7 +1527,6 @@ function Session({
 			<Banners
 				phase={phase}
 				endedReason={endedReason}
-				routeLabel={routeAddress ? addressParts(routeAddress).host : null}
 				onRejoin={onRejoin}
 				onNewLink={onLeave}
 				// On a phone the ended card belongs to the chat destination; over

@@ -7,7 +7,7 @@ import { useBackLayer } from "../../lib/back-stack";
 import { isHarmonyShell, isNativeShell } from "../../lib/capacitor";
 import { formatWhen } from "../../lib/format";
 import { haptic } from "../../lib/haptics";
-import { addressParts, loadResolvedHosts, type ResolvedHost, removeHost } from "../../lib/hosts";
+import { hostSubtitle, loadResolvedHosts, type ResolvedHost, removeHost } from "../../lib/hosts";
 import { secureGet, secureSet } from "../../lib/secure-store";
 import { canScanQr } from "../../lib/surface";
 import { useCollapseHeight } from "../../lib/use-collapse";
@@ -156,18 +156,10 @@ function SavedComputers({
 					// the same LAN read as identical lines. The subtitle now carries
 					// the only distinguishing fact: the relay hint, or the address
 					// itself.
-					const parts = addressParts(host.candidates[0]?.address ?? "");
 					// `deviceName` is the name the phone announced when it connected,
 					// not the computer's — showing it labelled every saved machine
 					// with this phone's name. The address is the fact that differs.
-					// A host saved from a multi-route link carries alternates the
-					// connection walks automatically; the count says so without
-					// asking the user to manage routes by hand.
-					const routes =
-						host.candidates.length > 1
-							? ` · ${t("settings.hostRoutesCount", { count: String(host.candidates.length) })}`
-							: "";
-					const subtitle = `${parts.relay ? t("settings.hostPathRelay") : parts.host}${routes}`;
+					const subtitle = hostSubtitle(host);
 					// `lastUsedAt` was already the list's sort key but was never shown,
 					// so "which of these did I use yesterday" was unanswerable from the
 					// screen — the data was there and the UI threw it away.
@@ -501,16 +493,7 @@ export function ConnectScreen({
 	useEffect(() => {
 		if (!isHarmonyShell()) return;
 		const rows = recent.map(host => {
-			const parts = addressParts(host.candidates[0]?.address ?? "");
-			const routes =
-				host.candidates.length > 1
-					? ` · ${t("settings.hostRoutesCount", { count: String(host.candidates.length) })}`
-					: "";
-			return {
-				id: host.id,
-				label: host.label,
-				subtitle: `${parts.relay ? t("settings.hostPathRelay") : parts.host}${routes}`,
-			};
+			return { id: host.id, label: host.label, subtitle: hostSubtitle(host) };
 		});
 		window.harmonyNative?.setHosts?.(JSON.stringify(rows));
 	}, [recent]);

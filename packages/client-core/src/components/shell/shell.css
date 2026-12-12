@@ -3873,6 +3873,29 @@
 	}
 }
 
+/* Narrow phones: five 48px preference targets plus the brand lockup exceed
+ * the card, and the language toggle clipped off the edge (measured at
+ * 390px). 40px is the HarmonyOS floor (≥40vp required, 48 recommended), so
+ * the pill — not the lockup — gives the width back on the smallest screens. */
+@media (pointer: coarse) and (max-width: 520px) {
+	.sh-connect-preferences .sh-theme-toggle,
+	.sh-connect-preferences .gui-seg-item {
+		min-width: 40px;
+	}
+	.sh-connect-head {
+		gap: 8px;
+	}
+	/* The last few pixels come from spacing, not targets: the pill's items
+	 * butt together visually anyway (one thumb travels across them). */
+	.sh-connect-preferences {
+		gap: 0;
+		padding-inline: 3px;
+	}
+	.sh-lockup {
+		gap: 6px;
+	}
+}
+
 /* Language toggle: tiny "EN"/"中" caption beside the icon. */
 .sh-lang-code {
 	font-size: 9px;

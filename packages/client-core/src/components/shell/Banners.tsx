@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { t } from "../../i18n/index.js";
 import type { ConnectionPhase } from "../../lib/client";
 
@@ -17,37 +18,44 @@ export interface BannersProps {
 	 * line instead.
 	 */
 	blocking?: boolean;
-	/** Endpoint being dialled right now (multi-route links walk candidates). */
-	routeLabel?: string | null;
 }
 
-export function Banners({
-	phase,
-	endedReason,
-	onRejoin,
-	onNewLink,
-	blocking = true,
-	routeLabel,
-}: BannersProps): ReactNode {
+/**
+ * How long a reconnect stays quiet before the banner speaks up. A radio
+ * handoff or a lid-close blip recovers inside this window and the user never
+ * sees a flicker — the same grace OpenCode Mobile gives its event stream
+ * (`showsRecovery`). The dialled endpoint is deliberately NOT shown: no
+ * reference client names it in-line (OpenCode, OpenMausBot, ds-bot and
+ * dsh-mobile all keep the reconnect copy generic); which route carried the
+ * connection is a saved-hosts fact, shown in the host list.
+ */
+const RECOVERY_GRACE_MS = 1500;
+
+export function Banners({ phase, endedReason, onRejoin, onNewLink, blocking = true }: BannersProps): ReactNode {
+	const [recoveryVisible, setRecoveryVisible] = useState(false);
+	useEffect(() => {
+		if (phase !== "reconnecting") {
+			setRecoveryVisible(false);
+			return;
+		}
+		const timer = setTimeout(() => setRecoveryVisible(true), RECOVERY_GRACE_MS);
+		return () => clearTimeout(timer);
+	}, [phase]);
+
 	if (phase === "connecting" || phase === "waiting") {
 		return (
 			<div className="sh-banner" role="status">
 				<span className="sh-banner-dot" />
-				<span className="sh-banner-text">
-					{t(phase === "connecting" ? "shell.connectingRelay" : "shell.joiningSession")}
-					{routeLabel ? ` · ${routeLabel}` : ""}
-				</span>
+				{t(phase === "connecting" ? "shell.connectingRelay" : "shell.joiningSession")}
 			</div>
 		);
 	}
 	if (phase === "reconnecting") {
+		if (!recoveryVisible) return null;
 		return (
 			<div className="sh-banner" role="status">
 				<span className="sh-banner-dot" />
-				<span className="sh-banner-text">
-					{t("shell.reconnecting")}
-					{routeLabel ? ` · ${routeLabel}` : ""}
-				</span>
+				{t("shell.reconnecting")}
 			</div>
 		);
 	}
