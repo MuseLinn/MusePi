@@ -3573,7 +3573,7 @@ body.gui-resizing .gui-pane-right {
 }
 
 /* Fill mode for settings pages with internally scrolling panes (设置 →
- * 模型与供应商 / 扩展与插件): the page-level scroll is disabled so
+ * 模型与供应商 / 扩展与诊断): the page-level scroll is disabled so
  * .gui-ext-body's flex:1/min-height:0 gets a bounded height — each pane's
  * .gui-ext-list-scroll then scrolls internally and both pane bottoms align
  * with the tab bottom instead of scrolling away with the whole page. */

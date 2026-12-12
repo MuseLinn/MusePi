@@ -1,6 +1,6 @@
 {
 	"meta": {
-		"title": "MusePi extensions and plugins",
-		"description": "View and manage installed extensions and plugins."
+		"title": "MusePi extensions and diagnostics",
+		"description": "Inspect the capability inventory and slot health, and manage provider switches."
 	}
 }

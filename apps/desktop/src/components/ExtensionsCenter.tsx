@@ -22,7 +22,6 @@ import {
 } from "../lib/slot-host";
 import { DiagnosticsView } from "./CapabilityCenter";
 import { addTextToChat } from "./composer/add-to-chat";
-import { MarketplaceView } from "./MarketplaceView";
 import { canToggleExtension, PluginManifestSections, pluginStateLabel, sourceLevelLabel } from "./UnifiedPluginsView";
 
 /**
@@ -350,10 +349,10 @@ export function ExtensionsCenter({
 		setError(null);
 		dismissActionToastSource("extensions-center");
 	}, []);
-	// 设计稿 07 四 tab：概览 / 能力清单 / 市场 / 槽位诊断 —— 配置与诊断视角；
+	// 设计稿 07 三 tab：概览 / 能力清单 / 槽位诊断 —— 配置与诊断视角；
 	// 发现与安装（消费者视角）在一级「能力中心」（CapabilityCenterPage），
-	// 插件管理（含全部库存）也收敛在那里，本页只留概览 CTA 深链。
-	const [view, setView] = useState<"overview" | "inventory" | "marketplace" | "diagnostics">("overview");
+	// 插件管理（含全部库存）与插件市场也收敛在那里，本页只留概览 CTA 深链。
+	const [view, setView] = useState<"overview" | "inventory" | "diagnostics">("overview");
 	// 能力清单内部的 provider 子 tab（ALL + provider tabs，TUI buildProviderTabs 顺序）。
 	const [tab, setTab] = useState("all");
 	const [query, setQuery] = useState("");
@@ -615,7 +614,7 @@ export function ExtensionsCenter({
 					)
 				)}
 			</div>
-			{/* Top tabs (设计稿 07): 概览 / 能力清单 / 市场 / 槽位诊断.
+			{/* Top tabs (设计稿 07): 概览 / 能力清单 / 槽位诊断.
 			 * Provider tabs live INSIDE the inventory view. */}
 			<div className="gui-ext-tabs" role="tablist">
 				<button
@@ -637,20 +636,6 @@ export function ExtensionsCenter({
 				>
 					{t("tools.extInventory")}
 					<span className="gui-ext-tab-count">{(extensions ?? []).length}</span>
-				</button>
-				{/* Marketplace tab:daemon marketplace.list 的远程插件目录
-				 * 浏览/一键安装。从 @musepi/client-core 复用 MarketplaceGrid,
-				 * MarketplacePanel 留在 peer-client 自己用(SessionClient 绑定,
-				 * 这里用 RpcClient 适配)。 */}
-				<button
-					type="button"
-					role="tab"
-					aria-selected={view === "marketplace"}
-					className={`gui-ext-tab${view === "marketplace" ? " gui-ext-tab--active" : ""}`}
-					onClick={() => setView("marketplace")}
-				>
-					<Icon name="plug-2" className="h-3.5 w-3.5 shrink-0 opacity-70" />
-					{t("peer.marketplace")}
 				</button>
 				{/* 槽位诊断 tab:加载失败 / 遮蔽 / 技能发现警告 / 已关闭来源 ——
 				 * 一个回答"为什么没生效"的健康视图。 */}
@@ -687,8 +672,6 @@ export function ExtensionsCenter({
 					/>
 				) : view === "diagnostics" ? (
 					<DiagnosticsView rpc={rpc} extensions={extensions} tabs={tabs} />
-				) : view === "marketplace" ? (
-					<MarketplaceView rpc={rpc} />
 				) : (
 					<div className="gui-ext-inventory">
 						{/* Inventory-internal provider tabs (TUI buildProviderTabs

@@ -3,8 +3,8 @@ import { afterAll, afterEach, describe, expect, test, vi } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { SettingsNav } from "../src/plugins/settings-shell/SettingsNav";
 import { computeSettingsShellState, settingsOpenAction } from "../src/lib/settings-shell";
+import { SettingsNav } from "../src/plugins/settings-shell/SettingsNav";
 
 /**
  * Settings-shell slot-replacement contracts (2026-09-24):
@@ -217,12 +217,12 @@ describe("SettingsNav interaction", () => {
 		// the tally. (27 built-in rows today; this floor guards a nav that
 		// renders nothing rather than pinning the roster.)
 		expect(rows.length).toBeGreaterThanOrEqual(20);
-		const extensionsRow = rows.find(b => b.querySelector(".gui-settings-nav-label")?.textContent === "扩展与插件");
+		const extensionsRow = rows.find(b => b.querySelector(".gui-settings-nav-label")?.textContent === "扩展与诊断");
 		expect(extensionsRow).toBeDefined();
 		act(() => {
 			extensionsRow!.click();
 		});
-		// "扩展与插件" is the nav label of the `skills` section — the exact path of
+		// "扩展与诊断" is the nav label of the `skills` section — the exact path of
 		// the reported bug (clicking it must request skills, whose content
 		// branch is the ExtensionsCenter).
 		expect(picked).toContain("skills");

@@ -43,7 +43,7 @@ musepi-omp 是 oh-my-pi 的 fork,扩展运行时同源,但 musepi 在**加载、
 | **插件**(Plugin) | MusePi 自有插件系统 | `extensibility/plugins/` | 包安装 + `package.json` 的 `musepi` 清单 | 新增能力沿用此面 |
 
 - 命令行已经是 plugin 一侧:`musepi plugin install / link / uninstall / list / enable / disable`。
-- GUI 里 pi/omp 遗产归设置侧「**扩展与插件**」控制中心;自有插件系统品牌一律「**插件**」。
+- GUI 里 pi/omp 遗产归设置侧「**扩展与诊断**」控制中心;自有插件系统品牌一律「**插件**」。
 - 两者的分界是**来源**不是能力:一个用 `pi.extensions` 装载的模块在界面上也可能表现为一个卡片。
 
 An ordinary plugin package declares its entries, configuration, and resources in `package.json`'s `musepi` block and uses the runtime lock for enablement. The application profile selects bundles through `musepi.profile.bundles`, with row overrides in its `cordis.patch.yml`; Only `musepi.profile.bundles` is supported; other profile fields are ignored. Agent presets are declared as plugin rows inside that same composition and resolve in file > profile > extension order. Their new-session default lives in the profile's `agent-preset-registry.config.selectedDefault`; once a session starts, its preset is locked and its existing composition is retained. Component switches remain independent of the parent switch: a component selection is preserved while its parent is off, but the component is not active until both gates allow it.
@@ -611,7 +611,7 @@ export function apply(ctx: PluginAPI, config: Config): void {
 
 ### 13.1 插件名字的本地化(`locale/<tag>.json`,dsh parity,2026-11-15)
 
-插件在「设置 → 扩展与插件」里的**名称与说明**可以按语言各写一份,界面按自己的语言挑(daemon 不挑,一份快照同时服务中文 TUI 与英文 GUI):
+插件在能力中心与设置侧扩展清单里的**名称与说明**可以按语言各写一份,界面按自己的语言挑(daemon 不挑,一份快照同时服务中文 TUI 与英文 GUI):
 
 ```
 my-plugin/

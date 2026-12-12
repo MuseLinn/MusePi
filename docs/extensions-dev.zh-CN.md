@@ -603,7 +603,7 @@ export function apply(ctx: PluginAPI, config: Config): void {
 
 ### 13.1 插件名字的本地化（`locale/<tag>.json`，dsh parity，2026-11-15）
 
-插件在「设置 → 扩展与插件」里的**名称与说明**可以按语言各写一份，界面按自己的语言挑（daemon 不挑，一份快照同时服务中文 TUI 与英文 GUI）：
+插件在能力中心与设置侧扩展清单里的**名称与说明**可以按语言各写一份，界面按自己的语言挑（daemon 不挑，一份快照同时服务中文 TUI 与英文 GUI）：
 
 ```
 my-plugin/

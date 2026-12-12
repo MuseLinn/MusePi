@@ -64,7 +64,7 @@ export type SectionRequest = SectionId | SectionAlias;
 export const SECTION_ALIAS: Record<SectionAlias, SectionId> = {
 	providers: "model",
 	// 0.5.1: 设置侧「插件」独立 tab 已摘除（插件列表由一级能力中心承载）；
-	// 存量 "plugins" 深链落到「扩展与插件」控制中心（其内部仍含插件泳道）。
+	// 存量 "plugins" 深链落到「扩展与诊断」控制中心（能力清单仍含插件泳道）。
 	plugins: "skills",
 	// 会话 / 记忆 / 预设提示词合并为「会话与记忆」一页：三个旧 id 继续作为
 	// 能力名解析到该页，深链与扩展 slot 的存量目标不会失效。

@@ -16,7 +16,7 @@ import { PluginInstallDialog } from "./PluginInstallDialog";
 import { PluginPackageDialog } from "./PluginPackageDialog";
 
 /**
- * 插件清单（ExtensionsCenter 与 CapabilityCenterPage 共用）：插件包
+ * 插件清单（能力中心插件页 manage/inventory 两模式共用）：插件包
  * （plugins.packages，marketplace/npm 安装）与 Track A 的 Cordis 插件模块
  * （extensions.list 的 kind=plugin-module）同屏汇总；Track B 的旧 Pi/omp
  * 扩展（kind=extension-module）属于扩展清单/兼容面，不在这里冒充插件。
@@ -24,7 +24,7 @@ import { PluginPackageDialog } from "./PluginPackageDialog";
  * - 能力中心（variant="list"）：唯一管理面——可启停或可配置的官方插件，
  *   按三段分组（内置插件配置 / 实验性插件 / 已安装插件），
  *   紧凑行，只留实验性/状态/版本；
- * - 设置 → 扩展与插件（variant="cards"）：只读库存——按
+ * - 能力中心全部库存（variant="cards"）：只读库存——按
  *   「会话插件 / 全局插件」两个平面分组，含只读提示词/渲染包与预设专用
  *   persona，行内带 id、只读/预设专用、配置/组件数等技术身份，不给启停开关。
  * - 行：图标 + 名称 + 一行描述 + 右侧启停开关;
@@ -621,9 +621,9 @@ export function UnifiedPluginsView({
 	/** 本面板可管理条目的总数（官方 manage 层 + 插件包 + 未归属模块），
 	 *  供二级左栏徽标使用；搜索过滤不影响它。 */
 	onCountChange?(count: number): void;
-	/** list = 能力中心的插件列表：只列真实插件模块（内置几个 + 用户
-	 *  安装/自建）与插件包；cards = 设置 → 扩展与插件：完整库存（含内置
-	 *  插件单元），管理导向。 */
+	/** list = 能力中心管理模式：只列真实插件模块（内置几个 + 用户
+	 *  安装/自建）与插件包；cards = 能力中心全部库存模式：完整库存（含内置
+	 *  插件单元），只读。 */
 	variant?: "list" | "cards";
 }): ReactNode {
 	const data = useExtensionRegistry(rpc);
@@ -728,8 +728,8 @@ export function UnifiedPluginsView({
 	const modules = useMemo(() => (data?.extensions ?? []).filter(isPluginLaneEntry), [data]);
 	// 分组：官方 = 内置插件单元；已安装 = 插件包 + 用户级模块。
 	const normalizedQuery = query.trim().toLocaleLowerCase();
-	// 两个入口的官方清单不同层：能力中心只收 manage（可启停/可配置），
-	// 设置里的扩展与插件是完整库存（含只读单元与预设专用 persona）。
+	// 两个模式的官方清单不同层：list（manage）只收可启停/可配置项，
+	// cards（全部库存）是完整库存（含只读单元与预设专用 persona）。
 	const officialPool = useMemo(() => officialPluginsFor(variant, modules), [modules, variant]);
 	const official = useMemo(
 		() =>

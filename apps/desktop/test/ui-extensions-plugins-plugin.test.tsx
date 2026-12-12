@@ -36,10 +36,10 @@ describe("ui-extensions-plugins Cordis plugin", () => {
 				slot: "settings.section",
 				id: "skills",
 				moduleUrl: "./page.tsx",
-				label: "扩展与插件",
+				label: "扩展与诊断",
 				icon: "sparkling",
 				order: 19,
-				keywords: ["扩展", "插件", "extension", "plugin", "技能", "skill", "上下文", "context"],
+				keywords: ["扩展", "诊断", "插件", "extension", "diagnostics", "plugin", "槽位", "slot"],
 				availability: "always",
 			},
 		]);
@@ -47,7 +47,7 @@ describe("ui-extensions-plugins Cordis plugin", () => {
 		const unclaimed = navGroups([]).flatMap(group => group.items);
 		expect(unclaimed.some(item => item.id === "skills")).toBe(false);
 
-		const items = navGroups([{ id: "skills", label: "扩展与插件" }]).flatMap(group => group.items);
+		const items = navGroups([{ id: "skills", label: "扩展与诊断" }]).flatMap(group => group.items);
 		expect(items.some(item => item.id === "skills")).toBe(true);
 		expect(items.some(item => item.id === "ext:skills")).toBe(false);
 	});

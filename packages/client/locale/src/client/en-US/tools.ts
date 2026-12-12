@@ -211,7 +211,7 @@ export const tools = {
 	"tools.skillsSettings":
 		"Manage project-level and user-level skills. Once enabled, they can be used in chat via skill://.",
 	"tools.extensions": "Extensions",
-	"tools.extensionsPlugins": "Extensions & plugins",
+	"tools.extensionsPlugins": "Extensions & diagnostics",
 	"tools.browserSettingsDescription": "Shared browser (agent and UI share one Chromium instance) and default behavior",
 	"tools.headlessBrowser": "Headless browser",
 	"tools.headlessBrowserDescription": "When off, the browser used by the agent shows its UI (hidden by default)",
@@ -901,7 +901,7 @@ export const tools = {
 	"tools.extProviderHealth": "Source health",
 	"tools.extProviderItemsWithN": "{n} items",
 	"tools.extOpenCapabilityHint": "Browse, install, and manage skills",
-	"tools.extCenterTitle": "Extensions & plugins",
+	"tools.extCenterTitle": "Extensions & diagnostics",
 	"tools.extCenterSubtitle":
 		"The GUI twin of TUI /extensions · configure & diagnose here; browse & install in the capability center",
 	"tools.installedCapabilities": "Installed",
