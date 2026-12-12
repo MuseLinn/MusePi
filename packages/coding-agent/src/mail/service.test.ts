@@ -1,0 +1,212 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { guessMailServers, MailAccountService } from "./service";
+import { addMailAccount, listMailAccounts, removeMailAccount, updateMailAccount } from "./store";
+import { extractMailText } from "./transport";
+import type { MailDetail, MailMessageInput, MailTransport, ResolvedMailAccount } from "./types";
+
+function tempAgentDir(): string {
+	return mkdtempSync(join(tmpdir(), "mail-svc-"));
+}
+
+class FakeTransport implements MailTransport {
+	sent: Array<{ from: string; to: string[]; subject: string }> = [];
+	drafts: Array<{ from: string; subject: string }> = [];
+	failLogin = false;
+
+	async testConnection(_account: ResolvedMailAccount): Promise<{ messages: number }> {
+		if (this.failLogin) throw new Error("login failed");
+		return { messages: 2 };
+	}
+	async verifySending(): Promise<{ ok: true }> {
+		return { ok: true };
+	}
+	async listMailboxes(): Promise<string[]> {
+		return ["INBOX", "Drafts"];
+	}
+	async search(): Promise<never[]> {
+		return [];
+	}
+	async read(): Promise<MailDetail> {
+		throw new Error("not used");
+	}
+	async saveDraft(
+		_account: ResolvedMailAccount,
+		message: MailMessageInput & { from: string },
+	): Promise<{ uid: number }> {
+		this.drafts.push({ from: message.from, subject: message.subject });
+		return { uid: 7 };
+	}
+	async send(
+		_account: ResolvedMailAccount,
+		message: MailMessageInput & { from: string },
+	): Promise<{ messageId?: string }> {
+		this.sent.push({ from: message.from, to: message.to, subject: message.subject });
+		return { messageId: "m-1" };
+	}
+}
+
+function service(agentDir: string, transport: FakeTransport): MailAccountService {
+	return new MailAccountService(agentDir, () => transport);
+}
+
+describe("guessMailServers", () => {
+	test("known providers get their endpoints; unknown domains get imap./smtp. guesses", () => {
+		expect(guessMailServers("a@gmail.com")).toMatchObject({
+			imap: { host: "imap.gmail.com", port: 993, secure: true, username: "a@gmail.com" },
+			smtp: { host: "smtp.gmail.com", port: 587, secure: false },
+		});
+		expect(guessMailServers("me@example.org")).toMatchObject({
+			imap: { host: "imap.example.org" },
+			smtp: { host: "smtp.example.org" },
+		});
+	});
+});
+
+describe("MailAccountService", () => {
+	test("connect stores the account, keeps the password out of accounts.json, and refuses a bad login", async () => {
+		const agentDir = tempAgentDir();
+		const transport = new FakeTransport();
+		const svc = service(agentDir, transport);
+		const view = await svc.connect({ kind: "user", address: "Me@Example.org", password: "app-secret-1" });
+		expect(view.address).toBe("me@example.org");
+		expect(view.imap.host).toBe("imap.example.org");
+		const onDisk = readFileSync(join(agentDir, "mail", "accounts.json"), "utf8");
+		expect(onDisk).not.toContain("app-secret-1");
+
+		transport.failLogin = true;
+		await expect(svc.connect({ kind: "user", address: "x@example.org", password: "app-secret-2" })).rejects.toThrow(
+			/login failed/,
+		);
+		// Nothing half-stored behind the failed login.
+		expect(listMailAccounts(agentDir).map(account => account.address)).toEqual(["me@example.org"]);
+	});
+
+	test("the bot address is opened once and can be neither renamed nor deleted", async () => {
+		const agentDir = tempAgentDir();
+		const svc = service(agentDir, new FakeTransport());
+		const bot = await svc.connect({ kind: "bot", address: "hagen@mail.example.com", password: "pw-bot-1" });
+		await expect(
+			svc.connect({ kind: "bot", address: "other@mail.example.com", password: "pw-bot-2" }),
+		).rejects.toThrow(/already open/);
+		await expect(updateMailAccount(bot.id, { address: "renamed@mail.example.com" }, agentDir)).rejects.toThrow(
+			/cannot be renamed/,
+		);
+		await expect(removeMailAccount(bot.id, agentDir)).rejects.toThrow(/cannot be deleted/);
+		// Server fields stay editable on the bot account.
+		const patched = await updateMailAccount(bot.id, { smtp: { ...bot.smtp, port: 465, secure: true } }, agentDir);
+		expect(patched.smtp.port).toBe(465);
+	});
+
+	test("send confirms only for new recipients, then remembers them", async () => {
+		const agentDir = tempAgentDir();
+		const transport = new FakeTransport();
+		const svc = service(agentDir, transport);
+		await svc.connect({ kind: "user", address: "me@example.org", password: "app-secret-1" });
+
+		let confirmations = 0;
+		const confirm = async (): Promise<"send" | "decline"> => {
+			confirmations += 1;
+			return "send";
+		};
+		const first = await svc.send("user", { to: ["a@x.io"], subject: "hi", text: "body" }, { confirm });
+		expect(first.status).toBe("sent");
+		expect(confirmations).toBe(1);
+
+		// Same recipient again: no card.
+		await svc.send("user", { to: ["a@x.io"], subject: "again", text: "body" }, { confirm });
+		expect(confirmations).toBe(1);
+
+		// A new recipient asks again; declining sends nothing.
+		const declined = await svc.send(
+			"user",
+			{ to: ["b@x.io"], subject: "no", text: "body" },
+			{
+				confirm: async () => {
+					confirmations += 1;
+					return "decline";
+				},
+			},
+		);
+		expect(declined.status).toBe("declined");
+		expect(transport.sent.map(message => message.subject)).toEqual(["hi", "again"]);
+
+		// No confirmation surface + new recipient: refuse, point at drafts.
+		await expect(svc.send("user", { to: ["c@x.io"], subject: "x", text: "y" })).rejects.toThrow(/draft instead/);
+	});
+
+	test("bot-track sends carry the +tag address; drafts never prompt", async () => {
+		const agentDir = tempAgentDir();
+		const transport = new FakeTransport();
+		const svc = service(agentDir, transport);
+		await svc.connect({ kind: "bot", address: "hagen@mail.example.com", password: "pw-bot-1" });
+		await svc.connect({ kind: "user", address: "me@example.org", password: "app-secret-1" });
+
+		const draft = await svc.saveDraft(
+			"bot",
+			{ to: ["shop@x.io"], subject: "order", text: "draft" },
+			{ tag: "shop", actorBotId: "writer" },
+		);
+		expect(draft.from).toBe("hagen+shop@mail.example.com");
+		expect(transport.drafts).toEqual([{ from: "hagen+shop@mail.example.com", subject: "order" }]);
+
+		const sent = await svc.send(
+			"bot",
+			{ to: ["shop@x.io"], subject: "order2", text: "hi" },
+			{ actorBotId: "writer", confirm: async () => "send" },
+		);
+		expect(sent.status).toBe("sent");
+		expect(transport.sent[0]?.from).toBe("hagen+writer@mail.example.com");
+	});
+
+	test("user-track From is the account address itself (no tag games)", async () => {
+		const agentDir = tempAgentDir();
+		const transport = new FakeTransport();
+		const svc = service(agentDir, transport);
+		await svc.connect({ kind: "user", address: "me@example.org", password: "app-secret-1" });
+		await svc.send("user", { to: ["a@x.io"], subject: "hi", text: "t" }, { confirm: async () => "send" });
+		expect(transport.sent[0]?.from).toBe("me@example.org");
+	});
+});
+
+describe("ImapSmtpMailTransport text extraction", () => {
+	test("extracts the text/plain part of a multipart message", () => {
+		const raw = Buffer.from(
+			[
+				"From: a@x.io",
+				"Subject: hi",
+				"MIME-Version: 1.0",
+				'Content-Type: multipart/alternative; boundary="B"',
+				"",
+				"--B",
+				"Content-Type: text/plain; charset=utf-8",
+				"Content-Transfer-Encoding: base64",
+				"",
+				Buffer.from("hello plain").toString("base64"),
+				"--B",
+				"Content-Type: text/html",
+				"",
+				"<p>hello html</p>",
+				"--B--",
+			].join("\r\n"),
+		);
+		expect(extractMailText(raw)).toBe("hello plain");
+	});
+
+	test("addMailAccount round-trips through the store file", async () => {
+		const agentDir = tempAgentDir();
+		const record = await addMailAccount(
+			{
+				kind: "user",
+				address: "round@trip.io",
+				password: "pw-round-1",
+				imap: { host: "imap.round.io", port: 993, secure: true, username: "round@trip.io" },
+				smtp: { host: "smtp.round.io", port: 587, secure: false, username: "round@trip.io" },
+			},
+			agentDir,
+		);
+		expect(listMailAccounts(agentDir).map(account => account.id)).toEqual([record.id]);
+	});
+});

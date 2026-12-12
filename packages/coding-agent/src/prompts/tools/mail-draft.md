@@ -1,0 +1,1 @@
+Save a draft in the mailbox's Drafts folder. Sends nothing, asks nothing — drafts are the safe default whenever a send is not yet confirmed or should wait. `account: "bot"` drafts from the shared bot address (+tag addressing). Attachments are workspace files.

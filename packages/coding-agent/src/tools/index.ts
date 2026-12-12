@@ -37,6 +37,7 @@ import { InspectImageTool } from "./inspect-image";
 import { KnowledgeTool } from "./knowledge";
 import { LearnTool } from "./learn";
 import { ListSecretsTool } from "./list-secrets";
+import { MailDraftTool, MailListTool, MailReadTool, MailSearchTool, MailSendTool } from "./mail";
 import { ManageSkillTool } from "./manage-skill";
 import { MemoryEditTool } from "./memory-edit";
 import { MemoryRecallTool } from "./memory-recall";
@@ -178,6 +179,13 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	reflect: MemoryReflectTool.createIf,
 	learn: LearnTool.createIf,
 	manage_skill: ManageSkillTool.createIf,
+	// Mail tools exist only once a mailbox is connected (createIf reads the
+	// account store), so an unconfigured install never carries them.
+	mail_list: MailListTool.createIf,
+	mail_search: MailSearchTool.createIf,
+	mail_read: MailReadTool.createIf,
+	mail_draft: MailDraftTool.createIf,
+	mail_send: MailSendTool.createIf,
 };
 
 export const HIDDEN_TOOLS: Record<HiddenToolName, ToolFactory> = {

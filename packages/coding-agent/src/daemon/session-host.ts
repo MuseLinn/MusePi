@@ -513,6 +513,7 @@ import {
 	askRequestPayload,
 	connectorRequestPayload,
 	createApprovalBridge,
+	mailSendRequestPayload,
 	type PendingApproval,
 	secretRequestPayload,
 } from "./approval-bridge";
@@ -4181,6 +4182,26 @@ export class DaemonSessionHost {
 					for (const send of live.subscribers.values()) {
 						try {
 							send({ kind: "connector-request-end", seq: 0, payload: { requestId } });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
+				onMailSendRequest: record => {
+					// The card carries the draft (to/subject/body); sending
+					// itself happens in the mail service after this settles.
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "mail-send-request", seq: 0, payload: mailSendRequestPayload(record) });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
+				onMailSendResolved: requestId => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "mail-send-request-end", seq: 0, payload: { requestId } });
 						} catch {
 							// subscriber socket died; removed on close
 						}

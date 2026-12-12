@@ -391,6 +391,7 @@ import { GoalService } from "./services/goal-service";
 import { GroupService } from "./services/group-service";
 import { KnowledgeService } from "./services/knowledge-service";
 import { LivenessService } from "./services/liveness-service";
+import { MailDaemonService } from "./services/mail-service";
 import { MarketplaceService } from "./services/marketplace-service";
 import { McpOAuthService } from "./services/mcp-oauth-service";
 import { McpServersService } from "./services/mcp-servers-service";
@@ -829,6 +830,13 @@ export class DaemonServer {
 				resumeBotWork: workId => this.#host.resumeWorkById(workId),
 				abandonBotWork: workId => this.#host.abandonWorkById(workId),
 				nudgeBotWork: (workId, text) => this.#host.nudgeWorkById(workId, text),
+			}),
+		);
+		// MailDaemonService：邮箱账号（用户邮箱 + bot 公共地址），凭据走 connector vault。
+		this.#services.register(
+			new MailDaemonService(() => this.#host.agentDir(), {
+				get: sessionId => this.#host.get(sessionId),
+				allSessions: () => this.#host.allSessions(),
 			}),
 		);
 		// GroupService：房间身份 + 路由，会话面接宿主。房间自己的会话与 bot 的
@@ -7403,6 +7411,23 @@ export class DaemonServer {
 			}
 			case "bot.skills": {
 				return this.#services.get<BotService>("bots").skills((params ?? {}) as { id?: unknown });
+			}
+			case "mail.accounts": {
+				return this.#services.get<MailDaemonService>("mail").accounts();
+			}
+			case "mail.connect": {
+				return this.#services.get<MailDaemonService>("mail").connect((params ?? {}) as Record<string, unknown>);
+			}
+			case "mail.disconnect": {
+				return this.#services.get<MailDaemonService>("mail").disconnect((params ?? {}) as { id?: unknown });
+			}
+			case "mail.test": {
+				return this.#services.get<MailDaemonService>("mail").test((params ?? {}) as { id?: unknown });
+			}
+			case "mail.sendAnswer": {
+				return this.#services
+					.get<MailDaemonService>("mail")
+					.sendAnswer((params ?? {}) as { requestId?: unknown; decision?: unknown; sessionId?: unknown });
 			}
 			case "bot.learningDecide": {
 				return this.#services

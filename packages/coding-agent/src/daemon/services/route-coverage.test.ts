@@ -11,6 +11,7 @@ import { ArchiveService } from "./archive-service";
 import { AttachmentService } from "./attachment-service";
 import { BoardService } from "./board-service";
 import { BotService } from "./bot-service";
+import { MailDaemonService } from "./mail-service";
 import { BrowserService } from "./browser-service";
 import { BundleService } from "./bundle-service";
 import { ConnectorCatalogService } from "./connector-catalog-service";
@@ -129,6 +130,8 @@ function buildRegistry(): HostServices {
 			deleteSession: async () => {},
 		}),
 	);
+	// MailDaemonService：只认领路由（本测试不触网、账号目录用隔离 temp）。
+	services.register(new MailDaemonService(join(mkdtempSync(join(tmpdir(), "musepi-mail-")), "agent")));
 	// GroupService：房间身份用隔离 temp；会话面桩化——本测试只校验路由归属。
 	services.register(
 		new GroupService(join(mkdtempSync(join(tmpdir(), "musepi-groups-")), "agent"), {

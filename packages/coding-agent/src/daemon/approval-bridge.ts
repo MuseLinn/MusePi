@@ -30,6 +30,7 @@ import type {
 	ExtensionUIContext,
 } from "../extensibility/extensions/types";
 import type { Theme } from "../render/theme/theme";
+import type { AgentMailUIContext } from "../mail/ui-context";
 import type { AgentSecretAnswer, AgentSecretRequest, AgentSecretUIContext } from "../secrets/agent-store";
 
 export interface PendingApproval {
@@ -187,6 +188,45 @@ export function connectorRequestPayload(record: PendingConnectorRequest): {
 	};
 }
 
+/** One parked `mail_send`, waiting for the person's confirmation card. */
+export interface PendingMailSend {
+	requestId: string;
+	accountKind: "user" | "bot";
+	from: string;
+	to: string[];
+	subject: string;
+	text: string;
+	tag?: string;
+	attachmentNames: string[];
+	botId?: string;
+	resolve(decision: "send" | "decline"): void;
+}
+
+/** Wire payload for a `mail-send-request` push; shared by live broadcast and replay. */
+export function mailSendRequestPayload(record: PendingMailSend): {
+	requestId: string;
+	accountKind: "user" | "bot";
+	from: string;
+	to: string[];
+	subject: string;
+	text: string;
+	tag?: string;
+	attachmentNames: string[];
+	botId?: string;
+} {
+	return {
+		requestId: record.requestId,
+		accountKind: record.accountKind,
+		from: record.from,
+		to: record.to,
+		subject: record.subject,
+		text: record.text,
+		...(record.tag ? { tag: record.tag } : {}),
+		attachmentNames: record.attachmentNames,
+		...(record.botId ? { botId: record.botId } : {}),
+	};
+}
+
 /** Wire payload for an `ask-request` push. Multi-question dialogs carry the
  *  questions array; single select/input keep the flat title/options shape. */
 export function askRequestPayload(record: PendingAsk):
@@ -280,6 +320,11 @@ export interface ApprovalBridge {
 	/** Answer a pending connector request. The card decides connect-or-decline;
 	 *  enabling happens in the service, so this only settles the wait. */
 	resolveConnector(requestId: string, decision: "connect" | "decline"): boolean;
+	/** Active mail-send confirmations keyed by requestId. */
+	pendingMailSends: Map<string, PendingMailSend>;
+	/** Answer a pending mail send. Sending itself happens in the mail
+	 *  service once this settles "send"; this only settles the wait. */
+	resolveMailSend(requestId: string, decision: "send" | "decline"): boolean;
 	/** Recently settled requests (bounded TTL). A client that fetched a
 	 *  snapshot before attaching its stream replays these to clear cards that
 	 *  were resolved in the snapshot→subscribe window. */
@@ -288,6 +333,7 @@ export interface ApprovalBridge {
 		asks: string[];
 		secrets: string[];
 		connectors: string[];
+		mailSends: string[];
 	};
 }
 
@@ -311,6 +357,10 @@ export interface ApprovalBridgeOptions {
 	onConnectorRequest?: (record: PendingConnectorRequest) => void;
 	/** Called after a connector request settles, including the timeout decline. */
 	onConnectorResolved?: (requestId: string) => void;
+	/** Push a newly parked mail-send confirmation to subscribers. */
+	onMailSendRequest?: (record: PendingMailSend) => void;
+	/** Called after a mail-send confirmation settles, including the timeout decline. */
+	onMailSendResolved?: (requestId: string) => void;
 	/**
 	 * Automatic review for `tools.approvalMode: review` sessions.
 	 *
@@ -358,6 +408,7 @@ export function createApprovalBridge(
 	const pendingAsks = new Map<string, PendingAsk>();
 	const pendingSecrets = new Map<string, PendingSecret>();
 	const pendingConnectors = new Map<string, PendingConnectorRequest>();
+	const pendingMailSends = new Map<string, PendingMailSend>();
 	const listeners = new Set<() => void>();
 	const timeoutMs = options.timeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
 	const askTimeoutGraceMs = options.askTimeoutGraceMs ?? ASK_TIMEOUT_GRACE_MS;
@@ -366,6 +417,7 @@ export function createApprovalBridge(
 	const recentAsks = new Map<string, number>();
 	const recentSecrets = new Map<string, number>();
 	const recentConnectors = new Map<string, number>();
+	const recentMailSends = new Map<string, number>();
 	const RECENT_TTL_MS = 60_000;
 	const RECENT_MAX = 64;
 	const pruneRecent = (): void => {
@@ -381,6 +433,9 @@ export function createApprovalBridge(
 		}
 		for (const [requestId, at] of recentConnectors) {
 			if (at < cutoff) recentConnectors.delete(requestId);
+		}
+		for (const [requestId, at] of recentMailSends) {
+			if (at < cutoff) recentMailSends.delete(requestId);
 		}
 		while (recentApprovals.size > RECENT_MAX) {
 			const oldest = recentApprovals.keys().next().value;
@@ -402,6 +457,11 @@ export function createApprovalBridge(
 			if (oldest === undefined) break;
 			recentConnectors.delete(oldest);
 		}
+		while (recentMailSends.size > RECENT_MAX) {
+			const oldest = recentMailSends.keys().next().value;
+			if (oldest === undefined) break;
+			recentMailSends.delete(oldest);
+		}
 	};
 	const rememberApproval = (requestId: string, approved: boolean, note?: string): void => {
 		recentApprovals.set(requestId, { requestId, approved, ...(note ? { note } : {}), at: Date.now() });
@@ -417,6 +477,10 @@ export function createApprovalBridge(
 	};
 	const rememberConnector = (requestId: string): void => {
 		recentConnectors.set(requestId, Date.now());
+		pruneRecent();
+	};
+	const rememberMailSend = (requestId: string): void => {
+		recentMailSends.set(requestId, Date.now());
 		pruneRecent();
 	};
 	const notifyApprovals = (): void => {
@@ -477,7 +541,7 @@ export function createApprovalBridge(
 	const askBackstopMs = (record: PendingAsk): number | undefined =>
 		record.timeoutMs && record.timeoutMs > 0 ? record.timeoutMs + askTimeoutGraceMs : undefined;
 
-	const uiContext: ExtensionUIContext & AgentSecretUIContext & ConnectorRequestUIContext = {
+	const uiContext: ExtensionUIContext & AgentSecretUIContext & ConnectorRequestUIContext & AgentMailUIContext = {
 		// A page that holds the turn is answered through the GUI's widget card.
 		widgetAnswers: true,
 		// The approval gate awaits this exact select; any OTHER select (ask
@@ -781,6 +845,38 @@ export function createApprovalBridge(
 			notifyApprovals();
 			return await promise;
 		},
+		async requestMailSend(request) {
+			const requestId = `daemon-mail-${Date.now()}-${++counter}`;
+			const { promise, resolve } = Promise.withResolvers<"send" | "decline">();
+			const record: PendingMailSend = {
+				requestId,
+				accountKind: request.accountKind,
+				from: request.from,
+				to: request.to,
+				subject: request.subject,
+				text: request.text,
+				...(request.tag ? { tag: request.tag } : {}),
+				attachmentNames: request.attachmentNames,
+				...(request.botId ? { botId: request.botId } : {}),
+				resolve: decision => {
+					if (!pendingMailSends.has(requestId)) return;
+					pendingMailSends.delete(requestId);
+					notifyApprovals();
+					resolve(decision);
+				},
+			};
+			pendingMailSends.set(requestId, record);
+			armTimeout(requestId, () => {
+				// Walking away is a decline, never an implicit send.
+				if (!pendingMailSends.has(requestId)) return;
+				record.resolve("decline");
+				options.onMailSendResolved?.(requestId);
+				rememberMailSend(requestId);
+			});
+			options.onMailSendRequest?.(record);
+			notifyApprovals();
+			return await promise;
+		},
 		setEditorText: () => {},
 		pasteToEditor: () => {},
 		getEditorText: () => "",
@@ -853,6 +949,16 @@ export function createApprovalBridge(
 			rememberConnector(requestId);
 			return true;
 		},
+		pendingMailSends,
+		resolveMailSend(requestId, decision) {
+			const record = pendingMailSends.get(requestId);
+			if (!record) return false;
+			clearTimer(requestId);
+			record.resolve(decision);
+			options.onMailSendResolved?.(requestId);
+			rememberMailSend(requestId);
+			return true;
+		},
 		recentResolutions() {
 			pruneRecent();
 			return {
@@ -860,6 +966,7 @@ export function createApprovalBridge(
 				asks: [...recentAsks.keys()],
 				secrets: [...recentSecrets.keys()],
 				connectors: [...recentConnectors.keys()],
+				mailSends: [...recentMailSends.keys()],
 			};
 		},
 	};
