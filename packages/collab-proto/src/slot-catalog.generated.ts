@@ -105,6 +105,11 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 			},
 			{
 				"slot": "main",
+				"source": "apps/desktop/src/plugins/pr-board/index.ts",
+				"plugin": "musepi-pr-board"
+			},
+			{
+				"slot": "main",
 				"source": "apps/desktop/src/plugins/scheduled-tasks/index.ts",
 				"plugin": "musepi-scheduled-tasks"
 			}

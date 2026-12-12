@@ -1,0 +1,13 @@
+{
+	"name": "musepi-pr-board",
+	"version": "0.1.0",
+	"private": true,
+	"description": "PR/issue board page destination: the pull-request and issue center.",
+	"type": "module",
+	"musepi": {
+		"icon": "🔀",
+		"label": "MusePi PR Board",
+		"description": "The left-rail PR/issue board page: repositories, pull requests and issues.",
+		"extensions": ["./index.ts"]
+	}
+}

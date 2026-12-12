@@ -106,7 +106,6 @@ import { InstanceManagerDialog } from "./components/InstanceManagerDialog";
 import type { McpAuthRequest } from "./components/McpAuthCard";
 import type { SessionMemoryMode } from "./components/MemoryModePicker";
 import { OnboardingOverlay } from "./components/OnboardingOverlay";
-import { PrBoardPage } from "./components/PrBoardPage";
 import {
 	DEFAULT_PROJECT_LOCATION,
 	ProjectDialog,
@@ -276,6 +275,7 @@ import {
 	MAIN_CAPABILITY_KEY,
 	MAIN_CONVERSATION_KEY,
 	MAIN_NOTIFICATIONS_KEY,
+	MAIN_PRBOARD_KEY,
 	MAIN_SCHEDULED_KEY,
 	MAIN_SLOT,
 	preloadSlotModules,
@@ -1633,6 +1633,10 @@ function AppInner(): ReactNode {
 	// the destination exists only while its contribution resolves.
 	const scheduledComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_SCHEDULED_KEY);
 	const scheduledAvailable = scheduledComponents.length > 0;
+	// PR-board page is plugin-owned (pr-board, keyed main): the destination
+	// exists only while its contribution resolves.
+	const prBoardComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_PRBOARD_KEY);
+	const prBoardAvailable = prBoardComponents.length > 0;
 	// Settings shell is plugin-owned (settings-shell package, settings.shell
 	// slot): preload its module at boot so the first open renders sync from
 	// the component cache instead of flashing blank through the import.
@@ -2073,6 +2077,9 @@ function AppInner(): ReactNode {
 	useEffect(() => {
 		if (scheduledOpen && !scheduledAvailable) viewSwapRef.current("chat");
 	}, [scheduledOpen, scheduledAvailable]);
+	useEffect(() => {
+		if (prBoardOpen && !prBoardAvailable) viewSwapRef.current("chat");
+	}, [prBoardOpen, prBoardAvailable]);
 	// Settings shell visible across the whole close transition (blur-out
 	// 150ms before unmount). While active it REPLACES the main layout by
 	// slot: the nav column fills the sidebar slot (.gui-settings-nav-slot)
@@ -6651,7 +6658,7 @@ function AppInner(): ReactNode {
 				]
 			: []),
 		...(boardAvailable ? [{ id: "board", label: "settings.board", icon: "layout-column", order: 20 }] : []),
-		{ id: "prboard", label: "settings.prBoard", icon: "git-pull-request", order: 30 },
+		...(prBoardAvailable ? [{ id: "prboard", label: "settings.prBoard", icon: "git-pull-request", order: 30 }] : []),
 		// Artifacts library page (left rail 产物): the workspace scan at page
 		// width, twin of the right panel's artifacts surface — one scan, one
 		// viewer, two widths. Ordered with the other content pages.
@@ -7504,13 +7511,23 @@ function AppInner(): ReactNode {
 											) : leavingView === "prboard" ? (
 												/* Leaving PR board → chat: the board blurs out first. */
 												<ChatSurfaceShell leave>
-													<PrBoardPage rpc={rpc} onBack={() => viewSwapRef.current("chat")} />
+													<SlotComponentHost
+														rpc={rpc}
+														slot={MAIN_SLOT}
+														entryKey={MAIN_PRBOARD_KEY}
+														page={{ onBack: () => viewSwapRef.current("chat") }}
+													/>
 												</ChatSurfaceShell>
 											) : prBoardOpen ? (
 												/* PR/issue board (sidebar first-class entry): the shared
 												 * PrCenter hosted full-page over the chat column. */
 												<ChatSurfaceShell>
-													<PrBoardPage rpc={rpc} onBack={() => viewSwapRef.current("chat")} />
+													<SlotComponentHost
+														rpc={rpc}
+														slot={MAIN_SLOT}
+														entryKey={MAIN_PRBOARD_KEY}
+														page={{ onBack: () => viewSwapRef.current("chat") }}
+													/>
 												</ChatSurfaceShell>
 											) : leavingView === "artifacts" ? (
 												/* Leaving the artifacts library → chat: blur out first. */

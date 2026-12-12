@@ -827,6 +827,11 @@ export interface ScheduledTasksPageNavigation {
 	initialTaskId?: string | null;
 	onOpenSession?(id: string): void;
 }
+/** Keyed `main` PR-board destination: back only (the board keeps its own
+ *  project internally). */
+export interface PrBoardPageNavigation {
+	onBack(): void;
+}
 export interface SlotComponentProps {
 	/** Host content the entry wraps (hoc slots only). A contribution must
 	 *  render it as-is; a fragment adds no box, so the owner's layout is
@@ -878,7 +883,8 @@ export interface SlotComponentProps {
 		| NotificationsPageNavigation
 		| ArtifactsPageNavigation
 		| BoardPageNavigation
-		| ScheduledTasksPageNavigation;
+		| ScheduledTasksPageNavigation
+		| PrBoardPageNavigation;
 	/** Host-owned welcome and session surface contract for the keyed main conversation destination. */
 	chatView?: ChatViewProps;
 	/** The input card's full contract for conversation.composer.bar: the same props the

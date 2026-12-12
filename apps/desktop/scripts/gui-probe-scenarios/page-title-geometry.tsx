@@ -10,7 +10,7 @@
  */
 import type { ReactNode } from "react";
 import { BoardPage } from "../../src/plugins/board-page/BoardPage";
-import { PrBoardPage } from "../../src/components/PrBoardPage";
+import { PrBoardPage } from "../../src/plugins/pr-board/PrBoardPage";
 import { ScheduledTasksPage } from "../../src/plugins/scheduled-tasks/ScheduledTasksPage";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readBox } from "../gui-probe-helpers";
