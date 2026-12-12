@@ -27,7 +27,7 @@
   "apps/desktop/src/components/WidgetEditor.tsx": 2,
   "apps/desktop/src/components/WorkStatusOrb.tsx": 1,
   "apps/desktop/src/components/composer/context-dialog.tsx": 3,
-  "apps/desktop/src/components/git-panel.tsx": 3,
+  "apps/desktop/src/plugins/panel-git/GitPanel.tsx": 3,
   "apps/desktop/src/plugins/panel-notes/NotesPane.tsx": 1,
   "apps/desktop/src/components/settings-sections/browser.tsx": 3,
   "apps/desktop/src/components/settings-sections/voice.tsx": 2,

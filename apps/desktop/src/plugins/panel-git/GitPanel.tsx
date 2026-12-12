@@ -22,17 +22,17 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { solveGraphLanes } from "../lib/git-graph-lanes";
-import { type ChangesView, onGitPrefsChanged, readChangesView, writeChangesView } from "../lib/git-prefs";
-import { consumeRequestedGitRoot, GIT_ROOT_EVENT } from "../lib/git-root";
-import { invalidateGitStatus, onGitStatusChanged } from "../lib/git-status-cache";
-import { useChatHighlight } from "../lib/highlight";
-import { pathBaseName } from "../lib/project-label";
-import { useGitWatch } from "../lib/use-git-watch";
-import { directoriesEqual } from "../lib/workspace-projects";
-import { FadeScroll } from "./FadeScroll";
-import { MenuPopup } from "./MenuPopup";
-import { type MonacoDiffContent, MonacoDiffEditor } from "./MonacoDiffEditor";
+import { FadeScroll } from "../../components/FadeScroll";
+import { MenuPopup } from "../../components/MenuPopup";
+import { type MonacoDiffContent, MonacoDiffEditor } from "../../components/MonacoDiffEditor";
+import { solveGraphLanes } from "../../lib/git-graph-lanes";
+import { type ChangesView, onGitPrefsChanged, readChangesView, writeChangesView } from "../../lib/git-prefs";
+import { consumeRequestedGitRoot, GIT_ROOT_EVENT } from "../../lib/git-root";
+import { invalidateGitStatus, onGitStatusChanged } from "../../lib/git-status-cache";
+import { useChatHighlight } from "../../lib/highlight";
+import { pathBaseName } from "../../lib/project-label";
+import { useGitWatch } from "../../lib/use-git-watch";
+import { directoriesEqual } from "../../lib/workspace-projects";
 
 /** Structured commit row from the daemon git.log RPC (parsed from
  *  `git log --all --topo-order` with \x1f fields). */

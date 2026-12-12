@@ -2,8 +2,8 @@ import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { GitPanel } from "../src/components/git-panel";
 import type { RpcClient } from "../src/lib/rpc";
+import { GitPanel } from "../src/plugins/panel-git/GitPanel";
 
 interface Call {
 	method: string;

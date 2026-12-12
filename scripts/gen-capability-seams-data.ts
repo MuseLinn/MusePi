@@ -279,6 +279,14 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 	},
 	{
 		kind: "slot",
+		domain: "Cordis Git 面板",
+		anchor: [{ pkg: "musepi-panel-git", path: "index.ts" }, "（`panel.tab.git`）"],
+		declaration: [
+			"同文件头部；走标准 rpc/cwd/session props，无专用通道，停用即移除入口（含变更计数徽标）、无宿主备用面",
+		],
+	},
+	{
+		kind: "slot",
 		domain: "Cordis 设置外壳",
 		anchor: [{ pkg: "musepi-settings-shell", path: "index.ts" }, "（`settings.shell`）"],
 		declaration: [

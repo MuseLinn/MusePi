@@ -7,7 +7,7 @@ scope:
   - apps/desktop/src/components/ContextPanel.tsx
   - apps/desktop/src/components/RightRail.tsx
   - apps/desktop/src/components/surface-tabs.tsx
-  - apps/desktop/src/components/git-panel.tsx
+  - apps/desktop/src/plugins/panel-git
   - apps/desktop/src/plugins/panel-notes
   - apps/desktop/src/plugins/panel-artifacts
   - apps/desktop/src/lib/panel-tabs.ts
@@ -65,7 +65,7 @@ lang: zh-CN
 - **两种布局共用一个头部行**：单栏与每个分栏都经同一个头部行（`PanelHead`）渲染标签带，行高、内边距、分隔线与底部留白由该行持有；标签盒是其中唯一可收缩的部分，加号与窗口按钮保持自身宽度。标签带不再重复声明这套几何，因此开关分栏不会再改变标签行的高度。新列从分隔线处滑入，拖拽时右半区的分栏目标淡入，被拖动的标签呈现抬升；`gui-motion-off` 与 `prefers-reduced-motion` 会同时关闭这三处动效。
 - **标签选中态走液态玻璃**：活动标签穿 on-pane 材质（共享中性色再叠一档底色 + 材质自己的 1px 边——上下亮带、左右暗线、底部暗渲），从不描边，也不再挂第二层 `gui-liquid-glass`：卡片已是栈中唯一的玻璃面，标签级磨砂只会去弯一层已糊的填充。强调色以同一份额混进底色与亮带（色相 pane 的规则）；未选中标签保持扁平，悬停只加一档底色。知识分段标签与产物类型 chip 共用同一配方。契约：`right-panel-heads.tsx` 探针场景 `pane-tab-glass`（活动标签的计算后内嵌边缘 + 全圆角）。
 - **每个表面只有一个滚动器**：项目知识与产物和文件/轨迹一样渲染在 `FadeScroll` 之外——各自持有正文的滚动（知识内容列；产物会话列表封顶、产物库列表占满剩余高度），不再嵌套第二个滚动盒，其内边距溢出也就不会在内容完整时画出幻影滚动条。内容列在 `overflow-y: auto` 之外显式声明 `overflow-x: clip`（溢出契约）；扩展区块停靠在面板下方，不随正文滚动。
-- **插件拥有的表面**：项目知识与产物是内置插件（`panel.tab.notes`、`panel.tab.artifacts`；产物同时拥有 keyed `main` 的产物库整页），不再是宿主组件。宿主经 `knowledge` 通道传 agent 的 show 请求与待办交接、经 `artifacts` 通道传宿主派生的本会话文件与打开文件/浏览/打开产物库动作。停用任一插件，其 rail 与新建菜单入口随之消失；已打开的标签显示「插件未启用」空态，宿主不保留备用表面。
+- **插件拥有的表面**：项目知识、产物与 Git 是内置插件（`panel.tab.notes`、`panel.tab.artifacts`、`panel.tab.git`；产物同时拥有 keyed `main` 的产物库整页），不再是宿主组件。宿主经 `knowledge` 通道传 agent 的 show 请求与待办交接、经 `artifacts` 通道传宿主派生的本会话文件与打开文件/浏览/打开产物库动作；Git 走标准 rpc/cwd/session props。停用任一插件，其 rail 与新建菜单入口随之消失（Git 的变更计数徽标随入口一同消失）；已打开的标签显示「插件未启用」空态，宿主不保留备用表面。
 - **落点判定**：`lib/panel-tab-dnd.ts` 为每个指针位置给出唯一判定，避免 `closestCenter` 在标签与整列区域之间来回跳。命中最小的包含盒优先，所以标签胜过包含它的整列；在拖动标签自己所在列的空隙松手时，重排到该列最近的其他标签；右半分栏目标不会回退成标签，因为它表示“新建一列”；在标签带外侧松手仍可落在 48px 内最近的标签上。跨列判定仍以列区域为准。
 - **分栏分隔线**：两列之间是一条 7px 命中带、中间一条 1px 细线（VS Code sash / dsh divider 语义）。拖动按指针位置换算列 0 占轨道的比例，每列至少保留 160px；面板窄到放不下两列最小值时，下限退化为各占一半（另有 15% 的结构下限）。双击回到均分，聚焦后 ←/→ 每次 2%、按住 Shift 为 10%。比例随该会话的面板布局持久化，旧布局缺少该字段时按均分处理。拖动期间挂载与面板宽度拖拽相同的全屏手势护盾，指针越过浏览器 peer 也不会中断。
 - 拖拽排序沿用现有 dnd-kit 实现；drop 只重排，不改变表面归属。

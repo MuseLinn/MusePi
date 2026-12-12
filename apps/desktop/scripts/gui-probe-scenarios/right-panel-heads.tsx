@@ -3,7 +3,7 @@ import { Icon } from "@musepi/client-ui-primitives";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { ArtifactsPanel } from "../../src/plugins/panel-artifacts/panel";
-import { GitPanel } from "../../src/components/git-panel";
+import { GitPanel } from "../../src/plugins/panel-git/GitPanel";
 import { NotesPane } from "../../src/plugins/panel-notes/NotesPane";
 import { SurfaceTabStrip } from "../../src/components/surface-tabs";
 import { ReviewPane } from "../../src/components/review-pane";

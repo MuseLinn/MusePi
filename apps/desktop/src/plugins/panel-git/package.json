@@ -1,0 +1,13 @@
+{
+	"name": "musepi-panel-git",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Git panel surface: workspace changes, commit history graph and stashes.",
+	"type": "module",
+	"musepi": {
+		"icon": "🌿",
+		"label": "MusePi Git Panel",
+		"description": "The right-panel Git surface: working-tree changes, commit graph and stashes.",
+		"extensions": ["./index.ts"]
+	}
+}

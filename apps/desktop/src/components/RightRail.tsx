@@ -123,6 +123,7 @@ export function RightRail({
 	const fileWorkspaceAvailable = selectPanelTabComponent(extTabs, FILE_WORKSPACE_SURFACE) !== undefined;
 	const notesAvailable = selectPanelTabComponent(extTabs, "notes") !== undefined;
 	const artifactsAvailable = selectPanelTabComponent(extTabs, "artifacts") !== undefined;
+	const gitAvailable = selectPanelTabComponent(extTabs, "git") !== undefined;
 	// 注册表顺序 → 渲染项（过滤隐藏与 has-content 不可见；未知/扩展追加在尾）
 	// tertiary surfaces are tab hosts opened by their owner (e.g. one agent's
 	// session tab), never rail entries.
@@ -134,6 +135,7 @@ export function RightRail({
 			if (id === FILE_WORKSPACE_SURFACE && !fileWorkspaceAvailable) continue;
 			if (id === "notes" && !notesAvailable) continue;
 			if (id === "artifacts" && !artifactsAvailable) continue;
+			if (id === "git" && !gitAvailable) continue;
 			if (hiddenSet.has(id)) continue;
 			if (!surfaceVisible(s, ctx)) continue;
 			ordered.push({ id, s });
@@ -143,12 +145,13 @@ export function RightRail({
 			if (s.id === FILE_WORKSPACE_SURFACE && !fileWorkspaceAvailable) continue;
 			if (s.id === "notes" && !notesAvailable) continue;
 			if (s.id === "artifacts" && !artifactsAvailable) continue;
+			if (s.id === "git" && !gitAvailable) continue;
 			if (!order.includes(s.id) && !hiddenSet.has(s.id) && surfaceVisible(s, ctx)) {
 				ordered.push({ id: s.id, s });
 			}
 		}
 		return ordered;
-	}, [order, hiddenSet, ctx, fileWorkspaceAvailable, notesAvailable, artifactsAvailable]);
+	}, [order, hiddenSet, ctx, fileWorkspaceAvailable, notesAvailable, artifactsAvailable, gitAvailable]);
 	const hiddenItems = useMemo(() => {
 		const out: Array<{ id: string; s: SurfaceDescriptor }> = [];
 		for (const id of hidden) {
@@ -157,12 +160,13 @@ export function RightRail({
 				s &&
 				(id !== FILE_WORKSPACE_SURFACE || fileWorkspaceAvailable) &&
 				(id !== "notes" || notesAvailable) &&
-				(id !== "artifacts" || artifactsAvailable)
+				(id !== "artifacts" || artifactsAvailable) &&
+				(id !== "git" || gitAvailable)
 			)
 				out.push({ id, s });
 		}
 		return out;
-	}, [hidden, fileWorkspaceAvailable, notesAvailable, artifactsAvailable]);
+	}, [hidden, fileWorkspaceAvailable, notesAvailable, artifactsAvailable, gitAvailable]);
 
 	// Only launchable extension tabs render as primary items after the built-ins.
 	const extItems = useMemo(

@@ -47,7 +47,7 @@
 		"apps/desktop/src/components/composer/use-attachments.ts": 1,
 		"apps/desktop/src/components/composer/use-completion.ts": 2,
 		"apps/desktop/src/components/composer/voice-setup.tsx": 1,
-		"apps/desktop/src/components/git-panel.tsx": 4,
+		"apps/desktop/src/plugins/panel-git/GitPanel.tsx": 4,
 		"apps/desktop/src/plugins/panel-notes/NotesPane.tsx": 8,
 		"apps/desktop/src/components/session-list-shared.ts": 1,
 		"apps/desktop/src/components/settings-sections/git.tsx": 2,
