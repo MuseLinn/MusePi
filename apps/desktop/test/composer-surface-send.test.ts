@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "bun:test";
-import { createSurfaceSend } from "../src/components/composer/surface";
+import { createSurfaceSend } from "@musepi/client-ui-composer/src/composer/surface";
 
 /**
  * One send contract, two handlers (ADR 0004). The entry picks the variant's

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { detectLineCommands } from "../../../apps/desktop/src/components/composer/slash-command-tip";
+import { detectLineCommands } from "@musepi/client-ui-composer/src/composer/slash-command-tip";
 
 describe("detectLineCommands (slash badge)", () => {
 	const known = new Set(["queue", "pause", "model", "usage", "context", "compact"]);

@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { useAttachments } from "../src/components/composer/use-attachments";
+import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import type { RpcClient } from "../src/lib/rpc";
 
 const roots: Root[] = [];

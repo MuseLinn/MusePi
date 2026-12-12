@@ -1,6 +1,6 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
-import { attachmentVideoSelection } from "../src/components/composer/use-attachments";
+import { attachmentVideoSelection } from "@musepi/client-ui-composer/src/composer/use-attachments";
 
 type Bridge = { getDroppedFilePath?: (file: File) => string };
 

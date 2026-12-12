@@ -1,7 +1,7 @@
 import "./happy-dom-shim";
 import { describe, expect, test } from "bun:test";
-import type { ComposerAttachment } from "../src/components/composer/use-attachments";
-import { attachPaste, createPasteAttachment, saveEditedPaste } from "../src/components/composer/use-long-text-paste";
+import type { ComposerAttachment } from "@musepi/client-ui-composer/src/composer/use-attachments";
+import { attachPaste, createPasteAttachment, saveEditedPaste } from "@musepi/client-ui-composer/src/composer/use-long-text-paste";
 
 describe("long paste", () => {
 	test("createPasteAttachment summarizes lines and characters", () => {

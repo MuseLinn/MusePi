@@ -1,7 +1,7 @@
 import { composeDisplayContextPrompt, type DisplayContext } from "@musepi/client-core/src/messages/display-context";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { QuoteCards } from "../src/components/composer/quote-cards";
+import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 
 function Fixture() {
 	const [contexts, setContexts] = useState<DisplayContext[]>([

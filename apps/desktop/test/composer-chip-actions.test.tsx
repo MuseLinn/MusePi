@@ -1,7 +1,7 @@
 import "./dom-shim";
 import { describe, expect, test } from "bun:test";
-import { attachmentChipActions, type SketchRequest } from "../src/components/composer/chip-actions";
-import type { ComposerAttachment } from "../src/components/composer/use-attachments";
+import { attachmentChipActions, type SketchRequest } from "@musepi/client-ui-composer/src/composer/chip-actions";
+import type { ComposerAttachment } from "@musepi/client-ui-composer/src/composer/use-attachments";
 
 /**
  * Contract (one chip wiring for both composer skins): chip order is the send

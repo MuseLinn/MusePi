@@ -2,12 +2,12 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ContextRing } from "../src/components/ContextRing";
+import { ContextRing } from "@musepi/client-ui-composer/src/composer/ContextRing";
 import {
 	AutoCompactThresholdControl,
 	type CompactionThresholdView,
-} from "../src/components/composer/auto-compact-threshold";
-import { ContextUsageCard } from "../src/components/composer/context-dialog";
+} from "@musepi/client-ui-composer/src/composer/auto-compact-threshold";
+import { ContextUsageCard } from "@musepi/client-ui-composer/src/composer/context-dialog";
 
 const mounted = new Set<Root>();
 

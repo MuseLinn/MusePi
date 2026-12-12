@@ -1,6 +1,6 @@
 import "./happy-dom-shim";
 import { describe, expect, test } from "bun:test";
-import { dataUrlToFile, parseAttachmentDraft } from "../src/components/composer/use-attachments";
+import { dataUrlToFile, parseAttachmentDraft } from "@musepi/client-ui-composer/src/composer/use-attachments";
 
 /** 1×1 transparent PNG, the smallest real data URL. */
 const PNG_1PX =

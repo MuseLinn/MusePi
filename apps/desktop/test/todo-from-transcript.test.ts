@@ -3,7 +3,7 @@
 // outrank the tool results they follow.
 import { describe, expect, test } from "bun:test";
 import type { SessionEntry } from "@musepi/pi-wire";
-import { todoPhasesFromEntries } from "../src/components/composer/todo-from-transcript";
+import { todoPhasesFromEntries } from "@musepi/client-ui-composer/src/composer/todo-from-transcript";
 
 function todoResult(phases: unknown, options: { isError?: boolean; toolName?: string } = {}): SessionEntry {
 	return {

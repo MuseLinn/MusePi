@@ -4,7 +4,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { hasDesignSystemContent, MarketplaceCard, setLocale, t } from "@musepi/client-core";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { DesignSystemRail, OPEN_CAPABILITY_EVENT } from "../src/components/composer/design-system-rail";
+import { DesignSystemRail, OPEN_CAPABILITY_EVENT } from "@musepi/client-ui-composer/src/composer/design-system-rail";
 import { type DesignSystemEntry, useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
 import type { RpcClient } from "../src/lib/rpc";
 import { CapabilityCenterPage } from "../src/plugins/capability-center/page";

@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { dispatchAnnotationAttach } from "../../../packages/client-core/src/annotation/attach";
 import { UserMsgContent } from "../../../packages/client-core/src/components/transcript/transcript-content";
 import { Composer } from "../src/components/Composer";
-import { QuoteCards } from "../src/components/composer/quote-cards";
+import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { HeroComposer } from "../src/components/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 import { GuiSessionStore } from "../src/lib/session-store";

@@ -9,7 +9,7 @@ import {
 	retargetMentionTokens,
 	spliceMentionToken,
 } from "@musepi/client-ui-composer/src/composer/mention-token";
-import { parseHighlightSpans } from "../src/components/composer/token-spans";
+import { parseHighlightSpans } from "@musepi/client-ui-composer/src/composer/token-spans";
 
 /**
  * Contract (attachment mention, Kimi desktop parity, v2 grammar): a chip's
