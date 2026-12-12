@@ -124,14 +124,16 @@ const SIDEWAYS_CLIP = new Set(["hidden", "clip", "auto", "scroll", "overlay"]);
  *  Menu cards are skipped: they are portaled layers, so their own
  *  `overflow` clips nothing. Counting the card that owns a flyout as its
  *  room clamped every flyout back onto the menu that opened it — the
- *  「二级菜单遮挡一级菜单」 report. */
+ *  「二级菜单遮挡一级菜单」 report. The internal scroll box is skipped for
+ *  the same reason: its computed `overflow-x` is `auto` whenever
+ *  `overflow-y` scrolls, which would shrink the room back to the card. */
 export function menuRoom(
 	from: Element | null,
 	viewport: { width: number } = { width: typeof window !== "undefined" ? window.innerWidth : 0 },
 ): { left: number; right: number } {
 	const viewW = viewport.width;
 	for (let node = from?.parentElement ?? null; node; node = node.parentElement) {
-		if (node.classList.contains("gui-menu-popup")) continue;
+		if (node.classList.contains("gui-menu-popup") || node.classList.contains("gui-menu-scroll")) continue;
 		if (!SIDEWAYS_CLIP.has(getComputedStyle(node).overflowX)) continue;
 		const box = node.getBoundingClientRect();
 		return { left: Math.max(0, box.left), right: Math.min(viewW, box.right) };
@@ -589,11 +591,18 @@ export function useFloatingMenu(
 					right: pos.right ?? "auto",
 					top: pos.top ?? "auto",
 					bottom: pos.bottom ?? "auto",
-					// Height clamp (see positionMenu): the wrapper scrolls
-					// instead of overflowing past the window edge; overflow-x
-					// stays hidden via .gui-menu-popup.
+					// Height clamp (see positionMenu): the inner scroll box
+					// (.gui-menu-scroll) scrolls instead of overflowing past the
+					// window edge; overflow-x stays hidden via .gui-menu-popup.
+					// The shell itself must NEVER scroll: the liquid-glass warp
+					// child and the ::after rim are absolute layers of the shell,
+					// and inside a scroller they travel with the content — one
+					// wheel tick and the frost/edge are gone (the reported flat
+					// menu after scrolling). Glass on the outermost layer,
+					// scrolling one layer down.
 					maxHeight: `${pos.maxH}px`,
-					overflowY: "auto",
+					display: "flex",
+					flexDirection: "column",
 					// Growth origin: scale from the edge that touches the trigger.
 					transformOrigin:
 						side === "left"
@@ -609,7 +618,9 @@ export function useFloatingMenu(
 										: "top left",
 				}}
 			>
-				{open ? children : frozenChildrenRef.current}
+				<div className="gui-menu-scroll" style={{ overflowY: "auto", minHeight: 0, overscrollBehavior: "contain" }}>
+					{open ? children : frozenChildrenRef.current}
+				</div>
 			</div>,
 			/* Portal INSIDE the React root (sibling of gui-shell, so no ancestor
 			 * clips it) rather than document.body: React's delegated listeners

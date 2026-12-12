@@ -145,7 +145,10 @@ describe("useFloatingMenu flyout side", () => {
 		expect(maxHeight).toBeGreaterThan(0);
 		// Room is reserved at both window edges rather than running off-window.
 		expect(maxHeight).toBeLessThanOrEqual(VIEWPORT_H - EDGE_PAD * 2);
-		expect(menu.style.overflowY).toBe("auto");
+		// The shell never scrolls (its liquid-glass layers would travel with
+		// the content); the inner scroll box owns the overflow.
+		expect(menu.style.overflowY).toBe("");
+		expect(menu.querySelector<HTMLElement>(".gui-menu-scroll")?.style.overflowY).toBe("auto");
 
 		const top = num(menu.style.top);
 		expect(top).toBeGreaterThanOrEqual(EDGE_PAD);

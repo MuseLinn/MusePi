@@ -1603,7 +1603,7 @@
  * 0x0), always opaque (the popup's --entered drives visibility), and
  * glass-free (the popup wrapper already carries the single glass
  * recipe — keeping the inner backdrop double-draws it). */
-.gui-menu-popup > .gui-context-menu {
+.gui-menu-popup .gui-context-menu {
 	position: static;
 	width: 100%;
 	opacity: 1;
