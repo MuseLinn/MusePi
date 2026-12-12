@@ -169,16 +169,13 @@ const scenarios = {
 				const { notice, post } = useIslandNotice();
 				useMorphWidth(bodyRef, notice?.text ?? "", { maxWidth: 520 });
 				// Frame ticker, recording-only: headless screencast produces a
-				// frame only when the page requests one (input or rAF), so a
-				// CSS-transition width morph and a timer-driven expiry paint
-				// exactly once (the click) and freeze. The real island's orb
-				// rAF does this job in the app; here a sub-perceptual opacity
-				// flip keeps BeginFrames coming so the real hooks' paints are
-				// captured. It changes nothing the eye can see. Note the width
-				// transition itself does not interpolate under headless
-				// capture (measured: resting→notice width jumps in one frame
-				// interval) — states are faithful, intermediates are a
-				// visible-window vsync behaviour; see the probe skill traps.
+				// frame only when the page requests one (input or rAF), so the
+				// timer-driven expiry would otherwise never be captured. The
+				// real island's orb rAF does this job in the app; here a
+				// sub-perceptual opacity flip keeps BeginFrames coming so the
+				// real hooks' paints (including the CSS width transition,
+				// which ticks on those frames) are recorded. It changes
+				// nothing the eye can see.
 				useEffect(() => {
 					let raf = 0;
 					let flip = false;
@@ -191,15 +188,23 @@ const scenarios = {
 					return () => cancelAnimationFrame(raf);
 				}, []);
 				return (
+					// The wrapper is the containing block and the body keeps its
+					// real absolute positioning: in-flow, `width: fit-content`
+					// resolves against the 720px parent up to the 520px
+					// max-width, so useMorphWidth measures 520 for BOTH states
+					// and the equal-width branch releases without ever
+					// transitioning (measured in the transition scenario).
 					<div
 						ref={tickRef}
-						style={{ padding: "6px 12px", background: "var(--bg)", width: 720 } as CSSProperties}
+						style={{
+							position: "relative",
+							height: 64,
+							padding: "6px 12px",
+							background: "var(--bg)",
+							width: 720,
+						} as CSSProperties}
 					>
-						<div
-							ref={bodyRef}
-							className="gui-agent-island-body"
-							style={{ position: "relative", left: "auto", top: "auto", transform: "none" } as CSSProperties}
-						>
+						<div ref={bodyRef} className="gui-agent-island-body">
 							<button
 								type="button"
 								className="gui-agent-island"
@@ -260,6 +265,121 @@ const scenarios = {
 		expect: {
 			hasNotice: false,
 			stillInsideBand: true,
+		},
+	},
+
+	// Is the width TRANSITION itself gradual, measured inside the page?
+	// The GIF recording showed resting→notice width jumping in one captured
+	// frame interval; this scenario samples getBoundingClientRect().width on
+	// rAF after posting the notice, so it separates "transition never ran"
+	// (a real useMorphWidth/harness bug) from "ran but screencast didn't
+	// tick it" (a recording limitation).
+	"island-memory-notice-transition": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { useRef } = await import("react");
+			const { useIslandNotice } = await import("../../src/lib/island-notice");
+			const { useMorphWidth } = await import("@musepi/client-core/src/lib/scene-morph");
+			function TraceIsland(): React.ReactNode {
+				const bodyRef = useRef<HTMLDivElement | null>(null);
+				const { notice, post } = useIslandNotice();
+				useMorphWidth(bodyRef, notice?.text ?? "", { maxWidth: 520 });
+				return (
+					// Same containing-block wrapper as the animate scenario:
+					// in-flow fit-content measures the 520px cap for both
+					// states and the morph never runs. Absolute island body,
+					// real positioning, real measurement.
+					<div
+						style={{
+							position: "relative",
+							height: 64,
+							padding: "6px 12px",
+							background: "var(--bg)",
+							width: 720,
+						} as CSSProperties}
+					>
+						<div ref={bodyRef} className="gui-agent-island-body">
+							<button
+								type="button"
+								className="gui-agent-island"
+								data-agent-status="idle"
+								data-agent-role="bot"
+								{...(notice ? { "data-notice": "memory" } : {})}
+								onClick={() => post({ kind: "memory", text: "记忆已更新" })}
+							>
+								<span className="gui-agent-island-avatar">
+									<span className="gui-agent-avatar" style={{ width: 28, height: 28, display: "block" }} />
+								</span>
+								<span className="gui-agent-island-copy">
+									<span className="gui-agent-island-line">
+										<span className="gui-agent-island-name">Forge</span>
+										<span className="gui-agent-role-tag">Chief of Staff</span>
+									</span>
+									<span className="gui-agent-island-meta">
+										{notice ? (
+											<span className="gui-agent-island-notice" data-kind="memory">
+												<span className="gui-agent-island-notice-icon" />
+												<span className="gui-agent-island-notice-text">{notice.text}</span>
+											</span>
+										) : (
+											<>
+												<span className="gui-agent-island-dot" aria-hidden="true" />
+												<span className="gui-agent-island-status">空闲</span>
+												<span className="gui-agent-island-sep" aria-hidden="true" />
+												<span className="gui-agent-island-time">2h</span>
+											</>
+										)}
+									</span>
+								</span>
+								<span className="gui-agent-island-go" aria-hidden="true" />
+							</button>
+						</div>
+					</div>
+				);
+			}
+			await mount(<TraceIsland />, root);
+			await new Promise(resolve => setTimeout(resolve, 300));
+			const bodyEl = root.querySelector<HTMLElement>(".gui-agent-island-body");
+			const btn = root.querySelector<HTMLElement>(".gui-agent-island");
+			if (!bodyEl || !btn) return;
+			const widths: number[] = [];
+			const t0 = performance.now();
+			const sampled = new Promise<void>(resolve => {
+				const step = (): void => {
+					widths.push(Math.round(bodyEl.getBoundingClientRect().width));
+					if (performance.now() - t0 < 1000) requestAnimationFrame(step);
+					else resolve();
+				};
+				requestAnimationFrame(step);
+			});
+			setTimeout(() => btn.click(), 150);
+			await sampled;
+			root.dataset.widthTrace = widths.join(",");
+		},
+		async measure(body: ParentNode) {
+			const host = body.querySelector<HTMLElement>("[data-width-trace]") ?? (body as HTMLElement);
+			const trace = (host.dataset?.widthTrace ?? "")
+				.split(",")
+				.map(Number)
+				.filter(n => Number.isFinite(n) && n > 0);
+			const start = trace[0] ?? null;
+			const end = trace[trace.length - 1] ?? null;
+			const lo = start !== null && end !== null ? Math.min(start, end) : null;
+			const hi = start !== null && end !== null ? Math.max(start, end) : null;
+			return {
+				samples: trace.length,
+				start,
+				end,
+				distinct: new Set(trace).size,
+				hasIntermediate:
+					lo !== null && hi !== null && trace.some(w => w > lo + 2 && w < hi - 2),
+				hasNotice: body.querySelector(".gui-agent-island-notice") !== null,
+				traceHead: trace.slice(0, 12),
+			};
+		},
+		expect: {
+			hasNotice: true,
+			hasIntermediate: true,
 		},
 	},
 
