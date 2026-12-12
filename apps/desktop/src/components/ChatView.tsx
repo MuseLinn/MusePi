@@ -50,6 +50,9 @@ import {
 	type MessageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
 import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowledge";
+import { BotDirectMessageButton } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
+import { IslandDeck, type IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
+import { RoomFaceStack } from "@musepi/client-ui-agents/src/client/RoomFaceStack";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
@@ -168,7 +171,6 @@ import { usePointerDrag } from "../lib/use-pointer-drag";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useStore } from "../lib/use-store";
 import { AskPopover } from "./AskPopover";
-import { IslandDeck, type IslandPodModel } from "./agent-island/island-deck";
 import {
 	approvalsIslandPod,
 	asksIslandPod,
@@ -185,7 +187,6 @@ import {
 	worksIslandPod,
 } from "./agent-island/island-pods";
 import { useSessionTodos } from "./agent-island/use-session-todos";
-import { BotDirectMessageButton } from "./BotDirectMessageButton";
 import { BotIntro } from "./BotIntro";
 import { Composer, type HeroComposerProps } from "./Composer";
 import { ComputerHandoffCard, type ComputerHandoffDecision, type ComputerHandoffRequest } from "./ComputerHandoffCard";
@@ -201,7 +202,6 @@ import { MailSendCard, type MailSendDecision, type MailSendRequest } from "./Mai
 import { McpAuthCard, type McpAuthCardState, type McpAuthRequest } from "./McpAuthCard";
 import { MessageTreeButton } from "./MessageTree";
 import { RightRail } from "./RightRail";
-import { RoomFaceStack } from "./RoomFaceStack";
 import type { RoomSettingsValue } from "./RoomSettingsPane";
 import { SaveImageDialog } from "./SaveImageDialog";
 import type { SecretAnswer, SecretRequest } from "./SecretCard";

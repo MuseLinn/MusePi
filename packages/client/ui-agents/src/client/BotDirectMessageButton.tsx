@@ -12,8 +12,8 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** 一个可选作私聊对象的 bot。 */
 interface PeerBot {

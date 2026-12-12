@@ -1,8 +1,12 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import {
+	BotDirectMessageButton,
+	directRoomId,
+	ensureDirectRoom,
+} from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { BotDirectMessageButton, directRoomId, ensureDirectRoom } from "../src/components/BotDirectMessageButton";
 
 /**
  * The private-chat entry that lives in a bot's own conversation.

@@ -1,5 +1,9 @@
 import type { AsyncJobItem } from "@musepi/client-core";
 import { fmtDuration, jobStartMs, jobTypeLabel } from "@musepi/client-core";
+import type { IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
+import { type GoalDetail, GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
+import type { TodoPhaseView } from "@musepi/client-ui-composer/src/composer/todo-panel";
+import { TodoPanel } from "@musepi/client-ui-composer/src/composer/todo-panel";
 import {
 	ArrowRightLeft,
 	Brain,
@@ -16,10 +20,6 @@ import {
 	X,
 } from "lucide-react";
 import { t } from "../../i18n/index.js";
-import { type GoalDetail, GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
-import type { TodoPhaseView } from "@musepi/client-ui-composer/src/composer/todo-panel";
-import { TodoPanel } from "@musepi/client-ui-composer/src/composer/todo-panel";
-import type { IslandPodModel } from "./island-deck";
 
 /**
  * The island's pods, one per piece of session status.

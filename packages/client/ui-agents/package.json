@@ -1,0 +1,20 @@
+{
+	"type": "module",
+	"name": "@musepi/client-ui-agents",
+	"version": "0.8.0",
+	"private": true,
+	"license": "Apache-2.0",
+	"description": "Agent and bot conversation surfaces: bot library pane, direct-message button, room face stack, routines list and the agent-island deck.",
+	"exports": {
+		".": "./src/index.ts",
+		"./client": "./src/client/index.ts",
+		"./src/*": "./src/*"
+	},
+	"dependencies": {
+		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-composer": "workspace:*",
+		"@musepi/client-ui-primitives": "workspace:*",
+		"lucide-react": "^1.24.0",
+		"react": "catalog:"
+	}
+}

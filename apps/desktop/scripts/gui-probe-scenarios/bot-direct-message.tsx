@@ -8,7 +8,7 @@
 import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { BotDirectMessageButton } from "../../src/components/BotDirectMessageButton";
+import { BotDirectMessageButton } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 
 const peers = [
 	{ id: "leo", name: "Leo·研发" },

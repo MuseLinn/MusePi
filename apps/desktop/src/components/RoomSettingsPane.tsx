@@ -16,13 +16,13 @@
  * half where Cancel silently keeps the todo edits and drops the rest.
  */
 import { t } from "@musepi/client-core";
+import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
+import { RoutineList, type RoutineView, routinesFor } from "@musepi/client-ui-agents/src/client/Routines";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import type { SlotComponentProps } from "../lib/slot-host";
-import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { RoutineList, type RoutineView, routinesFor } from "./Routines";
 
 type Rpc = NonNullable<SlotComponentProps["rpc"]>;
 

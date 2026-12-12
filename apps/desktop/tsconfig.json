@@ -33,6 +33,9 @@
 			],
 			"@musepi/client-ui-conversation/src/*": [
 				"./../../packages/client/ui-conversation/src/*"
+			],
+			"@musepi/client-ui-agents/src/*": [
+				"./../../packages/client/ui-agents/src/*"
 			]
 		}
 	}

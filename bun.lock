@@ -292,6 +292,17 @@
         "@musepi/client-ui-slots": "workspace:*",
       },
     },
+    "packages/client/ui-agents": {
+      "name": "@musepi/client-ui-agents",
+      "version": "0.8.0",
+      "dependencies": {
+        "@musepi/client-core": "workspace:*",
+        "@musepi/client-ui-composer": "workspace:*",
+        "@musepi/client-ui-primitives": "workspace:*",
+        "lucide-react": "^1.24.0",
+        "react": "catalog:",
+      },
+    },
     "packages/client/ui-brand": {
       "name": "@musepi/client-ui-brand",
       "version": "0.8.0",
@@ -2049,6 +2060,8 @@
     "@musepi/client-motion": ["@musepi/client-motion@workspace:packages/client/motion"],
 
     "@musepi/client-session-info": ["@musepi/client-session-info@workspace:packages/client/session-info"],
+
+    "@musepi/client-ui-agents": ["@musepi/client-ui-agents@workspace:packages/client/ui-agents"],
 
     "@musepi/client-ui-brand": ["@musepi/client-ui-brand@workspace:packages/client/ui-brand"],
 

@@ -10,7 +10,7 @@ import { t } from "@musepi/client-core";
 import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { RoomFaceStack } from "../../src/components/RoomFaceStack";
+import { RoomFaceStack } from "@musepi/client-ui-agents/src/client/RoomFaceStack";
 
 const all = [
 	{ id: "hagen", name: "Hagen" },

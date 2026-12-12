@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { faceLayoutFor, RoomFaceStack } from "@musepi/client-ui-agents/src/client/RoomFaceStack";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { faceLayoutFor, RoomFaceStack } from "../src/components/RoomFaceStack";
 
 /**
  * A room's face stack in the header capsule.

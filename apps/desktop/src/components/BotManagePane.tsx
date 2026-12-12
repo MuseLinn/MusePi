@@ -21,6 +21,7 @@ import {
 	botManageTitle,
 	parentManagePage,
 } from "@musepi/client-core/src/components/bot-manage/BotManagePages";
+import { BotLibraryPane } from "@musepi/client-ui-agents/src/client/BotLibraryPane";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { MemoryDialog } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
@@ -49,7 +50,6 @@ import { joinBotModel, splitBotModel } from "../plugins/bot-lane/bot-model-level
 import { type BotChoiceOption, BotChoicePicker } from "../plugins/bot-lane/model-picker";
 import { useModelLadder } from "../plugins/bot-lane/use-model-ladder";
 import { BotComputerPane } from "./BotComputerPane";
-import { BotLibraryPane } from "./BotLibraryPane";
 import { BotPermissionPane } from "./BotPermissionPane";
 import { type ComputerTabId, ComputerWindow } from "./ComputerWindow";
 

@@ -4,4 +4,10 @@
  * a host component must not reach into a plugin. This re-export keeps the
  * plugin's own imports working.
  */
-export { formatNextRun, ownerOf, RoutineList, type RoutineView, routinesFor } from "../../components/Routines";
+export {
+	formatNextRun,
+	ownerOf,
+	RoutineList,
+	type RoutineView,
+	routinesFor,
+} from "@musepi/client-ui-agents/src/client/Routines";
