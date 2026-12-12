@@ -1138,15 +1138,15 @@ function AppInner(): ReactNode {
 	 *  session list should not have to choose. */
 	const [railExpanded, setRailExpanded] = useState(() => localStorage.getItem("musepi-gui-rail-wide") === "1");
 	const toggleRailExpanded = useCallback((): void => {
-		withViewTransition(
-			() => {
-				setRailExpanded(wide => {
-					localStorage.setItem("musepi-gui-rail-wide", wide ? "0" : "1");
-					return !wide;
-				});
-			},
-			{ surfaceOnly: true, extraClass: "gui-vt-left-col" },
-		);
+		// Plain state change: the rail's own CSS width transition (180ms,
+		// gui-chrome.css) is the animation. Wrapping this in a view transition
+		// bought nothing — no element in the column carries a
+		// view-transition-name to morph — but paid a full-window snapshot
+		// capture (flushSync render + raster) on every click.
+		setRailExpanded(wide => {
+			localStorage.setItem("musepi-gui-rail-wide", wide ? "0" : "1");
+			return !wide;
+		});
 	}, []);
 	/** Hover-peek (2026-11-08): the rail reports the panel owned by the
 	 *  HOVERED destination. Hovering the rail's empty band or a destination
@@ -1209,9 +1209,23 @@ function AppInner(): ReactNode {
 	 *  (rail + panel) keeps it, moving out closes it. */
 	useEffect(() => {
 		if (peekPanel === null) return;
-		const onMove = (event: PointerEvent): void => {
-			const keeper = document.querySelector<HTMLElement>(".gui-side-keeper");
-			if (!keeper) return;
+		// The keeper and its panes never re-mount across a peek, so resolve
+		// them once per peek instead of querySelector-ing on every move.
+		const keeper = document.querySelector<HTMLElement>(".gui-side-keeper");
+		if (!keeper) return;
+		const boxes = [keeper, ...keeper.querySelectorAll<HTMLElement>(":scope > .gui-pane-side")];
+		// Hit-testing ran on EVERY pointermove: a query plus a
+		// getBoundingClientRect per box, at hardware event rate (100–1000Hz),
+		// each read forcing layout while the pane's own enter transition was
+		// still dirtying it. The decision only needs the pointer's latest
+		// position once per frame — coalesce to rAF like the width drags.
+		let frame = 0;
+		let latest: { x: number; y: number } | null = null;
+		const hitTest = (): void => {
+			frame = 0;
+			const at = latest;
+			latest = null;
+			if (!at) return;
 			// The floating pane is out of flow, so the keeper's own box is
 			// zero-width while peeking — take the union of the keeper and its
 			// pane boxes. The left bound is deliberately not tested: the rail
@@ -1220,23 +1234,26 @@ function AppInner(): ReactNode {
 			let right = Number.NEGATIVE_INFINITY;
 			let top = Number.POSITIVE_INFINITY;
 			let bottom = Number.NEGATIVE_INFINITY;
-			for (const box of [keeper, ...keeper.querySelectorAll<HTMLElement>(":scope > .gui-pane-side")]) {
+			for (const box of boxes) {
 				const rect = box.getBoundingClientRect();
 				if (rect.width === 0 || rect.height === 0) continue;
 				right = Math.max(right, rect.right);
 				top = Math.min(top, rect.top);
 				bottom = Math.max(bottom, rect.bottom);
 			}
-			const inside =
-				Number.isFinite(right) &&
-				event.clientX <= right + 4 &&
-				event.clientY >= top - 4 &&
-				event.clientY <= bottom + 4;
+			const inside = Number.isFinite(right) && at.x <= right + 4 && at.y >= top - 4 && at.y <= bottom + 4;
 			if (inside) holdPeek();
 			else closePeek();
 		};
+		const onMove = (event: PointerEvent): void => {
+			latest = { x: event.clientX, y: event.clientY };
+			if (!frame) frame = requestAnimationFrame(hitTest);
+		};
 		window.addEventListener("pointermove", onMove, { passive: true });
-		return () => window.removeEventListener("pointermove", onMove);
+		return () => {
+			window.removeEventListener("pointermove", onMove);
+			if (frame) cancelAnimationFrame(frame);
+		};
 	}, [peekPanel, holdPeek, closePeek]);
 	const [narrowSidebarOpen, setNarrowSidebarOpen] = useState(false);
 	/** Drawer mode is computed from the width the session column actually
@@ -1280,7 +1297,6 @@ function AppInner(): ReactNode {
 				{
 					direction: sideCollapsed ? "from-anchor" : "to-anchor",
 					surfaceOnly: true,
-					extraClass: "gui-vt-left-col",
 				},
 			);
 		},
@@ -1311,16 +1327,16 @@ function AppInner(): ReactNode {
 			localStorage.setItem("musepi-gui-side", "1");
 			return;
 		}
-		// Folding → docked is the one transition in this column that changes a
-		// card's RECT: the 52px icon strip becomes (or makes room for) a 256px
-		// panel. `surfaceOnly` keeps the rest of the window out of it.
-		withViewTransition(
-			() => {
-				setSideCollapsed(false);
-				localStorage.setItem("musepi-gui-side", "1");
-			},
-			{ surfaceOnly: true, extraClass: "gui-vt-left-col" },
-		);
+		// Plain state change, like the rail-width toggle: the pane's CSS
+		// width transition (`--gui-pane-transition`, gui-side-panel.css) is
+		// the animation, and no element here carries a view-transition-name
+		// for a view transition to morph — wrapping it only added a
+		// full-window snapshot capture (flushSync render + raster) per
+		// destination click. The fold toggle above keeps `morphSurfaceClip`
+		// because that one animates a clip to a measured anchor rect, which
+		// a width transition cannot express.
+		setSideCollapsed(false);
+		localStorage.setItem("musepi-gui-side", "1");
 	}, []);
 	// Side-rail width drag. (The right panel has its own drag on the normalized
 	// pointer-drag primitive — see ContextPanel.)
@@ -1336,18 +1352,50 @@ function AppInner(): ReactNode {
 		const pill = band?.querySelector<HTMLElement>(".gui-split-grip");
 		band?.setAttribute("data-resizing", "");
 		pill?.setAttribute("data-resizing", "");
+		// Transient width goes to the `--gui-side-w` custom property directly,
+		// coalesced to one write per animation frame, and React state (plus
+		// localStorage) commits ONCE on release. The old per-mousemove path
+		// called setState on this root component — re-rendering the whole
+		// shell, every mounted side pane included — and a synchronous
+		// localStorage.setItem per move on top; that combination is what made
+		// the seam lag behind the pointer. The panes cannot fight the direct
+		// write: CSS width comes from the variable (!important in
+		// gui-side-panel.css), and React's style diff compares the prop
+		// against its previous render — `sideWidth` state is unchanged during
+		// the drag, so no re-render reverts the variable.
+		const shell = document.querySelector<HTMLElement>(".gui-shell");
+		let latest = startW;
+		let moved = false;
+		let frame = 0;
+		const apply = (): void => {
+			frame = 0;
+			shell?.style.setProperty("--gui-side-w", `${latest}px`);
+		};
 		const onMove = (e: MouseEvent): void => {
-			writeSideWidth(Math.min(max, Math.max(min, startW + (e.clientX - startX))));
+			latest = Math.min(max, Math.max(min, startW + (e.clientX - startX)));
+			moved = true;
+			if (!frame) frame = requestAnimationFrame(apply);
 		};
 		const onUp = (): void => {
 			document.removeEventListener("mousemove", onMove);
 			document.removeEventListener("mouseup", onUp);
+			window.removeEventListener("blur", onUp);
+			if (frame) cancelAnimationFrame(frame);
+			frame = 0;
 			document.body.classList.remove("gui-resizing");
 			band?.removeAttribute("data-resizing");
 			pill?.removeAttribute("data-resizing");
+			// Land the final position synchronously, then commit state once:
+			// the release write of the same value makes React's style prop
+			// and the DOM agree with no visible jump.
+			if (moved) {
+				apply();
+				writeSideWidth(latest);
+			}
 		};
 		document.addEventListener("mousemove", onMove);
 		document.addEventListener("mouseup", onUp);
+		window.addEventListener("blur", onUp);
 		document.body.classList.add("gui-resizing");
 	};
 	/** Keyboard step on the width grip: 2% of the current width, 10% with

@@ -1,4 +1,4 @@
-import { type PointerEvent as ReactPointerEvent, useRef } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef } from "react";
 
 /**
  * 归一化拖拽 primitive — the one pointer-drag contract for the GUI.
@@ -11,6 +11,13 @@ import { type PointerEvent as ReactPointerEvent, useRef } from "react";
  *
  *   pointerdown (captured) → [threshold crossed] → dragStart → dragMove* →
  *   dragEnd | tap
+ *
+ *   `dragMove` is coalesced to one call per animation frame (the latest
+ *   position wins) and flushed synchronously before `dragEnd`, so a
+ *   mouse/trackpad streaming moves faster than the display cannot force a
+ *   render per hardware event — width drags regressed to visible stutter
+ *   when every move committed React state. `dragStart` still fires
+ *   synchronously at the threshold crossing.
  *
  * Callers spread the returned handlers onto the drag surface and use
  * `touch-action: none` (inline style or CSS class) so touch gestures don't
@@ -83,6 +90,26 @@ export function usePointerDrag({
 		element: HTMLElement;
 		dragged: boolean;
 	} | null>(null);
+	/** Latest move awaiting its frame, and the scheduled frame id (0 = none). */
+	const pendingMove = useRef<PointerDragMoveContext | null>(null);
+	const moveFrame = useRef(0);
+	const flushMove = (): void => {
+		if (moveFrame.current) {
+			cancelAnimationFrame(moveFrame.current);
+			moveFrame.current = 0;
+		}
+		const pending = pendingMove.current;
+		pendingMove.current = null;
+		if (pending && state.current) cb.current.onDragMove?.(pending);
+	};
+	useEffect(
+		() => () => {
+			if (moveFrame.current) cancelAnimationFrame(moveFrame.current);
+			moveFrame.current = 0;
+			pendingMove.current = null;
+		},
+		[],
+	);
 
 	const onPointerDown = (e: ReactPointerEvent<HTMLElement>): void => {
 		// Primary button only; ignore pen eraser / secondary gestures.
@@ -126,12 +153,26 @@ export function usePointerDrag({
 				startY: s.startY,
 			});
 		}
-		cb.current.onDragMove?.({ dx, dy, x: s.x, y: s.y, startX: s.startX, startY: s.startY });
+		pendingMove.current = { dx, dy, x: s.x, y: s.y, startX: s.startX, startY: s.startY };
+		if (!moveFrame.current && typeof requestAnimationFrame === "function") {
+			moveFrame.current = requestAnimationFrame(() => {
+				moveFrame.current = 0;
+				const pending = pendingMove.current;
+				pendingMove.current = null;
+				if (pending && state.current) cb.current.onDragMove?.(pending);
+			});
+		} else if (typeof requestAnimationFrame !== "function") {
+			flushMove();
+		}
 	};
 
 	const finish = (e: ReactPointerEvent<HTMLElement>): void => {
 		const s = state.current;
 		if (!s || s.pointerId !== e.pointerId) return;
+		// The release must observe the final position (snap/clamp read it), so
+		// a coalesced move still pending lands before `dragEnd` — and before
+		// `state` clears, which flushMove checks.
+		if (s.dragged) flushMove();
 		state.current = null;
 		s.element.removeAttribute("data-resizing");
 		s.element.querySelector(".gui-split-grip")?.removeAttribute("data-resizing");

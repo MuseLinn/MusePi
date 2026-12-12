@@ -899,6 +899,9 @@ export function ContextPanel({
 		// re-renders the whole chat view every frame (the footprint store
 		// feeds ChatView's dock budgeting) — the drag visibly stutters.
 		// The release publishes the settled width explicitly (onDragEnd).
+		// The drag itself no longer changes `width` state per move (transient
+		// DOM width, see onDragMove), so this gate is now belt-and-braces for
+		// the maximized/open flips that can still land mid-gesture.
 		if (widthDraggingRef.current) return;
 		setPanelOccupancy({ open, maximized, width });
 	}, [open, maximized, width]);
@@ -1058,7 +1061,17 @@ export function ContextPanel({
 			const budget = maxWidthRef.current;
 			const next = Math.min(budget, Math.max(MIN_PANEL_WIDTH, resizeStartRef.current + (ctx.startX - ctx.x)));
 			resizeWidthRef.current = next;
-			setWidth(next);
+			// Transient width goes straight to the DOM, committed React state
+			// only on release: `setWidth` per move re-rendered this whole
+			// panel (file pane, browser host, trajectory) every frame, which
+			// is what made the seam stutter behind the pointer. A re-render
+			// from elsewhere cannot revert the direct write — React diffs the
+			// width style prop against its previous render, and `width` state
+			// has not changed yet. (The seam ResizeObserver still re-measures
+			// per frame; that read is batched to rAF and is the grip's own
+			// position, not a subtree render.)
+			const panel = panelRef.current;
+			if (panel) panel.style.width = `${Math.max(PANEL_WIDTH_COLLAPSE_PX, next)}px`;
 		},
 		onDragEnd: () => {
 			document.body.classList.remove("gui-resizing");
@@ -1067,6 +1080,11 @@ export function ContextPanel({
 			// Snap first, then re-clamp: a snap point must not push the chat
 			// below its minimum on a narrow window.
 			const settled = Math.min(maxWidthRef.current, snapWidth(resizeWidthRef.current));
+			// Pin the DOM width explicitly: when the settled value equals the
+			// pre-drag state value, React's style diff sees no change and
+			// would leave the last transient drag width on screen.
+			const panel = panelRef.current;
+			if (panel) panel.style.width = `${Math.max(PANEL_WIDTH_COLLAPSE_PX, settled)}px`;
 			setWidth(settled);
 			writePanelWidth(settled);
 			// Publish the settled footprint now (the occupancy effect was
