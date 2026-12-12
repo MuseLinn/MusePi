@@ -162,6 +162,7 @@ export interface SlotHostProps {
 	sessionId?: string | null;
 	cwd?: string;
 	children?: ReactNode;
+	fallback?: ReactNode;
 }
 
 const NO_SLOT_HOST: ComponentType<SlotHostProps> = () => null;

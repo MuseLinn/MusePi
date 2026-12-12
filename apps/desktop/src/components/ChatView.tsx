@@ -4974,6 +4974,7 @@ export function ChatView({
 		mode: "hero",
 		busy,
 		rpc,
+		slotHost: SlotComponentHost,
 		project,
 		onProject,
 		focused: focusMode,

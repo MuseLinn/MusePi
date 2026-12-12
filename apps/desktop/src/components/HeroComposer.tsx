@@ -71,6 +71,7 @@ import { type ReminderRow, RemindersPanel } from "@musepi/client-ui-composer/src
 import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
 import {
 	fmtQuotaDuration,
+	type SlotHostProps,
 	type UsageActiveAccountView,
 	type UsageDisabledCredentialView,
 	UsageGapLines,
@@ -120,10 +121,8 @@ import { HeightMorph, Icon, modLabel, Reveal, useFloatingMenu } from "@musepi/cl
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import { Plus as PlusIcon, X as XIcon } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { CSSProperties, FormEvent, ReactNode } from "react";
+import type { ComponentType, CSSProperties, FormEvent, ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { projectName } from "../lib/electron";
-import { SlotComponentHost } from "../lib/slot-host";
 import { ONBOARDING_PROVIDER_STEP } from "./OnboardingOverlay";
 
 /** Time-aware greeting: seven brackets — 清晨 / 早上 / 中午 /
@@ -138,6 +137,14 @@ function greeting(hour: number): string {
 	if (hour < 22) return t("settings.goodEvening");
 	return t("settings.lateTakeCare");
 }
+
+/** Project name derived from a folder path (basename). */
+function projectName(path: string): string {
+	const parts = path.split(/[/\\]/).filter(Boolean);
+	return parts.at(-1) ?? path;
+}
+
+const NO_SLOT_HOST: ComponentType<SlotHostProps> = () => null;
 
 /** Static tip shown under the composer. Keys are translated at render time
  * (t is locale-aware), so a locale switch updates the tip line without a reload. */
@@ -204,6 +211,7 @@ export function HeroComposer({
 	initialDraft,
 	onDraftChange,
 	attachmentsApi,
+	slotHost,
 }: {
 	/** First prompt; the model/thinking choices made in the composer are
 	 *  carried along so the new session starts with them. planMode/goalMode
@@ -282,7 +290,10 @@ export function HeroComposer({
 	/** Attachment intake owned by the entry (see `Composer`). A direct mount
 	 *  without it keeps its own state, so the skin stays self-contained. */
 	attachmentsApi?: ReturnType<typeof useAttachments>;
+	/** Input-slot renderer injected by the host shell (see SlotHostProps). */
+	slotHost?: ComponentType<SlotHostProps>;
 }): ReactNode {
+	const SlotHost = slotHost ?? NO_SLOT_HOST;
 	const pet = useCompanionArt();
 	// Declared at the top so dictation (which paints the live transcript into
 	// the editor) and the completion hook share one handle.
@@ -1314,7 +1325,7 @@ export function HeroComposer({
 
 	const projectChipsRow = onProject ? (
 		<div className="gui-project-row flex w-full min-w-0 items-center gap-1.5">
-			<SlotComponentHost
+			<SlotHost
 				rpc={rpc}
 				slot={HERO_WORKSPACE_SLOT}
 				cwd={project ?? undefined}
@@ -1412,7 +1423,7 @@ export function HeroComposer({
 					</div>
 				}
 			/>
-			<SlotComponentHost
+			<SlotHost
 				rpc={rpc}
 				slot={HERO_AGENT_PRESET_SLOT}
 				cwd={project ?? undefined}
@@ -1522,7 +1533,7 @@ export function HeroComposer({
 				{/* Workspace picker: dropdown list attached
 				 * right above the input — current project, open folder, remote. */}
 				<div className="gui-brand mb-2 flex items-center gap-2">
-					<SlotComponentHost
+					<SlotHost
 						rpc={rpc}
 						slot={HERO_BRAND_MARK_SLOT}
 						cwd={project ?? undefined}
@@ -1635,7 +1646,7 @@ export function HeroComposer({
 								: null
 						}
 						attachments={attachments}
-						aboveRow={<SlotComponentHost rpc={rpc} slot={COMPOSER_INPUT_DOCK_SLOT} cwd={project ?? undefined} />}
+						aboveRow={<SlotHost rpc={rpc} slot={COMPOSER_INPUT_DOCK_SLOT} cwd={project ?? undefined} />}
 						{...attachmentChipActions({
 							attachments,
 							setAttachments,
@@ -2032,7 +2043,7 @@ export function HeroComposer({
 							);
 						})}
 						{/* conversation.hero.options 座位槽：快捷选项行追加的 list 席位。 */}
-						<SlotComponentHost rpc={rpc} slot={HERO_OPTIONS_SLOT} cwd={project ?? undefined} />
+						<SlotHost rpc={rpc} slot={HERO_OPTIONS_SLOT} cwd={project ?? undefined} />
 						{showMore && (
 							<button
 								type="button"
@@ -2151,7 +2162,7 @@ export function HeroComposer({
 				className="gui-welcome relative flex h-full flex-1 flex-col items-center justify-center overflow-hidden px-8"
 				data-focused={focused ? "1" : undefined}
 			>
-				<SlotComponentHost
+				<SlotHost
 					rpc={rpc}
 					slot={HERO_FRAME_SLOT}
 					cwd={project ?? undefined}
@@ -2163,7 +2174,7 @@ export function HeroComposer({
 					}
 				>
 					{heroBody}
-				</SlotComponentHost>
+				</SlotHost>
 			</div>
 			{sketch.open && (
 				<SketchPad

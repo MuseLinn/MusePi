@@ -7967,6 +7967,8 @@ export const settings = {
 	Flat: "Flat",
 	"Press twice to toggle": "Press twice to toggle",
 	"Hold while speaking": "Hold while speaking",
+	"Double-tap to talk hands-free": "Double-tap to talk hands-free",
+	"Hold or double-tap to talk hands-free": "Hold or double-tap to talk hands-free",
 	// ── Schema copy the desktop dictionary lacked (collab, sharing, misc) ──
 	"Raw text": "Raw text",
 	Summarized: "Summarized",
