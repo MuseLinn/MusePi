@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { extractReferencedSessions, renderReferencedSessions, withSessionReferences } from "./session-references";
+import {
+	extractReferencedSessions,
+	renderReferencedSessions,
+	withSessionReferences,
+} from "@musepi/client-ui-composer/src/composer/session-references";
 
 const SID = "01a2401e-f643-7669-9f39-622b5776392c";
 

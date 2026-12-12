@@ -11,6 +11,11 @@
 		"./src/*": "./src/*"
 	},
 	"dependencies": {
-		"@musepi/client-ui-slots": "workspace:*"
+		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-primitives": "workspace:*",
+		"@musepi/client-ui-slots": "workspace:*",
+		"lucide": "^1.29.0",
+		"morphicons": "^1.7.1",
+		"react": "catalog:"
 	}
 }

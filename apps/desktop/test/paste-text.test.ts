@@ -1,6 +1,6 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
-import { insertPastedPlainText } from "../src/components/composer/paste-text";
+import { insertPastedPlainText } from "@musepi/client-ui-composer/src/composer/paste-text";
 
 describe("insertPastedPlainText", () => {
 	it("inserts at the caret, moves the caret and notifies the controlled input", () => {

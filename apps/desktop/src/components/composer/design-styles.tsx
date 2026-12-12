@@ -1,10 +1,10 @@
 import { t } from "@musepi/client-core";
+import { type DesignSystemEntry, designSystemLabel } from "@musepi/client-ui-composer/src/composer/use-design-systems";
 import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Check as CheckIconData, Palette as PaletteIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { DesignSystemHoverCard, DesignSystemSwatchBar } from "./design-system-preview";
-import { type DesignSystemEntry, designSystemLabel } from "./use-design-systems";
 
 /**
  * Design style picker — 会话 composer（Composer.tsx footerLeft）与欢迎页

@@ -1,7 +1,7 @@
 import type { EditorMark, MentionPreview } from "@musepi/client-core/src/components/composer/composer-editor-types";
+import { resolveMentionChip } from "@musepi/client-ui-composer/src/composer/mention-token";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { t, useLocale } from "../../i18n/index.js";
-import { resolveMentionChip } from "./mention-token";
 import { HL_CLASS, parseHighlightSpans } from "./token-spans";
 import type { ComposerAttachment } from "./use-attachments";
 

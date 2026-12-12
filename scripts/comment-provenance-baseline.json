@@ -43,7 +43,7 @@
 		"apps/desktop/src/components/Toolbar.tsx": 3,
 		"apps/desktop/src/plugins/panel-trajectory/TrajectoryView.tsx": 2,
 		"apps/desktop/src/components/UnifiedPluginsView.tsx": 8,
-		"apps/desktop/src/components/composer/approval-mode-button.tsx": 1,
+		"packages/client/ui-composer/src/composer/approval-mode-button.tsx": 1,
 		"apps/desktop/src/components/composer/use-attachments.ts": 1,
 		"apps/desktop/src/components/composer/use-completion.ts": 2,
 		"apps/desktop/src/components/composer/voice-setup.tsx": 1,

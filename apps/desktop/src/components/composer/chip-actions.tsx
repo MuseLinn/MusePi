@@ -1,8 +1,13 @@
 import type { ComposerEditorHandle } from "@musepi/client-core/src/components/composer/composer-editor-types";
+import {
+	mentionTokenName,
+	removeMentionTokens,
+	retargetMentionTokens,
+	spliceMentionToken,
+} from "@musepi/client-ui-composer/src/composer/mention-token";
 import type { ComponentProps, Dispatch, RefObject, SetStateAction } from "react";
 import type { ComposerFrame } from "../../lib/composer-frame";
 import type { SketchScene } from "../../lib/sketch-scene";
-import { mentionTokenName, removeMentionTokens, retargetMentionTokens, spliceMentionToken } from "./mention-token";
 import { type ComposerAttachment, reorderAttachmentChips } from "./use-attachments";
 
 /** The sketch board's open request, shared by both composer skins. */

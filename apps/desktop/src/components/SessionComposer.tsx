@@ -15,6 +15,24 @@ import {
 	messageDisplayContext,
 	normalizeDisplayContexts,
 } from "@musepi/client-core/src/messages/display-context";
+import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
+import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
+import { GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
+import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
+import { LargeTextPasteGesture } from "@musepi/client-ui-composer/src/composer/large-text-paste";
+import {
+	deleteMentionTokenAfter,
+	deleteMentionTokenBefore,
+	expandMentionTokens,
+	mentionReferenceContexts,
+	resolveMentionChip,
+} from "@musepi/client-ui-composer/src/composer/mention-token";
+import { PlanPanel } from "@musepi/client-ui-composer/src/composer/plan-panel";
+import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
+import { SwarmCardPreview } from "@musepi/client-ui-composer/src/composer/swarm-card-preview";
+import { useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
+import { useInputHistory } from "@musepi/client-ui-composer/src/composer/use-input-history";
+import { useSessionDesignSystem } from "@musepi/client-ui-composer/src/composer/use-session-design-system";
 import { eventMatches, HeightMorph, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
@@ -64,34 +82,19 @@ import {
 	VoiceModeButton,
 } from "./composer/action-buttons";
 import { CompactionStatusLine } from "./composer/agent-status-line";
-import { ApprovalModeButton } from "./composer/approval-mode-button";
 import { attachmentChipActions } from "./composer/chip-actions";
 import { CompletionMenus, SlashNotice } from "./composer/completion-menus";
 import { ContextUsageCard } from "./composer/context-dialog";
 import { DesignStyleSelect } from "./composer/design-styles";
-import { ComposerEditorStack } from "./composer/editor-stack";
-import { GoalDetailCard } from "./composer/goal-detail-card";
-import { insertComposerToken } from "./composer/insert-token";
-import { LargeTextPasteGesture } from "./composer/large-text-paste";
 import { LongPasteDialog } from "./composer/long-paste-dialog";
 import { MagicKeywordTip } from "./composer/magic-keyword-tip";
-import {
-	deleteMentionTokenAfter,
-	deleteMentionTokenBefore,
-	expandMentionTokens,
-	mentionReferenceContexts,
-	resolveMentionChip,
-} from "./composer/mention-token";
 import { GoalChip, PlanChip } from "./composer/mode-chips";
-import { PlanPanel } from "./composer/plan-panel";
 import { QueuePanel } from "./composer/queue-panel";
 import { QuoteCards } from "./composer/quote-cards";
 import { SessionModeToggles } from "./composer/session-mode-toggles";
-import { withSessionReferences } from "./composer/session-references";
 import { SlashCommandTip } from "./composer/slash-command-tip";
 import { QueueToggleChip, SwarmChip } from "./composer/status-chips";
 import { type ComposerSendPayload, useComposerSurface } from "./composer/surface";
-import { SwarmCardPreview } from "./composer/swarm-card-preview";
 import type {
 	UsageActiveAccountView,
 	UsageDisabledCredentialView,
@@ -115,13 +118,10 @@ import {
 import { useCompletion } from "./composer/use-completion";
 import { useComposerIntake } from "./composer/use-composer-intake";
 import { lookupSessionTitle, useComposerMarks } from "./composer/use-composer-marks";
-import { useDesignSystems } from "./composer/use-design-systems";
 import { useDictation } from "./composer/use-dictation";
 import { useDraftPersistence } from "./composer/use-draft-persistence";
-import { useInputHistory } from "./composer/use-input-history";
 import { attachPaste, isLongPastedText, saveEditedPaste, useLongTextPaste } from "./composer/use-long-text-paste";
 import { useModes } from "./composer/use-modes";
-import { useSessionDesignSystem } from "./composer/use-session-design-system";
 import { VoiceOverlays } from "./composer/voice-overlays";
 import { useVoiceSetupGate } from "./composer/voice-setup";
 import { autosize } from "./composer-autosize";

@@ -8,7 +8,7 @@
  * convert one the user wanted inline.
  */
 import { describe, expect, it } from "bun:test";
-import { isLargePlainTextPaste, LargeTextPasteGesture } from "../src/components/composer/large-text-paste";
+import { isLargePlainTextPaste, LargeTextPasteGesture } from "@musepi/client-ui-composer/src/composer/large-text-paste";
 
 const BIG = "x".repeat(3000);
 

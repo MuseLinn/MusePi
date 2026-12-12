@@ -8,12 +8,12 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, type SegmentedOption } from "@musepi/client-core";
+import { useModeToggles } from "@musepi/client-ui-composer/src/composer/use-mode-toggles";
 import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { t } from "../../i18n/index.js";
-import { useModeToggles } from "./use-mode-toggles";
 
 export function SessionModeToggles({ rpc, sessionId }: { rpc: RpcClient; sessionId: string }): ReactNode {
 	const { state, toggleFast, toggleComputer, setVision, armPrewalk } = useModeToggles(rpc, sessionId);

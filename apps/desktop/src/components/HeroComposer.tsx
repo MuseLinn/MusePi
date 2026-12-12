@@ -9,6 +9,24 @@ import {
 	messageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
 import { WelcomeBackdrop } from "@musepi/client-ui-brand/welcome-backdrop";
+import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
+import {
+	ConnectorChip,
+	ConnectorPanel,
+	nextSelection,
+	useConnectors,
+} from "@musepi/client-ui-composer/src/composer/connector-panel";
+import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
+import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
+import {
+	deleteMentionTokenAfter,
+	deleteMentionTokenBefore,
+	expandMentionTokens,
+	resolveMentionChip,
+} from "@musepi/client-ui-composer/src/composer/mention-token";
+import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
+import { StartFromPicker } from "@musepi/client-ui-composer/src/composer/start-from-picker";
+import { useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
 import { HeightMorph, Icon, modLabel, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import { Plus as PlusIcon, X as XIcon } from "lucide";
@@ -58,24 +76,12 @@ import {
 	type CreationRailState,
 } from "./CreationModeRow";
 import { FocusButton, VoiceButton } from "./composer/action-buttons";
-import { ApprovalModeButton } from "./composer/approval-mode-button";
 import { attachmentChipActions } from "./composer/chip-actions";
 import { CompletionMenus } from "./composer/completion-menus";
-import { ConnectorChip, ConnectorPanel, nextSelection, useConnectors } from "./composer/connector-panel";
 import { DesignStyleSelect } from "./composer/design-styles";
 import { DesignSystemRail } from "./composer/design-system-rail";
-import { ComposerEditorStack } from "./composer/editor-stack";
-import { insertComposerToken } from "./composer/insert-token";
 import { LongPasteDialog } from "./composer/long-paste-dialog";
-import {
-	deleteMentionTokenAfter,
-	deleteMentionTokenBefore,
-	expandMentionTokens,
-	resolveMentionChip,
-} from "./composer/mention-token";
 import { QuoteCards } from "./composer/quote-cards";
-import { withSessionReferences } from "./composer/session-references";
-import { StartFromPicker } from "./composer/start-from-picker";
 import { type ComposerSendPayload, useComposerSurface } from "./composer/surface";
 import { TemplateRail } from "./composer/template-rail";
 import {
@@ -91,7 +97,6 @@ import {
 import { useCompletion } from "./composer/use-completion";
 import { useComposerIntake } from "./composer/use-composer-intake";
 import { lookupSessionTitle, useComposerMarks } from "./composer/use-composer-marks";
-import { useDesignSystems } from "./composer/use-design-systems";
 import { useDictation } from "./composer/use-dictation";
 import { attachPaste, isLongPastedText, saveEditedPaste, useLongTextPaste } from "./composer/use-long-text-paste";
 import { VoiceOverlays } from "./composer/voice-overlays";

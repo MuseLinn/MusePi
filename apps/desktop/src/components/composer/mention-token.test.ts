@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { pastedImageMentionLabels } from "./attachment-mention-paste";
 import {
 	deleteMentionTokenAfter,
 	deleteMentionTokenBefore,
@@ -8,7 +7,8 @@ import {
 	spliceMentionToken,
 	spliceMentionTokenAfterSelection,
 	spliceMentionTokens,
-} from "./mention-token";
+} from "@musepi/client-ui-composer/src/composer/mention-token";
+import { pastedImageMentionLabels } from "./attachment-mention-paste";
 import type { ComposerAttachment } from "./use-attachments";
 
 const liveImages = (name: string): boolean => /^(image|图片)[1-9]\d*$/i.test(name);

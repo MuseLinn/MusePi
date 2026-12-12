@@ -1,10 +1,14 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { EditorView } from "@codemirror/view";
+import {
+	type HistoryDirection,
+	navigateHistory,
+	useInputHistory,
+} from "@musepi/client-ui-composer/src/composer/use-input-history";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Composer } from "../src/components/Composer";
-import { type HistoryDirection, navigateHistory, useInputHistory } from "../src/components/composer/use-input-history";
 import type { RpcClient } from "../src/lib/rpc";
 
 // Composer sent-history recall: ArrowUp must walk NEWEST → older (first press

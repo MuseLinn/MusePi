@@ -24,6 +24,9 @@
 		"paths": {
 			"@musepi/client-core/src/*": [
 				"./../../packages/client-core/src/*"
+			],
+			"@musepi/client-ui-composer/src/*": [
+				"./../../packages/client/ui-composer/src/*"
 			]
 		}
 	}

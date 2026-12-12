@@ -8,7 +8,7 @@ import {
 	resolveMentionChip,
 	retargetMentionTokens,
 	spliceMentionToken,
-} from "../src/components/composer/mention-token";
+} from "@musepi/client-ui-composer/src/composer/mention-token";
 import { parseHighlightSpans } from "../src/components/composer/token-spans";
 
 /**

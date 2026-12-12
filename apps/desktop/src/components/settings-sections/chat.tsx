@@ -21,7 +21,7 @@ import { tapFeedback } from "../../lib/haptic";
 import { useChatHighlight } from "../../lib/highlight";
 import { HOVER_CARD_ENABLED_KEY, setHoverCardEnabled } from "../../lib/hover-card-pref";
 import { SESSION_TABS_CHANGED_EVENT, SESSION_TABS_ENABLED_KEY } from "../../lib/session-tabs";
-import { STATS_MODE_EVENT, STATS_MODE_KEY } from "../composer/stats-pills";
+import { STATS_MODE_EVENT, STATS_MODE_KEY } from "@musepi/client-ui-composer/src/composer/stats-pills";
 import { TypewriterPreview } from "../MockConversationPreview";
 
 /** Segmented option tables — module scope is fine, the labels are static

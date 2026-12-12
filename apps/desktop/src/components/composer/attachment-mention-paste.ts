@@ -10,7 +10,7 @@
  * keeps `setRangeText` + `input` for the same caret semantics.
  */
 import type { ComposerEditorHandle } from "@musepi/client-core/src/components/composer/composer-editor-types";
-import { ordinalMentionLabel, spliceMentionTokens } from "./mention-token";
+import { ordinalMentionLabel, spliceMentionTokens } from "@musepi/client-ui-composer/src/composer/mention-token";
 import type { ComposerAttachment } from "./use-attachments";
 
 /** Labels for the image chips this batch appended. Ordinals continue from

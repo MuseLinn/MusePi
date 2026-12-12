@@ -3,6 +3,7 @@ import { closestCenter, DndContext, PointerSensor, TouchSensor, useSensor, useSe
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ImageLightbox, SpotlightCard, t, unmarkImageOrigin, veilImageOrigin } from "@musepi/client-core";
+import { ComposerFrostCorners, ComposerSnowCap } from "@musepi/client-ui-composer/src/composer/ComposerSnowOverlay";
 import {
 	Icon,
 	type IconName,
@@ -11,7 +12,6 @@ import {
 	writeSeasonalEnabled,
 } from "@musepi/client-ui-primitives";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ComposerFrostCorners, ComposerSnowCap } from "../components/composer/ComposerSnowOverlay";
 import { BorderBeam } from "../vendor/border-beam";
 import { type CompanionInteraction, randomCompanionInteraction } from "./companion";
 import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "./view-transition";

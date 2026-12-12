@@ -68,7 +68,7 @@ import {
 } from "../lib/slot-host";
 import { readHiddenSurfaces, SURFACE_HIDDEN_KEY, SURFACES, surfaceVisible } from "../lib/surfaces/registry";
 import { useGitWatch } from "../lib/use-git-watch";
-import { ConnectorPanel, nextSelection, useConnectors } from "./composer/connector-panel";
+import { ConnectorPanel, nextSelection, useConnectors } from "@musepi/client-ui-composer/src/composer/connector-panel";
 
 /** One preference per session; the `musepi-gui-` prefix is the GUI's key rule. */
 const SESSION_INFO_STORAGE_PREFIX = "musepi-gui-session-info-";

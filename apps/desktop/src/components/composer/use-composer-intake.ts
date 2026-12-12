@@ -2,13 +2,13 @@ import type {
 	ComposerEditorHandle,
 	ComposerSelection,
 } from "@musepi/client-core/src/components/composer/composer-editor-types";
+import { spliceMentionTokenAfterSelection } from "@musepi/client-ui-composer/src/composer/mention-token";
+import { insertPastedPlainText } from "@musepi/client-ui-composer/src/composer/paste-text";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { readPasteImageMention } from "../../lib/composer-prefs";
 import { noteAddToChatFocus, registerAddToChatDraft } from "./add-to-chat";
 import { imageChipCount, insertPastedImageMentions } from "./attachment-mention-paste";
-import { spliceMentionTokenAfterSelection } from "./mention-token";
-import { insertPastedPlainText } from "./paste-text";
 import type { ComposerAttachment } from "./use-attachments";
 
 interface ClipboardLike {

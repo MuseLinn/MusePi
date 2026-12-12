@@ -314,7 +314,12 @@
       "name": "@musepi/client-ui-composer",
       "version": "0.8.0",
       "dependencies": {
+        "@musepi/client-core": "workspace:*",
+        "@musepi/client-ui-primitives": "workspace:*",
         "@musepi/client-ui-slots": "workspace:*",
+        "lucide": "^1.29.0",
+        "morphicons": "^1.7.1",
+        "react": "catalog:",
       },
     },
     "packages/client/ui-conversation": {

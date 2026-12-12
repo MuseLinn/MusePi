@@ -33,6 +33,8 @@ import {
 	type MessageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
 import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowledge";
+import { flushPendingConnectorSelection } from "@musepi/client-ui-composer/src/composer/connector-panel";
+import type { GoalDetail } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
 import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
@@ -177,8 +179,6 @@ import { Composer, type HeroComposerProps } from "./Composer";
 import { ComputerHandoffCard, type ComputerHandoffDecision, type ComputerHandoffRequest } from "./ComputerHandoffCard";
 import { type ConnectorRequest, ConnectorRequestCard } from "./ConnectorRequestCard";
 import type { CreationMessage } from "./CreationModeRow";
-import { flushPendingConnectorSelection } from "./composer/connector-panel";
-import type { GoalDetail } from "./composer/goal-detail-card";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "./DockCards";
 import {
 	MailConnectCard,

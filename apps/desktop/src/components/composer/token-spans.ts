@@ -1,4 +1,4 @@
-import { parseMentionTokens } from "./mention-token";
+import { parseMentionTokens } from "@musepi/client-ui-composer/src/composer/mention-token";
 
 /**
  * Token span parser shared by the CodeMirror composer decorations (TUI editor

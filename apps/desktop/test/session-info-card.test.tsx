@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { ChatView } from "../src/components/ChatView";
-import { CONNECTOR_STATUS_KEY } from "../src/components/composer/connector-panel";
+import { CONNECTOR_STATUS_KEY } from "@musepi/client-ui-composer/src/composer/connector-panel";
 import {
 	SESSION_INFO_DOCK_MIN_ROW_PX,
 	SESSION_INFO_DOCK_WIDTH_PX,

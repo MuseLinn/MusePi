@@ -11,7 +11,7 @@
  * which changes where it is drawn but not which rows it contains or which one is marked
  * current. Those are the facts under test.
  */
-import { ApprovalModeButton } from "../../src/components/composer/approval-mode-button";
+import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 
