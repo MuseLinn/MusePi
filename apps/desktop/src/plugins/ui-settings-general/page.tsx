@@ -1,10 +1,10 @@
 import type { RpcClient } from "@musepi/client-core";
 import { DotMatrixMark, Markdown, t, useLocale } from "@musepi/client-core";
+import { projectRuntimeVersions } from "@musepi/client-core/src/lib/daemon-version";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import { dispatchSettingsChanged, SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { projectRuntimeVersions } from "../../lib/daemon-version";
 import {
 	checkAppUpdates,
 	downloadInstaller,
@@ -24,11 +24,11 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 }
 
+import { localizeUpdateNotes } from "@musepi/client-core/src/lib/update-notes";
+import { UPDATE_ERROR_BODY_KEYS } from "@musepi/client-core/src/lib/update-ux";
+import { readWelcomeGreeting, writeWelcomeGreeting } from "@musepi/client-core/src/lib/welcome-greeting";
 import { Icon } from "@musepi/client-ui-primitives";
 import { SlotComponentHost } from "../../lib/slot-host";
-import { localizeUpdateNotes } from "../../lib/update-notes";
-import { UPDATE_ERROR_BODY_KEYS } from "../../lib/update-ux";
-import { readWelcomeGreeting, writeWelcomeGreeting } from "@musepi/client-core/src/lib/welcome-greeting";
 
 export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 	const locale = useLocale();

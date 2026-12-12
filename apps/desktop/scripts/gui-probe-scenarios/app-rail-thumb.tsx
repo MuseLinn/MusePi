@@ -11,7 +11,7 @@
 import { useState } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount, sleep } from "../gui-probe-helpers";
-import { AppRail, type RailItem } from "../../src/components/AppRail";
+import { AppRail, type RailItem } from "@musepi/client-ui-layout/src/client/AppRail";
 
 function Harness() {
 	const [active, setActive] = useState("home");

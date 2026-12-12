@@ -9,8 +9,8 @@
  */
 import type { ReactNode } from "react";
 import { House as HouseNode, HousePlus, LayoutDashboard, LayoutPanelTop } from "lucide";
-import { AppRail, RailCommunityLinks } from "../../src/components/AppRail";
-import { UserAccountButton } from "../../src/components/AppRail";
+import { AppRail, RailCommunityLinks } from "@musepi/client-ui-layout/src/client/AppRail";
+import { UserAccountButton } from "@musepi/client-ui-layout/src/client/AppRail";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 

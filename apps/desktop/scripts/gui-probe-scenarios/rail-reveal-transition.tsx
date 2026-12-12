@@ -11,7 +11,7 @@
  * the defect IS "a transition was started at all".
  */
 import type { CSSProperties, ReactNode } from "react";
-import { AppRail } from "../../src/components/AppRail";
+import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";

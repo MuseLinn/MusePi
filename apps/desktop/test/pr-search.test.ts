@@ -8,7 +8,7 @@
  */
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { describe, expect, it } from "bun:test";
-import { isLinkQuery, isOpenState, matchesQuery } from "../src/components/pr-center";
+import { isLinkQuery, isOpenState, matchesQuery } from "../src/plugins/pr-board/pr-center";
 
 describe("matchesQuery", () => {
 	it("passes everything on an empty or whitespace query", () => {

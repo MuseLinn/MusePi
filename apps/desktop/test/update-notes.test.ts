@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { localizeUpdateNotes } from "../src/lib/update-notes";
+import { localizeUpdateNotes } from "@musepi/client-core/src/lib/update-notes";
 
 /**
  * OTA notes contract: the manifest ships one bilingual string (Chinese bullet

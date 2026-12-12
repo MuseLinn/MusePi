@@ -15,7 +15,7 @@
 import type { ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, mount, readElement } from "../gui-probe-helpers";
-import { checkBucketClass } from "../../src/components/pr-center";
+import { checkBucketClass } from "../../src/plugins/pr-board/pr-center";
 
 type Bucket = "pass" | "fail" | "pending" | "skipping" | "cancel" | undefined;
 

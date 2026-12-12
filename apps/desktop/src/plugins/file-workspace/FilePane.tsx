@@ -76,7 +76,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import * as XLSX from "xlsx";
 import { FileCodeEditor, type FileEditorSelection } from "../../components/FileCodeEditor";
 import { FileOfficePreview, type OfficeEditorSelection } from "../../components/FileOfficePreview";
-import { FileOpenWith } from "../../components/FileOpenWith";
 import { type BuiltinViewerDeps, builtinFileViewers } from "../../lib/builtin-file-viewers";
 import { openExternalUrl, openPathInFileManager } from "../../lib/electron";
 import { listFileViewers, orderViewers, renderWithViewerList } from "../../lib/file-viewers";
@@ -95,6 +94,7 @@ import { type OfficeDraft, parseOfficeDraft, serializeOfficeDraft, writeOfficeDr
 import { previewMappingFor } from "../../lib/preview-from-viewer";
 import { FileDirectoryMenu } from "./FileDirectoryMenu";
 import { FileMarkdownEditor, type FileMarkdownEditorHandle } from "./FileMarkdownEditor";
+import { FileOpenWith } from "./FileOpenWith";
 import { ImagePreview } from "./FilePaneImagePreview";
 import { useMarkdownFileNavigation } from "./FilePaneMarkdownNav";
 import { FontPreview, MediaPreview, MermaidPreview } from "./FilePanePreviews";

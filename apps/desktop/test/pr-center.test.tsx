@@ -2,8 +2,8 @@ import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { PrCenter } from "../src/components/pr-center";
 import type { RpcClient } from "../src/lib/rpc";
+import { PrCenter } from "../src/plugins/pr-board/pr-center";
 
 interface Call {
 	method: string;

@@ -15,19 +15,19 @@ import {
 	localizeChangelogMarkdown,
 	parseChangelogHighlights,
 } from "@musepi/client-core/src/lib/changelog-highlights";
+import { activeCompanionArt } from "@musepi/client-core/src/lib/companion";
+import { changelogMatchesAppVersion } from "@musepi/client-core/src/lib/daemon-version";
+import { checkAppUpdates, getShellVersion, openExternalUrl } from "@musepi/client-core/src/lib/electron";
+import { onboardingPending } from "@musepi/client-core/src/lib/onboarding";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
+import { CompanionArt, useCompanionDecor } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { Reveal } from "@musepi/client-ui-primitives";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { ChevronDown as ChevronDownIconData, ChevronRight as ChevronRightIconData } from "lucide";
 import { ExternalLink, Info, Palette, Sparkles, Trash2, Wrench, X } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { activeCompanionArt } from "@musepi/client-core/src/lib/companion";
-import { changelogMatchesAppVersion } from "../lib/daemon-version";
-import { checkAppUpdates, getShellVersion, openExternalUrl } from "../lib/electron";
-import { onboardingPending } from "@musepi/client-core/src/lib/onboarding";
-import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
-import { CompanionArt, useCompanionDecor } from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { RewardOverlay, type RewardPayload } from "./RewardOverlay";
 
 /** Exit animation duration (mirrors gui-obo-card-out in gui-widgets.css). */

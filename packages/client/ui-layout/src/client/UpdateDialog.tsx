@@ -1,6 +1,4 @@
 import { Markdown, t, useLocale } from "@musepi/client-core";
-import { DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
-import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
 	checkAppUpdates,
 	downloadUpdate,
@@ -12,8 +10,8 @@ import {
 	type UpdateCheckResult,
 	type UpdateErrorInfo,
 	type UpdaterState,
-} from "../lib/electron";
-import { localizeUpdateNotes } from "../lib/update-notes";
+} from "@musepi/client-core/src/lib/electron";
+import { localizeUpdateNotes } from "@musepi/client-core/src/lib/update-notes";
 import {
 	getInstallFailureCount,
 	isUpdateInstalling,
@@ -22,7 +20,9 @@ import {
 	resetInstallFailures,
 	subscribeUpdateUx,
 	UPDATE_ERROR_BODY_KEYS,
-} from "../lib/update-ux";
+} from "@musepi/client-core/src/lib/update-ux";
+import { DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 /**
  * L-dialog layer over the update toast (design §3.2 — 分层共存, never a

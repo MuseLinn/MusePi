@@ -18,6 +18,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { Markdown, relTime, SearchField, type TranslationKey, t } from "@musepi/client-core";
+import { copyToClipboard, openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import {
 	branchToTitle,
 	countLabels,
@@ -33,7 +34,6 @@ import { Disclosure, Icon } from "@musepi/client-ui-primitives";
 import { FadeScroll, MenuPopup } from "@musepi/client-ui-primitives/client";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { copyToClipboard, openExternalUrl } from "../lib/electron";
 
 /**
  * Board memory. Everything a reader sets while scanning — scope, sort,

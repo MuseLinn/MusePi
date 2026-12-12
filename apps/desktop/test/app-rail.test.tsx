@@ -1,10 +1,10 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { AppRail, type RailItem } from "@musepi/client-ui-layout/src/client/AppRail";
 import type { ReactNode } from "react";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { AppRail, type RailItem } from "../src/components/AppRail";
 
 /**
  * App rail contract (two-tier shell): the rail is the panel's permanent

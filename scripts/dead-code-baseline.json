@@ -59,7 +59,7 @@
   "exports apps/desktop/src/components/composer/use-attachments.ts readFileAsBase64",
   "exports packages/client/ui-composer/src/composer/use-design-systems.ts FALLBACK_DESIGN_SYSTEMS",
   "exports packages/client/ui-composer/src/composer/dictation-hud.tsx Hud",
-  "exports apps/desktop/src/components/pr-center.tsx checkBucketClass",
+  "exports apps/desktop/src/plugins/pr-board/pr-center.tsx checkBucketClass",
   "exports packages/client/ui-composer/src/composer/provider-setup-shared.tsx QUICK_PROVIDERS",
   "exports apps/desktop/src/components/settings-controls/RollingNumber.tsx defaultStep",
   "exports apps/desktop/src/components/settings-sections.tsx ChatSection",

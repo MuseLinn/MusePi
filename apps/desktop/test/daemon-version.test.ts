@@ -12,7 +12,7 @@ import {
 	shouldRestartDaemon,
 	shouldRestartForMissingExtensions,
 	shouldRestartForMissingMethods,
-} from "../src/lib/daemon-version";
+} from "@musepi/client-core/src/lib/daemon-version";
 
 test("restarts when the daemon was spawned by an older GUI (musepiVersion set, stale)", () => {
 	expect(shouldRestartDaemon({ version: "0.4.18", musepiVersion: "0.4.18" }, "0.4.19")).toBe(true);

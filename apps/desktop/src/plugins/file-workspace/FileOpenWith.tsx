@@ -1,9 +1,9 @@
 import { t } from "@musepi/client-core";
+import { listOpenInApps, type OpenInApp, openWith } from "@musepi/client-core/src/lib/electron";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { AppWindow, Check, ChevronDown, Code, Folder, RefreshCw, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listOpenInApps, type OpenInApp, openWith } from "../lib/electron";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
 
 /** Shared with the top bar's open-in capsule: picking an app in either place
  *  makes the other one show the same icon next time. */

@@ -9,13 +9,13 @@
  * only owner of it, and `RailItem.panelId` is populated straight from it.
  */
 
+import type { RailItem } from "@musepi/client-ui-layout/src/client/AppRail";
 import type { IconName } from "@musepi/client-ui-primitives";
 import { iconSpriteData } from "@musepi/client-ui-primitives";
 import { type ExtensionDestination, mergeDestinations } from "@musepi/pi-coding-agent/extensibility/destinations";
 // Icon DATA, not components: `MorphIcon` reads stroke-centreline geometry, so a
 // component cannot be passed (it throws during the first render).
 import { BotMessageSquare, Bot as BotNode } from "lucide";
-import type { RailItem } from "../components/AppRail";
 
 /** What the rail reads from a destination — built in or contributed alike.
  *  Narrower than the wire row on purpose: the rail never sees `extensionPath`. */

@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
+import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { AppRail } from "../src/components/AppRail";
 import { railDestinationsFrom, railItemFrom, railItemsFrom } from "../src/lib/rail-destinations";
 
 describe("rail items", () => {

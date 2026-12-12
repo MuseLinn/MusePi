@@ -8,8 +8,8 @@
  * measurement rather than in a screenshot nobody can read.
  */
 import { useState } from "react";
-import type { AppMenuActions } from "../../src/components/AppMenu";
-import { AppMenu } from "../../src/components/AppMenu";
+import type { AppMenuActions } from "@musepi/client-ui-layout/src/client/AppMenu";
+import { AppMenu } from "@musepi/client-ui-layout/src/client/AppMenu";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";

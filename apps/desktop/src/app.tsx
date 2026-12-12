@@ -66,6 +66,16 @@ import {
 	companionStateFromSignals,
 } from "@musepi/client-core/src/lib/companion";
 import { applyCompanionPalette, resolvedAccent } from "@musepi/client-core/src/lib/companion-palette";
+import {
+	daemonMethodProbeParams,
+	isMissingDaemonExtensionError,
+	isMissingDaemonMethodError,
+	REQUIRED_DAEMON_EXTENSIONS,
+	REQUIRED_DAEMON_METHODS,
+	shouldRestartDaemon,
+	shouldRestartForMissingExtensions,
+	shouldRestartForMissingMethods,
+} from "@musepi/client-core/src/lib/daemon-version";
 import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { captureSelectionContext, captureSelectionText } from "@musepi/client-core/src/lib/selection-capture";
 import { guiClientId, sendRequestIdentity } from "@musepi/client-core/src/lib/send-identity";
@@ -115,9 +125,22 @@ import {
 	readGettingStarted,
 	writeGettingStarted,
 } from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
+import { AnnouncementOverlay } from "@musepi/client-ui-layout/src/client/AnnouncementOverlay";
+import {
+	AppRail,
+	RailCommunityLinks,
+	type RailItem,
+	UserAccountButton,
+} from "@musepi/client-ui-layout/src/client/AppRail";
 import { ChatBootPlaceholder } from "@musepi/client-ui-layout/src/client/ChatBootPlaceholder";
 import { ErrorBoundary, RegionBoundary } from "@musepi/client-ui-layout/src/client/ErrorBoundary";
 import { GlobalPauseOverlay } from "@musepi/client-ui-layout/src/client/GlobalPauseOverlay";
+import {
+	DEFAULT_PROJECT_LOCATION,
+	ProjectDialog,
+	type ProjectDialogTarget,
+	type ProjectLocationChoice,
+} from "@musepi/client-ui-layout/src/client/ProjectDialog";
 import { RemoteAccessDisclaimerDialog } from "@musepi/client-ui-layout/src/client/RemoteAccessDisclaimerDialog";
 import {
 	type BootPhase,
@@ -125,6 +148,8 @@ import {
 	useBootStatus,
 	useSplashHold,
 } from "@musepi/client-ui-layout/src/client/StartupSplash";
+import { UpdateDialog } from "@musepi/client-ui-layout/src/client/UpdateDialog";
+import { UpdateToast } from "@musepi/client-ui-layout/src/client/UpdateToast";
 import { DialogFrame, eventMatches, Icon } from "@musepi/client-ui-primitives";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { THINKING_LEVELS } from "@musepi/client-ui-settings-form";
@@ -153,9 +178,6 @@ import {
 	Sparkles,
 	Star,
 } from "lucide";
-import { AnnouncementOverlay } from "./components/AnnouncementOverlay";
-import { AppRail, RailCommunityLinks, type RailItem, UserAccountButton } from "./components/AppRail";
-import { BotLaneFirstRun } from "./components/BotLaneFirstRun";
 import { BotLaneLanding } from "./components/BotLaneLanding";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConnectDialog } from "./components/ConnectDialog";
@@ -163,18 +185,10 @@ import { ConnectionGate } from "./components/ConnectionGate";
 import { GuiHeader } from "./components/GuiHeader";
 import { InstanceButton } from "./components/InstanceButton";
 import { InstanceManagerDialog } from "./components/InstanceManagerDialog";
-import {
-	DEFAULT_PROJECT_LOCATION,
-	ProjectDialog,
-	type ProjectDialogTarget,
-	type ProjectLocationChoice,
-} from "./components/ProjectDialog";
 import { RemoteAccessDialog } from "./components/RemoteAccessDialog";
 import type { SessionRetitleResult } from "./components/SessionSidebar";
 import { SessionSidebar } from "./components/SessionSidebar";
 import { useSessionInfoCardVisibility } from "./components/session-info-card";
-import { UpdateDialog } from "./components/UpdateDialog";
-import { UpdateToast } from "./components/UpdateToast";
 import {
 	botFirstRunVisible,
 	destinationForSelectedSession,
@@ -226,16 +240,6 @@ import {
 import { useHostCatalog } from "./lib/connection/use-host-catalog";
 import { defaultWslRunner } from "./lib/connection/wsl";
 import { observeCronRuns, readCronSeenAt, saveCronSeenAt } from "./lib/cron-notify";
-import {
-	daemonMethodProbeParams,
-	isMissingDaemonExtensionError,
-	isMissingDaemonMethodError,
-	REQUIRED_DAEMON_EXTENSIONS,
-	REQUIRED_DAEMON_METHODS,
-	shouldRestartDaemon,
-	shouldRestartForMissingExtensions,
-	shouldRestartForMissingMethods,
-} from "./lib/daemon-version";
 import { copyToClipboard, openExternalUrl, openMiniChat } from "./lib/electron";
 import { escapeStopsTurn } from "./lib/escape-stop";
 import { invalidateGitStatuses } from "./lib/git-status-cache";
@@ -304,6 +308,7 @@ import { startTeamActivityWatcher } from "./lib/team-notifications";
 import { isDockOpen, setDockOpen, toggleDockOpen } from "./lib/terminal-dock-state";
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
+import { BotLaneFirstRun } from "./plugins/bot-lane/BotLaneFirstRun";
 import "./styles/gui.css";
 import "./styles/gui-taskcenter.css";
 

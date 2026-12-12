@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { AppRail, type RailItem } from "@musepi/client-ui-layout/src/client/AppRail";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AppRail, type RailItem } from "../src/components/AppRail";
 
 /**
  * Hover-peek starts on ONE destination button that declares `panelId`

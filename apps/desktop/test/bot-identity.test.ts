@@ -8,7 +8,7 @@
  * would not read back.
  */
 import { describe, expect, test } from "bun:test";
-import { freeBotId, identityFromImport } from "../src/lib/bot-identity";
+import { freeBotId, identityFromImport } from "@musepi/client-core/src/lib/bot-identity";
 
 describe("freeBotId", () => {
 	test("slugs a name into the store's grammar", () => {

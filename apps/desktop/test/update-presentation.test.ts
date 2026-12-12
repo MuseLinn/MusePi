@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { restartHint } from "@musepi/client-core/src/lib/update-presentation";
 import type { UpdateRestartProgress } from "../src/lib/electron";
-import { restartHint } from "../src/lib/update-presentation";
 
 /**
  * Banner copy for the idle handoff: the main process ships ids/counts, the

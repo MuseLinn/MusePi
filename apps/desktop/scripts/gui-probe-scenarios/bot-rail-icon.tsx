@@ -13,7 +13,7 @@
  * static icon fails here rather than passing on a colour assertion.
  */
 import type { CSSProperties } from "react";
-import { AppRail } from "../../src/components/AppRail";
+import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
 import { railDestinationsFrom } from "../../src/lib/rail-destinations";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";

@@ -1,9 +1,9 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM globals at evaluation time.
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { AppRail, type RailItem, UserAccountButton } from "@musepi/client-ui-layout/src/client/AppRail";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AppRail, type RailItem, UserAccountButton } from "../src/components/AppRail";
 import type { RpcClient } from "../src/lib/rpc";
 
 /**

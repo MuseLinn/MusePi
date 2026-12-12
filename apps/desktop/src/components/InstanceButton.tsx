@@ -13,14 +13,14 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { projectRuntimeVersions } from "@musepi/client-core/src/lib/daemon-version";
 import { Icon } from "@musepi/client-ui-primitives";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { stripToken } from "../lib/connection/targets";
-import { projectRuntimeVersions } from "../lib/daemon-version";
 import { checkAppUpdates, getShellVersion, restartDaemon } from "../lib/electron";
 import { getHostState, subscribeHost } from "../lib/managed-browser-host";
 import { buildWsUrl, type RemoteHost } from "../lib/remote-hosts";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
 
 /** One bounded WebSocket handshake against a saved host; true only when the
  *  upgrade completes (daemon there + token accepted when the row has one). */

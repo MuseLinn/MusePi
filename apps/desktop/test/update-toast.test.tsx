@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { UpdateCheckResult } from "../src/lib/electron";
+import type { UpdateCheckResult } from "@musepi/client-core/src/lib/electron";
 
 /**
  * The update notice arrives over the Electron bridge; capture its callback
@@ -11,7 +11,7 @@ import type { UpdateCheckResult } from "../src/lib/electron";
  */
 let noticeCallback: ((result: UpdateCheckResult) => void) | null = null;
 
-mock.module("../src/lib/electron", () => ({
+mock.module("@musepi/client-core/src/lib/electron", () => ({
 	downloadInstaller: async () => ({ ok: true }),
 	downloadUpdate: async () => ({ ok: true }),
 	getUpdateNotes: async () => null,
@@ -24,7 +24,7 @@ mock.module("../src/lib/electron", () => ({
 	installUpdate: async () => ({ ok: true, reason: "" }),
 }));
 
-const { UpdateToast } = await import("../src/components/UpdateToast");
+const { UpdateToast } = await import("@musepi/client-ui-layout/src/client/UpdateToast");
 
 let host: HTMLDivElement;
 let root: Root;

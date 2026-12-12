@@ -6,6 +6,7 @@ import {
 	agentSignalsFromPresence,
 	orbStateFromSignals,
 } from "@musepi/client-core/src/lib/agent-signals";
+import { freeBotId, identityFromImport } from "@musepi/client-core/src/lib/bot-identity";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
@@ -21,7 +22,6 @@ import {
 	useState,
 } from "react";
 import { type BotFace, botFace } from "../../lib/bot-face";
-import { freeBotId, identityFromImport } from "../../lib/bot-identity";
 import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
 import { pickFile, saveText } from "../../lib/electron";
 

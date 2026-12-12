@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { ProjectDialog } from "@musepi/client-ui-layout/src/client/ProjectDialog";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ProjectDialog } from "../src/components/ProjectDialog";
 
 const mounted = new Set<Root>();
 

@@ -8,7 +8,7 @@
  * that reading the JSX cannot settle.
  */
 import type { CSSProperties, ReactNode } from "react";
-import { AppRail } from "../../src/components/AppRail";
+import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
 import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { measure, mount } from "../gui-probe-helpers";

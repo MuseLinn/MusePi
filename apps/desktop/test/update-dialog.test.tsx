@@ -1,9 +1,9 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale, t } from "@musepi/client-core";
+import { UpdateDialog } from "@musepi/client-ui-layout/src/client/UpdateDialog";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { UpdateDialog } from "../src/components/UpdateDialog";
 
 /**
  * Manual update card (account menu → `musepi-open-update`).

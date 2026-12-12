@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { pickDirectory } from "@musepi/client-core/src/lib/electron";
 import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import {
 	createProject,
@@ -12,7 +13,6 @@ import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import { DirectoryListEditor } from "@musepi/client-ui-settings-form/src/client/DirectoryListEditor";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { pickDirectory } from "../lib/electron";
 import { RemotePathPicker } from "./RemotePathPicker";
 
 export interface ProjectDialogTarget {

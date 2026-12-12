@@ -13,7 +13,7 @@
  */
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount } from "../gui-probe-helpers";
-import { PrCenter } from "../../src/components/pr-center";
+import { PrCenter } from "../../src/plugins/pr-board/pr-center";
 
 const pr = (number: number, title: string, over: Record<string, unknown> = {}) => ({
 	number,

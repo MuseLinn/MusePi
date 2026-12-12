@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { AppRail } from "../../src/components/AppRail";
+import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
 import { CapabilitySidePanel } from "../../src/plugins/capability-panel/CapabilitySidePanel";
 import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
 import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";

@@ -87,13 +87,13 @@ import {
 	type TurnNavigatorStyle,
 	writeTurnNavPref,
 } from "@musepi/client-ui-conversation/src/client/TurnNavigator";
+import { AppRail, type RailItem } from "@musepi/client-ui-layout/src/client/AppRail";
 import { GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import { NumberStepper } from "@musepi/client-ui-settings-form/src/client/shared";
 import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppRail, type RailItem } from "../../components/AppRail";
 import { RightRail } from "../../components/RightRail";
 import { ChatSection } from "../../components/settings-sections/chat";
 import { useAvatarPreference, writeAvatarPreference } from "../../lib/avatar-preference";

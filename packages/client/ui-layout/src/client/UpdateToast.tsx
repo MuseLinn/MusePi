@@ -1,6 +1,4 @@
 import { Markdown, t, tLoose, useLocale } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
-import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
 	downloadInstaller,
 	downloadUpdate,
@@ -10,16 +8,18 @@ import {
 	openExternalUrl,
 	type UpdateCheckResult,
 	type UpdaterState,
-} from "../lib/electron";
-import { localizeUpdateNotes } from "../lib/update-notes";
-import { restartHint } from "../lib/update-presentation";
+} from "@musepi/client-core/src/lib/electron";
+import { localizeUpdateNotes } from "@musepi/client-core/src/lib/update-notes";
+import { restartHint } from "@musepi/client-core/src/lib/update-presentation";
 import {
 	isUpdateInstalling,
 	requestUpdateInstall,
 	setUpdateToastVisible,
 	subscribeUpdateUx,
 	UPDATE_ERROR_BODY_KEYS,
-} from "../lib/update-ux";
+} from "@musepi/client-core/src/lib/update-ux";
+import { Icon } from "@musepi/client-ui-primitives";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 /**
  * OTA update notice (opencode/electron-updater parity): the Electron main

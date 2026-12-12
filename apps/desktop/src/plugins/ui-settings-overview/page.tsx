@@ -1,10 +1,10 @@
 import type { RpcClient } from "@musepi/client-core";
 import { DARK_THEME_PRESETS, LIGHT_THEME_PRESETS, t, useUiThemePreferences } from "@musepi/client-core";
+import { UPDATE_ERROR_BODY_KEYS } from "@musepi/client-core/src/lib/update-ux";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { getUpdateState, onUpdateState, type UpdaterState } from "../../lib/electron";
-import { UPDATE_ERROR_BODY_KEYS } from "../../lib/update-ux";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

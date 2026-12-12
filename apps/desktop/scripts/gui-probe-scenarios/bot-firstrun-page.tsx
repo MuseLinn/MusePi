@@ -15,7 +15,7 @@
  * itself, which no stylesheet can express.
  */
 import type { CSSProperties } from "react";
-import { BotLaneFirstRun } from "../../src/components/BotLaneFirstRun";
+import { BotLaneFirstRun } from "../../src/plugins/bot-lane/BotLaneFirstRun";
 import { BotLaneLanding } from "../../src/components/BotLaneLanding";
 import { botFirstRunVisible, laneOpenLeavesLane } from "../../src/lib/bot-lane-open";
 import type { GuiScenario } from "../gui-probe-helpers";

@@ -8,12 +8,15 @@ import {
 	t,
 	useLocale,
 } from "@musepi/client-core";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
+import {
+	MarketplaceDetailDialog,
+	type MarketplaceDetailEntry,
+} from "@musepi/client-ui-plugin-market/src/client/MarketplaceDetailDialog";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { MARKETPLACE_COLLECTIONS } from "../lib/marketplace-collections";
-import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { extensionDescription, useExtensionRegistry } from "../lib/slot-host";
-import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
-import { MarketplaceDetailDialog, type MarketplaceDetailEntry } from "./MarketplaceDetailDialog";
 
 /** Browse, install and inspect marketplace plugins. The detail dialog reads
  * complete metadata through marketplace.detail; only its plugin id is persisted
