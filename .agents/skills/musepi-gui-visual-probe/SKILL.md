@@ -153,6 +153,7 @@ rtk bun apps/desktop/scripts/gui-probe.ts apps/desktop/scripts/gui-probe-scenari
 - **screencast 帧是 CSS 像素尺寸，不是设备像素**：哪怕设了 `deviceScaleFactor: 2`，帧宽仍是视口 CSS 宽。组装时裁剪缩放必须用 `frameWidth / viewportCssWidth` 实测比值，写死 ×2 会裁出界补黑边（录制 GIF「一大半是黑的」就是这条）。
 - **组装走系统 `python3` + Pillow**（探针不自带编码器）：找不到 python 或 Pillow 时只保留帧目录并在输出里明说。组装脚本由探针生成在 workDir 的 `gif-assemble.py`，逻辑是裁剪→合并重复帧→抽稀到 ~10fps→`optimize=True`。
 - **steps 在测量之后执行**：`expect` 断言的仍是静止态；PNG 截图则是 steps 结束后的终态。需要断言中间态时，在场景自己的 `render` 里用现成的点击助手先操作再测。
+- **CSS transition 在无头 screencast 里不逐帧推进，rAF 弹簧会**：无头 Chrome 只在页面请求帧（输入事件或 `requestAnimationFrame`）时才产生帧。`HeightMorph` 的 rAF 弹簧因此能录到中间态；走 CSS `transition` 的形变（如 `useMorphWidth` 的宽度过渡）只在状态切换的那一帧出现，定时器驱动的状态切换若其后没有 rAF/输入，甚至连那一帧都不会产出（整段只录到点击帧）。需要录 CSS 过渡的状态序列时，在 harness 里挂一个无害的 rAF ticker（例如对一个不可见元素做 1↔0.999 的 opacity 翻转）只负责催帧——录到的状态（起始/驻留/过期）是真实的，但过渡中间值在无头下不可见，别拿「只有两帧」当「没有动画」；动画是否存在仍以 `measure()` 读到的 `transition` 与真实窗口为准。
 
 ## 交互态怎么验
 

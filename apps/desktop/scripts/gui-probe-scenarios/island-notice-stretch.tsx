@@ -142,6 +142,127 @@ const scenarios = {
 		},
 	},
 
+	// The memory-update notice as it actually plays: resting pill, a memory
+	// write lands (useIslandNotice posts), the notice REPLACES the state line
+	// and the body springs wide via useMorphWidth, holds ~2.6s, then shrinks
+	// back to resting shape. The static scenarios above measure the two ends;
+	// this one records the travel between them as a GIF.
+	"island-memory-notice-animate": {
+		capture: "body",
+		// The click stands in for the memory-write event landing: the GIF phase
+		// replays steps AFTER the static capture, so a mount timer would fire
+		// (and expire) before recording starts.
+		steps: [
+			{ waitMs: 700 },
+			{ click: ".gui-agent-island" },
+			{ waitMs: 1400 },
+			{ waitMs: 1500 },
+			{ waitMs: 900 },
+		],
+		async render(root: HTMLElement) {
+			const { useEffect, useRef } = await import("react");
+			const { useIslandNotice } = await import("../../src/lib/island-notice");
+			const { useMorphWidth } = await import("@musepi/client-core/src/lib/scene-morph");
+			function MemoryNoticeIsland(): React.ReactNode {
+				const bodyRef = useRef<HTMLDivElement | null>(null);
+				const tickRef = useRef<HTMLDivElement | null>(null);
+				const { notice, post } = useIslandNotice();
+				useMorphWidth(bodyRef, notice?.text ?? "", { maxWidth: 520 });
+				// Frame ticker, recording-only: headless screencast produces a
+				// frame only when the page requests one (input or rAF), so a
+				// CSS-transition width morph and a timer-driven expiry paint
+				// exactly once (the click) and freeze. The real island's orb
+				// rAF does this job in the app; here a sub-perceptual opacity
+				// flip keeps BeginFrames coming so the real hooks' paints are
+				// captured. It changes nothing the eye can see. Note the width
+				// transition itself does not interpolate under headless
+				// capture (measured: resting→notice width jumps in one frame
+				// interval) — states are faithful, intermediates are a
+				// visible-window vsync behaviour; see the probe skill traps.
+				useEffect(() => {
+					let raf = 0;
+					let flip = false;
+					const loop = (): void => {
+						flip = !flip;
+						if (tickRef.current) tickRef.current.style.opacity = flip ? "1" : "0.999";
+						raf = requestAnimationFrame(loop);
+					};
+					raf = requestAnimationFrame(loop);
+					return () => cancelAnimationFrame(raf);
+				}, []);
+				return (
+					<div
+						ref={tickRef}
+						style={{ padding: "6px 12px", background: "var(--bg)", width: 720 } as CSSProperties}
+					>
+						<div
+							ref={bodyRef}
+							className="gui-agent-island-body"
+							style={{ position: "relative", left: "auto", top: "auto", transform: "none" } as CSSProperties}
+						>
+							<button
+								type="button"
+								className="gui-agent-island"
+								data-agent-status="idle"
+								data-agent-role="bot"
+								{...(notice ? { "data-notice": "memory" } : {})}
+								onClick={() =>
+									post({
+										kind: "memory",
+										text: "记忆已更新",
+										title: "mnemopi · bot:forge · 12 facts",
+									})
+								}
+							>
+								<span className="gui-agent-island-avatar">
+									<span className="gui-agent-avatar" style={{ width: 28, height: 28, display: "block" }} />
+								</span>
+								<span className="gui-agent-island-copy">
+									<span className="gui-agent-island-line">
+										<span className="gui-agent-island-name">Forge</span>
+										<span className="gui-agent-role-tag">Chief of Staff</span>
+									</span>
+									<span className="gui-agent-island-meta">
+										{notice ? (
+											<span className="gui-agent-island-notice" data-kind="memory" title={notice.title}>
+												<span className="gui-agent-island-notice-icon" />
+												<span className="gui-agent-island-notice-text">{notice.text}</span>
+											</span>
+										) : (
+											<>
+												<span className="gui-agent-island-dot" aria-hidden="true" />
+												<span className="gui-agent-island-status">空闲</span>
+												<span className="gui-agent-island-sep" aria-hidden="true" />
+												<span className="gui-agent-island-time">2h</span>
+											</>
+										)}
+									</span>
+								</span>
+								<span className="gui-agent-island-go" aria-hidden="true" />
+							</button>
+						</div>
+					</div>
+				);
+			}
+			await mount(<MemoryNoticeIsland />, root);
+			await new Promise(resolve => setTimeout(resolve, 400));
+		},
+		async measure(body: ParentNode) {
+			const pill = body.querySelector<HTMLElement>(".gui-agent-island");
+			const box = pill ? readBox(pill) : null;
+			return {
+				// By the end of the steps the notice has expired (2.6s hold) and
+				// the pill is back at resting shape.
+				hasNotice: body.querySelector(".gui-agent-island-notice") !== null,
+				stillInsideBand: box !== null && box.h <= BAND,
+			};
+		},
+		expect: {
+			hasNotice: false,
+			stillInsideBand: true,
+		},
+	},
+
 	// The pill NEVER rests as avatar-only: neither reference island shrinks
 	// the labelled pill. The resting fold hides the DECK only (see the
 	// island-deck scenarios); at rest with nothing to say the pill keeps
