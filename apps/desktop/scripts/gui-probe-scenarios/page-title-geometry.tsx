@@ -46,9 +46,10 @@ const scenarios = {
 			await mount(page(<ScheduledTasksPage onBack={() => {}} />), root);
 		},
 		async measure(body: ParentNode) {
-			const tabs = readBox(body.querySelector(".gui-taskcenter-tabs"));
-			const firstTab = readBox(body.querySelector(".gui-taskcenter-tab"));
-			const tabStyle = body.querySelector<HTMLElement>(".gui-taskcenter-tab");
+			// The view switch is the shared sliding Segmented now.
+			const tabs = readBox(body.querySelector(".gui-seg"));
+			const firstTab = readBox(body.querySelector(".gui-seg-item"));
+			const tabStyle = body.querySelector<HTMLElement>(".gui-seg-item");
 			const style = tabStyle ? getComputedStyle(tabStyle) : null;
 			const boxes = geometry(body);
 			return {
@@ -73,8 +74,8 @@ const scenarios = {
 			// A flex item's `inline-flex` computes to `flex`; the row layout is
 			// what matters, and a stacked tab would have measured ~56px tall.
 			tabDisplay: "flex",
-			// One 18px line + 2 * (5px padding + 1px border).
-			tabHeight: 30,
+			// Compact Segmented item: 12px * 1.4 line + 2 * 3px padding.
+			tabHeight: 23,
 		},
 	},
 	"page-board": {

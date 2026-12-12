@@ -10,7 +10,8 @@
  * 3. **资料库文件**：`memory.workspace` 列出的文件，点进去看原文。
  * 4. **学会的技能**：它提议并经批准落进自己技能目录的技能（`bot.skills`），
  *    附仍在排队等批准的提案——批准动作留在岛与通知中心，这里只读。
- * 5. **例行事项**：这个 Bot 的定时任务（只读，管理入口在任务中心）。
+ * 5. **例行事项**：这个 Bot 的定时任务（行点击跳任务中心并选中该任务；
+ *    管理仍只有一个编辑器，入口的「管理」按钮开未过滤的中心）。
  *
  * 为什么不把每段都做成一行"打开设置"：资料库的全部价值是**就地可读**。
  * 一行带你去别处看的链接，等于这一页什么都没说。
@@ -21,6 +22,7 @@ import { t } from "@musepi/client-core";
 import { ChevronRight, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { openScheduledTask } from "../lib/scheduled-task-nav";
 
 interface MemoryFile {
 	name: string;
@@ -215,11 +217,18 @@ export function BotLibraryPane({ rpc, botId, onOpenFile, onOpenRoutines }: BotLi
 				) : (
 					<ul className="bm-list">
 						{(routines ?? []).map(task => (
-							<li key={task.id} className="bm-row bm-row--static" data-library-routine={task.id}>
-								<span className="bm-row-label">{task.name}</span>
-								<span className="bm-row-value">
-									{task.state?.nextRunAt ? formatWhen(task.state.nextRunAt) : t("agents.botRoutinePaused")}
-								</span>
+							<li key={task.id}>
+								<button
+									type="button"
+									className="bm-row"
+									data-library-routine={task.id}
+									onClick={() => openScheduledTask(task.id)}
+								>
+									<span className="bm-row-label">{task.name}</span>
+									<span className="bm-row-value">
+										{task.state?.nextRunAt ? formatWhen(task.state.nextRunAt) : t("agents.botRoutinePaused")}
+									</span>
+								</button>
 							</li>
 						))}
 					</ul>

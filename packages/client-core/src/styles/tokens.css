@@ -1319,8 +1319,12 @@
 	min-width: max(160px, calc(var(--seg-count) * var(--seg-min, 0px) + 4px));
 	max-width: 260px;
 	padding: 2px;
-	border-radius: var(--radius-lg);
+	/* Full capsule language (the computer window's hand-rolled tab strip):
+	 * track and thumb are pills, the track carries an inset ring so it reads
+	 * as a groove even where the thumb is not. */
+	border-radius: var(--radius-full);
 	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-text) 9%, transparent);
 	/* Horizontal drags belong to the thumb; vertical page scroll still
 	 * starts on the control (same contract as the ladders' tracks). */
 	touch-action: pan-y;
@@ -1366,7 +1370,7 @@
 	left: 2px;
 	z-index: 0;
 	width: calc((100% - 4px) / var(--seg-count));
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-full);
 	background: var(--color-surface-raised);
 	/* Theme-ink shadow, not fixed black: a black shadow vanishes in the
 	 * dark scheme, leaving the thumb to separate by fill alone. */
@@ -1441,7 +1445,7 @@
 	gap: 5px;
 	padding: 4px 8px;
 	border: none;
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-full);
 	background: transparent;
 	color: var(--color-text-muted);
 	font-size: 12.5px;

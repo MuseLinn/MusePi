@@ -331,6 +331,16 @@ There is no built-in fallback for the destination: disabling the plugin or faili
 
 ## Routines a bot runs on a schedule
 
+One system, two names. A **scheduled task** (定时任务) is the record the daemon
+stores and fires (`CronTask` in `crons.json`, edited in the task centre — list /
+calendar / history / board over that one list). A **routine** (例行任务) is the
+same record seen from the bot's side: its `target` resolves to the bot's own
+continuous conversation, so it speaks as that bot. There is no second store and
+no second editor — the bot and room panes are owner-filtered views of the task
+centre, and opening one there preselects it. The shape follows the references'
+job model (a named, silent-able unit of scheduled work — the per-task form of
+the reference `job.silent`), not a bot-only cron dialect.
+
 A task's **timing** and its **destination** are independent: `CronTask.schedule` decides when it fires, `CronTask.target` decides where each occurrence lands.
 
 | `target.kind` | Where each run goes |

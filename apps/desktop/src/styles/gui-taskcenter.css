@@ -454,39 +454,8 @@
 }
 
 /* ── Task center (proma automation-calendar absorption) ──────────────── */
-.gui-taskcenter-tabs {
-	display: flex;
-	gap: 6px;
-	margin: 2px 0 8px;
-}
-
-.gui-taskcenter-tab {
-	/* Icon and label on ONE line. Without an explicit row the button's two
-	 * children stacked (a 16px glyph above the word), which at `padding: 5px
-	 * 12px` rendered as a tall circle instead of the chip every other
-	 * destination's segmented control draws. */
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 5px 12px;
-	border: 1px solid var(--border);
-	border-radius: 999px;
-	background: transparent;
-	color: var(--color-text-muted);
-	font-size: 12.5px;
-	font-family: inherit;
-	line-height: 18px;
-	white-space: nowrap;
-	cursor: pointer;
-	transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
-}
-
-.gui-taskcenter-tab--active {
-	border-color: color-mix(in oklab, var(--color-accent) 55%, transparent);
-	color: var(--color-accent);
-	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
-}
-
+/* The view switch is the shared sliding Segmented (capsule) — the page's own
+ * tab strip was retired with the history view, so no local tab CSS remains. */
 .gui-taskcenter-body {
 	display: flex;
 	flex-direction: column;
@@ -870,4 +839,79 @@
 	background: color-mix(in oklab, var(--bg-overlay) 55%, transparent);
 	border: 1px dashed var(--border);
 	border-radius: var(--radius-lg);
+}
+
+/* ── Execution-history rows + empty-state templates ──────────────────── */
+.gui-scheduled-run-main {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 8px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-scheduled-run-main:hover {
+	border-color: var(--border-strong);
+}
+
+.gui-scheduled-run-bot {
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+}
+
+.gui-scheduled-run-open {
+	flex: none;
+}
+
+.gui-task-templates {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+	gap: 10px;
+	width: 100%;
+	max-width: 920px;
+	margin-top: 22px;
+	text-align: left;
+}
+
+.gui-task-template {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	padding: 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-task-template:hover {
+	border-color: var(--border-strong);
+}
+
+.gui-task-template-name {
+	font-weight: 600;
+	font-size: 13.5px;
+}
+
+.gui-task-template-desc {
+	color: var(--color-text-muted);
+	font-size: 12px;
+	line-height: 1.45;
+}
+
+.gui-task-template-sched {
+	color: var(--color-text-muted);
+	font-size: 11.5px;
 }

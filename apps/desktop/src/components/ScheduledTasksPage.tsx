@@ -1,7 +1,11 @@
-import { archiveSession, t } from "@musepi/client-core";
+import { archiveSession, Segmented, t } from "@musepi/client-core";
 import { DialogFrame, Disclosure, GuiSelect, Icon } from "@musepi/client-ui-primitives";
-import { Calendar as CalendarIconData, Kanban as KanbanIconData, ListChecks as ListChecksIconData } from "lucide";
-import { MorphIcon } from "morphicons/react";
+import {
+	Calendar as CalendarIcon,
+	History as HistoryIcon,
+	Kanban as KanbanIcon,
+	ListChecks as ListChecksIcon,
+} from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { orderedWeekdayKeys, WEEKDAY_KEYS, weekStartIndex } from "../lib/appearance";
 import { pathBaseName, projectLabels } from "../lib/project-label";
@@ -9,7 +13,7 @@ import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../l
 import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "../lib/scheduled-task-nav";
 import type { TaskCenterView } from "../lib/scheduled-task-types";
 import { MenuPopup } from "./MenuPopup";
-import { TaskBoardView, TaskCalendarView } from "./TaskCenterViews";
+import { TaskBoardView, TaskCalendarView, TaskRunsView } from "./TaskCenterViews";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 
 /**
@@ -94,6 +98,23 @@ interface CronRun {
 	/** What the run last said, recorded by the daemon. */
 	summary?: string;
 }
+
+/** Starter templates for the empty state (KiroCrew 日程 parity): one click
+ *  opens the editor prefilled; name/prompt resolve through locale at click
+ *  time so the saved task carries the reader's language. */
+function capitalize(value: string): string {
+	return value.slice(0, 1).toUpperCase() + value.slice(1);
+}
+
+const TASK_TEMPLATES: Array<{
+	key: "nightly" | "errors" | "standup" | "deploy";
+	schedule: CronSchedule;
+}> = [
+	{ key: "nightly", schedule: { kind: "daily", times: ["02:00"] } },
+	{ key: "errors", schedule: { kind: "cron", cron: "0 */6 * * *" } },
+	{ key: "standup", schedule: { kind: "weekly", weekdays: [1, 2, 3, 4, 5], time: "08:45" } },
+	{ key: "deploy", schedule: { kind: "cron", cron: "*/30 * * * *" } },
+];
 
 const TIMEZONES = [
 	"Asia/Shanghai",
@@ -311,14 +332,15 @@ export function ScheduledTasksPage({
 		return [...ids];
 	};
 
-	/** One new-task draft for the empty state and the left panel. */
-	const openNew = useCallback((): void => {
+	/** One new-task draft for the empty state and the left panel. A template
+	 *  supplies name/schedule/prompt; everything else defaults as before. */
+	const openNew = useCallback((template?: { name: string; schedule: CronSchedule; prompt: string }): void => {
 		setDraft({
 			id: "",
-			name: "",
+			name: template?.name ?? "",
 			enabled: true,
-			schedule: { kind: "daily", times: ["09:00"] },
-			prompt: "",
+			schedule: template?.schedule ?? { kind: "daily", times: ["09:00"] },
+			prompt: template?.prompt ?? "",
 			cwd: "",
 			thinkingLevel: "default",
 			// A routine should build up somewhere rather than scatter across
@@ -433,35 +455,18 @@ export function ScheduledTasksPage({
 				onBack={onBack}
 				backLabel={t("settings.backWorkspace")}
 				tabs={
-					<div className="gui-taskcenter-tabs" role="tablist">
-						{(["calendar", "board", "tasks"] as const).map(v => (
-							<button
-								type="button"
-								key={v}
-								role="tab"
-								aria-selected={view === v}
-								className={`gui-taskcenter-tab${view === v ? " gui-taskcenter-tab--active" : ""}`}
-								onClick={() => setView(v)}
-							>
-								<MorphIcon
-									icon={
-										v === "calendar" ? CalendarIconData : v === "board" ? KanbanIconData : ListChecksIconData
-									}
-									size={16}
-									spring="snappy"
-									reducedMotion="user"
-									className="h-4 w-4"
-								/>
-								<span>
-									{v === "calendar"
-										? t("settings.taskCenterCalendar")
-										: v === "board"
-											? t("settings.taskCenterBoard")
-											: t("settings.taskList")}
-								</span>
-							</button>
-						))}
-					</div>
+					<Segmented<TaskCenterView>
+						value={view}
+						onChange={setView}
+						ariaLabel={t("settings.scheduledTasks")}
+						className="gui-seg--compact"
+						options={[
+							{ value: "tasks", label: t("settings.taskList"), icon: ListChecksIcon },
+							{ value: "calendar", label: t("settings.taskCenterCalendar"), icon: CalendarIcon },
+							{ value: "history", label: t("settings.taskCenterHistory"), icon: HistoryIcon },
+							{ value: "board", label: t("settings.taskCenterBoard"), icon: KanbanIcon },
+						]}
+					/>
 				}
 				actions={
 					<button
@@ -484,6 +489,16 @@ export function ScheduledTasksPage({
 						onSelectTask={openTask}
 					/>
 				</div>
+			) : view === "history" ? (
+				<div className="gui-taskcenter-body">
+					<TaskRunsView
+						tasks={tasks}
+						runs={runs}
+						botNames={botNames}
+						onSelectTask={openTask}
+						onOpenSession={onOpenSession}
+					/>
+				</div>
 			) : view === "board" ? (
 				<div className="gui-taskcenter-body">
 					<TaskBoardView
@@ -504,10 +519,38 @@ export function ScheduledTasksPage({
 					<div className="gui-scheduled-empty-icon">⏰</div>
 					<div className="gui-scheduled-empty-title">{t("settings.scheduledEmptyTitle")}</div>
 					<div className="gui-scheduled-empty-desc">{t("settings.scheduledEmptyDesc")}</div>
-					<button type="button" className="gui-btn gui-scheduled-new" onClick={openNew}>
+					<button type="button" className="gui-btn gui-scheduled-new" onClick={() => openNew()}>
 						<Icon name="add" className="h-4 w-4" />
 						<span>{t("settings.scheduledNew")}</span>
 					</button>
+					<p className="gui-scheduled-empty-desc">{t("settings.scheduledEmptyChatHint")}</p>
+					<div className="gui-task-templates" role="group" aria-label={t("settings.taskTemplatesTitle")}>
+						{TASK_TEMPLATES.map(template => (
+							<button
+								key={template.key}
+								type="button"
+								className="gui-task-template"
+								data-task-template={template.key}
+								onClick={() =>
+									openNew({
+										name: t(`settings.taskTemplate${capitalize(template.key)}Name` as never),
+										schedule: template.schedule,
+										prompt: t(`settings.taskTemplate${capitalize(template.key)}Prompt` as never),
+									})
+								}
+							>
+								<span className="gui-task-template-name">
+									{t(`settings.taskTemplate${capitalize(template.key)}Name` as never)}
+								</span>
+								<span className="gui-task-template-desc">
+									{t(`settings.taskTemplate${capitalize(template.key)}Desc` as never)}
+								</span>
+								<span className="gui-task-template-sched">
+									{scheduleLabel({ ...template.schedule, timezone: undefined })}
+								</span>
+							</button>
+						))}
+					</div>
 				</div>
 			) : (
 				<div className="gui-scheduled-body">
@@ -552,6 +595,16 @@ export function ScheduledTasksPage({
 											{t("settings.scheduledLastError")}
 										</span>
 										<p className="gui-scheduled-detail-error-text">{selected.state.lastError}</p>
+									</div>
+								)}
+								{selected.botId && (
+									<div className="gui-scheduled-detail-status-item">
+										<span className="gui-scheduled-detail-status-key">
+											{t("settings.scheduledBotTarget")}
+										</span>
+										<span className="gui-scheduled-detail-status-val">
+											{botNames[selected.botId] ?? selected.botId}
+										</span>
 									</div>
 								)}
 								{/* What the routine said last, so the answer is readable here

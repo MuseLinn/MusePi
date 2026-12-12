@@ -91,14 +91,17 @@ describe("ScheduledTasksPanel in the sidebar slot", () => {
 		expect(container.querySelectorAll(".gui-side-panel-row")).toHaveLength(0);
 	});
 
-	it("folds to zero width with the sidebar's collapse contract", async () => {
+	it("folds to the capsule strip with the sidebar's collapse contract", async () => {
 		publishEmpty();
 		const container = await mount(<ScheduledTasksPanel width={256} collapsed />);
 		const slot = container.querySelector<HTMLElement>(".gui-scheduled-slot");
 		expect(slot?.classList.contains("gui-pane-side--collapsed")).toBe(true);
-		expect(slot?.style.width).toBe("0px");
-		// Contents stay mounted (search text survives an unfold).
-		expect(container.querySelector(".gui-side-panel-scroll")).not.toBeNull();
+		// Folding lands on the shared capsule width, not zero (10bb390b2).
+		expect(slot?.style.width).toBe("var(--gui-side-capsule-w)");
+		// The capsule replaces the scroll list (glyph per task); the expanded
+		// list is not rendered while folded.
+		expect(container.querySelector(".gui-side-capsule")).not.toBeNull();
+		expect(container.querySelector(".gui-side-panel-scroll")).toBeNull();
 	});
 
 	it("filters by name and status from the page's published projection", async () => {

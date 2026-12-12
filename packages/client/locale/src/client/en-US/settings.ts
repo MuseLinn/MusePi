@@ -1224,6 +1224,28 @@ export const settings = {
 	"settings.previousMonth": "Previous month",
 	"settings.taskCenterBoard": "Board",
 	"settings.taskCenterCalendar": "Calendar",
+	"settings.taskCenterHistory": "History",
+	"settings.taskHistoryEmpty": "No runs yet. Finished runs land here with what they said.",
+	"settings.scheduledBotTarget": "Runs as",
+	"settings.scheduledEmptyChatHint": "Or ask in chat — try “remind me to check the pipeline every morning”.",
+	"settings.taskTemplatesTitle": "Start from a template",
+	"settings.taskTemplateNightlyName": "Nightly build watch",
+	"settings.taskTemplateNightlyDesc": "Build and test main every night; report failures and likely fixes.",
+	"settings.taskTemplateNightlyPrompt":
+		"Run the nightly build and test suite on main. Report what failed, the likely cause, and what you suggest.",
+	"settings.taskTemplateErrorsName": "Error digest",
+	"settings.taskTemplateErrorsDesc":
+		"Cluster new production errors every six hours and give one likely cause per cluster.",
+	"settings.taskTemplateErrorsPrompt":
+		"Scan production errors from the last six hours, cluster them, and give one likely cause per cluster.",
+	"settings.taskTemplateStandupName": "Standup brief",
+	"settings.taskTemplateStandupDesc": "Before your weekday standup, summarize commits, PRs, CI state and blockers.",
+	"settings.taskTemplateStandupPrompt":
+		"Summarize overnight commits, open PRs, CI state and anything blocked, in standup-ready bullets.",
+	"settings.taskTemplateDeployName": "Deploy verify",
+	"settings.taskTemplateDeployDesc": "After a deploy, smoke-check the release and give a ship / no-ship verdict.",
+	"settings.taskTemplateDeployPrompt":
+		"Smoke-check the latest deploy: health endpoints, key flows, error rates. Give a clear ship / no-ship verdict with evidence.",
 	"settings.idleWindowHint":
 		"Runs only inside the window (cross-midnight OK); due runs outside defer to the window start",
 	"settings.idleWindowClear": "Clear idle window",
@@ -1538,6 +1560,19 @@ export const settings = {
 	"settings.mailVaultNote":
 		"Passwords and OAuth tokens live in the encrypted connector vault (one passphrase covers all) — they intentionally don't appear in the Agent vault list above, and no bot can read them.",
 	"settings.mailOauthBuiltin": "Using the built-in OAuth client.",
+	"settings.mailPresetCustom": "Provider presets",
+	"settings.mailPresetGmail": "Gmail",
+	"settings.mailPresetGmailHint": "Needs 2-Step Verification on, then an App Password — or use browser sign-in above.",
+	"settings.mailPresetOutlook": "Outlook",
+	"settings.mailPresetOutlookHint":
+		"Personal Outlook mailboxes need browser sign-in (basic password sign-in was retired).",
+	"settings.mailPresetQQ": "QQ Mail",
+	"settings.mailPresetQQHint":
+		"Use the authorization code (Settings → Account and Security → Security Settings), not your account password.",
+	"settings.mailPreset163": "163 Mail",
+	"settings.mailPreset126": "126 Mail",
+	"settings.mailPreset163Hint": "Use the authorization code (客户端授权密码), not your account password.",
+	"settings.mailPresetHelp": "How to get it",
 	"settings.mailAuthPassword": "App password",
 	"settings.mailAuthOauth": "Sign in with browser",
 	"settings.mailOauthGoogle": "Google",

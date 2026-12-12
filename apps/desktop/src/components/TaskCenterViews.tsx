@@ -14,6 +14,8 @@ export interface TaskCenterTask {
 	id: string;
 	name: string;
 	enabled: boolean;
+	/** Owning bot when the routine runs as one; absent = plain cwd task. */
+	botId?: string;
 	schedule: {
 		kind: "once" | "daily" | "weekly" | "monthly" | "cron";
 		time?: string;
@@ -315,6 +317,86 @@ export function TaskBoardView({
 					</div>
 				</div>
 			))}
+		</div>
+	);
+}
+
+/** One finished (or running) run, newest first — the shape cron.list carries. */
+export interface TaskRunLite {
+	id: string;
+	taskId: string;
+	startedAt: number;
+	finishedAt?: number;
+	status: string;
+	error?: string;
+	sessionId?: string;
+	summary?: string;
+}
+
+/**
+ * Execution history across every task (the 日程「执行记录」view): newest runs
+ * first with what each run said, jumping to its task or its run session.
+ * Runs come from the same cron.list payload the calendar already consumes —
+ * no extra data path; the per-task disclosure in the detail panel remains
+ * the deep view.
+ */
+export function TaskRunsView({
+	tasks,
+	runs,
+	botNames,
+	onSelectTask,
+	onOpenSession,
+}: {
+	tasks: TaskCenterTask[];
+	runs: TaskRunLite[];
+	botNames?: Record<string, string>;
+	onSelectTask?(id: string): void;
+	onOpenSession?(id: string): void;
+}): ReactNode {
+	const byId = new Map(tasks.map(task => [task.id, task]));
+	const ordered = [...runs].sort((a, b) => b.startedAt - a.startedAt);
+	if (ordered.length === 0) {
+		return <div className="gui-scheduled-empty">{t("settings.taskHistoryEmpty")}</div>;
+	}
+	return (
+		<div className="gui-scheduled-runs-list" role="list">
+			{ordered.map(run => {
+				const task = byId.get(run.taskId);
+				const duration =
+					run.finishedAt && run.finishedAt >= run.startedAt
+						? `${Math.round((run.finishedAt - run.startedAt) / 1000)}s`
+						: null;
+				return (
+					<div key={run.id} className="gui-scheduled-run" role="listitem">
+						<button type="button" className="gui-scheduled-run-main" onClick={() => onSelectTask?.(run.taskId)}>
+							<strong>{task?.name || t("settings.scheduledUntitled")}</strong>
+							{task?.botId && (
+								<span className="gui-scheduled-run-bot">{botNames?.[task.botId] ?? task.botId}</span>
+							)}
+							<span className={`gui-cron-status gui-cron-status--${run.status}`}>
+								{t(`scheduled status ${run.status}` as never)}
+							</span>
+							<span className="gui-scheduled-run-when">
+								{fmtNextRunAt(run.startedAt)}
+								{duration ? ` · ${duration}` : ""}
+							</span>
+							{(run.summary || run.error) && (
+								<span className="gui-scheduled-run-said">{run.summary || run.error}</span>
+							)}
+						</button>
+						{run.sessionId && onOpenSession && (
+							<button
+								type="button"
+								className="gui-btn-ghost gui-scheduled-run-open"
+								title={t("settings.scheduledOpenSession")}
+								onClick={() => onOpenSession(run.sessionId!)}
+							>
+								↗
+							</button>
+						)}
+					</div>
+				);
+			})}
 		</div>
 	);
 }

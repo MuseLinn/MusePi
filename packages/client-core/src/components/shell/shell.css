@@ -9699,6 +9699,11 @@ button.bm-row:focus-visible {
 
 .bm-row-icon {
 	flex: none;
+	/* Sprite icons (oc-icons) carry no intrinsic size — without this an
+	 * unstyled <svg> renders at the 300px replaced-element default and
+	 * blows the row apart (the giant monitor in the computer pane). */
+	width: 16px;
+	height: 16px;
 	color: var(--color-text-muted);
 }
 

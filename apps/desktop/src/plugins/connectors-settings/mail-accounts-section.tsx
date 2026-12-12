@@ -10,6 +10,64 @@ import { openExternalUrl } from "../../lib/electron";
  * server fields left empty are guessed from the address domain daemon-side.
  */
 
+/** Provider presets (DS parity): known servers + where the app password /
+ *  authorization code comes from. Selecting one only pre-fills the
+ *  advanced server fields — every value stays editable. */
+const MAIL_PRESETS = [
+	{
+		key: "gmail",
+		labelKey: "settings.mailPresetGmail",
+		hintKey: "settings.mailPresetGmailHint",
+		imapHost: "imap.gmail.com",
+		imapPort: "993",
+		smtpHost: "smtp.gmail.com",
+		smtpPort: "587",
+		helpUrl: "https://support.google.com/accounts/answer/185833",
+	},
+	{
+		key: "outlook",
+		labelKey: "settings.mailPresetOutlook",
+		hintKey: "settings.mailPresetOutlookHint",
+		imapHost: "outlook.office365.com",
+		imapPort: "993",
+		smtpHost: "smtp.office365.com",
+		smtpPort: "587",
+		helpUrl: "https://support.microsoft.com/account",
+	},
+	{
+		key: "qq",
+		labelKey: "settings.mailPresetQQ",
+		hintKey: "settings.mailPresetQQHint",
+		imapHost: "imap.qq.com",
+		imapPort: "993",
+		smtpHost: "smtp.qq.com",
+		smtpPort: "587",
+		helpUrl: "https://help.mail.qq.com/detail/106/985",
+	},
+	{
+		key: "163",
+		labelKey: "settings.mailPreset163",
+		hintKey: "settings.mailPreset163Hint",
+		imapHost: "imap.163.com",
+		imapPort: "993",
+		smtpHost: "smtp.163.com",
+		smtpPort: "994",
+		helpUrl:
+			"https://help.mail.163.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac2a5feb28b697",
+	},
+	{
+		key: "126",
+		labelKey: "settings.mailPreset126",
+		hintKey: "settings.mailPreset163Hint",
+		imapHost: "imap.126.com",
+		imapPort: "993",
+		smtpHost: "smtp.126.com",
+		smtpPort: "994",
+		helpUrl:
+			"https://help.mail.163.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac2a5feb28b697",
+	},
+] as const;
+
 interface MailAccountView {
 	id: string;
 	kind: "user" | "bot";
@@ -86,6 +144,7 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 	const [smtpPort, setSmtpPort] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [presetKey, setPresetKey] = useState<string | null>(null);
 
 	const [oauthConfigured, setOauthConfigured] = useState<{ google: boolean; microsoft: boolean }>({
 		google: false,
@@ -315,6 +374,47 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 				)}
 
 				<div className="flex flex-col gap-2" style={{ maxWidth: 420 }}>
+					<div
+						className="flex flex-wrap items-center gap-1.5"
+						role="radiogroup"
+						aria-label={t("settings.mailPresetCustom")}
+					>
+						{MAIL_PRESETS.map(preset => (
+							<button
+								key={preset.key}
+								type="button"
+								role="radio"
+								aria-checked={presetKey === preset.key}
+								className={`gui-skill-market-chip${presetKey === preset.key ? " gui-skill-market-chip--on" : ""}`}
+								onClick={() => {
+									setPresetKey(preset.key);
+									setAdvanced(true);
+									setImapHost(preset.imapHost);
+									setImapPort(preset.imapPort);
+									setSmtpHost(preset.smtpHost);
+									setSmtpPort(preset.smtpPort);
+								}}
+							>
+								{t(preset.labelKey)}
+							</button>
+						))}
+					</div>
+					{presetKey && (
+						<p className="text-[11px] text-[var(--color-text-muted)]">
+							{t(MAIL_PRESETS.find(preset => preset.key === presetKey)!.hintKey)}{" "}
+							<button
+								type="button"
+								className="gui-btn-ghost"
+								onClick={() =>
+									void openExternalUrl(MAIL_PRESETS.find(preset => preset.key === presetKey)!.helpUrl).catch(
+										() => {},
+									)
+								}
+							>
+								{t("settings.mailPresetHelp")}
+							</button>
+						</p>
+					)}
 					<div className="flex items-center gap-1.5" role="radiogroup" aria-label={t("settings.mailTitle")}>
 						{KIND_OPTIONS.map(option => (
 							<button

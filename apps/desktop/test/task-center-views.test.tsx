@@ -66,8 +66,12 @@ describe("task-center selection", () => {
 		};
 		mount(createElement(ScheduledTasksPage, { rpc, onBack: () => {} }));
 		await act(async () => Bun.sleep(0));
-		const tabs = host!.querySelectorAll<HTMLButtonElement>(".gui-taskcenter-tab");
-		await act(async () => tabs[0]?.click());
+		// The view switch is the shared sliding Segmented (radiogroup): pick
+		// the Calendar segment by its label rather than by position.
+		const calendarTab = Array.from(host!.querySelectorAll<HTMLButtonElement>(".gui-seg-item")).find(
+			item => item.title === "Calendar" || item.textContent?.includes("Calendar"),
+		);
+		await act(async () => calendarTab?.click());
 		await act(async () => host!.querySelector<HTMLButtonElement>(".gui-taskcal-cell--today")?.click());
 		const item = host!.querySelector<HTMLButtonElement>(".gui-taskcal-day-task");
 		expect(item?.textContent).toContain("Alpha");
