@@ -464,6 +464,11 @@ export async function clearGlobalMemoryData(agentDir: string): Promise<void> {
 
 /**
  * Force-enqueue global consolidation maintenance work.
+ *
+ * Also fires the learned-lessons hygiene pass (fire-and-forget): every
+ * enqueue caller — idle review, `/memory enqueue`, backend enqueue — is a
+ * "the conversation went quiet" moment, which is exactly when curation
+ * belongs. The pass is idempotent and cheap on a clean file.
  */
 export function enqueueMemoryConsolidation(agentDir: string, cwd: string, sourceUpdatedAt = unixNow()): void {
 	const db = openMemoryDb(getAgentDbPath(agentDir));
@@ -472,6 +477,131 @@ export function enqueueMemoryConsolidation(agentDir: string, cwd: string, source
 	} finally {
 		closeMemoryDb(db);
 	}
+	void tidyLearnedLessons(agentDir, cwd).catch(error => {
+		logger.debug("Memory tidy failed", { error: String(error) });
+	});
+}
+
+const PINNED_RE = /_\(pinned(?::\s*[^)]*)?\)_/;
+const UNTIL_RE = /_\(until:\s*(\d{4}-\d{2}-\d{2})\)_/;
+
+/** Normalized identity of a lesson for dedupe: provenance/context/until/
+ *  pinned/archived suffixes stripped, case and whitespace folded, trailing
+ *  sentence punctuation dropped — so the same fact written twice (once
+ *  with context, once without) still collapses to one row. */
+function tidyDedupeKey(line: string): string {
+	let text = line.replace(/^\s*-\s+/, "").trim();
+	for (;;) {
+		const stripped = text.replace(/\s*_\([^)]*\)_\s*$/, "");
+		if (stripped === text) break;
+		text = stripped;
+	}
+	return text
+		.toLowerCase()
+		.replace(/\s+/g, " ")
+		.replace(/[.!?。…]+$/, "")
+		.trim();
+}
+
+/**
+ * One learned.md hygiene pass under its write chain (same serialization as
+ * lesson saves, so a concurrent `learn` cannot lose a race with the tidy):
+ * semantic dedupe (newest copy wins, a pinned copy beats an unpinned one),
+ * expired `_(until: YYYY-MM-DD)_` lessons move to archive.md, and the cap
+ * evicts the oldest UNPINNED lessons (pinned rows are never evicted).
+ * Non-bullet prose is preserved byte-for-byte; removals are journaled.
+ */
+async function tidyLearnedFile(filePath: string): Promise<{ removed: number; archived: number }> {
+	const run = (learnedWriteChains.get(filePath) ?? Promise.resolve()).then(async () => {
+		let existing: string;
+		try {
+			existing = await Bun.file(filePath).text();
+		} catch (err) {
+			if (isEnoent(err)) return { removed: 0, archived: 0 };
+			throw err;
+		}
+		const lines = existing.split("\n");
+		if (lines.at(-1) === "") lines.pop();
+		const isLesson = (l: string): boolean => l.trimStart().startsWith("- ");
+		const today = new Date().toISOString().slice(0, 10);
+		const isExpired = (l: string): boolean => {
+			const m = UNTIL_RE.exec(l);
+			return m !== null && m[1]! < today;
+		};
+		const isPinned = (l: string): boolean => PINNED_RE.test(l);
+
+		const dropIdx = new Set<number>();
+		const expired: string[] = [];
+		// Expiry first: an expired row never anchors a dedupe group.
+		for (let i = 0; i < lines.length; i++) {
+			const line = lines[i]!;
+			if (isLesson(line) && isExpired(line)) {
+				dropIdx.add(i);
+				expired.push(line);
+			}
+		}
+		// Semantic dedupe among survivors: newest (first) copy wins, unless a
+		// later copy is pinned and the keeper is not.
+		const groups = new Map<string, number[]>();
+		for (let i = 0; i < lines.length; i++) {
+			if (dropIdx.has(i) || !isLesson(lines[i]!)) continue;
+			const key = tidyDedupeKey(lines[i]!);
+			const group = groups.get(key);
+			if (group) group.push(i);
+			else groups.set(key, [i]);
+		}
+		for (const group of groups.values()) {
+			if (group.length < 2) continue;
+			const keeper = group.find(i => isPinned(lines[i]!)) ?? group[0]!;
+			for (const i of group) if (i !== keeper) dropIdx.add(i);
+		}
+		// Cap: evict oldest unpinned survivors into the archive.
+		let survivors = lines.filter((l, i) => isLesson(l) && !dropIdx.has(i));
+		const evicted: string[] = [];
+		for (let i = lines.length - 1; i >= 0 && survivors.length > MAX_LEARNED_LESSONS; i--) {
+			const line = lines[i]!;
+			if (dropIdx.has(i) || !isLesson(line) || isPinned(line)) continue;
+			dropIdx.add(i);
+			evicted.unshift(line);
+			survivors = survivors.filter((_, j) => lines.indexOf(survivors[j]!) !== i);
+			// Recompute count cheaply from the drop set size of lessons.
+			survivors = lines.filter((l, idx) => isLesson(l) && !dropIdx.has(idx));
+		}
+		const removedCount = dropIdx.size - expired.length - evicted.length;
+		if (dropIdx.size === 0) return { removed: 0, archived: 0 };
+
+		const memoryRoot = path.dirname(filePath);
+		await fs.mkdir(memoryRoot, { recursive: true });
+		await writeMemoryFile(filePath, `${lines.filter((_, i) => !dropIdx.has(i)).join("\n")}\n`);
+		const fileName = path.basename(filePath);
+		for (const i of [...dropIdx].sort((a, b) => a - b)) {
+			try {
+				await appendJournalRow(memoryRoot, journalRow({ op: "remove", file: fileName, before: lines[i] }));
+			} catch {
+				// Journal is best-effort history; the tidy already landed.
+			}
+		}
+		const archived = [...expired, ...evicted];
+		if (archived.length > 0) await archiveLessons(filePath, archived);
+		return { removed: removedCount, archived: archived.length };
+	});
+	const guarded = run.catch(() => {});
+	learnedWriteChains.set(filePath, guarded);
+	try {
+		return await run;
+	} finally {
+		if (learnedWriteChains.get(filePath) === guarded) learnedWriteChains.delete(filePath);
+	}
+}
+
+/** Hygiene pass over a memory root's lessons plus the cross-project file. */
+export async function tidyLearnedLessons(
+	agentDir: string,
+	cwd: string,
+): Promise<{ removed: number; archived: number }> {
+	const local = await tidyLearnedFile(path.join(getMemoryRoot(agentDir, cwd), LEARNED_LESSONS_FILE));
+	const global = await tidyLearnedFile(path.join(getGlobalMemoryRoot(agentDir), LEARNED_LESSONS_FILE));
+	return { removed: local.removed + global.removed, archived: local.archived + global.archived };
 }
 
 interface MemoryStartupOptions {

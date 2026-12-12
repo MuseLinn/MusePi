@@ -36,6 +36,8 @@ memory:
 ### Bot 记忆（`scope: "bot"`）
 
 bot 所有的会话（记忆作用域 `bot:<id>`）的摘要与经验本来就存于其身份根（`memories/_owners/bot-<id>/`）而非工作区文件夹。`learn` 的 `scope: "bot"` 显式指向该存储：经验随 bot 跨文件夹、跨对话，在下一次会话开始时作为 bot 的常驻记忆注入，并像项目经验一样按回合关键词召回。非 bot 会话使用该作用域会被拒绝并给出提示，绝不静默降级到项目存储。群会话同理存于 `group:<id>`，其默认作用域经验已落入群存储。项目知识「记忆」页签将这些条目归入独立的 Bot / 群组分组显示。
+
+空闲卫生整理与整合走同一条入队路径（`enqueueMemoryConsolidation`，由 daemon 回合后评审调度与 idle-maintenance 插件触发）：对 `learned.md` 做语义去重（来源/上下文/大小写/标点变体合为一行；同组有 `_(pinned)_` 副本时留它）、把 `_(until: YYYY-MM-DD)_` 过期条目移入 `archive.md`、封顶淘汰最旧的未固定条目（pinned 行永不淘汰）。删除均记入 journal。整理按记忆根计键，bot/群根整理各自文件（daemon 评审调度经 `memoryDirectoryFor` 路由，与运行时同一规则）。
 - 项目经验先注入，跨项目经验随后，并在 `memories.summaryInjectionTokenLimit` 不足时先被截断。冲突时以项目经验为准。
 - `/memory clear` 只清当前项目；`/memory clear global` 只清共享文件。
 - `memory://global/learned.md` 可读取完整的跨项目文件。

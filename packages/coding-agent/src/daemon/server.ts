@@ -106,6 +106,7 @@ import { buildSkillPromptMessage, parseSkillInvocation } from "../extensibility/
 import { loadSlashCommands } from "../extensibility/slash-commands";
 import { copyLocalArtifacts, resolveLocalRoot, resolveLocalUrlToPath } from "../internal-urls/local-protocol";
 import { MemoryReviewScheduler } from "../memories/review-scheduler";
+import { memoryDirectoryFor } from "../memory-backend/memory-directory";
 import { resolveApprovedPlan, resolvePlanTitle } from "../plan-mode/approved-plan";
 import { listPlanFiles, readPlanFile, writePlanFile } from "../plan-mode/plan-files";
 import { getDesignSystem } from "../presets/design-systems";
@@ -1706,9 +1707,12 @@ export class DaemonServer {
 		const settings = this.#host.settings();
 		if (!settings) return;
 		// A bot's memory is its identity's; a workbench session's is its project.
+		// The review must key and enqueue against the SAME directory the
+		// runtime derives the session's store from — the identity directory
+		// for bot/group sessions, never the raw workspace cwd.
 		const backend = String(settings.get("memory.backend") ?? "off");
 		if (backend === "off") return;
-		const cwd = live.cwd;
+		const cwd = memoryDirectoryFor(live.cwd, live.agentSession.getMemoryScope?.());
 		this.#memoryReview.schedule({
 			key: cwd,
 			run: async () => {
