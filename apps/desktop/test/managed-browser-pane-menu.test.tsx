@@ -1,11 +1,11 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { writeBrowserShowFullUrl } from "@musepi/client-core/src/lib/browser-preferences";
+import { closeTab, createTab, getHostState, setBrowserSession } from "@musepi/client-core/src/lib/managed-browser-host";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ManagedBrowserPane } from "../src/components/ManagedBrowserPane";
-import { writeBrowserShowFullUrl } from "../src/lib/browser-preferences";
-import { closeTab, createTab, getHostState, setBrowserSession } from "../src/lib/managed-browser-host";
 import type { RpcClient } from "../src/lib/rpc";
+import { ManagedBrowserPane } from "../src/plugins/browser-ui/ManagedBrowserPane";
 
 const originalElectronAPI = window.electronAPI;
 let host: HTMLDivElement;

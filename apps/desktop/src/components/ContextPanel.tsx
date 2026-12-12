@@ -13,6 +13,11 @@ import type { RpcClient } from "@musepi/client-core";
 import { AgentsPanel, type ToolRenderHost, type TranslationKey, t } from "@musepi/client-core";
 import { sessionArtifactFiles } from "@musepi/client-core/src/lib/artifact-index";
 import {
+	browserPanelDescriptor,
+	browserTarget,
+	reconcileBrowserPanelTabs,
+} from "@musepi/client-core/src/lib/browser-panel-tabs";
+import {
 	canMoveEditorHistory,
 	type EditorHistoryDirection,
 	type EditorLocation,
@@ -29,6 +34,28 @@ import {
 	filePreviewWorkspacePath,
 } from "@musepi/client-core/src/lib/file-workspace";
 import { fmtCost } from "@musepi/client-core/src/lib/format";
+import {
+	browserTabsForSession,
+	closeTab as closeBrowserTab,
+	getHostState as getBrowserHostState,
+	reloadTab as reloadBrowserTab,
+	renameTab as renameBrowserTab,
+	selectTab as selectBrowserTab,
+	setBrowserSession,
+	setTabMuted as setBrowserTabMuted,
+	subscribeHost as subscribeBrowserHost,
+} from "@musepi/client-core/src/lib/managed-browser-host";
+import {
+	closePanelTabs,
+	nudgePanelSplitRatio,
+	PANEL_SPLIT_DIVIDER_PX,
+	type PanelColumn,
+	type PanelTab,
+	panelSplitRatio,
+	panelSplitRatioAt,
+	panelTabId,
+	tabsInColumn,
+} from "@musepi/client-core/src/lib/panel-tabs";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { useShellLayout } from "@musepi/client-core/src/lib/responsive-shell";
 import { RoomSettingsPane, type RoomSettingsValue } from "@musepi/client-ui-agents/src/client/RoomSettingsPane";
@@ -64,20 +91,8 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { browserPanelDescriptor, browserTarget, reconcileBrowserPanelTabs } from "../lib/browser-panel-tabs";
 import { containingBlockOrigin } from "../lib/containing-block-origin";
 import { copyToClipboard, openExternalUrl } from "../lib/electron";
-import {
-	browserTabsForSession,
-	closeTab as closeBrowserTab,
-	getHostState as getBrowserHostState,
-	reloadTab as reloadBrowserTab,
-	renameTab as renameBrowserTab,
-	selectTab as selectBrowserTab,
-	setBrowserSession,
-	setTabMuted as setBrowserTabMuted,
-	subscribeHost as subscribeBrowserHost,
-} from "../lib/managed-browser-host";
 import {
 	clearPanelMaximizedGeometry,
 	exitPanelMaximized,
@@ -89,17 +104,6 @@ import {
 	subscribePanelMaximize,
 } from "../lib/panel-maximize";
 import { type PanelDropZone, panelDropPointer, resolvePanelDrop } from "../lib/panel-tab-dnd";
-import {
-	closePanelTabs,
-	nudgePanelSplitRatio,
-	PANEL_SPLIT_DIVIDER_PX,
-	type PanelColumn,
-	type PanelTab,
-	panelSplitRatio,
-	panelSplitRatioAt,
-	panelTabId,
-	tabsInColumn,
-} from "../lib/panel-tabs";
 import {
 	MAX_PANEL_WIDTH,
 	MIN_PANEL_WIDTH,

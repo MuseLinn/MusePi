@@ -1,10 +1,10 @@
 import "./happy-dom-shim"; // MUST be first: component modules define DOM classes at evaluation time.
 import { afterEach, describe, expect, it } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ContextPanel } from "../src/components/ContextPanel";
-import type { PanelTab } from "../src/lib/panel-tabs";
 import type { RpcClient } from "../src/lib/rpc";
 import { type GuiSessionState, GuiSessionStore } from "../src/lib/session-store";
 import type { UsePanelTabsResult } from "../src/lib/use-panel-tabs";

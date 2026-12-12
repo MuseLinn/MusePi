@@ -1,7 +1,16 @@
 import { describe, expect, it } from "bun:test";
-import { browserPanelDescriptor, browserTarget, reconcileBrowserPanelTabs } from "../src/lib/browser-panel-tabs";
-import type { ManagedTab } from "../src/lib/managed-browser-host";
-import { EMPTY_PANEL_TAB_STATE, type PanelTab, type PanelTabState, panelTabId } from "../src/lib/panel-tabs";
+import {
+	browserPanelDescriptor,
+	browserTarget,
+	reconcileBrowserPanelTabs,
+} from "@musepi/client-core/src/lib/browser-panel-tabs";
+import type { ManagedTab } from "@musepi/client-core/src/lib/managed-browser-host";
+import {
+	EMPTY_PANEL_TAB_STATE,
+	type PanelTab,
+	type PanelTabState,
+	panelTabId,
+} from "@musepi/client-core/src/lib/panel-tabs";
 
 function managedTab(id: string, overrides?: Partial<ManagedTab>): ManagedTab {
 	return {

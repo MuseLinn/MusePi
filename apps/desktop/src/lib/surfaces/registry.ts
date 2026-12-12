@@ -11,8 +11,8 @@ import {
 	PANEL_WIDTH_DEFAULT_PX,
 	PANEL_WIDTH_MAX_PX,
 } from "@musepi/client-core/src/lib/layout-metrics";
+import type { PanelTabDescriptor } from "@musepi/client-core/src/lib/panel-tabs";
 import type { AgentSnapshot } from "@musepi/pi-wire";
-import type { PanelTabDescriptor } from "../panel-tabs";
 
 export type SurfaceAvailability = "always" | "has-content";
 export type SurfaceId =

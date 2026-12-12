@@ -1,9 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t } from "@musepi/client-core";
-import { GuiSelect } from "@musepi/client-ui-primitives";
-import { Switch } from "@musepi/client-ui-settings-form";
-import type { ReactNode } from "react";
-import { useEffect, useState, useSyncExternalStore } from "react";
 import {
 	BROWSER_PREFERENCES_CHANGED_EVENT,
 	type BrowserSettingsTab,
@@ -11,9 +7,13 @@ import {
 	readBrowserShowFullUrl,
 	writeBrowserSettingsTab,
 	writeBrowserShowFullUrl,
-} from "../../lib/browser-preferences";
+} from "@musepi/client-core/src/lib/browser-preferences";
+import { getHostState, subscribeHost } from "@musepi/client-core/src/lib/managed-browser-host";
+import { GuiSelect } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
+import type { ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { pickDirectory } from "../../lib/electron";
-import { getHostState, subscribeHost } from "../../lib/managed-browser-host";
 import { BrowserExtensionsPanel } from "./browser-extensions-panel";
 import { BrowserImportCard } from "./browser-import-card";
 

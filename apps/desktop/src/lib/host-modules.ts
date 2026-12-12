@@ -5,6 +5,7 @@ import * as agentSignals from "@musepi/client-core/src/lib/agent-signals";
 import * as botIdentity from "@musepi/client-core/src/lib/bot-identity";
 import * as capabilityNav from "@musepi/client-core/src/lib/capability-nav";
 import * as fileWorkspace from "@musepi/client-core/src/lib/file-workspace";
+import * as managedBrowserHost from "@musepi/client-core/src/lib/managed-browser-host";
 import * as notificationHistory from "@musepi/client-core/src/lib/notification-history";
 import * as promptDialog from "@musepi/client-core/src/lib/prompt-dialog";
 import * as scheduledTaskNav from "@musepi/client-core/src/lib/scheduled-task-nav";
@@ -22,7 +23,6 @@ import type { ExtensionHostModuleKey } from "@musepi/collab-proto/extension-host
 import * as botFace from "./bot-face";
 import * as botPhoto from "./bot-photo";
 import * as electron from "./electron";
-import * as managedBrowserHost from "./managed-browser-host";
 import * as monacoLsp from "./monaco-lsp";
 import * as monacoRuntime from "./monaco-runtime";
 import * as motionPref from "./motion-pref";

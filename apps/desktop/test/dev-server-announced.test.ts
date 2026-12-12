@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { getAnnouncedDevServers, setAnnouncedDevServers, urlsInTerminalOutput } from "../src/lib/dev-server-announced";
+import {
+	getAnnouncedDevServers,
+	setAnnouncedDevServers,
+	urlsInTerminalOutput,
+} from "@musepi/client-core/src/lib/dev-server-announced";
 
 /** The terminal is the source that knows the exact path a dev server serves;
  *  a port scan can only report an origin. These pin the store the browser start

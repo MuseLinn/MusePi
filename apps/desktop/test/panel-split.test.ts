@@ -14,7 +14,7 @@ import {
 	restorePanelTabs,
 	serializePanelTabs,
 	setPanelSplitRatio,
-} from "../src/lib/panel-tabs";
+} from "@musepi/client-core/src/lib/panel-tabs";
 
 // The split divider's geometry and persistence. The drag itself is a pointer
 // gesture over these pure results: pointer x maps to column 0's share, a pixel

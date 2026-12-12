@@ -3,12 +3,13 @@ import { afterAll, afterEach, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { setLocale, t } from "@musepi/client-core";
+import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
+import { CONNECTOR_STATUS_KEY } from "@musepi/client-ui-composer/src/composer/connector-panel";
 import type { SessionEntry, SubagentProgressPayload } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { ChatView } from "../src/components/ChatView";
-import { CONNECTOR_STATUS_KEY } from "@musepi/client-ui-composer/src/composer/connector-panel";
 import {
 	SESSION_INFO_DOCK_MIN_ROW_PX,
 	SESSION_INFO_DOCK_WIDTH_PX,
@@ -18,7 +19,6 @@ import {
 	useSessionInfoCardVisibility,
 } from "../src/components/session-info-card";
 import { invalidateGitStatus } from "../src/lib/git-status-cache";
-import type { PanelTab } from "../src/lib/panel-tabs";
 import type { RpcClient } from "../src/lib/rpc";
 import { GuiSessionStore } from "../src/lib/session-store";
 

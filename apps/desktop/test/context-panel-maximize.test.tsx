@@ -1,11 +1,11 @@
 import "./happy-dom-shim";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ContextPanel } from "../src/components/ContextPanel";
 import { getPanelMaximized, installPanelMaximizeController, setPanelMaximized } from "../src/lib/panel-maximize";
-import type { PanelTab } from "../src/lib/panel-tabs";
 import type { RpcClient } from "../src/lib/rpc";
 import type { GuiSessionState } from "../src/lib/session-store";
 import type { UsePanelTabsResult } from "../src/lib/use-panel-tabs";

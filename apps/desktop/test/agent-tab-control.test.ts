@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { nextAgentTabControl } from "../src/lib/agent-tab-control";
+import { nextAgentTabControl } from "@musepi/client-core/src/lib/agent-tab-control";
 
 const activity = (overrides: Partial<ManagedBrowserActivity> = {}): ManagedBrowserActivity => ({
 	id: "op-1",

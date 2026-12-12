@@ -16,6 +16,13 @@
  * concrete supplier table the engine publishes.
  */
 import "./host-modules";
+import {
+	browserTabsForSession,
+	createTab,
+	getHostState,
+	type ManagedTab,
+	setBrowserSession,
+} from "@musepi/client-core/src/lib/managed-browser-host";
 import type { RpcClient } from "@musepi/client-core/src/lib/rpc";
 import type { ChainOwnerContext, ChainSelect } from "@musepi/client-core/src/lib/slot-core";
 import {
@@ -124,13 +131,6 @@ import { type ComponentProps, type ReactNode, useEffect } from "react";
 import type { ChatViewProps } from "../components/ChatView";
 import type { ComposerProps } from "../components/Composer";
 import type { ContextPanel } from "../components/ContextPanel";
-import {
-	browserTabsForSession,
-	createTab,
-	getHostState,
-	type ManagedTab,
-	setBrowserSession,
-} from "./managed-browser-host";
 
 /**
  * Props every extension component receives when mounted from the desktop

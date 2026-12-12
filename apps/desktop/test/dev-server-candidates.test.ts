@@ -5,7 +5,7 @@ import {
 	mergeDevServerCandidates,
 	placeDevServerCandidates,
 	readHiddenDevServerPorts,
-} from "../src/lib/dev-servers";
+} from "@musepi/client-core/src/lib/dev-servers";
 import type { DevServerListener } from "../src/lib/electron";
 
 const listener = (port: number, extra: Partial<DevServerListener> = {}): DevServerListener => ({

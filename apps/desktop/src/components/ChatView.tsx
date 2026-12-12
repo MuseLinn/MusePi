@@ -50,12 +50,14 @@ import type { TurnTrace } from "@musepi/client-core/src/components/transcript/tu
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE, toolLaneOf } from "@musepi/client-core/src/lib/agent-role";
 import { type AgentOutcome, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
+import { browserPanelDescriptor } from "@musepi/client-core/src/lib/browser-panel-tabs";
 import { companionMoodFromSession, companionStateFromSignals } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachApi } from "@musepi/client-core/src/lib/composer-attach";
 import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
 import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
 import { findNotificationHistoryBySource } from "@musepi/client-core/src/lib/notification-history";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
+import { panelTabId, toolPanelTabDescriptor } from "@musepi/client-core/src/lib/panel-tabs";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { rasterizeToBlob } from "@musepi/client-core/src/lib/rasterize";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
@@ -154,7 +156,6 @@ import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "../lib/agent-identity
 import { readAutoOpenGit } from "../lib/auto-open-git";
 import { botFace } from "../lib/bot-face";
 import { useBotPhoto } from "../lib/bot-photo";
-import { browserPanelDescriptor } from "../lib/browser-panel-tabs";
 import { redirectKeyToComposer, redirectPasteToComposer } from "../lib/composer-input-redirect";
 import {
 	publishComposerInsets,
@@ -184,7 +185,6 @@ import {
 	secretRequests as secretRequestRegistry,
 } from "../lib/notification-requests";
 import { dispatchNotification } from "../lib/notify";
-import { panelTabId, toolPanelTabDescriptor } from "../lib/panel-tabs";
 import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "../lib/panel-width";
 import { type PendingToolCallWire, pendingToolCallsNotice } from "../lib/pending-tool-calls";
 import type { GuiSessionStore } from "../lib/session-store";

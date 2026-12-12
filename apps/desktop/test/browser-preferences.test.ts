@@ -6,7 +6,7 @@ import {
 	readBrowserShowFullUrl,
 	writeBrowserSettingsTab,
 	writeBrowserShowFullUrl,
-} from "../src/lib/browser-preferences";
+} from "@musepi/client-core/src/lib/browser-preferences";
 
 const KEYS = ["musepi-gui-browser-settings-tab", "musepi-gui-browser-show-full-url"];
 

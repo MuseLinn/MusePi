@@ -2,6 +2,12 @@ import type { RpcClient } from "@musepi/client-core";
 import { t, unarchiveSession, archiveSession as writeArchivedSession } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
+	clearAnnouncedDevServers,
+	getAnnouncedDevServers,
+	setAnnouncedDevServers,
+	urlsInTerminalOutput,
+} from "@musepi/client-core/src/lib/dev-server-announced";
+import {
 	type ProjectAction,
 	readProjectActions,
 	resolveProjectActionIcon,
@@ -29,12 +35,6 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-	clearAnnouncedDevServers,
-	getAnnouncedDevServers,
-	setAnnouncedDevServers,
-	urlsInTerminalOutput,
-} from "../lib/dev-server-announced";
 import {
 	copyToClipboard,
 	listOpenInApps,

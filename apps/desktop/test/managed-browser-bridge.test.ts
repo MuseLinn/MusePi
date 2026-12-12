@@ -7,7 +7,7 @@
  * changes several times a second and each push is an RPC round-trip.
  */
 import { expect, spyOn, test } from "bun:test";
-import { pushManagedBrowserBridge } from "../src/lib/managed-browser-bridge";
+import { pushManagedBrowserBridge } from "@musepi/client-core/src/lib/managed-browser-bridge";
 import type { RpcClient } from "../src/lib/rpc";
 
 function fakeRpc(): RpcClient {

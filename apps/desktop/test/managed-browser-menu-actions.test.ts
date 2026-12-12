@@ -1,7 +1,7 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test, vi } from "bun:test";
-import type { HostWebview } from "../src/lib/managed-browser-host";
-import * as browserHost from "../src/lib/managed-browser-host";
+import type { HostWebview } from "@musepi/client-core/src/lib/managed-browser-host";
+import * as browserHost from "@musepi/client-core/src/lib/managed-browser-host";
 
 const originalElectronAPI = window.electronAPI;
 

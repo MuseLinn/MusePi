@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ManagedBrowserExtensions } from "../src/components/managed-browser-extensions";
+import { ManagedBrowserExtensions } from "../src/plugins/browser-ui/managed-browser-extensions";
 
 const originalElectronAPI = window.electronAPI;
 let host: HTMLDivElement;

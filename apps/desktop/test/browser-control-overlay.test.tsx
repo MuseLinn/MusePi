@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { BrowserControlOverlay as Overlay } from "../src/components/browser-control-overlay";
+import type { BrowserControlOverlay as Overlay } from "../src/plugins/browser-ui/browser-control-overlay";
 
 let BrowserControlOverlay: typeof Overlay;
 let t: typeof import("@musepi/client-core").t;
@@ -14,7 +14,7 @@ beforeAll(async () => {
 	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
 	if (GlobalRegistrator.isRegistered) await GlobalRegistrator.unregister();
 	GlobalRegistrator.register();
-	({ BrowserControlOverlay } = await import("../src/components/browser-control-overlay"));
+	({ BrowserControlOverlay } = await import("../src/plugins/browser-ui/browser-control-overlay"));
 	({ t } = await import("@musepi/client-core"));
 });
 

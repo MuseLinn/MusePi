@@ -2,7 +2,7 @@ import { t } from "@musepi/client-core";
 import { Maximize2, Monitor, SlidersHorizontal, Smartphone, Tablet } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import "../styles/gui-browser-toolbar.css";
+import "./gui-browser-toolbar.css";
 import type { BrowserDisplayScale } from "@musepi/client-core/src/lib/browser-viewport";
 import { clampViewportSize } from "@musepi/client-core/src/lib/browser-viewport";
 import { GuiSelect, useFloatingMenu } from "@musepi/client-ui-primitives";

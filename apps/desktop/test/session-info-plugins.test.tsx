@@ -2,6 +2,7 @@ import "./happy-dom-shim"; // MUST be first: component module graphs define HTML
 import { afterAll, describe, expect, it } from "bun:test";
 import * as path from "node:path";
 import { setLocale, t } from "@musepi/client-core";
+import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import pluginsSection from "@musepi/client-session-info/src/plugins/entry";
 import SessionInfoPluginsSection from "@musepi/client-session-info/src/plugins/page";
 import type { ReactNode } from "react";
@@ -11,7 +12,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { collectSlotComponents } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
 import { assertKnownComponentSlot } from "../../../packages/coding-agent/src/extensibility/extensions/loader";
 import { SessionInfoCard } from "../src/components/session-info-card";
-import type { PanelTab } from "../src/lib/panel-tabs";
 import type { RpcClient } from "../src/lib/rpc";
 import { SESSION_INFO_SLOT, SESSION_INFO_SLOT_PREFIX } from "../src/lib/slot-host";
 

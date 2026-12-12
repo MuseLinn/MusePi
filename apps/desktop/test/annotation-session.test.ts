@@ -12,7 +12,7 @@ import {
 	cancelAnnotationSession,
 	type PageCapture,
 	runAnnotationSession,
-} from "../src/lib/annotation-session";
+} from "@musepi/client-core/src/lib/annotation-session";
 
 const theme: AnnotationOverlayTheme = {
 	colorScheme: "dark",

@@ -12,7 +12,7 @@
  */
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
-import "../styles/gui-browser-upload.css";
+import "./gui-browser-upload.css";
 
 export function BrowserUploadDialog({
 	request,

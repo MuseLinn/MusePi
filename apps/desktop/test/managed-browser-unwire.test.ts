@@ -1,6 +1,6 @@
 import "./happy-dom-shim";
 import { afterEach, expect, test, vi } from "bun:test";
-import { getHostState, unwireHost, wireHost } from "../src/lib/managed-browser-host";
+import { getHostState, unwireHost, wireHost } from "@musepi/client-core/src/lib/managed-browser-host";
 
 const originalElectronAPI = window.electronAPI;
 

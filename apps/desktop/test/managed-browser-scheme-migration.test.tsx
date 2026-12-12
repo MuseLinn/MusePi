@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it, vi } from "bun:test";
+import { closeTab, getHostState, restoreTabs } from "@musepi/client-core/src/lib/managed-browser-host";
+import { EMPTY_PANEL_TAB_STATE, serializePanelTabs, upsertPanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { closeTab, getHostState, restoreTabs } from "../src/lib/managed-browser-host";
-import { EMPTY_PANEL_TAB_STATE, serializePanelTabs, upsertPanelTab } from "../src/lib/panel-tabs";
 import { type UsePanelTabsResult, usePanelTabs } from "../src/lib/use-panel-tabs";
 
 /**

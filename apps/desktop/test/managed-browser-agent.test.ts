@@ -1,6 +1,12 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
-import { closeTab, createTab, getHostState, setBrowserSession, tabAgent } from "../src/lib/managed-browser-host";
+import {
+	closeTab,
+	createTab,
+	getHostState,
+	setBrowserSession,
+	tabAgent,
+} from "@musepi/client-core/src/lib/managed-browser-host";
 
 const originalElectronAPI = window.electronAPI;
 

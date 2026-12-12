@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { formatAddressDisplayParts, pageIcon, pageIconUrl } from "../src/lib/browser-address";
+import { formatAddressDisplayParts, pageIcon, pageIconUrl } from "@musepi/client-core/src/lib/browser-address";
 
 describe("browser address display", () => {
 	it("keeps a blank address empty", () => {

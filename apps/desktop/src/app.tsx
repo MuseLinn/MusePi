@@ -53,6 +53,7 @@ import { type ActionToastInput, pushActionToast } from "@musepi/client-core/src/
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAgentEvent } from "@musepi/client-core/src/lib/agent-transcripts";
 import { applyAppearancePrefs } from "@musepi/client-core/src/lib/appearance";
+import { writeBrowserSettingsTab } from "@musepi/client-core/src/lib/browser-preferences";
 import type { CompanionSessionCard, CompanionState } from "@musepi/client-core/src/lib/companion";
 import {
 	activeCompanionArt,
@@ -76,6 +77,7 @@ import {
 	shouldRestartForMissingExtensions,
 	shouldRestartForMissingMethods,
 } from "@musepi/client-core/src/lib/daemon-version";
+import { watchManagedBrowserBridge } from "@musepi/client-core/src/lib/managed-browser-bridge";
 import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { captureSelectionContext, captureSelectionText } from "@musepi/client-core/src/lib/selection-capture";
 import { guiClientId, sendRequestIdentity } from "@musepi/client-core/src/lib/send-identity";
@@ -201,7 +203,6 @@ import {
 	selectedSessionLaneKind,
 	tabEligibleForRole,
 } from "./lib/bot-lane-open";
-import { writeBrowserSettingsTab } from "./lib/browser-preferences";
 import { type BootOutcome, runBootAttempt } from "./lib/connection/boot-attempt";
 import { projectDaemonChoice } from "./lib/connection/project-instance";
 import {
@@ -245,7 +246,6 @@ import { escapeStopsTurn } from "./lib/escape-stop";
 import { invalidateGitStatuses } from "./lib/git-status-cache";
 import { applyGlass, applyGlassMaterial, applyGlassTint, readGlassTint } from "./lib/glass";
 import { syncLidSleepToShell } from "./lib/lid-sleep-sync";
-import { watchManagedBrowserBridge } from "./lib/managed-browser-bridge";
 import { applyMotionPreference, readMotionPreference } from "./lib/motion-pref";
 import {
 	canGoBack as canGoBackInHistory,

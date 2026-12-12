@@ -1,1 +1,1 @@
-export { ManagedBrowserHost as default } from "../../components/ManagedBrowserHost";
+export { ManagedBrowserHost as default } from "./ManagedBrowserHost";

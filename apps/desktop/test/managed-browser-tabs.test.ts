@@ -10,7 +10,7 @@ import {
 	renameTab,
 	setBrowserSession,
 	setTabMuted,
-} from "../src/lib/managed-browser-host";
+} from "@musepi/client-core/src/lib/managed-browser-host";
 
 const originalElectronAPI = window.electronAPI;
 

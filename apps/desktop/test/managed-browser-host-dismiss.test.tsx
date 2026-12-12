@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ManagedBrowserHost } from "../src/components/ManagedBrowserHost";
+import { ManagedBrowserHost } from "../src/plugins/browser-ui/ManagedBrowserHost";
 
 const originalElectronAPI = window.electronAPI;
 let host: HTMLDivElement;

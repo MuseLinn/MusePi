@@ -52,7 +52,7 @@ import {
 	onGitStatusChanged,
 	readGitStatusCached,
 } from "../lib/git-status-cache";
-import type { PanelTab } from "../lib/panel-tabs";
+import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { SessionInfoPluginRow, SessionInfoSlotData } from "../lib/slot-host";

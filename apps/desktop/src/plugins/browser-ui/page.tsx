@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { ManagedBrowserPane } from "../../components/ManagedBrowserPane";
 import type { SlotComponentProps } from "../../lib/slot-host";
+import { ManagedBrowserPane } from "./ManagedBrowserPane";
 
 export default function ManagedBrowserPage({ browser, rpc, sessionId, cwd }: SlotComponentProps): ReactNode {
 	if (!browser) return null;

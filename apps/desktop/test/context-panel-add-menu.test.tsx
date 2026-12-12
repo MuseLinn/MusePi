@@ -1,12 +1,6 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { getLocaleSnapshot, setLocale, type TranslationKey, t } from "@musepi/client-core";
-import type { AgentSnapshot } from "@musepi/pi-wire";
-import { act, useRef } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { compileComponentModule } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
-import { ChatView } from "../src/components/ChatView";
-import { ContextPanel } from "../src/components/ContextPanel";
 import {
 	attachElement,
 	closeTab,
@@ -17,8 +11,14 @@ import {
 	setBrowserSession,
 	unwireHost,
 	wireHost,
-} from "../src/lib/managed-browser-host";
-import { EMPTY_PANEL_TAB_STATE, serializePanelTabs, upsertPanelTab } from "../src/lib/panel-tabs";
+} from "@musepi/client-core/src/lib/managed-browser-host";
+import { EMPTY_PANEL_TAB_STATE, serializePanelTabs, upsertPanelTab } from "@musepi/client-core/src/lib/panel-tabs";
+import type { AgentSnapshot } from "@musepi/pi-wire";
+import { act, useRef } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { compileComponentModule } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
+import { ChatView } from "../src/components/ChatView";
+import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
 import { type GuiSessionState, GuiSessionStore } from "../src/lib/session-store";
 import { agentTabDescriptor, SURFACES } from "../src/lib/surfaces/registry";

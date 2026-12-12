@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { closeTab, createTab, getHostState, setPaneRect } from "@musepi/client-core/src/lib/managed-browser-host";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ManagedBrowserPane } from "../src/components/ManagedBrowserPane";
-import { closeTab, createTab, getHostState, setPaneRect } from "../src/lib/managed-browser-host";
+import { ManagedBrowserPane } from "../src/plugins/browser-ui/ManagedBrowserPane";
 
 const originalElectronAPI = window.electronAPI;
 let host: HTMLDivElement;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { stepSuggestionIndex } from "../src/lib/suggestion-nav";
+import { stepSuggestionIndex } from "@musepi/client-core/src/lib/suggestion-nav";
 
 /**
  * Address-bar suggestion keyboard navigation (openchamber BrowserToolbar

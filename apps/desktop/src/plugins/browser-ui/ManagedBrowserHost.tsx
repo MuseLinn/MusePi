@@ -1,6 +1,3 @@
-import { getFloatingMenuOpen, subscribeFloatingMenuOpen } from "@musepi/client-ui-primitives";
-import type { ReactNode } from "react";
-import { useEffect, useSyncExternalStore } from "react";
 import {
 	attachElement,
 	entrySrc,
@@ -11,8 +8,11 @@ import {
 	subscribeHost,
 	unwireHost,
 	wireHost,
-} from "../lib/managed-browser-host";
-import { managedTabIsBlank } from "../lib/managed-browser-visibility";
+} from "@musepi/client-core/src/lib/managed-browser-host";
+import { managedTabIsBlank } from "@musepi/client-core/src/lib/managed-browser-visibility";
+import { getFloatingMenuOpen, subscribeFloatingMenuOpen } from "@musepi/client-ui-primitives";
+import type { ReactNode } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 /** Guest partition — every managed tab shares it, so logins persist here. */
 const MANAGED_BROWSER_PARTITION = "persist:musepi-managed-browser";

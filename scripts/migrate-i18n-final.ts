@@ -19,7 +19,7 @@ const FILES = [
 	"apps/desktop/src/plugins/panel-artifacts/panel.tsx",
 	"apps/desktop/src/components/ComputerPermissionsDialog.tsx",
 	"apps/desktop/src/components/ContextPanel.tsx",
-	"apps/desktop/src/components/ManagedBrowserPane.tsx",
+	"apps/desktop/src/plugins/browser-ui/ManagedBrowserPane.tsx",
 	"apps/desktop/src/components/NavRail.tsx",
 	"packages/client/ui-composer/src/composer/OnboardingOverlay.tsx",
 	"packages/client/ui-sidebar/src/client/SessionList.tsx",

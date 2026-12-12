@@ -1,7 +1,10 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BrowserDeviceToolbar, readBrowserDeviceToolbarVisibility } from "../src/components/browser-device-toolbar";
+import {
+	BrowserDeviceToolbar,
+	readBrowserDeviceToolbarVisibility,
+} from "../src/plugins/browser-ui/browser-device-toolbar";
 
 const HIDDEN_KEY = "musepi-gui-browser-device-toolbar";
 

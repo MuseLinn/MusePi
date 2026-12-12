@@ -20,6 +20,18 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { dispatchAnnotationResult, resolveAnnotationOverlayTheme } from "@musepi/client-core/src/annotation";
+import { useAgentTabControl } from "@musepi/client-core/src/lib/agent-tab-control";
+import {
+	type AnnotationHost,
+	cancelAnnotationSession,
+	runAnnotationSession,
+} from "@musepi/client-core/src/lib/annotation-session";
+import { formatAddressDisplayParts, pageIcon as resolvePageIcon } from "@musepi/client-core/src/lib/browser-address";
+import { browserMenuModel } from "@musepi/client-core/src/lib/browser-menu-model";
+import {
+	BROWSER_PREFERENCES_CHANGED_EVENT,
+	readBrowserShowFullUrl,
+} from "@musepi/client-core/src/lib/browser-preferences";
 import {
 	beginViewportDrag,
 	cancelViewportDragOnBlank,
@@ -30,19 +42,7 @@ import {
 	viewportControlsVisible,
 	viewportOverflow,
 } from "@musepi/client-core/src/lib/browser-viewport";
-import { annotationOverlayLabels, widgetHostTheme } from "@musepi/client-core/src/widgets/html";
-import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
-import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Eye as EyeIconData, EyeOff as EyeOffIconData, RefreshCw as RefreshCwIconData, X as XIconData } from "lucide";
-import { MorphIcon } from "morphicons/react";
-import type { KeyboardEvent, ReactNode } from "react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useAgentTabControl } from "../lib/agent-tab-control";
-import { type AnnotationHost, cancelAnnotationSession, runAnnotationSession } from "../lib/annotation-session";
-import { formatAddressDisplayParts, pageIcon as resolvePageIcon } from "../lib/browser-address";
-import { browserMenuModel } from "../lib/browser-menu-model";
-import { BROWSER_PREFERENCES_CHANGED_EVENT, readBrowserShowFullUrl } from "../lib/browser-preferences";
-import { clearAnnouncedDevServers, useAnnouncedDevServers } from "../lib/dev-server-announced";
+import { clearAnnouncedDevServers, useAnnouncedDevServers } from "@musepi/client-core/src/lib/dev-server-announced";
 import {
 	clearHiddenDevServerPorts,
 	hideDevServerPort,
@@ -50,16 +50,16 @@ import {
 	placeDevServerCandidates,
 	readHiddenDevServerPorts,
 	type WorkFolder,
-} from "../lib/dev-servers";
-import type { DevServerListener, ManagedBrowserPreferences } from "../lib/electron";
+} from "@musepi/client-core/src/lib/dev-servers";
+import type { DevServerListener, ManagedBrowserPreferences } from "@musepi/client-core/src/lib/electron";
 import {
 	copyToClipboard,
 	listDevServers,
 	openExternalUrl,
 	probeDevServer,
 	setManagedBrowserPreferences,
-} from "../lib/electron";
-import type { BrowserPageContextDetail } from "../lib/managed-browser-host";
+} from "@musepi/client-core/src/lib/electron";
+import type { BrowserPageContextDetail } from "@musepi/client-core/src/lib/managed-browser-host";
 import {
 	allowAgentUpload,
 	answerConfirm,
@@ -87,8 +87,15 @@ import {
 	stopFindInActivePage,
 	subscribeHost,
 	takeoverAgentOp,
-} from "../lib/managed-browser-host";
-import { type SuggestionStepKey, stepSuggestionIndex } from "../lib/suggestion-nav";
+} from "@musepi/client-core/src/lib/managed-browser-host";
+import { type SuggestionStepKey, stepSuggestionIndex } from "@musepi/client-core/src/lib/suggestion-nav";
+import { annotationOverlayLabels, widgetHostTheme } from "@musepi/client-core/src/widgets/html";
+import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
+import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { Eye as EyeIconData, EyeOff as EyeOffIconData, RefreshCw as RefreshCwIconData, X as XIconData } from "lucide";
+import { MorphIcon } from "morphicons/react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BrowserControlOverlay } from "./browser-control-overlay";
 import {
 	BROWSER_VIEWPORTS,

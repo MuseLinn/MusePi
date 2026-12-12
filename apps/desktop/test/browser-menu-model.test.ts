@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { browserMenuModel } from "../src/lib/browser-menu-model";
+import { browserMenuModel } from "@musepi/client-core/src/lib/browser-menu-model";
 
 function expected(hasPage: boolean, canOpenExternal: boolean) {
 	return {

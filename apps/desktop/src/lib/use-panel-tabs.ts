@@ -9,7 +9,7 @@
  * ChatView/ContextPanel callbacks and effects, so an unstable identity here
  * would re-run those effects on every render (the openPreview lesson).
  */
-import { useCallback, useEffect, useState } from "react";
+
 import {
 	activatePanelTab,
 	closePanelTab,
@@ -28,7 +28,8 @@ import {
 	setPanelTabDirty,
 	type UpsertPanelTabOptions,
 	upsertPanelTab,
-} from "./panel-tabs";
+} from "@musepi/client-core/src/lib/panel-tabs";
+import { useCallback, useEffect, useState } from "react";
 
 export interface UsePanelTabsResult extends PanelTabState {
 	open(descriptor: PanelTabDescriptor, options?: UpsertPanelTabOptions): void;

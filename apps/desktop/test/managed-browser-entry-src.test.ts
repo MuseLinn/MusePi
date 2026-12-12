@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { entrySrc } from "../src/lib/managed-browser-host";
+import { entrySrc } from "@musepi/client-core/src/lib/managed-browser-host";
 
 /**
  * `<webview src>` must stay at the URL its element was created with.

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { BrowserDeviceToolbar } from "../src/components/browser-device-toolbar";
+import { BrowserDeviceToolbar } from "../src/plugins/browser-ui/browser-device-toolbar";
 
 const HIDDEN_KEY = "musepi-gui-browser-device-toolbar";
 let host: HTMLDivElement;

@@ -1,9 +1,9 @@
 import { t } from "@musepi/client-core";
+import { tabAgent } from "@musepi/client-core/src/lib/managed-browser-host";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { tabAgent } from "../lib/managed-browser-host";
 
 export interface BrowserControlActivity {
 	id: string;
