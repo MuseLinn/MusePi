@@ -9,6 +9,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, tLoose } from "@musepi/client-core";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { SttHistoryEntry, SttHistoryListResponse } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { formatDictationRunMeta } from "../../lib/dictation-postprocess";
@@ -143,21 +144,15 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 						}}
 					/>
 				)}
-				<button
-					type="button"
-					role="switch"
-					aria-checked={enabled}
-					aria-label={tLoose("Dictation history")}
-					className={`gui-toggle${enabled ? " gui-toggle--on" : ""}`}
-					onClick={() => {
-						const next = !enabled;
+				<Switch
+					checked={enabled}
+					ariaLabel={tLoose("Dictation history")}
+					onChange={next => {
 						setEnabled(next);
 						commit("stt.historyEnabled", next);
 						if (next) load();
 					}}
-				>
-					<span className="gui-toggle-knob" />
-				</button>
+				/>
 			</div>
 			{!enabled ? (
 				<div className="gui-settings-row-desc">{tLoose("History is off — finished dictations are not kept.")}</div>

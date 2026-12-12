@@ -1,4 +1,5 @@
 import { type TranslationKey, t, tLoose } from "@musepi/client-core";
+import { Switch } from "@musepi/client-ui-settings-form";
 import { CircleCheck as CircleCheckIconData, Circle as CircleIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -187,16 +188,7 @@ export function PersonalizeSetup({
 
 			<div className="gui-obo-pers-section">
 				<div className="gui-obo-pers-label">{t("settings.smoothStreaming")}</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={smooth}
-					className={`gui-toggle${smooth ? " gui-toggle--on" : ""}`}
-					onClick={toggleSmooth}
-					aria-label={t("settings.smoothStreaming")}
-				>
-					<span className="gui-toggle-knob" />
-				</button>
+				<Switch checked={smooth} onChange={() => toggleSmooth()} ariaLabel={t("settings.smoothStreaming")} />
 			</div>
 
 			<div className="gui-obo-pers-section">
@@ -287,21 +279,15 @@ export function PersonalizeSetup({
 				{COMPANION_DECOR_FLAGS.map(flag => (
 					<div className="gui-obo-pers-decor-row" key={flag.key}>
 						<span className="gui-obo-pers-label">{t(flag.labelKey as TranslationKey)}</span>
-						<button
-							type="button"
-							role="switch"
-							aria-checked={decor[flag.key]}
-							className={`gui-toggle${decor[flag.key] ? " gui-toggle--on" : ""}`}
+						<Switch
+							checked={decor[flag.key]}
 							disabled={!builtinSelected}
-							onClick={() => {
-								const value = !decor[flag.key];
+							ariaLabel={t(flag.labelKey as TranslationKey)}
+							onChange={value => {
 								setDecor({ ...decor, [flag.key]: value });
 								setCompanionDecorFlag(flag.key, value);
 							}}
-							aria-label={t(flag.labelKey as TranslationKey)}
-						>
-							<span className="gui-toggle-knob" />
-						</button>
+						/>
 					</div>
 				))}
 				<div className="gui-obo-pers-decor-row">

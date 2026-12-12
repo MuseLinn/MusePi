@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import { isSttDownloadEvent, isTtsDownloadEvent } from "@musepi/pi-wire";
 import { type ReactNode, useState } from "react";
 import { useConfirm } from "../lib/prompt-dialog";
@@ -261,17 +262,13 @@ function ComponentsSection({
 								) : null}
 							</div>
 							{c.canToggle && (
-								<button
-									type="button"
-									role="switch"
-									aria-checked={effective}
-									aria-label={`${t("tools.pluginEnable")} ${name}`}
-									className={`gui-toggle gui-toggle--sm${effective ? " gui-toggle--on" : ""}`}
+								<Switch
+									checked={effective}
+									ariaLabel={`${t("tools.pluginEnable")} ${name}`}
+									size="sm"
 									disabled={busy === c.id || !parentActive}
-									onClick={() => toggle(c.id, !c.enabled)}
-								>
-									<span className="gui-toggle-knob" />
-								</button>
+									onChange={next => toggle(c.id, next)}
+								/>
 							)}
 						</div>
 					);
@@ -340,17 +337,12 @@ export function PluginDetailDialog({
 						 *  （extensions.setEnabled）。头部收一个总闸，避免它在
 						 *  状态行与组件段之间重复出现。 */}
 						{canToggle && (
-							<button
-								type="button"
-								role="switch"
-								aria-checked={item.state === "active"}
-								aria-label={`${t("tools.pluginEnable")} ${builtinDisplayName(item)}`}
-								className={`gui-toggle${item.state === "active" ? " gui-toggle--on" : ""}`}
+							<Switch
+								checked={item.state === "active"}
+								ariaLabel={`${t("tools.pluginEnable")} ${builtinDisplayName(item)}`}
 								disabled={!rpc || toggleBusy === true}
-								onClick={() => onToggle?.(item)}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+								onChange={() => onToggle?.(item)}
+							/>
 						)}
 						<button type="button" className="gui-tool-btn" onClick={onClose} aria-label={t("settings.close")}>
 							<Icon name="close" className="h-4 w-4" />

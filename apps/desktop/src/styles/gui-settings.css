@@ -2542,7 +2542,9 @@
 	outline-offset: 1px;
 }
 
-/* ZCode-style switch (avatar toggle etc). */
+/* ZCode-style switch (avatar toggle etc). The component is `Switch`
+ * (ui-settings-form): click toggles, drag follows the pointer and
+ * commits the side the knob rests on — same feel as the ladders. */
 .gui-toggle {
 	position: relative;
 	width: 36px;
@@ -2553,10 +2555,20 @@
 	cursor: pointer;
 	transition: background 140ms ease-out;
 	flex-shrink: 0;
+	/* Horizontal drags belong to the knob; vertical scroll still starts
+	 * on the switch (same contract as the ladders/segmented tracks). */
+	touch-action: pan-y;
 }
 
 .gui-toggle--on {
 	background: var(--color-accent);
+}
+
+/* While dragging, track and knob follow the pointer 1:1 (no transition
+ * lag); release re-arms the transitions and the knob settles. */
+.gui-toggle--dragging,
+.gui-toggle--dragging .gui-toggle-knob {
+	transition: none;
 }
 
 .gui-toggle-knob {
@@ -2567,9 +2579,13 @@
 	height: 16px;
 	border-radius: 50%;
 	background: #fff;
-	/* The knob floats above the track: a 1px contact shadow separates it from
-	 * the fill so the OFF state doesn't read as a flat dot. */
-	box-shadow: 0 1px 2px color-mix(in srgb, #000 40%, transparent);
+	/* The knob floats above the track: a contact shadow plus a theme-ink
+	 * hairline separate it from the fill in BOTH schemes — a black-only
+	 * shadow vanishes on dark surfaces and the white knob melts into the
+	 * light track edge in the light scheme. */
+	box-shadow:
+		0 1px 2px color-mix(in srgb, #000 40%, transparent),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-text) 16%, transparent);
 	/* `scale` (not transform) composes with the ON state's translateX above. */
 	transition: transform 140ms ease-out, scale 100ms ease-out;
 }

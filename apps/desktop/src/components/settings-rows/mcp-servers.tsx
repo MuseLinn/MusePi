@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { openExternalUrl } from "../../lib/electron";
@@ -206,18 +207,13 @@ export function McpServersSection({ rpc }: { rpc: RpcClient | null }): ReactNode
 										</button>
 									))}
 								{row.extension && row.state !== "discovered" ? (
-									<button
-										type="button"
-										role="switch"
-										aria-checked={row.state === "active"}
-										className={`gui-toggle${row.state === "active" ? " gui-toggle--on" : ""}`}
-										onClick={() => {
+									<Switch
+										checked={row.state === "active"}
+										onChange={next => {
 											tapFeedback();
-											toggle(row, row.state !== "active");
+											toggle(row, next);
 										}}
-									>
-										<span className="gui-toggle-knob" />
-									</button>
+									/>
 								) : null}
 							</div>
 						</div>

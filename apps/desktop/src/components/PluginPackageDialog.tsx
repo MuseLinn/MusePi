@@ -18,6 +18,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useConfirm } from "../lib/prompt-dialog";
 import {
@@ -118,17 +119,12 @@ export function PluginPackageDialog({
 								{pkg.enabled ? t("tools.pluginStateEnabled") : t("tools.pluginStateDisabled")}
 								<span className="gui-ext-item-tag">{sourceLevelLabel("omp-plugins", pkg.scope)}</span>
 								<span style={{ marginLeft: "auto" }}>
-									<button
-										type="button"
-										role="switch"
-										aria-checked={pkg.enabled}
-										aria-label={`${t("tools.pluginEnable")} ${pkg.name}`}
-										className={`gui-toggle${pkg.enabled ? " gui-toggle--on" : ""}`}
+									<Switch
+										checked={pkg.enabled}
+										ariaLabel={`${t("tools.pluginEnable")} ${pkg.name}`}
 										disabled={busy}
-										onClick={() => onTogglePackage(pkg)}
-									>
-										<span className="gui-toggle-knob" />
-									</button>
+										onChange={() => onTogglePackage(pkg)}
+									/>
 								</span>
 							</div>
 							{pkg.description ? <div className="gui-ext-plugins-desc">{pkg.description}</div> : null}
@@ -161,17 +157,13 @@ export function PluginPackageDialog({
 											</span>
 										) : null}
 										<span style={{ marginLeft: "auto" }}>
-											<button
-												type="button"
-												role="switch"
-												aria-checked={m.state === "active"}
-												aria-label={`${m.state === "active" ? t("tools.disableSkill") : t("tools.enableSkill")} ${m.displayName || m.name}`}
-												className={`gui-toggle gui-toggle--sm${m.state === "active" ? " gui-toggle--on" : ""}`}
+											<Switch
+												checked={m.state === "active"}
+												onChange={() => onToggleModule(m)}
+												ariaLabel={`${m.state === "active" ? t("tools.disableSkill") : t("tools.enableSkill")} ${m.displayName || m.name}`}
 												disabled={busy}
-												onClick={() => onToggleModule(m)}
-											>
-												<span className="gui-toggle-knob" />
-											</button>
+												size="sm"
+											/>
 										</span>
 									</div>
 								))}

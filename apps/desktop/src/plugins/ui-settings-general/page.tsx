@@ -1,7 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { DotMatrixMark, Markdown, t, useLocale } from "@musepi/client-core";
 import { GuiSelect } from "@musepi/client-ui-primitives";
-import { dispatchSettingsChanged, SchemaTabSection } from "@musepi/client-ui-settings-form";
+import { dispatchSettingsChanged, SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { projectRuntimeVersions } from "../../lib/daemon-version";
@@ -242,17 +242,12 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 						<div className="gui-settings-row-label">{t("settings.launchLogin")}</div>
 						<div className="gui-settings-row-desc">{t("settings.launchLoginDescription")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={autostartEnabled}
-						className={`gui-toggle${autostartEnabled ? " gui-toggle--on" : ""}`}
+					<Switch
+						checked={autostartEnabled}
+						onChange={() => toggleAutostart()}
+						ariaLabel={t("settings.launchLogin")}
 						disabled={autostartBusy}
-						onClick={toggleAutostart}
-						aria-label={t("settings.launchLogin")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 			)}
 			{isElectron() && shellPlatform() !== "darwin" && (
@@ -261,20 +256,14 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 						<div className="gui-settings-row-label">{t("settings.closeToTray")}</div>
 						<div className="gui-settings-row-desc">{t("settings.closeToTrayDescription")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={closeToTray}
-						className={`gui-toggle${closeToTray ? " gui-toggle--on" : ""}`}
-						onClick={() => {
-							const next = !closeToTray;
+					<Switch
+						checked={closeToTray}
+						ariaLabel={t("settings.closeToTray")}
+						onChange={next => {
 							setCloseToTrayState(next);
 							void setCloseToTray(next);
 						}}
-						aria-label={t("settings.closeToTray")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 			)}
 			<div className="gui-settings-row">
@@ -299,21 +288,15 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 					<div className="gui-settings-row-label">{t("settings.dotMatrixBackground")}</div>
 					<div className="gui-settings-row-desc">{t("settings.dotMatrixBackgroundDescription")}</div>
 				</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={dotMatrixOn}
-					className={`gui-toggle${dotMatrixOn ? " gui-toggle--on" : ""}`}
-					onClick={() => {
-						const next = !dotMatrixOn;
+				<Switch
+					checked={dotMatrixOn}
+					ariaLabel={t("settings.dotMatrixBackground")}
+					onChange={next => {
 						setDotMatrixOn(next);
 						localStorage.setItem("musepi-gui-dotmatrix", next ? "1" : "0");
 						window.dispatchEvent(new CustomEvent("musepi-dotmatrix-changed"));
 					}}
-					aria-label={t("settings.dotMatrixBackground")}
-				>
-					<span className="gui-toggle-knob" />
-				</button>
+				/>
 			</div>
 			{dotMatrixOn && (
 				<div className="gui-settings-row">

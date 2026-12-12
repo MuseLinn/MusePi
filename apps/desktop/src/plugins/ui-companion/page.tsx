@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { dispatchPetChanged } from "../../lib/companion-events";
 import "../../i18n/companion-style";
 import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import { AoraAvatar } from "../../components/AoraAvatar";
 import { BuiltinCompanionArt, SpriteSheetArt } from "../../components/CompanionArt";
 import {
@@ -686,20 +687,14 @@ export default function PetSettingsPage(): ReactNode {
 						<div className="gui-settings-row-label">{t("settings.showAgentCompanion")}</div>
 						<div className="gui-settings-row-desc">{t("settings.showAgentCompanionDescription")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={enabled}
-						className={`gui-toggle${enabled ? " gui-toggle--on" : ""}`}
-						onClick={() => {
-							const next = !enabled;
+					<Switch
+						checked={enabled}
+						ariaLabel={t("settings.showAgentCompanion")}
+						onChange={next => {
 							setEnabled(next);
 							setPref("musepi-gui-pet", next ? "1" : "0");
 						}}
-						aria-label={t("settings.showAgentCompanion")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 				{enabled && (
 					<>
@@ -754,13 +749,10 @@ export default function PetSettingsPage(): ReactNode {
 								<div className="gui-settings-row-label">{t("settings.dockScreenEdge")}</div>
 								<div className="gui-settings-row-desc">{t("settings.dockScreenEdgeDescription")}</div>
 							</div>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={dock}
-								className={`gui-toggle${dock ? " gui-toggle--on" : ""}`}
-								onClick={() => {
-									const next = !dock;
+							<Switch
+								checked={dock}
+								ariaLabel={t("settings.dockScreenEdge")}
+								onChange={next => {
 									setDock(next);
 									localStorage.setItem("musepi-gui-pet-dock", next ? "1" : "0");
 									commit();
@@ -769,10 +761,7 @@ export default function PetSettingsPage(): ReactNode {
 									).electronAPI;
 									void api?.setPetDock?.(next);
 								}}
-								aria-label={t("settings.dockScreenEdge")}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+							/>
 						</div>
 					</>
 				)}

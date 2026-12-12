@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 import type { McpItem } from "../../components/settings-sections/shared";
@@ -42,14 +43,11 @@ export default function HooksSettingsPage({ rpc }: SlotProps): ReactNode {
 								<div className="truncate text-[12px] text-[var(--color-text-muted)]">{h.description}</div>
 							)}
 						</div>
-						<button
-							type="button"
-							role="switch"
-							aria-checked={h.state === "active"}
-							className={`gui-toggle${h.state === "active" ? " gui-toggle--on" : ""}`}
-							onClick={() => {
+						<Switch
+							checked={h.state === "active"}
+							onChange={next => {
 								tapFeedback();
-								toggle(h, h.state !== "active");
+								toggle(h, next);
 							}}
 						/>
 					</div>

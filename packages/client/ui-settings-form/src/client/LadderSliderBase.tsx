@@ -5,8 +5,10 @@ import { THINKING_LEVELS, thinkingLabel } from "./thinking-selector-shared";
 
 /**
  * Pointer and key math for the GUI's ladders — this thinking ladder and the
- * settings detent ladder (`settings-controls/LadderSlider.tsx`), which imports
- * it. One implementation, so the two never drift into different drag feels.
+ * settings detent ladder (`./LadderSlider.tsx`), which imports it. One
+ * implementation, so the two never drift into different drag feels. (The
+ * desktop app's former copy of this file is deleted; the package is the
+ * single home.)
  *
  * The pointer writes a FRACTIONAL rung position: the thumb stays glued to the
  * pointer instead of hopping between detents, which is what made the old drag

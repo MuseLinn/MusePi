@@ -16,6 +16,7 @@
  * half where Cancel silently keeps the todo edits and drops the rest.
  */
 import { t } from "@musepi/client-core";
+import { Switch } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import type { SlotComponentProps } from "../lib/slot-host";
@@ -714,18 +715,13 @@ export function RoomSettingsPane({
 						<span className="gui-room-settings-label">{t("agents.groupsHold")}</span>
 						<span className="gui-room-settings-hint">{t("agents.groupsHoldHint")}</span>
 					</span>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={hold}
-						aria-label={t("agents.groupsHold")}
-						data-room-hold={hold ? "true" : "false"}
-						className={`gui-toggle${hold ? " gui-toggle--on" : ""}`}
+					<Switch
+						checked={hold}
+						ariaLabel={t("agents.groupsHold")}
+						dataAttrs={{ "data-room-hold": hold ? "true" : "false" }}
 						disabled={busy}
-						onClick={toggleHold}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+						onChange={() => toggleHold()}
+					/>
 				</div>
 
 				{/* Four rules as ONE segmented row plus the chosen rule's own line,
@@ -992,18 +988,13 @@ export function RoomSettingsPane({
 						<span className="gui-room-settings-label">{t("agents.groupsHide")}</span>
 						<span className="gui-room-settings-hint">{t("agents.groupsHideHint")}</span>
 					</span>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={hidden}
-						aria-label={t("agents.groupsHide")}
-						data-room-hidden={hidden ? "true" : "false"}
-						className={`gui-toggle${hidden ? " gui-toggle--on" : ""}`}
+					<Switch
+						checked={hidden}
+						ariaLabel={t("agents.groupsHide")}
+						dataAttrs={{ "data-room-hidden": hidden ? "true" : "false" }}
 						disabled={busy}
-						onClick={toggleHidden}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+						onChange={() => toggleHidden()}
+					/>
 				</div>
 			</div>
 		</aside>

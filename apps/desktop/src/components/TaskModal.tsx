@@ -1,6 +1,7 @@
 import { isTopModal, t } from "@musepi/client-core";
 import { hasTask, type WidgetTask } from "@musepi/client-core/src/widgets/task";
 import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useFocusTrap } from "../lib/use-focus-trap";
@@ -64,15 +65,7 @@ export function TaskModal({
 				<div className="gui-task-modal-body">
 					<div className="gui-task-row">
 						<span className="gui-task-label">{t("settings.widgetTaskStatus")}</span>
-						<button
-							type="button"
-							className={`gui-toggle${task.enabled ? " gui-toggle--on" : ""}`}
-							role="switch"
-							aria-checked={task.enabled}
-							onClick={() => update({ task: { ...task, enabled: !task.enabled } })}
-						>
-							<span className="gui-toggle-knob" />
-						</button>
+						<Switch checked={task.enabled} onChange={next => update({ task: { ...task, enabled: next } })} />
 					</div>
 					<div className="gui-task-row">
 						<span className="gui-task-label">{t("settings.widgetTaskSchedule")}</span>

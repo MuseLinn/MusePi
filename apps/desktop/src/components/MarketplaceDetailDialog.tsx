@@ -2,6 +2,7 @@ import type { MarketplaceCardAction, MarketplaceCardEntry } from "@musepi/client
 import { t, useScrollShadow } from "@musepi/client-core";
 import { MarketplaceVersionChoice, upgradableVersions } from "@musepi/client-ui-plugin-market/client";
 import { DialogFrame } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useRef, useState } from "react";
 import { openExternalUrl } from "../lib/electron";
 import { PluginIcon } from "./PluginIcon";
@@ -82,17 +83,12 @@ export function MarketplaceDetailDialog({
 					</div>
 					<div className="gui-marketplace-detail-header-actions">
 						{entry.installed && (
-							<button
-								type="button"
-								role="switch"
-								aria-checked={entry.enabled !== false}
-								aria-label={`${entry.enabled === false ? "Enable" : "Disable"} ${name}`}
+							<Switch
+								checked={entry.enabled !== false}
+								ariaLabel={`${entry.enabled === false ? "Enable" : "Disable"} ${name}`}
 								disabled={busy}
-								className={`gui-toggle${entry.enabled !== false ? " gui-toggle--on" : ""}`}
-								onClick={() => void onToggleEnabled(entry.enabled === false)}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+								onChange={next => void onToggleEnabled(next)}
+							/>
 						)}
 						<button type="button" className="gui-icon-btn" aria-label={t("settings.close")} onClick={onClose}>
 							×

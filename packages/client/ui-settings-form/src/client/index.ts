@@ -15,7 +15,9 @@ export { CompactionThresholdRowEditor } from "./compaction-threshold-editor";
 export { restrictToXAxis, restrictToYAxis } from "./dnd-axis";
 // Controls a page can place on its own row.
 export { LadderSlider as SettingsLadderSlider } from "./LadderSlider";
+export { Switch } from "./Switch";
 export { LadderSlider as ThinkingLadderSlider } from "./LadderSliderBase";
+export { clampLadderValue } from "./LadderSliderBase";
 export { sortOrderedOptions } from "./ordered-options";
 export { RollingNumber } from "./RollingNumber";
 export { type SchemaItem, SchemaSettings } from "./SchemaSettings";

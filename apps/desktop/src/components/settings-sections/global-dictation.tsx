@@ -11,6 +11,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t } from "@musepi/client-core";
+import { Switch } from "@musepi/client-ui-settings-form";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 
 const SHORTCUT_KEYS = new Set([
@@ -140,16 +141,7 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 					<div className="gui-settings-row-label">{t("settings.globalDictationTitle")}</div>
 					<div className="gui-settings-row-desc">{t("settings.globalDictationHint")}</div>
 				</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={enabled}
-					aria-label={t("settings.globalDictationEnable")}
-					className={`gui-toggle${enabled ? " gui-toggle--on" : ""}`}
-					onClick={toggle}
-				>
-					<span className="gui-toggle-knob" />
-				</button>
+				<Switch checked={enabled} onChange={() => toggle()} ariaLabel={t("settings.globalDictationEnable")} />
 			</div>
 			<div className="gui-settings-row">
 				<div className="min-w-0 flex-1">

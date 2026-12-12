@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { getLocaleSnapshot, SearchField, t } from "@musepi/client-core";
 import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import { coerceConfigValues, resolveLocalizedText } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { type ExternalExecutableProbeResult, externalAgentBinary } from "../lib/external-agent-config";
@@ -504,20 +505,14 @@ function ModulePluginCard({
 			}
 			actions={
 				!e.readonly && !readOnly ? (
-					<button
-						type="button"
-						role="switch"
-						aria-checked={e.state === "active"}
-						aria-label={`${e.state === "active" ? t("tools.disableSkill") : t("tools.enableSkill")} ${e.name}`}
-						className={`gui-toggle gui-toggle--sm${e.state === "active" ? " gui-toggle--on" : ""}`}
+					<Switch
+						checked={e.state === "active"}
+						ariaLabel={`${e.state === "active" ? t("tools.disableSkill") : t("tools.enableSkill")} ${e.name}`}
+						size="sm"
 						disabled={!rpc || busy}
-						onClick={event => {
-							event.stopPropagation();
-							onToggle(e);
-						}}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+						stopPropagation
+						onChange={() => onToggle(e)}
+					/>
 				) : undefined
 			}
 			onOpen={() => onOpen(e)}
@@ -584,19 +579,13 @@ function PackagePluginCard({
 							<Icon name="delete-bin" className="h-3.5 w-3.5" />
 						</button>
 					)}
-					<button
-						type="button"
-						role="switch"
-						aria-checked={pkg.enabled}
-						aria-label={`${t("tools.pluginEnable")} ${pkg.name}`}
-						className={`gui-toggle gui-toggle--sm${pkg.enabled ? " gui-toggle--on" : ""}`}
-						onClick={event => {
-							event.stopPropagation();
-							onToggle();
-						}}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					<Switch
+						checked={pkg.enabled}
+						ariaLabel={`${t("tools.pluginEnable")} ${pkg.name}`}
+						size="sm"
+						stopPropagation
+						onChange={() => onToggle()}
+					/>
 				</>
 			}
 			onOpen={onOpen}

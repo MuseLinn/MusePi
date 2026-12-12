@@ -9,6 +9,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, type SegmentedOption } from "@musepi/client-core";
 import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -52,16 +53,7 @@ export function SessionModeToggles({ rpc, sessionId }: { rpc: RpcClient; session
 							<Icon name="pulse" className="h-3 w-3" />
 							{t("tools.fastMode")}
 						</span>
-						<button
-							type="button"
-							role="switch"
-							aria-checked={fastOn}
-							aria-label={t("tools.fastMode")}
-							className={`gui-toggle gui-toggle--sm${fastOn ? " gui-toggle--on" : ""}`}
-							onClick={toggleFast}
-						>
-							<span className="gui-toggle-knob" />
-						</button>
+						<Switch checked={fastOn} onChange={() => toggleFast()} ariaLabel={t("tools.fastMode")} size="sm" />
 					</div>
 					{fastInactive ? <div className="gui-mode-toggle-note">{t("tools.fastModeUnavailable")}</div> : null}
 					{/* Computer tool switch. */}
@@ -70,16 +62,12 @@ export function SessionModeToggles({ rpc, sessionId }: { rpc: RpcClient; session
 							<Icon name="computer" className="h-3 w-3" />
 							{t("tools.computerTool")}
 						</span>
-						<button
-							type="button"
-							role="switch"
-							aria-checked={computerOn}
-							aria-label={t("tools.computerTool")}
-							className={`gui-toggle gui-toggle--sm${computerOn ? " gui-toggle--on" : ""}`}
-							onClick={toggleComputer}
-						>
-							<span className="gui-toggle-knob" />
-						</button>
+						<Switch
+							checked={computerOn}
+							onChange={() => toggleComputer()}
+							ariaLabel={t("tools.computerTool")}
+							size="sm"
+						/>
 					</div>
 					{/* Vision delegation mode: segmented auto/on/off. */}
 					<div className="gui-mode-toggle-row">

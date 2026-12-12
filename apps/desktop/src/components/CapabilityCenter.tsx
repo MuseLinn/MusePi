@@ -11,6 +11,7 @@ import {
 	useModalFocus,
 } from "@musepi/client-core";
 import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { LocalizedPluginText } from "@musepi/pi-wire";
 import {
 	Check as CheckIconData,
@@ -545,17 +546,14 @@ function SkillDrawer({
 							)}
 						</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={!skill.ignored}
-						aria-label={t("tools.skillAutoTrigger")}
+					<Switch
+						checked={!skill.ignored}
+						onChange={() => toggleIgnored()}
+						ariaLabel={t("tools.skillAutoTrigger")}
 						title={t("tools.skillAutoTriggerHint")}
-						className={`gui-toggle gui-toggle--sm gui-cap-drawer-switch${skill.ignored ? "" : " gui-toggle--on"}`}
-						onClick={toggleIgnored}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+						size="sm"
+						className="gui-cap-drawer-switch"
+					/>
 					<button
 						type="button"
 						className="gui-cap-drawer-close"

@@ -2,6 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t, useLocale } from "@musepi/client-core";
 import { HeightMorph, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { LocalizedPluginText } from "@musepi/pi-wire";
 import { ChevronDown as ChevronDownIconData, ChevronRight as ChevronRightIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
@@ -302,18 +303,12 @@ function OverviewView({
 									{t("tools.extProviderItemsWithN", { n: providerCount(p) })}
 								</span>
 							</span>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={p.enabled}
-								aria-label={`${t("tools.extProvider")} ${p.displayName}`}
-								className={`gui-toggle gui-toggle--sm${p.enabled ? " gui-toggle--on" : ""}`}
-								onClick={() => onToggleProvider(p)}
-							>
-								{/* The knob IS the dot: an empty self-closing button
-								 * rendered a track with no thumb (overview rows). */}
-								<span className="gui-toggle-knob" />
-							</button>
+							<Switch
+								checked={p.enabled}
+								ariaLabel={`${t("tools.extProvider")} ${p.displayName}`}
+								size="sm"
+								onChange={() => onToggleProvider(p)}
+							/>
 						</div>
 					))}
 				</div>
@@ -838,19 +833,13 @@ export function ExtensionsCenter({
 													{/* 一个 provider 下的条目全是「仅检测到」时，它不装载任何东西，
 													 *  开关会读成「启用这些插件」，因此不渲染。 */}
 													{node.provider.id !== "native" && !isDiscoveryOnlyNode(node) && (
-														<button
-															type="button"
-															role="switch"
-															aria-checked={node.enabled}
-															aria-label={`${t("tools.extProvider")} ${node.provider.displayName}`}
-															className={`gui-toggle gui-toggle--sm${node.enabled ? " gui-toggle--on" : ""}`}
-															onClick={e => {
-																e.stopPropagation();
-																toggleProvider(node.provider);
-															}}
-														>
-															<span className="gui-toggle-knob" />
-														</button>
+														<Switch
+															checked={node.enabled}
+															ariaLabel={`${t("tools.extProvider")} ${node.provider.displayName}`}
+															size="sm"
+															stopPropagation
+															onChange={() => toggleProvider(node.provider)}
+														/>
 													)}
 												</div>
 												<Reveal open={!providerCollapsed} className="gui-ext-provider-children">
@@ -927,23 +916,17 @@ export function ExtensionsCenter({
 																				{/* 只读内置项与「仅检测到」的外部条目都没有启停语义：
 																				 *  开关在这里拨不动任何东西。 */}
 																				{canToggleExtension(e) && (
-																					<button
-																						type="button"
-																						role="switch"
-																						aria-checked={e.state === "active"}
-																						aria-label={
+																					<Switch
+																						checked={e.state === "active"}
+																						ariaLabel={
 																							e.state === "active"
 																								? t("tools.disableSkill")
 																								: t("tools.enableSkill")
 																						}
-																						className={`gui-toggle gui-toggle--sm${e.state === "active" ? " gui-toggle--on" : ""}`}
-																						onClick={ev => {
-																							ev.stopPropagation();
-																							toggle(e, e.state !== "active");
-																						}}
-																					>
-																						<span className="gui-toggle-knob" />
-																					</button>
+																						size="sm"
+																						stopPropagation
+																						onChange={next => toggle(e, next)}
+																					/>
 																				)}
 																			</span>
 																		</div>

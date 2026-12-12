@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { tapFeedback } from "../../lib/haptic";
@@ -138,41 +139,25 @@ export default function IndexLibraryPage({ rpc, cwd }: SlotProps): ReactNode {
 					<div className="gui-settings-row-label">{t("settings.indexNewFolders")}</div>
 					<div className="gui-settings-row-desc">{t("settings.indexNewFoldersDescription")}</div>
 				</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={autoFolders}
-					className={`gui-toggle${autoFolders ? " gui-toggle--on" : ""}`}
-					onClick={() => {
+				<Switch
+					checked={autoFolders}
+					onChange={next => {
 						tapFeedback();
-						setAutoFolders(v => {
-							const next = !v;
-							try {
-								localStorage.setItem("musepi-gui-index-newfolders", next ? "1" : "0");
-							} catch {
-								// ignore
-							}
-							return next;
-						});
+						setAutoFolders(next);
+						try {
+							localStorage.setItem("musepi-gui-index-newfolders", next ? "1" : "0");
+						} catch {
+							// ignore
+						}
 					}}
-				>
-					<span className="gui-toggle-knob" />
-				</button>
+				/>
 			</div>
 			<div className="gui-settings-row">
 				<div>
 					<div className="gui-settings-row-label">{t("settings.indexRepositories")}</div>
 					<div className="gui-settings-row-desc">{t("settings.indexRepositoriesDescription")}</div>
 				</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={idxEnabled}
-					className={`gui-toggle${idxEnabled ? " gui-toggle--on" : ""}`}
-					onClick={() => toggleIndex(!idxEnabled)}
-				>
-					<span className="gui-toggle-knob" />
-				</button>
+				<Switch checked={idxEnabled} onChange={() => toggleIndex(!idxEnabled)} />
 			</div>
 			<div className="gui-settings-row text-[12px] text-[var(--color-text-muted)]">
 				{idxStatus

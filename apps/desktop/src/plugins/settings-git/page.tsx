@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DeviceCode } from "../../components/DeviceCode";
@@ -640,42 +641,30 @@ export function GitPrefsRow(): ReactNode {
 					<div className="gui-settings-row-label">{t("general.enableGitmojiPicker")}</div>
 					<div className="gui-settings-row-desc">{t("general.enableGitmojiPickerDescription")}</div>
 				</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={gitmoji}
-					className={`gui-toggle${gitmoji ? " gui-toggle--on" : ""}`}
-					onClick={() => {
-						const next = !gitmoji;
+				<Switch
+					checked={gitmoji}
+					ariaLabel={t("general.enableGitmojiPicker")}
+					onChange={next => {
 						setGitmoji(next);
 						localStorage.setItem("musepi-gui-gitmoji", next ? "1" : "0");
 						// Live consumers (ContextPanel gitmojiOn badge) re-read
 						// on this event — same-window storage events don't fire.
 						window.dispatchEvent(new CustomEvent("musepi-gitmoji-changed"));
 					}}
-					aria-label={t("general.enableGitmojiPicker")}
-				>
-					<span className="gui-toggle-knob" />
-				</button>
+				/>
 			</div>
 			<div className="gui-settings-row">
 				<div>
 					<div className="gui-settings-row-label">{t("general.showGitignored")}</div>
 					<div className="gui-settings-row-desc">{t("general.showGitignoredDescription")}</div>
 				</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={showIgnored}
-					className={`gui-toggle${showIgnored ? " gui-toggle--on" : ""}`}
-					onClick={() => {
-						const next = !showIgnored;
+				<Switch
+					checked={showIgnored}
+					onChange={next => {
 						setShowIgnored(next);
 						writeShowIgnored(next);
 					}}
-				>
-					<span className="gui-toggle-knob" />
-				</button>
+				/>
 			</div>
 		</>
 	);

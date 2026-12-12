@@ -18,7 +18,7 @@ import {
 	useUiThemePreferences,
 } from "@musepi/client-core";
 import { GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
-import { SchemaTabSection } from "@musepi/client-ui-settings-form";
+import { SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -190,21 +190,16 @@ function CompanionDecorSection(): ReactNode {
 						<div className="gui-settings-row-label">{t(flag.labelKey as TranslationKey)}</div>
 						<div className="gui-settings-row-desc">{t(flag.descKey as TranslationKey)}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={decor[flag.key]}
-						className={`gui-toggle${decor[flag.key] ? " gui-toggle--on" : ""}`}
+					<Switch
+						checked={decor[flag.key]}
 						disabled={!builtinSelected}
 						title={builtinSelected ? undefined : decorDescription}
-						onClick={() => {
-							setDecor({ ...decor, [flag.key]: !decor[flag.key] });
-							setCompanionDecorFlag(flag.key, !decor[flag.key]);
+						ariaLabel={t(flag.labelKey as TranslationKey)}
+						onChange={next => {
+							setDecor({ ...decor, [flag.key]: next });
+							setCompanionDecorFlag(flag.key, next);
 						}}
-						aria-label={t(flag.labelKey as TranslationKey)}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 			))}
 			<div className="gui-settings-row">
@@ -636,13 +631,10 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 						<div className="gui-settings-row-label">{t("settings.windowTransparency")}</div>
 						<div className="gui-settings-row-desc">{t("settings.windowTransparencyDescription")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={glassEnabled}
-						className={`gui-toggle${glassEnabled ? " gui-toggle--on" : ""}`}
-						onClick={() => {
-							const next = !glassEnabled;
+					<Switch
+						checked={glassEnabled}
+						ariaLabel={t("settings.windowTransparency")}
+						onChange={next => {
 							setGlassEnabled(next);
 							setPref("musepi-gui-glass-enabled", next ? "1" : "0");
 							// OFF = opaque panes: a global 100% overlay beats every
@@ -656,30 +648,21 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							// Desktop shell: mirror onto the native window material.
 							applyGlassMaterial(next);
 						}}
-						aria-label={t("settings.windowTransparency")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 				<div className="gui-settings-row">
 					<div>
 						<div className="gui-settings-row-label">{t("settings.glassTint")}</div>
 						<div className="gui-settings-row-desc">{t("settings.glassTintDescription")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={glassTint}
-						className={`gui-toggle${glassTint ? " gui-toggle--on" : ""}`}
-						onClick={() => {
-							const next = !glassTint;
+					<Switch
+						checked={glassTint}
+						ariaLabel={t("settings.glassTint")}
+						onChange={next => {
 							setGlassTint(next);
 							writeGlassTint(next);
 						}}
-						aria-label={t("settings.glassTint")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 			</div>
 
@@ -711,32 +694,22 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 						<div className="gui-settings-row-label">{t("settings.showAvatars")}</div>
 						<div className="gui-settings-row-desc">{t("settings.agentOrbAvatar.info")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={showAvatars}
-						className={`gui-toggle${showAvatars ? " gui-toggle--on" : ""}`}
-						onClick={() => writeAvatarPreference(!showAvatars)}
-						aria-label={t("settings.showAvatars")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					<Switch
+						checked={showAvatars}
+						onChange={() => writeAvatarPreference(!showAvatars)}
+						ariaLabel={t("settings.showAvatars")}
+					/>
 				</div>
 				<div className="gui-settings-row">
 					<div className="flex-1">
 						<div className="gui-settings-row-label">{t("settings.brandIconsColor")}</div>
 						<div className="gui-settings-row-desc">{t("settings.brandIconsColorHint")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={brandIconStyle === "color"}
-						className={`gui-toggle${brandIconStyle === "color" ? " gui-toggle--on" : ""}`}
-						onClick={() => writeBrandIconStyle(brandIconStyle === "color" ? "mono" : "color")}
-						aria-label={t("settings.brandIconsColor")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					<Switch
+						checked={brandIconStyle === "color"}
+						onChange={() => writeBrandIconStyle(brandIconStyle === "color" ? "mono" : "color")}
+						ariaLabel={t("settings.brandIconsColor")}
+					/>
 				</div>
 				<SlotComponentHost rpc={rpc ?? null} slot="settings.item.appearance.seasonal" />
 			</div>
@@ -839,21 +812,15 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 						<div className="gui-settings-row-label">{t("settings.inlineImages")}</div>
 						<div className="gui-settings-row-desc">{t("settings.showImagesInsideTranscript")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={inlineImages}
-						className={`gui-toggle${inlineImages ? " gui-toggle--on" : ""}`}
-						onClick={() => {
-							const next = !inlineImages;
+					<Switch
+						checked={inlineImages}
+						ariaLabel={t("settings.inlineImages")}
+						onChange={next => {
 							setInlineImages(next);
 							localStorage.setItem("musepi-gui-images", next ? "1" : "0");
 							document.documentElement.classList.toggle("gui-no-images", !next);
 						}}
-						aria-label={t("settings.inlineImages")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 				<SchemaTabSection rpc={rpc ?? null} tabs={["appearance"]} groups={["Images"]} />
 			</div>
@@ -956,42 +923,30 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 						<div className="gui-settings-row-label">{t("settings.showLineNumbers")}</div>
 						<div className="gui-settings-row-desc">{t("settings.showLineNumbersDescription")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={codeLines}
-						className={`gui-toggle${codeLines ? " gui-toggle--on" : ""}`}
-						onClick={() => {
-							const next = !codeLines;
+					<Switch
+						checked={codeLines}
+						ariaLabel={t("settings.showLineNumbers")}
+						onChange={next => {
 							setCodeLines(next);
 							setPref(CODE_LINES_KEY, next ? "1" : "0");
 							document.documentElement.classList.toggle("gui-code-lines", next);
 						}}
-						aria-label={t("settings.showLineNumbers")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 				<div className="gui-settings-row">
 					<div>
 						<div className="gui-settings-row-label">{t("settings.wrapLongLines")}</div>
 						<div className="gui-settings-row-desc">{t("settings.wrapLongLinesDescription")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={codeWrap}
-						className={`gui-toggle${codeWrap ? " gui-toggle--on" : ""}`}
-						onClick={() => {
-							const next = !codeWrap;
+					<Switch
+						checked={codeWrap}
+						ariaLabel={t("settings.wrapLongLines")}
+						onChange={next => {
 							setCodeWrap(next);
 							setPref(CODE_WRAP_KEY, next ? "1" : "0");
 							document.documentElement.classList.toggle("gui-code-wrap", next);
 						}}
-						aria-label={t("settings.wrapLongLines")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 				<div className="gui-settings-field">
 					<div className="gui-settings-field-label">{t("settings.codeFontSize")}</div>

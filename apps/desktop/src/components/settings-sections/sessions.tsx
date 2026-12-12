@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -103,40 +104,28 @@ export function SessionsSection({
 						<div className="gui-settings-row-label">{t("general.autoTitle")}</div>
 						<div className="gui-settings-row-desc">{t("general.autoTitleDescription")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={autoTitle}
-						className={`gui-toggle${autoTitle ? " gui-toggle--on" : ""}`}
-						onClick={() => {
-							const next = !autoTitle;
+					<Switch
+						checked={autoTitle}
+						ariaLabel={t("general.autoTitle")}
+						onChange={next => {
 							setAutoTitle(next);
 							localStorage.setItem("musepi-gui-autotitle", next ? "1" : "0");
 						}}
-						aria-label={t("general.autoTitle")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 				<div className="gui-settings-row">
 					<div>
 						<div className="gui-settings-row-label">{t("general.showDeleteDialog")}</div>
 						<div className="gui-settings-row-desc">{t("general.showDeleteDialogDescription")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={confirmDelete}
-						className={`gui-toggle${confirmDelete ? " gui-toggle--on" : ""}`}
-						onClick={() => {
-							const next = !confirmDelete;
+					<Switch
+						checked={confirmDelete}
+						ariaLabel={t("general.showDeleteDialog")}
+						onChange={next => {
 							setConfirmDelete(next);
 							localStorage.setItem("musepi-gui-confirm-delete", next ? "1" : "0");
 						}}
-						aria-label={t("general.showDeleteDialog")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 			</div>
 
@@ -148,20 +137,14 @@ export function SessionsSection({
 						<div className="gui-settings-row-label">{t("general.enableAutoCleanup")}</div>
 						<div className="gui-settings-row-desc">{t("general.enableAutoCleanupDescription")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={cleanupOn}
-						className={`gui-toggle${cleanupOn ? " gui-toggle--on" : ""}`}
-						onClick={() => {
-							const next = !cleanupOn;
+					<Switch
+						checked={cleanupOn}
+						ariaLabel={t("general.enableAutoCleanup")}
+						onChange={next => {
 							setCleanupOn(next);
 							localStorage.setItem("musepi-gui-autoclean", next ? "1" : "0");
 						}}
-						aria-label={t("general.enableAutoCleanup")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 				<div className={`gui-settings-row${cleanupOn ? "" : " gui-settings-row--disabled"}`}>
 					<div>

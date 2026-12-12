@@ -15,7 +15,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { DialogFrame } from "@musepi/client-ui-primitives";
-import { thinkingLabel } from "@musepi/client-ui-settings-form";
+import { Switch, thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { BotTemplate } from "@musepi/pi-coding-agent/bots/templates";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
@@ -1050,18 +1050,13 @@ export function BotSettingsDialog({
 										<span className="gui-bot-settings-switchlabel">{t("agents.botsPin")}</span>
 										<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsPinHint")}</span>
 									</span>
-									<button
-										type="button"
-										role="switch"
-										aria-checked={pinned}
-										aria-label={t("agents.botsPin")}
-										data-bot-pinned={pinned ? "true" : "false"}
-										className={`gui-toggle${pinned ? " gui-toggle--on" : ""}`}
+									<Switch
+										checked={pinned}
+										ariaLabel={t("agents.botsPin")}
+										dataAttrs={{ "data-bot-pinned": pinned ? "true" : "false" }}
 										disabled={busy}
-										onClick={() => void toggleFlag("pinned", !pinned)}
-									>
-										<span className="gui-toggle-knob" />
-									</button>
+										onChange={next => void toggleFlag("pinned", next)}
+									/>
 								</div>
 								{bot?.main === true ? null : (
 									<div className="gui-bot-settings-switchrow">
@@ -1071,18 +1066,13 @@ export function BotSettingsDialog({
 												{t("agents.botsHideHint")}
 											</span>
 										</span>
-										<button
-											type="button"
-											role="switch"
-											aria-checked={hidden}
-											aria-label={t("agents.botsHide")}
-											data-bot-hidden={hidden ? "true" : "false"}
-											className={`gui-toggle${hidden ? " gui-toggle--on" : ""}`}
+										<Switch
+											checked={hidden}
+											ariaLabel={t("agents.botsHide")}
+											dataAttrs={{ "data-bot-hidden": hidden ? "true" : "false" }}
 											disabled={busy}
-											onClick={() => void toggleFlag("hidden", !hidden)}
-										>
-											<span className="gui-toggle-knob" />
-										</button>
+											onChange={next => void toggleFlag("hidden", next)}
+										/>
 									</div>
 								)}
 								{bot?.main === true ? null : (
@@ -1093,18 +1083,13 @@ export function BotSettingsDialog({
 												{t("agents.botsPrivateHint")}
 											</span>
 										</span>
-										<button
-											type="button"
-											role="switch"
-											aria-checked={isPrivate}
-											aria-label={t("agents.botsPrivate")}
-											data-bot-private={isPrivate ? "true" : "false"}
-											className={`gui-toggle${isPrivate ? " gui-toggle--on" : ""}`}
+										<Switch
+											checked={isPrivate}
+											ariaLabel={t("agents.botsPrivate")}
+											dataAttrs={{ "data-bot-private": isPrivate ? "true" : "false" }}
 											disabled={busy}
-											onClick={() => void toggleFlag("private", !isPrivate)}
-										>
-											<span className="gui-toggle-knob" />
-										</button>
+											onChange={next => void toggleFlag("private", next)}
+										/>
 									</div>
 								)}
 							</div>

@@ -13,6 +13,7 @@ import {
 	type TranscriptViewMode,
 } from "@musepi/client-core/src/components/transcript/transcript-prefs";
 import { GuiSelect } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { AUTO_OPEN_GIT_KEY, setAutoOpenGit } from "../../lib/auto-open-git";
@@ -87,15 +88,12 @@ export function PrefToggle({
 				<div className="gui-settings-row-label">{label}</div>
 				<div className="gui-settings-row-desc">{description}</div>
 			</div>
-			<button
-				type="button"
-				role="switch"
-				aria-checked={onState}
+			<Switch
+				checked={onState}
 				disabled={disabled}
-				className={`gui-toggle${onState ? " gui-toggle--on" : ""}`}
-				onClick={() => {
+				ariaLabel={label}
+				onChange={next => {
 					tapFeedback();
-					const next = !onState;
 					setOnState(next);
 					try {
 						localStorage.setItem(storageKey, next ? "1" : "0");
@@ -105,10 +103,7 @@ export function PrefToggle({
 					if (onClass) document.documentElement.classList.toggle(onClass, !next);
 					onChange?.(next);
 				}}
-				aria-label={label}
-			>
-				<span className="gui-toggle-knob" />
-			</button>
+			/>
 		</div>
 	);
 }
@@ -183,14 +178,11 @@ function AutoFoldToggle(): ReactNode {
 				<div className="gui-settings-row-label">{t("settings.messageAutoFold")}</div>
 				<div className="gui-settings-row-desc">{t("settings.messageAutoFoldDescription")}</div>
 			</div>
-			<button
-				type="button"
-				role="switch"
-				aria-checked={onState}
-				className={`gui-toggle${onState ? " gui-toggle--on" : ""}`}
-				onClick={() => {
+			<Switch
+				checked={onState}
+				ariaLabel={t("settings.messageAutoFold")}
+				onChange={next => {
 					tapFeedback();
-					const next = !onState;
 					setOnState(next);
 					try {
 						localStorage.setItem("musepi-gui-chat-roundfold", next ? "0" : "1");
@@ -199,10 +191,7 @@ function AutoFoldToggle(): ReactNode {
 					}
 					window.dispatchEvent(new CustomEvent("musepi-roundfold-default-changed", { detail: !next }));
 				}}
-				aria-label={t("settings.messageAutoFold")}
-			>
-				<span className="gui-toggle-knob" />
-			</button>
+			/>
 		</div>
 	);
 }

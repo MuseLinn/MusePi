@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t } from "@musepi/client-core";
 import { GuiSelect } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BrowserExtensionsPanel } from "../../components/browser-extensions-panel";
@@ -182,48 +183,33 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								<div className="gui-settings-row-label">{t("tools.headlessBrowser")}</div>
 								<div className="gui-settings-row-desc">{t("tools.headlessBrowserDescription")}</div>
 							</div>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={headless === true}
-								className={`gui-toggle${headless === true ? " gui-toggle--on" : ""}`}
-								onClick={() => setBool("browser.headless", !(headless === true))}
-								aria-label={t("tools.headlessBrowser")}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+							<Switch
+								checked={headless === true}
+								onChange={next => setBool("browser.headless", next)}
+								ariaLabel={t("tools.headlessBrowser")}
+							/>
 						</div>
 						<div className="gui-settings-row">
 							<div>
 								<div className="gui-settings-row-label">{t("tools.browserRelay")}</div>
 								<div className="gui-settings-row-desc">{t("tools.browserRelayDescription")}</div>
 							</div>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={relay === true}
-								className={`gui-toggle${relay === true ? " gui-toggle--on" : ""}`}
-								onClick={() => setBool("browser.relay", !(relay === true))}
-								aria-label={t("tools.browserRelay")}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+							<Switch
+								checked={relay === true}
+								onChange={next => setBool("browser.relay", next)}
+								ariaLabel={t("tools.browserRelay")}
+							/>
 						</div>
 						<div className="gui-settings-row">
 							<div>
 								<div className="gui-settings-row-label">{t("tools.managedBrowser")}</div>
 								<div className="gui-settings-row-desc">{t("tools.managedBrowserDescription")}</div>
 							</div>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={gui === true}
-								className={`gui-toggle${gui === true ? " gui-toggle--on" : ""}`}
-								onClick={() => setBool("browser.gui", !(gui === true))}
-								aria-label={t("tools.managedBrowser")}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+							<Switch
+								checked={gui === true}
+								onChange={next => setBool("browser.gui", next)}
+								ariaLabel={t("tools.managedBrowser")}
+							/>
 						</div>
 						{/* 托管浏览器桥地址:桥运行时以它的实际端口为准(9230-9239
 						 * 是重试区间),这里填的值只在没有桥时兜底。 */}
@@ -258,16 +244,11 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								<div className="gui-settings-row-label">{t("tools.cmuxBrowser")}</div>
 								<div className="gui-settings-row-desc">{t("tools.cmuxBrowserDescription")}</div>
 							</div>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={cmux === true}
-								className={`gui-toggle${cmux === true ? " gui-toggle--on" : ""}`}
-								onClick={() => setBool("browser.cmux", !(cmux === true))}
-								aria-label={t("tools.cmuxBrowser")}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+							<Switch
+								checked={cmux === true}
+								onChange={next => setBool("browser.cmux", next)}
+								ariaLabel={t("tools.cmuxBrowser")}
+							/>
 						</div>
 						<div className="gui-settings-row">
 							<div>
@@ -280,16 +261,11 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								<div className="gui-settings-row-label">{t("tools.publicInternetOnly")}</div>
 								<div className="gui-settings-row-desc">{t("tools.publicInternetOnlyDescription")}</div>
 							</div>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={restrictToPublic === true}
-								className={`gui-toggle${restrictToPublic === true ? " gui-toggle--on" : ""}`}
-								onClick={() => setBool("browser.policy.restrictToPublic", !(restrictToPublic === true))}
-								aria-label={t("tools.publicInternetOnly")}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+							<Switch
+								checked={restrictToPublic === true}
+								onChange={next => setBool("browser.policy.restrictToPublic", next)}
+								ariaLabel={t("tools.publicInternetOnly")}
+							/>
 						</div>
 					</div>
 					<div className="gui-settings-section">
@@ -299,16 +275,11 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								<div className="gui-settings-row-label">{t("settings.browserAgentControl")}</div>
 								<div className="gui-settings-row-desc">{t("settings.browserAgentControlDescription")}</div>
 							</div>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={agentControl === true}
-								className={`gui-toggle${agentControl === true ? " gui-toggle--on" : ""}`}
-								onClick={() => setBool("browser.agentControl", !(agentControl === true))}
-								aria-label={t("settings.browserAgentControl")}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+							<Switch
+								checked={agentControl === true}
+								onChange={next => setBool("browser.agentControl", next)}
+								ariaLabel={t("settings.browserAgentControl")}
+							/>
 						</div>
 						<div className="gui-settings-row">
 							<div>
@@ -333,16 +304,11 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								<div className="gui-settings-row-label">{t("settings.browserAskWhereToSave")}</div>
 								<div className="gui-settings-row-desc">{t("settings.browserAskWhereToSaveDescription")}</div>
 							</div>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={askWhereToSave === true}
-								className={`gui-toggle${askWhereToSave === true ? " gui-toggle--on" : ""}`}
-								onClick={() => setBool("browser.download.askWhereToSave", !(askWhereToSave === true))}
-								aria-label={t("settings.browserAskWhereToSave")}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+							<Switch
+								checked={askWhereToSave === true}
+								onChange={next => setBool("browser.download.askWhereToSave", next)}
+								ariaLabel={t("settings.browserAskWhereToSave")}
+							/>
 						</div>
 						<div className="gui-settings-row">
 							<div className="min-w-0 flex-1">
@@ -439,16 +405,11 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								<div className="gui-settings-row-label">{t("tools.computerGlow")}</div>
 								<div className="gui-settings-row-desc">{t("tools.computerGlowDescription")}</div>
 							</div>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={glow === true}
-								className={`gui-toggle${glow === true ? " gui-toggle--on" : ""}`}
-								onClick={() => setBool("computer.glow", !(glow === true))}
-								aria-label={t("tools.computerGlow")}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+							<Switch
+								checked={glow === true}
+								ariaLabel={t("tools.computerGlow")}
+								onChange={next => setBool("computer.glow", next)}
+							/>
 						</div>
 						{glow === true && (
 							<div className="gui-computer-glow-preview" aria-hidden="true">
@@ -484,16 +445,11 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								<div className="gui-settings-row-label">{t("tools.computerViewer")}</div>
 								<div className="gui-settings-row-desc">{t("tools.computerViewerDescription")}</div>
 							</div>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={viewer === true}
-								className={`gui-toggle${viewer === true ? " gui-toggle--on" : ""}`}
-								onClick={() => setBool("computer.viewer", !(viewer === true))}
-								aria-label={t("tools.computerViewer")}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+							<Switch
+								checked={viewer === true}
+								onChange={next => setBool("computer.viewer", next)}
+								ariaLabel={t("tools.computerViewer")}
+							/>
 						</div>
 					</div>
 				</>
@@ -589,20 +545,14 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								<div className="gui-settings-row-label">{t("tools.browserShowFullUrl")}</div>
 								<div className="gui-settings-row-desc">{t("tools.browserShowFullUrlDescription")}</div>
 							</div>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={showFullUrl}
-								className={`gui-toggle${showFullUrl ? " gui-toggle--on" : ""}`}
-								onClick={() => {
-									const next = !showFullUrl;
+							<Switch
+								checked={showFullUrl}
+								ariaLabel={t("tools.browserShowFullUrl")}
+								onChange={next => {
 									setShowFullUrl(next);
 									writeBrowserShowFullUrl(next);
 								}}
-								aria-label={t("tools.browserShowFullUrl")}
-							>
-								<span className="gui-toggle-knob" />
-							</button>
+							/>
 						</div>
 					</div>
 				</>

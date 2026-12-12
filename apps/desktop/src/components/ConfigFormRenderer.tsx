@@ -1,6 +1,6 @@
 import { Segmented, type TranslationKey, t, tLoose } from "@musepi/client-core";
 import { GuiSelect } from "@musepi/client-ui-primitives";
-import { TextListEditor } from "@musepi/client-ui-settings-form";
+import { Switch, TextListEditor } from "@musepi/client-ui-settings-form";
 import type { ConfigFieldDesc } from "@musepi/pi-wire";
 import { type ReactNode, useId, useState } from "react";
 import {
@@ -100,17 +100,12 @@ function ConfigFieldRow({
 		switch (desc.type) {
 			case "boolean":
 				return (
-					<button
-						type="button"
-						role="switch"
-						aria-checked={value === true}
-						aria-label={desc.key}
+					<Switch
+						checked={value === true}
+						onChange={() => onChange(desc.key, value !== true)}
+						ariaLabel={desc.key}
 						disabled={disabled}
-						className={`gui-toggle${value === true ? " gui-toggle--on" : ""}`}
-						onClick={() => onChange(desc.key, value !== true)}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				);
 			case "number": {
 				const min = typeof desc.min === "number" ? desc.min : Number.MIN_SAFE_INTEGER;

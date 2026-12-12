@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, Segmented, type SegmentedOption, t } from "@musepi/client-core";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { PrefToggle } from "../../components/settings-sections/chat";
@@ -124,17 +125,12 @@ function InputSuggestionRow({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					<div className="gui-settings-row-label">{t("settings.inputSuggestions")}</div>
 					<div className="gui-settings-row-desc">{t("settings.inputSuggestionsDescription")}</div>
 				</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={enabled === true}
-					aria-label={t("settings.inputSuggestions")}
-					className={`gui-toggle${enabled === true ? " gui-toggle--on" : ""}`}
+				<Switch
+					checked={enabled === true}
+					onChange={() => toggle()}
+					ariaLabel={t("settings.inputSuggestions")}
 					disabled={enabled === null}
-					onClick={toggle}
-				>
-					<span className="gui-toggle-knob" />
-				</button>
+				/>
 			</div>
 		</div>
 	);

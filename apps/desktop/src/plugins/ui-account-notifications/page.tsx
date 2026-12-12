@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t } from "@musepi/client-core";
 import { GuiSelect, Reveal } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import type { SoundName } from "cuelume";
 import {
 	Bell as BellIconData,
@@ -195,17 +196,12 @@ function NotifyEventRow({
 				<div className="gui-settings-row-desc">{t(NOTIFY_EVENT_DESC_KEY[ev] ?? ev)}</div>
 			</div>
 			<div className="gui-sfx-controls">
-				<button
-					type="button"
-					role="switch"
-					aria-checked={enabled}
+				<Switch
+					checked={enabled}
 					disabled={disabled}
-					className={`gui-toggle${enabled ? " gui-toggle--on" : ""}`}
-					onClick={onToggle}
-					aria-label={t(NOTIFY_EVENT_KEY[ev] ?? ev)}
-				>
-					<span className="gui-toggle-knob" />
-				</button>
+					ariaLabel={t(NOTIFY_EVENT_KEY[ev] ?? ev)}
+					onChange={() => onToggle()}
+				/>
 				<SoundPicker ev={notifySfxEvent(ev)} />
 			</div>
 		</div>
@@ -288,20 +284,14 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 						<div className="gui-settings-row-label">{t("settings.enableNotifications")}</div>
 						<div className="gui-settings-row-desc">{t("settings.enableNotificationsDescription")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={notify}
-						className={`gui-toggle${notify ? " gui-toggle--on" : ""}`}
-						onClick={() => {
-							const next = !notify;
+					<Switch
+						checked={notify}
+						ariaLabel={t("settings.enableNotifications")}
+						onChange={next => {
 							setNotify(next);
 							localStorage.setItem("musepi-gui-notify", next ? "1" : "0");
 						}}
-						aria-label={t("settings.enableNotifications")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 				<Reveal open={notify}>
 					<div className="gui-settings-row">
@@ -309,60 +299,42 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 							<div className="gui-settings-row-label">{t("settings.notifyFocused")}</div>
 							<div className="gui-settings-row-desc">{t("settings.notifyFocusedDescription")}</div>
 						</div>
-						<button
-							type="button"
-							role="switch"
-							aria-checked={focused}
-							className={`gui-toggle${focused ? " gui-toggle--on" : ""}`}
-							onClick={() => {
-								const next = !focused;
+						<Switch
+							checked={focused}
+							ariaLabel={t("settings.notifyFocused")}
+							onChange={next => {
 								setFocused(next);
 								localStorage.setItem("musepi-gui-notify-focused", next ? "1" : "0");
 							}}
-							aria-label={t("settings.notifyFocused")}
-						>
-							<span className="gui-toggle-knob" />
-						</button>
+						/>
 					</div>
 					<div className="gui-settings-row">
 						<div>
 							<div className="gui-settings-row-label">{t("settings.notificationSound")}</div>
 							<div className="gui-settings-row-desc">{t("settings.notificationSoundDescription")}</div>
 						</div>
-						<button
-							type="button"
-							role="switch"
-							aria-checked={notifySound}
-							className={`gui-toggle${notifySound ? " gui-toggle--on" : ""}`}
-							onClick={() => {
-								const next = !notifySound;
+						<Switch
+							checked={notifySound}
+							ariaLabel={t("settings.notificationSound")}
+							onChange={next => {
 								setNotifySound(next);
 								setNotifySoundEnabled(next);
 							}}
-							aria-label={t("settings.notificationSound")}
-						>
-							<span className="gui-toggle-knob" />
-						</button>
+						/>
 					</div>
 					<div className="gui-settings-row">
 						<div>
 							<div className="gui-settings-row-label">{t("settings.inAppNotifications")}</div>
 							<div className="gui-settings-row-desc">{t("settings.inAppNotificationsDescription")}</div>
 						</div>
-						<button
-							type="button"
-							role="switch"
-							aria-checked={inAppToast}
-							className={`gui-toggle${inAppToast ? " gui-toggle--on" : ""}`}
-							onClick={() => {
-								const next = !inAppToast;
+						<Switch
+							checked={inAppToast}
+							ariaLabel={t("settings.inAppNotifications")}
+							onChange={next => {
 								setInAppToast(next);
 								setInAppToastEnabled(next);
 							}}
-							aria-label={t("settings.inAppNotifications")}
-						>
-							<span className="gui-toggle-knob" />
-						</button>
+						/>
 					</div>
 					<div className="gui-settings-row">
 						<div>
@@ -515,20 +487,14 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 						<div className="gui-settings-row-label">{t("settings.enableSoundEffects")}</div>
 						<div className="gui-settings-row-desc">{t("settings.sendChimeToolClicks")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={sound}
-						className={`gui-toggle${sound ? " gui-toggle--on" : ""}`}
-						onClick={() => {
-							const next = !sound;
+					<Switch
+						checked={sound}
+						ariaLabel={t("settings.enableSoundEffects")}
+						onChange={next => {
 							setSound(next);
 							localStorage.setItem("musepi-gui-sound", next ? "1" : "0");
 						}}
-						aria-label={t("settings.enableSoundEffects")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 				<Reveal open={sound}>
 					{/* Master volume (cuelume engine-global setVolume) — applies
@@ -612,20 +578,14 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 							<div className="gui-settings-row-label">{t("settings.hapticFeedback")}</div>
 							<div className="gui-settings-row-desc">{t("settings.hapticFeedbackDescription")}</div>
 						</div>
-						<button
-							type="button"
-							role="switch"
-							aria-checked={hapticOn}
-							className={`gui-toggle${hapticOn ? " gui-toggle--on" : ""}`}
-							onClick={() => {
-								const next = !hapticOn;
+						<Switch
+							checked={hapticOn}
+							ariaLabel={t("settings.hapticFeedback")}
+							onChange={next => {
 								setHapticOn(next);
 								localStorage.setItem("musepi-gui-haptic", next ? "1" : "0");
 							}}
-							aria-label={t("settings.hapticFeedback")}
-						>
-							<span className="gui-toggle-knob" />
-						</button>
+						/>
 					</div>
 					<div className="gui-settings-row-desc">{t("settings.sfxChoosePerActivity")}</div>
 					<div className="gui-settings-section-title">{t("settings.interactionSounds")}</div>
@@ -647,14 +607,11 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 						<div className="gui-settings-row-label">{t("settings.interaction.notifications.idleRecap")}</div>
 						<div className="gui-settings-row-desc">{t("settings.generateBriefLlm.info")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={recapEnabled === true}
-						className={`gui-toggle${recapEnabled === true ? " gui-toggle--on" : ""}`}
+					<Switch
+						checked={recapEnabled === true}
+						ariaLabel={t("settings.interaction.notifications.idleRecap")}
 						disabled={recapEnabled === null}
-						onClick={() => {
-							const next = recapEnabled !== true;
+						onChange={next => {
 							setRecapEnabled(next);
 							if (rpc) {
 								void rpc
@@ -662,10 +619,7 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 									.catch(() => setRecapEnabled(recapEnabled));
 							}
 						}}
-						aria-label={t("settings.interaction.notifications.idleRecap")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 				<Reveal open={recapEnabled !== false}>
 					<div className="gui-settings-row">

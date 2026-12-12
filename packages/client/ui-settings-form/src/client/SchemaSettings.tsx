@@ -22,6 +22,7 @@ import { restrictToYAxis } from "./dnd-axis";
 import { LadderSlider } from "./LadderSlider";
 import { sortOrderedOptions } from "./ordered-options";
 import { RollingNumber } from "./RollingNumber";
+import { Switch } from "./Switch";
 import { dispatchSettingsChanged } from "./settings-events";
 import { JsonListEditor, TextListEditor } from "./ValueLists";
 
@@ -661,15 +662,7 @@ export function SchemaSettings({
 											</div>
 											{!hasExtra ? (
 												control === "toggle" ? (
-													<button
-														type="button"
-														role="switch"
-														aria-checked={value === true}
-														className={`gui-toggle${value === true ? " gui-toggle--on" : ""}`}
-														onClick={() => commit(item.key, value !== true)}
-													>
-														<span className="gui-toggle-knob" />
-													</button>
+													<Switch checked={value === true} onChange={next => commit(item.key, next)} />
 												) : control === "select" && Array.isArray(item.ui?.options) ? (
 													<GuiSelect
 														className="gui-settings-select !w-auto max-w-[240px]"

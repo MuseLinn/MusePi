@@ -34,6 +34,7 @@ import {
 	useUiThemePreferences,
 } from "@musepi/client-core";
 import { GuiSelect, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 import { KeyRound, Languages, Layers, Mic, Sparkles } from "lucide";
 import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
@@ -439,23 +440,18 @@ export function MemorySetup({
 					</div>
 					<div className="gui-obo-preference-description">{t("settings.onboardingMemoryBackendDescription")}</div>
 				</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={enabled}
-					aria-label={t("settings.onboardingMemoryBackend")}
-					className={`gui-toggle${enabled ? " gui-toggle--on" : ""}`}
-					onClick={() => {
+				<Switch
+					checked={enabled}
+					ariaLabel={t("settings.onboardingMemoryBackend")}
+					onChange={next => {
 						tapFeedback();
 						// Turning memory on selects the recommended backend; off keeps
 						// the stored choice so toggling back restores it.
-						const next = enabled ? "off" : "local";
-						onMemoryBackend(next);
-						write("memory.backend", next);
+						const backend = next ? "local" : "off";
+						onMemoryBackend(backend);
+						write("memory.backend", backend);
 					}}
-				>
-					<span className="gui-toggle-knob" />
-				</button>
+				/>
 			</div>
 			{enabled && (
 				<div className="gui-obo-preference">
@@ -465,21 +461,15 @@ export function MemorySetup({
 						</div>
 						<div className="gui-obo-preference-description">{t("settings.onboardingMemoryIdleDescription")}</div>
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={idleEnqueue}
-						aria-label={t("settings.onboardingMemoryIdle")}
-						className={`gui-toggle${idleEnqueue ? " gui-toggle--on" : ""}`}
-						onClick={() => {
+					<Switch
+						checked={idleEnqueue}
+						ariaLabel={t("settings.onboardingMemoryIdle")}
+						onChange={next => {
 							tapFeedback();
-							const next = !idleEnqueue;
 							onIdleEnqueue(next);
 							write("memory.idleEnqueueEnabled", next);
 						}}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
+					/>
 				</div>
 			)}
 		</div>
@@ -513,19 +503,14 @@ function SessionTabsSetup({ enabled, onChange }: { enabled: boolean; onChange(en
 					</div>
 					<div className="gui-obo-preference-description">{t("settings.onboardingSessionTabsDescription")}</div>
 				</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={enabled}
-					aria-label={t("settings.sessionTabs")}
-					className={`gui-toggle${enabled ? " gui-toggle--on" : ""}`}
-					onClick={() => {
+				<Switch
+					checked={enabled}
+					ariaLabel={t("settings.sessionTabs")}
+					onChange={next => {
 						tapFeedback();
-						onChange(!enabled);
+						onChange(next);
 					}}
-				>
-					<span className="gui-toggle-knob" />
-				</button>
+				/>
 			</div>
 			<FeatureList keys={PROMO_FEATURES["settings.onboardingStep3"]} />
 		</>

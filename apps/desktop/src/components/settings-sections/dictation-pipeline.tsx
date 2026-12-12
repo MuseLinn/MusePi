@@ -14,6 +14,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t, tLoose } from "@musepi/client-core";
+import { Switch } from "@musepi/client-ui-settings-form";
 import { X as CloseIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -47,18 +48,7 @@ function PipelineSwitch({
 	checked: boolean;
 	onChange(next: boolean): void;
 }): ReactNode {
-	return (
-		<button
-			type="button"
-			role="switch"
-			aria-checked={checked}
-			aria-label={label}
-			className={`gui-toggle${checked ? " gui-toggle--on" : ""}`}
-			onClick={() => onChange(!checked)}
-		>
-			<span className="gui-toggle-knob" />
-		</button>
-	);
+	return <Switch checked={checked} onChange={() => onChange(!checked)} ariaLabel={label} />;
 }
 
 function Step({
