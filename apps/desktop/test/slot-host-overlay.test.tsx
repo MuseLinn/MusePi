@@ -12,7 +12,8 @@ import { SlotComponentHost } from "../src/lib/slot-host";
  * (dsh 的 `overlay`)对这条的要求是「隐藏,不卸载」。
  *
  * 断言的是**同一个 DOM 节点**在贡献出现前后仍然是它自己 —— 卸载重挂会换节点。
- * 贡献是否真的挂上,用模块顶层副作用做标记(blob 模块导入即执行),不去猜渲染。
+ * 贡献是否真的挂上,看它渲染出的标记节点:模块按源码缓存后只求值一次,
+ *  模块顶层副作用不会在第二次挂载时重演,以渲染为凭才是缓存下的真相。
  */
 
 const SLOT = "conversation.composer.bar";
@@ -40,14 +41,15 @@ function fakeRpc() {
 	};
 }
 
-/** Importing this module sets a marker on <body>; the component itself draws nothing. */
+/** The contribution renders a marker node (module imports are source-cached
+ *  and evaluate once, so a top-level side effect would not re-fire). */
 const CONTRIBUTION = {
 	slot: SLOT,
 	extensionId: "/pkg/index.ts",
 	label: "probe",
 	order: 0,
 	error: undefined,
-	code: `document.body.setAttribute(${JSON.stringify(MARKER)}, "1");\nexport default function Probe() { return null; }`,
+	code: `export default function Probe() { return window.MusePiReact.createElement("div", { "${MARKER}": "1" }); }`,
 };
 
 /** A stateful fallback: its node is captured so a remount is detectable. */
@@ -80,7 +82,6 @@ describe("SlotComponentHost overlay", () => {
 		root = null;
 		container?.remove();
 		container = null;
-		document.body.removeAttribute(MARKER);
 	});
 
 	function render(element: React.ReactElement): void {
@@ -114,7 +115,7 @@ describe("SlotComponentHost overlay", () => {
 		expect((firstNode!.parentElement as HTMLElement).style.display).toBe("contents");
 
 		fake.setComponents([CONTRIBUTION]);
-		await until(() => document.body.hasAttribute(MARKER));
+		await until(() => container!.querySelector(`[${MARKER}]`) !== null);
 
 		const stillThere = container!.querySelector<HTMLDivElement>('[data-probe="fallback"]');
 		expect(stillThere).toBe(firstNode); // same node: hidden, not remounted
@@ -136,7 +137,7 @@ describe("SlotComponentHost overlay", () => {
 		await until(() => container!.querySelector('[data-probe="fallback"]') !== null);
 
 		fake.setComponents([CONTRIBUTION]);
-		await until(() => document.body.hasAttribute(MARKER));
+		await until(() => container!.querySelector(`[${MARKER}]`) !== null);
 		// This is the loss overlay exists to prevent; asserted so the difference
 		// between the two modes cannot quietly disappear.
 		expect(container!.querySelector('[data-probe="fallback"]') === null).toBe(true);

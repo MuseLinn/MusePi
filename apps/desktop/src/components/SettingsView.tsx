@@ -1,5 +1,4 @@
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
-import { HeightMorph } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -135,8 +134,20 @@ export function SettingsView({
 	// a retired id) falls back to the default section instead of rendering an
 	// empty content pane. Contract + tests: lib/settings-nav.ts.
 	const activeSection = resolveActiveSection(section, navSectionIds);
+	// Section keep-alive: a visited page stays MOUNTED (hidden) instead of
+	// unmounting on every switch. Unmounting re-imported the plugin module,
+	// tore down its apply()/styles, refetched its data and restarted the
+	// container fade over the old page — the visible flicker on every
+	// navigation. Hidden pages are inert + aria-hidden (search highlight
+	// and pending-row effects already skip those subtrees).
+	const [visitedSections, setVisitedSections] = useState<string[]>([]);
+	useEffect(() => {
+		setVisitedSections(prev => (prev.includes(activeSection) ? prev : [...prev, activeSection]));
+	}, [activeSection]);
+	const mountedSections = visitedSections.includes(activeSection)
+		? visitedSections
+		: [...visitedSections, activeSection];
 	// 已注册页面统一走工厂:声明即渲染,内置分支只做缺席回退。
-	const activeExtTab = extTabFor(activeSection);
 	// 页内行席位按 dsh `children` 语义归属页面插件:`settings.item.<page>.<row>`
 	// 与 `settings.general.item` 由声明它们的页面自己渲染 (见该页的 `provides`
 	// 声明与页内 SlotComponentHost),壳不再按前缀扫描兜底渲染——同一席位只有一个
@@ -356,32 +367,45 @@ export function SettingsView({
 				 * backdrop as the nav (chat-surface parity; no divider line). */}
 				<div className="gui-settings-main">
 					<div className="gui-settings-surface">
-						{/* Section switch: HeightMorph in a fixed-height scroll
-						 * container animates nothing (height is constant), but
-						 * the keyed inner supplies the standard 160ms fade-in
-						 * instead of an abrupt content swap. */}
-						<HeightMorph
-							morphKey={activeSection}
-							innerRef={settingsContentRef}
+						{/* Section switch is an instant display toggle between
+						 * keep-alive pages (see visitedSections above): no
+						 * fade, no remount, no reload flash. The scroller is
+						 * this plain div; its height is the shell's fixed
+						 * content height, so there is no height to morph. */}
+						<div
+							ref={settingsContentRef}
 							className={`gui-settings-content${
 								activeSection === "model" || activeSection === "skills" ? " gui-settings-content--fill" : ""
 							}`}
 						>
 							{/* Every page is plugin-owned now (PLUGIN_OWNED_SECTIONS in SettingsNav): a claimed page renders its contribution,
 							 *  an unclaimed one has no nav row to land on. */}
-							{activeExtTab ? (
-								<SlotComponentMount
-									item={activeExtTab}
-									rpc={rpc}
-									sessionId={sessionId}
-									cwd={cwd ?? undefined}
-									onOpenSession={onOpenSession}
-									onApplyPrompt={applyPrompt}
-									onCreateChat={onCreateChat}
-									settingsSection={{ id: activeExtTab.id ?? "", close: onBack }}
-								/>
-							) : null}
-						</HeightMorph>
+							{mountedSections.map(id => {
+								const tab = extTabFor(id);
+								if (!tab) return null;
+								const isActive = id === activeSection;
+								return (
+									<div
+										key={id}
+										hidden={!isActive}
+										inert={!isActive || undefined}
+										aria-hidden={!isActive || undefined}
+										style={isActive ? undefined : { display: "none" }}
+									>
+										<SlotComponentMount
+											item={tab}
+											rpc={rpc}
+											sessionId={sessionId}
+											cwd={cwd ?? undefined}
+											onOpenSession={onOpenSession}
+											onApplyPrompt={applyPrompt}
+											onCreateChat={onCreateChat}
+											settingsSection={{ id: tab.id ?? "", close: onBack }}
+										/>
+									</div>
+								);
+							})}
+						</div>
 					</div>
 				</div>
 			</div>

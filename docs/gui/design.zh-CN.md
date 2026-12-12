@@ -83,7 +83,7 @@ lang: zh-CN
 | 静态披露（details 折叠：错误详情、运行历史、技术细节块） | `<Disclosure>`（`client-ui-primitives`） | 摘要按钮（`aria-expanded`）+ `<Reveal>`；wrapper 带 `data-open` 供 chevron CSS。原生 `<details>` 开关是突变的，应用内折叠禁用——仅剩两类合法用途：details 当菜单（picker，自带点外/Escape 语义）与静态导出 HTML（无运行时可动效） |
 
 - **HeightMorph 铁律**：子节点直接渲染进带 ref 的外层，不包中间 div——调用方传自己的布局 class，包一层会让 grid 只剩一个子节点。morph 由共享 JS 弹簧（`client-core/lib/spring-motion`）驱动，不用 CSS transition：贝塞尔只是时间的函数，无法同时表达过冲与落定。过冲随高度差缩小，以像素封顶（2–12px）。弹簧收敛即释放 pin，不等硬上限。飞行途中内容到达或变高/变矮时，弹簧双向重定目标（重新锚定保持当前高度），框永远不会停在过期高度上再于释放瞬间跳变。
-- **禁止**用 `grid-template-rows: 0fr↔1fr` 折叠（单向动画，见 `useCollapse`）；分区切换是定高容器。**凭据表单这类关闭须销毁的内容改用 `HeightMorph`（key 收敛 `null`）。**- **时长**：高度/morph 240ms `cubic-bezier(0.22,1,0.36,1)`；淡入 160ms ease；KITT 1.7s 同曲线；控件状态 120–140ms `ease`。应用点：条件项、模型 tab、网格、分区切换。
+- **禁止**用 `grid-template-rows: 0fr↔1fr` 折叠（单向动画，见 `useCollapse`）；分区切换是定高容器且页面保活——访问过的分区保持挂载（隐藏 + inert），切换只是瞬间显隐，不淡入、不重挂。**凭据表单这类关闭须销毁的内容改用 `HeightMorph`（key 收敛 `null`）。**- **时长**：高度/morph 240ms `cubic-bezier(0.22,1,0.36,1)`；淡入 160ms ease；KITT 1.7s 同曲线；控件状态 120–140ms `ease`。应用点：条件项、模型 tab、网格、分区切换。
 
 ### 气泡入场（已发消息，2026-11-24）
 
