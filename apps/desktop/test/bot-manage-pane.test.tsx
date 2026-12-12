@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BOT_TINTS } from "@musepi/client-core/src/lib/bot-tints";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { BotManagePane } from "../src/components/BotManagePane";
 
 const mounted = new Set<Root>();
 

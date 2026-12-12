@@ -7,6 +7,7 @@ import { t } from "@musepi/client-core";
 import { dismissActionToast, getToasts } from "@musepi/client-core/src/lib/action-toast";
 import { identityFromImport } from "@musepi/client-core/src/lib/bot-identity";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { type BotChoiceOption, BotChoicePicker } from "@musepi/client-ui-agents/src/client/model-picker";
 import { type BotIdentity, OPTIONAL_BOT_FIELDS } from "@musepi/pi-coding-agent/bots/store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -15,7 +16,6 @@ import { declaresSurface, parseDeclaredSlots } from "../scripts/plugin-manifest"
 import { BotLaneFirstRun } from "../src/plugins/bot-lane/BotLaneFirstRun";
 import { hideBot, pinBot, setMainBot } from "../src/plugins/bot-lane/flags";
 import { apply, name } from "../src/plugins/bot-lane/index";
-import { type BotChoiceOption, BotChoicePicker } from "../src/plugins/bot-lane/model-picker";
 import BotLanePanel, {
 	botFaceSignals,
 	botFaceState,

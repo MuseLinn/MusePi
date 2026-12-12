@@ -9,7 +9,7 @@ import type { PeerSnapshot, SessionClient } from "@musepi/client-core/src/lib/cl
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
-import { BotManagePane } from "../../src/components/BotManagePane";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 
 const bot = {

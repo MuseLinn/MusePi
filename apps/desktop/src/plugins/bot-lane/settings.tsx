@@ -25,6 +25,14 @@ import {
 	tintFromText,
 } from "@musepi/client-core/src/lib/bot-tints";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
+import {
+	type BotThinkingSuffix,
+	joinBotModel,
+	splitBotModel,
+} from "@musepi/client-ui-agents/src/client/bot-model-level";
+import { type BotChoiceOption, BotChoicePicker } from "@musepi/client-ui-agents/src/client/model-picker";
+import { useModelLadder } from "@musepi/client-ui-agents/src/client/use-model-ladder";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { DialogFrame } from "@musepi/client-ui-primitives";
@@ -32,12 +40,8 @@ import { Switch, thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { BotTemplate } from "@musepi/pi-coding-agent/bots/templates";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { BotAppearancePicker } from "./appearance";
-import { type BotThinkingSuffix, joinBotModel, splitBotModel } from "./bot-model-level";
 import { writeBotFlags } from "./flags";
-import { type BotChoiceOption, BotChoicePicker } from "./model-picker";
 import { RoutineList, type RoutineView, routinesFor } from "./routines";
-import { useModelLadder } from "./use-model-ladder";
 
 type BotRpc = RpcClient;
 

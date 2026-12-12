@@ -9,7 +9,7 @@
  */
 import type { CSSProperties } from "react";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { BotAppearancePicker } from "../../src/plugins/bot-lane/appearance";
+import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 

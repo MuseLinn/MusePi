@@ -145,6 +145,7 @@ import {
 import { createProject, type WorkspaceMutationResult } from "@musepi/client-core/src/lib/workspace-projects";
 import { createChatQuoteContext, createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
 import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
@@ -240,7 +241,6 @@ import {
 import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { BotManagePane } from "./components/BotManagePane";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import { Composer } from "./components/Composer";
