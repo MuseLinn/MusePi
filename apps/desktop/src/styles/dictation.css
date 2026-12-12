@@ -22,25 +22,31 @@ body {
 	display: flex;
 	align-items: flex-end;
 	justify-content: center;
-	/* Transparent inset around the card: the card's shadow blurs ~22px, so
-	 * the window must give it room or the top/side shadow clips at the
-	 * window edge (the window itself is sized +28px for this inset). */
-	padding: 14px;
+	/* Transparent inset around the card: the island-recipe shadow reaches
+	 * ~24px below the card and ~18px to the sides, so the window must give
+	 * it room or the shadow clips at the window edge (the window is sized
+	 * +52px for this inset; the card itself stays 300px wide). */
+	padding: 26px;
 	font-family: var(--font-sans, system-ui, sans-serif);
 	color: var(--color-text);
 }
 
 /* The card itself is the morphing surface: HeightMorph writes its height and
- * the bottom-anchored body makes it grow upward from the taskbar. */
+ * the bottom-anchored body makes it grow upward from the taskbar. Material
+ * matches the agent island body (gui-chat.css): hairline border, one 22px
+ * radius for both the pill and expanded postures, 76% raised glass with
+ * the shared blur/saturate tokens, rim highlight + soft drop shadow. */
 .hud {
 	box-sizing: border-box;
 	width: 100%;
-	border: 1px solid var(--glass-border, var(--border));
-	border-radius: var(--radius-2xl);
-	background: color-mix(in oklab, var(--color-surface-raised, #1f1f23) 82%, transparent);
-	backdrop-filter: blur(22px) saturate(1.4);
-	-webkit-backdrop-filter: blur(22px) saturate(1.4);
-	box-shadow: 0 8px 22px rgb(0 0 0 / 0.24);
+	border: 1px solid var(--glass-hairline, var(--glass-border, var(--border)));
+	border-radius: 22px;
+	background: color-mix(in srgb, var(--color-surface-raised, #1f1f23) 76%, transparent);
+	backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(var(--gui-glass-saturate, 140%));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(var(--gui-glass-saturate, 140%));
+	box-shadow:
+		inset 0 1px 0 var(--glass-rim-hi, transparent),
+		0 6px 18px rgb(0 0 0 / 16%);
 	overflow: hidden;
 }
 

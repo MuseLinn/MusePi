@@ -515,37 +515,34 @@
 }
 
 /* ── Dictation strip (composer children, above the editor) ──────────────
- * One neutral band across the composer while capturing, sharing the global
- * HUD's visual language (5-bar wave, morphing phase word, tabular clock)
- * instead of a danger-tinted wash: capture is carried by the wave itself.
- * The recognised words are painted at the caret in the editor, so the
- * strip never repeats them.
+ * One pill across the composer while capturing: the agent island's shell
+ * recipe (hairline border, 76% raised glass, rim highlight) at a full
+ * pill radius, inset from the card edges so the round ends read. The
+ * island's outer drop shadow is dropped here — this surface is nested
+ * inside the glass composer frame, not floating over content. Capture
+ * state is carried by the dot-matrix meter itself (dot-level-meter.css,
+ * danger ink). The recognised words are painted at the caret in the
+ * editor, so the strip never repeats them.
  *
  * History, so this is not undone by taste: the strip once carried a second
  * pulsing mic orb with two RMS rings beside a 13-bar RMS wave (same level, two
  * drawings); a later pass pushed the clock and meter into the mic button as an
  * expanding capsule, which had already been tried and reverted by direction;
  * and the button's icon carried an endless opacity pulse on top of whatever
- * meter was beside it. One strip, one wave, and a button that only shows state. */
+ * meter was beside it. One strip, one meter, and a button that only shows state. */
 .gui-voice-strip {
+	--dotlevel-color: var(--color-danger);
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	min-height: 24px;
-	/* Aligns with the editor's text column, not the card edge: the frame pads
-	 * 10px and `.cm-content` adds 2px. */
-	margin: 0 -2px;
-	padding: 2px 8px;
-	border: 0.5px solid var(--border);
-	border-radius: var(--radius-md);
-	background: var(--color-surface-raised);
+	min-height: 26px;
+	margin: 0 6px;
+	padding: 3px 12px;
+	border: 1px solid var(--glass-hairline);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--color-surface-raised) 76%, transparent);
+	box-shadow: inset 0 1px 0 var(--glass-rim-hi);
 	color: var(--color-text);
-}
-
-/* Level read: the shared dot-matrix meter (dot-level-meter.css) — danger
- * is the "capture is open" signal here, matching the old wave/meter ink. */
-.gui-voice-strip {
-	--dotlevel-color: var(--color-danger);
 }
 
 .gui-voice-strip-label {
@@ -585,11 +582,10 @@
 	color: var(--color-accent);
 }
 
-/* Transcribing: the request is in flight, so the band stays and Esc still
- * cancels — but the phase is no longer "capturing", so the wave is gone
- * (its spinner below takes its place) rather than claiming a live input. */
+/* Transcribing: the pill stays and Esc still cancels — but the phase is
+ * no longer "capturing", so the meter is gone (its spinner below takes
+ * its place) rather than claiming a live input. Same shell as recording. */
 .gui-voice-strip--transcribing {
-	background: var(--color-surface-raised);
 	color: var(--color-text);
 }
 

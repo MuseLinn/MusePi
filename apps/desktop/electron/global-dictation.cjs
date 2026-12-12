@@ -23,9 +23,9 @@ const { DictationTriggerMachine, GAP_MS } = require("./dictation-trigger.cjs");
 const SAMPLE_RATE = 16_000;
 const MAX_SECONDS = 600;
 const MIN_SAMPLES = SAMPLE_RATE / 2;
-/** Window size includes the 14px transparent inset around the 300px card
+/** Window size includes the 26px transparent inset around the 300px card
  *  (dictation.css body padding) so the card shadow is never clipped. */
-const HUD_SIZE = { width: 328, height: 218 };
+const HUD_SIZE = { width: 352, height: 242 };
 
 /** Quantise float samples so streamed chunks stay inside one RPC frame. */
 function quantizeSamples(samples) {
