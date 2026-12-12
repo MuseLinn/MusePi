@@ -87,7 +87,7 @@ Both shells render the same card:
 | Padding | 12 / 14 px on desktop, 10 / 12 px on mobile |
 | Icon-to-text gap | 10 px |
 | Radius and border | `--radius-lg`, 1 px `--glass-border` |
-| Surface | `--glass-sheen` over `--glass-bg-strong`, `backdrop-filter: blur(--gui-glass-blur) saturate(1.4)`, `--glass-shadow` |
+| Surface | flat `--glass-bg-strong`, `backdrop-filter: blur(--gui-glass-blur) saturate(1.4)`, `--glass-shadow` |
 | Icon | 15 px, first-line aligned, the ONLY element carrying the kind colour |
 | Title / message | `--ui-font-size-sm`, 600 / 400, line-height 1.35 / 1.45 |
 | Close | a bare 18 px glyph — no badge or secondary label; a self-closing toast also carries the countdown ring around it |

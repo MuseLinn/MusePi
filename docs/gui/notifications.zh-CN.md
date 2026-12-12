@@ -88,7 +88,7 @@ kind 只改变前置图标的颜色，其余一律不变——卡面、描边与
 | 内边距 | 桌面 12 / 14 px，移动 10 / 12 px |
 | 图标与文字间距 | 10 px |
 | 圆角与描边 | `--radius-lg`，1 px `--glass-border` |
-| 表面 | `--glass-sheen` 叠 `--glass-bg-strong`，`backdrop-filter: blur(--gui-glass-blur) saturate(1.4)`，`--glass-shadow` |
+| 表面 | 平色 `--glass-bg-strong`，`backdrop-filter: blur(--gui-glass-blur) saturate(1.4)`，`--glass-shadow` |
 | 图标 | 15 px，与首行对齐，是**唯一**承载状态色的元素 |
 | 标题 / 正文 | `--ui-font-size-sm`，600 / 400，行高 1.35 / 1.45 |
 | 关闭 | 裸 18 px 字形，没有徽标或副标签；会自行关闭的通知在它外面还有一圈倒计时环 |

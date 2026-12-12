@@ -1,5 +1,8 @@
 /**
  * Settings usage statistics page at the 840px settings content width.
+ * Run with `--height 2100`: the page is ~1834px tall, and the default 1100px
+ * probe viewport clips the element screenshot at the fold (the region below
+ * paints as empty page background, which reads as a black band).
  * Pins the refactored shape: shared Segmented range switch (not a hand-rolled
  * button pair), a hero strip with the range token total + daily bars, glass
  * summary/panel faces (inset edge, never a flat border), the token

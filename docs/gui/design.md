@@ -338,14 +338,13 @@ turn
 
 > 总纲：**整个产品统一液态玻璃视觉与交互效果，动效丰富流畅，一镜到底。** 双基准：client-core `tokens.css`（web/安卓/desktop 共享渲染层，`--glass-*`/`--spring-liquid`）+ desktop-app `gui.css`（桌面壳，`--gui-motion-*`）。收敛方式是**单向映射层**而非合并词汇：desktop 壳保留 `--gui-motion-*`（motion-pack 皮肤机制是产品特性），取值与曲线锚定 client-core 玻璃语言；client-core 不引入 `--gui-motion-*`。
 
-### 玻璃 = 四层配方（缺一不可，blur 缺席时后三层独立成立）
+### 玻璃 = 三层配方（缺一不可，blur 缺席时后两层独立成立）
 
-1. **底** `--glass-bg` / `--glass-bg-strong`（卡面 7% / 浮层 11%；亮色 55%/72%）
+1. **底** `--glass-bg` / `--glass-bg-strong`（卡面 7% / 浮层 11%；亮色 55%/72%）。平色填充，不叠任何渐变洗层——旧的对角 sheen 层已退役，大卡面上读成廉价渐变面板。
 2. **缘** `--glass-border` + 内 rim（edge-hi 上缘高光 30% / edge-lo 下缘收 7%）——"液态"读感主要来自 rim 的 1px 高光，不是 blur
-3. **泽** `--glass-sheen` 线性渐变（对角 45°，仅浮层/活动卡）
-4. **影** `--glass-shadow` 双层（近环 + 远落地）
+3. **影** `--glass-shadow` 双层（近环 + 远落地）
 
-**层级表（新增组件必须按级取值，禁止跳级发明）**：L0 pane（滚动面板底/输入条：全无）/ L1 card（折叠段、消息卡、工具卡：底+缘）/ L2 float（ApprovalCard、TurnNavigator preview、回到底部钮、lightbox：强底+缘+rim+泽+近环）/ L3 overlay（对话框、GlobalPause、导览：双层全量）。
+**层级表（新增组件必须按级取值，禁止跳级发明）**：L0 pane（滚动面板底/输入条：全无）/ L1 card（折叠段、消息卡、工具卡：底+缘）/ L2 float（ApprovalCard、TurnNavigator preview、回到底部钮、lightbox：强底+缘+rim+近环）/ L3 overlay（对话框、GlobalPause、导览：双层全量）。
 
 **活态**（玻璃随会话状态呼吸）：streaming/进行中 → rim 高光换 accent、底升 strong；审批等待 → 进度线（peer）/pulse beam（desktop）+ 底升 strong；冻结态回落 L1。
 
@@ -354,7 +353,7 @@ turn
 - **曲线统一锚点**：常规变形 `--spring`（linear()）；entrance"弹入" `--spring-liquid = cubic-bezier(0.34,1.56,0.64,1)`（两面对齐到此，写进规范防漂移）；退出 `--spring-snappy`（无 overshoot）；俏皮（宠物/彩蛋）`--spring-bouncy`。
 - **时长阶梯**（desktop `--gui-motion-*` 保留，取值成规范）：130ms 菜单浮层 → 160ms 淡入淡出 → 180ms chip/小件 → 240ms 高度形变/滚动 → 280ms 模糊 → 480ms 大高度形变上限；高度形变一律 delta/6 capped；位移 6px（小）/10px（大）；模糊量 8px/24px。
 - **一镜到底（核心交互原则）**：场景切换不许黑场/闪白/整屏淡入淡出——共享元素持稳定 identity（data-morph-id）从原位置连续变形（desktop `morphFrame` 先例收编：单 rAF 链 translate+scale 插值）；非共享元素就地收缩/滑出（高度形变到 0 + 8px 下滑），整屏 opacity 动画禁用（系统级 overlay 除外）；会话切换（welcome→chat、chat→chat）按此执行，聊天内发送视为同场景增量；场景 morph 总长 300-420ms。
-- **降级**：`gui-motion-off`/`prefers-reduced-motion` → morph 与浮层 entrance/exit 都即时完成（玻璃材质保留，材质不是动效）；`prefers-reduced-transparency`、不支持 `backdrop-filter` 与 `[data-platform="win32"]` → 浮层 blur 归零，切换不透明可读底色并保留 border/sheen/rim/shadow。
+- **降级**：`gui-motion-off`/`prefers-reduced-motion` → morph 与浮层 entrance/exit 都即时完成（玻璃材质保留，材质不是动效）；`prefers-reduced-transparency`、不支持 `backdrop-filter` 与 `[data-platform="win32"]` → 浮层 blur 归零，切换不透明可读底色并保留 border/rim/shadow。
 
 ### Token 映射表（落地契约）
 
@@ -443,8 +442,8 @@ toolchain traps they exposed live in `implementation.md` §45.
   error banner: its detail accepts the shared toast input or a plain string, and it defaults to
   `error` to preserve the old banner semantics. Daemon-connection errors keep the top
   banner.
-- **Content**: optional title, message, independently wrapping details, and an optional accent action button. L2 strong glass fill with complete top/bottom rim,
-  sheen and glass shadow; 200ms enter (`translateY(8px)` → 0).
+- **Content**: optional title, message, independently wrapping details, and an optional accent action button. L2 strong glass fill with complete top/bottom rim
+  and glass shadow; 200ms enter (`translateY(8px)` → 0).
 - **Replacement and capacity**: the same `dedupeKey` replaces earlier content; without one, the message is the key. At most three notices remain visible, evicting transient notices before persistent errors. A recovered source can dismiss only its own notices. These rules live in the store, not the view.
 - **One shared store (2026-11-08)**: the store lives in `client-core` (`lib/action-toast.ts`) and the desktop module re-exports it, so the desktop corner and the peer bottom strip share one list, one TTL table and one capacity. Session-level daemon events (`notice`, auto retry, auto compaction) map into it through `session-notice.ts` instead of being dropped. See `notifications.md`.
 - **Stack interaction**: two or more toasts fold newest-first into a deck behind the head card — the head (with a count pill) at full size, older cards as scaled glass edges; hover/focus (or the pill, on touch) expands the full-height column, so folding only ever hides the edges behind the head, never a message the reader opened. One card is capped at a third of the window and a longer message scrolls inside it (see `notifications.md` §4/§7). Arrivals slide/fade in (220 ms); user-initiated dismissals keep the row mounted for a 240 ms exit (desktop flies into the bell) while the follower takes the head slot in the same commit; a self-closing toast draws a countdown ring around its close affordance that freezes while the stack is paused, and an optional cancel button runs before dismissal. Reduced motion disables the transitions and hides the ring.
@@ -498,7 +497,7 @@ toolchain traps they exposed live in `implementation.md` §45.
     remain dirty. Escape closes the peek. F12 retains its navigate-and-record-history
     behavior. Ctrl/Cmd+F12 navigates to implementations, and Ctrl/Cmd+Alt+F12
     navigates to type definitions; both record editor-location history. Both peek
-    variants use the shared liquid-glass radius, border, sheen, blur, and shadow in
+    variants use the shared liquid-glass radius, border, blur, and shadow in
     light and dark themes; transparent result and editor surfaces reveal that material
     without changing Monaco's list geometry. F2 opens Monaco's native rename input
     and applies symbol edits across files without changing the active file tab. Every
@@ -665,7 +664,7 @@ Structured quote contexts, session subtree collapse, session read state, and rol
 - **Viewport toolbar**: device preset, numeric width/height, display scale and outer background live in one row. Display scale (`fit` or 25–200%) changes presentation only; page zoom remains the independent per-tab WebContents setting, and device emulation owns layout dimensions and UA identity. Enlarged frames scroll instead of clipping. Background choices affect only the frame and letterbox, never the page's own colors.
 - **Operation transcript**: browser cards render the same cumulative high-level operations during streaming and after reload, including observation counts, targets, failures and screenshots. Consecutive calls summarize pages and the two most frequent action categories, with remaining failures and recovered retries folded into separate counts. Expanded rows retain every original call; equivalent failed operations count as recovered only after a later success with the same agent, tab, normalized run input and operation target.
 - **Action outcomes**: a visual-point inspection that finds only nearby interactive candidates says **No click performed** and lists those candidates without presenting them as a clicked target. Element-text cards retain scope and snapshot identity, and the panel-activation card shows authoritative panel visibility without implying a tab switch. These states use the existing compact rows and progressive raw-data disclosure rather than adding another card hierarchy.
-- **Material**: the capsule uses `.gui-liquid-glass`, glass rim/sheen/shadow and a 190ms entrance. Settling an operation keeps the last activity visible for a 180ms fade/slide exit before unmounting. The takeover button becomes a single in-flight pause state until cancellation settles, preventing duplicate requests. The global overlay token supplies the opaque fallback when glass is disabled; no second theme or blur switch is introduced.
+- **Material**: the capsule uses `.gui-liquid-glass`, glass rim/shadow and a 190ms entrance. Settling an operation keeps the last activity visible for a 180ms fade/slide exit before unmounting. The takeover button becomes a single in-flight pause state until cancellation settles, preventing duplicate requests. The global overlay token supplies the opaque fallback when glass is disabled; no second theme or blur switch is introduced.
 
 ## Working-tail reservation and panel clearance
 
@@ -761,7 +760,7 @@ The shipped mark is the approved champagne-gold orb with the revised headset, pl
 - **Import sessions sheet**: two steps (sources → sessions), scanning only after sources are picked. Results group by source then workspace, with search, per-workspace select-all, imported rows disabled and marked in place, and a pinned footer that owns progress, failures and the primary action. The onboarding import branch embeds the same component (`embedded`); it does not repeat a title or description, and there are no secondary hint paragraphs beyond the read-only safety line. Each source carries one mark in both the picker and the result group head: Kimi Code, Codex and DeepSeek Harness use their `@lobehub/icons` Mono brand logos, other sources keep the lucide glyph through `MorphIcon`, and an unknown source keeps the generic bot. The brand marks import the leaf `@lobehub/icons/es/<Brand>/components/Mono` module: the brand directory entry also pulls `Avatar`/`Combine`, which reach back into `features/agentConfig` and deadlock the brand modules at evaluation time in any file that renders the dialog. Brand SVGs are plain components and therefore bypass `MorphIcon`, which only morphs lucide-style path nodes. A session whose source recorded reference roots beside its workspace carries one faint readout, "Adds N more directory(s)", with the paths on hover: the import then grants reach into all of them, and without the line a multi-directory copy looked single-directory. Single-directory rows show nothing, and narrow hosts drop the readout with the other secondary metadata.
 - **Browser device bar**: one compact 36px row of labelled `GuiSelect` controls — size preset, optional emulated dimensions, page background with an always-visible current-value dot + label, and display scale. The preset catalog covers responsive, current iPhone/Pixel/Galaxy phones, folding screens, iPads, and 1280/1440/1920 desktops; legacy phone/tablet/desktop presets remain valid. A sliders popover next to the dimensions provides live width/height dragging in addition to text entry. Background choices are a single-select menu, not hover-dependent swatches. Hidden means the bar renders nothing at all and page emulation falls back to Fit/auto; the browser menu is the only visibility control. The persisted choice remains in `musepi-gui-browser-device-toolbar`. Narrow panes shed scale, background, then dimensions before anything wraps.
 - **Marketplace surfaces**: card, meta and empty-state icons are vector components (never emoji); an empty catalog and a filtered-out list use different marks and copy, and a fetch error suppresses the empty state.
-- **Selection toolbar**: the five-action chip anchors to the gesture, not the selection box — the pointer release point for drags, the last line rect for keyboard selections — and uses the shared liquid-glass material (`--glass-sheen`, `--glass-border`, `--glass-shadow`, spring-liquid entrance).
+- **Selection toolbar**: the five-action chip anchors to the gesture, not the selection box — the pointer release point for drags, the last line rect for keyboard selections — and uses the shared liquid-glass material (`--glass-border`, `--glass-shadow`, spring-liquid entrance).
 - **Browser agent controls**: Settings → Browser owns agent control, search engine, download policy (ask / agent folder / agent size cap), default zoom, custom UA, and the in-app upload consent card. Agent downloads never prompt; user downloads prompt when the toggle is on. Site-initiated file pickers are intercepted in the tab worker and resolved by the pane card, never by a native Chromium dialog. Operation rows show element coordinates, page title, and a post-action thumbnail (max 24 per run).
 - **Plugin entrances by layer**: the capability center's Plugins tab lists only official plugins a user can toggle or configure (not preset-only, and not a read-only pack without config or components) plus installed/self-built plugins; The capability center's Full inventory mode keeps the complete inventory — read-only prompt/render packs and preset-only personas included — and adds ids, read-only/preset-only tags, and config/component counts per row; Settings → Extensions & diagnostics instead inspects the all-kinds capability list (tools, skills, rules, MCP, …) and slot health. Plugin marks come from the manifest (`musepi.icon`: emoji, glyph, or URI) inside a transparent 32px frame with a 0.5px hairline: a declared mark never gets a tile behind it, and an unreadable URI falls back to the name-derived glyph.
 - **Session list & composer chrome**: child sessions draw their thread in the disclosure gutter (titles share the parent edge; the last child closes with an elbow instead of leaking into the next root, and an ancestor's line stops once that branch has ended), untitled advisor rows read "Advisor session", the thinking label never wraps vertically, and the running-plugin chip shares the connector row above the input. Settings plugin management is a compact divided list; the marketplace keeps discovery cards with icon tiles and install actions.

@@ -330,14 +330,13 @@ turn
 
 > 总纲：**整个产品统一液态玻璃视觉与交互效果，动效丰富流畅，一镜到底。** 双基准：client-core `tokens.css`（web/安卓/desktop 共享渲染层，`--glass-*`/`--spring-liquid`）+ desktop-app `gui.css`（桌面壳，`--gui-motion-*`）。收敛方式是**单向映射层**而非合并词汇：desktop 壳保留 `--gui-motion-*`（motion-pack 皮肤机制是产品特性），取值与曲线锚定 client-core 玻璃语言；client-core 不引入 `--gui-motion-*`。
 
-### 玻璃 = 四层配方（缺一不可，blur 缺席时后三层独立成立）
+### 玻璃 = 三层配方（缺一不可，blur 缺席时后两层独立成立）
 
-1. **底** `--glass-bg` / `--glass-bg-strong`（卡面 7% / 浮层 11%；亮色 55%/72%）
+1. **底** `--glass-bg` / `--glass-bg-strong`（卡面 7% / 浮层 11%；亮色 55%/72%）。平色填充，不叠任何渐变洗层——旧的对角 sheen 层已退役，大卡面上读成廉价渐变面板。
 2. **缘** `--glass-border` + 内 rim（edge-hi 上缘高光 30% / edge-lo 下缘收 7%）——"液态"读感主要来自 rim 的 1px 高光，不是 blur
-3. **泽** `--glass-sheen` 线性渐变（对角 45°，仅浮层/活动卡）
-4. **影** `--glass-shadow` 双层（近环 + 远落地）
+3. **影** `--glass-shadow` 双层（近环 + 远落地）
 
-**层级表（新增组件必须按级取值，禁止跳级发明）**：L0 pane（滚动面板底/输入条：全无）/ L1 card（折叠段、消息卡、工具卡：底+缘）/ L2 float（ApprovalCard、TurnNavigator 预览、回到底部钮、lightbox：强底+缘+rim+泽+近环）/ L3 overlay（对话框、GlobalPause、导览：双层全量）。
+**层级表（新增组件必须按级取值，禁止跳级发明）**：L0 pane（滚动面板底/输入条：全无）/ L1 card（折叠段、消息卡、工具卡：底+缘）/ L2 float（ApprovalCard、TurnNavigator 预览、回到底部钮、lightbox：强底+缘+rim+近环）/ L3 overlay（对话框、GlobalPause、导览：双层全量）。
 
 **活态**（玻璃随会话状态呼吸）：streaming/进行中 → rim 高光换 accent、底升 strong；审批等待 → 进度线（peer）/pulse beam（desktop）+ 底升 strong；冻结态回落 L1。
 
@@ -346,7 +345,7 @@ turn
 - **曲线统一锚点**：常规变形 `--spring`（linear()）；entrance"弹入" `--spring-liquid = cubic-bezier(0.34,1.56,0.64,1)`（两面对齐到此，写进规范防漂移）；退出 `--spring-snappy`（无 overshoot）；俏皮（宠物/彩蛋）`--spring-bouncy`。
 - **时长阶梯**（desktop `--gui-motion-*` 保留，取值成规范）：130ms 菜单浮层 → 160ms 淡入淡出 → 180ms chip/小件 → 240ms 高度形变/滚动 → 280ms 模糊 → 480ms 大高度形变上限；高度形变一律 delta/6 capped；位移 6px（小）/10px（大）；模糊量 8px/24px。
 - **一镜到底（核心交互原则）**：场景切换不许黑场/闪白/整屏淡入淡出——共享元素持稳定 identity（data-morph-id）从原位置连续变形（desktop `morphFrame` 先例收编：单 rAF 链 translate+scale 插值）；非共享元素就地收缩/滑出（高度形变到 0 + 8px 下滑），整屏 opacity 动画禁用（系统级 overlay 除外）；会话切换（welcome→chat、chat→chat）按此执行，聊天内发送视为同场景增量；场景 morph 总长 300-420ms。
-- **降级**：`gui-motion-off`/`prefers-reduced-motion` → morph 与浮层 entrance/exit 都即时完成（玻璃材质保留，材质不是动效）；`prefers-reduced-transparency`、不支持 `backdrop-filter` 与 `[data-platform="win32"]` → 浮层 blur 归零，切换不透明可读底色并保留 border/sheen/rim/shadow。
+- **降级**：`gui-motion-off`/`prefers-reduced-motion` → morph 与浮层 entrance/exit 都即时完成（玻璃材质保留，材质不是动效）；`prefers-reduced-transparency`、不支持 `backdrop-filter` 与 `[data-platform="win32"]` → 浮层 blur 归零，切换不透明可读底色并保留 border/rim/shadow。
 
 ### Token 映射表（落地契约）
 
@@ -429,7 +428,7 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
   图标与描边按 kind 微染，玻璃底色保持中性。应用级 `musepi-gui-toast` 事件改路由进这条
   栈（此前走顶部错误横幅）：detail 接受共享 toast 输入或纯字符串，缺省 `error` 以保留
   旧横幅语义；守护进程连接类错误仍用顶部横幅。
-- **内容**：可选标题、正文、独立换行的详情和可选 accent 动作按钮。L2 强玻璃底 + 完整上下缘 + sheen + glass-shadow，
+- **内容**：可选标题、正文、独立换行的详情和可选 accent 动作按钮。L2 强玻璃底 + 完整上下缘 + glass-shadow，
   200ms 入场（`translateY(8px)` → 0）。
 - **替换与容量**：相同 `dedupeKey` 替换先前内容；未提供时使用正文作为 key。最多同时显示三条，优先移除临时通知，再移除持续显示的错误。来源恢复后可只关闭自己的通知。这些约束由 store 保证，而不是由视图各自处理。
 - **单一共享 store（2026-11-08）**：store 位于 `client-core`（`lib/action-toast.ts`），桌面模块只做 re-export，因此桌面角落与 peer 底部条带共用同一份列表、同一张 TTL 表和同一个容量。会话级 daemon 事件（`notice`、自动重试、自动压缩）经 `session-notice.ts` 映射进来，不再被丢弃。详见 `notifications.md`。
@@ -690,7 +689,7 @@ Peer／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换�
 - **导入会话面板**：两步（来源 → 会话），选择来源后才扫描。结果先按来源、再按工作区分组，支持搜索、按工作区全选，已导入行就地标记并禁用；底部固定区域承载进度、失败与主操作。引导弹窗的导入分支内嵌同一组件（`embedded`），不重复标题与说明，除只读安全提示外不再堆叠次要描述。每一行按「源标题 → 首条消息 → id」取名，工作区取自源会话自己记录的 cwd（`session` 头的 `cwd`、Kimi 的 `state.json`、OpenCode 的 `directory`），不从会话目录的编码名反推；选择键是源路径而不是 id，因为不同源的 id 可能重复，同一个 id 会命中另一条会话。列表一次列全，不再静默截断。每个来源在选择器与结果分组头共用一个图标：Kimi Code、Codex 与 DeepSeek Harness 用 `@lobehub/icons` 的 Mono 品牌标志，其余来源经 `MorphIcon` 沿用 lucide 字形，未知来源保持通用机器人；品牌标志导入的是叶子模块 `@lobehub/icons/es/<Brand>/components/Mono`——品牌目录入口还会拉起 `Avatar` / `Combine`，它们又回引 `features/agentConfig`，在渲染该对话框的文件里会让品牌模块在求值阶段死锁。品牌 SVG 是普通组件，因此不走 `MorphIcon`——它只 morph lucide 风格的路径节点。来源记录了参考根（主目录之外的额外工作目录）的会话，行上多一条淡色读数「将一并加入 N 个目录」，悬停给出完整路径：导入后这些目录一并可达，没有这一行时多目录会话看起来与单目录无异。只有主目录的行不显示，窄容器下这条读数与其余次要元信息一起隐藏。
 - **浏览器设备栏**：一行共享控件——仅图标的 `Segmented` 预设、尺寸胶囊（fit 预设下隐藏）、`GuiSelect` 显示比例，以及支持方向键的背景色板。可折叠为一行提示条，折叠状态按窗口存于 `musepi-gui-browser-device-toolbar`。粗指针环境目标 44px。
 - **插件市场界面**：卡片、元信息与空态图标都用矢量组件（不用表情符号）；空目录与筛选无结果使用不同的图标与文案，加载失败时不显示空态。
-- **引用工具栏**：五动作胶囊按手势落点定位，而不是选区包围盒——拖选取鼠标松开位置，键盘选择取最后一行矩形；材质走共享液态玻璃（`--glass-sheen`、`--glass-border`、`--glass-shadow`、液态弹簧入场）。
+- **引用工具栏**：五动作胶囊按手势落点定位，而不是选区包围盒——拖选取鼠标松开位置，键盘选择取最后一行矩形；材质走共享液态玻璃（`--glass-border`、`--glass-shadow`、液态弹簧入场）。
 - **浏览器 Agent 控制**：设置 → 浏览器 统一管理 Agent 开关、搜索引擎、下载策略（询问 / Agent 目录 / Agent 大小上限）、默认缩放、自定义 UA，以及应用内上传确认卡。Agent 下载不弹框；用户下载在开关开启时询问。站点发起的文件选择器由 tab worker 拦截、面板卡片处理，不再出现 Chromium 原生对话框。操作行显示元素坐标、页面标题与操作后缩略图（每次运行最多 24 张）。
 - **插件入口按层级分工**：能力中心的「插件」只列用户可启停或可配置的官方插件（排除预设专用，以及没有配置/组件声明的只读包）与已安装/自建插件；完整库存（含只读提示词/渲染包与预设专用 persona，行内带 id、只读/预设专用标签与配置/组件数）在能力中心的全部库存模式；设置 → 扩展与诊断是全类型能力巡检（工具/技能/规则/MCP…）与槽位诊断面。插件图标来自清单 `musepi.icon`（emoji、字形或 URI），画在 32px 透明细边框内——声明图标不再垫色块，URI 解码失败回退名字字形。
 - **会话列表与输入区**：子会话引导线画在折叠槽里（标题与父会话同列；最后一个子会话用 ⌊ 收口，不再延伸进下一个根会话，祖先分支结束后也不再画多余竖线），无标题的顾问行显示「顾问会话」，思考标签不再竖排，运行中插件 chip 与连接器同处输入框上方一行。设置的插件管理是带分隔线的紧凑清单，能力中心保持带图标磁贴与安装动作的发现式卡片。
