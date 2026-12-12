@@ -24,13 +24,14 @@ import type {
 	AuthorizationLevel,
 	RiskLevel,
 } from "../approval/types";
+import type { ComputerHandoffUIContext } from "../computer/handoff-ui";
 import type {
 	ExtensionAskDialogQuestion,
 	ExtensionAskDialogResult,
 	ExtensionUIContext,
 } from "../extensibility/extensions/types";
-import type { Theme } from "../render/theme/theme";
 import type { AgentMailUIContext } from "../mail/ui-context";
+import type { Theme } from "../render/theme/theme";
 import type { AgentSecretAnswer, AgentSecretRequest, AgentSecretUIContext } from "../secrets/agent-store";
 
 export interface PendingApproval {
@@ -227,6 +228,27 @@ export function mailSendRequestPayload(record: PendingMailSend): {
 	};
 }
 
+/** One parked computer hand-off, waiting for the person to finish a step. */
+export interface PendingComputerHandoff {
+	requestId: string;
+	reason: string;
+	botId?: string;
+	resolve(decision: "done" | "decline"): void;
+}
+
+/** Wire payload for a `computer-handoff-request` push. */
+export function computerHandoffRequestPayload(record: PendingComputerHandoff): {
+	requestId: string;
+	reason: string;
+	botId?: string;
+} {
+	return {
+		requestId: record.requestId,
+		reason: record.reason,
+		...(record.botId ? { botId: record.botId } : {}),
+	};
+}
+
 /** Wire payload for an `ask-request` push. Multi-question dialogs carry the
  *  questions array; single select/input keep the flat title/options shape. */
 export function askRequestPayload(record: PendingAsk):
@@ -325,6 +347,11 @@ export interface ApprovalBridge {
 	/** Answer a pending mail send. Sending itself happens in the mail
 	 *  service once this settles "send"; this only settles the wait. */
 	resolveMailSend(requestId: string, decision: "send" | "decline"): boolean;
+	/** Active computer hand-offs keyed by requestId. */
+	pendingComputerHandoffs: Map<string, PendingComputerHandoff>;
+	/** Answer a pending computer hand-off. The person finishing the step in
+	 *  the computer pane settles "done"; the parked tool call then resumes. */
+	resolveComputerHandoff(requestId: string, decision: "done" | "decline"): boolean;
 	/** Recently settled requests (bounded TTL). A client that fetched a
 	 *  snapshot before attaching its stream replays these to clear cards that
 	 *  were resolved in the snapshot→subscribe window. */
@@ -334,6 +361,7 @@ export interface ApprovalBridge {
 		secrets: string[];
 		connectors: string[];
 		mailSends: string[];
+		computerHandoffs: string[];
 	};
 }
 
@@ -361,6 +389,10 @@ export interface ApprovalBridgeOptions {
 	onMailSendRequest?: (record: PendingMailSend) => void;
 	/** Called after a mail-send confirmation settles, including the timeout decline. */
 	onMailSendResolved?: (requestId: string) => void;
+	/** Push a newly parked computer hand-off to subscribers. */
+	onComputerHandoffRequest?: (record: PendingComputerHandoff) => void;
+	/** Called after a computer hand-off settles, including the timeout decline. */
+	onComputerHandoffResolved?: (requestId: string) => void;
 	/**
 	 * Automatic review for `tools.approvalMode: review` sessions.
 	 *
@@ -409,6 +441,7 @@ export function createApprovalBridge(
 	const pendingSecrets = new Map<string, PendingSecret>();
 	const pendingConnectors = new Map<string, PendingConnectorRequest>();
 	const pendingMailSends = new Map<string, PendingMailSend>();
+	const pendingComputerHandoffs = new Map<string, PendingComputerHandoff>();
 	const listeners = new Set<() => void>();
 	const timeoutMs = options.timeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
 	const askTimeoutGraceMs = options.askTimeoutGraceMs ?? ASK_TIMEOUT_GRACE_MS;
@@ -418,6 +451,7 @@ export function createApprovalBridge(
 	const recentSecrets = new Map<string, number>();
 	const recentConnectors = new Map<string, number>();
 	const recentMailSends = new Map<string, number>();
+	const recentComputerHandoffs = new Map<string, number>();
 	const RECENT_TTL_MS = 60_000;
 	const RECENT_MAX = 64;
 	const pruneRecent = (): void => {
@@ -436,6 +470,9 @@ export function createApprovalBridge(
 		}
 		for (const [requestId, at] of recentMailSends) {
 			if (at < cutoff) recentMailSends.delete(requestId);
+		}
+		for (const [requestId, at] of recentComputerHandoffs) {
+			if (at < cutoff) recentComputerHandoffs.delete(requestId);
 		}
 		while (recentApprovals.size > RECENT_MAX) {
 			const oldest = recentApprovals.keys().next().value;
@@ -462,6 +499,11 @@ export function createApprovalBridge(
 			if (oldest === undefined) break;
 			recentMailSends.delete(oldest);
 		}
+		while (recentComputerHandoffs.size > RECENT_MAX) {
+			const oldest = recentComputerHandoffs.keys().next().value;
+			if (oldest === undefined) break;
+			recentComputerHandoffs.delete(oldest);
+		}
 	};
 	const rememberApproval = (requestId: string, approved: boolean, note?: string): void => {
 		recentApprovals.set(requestId, { requestId, approved, ...(note ? { note } : {}), at: Date.now() });
@@ -481,6 +523,10 @@ export function createApprovalBridge(
 	};
 	const rememberMailSend = (requestId: string): void => {
 		recentMailSends.set(requestId, Date.now());
+		pruneRecent();
+	};
+	const rememberComputerHandoff = (requestId: string): void => {
+		recentComputerHandoffs.set(requestId, Date.now());
 		pruneRecent();
 	};
 	const notifyApprovals = (): void => {
@@ -541,7 +587,11 @@ export function createApprovalBridge(
 	const askBackstopMs = (record: PendingAsk): number | undefined =>
 		record.timeoutMs && record.timeoutMs > 0 ? record.timeoutMs + askTimeoutGraceMs : undefined;
 
-	const uiContext: ExtensionUIContext & AgentSecretUIContext & ConnectorRequestUIContext & AgentMailUIContext = {
+	const uiContext: ExtensionUIContext &
+		AgentSecretUIContext &
+		ConnectorRequestUIContext &
+		AgentMailUIContext &
+		ComputerHandoffUIContext = {
 		// A page that holds the turn is answered through the GUI's widget card.
 		widgetAnswers: true,
 		// The approval gate awaits this exact select; any OTHER select (ask
@@ -877,6 +927,33 @@ export function createApprovalBridge(
 			notifyApprovals();
 			return await promise;
 		},
+		async requestComputerHandoff(request) {
+			const requestId = `daemon-handoff-${Date.now()}-${++counter}`;
+			const { promise, resolve } = Promise.withResolvers<"done" | "decline">();
+			const record: PendingComputerHandoff = {
+				requestId,
+				reason: request.reason,
+				...(request.botId ? { botId: request.botId } : {}),
+				resolve: decision => {
+					if (!pendingComputerHandoffs.has(requestId)) return;
+					pendingComputerHandoffs.delete(requestId);
+					notifyApprovals();
+					resolve(decision);
+				},
+			};
+			pendingComputerHandoffs.set(requestId, record);
+			armTimeout(requestId, () => {
+				// Walking away hands control straight back: the bot resumes
+				// knowing the step was not done for it.
+				if (!pendingComputerHandoffs.has(requestId)) return;
+				record.resolve("decline");
+				options.onComputerHandoffResolved?.(requestId);
+				rememberComputerHandoff(requestId);
+			});
+			options.onComputerHandoffRequest?.(record);
+			notifyApprovals();
+			return await promise;
+		},
 		setEditorText: () => {},
 		pasteToEditor: () => {},
 		getEditorText: () => "",
@@ -959,6 +1036,16 @@ export function createApprovalBridge(
 			rememberMailSend(requestId);
 			return true;
 		},
+		pendingComputerHandoffs,
+		resolveComputerHandoff(requestId, decision) {
+			const record = pendingComputerHandoffs.get(requestId);
+			if (!record) return false;
+			clearTimer(requestId);
+			record.resolve(decision);
+			options.onComputerHandoffResolved?.(requestId);
+			rememberComputerHandoff(requestId);
+			return true;
+		},
 		recentResolutions() {
 			pruneRecent();
 			return {
@@ -967,6 +1054,7 @@ export function createApprovalBridge(
 				secrets: [...recentSecrets.keys()],
 				connectors: [...recentConnectors.keys()],
 				mailSends: [...recentMailSends.keys()],
+				computerHandoffs: [...recentComputerHandoffs.keys()],
 			};
 		},
 	};

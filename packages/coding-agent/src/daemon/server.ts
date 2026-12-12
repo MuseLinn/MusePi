@@ -883,6 +883,7 @@ export class DaemonServer {
 		this.#services.register(
 			new ApprovalService({
 				get: sessionId => this.#host.get(sessionId),
+				allSessions: () => this.#host.allSessions(),
 				ledger: () => this.#host.approvalLedger(),
 			}),
 		);
@@ -7437,6 +7438,11 @@ export class DaemonServer {
 				return this.#services
 					.get<MailDaemonService>("mail")
 					.sendAnswer((params ?? {}) as { requestId?: unknown; decision?: unknown; sessionId?: unknown });
+			}
+			case "computer.handoffAnswer": {
+				return this.#services
+					.get<ApprovalService>("approvals")
+					.handoffAnswer((params ?? {}) as { requestId: string; decision?: string; sessionId?: string });
 			}
 			case "bot.learningDecide": {
 				return this.#services

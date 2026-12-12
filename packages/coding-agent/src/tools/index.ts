@@ -19,6 +19,7 @@ import { BrowserTool } from "./browser";
 import { type BuiltinToolName, type HiddenToolName, normalizeToolNames } from "./builtin-names";
 import { CheckpointTool, RewindTool } from "./checkpoint";
 import { ComputerTool } from "./computer";
+import { ComputerHandoffTool } from "./computer-handoff";
 import { ConnectorCatalogTool } from "./connector-catalog";
 import type { Tool, ToolFactory, ToolSession } from "./contract";
 import { isIrcEnabled, ProcessTool } from "./coordination";
@@ -139,6 +140,7 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	inspect_image: s => new InspectImageTool(s),
 	browser: s => new BrowserTool(s),
 	computer: s => new ComputerTool(s),
+	computer_handoff: s => new ComputerHandoffTool(s),
 	checkpoint: CheckpointTool.createIf,
 	rewind: RewindTool.createIf,
 	task: s => TaskTool.create(s),
@@ -376,7 +378,7 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 		if (name === "think") return externalThinkingActive;
 		if (name === "ask") return session.settings.get("ask.enabled");
 		if (name === "browser") return session.settings.get("browser.enabled");
-		if (name === "computer")
+		if (name === "computer" || name === "computer_handoff")
 			return (
 				(isCapabilityActive("tool", "computer") || pluginProvidesTool("computer", session.pluginScope)) &&
 				session.settings.get("computer.enabled")

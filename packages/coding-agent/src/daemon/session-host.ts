@@ -514,6 +514,7 @@ import {
 	type ApprovalBridge,
 	approvalRequestPayload,
 	askRequestPayload,
+	computerHandoffRequestPayload,
 	connectorRequestPayload,
 	createApprovalBridge,
 	mailSendRequestPayload,
@@ -4358,6 +4359,24 @@ export class DaemonSessionHost {
 					for (const send of live.subscribers.values()) {
 						try {
 							send({ kind: "mail-send-request-end", seq: 0, payload: { requestId } });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
+				onComputerHandoffRequest: record => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "computer-handoff-request", seq: 0, payload: computerHandoffRequestPayload(record) });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
+				onComputerHandoffResolved: requestId => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "computer-handoff-request-end", seq: 0, payload: { requestId } });
 						} catch {
 							// subscriber socket died; removed on close
 						}

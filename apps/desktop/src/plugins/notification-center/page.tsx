@@ -26,9 +26,10 @@ import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { decideNotificationApproval } from "./parts/approval-decision";
 import { answerNotificationAsk } from "./parts/ask-answer";
 import { useMemberAvatarResolver } from "./parts/BotMemberFace";
+import { actOnNotificationComputerHandoff } from "./parts/computer-handoff-decision";
 import { actOnNotificationGroup } from "./parts/group-action";
-import { actOnNotificationMailSend } from "./parts/mail-send-decision";
 import { decideNotificationLearning } from "./parts/learning-decision";
+import { actOnNotificationMailSend } from "./parts/mail-send-decision";
 import { actOnNotificationMcpAuth } from "./parts/mcp-auth-action";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
@@ -87,6 +88,10 @@ function NotificationInbox({
 	const onActMailSend = rpc
 		? (entry: NotificationHistoryEntry, decision: Parameters<typeof actOnNotificationMailSend>[2]) =>
 				actOnNotificationMailSend(rpc, entry, decision)
+		: undefined;
+	const onActComputerHandoff = rpc
+		? (entry: NotificationHistoryEntry, decision: Parameters<typeof actOnNotificationComputerHandoff>[2]) =>
+				actOnNotificationComputerHandoff(rpc, entry, decision)
 		: undefined;
 	const memberAvatar = useMemberAvatarResolver(rpc);
 	const locale = useLocale();
@@ -381,6 +386,7 @@ function NotificationInbox({
 							onActGroup={onActGroup}
 							onActMcpAuth={onActMcpAuth}
 							onActMailSend={onActMailSend}
+							onActComputerHandoff={onActComputerHandoff}
 							memberAvatar={memberAvatar}
 						/>
 					</div>

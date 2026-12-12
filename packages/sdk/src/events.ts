@@ -72,6 +72,10 @@ export const sessionStreamEnvelope = Type.Object({
 		Type.Literal("secret-request-end"),
 		Type.Literal("connector-request"),
 		Type.Literal("connector-request-end"),
+		Type.Literal("mail-send-request"),
+		Type.Literal("mail-send-request-end"),
+		Type.Literal("computer-handoff-request"),
+		Type.Literal("computer-handoff-request-end"),
 		Type.Literal("mcp-auth-request"),
 		Type.Literal("mcp-auth-request-end"),
 		Type.Literal("agent-lifecycle"),
@@ -144,6 +148,36 @@ export type SessionStreamEvent =
 	// settings page uses, inside the parked tool call.
 	| { kind: "connector-request"; seq: number; payload: ConnectorRequestPayload }
 	| { kind: "connector-request-end"; seq: number; payload: ConnectorRequestEndPayload }
+	// A mail send parked on the person's confirmation card (first send to a
+	// recipient). The client answers via `mail.sendAnswer`; the actual SMTP
+	// send happens daemon-side only after "send" settles the wait.
+	| {
+			kind: "mail-send-request";
+			seq: number;
+			payload: {
+				requestId: string;
+				accountKind: "user" | "bot";
+				from: string;
+				to: string[];
+				subject: string;
+				text: string;
+				tag?: string;
+				attachmentNames: string[];
+				botId?: string;
+			};
+	  }
+	// Settlement broadcast for a mail send confirmation (including timeout).
+	| { kind: "mail-send-request-end"; seq: number; payload: { requestId: string } }
+	// A bot handed a computer step to the person (`computer_handoff`): the
+	// run is parked until they hand back. The client answers via
+	// `computer.handoffAnswer`.
+	| {
+			kind: "computer-handoff-request";
+			seq: number;
+			payload: { requestId: string; reason: string; botId?: string };
+	  }
+	// Settlement broadcast for a computer hand-off (including timeout).
+	| { kind: "computer-handoff-request-end"; seq: number; payload: { requestId: string } }
 	// A tool call hit an MCP server's 401 challenge and is parked on a browser
 	// grant. The URL carries the CSRF state and PKCE challenge, so it rides only
 	// this session's stream — never a broadcast, a log, or the transcript. The

@@ -90,6 +90,7 @@ import { useIslandNotice } from "../lib/island-notice";
 import { type JumpTarget, resolveJumpEntryId } from "../lib/jump-target";
 import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "../lib/leaf-walk";
 import {
+	computerHandoffs as computerHandoffRegistry,
 	connectorRequests as connectorRequestRegistry,
 	mailSendRequests as mailSendRequestRegistry,
 	secretRequests as secretRequestRegistry,
@@ -171,6 +172,7 @@ import { BtwFloatingCard } from "./BtwFloatingCard";
 import { ChatDropAnchor } from "./ChatDropAnchor";
 import { ChatFind, type FindHit } from "./ChatFind";
 import { Composer, type HeroComposerProps } from "./Composer";
+import { ComputerHandoffCard, type ComputerHandoffDecision, type ComputerHandoffRequest } from "./ComputerHandoffCard";
 import { type ConnectorRequest, ConnectorRequestCard } from "./ConnectorRequestCard";
 import type { CreationMessage } from "./CreationModeRow";
 import { flushPendingConnectorSelection } from "./composer/connector-panel";
@@ -794,6 +796,71 @@ export function ChatView({
 			}
 		});
 	}, [rpc, store?.sessionId]);
+	// Computer hand-offs: the bot parked its run on a step only the person
+	// can finish. Same lifecycle as the mail card — the centre mirrors it,
+	// the decision goes back over `computer.handoffAnswer`.
+	const [computerHandoffsState, setComputerHandoffsState] = useState<readonly ComputerHandoffRequest[]>([]);
+	const answeredComputerHandoffsRef = useRef<Set<string>>(new Set());
+	useEffect(() => {
+		const sessionId = store?.sessionId;
+		return rpc.addEventListener(event => {
+			if (!sessionId || event.sessionId !== sessionId) return;
+			if (event.kind === "computer-handoff-request") {
+				const payload = event.payload as Partial<ComputerHandoffRequest> | undefined;
+				if (!payload || typeof payload.requestId !== "string" || typeof payload.reason !== "string") return;
+				const next: ComputerHandoffRequest = {
+					requestId: payload.requestId,
+					reason: payload.reason,
+					...(typeof payload.botId === "string" ? { botId: payload.botId } : {}),
+				};
+				setComputerHandoffsState(current =>
+					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
+				);
+				computerHandoffRegistry.register({ ...next, sessionId });
+				const handoffKey = `computer-handoff:${sessionId}:${next.requestId}`;
+				if (!findNotificationHistoryBySource(handoffKey)) {
+					dispatchNotification(
+						"question",
+						{ lastMessage: next.reason },
+						{
+							sessionId,
+							meta: {
+								computerHandoffRequestId: next.requestId,
+								...(next.botId ? { member: next.botId } : {}),
+							},
+							details: next.reason,
+							dedupeKey: handoffKey,
+						},
+					);
+				}
+				return;
+			}
+			if (event.kind === "computer-handoff-request-end") {
+				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
+				if (typeof requestId === "string" && !answeredComputerHandoffsRef.current.has(requestId)) {
+					setComputerHandoffsState(current => current.filter(item => item.requestId !== requestId));
+					computerHandoffRegistry.unregister(requestId);
+				}
+			}
+		});
+	}, [rpc, store?.sessionId]);
+	const answerComputerHandoff = useCallback(
+		async (request: ComputerHandoffRequest, decision: ComputerHandoffDecision): Promise<void> => {
+			answeredComputerHandoffsRef.current.add(request.requestId);
+			try {
+				await rpc.request("computer.handoffAnswer", {
+					requestId: request.requestId,
+					decision,
+					sessionId: store?.sessionId,
+				});
+			} catch (err) {
+				answeredComputerHandoffsRef.current.delete(request.requestId);
+				throw err;
+			}
+			computerHandoffRegistry.unregister(request.requestId);
+		},
+		[rpc, store?.sessionId],
+	);
 	const answerMailSend = useCallback(
 		async (request: MailSendRequest, decision: MailSendDecision): Promise<void> => {
 			answeredMailSendRequestsRef.current.add(request.requestId);
@@ -5928,6 +5995,19 @@ export function ChatView({
 										onSettled={requestId => {
 											answeredMailSendRequestsRef.current.delete(requestId);
 											setMailSendRequests(current => current.filter(item => item.requestId !== requestId));
+										}}
+									/>
+								))}
+								{computerHandoffsState.map(request => (
+									<ComputerHandoffCard
+										key={request.requestId}
+										request={request}
+										onAnswer={decision => answerComputerHandoff(request, decision)}
+										onSettled={requestId => {
+											answeredComputerHandoffsRef.current.delete(requestId);
+											setComputerHandoffsState(current =>
+												current.filter(item => item.requestId !== requestId),
+											);
 										}}
 									/>
 								))}

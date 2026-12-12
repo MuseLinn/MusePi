@@ -11,6 +11,7 @@ import { fullNotificationStamp, originIcon, originLabel, severityLabel } from ".
 import { subscribeGroupSnapshots } from "../../../lib/notification-groups";
 import { subscribePendingLearnings } from "../../../lib/notification-learnings";
 import {
+	computerHandoffs,
 	connectorRequests,
 	mailSendRequests,
 	mcpAuthRequests,
@@ -19,6 +20,7 @@ import {
 import { subscribeWorkViews } from "../../../lib/notification-works";
 import { approvalRequestOf, type NotificationApprovalHandler } from "./approval-decision";
 import { askRequestOf, type NotificationAskHandler } from "./ask-answer";
+import { computerHandoffOf, type NotificationComputerHandoffHandler } from "./computer-handoff-decision";
 import { groupOf, type NotificationGroupAction, type NotificationGroupHandler } from "./group-action";
 import { learningOf, type NotificationLearningHandler } from "./learning-decision";
 import { mailSendOf, type NotificationMailSendHandler } from "./mail-send-decision";
@@ -65,6 +67,7 @@ export function NotificationDetailPanel({
 	onActGroup,
 	onActMcpAuth,
 	onActMailSend,
+	onActComputerHandoff,
 	memberAvatar,
 	closeRef,
 }: {
@@ -102,6 +105,9 @@ export function NotificationDetailPanel({
 	/** Confirm or decline the parked mail send a note names. Absent → the
 	 *  draft renders read-only (the chat card still decides). */
 	onActMailSend?: NotificationMailSendHandler;
+	/** Hand control back (done) or pass the step back (decline) for a
+	 *  parked computer hand-off a note names. Absent → read-only. */
+	onActComputerHandoff?: NotificationComputerHandoffHandler;
 	/** The sender's face for this note, when the host resolved one. */
 	memberAvatar?(entry: NotificationHistoryEntry): ReactNode;
 	closeRef?: React.RefObject<HTMLButtonElement | null>;
@@ -121,6 +127,8 @@ export function NotificationDetailPanel({
 	const [mcpError, setMcpError] = useState<string | null>(null);
 	const [mailBusy, setMailBusy] = useState(false);
 	const [mailError, setMailError] = useState<string | null>(null);
+	const [handoffBusy, setHandoffBusy] = useState(false);
+	const [handoffError, setHandoffError] = useState<string | null>(null);
 	// One note's failed press must not print on the next note opened.
 	useEffect(() => {
 		setApprovalError(null);
@@ -137,6 +145,8 @@ export function NotificationDetailPanel({
 		setMcpBusy(false);
 		setMailError(null);
 		setMailBusy(false);
+		setHandoffError(null);
+		setHandoffBusy(false);
 	}, [entry.id]);
 	// The ask payload lives in the shell's pending registry; re-render as
 	// asks land and settle so an answered-elsewhere card folds away here too.
@@ -152,6 +162,7 @@ export function NotificationDetailPanel({
 	useEffect(() => secretRequests.subscribe(() => setActivityTick(n => n + 1)), []);
 	useEffect(() => connectorRequests.subscribe(() => setActivityTick(n => n + 1)), []);
 	useEffect(() => mailSendRequests.subscribe(() => setActivityTick(n => n + 1)), []);
+	useEffect(() => computerHandoffs.subscribe(() => setActivityTick(n => n + 1)), []);
 	const pendingAsk = onAnswerAsk ? askRequestOf(entry) : null;
 	const answerAsk = (answer: Parameters<NotificationAskHandler>[1]): void => {
 		if (!onAnswerAsk) return;
@@ -239,6 +250,18 @@ export function NotificationDetailPanel({
 			})
 			.catch(() => setMailError(t("shell.notificationApprovalFailed")))
 			.finally(() => setMailBusy(false));
+	};
+	const computerHandoff = onActComputerHandoff ? computerHandoffOf(entry) : null;
+	const actOnComputerHandoff = (decision: "done" | "decline"): void => {
+		if (!onActComputerHandoff || handoffBusy) return;
+		setHandoffBusy(true);
+		setHandoffError(null);
+		void onActComputerHandoff(entry, decision)
+			.then(result => {
+				if (!result.ok) setHandoffError(result.reason);
+			})
+			.catch(() => setHandoffError(t("shell.notificationApprovalFailed")))
+			.finally(() => setHandoffBusy(false));
 	};
 	const secretRequest = entry.meta?.secretRequestId ? secretRequests.forKey(entry.meta.secretRequestId) : undefined;
 	const connectorRequest = entry.meta?.connectorRequestId
@@ -446,6 +469,14 @@ export function NotificationDetailPanel({
 							{mailSend.text.slice(0, 600)}
 							{mailSend.text.length > 600 ? "…" : ""}
 						</div>
+					</div>
+				)}
+				{computerHandoff && (
+					<div className="gui-notification-detail-ask">
+						<div className="gui-island-work-head">
+							<span className="gui-island-work-route">{t("computerHandoff.title")}</span>
+						</div>
+						<div className="gui-island-work-task">{computerHandoff.reason}</div>
 					</div>
 				)}
 				{(safeInternalUrl(entry.url) || entry.actions?.length) && (
@@ -699,6 +730,31 @@ export function NotificationDetailPanel({
 						{mailError && (
 							<span className="gui-notification-approval-error" role="alert">
 								{mailError}
+							</span>
+						)}
+					</>
+				)}
+				{computerHandoff && (
+					<>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn"
+							disabled={handoffBusy}
+							onClick={() => actOnComputerHandoff("done")}
+						>
+							{t("computerHandoff.done")}
+						</button>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn gui-notification-approval-deny"
+							disabled={handoffBusy}
+							onClick={() => actOnComputerHandoff("decline")}
+						>
+							{t("computerHandoff.decline")}
+						</button>
+						{handoffError && (
+							<span className="gui-notification-approval-error" role="alert">
+								{handoffError}
 							</span>
 						)}
 					</>

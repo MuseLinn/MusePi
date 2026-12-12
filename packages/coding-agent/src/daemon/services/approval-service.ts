@@ -34,6 +34,8 @@ export interface ApprovalLiveSession {
 
 export interface ApprovalServiceHostAccess {
 	get(sessionId: string): ApprovalLiveSession | undefined;
+	/** Every live session, for request-id-only answers (computer hand-off). */
+	allSessions?(): Iterable<ApprovalLiveSession>;
 	/** 审批账本（缺席时审计列表返回空，不抛错）。 */
 	ledger?(): {
 		list(limit?: number, sessionId?: string): unknown[];
@@ -50,6 +52,7 @@ export class ApprovalService implements DaemonService {
 		"tool.allowForSession": "allowForSession",
 		"approval.audit": "audit",
 		"approval.summary": "summary",
+		"computer.handoffAnswer": "handoffAnswer",
 	} as const;
 
 	readonly #deps: ApprovalServiceHostAccess;
@@ -92,6 +95,29 @@ export class ApprovalService implements DaemonService {
 		if (pendingRecord && !live.approvals.resolve(p.requestId, true, note))
 			throw new Error(`Unknown approval request: ${p.requestId}`);
 		return { ok: true, tool };
+	}
+
+	/**
+	 * RPC computer.handoffAnswer：把一单停在人的卡片上（`computer_handoff`
+	 * 工具调用）的决定送回桥——done 是人做完了那一步并交还控制，decline
+	 * （含超时同一路径）是没接手。sender bot 的对话回合在这一刻才继续。
+	 */
+	handoffAnswer(params: { requestId: string; decision?: string; sessionId?: string }): { ok: true } {
+		const p = (params ?? {}) as { requestId: string; decision?: string; sessionId?: string };
+		if (typeof p.requestId !== "string" || !p.requestId)
+			throw new Error("computer.handoffAnswer: requestId is required");
+		const decision = p.decision === "done" ? "done" : "decline";
+		if (p.sessionId) {
+			const live = this.#deps.get(p.sessionId);
+			if (!live) throw new Error(`Unknown session: ${p.sessionId}`);
+			if (!live.approvals.resolveComputerHandoff(p.requestId, decision))
+				throw new Error(`Unknown computer hand-off request: ${p.requestId}`);
+			return { ok: true };
+		}
+		for (const live of this.#deps.allSessions?.() ?? []) {
+			if (live.approvals.resolveComputerHandoff(p.requestId, decision)) return { ok: true };
+		}
+		throw new Error(`Unknown computer hand-off request: ${p.requestId}`);
 	}
 
 	/** RPC tool.deny：拒绝待审批工具调用，note 成为 agent 看到的拒绝理由。 */

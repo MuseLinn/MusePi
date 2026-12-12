@@ -935,6 +935,11 @@ export const general = {
 	"mailSend.sent": "已发送，正在继续刚才的任务。",
 	"mailSend.declined": "未发送",
 	"mailSend.attachments": "{count} 个附件",
+	"computerHandoff.title": "轮到你在电脑前处理",
+	"computerHandoff.done": "处理完了，交回去",
+	"computerHandoff.decline": "不用，你继续",
+	"computerHandoff.doneSettled": "已交回，正在继续刚才的任务。",
+	"computerHandoff.declinedSettled": "没有接手——bot 将绕过这一步继续。",
 	// 技能市场 · 发现（能力中心 → 技能 tab）:SkillHub + skills.sh。
 	"general.prevPage": "上一页",
 	"general.nextPage": "下一页",

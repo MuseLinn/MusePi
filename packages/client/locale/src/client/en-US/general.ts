@@ -956,6 +956,11 @@ export const general = {
 	"mailSend.sent": "Sent. Continuing the task that asked for it.",
 	"mailSend.declined": "Not sent",
 	"mailSend.attachments": "{count} attachment(s)",
+	"computerHandoff.title": "Your turn on the computer",
+	"computerHandoff.done": "Done — hand it back",
+	"computerHandoff.decline": "Not now — carry on",
+	"computerHandoff.doneSettled": "Handed back. Continuing the task.",
+	"computerHandoff.declinedSettled": "Not taken over — the bot carries on without that step.",
 	// 技能市场 · 发现（能力中心 → 技能 tab）:SkillHub + skills.sh。
 	"general.prevPage": "Prev",
 	"general.nextPage": "Next",
