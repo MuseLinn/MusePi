@@ -1006,16 +1006,9 @@ export function BotManagePages({
 				</div>
 			</section>
 			{computerSection}
-			<div className="bm-actions">
-				<button
-					type="button"
-					className="bm-action"
-					data-bot-manage-edit=""
-					onClick={() => (onOpenSettings ? onOpenSettings() : onNavigate({ id: "settings" }))}
-				>
-					{t("agents.botsSettings")}
-				</button>
-			</div>
+			{/* No floating settings button: the persona and workspace rows above
+			 * already push the settings page — a second door to the same page
+			 * is the redundant chrome the references don't carry. */}
 		</div>
 	);
 }

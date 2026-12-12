@@ -2426,7 +2426,11 @@ export function ChatView({
 				deviceId: getVoiceInputDevice() ?? undefined,
 				onFinal: text => {
 					const trimmed = text.trim();
-					if (trimmed) sendAndCloseJumpRef.current(trimmed);
+					// Endpoint clicks and breath noise transcribe to bare
+					// punctuation ("。" / "...") — that is not an utterance, and
+					// sending it turns every pause into a turn. A real utterance
+					// carries at least one letter or digit (CJK counts).
+					if (/[\p{L}\p{N}]/u.test(trimmed)) sendAndCloseJumpRef.current(trimmed);
 					startListener();
 				},
 				onEmpty: () => startListener(),
@@ -5037,6 +5041,10 @@ export function ChatView({
 					(agentRole.id === "bot" || agentRole.id === "group") && voiceAvailable()
 						? () => setVoiceMode(value => !value)
 						: undefined,
+				// Call state for the composer's voice bar: listening while the
+				// mic loop waits, speaking while a reply is on its way out.
+				voiceCallState: voiceMode ? (snap?.working ? "speaking" : "listening") : undefined,
+				onEndVoiceCall: voiceMode ? () => setVoiceMode(false) : undefined,
 				// /new-part: archive this part and continue in a fresh one (the
 				// daemon refuses while streaming/pending approval — say so).
 				onNewPart: () => {

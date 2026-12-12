@@ -9618,6 +9618,30 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	padding-bottom: 8px;
 }
 
+/* Tab/page body entrance: the strip thumb slides, the body must not hard-cut
+ * underneath it. Keyed remount per tab/page restarts this; a fade + 4px rise
+ * is the whole move (no layout animation, no scroll fight). */
+.bm-tab-body {
+	animation: bm-tab-in 180ms ease-out both;
+}
+
+@keyframes bm-tab-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bm-tab-body {
+		animation: none;
+	}
+}
+
 /* Library tab chrome (GrokBot parity): search row, filter chips, sort. */
 .bm-library-search {
 	display: flex;

@@ -152,7 +152,7 @@ describe("BotManagePane", () => {
 		expect(container.querySelector("[data-bot-picker='model']") === null).toBe(false);
 		expect(container.querySelector("[data-bot-picker-value='']") === null).toBe(false);
 		expect(document.querySelector(".gui-dialog--bot-settings") === null).toBe(true);
-		const edit = container.querySelector<HTMLButtonElement>("[data-bot-manage-edit]");
+		const edit = container.querySelector<HTMLButtonElement>("[data-bot-manage-persona]");
 		expect(edit === null).toBe(false);
 		await act(async () => edit?.click());
 		await flush();

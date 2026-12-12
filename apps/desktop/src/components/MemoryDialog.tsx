@@ -30,9 +30,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 interface MemoryEntryView {
 	id: string;
 	text: string;
-	scope: "project" | "thread" | "global";
+	// "bot"/"group" are real scopes (an identity root's own store) — leaving
+	// them out of the union silently dropped those entries from the groups
+	// below, which is how a bot's dialog showed a count over an empty body.
+	scope: "project" | "thread" | "global" | "bot" | "group";
 	source?: string;
 	added?: string;
+}
+
+interface JournalBatchView {
+	batch: string;
+	at: number;
+	removed: number;
+	added: number;
 }
 
 interface MemoryDialogProps {
@@ -54,7 +64,11 @@ export function MemoryDialog({ open, onClose, rpc, botId, sessionId, name }: Mem
 	const [summary, setSummary] = useState<string>("");
 	const [error, setError] = useState<string | null>(null);
 	const [busyId, setBusyId] = useState<string | null>(null);
-	const [helpOpen, setHelpOpen] = useState(false);
+	const [menuOpen, setMenuOpen] = useState(false);
+	const [entriesOpen, setEntriesOpen] = useState(false);
+	const [view, setView] = useState<"summary" | "journal">("summary");
+	const [journal, setJournal] = useState<JournalBatchView[] | null>(null);
+	const [journalBusy, setJournalBusy] = useState<string | null>(null);
 	const [draft, setDraft] = useState("");
 	const [asking, setAsking] = useState(false);
 	const [answer, setAnswer] = useState<string | null>(null);
@@ -110,8 +124,46 @@ export function MemoryDialog({ open, onClose, rpc, botId, sessionId, name }: Mem
 	useEffect(() => {
 		if (!open) return;
 		setPhase("loading");
+		setMenuOpen(false);
+		setEntriesOpen(false);
+		setView("summary");
+		setJournal(null);
 		void load();
 	}, [open, load]);
+
+	const loadJournal = useCallback(async (): Promise<void> => {
+		if (!rpc) return;
+		try {
+			const result = await rpc.request<{ batches?: JournalBatchView[] }>("memory.journal", {
+				...(sessionId ? { sessionId } : {}),
+				...(botId ? { botId } : {}),
+			});
+			setJournal(result.batches ?? []);
+		} catch {
+			setJournal([]);
+		}
+	}, [rpc, sessionId, botId]);
+
+	const undoBatch = useCallback(
+		async (batch: string): Promise<void> => {
+			if (!rpc || journalBusy) return;
+			setJournalBusy(batch);
+			try {
+				await rpc.request("memory.undoBatch", {
+					batch,
+					...(sessionId ? { sessionId } : {}),
+					...(botId ? { botId } : {}),
+				});
+				await loadJournal();
+				await load();
+			} catch (failure) {
+				setError(failure instanceof Error ? failure.message : String(failure));
+			} finally {
+				setJournalBusy(null);
+			}
+		},
+		[rpc, sessionId, botId, journalBusy, loadJournal, load],
+	);
 
 	// Focus the input on open: this dialog's job is a sentence from the person.
 	useEffect(() => {
@@ -167,14 +219,18 @@ export function MemoryDialog({ open, onClose, rpc, botId, sessionId, name }: Mem
 	}, [draft, rpc, asking, sessionId, botId, load]);
 
 	const grouped = useMemo(() => {
-		// Project facts first: they are what the agent carries into every
-		// conversation in this workspace. Thread notes are visible only here, so
-		// they read better last, under their own heading.
-		const order: Array<MemoryEntryView["scope"]> = ["project", "global", "thread"];
+		// The identity's own facts first (bot/group scopes), then project facts
+		// the agent carries into every conversation in this workspace. Thread
+		// notes are visible only here, so they read better last.
+		const order: Array<MemoryEntryView["scope"]> = ["bot", "group", "project", "global", "thread"];
 		return order
 			.map(scope => ({ scope, rows: entries.filter(entry => entry.scope === scope) }))
 			.filter(group => group.rows.length > 0);
 	}, [entries]);
+
+	// With no summary file the entries ARE the content — hiding them behind
+	// the ⋯ toggle left an empty dialog over a non-empty memory.
+	const showEntries = entriesOpen || !summary.trim();
 
 	if (!open) return null;
 
@@ -203,11 +259,39 @@ export function MemoryDialog({ open, onClose, rpc, botId, sessionId, name }: Mem
 						type="button"
 						className="gui-icon-btn"
 						aria-label={t("agents.memoryDialogEntryList")}
-						aria-expanded={helpOpen}
-						onClick={() => setHelpOpen(value => !value)}
+						aria-haspopup="menu"
+						aria-expanded={menuOpen}
+						onClick={() => setMenuOpen(value => !value)}
 					>
 						<Icon name="more" className="h-4 w-4" />
 					</button>
+					{menuOpen ? (
+						<div className="gui-mem-menu" role="menu">
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => {
+									setView("summary");
+									setEntriesOpen(true);
+									setMenuOpen(false);
+								}}
+							>
+								<span>{t("agents.memoryDialogEntryList")}</span>
+								<span className="gui-mem-menu-count">{entries.length}</span>
+							</button>
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => {
+									setView("journal");
+									setMenuOpen(false);
+									void loadJournal();
+								}}
+							>
+								<span>{t("agents.memoryJournalTitle")}</span>
+							</button>
+						</div>
+					) : null}
 					<button
 						type="button"
 						className="gui-icon-btn"
@@ -231,6 +315,34 @@ export function MemoryDialog({ open, onClose, rpc, botId, sessionId, name }: Mem
 						<div className="gui-mem-note" role="alert">
 							{error}
 						</div>
+					) : view === "journal" ? (
+						<div className="gui-mem-journal" role="list">
+							{journal === null ? (
+								<p className="gui-mem-note">{t("agents.botsMemoryLoading")}</p>
+							) : journal.length === 0 ? (
+								<p className="gui-mem-note">{t("agents.memoryJournalEmpty")}</p>
+							) : (
+								journal.map(batch => (
+									<div key={batch.batch} className="gui-mem-journal-row" role="listitem">
+										<span className="gui-mem-journal-when">{new Date(batch.at).toLocaleString()}</span>
+										<span className="gui-mem-journal-counts">
+											{t("agents.memoryBatchSummary", {
+												removed: String(batch.removed),
+												added: String(batch.added),
+											})}
+										</span>
+										<button
+											type="button"
+											className="gui-btn gui-btn--sm"
+											disabled={journalBusy !== null}
+											onClick={() => void undoBatch(batch.batch)}
+										>
+											{t("agents.memoryUndoBatch")}
+										</button>
+									</div>
+								))
+							)}
+						</div>
 					) : (
 						<>
 							{summary ? (
@@ -252,16 +364,20 @@ export function MemoryDialog({ open, onClose, rpc, botId, sessionId, name }: Mem
 								</div>
 							) : null}
 
-							{helpOpen && grouped.length > 0 ? (
+							{showEntries && grouped.length > 0 ? (
 								<div className="gui-mem-entries" role="list">
 									{grouped.map(group => (
 										<div key={group.scope} className="gui-mem-group">
 											<div className="gui-mem-group-title">
-												{group.scope === "thread"
-													? t("agents.memoryScopeThread")
-													: group.scope === "global"
-														? t("agents.memoryScopeGlobal")
-														: t("agents.memoryScopeProject")}
+												{group.scope === "bot"
+													? t("agents.memoryScopeBot")
+													: group.scope === "group"
+														? t("agents.memoryScopeGroup")
+														: group.scope === "thread"
+															? t("agents.memoryScopeThread")
+															: group.scope === "global"
+																? t("agents.memoryScopeGlobal")
+																: t("agents.memoryScopeProject")}
 											</div>
 											{group.rows.map(entry => (
 												<div key={entry.id} className="gui-mem-entry" role="listitem">

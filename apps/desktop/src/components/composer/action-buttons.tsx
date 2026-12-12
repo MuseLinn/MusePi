@@ -113,6 +113,29 @@ export function VoiceModeButton({ on, onToggle }: { on: boolean; onToggle(): voi
 	);
 }
 
+/** Voice-call strip (bot lane): the live call state above the composer —
+ *  animated bars while listening, a speaking label while the reply plays,
+ *  and the one-tap end. Without it, an open call reads as dictation quietly
+ *  typing into the session. */
+export function VoiceCallBar({ state, onEnd }: { state: "listening" | "speaking"; onEnd(): void }): ReactNode {
+	return (
+		<div className="gui-voice-call-bar" data-state={state} role="status">
+			<span className="gui-voice-call-bars" aria-hidden="true">
+				<i />
+				<i />
+				<i />
+				<i />
+			</span>
+			<span className="gui-voice-call-label">
+				{state === "listening" ? t("agents.voiceCallListening") : t("agents.voiceCallSpeaking")}
+			</span>
+			<button type="button" className="gui-btn gui-btn--sm gui-voice-call-end" onClick={onEnd}>
+				{t("agents.voiceCallEnd")}
+			</button>
+		</div>
+	);
+}
+
 /** In-input dictation strip.
  *
  *  One neutral band across the composer, sharing its visual language with

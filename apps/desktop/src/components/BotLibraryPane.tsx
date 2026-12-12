@@ -14,7 +14,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { ChevronRight, RefreshCw, Search } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -210,13 +210,6 @@ export function BotLibraryPane({ rpc, botId, onOpenFile }: BotLibraryPaneProps):
 					) : null}
 				</>
 			)}
-
-			<div className="bm-actions">
-				<button type="button" className="bm-action" onClick={() => void load()} disabled={loading}>
-					<RefreshCw size={14} aria-hidden />
-					{t("general.retry")}
-				</button>
-			</div>
 		</div>
 	);
 }

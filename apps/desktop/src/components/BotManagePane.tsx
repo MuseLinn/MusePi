@@ -693,7 +693,7 @@ export function BotManagePane({
 					onDone={() => setAppearOpen(false)}
 				/>
 			) : tab === "details" ? (
-				<>
+				<div className="bm-tab-body" key={computerOpen && page.id === "home" ? "computer" : `details:${page.id}`}>
 					{computerOpen && page.id === "home" ? (
 						<>
 							<button
@@ -778,17 +778,19 @@ export function BotManagePane({
 							})}
 						</div>
 					)}
-				</>
+				</div>
 			) : tab === "library" ? (
-				<BotLibraryPane
-					rpc={rpc}
-					botId={bot.id}
-					onOpenFile={name => {
-						setTab("details");
-						setComputerOpen(false);
-						setPage({ id: "memory-file", name });
-					}}
-				/>
+				<div className="bm-tab-body" key="library">
+					<BotLibraryPane
+						rpc={rpc}
+						botId={bot.id}
+						onOpenFile={name => {
+							setTab("details");
+							setComputerOpen(false);
+							setPage({ id: "memory-file", name });
+						}}
+					/>
+				</div>
 			) : null}
 
 			{/* The full window rides OVER the panel rather than inside its tab

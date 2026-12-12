@@ -3653,6 +3653,12 @@ function AppInner(): ReactNode {
 			// animation) on every session switch. Only on failure do we fall
 			// back to the welcome state.
 			const previous = storeRef.current;
+			// This open's skeleton token. It is claimed when the loading timer
+			// is armed below — NOT when the skeleton appears: arming used to
+			// increment it, so a fast finish racing the 250ms arm saw a token
+			// mismatch, skipped the clear, and left the skeleton (and its
+			// wait counter) on screen over the loaded session indefinitely.
+			let openToken = sessionLoadingTokenRef.current;
 			// Shared open tail for the cold path (fresh store) and the warm
 			// path (retained store painted instantly): settle deferred
 			// resolutions, swap the view, lift the skeleton after paint, and
@@ -3678,7 +3684,7 @@ function AppInner(): ReactNode {
 				// the switch read as a freeze-then-cut with no transition).
 				// Holding the skeleton two frames lets the mount paint under it
 				// and the fade-in animation start on a free main thread.
-				const loadToken = sessionLoadingTokenRef.current;
+				const loadToken = openToken;
 				let skeletonCleared = false;
 				const clearSkeleton = (): void => {
 					if (skeletonCleared) return;
@@ -3725,6 +3731,11 @@ function AppInner(): ReactNode {
 			// a cold open — show the skeleton only when the wait actually
 			// exceeds the flicker threshold, clear it when the store lands.
 			if (sessionLoadingTimerRef.current !== null) clearTimeout(sessionLoadingTimerRef.current);
+			// Claim this open's token now: any clear scheduled by an older open
+			// now mismatches and stands down, and this open's clear always
+			// matches no matter when the skeleton arms.
+			sessionLoadingTokenRef.current += 1;
+			openToken = sessionLoadingTokenRef.current;
 			// Switching away from an open session: hold the previous transcript
 			// uncovered for up to 400ms (openchamber's switch-hold) — local
 			// opens land well inside that and never flash a skeleton, while a
@@ -3732,8 +3743,9 @@ function AppInner(): ReactNode {
 			// its scroll paint under the new selection indefinitely. From the
 			// welcome page, keep the shorter flicker threshold.
 			const armLoading = (): void => {
-				// Invalidate any deferred clear scheduled by a previous open.
-				sessionLoadingTokenRef.current += 1;
+				// A newer open cleared this timer before it could fire, so
+				// reaching here means this open still owns the skeleton.
+				if (sessionLoadingTokenRef.current !== openToken) return;
 				setSessionLoading(true);
 				// Elapsed counter for the skeleton: the wait is real work (a
 				// cold history open reactivates on demand), and a live number

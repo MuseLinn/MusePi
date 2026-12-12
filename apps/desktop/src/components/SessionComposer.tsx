@@ -60,6 +60,7 @@ import {
 	RetryButton,
 	SendOrStopButton,
 	VoiceButton,
+	VoiceCallBar,
 	VoiceModeButton,
 } from "./composer/action-buttons";
 import { CompactionStatusLine } from "./composer/agent-status-line";
@@ -247,6 +248,10 @@ export interface SessionComposerProps {
 	 *  exists; the toggle renders beside the dictation mic. */
 	voiceMode?: boolean;
 	onToggleVoiceMode?(): void;
+	/** Live voice-call state (bot lane): drives the call strip above the
+	 *  composer so an open call never reads as silent dictation. */
+	voiceCallState?: "listening" | "speaking";
+	onEndVoiceCall?(): void;
 	/** Live `task` tool running in this session (ChatView passes the last
 	 *  active task tool's partialResult) — drives the temporary swarm status
 	 *  chip above the input. Clicking the chip opens the frosted floating
@@ -345,6 +350,8 @@ export function SessionComposer({
 	showsCompactionMarks = true,
 	voiceMode,
 	onToggleVoiceMode,
+	voiceCallState,
+	onEndVoiceCall,
 }: SessionComposerProps): ReactNode {
 	const pet = useCompanionArt();
 	// composer 座位槽(dock / left / right):
@@ -2540,6 +2547,7 @@ export function SessionComposer({
 					</>
 				}
 			>
+				{voiceCallState && onEndVoiceCall ? <VoiceCallBar state={voiceCallState} onEnd={onEndVoiceCall} /> : null}
 				<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} showHint />
 				<HeightMorph
 					morphKey={`${correctionSuggestion ? "correction" : ""}|${slashNotice ? slashNotice.level + slashNotice.text : ""}`}

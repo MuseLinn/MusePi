@@ -14,10 +14,10 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
 import { availableLevels } from "@musepi/pi-coding-agent/tools/approval-tiers";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { type BotChoiceOption, BotChoicePicker } from "../plugins/bot-lane/model-picker";
 
 /** The levels a bot may pin. The list itself lives in `approval-tiers`; re-exported
  *  here so existing importers keep working, and so this file cannot drift from it.
@@ -181,36 +181,43 @@ export function BotPermissionPane({
 			<section className="bm-section">
 				<div className="bm-section-label">{t("agents.botManagePermission")}</div>
 				<p className="bm-permission-hint">{t("agents.botManagePermissionHint")}</p>
-				<div className="bm-permission-list" role="radiogroup" aria-label={t("agents.botManagePermission")}>
-					{all.map(choice => {
-						const selected = choice.value === current;
-						// `review` 需要审批模型。没有模型时不隐藏它——那样用户会
-						// 以为没有这个能力；这里如实说它会退回哪一档。
-						const needsModel = choice.value === "review" && !reviewAvailable;
-						return (
-							<button
-								key={choice.value ?? "inherit"}
-								type="button"
-								role="radio"
-								aria-checked={selected}
-								className="bm-permission-row"
-								data-permission={choice.value ?? "inherit"}
-								data-selected={selected ? "" : undefined}
-								data-tone={choice.tone}
-								disabled={busy}
-								onClick={() => onChange(choice.value ?? undefined)}
-							>
-								<span className="bm-permission-mark" aria-hidden="true" />
-								<span className="bm-permission-copy">
-									<span className="bm-permission-label">{choice.label}</span>
-									<span className="bm-permission-detail">
-										{needsModel ? t("agents.botManagePermissionReviewNeedsModel") : choice.detail}
-									</span>
-								</span>
-							</button>
-						);
-					})}
+				{/* A dropdown, not a spread list (DS parity): the level is one
+				 * fact about the identity; the detail of the SELECTED level
+				 * stays visible underneath so the consequence is still read
+				 * before the choice, not after. */}
+				<div className="bm-row bm-row--field" data-bot-permission-picker="">
+					<BotChoicePicker
+						field="permission"
+						value={current ?? ""}
+						options={all
+							.filter(choice => choice.value !== null)
+							.map(
+								(choice): BotChoiceOption => ({
+									value: choice.value as string,
+									label: choice.label,
+								}),
+							)}
+						onChange={next => onChange(next === "" ? undefined : (next as BotPermission))}
+						inheritLabel={t("agents.botManagePermissionInherit")}
+						placeholder={t("agents.botManagePermissionInherit")}
+						searchPlaceholder={t("agents.botManagePermission")}
+						emptyLabel={t("agents.botManagePermission")}
+						ariaLabel={t("agents.botManagePermission")}
+						disabled={busy}
+					/>
 				</div>
+				{(() => {
+					const selected = all.find(choice => choice.value === current);
+					if (!selected) return null;
+					// `review` 需要审批模型。没有模型时不隐藏它——那样用户会
+					// 以为没有这个能力；这里如实说它会退回哪一档。
+					const needsModel = selected.value === "review" && !reviewAvailable;
+					return (
+						<p className="bm-permission-hint" data-permission-detail={selected.value ?? "inherit"}>
+							{needsModel ? t("agents.botManagePermissionReviewNeedsModel") : selected.detail}
+						</p>
+					);
+				})()}
 			</section>
 
 			<section className="bm-section">
@@ -240,13 +247,6 @@ export function BotPermissionPane({
 					</ul>
 				)}
 			</section>
-
-			<div className="bm-actions">
-				<button type="button" className="bm-action" onClick={() => void load()}>
-					<Icon name="refresh" className="bm-row-icon" />
-					{t("general.retry")}
-				</button>
-			</div>
 		</div>
 	);
 }

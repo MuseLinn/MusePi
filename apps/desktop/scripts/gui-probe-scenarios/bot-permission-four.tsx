@@ -43,7 +43,11 @@ function frame(reviewAvailable: boolean, onPick: (next: unknown) => void) {
 }
 
 async function measureLevels(root: HTMLElement) {
-	const text = root.textContent ?? "";
+	// The levels live in the picker's popover (portaled to the body) now that
+	// permission is a dropdown row, not a spread list — open it first.
+	document.querySelector<HTMLButtonElement>("[data-bot-picker='permission']")?.click();
+	await new Promise(resolve => setTimeout(resolve, 200));
+	const text = document.body.textContent ?? root.textContent ?? "";
 	return LEVELS.filter(label => text.includes(label));
 }
 

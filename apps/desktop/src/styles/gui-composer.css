@@ -515,6 +515,79 @@
 	box-shadow: 0 1px 6px color-mix(in oklab, var(--color-accent) 45%, transparent);
 }
 
+/* Voice-call strip above the composer (bot lane). */
+.gui-voice-call-bar {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 6px 10px;
+	margin-bottom: 6px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 10%, var(--glass-bg-strong, transparent));
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-voice-call-bars {
+	display: inline-flex;
+	align-items: center;
+	gap: 2.5px;
+	height: 14px;
+	flex: none;
+}
+
+.gui-voice-call-bars i {
+	width: 3px;
+	border-radius: 2px;
+	background: var(--color-accent);
+	height: 5px;
+}
+
+.gui-voice-call-bar[data-state="listening"] .gui-voice-call-bars i {
+	animation: gui-voice-bar 0.9s ease-in-out infinite;
+}
+
+.gui-voice-call-bar[data-state="speaking"] .gui-voice-call-bars i {
+	height: 11px;
+}
+
+.gui-voice-call-bars i:nth-child(2) {
+	animation-delay: 0.15s;
+}
+
+.gui-voice-call-bars i:nth-child(3) {
+	animation-delay: 0.3s;
+}
+
+.gui-voice-call-bars i:nth-child(4) {
+	animation-delay: 0.45s;
+}
+
+@keyframes gui-voice-bar {
+	0%,
+	100% {
+		height: 5px;
+	}
+	50% {
+		height: 13px;
+	}
+}
+
+.gui-voice-call-label {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.gui-voice-call-end {
+	flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-voice-call-bar[data-state="listening"] .gui-voice-call-bars i {
+		animation: none;
+	}
+}
+
 /* stt.enabled gate (TUI parity): the mic renders disabled while speech
  * input is off in settings — keep it visible but visibly inert. */
 .gui-composer-ico:disabled {
