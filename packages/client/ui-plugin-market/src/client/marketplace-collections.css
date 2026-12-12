@@ -270,6 +270,11 @@
 	background: var(--bg-raised);
 	box-shadow: 0 24px 60px color-mix(in oklab, #000 32%, transparent);
 	overflow: hidden;
+	/* The whole sheet is the shared element: it morphs from the card surface
+	 * (named inline by the opener), cover included in both snapshots. The
+	 * sheet only mounts while open, so exactly one element carries the name
+	 * in each snapshot. */
+	view-transition-name: marketplace-collection;
 }
 
 /* The sheet opens with the same cover banner the card carried; the close
@@ -474,8 +479,8 @@ span.mpc-sheet-open {
 	}
 }
 
-/* Cover morph: only the named cover animates between card and sheet; the
- * root crossfade is suppressed while `mpc-vt` is on the document element
+/* Sheet morph: only the named sheet surface animates between card and sheet;
+ * the root crossfade is suppressed while `mpc-vt` is on the document element
  * (the component adds it for the transition's lifetime), the same contract
  * the desktop dialog morphs use for their named surfaces. */
 html.mpc-vt::view-transition-old(root),
@@ -489,7 +494,7 @@ html.mpc-vt::view-transition-new(root),
 	mix-blend-mode: normal;
 }
 
-::view-transition-group(marketplace-collection-cover) {
+::view-transition-group(marketplace-collection) {
 	animation-duration: 300ms;
 	animation-timing-function: var(--spring-snappy, cubic-bezier(0.22, 1, 0.36, 1));
 }

@@ -26,9 +26,12 @@ import "./marketplace-collections.css";
  * marks (overlapping tiles over a per-collection wash — a collection has no
  * shipped illustration, and a placeholder image would promise art that does
  * not exist). The sheet reuses the same cover as its header banner, and
- * opening/closing morphs the cover between card and sheet as one shared
- * element (View Transitions), so the sheet reads as the card grown, not as a
- * dialog that replaced it.
+ * opening/closing morphs the WHOLE sheet from the card as one shared element
+ * (View Transitions, the same contract the plugin detail dialog uses): the
+ * cover sits at the top of both surfaces, so the card reads as growing into
+ * the sheet rather than being replaced by it. Naming only the cover would
+ * detach it mid-flight — the banner would fly while the sheet body popped in
+ * already at its final place.
  *
  * Install-all exists because installing the members one at a time is exactly
  * the busywork a collection removes — but it routes through the same per-plugin
@@ -60,26 +63,15 @@ type CoverVariant = "card" | "hero" | "sheet";
 
 /**
  * The collection cover: member marks fanned across a tinted banner. The same
- * element (same name, same recipe) fronts the card and the sheet header,
- * which is what the shared-element morph travels between.
+ * recipe fronts the card and the sheet header; the morph names the whole
+ * surfaces (card ↔ sheet), and the cover riding at the top of both snapshots
+ * is what makes the growth read continuously.
  */
-function CollectionCover({
-	item,
-	variant,
-	named = false,
-}: {
-	item: ResolvedCollection;
-	variant: CoverVariant;
-	/** Carry the shared-element name (sheet side of the morph; see below). */
-	named?: boolean;
-}): ReactNode {
+function CollectionCover({ item, variant }: { item: ResolvedCollection; variant: CoverVariant }): ReactNode {
 	const shown = item.entries.slice(0, variant === "sheet" ? 6 : variant === "card" ? 3 : 4);
 	const extra = item.entries.length - shown.length;
 	const iconSize = variant === "card" ? 22 : 26;
-	const style = {
-		"--mpc-hue": String(hueOf(item.collection.id)),
-		...(named ? { viewTransitionName: COVER_VT_NAME } : {}),
-	} as CSSProperties;
+	const style = { "--mpc-hue": String(hueOf(item.collection.id)) } as CSSProperties;
 	const first = shown[0];
 	return (
 		<span className={`mpc-cover mpc-cover--${variant}`} style={style} aria-hidden="true">
@@ -104,19 +96,20 @@ function CollectionCover({
 }
 
 /**
- * Shared-element morph for the cover, implemented locally rather than via
- * client-core's dialog morphs: this package sits BELOW client-core (which
- * re-exports it), and the collection sheet is not a DialogFrame. The contract
- * is the same one `morphSurfaceFrom`/`Back` use — name the origin before the
- * transition, clear it inside the update, and let the destination carry the
- * name in the new snapshot. The sheet cover carries the name inline whenever
- * the sheet is mounted, so the old snapshot already has exactly one name.
+ * Shared-element morph for the whole sheet surface, implemented locally
+ * rather than via client-core's dialog morphs: this package sits BELOW
+ * client-core (which re-exports it), and the collection sheet is not a
+ * DialogFrame. The contract is the same one `morphSurfaceFrom`/`Back` use —
+ * name the origin surface before the transition, clear it inside the update,
+ * and let the destination carry the name in the new snapshot. The sheet
+ * carries the name via its CSS class whenever mounted, so the old snapshot
+ * (card only) and the new snapshot (sheet only) each have exactly one name.
  * Two guards differ from a plain `startViewTransition`: reduced motion falls
  * back to an instant swap, and a second open/close while a morph is in flight
  * also swaps instantly (a nested View Transition can skip the first update
  * callback entirely, which would strand the sheet state).
  */
-const COVER_VT_NAME = "marketplace-collection-cover";
+const SHEET_VT_NAME = "marketplace-collection";
 
 type ViewTransitionDocument = Document & {
 	startViewTransition?: (update: () => void) => { finished: Promise<void> };
@@ -137,7 +130,7 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 	if (collections.length === 0) return null;
 	const open = collections.find(item => item.collection.id === openId) ?? null;
 
-	const morphCover = (prepare: () => void, update: () => void, settle: () => void): void => {
+	const morphSheet = (prepare: () => void, update: () => void, settle: () => void): void => {
 		const doc = globalThis.document as ViewTransitionDocument | undefined;
 		if (!doc?.startViewTransition || !coverTransitionAllowed() || coverTransitionBusy.current) {
 			update();
@@ -164,22 +157,22 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 		void transition.finished.finally(done);
 	};
 
-	const openCollection = (id: string, cover: HTMLElement | null): void => {
-		if (cover === null) {
+	const openCollection = (id: string, surface: HTMLElement | null): void => {
+		if (surface === null) {
 			setOpenId(id);
 			return;
 		}
-		const previous = cover.style.viewTransitionName;
-		morphCover(
+		const previous = surface.style.viewTransitionName;
+		morphSheet(
 			() => {
-				cover.style.viewTransitionName = COVER_VT_NAME;
+				surface.style.viewTransitionName = SHEET_VT_NAME;
 			},
 			() => {
-				cover.style.viewTransitionName = previous;
+				surface.style.viewTransitionName = previous;
 				setOpenId(id);
 			},
 			() => {
-				cover.style.viewTransitionName = previous;
+				surface.style.viewTransitionName = previous;
 			},
 		);
 	};
@@ -191,16 +184,16 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 		}
 		const id = open.collection.id;
 		const escaped = typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(id) : id;
-		const destination = document.querySelector<HTMLElement>(`[data-mpc-collection="${escaped}"] .mpc-cover`);
+		const destination = document.querySelector<HTMLElement>(`[data-mpc-collection="${escaped}"]`);
 		if (destination === null) {
 			setOpenId(null);
 			return;
 		}
 		const previous = destination.style.viewTransitionName;
-		morphCover(
+		morphSheet(
 			() => {},
 			() => {
-				destination.style.viewTransitionName = COVER_VT_NAME;
+				destination.style.viewTransitionName = SHEET_VT_NAME;
 				setOpenId(null);
 			},
 			() => {
@@ -233,7 +226,7 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 				data-mpc-collection={item.collection.id}
 				data-installed={complete ? "true" : "false"}
 				onClick={event => {
-					openCollection(item.collection.id, event.currentTarget.querySelector<HTMLElement>(".mpc-cover"));
+					openCollection(item.collection.id, event.currentTarget);
 				}}
 				aria-label={`${item.collection.title} — ${t("marketplace.collectionOpen")}`}
 			>
@@ -277,7 +270,7 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 						onClick={event => event.stopPropagation()}
 					>
 						<div className="mpc-sheet-cover-wrap">
-							<CollectionCover item={open} variant="sheet" named />
+							<CollectionCover item={open} variant="sheet" />
 							<button
 								type="button"
 								className="mpc-sheet-close"

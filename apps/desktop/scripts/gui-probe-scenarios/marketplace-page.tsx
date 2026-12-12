@@ -239,7 +239,13 @@ const scenarios = {
 				// The sheet carries the same cover banner as the card (the
 				// shared-element morph destination), with its member glyphs.
 				sheetCoverGlyphs: body.querySelectorAll(".mpc-sheet .mpc-cover-icons .mp-entry-icon-glyph").length,
-				sheetCoverNamed: body.querySelector<HTMLElement>(".mpc-sheet .mpc-cover")?.style.viewTransitionName ?? null,
+				// The WHOLE sheet is the shared element (card grows into sheet),
+				// not just its cover — a cover-only name flies detached while
+				// the sheet body pops in at its final place.
+				sheetNamed: (() => {
+					const el = body.querySelector<HTMLElement>(".mpc-sheet");
+					return el ? (el.ownerDocument?.defaultView?.getComputedStyle(el).viewTransitionName ?? null) : null;
+				})(),
 			};
 		},
 		expect: {
@@ -250,7 +256,39 @@ const scenarios = {
 			installAllDisabled: true,
 			sheetGlyphs: 3,
 			sheetCoverGlyphs: 3,
-			sheetCoverNamed: "marketplace-collection-cover",
+			sheetNamed: "marketplace-collection",
+		},
+	},
+	// Captured 120ms into the 300ms morph: the WHOLE sheet surface is in
+	// flight between card and final place. A cover-only shared element
+	// showed up here as a banner detached from an already-placed sheet body.
+	"market-bundled-sheet-mid-morph": {
+		capture: ".gui-page-card",
+		async render(root: HTMLElement) {
+			localStorage.removeItem("musepi-gui-marketplace-view-v1");
+			await mount(
+				page(
+					<MarketplaceGrid
+						entries={SHIPPED_ENTRIES}
+						collections={MARKETPLACE_COLLECTIONS}
+						collectionEntries={BUNDLED_POOL}
+					/>,
+				),
+				root,
+			);
+			await clickText(root, ".mpc-card", "把桌面变成工作台");
+			await sleep(120);
+		},
+		async measure(body: ParentNode) {
+			const el = body.querySelector<HTMLElement>(".mpc-sheet");
+			return {
+				sheetPresent: el !== null,
+				sheetNamed: el ? (el.ownerDocument?.defaultView?.getComputedStyle(el).viewTransitionName ?? null) : null,
+			};
+		},
+		expect: {
+			sheetPresent: true,
+			sheetNamed: "marketplace-collection",
 		},
 	},
 	"marketplace-detail-loading": {
