@@ -151,9 +151,11 @@ export function ReviewPane({
 }): ReactNode {
 	const entryTurns = useMemo(() => fromEntryTurns(collectTurnReviews(entries)), [entries]);
 
-	// Daemon snapshots: fetched on mount/session change and refetched when a
-	// turn that changed files ends (`musepi-session-files-changed`, fired by
-	// the session store at agent_end). Empty/failure → entry-derived turns.
+	// Daemon snapshots: fetched on mount/session change and refetched when
+	// the daemon announces a recorded turn (`musepi-turn-changes-recorded`,
+	// the journaled turn_changes_recorded wire event relayed by the session
+	// store). `musepi-session-files-changed` (agent_end heuristic) covers
+	// older daemons that never announce. Empty/failure → entry-derived turns.
 	const [daemonTurns, setDaemonTurns] = useState<ReviewTurn[] | null>(null);
 	useEffect(() => {
 		if (!sessionId) {
@@ -176,9 +178,11 @@ export function ReviewPane({
 		load();
 		const onFilesChanged = (): void => load();
 		window.addEventListener("musepi-session-files-changed", onFilesChanged);
+		window.addEventListener("musepi-turn-changes-recorded", onFilesChanged);
 		return () => {
 			cancelled = true;
 			window.removeEventListener("musepi-session-files-changed", onFilesChanged);
+			window.removeEventListener("musepi-turn-changes-recorded", onFilesChanged);
 		};
 	}, [rpc, sessionId]);
 

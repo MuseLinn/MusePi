@@ -539,7 +539,19 @@ export type AgentEvent =
 	 * `session_leaf_moved`; a reconnect replay re-restoring the text is the
 	 * desired outcome (the prompt never reached the model either way).
 	 */
-	| { type: "prompt_dropped"; text: string; images?: ImageContent[] };
+	| { type: "prompt_dropped"; text: string; images?: ImageContent[] }
+	/**
+	 * Daemon-synthetic: the turn-change recorder finalized one agent run's
+	 * file snapshot (the review surface's `session.turnChanges` data). The
+	 * daemon publishes this via publishWireEvent right after recording, so
+	 * the announcement is journaled beside the turn it summarizes and any
+	 * client can discover snapshots by scanning the session log instead of
+	 * inferring turn ends locally. `turnSeq` is the recorder's per-session
+	 * turn sequence (the RPC coordinate), NOT the journal seq this record
+	 * carries. Carries no transcript rows of its own. Absent on older
+	 * daemons — clients fall back to end-of-run inference.
+	 */
+	| { type: "turn_changes_recorded"; turnSeq: number };
 
 // ═══════════════════════════════════════════════════════════════════════════
 // File references

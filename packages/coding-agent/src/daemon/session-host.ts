@@ -4718,6 +4718,17 @@ export class DaemonSessionHost {
 								return null;
 							}
 						})
+						.then(snapshot => {
+							// Journaled announcement (turn_changes_recorded): the snap-
+							// shot's durable coordinate. Published after finalize, so it
+							// lands in the journal/stream strictly after this agent_end.
+							if (!snapshot) return;
+							try {
+								live.publishWireEvent({ type: "turn_changes_recorded", turnSeq: snapshot.seq });
+							} catch {
+								// announcement is advisory; the snapshot RPC stays authoritative
+							}
+						})
 						.catch(() => {});
 				}
 				this.onAgentEnd?.(live, event);

@@ -1711,6 +1711,22 @@ export class GuiSessionStore {
 				}
 				break;
 			}
+			case "turn_changes_recorded": {
+				// Daemon-synthetic: the turn-change recorder finalized this run's
+				// file snapshot and journaled the announcement. Wake mounted sur-
+				// faces (turn review) to re-read session.turnChanges — the autho-
+				// ritative path. (agent_end's musepi-session-files-changed stays
+				// for older daemons that never announce.)
+				const tc = ev as { turnSeq?: unknown };
+				if (typeof window !== "undefined") {
+					window.dispatchEvent(
+						new CustomEvent("musepi-turn-changes-recorded", {
+							detail: { turnSeq: typeof tc.turnSeq === "number" ? tc.turnSeq : null },
+						}),
+					);
+				}
+				break;
+			}
 			case "session_leaf_moved": {
 				// Daemon broadcast after RPC session.branchAt (撤回/编辑/重试/
 				// branch switch): the session tree leaf moved IN PLACE, so the

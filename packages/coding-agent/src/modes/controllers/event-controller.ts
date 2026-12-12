@@ -282,6 +282,12 @@ export class EventController {
 			// controller), so the live handler needs no projection — listed
 			// only to keep the handler map total.
 			session_leaf_moved: async () => {},
+			// Daemon-synthetic (prompt dropped before dispatch): the TUI side
+			// restores via its own prompt path, not this live handler.
+			prompt_dropped: async () => {},
+			// Daemon-synthetic (turn-change recorder finalize): announces the
+			// review surface's snapshot; no TUI projection needed.
+			turn_changes_recorded: async () => {},
 		} satisfies AgentSessionEventHandlers;
 	}
 

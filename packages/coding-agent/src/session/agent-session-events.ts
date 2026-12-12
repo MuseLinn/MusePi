@@ -105,7 +105,17 @@ export type AgentSessionEvent =
 	 * via publishWireEvent (wire type: prompt_dropped in @musepi/pi-wire) so
 	 * GUI clients restore it into the composer instead of losing the send.
 	 */
-	| { type: "prompt_dropped"; text: string; images?: ImageContent[] };
+	| { type: "prompt_dropped"; text: string; images?: ImageContent[] }
+	/**
+	 * Daemon-synthetic — NEVER emitted by the agent loop itself. The daemon
+	 * turn-change recorder finalized one run's file snapshot; the session
+	 * host republishes it via publishWireEvent (wire type:
+	 * turn_changes_recorded in @musepi/pi-wire) so the journal itself
+	 * announces where the review surface's per-turn snapshots live.
+	 * `turnSeq` is the recorder's per-session sequence (the
+	 * `session.turnChanges` RPC coordinate), not the journal seq.
+	 */
+	| { type: "turn_changes_recorded"; turnSeq: number };
 
 /** Listener function for agent session events. */
 export type AgentSessionEventListener = (event: AgentSessionEvent) => void;
