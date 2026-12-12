@@ -5,7 +5,7 @@ import {
 	projectLabels,
 	workspaceKeyLabel,
 	workspaceKeyLabels,
-} from "../src/lib/project-label";
+} from "@musepi/client-core/src/lib/project-label";
 
 /**
  * Issue #15 — two different folders named `demo` (e.g. `D:\a\demo` and

@@ -6,7 +6,7 @@ import {
 	loadAtCompletionEntries,
 	rankAtCandidates,
 	rankAtCompletionEntries,
-} from "../src/lib/at-completion";
+} from "@musepi/client-core/src/lib/at-completion";
 
 interface TreeEntry {
 	name: string;

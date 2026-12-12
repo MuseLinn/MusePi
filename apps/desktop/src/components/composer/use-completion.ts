@@ -1,19 +1,19 @@
 import type { RpcClient } from "@musepi/client-core";
 import type { ComposerEditorHandle } from "@musepi/client-core/src/components/composer/composer-editor-types";
-import { currentLine, tokenQuery } from "@musepi/client-core/src/lib/completion-trigger";
-import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
-import { t } from "../../i18n/index.js";
 import {
 	type AtCandidate,
 	type AtCompletionEntry,
 	loadAtCompletionEntries,
 	rankAtCandidates,
-} from "../../lib/at-completion";
-import { rankSlashEntries } from "../../lib/slash-rank";
+} from "@musepi/client-core/src/lib/at-completion";
+import { currentLine, tokenQuery } from "@musepi/client-core/src/lib/completion-trigger";
+import { rankSlashEntries } from "@musepi/client-core/src/lib/slash-rank";
+import type { AtBotEntry, SessionCompletionEntry } from "@musepi/client-ui-composer/src/composer/completion-menus";
+import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
+import { t } from "../../i18n/index.js";
 import { autosize } from "../composer-autosize";
 import type { SessionListNode } from "../SessionList";
-import type { SlashEntry } from "../SlashRow";
-import type { AtBotEntry, SessionCompletionEntry } from "./completion-menus";
+import type { SlashEntry } from "@musepi/client-core/src/components/SlashRow";
 
 /** Composer-intercepted slash commands (open GUI panels or fire GUI-owned
  *  RPCs instead of hitting the agent) — they win ties in the / completion

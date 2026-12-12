@@ -1,4 +1,4 @@
-import { directoriesEqual } from "./workspace-projects";
+import { directoriesEqual } from "@musepi/client-core/src/lib/workspace-projects";
 
 /**
  * Remote workspaces are mounted under `~/.musepi/remote/<host>/…`. Those

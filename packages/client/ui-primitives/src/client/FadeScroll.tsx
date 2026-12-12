@@ -1,6 +1,6 @@
 import type { MouseEventHandler, ReactNode } from "react";
 import { useRef } from "react";
-import { useScrollShadow } from "../lib/use-scroll-shadow";
+import { useScrollShadow } from "./scroll-shadow";
 
 /**
  * 内容边界羽化容器(边缘渐变淡出):通用版 useScrollShadow 载体——把

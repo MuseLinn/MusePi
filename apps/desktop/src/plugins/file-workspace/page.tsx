@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { filePreviewPathEquals } from "../../lib/file-workspace";
 import { revealEditorLocation } from "../../lib/monaco-lsp";
 import type { SlotComponentProps } from "../../lib/slot-host";
-import { directoriesEqual, listSessionDirectories } from "../../lib/workspace-projects";
+import { directoriesEqual, listSessionDirectories } from "@musepi/client-core/src/lib/workspace-projects";
 import { fileRootSelection, resolveWorkspaceRoot, rootSelectionKey } from "../../lib/workspace-roots";
 import { FilePane } from "./FilePane";
 

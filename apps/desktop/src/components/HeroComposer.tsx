@@ -4,6 +4,7 @@ import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/cl
 import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
 import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
 import { templateTabForChip } from "@musepi/client-core/src/lib/creation";
+import { projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 import { isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
@@ -18,6 +19,7 @@ import {
 import { WelcomeBackdrop } from "@musepi/client-ui-brand/welcome-backdrop";
 import { FocusButton, VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
+import { CompletionMenus } from "@musepi/client-ui-composer/src/composer/completion-menus";
 import {
 	ConnectorChip,
 	ConnectorPanel,
@@ -25,6 +27,7 @@ import {
 	useConnectors,
 } from "@musepi/client-ui-composer/src/composer/connector-panel";
 import { DesignStyleSelect } from "@musepi/client-ui-composer/src/composer/design-styles";
+import { DesignSystemRail } from "@musepi/client-ui-composer/src/composer/design-system-rail";
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
@@ -69,7 +72,6 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { ComposerFrame } from "../lib/composer-frame";
 import { projectName } from "../lib/electron";
 import { type ModeLabelEntry, resolveModeDescription, resolveModeLabel } from "../lib/mode-label";
-import { projectLabels } from "../lib/project-label";
 import {
 	COMPOSER_INPUT_DOCK_SLOT,
 	HERO_AGENT_PRESET_SLOT,
@@ -102,8 +104,6 @@ import {
 	type CreationRailState,
 } from "./CreationModeRow";
 import { attachmentChipActions } from "./composer/chip-actions";
-import { CompletionMenus } from "./composer/completion-menus";
-import { DesignSystemRail } from "./composer/design-system-rail";
 import { TemplateRail } from "./composer/template-rail";
 import { useCompletion } from "./composer/use-completion";
 import { autosize } from "./composer-autosize";

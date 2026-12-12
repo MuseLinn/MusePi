@@ -5,9 +5,9 @@ import {
 } from "@musepi/client-ui-composer/src/composer/design-system-preview";
 import { type DesignSystemEntry, designSystemLabel } from "@musepi/client-ui-composer/src/composer/use-design-systems";
 import { Icon } from "@musepi/client-ui-primitives";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import type { MouseEvent, ReactNode } from "react";
 import { useRef, useState } from "react";
-import { FadeScroll } from "../FadeScroll";
 
 /**
  * 设计体系预览 rail（M3.7b §3.3）——欢迎页 design armed 时落在 composer

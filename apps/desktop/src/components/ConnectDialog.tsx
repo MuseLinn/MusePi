@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { type CatalogHost, loadHostCatalog } from "../lib/connection/remote-lifecycle";
 import { ConnectionLocationRow } from "./ConnectionLocationRow";
-import { FadeScroll } from "./FadeScroll";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 
 interface RemoteHostEntry {
 	name: string;

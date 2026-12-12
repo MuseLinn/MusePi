@@ -21,7 +21,7 @@ import type { ReactNode, RefObject } from "react";
 import { useState } from "react";
 import { tapFeedback } from "../lib/haptic";
 import { morphSurfaceBack } from "../lib/view-transition";
-import { FadeScroll } from "./FadeScroll";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 
 /** One-tap fills for common OpenAI-compatible providers — the object of
  *  the quick channel is "开箱即用": pick a chip, drop in the API key, go. */

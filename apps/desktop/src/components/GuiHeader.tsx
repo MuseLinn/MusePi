@@ -35,7 +35,7 @@ import {
 	resolveProjectActionIcon,
 	writeProjectActions,
 } from "../lib/project-actions";
-import { pathBaseName } from "../lib/project-label";
+import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import { usePrompt } from "../lib/prompt-dialog";
 import {
 	buildSessionMarkdown,

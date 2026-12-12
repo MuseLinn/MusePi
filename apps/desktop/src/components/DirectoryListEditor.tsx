@@ -2,8 +2,8 @@ import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { pathBaseName } from "../lib/project-label";
-import { directoriesEqual } from "../lib/workspace-projects";
+import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
+import { directoriesEqual } from "@musepi/client-core/src/lib/workspace-projects";
 
 /**
  * One workspace's directory rows: a fixed primary row (when `primary` is set)

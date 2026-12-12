@@ -293,7 +293,7 @@ import { isDockOpen, setDockOpen, toggleDockOpen } from "./lib/terminal-dock-sta
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
 import { morphSurfaceBack, morphSurfaceClip, morphSurfaceFrom, withViewTransition } from "./lib/view-transition";
-import { createProject, type WorkspaceMutationResult } from "./lib/workspace-projects";
+import { createProject, type WorkspaceMutationResult } from "@musepi/client-core/src/lib/workspace-projects";
 import "./styles/gui.css";
 import "./styles/gui-taskcenter.css";
 

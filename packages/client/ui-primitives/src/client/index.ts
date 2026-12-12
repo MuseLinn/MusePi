@@ -6,6 +6,7 @@ export * from "./HeightMorph";
 export * from "./oc-icons";
 export * from "./Reveal";
 export * from "./SearchField";
+export * from "./FadeScroll";
 export * from "./scroll-shadow";
 export * from "./seasonal-touches";
 export * from "./shortcut-registry";

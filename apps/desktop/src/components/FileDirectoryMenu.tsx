@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { resolveNativeFilePath, type WorkspaceEntry } from "../lib/file-workspace";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { addFileToChat, addToChatUnavailableReason } from "@musepi/client-ui-composer/src/composer/add-to-chat";
-import { FadeScroll } from "./FadeScroll";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 
 /** A searchable, non-modal directory menu anchored to its breadcrumb segment.
  * Directories navigate in place; files open a tab and dismiss the menu.

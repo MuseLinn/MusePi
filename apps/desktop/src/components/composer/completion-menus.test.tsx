@@ -1,9 +1,9 @@
 import "../../../test/happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import type { AtCandidate } from "@musepi/client-core/src/lib/at-completion";
+import { CompletionMenus } from "@musepi/client-ui-composer/src/composer/completion-menus";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { AtCandidate } from "../../lib/at-completion";
-import { CompletionMenus } from "./completion-menus";
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;

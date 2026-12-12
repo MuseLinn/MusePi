@@ -19,7 +19,7 @@ import { isElectron, openPathInFileManager, pickDirectory } from "../lib/electro
 import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
 import { useHoverCardEnabled } from "../lib/hover-card-pref";
 import type { ModeLabelEntry } from "../lib/mode-label";
-import { pathBaseName, projectLabel, projectLabels } from "../lib/project-label";
+import { pathBaseName, projectLabel, projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useSlidingThumb } from "../lib/use-sliding-thumb";
@@ -35,7 +35,7 @@ import {
 	removeSessionDirectory,
 	updateProject,
 	type WorkspaceMutationResult,
-} from "../lib/workspace-projects";
+} from "@musepi/client-core/src/lib/workspace-projects";
 import { fileRootSelection, isRemoteMirrorCwd, resolveWorkspaceRoot, rootSelectionKey } from "../lib/workspace-roots";
 
 import { ContextMenu } from "./ContextMenu";

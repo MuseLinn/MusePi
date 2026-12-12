@@ -55,7 +55,7 @@ import {
 	type CustomProviderPayload,
 	emptyCustomProviderDraft,
 } from "./CustomProviderForm";
-import { FadeScroll } from "./FadeScroll";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { ImportSessionsSetup } from "./ImportSessionsSetup";
 import { MenuPopup } from "./MenuPopup";
 import { ModelBrandIcon } from "./model-brand-icon";

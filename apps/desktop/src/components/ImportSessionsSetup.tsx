@@ -18,11 +18,11 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { projectLabels } from "../lib/project-label";
+import { projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { SlotComponentHost } from "../lib/slot-host";
 import "../styles/gui-import.css";
 import type { CustomGroup } from "./CustomGroups";
-import { FadeScroll } from "./FadeScroll";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { SourceGlyph } from "./source-glyph";
 
 interface AgentSource {

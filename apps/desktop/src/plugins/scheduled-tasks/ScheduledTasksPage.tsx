@@ -11,7 +11,7 @@ import { MenuPopup } from "../../components/MenuPopup";
 import { TaskBoardView, TaskCalendarView, TaskRunsView } from "../../components/TaskCenterViews";
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { orderedWeekdayKeys, WEEKDAY_KEYS, weekStartIndex } from "../../lib/appearance";
-import { pathBaseName, projectLabels } from "../../lib/project-label";
+import { pathBaseName, projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../../lib/schedule-target";
 import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "../../lib/scheduled-task-nav";
 import type { TaskCenterView } from "../../lib/scheduled-task-types";

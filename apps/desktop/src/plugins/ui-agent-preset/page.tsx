@@ -3,7 +3,7 @@ import { SpotlightCard, t } from "@musepi/client-core";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { FadeScroll } from "../../components/FadeScroll";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { resolveModeLabel } from "../../lib/mode-label";
 import {
 	collectChainIds,

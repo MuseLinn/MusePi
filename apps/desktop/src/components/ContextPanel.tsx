@@ -126,7 +126,7 @@ import { type PointerDragHandlers, usePointerDrag } from "../lib/use-pointer-dra
 import { JobsPane } from "../plugins/panel-jobs/JobsPane";
 import { BotManagePane } from "./BotManagePane";
 import { ContextMenu } from "./ContextMenu";
-import { FadeScroll } from "./FadeScroll";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { PanelTabsEmptyState } from "./panel-tabs-empty-state";
 import { RoomSettingsPane, type RoomSettingsValue } from "./RoomSettingsPane";
 import { SideSessionView } from "./SideSessionView";

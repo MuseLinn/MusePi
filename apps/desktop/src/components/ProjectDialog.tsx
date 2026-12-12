@@ -4,14 +4,14 @@ import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pickDirectory } from "../lib/electron";
-import { pathBaseName } from "../lib/project-label";
+import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import {
 	createProject,
 	directoriesEqual,
 	setProjectPrimary,
 	updateProject,
 	type WorkspaceMutationResult,
-} from "../lib/workspace-projects";
+} from "@musepi/client-core/src/lib/workspace-projects";
 import { DirectoryListEditor } from "./DirectoryListEditor";
 import { RemotePathPicker } from "./RemotePathPicker";
 

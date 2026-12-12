@@ -33,7 +33,7 @@ import {
 	stripHtmlComments,
 } from "../lib/pr-status";
 import { useSlidingThumb } from "../lib/use-sliding-thumb";
-import { FadeScroll } from "./FadeScroll";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { MenuPopup } from "./MenuPopup";
 
 /**

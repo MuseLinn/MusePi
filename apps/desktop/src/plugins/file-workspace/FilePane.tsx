@@ -91,11 +91,11 @@ import { type MetadataEntry, parseMarkdownMetadata, readMarkdownFrontMatter } fr
 import { type MonacoPeekBuffer, revealEditorLocation } from "../../lib/monaco-lsp";
 import { type OfficeDraft, parseOfficeDraft, serializeOfficeDraft, writeOfficeDraft } from "../../lib/office-documents";
 import { previewMappingFor } from "../../lib/preview-from-viewer";
-import { pathBaseName } from "../../lib/project-label";
+import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm } from "../../lib/prompt-dialog";
 import { captureSelectionContext } from "../../lib/selection-capture";
 import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "../../lib/view-transition";
-import { directoriesEqual } from "../../lib/workspace-projects";
+import { directoriesEqual } from "@musepi/client-core/src/lib/workspace-projects";
 import "../../styles/gui-file-workspace.css";
 import { MarkdownMetadata } from "./MarkdownMetadata";
 

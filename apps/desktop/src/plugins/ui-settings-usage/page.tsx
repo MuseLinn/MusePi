@@ -6,7 +6,7 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { tapFeedback } from "../../lib/haptic";
-import { workspaceKeyLabels } from "../../lib/project-label";
+import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

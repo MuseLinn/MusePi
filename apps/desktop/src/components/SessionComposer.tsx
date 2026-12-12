@@ -36,6 +36,7 @@ import {
 import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/agent-status-line";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
 import { ContextRing, type UsageQuotaView } from "@musepi/client-ui-composer/src/composer/ContextRing";
+import { CompletionMenus, SlashNotice } from "@musepi/client-ui-composer/src/composer/completion-menus";
 import { ContextUsageCard } from "@musepi/client-ui-composer/src/composer/context-dialog";
 import { DesignStyleSelect } from "@musepi/client-ui-composer/src/composer/design-styles";
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
@@ -57,6 +58,7 @@ import { QueuePanel } from "@musepi/client-ui-composer/src/composer/queue-panel"
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { SessionModeToggles } from "@musepi/client-ui-composer/src/composer/session-mode-toggles";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
+import { SlashCommandTip } from "@musepi/client-ui-composer/src/composer/slash-command-tip";
 import { QueueToggleChip, SwarmChip } from "@musepi/client-ui-composer/src/composer/status-chips";
 import { type ComposerSendPayload, useComposerSurface } from "@musepi/client-ui-composer/src/composer/surface";
 import { SwarmCardPreview } from "@musepi/client-ui-composer/src/composer/swarm-card-preview";
@@ -126,8 +128,6 @@ import { AttachMenu } from "./AttachMenu";
 import { AutoresearchPanel } from "./AutoresearchPanel";
 import { CompanionArt, useCompanionArt } from "./CompanionArt";
 import { attachmentChipActions } from "./composer/chip-actions";
-import { CompletionMenus, SlashNotice } from "./composer/completion-menus";
-import { SlashCommandTip } from "./composer/slash-command-tip";
 import { useCompletion } from "./composer/use-completion";
 import { autosize } from "./composer-autosize";
 import { DebugToolsPanel } from "./DebugToolsPanel";

@@ -9,7 +9,7 @@ import {
 	mirrorProjects,
 	removeProjectDirectory,
 	type WorkspaceStorage,
-} from "../src/lib/workspace-projects";
+} from "@musepi/client-core/src/lib/workspace-projects";
 
 function storageOf(initial: Record<string, string> = {}): WorkspaceStorage {
 	const entries = new Map(Object.entries(initial));

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { SlashEntry } from "../components/SlashRow";
-import { rankSlashEntries } from "./slash-rank";
+import type { SlashEntry } from "@musepi/client-core/src/components/SlashRow";
+import { rankSlashEntries } from "@musepi/client-core/src/lib/slash-rank";
 
 const cmd = (name: string, description?: string): SlashEntry => ({
 	name,

@@ -8,7 +8,7 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { FadeScroll } from "../../components/FadeScroll";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { durationText, TimelineOverview, type TimelineRange } from "../../components/TimelineOverview";
 import { turnEndEventOf, turnUserEventOf } from "../../components/TurnMapCanvas";
 import {

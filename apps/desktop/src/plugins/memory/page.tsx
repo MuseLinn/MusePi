@@ -3,7 +3,7 @@ import { t } from "@musepi/client-core";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { workspaceKeyLabels } from "../../lib/project-label";
+import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm } from "../../lib/prompt-dialog";
 
 /** The members this contribution renders with; declared here so the plugin
