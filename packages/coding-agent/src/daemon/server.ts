@@ -1699,9 +1699,11 @@ export class DaemonServer {
 	 * project share a `learned.md`, so a per-session key would let two reviews
 	 * fold the same change twice.
 	 *
-	 * The review itself is `enqueueMemoryConsolidation` — the same call the
-	 * startup pass and the `/memory enqueue` command use, so a background review
-	 * and a manual one cannot disagree about what "consolidated" means.
+	 * The review itself is the active backend's `enqueue` (resolved from the
+	 * session's own settings clone, so bot lanes land on their forced
+	 * musemem) — the same call the `/memory enqueue` command uses, so a
+	 * background review and a manual one cannot disagree about what
+	 * "consolidated" includes (summary fold, learned hygiene, contradictions).
 	 */
 	#scheduleMemoryReview(live: LiveSession): void {
 		const settings = this.#host.settings();
@@ -1710,15 +1712,22 @@ export class DaemonServer {
 		// The review must key and enqueue against the SAME directory the
 		// runtime derives the session's store from — the identity directory
 		// for bot/group sessions, never the raw workspace cwd.
-		const backend = String(settings.get("memory.backend") ?? "off");
+		// The SESSION's settings (lane clone for bots), not the host's: a bot
+		// session's forced musemem backend only exists on its clone, and
+		// resolving the global backend here would enqueue the wrong store.
+		const backend = String(live.agentSession.settings.get("memory.backend") ?? "off");
 		if (backend === "off") return;
 		const cwd = memoryDirectoryFor(live.cwd, live.agentSession.getMemoryScope?.());
 		this.#memoryReview.schedule({
 			key: cwd,
 			run: async () => {
-				const { enqueueMemoryConsolidation } = await import("../memories");
+				// Through the backend's own enqueue (not the bare consolidation
+				// mark) so musemem's contradiction pass runs on this idle path
+				// too — every idle trigger must mean the same "fold + tidy".
+				const { resolveMemoryBackend } = await import("../memory-backend/resolve");
 				const { getAgentDir } = await import("@musepi/pi-utils");
-				enqueueMemoryConsolidation(getAgentDir(), cwd);
+				const resolved = await resolveMemoryBackend(live.agentSession.settings);
+				await resolved.enqueue(getAgentDir(), cwd, live.agentSession);
 			},
 		});
 	}
