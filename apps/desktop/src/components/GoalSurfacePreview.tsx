@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { CSSProperties, ReactNode } from "react";
@@ -51,10 +52,12 @@ const previewRpc = {
 } as unknown as RpcClient;
 
 /** The real island pill, static: orb avatar in its working state, name and
- *  live status — the same classes and metrics ChatView renders. */
+ *  live status — the same classes and metrics ChatView renders. A real
+ *  button, like ChatView's, so the body's `:has(> .gui-agent-island:active)`
+ *  press scale plays in the preview too; it toggles nothing here. */
 function PreviewPill(): ReactNode {
 	return (
-		<span className="gui-agent-island">
+		<button type="button" className="gui-agent-island">
 			<span className="gui-agent-island-avatar" aria-hidden="true">
 				<AgentAvatar size={28} seed="goal-surface-preview" />
 			</span>
@@ -70,7 +73,7 @@ function PreviewPill(): ReactNode {
 			<span className="gui-agent-island-go" aria-hidden="true">
 				<Icon name="arrow-right-s" className="h-3 w-3" />
 			</span>
-		</span>
+		</button>
 	);
 }
 
@@ -85,6 +88,14 @@ function IslandScene({
 	onToggle(id: string): void;
 	interactive?: boolean;
 }): ReactNode {
+	const bodyRef = useRef<HTMLDivElement | null>(null);
+	// The real island springs its width when the deck/pod changes what fits;
+	// the preview runs the same hook over the same key space (open pod), so
+	// expanding a pod here widens exactly as it does on the island — the
+	// body is a centered flex item, so its auto width is fit-content and the
+	// measurement is the honest one (in-flow block fit-content would read
+	// the 520px cap for both states and never morph).
+	useMorphWidth(bodyRef, `${interactive}:${openId ?? ""}`, { maxWidth: 520 });
 	const goalPod = sessionGoalIslandPod({
 		detail: previewGoal(),
 		rpc: previewRpc,
@@ -98,6 +109,7 @@ function IslandScene({
 			    single glass surface, deck hugging the pill — the stage box is
 			    the body's own height, so nothing floats or gaps. */}
 			<div
+				ref={bodyRef}
 				className="gui-agent-island-body"
 				style={{ position: "relative", left: "auto", top: "auto", transform: "none" }}
 			>

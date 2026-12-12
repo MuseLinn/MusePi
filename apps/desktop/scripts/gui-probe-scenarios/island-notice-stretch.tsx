@@ -383,6 +383,78 @@ const scenarios = {
 		},
 	},
 
+	// The settings preview's island must morph width like the real island:
+	// toggling the goal pod inside the hover popover springs the body width
+	// (same useMorphWidth, same key space), it does not snap. Samples the
+	// popover island body's width on rAF across a pod close.
+	"goal-preview-width-transition": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { GoalSurfacePreview } = await import("../../src/components/GoalSurfacePreview");
+			const stubRpc = {
+				request: async (method: string, params: { keys?: string[] }) => {
+					if (method === "settings.get") return { "goal.surface": "island" };
+					if (params?.keys) return {};
+					return {};
+				},
+				addEventListener: () => () => {},
+			};
+			await mount(
+				<div style={{ background: "var(--bg)", width: 900, padding: 16 } as CSSProperties}>
+					<GoalSurfacePreview rpc={stubRpc as never} />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 500));
+			const eye = root.querySelector<HTMLElement>('[data-goal-preview-button="island"]');
+			if (!eye) return;
+			// A real click toggles the popover open (synthetic mouseover does
+			// not reliably drive the floating menu's React hover handlers).
+			eye.click();
+			await new Promise(resolve => setTimeout(resolve, 600));
+			const pods = [...document.querySelectorAll<HTMLElement>('.gui-island-pod[data-pod="session-goal"]')].filter(
+				el => !el.closest("[data-goal-banner]"),
+			);
+			const popPod = pods[0];
+			const popBody = popPod?.closest<HTMLElement>(".gui-agent-island-body");
+			if (!popPod || !popBody) return;
+			const widths: number[] = [];
+			const t0 = performance.now();
+			const sampled = new Promise<void>(resolve => {
+				const step = (): void => {
+					widths.push(Math.round(popBody.getBoundingClientRect().width));
+					if (performance.now() - t0 < 1000) requestAnimationFrame(step);
+					else resolve();
+				};
+				requestAnimationFrame(step);
+			});
+			setTimeout(() => popPod.click(), 150);
+			await sampled;
+			root.dataset.widthTrace = widths.join(",");
+		},
+		async measure(body: ParentNode) {
+			const host = (body.querySelector<HTMLElement>("[data-width-trace]") ?? body) as HTMLElement;
+			const trace = (host.dataset?.widthTrace ?? "")
+				.split(",")
+				.map(Number)
+				.filter(n => Number.isFinite(n) && n > 0);
+			const start = trace[0] ?? null;
+			const end = trace[trace.length - 1] ?? null;
+			const lo = start !== null && end !== null ? Math.min(start, end) : null;
+			const hi = start !== null && end !== null ? Math.max(start, end) : null;
+			return {
+				samples: trace.length,
+				start,
+				end,
+				distinct: new Set(trace).size,
+				hasIntermediate: lo !== null && hi !== null && trace.some(w => w > lo + 2 && w < hi - 2),
+			};
+		},
+		expect: {
+			hasIntermediate: true,
+		},
+	},
+
 	// The pill NEVER rests as avatar-only: neither reference island shrinks
 	// the labelled pill. The resting fold hides the DECK only (see the
 	// island-deck scenarios); at rest with nothing to say the pill keeps

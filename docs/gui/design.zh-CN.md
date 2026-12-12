@@ -82,7 +82,7 @@ lang: zh-CN
 | 已挂载但高度变化（切 tab、列表增长） | `<HeightMorph morphKey>`（`components/HeightMorph.tsx`） | 记录旧高 → 提交新内容 → 过渡高度 → 落到 `auto`；同样的 160ms 淡入按 key 重来；morph 期间用 `overflow: hidden` 裁剪，否则新内容立即填满、只看到盒子边缘移动；高度不变时跳过 pin，避免滚动条消失 |
 | 静态披露（details 折叠：错误详情、运行历史、技术细节块） | `<Disclosure>`（`client-ui-primitives`） | 摘要按钮（`aria-expanded`）+ `<Reveal>`；wrapper 带 `data-open` 供 chevron CSS。原生 `<details>` 开关是突变的，应用内折叠禁用——仅剩两类合法用途：details 当菜单（picker，自带点外/Escape 语义）与静态导出 HTML（无运行时可动效） |
 
-- **HeightMorph 铁律**：子节点直接渲染进带 ref 的外层，不包中间 div——调用方传自己的布局 class，包一层会让 grid 只剩一个子节点。morph 由共享 JS 弹簧（`client-core/lib/spring-motion`）驱动，不用 CSS transition：贝塞尔只是时间的函数，无法同时表达过冲与落定。过冲随高度差缩小，以像素封顶（2–12px）。弹簧收敛即释放 pin，不等硬上限。
+- **HeightMorph 铁律**：子节点直接渲染进带 ref 的外层，不包中间 div——调用方传自己的布局 class，包一层会让 grid 只剩一个子节点。morph 由共享 JS 弹簧（`client-core/lib/spring-motion`）驱动，不用 CSS transition：贝塞尔只是时间的函数，无法同时表达过冲与落定。过冲随高度差缩小，以像素封顶（2–12px）。弹簧收敛即释放 pin，不等硬上限。飞行途中内容到达或变高/变矮时，弹簧双向重定目标（重新锚定保持当前高度），框永远不会停在过期高度上再于释放瞬间跳变。
 - **禁止**用 `grid-template-rows: 0fr↔1fr` 折叠（单向动画，见 `useCollapse`）；分区切换是定高容器。**凭据表单这类关闭须销毁的内容改用 `HeightMorph`（key 收敛 `null`）。**- **时长**：高度/morph 240ms `cubic-bezier(0.22,1,0.36,1)`；淡入 160ms ease；KITT 1.7s 同曲线；控件状态 120–140ms `ease`。应用点：条件项、模型 tab、网格、分区切换。
 
 ### 气泡入场（已发消息，2026-11-24）

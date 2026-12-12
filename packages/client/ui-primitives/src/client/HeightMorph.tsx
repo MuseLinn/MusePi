@@ -149,10 +149,12 @@ export function HeightMorph({
 		void node.offsetHeight;
 
 		// The target is mutable: panel content often lands AFTER the morph
-		// starts (a fetch resolves mid-spring, a list grows). Retargeting on
-		// growth (in the progress callback below) keeps the spring chasing
+		// starts (a fetch resolves mid-spring, a list grows or shrinks).
+		// Retargeting in the progress callback below keeps the spring chasing
 		// the real height instead of settling at the stale one and snapping
-		// to natural layout on release — the "opens halfway, then jumps" bug.
+		// to natural layout on release — the "opens halfway, then jumps" bug,
+		// in both directions (a skeleton replaced by shorter content snapped
+		// DOWN on release the same way).
 		let targetHeight = target;
 		let fromHeight = from;
 		const spring: SpringOptions = {
@@ -182,14 +184,21 @@ export function HeightMorph({
 		stop = animateSpring(
 			spring,
 			(progress: number, _elapsed: number, velocity: number) => {
-				// Content grew mid-flight (async panel data landing): retarget
-				// and re-anchor `from` so the CURRENT height is preserved —
-				// h = from' + (T' - from') * p  =>  from' = (h - T'*p) / (1-p).
-				// scrollHeight reads the full content height under the clip.
-				const grown = node.scrollHeight;
-				if (grown > targetHeight + 1 && progress < 1) {
+				// Content changed size mid-flight (async panel data landing,
+				// either way): retarget and re-anchor `from` so the CURRENT
+				// height is preserved — h = from' + (T' - from') * p  =>
+				// from' = (h - T'*p) / (1-p). scrollHeight reads the full
+				// content height under the clip. The progress<1 guard keeps
+				// the overshoot tail (p>1) on the original target: by then
+				// the remaining travel is sub-pixel and a late retarget
+				// would only re-anchor the bounce.
+				const natural = node.scrollHeight;
+				// natural > 0: a zero read is no-layout environments (tests)
+				// or a genuinely empty body — the empty case already arrived
+				// as target 0 at measure time, so never retarget onto it.
+				if (natural > 0 && Math.abs(natural - targetHeight) > 1 && progress < 1) {
 					const current = fromHeight + (targetHeight - fromHeight) * progress;
-					targetHeight = grown;
+					targetHeight = natural;
 					fromHeight = (current - targetHeight * progress) / Math.max(0.05, 1 - progress);
 				}
 				// The height follows the spring's RAW progress, including the
