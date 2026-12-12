@@ -15,7 +15,7 @@ import {
 	messageDisplayContext,
 	normalizeDisplayContexts,
 } from "@musepi/client-core/src/messages/display-context";
-import { eventMatches, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { eventMatches, HeightMorph, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
@@ -2512,26 +2512,31 @@ export function SessionComposer({
 				}
 			>
 				<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} showHint />
-				{correctionSuggestion && (
-					<div className="gui-dictation-correction" role="status">
-						<span className="gui-dictation-correction-text">
-							{tLoose("Correction suggestion")}: “{correctionSuggestion.from}” → “{correctionSuggestion.to}”
-						</span>
-						<button type="button" className="gui-dictation-correction-btn" onClick={addCorrectionPair}>
-							{tLoose("Add as replacement")}
-						</button>
-						<button
-							type="button"
-							className="gui-dictation-correction-btn"
-							onClick={() => setCorrectionSuggestion(null)}
-						>
-							{tLoose("Dismiss")}
-						</button>
-					</div>
-				)}
-				{slashNotice && (
-					<SlashNotice level={slashNotice.level} text={slashNotice.text} markdown={slashNotice.markdown} />
-				)}
+				<HeightMorph
+					morphKey={`${correctionSuggestion ? "correction" : ""}|${slashNotice ? slashNotice.level + slashNotice.text : ""}`}
+					fade={false}
+				>
+					{correctionSuggestion && (
+						<div className="gui-dictation-correction" role="status">
+							<span className="gui-dictation-correction-text">
+								{tLoose("Correction suggestion")}: “{correctionSuggestion.from}” → “{correctionSuggestion.to}”
+							</span>
+							<button type="button" className="gui-dictation-correction-btn" onClick={addCorrectionPair}>
+								{tLoose("Add as replacement")}
+							</button>
+							<button
+								type="button"
+								className="gui-dictation-correction-btn"
+								onClick={() => setCorrectionSuggestion(null)}
+							>
+								{tLoose("Dismiss")}
+							</button>
+						</div>
+					)}
+					{slashNotice && (
+						<SlashNotice level={slashNotice.level} text={slashNotice.text} markdown={slashNotice.markdown} />
+					)}
+				</HeightMorph>
 				<SlashCommandTip text={text} commands={slashCmds} />
 				{magicKeywords.enabled && (
 					<MagicKeywordTip

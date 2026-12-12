@@ -1,4 +1,5 @@
 import { t, tLoose } from "@musepi/client-core";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { DictationRunNotice, VoiceStatusStrip } from "./action-buttons";
 import type { DictationRunInfo } from "./use-dictation";
@@ -50,30 +51,38 @@ export function VoiceOverlays({ dictation, modelKey, dialog, showHint = false }:
 			.catch(() => {});
 	};
 
+	// The overlays region stays mounted inside HeightMorph so strip /
+	// notice / error rows grow and shrink the composer with the shared
+	// spring morph instead of snapping its height (the composer frame
+	// itself has no height transition). fade stays off: the strip's own
+	// TextMorph already carries the phase change.
+	const morphKey = `${dictation.phase}|${dictation.error ? "error" : ""}|${dictation.notice ? "notice" : ""}`;
 	return (
 		<>
-			{dictation.phase !== "idle" ? (
-				<VoiceStatusStrip
-					phase={dictation.phase}
-					secondsRef={dictation.secondsRef}
-					levelRef={dictation.levelRef}
-					meta={modelKey || null}
-				/>
-			) : dictation.notice ? (
-				<DictationRunNotice info={dictation.notice} />
-			) : null}
-			{dictation.error && (
-				<div className="gui-voice-error" role="status" aria-live="polite">
-					<span className="gui-voice-error-dot" aria-hidden />
-					<span className="min-w-0 flex-1">{dictation.error}</span>
-					{rawText && (
-						<button type="button" className="gui-voice-error-copy" onClick={copyRaw}>
-							{copied ? tLoose("Copied") : tLoose("Copy raw text")}
-						</button>
-					)}
-					{showHint && <span className="gui-voice-error-hint">{t("settings.voiceEscCancel")}</span>}
-				</div>
-			)}
+			<HeightMorph morphKey={morphKey} fade={false}>
+				{dictation.phase !== "idle" ? (
+					<VoiceStatusStrip
+						phase={dictation.phase}
+						secondsRef={dictation.secondsRef}
+						levelRef={dictation.levelRef}
+						meta={modelKey || null}
+					/>
+				) : dictation.notice ? (
+					<DictationRunNotice info={dictation.notice} />
+				) : null}
+				{dictation.error && (
+					<div className="gui-voice-error" role="status" aria-live="polite">
+						<span className="gui-voice-error-dot" aria-hidden />
+						<span className="min-w-0 flex-1">{dictation.error}</span>
+						{rawText && (
+							<button type="button" className="gui-voice-error-copy" onClick={copyRaw}>
+								{copied ? tLoose("Copied") : tLoose("Copy raw text")}
+							</button>
+						)}
+						{showHint && <span className="gui-voice-error-hint">{t("settings.voiceEscCancel")}</span>}
+					</div>
+				)}
+			</HeightMorph>
 			{dialog}
 		</>
 	);
