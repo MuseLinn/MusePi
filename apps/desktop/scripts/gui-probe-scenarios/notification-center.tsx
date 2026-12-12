@@ -314,6 +314,9 @@ const scenarios = {
 		// pause/mini-chat cluster) must not move the deck.
 		capture: ".gui-header",
 		async render(root: HTMLElement) {
+			// The real shell arms liquid glass on boot (app.tsx); the live
+			// pane's edge bands and frost only exist under it.
+			ensureLiquidGlass();
 			clearNotificationHistory();
 			pushActionToast({ kind: "info", title: "Compacting context", message: "Summarising the earlier turns…" });
 			await mount(
@@ -367,6 +370,7 @@ const scenarios = {
 		// is unmeasurable, and come back to the bell's own edge afterwards.
 		capture: "body",
 		async render(root: HTMLElement) {
+			ensureLiquidGlass();
 			clearNotificationHistory();
 			await mount(
 				<div className="gui-chat-col" style={{ width: 900, height: 320 }}>
@@ -569,6 +573,7 @@ const scenarios = {
 	"notifications-toast-deck": {
 		capture: ".gui-toast-deck",
 		async render(root: HTMLElement) {
+			ensureLiquidGlass();
 			clearNotificationHistory();
 			pushActionToast({ kind: "info", title: "Compacting context", message: "Summarising the earlier turns…" });
 			pushActionToast({ kind: "warning", message: "Dictation is off" });
@@ -646,6 +651,7 @@ const scenarios = {
 	"notifications-deck-motion": {
 		capture: "body",
 		async render(root: HTMLElement) {
+			ensureLiquidGlass();
 			clearNotificationHistory();
 			pushActionToast({ kind: "info", title: "One", message: "First card" });
 			pushActionToast({ kind: "warning", title: "Two", message: "Second card" });
@@ -680,11 +686,33 @@ const scenarios = {
 			const at90 = tops();
 			await sleep(180);
 			const at270 = tops();
+			// The expanded cards carry SHORT copy — the witness for face
+			// width: the shared face must fill the pane (its 1fr copy column
+			// pushing the trailing stamp to the right edge, as in feed rows),
+			// not shrink-wrap the copy and leave dead pane at the right.
+			const firstCardEl = body.querySelector<HTMLElement>(".gui-action-toast");
+			const faceEl = firstCardEl?.querySelector<HTMLElement>(".gui-notification-face");
+			const trailingEl = faceEl?.querySelector<HTMLElement>(".gui-notification-trailing");
+			const cardBoxNow = firstCardEl?.getBoundingClientRect();
+			const faceBoxNow = faceEl?.getBoundingClientRect();
+			const trailingBoxNow = trailingEl?.getBoundingClientRect();
 			return {
 				elements: {
 					deck: Object.assign(readElement(stack ?? null) ?? {}, {
 					// Interpolated positions at 90ms that match neither endpoint.
 					animated: at90.filter((top, i) => top !== at0[i] && top !== at270[i]).length,
+					// Pane padding (12px each side) is all that may lie between
+					// the card edge and the face box.
+					faceFillDelta:
+						cardBoxNow && faceBoxNow ? Math.round(cardBoxNow.width - faceBoxNow.width) : null,
+					// The trailing border box ends at the pane's content edge:
+					// only the pane's own 12px right padding lies beyond it
+					// (the trailing column's 20px close-control reservation is
+					// padding INSIDE that box).
+					trailingGap:
+						cardBoxNow && trailingBoxNow
+							? Math.round(cardBoxNow.right - trailingBoxNow.right)
+							: null,
 				}),
 				},
 				collapsed,
@@ -700,7 +728,11 @@ const scenarios = {
 			// exact equality.
 			// Every card in the deck must be mid-flight at 90ms: one snapping card
 			// among three is still a visible snap.
-			deck: { animated: { min: 3, max: 3 } },
+			deck: {
+				animated: { min: 3, max: 3 },
+				faceFillDelta: { min: 20, max: 28 },
+				trailingGap: { min: 10, max: 14 },
+			},
 		},
 	},
 } satisfies Record<string, GuiScenario>;
