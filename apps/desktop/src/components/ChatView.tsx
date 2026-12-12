@@ -139,7 +139,7 @@ import { type UsePanelTabsResult, usePanelTabs } from "../lib/use-panel-tabs";
 import { usePointerDrag } from "../lib/use-pointer-drag";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useStore } from "../lib/use-store";
-import { morphSurfaceBack, morphSurfaceFrom } from "../lib/view-transition";
+import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import {
 	createIncrementalSpeaker,
 	getVoiceInputDevice,

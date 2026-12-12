@@ -50,9 +50,9 @@ import {
 	tickerFxPatch,
 	upgradeSampleWidget,
 } from "../../lib/board-model";
-import { tapFeedback } from "../../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
-import { morphSurfaceBack, morphSurfaceFrom, surfaceName } from "../../lib/view-transition";
+import { morphSurfaceBack, morphSurfaceFrom, surfaceName } from "@musepi/client-core/src/lib/view-transition";
 
 /**
  * BoardPage — kimi-work-style widget boards.

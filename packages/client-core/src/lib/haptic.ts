@@ -6,7 +6,11 @@
  * no-op — no IPC, no toggle meaning. Patterns: 0 generic, 1 alignment,
  * 2 level-change.
  */
-import { shellPlatform } from "./electron";
+function shellPlatform(): string {
+	if (typeof window === "undefined" || !("electronAPI" in window)) return "";
+	const api = (window as unknown as { electronAPI?: { platform?: string } }).electronAPI;
+	return (api?.platform ?? "").toLowerCase();
+}
 
 export function haptic(pattern = 0): void {
 	try {

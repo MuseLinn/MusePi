@@ -3,7 +3,7 @@ import { Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, ReactNode } from "react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { animateFlip, captureRectsByKey, type FlipPoint, takeFlipHandoff } from "@musepi/client-core/src/lib/flip";
-import { tapFeedback } from "../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { clearSessionHover, isUserFork, reportSessionHover, type SessionHoverPayload } from "./SessionHoverCard";
 import { flattenTree, sessionAncestorIds, sessionSortKey, sortSessionTree } from "./session-list-shared";
 

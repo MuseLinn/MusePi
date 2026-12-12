@@ -35,7 +35,7 @@ interface SlotProps {
 }
 
 import { HeightMorph, type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
-import { withViewTransition } from "../../lib/view-transition";
+import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 import type { OrbState } from "../../vendor/thinking-orbs";
 import { CreateRoomDialog } from "./create-room";
 import { archiveBot, hideBot, pinBot, setMainBot } from "./flags";

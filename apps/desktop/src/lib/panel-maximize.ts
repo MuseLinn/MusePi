@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom";
-import { motionDisabled } from "./view-transition";
+import { motionDisabled } from "@musepi/client-core/src/lib/view-transition";
 
 /**
  * Right-panel maximize/restore — the panel's only controller.

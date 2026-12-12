@@ -106,7 +106,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { t } from "../i18n/index.js";
 import type { CompanionMood, CompanionState } from "../lib/companion";
 import { ComposerFrame } from "../lib/composer-frame";
-import { tapFeedback } from "../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import type { SessionUsageSnapshot } from "../lib/session-usage-types";
 import {
 	COMPOSER_ACTIVITY_SLOT,
@@ -129,7 +129,7 @@ import { AutoresearchPanel } from "./AutoresearchPanel";
 import { CompanionArt, useCompanionArt } from "./CompanionArt";
 import { attachmentChipActions } from "./composer/chip-actions";
 import { useCompletion } from "./composer/use-completion";
-import { autosize } from "./composer-autosize";
+import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
 import { DebugToolsPanel } from "./DebugToolsPanel";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";
 import { ScreenshotEditorDialog } from "./ScreenshotEditorDialog";

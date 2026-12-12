@@ -24,7 +24,7 @@ import { HeightMorph } from "@musepi/client-ui-primitives";
 import { KeyRound, Lock, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { tapFeedback } from "../../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { useConfirm } from "../../lib/prompt-dialog";
 
 /** The members this contribution renders with; declared here so the plugin

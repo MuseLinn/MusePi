@@ -10,7 +10,7 @@ import { SHORTCUTS } from "@musepi/client-ui-primitives";
 import ShortcutsSettingsPage from "../../../../packages/client/ui-settings-shortcuts/page";
 import { CommandPalette } from "../../src/components/CommandPalette";
 import { ShortcutsDialog } from "../../src/components/ShortcutsDialog";
-import { morphSurfaceBack, morphSurfaceFrom } from "../../src/lib/view-transition";
+import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import { type GuiScenario, clickText, countAll, mount } from "../gui-probe-helpers";
 
 const MANY_SESSIONS = Array.from({ length: 30 }, (_, i) => ({ id: `s-${i}`, label: `Session number ${i}` }));

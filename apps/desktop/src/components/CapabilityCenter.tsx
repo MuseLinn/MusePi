@@ -25,7 +25,7 @@ import { createPortal } from "react-dom";
 import { useConfirm } from "../lib/prompt-dialog";
 import { lookupSkillMarketIcon } from "../lib/skill-market";
 import { extensionDisplayName } from "../lib/slot-host";
-import { morphSurfaceFrom, surfaceName, withViewTransition } from "../lib/view-transition";
+import { morphSurfaceFrom, surfaceName, withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 import { StateIcon } from "./StateIcon";
 
 /**

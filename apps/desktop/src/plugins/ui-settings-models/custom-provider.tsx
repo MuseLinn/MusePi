@@ -21,7 +21,7 @@ import { ScrollEdgeBlur } from "../../components/ScrollEdgeBlur";
 import { reportRequestFailure } from "../../lib/report-request-failure";
 import { addProviderModels } from "../../lib/rpc-commands";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
-import { morphSurfaceBack, morphSurfaceFrom } from "../../lib/view-transition";
+import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 
 export interface CustomProvider {
 	name: string;

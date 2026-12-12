@@ -27,7 +27,7 @@ import * as scheduledTaskNav from "./scheduled-task-nav";
 import * as suggestions from "./suggestions";
 import * as tooltips from "./tooltips";
 import * as updateUx from "./update-ux";
-import * as viewTransition from "./view-transition";
+import * as viewTransition from "@musepi/client-core/src/lib/view-transition";
 
 /**
  * Instances a compiled plugin binds to through `window.MusePiHostModules`.

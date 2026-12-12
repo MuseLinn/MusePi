@@ -1,5 +1,8 @@
 import type { ComposerEditorHandle } from "@musepi/client-core/src/components/composer/composer-editor-types";
-import { getComposerHeightLimit, isComposerContentCapped } from "./composer-height-limit";
+import {
+	getComposerHeightLimit,
+	isComposerContentCapped,
+} from "@musepi/client-ui-composer/src/composer/composer-height-limit";
 
 const LINE_PX = 20;
 const PAD_Y = 16;

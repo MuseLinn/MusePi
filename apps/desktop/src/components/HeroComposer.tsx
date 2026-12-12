@@ -106,7 +106,7 @@ import {
 import { attachmentChipActions } from "./composer/chip-actions";
 import { TemplateRail } from "./composer/template-rail";
 import { useCompletion } from "./composer/use-completion";
-import { autosize } from "./composer-autosize";
+import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
 import { MemoryModeChip, type SessionMemoryMode } from "./MemoryModePicker";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";
 import { ONBOARDING_PROVIDER_STEP } from "./OnboardingOverlay";

@@ -8,7 +8,7 @@ import { publishCapabilityNav } from "../../src/lib/capability-nav";
 import { publishTaskNav } from "../../src/lib/scheduled-task-nav";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
-import { morphSurfaceClip, withViewTransition } from "../../src/lib/view-transition";
+import { morphSurfaceClip, withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 
 const PANE_W = 256;
 

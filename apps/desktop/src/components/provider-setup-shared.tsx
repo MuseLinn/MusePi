@@ -19,8 +19,8 @@ import { t } from "@musepi/client-core";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import type { ReactNode, RefObject } from "react";
 import { useState } from "react";
-import { tapFeedback } from "../lib/haptic";
-import { morphSurfaceBack } from "../lib/view-transition";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { morphSurfaceBack } from "@musepi/client-core/src/lib/view-transition";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
 
 /** One-tap fills for common OpenAI-compatible providers — the object of

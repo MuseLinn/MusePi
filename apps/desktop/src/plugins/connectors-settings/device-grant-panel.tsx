@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DeviceCode } from "../../components/DeviceCode";
 import { openExternalUrl } from "../../lib/electron";
-import { tapFeedback } from "../../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 
 /**
  * A device-grant sign-in.

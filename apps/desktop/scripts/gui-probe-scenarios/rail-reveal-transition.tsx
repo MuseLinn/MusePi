@@ -14,7 +14,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { AppRail } from "../../src/components/AppRail";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
-import { withViewTransition } from "../../src/lib/view-transition";
+import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 
 type Call = { surfaceOnly: boolean; classes: string[] };
 

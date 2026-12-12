@@ -10,7 +10,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openExternalUrl } from "../../lib/electron";
-import { tapFeedback } from "../../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 
 export interface OAuthFlowStatus {
 	flowId: string;

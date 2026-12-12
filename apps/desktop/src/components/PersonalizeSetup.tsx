@@ -30,7 +30,7 @@ import {
 	setCompanionAccessory,
 	setCompanionDecorFlag,
 } from "../lib/companion-decor";
-import { tapFeedback } from "../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { AVATAR_PRESETS, avatarPresetId } from "./avatar-presets";
 import { CompanionArt } from "./CompanionArt";
 

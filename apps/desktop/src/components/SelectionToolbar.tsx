@@ -11,7 +11,7 @@ import type { ChatQuoteAnchor, OfficeQuoteAnchor, PdfQuoteAnchor } from "@musepi
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { tapFeedback } from "../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { MENU_ANIM_MS } from "./MenuPopup";
 

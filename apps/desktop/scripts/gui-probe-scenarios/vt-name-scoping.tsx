@@ -13,7 +13,7 @@
  * the helper, so the read lands inside the window.
  */
 import type { CSSProperties } from "react";
-import { withViewTransition } from "../../src/lib/view-transition";
+import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 

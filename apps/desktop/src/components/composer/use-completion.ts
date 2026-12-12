@@ -11,7 +11,7 @@ import { rankSlashEntries } from "@musepi/client-core/src/lib/slash-rank";
 import type { AtBotEntry, SessionCompletionEntry } from "@musepi/client-ui-composer/src/composer/completion-menus";
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
-import { autosize } from "../composer-autosize";
+import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
 import type { SessionListNode } from "../SessionList";
 import type { SlashEntry } from "@musepi/client-core/src/components/SlashRow";
 

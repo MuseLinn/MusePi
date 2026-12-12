@@ -4,7 +4,7 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 import type { McpItem } from "../../components/settings-sections/shared";
-import { tapFeedback } from "../../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

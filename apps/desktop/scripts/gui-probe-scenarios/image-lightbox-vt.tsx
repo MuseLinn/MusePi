@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ImageLightbox, Markdown, unmarkImageOrigin } from "@musepi/client-core";
-import { morphSurfaceBack, morphSurfaceFrom } from "../../src/lib/view-transition";
+import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 

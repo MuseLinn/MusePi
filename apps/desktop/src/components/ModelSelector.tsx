@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { matchesModelQuery } from "../lib/fuzzy-model-match";
-import { tapFeedback } from "../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { reportRequestFailure } from "../lib/report-request-failure";
 import { setSessionModel } from "../lib/rpc-commands";
 import { useSlidingThumb } from "../lib/use-sliding-thumb";

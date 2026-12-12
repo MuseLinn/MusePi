@@ -20,7 +20,7 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import type { SlotComponentProps } from "../lib/slot-host";
-import { withViewTransition } from "../lib/view-transition";
+import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 import { AgentAvatar } from "./AgentAvatar";
 import { RoutineList, type RoutineView, routinesFor } from "./Routines";
 

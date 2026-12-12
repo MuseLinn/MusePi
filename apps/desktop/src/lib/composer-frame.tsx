@@ -14,7 +14,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BorderBeam } from "../vendor/border-beam";
 import { type CompanionInteraction, randomCompanionInteraction } from "./companion";
-import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "./view-transition";
+import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "@musepi/client-core/src/lib/view-transition";
 
 /**
  * Shared composer container (welcome + in-session parity): one frame shell

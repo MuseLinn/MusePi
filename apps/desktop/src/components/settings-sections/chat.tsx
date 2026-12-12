@@ -17,7 +17,7 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { AUTO_OPEN_GIT_KEY, setAutoOpenGit } from "../../lib/auto-open-git";
-import { tapFeedback } from "../../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { useChatHighlight } from "../../lib/highlight";
 import { HOVER_CARD_ENABLED_KEY, setHoverCardEnabled } from "../../lib/hover-card-pref";
 import { SESSION_TABS_CHANGED_EVENT, SESSION_TABS_ENABLED_KEY } from "../../lib/session-tabs";

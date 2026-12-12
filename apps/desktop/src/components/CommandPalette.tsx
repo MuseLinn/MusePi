@@ -8,7 +8,7 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { tapFeedback } from "../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { matchSettingRows, useSettingSearchRows } from "../lib/settings-search";
 import { useFocusTrap } from "../lib/use-focus-trap";
 import { useScrollShadow } from "../lib/use-scroll-shadow";

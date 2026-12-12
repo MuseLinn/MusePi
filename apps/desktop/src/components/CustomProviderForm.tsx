@@ -14,7 +14,7 @@ import { t } from "@musepi/client-core";
 import { FoldRegion, GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { morphSurfaceFrom } from "../lib/view-transition";
+import { morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import { EndpointCandidatesDialog, QuickProviderChips, URL_HINTS, useEndpointModels } from "./provider-setup-shared";
 
 export const PROVIDER_APIS = ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"];

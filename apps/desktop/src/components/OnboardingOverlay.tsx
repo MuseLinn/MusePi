@@ -40,7 +40,7 @@ import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { PET_CHANGED_EVENT } from "../lib/companion-events";
-import { tapFeedback } from "../lib/haptic";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { DONE_KEY, onboardingPending } from "../lib/onboarding";
 import { usePrompt } from "../lib/prompt-dialog";
 import { reportRequestFailure } from "../lib/report-request-failure";
