@@ -1,6 +1,14 @@
 {
 	"fields": [
 		{
+			"key": "providerName",
+			"type": "string",
+			"label": "providerName",
+			"restart": "session",
+			"default": "",
+			"description": "注册名；留空使用默认名 codebuddy。"
+		},
+		{
 			"key": "executable",
 			"type": "string",
 			"label": "executable",
@@ -44,6 +52,8 @@
 			"label": "disposeGraceMs",
 			"restart": "session",
 			"default": 3000,
+			"min": 0,
+			"max": 2147483647,
 			"description": "退出宽限（毫秒）"
 		}
 	]
