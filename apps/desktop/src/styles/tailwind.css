@@ -10,3 +10,7 @@
  * silently regenerates an empty utility sheet. */
 @source "../**/*.{ts,tsx}";
 @source "../../../../packages/client-core/src/**/*.{ts,tsx}";
+/* The ui-* capability packages: surface components live there now, and a
+ * utility used only inside one of them must still reach the sheet or the
+ * layout silently loses that class (measured widths, flips). */
+@source "../../../../packages/client/**/*.{ts,tsx}";
