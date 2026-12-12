@@ -45,6 +45,7 @@ export const BUILTIN_TOOL_NAMES = [
 	"request_secret",
 	"list_secrets",
 	"connector_catalog",
+	"settings",
 	"web_search",
 	"write",
 	"memory_edit",

@@ -52,6 +52,7 @@ import { ReadTool } from "./read";
 import { RequestLoginTool } from "./request-login";
 import { RequestSecretTool } from "./request-secret";
 import { SecurityScanTool } from "./security-scan";
+import { SettingsTool } from "./settings";
 import {
 	TerminalCloseTool,
 	TerminalListTool,
@@ -173,6 +174,7 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	// session starts, so the toggle only applies to sessions created after it.
 	notify_user: s => (s.settings.get("notifyUser") ? new NotifyUserTool(s) : null),
 	connector_catalog: () => new ConnectorCatalogTool(),
+	settings: s => new SettingsTool(s),
 	web_search: s => new WebSearchTool(s),
 	write: s => new WriteTool(s),
 	memory_edit: MemoryEditTool.createIf,

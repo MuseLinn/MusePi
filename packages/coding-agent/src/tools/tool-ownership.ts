@@ -265,6 +265,7 @@ export const TOOL_OWNERS: Readonly<Record<string, ToolOwner>> = {
 	list_secrets: { domain: "tool", id: "list" },
 	debug: { domain: "tool", id: "debug" },
 	connector_catalog: { domain: "tool", id: "catalog" },
+	settings: { domain: "tool", id: "settings" },
 	// Memory tools: each is its own component in the memory-tools package, so a
 	// deployment can ship the read side without the write side.
 	retain: { domain: "memory", id: "retain" },
