@@ -83,7 +83,7 @@
 	flex-wrap: nowrap;
 	overflow: visible;
 	border-bottom: 1px solid var(--glass-border);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 }
@@ -140,7 +140,7 @@
 	padding: 0;
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-lg);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	box-shadow: var(--glass-shadow);
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
@@ -206,7 +206,7 @@
 	z-index: var(--z-dropdown);
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-lg);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	box-shadow: var(--glass-shadow);
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));

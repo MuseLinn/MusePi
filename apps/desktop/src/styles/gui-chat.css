@@ -650,7 +650,7 @@
 	padding: 6px 9px;
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-lg);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	box-shadow: var(--glass-shadow);
@@ -1198,7 +1198,7 @@ html.gui-vt-surface-only::view-transition-new(root),
 /* ── Progressive-blur edge bands (2026-11-08) ──────────────────────────
  * The old bands painted an OPAQUE slab of `--gui-card-surface-fade`. That
  * read as a hard color step against the chat head (which shows the card's
- * glass composite + sheen + rim) and hid 24–32px of transcript outright.
+ * glass composite + rim) and hid 24–32px of transcript outright.
  *
  * Now each band stacks THREE sibling backdrop layers: 2px across the whole
  * band, 6px over the inner 62%, 14px over the inner 34%. Sibling
@@ -8970,7 +8970,7 @@ html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 	overscroll-behavior: contain;
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-xl);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	box-shadow: var(--glass-shadow);

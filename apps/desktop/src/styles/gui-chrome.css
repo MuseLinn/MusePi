@@ -2707,7 +2707,7 @@
 	flex-wrap: nowrap;
 	overflow: visible;
 	border-bottom: 1px solid var(--glass-border);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 }
@@ -2825,7 +2825,7 @@
 .gui-filepane-markdown-editor .milkdown .milkdown-link-preview,
 .gui-filepane-markdown-editor .milkdown .milkdown-link-edit {
 	border: 1px solid var(--glass-border);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	box-shadow: var(--glass-shadow);
@@ -2897,7 +2897,7 @@
 	--vscode-peekViewTitle-background: transparent;
 	border: 1px solid var(--glass-border) !important;
 	border-radius: var(--radius-xl);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	box-shadow: var(--glass-shadow);
@@ -2928,7 +2928,7 @@
 	height: auto;
 	border: 1px solid var(--glass-border) !important;
 	border-radius: var(--radius-lg);
-	background: var(--glass-sheen), var(--glass-bg-strong) !important;
+	background: var(--glass-bg-strong) !important;
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	box-shadow: var(--glass-shadow) !important;

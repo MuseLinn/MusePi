@@ -214,7 +214,7 @@
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-full);
 	height: var(--pet-quickbar-control, 24px);
-	background: var(--glass-sheen), color-mix(in oklab, var(--glass-bg-strong) 95%, var(--pet-surface));
+	background: color-mix(in oklab, var(--glass-bg-strong) 95%, var(--pet-surface));
 	box-shadow: var(--pet-bubble-shadow);
 	overflow: hidden;
 	pointer-events: auto;
@@ -783,11 +783,11 @@
 	border-radius: var(--radius-xl);
 	/* Transparent desktop windows cannot reliably sample the OS wallpaper.
 	 * The base stays near-opaque so message text reads over whatever is behind
-	 * the pet; the sheen keeps the glass edge without washing the content out.
-	 * A package theme replaces only the base and border; the sheen, geometry,
-	 * semantic status colors and default glass recipe remain application-owned. */
-	background: var(--glass-sheen),
-		var(--pet-package-bubble-bg, color-mix(in oklab, var(--glass-bg-strong) 95%, var(--pet-surface)));
+	 * the pet; the flat fill keeps the glass edge without washing the content
+	 * out. A package theme replaces only the base and border; the geometry,
+	 * semantic status colors and default glass recipe remain
+	 * application-owned. */
+	background: var(--pet-package-bubble-bg, color-mix(in oklab, var(--glass-bg-strong) 95%, var(--pet-surface)));
 	box-shadow: var(--pet-bubble-shadow);
 	pointer-events: auto;
 	transition:
@@ -798,8 +798,7 @@
 
 .pet-bubble:hover,
 .pet-bubble:focus-within {
-	background: var(--glass-sheen),
-		color-mix(in oklab, var(--pet-package-bubble-bg, var(--glass-bg-strong)) 97%, var(--color-text) 3%);
+	background: color-mix(in oklab, var(--pet-package-bubble-bg, var(--glass-bg-strong)) 97%, var(--color-text) 3%);
 }
 
 /* How many quick actions the card renders — the card reserves exactly that
@@ -841,7 +840,7 @@
 	padding: 1px 8px;
 	border: 1px solid var(--glass-border);
 	border-radius: 999px;
-	background: var(--glass-sheen), color-mix(in oklab, var(--glass-bg-strong) 72%, var(--pet-chip-bg));
+	background: color-mix(in oklab, var(--glass-bg-strong) 72%, var(--pet-chip-bg));
 	box-shadow:
 		inset 0 1px 0 var(--glass-edge-hi),
 		inset 0 -1px 0 var(--glass-edge-lo);
@@ -863,7 +862,7 @@
 	bottom: 0;
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-xl);
-	background: var(--glass-sheen), color-mix(in oklab, var(--glass-bg) 76%, var(--pet-surface));
+	background: color-mix(in oklab, var(--glass-bg) 76%, var(--pet-surface));
 	box-shadow:
 		inset 0 1px 0 var(--glass-edge-hi),
 		inset 0 -1px 0 var(--glass-edge-lo);
@@ -1031,7 +1030,7 @@
 	padding: 3px 9px;
 	border: 1px solid var(--glass-border);
 	border-radius: 999px;
-	background: var(--glass-sheen), color-mix(in oklab, var(--glass-bg-strong) 95%, var(--pet-panel-bg));
+	background: color-mix(in oklab, var(--glass-bg-strong) 95%, var(--pet-panel-bg));
 	box-shadow: var(--pet-bubble-shadow);
 	color: color-mix(in oklab, var(--color-text) 72%, transparent);
 	font-size: 11px;
@@ -1044,7 +1043,7 @@
 }
 
 .pet-bubbles__clear:hover {
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	color: var(--color-text);
 }
 
@@ -1097,7 +1096,7 @@
 	place-items: center;
 	border: 1px solid var(--glass-border);
 	border-radius: 999px;
-	background: var(--glass-sheen), color-mix(in oklab, var(--glass-bg) 62%, var(--pet-chip-bg));
+	background: color-mix(in oklab, var(--glass-bg) 62%, var(--pet-chip-bg));
 	box-shadow:
 		inset 0 1px 0 var(--glass-edge-hi),
 		inset 0 -1px 0 var(--glass-edge-lo);
@@ -1112,7 +1111,7 @@
 }
 
 .pet-bubble__action:hover {
-	background: var(--glass-sheen), color-mix(in oklab, var(--glass-bg-strong) 68%, var(--pet-chip-bg-hover));
+	background: color-mix(in oklab, var(--glass-bg-strong) 68%, var(--pet-chip-bg-hover));
 	transform: translateY(-1px);
 }
 
@@ -1164,7 +1163,7 @@
 	overflow: hidden;
 	border: 1px solid var(--glass-border);
 	border-radius: 999px;
-	background: var(--glass-sheen), color-mix(in oklab, var(--glass-bg) 60%, var(--pet-panel-bg));
+	background: color-mix(in oklab, var(--glass-bg) 60%, var(--pet-panel-bg));
 	box-shadow:
 		inset 0 1px 0 var(--glass-edge-hi),
 		inset 0 -1px 0 var(--glass-edge-lo);
@@ -1342,7 +1341,7 @@
 	place-items: center;
 	border: 1px solid var(--glass-border);
 	border-radius: 999px;
-	background: var(--glass-sheen), color-mix(in oklab, var(--glass-bg-strong) 95%, var(--pet-surface));
+	background: color-mix(in oklab, var(--glass-bg-strong) 95%, var(--pet-surface));
 	color: var(--color-text);
 	font-size: 13px;
 	font-weight: 700;
@@ -1355,7 +1354,7 @@
 }
 
 .pet-window__badge:hover {
-	background: var(--glass-sheen), color-mix(in oklab, var(--glass-bg-strong) 94%, var(--color-text) 6%);
+	background: color-mix(in oklab, var(--glass-bg-strong) 94%, var(--color-text) 6%);
 }
 
 .pet-window__badge--hidden {

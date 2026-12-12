@@ -61,8 +61,8 @@
 	font-size: var(--ui-font-size-xs);
 	line-height: 16px;
 	cursor: pointer;
-	/* Material (glass fill + rim + sheen + hover/press) lives in the
-	 * footer-pill family, gui-composer.css — 批次 C1 材质一元化. */
+	/* Material (flat glass fill + rim + hover/press, no sheen wash) lives in
+	 * the footer-pill family, gui-composer.css — 批次 C1 材质一元化. */
 	/* Entrance pop when the mode turns on (composer row). */
 	animation: gui-chip-in var(--gui-motion-chip) var(--spring);
 }
@@ -1467,21 +1467,6 @@
 	box-shadow: var(--glass-shadow);
 	overflow: hidden;
 	animation: gui-cap-drawer-in 240ms var(--spring-liquid, var(--spring)) both;
-}
-
-/* Diagonal specular wash (sheen) — same as .gui-dialog::before; content
- * lifts above it via the `> *` rescue. */
-.gui-cap-drawer::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	z-index: 0;
-	pointer-events: none;
-	background: var(--glass-sheen);
-}
-.gui-cap-drawer > * {
-	position: relative;
-	z-index: 1;
 }
 
 .gui-cap-drawer-root--closing .gui-cap-drawer {
@@ -5820,22 +5805,6 @@
 		transform 120ms var(--spring-liquid);
 }
 
-/* Same sheen wash as the composer pill family: one material, one rule. */
-.gui-skill-market-chip::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	background: var(--glass-sheen);
-	pointer-events: none;
-	z-index: 0;
-}
-
-.gui-skill-market-chip > * {
-	position: relative;
-	z-index: 1;
-}
-
 .gui-skill-market-chip:hover {
 	color: var(--color-text);
 	background-color: var(--glass-bg-strong);
@@ -5994,7 +5963,7 @@
 	color: var(--color-text-faint);
 }
 
-/* 「+ 添加技能」对话框：L3 玻璃底、边框、sheen 与共享阴影；
+/* 「+ 添加技能」对话框：L3 平玻璃底、边框与共享阴影（无渐变洗层）；
  * z-index 3000，220ms 入场 / 140ms 退场，closing 后由 JS 卸载。
  * 卡片点开的技能详情不走这里 —— 它是复用 gui-cap-drawer* 的右侧抽屉。 */
 .gui-skill-market-dialog-backdrop {
@@ -6027,20 +5996,6 @@
 	overflow: hidden;
 	animation: gui-skill-market-dialog-in 220ms var(--spring) both;
 	outline: none;
-}
-
-/* Diagonal specular wash (sheen) — .gui-dialog / .gui-cap-drawer 同款。 */
-.gui-skill-market-dialog::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	z-index: 0;
-	pointer-events: none;
-	background: var(--glass-sheen);
-}
-.gui-skill-market-dialog > * {
-	position: relative;
-	z-index: 1;
 }
 
 .gui-skill-market-dialog-backdrop--closing {
@@ -7586,7 +7541,7 @@ button.traj-error-note:hover {
 	scrollbar-gutter: stable;
 	border: 1px solid var(--glass-border, var(--border));
 	border-radius: var(--radius-xl);
-	background: var(--glass-sheen), var(--glass-bg);
+	background: var(--glass-bg);
 	box-shadow: var(--glass-shadow);
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
@@ -7618,7 +7573,7 @@ button.traj-error-note:hover {
 	width: min(460px, calc(100vw - 16px));
 	padding: 0;
 	border: 1px solid var(--glass-border, var(--border));
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	box-shadow: var(--glass-shadow);
 }
 

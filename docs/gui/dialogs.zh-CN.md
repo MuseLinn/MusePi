@@ -168,7 +168,7 @@ lang: zh-CN
 
 | 类型 | 层 | 材质 | 成员 |
 | --- | --- | --- | --- |
-| 模态对话框 | z-3000 | L3 玻璃（`--glass-bg-strong` + 双缘 + sheen + 阴影） | 所有 `DialogFrame` 模态、`TaskModal` |
+| 模态对话框 | z-3000 | L3 玻璃（`--glass-bg-strong` + 双缘 + 阴影） | 所有 `DialogFrame` 模态、`TaskModal` |
 | 命令面板 | z-4000 | L3 玻璃，必须压过所有模态 | `CommandPalette` |
 | 系统级阻断 | z-9999 | 不透明遮罩 | `GlobalPauseOverlay`、未来的强制更新层 |
 | Tour / 引导 | z-200，卡 z-210 | L2 玻璃 + 重 scrim | 引导家族、tour、reward |
@@ -206,7 +206,7 @@ lang: zh-CN
 
 ### 材质与降级
 
-对话框、TaskModal、命令面板与确认卡都是 **L3 浮层**：`--glass-bg-strong` + 描边 + 完整上下双缘 + `--glass-sheen` + `--glass-shadow`。玻璃归容器；卡内内容保持纸质手感。降低透明度时保留实心表面与双缘；减弱动效时入场与出场都变成即时。
+对话框、TaskModal、命令面板与确认卡都是 **L3 浮层**：平色 `--glass-bg-strong` 底 + 描边 + 完整上下双缘 + `--glass-shadow`（不再叠对角渐变洗层——平底 + 边缘光带即材质本身）。玻璃归容器；卡内内容保持纸质手感。降低透明度时保留实心表面与双缘；减弱动效时入场与出场都变成即时。
 
 厚度跟随玻璃阶梯（见 `components.md` 的 Glass pane 节）：对话框落在 **thick** 档（`--glass-blur-thick`，14px），悬浮菜单/弹出层在 **regular** 档（8px）——从对话框里打开的菜单会比身后的模态更轻。危险确认带 `.gui-dialog--danger`：危险色以 pane 修饰的份额混进填充与边框，警告写在材质里，不只写在按钮文案上。
 

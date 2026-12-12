@@ -266,22 +266,18 @@
 	--blur-2xl: 20px;
 	--blur-3xl: 24px;
 
-	/* liquid-glass elevation — the specular "water" pass layered on top of
-	 * the blur ladder: translucent fill, a bright inner top edge with a dim
-	 * bottom echo (the refractive rim), a diagonal sheen wash, and a lifted
-	 * shadow. Pair with --spring-liquid (overshoot spring) for entrances,
-	 * menus and presses so surfaces feel fluid instead of linear. */
+	/* liquid-glass elevation — the material layered on top of the blur
+	 * ladder: flat translucent fill, a bright inner top edge with a dim
+	 * bottom echo (the refractive rim), and a lifted shadow. No gradient
+	 * wash: the diagonal sheen layer was retired — at card scale it read as
+	 * a cheap gradient panel, and the flat fill + rim is the material.
+	 * Pair with --spring-liquid (overshoot spring) for entrances, menus
+	 * and presses so surfaces feel fluid instead of linear. */
 	--glass-bg: oklch(1 0 0 / 7%);
 	--glass-bg-strong: oklch(1 0 0 / 11%);
 	--glass-border: oklch(1 0 0 / 15%);
 	--glass-edge-hi: oklch(1 0 0 / 30%);
 	--glass-edge-lo: oklch(1 0 0 / 7%);
-	--glass-sheen: linear-gradient(
-		165deg,
-		oklch(1 0 0 / 14%) 0%,
-		oklch(1 0 0 / 4%) 30%,
-		oklch(1 0 0 / 0%) 58%
-	);
 	--glass-shadow:
 		0 24px 60px oklch(0 0 0 / 45%),
 		inset 0 1px 0 oklch(1 0 0 / 30%),
@@ -544,12 +540,6 @@
 	--glass-border: oklch(1 0 0 / 65%);
 	--glass-edge-hi: oklch(1 0 0 / 92%);
 	--glass-edge-lo: oklch(0.4 0.02 60 / 10%);
-	--glass-sheen: linear-gradient(
-		165deg,
-		oklch(1 0 0 / 70%) 0%,
-		oklch(1 0 0 / 22%) 32%,
-		oklch(1 0 0 / 0%) 58%
-	);
 	--glass-shadow:
 		0 24px 60px oklch(0.3 0.02 60 / 18%),
 		inset 0 1px 0 oklch(1 0 0 / 92%),
@@ -687,12 +677,6 @@
 		--glass-border: oklch(1 0 0 / 65%);
 		--glass-edge-hi: oklch(1 0 0 / 92%);
 		--glass-edge-lo: oklch(0.4 0.02 60 / 10%);
-		--glass-sheen: linear-gradient(
-			165deg,
-			oklch(1 0 0 / 70%) 0%,
-			oklch(1 0 0 / 22%) 32%,
-			oklch(1 0 0 / 0%) 58%
-		);
 		--glass-shadow:
 			0 24px 60px oklch(0.3 0.02 60 / 18%),
 			inset 0 1px 0 oklch(1 0 0 / 92%),

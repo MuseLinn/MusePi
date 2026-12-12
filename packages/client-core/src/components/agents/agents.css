@@ -391,7 +391,7 @@
 	flex-direction: column;
 	width: min(440px, 92vw);
 	border-left: 1px solid var(--glass-border);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	-webkit-backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	box-shadow: var(--glass-shadow);

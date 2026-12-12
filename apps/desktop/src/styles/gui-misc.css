@@ -556,7 +556,7 @@
 	height: 62px;
 	border: 1px solid color-mix(in oklab, var(--accent) 38%, var(--glass-border));
 	border-radius: 50%;
-	background: var(--glass-sheen), color-mix(in oklab, var(--accent) 10%, var(--glass-bg-strong));
+	background: color-mix(in oklab, var(--accent) 10%, var(--glass-bg-strong));
 	box-shadow: inset 0 1px 0 var(--glass-edge-hi), 0 10px 28px color-mix(in oklab, var(--accent) 14%, transparent);
 	color: var(--accent);
 }
@@ -2165,7 +2165,7 @@
 	padding: 11px 13px;
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-xl);
-	background: var(--glass-sheen), color-mix(in oklab, var(--glass-bg-strong) 92%, var(--color-surface));
+	background: color-mix(in oklab, var(--glass-bg-strong) 92%, var(--color-surface));
 	box-shadow: var(--glass-shadow);
 	color: var(--fg);
 }

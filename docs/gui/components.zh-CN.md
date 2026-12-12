@@ -181,7 +181,7 @@ scope:
 
 **入场为什么不做淡入。** 配方的隐藏态是基础 `opacity: 0`，`--entered` 一步翻到 1，关键帧只动 transform。这是仓库里每张磨砂浮层共同的实测规则：在 `backdrop-filter` 元素上动画 opacity，会让 Chromium 的真实屏幕合成器跳过 backdrop 采样，卡片整段淡入期间读起来就是普通半透明，动画结束才"突然变毛玻璃"。CDP 截图走离屏合成，仍然显示模糊，所以这件事用样式探针测不出来——见 `docs/gui/design.md`（两阶段入场）与 `docs/gui/implementation.md` §6.5，以及三个在用样例（`.gui-menu-popup`、`.gui-board-focus`、`.gui-suggest-chip--expand`——后者的模糊入场落在 chip 自己的标签上，pane 只做位移）。配方是之后每个浮层要照抄的东西，所以它承载这条规则，而不是重新推导。
 
-**不透明回落也是配方的一部分。** `packages/client-core/src/styles/overlay-fallback.css` 在所有组件样式表之后加载，在三种情况下把半透明填充换成 `--color-surface-raised` 加 sheen 并去掉 `backdrop-filter`：`[data-platform="win32"]`、`prefers-reduced-transparency: reduce` 与 `@supports not (backdrop-filter: …)`。它写的是 **`.gui-hover-card`** 而不是某一张卡，所以第三张用配方的卡不需要改这个文件。win32 与减弱透明度两个分支由 `hover-card-geometry.test.ts` 按计算样式对两张卡逐一验证（同一条测试还验证离开这些分支时玻璃态保持不变）；`@supports` 分支在支持该特性的浏览器里无法强制触发，但它与其他两个分支共用同一份选择器列表。
+**不透明回落也是配方的一部分。** `packages/client-core/src/styles/overlay-fallback.css` 在所有组件样式表之后加载，在三种情况下把半透明填充换成平色不透明的 `--color-surface-raised` 并去掉 `backdrop-filter`：`[data-platform="win32"]`、`prefers-reduced-transparency: reduce` 与 `@supports not (backdrop-filter: …)`。它写的是 **`.gui-hover-card`** 而不是某一张卡，所以第三张用配方的卡不需要改这个文件。win32 与减弱透明度两个分支由 `hover-card-geometry.test.ts` 按计算样式对两张卡逐一验证（同一条测试还验证离开这些分支时玻璃态保持不变）；`@supports` 分支在支持该特性的浏览器里无法强制触发，但它与其他两个分支共用同一份选择器列表。
 
 契约：`apps/desktop/test/project-hover-card.test.tsx`（状态、portal、翻转）、`apps/desktop/test/session-fork-badge.test.tsx`（会话卡的「分叉自」行）与 `apps/desktop/test/hover-card-geometry.test.ts`（真实 Chromium：两张卡的内边距、行步进、标题截断、入场只动 transform、两阶段隐藏帧、减弱动效直接落位、目录行整行可点，以及 win32 / 减弱透明度下的不透明回落）。
 

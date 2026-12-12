@@ -39,14 +39,16 @@ function declaration(body: string, name: string): string {
 }
 
 describe("both tour cards paint the same L3 glass", () => {
-	test("the what's-new card keeps the sheen and the translucent strong fill", () => {
+	test("the what's-new card keeps the flat translucent strong fill, no gradient wash", () => {
 		const body = rule(read(WIDGETS), ".gui-announcement-card");
 		expect(body, "no .gui-announcement-card block").not.toBeNull();
 		const background = declaration(body!, "background");
-		expect(background).toContain("var(--glass-sheen)");
+		// The diagonal sheen layer is retired everywhere (flat fill + rim is
+		// the material now); the accent wash above the fill stays artwork.
+		expect(background).not.toContain("var(--glass-sheen)");
 		expect(background).toContain("var(--glass-bg-strong)");
 		// An opaque fill would erase the glass on macOS only: the platform
-		// fallback in overlay-fallback.css re-adds sheen on win32/Linux.
+		// fallback in overlay-fallback.css solidifies the fill on win32/Linux.
 		expect(background).not.toContain("var(--bg-raised)");
 		expect(declaration(body!, "background-color")).toBe("");
 	});

@@ -112,7 +112,7 @@
 	padding: 14px 16px;
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-xl);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	-webkit-backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	box-shadow: var(--glass-shadow);
@@ -247,7 +247,7 @@
 	overflow: hidden;
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-xl);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	-webkit-backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	box-shadow: var(--glass-shadow);
@@ -349,7 +349,7 @@
 	padding: 4px;
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-xl);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	-webkit-backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	box-shadow: var(--glass-shadow);
@@ -1053,7 +1053,6 @@
 	border: 0.5px solid var(--glass-border);
 	border-radius: var(--radius-xl);
 	background:
-		var(--glass-sheen),
 		color-mix(in oklab, var(--color-surface-raised) 48%, transparent);
 	box-shadow: var(--glass-pane-shadow, var(--shadow-overlay));
 	container-type: inline-size;
@@ -2016,7 +2015,7 @@
 	padding: 4px 9px;
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-md);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	-webkit-backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	box-shadow: var(--glass-shadow);
@@ -2102,7 +2101,7 @@
 	padding: 10px 12px;
 	font-size: var(--ui-font-size-xs);
 	color: var(--fg);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	-webkit-backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	border: 1px solid var(--glass-border);
@@ -2986,7 +2985,7 @@
 	max-width: 520px;
 	gap: 20px;
 	padding: 28px 32px;
-	background: var(--glass-sheen), var(--glass-bg);
+	background: var(--glass-bg);
 	border-color: var(--glass-border);
 	box-shadow: var(--glass-shadow);
 }
@@ -4989,7 +4988,7 @@
 	 *  surface reserves it — this one did not. */
 	margin: 0 10px calc(10px + var(--safe-bottom, 0px) + var(--sh-tabbar-space, 0px));
 	border-radius: var(--radius-2xl);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	-webkit-backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	border: 1px solid var(--glass-border);
@@ -6993,7 +6992,7 @@
 	gap: 6px;
 	padding: 10px 12px calc(10px + var(--safe-bottom, 0px));
 	border-top: 1px solid var(--glass-border);
-	background: var(--glass-sheen), var(--glass-bg);
+	background: var(--glass-bg);
 }
 
 .ss-footer-action {

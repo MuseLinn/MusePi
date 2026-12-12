@@ -45,22 +45,6 @@ button.mpstats-pill {
 	cursor: pointer;
 }
 
-/* Sheen wash: the diagonal "water" pass, clipped to the capsule. */
-.mpstats-pill::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	background: var(--glass-sheen);
-	pointer-events: none;
-	z-index: 0;
-}
-
-.mpstats-pill > * {
-	position: relative;
-	z-index: 1;
-}
-
 button.mpstats-pill:hover,
 button.mpstats-pill--open {
 	color: var(--color-text);

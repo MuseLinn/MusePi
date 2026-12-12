@@ -13,7 +13,7 @@
 	padding: 16px;
 	border: var(--glass-border);
 	border-radius: var(--radius-xl);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	box-shadow: var(--glass-shadow);
 }
 
