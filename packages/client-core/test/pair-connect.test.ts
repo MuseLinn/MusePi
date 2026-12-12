@@ -5,7 +5,12 @@
  * like MusePi rather than like the input.
  */
 import { describe, expect, it } from "bun:test";
-import { linkFromScannedCode, normalizePairHost } from "../src/components/shell/ConnectScreen";
+import {
+	candidateHostname,
+	linkFromScannedCode,
+	normalizePairHost,
+	pairHostFromLocationHref,
+} from "../src/components/shell/ConnectScreen";
 
 describe("normalizePairHost", () => {
 	it("accepts a bare LAN address and fills the pair port", () => {
@@ -30,6 +35,29 @@ describe("normalizePairHost", () => {
 		expect(normalizePairHost("")).toBeNull();
 		expect(normalizePairHost("http://")).toBeNull();
 		expect(normalizePairHost("bad host")).toBeNull();
+	});
+});
+
+describe("pairHostFromLocationHref", () => {
+	it("prefills the pair host from a LAN/loopback origin", () => {
+		expect(pairHostFromLocationHref("http://192.168.1.7:7654/")).toBe("192.168.1.7");
+		expect(pairHostFromLocationHref("http://localhost:7654/")).toBe("localhost");
+		expect(pairHostFromLocationHref("http://nas.local:7654/")).toBe("nas.local");
+		expect(pairHostFromLocationHref("http://100.64.0.2:7654/")).toBe("100.64.0.2");
+	});
+
+	it("never implies a public origin is a nearby computer", () => {
+		expect(pairHostFromLocationHref("https://nas.example.com/")).toBeNull();
+		expect(pairHostFromLocationHref("http://8.8.8.8:7654/")).toBeNull();
+		expect(pairHostFromLocationHref("not a url")).toBeNull();
+	});
+});
+
+describe("candidateHostname", () => {
+	it("drops scheme and relay port so the pair port can be filled in", () => {
+		expect(candidateHostname("ws://192.168.1.5:7654/r/roomroomroom1")).toBe("192.168.1.5");
+		expect(candidateHostname("wss://nas.example.com:7655/r/roomroomroom1")).toBe("nas.example.com");
+		expect(candidateHostname("garbage")).toBeNull();
 	});
 });
 

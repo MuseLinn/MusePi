@@ -2997,7 +2997,7 @@ struct Index {
 							.width('100%')
 							.height(50)
 							.type(ButtonType.Normal)
-							.borderRadius(14)
+							.borderRadius(12)
 							.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
 							.systemMaterial(this.accentMaterialStrong())
 							.fontColor(this.sheetActionFg())
@@ -3025,7 +3025,13 @@ struct Index {
 							.backgroundColor(this.chipBg())
 							.systemMaterial(this.surfaceMaterial())
 						}
-						// Primary action: scanning is the main way in — one
+						// Saved computers lead, exactly as on the web guide:
+						// reconnecting to a known machine is the likeliest
+						// intent, scanning/adding is for a new one.
+						if (this.connectHosts.length > 0) {
+							this.connectComputers()
+						}
+						// Primary action for a NEW connection: scanning — one
 						// full-width accent button, the same press language as
 						// every other primary control in the app.
 						Button() {
@@ -3043,7 +3049,7 @@ struct Index {
 						.width('100%')
 						.height(52)
 						.type(ButtonType.Normal)
-						.borderRadius(14)
+						.borderRadius(12)
 						// A filled brand action, not glass. The immersive material
 						// tints by alpha over whatever is behind it — measured on
 						// device, a 45% accent tint over the light page produced a
@@ -3067,9 +3073,6 @@ struct Index {
 						// one glass card — the reference guide's list language.
 						this.connectMethodGroup()
 
-						if (this.connectHosts.length > 0) {
-							this.connectComputers()
-						}
 						if (this.connectError !== '') {
 							Text(this.connectError)
 								.fontSize(13)
@@ -3165,7 +3168,7 @@ struct Index {
 				}, (row: ConnectHostRow): string => row.id)
 			}
 			.width('100%')
-			.borderRadius(14)
+			.borderRadius(16)
 			.backgroundColor(this.cardBg())
 			.systemMaterial(this.surfaceMaterial())
 			.padding({ top: 2, bottom: 2 })
@@ -3185,7 +3188,7 @@ struct Index {
 				$r('app.string.sheet_link_hint'), 2)
 		}
 		.width('100%')
-		.borderRadius(14)
+		.borderRadius(16)
 		.backgroundColor(this.cardBg())
 		.systemMaterial(this.surfaceMaterial())
 		.padding({ top: 2, bottom: 2 })

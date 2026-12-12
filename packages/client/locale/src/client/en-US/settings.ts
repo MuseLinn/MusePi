@@ -2010,6 +2010,8 @@ export const settings = {
 	"settings.hostPathTunnel": "Tunnel",
 	"settings.hostPathRelay": "Relay",
 	"settings.hostRoutesCount": "{count} routes",
+	"settings.pairCodeLabel": "Pair code",
+	"settings.savedLanComputers": "Saved computers on this network",
 	"settings.current": "current",
 	"settings.musepiSessionUpdate": "musepi session update",
 	"settings.sessionUpdate": "session update",

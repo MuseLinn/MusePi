@@ -846,6 +846,8 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 - `lib/hosts.ts` 统一保存主机元数据与候选路径。公开元数据不含完整房间链接；原生壳把新凭证写入 Android Keystore／iOS Keychain，不新增 localStorage 明文镜像。旧最近连接仅在凭证写入成功后迁移。
 - 多线路自动切换：share 链接在密钥之后以 `~<base64url(备用 origin 列表)>` 携带同一房间的备用地址（局域网地址、tailnet 名、隧道 URL，含主地址上限 8 条；无备用时链接与旧格式逐字节一致）。`CollabSocket` 按「上次成功者优先、其余按序」逐个试握手（单候选 6s 超时），赢家记为首选；`rememberHost` 把实际连通线路排到候选首位持久化。LAN share 生成时把全部网卡地址（明文/TLS 两套）与 tailnet Serve 地址分别下发给 link/webLink 两种形态。已保存电脑与主机管理显示线路条数（副标题统一走 `hostSubtitle`）；横幅不显示拨号地址（OpenCode/OpenMausBot/ds-bot/dsh-mobile 均然），重连先静默 1.5s 宽限期（`Banners`，OpenCode `showsRecovery` 同款），过期才出通用文案横幅。
 - 连接页和会话顶栏 HostManager 共用同一份主机列表。支持添加、切换、重命名、删除；删除当前主机或添加主机会退出当前会话并回到连接页。列表仅展示地址，不展示 E2E key 或写入令牌。
+- 配对表单按 comma「Add device」单页向导的结构排版（标题/正文/字段/主按钮/脚注）：字段纵向堆叠加标签，不再在窄屏上一行挤三个控件。近场适配（网页可达的切片）：页面本身来自局域网地址时自动预填配对主机；已保存的局域网电脑在配对表单里以快捷芯片一键填充（只填主机名，配对端口由 `normalizePairHost` 补）。真正的广播发现（comma 的 BLE 扫描、或 LAN UDP/mDNS 信标）需要原生监听器（Capacitor 插件 / ArkTS UDP socket + daemon 信标），列入路线图，未实现前不在界面上冒充「自动发现」。
+- 双端层级一致性：已保存电脑在连接页第一顺位（先于新建连接方式），网页端与鸿蒙原生连接页同序；卡片圆角向网页 token 对齐（卡片 16、主按钮 12）。鸿蒙原生页面的视觉一致性以静态核对为准，真机复验待设备环境。
 - 启动优先级：显式 hash → 原生冷启动深链 → `/__daemon.json` 本地 HostClient → 最近保存的 Peer 主机。连接代数与取消标记防止慢探测覆盖用户的新连接。
 - CollabSocket 自己负责 live／reconnecting 状态的重连。应用层只在 Peer 已 ended，或允许自动恢复的空状态下响应回前台／online；HostClient 不重复建连。用户主动退出后，自动恢复保持关闭，直到下一次显式连接。
 - 可写 Peer 通过 `approval-request`／`approval-response` 处理工具审批。daemon ApprovalBridge 是唯一结算方；主机完成后所有设备同步清除请求。只读 Peer 不接收审批，welcome、会话结束、工作区目录与取消聚焦都会清理过期请求。

@@ -1922,6 +1922,8 @@ export const settings = {
 	"settings.hostPathTunnel": "隧道",
 	"settings.hostPathRelay": "中继",
 	"settings.hostRoutesCount": "{count} 条线路",
+	"settings.pairCodeLabel": "配对码",
+	"settings.savedLanComputers": "已保存的局域网电脑",
 	"settings.current": "当前",
 	"settings.musepiSessionUpdate": "musepi 会话更新",
 	"settings.sessionUpdate": "会话更新",

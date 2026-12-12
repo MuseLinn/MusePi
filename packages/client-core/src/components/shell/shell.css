@@ -2545,9 +2545,10 @@
 .sh-connect-recent-link {
 	font: 400 11px / 1.4 var(--font-mono);
 	color: var(--fg-faint);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	/* Wrap rather than truncate: the routes suffix ("· 2 条线路") is the fact
+	 * that distinguishes two saved copies of one computer, and an ellipsis
+	 * ate exactly those characters at phone width. */
+	overflow-wrap: anywhere;
 	max-width: 100%;
 }
 
@@ -2768,51 +2769,51 @@
 	border-radius: var(--radius-lg);
 }
 
-/* Adaptive widths: the 6-digit code keeps a compact fixed track; the host
- * input absorbs every remaining pixel (min-width guards against overflow);
- * the submit pill wraps below on narrow screens instead of squeezing. */
+/* One field per row, labelled: the code is short and centred, the host
+ * takes the full width, and the submit is a full-width primary — the same
+ * heading/body/field/action stack comma's Add-device wizard uses, instead
+ * of three controls competing in one cramped row. */
 .sh-connect-pair-row {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	align-items: stretch;
+	flex-direction: column;
+	gap: 10px;
 }
 
-.sh-connect-pair-row .sh-input:first-child {
-	width: 96px;
-	flex: 1 1 96px;
-	min-width: 96px;
+.sh-connect-pair-code {
+	max-width: 180px;
+}
+
+.sh-connect-pair-code .sh-input {
 	text-align: center;
 	letter-spacing: 0.12em;
 }
 
-.sh-connect-pair-row .sh-input:nth-child(2) {
-	flex: 2 1 140px;
-	min-width: 0;
+.sh-connect-pair-quick {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
 }
 
-.sh-connect-pair-row .sh-btn-primary {
-	flex: 1 1 100%;
+.sh-connect-pair-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
 }
 
-/* Wide cards have room for the whole pair form on one line — the full-width
- * submit is a narrow-screen affordance, not a rule. */
-@media (min-width: 600px) {
-	.sh-connect-pair-row {
-		display: grid;
-		grid-template-columns: 112px minmax(0, 1fr) auto;
-	}
-	.sh-connect-pair-row .sh-input:first-child,
-	.sh-connect-pair-row .sh-input:nth-child(2) {
-		width: auto;
-		min-width: 0;
-		flex: none;
-	}
-	.sh-connect-pair-row .sh-btn-primary {
-		flex: none;
-		min-width: 96px;
-		padding-inline: 18px;
-	}
+.sh-connect-pair-chip {
+	min-height: 36px;
+	padding: 6px 12px;
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--bg) 60%, transparent);
+	color: var(--fg);
+	font-size: var(--ui-font-size-sm);
+}
+
+.sh-connect-pair-submit {
+	width: 100%;
+	min-height: 48px;
+	justify-content: center;
 }
 
 .sh-connect-skip {

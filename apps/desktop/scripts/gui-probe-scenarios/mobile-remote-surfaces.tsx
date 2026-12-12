@@ -11,7 +11,7 @@
  *    no reference client prints in-line.
  */
 import type { GuiScenario } from "../gui-probe-helpers";
-import { mount, readElement, sleep } from "../gui-probe-helpers";
+import { clickText, mount, readElement, sleep } from "../gui-probe-helpers";
 
 const observations: Record<string, unknown> = {};
 
@@ -68,6 +68,53 @@ export default {
 			noHorizontalOverflow: true,
 			headFits: true,
 			prefsInsideCard: true,
+		},
+	},
+	"mobile-connect-saved-and-pair": {
+		capture: ".sh-connect",
+		rootClasses: ["sh-mobile"],
+		async render(root: HTMLElement) {
+			localStorage.removeItem("musepi.collab.skipped");
+			localStorage.removeItem("omp-collab-skipped");
+			localStorage.removeItem("musepi.hosts.v1");
+			const proto = await import("@musepi/collab-proto");
+			const { rememberHost } = await import("@musepi/client-core/src/lib/hosts");
+			const key = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
+			const token = Uint8Array.from({ length: 16 }, (_, i) => 0x41 + i);
+			const lanLink = proto.formatCollabLink("ws://192.168.1.5:7654", "roomroomroomA1", key, token, {
+				candidates: ["wss://nas.example.com:7655"],
+			});
+			const relayLink = proto.formatCollabLink("wss://relay.example.com", "roomroomroomB2", key, token);
+			await rememberHost(lanLink, "My phone", "Study PC");
+			await rememberHost(relayLink, "My phone", "Cloud box");
+			const { ConnectScreen } = await import("@musepi/client-core/src/components/shell/ConnectScreen");
+			const { t } = await import("@musepi/client-core/src/i18n/index.js");
+			await mount(phoneScene(<ConnectScreen defaultName="" error={null} onConnect={() => {}} />) as never, root);
+			await sleep(300);
+			// Open the pair method: labelled stacked fields + LAN quick picks.
+			await clickText(root, "button", t("settings.pairCode"));
+			await sleep(500);
+		},
+		async measure(body: ParentNode) {
+			const rows = body.querySelectorAll(".sh-connect-recent-item");
+			const chips = body.querySelectorAll(".sh-connect-pair-chip");
+			const subtitles = [...body.querySelectorAll(".sh-connect-recent-link")].map(el => el.textContent ?? "");
+			const codeInput = body.querySelector<HTMLInputElement>(".sh-connect-pair-code .sh-input");
+			return {
+				elements: { firstRow: readElement(rows[0] ?? null) },
+				savedRows: rows.length,
+				quickPickChips: chips.length,
+				quickPickLabel: chips[0]?.textContent?.trim() ?? null,
+				codeFieldLabelled: codeInput !== null,
+				// The multi-route LAN host advertises its route count.
+				subtitleHasRoutes: subtitles.some(text => /线路|routes/.test(text)),
+			};
+		},
+		expect: {
+			savedRows: 2,
+			quickPickChips: 1,
+			codeFieldLabelled: true,
+			subtitleHasRoutes: true,
 		},
 	},
 	"mobile-reconnect-banner-grace": {

@@ -93,6 +93,42 @@ export function linkFromScannedCode(raw: string): string | null {
 	return /^(wss?|https?):\/\//i.test(value) ? value : null;
 }
 
+/**
+ * The pair host implied by where this page was served from, or null.
+ *
+ * A phone that opened the LAN page (`http://192.168.x.x:…`) is by definition
+ * on the same network as that computer, so the pair form can start filled
+ * instead of asking the user to retype an address they are already talking
+ * to — the web-reachable slice of nearby-device pairing (comma's BLE
+ * discovery needs a native radio; a browser page cannot scan, but it does
+ * know its own origin). Only loopback/private/LAN origins qualify.
+ */
+export function pairHostFromLocationHref(href: string): string | null {
+	let hostname: string;
+	try {
+		hostname = new URL(href).hostname;
+	} catch {
+		return null;
+	}
+	const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostname);
+	if (hostname === "localhost" || hostname.endsWith(".local")) return hostname;
+	if (!ipv4) return null;
+	const a = Number(ipv4[1]);
+	const b = Number(ipv4[2]);
+	const privateLan =
+		a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127);
+	return privateLan ? hostname : null;
+}
+
+/** Hostname (no port) of a saved candidate address, for pair-form quick picks. */
+export function candidateHostname(address: string): string | null {
+	try {
+		return new URL(address.replace(/^wss?:/, "http:")).hostname || null;
+	} catch {
+		return null;
+	}
+}
+
 /** Resolve a 6-digit pair code against the daemon's LAN pair endpoint
  *  (pair.resolve) to obtain the full collab webLink. */
 function resolvePairCodeOnLan(code: string, host: string): Promise<string> {
@@ -262,7 +298,10 @@ export function ConnectScreen({
 			if (alive) setRecent(hosts);
 		});
 		void secureGet(PAIR_HOST_KEY).then(host => {
-			if (alive && host) setPairHost(host);
+			if (!alive) return;
+			// No remembered pair host: the page's own LAN origin is the
+			// likeliest computer (see pairHostFromLocationHref).
+			setPairHost(host ?? pairHostFromLocationHref(window.location.href) ?? "");
 		});
 		return () => {
 			alive = false;
@@ -512,6 +551,14 @@ export function ConnectScreen({
 			onRemove={id => void forgetHost(id)}
 		/>
 	);
+	// Saved computers on a LAN address double as pair-form quick picks: one
+	// tap fills the host (hostname only — the pair endpoint port is added by
+	// normalizePairHost), no retyping an address the phone already knows.
+	const lanQuickPicks = recent.flatMap(host => {
+		const lan = host.candidates.find(candidate => candidate.kind === "lan");
+		const hostname = lan ? candidateHostname(lan.address) : null;
+		return hostname ? [{ id: host.id, label: host.label, hostname }] : [];
+	});
 	const brand = (
 		<div className="sh-connect-head">
 			<div className="sh-lockup">
@@ -582,6 +629,7 @@ export function ConnectScreen({
 				{brand}
 				<section className="sh-connect-hero">
 					<h1>{t("settings.mobileConnectTitle")}</h1>
+					<p>{t("settings.mobileConnectBody")}</p>
 				</section>
 				{offline && (
 					<div className="sh-connect-offline" role="status">
@@ -645,29 +693,51 @@ export function ConnectScreen({
 									 * composer's textarea/send on connect. Only one
 									 * method body is open, so the visible pair wins the
 									 * cache (collapsed bodies measure 0 and are skipped). */}
-									<input
-										className="sh-input sh-input-mono"
-										type="text"
-										inputMode="numeric"
-										pattern="[0-9]{6}"
-										maxLength={6}
-										value={pairCode}
-										onChange={e => setPairCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-										placeholder="123456"
-										autoComplete="off"
-										data-morph-id="composer-input"
-									/>
-									<input
-										className="sh-input sh-input-mono"
-										type="text"
-										value={pairHost}
-										onChange={e => setPairHost(e.target.value)}
-										placeholder={t("settings.computerAddress")}
-										autoComplete="off"
-										spellCheck={false}
-									/>
+									<label className="sh-field sh-connect-pair-code">
+										<span className="sh-field-label">{t("settings.pairCodeLabel")}</span>
+										<input
+											className="sh-input sh-input-mono"
+											type="text"
+											inputMode="numeric"
+											pattern="[0-9]{6}"
+											maxLength={6}
+											value={pairCode}
+											onChange={e => setPairCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+											placeholder="123456"
+											autoComplete="off"
+											data-morph-id="composer-input"
+										/>
+									</label>
+									<label className="sh-field">
+										<span className="sh-field-label">{t("settings.computerAddress")}</span>
+										<input
+											className="sh-input sh-input-mono"
+											type="text"
+											value={pairHost}
+											onChange={e => setPairHost(e.target.value)}
+											autoComplete="off"
+											spellCheck={false}
+										/>
+									</label>
+									{lanQuickPicks.length > 0 && (
+										<div className="sh-connect-pair-quick">
+											<span className="sh-field-label">{t("settings.savedLanComputers")}</span>
+											<div className="sh-connect-pair-chips">
+												{lanQuickPicks.map(pick => (
+													<button
+														key={pick.id}
+														type="button"
+														className="sh-connect-pair-chip"
+														onClick={() => setPairHost(pick.hostname)}
+													>
+														{pick.label}
+													</button>
+												))}
+											</div>
+										</div>
+									)}
 									<button
-										className="sh-btn sh-btn-primary"
+										className="sh-btn sh-btn-primary sh-connect-pair-submit"
 										type="submit"
 										disabled={pairBusy || pairCode.length !== 6 || !pairHost.trim()}
 										data-morph-id="composer-send"
@@ -712,16 +782,19 @@ export function ConnectScreen({
 							inert={openMethod !== "link"}
 						>
 							<form className="sh-connect-pair" onSubmit={submit}>
-								<input
-									className="sh-input sh-input-mono"
-									type="text"
-									value={link}
-									onChange={e => setLink(e.target.value)}
-									placeholder={t("shell.pasteCollabLinkAny")}
-									spellCheck={false}
-									autoComplete="off"
-									data-morph-id="composer-input"
-								/>
+								<label className="sh-field">
+									<span className="sh-field-label">{t("settings.pasteJoinLink")}</span>
+									<input
+										className="sh-input sh-input-mono"
+										type="text"
+										value={link}
+										onChange={e => setLink(e.target.value)}
+										placeholder={t("shell.pasteCollabLinkAny")}
+										spellCheck={false}
+										autoComplete="off"
+										data-morph-id="composer-input"
+									/>
+								</label>
 								<label className="sh-field">
 									<span className="sh-field-label">{t("shell.displayName")}</span>
 									<input
