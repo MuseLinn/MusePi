@@ -4,7 +4,7 @@
 		"apps/desktop/src/components/AskCard.tsx": 6,
 		"apps/desktop/src/components/AskPopover.tsx": 1,
 		"apps/desktop/src/components/AttachMenu.tsx": 3,
-		"apps/desktop/src/components/BoardPage.tsx": 1,
+		"apps/desktop/src/plugins/board-page/BoardPage.tsx": 1,
 		"apps/desktop/src/components/BtwFloatingCard.tsx": 1,
 		"apps/desktop/src/components/ChatFind.tsx": 1,
 		"apps/desktop/src/components/ChatView.tsx": 2,

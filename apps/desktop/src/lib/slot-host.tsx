@@ -283,9 +283,12 @@ function exposeHostReact(): void {
 export {
 	BROWSER_HOST_SLOT,
 	MAIN_ARTIFACTS_KEY,
+	MAIN_BOARD_KEY,
 	MAIN_CAPABILITY_KEY,
 	MAIN_CONVERSATION_KEY,
 	MAIN_NOTIFICATIONS_KEY,
+	MAIN_PRBOARD_KEY,
+	MAIN_SCHEDULED_KEY,
 	MAIN_SLOT,
 	NOTIFICATIONS_BELL_SLOT,
 	PANEL_SHELL_SLOT,
@@ -809,6 +812,14 @@ export interface ArtifactsPageNavigation {
 	jumpDir?: string | null;
 	onJumpConsumed?(): void;
 }
+/** Keyed `main` board destination: back, board-jump consumption, and the
+ *  board-to-chat creation hand-off (leave and prompt the agent to build). */
+export interface BoardPageNavigation {
+	onBack(): void;
+	jumpId?: string | null;
+	onJumpConsumed?(): void;
+	onChatCreate?(text: string): void;
+}
 export interface SlotComponentProps {
 	/** Host content the entry wraps (hoc slots only). A contribution must
 	 *  render it as-is; a fragment adds no box, so the owner's layout is
@@ -855,7 +866,7 @@ export interface SlotComponentProps {
 	/** Extension path that contributed this component. */
 	extensionId?: string;
 	/** Navigation contract for the full-page keyed-main (capability) mount. */
-	page?: CapabilityCenterPageNavigation | NotificationsPageNavigation | ArtifactsPageNavigation;
+	page?: CapabilityCenterPageNavigation | NotificationsPageNavigation | ArtifactsPageNavigation | BoardPageNavigation;
 	/** Host-owned welcome and session surface contract for the keyed main conversation destination. */
 	chatView?: ChatViewProps;
 	/** The input card's full contract for conversation.composer.bar: the same props the

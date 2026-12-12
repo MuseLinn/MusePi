@@ -9,7 +9,7 @@
  * back button, the title and the first body region actually land.
  */
 import type { ReactNode } from "react";
-import { BoardPage } from "../../src/components/BoardPage";
+import { BoardPage } from "../../src/plugins/board-page/BoardPage";
 import { PrBoardPage } from "../../src/components/PrBoardPage";
 import { ScheduledTasksPage } from "../../src/components/ScheduledTasksPage";
 import type { GuiScenario } from "../gui-probe-helpers";

@@ -10,6 +10,12 @@ export const MAIN_CAPABILITY_KEY = "capability";
 export const MAIN_NOTIFICATIONS_KEY = "notifications";
 /** Artifact library destination key (panel-artifacts plugin page). */
 export const MAIN_ARTIFACTS_KEY = "artifacts";
+/** Board destination key (board-page plugin). */
+export const MAIN_BOARD_KEY = "board";
+/** Scheduled-tasks destination key (scheduled-tasks plugin). */
+export const MAIN_SCHEDULED_KEY = "scheduled";
+/** PR-board destination key (pr-board plugin). */
+export const MAIN_PRBOARD_KEY = "prboard";
 /** Window-level overlay layer (floating scroll rail); host keeps a fallback. */
 export const SHELL_OVERLAY_SLOT = defineSlot("shell.overlay");
 /** Full right-panel shell, independently replaceable from main.conversation. */

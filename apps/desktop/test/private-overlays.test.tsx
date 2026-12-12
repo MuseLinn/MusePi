@@ -6,13 +6,13 @@ import { DialogFrame } from "@musepi/client-ui-primitives";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AnnouncementOverlay } from "../src/components/AnnouncementOverlay";
-import { BoardPage } from "../src/components/BoardPage";
 import { OnboardingOverlay } from "../src/components/OnboardingOverlay";
 import { SketchPad } from "../src/components/SketchPad";
 import { TaskModal } from "../src/components/TaskModal";
 import { BOARDS_KEY } from "../src/lib/board-model";
 import { DONE_KEY } from "../src/lib/onboarding";
 import type { RpcClient } from "../src/lib/rpc";
+import { BoardPage } from "../src/plugins/board-page/BoardPage";
 
 const roots: Root[] = [];
 const TASK: WidgetTask = { enabled: true, name: "Daily sync", desc: "Sync data", runs: [], schedule: "daily" };

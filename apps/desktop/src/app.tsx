@@ -73,7 +73,6 @@ import {
 import { AnnouncementOverlay } from "./components/AnnouncementOverlay";
 import { AppRail, RailCommunityLinks, type RailItem, UserAccountButton } from "./components/AppRail";
 import type { AskAnswer, AskRequest } from "./components/AskCard";
-import { BoardPage } from "./components/BoardPage";
 import { BotLaneFirstRun } from "./components/BotLaneFirstRun";
 import { BotLaneLanding } from "./components/BotLaneLanding";
 import { CapabilitySidePanel } from "./components/CapabilitySidePanel";
@@ -274,6 +273,7 @@ import {
 	hostReactDOMBindings,
 	hostReactDOMClientBindings,
 	MAIN_ARTIFACTS_KEY,
+	MAIN_BOARD_KEY,
 	MAIN_CAPABILITY_KEY,
 	MAIN_CONVERSATION_KEY,
 	MAIN_NOTIFICATIONS_KEY,
@@ -1625,6 +1625,10 @@ function AppInner(): ReactNode {
 	// the destination exists only while its contribution resolves.
 	const artifactsPageComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_ARTIFACTS_KEY);
 	const artifactsPageAvailable = artifactsPageComponents.length > 0;
+	// Board page is plugin-owned (board-page, keyed main): the destination
+	// exists only while its contribution resolves.
+	const boardComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_BOARD_KEY);
+	const boardAvailable = boardComponents.length > 0;
 	// Settings shell is plugin-owned (settings-shell package, settings.shell
 	// slot): preload its module at boot so the first open renders sync from
 	// the component cache instead of flashing blank through the import.
@@ -2059,6 +2063,9 @@ function AppInner(): ReactNode {
 	useEffect(() => {
 		if (artifactsOpen && !artifactsPageAvailable) viewSwapRef.current("chat");
 	}, [artifactsOpen, artifactsPageAvailable]);
+	useEffect(() => {
+		if (boardOpen && !boardAvailable) viewSwapRef.current("chat");
+	}, [boardOpen, boardAvailable]);
 	// Settings shell visible across the whole close transition (blur-out
 	// 150ms before unmount). While active it REPLACES the main layout by
 	// slot: the nav column fills the sidebar slot (.gui-settings-nav-slot)
@@ -6626,7 +6633,7 @@ function AppInner(): ReactNode {
 	const builtinDestinations: ExtensionDestination[] = [
 		{ id: "home", label: "rail sessions", icon: "chat-1", panelId: "home", order: 0 },
 		{ id: "scheduled", label: "settings.scheduledTasks", icon: "calendar-schedule", panelId: "scheduled", order: 10 },
-		{ id: "board", label: "settings.board", icon: "layout-column", order: 20 },
+		...(boardAvailable ? [{ id: "board", label: "settings.board", icon: "layout-column", order: 20 }] : []),
 		{ id: "prboard", label: "settings.prBoard", icon: "git-pull-request", order: 30 },
 		// Artifacts library page (left rail 产物): the workspace scan at page
 		// width, twin of the right panel's artifacts surface — one scan, one
@@ -7359,24 +7366,28 @@ function AppInner(): ReactNode {
 															style={{ margin: "var(--gui-card-gutter)" }}
 														>
 															<div className="gui-page-card flex min-h-0 flex-1 flex-col">
-																<BoardPage
-																	onBack={() => viewSwapRef.current("chat")}
+																<SlotComponentHost
 																	rpc={rpc}
+																	slot={MAIN_SLOT}
+																	entryKey={MAIN_BOARD_KEY}
 																	cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
-																	jumpId={boardJumpId}
-																	onJumpConsumed={() => setBoardJumpId(null)}
-																	onChatCreate={text => {
-																		// 对话创建 (kimi parity): leave the board and prompt the
-																		// agent to design boards; with text, create a session
-																		// (Creation flow: Creator persona) and send it
-																		// right away.
-																		const trimmed = text.trim();
-																		if (!trimmed) {
-																			startNewTask();
-																			return;
-																		}
-																		const prompt = `${trimmed}。请把这些组件放进一个新看板（用 board 工具 save）。`;
-																		void createAndSend(prompt, "creator");
+																	page={{
+																		onBack: () => viewSwapRef.current("chat"),
+																		jumpId: boardJumpId,
+																		onJumpConsumed: () => setBoardJumpId(null),
+																		onChatCreate: text => {
+																			// 对话创建 (kimi parity): leave the board and prompt the
+																			// agent to design boards; with text, create a session
+																			// (Creation flow: Creator persona) and send it
+																			// right away.
+																			const trimmed = text.trim();
+																			if (!trimmed) {
+																				startNewTask();
+																				return;
+																			}
+																			const prompt = `${trimmed}。请把这些组件放进一个新看板（用 board 工具 save）。`;
+																			void createAndSend(prompt, "creator");
+																		},
 																	}}
 																/>
 															</div>
@@ -7387,24 +7398,28 @@ function AppInner(): ReactNode {
 												/* Board view replaces the chat surface only — the
 												 * sidebar stays (kimi Work tab parity). */
 												<ChatSurfaceShell>
-													<BoardPage
-														onBack={() => viewSwapRef.current("chat")}
+													<SlotComponentHost
 														rpc={rpc}
+														slot={MAIN_SLOT}
+														entryKey={MAIN_BOARD_KEY}
 														cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
-														jumpId={boardJumpId}
-														onJumpConsumed={() => setBoardJumpId(null)}
-														onChatCreate={text => {
-															// 对话创建 (kimi parity): leave the board and prompt the
-															// agent to design boards; with text, create a session
-															// (Creation flow: Creator persona) and send it
-															// right away.
-															const trimmed = text.trim();
-															if (!trimmed) {
-																startNewTask();
-																return;
-															}
-															const prompt = `${trimmed}。请把这些组件放进一个新看板（用 board 工具 save）。`;
-															void createAndSend(prompt, "creator");
+														page={{
+															onBack: () => viewSwapRef.current("chat"),
+															jumpId: boardJumpId,
+															onJumpConsumed: () => setBoardJumpId(null),
+															onChatCreate: text => {
+																// 对话创建 (kimi parity): leave the board and prompt the
+																// agent to design boards; with text, create a session
+																// (Creation flow: Creator persona) and send it
+																// right away.
+																const trimmed = text.trim();
+																if (!trimmed) {
+																	startNewTask();
+																	return;
+																}
+																const prompt = `${trimmed}。请把这些组件放进一个新看板（用 board 工具 save）。`;
+																void createAndSend(prompt, "creator");
+															},
 														}}
 													/>
 												</ChatSurfaceShell>

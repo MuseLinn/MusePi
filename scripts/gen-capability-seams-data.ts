@@ -311,6 +311,14 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 	},
 	{
 		kind: "slot",
+		domain: "Cordis 看板页",
+		anchor: [{ pkg: "musepi-board-page", path: "index.ts" }, "（keyed `main`，key `board`）"],
+		declaration: [
+			"同文件头部；宿主经 page 通道注入返回/跳转消费/对话创建，停用即移除目的地（同能力中心）、无宿主备用页",
+		],
+	},
+	{
+		kind: "slot",
 		domain: "Cordis 设置外壳",
 		anchor: [{ pkg: "musepi-settings-shell", path: "index.ts" }, "（`settings.shell`）"],
 		declaration: [

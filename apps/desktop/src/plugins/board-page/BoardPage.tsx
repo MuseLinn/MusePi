@@ -20,6 +20,10 @@ import { Bot as BotIconData, LoaderCircle as LoaderCircleIconData, Play as PlayI
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
+import { ContextMenu } from "../../components/ContextMenu";
+import { TaskModal, widgetHasTask } from "../../components/TaskModal";
+import { WidgetEditor } from "../../components/WidgetEditor";
+import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import {
 	ACTIVE_KEY,
 	BASE_W,
@@ -45,14 +49,10 @@ import {
 	snap,
 	tickerFxPatch,
 	upgradeSampleWidget,
-} from "../lib/board-model";
-import { tapFeedback } from "../lib/haptic";
-import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
-import { morphSurfaceBack, morphSurfaceFrom, surfaceName } from "../lib/view-transition";
-import { ContextMenu } from "./ContextMenu";
-import { TaskModal, widgetHasTask } from "./TaskModal";
-import { WidgetEditor } from "./WidgetEditor";
-import { WorkspacePageHeader } from "./WorkspacePageHeader";
+} from "../../lib/board-model";
+import { tapFeedback } from "../../lib/haptic";
+import { useTwoPhaseEnter } from "../../lib/use-two-phase-enter";
+import { morphSurfaceBack, morphSurfaceFrom, surfaceName } from "../../lib/view-transition";
 
 /**
  * BoardPage — kimi-work-style widget boards.

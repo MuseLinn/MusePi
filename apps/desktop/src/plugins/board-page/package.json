@@ -1,0 +1,13 @@
+{
+	"name": "musepi-board-page",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Board page destination: canvas boards with widgets and chat-to-board creation.",
+	"type": "module",
+	"musepi": {
+		"icon": "📋",
+		"label": "MusePi Board Page",
+		"description": "The left-rail board page: canvas boards, widget editing and board creation from chat.",
+		"extensions": ["./index.ts"]
+	}
+}

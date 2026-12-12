@@ -80,6 +80,11 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		"occupants": [
 			{
 				"slot": "main",
+				"source": "apps/desktop/src/plugins/board-page/index.ts",
+				"plugin": "musepi-board-page"
+			},
+			{
+				"slot": "main",
 				"source": "apps/desktop/src/plugins/capability-center/index.ts",
 				"plugin": "musepi-capability-center"
 			},
