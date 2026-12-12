@@ -9,10 +9,10 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { ConnectionLocationRow } from "@musepi/client-ui-connection/src/client/ConnectionLocationRow";
 import puppeteer from "puppeteer-core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/tools/browser/launch";
-import { ConnectionLocationRow } from "../src/components/ConnectionLocationRow";
 import { iconSpriteData } from "../src/vendor/oc-icons/sprite";
 
 const STYLES = path.resolve(import.meta.dir, "../src/styles");

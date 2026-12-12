@@ -344,6 +344,16 @@
         "react": "catalog:",
       },
     },
+    "packages/client/ui-connection": {
+      "name": "@musepi/client-ui-connection",
+      "version": "0.8.0",
+      "dependencies": {
+        "@musepi/client-core": "workspace:*",
+        "@musepi/client-ui-layout": "workspace:*",
+        "@musepi/client-ui-primitives": "workspace:*",
+        "react": "catalog:",
+      },
+    },
     "packages/client/ui-conversation": {
       "name": "@musepi/client-ui-conversation",
       "version": "0.8.0",
@@ -2112,6 +2122,8 @@
     "@musepi/client-ui-commands": ["@musepi/client-ui-commands@workspace:packages/client/ui-commands"],
 
     "@musepi/client-ui-composer": ["@musepi/client-ui-composer@workspace:packages/client/ui-composer"],
+
+    "@musepi/client-ui-connection": ["@musepi/client-ui-connection@workspace:packages/client/ui-connection"],
 
     "@musepi/client-ui-conversation": ["@musepi/client-ui-conversation@workspace:packages/client/ui-conversation"],
 

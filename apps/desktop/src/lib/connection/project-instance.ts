@@ -1,4 +1,4 @@
-import type { ConnectionTarget } from "./targets";
+import type { ConnectionTarget } from "@musepi/client-core/src/lib/connection/targets";
 
 /**
  * Which daemon owns a project created at a given location.

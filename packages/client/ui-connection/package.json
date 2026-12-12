@@ -1,0 +1,19 @@
+{
+	"type": "module",
+	"name": "@musepi/client-ui-connection",
+	"version": "0.8.0",
+	"private": true,
+	"license": "Apache-2.0",
+	"description": "Connection surfaces: connect dialog and gate, instance manager and button, remote-access sharing dialog.",
+	"exports": {
+		".": "./src/index.ts",
+		"./client": "./src/client/index.ts",
+		"./src/*": "./src/*"
+	},
+	"dependencies": {
+		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-layout": "workspace:*",
+		"@musepi/client-ui-primitives": "workspace:*",
+		"react": "catalog:"
+	}
+}

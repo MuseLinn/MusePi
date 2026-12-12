@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { ConnectionLocationRow } from "@musepi/client-ui-connection/src/client/ConnectionLocationRow";
 import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/tools/browser/launch";
-import { ConnectionLocationRow } from "../src/components/ConnectionLocationRow";
 
 /**
  * The two-axis dialog, measured in real Chromium.

@@ -6,7 +6,7 @@ import {
 	deriveConnectionState,
 	showsFailureCopy,
 	showsManager,
-} from "../src/lib/connection/state";
+} from "@musepi/client-core/src/lib/connection/state";
 import {
 	bootTargetFor,
 	dropTarget,
@@ -19,7 +19,7 @@ import {
 	saveTargetStatuses,
 	saveTargets,
 	storeTarget,
-} from "../src/lib/connection/target-store";
+} from "@musepi/client-core/src/lib/connection/target-store";
 import {
 	asTarget,
 	bootTarget,
@@ -34,8 +34,8 @@ import {
 	targetCommand,
 	targetPublishHint,
 	upsertTarget,
-} from "../src/lib/connection/targets";
-import { detectWsl, parseWslDistroList, type WslRunner } from "../src/lib/connection/wsl";
+} from "@musepi/client-core/src/lib/connection/targets";
+import { detectWsl, parseWslDistroList, type WslRunner } from "@musepi/client-core/src/lib/connection/wsl";
 
 const facts = (overrides: Partial<ConnectionFacts> = {}): ConnectionFacts => ({
 	connected: false,

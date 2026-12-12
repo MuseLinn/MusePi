@@ -1,13 +1,13 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import type { CatalogHost, ManagedTargetStatus } from "@musepi/client-core/src/lib/connection/remote-lifecycle";
+import type { ConnectionState } from "@musepi/client-core/src/lib/connection/state";
+import type { TargetStatusMap } from "@musepi/client-core/src/lib/connection/target-store";
+import { type ConnectionTarget, createTarget, localTarget } from "@musepi/client-core/src/lib/connection/targets";
+import { ConnectionManager } from "@musepi/client-ui-connection/src/client/ConnectionManager";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ConnectionManager } from "../src/components/ConnectionManager";
-import type { CatalogHost, ManagedTargetStatus } from "../src/lib/connection/remote-lifecycle";
-import type { ConnectionState } from "../src/lib/connection/state";
-import type { TargetStatusMap } from "../src/lib/connection/target-store";
-import { type ConnectionTarget, createTarget, localTarget } from "../src/lib/connection/targets";
 
 /**
  * Connection manager contract.

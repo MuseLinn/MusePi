@@ -12,8 +12,8 @@
  * chips appear only for a container.
  */
 import { t } from "@musepi/client-core";
-import { ConnectionManager } from "../../src/components/ConnectionManager";
-import { localTarget } from "../../src/lib/connection/targets";
+import { ConnectionManager } from "@musepi/client-ui-connection/src/client/ConnectionManager";
+import { localTarget } from "@musepi/client-core/src/lib/connection/targets";
 import {
 	clickText,
 	countAll,

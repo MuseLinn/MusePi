@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildWsUrl, normalizeRemoteHostUrl } from "../src/lib/remote-hosts";
+import { buildWsUrl, normalizeRemoteHostUrl } from "@musepi/client-core/src/lib/remote-hosts";
 
 describe("daemon instance URLs", () => {
 	test("accepts a bare host and normalizes web schemes to WebSocket schemes", () => {

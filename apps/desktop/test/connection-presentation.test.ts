@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { connectionPresentation } from "../src/lib/connection/presentation";
+import { connectionPresentation } from "@musepi/client-core/src/lib/connection/presentation";
 
 /**
  * The one mapping every connection surface reads.
@@ -58,7 +58,7 @@ describe("connection presentation", () => {
 
 describe("target axes", () => {
 	test("the stored kind maps onto where and what", async () => {
-		const { targetAxes } = await import("../src/lib/connection/targets");
+		const { targetAxes } = await import("@musepi/client-core/src/lib/connection/targets");
 		expect(targetAxes("wsl")).toEqual({ location: "local", environment: "wsl" });
 		expect(targetAxes("docker")).toEqual({ location: "local", environment: "container" });
 		expect(targetAxes("ssh")).toEqual({ location: "remote", environment: "system" });
@@ -69,13 +69,13 @@ describe("target axes", () => {
 	test("a container with a host is a remote container", async () => {
 		// `docker` cannot answer "where" from its own discriminant: the same kind
 		// covers a container here and one on a build box. The host decides.
-		const { targetAxes } = await import("../src/lib/connection/targets");
+		const { targetAxes } = await import("@musepi/client-core/src/lib/connection/targets");
 		expect(targetAxes("docker", "me@build")).toEqual({ location: "remote", environment: "container" });
 		expect(targetAxes("docker", "")).toEqual({ location: "local", environment: "container" });
 	});
 
 	test("only pairs this build can reach produce a kind", async () => {
-		const { kindForAxes } = await import("../src/lib/connection/targets");
+		const { kindForAxes } = await import("@musepi/client-core/src/lib/connection/targets");
 		expect(kindForAxes("local", "system")).toBe("manual");
 		expect(kindForAxes("local", "wsl")).toBe("wsl");
 		expect(kindForAxes("local", "container")).toBe("docker");
@@ -90,7 +90,7 @@ describe("target axes", () => {
 
 describe("history is not a live socket", () => {
 	test("an earlier success reads as last used, still idle", async () => {
-		const { connectionPresentation } = await import("../src/lib/connection/presentation");
+		const { connectionPresentation } = await import("@musepi/client-core/src/lib/connection/presentation");
 		const shown = connectionPresentation({ connected: false, lastUsed: true });
 		// Same phase and tone as "never tried": nothing is wrong. Only the wording
 		// differs, so a row cannot claim 已连接 while the header says 已断开.
@@ -100,7 +100,7 @@ describe("history is not a live socket", () => {
 	});
 
 	test("an error outranks the history behind it", async () => {
-		const { connectionPresentation } = await import("../src/lib/connection/presentation");
+		const { connectionPresentation } = await import("@musepi/client-core/src/lib/connection/presentation");
 		expect(connectionPresentation({ connected: false, lastUsed: true, lastError: "refused" }).phase).toBe("failed");
 	});
 });

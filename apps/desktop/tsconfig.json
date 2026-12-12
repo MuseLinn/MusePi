@@ -48,6 +48,9 @@
 			],
 			"@musepi/client-ui-settings-form/src/*": [
 				"./../../packages/client/ui-settings-form/src/*"
+			],
+			"@musepi/client-ui-connection/src/*": [
+				"./../../packages/client/ui-connection/src/*"
 			]
 		}
 	}

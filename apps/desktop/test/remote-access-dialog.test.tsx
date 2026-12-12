@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { RemoteAccessDialog } from "@musepi/client-ui-connection/src/client/RemoteAccessDialog";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { RemoteAccessDialog } from "../src/components/RemoteAccessDialog";
 import type { RpcClient } from "../src/lib/rpc";
 
 setLocale("zh-CN");

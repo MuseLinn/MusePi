@@ -21,10 +21,7 @@
  */
 
 import { t } from "@musepi/client-core";
-import type { IconName } from "@musepi/client-ui-primitives";
-import { Icon } from "@musepi/client-ui-primitives";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { connectionPresentation } from "../lib/connection/presentation";
+import { connectionPresentation } from "@musepi/client-core/src/lib/connection/presentation";
 import {
 	type CatalogHost,
 	hasManagedLifecycle,
@@ -34,10 +31,10 @@ import {
 	managedStartBlocker,
 	shellBridge,
 	targetFromCatalogHost,
-} from "../lib/connection/remote-lifecycle";
-import { catalogEntryFor } from "../lib/connection/ssh-config";
-import { type ConnectionState, showsFailureCopy } from "../lib/connection/state";
-import type { TargetStatusMap } from "../lib/connection/target-store";
+} from "@musepi/client-core/src/lib/connection/remote-lifecycle";
+import { catalogEntryFor } from "@musepi/client-core/src/lib/connection/ssh-config";
+import { type ConnectionState, showsFailureCopy } from "@musepi/client-core/src/lib/connection/state";
+import type { TargetStatusMap } from "@musepi/client-core/src/lib/connection/target-store";
 import {
 	type ConnectionTarget,
 	type ConnectionTargetKind,
@@ -50,9 +47,18 @@ import {
 	targetAxes,
 	targetCommand,
 	targetPublishHint,
-} from "../lib/connection/targets";
-import { defaultWslRunner, detectWsl, isWindowsShell, type WslDetection, type WslRunner } from "../lib/connection/wsl";
-import { normalizeRemoteHostUrl } from "../lib/remote-hosts";
+} from "@musepi/client-core/src/lib/connection/targets";
+import {
+	defaultWslRunner,
+	detectWsl,
+	isWindowsShell,
+	type WslDetection,
+	type WslRunner,
+} from "@musepi/client-core/src/lib/connection/wsl";
+import { normalizeRemoteHostUrl } from "@musepi/client-core/src/lib/remote-hosts";
+import type { IconName } from "@musepi/client-ui-primitives";
+import { Icon } from "@musepi/client-ui-primitives";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 interface Draft {
 	kind: ConnectionTargetKind;

@@ -12,8 +12,8 @@
  */
 import "./happy-dom-shim"; // MUST be first: installs the DOM globals.
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { EditorState } from "@codemirror/state";
 import {
 	findComposerEditor,
 	isComposerRedirectTarget,

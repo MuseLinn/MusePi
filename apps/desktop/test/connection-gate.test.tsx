@@ -1,11 +1,11 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import type { ConnectionFacts } from "@musepi/client-core/src/lib/connection/state";
+import { createTarget, localTarget } from "@musepi/client-core/src/lib/connection/targets";
+import { ConnectionGate } from "@musepi/client-ui-connection/src/client/ConnectionGate";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ConnectionGate } from "../src/components/ConnectionGate";
-import type { ConnectionFacts } from "../src/lib/connection/state";
-import { createTarget, localTarget } from "../src/lib/connection/targets";
 
 /**
  * The app-layer gate.

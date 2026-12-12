@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import { ConnectDialog } from "@musepi/client-ui-connection/src/client/ConnectDialog";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ConnectDialog } from "../src/components/ConnectDialog";
 
 /**
  * The workspace wizard reading the same catalog as the instance form.

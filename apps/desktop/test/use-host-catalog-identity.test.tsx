@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
+import { useHostCatalog } from "@musepi/client-core/src/lib/connection/use-host-catalog";
 import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { useHostCatalog } from "../src/lib/connection/use-host-catalog";
 
 /**
  * `useHostCatalog().refresh` must keep its identity across renders.

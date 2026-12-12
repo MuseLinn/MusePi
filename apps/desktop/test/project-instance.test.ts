@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { type ConnectionTarget, createTarget } from "@musepi/client-core/src/lib/connection/targets";
 import { projectDaemonChoice } from "../src/lib/connection/project-instance";
-import { type ConnectionTarget, createTarget } from "../src/lib/connection/targets";
 
 /**
  * Which daemon owns a project.

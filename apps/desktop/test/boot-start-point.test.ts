@@ -1,15 +1,15 @@
 import "./happy-dom-shim";
 import { describe, expect, test } from "bun:test";
-import { initialBootUrl } from "../src/app";
-import { runBootAttempt } from "../src/lib/connection/boot-attempt";
 import {
 	loadTargetStatuses,
 	saveTargetStatuses,
 	settledStatuses,
 	statusesAfterTargetEdit,
 	type TargetStatusMap,
-} from "../src/lib/connection/target-store";
-import { type ConnectionTarget, createTarget, localTarget } from "../src/lib/connection/targets";
+} from "@musepi/client-core/src/lib/connection/target-store";
+import { type ConnectionTarget, createTarget, localTarget } from "@musepi/client-core/src/lib/connection/targets";
+import { initialBootUrl } from "../src/app";
+import { runBootAttempt } from "../src/lib/connection/boot-attempt";
 
 /**
  * The launch's start point.

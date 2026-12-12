@@ -1,11 +1,11 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { type CatalogHost, loadHostCatalog } from "@musepi/client-core/src/lib/connection/remote-lifecycle";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { type CatalogHost, loadHostCatalog } from "../lib/connection/remote-lifecycle";
 import { ConnectionLocationRow } from "./ConnectionLocationRow";
-import { FadeScroll } from "@musepi/client-ui-primitives/client";
 
 interface RemoteHostEntry {
 	name: string;

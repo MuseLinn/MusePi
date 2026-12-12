@@ -1,12 +1,12 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM globals at evaluation time.
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
+import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
+import { InstanceManagerDialog } from "@musepi/client-ui-connection/src/client/InstanceManagerDialog";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { GuiHeader } from "../src/components/GuiHeader";
-import { InstanceButton } from "../src/components/InstanceButton";
-import { InstanceManagerDialog } from "../src/components/InstanceManagerDialog";
-import type { RemoteHost } from "../src/lib/remote-hosts";
 import type { RpcClient } from "../src/lib/rpc";
 import { SettingsView } from "../src/plugins/settings-shell/SettingsView";
 

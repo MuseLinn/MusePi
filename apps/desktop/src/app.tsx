@@ -68,6 +68,41 @@ import {
 } from "@musepi/client-core/src/lib/companion";
 import { applyCompanionPalette, resolvedAccent } from "@musepi/client-core/src/lib/companion-palette";
 import {
+	applyTargetStatus,
+	dockerTransportOf,
+	type ManagedTargetStatus,
+	managedStartBlocker,
+	pruneTargetStatuses,
+	remoteDaemonPort,
+	shellBridge,
+} from "@musepi/client-core/src/lib/connection/remote-lifecycle";
+import {
+	bootTargetFor,
+	dropTarget,
+	loadChosenTargetId,
+	loadStoredTargets,
+	loadTargetStatuses,
+	loadTargets,
+	resolveActiveTargetId,
+	saveChosenTargetId,
+	saveTargetStatuses,
+	settledStatuses,
+	statusesAfterTargetEdit,
+	storeTarget,
+	type TargetStatusMap,
+} from "@musepi/client-core/src/lib/connection/target-store";
+import {
+	type ConnectionTarget,
+	createTarget,
+	daemonPortOf,
+	isLoopbackUrl,
+	LOCAL_TARGET_ID,
+	localTargetUrl,
+	stripToken,
+} from "@musepi/client-core/src/lib/connection/targets";
+import { useHostCatalog } from "@musepi/client-core/src/lib/connection/use-host-catalog";
+import { defaultWslRunner } from "@musepi/client-core/src/lib/connection/wsl";
+import {
 	daemonMethodProbeParams,
 	isMissingDaemonExtensionError,
 	isMissingDaemonMethodError,
@@ -79,6 +114,7 @@ import {
 } from "@musepi/client-core/src/lib/daemon-version";
 import { watchManagedBrowserBridge } from "@musepi/client-core/src/lib/managed-browser-bridge";
 import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { captureSelectionContext, captureSelectionText } from "@musepi/client-core/src/lib/selection-capture";
 import { guiClientId, sendRequestIdentity } from "@musepi/client-core/src/lib/send-identity";
 import { buildSessionMarkdown, markdownFileName } from "@musepi/client-core/src/lib/session-markdown";
@@ -112,6 +148,11 @@ import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/Onboa
 import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { uploadAttachmentFiles } from "@musepi/client-ui-composer/src/composer/use-attachments";
+import { ConnectDialog } from "@musepi/client-ui-connection/src/client/ConnectDialog";
+import { ConnectionGate } from "@musepi/client-ui-connection/src/client/ConnectionGate";
+import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
+import { InstanceManagerDialog } from "@musepi/client-ui-connection/src/client/InstanceManagerDialog";
+import { RemoteAccessDialog } from "@musepi/client-ui-connection/src/client/RemoteAccessDialog";
 import { GettingStartedCapsule } from "@musepi/client-ui-conversation/src/client/GettingStartedCapsule";
 import {
 	applyGettingStartedSeeds,
@@ -182,12 +223,7 @@ import {
 } from "lucide";
 import { BotLaneLanding } from "./components/BotLaneLanding";
 import { CommandPalette } from "./components/CommandPalette";
-import { ConnectDialog } from "./components/ConnectDialog";
-import { ConnectionGate } from "./components/ConnectionGate";
 import { GuiHeader } from "./components/GuiHeader";
-import { InstanceButton } from "./components/InstanceButton";
-import { InstanceManagerDialog } from "./components/InstanceManagerDialog";
-import { RemoteAccessDialog } from "./components/RemoteAccessDialog";
 import type { SessionRetitleResult } from "./components/SessionSidebar";
 import { SessionSidebar } from "./components/SessionSidebar";
 import { useSessionInfoCardVisibility } from "./components/session-info-card";
@@ -205,41 +241,6 @@ import {
 } from "./lib/bot-lane-open";
 import { type BootOutcome, runBootAttempt } from "./lib/connection/boot-attempt";
 import { projectDaemonChoice } from "./lib/connection/project-instance";
-import {
-	applyTargetStatus,
-	dockerTransportOf,
-	type ManagedTargetStatus,
-	managedStartBlocker,
-	pruneTargetStatuses,
-	remoteDaemonPort,
-	shellBridge,
-} from "./lib/connection/remote-lifecycle";
-import {
-	bootTargetFor,
-	dropTarget,
-	loadChosenTargetId,
-	loadStoredTargets,
-	loadTargetStatuses,
-	loadTargets,
-	resolveActiveTargetId,
-	saveChosenTargetId,
-	saveTargetStatuses,
-	settledStatuses,
-	statusesAfterTargetEdit,
-	storeTarget,
-	type TargetStatusMap,
-} from "./lib/connection/target-store";
-import {
-	type ConnectionTarget,
-	createTarget,
-	daemonPortOf,
-	isLoopbackUrl,
-	LOCAL_TARGET_ID,
-	localTargetUrl,
-	stripToken,
-} from "./lib/connection/targets";
-import { useHostCatalog } from "./lib/connection/use-host-catalog";
-import { defaultWslRunner } from "./lib/connection/wsl";
 import { observeCronRuns, readCronSeenAt, saveCronSeenAt } from "./lib/cron-notify";
 import { copyToClipboard, openExternalUrl, openMiniChat } from "./lib/electron";
 import { escapeStopsTurn } from "./lib/escape-stop";
@@ -263,7 +264,6 @@ import { installPanelMaximizeController } from "./lib/panel-maximize";
 import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
 import { PEEK_CLOSED, peekReducer, railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
-import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
 import { RetainedSessionStores } from "./lib/retained-session-stores";
 import { scheduledRunNote } from "./lib/scheduled-note";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";

@@ -9,7 +9,7 @@
  * a modifier that silently stops applying (selector/order) reddens here.
  */
 import type { CSSProperties } from "react";
-import { InstanceButton } from "../../src/components/InstanceButton";
+import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
 import { MemoryModeChip } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";

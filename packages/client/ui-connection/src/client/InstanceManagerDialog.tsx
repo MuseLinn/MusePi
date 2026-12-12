@@ -21,14 +21,14 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { connectionPresentation } from "@musepi/client-core/src/lib/connection/presentation";
+import type { CatalogHost } from "@musepi/client-core/src/lib/connection/remote-lifecycle";
+import { type ConnectionTarget, stripToken } from "@musepi/client-core/src/lib/connection/targets";
+import { useHostCatalog } from "@musepi/client-core/src/lib/connection/use-host-catalog";
+import { buildWsUrl, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { connectionPresentation } from "../lib/connection/presentation";
-import type { CatalogHost } from "../lib/connection/remote-lifecycle";
-import { type ConnectionTarget, stripToken } from "../lib/connection/targets";
-import { useHostCatalog } from "../lib/connection/use-host-catalog";
-import { buildWsUrl, type RemoteHost } from "../lib/remote-hosts";
 import { ConnectionLocationRow } from "./ConnectionLocationRow";
 import { ConnectionManager } from "./ConnectionManager";
 

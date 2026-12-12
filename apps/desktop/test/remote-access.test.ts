@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { channelStateText } from "../src/lib/remote-access";
+import { channelStateText } from "@musepi/client-core/src/lib/remote-access";
 
 describe("channelStateText", () => {
 	test("prioritizes live connection states over secondary details", () => {

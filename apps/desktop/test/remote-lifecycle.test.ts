@@ -10,15 +10,15 @@ import {
 	type ShellBridge,
 	targetFromCatalogHost,
 	tunnelPreview,
-} from "../src/lib/connection/remote-lifecycle";
+} from "@musepi/client-core/src/lib/connection/remote-lifecycle";
 import {
 	catalogEntryFor,
 	hostDestination,
 	mergeHostCatalog,
 	parseSshConfig,
 	type SshConfigHost,
-} from "../src/lib/connection/ssh-config";
-import { createTarget, targetCommand } from "../src/lib/connection/targets";
+} from "@musepi/client-core/src/lib/connection/ssh-config";
+import { createTarget, targetCommand } from "@musepi/client-core/src/lib/connection/targets";
 
 const doc = (text: string, path = "~/.ssh/config") => ({ path, text });
 
