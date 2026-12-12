@@ -5,9 +5,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import { ChatSection } from "@musepi/client-ui-settings-form/src/client/chat";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ChatSection } from "../src/components/settings-sections/chat";
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;

@@ -16,7 +16,7 @@
  */
 import type { CSSProperties } from "react";
 import { BotLaneFirstRun } from "../../src/plugins/bot-lane/BotLaneFirstRun";
-import { BotLaneLanding } from "../../src/components/BotLaneLanding";
+import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
 import { botFirstRunVisible, laneOpenLeavesLane } from "../../src/lib/bot-lane-open";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";

@@ -8,7 +8,7 @@
  */
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { BotIntro } from "../../src/components/BotIntro";
+import { BotIntro } from "@musepi/client-ui-agents/src/client/BotIntro";
 
 export default {
   "bot-intro": {

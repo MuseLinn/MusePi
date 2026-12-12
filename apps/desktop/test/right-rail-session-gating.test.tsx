@@ -2,9 +2,9 @@ import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM g
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { getLocaleSnapshot, setLocale, type TranslationKey, t } from "@musepi/client-core";
 import { SURFACE_HIDDEN_KEY, surfaceById } from "@musepi/client-core/src/lib/surfaces/registry";
+import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { RightRail } from "../src/components/RightRail";
 
 /**
  * The rail is a shell-level destination and stays on screen before a session

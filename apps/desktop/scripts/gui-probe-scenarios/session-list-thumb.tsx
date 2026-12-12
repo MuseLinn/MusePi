@@ -9,7 +9,7 @@
 import { useState } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount, sleep } from "../gui-probe-helpers";
-import { SessionSidebar } from "../../src/components/SessionSidebar";
+import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
 import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 
 const node = (id: string, label: string, hoursAgo: number): SessionListNode => ({

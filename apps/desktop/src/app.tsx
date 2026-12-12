@@ -12,6 +12,7 @@ import {
 	unarchiveSession,
 	archiveSession as writeArchivedSession,
 } from "@musepi/client-core";
+import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
 import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import {
@@ -42,7 +43,6 @@ import type {
 import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { ActionToastStack } from "./components/ActionToast";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import "./components/Composer";
@@ -155,6 +155,7 @@ import {
 	withViewTransition,
 } from "@musepi/client-core/src/lib/view-transition";
 import { createProject, type WorkspaceMutationResult } from "@musepi/client-core/src/lib/workspace-projects";
+import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
 import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
 import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
@@ -182,6 +183,7 @@ import {
 	readGettingStarted,
 	writeGettingStarted,
 } from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
+import { useSessionInfoCardVisibility } from "@musepi/client-ui-conversation/src/client/session-info-card";
 import { AnnouncementOverlay } from "@musepi/client-ui-layout/src/client/AnnouncementOverlay";
 import {
 	AppRail,
@@ -192,6 +194,7 @@ import {
 import { ChatBootPlaceholder } from "@musepi/client-ui-layout/src/client/ChatBootPlaceholder";
 import { ErrorBoundary, RegionBoundary } from "@musepi/client-ui-layout/src/client/ErrorBoundary";
 import { GlobalPauseOverlay } from "@musepi/client-ui-layout/src/client/GlobalPauseOverlay";
+import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 import {
 	DEFAULT_PROJECT_LOCATION,
 	ProjectDialog,
@@ -212,6 +215,8 @@ import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGr
 import { THINKING_LEVELS } from "@musepi/client-ui-settings-form";
 import { ShortcutsDialog } from "@musepi/client-ui-settings-shortcuts/ShortcutsDialog";
 import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
+import type { SessionRetitleResult } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
+import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
 import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
 import {
@@ -235,12 +240,6 @@ import {
 	Sparkles,
 	Star,
 } from "lucide";
-import { BotLaneLanding } from "./components/BotLaneLanding";
-import { CommandPalette } from "./components/CommandPalette";
-import { GuiHeader } from "./components/GuiHeader";
-import type { SessionRetitleResult } from "./components/SessionSidebar";
-import { SessionSidebar } from "./components/SessionSidebar";
-import { useSessionInfoCardVisibility } from "./components/session-info-card";
 import {
 	botFirstRunVisible,
 	destinationForSelectedSession,
@@ -309,6 +308,7 @@ import { startTeamActivityWatcher } from "./lib/team-notifications";
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
 import { BotLaneFirstRun } from "./plugins/bot-lane/BotLaneFirstRun";
+import { CommandPalette } from "./plugins/settings-shell/CommandPalette";
 import "./styles/gui.css";
 import "./styles/gui-taskcenter.css";
 

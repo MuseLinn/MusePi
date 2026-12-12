@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { PluginManifestSections } from "@musepi/client-ui-plugin-market/src/client/UnifiedPluginsView";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { PluginManifestSections } from "../src/components/UnifiedPluginsView";
 import type { ExtensionItem } from "../src/lib/slot-host";
 
 const roots: Array<{ root: Root; host: HTMLElement }> = [];

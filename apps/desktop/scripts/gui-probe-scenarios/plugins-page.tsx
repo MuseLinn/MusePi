@@ -8,7 +8,7 @@
  */
 import type { RpcClient } from "@musepi/client-core";
 import type { ReactNode } from "react";
-import { UnifiedPluginsView } from "../../src/components/UnifiedPluginsView";
+import { UnifiedPluginsView } from "@musepi/client-ui-plugin-market/src/client/UnifiedPluginsView";
 import CapabilityCenterPage from "../../src/plugins/capability-center/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readBox } from "../gui-probe-helpers";

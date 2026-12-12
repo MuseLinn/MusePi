@@ -1,10 +1,10 @@
 import "./happy-dom-shim";
 import { afterEach, beforeAll, describe, expect, setSystemTime, test, vi } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { initTooltips } from "@musepi/client-core/src/lib/tooltips";
+import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { RightRail } from "../src/components/RightRail";
-import { initTooltips } from "../src/lib/tooltips";
 
 const TIP_ID = "musepi-gui-tooltip";
 const roots: Root[] = [];

@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
+import { PluginDetailDialog } from "@musepi/client-ui-plugin-market/src/client/PluginDetailDialog";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { PluginDetailDialog } from "../src/components/PluginDetailDialog";
 import type { ExtensionItem } from "../src/lib/slot-host";
 
 function item(state: ExtensionItem["state"]): ExtensionItem {

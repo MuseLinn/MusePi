@@ -2,9 +2,9 @@ import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM g
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import { SURFACE_HIDDEN_KEY } from "@musepi/client-core/src/lib/surfaces/registry";
+import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { RightRail } from "../src/components/RightRail";
 
 /**
  * Right-rail "…" (more tools) overflow menu — two contracts that regressed

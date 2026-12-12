@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { getLocaleSnapshot, setLocale, t } from "@musepi/client-core";
+import { SessionInfoCard } from "@musepi/client-ui-conversation/src/client/session-info-card";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SessionInfoCard } from "../src/components/session-info-card";
 
 /**
  * The connector section is the session-side entry point to MCP settings. It

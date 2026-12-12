@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { BotIntro, saveBotPurpose } from "@musepi/client-ui-agents/src/client/BotIntro";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { BotIntro, saveBotPurpose } from "../src/components/BotIntro";
 
 /**
  * A brand-new bot's "what am I for" screen.

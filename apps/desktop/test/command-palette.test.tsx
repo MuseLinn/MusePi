@@ -3,8 +3,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { CommandPalette } from "../src/components/CommandPalette";
 import type { RpcClient } from "../src/lib/rpc";
+import { CommandPalette } from "../src/plugins/settings-shell/CommandPalette";
 
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];

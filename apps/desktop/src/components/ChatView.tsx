@@ -121,6 +121,7 @@ import {
 } from "@musepi/client-core/src/messages/display-context";
 import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowledge";
 import { BotDirectMessageButton } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
+import { BotIntro } from "@musepi/client-ui-agents/src/client/BotIntro";
 import { IslandDeck, type IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
 import {
 	approvalsIslandPod,
@@ -162,9 +163,15 @@ import {
 	type SessionArtifactPreviewRequest,
 } from "@musepi/client-ui-conversation/src/client/SessionArtifactPreviewDialog";
 import { type BreadcrumbSegment, SessionTreeNav } from "@musepi/client-ui-conversation/src/client/SessionTreeNav";
+import {
+	SESSION_INFO_PANEL_ROW_PX,
+	SessionInfoCard,
+	sessionInfoSeat,
+} from "@musepi/client-ui-conversation/src/client/session-info-card";
 import { TerminalPanel } from "@musepi/client-ui-conversation/src/client/TerminalPanel";
 import { TurnMapCanvas } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import { TurnNavigator } from "@musepi/client-ui-conversation/src/client/TurnNavigator";
+import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
@@ -218,10 +225,7 @@ import {
 	useSlotComponentsByPrefix,
 } from "../lib/slot-host";
 import { type UsePanelTabsResult, usePanelTabs } from "../lib/use-panel-tabs";
-import { BotIntro } from "./BotIntro";
 import { Composer, type HeroComposerProps } from "./Composer";
-import { RightRail } from "./RightRail";
-import { SESSION_INFO_PANEL_ROW_PX, SessionInfoCard, sessionInfoSeat } from "./session-info-card";
 
 /** Stable empty map for the desktop preview before a session store lands. */
 const EMPTY_ACTIVE_TOOLS: ReadonlyMap<string, never> = new Map<string, never>();

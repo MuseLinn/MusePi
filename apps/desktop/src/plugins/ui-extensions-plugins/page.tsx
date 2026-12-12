@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
+import { ExtensionsCenter } from "@musepi/client-ui-plugin-market/src/client/ExtensionsCenter";
 import type { ReactNode } from "react";
-import { ExtensionsCenter } from "../../components/ExtensionsCenter";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

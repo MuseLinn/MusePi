@@ -1,10 +1,10 @@
 import "./happy-dom-shim";
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
+import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
-import { SessionSidebar } from "../src/components/SessionSidebar";
 
 // Row-menu delete contract (openchamber parity): an active session row
 // offers permanent delete in its right-click menu (same daemon

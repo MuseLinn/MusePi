@@ -17,7 +17,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { CapabilitySidePanel } from "../../src/plugins/capability-panel/CapabilitySidePanel";
 import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
-import { SessionSidebar } from "../../src/components/SessionSidebar";
+import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
 import { SlotComponentMount } from "../../src/lib/slot-host";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { measure, mount } from "../gui-probe-helpers";

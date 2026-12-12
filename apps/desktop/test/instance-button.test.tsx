@@ -4,9 +4,9 @@ import { setLocale, t } from "@musepi/client-core";
 import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
 import { InstanceManagerDialog } from "@musepi/client-ui-connection/src/client/InstanceManagerDialog";
+import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { GuiHeader } from "../src/components/GuiHeader";
 import type { RpcClient } from "../src/lib/rpc";
 import { SettingsView } from "../src/plugins/settings-shell/SettingsView";
 

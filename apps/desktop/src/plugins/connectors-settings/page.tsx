@@ -12,15 +12,15 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, SearchField, t, useLocale } from "@musepi/client-core";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
 import { DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
+import { McpServersSection } from "@musepi/client-ui-settings-form/src/client/mcp-servers";
+import { useMcpOAuth } from "@musepi/client-ui-settings-form/src/client/use-mcp-oauth";
 import { Copy, CornerDownLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
-import { McpServersSection } from "../../components/settings-rows/mcp-servers";
-import { useMcpOAuth } from "../../components/settings-sections/use-mcp-oauth";
 import { copyToClipboard, openExternalUrl } from "../../lib/electron";
-import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

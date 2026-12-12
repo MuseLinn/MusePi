@@ -5,6 +5,7 @@ import {
 	registerExternalWidgets,
 } from "@musepi/client-core";
 import * as i18n from "@musepi/client-core/src/i18n";
+import { initTooltips } from "@musepi/client-core/src/lib/tooltips";
 import { WidgetErrorBoundary } from "@musepi/client-core/src/widgets/error-boundary";
 import { type WidgetDef, widgetDef } from "@musepi/client-core/src/widgets/registry";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
@@ -13,7 +14,6 @@ import * as React from "react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { initTooltips } from "./lib/tooltips";
 import "@musepi/client-core/src/styles/tokens.css";
 import "@musepi/client-core/src/styles/base.css";
 import "@musepi/client-core/src/styles/fonts.css";

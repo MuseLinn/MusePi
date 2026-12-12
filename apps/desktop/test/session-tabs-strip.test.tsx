@@ -1,10 +1,10 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
+import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 import { SessionTabsStrip } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { GuiHeader } from "../src/components/GuiHeader";
 import type { RpcClient } from "../src/lib/rpc";
 
 function testInEnglish(name: string, run: () => void | Promise<void>): void {

@@ -5,9 +5,9 @@ import { dismissActionToast, getToasts } from "@musepi/client-core/src/lib/actio
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { LEGACY_MIGRATION_KEY, LEGACY_PROJECTS_KEY } from "@musepi/client-core/src/lib/workspace-projects";
 import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
+import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SessionSidebar } from "../src/components/SessionSidebar";
 
 const mounted = new Set<Root>();
 

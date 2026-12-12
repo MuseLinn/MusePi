@@ -11,7 +11,9 @@
 		"./src/*": "./src/*"
 	},
 	"dependencies": {
+		"@musepi/client-core": "workspace:*",
 		"react": "catalog:",
+		"react-dom": "catalog:",
 		"lucide-react": "^1.24.0"
 	}
 }

@@ -1,5 +1,5 @@
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
-import { ActionToastStack } from "../../src/components/ActionToast";
+import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
 import { measure, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
 
 /**

@@ -5,13 +5,13 @@ import { setLocale, t } from "@musepi/client-core";
 import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import pluginsSection from "@musepi/client-session-info/src/plugins/entry";
 import SessionInfoPluginsSection from "@musepi/client-session-info/src/plugins/page";
+import { SessionInfoCard } from "@musepi/client-ui-conversation/src/client/session-info-card";
 import type { ReactNode } from "react";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { collectSlotComponents } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
 import { assertKnownComponentSlot } from "../../../packages/coding-agent/src/extensibility/extensions/loader";
-import { SessionInfoCard } from "../src/components/session-info-card";
 import type { RpcClient } from "../src/lib/rpc";
 import { SESSION_INFO_SLOT, SESSION_INFO_SLOT_PREFIX } from "../src/lib/slot-host";
 

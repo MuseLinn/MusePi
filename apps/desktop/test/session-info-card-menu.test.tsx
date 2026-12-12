@@ -2,9 +2,9 @@ import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
 import { invalidateGitStatuses } from "@musepi/client-core/src/lib/git-status-cache";
+import { SessionInfoCard } from "@musepi/client-ui-conversation/src/client/session-info-card";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SessionInfoCard } from "../src/components/session-info-card";
 import type { RpcClient } from "../src/lib/rpc";
 
 // 信息卡溢出菜单契约:复制工作区路径 + 会话维护(shaking / provider 流 / 清空上下文)。

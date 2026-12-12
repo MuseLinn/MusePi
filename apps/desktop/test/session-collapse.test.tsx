@@ -1,7 +1,5 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import {
 	hasCollapsedSubtrees,
 	revealSessionInTree,
@@ -9,7 +7,9 @@ import {
 	type SessionListNode,
 	setAllSubtreesCollapsed,
 } from "@musepi/client-ui-sidebar/src/client/SessionList";
-import { SessionSidebar } from "../src/components/SessionSidebar";
+import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 const mounted = new Set<Root>();
 

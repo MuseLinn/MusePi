@@ -90,14 +90,14 @@ import {
 	writeTurnNavPref,
 } from "@musepi/client-ui-conversation/src/client/TurnNavigator";
 import { AppRail, type RailItem } from "@musepi/client-ui-layout/src/client/AppRail";
+import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import { GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
+import { ChatSection } from "@musepi/client-ui-settings-form/src/client/chat";
 import { NumberStepper } from "@musepi/client-ui-settings-form/src/client/shared";
 import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { RightRail } from "../../components/RightRail";
-import { ChatSection } from "../../components/settings-sections/chat";
 import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/glass";
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";

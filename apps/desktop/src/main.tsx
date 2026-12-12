@@ -1,9 +1,9 @@
 import { reportGuiError } from "@musepi/client-core";
+import { initTooltips } from "@musepi/client-core/src/lib/tooltips";
 import { setShortcutPlatform } from "@musepi/client-ui-primitives";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
 import { shellPlatform } from "./lib/electron";
-import { initTooltips } from "./lib/tooltips";
 import "@musepi/client-core/src/styles/tokens.css";
 import "@musepi/client-core/src/styles/generated/layout-tokens.css";
 import "@musepi/client-core/src/styles/composer-editor.css";

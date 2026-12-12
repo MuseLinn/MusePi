@@ -16,10 +16,12 @@
 		"@dnd-kit/utilities": "^3.2.2",
 		"@musepi/client-core": "workspace:*",
 		"@musepi/client-ui-conversation": "workspace:*",
+		"@musepi/client-ui-layout": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*",
 		"@musepi/client-ui-settings-form": "workspace:*",
 		"@musepi/pi-wire": "workspace:*",
 		"lucide": "^1.29.0",
+		"lucide-react": "^1.24.0",
 		"morphicons": "^1.7.1",
 		"react": "catalog:",
 		"react-dom": "catalog:"

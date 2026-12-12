@@ -29,33 +29,6 @@
  */
 
 import { COMPACT_MORPH_SPRING, setLocale, t } from "@musepi/client-core";
-import { readVersionedOneOf } from "@musepi/client-core/src/lib/storage-keys";
-import { THEME_KEY } from "@musepi/client-core/src/lib/theme";
-import { AppWindow, ArrowUp, AudioLines, Camera, FilePlus, FileText, ImagePlus, Plus, SquarePen, X } from "lucide";
-import { MorphIcon } from "morphicons/react";
-import {
-	type CSSProperties,
-	type ReactNode,
-	type PointerEvent as ReactPointerEvent,
-	StrictMode,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
-import { createRoot } from "react-dom/client";
-import {
-	CompanionArt,
-	type CompanionArtAction,
-	type GazeVec,
-	useCompanionArt,
-	useCompanionDecor,
-} from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import {
-	COMPANION_ENTER_MS,
-	CompanionTransition,
-	type CompanionTransitionPhase,
-} from "./components/CompanionTransition";
 import {
 	type CompanionActivity,
 	type CompanionArtDescriptor,
@@ -70,7 +43,34 @@ import {
 } from "@musepi/client-core/src/lib/companion";
 import type { CompanionGestureInput } from "@musepi/client-core/src/lib/companion-gesture";
 import { applyCompanionPalette } from "@musepi/client-core/src/lib/companion-palette";
-import { initTooltips } from "./lib/tooltips";
+import { readVersionedOneOf } from "@musepi/client-core/src/lib/storage-keys";
+import { THEME_KEY } from "@musepi/client-core/src/lib/theme";
+import { initTooltips } from "@musepi/client-core/src/lib/tooltips";
+import {
+	CompanionArt,
+	type CompanionArtAction,
+	type GazeVec,
+	useCompanionArt,
+	useCompanionDecor,
+} from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import { AppWindow, ArrowUp, AudioLines, Camera, FilePlus, FileText, ImagePlus, Plus, SquarePen, X } from "lucide";
+import { MorphIcon } from "morphicons/react";
+import {
+	type CSSProperties,
+	type ReactNode,
+	type PointerEvent as ReactPointerEvent,
+	StrictMode,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import { createRoot } from "react-dom/client";
+import {
+	COMPANION_ENTER_MS,
+	CompanionTransition,
+	type CompanionTransitionPhase,
+} from "./components/CompanionTransition";
 import { useDebouncedProximity } from "./lib/use-debounced-proximity";
 import { useSpringSize } from "./lib/use-spring-size";
 

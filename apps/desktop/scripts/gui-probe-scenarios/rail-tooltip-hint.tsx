@@ -4,7 +4,7 @@
  * shipped surface and the measurement shows the keycap row.
  */
 import { type ReactNode, useState } from "react";
-import { RailTooltip } from "../../src/components/RailTooltip";
+import { RailTooltip } from "@musepi/client-ui-primitives/src/client/RailTooltip";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 

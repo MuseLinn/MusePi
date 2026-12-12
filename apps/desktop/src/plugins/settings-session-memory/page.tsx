@@ -1,10 +1,10 @@
 import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, Segmented, type SegmentedOption, t } from "@musepi/client-core";
+import { PASTE_IMAGE_MENTION_KEY } from "@musepi/client-core/src/lib/composer-prefs";
 import { Switch } from "@musepi/client-ui-settings-form";
+import { PrefToggle } from "@musepi/client-ui-settings-form/src/client/chat";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { PrefToggle } from "../../components/settings-sections/chat";
-import { PASTE_IMAGE_MENTION_KEY } from "@musepi/client-core/src/lib/composer-prefs";
 import {
 	SETTINGS_SECTION_SLOT,
 	SlotComponentMount,

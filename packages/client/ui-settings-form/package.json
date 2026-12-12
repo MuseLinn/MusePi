@@ -14,7 +14,10 @@
 		"@dnd-kit/sortable": "^10.0.0",
 		"@dnd-kit/utilities": "^3.2.2",
 		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-composer": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*",
+		"lucide": "^1.29.0",
+		"morphicons": "^1.7.1",
 		"@musepi/pi-wire": "workspace:*",
 		"react": "catalog:"
 	}

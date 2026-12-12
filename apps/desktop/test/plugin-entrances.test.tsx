@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { describe, expect, it, vi } from "bun:test";
+import { UnifiedPluginsView } from "@musepi/client-ui-plugin-market/src/client/UnifiedPluginsView";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { UnifiedPluginsView } from "../src/components/UnifiedPluginsView";
 import type { RpcClient } from "../src/lib/rpc";
 import type { ExtensionItem } from "../src/lib/slot-host";
 

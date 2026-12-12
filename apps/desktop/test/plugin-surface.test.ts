@@ -14,7 +14,7 @@ import {
 	packageLabelOf,
 	pluginGroupOf,
 	pluginSurface,
-} from "../src/components/UnifiedPluginsView";
+} from "@musepi/client-ui-plugin-market/src/client/UnifiedPluginsView";
 import type { ExtensionItem } from "../src/lib/slot-host";
 
 function builtin(overrides: Partial<ExtensionItem> & Pick<ExtensionItem, "id" | "name">): ExtensionItem {

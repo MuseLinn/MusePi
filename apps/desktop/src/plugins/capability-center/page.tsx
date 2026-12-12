@@ -10,13 +10,19 @@ import {
 } from "@musepi/client-core/src/lib/capability-nav";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { CapabilityCenter } from "@musepi/client-ui-plugin-market/src/client/CapabilityCenter";
+import { MarketplaceView } from "@musepi/client-ui-plugin-market/src/client/MarketplaceView";
+import {
+	readPluginPackages,
+	setPluginManagementEnabled,
+} from "@musepi/client-ui-plugin-market/src/client/plugin-management";
 import { SkillMarketView } from "@musepi/client-ui-plugin-market/src/client/SkillMarketView";
+import {
+	type PluginPackageEntry as PluginEntry,
+	UnifiedPluginsView,
+} from "@musepi/client-ui-plugin-market/src/client/UnifiedPluginsView";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MarketplaceView } from "../../components/MarketplaceView";
-import { type PluginPackageEntry as PluginEntry, UnifiedPluginsView } from "../../components/UnifiedPluginsView";
-import { readPluginPackages, setPluginManagementEnabled } from "../../lib/plugin-management";
 
 /** First-class Skills / Plugins / Marketplace page owned by the desktop Cordis plugin.
  *  The tab UNION lives in `lib/capability-nav` so the second-tier panel and

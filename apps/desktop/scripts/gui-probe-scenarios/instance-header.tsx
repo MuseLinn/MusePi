@@ -12,7 +12,7 @@
  *  - disconnected paints the offline tint on the whole pill.
  */
 import type { ReactNode } from "react";
-import { GuiHeader } from "../../src/components/GuiHeader";
+import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
 import { SettingsView } from "../../src/plugins/settings-shell/SettingsView";
 import type { GuiScenario } from "../gui-probe-helpers";

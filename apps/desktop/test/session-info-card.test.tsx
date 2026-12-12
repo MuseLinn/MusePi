@@ -8,11 +8,6 @@ import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { SURFACE_HIDDEN_KEY } from "@musepi/client-core/src/lib/surfaces/registry";
 import { CONNECTOR_STATUS_KEY } from "@musepi/client-ui-composer/src/composer/connector-panel";
-import type { SessionEntry, SubagentProgressPayload } from "@musepi/pi-wire";
-import type { ReactNode } from "react";
-import { act } from "react";
-import { createRoot } from "react-dom/client";
-import { ChatView } from "../src/components/ChatView";
 import {
 	SESSION_INFO_DOCK_MIN_ROW_PX,
 	SESSION_INFO_DOCK_WIDTH_PX,
@@ -20,7 +15,12 @@ import {
 	SessionInfoCard,
 	sessionInfoSeat,
 	useSessionInfoCardVisibility,
-} from "../src/components/session-info-card";
+} from "@musepi/client-ui-conversation/src/client/session-info-card";
+import type { SessionEntry, SubagentProgressPayload } from "@musepi/pi-wire";
+import type { ReactNode } from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { ChatView } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
 
 setLocale("zh-CN");

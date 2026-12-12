@@ -14,9 +14,9 @@ import {
 	ROW_HEIGHT,
 } from "@musepi/client-ui-sidebar/src/client/ProjectHoverCard";
 import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
+import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SessionSidebar } from "../src/components/SessionSidebar";
 
 const mounted = new Set<Root>();
 

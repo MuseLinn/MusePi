@@ -1,6 +1,7 @@
 /** Action-toast view contracts. Store semantics live in client-core's own suite. */
 import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test, vi } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { ActionToastStack as ActionToastStackComponent } from "@musepi/client-core/src/components/ActionToast";
 import {
 	ACTION_TOAST_TTL_MS,
 	dismissActionToast,
@@ -12,7 +13,6 @@ import {
 import { listNotificationHistory } from "@musepi/client-core/src/lib/notification-history";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { ActionToastStack as ActionToastStackComponent } from "../src/components/ActionToast";
 import { defineGlobal } from "./define-global";
 
 const roots: Root[] = [];
@@ -31,7 +31,7 @@ beforeAll(async () => {
 	if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 	ownsDomRegistration = !wasRegistered || !hasRealDom;
 	(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
-	({ ActionToastStack } = await import("../src/components/ActionToast"));
+	({ ActionToastStack } = await import("@musepi/client-core/src/components/ActionToast"));
 });
 
 afterAll(async () => {

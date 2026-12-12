@@ -1,10 +1,10 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { type MarketplaceCardEntry, setLocale, t } from "@musepi/client-core";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { MarketplaceView } from "@musepi/client-ui-plugin-market/src/client/MarketplaceView";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { MarketplaceView } from "../src/components/MarketplaceView";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { RpcClient } from "../src/lib/rpc";
 
 /**

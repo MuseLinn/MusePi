@@ -31,10 +31,10 @@ import {
 	deriveTurns,
 	deriveTurnsUncached,
 } from "@musepi/client-core/src/components/transcript/turn-derive";
+import { TranscriptReadingSection } from "@musepi/client-ui-settings-form/src/client/chat";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { TranscriptReadingSection } from "../src/components/settings-sections/chat";
 
 // ── Fixtures ─────────────────────────────────────────────────────────────
 

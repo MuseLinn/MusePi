@@ -12,9 +12,9 @@
 import "./happy-dom-shim";
 import { afterAll, describe, expect, it, vi } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { ExtensionsCenter } from "@musepi/client-ui-plugin-market/src/client/ExtensionsCenter";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { ExtensionsCenter } from "../src/components/ExtensionsCenter";
 import type { RpcClient } from "../src/lib/rpc";
 import type { ExtensionItem } from "../src/lib/slot-host";
 

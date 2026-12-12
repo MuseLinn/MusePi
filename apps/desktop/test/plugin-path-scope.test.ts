@@ -18,7 +18,7 @@
  */
 import "./dom-shim";
 import { describe, expect, it } from "bun:test";
-import { isPathInside } from "../src/components/UnifiedPluginsView";
+import { isPathInside } from "@musepi/client-ui-plugin-market/src/client/UnifiedPluginsView";
 
 describe("isPathInside (plugin package ↔ module attribution)", () => {
 	it("matches when both sides use the same separator", () => {

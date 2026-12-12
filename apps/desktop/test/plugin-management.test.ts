@@ -1,6 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import type { PluginPackageEntry } from "../src/components/UnifiedPluginsView";
-import { readPluginPackages, setPluginManagementEnabled } from "../src/lib/plugin-management";
+import {
+	readPluginPackages,
+	setPluginManagementEnabled,
+} from "@musepi/client-ui-plugin-market/src/client/plugin-management";
+import type { PluginPackageEntry } from "@musepi/client-ui-plugin-market/src/client/UnifiedPluginsView";
 
 function row(management: "package" | "bundle"): PluginPackageEntry {
 	return {
