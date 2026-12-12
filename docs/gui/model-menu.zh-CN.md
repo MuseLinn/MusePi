@@ -4,9 +4,9 @@ title: 模型菜单与供应商选择器
 status: living
 summary: 模型标识、输入卡上的单一触发点、筛选 rail、菜单内的思考档位阶梯，以及自定义供应商的拉取表单。
 scope:
-  - apps/desktop/src/components/ModelSelector.tsx
-  - apps/desktop/src/components/model-brand-icon.tsx
-  - apps/desktop/src/components/avatar-presets.tsx
+  - packages/client/ui-composer/src/composer/ModelSelector.tsx
+  - packages/client-core/src/components/model-brand-icon.tsx
+  - packages/client/ui-composer/src/composer/avatar-presets.tsx
   - apps/desktop/src/styles
 lang: zh-CN
 ---

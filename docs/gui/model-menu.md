@@ -4,9 +4,9 @@ title: Model menu and provider picker
 status: living
 summary: Model identity, the composer's single trigger, the filter rail, the thinking ladder inside the menu, and the custom-provider fetch form.
 scope:
-  - apps/desktop/src/components/ModelSelector.tsx
-  - apps/desktop/src/components/model-brand-icon.tsx
-  - apps/desktop/src/components/avatar-presets.tsx
+  - packages/client/ui-composer/src/composer/ModelSelector.tsx
+  - packages/client-core/src/components/model-brand-icon.tsx
+  - packages/client/ui-composer/src/composer/avatar-presets.tsx
   - apps/desktop/src/styles
 ---
 

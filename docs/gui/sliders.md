@@ -3,7 +3,7 @@ title: Slider contracts
 status: living
 summary: Shared slider track, drag, accessibility, and ownership contracts.
 scope:
-  - apps/desktop/src/components/LadderSlider.tsx
+  - packages/client/ui-settings-form/src/client/LadderSlider.tsx
 ---
 
 # Slider contracts

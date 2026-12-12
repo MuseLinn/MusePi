@@ -4,14 +4,14 @@ title: Companion contracts
 status: living
 summary: The desktop companion's identity, sizing, rendering, interaction axes, windows, bubbles, and quick bar.
 scope:
-  - apps/desktop/src/components/CompanionArt.tsx
+  - packages/client/ui-composer/src/composer/CompanionArt.tsx
   - apps/desktop/src/pet-main.tsx
   - apps/desktop/src/bubbles-main.tsx
-  - apps/desktop/src/lib/companion.ts
-  - apps/desktop/src/lib/companion-face.ts
-  - apps/desktop/src/lib/companion-decor.ts
-  - apps/desktop/src/lib/companion-motion.ts
-  - apps/desktop/src/lib/companion-palette.ts
+  - packages/client-core/src/lib/companion.ts
+  - packages/client-core/src/lib/companion-face.ts
+  - packages/client-core/src/lib/companion-decor.ts
+  - packages/client-core/src/lib/companion-motion.ts
+  - packages/client-core/src/lib/companion-palette.ts
   - apps/desktop/src/styles/pet-window.css
   - apps/desktop/electron/pet-package.cjs
 ---

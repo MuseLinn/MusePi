@@ -3,7 +3,7 @@ title: 滑块契约
 status: living
 summary: 共享滑块轨道、拖动、可访问性与归属契约。
 scope:
-  - apps/desktop/src/components/LadderSlider.tsx
+  - packages/client/ui-settings-form/src/client/LadderSlider.tsx
 lang: zh-CN
 ---
 
