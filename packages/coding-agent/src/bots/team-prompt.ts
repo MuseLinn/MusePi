@@ -27,6 +27,8 @@ import type { BotIdentity } from "./store";
 export interface BotTeamPromptInput {
 	/** The bot this session belongs to. */
 	bot: Pick<BotIdentity, "id" | "name" | "main">;
+	/** Code mode: the session also carries the workbench coding tools. */
+	codeMode?: boolean;
 	/** Every bot on the machine, itself included. */
 	bots: readonly Pick<BotIdentity, "id" | "name" | "title" | "main" | "archivedAt">[];
 	/** Every group on the machine. */
@@ -56,7 +58,9 @@ export function renderBotTeamSection(input: BotTeamPromptInput): string {
 		"",
 		`你是一个名为「${bot.name}」（id: ${bot.id}）的 bot，运行在自己的会话里，工作目录、模型与记忆都属于你自己。队伍的现状以 \`list_bots\` 为准——它变化时以工具返回为准，不要凭这段快照或记忆作答。`,
 		"",
-		"和其他 bot 打交道用下面这组工具（工作台的 `list_agents` / `send_message` 在本会话不可用，它们描述的是子代理，不是你的队友）：",
+		input.codeMode
+			? "和其他 bot 打交道用下面这组工具（你已开启代码模式：本会话同时可用工作台的编码工具，`list_agents` / `send_message` 描述的是本会话的子代理，不是你的队友）："
+			: "和其他 bot 打交道用下面这组工具（工作台的 `list_agents` / `send_message` 在本会话不可用，它们描述的是子代理，不是你的队友）：",
 		"",
 		"- **发现**：`list_bots` 列出你能看见的全部 bot 与群组（id、名字、主 bot 标记、群成员）。需要知道谁存在、谁能建群、某个名字对应哪个 id 时先调它，不要编造。标了私密的 bot 只对它自己、主 bot 和人可见可达：它不在你的名册里，给它私聊/委派会被拒，群发也不会路由到它（除非你是主 bot）。",
 

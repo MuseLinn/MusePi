@@ -44,7 +44,13 @@ import {
 import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
 import { buildPartHandoff, PART_HANDOFF_CUSTOM_TYPE, type PartSwitchReason } from "../bots/handoff";
-import { botLaneSettings, botPermissionSettings, canBotReachBot, laneMemorySettings } from "../bots/lane-policy";
+import {
+	botLaneSettings,
+	botPermissionSettings,
+	canBotReachBot,
+	laneMemorySettings,
+	resolveBotCodeMode,
+} from "../bots/lane-policy";
 import { BOT_PROFILE_NAME_MAX, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
 import { renderBotPersona } from "../bots/persona";
 import { pickBotSessions, pickGroupSessions } from "../bots/session-lookup";
@@ -280,6 +286,7 @@ async function botSessionPromptInputs(
 	cwd: string,
 	botId: string | undefined,
 	agentDir: string,
+	codeModeOn = false,
 ): Promise<{ customSystemPrompt?: string; appendSystemPrompt?: string }> {
 	const base = await desktopSessionPromptInputs(cwd);
 	if (!botId) return base;
@@ -296,6 +303,7 @@ async function botSessionPromptInputs(
 		if (bot) {
 			team = renderBotTeamSection({
 				bot: { id: bot.id, name: bot.name, main: bot.main },
+				codeMode: codeModeOn,
 				bots: listBots(agentDir),
 				groups: listGroups(agentDir),
 			});
@@ -3386,7 +3394,12 @@ export class DaemonSessionHost {
 						});
 					}
 				},
-				...(await botSessionPromptInputs(cwd, params.botId, this.agentDir())),
+				...(await botSessionPromptInputs(
+					cwd,
+					params.botId,
+					this.agentDir(),
+					bot ? resolveBotCodeMode(bot, discovery.settings) : false,
+				)),
 				// M3 §3: designSystemId 随创建进 SDK——rebuildSystemPrompt 每次
 				// 重解析注册表注入设计体系简报（composer source=design-system）。
 				...(projectMetadata ? { projectMetadata } : {}),
@@ -3405,14 +3418,20 @@ export class DaemonSessionHost {
 				...(bot
 					? {
 							sessionSettingsOverrides: [
-								...botLaneSettings(discovery.settings),
+								...botLaneSettings(discovery.settings, resolveBotCodeMode(bot, discovery.settings)),
 								...botPermissionSettings(bot.permission),
 							],
 						}
 					: group
 						? { sessionSettingsOverrides: laneMemorySettings() }
 						: {}),
-				...(bot ? { advisorLockedOff: true, botLane: true, botId: bot.id } : {}),
+				...(bot
+					? {
+							advisorLockedOff: !resolveBotCodeMode(bot, discovery.settings),
+							botLane: true,
+							botId: bot.id,
+						}
+					: {}),
 			}),
 		);
 		const live = await this.#adoptAgentSession(
@@ -4229,6 +4248,8 @@ export class DaemonSessionHost {
 		// fresh AgentSession from the persisted owner, not from the create call.
 		const resumedBot = persistedOwner?.kind === "bot";
 		const resumedBotId = persistedOwner?.kind === "bot" ? persistedOwner.id : undefined;
+		const resumedBotIdentity = resumedBotId ? readBot(resumedBotId, this.agentDir()) : undefined;
+		const resumedCodeModeOn = resumedBotIdentity ? resolveBotCodeMode(resumedBotIdentity, discovery.settings) : false;
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd: resumeCwd,
@@ -4280,7 +4301,7 @@ export class DaemonSessionHost {
 				// way on reactivate or the identity would silently drop after idle
 				// close or a daemon restart.
 				...(await (persistedOwner?.kind === "bot"
-					? botSessionPromptInputs(resumeCwd, persistedOwner.id, this.agentDir())
+					? botSessionPromptInputs(resumeCwd, persistedOwner.id, this.agentDir(), resumedCodeModeOn)
 					: desktopSessionPromptInputs(resumeCwd))),
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
@@ -4290,18 +4311,18 @@ export class DaemonSessionHost {
 					: resumedBot
 						? {
 								sessionSettingsOverrides: [
-									...botLaneSettings(discovery.settings),
-								// The bot's own permission preset, re-read on every
-								// resume: a person who tightened a bot's permissions
-								// expects the next conversation to honour it, not only
-								// the one that happened to be created after the change.
-								...botPermissionSettings(
-									resumedBotId ? readBot(resumedBotId, this.agentDir())?.permission : undefined,
-								),
-							],
-						}
-					: {}),
-				...(resumedBot ? { advisorLockedOff: true, botLane: true, botId: resumedBotId } : {}),
+									...botLaneSettings(discovery.settings, resumedCodeModeOn),
+									// The bot's own permission preset, re-read on every
+									// resume: a person who tightened a bot's permissions
+									// expects the next conversation to honour it, not only
+									// the one that happened to be created after the change.
+									...botPermissionSettings(
+										resumedBotId ? readBot(resumedBotId, this.agentDir())?.permission : undefined,
+									),
+								],
+							}
+						: {}),
+				...(resumedBot ? { advisorLockedOff: !resumedCodeModeOn, botLane: true, botId: resumedBotId } : {}),
 			}),
 		);
 		// The resumed manager adopts the transcript's header id; a mismatch

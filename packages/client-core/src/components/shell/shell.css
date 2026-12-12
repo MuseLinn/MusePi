@@ -9642,6 +9642,74 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	}
 }
 
+/* Settings gear in the sticky hero head (DS pane head parity). */
+.bm-head-gear {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	z-index: 2;
+}
+
+/* Full-width picker block inside a labeled section. */
+.bm-field-block [data-bot-picker] {
+	width: 100%;
+}
+
+/* Permission dropdown tone: the loose tier reads dangerous at a glance. */
+[data-bot-permission-picker][data-tone="loose"] [data-bot-picker="permission"] {
+	color: var(--color-danger);
+	background: color-mix(in oklab, var(--color-danger) 10%, transparent);
+}
+
+/* Settings page identity card + row title (DS settings head). */
+.bm-settings-id {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--glass-bg-strong);
+}
+
+.bm-settings-id-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.bm-settings-id-name {
+	font-size: 15px;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bm-settings-id-sub {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bm-settings-row-title {
+	font-size: 14px;
+	font-weight: 600;
+	padding: 2px 2px 0;
+}
+
+/* Value-only select row inside a labeled section (no leading label/icon).
+ * Specificity beats .bm-row-value's auto margin pushing it right. */
+.bm-row .bm-select-value {
+	margin-left: 0;
+	max-width: none;
+	flex: 1 1 auto;
+	text-align: left;
+}
+
 /* Library tab chrome (GrokBot parity): search row, filter chips, sort. */
 .bm-library-search {
 	display: flex;

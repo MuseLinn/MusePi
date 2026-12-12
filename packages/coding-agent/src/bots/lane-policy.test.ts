@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { Settings } from "../config/settings";
-import { BOT_DENIED_TOOL_NAMES, botLaneSettings, canBotReachBot, laneMemorySettings } from "./lane-policy";
+import {
+	BOT_DENIED_TOOL_NAMES,
+	botLaneSettings,
+	canBotReachBot,
+	laneMemorySettings,
+	resolveBotCodeMode,
+} from "./lane-policy";
 
 /** A settings-shaped fake: only the two reads `botLaneSettings` performs. */
 function inherited(denied: unknown, configured = true): Pick<Settings, "get" | "isConfigured"> {
@@ -56,6 +62,24 @@ describe("botLaneSettings", () => {
 	test("does not duplicate a name the person already denies", () => {
 		const disabled = new Map(overrides(["task"])).get("tools.disabled") as string[];
 		expect(disabled.filter(name => name === "task")).toHaveLength(1);
+	});
+
+	test("code mode lifts the denylist and the advisor lock, keeps the memory lane", () => {
+		const applied = new Map(botLaneSettings(inherited(undefined), true) as Array<[string, unknown]>);
+		expect(applied.has("tools.disabled")).toBe(false);
+		expect(applied.has("advisor.enabled")).toBe(false);
+		expect(applied.get("memory.backend")).toBe("musemem");
+	});
+
+	test("resolveBotCodeMode: identity pin wins, global default otherwise, off when unset", () => {
+		const global = (value: unknown): Pick<Settings, "get"> =>
+			({
+				get: ((key: string) => (key === "bots.codeMode" ? value : undefined)) as never,
+			}) as Pick<Settings, "get">;
+		expect(resolveBotCodeMode({}, global(true))).toBe(true);
+		expect(resolveBotCodeMode({}, global(undefined))).toBe(false);
+		expect(resolveBotCodeMode({ codeMode: true }, global(false))).toBe(true);
+		expect(resolveBotCodeMode({ codeMode: false }, global(true))).toBe(false);
 	});
 });
 

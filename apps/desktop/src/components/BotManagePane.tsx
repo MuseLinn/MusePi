@@ -23,7 +23,7 @@ import {
 } from "@musepi/client-core/src/components/bot-manage/BotManagePages";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import { ChevronLeft, ChevronRight, Folder, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Settings } from "lucide-react";
 import {
 	type CSSProperties,
 	type KeyboardEvent,
@@ -530,6 +530,25 @@ export function BotManagePane({
 				</span>
 				{badges.length > 0 ? <span className="gui-agent-role-tag">{badges.join(" · ")}</span> : null}
 			</div>
+			{/* Settings entry (DS parity): the gear at the pane's top corner,
+			 * inside the sticky head so it stays while the body scrolls. Its
+			 * click stops propagation — the head itself is the look toggle. */}
+			<button
+				type="button"
+				className="gui-icon-btn bm-head-gear"
+				data-bot-manage-settings-open=""
+				aria-label={t("agents.botsSettings")}
+				title={t("agents.botsSettings")}
+				onClick={event => {
+					event.stopPropagation();
+					setTab("details");
+					setAppearOpen(false);
+					setComputerOpen(false);
+					setPage({ id: "settings" });
+				}}
+			>
+				<Settings size={17} aria-hidden />
+			</button>
 		</header>
 	);
 
@@ -573,56 +592,48 @@ export function BotManagePane({
 	);
 
 	const modelField = (
-		<div className="bm-row bm-row--field" data-bot-manage-model="">
-			<Sparkles size={16} className="bm-row-icon" aria-hidden />
-			<span className="bm-row-label">{t("agents.botsFieldModel")}</span>
-			<div className="bm-row-control">
-				<BotChoicePicker
-					field="model"
-					value={modelState.model}
-					options={models}
-					onChange={value => void writeField({ model: value || undefined })}
-					inheritLabel={inheritLabel(t("agents.botsModelInherit"), defaultModelLabel)}
-					placeholder={t("agents.botsModelPlaceholder")}
-					searchPlaceholder={t("agents.botsModelSearch")}
-					emptyLabel={t("agents.botsModelEmpty")}
-					ariaLabel={t("agents.botsFieldModel")}
-					disabled={busy}
-					trailing={
-						modelState.level ? (
-							<span className="gui-bot-picker-level" data-bot-picker-level={modelState.level}>
-								{thinkingLabel(modelState.level)}
-							</span>
-						) : null
-					}
-					thinking={{
-						level: modelState.level,
-						ladder: modelLadder,
-						onCommit: level => void writeField({ model: joinBotModel(modelState.model, level) || undefined }),
-					}}
-				/>
-			</div>
+		<div className="bm-field-block" data-bot-manage-model="">
+			<BotChoicePicker
+				field="model"
+				value={modelState.model}
+				options={models}
+				onChange={value => void writeField({ model: value || undefined })}
+				inheritLabel={inheritLabel(t("agents.botsModelInherit"), defaultModelLabel)}
+				placeholder={t("agents.botsModelPlaceholder")}
+				searchPlaceholder={t("agents.botsModelSearch")}
+				emptyLabel={t("agents.botsModelEmpty")}
+				ariaLabel={t("agents.botsFieldModel")}
+				disabled={busy}
+				trailing={
+					modelState.level ? (
+						<span className="gui-bot-picker-level" data-bot-picker-level={modelState.level}>
+							{thinkingLabel(modelState.level)}
+						</span>
+					) : null
+				}
+				thinking={{
+					level: modelState.level,
+					ladder: modelLadder,
+					onCommit: level => void writeField({ model: joinBotModel(modelState.model, level) || undefined }),
+				}}
+			/>
 		</div>
 	);
 
 	const presetField = (
-		<div className="bm-row bm-row--field" data-bot-manage-preset="">
-			<Sparkles size={16} className="bm-row-icon" aria-hidden />
-			<span className="bm-row-label">{t("agents.botsFieldPreset")}</span>
-			<div className="bm-row-control">
-				<BotChoicePicker
-					field="preset"
-					value={bot.preset ?? ""}
-					options={presets}
-					onChange={value => void writeField({ preset: value || undefined })}
-					inheritLabel={t("agents.botsPresetInherit")}
-					placeholder={t("agents.botsPresetPlaceholder")}
-					searchPlaceholder={t("agents.botsPresetSearch")}
-					emptyLabel={t("agents.botsPresetEmpty")}
-					ariaLabel={t("agents.botsFieldPreset")}
-					disabled={busy}
-				/>
-			</div>
+		<div className="bm-field-block" data-bot-manage-preset="">
+			<BotChoicePicker
+				field="preset"
+				value={bot.preset ?? ""}
+				options={presets}
+				onChange={value => void writeField({ preset: value || undefined })}
+				inheritLabel={t("agents.botsPresetInherit")}
+				placeholder={t("agents.botsPresetPlaceholder")}
+				searchPlaceholder={t("agents.botsPresetSearch")}
+				emptyLabel={t("agents.botsPresetEmpty")}
+				ariaLabel={t("agents.botsFieldPreset")}
+				disabled={busy}
+			/>
 		</div>
 	);
 
@@ -634,9 +645,9 @@ export function BotManagePane({
 			title={bot.workspace?.trim() || undefined}
 			onClick={() => setPage({ id: "settings" })}
 		>
-			<Folder size={16} className="bm-row-icon" aria-hidden />
-			<span className="bm-row-label">{t("agents.botsWorkspace")}</span>
-			<span className="bm-row-value">{bot.workspace?.trim() ? bot.workspace : t("agents.botManageOwnFolder")}</span>
+			<span className="bm-row-value bm-select-value">
+				{bot.workspace?.trim() ? bot.workspace : t("agents.botManageOwnFolder")}
+			</span>
 			<ChevronRight size={16} aria-hidden className="bm-row-go" />
 		</button>
 	);

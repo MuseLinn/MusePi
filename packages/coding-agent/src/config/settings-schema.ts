@@ -584,6 +584,17 @@ export const SETTINGS_SCHEMA = {
 				"Agent keeps working with the lid closed. Open-lid settings stay unchanged. Keep it plugged in. Windows asks for administrator approval the first time",
 		},
 	},
+	"bots.codeMode": {
+		type: "boolean",
+		default: false,
+		ui: {
+			tab: "model",
+			group: "Bots",
+			label: "Bot code mode (default)",
+			description:
+				"Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.",
+		},
+	},
 	"advisor.enabled": {
 		type: "boolean",
 		default: false,

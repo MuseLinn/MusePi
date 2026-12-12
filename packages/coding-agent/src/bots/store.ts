@@ -56,6 +56,14 @@ export interface BotIdentity {
 	 * 缺席 = 跟随全局 `tools.approvalMode`（以及 `--auto-approve`）。
 	 */
 	permission?: BotPermission;
+	/**
+	 * 代码模式（DS-Bot parity）：这个 bot 是否按编码会话运行——开启时，
+	 * lane-policy 的 deny 名单（goal/task/workflow 与工作台 peer verbs）与
+	 * advisor 锁定都不生效，它用完整的工作台工具面。缺席 = 跟随全局
+	 * `bots.codeMode` 配置（未启用时默认关闭）。只对 bot 本人的会话生效；
+	 * 群会话由群的 lane 策略决定，不读成员的 codeMode。
+	 */
+	codeMode?: boolean;
 	/** 面板把置顶的 bot 排在最前。缺席 = 未置顶。 */
 	pinned?: boolean;
 	/** 主 bot：面板默认进入的那一个，也自动排在置顶之上。全库至多一个。

@@ -29,6 +29,11 @@
  * bot session: file tools, memory, knowledge, the question card, scheduled
  * tasks and the bot's own `manage_bot_profile` tool are the bot's working surface, not
  * workbench-only extras.
+ *
+ * Code mode (`resolveBotCodeMode`) is the deliberate exception: an identity
+ * (or the global default) may opt the bot into the full coding surface, in
+ * which case none of the above restrictions apply — the bot spawns subagents
+ * in its own conversation, visibly, like a workbench session would.
  */
 
 import type { Settings } from "../config/settings";
@@ -80,7 +85,24 @@ export const BOT_DENIED_TOOL_NAMES: readonly string[] = [
  *   implementation's always-on steward. A global `compaction.enabled:
  *   false` still wins over the idle arm (its own gate checks both).
  */
-export function botLaneSettings(inherited: Pick<Settings, "get">): Array<[SettingPath, unknown]> {
+/**
+ * Whether a bot session runs in code mode (DS-Bot parity): the identity's own
+ * pin wins; absent, the global `bots.codeMode` default decides (off when
+ * unset). Code mode lifts exactly the lane restrictions this module exists to
+ * impose — the denied coding tools and the advisor lock — and nothing else:
+ * memory still resolves to the identity-scoped store.
+ */
+export function resolveBotCodeMode(identity: Pick<BotIdentity, "codeMode">, inherited: Pick<Settings, "get">): boolean {
+	return identity.codeMode ?? inherited.get("bots.codeMode") === true;
+}
+
+export function botLaneSettings(inherited: Pick<Settings, "get">, codeModeOn = false): Array<[SettingPath, unknown]> {
+	if (codeModeOn) {
+		// Full coding toolset (the person's own tools.disabled still applies
+		// through the normal settings path — we just add nothing to it), and
+		// the inherited advisor setting stands.
+		return [...laneMemorySettings()];
+	}
 	const denied = inherited.get("tools.disabled");
 	const disabled = new Set<string>(Array.isArray(denied) ? (denied as string[]) : []);
 	for (const name of BOT_DENIED_TOOL_NAMES) disabled.add(name);

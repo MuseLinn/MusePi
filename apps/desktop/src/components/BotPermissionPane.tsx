@@ -175,17 +175,16 @@ export function BotPermissionPane({
 
 	const all = useMemo(() => choices(reviewAvailable === true), [reviewAvailable]);
 	const current = value ?? null;
+	const selected = all.find(choice => choice.value === current);
 
 	return (
 		<div className="bm-page" data-bot-permission={botId}>
 			<section className="bm-section">
 				<div className="bm-section-label">{t("agents.botManagePermission")}</div>
-				<p className="bm-permission-hint">{t("agents.botManagePermissionHint")}</p>
-				{/* A dropdown, not a spread list (DS parity): the level is one
-				 * fact about the identity; the detail of the SELECTED level
-				 * stays visible underneath so the consequence is still read
-				 * before the choice, not after. */}
-				<div className="bm-row bm-row--field" data-bot-permission-picker="">
+				{/* A dropdown, not a spread list (DS parity): label + control is
+				 * the whole hierarchy — the loose tier tints red, the selected
+				 * level's one-line consequence sits under the control. */}
+				<div className="bm-row bm-row--field" data-bot-permission-picker="" data-tone={selected?.tone}>
 					<BotChoicePicker
 						field="permission"
 						value={current ?? ""}
@@ -207,7 +206,6 @@ export function BotPermissionPane({
 					/>
 				</div>
 				{(() => {
-					const selected = all.find(choice => choice.value === current);
 					if (!selected) return null;
 					// `review` 需要审批模型。没有模型时不隐藏它——那样用户会
 					// 以为没有这个能力；这里如实说它会退回哪一档。

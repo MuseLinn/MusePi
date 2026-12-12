@@ -9,9 +9,9 @@
  * desktop slot — a phone has no orb kit, so it uses a colour disc.
  */
 
-import { BookOpen, Brain, CalendarClock, ChevronRight, Folder, Play, Sparkles, User } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, ChevronRight, Play } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
 import { shortenPath } from "../../lib/format";
@@ -23,11 +23,14 @@ export type BotManageRpc = {
 export type BotManageIdentity = {
 	id: string;
 	name: string;
+	title?: string;
+	description?: string;
 	color?: string;
 	avatar?: string;
 	model?: string;
 	preset?: string;
 	workspace?: string;
+	codeMode?: boolean;
 	pinned?: boolean;
 	main?: boolean;
 	hidden?: boolean;
@@ -187,6 +190,8 @@ export function BotManagePages({
 	const [fileError, setFileError] = useState(false);
 	const [personaPart, setPersonaPart] = useState<PersonaPart>("soul");
 	const [nameDraft, setNameDraft] = useState(bot.name);
+	const [titleDraft, setTitleDraft] = useState(bot.title ?? "");
+	const [descriptionDraft, setDescriptionDraft] = useState(bot.description ?? "");
 	const [folderDraft, setFolderDraft] = useState(bot.workspace ?? "");
 	const [busy, setBusy] = useState(false);
 	/** Catalog rows for the pushed model/preset pages; null until loaded. */
@@ -198,8 +203,10 @@ export function BotManagePages({
 
 	useEffect(() => {
 		setNameDraft(bot.name);
+		setTitleDraft(bot.title ?? "");
+		setDescriptionDraft(bot.description ?? "");
 		setFolderDraft(bot.workspace ?? "");
-	}, [bot.id, bot.name, bot.workspace]);
+	}, [bot.id, bot.name, bot.title, bot.description, bot.workspace]);
 
 	useEffect(() => {
 		let alive = true;
@@ -372,11 +379,6 @@ export function BotManagePages({
 	const preset = bot.preset?.trim() ? bot.preset : t("agents.botsPresetInherit");
 	const folder = bot.workspace?.trim() ? bot.workspace : t("agents.botManageOwnFolder");
 	const tint = bot.color?.trim() || undefined;
-	const personaTeaser = useMemo(() => {
-		const text = (persona?.soul || persona?.identity || "").trim();
-		if (!text) return "";
-		return text.split(/\r?\n/).find(part => part.trim()) ?? text;
-	}, [persona]);
 
 	const memoryValue = (): string => {
 		if (memoryFailed) return t("agents.botsLoadFailed");
@@ -492,6 +494,12 @@ export function BotManagePages({
 			}
 			const nextName = nameDraft.trim();
 			if (nextName && nextName !== bot.name) void writeIdentity({ name: nextName });
+			const nextTitle = titleDraft.trim();
+			if (nextTitle !== (bot.title ?? "")) void writeIdentity({ title: nextTitle || undefined });
+			const nextDescription = descriptionDraft.trim();
+			if (nextDescription !== (bot.description ?? "")) {
+				void writeIdentity({ description: nextDescription || undefined });
+			}
 			const nextFolder = folderDraft.trim();
 			if (nextFolder !== (bot.workspace ?? "")) void writeIdentity({ workspace: nextFolder || undefined });
 		};
@@ -553,15 +561,14 @@ export function BotManagePages({
 	 * would be wrong on a phone); the phone pushes a full-width list page
 	 * instead, which is the same interaction the rest of this sheet uses.
 	 */
+	// Value-only select row: the section label above already names the field
+	// (DS hierarchy — label once, control below), so the row carries no
+	// second label and no icon.
 	const catalogRow = (kind: "model" | "preset", value: string): ReactNode => {
-		const label = t(kind === "model" ? "agents.botsFieldModel" : "agents.botsFieldPreset");
-		const icon = <Sparkles size={16} className="bm-row-icon" aria-hidden />;
 		if (readOnly) {
 			return (
 				<div className="bm-row bm-row--static" data-bot-manage-catalog={kind}>
-					{icon}
-					<span className="bm-row-label">{label}</span>
-					<span className="bm-row-value" title={value}>
+					<span className="bm-row-value bm-select-value" title={value}>
 						{value}
 					</span>
 				</div>
@@ -574,9 +581,7 @@ export function BotManagePages({
 				data-bot-manage-catalog={kind}
 				onClick={() => onNavigate({ id: kind })}
 			>
-				{icon}
-				<span className="bm-row-label">{label}</span>
-				<span className="bm-row-value" title={value}>
+				<span className="bm-row-value bm-select-value" title={value}>
 					{value}
 				</span>
 				<ChevronRight size={16} aria-hidden className="bm-row-go" />
@@ -812,117 +817,187 @@ export function BotManagePages({
 	if (page.id === "settings") {
 		return (
 			<div className="bm-page" data-bot-manage-page="settings">
-				<label className="bm-field">
-					<span className="bm-field-label">{t("agents.botsFieldName")}</span>
-					<input
-						className="bm-input"
-						value={nameDraft}
-						disabled={readOnly}
-						maxLength={40}
-						onChange={event => setNameDraft(event.target.value)}
-						onBlur={() => {
-							const next = nameDraft.trim();
-							if (next && next !== bot.name) void writeIdentity({ name: next });
-						}}
-					/>
-				</label>
-				<label className="bm-field">
-					<span className="bm-field-label">{t("agents.botsWorkspace")}</span>
-					<input
-						className="bm-input"
-						value={folderDraft}
-						disabled={readOnly}
-						placeholder={t("agents.botsWorkspacePlaceholder")}
-						onChange={event => setFolderDraft(event.target.value)}
-						onBlur={() => {
-							const next = folderDraft.trim();
-							if (next !== (bot.workspace ?? "")) void writeIdentity({ workspace: next || undefined });
-						}}
-					/>
-					<span className="bm-hint">{t("agents.botsWorkspaceHint")}</span>
-				</label>
-				<div className="bm-field">
-					<span className="bm-field-label">{t("agents.botsPersona")}</span>
-					<div className="bm-tabs" role="tablist">
-						{(["soul", "identity", "user"] as const).map(part => (
-							<button
-								key={part}
-								type="button"
-								role="tab"
-								aria-selected={personaPart === part}
-								className={`bm-tab${personaPart === part ? " bm-tab--on" : ""}`}
-								onClick={() => setPersonaPart(part)}
-							>
-								{part === "soul"
-									? t("agents.botsPersonaSoul")
-									: part === "identity"
-										? t("agents.botsPersonaIdentity")
-										: t("agents.botsPersonaUser")}
-							</button>
-						))}
-					</div>
-					<textarea
-						className="bm-textarea"
-						disabled={readOnly || persona === null}
-						value={persona?.[personaPart] ?? ""}
-						placeholder={
-							personaPart === "soul"
-								? t("agents.botsPersonaSoulHint")
-								: personaPart === "identity"
-									? t("agents.botsPersonaIdentityHint")
-									: t("agents.botsPersonaUserHint")
-						}
-						onChange={event =>
-							setPersona(previous => ({
-								identity: "",
-								soul: "",
-								user: "",
-								...previous,
-								[personaPart]: event.target.value,
-							}))
-						}
-						onBlur={event => void writePersona(personaPart, event.target.value)}
-					/>
-				</div>
-				<div className="bm-field">
-					<span className="bm-field-label">{t("agents.botsPlacement")}</span>
-					<label className="bm-switch">
-						<input
-							type="checkbox"
-							checked={bot.pinned === true}
-							disabled={readOnly}
-							onChange={event => void writeFlags("pinned", event.target.checked)}
-						/>
-						<span>{t("agents.botsPinned")}</span>
-					</label>
-					<label className="bm-switch">
-						<input
-							type="checkbox"
-							checked={bot.hidden === true}
-							disabled={readOnly}
-							onChange={event => void writeFlags("hidden", event.target.checked)}
-						/>
-						<span>{t("agents.botsHide")}</span>
-					</label>
-					<p className="bm-hint">{t("agents.botsHideHint")}</p>
-				</div>
-				{readOnly ? null : (
-					<div className="bm-field" data-bot-manage-look="">
-						<span className="bm-field-label">{t("agents.botManageLook")}</span>
-						<div className="bm-swatches">
-							{LOOK_COLORS.map(color => (
-								<button
-									key={color}
-									type="button"
-									className={`bm-swatch${tint === color ? " bm-swatch--on" : ""}`}
-									style={{ background: color }}
-									aria-label={color}
-									data-bot-manage-tint={color}
-									onClick={() => void writeIdentity({ color })}
-								/>
-							))}
+				{/* Identity card (DS settings head): face disc, name, role · main. */}
+				<div className="bm-settings-id">
+					<span className="bm-disc" style={tint ? { background: tint } : undefined} aria-hidden>
+						{[...bot.name][0] ?? "?"}
+					</span>
+					<div className="bm-settings-id-copy">
+						<div className="bm-settings-id-name">{bot.name}</div>
+						<div className="bm-settings-id-sub">
+							{[bot.title?.trim(), bot.main === true ? t("agents.botsMain") : null]
+								.filter((part): part is string => Boolean(part))
+								.join(" · ")}
 						</div>
 					</div>
+				</div>
+				<section className="bm-section">
+					<div className="bm-section-label">{t("agents.botSettingsProfile")}</div>
+					<div className="bm-card">
+						<label className="bm-field">
+							<span className="bm-field-label">{t("agents.botsFieldName")}</span>
+							<input
+								className="bm-input"
+								value={nameDraft}
+								disabled={readOnly}
+								maxLength={40}
+								onChange={event => setNameDraft(event.target.value)}
+								onBlur={() => {
+									const next = nameDraft.trim();
+									if (next && next !== bot.name) void writeIdentity({ name: next });
+								}}
+							/>
+						</label>
+						<label className="bm-field">
+							<span className="bm-field-label">{t("agents.botsFieldTitle")}</span>
+							<input
+								className="bm-input"
+								value={titleDraft}
+								disabled={readOnly}
+								maxLength={40}
+								placeholder={t("agents.botsTitlePlaceholder")}
+								onChange={event => setTitleDraft(event.target.value)}
+								onBlur={() => {
+									const next = titleDraft.trim();
+									if (next !== (bot.title ?? "")) void writeIdentity({ title: next || undefined });
+								}}
+							/>
+						</label>
+						<label className="bm-field">
+							<span className="bm-field-label">{t("agents.botsWorkspace")}</span>
+							<input
+								className="bm-input"
+								value={folderDraft}
+								disabled={readOnly}
+								placeholder={t("agents.botsWorkspacePlaceholder")}
+								onChange={event => setFolderDraft(event.target.value)}
+								onBlur={() => {
+									const next = folderDraft.trim();
+									if (next !== (bot.workspace ?? "")) void writeIdentity({ workspace: next || undefined });
+								}}
+							/>
+							<span className="bm-hint">{t("agents.botsWorkspaceHint")}</span>
+						</label>
+					</div>
+				</section>
+				<section className="bm-section" data-bot-code-mode-section="">
+					<div className="bm-section-label">{t("agents.botCodeModeSection")}</div>
+					<div className="bm-card">
+						<div className="bm-settings-row-title">{t("agents.botCodeModeSection")}</div>
+						<p className="bm-hint">{t("agents.botCodeModeDesc")}</p>
+						<select
+							className="bm-input"
+							data-bot-code-mode=""
+							value={bot.codeMode === undefined ? "default" : bot.codeMode ? "on" : "off"}
+							disabled={readOnly}
+							aria-label={t("agents.botCodeModeSection")}
+							onChange={event =>
+								void writeIdentity({
+									codeMode:
+										event.target.value === "on" ? true : event.target.value === "off" ? false : undefined,
+								})
+							}
+						>
+							<option value="default">{t("agents.botCodeModeDefault")}</option>
+							<option value="on">{t("agents.botCodeModeOn")}</option>
+							<option value="off">{t("agents.botCodeModeOff")}</option>
+						</select>
+					</div>
+				</section>
+				<section className="bm-section">
+					<div className="bm-section-label">{t("agents.botsPersona")}</div>
+					<div className="bm-card">
+						<div className="bm-field">
+							<div className="bm-tabs" role="tablist">
+								{(["soul", "identity", "user"] as const).map(part => (
+									<button
+										key={part}
+										type="button"
+										role="tab"
+										aria-selected={personaPart === part}
+										className={`bm-tab${personaPart === part ? " bm-tab--on" : ""}`}
+										onClick={() => setPersonaPart(part)}
+									>
+										{part === "soul"
+											? t("agents.botsPersonaSoul")
+											: part === "identity"
+												? t("agents.botsPersonaIdentity")
+												: t("agents.botsPersonaUser")}
+									</button>
+								))}
+							</div>
+							<textarea
+								className="bm-textarea"
+								disabled={readOnly || persona === null}
+								value={persona?.[personaPart] ?? ""}
+								placeholder={
+									personaPart === "soul"
+										? t("agents.botsPersonaSoulHint")
+										: personaPart === "identity"
+											? t("agents.botsPersonaIdentityHint")
+											: t("agents.botsPersonaUserHint")
+								}
+								onChange={event =>
+									setPersona(previous => ({
+										identity: "",
+										soul: "",
+										user: "",
+										...previous,
+										[personaPart]: event.target.value,
+									}))
+								}
+								onBlur={event => void writePersona(personaPart, event.target.value)}
+							/>
+						</div>
+					</div>
+				</section>
+				<section className="bm-section">
+					<div className="bm-section-label">{t("agents.botsPlacement")}</div>
+					<div className="bm-card">
+						<div className="bm-field">
+							<label className="bm-switch">
+								<input
+									type="checkbox"
+									checked={bot.pinned === true}
+									disabled={readOnly}
+									onChange={event => void writeFlags("pinned", event.target.checked)}
+								/>
+								<span>{t("agents.botsPinned")}</span>
+							</label>
+							<label className="bm-switch">
+								<input
+									type="checkbox"
+									checked={bot.hidden === true}
+									disabled={readOnly}
+									onChange={event => void writeFlags("hidden", event.target.checked)}
+								/>
+								<span>{t("agents.botsHide")}</span>
+							</label>
+							<p className="bm-hint">{t("agents.botsHideHint")}</p>
+						</div>
+					</div>
+				</section>
+				{readOnly ? null : (
+					<section className="bm-section">
+						<div className="bm-section-label">{t("agents.botManageLook")}</div>
+						<div className="bm-card">
+							<div className="bm-field" data-bot-manage-look="">
+								<div className="bm-swatches">
+									{LOOK_COLORS.map(color => (
+										<button
+											key={color}
+											type="button"
+											className={`bm-swatch${tint === color ? " bm-swatch--on" : ""}`}
+											style={{ background: color }}
+											aria-label={color}
+											data-bot-manage-tint={color}
+											onClick={() => void writeIdentity({ color })}
+										/>
+									))}
+								</div>
+							</div>
+						</div>
+					</section>
 				)}
 			</div>
 		);
@@ -931,35 +1006,47 @@ export function BotManagePages({
 	return (
 		<div className="bm-page" data-bot-manage-page="home" data-bot-manage={bot.id}>
 			{hideHero ? null : (hero ?? defaultHero)}
+			{/* DS hierarchy: one section label, one full-width control under it.
+			 * No icons, no repeated labels, no explanatory prose — the section
+			 * name plus the control's own value carry the meaning. */}
 			<section className="bm-section">
-				<div className="bm-card">
-					{modelField ?? catalogRow("model", model)}
-					{presetField ?? catalogRow("preset", preset)}
-					{workspaceField ?? (
-						<div className="bm-row bm-row--static" title={folder}>
-							<Folder size={16} className="bm-row-icon" aria-hidden />
-							<span className="bm-row-label">{t("agents.botsWorkspace")}</span>
-							<span className="bm-row-value">{bot.workspace?.trim() ? shortenPath(bot.workspace) : folder}</span>
-						</div>
-					)}
-					<button
-						type="button"
-						className="bm-row"
-						data-bot-manage-persona=""
-						onClick={() => (onOpenSettings ? onOpenSettings() : onNavigate({ id: "settings" }))}
-					>
-						<User size={16} className="bm-row-icon" aria-hidden />
-						<span className="bm-row-label">{t("agents.botsPersona")}</span>
-						<span className="bm-row-value" title={personaTeaser || undefined}>
-							{personaTeaser || t("agents.botManagePersonaEmpty")}
-						</span>
-						<ChevronRight size={16} aria-hidden className="bm-row-go" />
-					</button>
-				</div>
+				<div className="bm-section-label">{t("agents.botsFieldModel")}</div>
+				<div className="bm-card">{modelField ?? catalogRow("model", model)}</div>
+			</section>
+			<section className="bm-section">
+				<div className="bm-section-label">{t("agents.botsFieldPreset")}</div>
+				<div className="bm-card">{presetField ?? catalogRow("preset", preset)}</div>
 			</section>
 			{/* Permission lives on the first page (DS parity): what the bot may
 			 * do without asking is an identity fact, not a destination. */}
 			{permissionSection}
+			<section className="bm-section">
+				<div className="bm-section-label">{t("agents.botsWorkspace")}</div>
+				<div className="bm-card">
+					{workspaceField ?? (
+						<div className="bm-row bm-row--static" title={folder}>
+							<span className="bm-row-value bm-select-value">
+								{bot.workspace?.trim() ? shortenPath(bot.workspace) : folder}
+							</span>
+						</div>
+					)}
+				</div>
+			</section>
+			<section className="bm-section">
+				<div className="bm-section-label">{t("agents.botAbout")}</div>
+				<textarea
+					className="bm-textarea"
+					data-bot-manage-about=""
+					value={descriptionDraft}
+					disabled={readOnly}
+					placeholder={t("agents.botAboutPlaceholder")}
+					onChange={event => setDescriptionDraft(event.target.value)}
+					onBlur={() => {
+						const next = descriptionDraft.trim();
+						if (next !== (bot.description ?? "")) void writeIdentity({ description: next || undefined });
+					}}
+				/>
+			</section>
 			{/* Memory + knowledge: one unlabeled card. The memory row opens the
 			 * summary dialog where the host has one (DS: the row is a count and
 			 * a 管理 affordance, the summary is a dialog, not a page). */}
