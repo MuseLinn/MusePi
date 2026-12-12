@@ -60,11 +60,7 @@ export function PacMan({
 			role="img"
 			aria-hidden="true"
 			style={
-				side === "left"
-					? { transform: "scaleX(-1)" }
-					: side === "down"
-						? { transform: "rotate(90deg)" }
-						: undefined
+				side === "left" ? { transform: "scaleX(-1)" } : side === "down" ? { transform: "rotate(90deg)" } : undefined
 			}
 		>
 			{animating ? (

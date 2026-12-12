@@ -16,7 +16,7 @@
 import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { MockConversationPreview } from "../../src/components/MockConversationPreview";
+import { MockConversationPreview } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
 
 const framed = (
 	<div style={{ width: 720, height: 560, position: "relative" } as CSSProperties}>

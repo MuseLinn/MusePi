@@ -104,17 +104,21 @@ import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/
 import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import type { SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
+import { AskPopover } from "@musepi/client-ui-conversation/src/client/AskPopover";
 import { BtwFloatingCard } from "@musepi/client-ui-conversation/src/client/BtwFloatingCard";
 import { ChatDropAnchor } from "@musepi/client-ui-conversation/src/client/ChatDropAnchor";
 import { ChatFind, type FindHit } from "@musepi/client-ui-conversation/src/client/ChatFind";
 import { MemoryDialog } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
+import { SaveImageDialog } from "@musepi/client-ui-conversation/src/client/SaveImageDialog";
 import { SelectionToolbar } from "@musepi/client-ui-conversation/src/client/SelectionToolbar";
 import {
 	SessionArtifactPreviewDialog,
 	type SessionArtifactPreviewRequest,
 } from "@musepi/client-ui-conversation/src/client/SessionArtifactPreviewDialog";
 import { type BreadcrumbSegment, SessionTreeNav } from "@musepi/client-ui-conversation/src/client/SessionTreeNav";
+import { TerminalPanel } from "@musepi/client-ui-conversation/src/client/TerminalPanel";
 import { TurnMapCanvas } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
+import { TurnNavigator } from "@musepi/client-ui-conversation/src/client/TurnNavigator";
 import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
@@ -212,16 +216,12 @@ import { type UsePanelTabsResult, usePanelTabs } from "../lib/use-panel-tabs";
 import { usePointerDrag } from "../lib/use-pointer-drag";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useStore } from "../lib/use-store";
-import { AskPopover } from "./AskPopover";
 import { BotIntro } from "./BotIntro";
 import { Composer, type HeroComposerProps } from "./Composer";
 import { MessageTreeButton } from "./MessageTree";
 import { RightRail } from "./RightRail";
 import type { RoomSettingsValue } from "./RoomSettingsPane";
-import { SaveImageDialog } from "./SaveImageDialog";
 import { SESSION_INFO_PANEL_ROW_PX, SessionInfoCard, sessionInfoSeat } from "./session-info-card";
-import { TerminalPanel } from "./TerminalPanel";
-import { TurnNavigator } from "./TurnNavigator";
 
 /** Stable empty map for the desktop preview before a session store lands. */
 const EMPTY_ACTIVE_TOOLS: ReadonlyMap<string, never> = new Map<string, never>();

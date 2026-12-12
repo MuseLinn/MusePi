@@ -14,8 +14,8 @@
  * card is a card whose wrapper is the control.
  */
 
-import { originIcon } from "@musepi/client-core/src/lib/notification-text";
 import type { NotificationOrigin } from "@musepi/client-core/src/lib/notification-history";
+import { originIcon } from "@musepi/client-core/src/lib/notification-text";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 

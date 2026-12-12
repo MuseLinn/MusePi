@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { AppRail } from "../../src/components/AppRail";
 import { CapabilitySidePanel } from "../../src/plugins/capability-panel/CapabilitySidePanel";
 import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
-import { SidebarToggleButton } from "../../src/components/SidebarToggleButton";
+import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { publishCapabilityNav } from "@musepi/client-core/src/lib/capability-nav";
 import { publishTaskNav } from "@musepi/client-core/src/lib/scheduled-task-nav";

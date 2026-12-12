@@ -76,6 +76,7 @@
 		"@musepi/pi-coding-agent": "workspace:*",
 		"@musepi/pi-utils": "catalog:",
 		"@musepi/pi-wire": "workspace:*",
+		"@musepi/sdk": "workspace:*",
 		"@openuidev/lang-core": "1.1.1",
 		"@tanstack/react-virtual": "^3.13.23",
 		"beautiful-mermaid": "^1.1.3",

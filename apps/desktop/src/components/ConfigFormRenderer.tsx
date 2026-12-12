@@ -6,9 +6,9 @@ import {
 } from "@musepi/client-core/src/lib/external-agent-config";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import { Switch, TextListEditor } from "@musepi/client-ui-settings-form";
+import { ExecutablePathInput } from "@musepi/client-ui-settings-form/src/client/ExecutablePathInput";
 import type { ConfigFieldDesc } from "@musepi/pi-wire";
 import { type ReactNode, useId, useState } from "react";
-import { ExecutablePathInput } from "./ExecutablePathInput";
 import { NumberStepper } from "./settings-sections/shared";
 
 /**

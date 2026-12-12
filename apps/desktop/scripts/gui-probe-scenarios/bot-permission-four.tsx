@@ -11,7 +11,7 @@
  *   - without one, `review` is absent rather than shown and disabled — a level that cannot
  *     take effect must not read as one that can.
  */
-import { BotPermissionPane } from "../../src/components/BotPermissionPane";
+import { BotPermissionPane } from "../../src/plugins/bot-lane/BotPermissionPane";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 

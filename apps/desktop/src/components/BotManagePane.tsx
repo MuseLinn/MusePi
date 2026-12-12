@@ -46,11 +46,11 @@ import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText
 import type { ComputerPlace } from "../lib/computer-place";
 import { currentFrame, findComputerTool } from "../lib/computer-viewer";
 import { BotAppearancePicker } from "../plugins/bot-lane/appearance";
+import { BotPermissionPane } from "../plugins/bot-lane/BotPermissionPane";
 import { joinBotModel, splitBotModel } from "../plugins/bot-lane/bot-model-level";
 import { type BotChoiceOption, BotChoicePicker } from "../plugins/bot-lane/model-picker";
 import { useModelLadder } from "../plugins/bot-lane/use-model-ladder";
 import { BotComputerPane } from "./BotComputerPane";
-import { BotPermissionPane } from "./BotPermissionPane";
 import { type ComputerTabId, ComputerWindow } from "./ComputerWindow";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);

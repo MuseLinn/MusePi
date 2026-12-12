@@ -16,7 +16,9 @@
 		"@musepi/client-core": "workspace:*",
 		"@musepi/client-locale": "workspace:*",
 		"@musepi/client-motion": "workspace:*",
-		"@musepi/client-ui-primitives": "workspace:*"
+		"@musepi/client-ui-primitives": "workspace:*",
+		"@musepi/pi-utils": "catalog:",
+		"react-dom": "catalog:"
 	},
 	"devDependencies": {
 		"@happy-dom/global-registrator": "^20.12.0"

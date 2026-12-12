@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { SessionSidebar } from "../../src/components/SessionSidebar";
-import { SidebarToggleButton } from "../../src/components/SidebarToggleButton";
+import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
 import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";

@@ -40,7 +40,7 @@ import {
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import "../i18n/preview";
+import "./preview";
 import { ComposerFrostCorners, ComposerSnowCap } from "@musepi/client-core/src/components/ComposerSnowOverlay";
 import { agentDisplayName, agentRoleLabel, DEFAULT_AGENT_ROLE } from "@musepi/client-core/src/lib/agent-role";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";

@@ -3,7 +3,7 @@ import { ArrowUp as ArrowUpIconData, LoaderCircle as LoaderCircleIconData } from
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PacMan } from "../vendor/pac-man";
+import { PacMan } from "./pac-man";
 
 /** Chat-mode source: one record per turn from the daemon index, plus the
  *  paging state for history the index does not cover yet. */

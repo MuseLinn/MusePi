@@ -17,7 +17,7 @@ import { t } from "@musepi/client-core";
 import { availableLevels } from "@musepi/pi-coding-agent/tools/approval-tiers";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { type BotChoiceOption, BotChoicePicker } from "../plugins/bot-lane/model-picker";
+import { type BotChoiceOption, BotChoicePicker } from "./model-picker";
 
 /** The levels a bot may pin. The list itself lives in `approval-tiers`; re-exported
  *  here so existing importers keep working, and so this file cannot drift from it.

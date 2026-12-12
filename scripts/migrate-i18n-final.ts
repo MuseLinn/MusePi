@@ -24,7 +24,7 @@ const FILES = [
 	"packages/client/ui-composer/src/composer/OnboardingOverlay.tsx",
 	"packages/client/ui-sidebar/src/client/SessionList.tsx",
 	"packages/client/ui-composer/src/composer/SketchPad.tsx",
-	"apps/desktop/src/components/SkillMarketView.tsx",
+	"packages/client/ui-plugin-market/src/client/SkillMarketView.tsx",
 	"packages/client/ui-conversation/src/client/TurnMapCanvas.tsx",
 	"apps/desktop/src/components/WelcomeComposer.tsx",
 	"packages/client/ui-composer/src/composer/approval-mode-button.tsx",

@@ -1,6 +1,6 @@
 import "./dom-shim";
 import { afterEach, describe, expect, it, vi } from "bun:test";
-import { xtermTheme } from "../src/components/TerminalPanel";
+import { xtermTheme } from "@musepi/client-ui-conversation/src/client/TerminalPanel";
 
 /**
  * Terminal xterm palette contract: light/dark themes ship a full 16-color

@@ -1,9 +1,9 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { SkillPreviewDialog } from "@musepi/client-ui-plugin-market/src/client/SkillMarketView";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { SkillPreviewDialog } from "../src/components/SkillMarketView";
 import type { RpcClient } from "../src/lib/rpc";
 
 // 技能市场预览弹窗的描述渲染契约（用户实机回归 2026-09-27）：

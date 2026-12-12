@@ -25,7 +25,6 @@ import { Bot as BotIconData, LoaderCircle as LoaderCircleIconData, Play as PlayI
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
-import { TaskModal, widgetHasTask } from "../../components/TaskModal";
 import {
 	ACTIVE_KEY,
 	BASE_W,
@@ -52,6 +51,7 @@ import {
 	tickerFxPatch,
 	upgradeSampleWidget,
 } from "../../lib/board-model";
+import { TaskModal, widgetHasTask } from "./TaskModal";
 import { WidgetEditor } from "./WidgetEditor";
 
 /**

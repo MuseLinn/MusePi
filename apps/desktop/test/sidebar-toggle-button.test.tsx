@@ -12,9 +12,9 @@ import {
 	subscribeTaskNavAction,
 	type TaskNavAction,
 } from "@musepi/client-core/src/lib/scheduled-task-nav";
+import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SidebarToggleButton } from "../src/components/SidebarToggleButton";
 
 let host: HTMLDivElement;
 let root: Root;

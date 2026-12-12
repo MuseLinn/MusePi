@@ -78,6 +78,14 @@ import {
 	userPunkSeed,
 } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
+import { MockConversationPreview } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
+import {
+	readTurnNavPref,
+	TURN_NAV_CHANGED_EVENT,
+	type TurnNavigatorSide,
+	type TurnNavigatorStyle,
+	writeTurnNavPref,
+} from "@musepi/client-ui-conversation/src/client/TurnNavigator";
 import { GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
@@ -85,17 +93,9 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppRail, type RailItem } from "../../components/AppRail";
 import { GoalSurfacePreview } from "../../components/GoalSurfacePreview";
-import { MockConversationPreview } from "../../components/MockConversationPreview";
 import { RightRail } from "../../components/RightRail";
 import { ChatSection } from "../../components/settings-sections/chat";
 import { NumberStepper } from "../../components/settings-sections/shared";
-import {
-	readTurnNavPref,
-	TURN_NAV_CHANGED_EVENT,
-	type TurnNavigatorSide,
-	type TurnNavigatorStyle,
-	writeTurnNavPref,
-} from "../../components/TurnNavigator";
 import { useAvatarPreference, writeAvatarPreference } from "../../lib/avatar-preference";
 import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/glass";
 import { nativeHighlight } from "../../lib/highlight";

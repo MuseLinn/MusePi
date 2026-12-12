@@ -33,6 +33,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import "@musepi/client-ui-composer/src/i18n-voice";
 import type { RpcClient } from "@musepi/client-core";
 import { applyDictationPostprocess } from "@musepi/client-core/src/lib/dictation-postprocess";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import {
 	createIncrementalSpeaker,
@@ -44,13 +45,16 @@ import {
 } from "@musepi/client-core/src/lib/voice";
 import { VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { SpeakerEnrollment } from "@musepi/client-ui-composer/src/composer/speaker-enrollment";
+import { VoiceInputDevicePicker } from "@musepi/client-ui-composer/src/composer/VoiceInputDevicePicker";
 import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
+import {
+	MockComposer,
+	MockConversationPreview,
+	MockUserRow,
+} from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
 import { Icon } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
-import { MockComposer, MockConversationPreview, MockUserRow } from "../../components/MockConversationPreview";
-import { VoiceInputDevicePicker } from "@musepi/client-ui-composer/src/composer/VoiceInputDevicePicker";
 import { useAvatarPreference } from "../../lib/avatar-preference";
-import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { useExtensionRegistry } from "../../lib/slot-host";
 import { DictationHistorySettings } from "./dictation-history";
 import { DictationPipelineSettings } from "./dictation-pipeline";

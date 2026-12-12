@@ -13,7 +13,7 @@
   "packages/client/ui-composer/src/composer/OnboardingOverlay.tsx": 5,
   "apps/desktop/src/components/RewardOverlay.tsx": 1,
   "packages/client/ui-conversation/src/client/SelectionToolbar.tsx": 1,
-  "apps/desktop/src/components/TerminalPanel.tsx": 4,
+  "packages/client/ui-conversation/src/client/TerminalPanel.tsx": 4,
   "packages/client/ui-conversation/src/client/TimelineOverview.tsx": 2,
   "apps/desktop/src/components/UpdateToast.tsx": 2,
   "apps/desktop/src/plugins/board-page/WidgetEditor.tsx": 2,

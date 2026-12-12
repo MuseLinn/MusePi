@@ -8,12 +8,12 @@ import {
 	subscribeCapabilityNavAction,
 } from "@musepi/client-core/src/lib/capability-nav";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
+import { SkillMarketView } from "@musepi/client-ui-plugin-market/src/client/SkillMarketView";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CapabilityCenter } from "../../components/CapabilityCenter";
 import { MarketplaceView } from "../../components/MarketplaceView";
-import { SkillMarketView } from "../../components/SkillMarketView";
 import { type PluginPackageEntry as PluginEntry, UnifiedPluginsView } from "../../components/UnifiedPluginsView";
 import { dismissActionToastSource, pushActionToast } from "../../lib/action-toast";
 import { readPluginPackages, setPluginManagementEnabled } from "../../lib/plugin-management";

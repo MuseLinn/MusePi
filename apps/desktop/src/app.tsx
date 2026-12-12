@@ -128,6 +128,7 @@ import { DialogFrame, eventMatches, Icon } from "@musepi/client-ui-primitives";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { THINKING_LEVELS } from "@musepi/client-ui-settings-form";
 import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
+import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
 import {
 	applyScrollbarSkin,
 	readScrollbarStyle,
@@ -170,7 +171,6 @@ import type { SessionRetitleResult } from "./components/SessionSidebar";
 import { SessionSidebar } from "./components/SessionSidebar";
 import type { SessionTabRow } from "./components/SessionTabsStrip";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
-import { SidebarToggleButton } from "./components/SidebarToggleButton";
 import { useSessionInfoCardVisibility } from "./components/session-info-card";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { UpdateToast } from "./components/UpdateToast";

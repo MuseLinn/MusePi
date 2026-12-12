@@ -3,15 +3,15 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import { setLocale, type TurnIndexItem } from "@musepi/client-core";
-import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import {
 	readTurnNavPref,
 	TURN_NAV_KEY,
 	TurnNavigator,
 	type TurnNavigatorDataSource,
 	writeTurnNavPref,
-} from "../src/components/TurnNavigator";
+} from "@musepi/client-ui-conversation/src/client/TurnNavigator";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 /**
  * Turn navigator contracts: one fixed-pitch mark per turn inside a scrollable

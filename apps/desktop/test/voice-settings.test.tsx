@@ -5,8 +5,12 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { GlobalDictationSettings } from "../src/plugins/settings-voice/global-dictation";
 import "@musepi/client-ui-composer/src/i18n-voice";
-import { MockAssistantRow, MockConversationPreview, MockUserRow } from "../src/components/MockConversationPreview";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import {
+	MockAssistantRow,
+	MockConversationPreview,
+	MockUserRow,
+} from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
 import type { RpcClient, StreamEvent } from "../src/lib/rpc";
 import { SpeakAction, StreamPreviewAction, TtsModelPickerCard, VoiceSection } from "../src/plugins/settings-voice/page";
 

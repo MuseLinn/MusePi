@@ -1,18 +1,18 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { t } from "@musepi/client-core";
+import { DONE_KEY } from "@musepi/client-core/src/lib/onboarding";
 import type { WidgetTask } from "@musepi/client-core/src/widgets/task";
+import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
+import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AnnouncementOverlay } from "../src/components/AnnouncementOverlay";
-import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
-import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
-import { TaskModal } from "../src/components/TaskModal";
 import { BOARDS_KEY } from "../src/lib/board-model";
-import { DONE_KEY } from "@musepi/client-core/src/lib/onboarding";
 import type { RpcClient } from "../src/lib/rpc";
 import { BoardPage } from "../src/plugins/board-page/BoardPage";
+import { TaskModal } from "../src/plugins/board-page/TaskModal";
 
 const roots: Root[] = [];
 const TASK: WidgetTask = { enabled: true, name: "Daily sync", desc: "Sync data", runs: [], schedule: "daily" };

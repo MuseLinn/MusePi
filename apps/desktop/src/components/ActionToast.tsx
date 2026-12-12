@@ -1,6 +1,7 @@
 import { t, useLocale } from "@musepi/client-core";
-import { notificationRelativeTime } from "@musepi/client-core/src/lib/notification-text";
+import { NotificationFace } from "@musepi/client-core/src/components/NotificationFace";
 import { originFromKey, removeNotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
+import { notificationRelativeTime } from "@musepi/client-core/src/lib/notification-text";
 import { useDeckFlip } from "@musepi/client-core/src/lib/use-deck-flip";
 import { useToastCountdown } from "@musepi/client-core/src/lib/use-toast-countdown";
 import type { CSSProperties, ReactNode } from "react";
@@ -17,7 +18,6 @@ import {
 } from "../lib/action-toast";
 import { disintegrate } from "../lib/disintegrate";
 import { openNotificationNote, subscribeNotificationSheetState } from "../lib/notification-nav";
-import { NotificationFace } from "./NotificationFace";
 
 /** The headline a toast wears when its producer supplied none: the kind, spelled
  *  once here so a message-only toast still reads as a two-line card. */

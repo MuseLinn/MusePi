@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { MockConversationPreview } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MockConversationPreview } from "../src/components/MockConversationPreview";
 
 /**
  * Settings → 效果预览 must preview what the avatar toggle really does.

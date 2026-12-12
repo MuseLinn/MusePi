@@ -94,9 +94,9 @@ function sessionMarkdownLabels(): MarkdownLabels {
 	};
 }
 
+import { ProjectActionsDialog } from "@musepi/client-ui-layout/src/client/ProjectActionsDialog";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { AppMenu } from "./AppMenu";
-import { ProjectActionsDialog } from "./ProjectActionsDialog";
 
 /** "mm:ss" hold time for the paused-state hint (matches the composer's
  *  pause banner formatting). */

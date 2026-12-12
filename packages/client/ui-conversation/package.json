@@ -14,7 +14,11 @@
 		"@musepi/client-core": "workspace:*",
 		"@musepi/client-ui-composer": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*",
+		"@xterm/xterm": "^6.0.0",
+		"lucide": "^1.29.0",
 		"lucide-react": "^1.24.0",
+		"modern-screenshot": "^4.7.0",
+		"morphicons": "^1.7.1",
 		"react": "catalog:",
 		"@musepi/client-ui-slots": "workspace:*"
 	}
