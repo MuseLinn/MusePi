@@ -2,7 +2,7 @@ import { Markdown, t, useLocale } from "@musepi/client-core";
 import { DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
-	checkUpdates,
+	checkAppUpdates,
 	downloadUpdate,
 	flashUpdateAttention,
 	getUpdateNotes,
@@ -52,7 +52,7 @@ export function UpdateDialog(): ReactNode {
 	const [open, setOpen] = useState(false);
 	const [mode, setMode] = useState<"reboot" | "failure" | "manual">("reboot");
 	// Manual mode (rail account menu → musepi-open-update): latest updater
-	// snapshot + the checkUpdates result it triggered, so the card can show
+	// snapshot + the checkAppUpdates result it triggered, so the card can show
 	// up-to-date / available / progress without waiting for a push.
 	const [snap, setSnap] = useState<UpdaterState | null>(null);
 	const [checkResult, setCheckResult] = useState<UpdateCheckResult | null>(null);
@@ -144,7 +144,7 @@ export function UpdateDialog(): ReactNode {
 			const status = snapRef.current?.status;
 			if (!status || status === "idle" || status === "error") {
 				setChecking(true);
-				void checkUpdates()
+				void checkAppUpdates()
 					.then(r => {
 						setCheckResult(r ?? null);
 						if (r?.latest) setVersion(r.latest);
