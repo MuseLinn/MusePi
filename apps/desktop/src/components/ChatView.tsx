@@ -2771,7 +2771,11 @@ export function ChatView({
 	 * content (status text, notice) as one spring instead of jumping — the
 	 * CSS max-width ceiling transition alone never moved (content sat
 	 * under both ceilings). */
-	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${agentInfoExpanded ? "x" : ""}`;
+	// The deck's presence is part of the width story: when pods appear (or
+	// the deck unfolds on hover, or a pod panel opens) the body must spring
+	// to deck width WITH its height morph, not snap wide first and then
+	// animate tall — the reported "宽度突变，然后展开到一半" sequence.
+	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${agentInfoExpanded ? "x" : ""}|${islandPods.length > 0 ? "d" : ""}|${openIslandPod ?? ""}|${islandHover ? "v" : ""}`;
 	useMorphWidth(islandBodyRef, islandWidthKey, { maxWidth: 520 });
 	// A pod that stops applying must not leave its panel open.
 	useEffect(() => {
