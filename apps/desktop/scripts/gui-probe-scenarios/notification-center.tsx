@@ -26,6 +26,91 @@ function seed(count: number): void {
 	}
 }
 
+/** The reported shape: a collapsed stack whose HEAD carries a session jump
+ *  (the 「前往会话」row action under its card), plus one plain card with the
+ *  same action below it as the no-shell control. The store lists newest
+ *  recorded first, so the last-recorded stacked entry (id 5, the stack head)
+ *  is the one that wears the shells AND the action row. */
+function seedStackWithSession(): void {
+	clearNotificationHistory();
+	for (let id = 0; id < 6; id++) {
+		recordNotificationHistory({
+			id,
+			kind: id % 4 === 0 ? "success" : id % 4 === 1 ? "warning" : id % 4 === 2 ? "error" : "info",
+			title: id === 5 ? "Session update" : `Notification ${id + 1}`,
+			message: `Notification message ${id + 1}`,
+			details: id === 5 ? "TypeError: cannot read properties of undefined" : undefined,
+			source: id >= 2 ? "session:notice:daemon" : undefined,
+			...(id === 5 || id === 1 ? { sessionId: "sess-1" } : {}),
+			createdAt: Date.now() - id * 60_000,
+		});
+	}
+}
+
+/** Where the collapsed deck's shells sit against the head card, its face and
+ *  the action row under it — geometry plus hit-testing, because "the edges
+ *  paint on the first card / on the action row" is a paint-order claim and
+ *  elementFromPoint is the only honest witness. */
+function stackMeasure(body: ParentNode): Record<string, unknown> {
+	const item = body.querySelector<HTMLElement>('.gui-notification-item[data-stack="true"]');
+	const card = item?.querySelector<HTMLElement>(".gui-notification-card");
+	const face = item?.querySelector<HTMLElement>(".gui-notification-row-open");
+	const shells = Array.from(item?.querySelectorAll<HTMLElement>(".gui-notification-stack-shell") ?? []);
+	const actions = item?.querySelector<HTMLElement>(".gui-notification-row-actions");
+	const pill = actions?.querySelector<HTMLElement>(".gui-notification-row-action");
+	const cardBox = card?.getBoundingClientRect();
+	const faceBox = face?.getBoundingClientRect();
+	const shellBoxes = shells.map(shell => shell.getBoundingClientRect());
+	const actionsBox = actions?.getBoundingClientRect();
+	const pillBox = pill?.getBoundingClientRect();
+	const hitAt = (x: number, y: number): string | null => {
+		const hit = document.elementFromPoint(x, y);
+		return hit instanceof Element ? `${hit.tagName.toLowerCase()}.${hit.className}` : null;
+	};
+	const centerX = cardBox ? Math.round(cardBox.left + cardBox.width / 2) : 0;
+	return {
+		elements: {
+			deck: {
+				// The deepest shell peeks a fixed 12px below the head at ANY
+				// column width (the sheet's deck geometry), never reaches the
+				// action row under a stack, and is clipped to that peek strip
+				// so no shell edge paints inside the head card's box.
+				peekBelow: shellBoxes[1] && cardBox ? Math.round(shellBoxes[1].bottom - cardBox.bottom) : null,
+				shellOverActions:
+					shellBoxes[1] && actionsBox ? Math.round(shellBoxes[1].bottom - actionsBox.top) : null,
+				clipIsInset: shells[1] ? getComputedStyle(shells[1]).clipPath.startsWith("inset") : null,
+				stepsInward:
+					shellBoxes.length === 2 ? Math.round(shellBoxes[0].width - shellBoxes[1].width) : null,
+			},
+		},
+		hasStack: !!item,
+		hasActions: !!actions,
+		hasWarp: !!face?.querySelector(".gui-liquid-glass-warp"),
+		peekBelow: shellBoxes[1] && cardBox ? Math.round(shellBoxes[1].bottom - cardBox.bottom) : null,
+		shellTopInset: shellBoxes[0] && cardBox ? Math.round(shellBoxes[0].top - cardBox.top) : null,
+		actionsGap: actionsBox && cardBox ? Math.round(actionsBox.top - cardBox.bottom) : null,
+		shellOverActions:
+			shellBoxes[1] && actionsBox ? Math.round(shellBoxes[1].bottom - actionsBox.top) : null,
+		shellLeftInset: shellBoxes[0] && cardBox ? Math.round(shellBoxes[0].left - cardBox.left) : null,
+		// Inside the head card near its bottom edge: the face must win over
+		// both shells (they span this area geometrically).
+		hitInsideCardBottom: cardBox ? hitAt(centerX, cardBox.bottom - 3) : null,
+		// In the peek zone just under the card: a shell, the action pill, or
+		// bare list — whichever paints there owns the overlap.
+		hitBelowCard: cardBox ? hitAt(centerX, cardBox.bottom + 3) : null,
+		// Two px under the pill's top edge: if a shell paints over the pill,
+		// the shell answers here instead of the button.
+		hitPillTop:
+			pillBox ? hitAt(Math.round(pillBox.left + pillBox.width / 2), pillBox.top + 2) : null,
+		hitPillCenter:
+			pillBox ? hitAt(Math.round(pillBox.left + pillBox.width / 2), pillBox.top + pillBox.height / 2) : null,
+		cardZ: card ? getComputedStyle(card).zIndex : null,
+		faceZ: face ? getComputedStyle(face).zIndex : null,
+		shellZ: shells.map(shell => getComputedStyle(shell).zIndex),
+		faceTopVsCardTop: faceBox && cardBox ? Math.round(faceBox.top - cardBox.top) : null,
+	};
+}
+
 const frame = (): ReactNode => (
 	<div className="gui-chat-col" style={{ width: 640, height: 120 }}>
 		<header className="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4">
@@ -385,6 +470,59 @@ const scenarios = {
 			// it (12px offset less the 6% scale-back over the card's height)
 			// and the pair steps inward by the scale difference.
 			deck: { peekBelow: { min: 4, max: 16 }, stepsInward: { min: 8, max: 24 } },
+		},
+	},
+	"notifications-inbox-stack-actions": {
+		// The reported defect surface: the inbox page (variant="page" wrapped
+		// in the page-list scroller), liquid glass armed as the real shell
+		// arms it, a collapsed stack head carrying the go-to-session row.
+		capture: ".gui-notification-page",
+		async render(root: HTMLElement) {
+			ensureLiquidGlass();
+			seedStackWithSession();
+			await mount(
+				<div className="gui-chat-col" style={{ width: 1180, height: 720 }}>
+					<div className="gui-page-card flex min-h-0 flex-1 flex-col">
+						<NotificationInbox onBack={() => {}} />
+					</div>
+				</div>,
+				root,
+			);
+			await sleep(400);
+		},
+		async measure(body: ParentNode) {
+			return stackMeasure(body);
+		},
+		expect: {
+			deck: {
+				peekBelow: { min: 10, max: 14 },
+				shellOverActions: { max: 0 },
+				clipIsInset: true,
+				stepsInward: { min: 10, max: 14 },
+			},
+		},
+	},
+	"notifications-sheet-stack-actions": {
+		// The control surface: the same entries, same armed glass, in the
+		// bell sheet (variant="popover") the report calls correct.
+		capture: "body",
+		async render(root: HTMLElement) {
+			ensureLiquidGlass();
+			seedStackWithSession();
+			await mount(frame(), root);
+			await openPanel();
+			await sleep(300);
+		},
+		async measure(body: ParentNode) {
+			return stackMeasure(body);
+		},
+		expect: {
+			deck: {
+				peekBelow: { min: 10, max: 14 },
+				shellOverActions: { max: 0 },
+				clipIsInset: true,
+				stepsInward: { min: 10, max: 14 },
+			},
 		},
 	},
 	"notifications-stack-expanded": {

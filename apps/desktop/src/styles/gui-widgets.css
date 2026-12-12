@@ -5717,10 +5717,23 @@
 /* A row's own actions under its card: producer links and the conversation
  * jump, one click from the list instead of buried in the detail. */
 .gui-notification-row-actions {
+	/* Above the card's stacking context (z-index 2, DOM order breaks the
+	 * tie): the action row is the item's own layer and must never sit
+	 * under a collapsed deck's peek. */
+	position: relative;
+	z-index: 2;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
 	margin: 6px 2px 0;
+}
+
+/* A collapsed stack's deepest shell peeks 12px below its card, so an action
+ * row under a stack starts below the peek plus the usual 6px gap — without
+ * this the shell's bottom edge printed across the pill's top. */
+.gui-notification-item[data-stack="true"]:has(> .gui-notification-row-actions)
+	> .gui-notification-row-actions {
+	margin-top: 18px;
 }
 
 .gui-notification-row-action {
@@ -5847,17 +5860,26 @@
 	padding-bottom: 14px;
 }
 
-/* The collapsed stack's shells: two blank glass cards pinned to the head
- * card's box and scaled about its top centre (6px/.97, 12px/.94) — the SAME
- * deck geometry as the live toast deck under the bell and the reference
- * banner, so a note folds the same way live and in history. Earlier
- * incarnations hung 12px strips below the card in flow; those read as stray
- * rules under the tail and painted over it (wrong stacking order). Behind
- * the head (z-index 0/1 under the face's 1 — DOM order breaks the tie in
- * the face's favour) they read as further cards, which is the point. */
+/* The collapsed stack's shells: two blank glass cards behind the head,
+ * stepping in 6px per depth and peeking 6/12px below its bottom edge — the
+ * SAME steps as the live toast deck under the bell, where scale(.97/.94) of
+ * that fixed ~400px card lands on the same pixels. Fixed offsets here, not
+ * scale: a scale's inset grows with the card (the inbox column is wider
+ * than the sheet), which pushed the shells' side and top edges far inside
+ * the head's box in the inbox while the sheet looked right.
+ *
+ * Hierarchy, so the shells can never print on the head: each shell is
+ * clipped to the strip BELOW the card's bottom edge (the clip line sits on
+ * the face's own bottom border, so it reads as one edge), hence no part of
+ * a shell ever paints inside the face's box — earlier full-box shells
+ * ghosted through the translucent glass as stray inner outlines on the
+ * first card, and printed over the row actions that follow the card. What
+ * remains visible is only the peek: two nested bottom edges stepping
+ * inward, which is the whole cue. Behind the head (z-index 0/1 under the
+ * face's 1 — DOM order breaks the tie in the face's favour) they read as
+ * further cards, which is the point. */
 .gui-notification-stack-shell {
 	position: absolute;
-	inset: 0;
 	border-radius: inherit;
 	border: 1px solid var(--glass-hairline);
 	/* No shadow of their own: three stacked card shadows (head + two shells)
@@ -5866,19 +5888,28 @@
 	/* A faded step of the card's own glass: `color` below 1 would void the
 	 * pane's backdrop sampling, so the tint is mixed instead. */
 	background: color-mix(in oklab, var(--glass-card-bg, transparent) 68%, transparent);
-	transform-origin: 50% 0;
 	pointer-events: none;
 	animation: gui-notification-shell-in 180ms ease both;
 }
 
 .gui-notification-stack-shell[data-depth="1"] {
 	z-index: 1;
-	transform: translateY(6px) scale(0.97);
+	top: 6px;
+	right: 6px;
+	bottom: -6px;
+	left: 6px;
+	/* Only the 6px below the card's bottom edge paints (shell height equals
+	 * the card's, so the card edge sits 6px up from the shell's own). */
+	clip-path: inset(calc(100% - 6px) 0 0 0);
 }
 
 .gui-notification-stack-shell[data-depth="2"] {
 	z-index: 0;
-	transform: translateY(12px) scale(0.94);
+	top: 12px;
+	right: 12px;
+	bottom: -12px;
+	left: 12px;
+	clip-path: inset(calc(100% - 12px) 0 0 0);
 }
 
 @keyframes gui-notification-shell-in {
