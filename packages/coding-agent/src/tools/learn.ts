@@ -2,6 +2,7 @@ import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import { logger } from "@musepi/pi-utils";
 import { sanitizeSkillName, writeManagedSkill } from "../autolearn/managed-skills";
+import { parkPendingLearning } from "../bots/learnings";
 import { isNameClaimedByAuthoredSkill } from "../extensibility/skills";
 import { globalScopeHint, isGlobalMemoryScopeAvailable } from "../memory-backend/global-scope";
 import { musememBackend } from "../memory-backend/musemem-backend";
@@ -185,6 +186,27 @@ export class LearnTool implements AgentTool<typeof learnSchema> {
 					],
 					isError: true,
 					details: { skill: null, shadowed: true },
+				};
+			}
+			// A bot's own learnings never land straight in the shared managed
+			// dir: they park as a per-bot pending learning for the person's
+			// approval on the island (bots/learnings.ts). The memory lesson
+			// above already wrote into this bot's scoped memory as usual.
+			if (this.session.botLane && this.session.botId) {
+				try {
+					parkPendingLearning(this.session.botId, params.skill);
+				} catch (err) {
+					const reason = err instanceof Error ? err.message : String(err);
+					throw new Error(`${memoryMessage}, but the skill could not be queued for approval: ${reason}`);
+				}
+				return {
+					content: [
+						{
+							type: "text",
+							text: `${memoryMessage}. Queued managed skill "${params.skill.name}" for the person's approval on the island — it is NOT active yet. Continue without it; do not claim the skill exists.`,
+						},
+					],
+					details: { skill: params.skill.name, pendingApproval: true },
 				};
 			}
 			try {

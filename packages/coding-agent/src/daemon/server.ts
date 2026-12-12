@@ -7290,6 +7290,14 @@ export class DaemonServer {
 			case "bot.sections": {
 				return this.#services.get<BotService>("bots").sections();
 			}
+			case "bot.learnings": {
+				return this.#services.get<BotService>("bots").learnings((params ?? {}) as { id?: unknown });
+			}
+			case "bot.learningDecide": {
+				return this.#services
+					.get<BotService>("bots")
+					.learningDecide((params ?? {}) as { id?: unknown; learningId?: unknown; approve?: unknown });
+			}
 			case "bot.sectionsSave": {
 				return this.#services.get<BotService>("bots").sectionsSave((params ?? {}) as { sections?: unknown });
 			}

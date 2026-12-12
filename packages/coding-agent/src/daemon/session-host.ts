@@ -3192,7 +3192,7 @@ export class DaemonSessionHost {
 							],
 						}
 					: {}),
-				...(bot ? { advisorLockedOff: true, botLane: true } : {}),
+				...(bot ? { advisorLockedOff: true, botLane: true, botId: bot.id } : {}),
 			}),
 		);
 		const live = await this.#adoptAgentSession(
@@ -3848,7 +3848,7 @@ export class DaemonSessionHost {
 							],
 						}
 					: {}),
-				...(resumedBot ? { advisorLockedOff: true, botLane: true } : {}),
+				...(resumedBot ? { advisorLockedOff: true, botLane: true, botId: resumedBotId } : {}),
 			}),
 		);
 		// The resumed manager adopts the transcript's header id; a mismatch

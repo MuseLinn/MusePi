@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parkPendingLearning, readPendingLearnings } from "../../bots/learnings";
 import { renderBotPersona } from "../../bots/persona";
 import {
 	botHasAvatarPhoto,
@@ -82,6 +83,50 @@ describe("BotService works", () => {
 		expect(calls).toEqual(["cancel:w1-aa", "nudge:w1-cc:加油"]);
 		await expect(service.workAbandon({ workId: "w1-dd" })).rejects.toThrow(/no host/);
 		await expect(service.workNudge({ workId: "bad id!", text: "x" })).rejects.toThrow(/^bot\.workNudge:/);
+	});
+});
+
+describe("BotService learnings", () => {
+	it("approving writes the skill into the bot's own skills dir; rejecting drops it", async () => {
+		const agentDir = tempAgentDir();
+		const workspace = join(agentDir, "workspace", "chief");
+		mkdirSync(workspace, { recursive: true });
+		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief", workspace });
+		const keep = parkPendingLearning(
+			"chief",
+			{ action: "create", name: "poster-flow", description: "画海报的流程", body: "# 步骤一" },
+			agentDir,
+			1_000,
+		);
+		const drop = parkPendingLearning(
+			"chief",
+			{ action: "create", name: "junk-skill", description: "没用的", body: "x" },
+			agentDir,
+			2_000,
+		);
+
+		expect(service.learnings({ id: "chief" }).map(entry => entry.id)).toEqual([keep.id, drop.id]);
+		await expect(service.learningDecide({ id: "chief", learningId: drop.id, approve: false })).resolves.toMatchObject({
+			approved: false,
+		});
+		await expect(service.learningDecide({ id: "chief", learningId: keep.id, approve: true })).resolves.toMatchObject({
+			approved: true,
+		});
+		expect(readPendingLearnings("chief", agentDir)).toEqual([]);
+		const written = await Bun.file(join(workspace, ".musepi", "skills", "poster-flow", "SKILL.md")).text();
+		expect(written).toContain("画海报的流程");
+		expect(written).toContain("# 步骤一");
+		// The global managed dir stays clean of bot learnings.
+		expect(existsSync(join(agentDir, "managed-skills", "poster-flow"))).toBe(false);
+	});
+
+	it("refuses an unknown learning and a bad bot id", async () => {
+		const service = new BotService(tempAgentDir());
+		await expect(service.learningDecide({ id: "chief", learningId: "learn-nope", approve: true })).rejects.toThrow(
+			/no pending learning/,
+		);
+		expect(() => service.learnings({ id: "../escape" })).toThrow(/^bot\.learnings:/);
 	});
 });
 

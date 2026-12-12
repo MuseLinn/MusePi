@@ -328,6 +328,10 @@ export interface ToolSession {
 	 * should not be parked behind a card only a person can dismiss.
 	 */
 	botLane?: boolean;
+	/** This bot session's own bot id (with `botLane`). Managed-skill writes
+	 *  from a bot session park as per-bot pending learnings instead of
+	 *  landing in the global managed dir — see bots/learnings.ts. */
+	botId?: string;
 	/** MCP manager visible to subagents without relying on the process-global singleton. */
 	mcpManager?: MCPManager;
 	/** Extension runner owning this session's registered subagent types (see
