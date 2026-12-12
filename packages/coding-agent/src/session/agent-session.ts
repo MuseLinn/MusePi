@@ -2364,7 +2364,27 @@ export class AgentSession {
 		};
 		if (pendingToolCalls.length > 0) data.pendingToolCalls = pendingToolCalls;
 		try {
-			this.sessionManager.appendCustomEntry(SESSION_EXIT_CUSTOM_TYPE, data);
+			// A clean dispose (normal kind, nothing pending) carries no
+			// diagnostic payload for the abort reader — it only seals the
+			// branch. Stamp it with the last activity time instead of now so
+			// routine activate→idle-close cycles never advance the session's
+			// last-activity (which re-ranks sidebar rows to "just now" —
+			// advisor transcripts showed this en masse). Abnormal exits keep
+			// the real timestamp: they are genuine activity markers.
+			const stampOverride =
+				kind === "normal" && pendingToolCalls.length === 0
+					? this.sessionManager
+							.getBranch()
+							.reduce<string | undefined>(
+								(max, e) => (e.timestamp && (!max || e.timestamp > max) ? e.timestamp : max),
+								undefined,
+							)
+					: undefined;
+			this.sessionManager.appendCustomEntry(
+				SESSION_EXIT_CUSTOM_TYPE,
+				data,
+				stampOverride ? { timestamp: stampOverride } : undefined,
+			);
 			this.sessionManager.flushSync();
 			// Only pending tool calls or an abnormal teardown are noteworthy; a
 			// clean dispose logs at debug so routine exits don't read as problems.

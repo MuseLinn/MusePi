@@ -700,6 +700,18 @@ interface SessionInitialSnapshot {
  * stay in the open path so a hover prefetch never surfaces cards for a
  * session the person may not open.
  */
+/**
+ * Read-only warm-up fetch for hover prefetch: `session.snapshot` neither
+ * subscribes nor activates the session (its server contract), so sweeping
+ * the pointer down the sidebar cannot spin up AgentSessions — each
+ * activation→dispose cycle used to append exit entries that refreshed
+ * untouched rows' timestamps to "just now". The click path still runs the
+ * activating resume (fire-and-forget) when it consumes a warm-up.
+ */
+async function fetchSessionSnapshot(rpc: RpcClient, sessionId: string): Promise<SessionInitialSnapshot> {
+	return rpc.request<SessionInitialSnapshot>("session.snapshot", { sessionId });
+}
+
 async function fetchSessionInitial(rpc: RpcClient, sessionId: string): Promise<SessionInitialSnapshot> {
 	try {
 		const res = await rpc.request<{ stream: string | null; snapshot: SessionInitialSnapshot }>("session.resume", {
@@ -3388,7 +3400,7 @@ function AppInner(): ReactNode {
 			if (oldest === undefined) break;
 			prefetchInitialsRef.current.delete(oldest);
 		}
-		const promise = fetchSessionInitial(client, sessionId);
+		const promise = fetchSessionSnapshot(client, sessionId);
 		promise.catch(() => {});
 		prefetchInitialsRef.current.set(sessionId, { client, promise, startedAt: Date.now() });
 	}, []);
@@ -3645,7 +3657,8 @@ function AppInner(): ReactNode {
 				// subagent progress) so switching back restores the composer
 				// dock / swarm card immediately instead of waiting for a frame.
 				// Consume a hover warm-up when the click follows it closely on
-				// the same socket — the reactivation latency is already paid.
+				// the same socket — the snapshot fetch latency is already paid
+				// (the warm-up is read-only; attach+activation fire below).
 				// A stale or failed warm-up falls through to a fresh fetch: a
 				// snapshot older than the watermark would paint behind the
 				// live journal instead of an edge-triggered event covering it.
@@ -3808,8 +3821,14 @@ function AppInner(): ReactNode {
 				// A consumed prefetch snapshot can be up to 30s behind the
 				// journal (a turn may have run and settled while hovering);
 				// replay the delta past its watermark instead of painting
-				// the stale snapshot until the next live event.
-				if (consumedPrefetch) next.requestCatchupReplay();
+				// the stale snapshot until the next live event. The warm-up
+				// itself was a read-only snapshot (no attach), so also fire
+				// the resume that attaches this connection and kicks the
+				// background activation; its response is not needed here.
+				if (consumedPrefetch) {
+					next.requestCatchupReplay();
+					void client.request("session.resume", { sessionId }).catch(() => {});
+				}
 				return finishOpen(next);
 			} catch (err) {
 				if (sessionLoadingTimerRef.current !== null) {

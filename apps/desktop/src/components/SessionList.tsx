@@ -740,7 +740,7 @@ const SessionRow = memo(function SessionRow({
 		anchor: el.getBoundingClientRect(),
 	});
 	return (
-		<li ref={itemRef} data-session-id={id}>
+		<li ref={itemRef} data-session-id={id} data-advisor={advisor || undefined}>
 			<div
 				className={`gui-session-row${selected ? " gui-session-row-active" : ""}${
 					unread && !failed ? " gui-session-row--unread" : ""

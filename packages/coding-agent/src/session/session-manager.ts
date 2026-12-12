@@ -2339,8 +2339,18 @@ export class SessionManager {
 		return entry.id;
 	}
 
-	appendCustomEntry(customType: string, data?: unknown): string {
-		const entry: CustomEntry = { type: "custom", customType, data, ...this.#freshEntryFields() };
+	appendCustomEntry(customType: string, data?: unknown, options?: { timestamp?: string }): string {
+		const fields = this.#freshEntryFields();
+		const entry: CustomEntry = {
+			type: "custom",
+			customType,
+			data,
+			...fields,
+			// Explicit stamp override (e.g. a clean-dispose session_exit): the
+			// entry seals the branch by position, not by clock, and stamping
+			// it "now" would falsely advance last-activity (sidebar re-rank).
+			...(options?.timestamp ? { timestamp: options.timestamp } : {}),
+		};
 		this.#recordEntry(entry);
 		return entry.id;
 	}

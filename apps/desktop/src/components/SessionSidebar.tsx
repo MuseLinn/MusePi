@@ -1152,6 +1152,9 @@ export function SessionSidebar({
 		]);
 	};
 	const prefetchFromPointerTarget = (target: EventTarget | null, intent: "hover" | "press"): void => {
+		// Advisor transcripts are read-only mirrors — warming them is pointless
+		// and must never activate them (their rows would refresh on dispose).
+		if (target instanceof HTMLElement && target.closest("[data-advisor]")) return;
 		const id =
 			target instanceof HTMLElement
 				? target.closest<HTMLElement>("[data-session-id]")?.dataset.sessionId
