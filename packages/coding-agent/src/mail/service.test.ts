@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
+import { get as httpGet } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readConnectorSecrets } from "../connectors/secrets";
@@ -257,19 +258,30 @@ describe("ImapSmtpMailTransport text extraction", () => {
 	});
 });
 
+/** Raw HTTP GET (not global fetch: happy-dom's shim replaces fetch with a
+ *  CORS-enforcing one when desktop tests share the process). */
+function loopbackGet(url: string): Promise<number> {
+	return new Promise((resolve, reject) => {
+		httpGet(url, response => {
+			response.resume();
+			response.on("end", () => resolve(response.statusCode ?? 0));
+		}).on("error", reject);
+	});
+}
+
 describe("OAuth plumbing", () => {
 	test("loopback flow resolves on matching state and rejects on mismatch", async () => {
 		const flow = await startLoopbackOAuthFlow(2000);
 		const { port } = new URL(flow.redirectUri);
-		const bad = await fetch(`http://127.0.0.1:${port}/callback?code=x&state=wrong`);
-		expect(bad.status).toBe(400);
+		const bad = await loopbackGet(`http://127.0.0.1:${port}/callback?code=x&state=wrong`);
+		expect(bad).toBe(400);
 		await expect(flow.waitForCode()).rejects.toThrow(/did not match/);
 		flow.close();
 
 		const good = await startLoopbackOAuthFlow(2000);
 		const goodPort = new URL(good.redirectUri).port;
-		const ok = await fetch(`http://127.0.0.1:${goodPort}/callback?code=abc&state=${good.state}`);
-		expect(ok.status).toBe(200);
+		const ok = await loopbackGet(`http://127.0.0.1:${goodPort}/callback?code=abc&state=${good.state}`);
+		expect(ok).toBe(200);
 		await expect(good.waitForCode()).resolves.toEqual({ code: "abc" });
 	});
 
@@ -299,7 +311,7 @@ describe("OAuth plumbing", () => {
 		const redirectUri = auth.searchParams.get("redirect_uri")!;
 		const state = auth.searchParams.get("state")!;
 		// Simulate the browser coming back from Google.
-		await fetch(`${redirectUri}?code=code-1&state=${state}`);
+		await loopbackGet(`${redirectUri}?code=code-1&state=${state}`);
 		// Poll until the exchange lands.
 		let result: ReturnType<MailAccountService["oauthResult"]> = { status: "pending" };
 		for (let i = 0; i < 50 && result.status === "pending"; i++) {
