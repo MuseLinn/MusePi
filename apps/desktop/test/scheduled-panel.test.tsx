@@ -2,8 +2,8 @@ import "./happy-dom-shim"; // MUST be first: component module graphs define HTML
 import { afterEach, describe, expect, it } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ScheduledTasksPanel } from "../src/components/ScheduledTasksPanel";
 import { clearTaskNav, publishTaskNav } from "../src/lib/scheduled-task-nav";
+import { ScheduledTasksPanel } from "../src/plugins/scheduled-panel/ScheduledTasksPanel";
 import { ScheduledTasksPage } from "../src/plugins/scheduled-tasks/ScheduledTasksPage";
 
 /**

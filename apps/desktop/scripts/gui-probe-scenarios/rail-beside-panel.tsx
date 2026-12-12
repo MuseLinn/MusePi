@@ -9,7 +9,7 @@
  */
 import type { CSSProperties, ReactNode } from "react";
 import { AppRail } from "../../src/components/AppRail";
-import { ScheduledTasksPanel } from "../../src/components/ScheduledTasksPanel";
+import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { measure, mount } from "../gui-probe-helpers";
 

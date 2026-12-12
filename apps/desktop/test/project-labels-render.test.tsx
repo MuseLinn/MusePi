@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { t, writeArchivedSessions } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ScheduledTasksPanel } from "../src/components/ScheduledTasksPanel";
 import type { SessionListNode } from "../src/components/SessionList";
 import { SessionSidebar } from "../src/components/SessionSidebar";
 import { clearTaskNav, publishTaskNav } from "../src/lib/scheduled-task-nav";
 import MemorySettingsPage from "../src/plugins/memory/page";
+import { ScheduledTasksPanel } from "../src/plugins/scheduled-panel/ScheduledTasksPanel";
 
 /**
  * Workspace rows name the FOLDER; the full cwd stays on the row's title.

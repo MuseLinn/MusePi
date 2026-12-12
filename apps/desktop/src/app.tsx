@@ -75,7 +75,6 @@ import { AppRail, RailCommunityLinks, type RailItem, UserAccountButton } from ".
 import type { AskAnswer, AskRequest } from "./components/AskCard";
 import { BotLaneFirstRun } from "./components/BotLaneFirstRun";
 import { BotLaneLanding } from "./components/BotLaneLanding";
-import { CapabilitySidePanel } from "./components/CapabilitySidePanel";
 import { ChatBootPlaceholder } from "./components/ChatBootPlaceholder";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConnectDialog } from "./components/ConnectDialog";
@@ -115,7 +114,6 @@ import {
 import type { ReminderRow } from "./components/RemindersPanel";
 import { RemoteAccessDialog } from "./components/RemoteAccessDialog";
 import { RemoteAccessDisclaimerDialog } from "./components/RemoteAccessDisclaimerDialog";
-import { ScheduledTasksPanel } from "./components/ScheduledTasksPanel";
 import type { SessionListNode } from "./components/SessionList";
 import type { SessionRetitleResult } from "./components/SessionSidebar";
 import { SessionSidebar } from "./components/SessionSidebar";
@@ -1645,13 +1643,13 @@ function AppInner(): ReactNode {
 		preloadSlotModules(settingsShellComponents);
 	}, [settingsShellComponents]);
 	/** The task center's second-tier panel is Cordis-owned
-	 *  (`sidebar.panel.scheduled`). Before the registry is ready — or when the
-	 *  plugin is disabled / fails to compile — the host mounts the same built-in
-	 *  component so the destination never loses its left panel. */
+	 *  (`sidebar.panel.scheduled`), no host fallback: while the registry is
+	 *  not ready (or the plugin is disabled / fails to compile) the slot
+	 *  stays empty — the destination page gates on its own contribution. */
 	const sidebarPanels = useSlotComponentsByPrefix(rpc, SIDEBAR_PANEL_SLOT_PREFIX);
 	const scheduledPanelContribution = selectSidebarPanelComponent(sidebarPanels, "scheduled");
 	/** The capability center owns the same slot with its own Cordis contribution
-	 *  (`sidebar.panel.capability`); the built-in panel is the offline fallback. */
+	 *  (`sidebar.panel.capability`), likewise with no built-in fallback. */
 	const capabilityPanelContribution = selectSidebarPanelComponent(sidebarPanels, "capability");
 	/** The getting-started checklist floats from the rail capsule instead of
 	 *  docking (`sidebar.panel.gettingStarted`); no built-in fallback — the
@@ -7050,8 +7048,8 @@ function AppInner(): ReactNode {
 						 * search text and the selected task survive destination
 						 * changes. A column inside ScheduledTasksPage disappears
 						 * on the empty state and sits right of the slot — the old
-						 * bug. The Cordis plugin owns the contribution; the same
-						 * built-in component is the offline / disabled fallback. */}
+						 * bug. The Cordis plugin owns the panel outright; no
+						 * contribution, no panel (the destination gates separately). */}
 						{scheduledPanelContribution ? (
 							<SlotComponentMount
 								item={scheduledPanelContribution}
@@ -7059,15 +7057,13 @@ function AppInner(): ReactNode {
 								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
 								width={sideWidth}
 							/>
-						) : (
-							<ScheduledTasksPanel collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed} />
-						)}
+						) : null}
 						{/* Capability center's three destinations moved OUT of the page
 						 * header into this slot (2026-11-08): rail → one panel → one
 						 * content column, the same two-tier geometry as 首页 / 任务中心.
 						 * All three panes stay mounted so search text, the selected tab
 						 * and expanded session groups survive destination changes and
-						 * hover-peek. Plugin contribution first, built-in fallback. */}
+						 * hover-peek. Plugin-owned outright; no contribution, no panel. */}
 						{capabilityPanelContribution ? (
 							<SlotComponentMount
 								item={capabilityPanelContribution}
@@ -7075,9 +7071,7 @@ function AppInner(): ReactNode {
 								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
 								width={sideWidth}
 							/>
-						) : (
-							<CapabilitySidePanel collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed} />
-						)}
+						) : null}
 						{/* A plugin destination's own pane (`sidebar.panel.<id>`), the
 						 * open-ended third case: the id is the active destination's
 						 * `panelId`, so no host rule enumerates plugin ids. Only the

@@ -375,7 +375,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 			"（`chat.session-info.plugins` / `.agents` / `.resources`）",
 		],
 		declaration: [
-			"同文件头部；一个包三个分区组件，各自独立启停；卡片只透传只读读数，插件/子代理分区停用或编译失败时回退内置实现",
+			"同文件头部；一个包三个分区组件，各自独立启停；卡片只透传只读读数，子代理分区停用或编译失败时回退内置实现，插件分区无回退（停用/失败即不渲染）",
 		],
 	},
 	{
@@ -385,9 +385,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 			{ pkg: "@musepi/desktop-app", path: "src/components/session-info-card.tsx" },
 			"（`chat.session-info.<id>` 前缀自动挂载）",
 		],
-		declaration: [
-			"同文件头部；按前缀渲染所有贡献，`chat.session-info.plugins` 保留内置回退，插件新增分区无需宿主改动",
-		],
+		declaration: ["同文件头部；按前缀渲染所有贡献，《插件》分区走专用席位且无内置回退，插件新增分区无需宿主改动"],
 	},
 	{
 		kind: "slot",
@@ -441,7 +439,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 			{ pkg: "@musepi/collab-proto", path: "src/extension-slots.ts" },
 		],
 		declaration: [
-			"同文件头部；宿主按 `data-panel` 选面板，插件缺失/编译失败回退内置组件；`task-nav` 与 `capability-nav` 经宿主模块表共享（页面与面板是独立 React 子树）；悬停预览按 rail 按钮的 `panelId` 派发",
+			"同文件头部；宿主按 `data-panel` 选面板，插件缺失/编译失败时面板不渲染（目的地页仍有独立门控），无宿主备用面板；`task-nav` 与 `capability-nav` 经宿主模块表共享（页面与面板是独立 React 子树）；悬停预览按 rail 按钮的 `panelId` 派发",
 		],
 	},
 	{

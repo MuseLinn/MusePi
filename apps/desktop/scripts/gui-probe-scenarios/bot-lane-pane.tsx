@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { AppRail } from "../../src/components/AppRail";
-import { CapabilitySidePanel } from "../../src/components/CapabilitySidePanel";
-import { ScheduledTasksPanel } from "../../src/components/ScheduledTasksPanel";
+import { CapabilitySidePanel } from "../../src/plugins/capability-panel/CapabilitySidePanel";
+import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
 import { SidebarToggleButton } from "../../src/components/SidebarToggleButton";
 import BotPanel from "../../src/plugins/bot-lane/panel";
 import type { GuiScenario } from "../gui-probe-helpers";

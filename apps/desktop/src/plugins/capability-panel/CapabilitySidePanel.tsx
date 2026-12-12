@@ -6,7 +6,7 @@ import {
 	emitCapabilityNavAction,
 	readCapabilityNav,
 	subscribeCapabilityNav,
-} from "../lib/capability-nav";
+} from "../../lib/capability-nav";
 
 /**
  * Capability-center SECOND-TIER PANEL — the same rail sidebar slot the home

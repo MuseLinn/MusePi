@@ -9,7 +9,7 @@
  * transition alone rather than ship a morph that does not move.
  */
 import type { CSSProperties } from "react";
-import { ScheduledTasksPanel } from "../../src/components/ScheduledTasksPanel";
+import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readBox } from "../gui-probe-helpers";
 

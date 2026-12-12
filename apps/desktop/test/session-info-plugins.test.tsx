@@ -94,7 +94,7 @@ describe("session-info-plugins Cordis 插件", () => {
 		expect(components).toEqual([{ slot: SESSION_INFO_SLOT, moduleUrl: "./page.tsx", label: "插件" }]);
 		expect(SESSION_INFO_SLOT.startsWith(SESSION_INFO_SLOT_PREFIX)).toBe(true);
 		// daemon 的注册校验与 GUI 共用同一份槽位声明:前缀没声明时,插件整体
-		// 加载失败(slot-host 里挂载不了任何东西),卡片只剩内置回退。
+		// 加载失败(slot-host 里挂载不了任何东西),卡片无此分区(无内置回退)。
 		expect(() => assertKnownComponentSlot(SESSION_INFO_SLOT)).not.toThrow();
 	});
 
@@ -116,7 +116,7 @@ describe("session-info-plugins Cordis 插件", () => {
 		await unmount();
 	});
 
-	it("编译失败的分区不占座位：卡片回退内置插件列表", async () => {
+	it("编译失败的分区不占座位：卡片无此分区、无错误脸", async () => {
 		const rpc = makeRpc({
 			"extensions.list": () => ({
 				extensions: PLUGIN_EXTENSIONS,
@@ -125,13 +125,7 @@ describe("session-info-plugins Cordis 插件", () => {
 		});
 		const { host, unmount } = await mount(createElement(SessionInfoCard, { ...CARD_PROPS, rpc }));
 		expect(host.querySelector(".gui-slot-error")).toBeNull();
-		const head = host.querySelector<HTMLButtonElement>(".gui-session-info-plugins-head")!;
-		expect(head.textContent).toContain("2/3");
-
-		await act(async () => head.click());
-		const rows = [...host.querySelectorAll(".gui-session-info-plugin")].map(node => node.textContent);
-		expect(rows).toHaveLength(3);
-		expect(rows[0]).toContain("Alpha");
+		expect(host.querySelector(".gui-session-info-plugins")).toBeNull();
 		await unmount();
 	});
 

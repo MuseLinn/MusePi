@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { AppRail } from "../../src/components/AppRail";
-import { CapabilitySidePanel } from "../../src/components/CapabilitySidePanel";
-import { ScheduledTasksPanel } from "../../src/components/ScheduledTasksPanel";
+import { CapabilitySidePanel } from "../../src/plugins/capability-panel/CapabilitySidePanel";
+import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
 import { SidebarToggleButton } from "../../src/components/SidebarToggleButton";
 import { SplitterGrip } from "../../src/components/SplitterGrip";
 import { publishCapabilityNav } from "../../src/lib/capability-nav";

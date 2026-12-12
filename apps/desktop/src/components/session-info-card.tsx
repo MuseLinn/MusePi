@@ -379,54 +379,6 @@ function InfoSection({
 	);
 }
 
-/**
- * 内置「插件」分区 —— `chat.session-info.plugins` 没有可渲染占据者
- * (插件停用、编译失败或旧 daemon 不下发组件)时的回退。
- *
- * 标记、文案与折叠语言与插件版分区一致:切换贡献者不改变卡片外观。
- */
-function SessionInfoPluginsFallback({ sessionInfo }: { sessionInfo: SessionInfoSlotData }): ReactNode {
-	const [open, setOpen] = useState(false);
-	const { runningPlugins, pluginEntries } = sessionInfo;
-	return (
-		<section className="gui-session-info-plugins" data-state={runningPlugins > 0 ? "running" : "idle"}>
-			<button
-				type="button"
-				className="gui-session-info-plugins-head"
-				aria-expanded={open}
-				title={t("settings.extensionsRunning", { count: String(runningPlugins) })}
-				onClick={() => setOpen(value => !value)}
-			>
-				<Icon name="plug" className="gui-session-info-row-icon" />
-				<span className="gui-session-info-section-label">{t("general.sessionInfoPlugins")}</span>
-				<span className="gui-session-info-count">{`${runningPlugins}/${pluginEntries.length}`}</span>
-				<Icon
-					name="arrow-down-s"
-					className={`gui-session-info-chev${open ? "" : " gui-session-info-chev--closed"}`}
-				/>
-			</button>
-			<Reveal open={open}>
-				<ul className="gui-session-info-list">
-					{pluginEntries.map(entry => (
-						<li key={entry.id}>
-							<div className="gui-session-info-plugin" title={entry.label}>
-								<span
-									className={`gui-session-info-dot${entry.active ? " gui-session-info-dot--active" : ""}`}
-									aria-hidden="true"
-								/>
-								<span className="gui-session-info-item-label">{entry.label}</span>
-								<span className="gui-session-info-plugin-state">
-									{entry.active ? t("settings.extensionsStateRunning") : t("settings.extensionsStateDisabled")}
-								</span>
-							</div>
-						</li>
-					))}
-				</ul>
-			</Reveal>
-		</section>
-	);
-}
-
 interface SessionInfoCardProps {
 	sessionId: string | null;
 	rpc: RpcClient | null;
@@ -1301,23 +1253,21 @@ export function SessionInfoCard({
 			)}
 
 			{/* 「插件」分区是 Cordis 贡献点(chat.session-info.plugins):插件停用或
-			 *  编译失败时渲染内置同构列表,卡片不留白。分区只有一个入口:头部
-			 *  给出运行/总数,展开后是逐个扩展的运行/禁用明细 —— 不再另设一条
-			 *  打开浮层的状态条（同一份读数的第二个副本）。 */}
+			 *  编译失败时分区不渲染(不占座位、也不出错误脸),卡片其余分区照常。
+			 *  fallback={null} 只为让宿主过滤掉编译失败的条目后渲染空。 */}
 			{pluginEntries.length > 0 ? (
 				<SlotComponentHost
 					rpc={rpc}
 					slot={SESSION_INFO_SLOT}
 					sessionId={sessionId}
 					sessionInfo={sessionInfo}
-					fallback={<SessionInfoPluginsFallback sessionInfo={sessionInfo} />}
+					fallback={null}
 				/>
 			) : null}
 
 			{/* Any other `chat.session-info.<id>` contribution lands here as its own
 			 *  partition, so a plugin can add a card section without a host change.
-			 *  `plugins` is excluded: it has a dedicated seat above with its
-			 *  built-in fallback. */}
+			 *  `plugins` is excluded: it has the dedicated seat above. */}
 			{extraSections.map(item => (
 				<SlotComponentMount
 					key={`${item.slot}:${item.extensionId}`}

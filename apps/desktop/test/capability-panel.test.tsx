@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { CapabilitySidePanel } from "../src/components/CapabilitySidePanel";
 import {
 	type CapabilityNavAction,
 	clearCapabilityNav,
@@ -12,6 +11,7 @@ import {
 } from "../src/lib/capability-nav";
 import type { RpcClient } from "../src/lib/rpc";
 import CapabilityCenterPage, { type Tab } from "../src/plugins/capability-center/page";
+import { CapabilitySidePanel } from "../src/plugins/capability-panel/CapabilitySidePanel";
 
 /**
  * Capability-center two-tier contracts (2026-11-08).

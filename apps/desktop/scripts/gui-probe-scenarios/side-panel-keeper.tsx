@@ -15,8 +15,8 @@
  *    keeper visibility rules govern it like any pane.
  */
 import type { CSSProperties, ReactNode } from "react";
-import { CapabilitySidePanel } from "../../src/components/CapabilitySidePanel";
-import { ScheduledTasksPanel } from "../../src/components/ScheduledTasksPanel";
+import { CapabilitySidePanel } from "../../src/plugins/capability-panel/CapabilitySidePanel";
+import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
 import { SessionSidebar } from "../../src/components/SessionSidebar";
 import { SlotComponentMount } from "../../src/lib/slot-host";
 import type { GuiScenario } from "../gui-probe-helpers";

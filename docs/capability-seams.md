@@ -93,10 +93,10 @@
 | Cordis 连接器设置页 | `apps/desktop/src/plugins/connectors-settings/index.ts`（`settings.section`，id `connectors`） | 同文件头部；原位接管内置连接器页，停用/编译失败回退 `ConnectorsSection`；页面实现暂由宿主源持有、构建期内联 |
 | Cordis 索引库设置页 | `apps/desktop/src/plugins/index-library/index.ts`（`settings.section`，id `indexes`） | 同文件头部；原位接管内置索引库页，停用/编译失败回退 `IndexesSection` |
 | Cordis 记忆设置页 | `apps/desktop/src/plugins/memory/index.ts`（`settings.section`，id `memory`） | 同文件头部；接管内置记忆设置页，插件缺失或编译失败时宿主回退 `MemorySection` |
-| Cordis 会话信息分区 | `packages/client/session-info/index.ts`（`chat.session-info.plugins` / `.agents` / `.resources`） | 同文件头部；一个包三个分区组件，各自独立启停；卡片只透传只读读数，插件/子代理分区停用或编译失败时回退内置实现 |
-| Cordis 会话信息任意分区 | `apps/desktop/src/components/session-info-card.tsx`（`chat.session-info.<id>` 前缀自动挂载） | 同文件头部；按前缀渲染所有贡献，`chat.session-info.plugins` 保留内置回退，插件新增分区无需宿主改动 |
+| Cordis 会话信息分区 | `packages/client/session-info/index.ts`（`chat.session-info.plugins` / `.agents` / `.resources`） | 同文件头部；一个包三个分区组件，各自独立启停；卡片只透传只读读数，子代理分区停用或编译失败时回退内置实现，插件分区无回退（停用/失败即不渲染） |
+| Cordis 会话信息任意分区 | `apps/desktop/src/components/session-info-card.tsx`（`chat.session-info.<id>` 前缀自动挂载） | 同文件头部；按前缀渲染所有贡献，《插件》分区走专用席位且无内置回退，插件新增分区无需宿主改动 |
 | Cordis 会话信息子代理分区 | `packages/client/session-info/agents/entry.ts`（`chat.session-info.agents`） | 同文件头部；宿主只透传只读投影（百分比/阻塞/耗时/成本），组件停用或编译失败时回退内置分区 |
-| Cordis 二级左栏面板 | `apps/desktop/src/plugins/scheduled-panel/index.ts`（`sidebar.panel.scheduled`）、`apps/desktop/src/plugins/capability-panel/index.ts`（`sidebar.panel.capability`）；前缀声明在 `packages/collab-proto/src/extension-slots.ts` | 同文件头部；宿主按 `data-panel` 选面板，插件缺失/编译失败回退内置组件；`task-nav` 与 `capability-nav` 经宿主模块表共享（页面与面板是独立 React 子树）；悬停预览按 rail 按钮的 `panelId` 派发 |
+| Cordis 二级左栏面板 | `apps/desktop/src/plugins/scheduled-panel/index.ts`（`sidebar.panel.scheduled`）、`apps/desktop/src/plugins/capability-panel/index.ts`（`sidebar.panel.capability`）；前缀声明在 `packages/collab-proto/src/extension-slots.ts` | 同文件头部；宿主按 `data-panel` 选面板，插件缺失/编译失败时面板不渲染（目的地页仍有独立门控），无宿主备用面板；`task-nav` 与 `capability-nav` 经宿主模块表共享（页面与面板是独立 React 子树）；悬停预览按 rail 按钮的 `panelId` 派发 |
 | computer-use provider 槽位 | `packages/coding-agent/src/tools/computer/provider-slot.ts`（`ComputerProvider` / `ComputerProviderSlot` / `registerComputerProvider`） | 同文件头部；槽位只锁 provider 名，工具面由 provider 自己注册，disposer 先停止接单再等待其自有工作（owner 释放上限 3s）；`ComputerSessionSnapshot.computerProvider` 记接单中的 provider，空槽或释放中为 `builtin` |
 | DeepSeek 导入区块（`import.deepseek`，single） | `apps/desktop/src/plugins/ui-deepseek-import/index.ts`（`page.tsx` 为区块实现） | 同文件头部；导入对话框顶部的 DeepSeek 官网会话区块（ZIP 上传 / 账号导入），独占该席位；宿主不保留内建副本，停用/编译失败时区块消失 |
 | 远程设备列表（`remoteAccess.devices`，single） | `apps/desktop/src/plugins/ui-collab-devices/index.ts`（`page.tsx` 为列表实现） | 同文件头部；远程访问对话框内的已连接设备列表与按设备吊销，独占该席位；宿主不保留内建副本，停用/编译失败时列表消失 |
