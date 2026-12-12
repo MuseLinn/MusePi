@@ -1,7 +1,6 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import type * as Monaco from "monaco-editor";
-import { createFileEditorModel } from "../src/components/FileCodeEditor";
 import {
 	adoptMonacoPeekModel,
 	disposeMonacoEditorOpener,
@@ -18,6 +17,7 @@ import {
 	toMonacoRenameEdit,
 } from "../src/lib/monaco-lsp";
 import type { RpcClient } from "../src/lib/rpc";
+import { createFileEditorModel } from "../src/plugins/file-workspace/FileCodeEditor";
 
 const models = new Set<Monaco.editor.ITextModel>();
 

@@ -1,12 +1,12 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import type * as Monaco from "monaco-editor";
+import { disposeMonacoPeekModels } from "../src/lib/monaco-lsp";
 import {
 	createFileEditorModel,
 	readFileEditorPosition,
 	readFileEditorSelection,
-} from "../src/components/FileCodeEditor";
-import { disposeMonacoPeekModels } from "../src/lib/monaco-lsp";
+} from "../src/plugins/file-workspace/FileCodeEditor";
 
 const models = new Set<Monaco.editor.ITextModel>();
 

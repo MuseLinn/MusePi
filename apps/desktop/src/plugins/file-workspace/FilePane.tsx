@@ -81,7 +81,6 @@ import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { FileCodeEditor, type FileEditorSelection } from "../../components/FileCodeEditor";
 import { type BuiltinViewerDeps, builtinFileViewers } from "../../lib/builtin-file-viewers";
 import { openExternalUrl, openPathInFileManager } from "../../lib/electron";
 import { listFileViewers, orderViewers, renderWithViewerList } from "../../lib/file-viewers";
@@ -96,6 +95,7 @@ import { htmlPreviewRequiresBuild, inlineHtmlPreviewStyles, withHtmlPreviewBase 
 import { downloadMarkdownDocx } from "../../lib/markdown-docx";
 import { type MonacoPeekBuffer, revealEditorLocation } from "../../lib/monaco-lsp";
 import { previewMappingFor } from "../../lib/preview-from-viewer";
+import { FileCodeEditor, type FileEditorSelection } from "./FileCodeEditor";
 import { FileDirectoryMenu } from "./FileDirectoryMenu";
 import { FileMarkdownEditor, type FileMarkdownEditorHandle } from "./FileMarkdownEditor";
 import { FileOfficePreview, type OfficeEditorSelection } from "./FileOfficePreview";

@@ -1,7 +1,4 @@
 import type { RpcClient } from "@musepi/client-core";
-import type * as Monaco from "monaco-editor";
-import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
 import type { EditorLocation } from "@musepi/client-core/src/lib/editor-navigation";
 import {
 	adoptMonacoPeekModel,
@@ -11,8 +8,11 @@ import {
 	prepareMonacoDefinitionPeek,
 	prepareMonacoReferencesPeek,
 	registerMonacoLanguageFeatures,
-} from "../lib/monaco-lsp";
-import { loadMonaco, observeMonacoTheme } from "../lib/monaco-runtime";
+} from "@musepi/client-core/src/lib/monaco-lsp";
+import { loadMonaco, observeMonacoTheme } from "@musepi/client-core/src/lib/monaco-runtime";
+import type * as Monaco from "monaco-editor";
+import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function createFileEditorModel(monaco: typeof Monaco, path: string, value: string): Monaco.editor.ITextModel {
 	const uri = monaco.Uri.file(path);

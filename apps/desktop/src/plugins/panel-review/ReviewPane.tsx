@@ -20,6 +20,7 @@
  */
 import type { RpcClient } from "@musepi/client-core";
 import { CodeHighlightProvider, DiffBlock, t } from "@musepi/client-core";
+import { type MonacoDiffContent, MonacoDiffEditor } from "@musepi/client-core/src/components/MonacoDiffEditor";
 import {
 	collectTurnReviews,
 	fileBaseName,
@@ -31,7 +32,6 @@ import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import type { SessionEntry } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type MonacoDiffContent, MonacoDiffEditor } from "../../components/MonacoDiffEditor";
 
 interface GitDiffResult {
 	staged: string;
