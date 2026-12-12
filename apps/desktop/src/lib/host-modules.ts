@@ -16,7 +16,7 @@ import * as botIdentity from "./bot-identity";
 import * as botPhoto from "./bot-photo";
 import * as capabilityNav from "./capability-nav";
 import * as electron from "./electron";
-import * as fileWorkspace from "./file-workspace";
+import * as fileWorkspace from "@musepi/client-core/src/lib/file-workspace";
 import * as managedBrowserHost from "./managed-browser-host";
 import * as monacoLsp from "./monaco-lsp";
 import * as monacoRuntime from "./monaco-runtime";

@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { filePreviewBuffers, type WorkspaceEntry } from "../src/lib/file-workspace";
+import { filePreviewBuffers, type WorkspaceEntry } from "@musepi/client-core/src/lib/file-workspace";
 import type { RpcClient } from "../src/lib/rpc";
 import { FilePane } from "../src/plugins/file-workspace/FilePane";
 

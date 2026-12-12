@@ -10,7 +10,7 @@ import {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { t } from "../../i18n/index.js";
-import { resolveNativeFilePath, type WorkspaceEntry } from "../../lib/file-workspace";
+import { resolveNativeFilePath, type WorkspaceEntry } from "@musepi/client-core/src/lib/file-workspace";
 import { FileDirectoryMenu } from "../FileDirectoryMenu";
 
 const FILE: WorkspaceEntry = {

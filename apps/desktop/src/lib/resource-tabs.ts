@@ -11,7 +11,7 @@
  * module existed. A registration's disposer removes it (plugin unload).
  */
 
-import { FILE_WORKSPACE_SURFACE } from "./file-workspace";
+import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
 
 export type PanelTabPriority = "extension" | "builtin" | "fallback";
 

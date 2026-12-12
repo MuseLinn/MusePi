@@ -49,7 +49,7 @@ import {
 	moveEditorHistory,
 	pushEditorHistory,
 	updateEditorHistoryCurrent,
-} from "../lib/editor-navigation";
+} from "@musepi/client-core/src/lib/editor-navigation";
 import { copyToClipboard, openExternalUrl } from "../lib/electron";
 import {
 	discardFilePreviewBuffer,
@@ -57,7 +57,7 @@ import {
 	type FileWorkspaceHost,
 	filePreviewBuffers,
 	filePreviewWorkspacePath,
-} from "../lib/file-workspace";
+} from "@musepi/client-core/src/lib/file-workspace";
 import {
 	browserTabsForSession,
 	closeTab as closeBrowserTab,

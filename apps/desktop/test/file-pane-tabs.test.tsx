@@ -9,7 +9,7 @@ import {
 	filePreviewWorkspacePath,
 	restoreFilePreviewBuffer,
 	stashFilePreviewBuffer,
-} from "../src/lib/file-workspace";
+} from "@musepi/client-core/src/lib/file-workspace";
 import * as monacoLsp from "../src/lib/monaco-lsp";
 import type { RpcClient } from "../src/lib/rpc";
 import { buildTree, FilePane, type WorkspaceEntry } from "../src/plugins/file-workspace/FilePane";

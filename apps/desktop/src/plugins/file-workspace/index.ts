@@ -1,4 +1,4 @@
-import { FILE_WORKSPACE_SLOT } from "../../lib/file-workspace";
+import { FILE_WORKSPACE_SLOT } from "@musepi/client-core/src/lib/file-workspace";
 
 /**
  * 能力缝声明（索引：docs/capability-seams.md「Cordis 文件工作区」）：

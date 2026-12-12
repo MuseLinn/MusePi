@@ -1,6 +1,11 @@
 import type { OfficeQuoteAnchor, PdfQuoteAnchor } from "@musepi/pi-wire";
 import type { EditorHistoryDirection, EditorLocation } from "./editor-navigation";
-import { shellPlatform } from "./electron";
+
+function shellPlatform(): string {
+	if (typeof window === "undefined" || !("electronAPI" in window)) return "";
+	const api = (window as unknown as { electronAPI?: { platform?: string } }).electronAPI;
+	return (api?.platform ?? "").toLowerCase();
+}
 
 /** The file surface keeps its persisted id while its renderer is plugin-owned. */
 export const FILE_WORKSPACE_SURFACE = "files";

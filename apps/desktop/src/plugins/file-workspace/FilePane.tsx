@@ -65,7 +65,7 @@ import { SelectionToolbar } from "../../components/SelectionToolbar";
 import { dismissActionToastSource, pushActionToast } from "../../lib/action-toast";
 import { owningArtifact, useArtifactIndex } from "../../lib/artifact-index";
 import { type BuiltinViewerDeps, builtinFileViewers } from "../../lib/builtin-file-viewers";
-import type { EditorLocation } from "../../lib/editor-navigation";
+import type { EditorLocation } from "@musepi/client-core/src/lib/editor-navigation";
 import { openExternalUrl, openPathInFileManager } from "../../lib/electron";
 import { listFileViewers, orderViewers, renderWithViewerList } from "../../lib/file-viewers";
 import {
@@ -76,7 +76,7 @@ import {
 	resolveFilePreviewPath,
 	resolveNativeFilePath,
 	type WorkspaceEntry,
-} from "../../lib/file-workspace";
+} from "@musepi/client-core/src/lib/file-workspace";
 import {
 	onGitPrefsChanged,
 	readShowHidden,

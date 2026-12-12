@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import type * as Monaco from "monaco-editor";
-import type { EditorLocation } from "./editor-navigation";
+import type { EditorLocation } from "@musepi/client-core/src/lib/editor-navigation";
 
 export interface LspPosition {
 	line: number;

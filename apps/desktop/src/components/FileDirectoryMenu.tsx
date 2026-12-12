@@ -4,7 +4,7 @@ import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { FileText, Folder } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { resolveNativeFilePath, type WorkspaceEntry } from "../lib/file-workspace";
+import { resolveNativeFilePath, type WorkspaceEntry } from "@musepi/client-core/src/lib/file-workspace";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { addFileToChat, addToChatUnavailableReason } from "@musepi/client-ui-composer/src/composer/add-to-chat";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import type { ExtensionAPI, ExtensionComponent } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { createFilePreviewBufferStore, type FileWorkspaceHost } from "../src/lib/file-workspace";
+import { createFilePreviewBufferStore, type FileWorkspaceHost } from "@musepi/client-core/src/lib/file-workspace";
 import { SlotComponentMount } from "../src/lib/slot-host";
 import { apply } from "../src/plugins/file-workspace/index";
 

@@ -6,7 +6,7 @@ import {
 	moveEditorHistory,
 	pushEditorHistory,
 	updateEditorHistoryCurrent,
-} from "../src/lib/editor-navigation";
+} from "@musepi/client-core/src/lib/editor-navigation";
 
 function location(path: string, lineNumber: number, column = 1): EditorLocation {
 	return { path, lineNumber, column };

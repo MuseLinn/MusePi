@@ -7,7 +7,7 @@ import { GitPanel } from "../../src/plugins/panel-git/GitPanel";
 import { NotesPane } from "../../src/plugins/panel-notes/NotesPane";
 import { SurfaceTabStrip } from "../../src/components/surface-tabs";
 import { ReviewPane } from "../../src/plugins/panel-review/ReviewPane";
-import { filePreviewBuffers } from "../../src/lib/file-workspace";
+import { filePreviewBuffers } from "@musepi/client-core/src/lib/file-workspace";
 import { FilePane } from "../../src/plugins/file-workspace/FilePane";
 import { clickText, countAll, measure, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { panelBrowserPreviewUrl } from "../src/lib/file-workspace";
+import { panelBrowserPreviewUrl } from "@musepi/client-core/src/lib/file-workspace";
 
 describe("panelBrowserPreviewUrl", () => {
 	test("keeps the URL separator before a Windows drive path", () => {

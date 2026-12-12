@@ -68,6 +68,7 @@
 		"@musepi/client-locale": "workspace:*",
 		"@musepi/client-markdown": "workspace:*",
 		"@musepi/client-motion": "workspace:*",
+		"@musepi/client-ui-layout": "workspace:*",
 		"@musepi/client-ui-plugin-market": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*",
 		"@musepi/collab-proto": "workspace:*",

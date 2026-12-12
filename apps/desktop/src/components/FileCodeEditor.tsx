@@ -2,7 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import type * as Monaco from "monaco-editor";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import type { EditorLocation } from "../lib/editor-navigation";
+import type { EditorLocation } from "@musepi/client-core/src/lib/editor-navigation";
 import {
 	adoptMonacoPeekModel,
 	disposeMonacoPeekModels,

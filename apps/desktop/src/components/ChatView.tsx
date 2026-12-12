@@ -87,7 +87,7 @@ import {
 } from "../lib/composer-tail-inset";
 import { containingBlockOrigin } from "../lib/containing-block-origin";
 import { openExternalUrl } from "../lib/electron";
-import { FILE_WORKSPACE_SURFACE } from "../lib/file-workspace";
+import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
 import { useChatHighlight } from "../lib/highlight";
 import { HISTORY_PAGE_MESSAGES } from "../lib/history-batch";
 import { useIslandNotice } from "../lib/island-notice";

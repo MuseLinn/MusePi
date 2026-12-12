@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { DisplayContext } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { filePreviewBuffers } from "../src/lib/file-workspace";
+import { filePreviewBuffers } from "@musepi/client-core/src/lib/file-workspace";
 import type { RpcClient } from "../src/lib/rpc";
 import { FilePane } from "../src/plugins/file-workspace/FilePane";
 
