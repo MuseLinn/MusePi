@@ -80,7 +80,7 @@ import {
 	SUGGESTIONS_COLLAPSED_COUNT,
 } from "../lib/suggestions";
 import { clampThinkingChipLevel } from "../lib/thinking-chip";
-import type { SttSubmitTrigger } from "../lib/voice";
+import type { SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
 import {
 	readWelcomeGreeting,
 	resolveWelcomeGreeting,

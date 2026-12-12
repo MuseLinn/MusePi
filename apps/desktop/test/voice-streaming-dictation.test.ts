@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { RpcClient, StreamEvent } from "../src/lib/rpc";
-import { openFrontendDictation } from "../src/lib/voice";
+import { openFrontendDictation } from "@musepi/client-core/src/lib/voice";
 
 class FakeRpc {
 	readonly requests: { method: string; params: unknown }[] = [];

@@ -9,7 +9,7 @@ import {
 	getVoiceInputDevice,
 	type SttSubmitTrigger,
 	startDictationOpts,
-} from "../../lib/voice";
+} from "@musepi/client-core/src/lib/voice";
 
 /**
  * Dictation lifecycle: idle → recording → transcribing → (insert | error).

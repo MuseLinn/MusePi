@@ -104,7 +104,7 @@ import {
 	SlotComponentHost,
 	useSlotComponents,
 } from "../lib/slot-host";
-import type { SttSubmitTrigger } from "../lib/voice";
+import type { SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
 import { AttachMenu } from "./AttachMenu";
 import { AutoresearchPanel } from "./AutoresearchPanel";
 import { CompanionArt, useCompanionArt } from "./CompanionArt";

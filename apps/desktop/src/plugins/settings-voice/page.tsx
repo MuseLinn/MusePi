@@ -51,7 +51,7 @@ import {
 	speak,
 	startDictationOpts,
 	type VoiceActivity,
-} from "../../lib/voice";
+} from "@musepi/client-core/src/lib/voice";
 import { DictationHistorySettings } from "./dictation-history";
 import { DictationPipelineSettings } from "./dictation-pipeline";
 import { GlobalDictationSettings } from "./global-dictation";

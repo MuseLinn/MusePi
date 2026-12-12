@@ -22,10 +22,12 @@ import {
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
+import type { ComposerAttachApi } from "@musepi/client-core/src/lib/composer-attach";
 import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
 import { findNotificationHistoryBySource } from "@musepi/client-core/src/lib/notification-history";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
+import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
 import {
 	createChatQuoteContext,
@@ -69,7 +71,6 @@ import { botFace } from "../lib/bot-face";
 import { useBotPhoto } from "../lib/bot-photo";
 import { browserPanelDescriptor } from "../lib/browser-panel-tabs";
 import { companionMoodFromSession, companionStateFromSignals } from "../lib/companion";
-import type { ComposerAttachApi } from "@musepi/client-core/src/lib/composer-attach";
 import { redirectKeyToComposer, redirectPasteToComposer } from "../lib/composer-input-redirect";
 import {
 	publishComposerInsets,
@@ -105,7 +106,6 @@ import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "../li
 import { type PendingToolCallWire, pendingToolCallsNotice } from "../lib/pending-tool-calls";
 import { useConfirm } from "../lib/prompt-dialog";
 import { rasterizeToBlob } from "../lib/rasterize";
-import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import type { GuiSessionStore } from "../lib/session-store";
 import {
 	COMPOSER_BAR_SLOT,
@@ -148,7 +148,7 @@ import {
 	startDictationOpts,
 	stopAllTtsAndResume,
 	voiceAvailable,
-} from "../lib/voice";
+} from "@musepi/client-core/src/lib/voice";
 import { AgentAvatar } from "./AgentAvatar";
 import type { AskAnswer, AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";

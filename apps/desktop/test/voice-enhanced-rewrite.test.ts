@@ -10,7 +10,7 @@ import "./happy-dom-shim"; // MUST be first: installs the DOM globals.
 import { describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import type { RpcClient } from "../src/lib/rpc";
-import { speak, splitRewriteBlocks } from "../src/lib/voice";
+import { speak, splitRewriteBlocks } from "@musepi/client-core/src/lib/voice";
 
 setLocale("zh-CN");
 

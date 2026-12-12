@@ -2,7 +2,7 @@ import "./happy-dom-shim"; // MUST be first: component module graphs define HTML
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import type { RpcClient, StreamEvent } from "../src/lib/rpc";
-import { sanitizeForSpeech, speak, splitSpeakableSentences } from "../src/lib/voice";
+import { sanitizeForSpeech, speak, splitSpeakableSentences } from "@musepi/client-core/src/lib/voice";
 
 /**
  * Read-aloud contracts (2026-09-28, MeloTTS latency/pause pass):

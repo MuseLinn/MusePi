@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { evaluateSubmitTrigger, quantiseForWire, resampleToTargetRate, TARGET_SAMPLE_RATE } from "./voice";
+import { evaluateSubmitTrigger, quantiseForWire, resampleToTargetRate, TARGET_SAMPLE_RATE } from "@musepi/client-core/src/lib/voice";
 
 describe("resampleToTargetRate (#23 B)", () => {
 	test("is a no-op at the target rate", () => {
