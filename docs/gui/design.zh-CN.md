@@ -728,6 +728,9 @@ Peer／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换�
 
 - **三选换成真正的分段控件**(`settings-sections/git.tsx`):这行原本把 `自动 / 像素脸 / 首字母` 塞进三个 38px 见方的 `.gui-avatar-opt`——那是给图标按钮定的盒子(引导流程的个性化步骤仍在用),文字在里面竖排折行,「自动(GitHub → 像素)」被切成四段,三个选项读成一团色块。现在直接复用下方「更改视图」的 `Segmented`:等宽分段、单一滑块位移、方向键/Home/End 键盘路径,两行的控件宽度与位置因此对齐。标签压成 `自动 / 像素脸 / 首字母`,回退链(GitHub 照片 → 身份派生的像素脸 → 首字母)交给行描述,不再由一个被截断的按钮承担解释。
 - **选项改为每次渲染构造**:`t()` 读的是当前语言,而模块级常量在 bundle 导入时就固化了文案——切换语言后控件仍显示旧语种。两个分段列表(更改视图、头像来源)都改成函数,渲染时现取。
+- **分段控件可拖动(与阶梯同一手感)**:按下并移动超过几像素,拇指以分数索引跟随指针(拖动中关过渡,`gui-seg--dragging`),松手落到最近分段并只提交一次;无位移的按下仍是普通点击,捕获重定向的尾随 click 被吞掉不会二次触发。悬停预览、方向键/Home/End 与按压下沉保持不变。会话侧栏的「分组/项目」切换已换成这个控件(compact 变体):原手写胶囊连同自测拇指一并删除,只保留它独有的一件事——量宽驱动的图标化形变(仍由隐藏量宽副本决定,喂给 `iconOnly`)。侧栏同时删掉冗余的 ⌘K 搜索行(全局搜索归顶栏胶囊,会话搜索归页签行的放大镜)与底部页脚(实例席位在顶栏胶囊、账户在 AppRail,原页脚块在桌面壳里恒关、属死代码,连同其 props 一并删除)。
+- **开关只有一个且可拖**:`Switch`(`@musepi/client-ui-settings-form`)是设置页里唯一的开关——此前各页手写的 `gui-toggle` 按钮(schema 设置、各插件页、输入区模式开关、引导流程)全部改为渲染它,类名(`gui-toggle`/`gui-toggle--sm`/knob)保持不变以兼容既有 CSS 与探针。拖动与阶梯同一模型:旋钮跟随指针分数位移,松手落在旋钮所在一侧,单击仍是切换,空格/回车不变;嵌在可点击行内的开关传 `stopPropagation`。深浅适配:旋钮保留两套配色通用的白底,但加一道主题墨发丝边,深色下黑色投影消失的问题由发丝边补足边缘定义;轨道底色两套配色都是 text-mix token。思考/刻度阶梯的 token 已逐项按对比度实测过(`gui-chat.css` 的 `--gui-slider-*` 注释含两套配色的实测比值),颜色无需调整。
+- **阶梯只有一个家**：`useSliderDrag`/`SliderTrack`/`clampLadderValue` 与两个阶梯头都归 `@musepi/client-ui-settings-form`（`LadderSliderBase.tsx` = 共享数学+轨道+思考阶梯，对外导出 `ThinkingLadderSlider`；`LadderSlider.tsx` = 设置刻度阶梯，对外导出 `SettingsLadderSlider`）。桌面端那份逐字拷贝（`components/LadderSlider.tsx`）已删除，`agent-info-pane` 与其他消费方一样从包导入。
 - **写本地存储要广播**:GitHub 头像地址只在 `github.authStatus` 返回时写进 `musepi-gui-user-avatar`,却从不发 `musepi-user-avatar-changed`;而聊天气泡是同步读该键、只在这个事件上重渲染。连接、禁用、注销账号后,已挂载的气泡继续挂旧头像,要等一次无关的重渲染才对上。现在写入前后比对,变化才广播(避免每次进设置页都惊动全部气泡)。
 - **气泡侧的读取也要是状态**:`UserAvatar` 原先在渲染期直读 localStorage,失败闩锁只在挂载时复位——图片一旦 404,换账号后仍然停在兜底脸,直到重启。现在 URL 与模式一起进 state,在 `musepi-user-avatar-changed` 与 `storage` 上同步,键一变就清闩锁;存坏的模式值在读取时归一化成 `auto`,控件不再悬空在没有选中项的状态。
 
