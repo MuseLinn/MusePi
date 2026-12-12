@@ -231,7 +231,7 @@ import { PromptProvider, useConfirm } from "./lib/prompt-dialog";
 import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
 import { PEEK_CLOSED, peekReducer, railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
-import { buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
+import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
 import { RetainedSessionStores } from "./lib/retained-session-stores";
 import { scheduledRunNote } from "./lib/scheduled-note";
 import { captureSelectionContext, captureSelectionText } from "./lib/selection-capture";
@@ -2570,11 +2570,12 @@ function AppInner(): ReactNode {
 	}, [rpc, syncUnread, refreshSessions]);
 
 	const connect = useCallback(
-		async (targetUrl: string): Promise<boolean> => {
+		/** Connect to the first reachable candidate; resolves with the endpoint that answered. */
+		async (targetUrls: string | readonly string[]): Promise<string> => {
 			setError(null);
 			setConnectError(null);
 			setStatus("connecting");
-			const client = new RpcClient(targetUrl);
+			const client = new RpcClient(targetUrls);
 			rpcRef.current = client;
 			client.onStatus = phase => {
 				if (phase === "closed") {
@@ -2866,7 +2867,8 @@ function AppInner(): ReactNode {
 					: [];
 				invalidateGitStatuses(roots);
 			});
-			localStorage.setItem("musepi-gui-url", targetUrl);
+			const reachedUrl = client.connectedUrl;
+			localStorage.setItem("musepi-gui-url", reachedUrl);
 			// Reaching an endpoint clears a previous failure and records which
 			// target boot should try next time. Only a row whose own endpoint
 			// answered becomes the chosen row: boot walks discovered ports for
@@ -2876,7 +2878,11 @@ function AppInner(): ReactNode {
 			setDisconnectedByUser(false);
 			const chosen = chosenTargetIdRef.current;
 			const answered = connTargetsRef.current.find(row => row.id === chosen);
-			if (answered && stripToken(answered.url) === stripToken(targetUrl)) saveChosenTargetId(answered.id);
+			if (
+				answered &&
+				[answered.url, ...(answered.candidates ?? [])].some(url => stripToken(url) === stripToken(reachedUrl))
+			)
+				saveChosenTargetId(answered.id);
 			// Fetch the session list; errors (unknown method) are non-fatal on
 			// older daemons — surface but keep the connection.
 			try {
@@ -2949,7 +2955,7 @@ function AppInner(): ReactNode {
 					// settings RPC unavailable (older daemon) — localStorage fallback stands
 				}
 			})();
-			return true;
+			return client.connectedUrl;
 		},
 		[refreshSessions],
 	);
@@ -3338,7 +3344,8 @@ function AppInner(): ReactNode {
 		 * failure would send the request to the previous daemon.
 		 */
 		async (target: ConnectionTarget): Promise<boolean> => {
-			const targetUrl = buildWsUrl({ id: target.id, label: target.label, url: target.url, token: target.token });
+			const candidateUrls = buildCandidateUrls(target);
+			const targetUrl = candidateUrls[0] as string;
 			const endpoint = stripToken(targetUrl);
 			setDisconnectedByUser(false);
 			setLastAttemptFailed(false);
@@ -3356,10 +3363,11 @@ function AppInner(): ReactNode {
 			 */
 			const attribute = (reachedUrl: string, error: string | null): void => {
 				const reached = stripToken(reachedUrl);
-				const reachedId =
-					endpoint === reached
-						? target.id
-						: (connTargetsRef.current.find(row => stripToken(row.url) === reached)?.id ?? target.id);
+				const matchesRow = (row: ConnectionTarget): boolean =>
+					[row.url, ...(row.candidates ?? [])].some(url => stripToken(url) === reached);
+				const reachedId = matchesRow(target)
+					? target.id
+					: (connTargetsRef.current.find(matchesRow)?.id ?? target.id);
 				setTargetStatuses(current => {
 					const next = settledStatuses(current, reachedId, error === null, error);
 					saveTargetStatuses(next);
@@ -3368,8 +3376,8 @@ function AppInner(): ReactNode {
 				if (reachedId !== target.id) saveChosenTargetId(reachedId);
 			};
 			try {
-				await connect(targetUrl);
-				attribute(endpoint, null);
+				const reached = await connect(candidateUrls);
+				attribute(reached, null);
 				return true;
 			} catch (err) {
 				// The row keeps its error; the list is never replaced by it.

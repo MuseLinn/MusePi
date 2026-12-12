@@ -373,3 +373,47 @@ describe("WSL detection", () => {
 		]);
 	});
 });
+
+describe("alternate endpoint candidates", () => {
+	test("createTarget keeps deduped candidates and drops the primary repeat", () => {
+		const target = createTarget({
+			id: "t1",
+			label: "home box",
+			url: "ws://192.168.1.20:8300",
+			candidates: ["wss://tunnel.example.com", "ws://192.168.1.20:8300", " ws://127.0.0.1:18300 "],
+			kind: "manual",
+		});
+		expect(target.candidates).toEqual(["wss://tunnel.example.com", "ws://127.0.0.1:18300"]);
+	});
+
+	test("asTarget sanitizes stored candidates (non-strings out, capped)", () => {
+		const target = asTarget({
+			id: "t2",
+			label: "x",
+			url: "ws://a:8300",
+			kind: "manual",
+			candidates: ["ws://b:8300", 42, "", "ws://b:8300", ...Array.from({ length: 10 }, (_, i) => `ws://h${i}:8300`)],
+		});
+		expect(target?.candidates).toHaveLength(7);
+		expect(target?.candidates?.[0]).toBe("ws://b:8300");
+	});
+
+	test("asTarget without candidates leaves the field absent", () => {
+		const target = asTarget({ id: "t3", label: "x", url: "ws://a:8300", kind: "manual" });
+		expect(target?.candidates).toBeUndefined();
+	});
+
+	test("the stored row round-trips candidates through the target store", () => {
+		saveTargets([
+			createTarget({
+				id: "t4",
+				label: "box",
+				url: "ws://lan:8300",
+				candidates: ["wss://tunnel.example.com"],
+				kind: "manual",
+			}),
+		]);
+		const loaded = loadStoredTargets().find(row => row.id === "t4");
+		expect(loaded?.candidates).toEqual(["wss://tunnel.example.com"]);
+	});
+});

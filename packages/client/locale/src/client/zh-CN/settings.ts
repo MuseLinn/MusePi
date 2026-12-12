@@ -56,6 +56,8 @@ export const settings = {
 	"settings.multilingual": "多语言（multilingual-e5-large）",
 	"settings.instanceLabel": "实例名称",
 	"settings.instanceUrlLabel": "服务地址",
+	"settings.instanceCandidatesLabel": "备用地址（可选）",
+	"settings.instanceCandidatesHint": "同一台 daemon 的其它地址，每行一个：局域网地址、隧道地址、转发端口",
 	"settings.instances": "实例",
 	"settings.thisComputer": "这台电脑",
 	"settings.remoteInstances": "远程实例",

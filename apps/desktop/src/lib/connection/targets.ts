@@ -53,6 +53,13 @@ export interface ConnectionTarget {
 	label: string;
 	/** WebSocket endpoint the shell connects to (no token; see buildWsUrl). */
 	url: string;
+	/**
+	 * Alternate endpoints for the SAME daemon, in priority order (LAN address
+	 * at home, tunnel URL away, forwarded loopback port from an ssh target).
+	 * The connection walks them until one handshake completes and remembers
+	 * the winner first — one row, several routes, no manual switching.
+	 */
+	candidates?: string[];
 	token?: string;
 	kind: ConnectionTargetKind;
 	/** `wsl` — distribution name as `wsl.exe -l -q` reports it. */
@@ -241,10 +248,27 @@ function shellWord(value: string): string {
  */
 const HOST_FACTS: ReadonlySet<ConnectionTargetKind> = new Set(["ssh", "docker"]);
 
+/** Sanitize alternate endpoints: strings only, deduped against the primary, capped. */
+export function sanitizeCandidates(value: unknown, primaryUrl: string): string[] {
+	if (!Array.isArray(value)) return [];
+	const seen = new Set<string>([primaryUrl]);
+	const out: string[] = [];
+	for (const entry of value) {
+		if (typeof entry !== "string") continue;
+		const trimmed = entry.trim();
+		if (!trimmed || seen.has(trimmed)) continue;
+		seen.add(trimmed);
+		out.push(trimmed);
+		if (out.length >= 7) break;
+	}
+	return out;
+}
+
 export function createTarget(input: {
 	id: string;
 	label: string;
 	url: string;
+	candidates?: readonly string[];
 	token?: string;
 	kind: ConnectionTargetKind;
 	distro?: string;
@@ -262,6 +286,8 @@ export function createTarget(input: {
 		kind: input.kind,
 	};
 	const hostKind = HOST_FACTS.has(input.kind);
+	const candidates = sanitizeCandidates(input.candidates, input.url);
+	if (candidates.length > 0) target.candidates = candidates;
 	if (input.token) target.token = input.token;
 	if (input.kind === "wsl" && input.distro) target.distro = input.distro;
 	if (hostKind && input.sshHost) target.sshHost = input.sshHost;
@@ -283,6 +309,8 @@ export function asTarget(value: unknown): ConnectionTarget | null {
 	if (!row.id || !row.url) return null;
 	const kind = KINDS.includes(row.kind as ConnectionTargetKind) ? (row.kind as ConnectionTargetKind) : "manual";
 	const target: ConnectionTarget = { id: row.id, label: row.label, url: row.url, kind };
+	const candidates = sanitizeCandidates(row.candidates, row.url);
+	if (candidates.length > 0) target.candidates = candidates;
 	if (typeof row.token === "string" && row.token.length > 0) target.token = row.token;
 	if (typeof row.distro === "string" && row.distro) target.distro = row.distro;
 	if (typeof row.sshHost === "string" && row.sshHost) target.sshHost = row.sshHost;

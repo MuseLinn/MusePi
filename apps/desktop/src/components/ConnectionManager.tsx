@@ -68,6 +68,8 @@ interface Draft {
 	location: Exclude<TargetLocation, "unknown">;
 	label: string;
 	url: string;
+	/** Alternate endpoints for the same daemon, one per line (candidate walk). */
+	candidatesText: string;
 	token: string;
 	distro: string;
 	sshHost: string;
@@ -90,6 +92,7 @@ const emptyDraft = (
 	location,
 	label: "",
 	url: "",
+	candidatesText: "",
 	token: "",
 	distro: "",
 	sshHost: "",
@@ -128,6 +131,7 @@ function draftFromTarget(target: ConnectionTarget): Draft {
 		location: axes.location === "remote" ? "remote" : "local",
 		label: target.label,
 		url: target.url,
+		candidatesText: (target.candidates ?? []).join("\n"),
 		token: target.token ?? "",
 		distro: target.distro ?? "",
 		sshHost: target.sshHost ?? "",
@@ -528,6 +532,20 @@ export function ConnectionManager({
 			setFormError(t("settings.instanceUrlInvalid"));
 			return;
 		}
+		// Alternate endpoints parse by the same rule; one bad line refuses the
+		// save rather than dropping silently into a walk that never tries it.
+		let candidates: string[] | undefined;
+		try {
+			const parsed = draft.candidatesText
+				.split(/[\n,]/)
+				.map(entry => entry.trim())
+				.filter(Boolean)
+				.map(entry => normalizeRemoteHostUrl(entry));
+			candidates = parsed.length > 0 ? parsed : undefined;
+		} catch {
+			setFormError(t("settings.instanceUrlInvalid"));
+			return;
+		}
 		// Editing keeps the row's id (and therefore its status/error and its
 		// last-used marker); creating mints a new one.
 		const id = editingId ?? `target-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -551,6 +569,7 @@ export function ConnectionManager({
 				id,
 				label,
 				url,
+				candidates,
 				token: draft.token.trim() || undefined,
 				kind: draft.kind,
 				distro: draft.kind === "wsl" ? draft.distro : undefined,
@@ -1126,6 +1145,17 @@ export function ConnectionManager({
 							}
 							spellCheck={false}
 							onChange={e => setDraft(current => ({ ...current, url: e.target.value }))}
+						/>
+					</label>
+					<label className="gui-field">
+						<span className="gui-field-label">{t("settings.instanceCandidatesLabel")}</span>
+						<textarea
+							className="gui-input font-mono"
+							rows={2}
+							value={draft.candidatesText}
+							placeholder={t("settings.instanceCandidatesHint")}
+							spellCheck={false}
+							onChange={e => setDraft(current => ({ ...current, candidatesText: e.target.value }))}
 						/>
 					</label>
 					<label className="gui-field">

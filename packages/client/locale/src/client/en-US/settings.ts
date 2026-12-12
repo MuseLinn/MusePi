@@ -63,6 +63,9 @@ export const settings = {
 	"settings.multilingual": "Multilingual (multilingual-e5-large)",
 	"settings.instanceLabel": "Instance label",
 	"settings.instanceUrlLabel": "Service address",
+	"settings.instanceCandidatesLabel": "Alternate endpoints (optional)",
+	"settings.instanceCandidatesHint":
+		"Other addresses for the same daemon, one per line: LAN address, tunnel URL, forwarded port",
 	"settings.instances": "Instances",
 	"settings.thisComputer": "This computer",
 	"settings.remoteInstances": "Remote instances",

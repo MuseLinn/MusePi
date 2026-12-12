@@ -99,7 +99,12 @@ export class ExpectedDisconnects {
 }
 
 export class RpcClient {
-	readonly #url: string;
+	#url: string;
+	/** Candidate endpoints in priority order (same daemon, several routes). */
+	readonly #candidates: string[];
+	/** Index of the candidate that last opened — tried first on reconnect. */
+	#preferredIndex = 0;
+	readonly #connectTimeoutMs: number;
 	#ws: WebSocket | null = null;
 	#nextId = 1;
 	readonly #pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
@@ -122,8 +127,16 @@ export class RpcClient {
 	#lastPongAt = 0;
 	#pingTimer: TimerHandle | null = null;
 
-	constructor(url: string) {
-		this.#url = url;
+	constructor(url: string | readonly string[], options?: { connectTimeoutMs?: number }) {
+		const list = (Array.isArray(url) ? url : [url]).filter(entry => typeof entry === "string" && entry.length > 0);
+		this.#candidates = [...new Set(list.length > 0 ? list : [String(url)])];
+		this.#url = this.#candidates[0] as string;
+		this.#connectTimeoutMs = options?.connectTimeoutMs ?? 4000;
+	}
+
+	/** The endpoint the live socket (or the last successful open) uses. */
+	get connectedUrl(): string {
+		return this.#url;
 	}
 
 	set onEvent(handler: ((event: StreamEvent) => void) | null) {
@@ -140,24 +153,65 @@ export class RpcClient {
 		this.#onStatus = handler;
 	}
 
-	/** Open the socket. Does not resolve until the connection is open. */
+	/** Open the socket. Does not resolve until the connection is open.
+	 *
+	 *  With several candidate endpoints (the same daemon reached by LAN,
+	 *  tunnel, or forwarded port), each is tried in priority order — the
+	 *  last one that opened first — until one completes the handshake.
+	 *  A candidate that neither opens nor errors within the attempt
+	 *  timeout is abandoned for the next, so a black-holed route (home
+	 *  LAN address dialed from outside) cannot stall the walk. */
 	connect(): Promise<void> {
 		this.#closedByUser = false;
 		this.#onStatus?.("connecting");
-		const ws = new WebSocket(this.#url);
+		return this.#connectCandidates();
+	}
+
+	async #connectCandidates(): Promise<void> {
+		const order = [this.#preferredIndex, ...this.#candidates.keys().filter(index => index !== this.#preferredIndex)];
+		let lastError: Error | undefined;
+		for (const index of order) {
+			if (this.#closedByUser) throw new Error("connection closed");
+			const url = this.#candidates[index] as string;
+			try {
+				await this.#attemptConnect(url);
+				this.#preferredIndex = index;
+				this.#url = url;
+				this.#onStatus?.("open");
+				return;
+			} catch (error) {
+				lastError = error instanceof Error ? error : new Error(String(error));
+			}
+		}
+		throw lastError ?? new Error(`cannot connect to ${this.#url}`);
+	}
+
+	#attemptConnect(url: string): Promise<void> {
+		const ws = new WebSocket(url);
 		this.#ws = ws;
 		const { promise, resolve, reject } = Promise.withResolvers<void>();
-		const onOpen = (): void => {
+		const cleanup = (): void => {
+			clearTimeout(timer);
 			ws.removeEventListener("open", onOpen);
 			ws.removeEventListener("error", onError);
-			this.#onStatus?.("open");
+		};
+		const onOpen = (): void => {
+			cleanup();
 			resolve();
 		};
 		const onError = (): void => {
-			ws.removeEventListener("open", onOpen);
-			ws.removeEventListener("error", onError);
-			reject(new Error(`cannot connect to ${this.#url}`));
+			cleanup();
+			reject(new Error(`cannot connect to ${url}`));
 		};
+		const timer = setTimeout(() => {
+			cleanup();
+			try {
+				ws.close();
+			} catch {
+				// already closed
+			}
+			reject(new Error(`cannot connect to ${url} (timeout)`));
+		}, this.#connectTimeoutMs);
 		ws.addEventListener("open", onOpen);
 		ws.addEventListener("error", onError);
 		return promise;

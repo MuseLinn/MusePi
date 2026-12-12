@@ -28,9 +28,28 @@ export function newHostId(): string {
 
 /** Build the WebSocket URL for a host, appending the token query when set. */
 export function buildWsUrl(host: RemoteHost): string {
-	if (!host.token) return host.url;
-	const sep = host.url.includes("?") ? "&" : "?";
-	return `${host.url}${sep}token=${encodeURIComponent(host.token)}`;
+	return withToken(host.url, host.token);
+}
+
+function withToken(url: string, token: string | undefined): string {
+	if (!token) return url;
+	const sep = url.includes("?") ? "&" : "?";
+	return `${url}${sep}token=${encodeURIComponent(token)}`;
+}
+
+/**
+ * Every endpoint this target may answer on, primary first, token applied to
+ * each — the candidate walk the RpcClient runs at connect time.
+ */
+export function buildCandidateUrls(host: RemoteHost & { candidates?: readonly string[] }): string[] {
+	const seen = new Set<string>();
+	const urls: string[] = [];
+	for (const url of [host.url, ...(host.candidates ?? [])]) {
+		if (!url || seen.has(url)) continue;
+		seen.add(url);
+		urls.push(withToken(url, host.token));
+	}
+	return urls;
 }
 
 /** Normalize user input before it becomes a persisted daemon endpoint. */
