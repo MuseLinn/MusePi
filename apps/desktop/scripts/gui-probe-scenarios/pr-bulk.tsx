@@ -22,7 +22,7 @@ const row = (number: number, checked: boolean): ReactNode => (
 			role="checkbox"
 			aria-checked={checked}
 			aria-label={`Select #${number}`}
-			className={`gui-pr-check${checked ? " gui-pr-check--on" : ""}`}
+			className={`gui-pr-row-check${checked ? " gui-pr-row-check--on" : ""}`}
 		>
 			{checked ? <span>✓</span> : null}
 		</span>
@@ -76,8 +76,8 @@ const scenarios = {
 		async measure(body: ParentNode) {
 			return {
 				rows: countAll(body, ".gui-pr-list-row"),
-				checks: countAll(body, ".gui-pr-check"),
-				checked: countAll(body, ".gui-pr-check--on"),
+				checks: countAll(body, ".gui-pr-row-check"),
+				checked: countAll(body, ".gui-pr-row-check--on"),
 				// Checked rows carry their own tint so they are not mistaken for the
 				// row being read (which uses the active accent).
 				tintedRows: countAll(body, ".gui-pr-list-row--checked"),

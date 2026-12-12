@@ -43,7 +43,11 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
-	localStorage.removeItem("musepi-gui-prcenter-tab");
+	// The board persists scope/sort/selection/drafts per repo now; without
+	// clearing, one test's pick becomes the next test's starting point.
+	for (const key of Object.keys(localStorage)) {
+		if (key.startsWith("musepi-gui-prcenter-")) localStorage.removeItem(key);
+	}
 	globalThis.ResizeObserver = OriginalResizeObserver;
 	vi.restoreAllMocks();
 });
@@ -77,6 +81,26 @@ function issue(number: number): IssueFixture {
 		body: number === 1 ? "**Bold body**" : "Second body",
 		assignees: [],
 		comments: [],
+	};
+}
+
+function prFixture(number: number, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+	return {
+		...issue(number),
+		isDraft: false,
+		headRefName: "feature/board",
+		baseRefName: "main",
+		statusCheckRollup: [],
+		reviewers: [],
+		assignees: [],
+		additions: 10,
+		deletions: 2,
+		changedFiles: 3,
+		mergeable: true,
+		reviews: [],
+		reviewComments: [],
+		milestone: null,
+		...overrides,
 	};
 }
 
@@ -116,6 +140,20 @@ async function render(rpc: RpcClient): Promise<void> {
 	});
 	await flush();
 	await flush();
+}
+
+/** Unmount + remount: only localStorage-backed state may survive this. */
+async function remount(rpc: RpcClient): Promise<void> {
+	act(() => root.unmount());
+	root = createRoot(host);
+	await render(rpc);
+}
+
+async function setInputValue(input: HTMLInputElement | HTMLTextAreaElement, text: string): Promise<void> {
+	const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"))!;
+	const props = (input as unknown as Record<string, { onChange(event: unknown): void }>)[propsKey]!;
+	input.value = text;
+	await act(async () => props.onChange({ target: input, currentTarget: input }));
 }
 
 async function typeComment(text: string): Promise<void> {
@@ -339,6 +377,9 @@ describe("PrCenter issue workspace", () => {
 		};
 		await render({ request } as unknown as RpcClient);
 		await act(async () => host.querySelector<HTMLButtonElement>(".gui-pr-list-toggle")?.click());
+		// The create form sits behind its toggle now (it used to occupy the
+		// list column permanently); open it the way a reader would.
+		await act(async () => document.body.querySelector<HTMLButtonElement>(".gui-pr-create-toggle")?.click());
 		const title = document.body.querySelector<HTMLInputElement>(".gui-pr-list-popup .gui-pr-create input")!;
 		await act(async () => title.click());
 		await act(async () => Bun.sleep(150));
@@ -540,5 +581,151 @@ describe("PrCenter issue workspace", () => {
 			event: "request-changes",
 			body: "Please add regression coverage",
 		});
+	});
+
+	test("the picked issue is restored after a remount", async () => {
+		const { rpc } = rpcWithDetails([]);
+		await render(rpc);
+		const rows = host.querySelectorAll<HTMLButtonElement>(".gui-pr-list-row");
+		await act(async () => rows[1]?.click());
+		await flush();
+		expect(host.querySelector(".gui-pr-detail")?.textContent).toContain("Issue 2");
+
+		await remount(rpc);
+		expect(host.querySelector(".gui-pr-detail")?.textContent).toContain("Issue 2");
+		expect(host.querySelector(".gui-pr-detail")?.textContent).not.toContain("Bold body");
+	});
+
+	test("a comment draft returns when its issue is picked again, and clears on post", async () => {
+		const { rpc } = rpcWithDetails([]);
+		await render(rpc);
+		await typeComment("Draft for issue one");
+		const rows = host.querySelectorAll<HTMLButtonElement>(".gui-pr-list-row");
+		await act(async () => rows[1]?.click());
+		await flush();
+		await act(async () => rows[0]?.click());
+		await flush();
+		expect(host.querySelector<HTMLTextAreaElement>(".gui-pr-comment-composer textarea")?.value).toBe(
+			"Draft for issue one",
+		);
+
+		await act(async () => host.querySelector<HTMLButtonElement>(".gui-pr-comment-submit")?.click());
+		await flush();
+		const back = host.querySelectorAll<HTMLButtonElement>(".gui-pr-list-row");
+		await act(async () => back[1]?.click());
+		await flush();
+		await act(async () => back[0]?.click());
+		await flush();
+		expect(host.querySelector<HTMLTextAreaElement>(".gui-pr-comment-composer textarea")?.value).toBe("");
+	});
+
+	test("the PR scope choice is restored after a remount", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		const openPr = prFixture(5, { title: "Open one" });
+		const mergedPr = prFixture(6, { title: "Merged one", state: "MERGED" });
+		const request = (method: string): Promise<unknown> => {
+			if (method === "github.prStatus") return Promise.resolve({ pr: null });
+			if (method === "github.prs") return Promise.resolve({ prs: [openPr, mergedPr] });
+			if (method === "github.prView") return Promise.resolve({ pr: mergedPr });
+			return Promise.resolve({});
+		};
+		const rpc = { request } as unknown as RpcClient;
+		await render(rpc);
+		expect(host.querySelectorAll(".gui-pr-list-row").length).toBe(1);
+		const mergedScope = [...host.querySelectorAll<HTMLButtonElement>(".gui-pr-scope .gui-side-panel-row")].find(row =>
+			row.textContent.includes("merged"),
+		)!;
+		await act(async () => mergedScope.click());
+		await flush();
+		expect(host.querySelector(".gui-pr-list-row")?.textContent).toContain("Merged one");
+
+		await remount(rpc);
+		expect(host.querySelectorAll(".gui-pr-list-row").length).toBe(1);
+		expect(host.querySelector(".gui-pr-list-row")?.textContent).toContain("Merged one");
+	});
+
+	test("a label chip narrows the PR list and toggles back off", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		const bugPr = prFixture(5, { title: "Bugfix", labels: [{ name: "bug", color: "d73a4a" }] });
+		const docsPr = prFixture(6, { title: "Docs", labels: [{ name: "documentation", color: "0075ca" }] });
+		const request = (method: string): Promise<unknown> => {
+			if (method === "github.prStatus") return Promise.resolve({ pr: null });
+			if (method === "github.prs") return Promise.resolve({ prs: [bugPr, docsPr] });
+			if (method === "github.prView") return Promise.resolve({ pr: bugPr });
+			if (method === "git.status") return Promise.resolve({ branch: "feature/board", ahead: 0 });
+			if (method === "git.branches") return Promise.resolve({ branches: ["main"] });
+			return Promise.resolve({});
+		};
+		await render({ request } as unknown as RpcClient);
+		expect(host.querySelectorAll(".gui-pr-list-row").length).toBe(2);
+		const chip = [...host.querySelectorAll<HTMLButtonElement>(".gui-pr-label-chip")].find(c => c.title === "bug")!;
+		await act(async () => chip.click());
+		await flush();
+		expect(host.querySelectorAll(".gui-pr-list-row").length).toBe(1);
+		expect(host.querySelector(".gui-pr-list-row")?.textContent).toContain("Bugfix");
+		await act(async () => chip.click());
+		await flush();
+		expect(host.querySelectorAll(".gui-pr-list-row").length).toBe(2);
+	});
+
+	test("detail strips agent HTML markers, shows the rail once, and renders checks a single time", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		const detail = prFixture(7, {
+			title: "Ship it",
+			body: "<!-- CURSOR_AGENT_PR_BODY_BEGIN -->\n\n**Shipped**",
+			milestone: { title: "v1.0" },
+			statusCheckRollup: [{ conclusion: "SUCCESS" }, { conclusion: "FAILURE" }],
+		});
+		const request = (method: string): Promise<unknown> => {
+			if (method === "github.prStatus") return Promise.resolve({ pr: null });
+			if (method === "github.prs") return Promise.resolve({ prs: [detail] });
+			if (method === "github.prView") return Promise.resolve({ pr: detail });
+			if (method === "github.prChecks")
+				return Promise.resolve({
+					checks: [
+						{ name: "lint", bucket: "pass" },
+						{ name: "test", bucket: "fail" },
+					],
+				});
+			return Promise.resolve({});
+		};
+		await render({ request } as unknown as RpcClient);
+		const pane = host.querySelector(".gui-pr-detail")!;
+		expect(pane.textContent).not.toContain("CURSOR_AGENT");
+		expect(pane.querySelector(".gui-pr-detail-body strong")?.textContent).toBe("Shipped");
+		// The old detail rendered the rollup flat under a collapsed toggle
+		// (two check lists, one capped at 20). Now there is one list.
+		expect(pane.querySelectorAll(".gui-pr-check-item").length).toBe(0);
+		expect(pane.querySelector(".gui-pr-checks-toggle")).not.toBeNull();
+		expect(pane.querySelector(".gui-pr-meta-rail")).not.toBeNull();
+		expect(pane.querySelector(".gui-pr-meta-rail")?.textContent).toContain("v1.0");
+	});
+
+	test("the create-form draft survives switching subtabs", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		const request = (method: string): Promise<unknown> => {
+			if (method === "github.prStatus") return Promise.resolve({ pr: null });
+			if (method === "github.prs") return Promise.resolve({ prs: [] });
+			if (method === "git.status") return Promise.resolve({ branch: "feature/board", ahead: 2 });
+			if (method === "git.branches") return Promise.resolve({ branches: ["main", "feature/board"] });
+			if (method === "github.issues") return Promise.resolve({ issues: [] });
+			return Promise.resolve({});
+		};
+		await render({ request } as unknown as RpcClient);
+		await act(async () => host.querySelector<HTMLButtonElement>(".gui-pr-create-toggle")?.click());
+		await flush();
+		const title = host.querySelector<HTMLInputElement>(".gui-pr-create input")!;
+		const body = host.querySelector<HTMLTextAreaElement>(".gui-pr-create textarea")!;
+		await setInputValue(title, "My half-written PR");
+		await setInputValue(body, "Draft body text");
+
+		const subtabs = host.querySelectorAll<HTMLButtonElement>(".gui-pane-subtab");
+		await act(async () => subtabs[1]?.click());
+		await flush();
+		await act(async () => subtabs[0]?.click());
+		await flush();
+
+		expect(host.querySelector<HTMLInputElement>(".gui-pr-create input")?.value).toBe("My half-written PR");
+		expect(host.querySelector<HTMLTextAreaElement>(".gui-pr-create textarea")?.value).toBe("Draft body text");
 	});
 });

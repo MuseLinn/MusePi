@@ -119,8 +119,9 @@ const scenarios = {
 			};
 		},
 		expect: {
-			// The label column keeps its fixed width instead of growing.
-			tree: { "box.w": 168 },
+			// The label column keeps its fixed width instead of growing. 208px
+			// fits the state/people scopes plus the label chips section.
+			tree: { "box.w": 208 },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

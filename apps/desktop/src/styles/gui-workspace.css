@@ -6837,18 +6837,7 @@ button.traj-error-note:hover {
 	cursor: default;
 }
 
-/* PR/issue center — card, check rollup dots, merge/review lines, create form. */
-.gui-pr-card {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	margin: 8px;
-	padding: 10px 12px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-xl);
-	background: var(--color-surface, transparent);
-}
-
+/* PR/issue center — check rollup dots, merge/review lines, create form. */
 .gui-pr-meta {
 	display: flex;
 	flex-wrap: wrap;
@@ -6908,34 +6897,11 @@ button.traj-error-note:hover {
 	font-variant-numeric: tabular-nums;
 }
 
-.gui-pr-check {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-}
-
 .gui-pr-check-dot {
 	width: 8px;
 	height: 8px;
 	border-radius: 999px;
 	flex: none;
-}
-
-.gui-pr-check--success .gui-pr-check-dot {
-	background: var(--color-success, #34d399);
-}
-
-.gui-pr-check--failure {
-	color: var(--color-warning, #f87171);
-}
-
-.gui-pr-check--failure .gui-pr-check-dot {
-	background: var(--color-warning, #f87171);
-}
-
-.gui-pr-check--pending .gui-pr-check-dot {
-	background: var(--color-text-faint, var(--color-text-muted));
-	animation: gui-pr-pending-pulse 1.6s ease-in-out infinite;
 }
 
 @keyframes gui-pr-pending-pulse {
@@ -7185,10 +7151,10 @@ button.traj-error-note:hover {
 }
 
 /* Three columns when the scope tree is present: filters, list, detail. The tree
- * is a fixed 168px — it is a label list, and growing it would steal width from
- * the list the reader actually scans. */
+ * is a fixed 208px — it carries state scopes, people scopes and label chips,
+ * and growing it further would steal width from the list the reader scans. */
 .gui-pr-workspace--scope {
-	grid-template-columns: 168px minmax(240px, 0.8fr) minmax(0, 1.4fr);
+	grid-template-columns: 208px minmax(260px, 0.85fr) minmax(0, 1.4fr);
 }
 
 .gui-pr-scope-tree {
@@ -7228,12 +7194,16 @@ button.traj-error-note:hover {
 	color: var(--color-text-muted);
 }
 
-.gui-pr-check {
+/* Row bulk-select checkbox. Renamed from `.gui-pr-check`, which it used to
+ * share with the check-state line — the checkbox's fixed 15px box and
+ * border landed on that line too. */
+.gui-pr-row-check {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	width: 15px;
 	height: 15px;
+	margin-top: 2px;
 	flex-shrink: 0;
 	border: 1px solid color-mix(in oklab, var(--color-text) 28%, transparent);
 	border-radius: var(--radius-xs);
@@ -7241,12 +7211,12 @@ button.traj-error-note:hover {
 	cursor: pointer;
 }
 
-.gui-pr-check:focus-visible {
+.gui-pr-row-check:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 1px;
 }
 
-.gui-pr-check--on {
+.gui-pr-row-check--on {
 	border-color: var(--color-accent);
 	background: var(--color-accent);
 }
@@ -7390,6 +7360,11 @@ button.traj-error-note:hover {
 
 .gui-pr-detail-title {
 	overflow-wrap: anywhere;
+	font-size: 20px;
+	font-weight: 650;
+	line-height: 1.3;
+	letter-spacing: -0.01em;
+	color: var(--color-text);
 }
 
 .gui-pr-list-branches {
@@ -7474,9 +7449,12 @@ button.traj-error-note:hover {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	white-space: nowrap;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
 	font-size: 12.5px;
 	font-weight: 500;
+	line-height: 1.4;
 }
 
 .gui-pr-list-meta {
@@ -7511,7 +7489,7 @@ button.traj-error-note:hover {
 
 .gui-pr-toolbar {
 	display: grid;
-	grid-template-columns: minmax(220px, 1fr) auto;
+	grid-template-columns: auto minmax(220px, 1fr);
 	align-items: center;
 	gap: 12px;
 	border-bottom: 1px solid var(--border);
@@ -7816,14 +7794,6 @@ button.traj-error-note:hover {
 	flex-wrap: wrap;
 }
 
-.gui-pr-check-item {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	font-size: 11.5px;
-	color: var(--color-text-muted);
-}
-
 /* 详情里可移除芯片（标签/审查者）上的 × 钮。 */
 .gui-chip-x {
 	margin-left: 3px;
@@ -7945,6 +7915,378 @@ button.traj-error-note:hover {
 	color: var(--color-text);
 	padding: 4px 10px;
 	font-size: 11.5px;
+}
+
+/* ── Board refresh: card rows, label chips, sort, footbar, detail rail ── */
+
+/* Rows are cards in one flex column: the gap is the separation the old
+ * sunken wrapper box used to paint, now spacing instead of a second
+ * surface around every row. */
+.gui-pr-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.gui-pr-list-row {
+	border: 1px solid var(--color-border);
+	background: var(--color-surface, transparent);
+}
+
+.gui-pr-row-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-pr-row-number {
+	flex: none;
+	font-weight: 600;
+	color: var(--color-accent);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-pr-row-author {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-pr-row-time {
+	margin-left: auto;
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-pr-current-branch {
+	flex: none;
+	padding: 0 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 16px;
+	white-space: nowrap;
+}
+
+.gui-pr-row-checks {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-pr-row-checks > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.gui-pr-row-checks-success {
+	color: var(--color-success, #34d399);
+}
+
+.gui-pr-row-checks-failure {
+	color: var(--color-danger, #f87171);
+}
+
+.gui-pr-row-checks-pending {
+	color: var(--color-text-faint);
+}
+
+/* Label filter chips in the rail: tinted by the label's own colour (set
+ * inline from gh), count first like the reference board's `0 bug` chips. */
+.gui-pr-label-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+	padding: 2px 8px 4px;
+}
+
+.gui-pr-label-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	max-width: 100%;
+	padding: 1px 8px 1px 6px;
+	border: 1px solid var(--color-border);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 11px;
+	line-height: 18px;
+	cursor: pointer;
+}
+
+.gui-pr-label-chip:hover {
+	border-color: var(--color-accent);
+}
+
+.gui-pr-label-chip:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-pr-label-chip--active {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 0;
+	font-weight: 600;
+}
+
+.gui-pr-label-chip-count {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.65;
+}
+
+.gui-pr-label-chip-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Sort select in the filter row, same control recipe as the merge picker. */
+.gui-pr-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11.5px;
+	color: var(--color-text-faint);
+}
+
+.gui-pr-sort select {
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-bg, transparent);
+	color: var(--color-text);
+	padding: 4px 6px;
+	font-size: 12px;
+}
+
+/* Slim status bar under the workspace: visible count + last refresh. */
+.gui-pr-footbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 1px 4px 0;
+	font-size: 11px;
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Create-PR disclosure: one quiet row over the list; the form opens
+ * under it instead of permanently occupying the column. */
+.gui-pr-create-toggle {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	width: 100%;
+	padding: 8px 10px;
+	border: 1px dashed var(--color-border);
+	border-radius: var(--radius-xl);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 12.5px;
+	font-weight: 550;
+	cursor: pointer;
+}
+
+.gui-pr-create-toggle:hover {
+	border-color: var(--color-accent);
+	color: var(--color-text);
+}
+
+.gui-pr-create-toggle:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-pr-create-toggle .gui-pr-create-hint {
+	flex: none;
+	font-size: 11px;
+	font-weight: 400;
+}
+
+.gui-pr-create {
+	margin: 0;
+}
+
+/* Detail head: title, byline (status pill + author + age), actions. */
+.gui-pr-detail-head {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.gui-pr-detail-number {
+	color: var(--color-text-faint);
+	font-weight: 500;
+}
+
+.gui-pr-detail-byline {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+/* The badge primitive is a fixed 16px letter tile; in the byline it
+ * widens into a text pill. */
+.gui-pr-detail-byline .gui-changes-badge {
+	width: auto;
+	height: auto;
+	padding: 2px 9px;
+	border-radius: 999px;
+	font-size: 11px;
+}
+
+.gui-pr-detail-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+/* Body + metadata rail. The rail carries everything the scan lines
+ * cannot: people, labels, milestone, branch, change size, dates. */
+.gui-pr-detail-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 224px;
+	gap: 20px;
+	align-items: start;
+	min-width: 0;
+}
+
+.gui-pr-detail-main {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-width: 0;
+}
+
+.gui-pr-body-card {
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface-sunken, transparent);
+	padding: 12px 14px;
+	min-width: 0;
+}
+
+.gui-pr-body-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding-bottom: 8px;
+	margin-bottom: 10px;
+	border-bottom: 1px solid var(--color-border);
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+.gui-pr-avatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	flex: none;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+	color: var(--color-accent);
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.gui-pr-meta-rail {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-width: 0;
+	padding-top: 2px;
+}
+
+.gui-pr-rail-section {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
+}
+
+.gui-pr-rail-section .gui-pr-scope-heading {
+	padding: 0 0 2px;
+}
+
+.gui-pr-rail-value {
+	font-size: 12.5px;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+
+.gui-pr-rail-none {
+	font-size: 12px;
+	color: var(--color-text-faint);
+}
+
+.gui-pr-rail-branch {
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-pr-rail-changes {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 12px;
+}
+
+.gui-pr-rail-dates {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+.gui-pr-rail-dates > span {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.gui-pr-meta-rail .gui-pr-add-input {
+	width: 100%;
+	max-width: none;
+}
+
+@container (max-width: 1150px) {
+	/* The detail pane no longer fits a side rail: metadata becomes a
+	 * compact strip above the body instead of sinking below comments. */
+	.gui-pr-detail-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.gui-pr-meta-rail {
+		order: -1;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+		gap: 10px 18px;
+		padding: 10px 12px;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-xl);
+		background: var(--color-surface-sunken, transparent);
+	}
 }
 
 /* Adaptive list columns: as the pane narrows, the low-priority meta is the

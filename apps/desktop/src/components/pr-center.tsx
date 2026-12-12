@@ -1,25 +1,78 @@
 /**
  * PrCenter — the PR/issue center shared by the main-view board page. Two
- * subtabs: the PR tab (current-branch PR card, or the create form when the
- * branch has none, over the repo's open PR list) and the issues tab
- * (state-filtered issue list with label/author filters). Row clicks expand
- * an inline detail preview — body, comments, individual checks, and the
- * actions the list doesn't have: merge (method picker + confirm),
- * close/reopen, label/reviewer adds. All gh calls go through the daemon
+ * subtabs over one three-column workspace: a filter rail (the single
+ * state control, plus people scopes and, for PRs, label chips), a card
+ * list (selection, sort, bulk close, the create form behind its toggle),
+ * and a detail pane (large title, byline + status, actions up top, body,
+ * reviews/comments, and a metadata rail for reviewers/assignees/labels/
+ * milestone/branch/changes/dates). Scope, sort, label, selection, issue
+ * filters, the create-form draft and comment drafts all persist per repo
+ * (see the storage helpers below). All gh calls go through the daemon
  * with the machine's own credentials (gh CLI); a missing or unauthenticated
  * gh surfaces a readable error instead of a blank pane.
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { Markdown, SearchField, Segmented, type SegmentedOption, type TranslationKey, t } from "@musepi/client-core";
+import {
+	Markdown,
+	relTime,
+	SearchField,
+	Segmented,
+	type SegmentedOption,
+	type TranslationKey,
+	t,
+} from "@musepi/client-core";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import { Disclosure, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copyToClipboard, openExternalUrl } from "../lib/electron";
-import { branchToTitle, prVisualState, rollupCheckState } from "../lib/pr-status";
+import {
+	branchToTitle,
+	countLabels,
+	type PrSort,
+	prVisualState,
+	rollupCheckCounts,
+	sortPrs,
+	stripHtmlComments,
+} from "../lib/pr-status";
 import { FadeScroll } from "./FadeScroll";
 import { MenuPopup } from "./MenuPopup";
+
+/**
+ * Board memory. Everything a reader sets while scanning — scope, sort,
+ * label filter, the selected item, issue filters, the create-form draft
+ * and comment drafts — survives leaving the page, switching subtabs and
+ * restarting the app. Keys are per-repo (the board's project) except the
+ * reader-global sort/query. Comment and create drafts live only in this
+ * machine's localStorage, like the tab choice always has; nothing leaves
+ * the client until the user submits.
+ */
+function readStorage(key: string): string | null {
+	try {
+		return localStorage.getItem(key);
+	} catch {
+		return null;
+	}
+}
+
+function writeStorage(key: string, value: string): void {
+	try {
+		localStorage.setItem(key, value);
+	} catch {
+		// storage unavailable — the state still lasts for this mount
+	}
+}
+
+function removeStorage(key: string): void {
+	try {
+		localStorage.removeItem(key);
+	} catch {
+		// storage unavailable
+	}
+}
+
+const repoKey = (cwd: string, suffix: string): string => `musepi-gui-prcenter-${suffix}:${cwd}`;
 
 /** gh PR shape shared by the list and the current-branch card (the daemon
  *  passes gh's --json fields through; the check rollup stays opaque until
@@ -47,6 +100,9 @@ interface GhPr {
 	reviewRequests?: { login?: string; slug?: string; name?: string }[];
 	assignees?: { login: string }[];
 	labels?: { name: string; color?: string }[];
+	/** Row scan line and list ordering; the daemon requests both fields. */
+	createdAt?: string;
+	updatedAt?: string;
 }
 
 /** Diff size for a PR row: a five-cell bar plus the `+A −D` counts.
@@ -113,6 +169,21 @@ export function checkBucketClass(bucket: string | undefined): "success" | "failu
 	return "none";
 }
 
+/** Expanded-list order: what blocks the merge first. Stable within a
+ *  bucket, so gh's own ordering survives inside each group. */
+function bucketRank(bucket: string | undefined): number {
+	switch (checkBucketClass(bucket)) {
+		case "failure":
+			return 0;
+		case "pending":
+			return 1;
+		case "success":
+			return 2;
+		default:
+			return 3;
+	}
+}
+
 /**
  * The PR's CI, itemised. The row's single light answers "is it green"; this
  * answers "which job", which is the question that actually blocks a merge. A
@@ -123,7 +194,20 @@ export function checkBucketClass(bucket: string | undefined): "success" | "failu
  * checks, and building that list inside a detail pane every time a row is
  * selected is work the reader did not ask for.
  */
-function PrChecksList({ rpc, cwd, number }: { rpc: RpcClient; cwd: string; number: number }): ReactNode {
+function PrChecksList({
+	rpc,
+	cwd,
+	number,
+	rollup,
+}: {
+	rpc: RpcClient;
+	cwd: string;
+	number: number;
+	/** The detail payload's rollup — tallied for the toggle line's summary
+	 *  counts, so the collapsed state already answers "how many of each"
+	 *  without a second request. */
+	rollup?: unknown;
+}): ReactNode {
 	const [checks, setChecks] = useState<GhCheck[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [open, setOpen] = useState(false);
@@ -142,6 +226,11 @@ function PrChecksList({ rpc, cwd, number }: { rpc: RpcClient; cwd: string; numbe
 	}, [rpc, cwd, number, loading]);
 	const total = checks?.length ?? 0;
 	const failing = (checks ?? []).filter(c => checkBucketClass(c.bucket) === "failure").length;
+	// Summary counts come from the rollup the detail payload already
+	// carries; after the first fetch the per-check list is the source.
+	const summary = rollupCheckCounts(rollup);
+	const shownTotal = checks !== null ? total : summary.total;
+	const shownFailing = checks !== null ? failing : summary.failure;
 	return (
 		<div className="gui-pr-checks">
 			<button
@@ -155,9 +244,9 @@ function PrChecksList({ rpc, cwd, number }: { rpc: RpcClient; cwd: string; numbe
 			>
 				<Icon name={open ? "arrow-down-s" : "arrow-right-s"} className="h-3 w-3 flex-shrink-0" />
 				<span>{t("pr checks")}</span>
-				{checks !== null && <span className="gui-pr-checks-count">{total}</span>}
-				{failing > 0 && (
-					<span className="gui-pr-checks-failing">{t("pr checks failing count", { count: failing })}</span>
+				{shownTotal > 0 && <span className="gui-pr-checks-count">{shownTotal}</span>}
+				{shownFailing > 0 && (
+					<span className="gui-pr-checks-failing">{t("pr checks failing count", { count: shownFailing })}</span>
 				)}
 			</button>
 			{open ? (
@@ -167,62 +256,42 @@ function PrChecksList({ rpc, cwd, number }: { rpc: RpcClient; cwd: string; numbe
 					{!loading && !error && total === 0 ? (
 						<div className="gui-pr-checks-empty">{t("pr no checks")}</div>
 					) : null}
-					{(checks ?? []).map((check, index) => {
-						const bucket = checkBucketClass(check.bucket);
-						const row = (
-							<>
-								<span className={`gui-pr-check-dot gui-pr-check-dot--${bucket}`} aria-hidden="true" />
-								<span className="min-w-0 flex-1 truncate">{check.name ?? check.state ?? "—"}</span>
-								{check.link ? <Icon name="external-link" className="h-3 w-3 flex-shrink-0 opacity-60" /> : null}
-							</>
-						);
-						return check.link ? (
-							<button
-								key={`${check.name ?? index}-${index}`}
-								type="button"
-								className="gui-side-panel-row gui-pr-checks-row"
-								title={check.description || check.name}
-								onClick={() => void openExternalUrl(check.link as string)}
-							>
-								{row}
-							</button>
-						) : (
-							<div
-								key={`${check.name ?? index}-${index}`}
-								className="gui-pr-checks-row gui-pr-checks-row--static"
-								title={check.description || check.name}
-							>
-								{row}
-							</div>
-						);
-					})}
+					{[...(checks ?? [])]
+						.sort((a, b) => bucketRank(a.bucket) - bucketRank(b.bucket))
+						.map((check, index) => {
+							const bucket = checkBucketClass(check.bucket);
+							const row = (
+								<>
+									<span className={`gui-pr-check-dot gui-pr-check-dot--${bucket}`} aria-hidden="true" />
+									<span className="min-w-0 flex-1 truncate">{check.name ?? check.state ?? "—"}</span>
+									{check.link ? (
+										<Icon name="external-link" className="h-3 w-3 flex-shrink-0 opacity-60" />
+									) : null}
+								</>
+							);
+							return check.link ? (
+								<button
+									key={`${check.name ?? index}-${index}`}
+									type="button"
+									className="gui-side-panel-row gui-pr-checks-row"
+									title={check.description || check.name}
+									onClick={() => void openExternalUrl(check.link as string)}
+								>
+									{row}
+								</button>
+							) : (
+								<div
+									key={`${check.name ?? index}-${index}`}
+									className="gui-pr-checks-row gui-pr-checks-row--static"
+									title={check.description || check.name}
+								>
+									{row}
+								</div>
+							);
+						})}
 				</div>
 			) : null}
 		</div>
-	);
-}
-
-/** Check-state line (dot + label) shared by the card and the list rows. */
-function PrChecks({ rollup }: { rollup: unknown }): ReactNode {
-	const state = rollupCheckState(rollup);
-	const labelKey =
-		state === null
-			? "pr no checks"
-			: state === "success"
-				? "pr checks passing"
-				: state === "failure"
-					? "pr checks failing"
-					: "pr checks pending";
-	return (
-		<span
-			className={`gui-pr-check${state ? ` gui-pr-check--${state}` : " gui-pr-check--none"}`}
-			role="img"
-			aria-label={t(labelKey as TranslationKey)}
-			title={t(labelKey as TranslationKey)}
-		>
-			{state && <span className="gui-pr-check-dot" aria-hidden="true" />}
-			{t(labelKey as TranslationKey)}
-		</span>
 	);
 }
 
@@ -287,7 +356,10 @@ interface GhPrDetail extends GhPr {
 	reviewComments?: GhPrReviewComment[];
 	reviewCommentsError?: string;
 	createdAt?: string;
+	updatedAt?: string;
 	closedAt?: string | null;
+	/** The daemon requests `milestone`; null/absent renders as the rail's none row. */
+	milestone?: { title: string } | null;
 }
 
 function reviewStateLabel(state: string): string {
@@ -326,7 +398,7 @@ function ReviewList({ reviews }: { reviews: GhReview[] }): ReactNode {
 					</span>
 					{review.body.trim() && (
 						<div className="gui-pr-comment-body">
-							<Markdown text={review.body} />
+							<Markdown text={stripHtmlComments(review.body)} />
 						</div>
 					)}
 				</article>
@@ -374,7 +446,7 @@ function ReviewCommentBody({ comment }: { comment: GhPrReviewComment }): ReactNo
 				{comment.createdAt && <time>{new Date(comment.createdAt).toLocaleString()}</time>}
 			</span>
 			<div className="gui-pr-comment-body">
-				<Markdown text={comment.body} />
+				<Markdown text={stripHtmlComments(comment.body)} />
 			</div>
 		</>
 	);
@@ -478,46 +550,6 @@ function ReviewCommentList({
 	);
 }
 
-/** gh's statusCheckRollup is heterogeneous: CheckRun ({name, conclusion,
- *  status}) and StatusContext ({context, state}). Fold an entry to one of
- *  the three dot states, picking whichever field the entry actually has. */
-function checkItemState(item: Record<string, unknown>): "success" | "failure" | "pending" {
-	const conclusion = typeof item.conclusion === "string" ? item.conclusion : null;
-	if (conclusion !== null) {
-		if (["SUCCESS", "NEUTRAL", "SKIPPED"].includes(conclusion)) return "success";
-		if (["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"].includes(conclusion))
-			return "failure";
-		return "pending";
-	}
-	const state = typeof item.state === "string" ? item.state : "";
-	if (["SUCCESS", "EXPECTED"].includes(state)) return "success";
-	if (["FAILURE", "ERROR", "CANCELLED"].includes(state)) return "failure";
-	return "pending";
-}
-
-function checkItemName(item: Record<string, unknown>): string {
-	return typeof item.name === "string" ? item.name : typeof item.context === "string" ? item.context : "";
-}
-
-/** Per-check list inside the detail pane (the list row only has the rollup dot). */
-function CheckItemList({ rollup }: { rollup: unknown }): ReactNode {
-	if (!Array.isArray(rollup) || rollup.length === 0) return null;
-	return (
-		<div className="gui-pr-detail-section">
-			{rollup.slice(0, 20).map((item, i) => {
-				const rec = item as Record<string, unknown>;
-				const state = checkItemState(rec);
-				return (
-					<span key={`${checkItemName(rec)}-${i}`} className="gui-pr-check-item">
-						<span className={`gui-pr-check-dot gui-pr-check-dot--${state}`} aria-hidden="true" />
-						{checkItemName(rec)}
-					</span>
-				);
-			})}
-		</div>
-	);
-}
-
 /** Comment list shared by the PR and issue detail panes. */
 function CommentList({ comments }: { comments: GhComment[] }): ReactNode {
 	return (
@@ -531,7 +563,7 @@ function CommentList({ comments }: { comments: GhComment[] }): ReactNode {
 						{c.createdAt && <span>{new Date(c.createdAt).toLocaleString()}</span>}
 					</span>
 					<div className="gui-pr-comment-body">
-						<Markdown text={c.body} />
+						<Markdown text={stripHtmlComments(c.body)} />
 					</div>
 				</article>
 			))}
@@ -539,12 +571,30 @@ function CommentList({ comments }: { comments: GhComment[] }): ReactNode {
 	);
 }
 
-function CommentComposer({ busy, onSubmit }: { busy: boolean; onSubmit(body: string): Promise<boolean> }): ReactNode {
-	const [draft, setDraft] = useState("");
+function CommentComposer({
+	busy,
+	onSubmit,
+	storageKey,
+}: {
+	busy: boolean;
+	onSubmit(body: string): Promise<boolean>;
+	/** Per-item draft memory: restored on mount, written on every edit,
+	 *  removed only after a successful post — a failed post keeps the
+	 *  text, and switching items keeps each item's own draft. */
+	storageKey?: string;
+}): ReactNode {
+	const [draft, setDraft] = useState(() => (storageKey ? (readStorage(storageKey) ?? "") : ""));
+	const changeDraft = (next: string): void => {
+		setDraft(next);
+		if (storageKey) writeStorage(storageKey, next);
+	};
 	const submit = async (): Promise<void> => {
 		const body = draft.trim();
 		if (!body || busy) return;
-		if (await onSubmit(body)) setDraft("");
+		if (await onSubmit(body)) {
+			setDraft("");
+			if (storageKey) removeStorage(storageKey);
+		}
 	};
 	return (
 		<form
@@ -558,7 +608,7 @@ function CommentComposer({ busy, onSubmit }: { busy: boolean; onSubmit(body: str
 				<span className="gui-pr-detail-label">{t("pr add comment")}</span>
 				<textarea
 					value={draft}
-					onChange={event => setDraft(event.target.value)}
+					onChange={event => changeDraft(event.target.value)}
 					onKeyDown={event => {
 						if (event.key !== "Enter" || (!event.ctrlKey && !event.metaKey) || event.nativeEvent.isComposing)
 							return;
@@ -585,14 +635,24 @@ function CommentComposer({ busy, onSubmit }: { busy: boolean; onSubmit(body: str
 function ReviewComposer({
 	busy,
 	onSubmit,
+	storageKey,
 }: {
 	busy: boolean;
 	onSubmit(event: "approve" | "request-changes", body: string): Promise<boolean>;
+	/** Same per-item draft contract as the comment composer. */
+	storageKey?: string;
 }): ReactNode {
-	const [draft, setDraft] = useState("");
+	const [draft, setDraft] = useState(() => (storageKey ? (readStorage(storageKey) ?? "") : ""));
+	const changeDraft = (next: string): void => {
+		setDraft(next);
+		if (storageKey) writeStorage(storageKey, next);
+	};
 	const submit = async (event: "approve" | "request-changes"): Promise<void> => {
 		if (busy || (event === "request-changes" && !draft.trim())) return;
-		if (await onSubmit(event, draft.trim())) setDraft("");
+		if (await onSubmit(event, draft.trim())) {
+			setDraft("");
+			if (storageKey) removeStorage(storageKey);
+		}
 	};
 	return (
 		<div className="gui-pr-comment-composer gui-pr-review-composer">
@@ -600,7 +660,7 @@ function ReviewComposer({
 				<span className="gui-pr-detail-label">{t("pr submit review")}</span>
 				<textarea
 					value={draft}
-					onChange={event => setDraft(event.target.value)}
+					onChange={event => changeDraft(event.target.value)}
 					placeholder={t("pr review body placeholder")}
 					rows={3}
 					disabled={busy}
@@ -789,223 +849,282 @@ function PrDetail({
 		{ value: "squash", label: t("pr merge method squash") },
 		{ value: "rebase", label: t("pr merge method rebase") },
 	];
+	const statusText = detail.isDraft
+		? t("pr scope draft")
+		: detail.state === "MERGED"
+			? t("state merged")
+			: detail.state === "CLOSED"
+				? t("state closed")
+				: t("state open");
+	const createdMs = detail.createdAt ? Date.parse(detail.createdAt) : Number.NaN;
 	return (
 		<div className="gui-pr-detail">
-			<div className="flex min-w-0 items-center gap-2">
-				<span className={`gui-changes-badge gui-pr-badge--${prVisualState(detail)}`}>
-					{detail.isDraft ? "D" : detail.state === "MERGED" ? "M" : detail.state === "CLOSED" ? "X" : "O"}
-				</span>
-				<span className="gui-pr-detail-title min-w-0 flex-1 text-[13px] font-medium">
-					<span className="text-[var(--color-text-faint)]">#{detail.number}</span> {detail.title}
-				</span>
-			</div>
-			<div className="gui-pr-meta">
-				{detail.author?.login} · {detail.headRefName} → {detail.baseRefName}
-				{detail.createdAt && <> · {new Date(detail.createdAt).toLocaleDateString()}</>}
-			</div>
-			<div className="gui-pr-meta">
-				<PrChecks rollup={detail.statusCheckRollup} />
-				<PrMergeLine pr={detail} />
-				<PrDiffStat pr={detail} showFiles />
-			</div>
-			<PrChecksList rpc={rpc} cwd={cwd} number={detail.number} />
-			<CheckItemList rollup={detail.statusCheckRollup} />
-			{detail.labels.length > 0 && (
-				<div className="flex flex-wrap gap-1">
-					{detail.labels.map(label => (
-						<span
-							key={label.name}
-							className="gui-issue-label"
-							style={{
-								background: `#${label.color}22`,
-								color: `#${label.color}`,
-								borderColor: `#${label.color}44`,
-							}}
-						>
-							{label.name}
-							{open && (
-								<button
-									type="button"
-									className="gui-chip-x"
-									title={`${t("general.remove")} ${label.name}`}
-									aria-label={`${t("general.remove")} ${label.name}`}
-									onClick={() => removeLabel(label.name)}
-								>
-									×
-								</button>
-							)}
-						</span>
-					))}
+			<div className="gui-pr-detail-head">
+				<div className="gui-pr-detail-title">
+					<span className="gui-pr-detail-number">#{detail.number}</span> {detail.title}
 				</div>
-			)}
-			{(detail.reviewers.length > 0 || detail.assignees.length > 0) && (
-				<div className="gui-pr-meta">
-					{detail.reviewers.length > 0 && (
-						<span className="flex flex-wrap items-center gap-1">
-							{t("pr reviewers")}:
-							{detail.reviewers.map(r => (
-								<span key={r.login} className="gui-issue-label">
-									{r.login}
-									{open && (
-										<button
-											type="button"
-											className="gui-chip-x"
-											title={`${t("general.remove")} ${r.login}`}
-											aria-label={`${t("general.remove")} ${r.login}`}
-											onClick={() => removeReviewer(r.login)}
-										>
-											×
-										</button>
-									)}
-								</span>
-							))}
+				<div className="gui-pr-detail-byline">
+					<span className={`gui-changes-badge gui-pr-badge--${prVisualState(detail)}`}>{statusText}</span>
+					<strong>{detail.author?.login}</strong>
+					{Number.isFinite(createdMs) && <span>{relTime(createdMs)}</span>}
+				</div>
+				<div className="gui-pr-detail-actions">
+					{open && !detail.isDraft && (
+						<span className="gui-pr-merge-row">
+							<select
+								value={method}
+								onChange={e => setMethod(e.target.value as "merge" | "squash" | "rebase")}
+								aria-label={t("pr merge")}
+								title={t("pr merge")}
+							>
+								{methodOptions.map(o => (
+									<option key={o.value} value={o.value}>
+										{o.label}
+									</option>
+								))}
+							</select>
+							<button
+								type="button"
+								className="gui-pane-action !w-auto px-2"
+								disabled={busy}
+								onClick={() => {
+									if (!confirming) {
+										setConfirming(true);
+										return;
+									}
+									void act(() =>
+										rpc
+											.request<{ ok?: boolean; error?: string }>("github.prMerge", {
+												cwd,
+												number,
+												method,
+											})
+											.catch(() => null),
+									);
+								}}
+							>
+								{busy ? (
+									<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin" />
+								) : (
+									<Icon name="git-pull-request" className="h-3.5 w-3.5" />
+								)}
+								<span>{confirming ? t("pr merge confirm", { number: detail.number }) : t("pr merge")}</span>
+							</button>
 						</span>
 					)}
-					{detail.assignees.length > 0 && (
-						<span>
-							{t("pr assignees")}: {detail.assignees.map(a => a.login).join(", ")}
-						</span>
-					)}
-				</div>
-			)}
-			<div className="gui-pr-detail-body">
-				<Markdown text={detail.body?.trim() || t("pr no description")} />
-			</div>
-			<ReviewList reviews={detail.reviews ?? []} />
-			<ReviewCommentList
-				number={detail.number}
-				comments={detail.reviewComments ?? []}
-				error={detail.reviewCommentsError}
-			/>
-			<CommentList comments={detail.comments} />
-			{open && !detail.isDraft && <ReviewComposer busy={busy} onSubmit={postReview} />}
-			<CommentComposer busy={busy} onSubmit={postComment} />
-			{open && !detail.isDraft && (
-				<div className="gui-pr-merge-row">
-					<select
-						value={method}
-						onChange={e => setMethod(e.target.value as "merge" | "squash" | "rebase")}
-						aria-label={t("pr merge")}
-						title={t("pr merge")}
-					>
-						{methodOptions.map(o => (
-							<option key={o.value} value={o.value}>
-								{o.label}
-							</option>
-						))}
-					</select>
 					<button
 						type="button"
 						className="gui-pane-action !w-auto px-2"
 						disabled={busy}
-						onClick={() => {
-							if (!confirming) {
-								setConfirming(true);
-								return;
-							}
+						onClick={() =>
 							void act(() =>
 								rpc
-									.request<{ ok?: boolean; error?: string }>("github.prMerge", {
+									.request<{ ok?: boolean; error?: string }>("github.prState", {
 										cwd,
 										number,
-										method,
+										state: open ? "closed" : "open",
 									})
 									.catch(() => null),
-							);
-						}}
+							)
+						}
 					>
-						{busy ? (
-							<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin" />
+						<span>{open ? t("pr close") : t("pr reopen")}</span>
+					</button>
+					<button
+						type="button"
+						className="gui-pane-action !w-auto px-2"
+						onClick={() => void openExternalUrl(detail.url)}
+					>
+						<Icon name="external-link" className="h-3.5 w-3.5" />
+						<span>{t("open in browser")}</span>
+					</button>
+					<button
+						type="button"
+						className="gui-pane-action !w-auto px-2"
+						onClick={() => void copyToClipboard(detail.url)}
+					>
+						<Icon name="clipboard" className="h-3.5 w-3.5" />
+						<span>{t("copy link")}</span>
+					</button>
+				</div>
+				{actionError && <div className="gui-pr-error">{actionError}</div>}
+			</div>
+			<div className="gui-pr-detail-grid">
+				<div className="gui-pr-detail-main">
+					<PrChecksList rpc={rpc} cwd={cwd} number={detail.number} rollup={detail.statusCheckRollup} />
+					<section className="gui-pr-body-card">
+						<div className="gui-pr-body-head">
+							<span className="gui-pr-avatar" aria-hidden="true">
+								{(detail.author?.login ?? "?").slice(0, 1).toUpperCase()}
+							</span>
+							<strong>{detail.author?.login}</strong>
+							{Number.isFinite(createdMs) && <span>{relTime(createdMs)}</span>}
+						</div>
+						<div className="gui-pr-detail-body">
+							<Markdown text={stripHtmlComments(detail.body?.trim() || t("pr no description"))} />
+						</div>
+					</section>
+					<ReviewList reviews={detail.reviews ?? []} />
+					<ReviewCommentList
+						number={detail.number}
+						comments={detail.reviewComments ?? []}
+						error={detail.reviewCommentsError}
+					/>
+					<CommentList comments={detail.comments} />
+					{open && !detail.isDraft && (
+						<ReviewComposer busy={busy} onSubmit={postReview} storageKey={repoKey(cwd, `pr-review-${number}`)} />
+					)}
+					<CommentComposer busy={busy} onSubmit={postComment} storageKey={repoKey(cwd, `pr-comment-${number}`)} />
+				</div>
+				<aside className="gui-pr-meta-rail">
+					<MetaSection title={t("pr reviewers")}>
+						{detail.reviewers.length > 0 ? (
+							<div className="flex flex-wrap gap-1">
+								{detail.reviewers.map(r => (
+									<span key={r.login} className="gui-issue-label">
+										{r.login}
+										{open && (
+											<button
+												type="button"
+												className="gui-chip-x"
+												title={`${t("general.remove")} ${r.login}`}
+												aria-label={`${t("general.remove")} ${r.login}`}
+												onClick={() => removeReviewer(r.login)}
+											>
+												×
+											</button>
+										)}
+									</span>
+								))}
+							</div>
 						) : (
-							<Icon name="git-pull-request" className="h-3.5 w-3.5" />
+							<span className="gui-pr-rail-none">{t("pr meta none")}</span>
 						)}
-						<span>{confirming ? t("pr merge confirm", { number: detail.number }) : t("pr merge")}</span>
-					</button>
-				</div>
-			)}
-			<div className="gui-pr-actions">
-				{open ? (
-					<button
-						type="button"
-						className="gui-pane-action !w-auto px-2"
-						disabled={busy}
-						onClick={() =>
-							void act(() =>
-								rpc
-									.request<{ ok?: boolean; error?: string }>("github.prState", {
-										cwd,
-										number,
-										state: "closed",
-									})
-									.catch(() => null),
-							)
-						}
-					>
-						<span>{t("pr close")}</span>
-					</button>
-				) : (
-					<button
-						type="button"
-						className="gui-pane-action !w-auto px-2"
-						disabled={busy}
-						onClick={() =>
-							void act(() =>
-								rpc
-									.request<{ ok?: boolean; error?: string }>("github.prState", {
-										cwd,
-										number,
-										state: "open",
-									})
-									.catch(() => null),
-							)
-						}
-					>
-						<span>{t("pr reopen")}</span>
-					</button>
-				)}
-				<button
-					type="button"
-					className="gui-pane-action !w-auto px-2"
-					onClick={() => void openExternalUrl(detail.url)}
-				>
-					<Icon name="external-link" className="h-3.5 w-3.5" />
-					<span>{t("open in browser")}</span>
-				</button>
-				<button
-					type="button"
-					className="gui-pane-action !w-auto px-2"
-					onClick={() => void copyToClipboard(detail.url)}
-				>
-					<Icon name="clipboard" className="h-3.5 w-3.5" />
-					<span>{t("copy link")}</span>
-				</button>
+						{open && (
+							<input
+								className="gui-pr-add-input"
+								value={reviewerInput}
+								onChange={e => setReviewerInput(e.target.value)}
+								onKeyDown={e => {
+									if (e.key === "Enter") addReviewers();
+								}}
+								placeholder={t("pr add reviewers placeholder")}
+								aria-label={t("pr add reviewers placeholder")}
+							/>
+						)}
+					</MetaSection>
+					<MetaSection title={t("pr assignees")}>
+						{detail.assignees.length > 0 ? (
+							<span className="gui-pr-rail-value">{detail.assignees.map(a => a.login).join(", ")}</span>
+						) : (
+							<span className="gui-pr-rail-none">{t("pr meta none")}</span>
+						)}
+					</MetaSection>
+					<MetaSection title={t("pr labels")}>
+						{detail.labels.length > 0 ? (
+							<div className="flex flex-wrap gap-1">
+								{detail.labels.map(label => (
+									<span
+										key={label.name}
+										className="gui-issue-label"
+										style={{
+											background: `#${label.color}22`,
+											color: `#${label.color}`,
+											borderColor: `#${label.color}44`,
+										}}
+									>
+										{label.name}
+										{open && (
+											<button
+												type="button"
+												className="gui-chip-x"
+												title={`${t("general.remove")} ${label.name}`}
+												aria-label={`${t("general.remove")} ${label.name}`}
+												onClick={() => removeLabel(label.name)}
+											>
+												×
+											</button>
+										)}
+									</span>
+								))}
+							</div>
+						) : (
+							<span className="gui-pr-rail-none">{t("pr meta none")}</span>
+						)}
+						{open && (
+							<input
+								className="gui-pr-add-input"
+								value={labelInput}
+								onChange={e => setLabelInput(e.target.value)}
+								onKeyDown={e => {
+									if (e.key === "Enter") addLabels();
+								}}
+								placeholder={t("pr add labels placeholder")}
+								aria-label={t("pr add labels placeholder")}
+							/>
+						)}
+					</MetaSection>
+					<MetaSection title={t("pr milestone")}>
+						{detail.milestone?.title ? (
+							<span className="gui-pr-rail-value">{detail.milestone.title}</span>
+						) : (
+							<span className="gui-pr-rail-none">{t("pr meta none")}</span>
+						)}
+					</MetaSection>
+					<MetaSection title={t("pr meta branch")}>
+						<span className="gui-pr-rail-branch" title={`${detail.headRefName} → ${detail.baseRefName}`}>
+							{detail.headRefName} → {detail.baseRefName}
+						</span>
+					</MetaSection>
+					<MetaSection title={t("pr changes")}>
+						<div className="gui-pr-rail-changes">
+							<PrDiffStat pr={detail} showFiles />
+							<PrMergeLine pr={detail} />
+						</div>
+					</MetaSection>
+					<MetaSection title={t("pr updated at")}>
+						<div className="gui-pr-rail-dates">
+							{detail.createdAt && (
+								<span>
+									<span className="gui-pr-rail-none">{t("created at")}</span>
+									<span title={new Date(detail.createdAt).toLocaleString()}>
+										{new Date(detail.createdAt).toLocaleDateString()}
+									</span>
+								</span>
+							)}
+							{detail.updatedAt && (
+								<span>
+									<span className="gui-pr-rail-none">{t("pr updated at")}</span>
+									<span title={new Date(detail.updatedAt).toLocaleString()}>
+										{new Date(detail.updatedAt).toLocaleDateString()}
+									</span>
+								</span>
+							)}
+							{detail.closedAt && (
+								<span>
+									<span className="gui-pr-rail-none">{t("pr closed at")}</span>
+									<span title={new Date(detail.closedAt).toLocaleString()}>
+										{new Date(detail.closedAt).toLocaleDateString()}
+									</span>
+								</span>
+							)}
+						</div>
+					</MetaSection>
+				</aside>
 			</div>
-			{open && (
-				<div className="gui-pr-merge-row">
-					<input
-						className="gui-pr-add-input"
-						value={labelInput}
-						onChange={e => setLabelInput(e.target.value)}
-						onKeyDown={e => {
-							if (e.key === "Enter") addLabels();
-						}}
-						placeholder={t("pr add labels placeholder")}
-						aria-label={t("pr add labels placeholder")}
-					/>
-					<input
-						className="gui-pr-add-input"
-						value={reviewerInput}
-						onChange={e => setReviewerInput(e.target.value)}
-						onKeyDown={e => {
-							if (e.key === "Enter") addReviewers();
-						}}
-						placeholder={t("pr add reviewers placeholder")}
-						aria-label={t("pr add reviewers placeholder")}
-					/>
-				</div>
-			)}
-			{actionError && <div className="gui-pr-error">{actionError}</div>}
 		</div>
+	);
+}
+
+/** One metadata-rail section (reviewers / labels / branch / dates…): the
+ *  scope heading's recipe, reused so the rail reads as part of the same
+ *  filter vocabulary instead of inventing a second heading style. */
+function MetaSection({ title, children }: { title: string; children: ReactNode }): ReactNode {
+	return (
+		<section className="gui-pr-rail-section">
+			<div className="gui-pr-scope-heading">{title}</div>
+			{children}
+		</section>
 	);
 }
 
@@ -1029,6 +1148,27 @@ function pickDefaultBase(branches: string[]): string {
 /** Create form for a branch that has no PR yet: title (derived from the
  *  branch name, editable), body, base branch, remembered draft switch.
  *  Push first, then create — a PR for an unpushed branch fails anyway. */
+interface CreateDraft {
+	title: string;
+	body: string;
+	base: string;
+}
+
+function readCreateDraft(storageKey: string): CreateDraft | null {
+	try {
+		const raw = readStorage(storageKey);
+		if (!raw) return null;
+		const parsed = JSON.parse(raw) as Partial<CreateDraft>;
+		return {
+			title: typeof parsed.title === "string" ? parsed.title : "",
+			body: typeof parsed.body === "string" ? parsed.body : "",
+			base: typeof parsed.base === "string" ? parsed.base : "",
+		};
+	} catch {
+		return null;
+	}
+}
+
 function PrCreateForm({
 	rpc,
 	cwd,
@@ -1036,6 +1176,7 @@ function PrCreateForm({
 	ahead,
 	branches,
 	onCreated,
+	storageKey,
 }: {
 	rpc: RpcClient;
 	cwd: string;
@@ -1043,16 +1184,31 @@ function PrCreateForm({
 	ahead: number;
 	branches: string[];
 	onCreated(url: string): void;
+	/** Per-repo draft memory: title/body/base survive leaving the list
+	 *  (tab switch, page close, restart) and are removed only after a
+	 *  successful create. Seeded once from the saved draft or the branch
+	 *  defaults — later branch reloads never clobber typed text. */
+	storageKey?: string;
 }): ReactNode {
-	const [title, setTitle] = useState(() => (branch ? branchToTitle(branch) : ""));
-	useEffect(() => {
-		setTitle(branch ? branchToTitle(branch) : "");
-	}, [branch]);
-	const [body, setBody] = useState("");
-	const [base, setBase] = useState(() => pickDefaultBase(branches));
-	useEffect(() => {
-		setBase(pickDefaultBase(branches));
-	}, [branches]);
+	const [saved] = useState(() => (storageKey ? readCreateDraft(storageKey) : null));
+	const [title, setTitle] = useState(() => saved?.title || (branch ? branchToTitle(branch) : ""));
+	const [body, setBody] = useState(() => saved?.body ?? "");
+	const [base, setBase] = useState(() => saved?.base || pickDefaultBase(branches));
+	const persist = (next: CreateDraft): void => {
+		if (storageKey) writeStorage(storageKey, JSON.stringify(next));
+	};
+	const changeTitle = (next: string): void => {
+		setTitle(next);
+		persist({ title: next, body, base });
+	};
+	const changeBody = (next: string): void => {
+		setBody(next);
+		persist({ title, body: next, base });
+	};
+	const changeBase = (next: string): void => {
+		setBase(next);
+		persist({ title, body, base: next });
+	};
 	const [draft, setDraft] = useState<boolean>(readCreateAsDraft);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -1075,8 +1231,10 @@ function PrCreateForm({
 					draft,
 				})
 				.catch(() => null);
-			if (res?.url) onCreated(res.url);
-			else setError(res?.error ?? "gh pr create failed");
+			if (res?.url) {
+				if (storageKey) removeStorage(storageKey);
+				onCreated(res.url);
+			} else setError(res?.error ?? "gh pr create failed");
 		} finally {
 			setBusy(false);
 		}
@@ -1096,7 +1254,7 @@ function PrCreateForm({
 			<input
 				className="gui-input w-full"
 				value={title}
-				onChange={e => setTitle(e.target.value)}
+				onChange={e => changeTitle(e.target.value)}
 				placeholder={t("pr title placeholder")}
 				aria-label={t("pr title placeholder")}
 			/>
@@ -1104,7 +1262,7 @@ function PrCreateForm({
 				<select
 					className="gui-input gui-pr-base"
 					value={base}
-					onChange={e => setBase(e.target.value)}
+					onChange={e => changeBase(e.target.value)}
 					aria-label={t("pr base branch")}
 					title={t("pr base branch")}
 				>
@@ -1133,7 +1291,7 @@ function PrCreateForm({
 			<textarea
 				className="gui-input gui-pr-body w-full"
 				value={body}
-				onChange={e => setBody(e.target.value)}
+				onChange={e => changeBody(e.target.value)}
 				placeholder={t("pr description")}
 				aria-label={t("pr description")}
 				rows={4}
@@ -1156,15 +1314,10 @@ function PrCreateForm({
 	);
 }
 
-/** PR tab: the current branch's PR card (or the create form when there is
- *  none) over the repo's open PR list. All gh calls go through the daemon
- *  with the machine's own credentials. */
-const PR_STATE_SEGMENTS: SegmentedOption<"open" | "closed" | "merged" | "all">[] = [
-	{ value: "open", label: t("state open") },
-	{ value: "closed", label: t("state closed") },
-	{ value: "merged", label: t("state merged") },
-	{ value: "all", label: t("state all") },
-];
+/** PR tab: the repo's PR list (one `all` fetch, scope-filtered
+ *  client-side), the current branch's PR marked in its row, and the
+ *  create form behind its toggle when the branch has none. All gh calls
+ *  go through the daemon with the machine's own credentials. */
 
 /** One row of the scope tree: label, count, and the selection it drives. */
 function ScopeRow({
@@ -1313,6 +1466,10 @@ function PrWorkspace({
 								if ((event.target as HTMLElement).closest(".gui-pr-list-row")) setListOpen(false);
 							}}
 						>
+							{/* Narrow keeps the scope tree reachable: it is the only
+							    state filter now that the top segmented control is
+							    gone, so dropping it here would strand narrow boards. */}
+							{scopeTree}
 							{list}
 						</FadeScroll>
 					</MenuPopup>
@@ -1343,6 +1500,51 @@ function useFocusRefreshedLoad(load: () => void): () => void {
 	return request;
 }
 
+/** Row scan line for CI: per-bucket counts (`✓18 ✗2`) instead of one
+ *  folded dot, so "how green is it" reads without opening the detail.
+ *  Only nonzero buckets render; an unchecked PR shows nothing. */
+function PrRowChecks({ rollup }: { rollup: unknown }): ReactNode {
+	const counts = rollupCheckCounts(rollup);
+	if (counts.total === 0) return null;
+	const parts: { key: string; icon: ReactNode; count: number; label: string }[] = [];
+	if (counts.success > 0)
+		parts.push({
+			key: "success",
+			icon: <Icon name="check" className="h-3 w-3" />,
+			count: counts.success,
+			label: t("pr checks passing"),
+		});
+	if (counts.failure > 0)
+		parts.push({
+			key: "failure",
+			icon: <Icon name="close" className="h-3 w-3" />,
+			count: counts.failure,
+			label: t("pr checks failing"),
+		});
+	if (counts.pending > 0)
+		parts.push({
+			key: "pending",
+			icon: <span className="gui-pr-check-dot gui-pr-check-dot--pending" aria-hidden="true" />,
+			count: counts.pending,
+			label: t("pr checks pending"),
+		});
+	return (
+		<span
+			className="gui-pr-row-checks"
+			role="img"
+			aria-label={parts.map(p => `${p.label} ${p.count}`).join(", ")}
+			title={parts.map(p => `${p.label} ${p.count}`).join(", ")}
+		>
+			{parts.map(p => (
+				<span key={p.key} className={`gui-pr-row-checks-${p.key}`}>
+					{p.icon}
+					{p.count}
+				</span>
+			))}
+		</span>
+	);
+}
+
 function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: string }): ReactNode {
 	const [data, setData] = useState<{
 		pr: GhPr | null;
@@ -1353,16 +1555,21 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 	} | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [selectedPr, setSelectedPr] = useState<number | null>(null);
-	const [prState, setPrState] = useState<"open" | "closed" | "merged" | "all">("all");
+	const [loading, setLoading] = useState(false);
+	const [loadedAt, setLoadedAt] = useState<number | null>(null);
 	/** The authenticated GitHub login, or null when gh cannot say who it is. */
 	const [viewer, setViewer] = useState<string | null>(null);
 	const listRequestSeq = useRef(0);
 	const { narrow, paneRef } = useNarrowPrPane();
 	const load = useCallback((): void => {
 		const seq = ++listRequestSeq.current;
+		setLoading(true);
 		void Promise.all([
 			rpc.request<{ pr?: GhPr | null; error?: string }>("github.prStatus", { cwd }).catch(() => null),
-			rpc.request<{ prs?: GhPr[]; error?: string }>("github.prs", { cwd, state: prState }).catch(() => null),
+			// One `all` fetch feeds every scope: the rail is the single
+			// state control, so counts and rows can never disagree the
+			// way the old segmented + tree pair did.
+			rpc.request<{ prs?: GhPr[]; error?: string }>("github.prs", { cwd, state: "all" }).catch(() => null),
 			rpc
 				.request<{ branch?: string | null; ahead?: number; error?: string }>("git.status", { cwd })
 				.catch(() => null),
@@ -1389,15 +1596,60 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 			// those three scopes are empty rather than guessed: matching nothing is
 			// honest, while matching everyone would silently widen the filter.
 			setViewer(authRes?.authenticated && authRes.login ? authRes.login : null);
+			setLoadedAt(Date.now());
+			setLoading(false);
 		});
-	}, [rpc, cwd, prState]);
+	}, [rpc, cwd]);
 	const refresh = useFocusRefreshedLoad(load);
 	const pr = data?.pr ?? null;
-	/** The scope tree narrows the fetched list; the fetch itself stays one
-	 *  request per state (`prState`), and the tree filters what it returned. A
-	 *  scope whose count is zero is still listed with its 0 — hiding it would
-	 *  make the tree change shape as data arrives. */
-	const [scope, setScope] = useState<PrScope>("open");
+	/** The scope tree is the ONE state filter: it narrows the single
+	 *  `all` fetch client-side, so its counts are the sizes of the lists
+	 *  behind them. (The former top segmented control duplicated this
+	 *  dimension with server-side counts that could disagree with the
+	 *  tree.) A zero scope still lists its 0 — hiding it would make the
+	 *  tree change shape as data arrives. Persisted per repo. */
+	const [scope, setScopeState] = useState<PrScope>(() => {
+		const saved = readStorage(repoKey(cwd, "pr-scope"));
+		return saved === "all" ||
+			saved === "draft" ||
+			saved === "merged" ||
+			saved === "closed" ||
+			saved === "mine" ||
+			saved === "assigned" ||
+			saved === "reviewing"
+			? saved
+			: "open";
+	});
+	const setScope = (next: PrScope): void => {
+		setScopeState(next);
+		writeStorage(repoKey(cwd, "pr-scope"), next);
+	};
+	/** Reader-global ordering, persisted across repos. */
+	const [sort, setSortState] = useState<PrSort>(() => {
+		const saved = readStorage("musepi-gui-prcenter-sort");
+		return saved === "created" || saved === "number" ? saved : "updated";
+	});
+	const setSort = (next: PrSort): void => {
+		setSortState(next);
+		writeStorage("musepi-gui-prcenter-sort", next);
+	};
+	/** Label chip filter (one label at a time), persisted per repo. */
+	const [labelFilter, setLabelFilter] = useState<string | null>(() => readStorage(repoKey(cwd, "pr-label")));
+	const pickLabel = (name: string | null): void => {
+		setLabelFilter(name);
+		if (name) writeStorage(repoKey(cwd, "pr-label"), name);
+		else removeStorage(repoKey(cwd, "pr-label"));
+	};
+	/** Create-form disclosure: the form used to sit permanently above the
+	 *  list, eating the scanning space it shares with the rows. Collapsed
+	 *  behind its toggle; the open choice persists per repo. */
+	const [createOpen, setCreateOpen] = useState(() => readStorage(repoKey(cwd, "pr-create-open")) === "1");
+	const toggleCreate = (): void => {
+		setCreateOpen(open => {
+			writeStorage(repoKey(cwd, "pr-create-open"), open ? "0" : "1");
+			return !open;
+		});
+	};
 	/** Bulk selection. A Set of PR numbers, mirrored from the rows the reader can
 	 *  currently see — selecting rows and then narrowing the scope keeps the
 	 *  selection intact but the ACTION only ever targets visible rows, so a
@@ -1405,15 +1657,36 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 	const [selected, setSelected] = useState<Set<number>>(() => new Set());
 	const [bulkBusy, setBulkBusy] = useState(false);
 	// 搜索词过滤（编号/标题）；链接形态不改列表，交给「打开链接」行。
-	const filteredPrs = (data?.prs ?? [])
-		.filter(p2 => matchesQuery(query, p2.number, p2.title))
-		.filter(p2 => inScope(p2, scope, viewer));
-	useEffect(() => {
-		const visible = (data?.prs ?? []).filter(item => matchesQuery(query, item.number, item.title));
-		setSelectedPr(current =>
-			visible.some(item => item.number === current) ? current : (visible[0]?.number ?? null),
-		);
-	}, [data, query]);
+	// The label chip narrows on top of the scope, then the reader's sort
+	// orders what remains — filter first, order last, so "selected" and
+	// "first visible" mean the same list the rows render.
+	const filteredPrs = sortPrs(
+		(data?.prs ?? [])
+			.filter(p2 => matchesQuery(query, p2.number, p2.title))
+			.filter(p2 => inScope(p2, scope, viewer))
+			.filter(p2 => labelFilter === null || (p2.labels ?? []).some(l => l.name === labelFilter)),
+		sort,
+	);
+	// Selection memory, derived (not an effect): current pick wins, then
+	// this repo's persisted pick, then the current branch's PR, then the
+	// first visible row. The pool is the FILTERED list — the old effect
+	// matched the query-only list, so the detail could show a PR the
+	// scope hid.
+	const savedSelected = Number(readStorage(repoKey(cwd, "pr-selected")));
+	const activePr =
+		selectedPr !== null && filteredPrs.some(item => item.number === selectedPr)
+			? selectedPr
+			: Number.isInteger(savedSelected) &&
+					savedSelected > 0 &&
+					filteredPrs.some(item => item.number === savedSelected)
+				? savedSelected
+				: pr !== null && filteredPrs.some(item => item.number === pr.number)
+					? pr.number
+					: (filteredPrs[0]?.number ?? null);
+	const pickPr = (number: number): void => {
+		setSelectedPr(number);
+		writeStorage(repoKey(cwd, "pr-selected"), String(number));
+	};
 	const linkQuery = isLinkQuery(query);
 	const allPrs = data?.prs ?? [];
 	const selectedVisible = filteredPrs.filter(p2 => selected.has(p2.number));
@@ -1451,6 +1724,7 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 	// Counts come from the SAME predicates the rows use, so a number and the
 	// list behind it can never disagree.
 	const scopeCount = (target: PrScope): number => allPrs.filter(p2 => inScope(p2, target, viewer)).length;
+	const labelTallies = countLabels(allPrs);
 	const scopeTree = (
 		<div className="gui-pr-scope" role="group" aria-label={t("pr scope filter")}>
 			<div className="gui-pr-scope-heading">{t("pr scope state")}</div>
@@ -1479,6 +1753,35 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 				active={scope === "all"}
 				onSelect={() => setScope("all")}
 			/>
+			{labelTallies.length > 0 && (
+				<>
+					<div className="gui-pr-scope-heading">{t("pr labels")}</div>
+					<div className="gui-pr-label-chips">
+						{labelTallies.map(tally => (
+							<button
+								key={tally.name}
+								type="button"
+								className={`gui-pr-label-chip${labelFilter === tally.name ? " gui-pr-label-chip--active" : ""}`}
+								aria-pressed={labelFilter === tally.name}
+								title={tally.name}
+								onClick={() => pickLabel(labelFilter === tally.name ? null : tally.name)}
+								style={
+									tally.color
+										? {
+												background: `#${tally.color}22`,
+												color: `#${tally.color}`,
+												borderColor: `#${tally.color}55`,
+											}
+										: undefined
+								}
+							>
+								<span className="gui-pr-label-chip-count">{tally.count}</span>
+								<span className="gui-pr-label-chip-name">{tally.name}</span>
+							</button>
+						))}
+					</div>
+				</>
+			)}
 		</div>
 	);
 	return (
@@ -1487,17 +1790,19 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 				narrow={narrow}
 				scopeTree={scopeTree}
 				notice={error ? <div className="gui-pr-load-state gui-pr-error">{error}</div> : undefined}
-				itemLabel={selectedPr === null ? t("pr select detail") : `#${selectedPr}`}
+				itemLabel={activePr === null ? t("pr select detail") : `#${activePr}`}
 				filters={
 					<>
-						<Segmented<"open" | "closed" | "merged" | "all">
-							ariaLabel={t("settings.pullRequests")}
-							value={prState}
-							options={PR_STATE_SEGMENTS}
-							onChange={setPrState}
-						/>
-						<button type="button" className="gui-pane-action !w-auto px-2" onClick={refresh}>
-							<Icon name="refresh" className="h-3.5 w-3.5" />
+						<label className="gui-pr-sort">
+							<span>{t("pr sort")}</span>
+							<select value={sort} aria-label={t("pr sort")} onChange={e => setSort(e.target.value as PrSort)}>
+								<option value="updated">{t("pr sort updated")}</option>
+								<option value="created">{t("pr sort created")}</option>
+								<option value="number">{t("pr sort number")}</option>
+							</select>
+						</label>
+						<button type="button" className="gui-pane-action !w-auto px-2" disabled={loading} onClick={refresh}>
+							<Icon name="refresh" className={`h-3.5 w-3.5${loading ? " animate-spin" : ""}`} />
 							<span>{t("settings.refresh")}</span>
 						</button>
 					</>
@@ -1528,51 +1833,40 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 									</button>
 								</div>
 							)}
-							{pr ? (
-								<div className="gui-pr-card">
-									<div className="flex min-w-0 items-center gap-2">
-										<span className={`gui-changes-badge gui-pr-badge--${prVisualState(pr)}`}>
-											{pr.isDraft ? "D" : pr.state === "MERGED" ? "M" : pr.state === "CLOSED" ? "X" : "O"}
+							{!pr && (
+								<>
+									<button
+										type="button"
+										className="gui-pr-create-toggle"
+										aria-expanded={createOpen}
+										onClick={toggleCreate}
+									>
+										<Icon name="git-pull-request" className="h-3.5 w-3.5 flex-shrink-0" />
+										<span className="min-w-0 flex-1 truncate text-left">{t("pr new")}</span>
+										<span className="gui-pr-create-hint">
+											{t("no pr for branch")}
+											{data.ahead > 0 && <> · {t("pr ahead count", { count: data.ahead })}</>}
 										</span>
-										<span className="min-w-0 flex-1 truncate text-[13px] font-medium">
-											<span className="text-[var(--color-text-faint)]">#{pr.number}</span> {pr.title}
-										</span>
-									</div>
-									<div className="gui-pr-meta">
-										<PrChecks rollup={pr.statusCheckRollup} />
-										<PrMergeLine pr={pr} />
-									</div>
-									<div className="gui-pr-actions">
-										<button
-											type="button"
-											className="gui-pane-action !w-auto px-2"
-											onClick={() => void openExternalUrl(pr.url)}
-										>
-											<Icon name="external-link" className="h-3.5 w-3.5" />
-											<span>{t("open in browser")}</span>
-										</button>
-										<button
-											type="button"
-											className="gui-pane-action !w-auto px-2"
-											onClick={() => void copyToClipboard(pr.url)}
-										>
-											<Icon name="clipboard" className="h-3.5 w-3.5" />
-											<span>{t("copy link")}</span>
-										</button>
-									</div>
-								</div>
-							) : (
-								<PrCreateForm
-									rpc={rpc}
-									cwd={cwd}
-									branch={data.branch}
-									ahead={data.ahead}
-									branches={data.branches.filter(b => b !== data.branch)}
-									onCreated={url => {
-										refresh();
-										void openExternalUrl(url);
-									}}
-								/>
+										<Icon
+											name={createOpen ? "arrow-down-s" : "arrow-right-s"}
+											className="h-3.5 w-3.5 flex-shrink-0"
+										/>
+									</button>
+									{createOpen && (
+										<PrCreateForm
+											rpc={rpc}
+											cwd={cwd}
+											branch={data.branch}
+											ahead={data.ahead}
+											branches={data.branches.filter(b => b !== data.branch)}
+											storageKey={repoKey(cwd, "pr-create-draft")}
+											onCreated={url => {
+												refresh();
+												void openExternalUrl(url);
+											}}
+										/>
+									)}
+								</>
 							)}
 							{linkQuery && (
 								<div className="m-1.5">
@@ -1589,81 +1883,85 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 									</button>
 								</div>
 							)}
-							{filteredPrs.length > 0 && (
-								<div className="m-1.5 rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)] p-1.5">
-									{filteredPrs.map(pr => (
-										<button
-											key={pr.number}
-											type="button"
-											className={`gui-changes-row gui-pr-list-row${selectedPr === pr.number ? " gui-changes-row--active" : ""}${selected.has(pr.number) ? " gui-pr-list-row--checked" : ""}`}
-											onClick={() => setSelectedPr(pr.number)}
-										>
-											<span
-												role="checkbox"
-												aria-checked={selected.has(pr.number)}
-												aria-label={t("pr bulk select row", { number: pr.number })}
-												tabIndex={0}
-												className={`gui-pr-check${selected.has(pr.number) ? " gui-pr-check--on" : ""}`}
-												onClick={event => {
-													event.stopPropagation();
-													toggleSelected(pr.number);
-												}}
-												onKeyDown={event => {
-													if (event.key !== "Enter" && event.key !== " ") return;
-													event.preventDefault();
-													event.stopPropagation();
-													toggleSelected(pr.number);
-												}}
-											>
-												{selected.has(pr.number) ? <Icon name="check" className="h-3 w-3" /> : null}
-											</span>
+							{filteredPrs.length === 0 && (
+								<div className="gui-pr-load-state">{t("general.noOpenPullRequests")}</div>
+							)}
+							{filteredPrs.map(pr => (
+								<button
+									key={pr.number}
+									type="button"
+									className={`gui-changes-row gui-pr-list-row${activePr === pr.number ? " gui-changes-row--active" : ""}${selected.has(pr.number) ? " gui-pr-list-row--checked" : ""}`}
+									onClick={() => pickPr(pr.number)}
+								>
+									<span
+										role="checkbox"
+										aria-checked={selected.has(pr.number)}
+										aria-label={t("pr bulk select row", { number: pr.number })}
+										tabIndex={0}
+										className={`gui-pr-row-check${selected.has(pr.number) ? " gui-pr-row-check--on" : ""}`}
+										onClick={event => {
+											event.stopPropagation();
+											toggleSelected(pr.number);
+										}}
+										onKeyDown={event => {
+											if (event.key !== "Enter" && event.key !== " ") return;
+											event.preventDefault();
+											event.stopPropagation();
+											toggleSelected(pr.number);
+										}}
+									>
+										{selected.has(pr.number) ? <Icon name="check" className="h-3 w-3" /> : null}
+									</span>
+									<span className="gui-pr-list-copy">
+										<span className="gui-pr-row-head">
 											<span className={`gui-changes-badge gui-pr-badge--${prVisualState(pr)}`}>
 												{pr.isDraft ? "D" : pr.state === "MERGED" ? "M" : pr.state === "CLOSED" ? "X" : "O"}
 											</span>
-											{/* Title on its own line, meta on the next: as one flat row the
-											 *  branch name and the diff counts competed for the same
-											 *  space and painted on top of each other at every width. */}
-											<span className="gui-pr-list-copy">
-												<span className="gui-pr-list-title">
-													<span className="text-[var(--color-text-faint)]">#{pr.number}</span> {pr.title}
-												</span>
-												<span className="gui-pr-list-meta">
-													{rollupCheckState(pr.statusCheckRollup) !== null && (
-														<span
-															className={`gui-pr-check-dot gui-pr-check-dot--${rollupCheckState(pr.statusCheckRollup)}`}
-															role="img"
-															aria-label={t(
-																(rollupCheckState(pr.statusCheckRollup) === "success"
-																	? "pr checks passing"
-																	: rollupCheckState(pr.statusCheckRollup) === "failure"
-																		? "pr checks failing"
-																		: "pr checks pending") as TranslationKey,
-															)}
-															title={t(
-																(rollupCheckState(pr.statusCheckRollup) === "success"
-																	? "pr checks passing"
-																	: rollupCheckState(pr.statusCheckRollup) === "failure"
-																		? "pr checks failing"
-																		: "pr checks pending") as TranslationKey,
-															)}
-														/>
-													)}
-													{(pr.comments?.length ?? 0) > 0 && (
-														<span className="flex flex-shrink-0 items-center gap-1 text-[10.5px] text-[var(--color-text-faint)]">
-															<Icon name="chat-1" className="h-3 w-3" />
-															{pr.comments?.length ?? 0}
-														</span>
-													)}
-													<PrDiffStat pr={pr} />
-													<span className="gui-pr-list-branches text-[10.5px] text-[var(--color-text-faint)]">
-														{pr.headRefName} → {pr.baseRefName}
-													</span>
-												</span>
+											<span className="gui-pr-row-number">#{pr.number}</span>
+											<span className="gui-pr-row-author">{pr.author?.login}</span>
+											{pr.number === data.pr?.number && (
+												<span className="gui-pr-current-branch">{t("pr current branch")}</span>
+											)}
+											<span className="gui-pr-row-time">
+												{relTime(Date.parse(pr.updatedAt ?? pr.createdAt ?? ""))}
 											</span>
-										</button>
-									))}
-								</div>
-							)}
+										</span>
+										<span className="gui-pr-list-title" title={pr.title}>
+											{pr.title}
+										</span>
+										<span className="gui-pr-list-meta">
+											<PrDiffStat pr={pr} showFiles />
+											<PrRowChecks rollup={pr.statusCheckRollup} />
+											{(pr.comments?.length ?? 0) > 0 && (
+												<span className="flex flex-shrink-0 items-center gap-1">
+													<Icon name="chat-1" className="h-3 w-3" />
+													{pr.comments?.length ?? 0}
+												</span>
+											)}
+											{(pr.labels ?? []).slice(0, 2).map(label => (
+												<span
+													key={label.name}
+													className="gui-issue-label"
+													style={
+														label.color
+															? {
+																	background: `#${label.color}22`,
+																	color: `#${label.color}`,
+																	borderColor: `#${label.color}44`,
+																}
+															: undefined
+													}
+												>
+													{label.name}
+												</span>
+											))}
+											<span className="gui-pr-list-branches" title={`${pr.headRefName} → ${pr.baseRefName}`}>
+												{pr.headRefName} → {pr.baseRefName}
+											</span>
+										</span>
+									</span>
+								</button>
+							))}
 						</>
 					) : (
 						<div className="min-h-0 flex-1 px-1 py-1" aria-busy="true">
@@ -1675,8 +1973,8 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 				}
 				detail={
 					data ? (
-						selectedPr !== null ? (
-							<PrDetail key={selectedPr} rpc={rpc} cwd={cwd} number={selectedPr} onChanged={refresh} />
+						activePr !== null ? (
+							<PrDetail key={activePr} rpc={rpc} cwd={cwd} number={activePr} onChanged={refresh} />
 						) : (
 							<div className="gui-pr-detail-empty">{t("pr select detail")}</div>
 						)
@@ -1689,6 +1987,14 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 					)
 				}
 			/>
+			<div className="gui-pr-footbar">
+				<span>
+					{filteredPrs.length} {t("pull requests")}
+				</span>
+				<span>
+					{t("pr updated at")} {loadedAt !== null ? new Date(loadedAt).toLocaleTimeString() : "—"}
+				</span>
+			</div>
 		</div>
 	);
 }
@@ -1718,6 +2024,7 @@ interface GhIssueDetail extends GhIssue {
 	comments: GhComment[];
 	createdAt?: string;
 	closedAt?: string | null;
+	milestone?: { title: string } | null;
 }
 
 /** Issue detail preview: body, labels, assignees, comments, close/reopen. */
@@ -1813,73 +2120,135 @@ function IssueDetail({
 		);
 	if (detail === null) return null;
 	const open = isOpenState(detail.state);
+	const createdMs = detail.createdAt ? Date.parse(detail.createdAt) : Number.NaN;
 	return (
 		<div className="gui-pr-detail">
-			<div className="flex min-w-0 items-center gap-2">
-				<span className={`gui-changes-badge ${open ? "gui-pr-badge--open" : "gui-pr-badge--merged"}`}>
-					{open ? "O" : "C"}
-				</span>
-				<span className="gui-pr-detail-title min-w-0 flex-1 text-[13px] font-medium">
-					<span className="text-[var(--color-text-faint)]">#{detail.number}</span> {detail.title}
-				</span>
-			</div>
-			<div className="gui-pr-meta">
-				{detail.author?.login}
-				{detail.assignees.length > 0 && (
-					<span>
-						{t("pr assignees")}: {detail.assignees.map(a => a.login).join(", ")}
-					</span>
-				)}
-			</div>
-			{detail.labels.length > 0 && (
-				<div className="flex flex-wrap gap-1">
-					{detail.labels.map(label => (
-						<span
-							key={label.name}
-							className="gui-issue-label"
-							style={{
-								background: `#${label.color}22`,
-								color: `#${label.color}`,
-								borderColor: `#${label.color}44`,
-							}}
-						>
-							{label.name}
-						</span>
-					))}
+			<div className="gui-pr-detail-head">
+				<div className="gui-pr-detail-title">
+					<span className="gui-pr-detail-number">#{detail.number}</span> {detail.title}
 				</div>
-			)}
-			<div className="gui-pr-detail-body">
-				<Markdown text={detail.body?.trim() || t("pr no description")} />
+				<div className="gui-pr-detail-byline">
+					<span className={`gui-changes-badge ${open ? "gui-pr-badge--open" : "gui-pr-badge--merged"}`}>
+						{open ? t("state open") : t("state closed")}
+					</span>
+					<strong>{detail.author?.login}</strong>
+					{Number.isFinite(createdMs) && <span>{relTime(createdMs)}</span>}
+				</div>
+				<div className="gui-pr-detail-actions">
+					<button
+						type="button"
+						className="gui-pane-action !w-auto px-2"
+						disabled={busy}
+						onClick={() => void toggleState()}
+					>
+						<span>{open ? t("pr close") : t("pr reopen")}</span>
+					</button>
+					<button
+						type="button"
+						className="gui-pane-action !w-auto px-2"
+						onClick={() => void openExternalUrl(detail.url)}
+					>
+						<Icon name="external-link" className="h-3.5 w-3.5" />
+						<span>{t("open in browser")}</span>
+					</button>
+					<button
+						type="button"
+						className="gui-pane-action !w-auto px-2"
+						onClick={() => void copyToClipboard(detail.url)}
+					>
+						<Icon name="clipboard" className="h-3.5 w-3.5" />
+						<span>{t("copy link")}</span>
+					</button>
+				</div>
+				{actionError && <div className="gui-pr-error">{actionError}</div>}
 			</div>
-			<CommentList comments={detail.comments} />
-			<CommentComposer busy={busy} onSubmit={postComment} />
-			<div className="gui-pr-actions">
-				<button
-					type="button"
-					className="gui-pane-action !w-auto px-2"
-					disabled={busy}
-					onClick={() => void toggleState()}
-				>
-					<span>{open ? t("pr close") : t("pr reopen")}</span>
-				</button>
-				<button
-					type="button"
-					className="gui-pane-action !w-auto px-2"
-					onClick={() => void openExternalUrl(detail.url)}
-				>
-					<Icon name="external-link" className="h-3.5 w-3.5" />
-					<span>{t("open in browser")}</span>
-				</button>
-				<button
-					type="button"
-					className="gui-pane-action !w-auto px-2"
-					onClick={() => void copyToClipboard(detail.url)}
-				>
-					<Icon name="clipboard" className="h-3.5 w-3.5" />
-					<span>{t("copy link")}</span>
-				</button>
+			<div className="gui-pr-detail-grid">
+				<div className="gui-pr-detail-main">
+					<section className="gui-pr-body-card">
+						<div className="gui-pr-body-head">
+							<span className="gui-pr-avatar" aria-hidden="true">
+								{(detail.author?.login ?? "?").slice(0, 1).toUpperCase()}
+							</span>
+							<strong>{detail.author?.login}</strong>
+							{Number.isFinite(createdMs) && <span>{relTime(createdMs)}</span>}
+						</div>
+						<div className="gui-pr-detail-body">
+							<Markdown text={stripHtmlComments(detail.body?.trim() || t("pr no description"))} />
+						</div>
+					</section>
+					<CommentList comments={detail.comments} />
+					<CommentComposer
+						busy={busy}
+						onSubmit={postComment}
+						storageKey={repoKey(cwd, `issue-comment-${number}`)}
+					/>
+				</div>
+				<aside className="gui-pr-meta-rail">
+					<MetaSection title={t("pr assignees")}>
+						{detail.assignees.length > 0 ? (
+							<span className="gui-pr-rail-value">{detail.assignees.map(a => a.login).join(", ")}</span>
+						) : (
+							<span className="gui-pr-rail-none">{t("pr meta none")}</span>
+						)}
+					</MetaSection>
+					<MetaSection title={t("pr labels")}>
+						{detail.labels.length > 0 ? (
+							<div className="flex flex-wrap gap-1">
+								{detail.labels.map(label => (
+									<span
+										key={label.name}
+										className="gui-issue-label"
+										style={{
+											background: `#${label.color}22`,
+											color: `#${label.color}`,
+											borderColor: `#${label.color}44`,
+										}}
+									>
+										{label.name}
+									</span>
+								))}
+							</div>
+						) : (
+							<span className="gui-pr-rail-none">{t("pr meta none")}</span>
+						)}
+					</MetaSection>
+					<MetaSection title={t("pr milestone")}>
+						{detail.milestone?.title ? (
+							<span className="gui-pr-rail-value">{detail.milestone.title}</span>
+						) : (
+							<span className="gui-pr-rail-none">{t("pr meta none")}</span>
+						)}
+					</MetaSection>
+					<MetaSection title={t("pr updated at")}>
+						<div className="gui-pr-rail-dates">
+							{detail.createdAt && (
+								<span>
+									<span className="gui-pr-rail-none">{t("created at")}</span>
+									<span title={new Date(detail.createdAt).toLocaleString()}>
+										{new Date(detail.createdAt).toLocaleDateString()}
+									</span>
+								</span>
+							)}
+							{detail.updatedAt && (
+								<span>
+									<span className="gui-pr-rail-none">{t("pr updated at")}</span>
+									<span title={new Date(detail.updatedAt).toLocaleString()}>
+										{new Date(detail.updatedAt).toLocaleDateString()}
+									</span>
+								</span>
+							)}
+							{detail.closedAt && (
+								<span>
+									<span className="gui-pr-rail-none">{t("pr closed at")}</span>
+									<span title={new Date(detail.closedAt).toLocaleString()}>
+										{new Date(detail.closedAt).toLocaleDateString()}
+									</span>
+								</span>
+							)}
+						</div>
+					</MetaSection>
+				</aside>
 			</div>
-			{actionError && <div className="gui-pr-error">{actionError}</div>}
 		</div>
 	);
 }
@@ -1887,16 +2256,35 @@ function IssueDetail({
 /** Issues subtab: state filter + the repo's issue list (gh CLI via the
  *  daemon, same credentials as the PR tab). */
 function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: string }): ReactNode {
-	const [state, setState] = useState<"open" | "closed" | "all">("open");
-	const [labelFilter, setLabelFilter] = useState("");
-	const [authorFilter, setAuthorFilter] = useState("");
+	// Filters and selection persist per repo, same contract as the PR pane.
+	const [state, setState] = useState<"open" | "closed" | "all">(() => {
+		const saved = readStorage(repoKey(cwd, "issue-state"));
+		return saved === "closed" || saved === "all" ? saved : "open";
+	});
+	const pickState = (next: "open" | "closed" | "all"): void => {
+		setState(next);
+		writeStorage(repoKey(cwd, "issue-state"), next);
+	};
+	const [labelFilter, setLabelFilter] = useState(() => readStorage(repoKey(cwd, "issue-label")) ?? "");
+	const pickLabelFilter = (next: string): void => {
+		setLabelFilter(next);
+		writeStorage(repoKey(cwd, "issue-label"), next);
+	};
+	const [authorFilter, setAuthorFilter] = useState(() => readStorage(repoKey(cwd, "issue-author")) ?? "");
+	const pickAuthorFilter = (next: string): void => {
+		setAuthorFilter(next);
+		writeStorage(repoKey(cwd, "issue-author"), next);
+	};
 	const [issues, setIssues] = useState<GhIssue[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [loading, setLoading] = useState(false);
+	const [loadedAt, setLoadedAt] = useState<number | null>(null);
 	const [selectedIssue, setSelectedIssue] = useState<number | null>(null);
 	const listRequestSeq = useRef(0);
 	const { narrow, paneRef } = useNarrowPrPane();
 	const load = useCallback((): void => {
 		const seq = ++listRequestSeq.current;
+		setLoading(true);
 		void rpc
 			.request<{ issues?: GhIssue[]; error?: string }>("github.issues", {
 				cwd,
@@ -1908,35 +2296,48 @@ function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: s
 				if (seq !== listRequestSeq.current) return;
 				setIssues(res?.issues ?? []);
 				setError(res?.error ?? null);
+				setLoadedAt(Date.now());
+				setLoading(false);
 			})
 			.catch(err => {
-				if (seq === listRequestSeq.current) setError(err instanceof Error ? err.message : String(err));
+				if (seq === listRequestSeq.current) {
+					setError(err instanceof Error ? err.message : String(err));
+					setLoading(false);
+				}
 			});
 	}, [rpc, cwd, state, labelFilter, authorFilter]);
-	useFocusRefreshedLoad(load);
+	const refresh = useFocusRefreshedLoad(load);
 	const filteredIssues = (issues ?? []).filter(i => matchesQuery(query, i.number, i.title));
-	useEffect(() => {
-		const visible = (issues ?? []).filter(i => matchesQuery(query, i.number, i.title));
-		setSelectedIssue(current => (visible.some(i => i.number === current) ? current : (visible[0]?.number ?? null)));
-	}, [issues, query]);
+	// Derived selection, same precedence as the PR pane (pick, saved, first).
+	const savedIssue = Number(readStorage(repoKey(cwd, "issue-selected")));
+	const activeIssue =
+		selectedIssue !== null && filteredIssues.some(i => i.number === selectedIssue)
+			? selectedIssue
+			: Number.isInteger(savedIssue) && savedIssue > 0 && filteredIssues.some(i => i.number === savedIssue)
+				? savedIssue
+				: (filteredIssues[0]?.number ?? null);
+	const pickIssue = (number: number): void => {
+		setSelectedIssue(number);
+		writeStorage(repoKey(cwd, "issue-selected"), String(number));
+	};
 	const linkQuery = isLinkQuery(query);
 	return (
 		<div ref={paneRef} className="gui-pr-pane">
 			<PrWorkspace
 				narrow={narrow}
 				notice={error ? <div className="gui-pr-load-state gui-pr-error">{error}</div> : undefined}
-				itemLabel={selectedIssue === null ? t("pr select detail") : `#${selectedIssue}`}
+				itemLabel={activeIssue === null ? t("pr select detail") : `#${activeIssue}`}
 				filters={
 					<>
 						<input
 							value={labelFilter}
-							onChange={e => setLabelFilter(e.target.value)}
+							onChange={e => pickLabelFilter(e.target.value)}
 							placeholder={t("filter by label")}
 							aria-label={t("filter by label")}
 						/>
 						<input
 							value={authorFilter}
-							onChange={e => setAuthorFilter(e.target.value)}
+							onChange={e => pickAuthorFilter(e.target.value)}
 							placeholder={t("filter by author")}
 							aria-label={t("filter by author")}
 						/>
@@ -1944,8 +2345,12 @@ function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: s
 							ariaLabel={t("issues")}
 							value={state}
 							options={ISSUE_STATE_SEGMENTS}
-							onChange={setState}
+							onChange={pickState}
 						/>
+						<button type="button" className="gui-pane-action !w-auto px-2" disabled={loading} onClick={refresh}>
+							<Icon name="refresh" className={`h-3.5 w-3.5${loading ? " animate-spin" : ""}`} />
+							<span>{t("settings.refresh")}</span>
+						</button>
 					</>
 				}
 				list={
@@ -1965,21 +2370,38 @@ function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: s
 								<button
 									key={issue.number}
 									type="button"
-									className={`gui-changes-row gui-pr-list-row${selectedIssue === issue.number ? " gui-changes-row--active" : ""}`}
-									onClick={() => setSelectedIssue(issue.number)}
+									className={`gui-changes-row gui-pr-list-row${activeIssue === issue.number ? " gui-changes-row--active" : ""}`}
+									onClick={() => pickIssue(issue.number)}
 								>
-									<span
-										className={`gui-changes-badge ${isOpenState(issue.state) ? "gui-pr-badge--open" : "gui-pr-badge--merged"}`}
-									>
-										{isOpenState(issue.state) ? "O" : "C"}
-									</span>
 									<span className="gui-pr-list-copy">
-										<span className="gui-pr-list-title">
-											<span className="text-[var(--color-text-faint)]">#{issue.number}</span> {issue.title}
+										<span className="gui-pr-row-head">
+											<span
+												className={`gui-changes-badge ${isOpenState(issue.state) ? "gui-pr-badge--open" : "gui-pr-badge--merged"}`}
+											>
+												{isOpenState(issue.state) ? "O" : "C"}
+											</span>
+											<span className="gui-pr-row-number">#{issue.number}</span>
+											<span className="gui-pr-row-author">{issue.author?.login}</span>
+											<span className="gui-pr-row-time">{relTime(Date.parse(issue.updatedAt))}</span>
+										</span>
+										<span className="gui-pr-list-title" title={issue.title}>
+											{issue.title}
 										</span>
 										<span className="gui-pr-list-meta">
-											{issue.labels.slice(0, 2).map(label => (
-												<span key={label.name} className="gui-issue-label">
+											{issue.labels.slice(0, 3).map(label => (
+												<span
+													key={label.name}
+													className="gui-issue-label"
+													style={
+														label.color
+															? {
+																	background: `#${label.color}22`,
+																	color: `#${label.color}`,
+																	borderColor: `#${label.color}44`,
+																}
+															: undefined
+													}
+												>
 													{label.name}
 												</span>
 											))}
@@ -1989,7 +2411,6 @@ function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: s
 													{issue.comments.length}
 												</span>
 											)}
-											<span>{new Date(issue.updatedAt).toLocaleDateString()}</span>
 										</span>
 									</span>
 								</button>
@@ -2006,8 +2427,8 @@ function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: s
 				}
 				detail={
 					issues ? (
-						selectedIssue !== null ? (
-							<IssueDetail key={selectedIssue} rpc={rpc} cwd={cwd} number={selectedIssue} onChanged={load} />
+						activeIssue !== null ? (
+							<IssueDetail key={activeIssue} rpc={rpc} cwd={cwd} number={activeIssue} onChanged={refresh} />
 						) : (
 							<div className="gui-pr-detail-empty">{t("pr select detail")}</div>
 						)
@@ -2020,6 +2441,14 @@ function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: s
 					)
 				}
 			/>
+			<div className="gui-pr-footbar">
+				<span>
+					{filteredIssues.length} {t("issues")}
+				</span>
+				<span>
+					{t("pr updated at")} {loadedAt !== null ? new Date(loadedAt).toLocaleTimeString() : "—"}
+				</span>
+			</div>
 		</div>
 	);
 }
@@ -2056,7 +2485,13 @@ export function PrCenter({ rpc, cwd }: { rpc: RpcClient; cwd: string }): ReactNo
 		}
 	});
 	// 搜索词在两个子页间共享：切换 tab 不换词，列表各自解释（编号/标题/链接）。
-	const [query, setQuery] = useState("");
+	// Persisted with the tab choice — leaving and returning to the board
+	// restores the scan the reader was in the middle of.
+	const [query, setQueryState] = useState(() => readStorage("musepi-gui-prcenter-query") ?? "");
+	const setQuery = (next: string): void => {
+		setQueryState(next);
+		writeStorage("musepi-gui-prcenter-query", next);
+	};
 	const pick = (next: PrCenterTab): void => {
 		setTab(next);
 		try {
@@ -2068,14 +2503,6 @@ export function PrCenter({ rpc, cwd }: { rpc: RpcClient; cwd: string }): ReactNo
 	return (
 		<div className="flex h-full min-h-0 flex-col">
 			<div className="gui-pr-toolbar">
-				<div className="gui-pr-search-row">
-					<SearchField
-						className="gui-pr-search"
-						value={query}
-						onChange={setQuery}
-						placeholder={t("general.prSearchPlaceholder")}
-					/>
-				</div>
 				<div className="gui-pane-subtabs" role="tablist" aria-label={t("settings.pullRequests")}>
 					<button
 						type="button"
@@ -2095,6 +2522,14 @@ export function PrCenter({ rpc, cwd }: { rpc: RpcClient; cwd: string }): ReactNo
 					>
 						{t("issues")}
 					</button>
+				</div>
+				<div className="gui-pr-search-row">
+					<SearchField
+						className="gui-pr-search"
+						value={query}
+						onChange={setQuery}
+						placeholder={t("general.prSearchPlaceholder")}
+					/>
 				</div>
 			</div>
 			<div className="flex min-h-0 flex-1 flex-col">
