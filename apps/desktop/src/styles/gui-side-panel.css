@@ -806,24 +806,34 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	/* The other axis is declared too: `auto` there would let a long
 	 * child widen the container instead of clipping. */
 	overflow-x: clip;
-	/* Nested scrollers: this grid and the pane list both scroll. Isolate
-	 * this one and reserve a gutter so its bar stays inside the grid and
-	 * does not sit on top of the list's bar or the last column of tiles. */
+	/* Nested scrollers: this grid and the pane list both scroll. No stable
+	 * gutter here: a reserved gutter shrinks the content box from the right
+	 * only, so every centred short row sat half a gutter left of the panel's
+	 * centre line (measured: the lone ghost tile 5px left of centre with both
+	 * gutters reserved). Without it the bar overlays the 10px end padding
+	 * when the grid actually scrolls — inside the padding, off the tiles. */
 	position: relative;
 	z-index: 0;
 	isolation: isolate;
 	overscroll-behavior: contain;
-	scrollbar-gutter: stable;
 }
 
 
 
 /* The HeightMorph wrapper around the grid (panel.tsx): its height is the
  * spring's property while a morph runs, the grid inside keeps its own rules.
- * Plain block otherwise, so at rest it is exactly the grid's height. */
+ * Plain block otherwise, so at rest it is exactly the grid's height.
+ *
+ * The negative end margin is the pane scroller's stable gutter, bought back:
+ * `.gui-side-panel-scroll` reserves a right gutter, which shifts this whole
+ * content box — and with it any centred tile row — half a gutter left of the
+ * panel's centre. Extending the wrapper back over that gutter by the shared
+ * scrollbar-width token re-centres the grid on the panel; the extension is
+ * transparent, and the grid inside is centred with auto margins either way. */
 .gui-bot-tiles-morph {
 	display: block;
 	min-width: 0;
+	margin-inline-end: calc(var(--mp-scrollbar-width, 5px) * -1);
 }
 
 /* Pin/unpin/main morph: the three zones the face travels between carry a
