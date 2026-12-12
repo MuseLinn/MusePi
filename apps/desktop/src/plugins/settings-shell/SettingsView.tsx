@@ -1,4 +1,3 @@
-import type { StreamEvent } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -398,13 +397,25 @@ export function SettingsView({
 								const tab = extTabFor(id);
 								if (!tab) return null;
 								const isActive = id === activeSection;
+								// Fill pages (model/skills) size their internal panes with
+								// flex:1/min-height:0 against the content column, so the
+								// keep-alive wrapper must pass a bounded height down — a
+								// plain block wrapper leaves the section root unbounded and
+								// the surface clips it with no way to scroll.
+								const isFill = id === "model" || id === "skills";
 								return (
 									<div
 										key={id}
 										hidden={!isActive}
 										inert={!isActive || undefined}
 										aria-hidden={!isActive || undefined}
-										style={isActive ? undefined : { display: "none" }}
+										style={
+											!isActive
+												? { display: "none" }
+												: isFill
+													? { display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0 }
+													: undefined
+										}
 									>
 										<SlotComponentMount
 											item={tab}

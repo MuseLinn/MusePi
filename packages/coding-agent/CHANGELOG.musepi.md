@@ -448,6 +448,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **模型与供应商、扩展与诊断恢复滚动：角色模型等内部区域不再被裁切**：这两个整页填充的设置页此前滚不动——分区保活的包裹层没有把有界高度传给页面根部，页面根部的 flex 拉伸失效，内容按自然高度撑开后被外层卡面裁掉：模型页的角色模型列表直接看不见，扩展页的能力清单同样滚不到底。现在激活的填充页包裹层按弹性列布局把剩余高度传下去，页面根部恢复有界，内部列表各自滚动。
+  - EN: Models & providers and Extensions & diagnostics scroll again: role models and other inner regions are no longer clipped. These two full-height settings pages could not scroll — the section keep-alive wrapper never passed a bounded height to the page root, so the root's flex sizing collapsed, content grew to its natural height and the surface clipped it: the role-model list on the Models page was simply gone. The active fill page's wrapper now hands the remaining height down as a flex column, page roots are bounded again, and inner lists scroll on their own.
 - **设置总览卡去掉渐变底：跟输入框与胶囊按钮同一套平色液态玻璃面**：总览页的状态卡、提醒行和快捷入口还留着早先的对角渐变洗层（`--glass-sheen`），大卡面上读成一块斜向渐变面板，和已经改过的输入框、胶囊按钮不是一个质感。现在卡面只剩 on-pane 的平色底 + 材质边缘光带，和输入框「不叠渐变洗层」的配方一致；静止时也不再垫一层外投影。
   - EN: The settings overview cards lost their gradient wash: the same flat liquid-glass face as the inputs and capsule buttons. The status cards, attention rows and quick links still wore the older diagonal sheen gradient (`--glass-sheen`), which at card scale read as a slanted gradient panel rather than the material the inputs and capsule buttons already moved to. The faces are now the flat on-pane tint plus the material's edge bands alone, matching the inputs' no-sheen recipe, and the resting outer drop shadow is gone too.
 

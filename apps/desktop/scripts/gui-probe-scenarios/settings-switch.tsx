@@ -60,6 +60,52 @@ const rpc = {
 	addEventListener: () => () => {},
 } as unknown as RpcClient;
 
+/** Fill-mode fixture (model pane shape): tall body that must scroll inside a
+ *  bounded pane, not stretch the surface. */
+const fillFixtureCode = [
+	`const React = window.MusePiReact;`,
+	`export default function ProbeModel() {`,
+	`  const rows = [];`,
+	`  for (let i = 0; i < 40; i++) rows.push(React.createElement("div", { key: i }, "ROLE-" + i));`,
+	`  return React.createElement("div", { className: "gui-model-pane" },`,
+	`    React.createElement("div", { className: "gui-model-tabs" }, "TABS"),`,
+	`    React.createElement("div", { className: "gui-model-pane-body" },`,
+	`      React.createElement("div", { className: "probe-tall" }, rows),`,
+	`      React.createElement("div", { className: "probe-bottom" }, "BOTTOM")));`,
+	`}`,
+].join("\n");
+
+const fillRpc = {
+	request: async (method: string) => {
+		if (method === "extensions.list") {
+			return {
+				extensions: [],
+				tabs: [],
+				providers: [],
+				components: [
+					{
+						slot: "settings.section",
+						extensionId: "probe-model",
+						id: "model",
+						label: "Probe Model",
+						icon: "eye",
+						order: -10,
+						code: fillFixtureCode,
+					},
+				],
+				toolViews: [],
+				widgets: [],
+				statusBarSegments: [],
+				slots: { exact: [], prefixes: [] },
+			};
+		}
+		if (method === "providers.list") return { oauth: [], api: [] };
+		if (method === "models.listCustom") return { providers: {} };
+		return {};
+	},
+	addEventListener: () => () => {},
+} as unknown as RpcClient;
+
 export default {
 	"settings-switch-keepalive": {
 		async render(root) {
@@ -101,6 +147,49 @@ export default {
 			pageBKeptHidden: 1,
 			pageACount: 1,
 			pageBCount: 1,
+		},
+	},
+	// Fill pages (model/skills): the keep-alive wrapper must pass a bounded
+	// height to the section root, or its flex:1/min-height:0 panes size to
+	// content and the surface clips them with no scrollbar anywhere.
+	"settings-fill-bounded-height": {
+		async render(root) {
+			await mount(
+				<div style={{ width: 840, height: 640 }}>
+					<SettingsView
+						rpc={fillRpc}
+						sessionId={null}
+						settingsShell={{ providerEvent: null, onBack: () => {}, initialSection: "model" }}
+					/>
+				</div>,
+				root,
+			);
+			await sleep(600);
+		},
+		async measure(body) {
+			const content = body.querySelector<HTMLElement>(".gui-settings-content");
+			const pane = body.querySelector<HTMLElement>(".gui-model-pane");
+			const paneBody = body.querySelector<HTMLElement>(".gui-model-pane-body");
+			const bottom = body.querySelector<HTMLElement>(".probe-bottom");
+			if (paneBody) paneBody.scrollTop = paneBody.scrollHeight;
+			const paneRect = pane?.getBoundingClientRect();
+			const bodyRect = paneBody?.getBoundingClientRect();
+			const bottomRect = bottom?.getBoundingClientRect();
+			return {
+				fillClass: content?.classList.contains("gui-settings-content--fill") ? 1 : 0,
+				paneHeight: paneRect ? Math.round(paneRect.height) : -1,
+				bodyScrollRange: paneBody ? paneBody.scrollHeight - paneBody.clientHeight : -1,
+				bottomVisible:
+					bodyRect && bottomRect && bottomRect.bottom <= bodyRect.bottom + 2 && bottomRect.top >= bodyRect.top - 2
+						? 1
+						: 0,
+			};
+		},
+		expect: {
+			fillClass: 1,
+			paneHeight: { min: 200, max: 640 },
+			bodyScrollRange: { min: 100 },
+			bottomVisible: 1,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
