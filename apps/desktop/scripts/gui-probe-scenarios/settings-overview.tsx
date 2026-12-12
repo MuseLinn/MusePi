@@ -79,6 +79,17 @@ function extraMeasure(body: ParentNode) {
 			const card = body.querySelector<HTMLElement>(".gui-overview-card");
 			return card && getComputedStyle(card).boxShadow.includes("inset") ? 1 : 0;
 		})(),
+		// No gradient wash: the diagonal sheen layer that used to ride these
+		// faces (on ::before, so the element's own background reads clean
+		// either way) is gone — the flat on-pane tint carries the face, like
+		// the inputs. Both layers must measure "none".
+		cardGradientFree: (() => {
+			const card = body.querySelector<HTMLElement>(".gui-overview-card");
+			if (!card) return "missing";
+			const own = getComputedStyle(card).backgroundImage;
+			const sheen = getComputedStyle(card, "::before").backgroundImage;
+			return own === "none" && sheen === "none" ? "none" : `own=${own} before=${sheen}`;
+		})(),
 	};
 }
 
@@ -125,6 +136,7 @@ const scenarios = {
 			// on the glass face.
 			statCount: 6,
 			cardHasInsetEdge: 1,
+			cardGradientFree: "none",
 			linkCount: 6,
 			attentionCount: 1,
 			overflowX: { max: 0 },
@@ -153,6 +165,7 @@ const scenarios = {
 			// card above already carries that state), leaving five cards.
 			statCount: 5,
 			cardHasInsetEdge: 1,
+			cardGradientFree: "none",
 			linkCount: 6,
 			overflowX: { max: 0 },
 		},

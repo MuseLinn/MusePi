@@ -8,10 +8,15 @@
  * pane): a control inside an opaque card cannot frost its own backdrop, so
  * it takes one more tint step of the shared neutral (`--glass-on-pane-tint`)
  * plus the material's own 1px edge — both lit bands, two dark sides, the dim
- * bevel — never a border. The old flat faces (1px border + raised-surface
- * mix + radius-lg) read as plain white boxes next to the glass shell; the
- * dsbot overview this page now follows gets its finish from exactly this
- * edge, so the recipe is shared here rather than restated per card.
+ * bevel — never a border. Flat fill, no sheen wash: the diagonal
+ * `--glass-sheen` gradient that rode these cards read as a cheap gradient
+ * panel at card scale, and the inputs (`gui-input`: "No sheen wash") and the
+ * composer capsule family have already dropped it — the material's edge is
+ * what separates a card from the page, not a wash behind the content. The
+ * old flat faces (1px border + raised-surface mix + radius-lg) read as plain
+ * white boxes next to the glass shell; the dsbot overview this page now
+ * follows gets its finish from exactly this edge, so the recipe is shared
+ * here rather than restated per card.
  */
 
 /* Attention row: icon tile + title/body stack + one action, on the glass
@@ -39,31 +44,9 @@
 		inset 1px 0 0 var(--glass-pane-side),
 		inset -1px 0 0 var(--glass-pane-side),
 		inset 0 -1px 0 var(--glass-pane-band),
-		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent),
-		0 1px 3px oklch(0 0 0 / 8%);
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
 	color: var(--color-text);
 	font: inherit;
-}
-
-/* The diagonal sheen wash, clipped to the card and under the content — the
- * composer-chip material's own pass (gui-composer.css). */
-.gui-overview-attention::before,
-.gui-overview-card::before,
-.gui-overview-link::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	background: var(--glass-sheen);
-	pointer-events: none;
-	z-index: 0;
-}
-
-.gui-overview-attention > *,
-.gui-overview-card > *,
-.gui-overview-link > * {
-	position: relative;
-	z-index: 1;
 }
 
 .gui-overview-attention {
