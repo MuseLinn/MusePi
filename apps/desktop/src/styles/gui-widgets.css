@@ -5729,9 +5729,11 @@
 }
 
 /* A collapsed stack's deepest shell peeks 12px below its card, so an action
- * row under a stack starts below the peek plus the usual 6px gap — without
- * this the shell's bottom edge printed across the pill's top. */
-.gui-notification-item[data-stack="true"]:has(> .gui-notification-row-actions)
+ * row under a collapsed head starts below the peek plus the usual 6px gap —
+ * without this the shell's bottom edge printed across the pill's top. Keyed
+ * on the face's collapsed marker, not `data-stack`: an expanded stack's
+ * rows carry `data-stack` too but mount no shells, and must keep the 6px. */
+.gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-collapsed-stack="true"])
 	> .gui-notification-row-actions {
 	margin-top: 18px;
 }
