@@ -367,6 +367,7 @@ import { ConnectorRequestService } from "./services/connector-request-service";
 import { ConnectorService } from "./services/connector-service";
 import { CreationService } from "./services/creation-service";
 import { CredentialService } from "./services/credential-service";
+import { DeepseekChatImportService } from "./services/deepseek-chat-import-service";
 import { DesignSystemsService } from "./services/design-systems-service";
 import { DiagnosticsService } from "./services/diagnostics-service";
 import { EditorService } from "./services/editor-service";
@@ -403,7 +404,6 @@ import { SessionService } from "./services/session-service";
 import { SettingsService } from "./services/settings-service";
 import { SpeechService } from "./services/speech-service";
 import { SummaryService } from "./services/summary-service";
-import { DeepseekChatImportService } from "./services/deepseek-chat-import-service";
 import { TerminalService, type TerminalServiceDeps } from "./services/terminal-service";
 import { UsageService } from "./services/usage-service";
 import { ViewStoreService } from "./services/view-store-service";
@@ -5821,14 +5821,10 @@ export class DaemonServer {
 					);
 			}
 			case "terminal.attach": {
-				return this.#services
-					.get<TerminalService>("terminal")
-					.attach((params ?? {}) as { id: string }, conn);
+				return this.#services.get<TerminalService>("terminal").attach((params ?? {}) as { id: string }, conn);
 			}
 			case "terminal.detach": {
-				return this.#services
-					.get<TerminalService>("terminal")
-					.detach((params ?? {}) as { id: string }, conn);
+				return this.#services.get<TerminalService>("terminal").detach((params ?? {}) as { id: string }, conn);
 			}
 			case "terminal.input": {
 				return this.#services
@@ -5844,9 +5840,7 @@ export class DaemonServer {
 				return this.#services.get<TerminalService>("terminal").close((params ?? {}) as { id: string });
 			}
 			case "terminal.list": {
-				return this.#services
-					.get<TerminalService>("terminal")
-					.list((params ?? {}) as { sessionId?: string });
+				return this.#services.get<TerminalService>("terminal").list((params ?? {}) as { sessionId?: string });
 			}
 			case "terminal.handBack": {
 				return this.#services

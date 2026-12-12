@@ -22,10 +22,7 @@ afterEach(() => {
 	for (const dir of cleanup.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-async function expectReason(
-	promise: Promise<unknown>,
-	reason: DeepseekChatImportFailureReason,
-): Promise<void> {
+async function expectReason(promise: Promise<unknown>, reason: DeepseekChatImportFailureReason): Promise<void> {
 	try {
 		await promise;
 		throw new Error("should have thrown");

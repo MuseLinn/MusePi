@@ -395,9 +395,7 @@ function buildRegistry(): HostServices {
 	);
 	// ArchiveService：无宿主依赖（本测试不发起归档），仅需认领路由参与闭包。
 	services.register(new ArchiveService({ archivesDir: () => join(mkdtempSync(join(tmpdir(), "musepi-arch-")), "z") }));
-	services.register(
-		new DeepseekChatImportService({ hostCwd: () => undefined, accountToken: () => undefined }),
-	);
+	services.register(new DeepseekChatImportService({ hostCwd: () => undefined, accountToken: () => undefined }));
 	// WorkspaceService：注册表文件指向隔离 temp，仅认领路由（本测试不触会话）。
 	services.register(
 		new WorkspaceService({
