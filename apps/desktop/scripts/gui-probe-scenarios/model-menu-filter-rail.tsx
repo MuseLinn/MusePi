@@ -90,7 +90,11 @@ function snapshot(body: ParentNode) {
 		railItems: body.querySelectorAll("[data-rail-key]").length,
 		railLabels: [...body.querySelectorAll(".gui-model-rail-label")].map(node => (node.textContent ?? "").trim()),
 		railAriaLabels: [...body.querySelectorAll("[data-rail-key]")].map(node => node.getAttribute("aria-label") ?? ""),
-		railIconCount: [...body.querySelectorAll("[data-rail-key]")].filter(node => node.querySelector("svg") !== null).length,
+		// A row's mark is a brand svg for known providers, or the initials
+		// chip for unknown ones (this fixture's alpha/beta/… are all unknown).
+		railIconCount: [...body.querySelectorAll("[data-rail-key]")].filter(
+			node => node.querySelector("svg") !== null || node.querySelector(".gui-model-brand-initials") !== null,
+		).length,
 		thumbWidth: Math.round(body.querySelector<HTMLElement>(".gui-model-rail-thumb")?.getBoundingClientRect().width ?? 0),
 		railSelected: body.querySelectorAll(".gui-model-rail-item[aria-selected='true']").length,
 		activeKey: active?.getAttribute("data-rail-key") ?? "",
@@ -105,7 +109,9 @@ function snapshot(body: ParentNode) {
 		expanded: [...body.querySelectorAll(".gui-model-sec-head")].map(node => node.getAttribute("aria-expanded")),
 		rows: body.querySelectorAll(".gui-model-opt").length,
 		providers: [...body.querySelectorAll(".gui-model-opt")].map(node => node.getAttribute("data-provider") ?? ""),
-		rowBrands: body.querySelectorAll(".gui-model-opt > svg").length,
+		rowBrands:
+			body.querySelectorAll(".gui-model-opt > svg").length +
+			body.querySelectorAll(".gui-model-opt > .gui-model-brand-initials").length,
 		rowHeight: Math.round(body.querySelector<HTMLElement>(".gui-model-opt")?.getBoundingClientRect().height ?? 0),
 		menuWidth: body.querySelector<HTMLElement>(".gui-model-menu")?.offsetWidth ?? 0,
 		// Shortcut rows (favorites / recents) carry the provider line; provider

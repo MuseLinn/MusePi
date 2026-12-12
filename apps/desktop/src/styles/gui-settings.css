@@ -509,6 +509,22 @@
 /* The traveling wash itself is the shared `.gui-slide-thumb` (see
  * lib/use-sliding-thumb.ts); the model rail's span carries both classes. */
 
+/* Unknown/custom provider mark: initials in a squircle chip (size and
+ * font-size come inline from ModelBrandIcon; this owns the shape). */
+.gui-model-brand-initials {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	border-radius: 27%;
+	background: color-mix(in oklab, var(--color-text) 12%, transparent);
+	color: var(--color-text-muted);
+	font-weight: 650;
+	line-height: 1;
+	letter-spacing: 0.02em;
+	user-select: none;
+}
+
 .gui-model-rail-item {
 	position: relative;
 	z-index: 1;

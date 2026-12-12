@@ -57,16 +57,15 @@ import XiaomiMiMo from "@lobehub/icons/es/XiaomiMiMo";
 import Yi from "@lobehub/icons/es/Yi";
 import ZenMux from "@lobehub/icons/es/ZenMux";
 import Zhipu from "@lobehub/icons/es/Zhipu";
-import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { memo } from "react";
 import { useBrandIconStyle } from "../lib/brand-icon-style";
 
 /**
  * Provider → Lobe Icons brand component mapping. Renders the brand logo
- * (Mono variant) for known providers, or a fallback oc-icons `ai-agent`
- * icon when the provider is unknown. Used in the model selector capsule
- * segment, the filter rail and the model menu rows.
+ * (Mono variant) for known providers, or an initials chip derived from
+ * the provider name when it is unknown/custom. Used in the model selector
+ * capsule segment, the filter rail and the model menu rows.
  *
  * Memoised: a catalog list mounts one per row, and re-rendering a row must not
  * re-run the preference store read behind every brand mark.
@@ -94,8 +93,38 @@ export const ModelBrandIcon = memo(function ModelBrandIcon({
 	const pair = brandFor(provider, modelId);
 	const BrandIcon = style === "color" ? (pair?.color ?? pair?.mono) : pair?.mono;
 	if (BrandIcon) return <BrandIcon size={size} className="flex-shrink-0" />;
-	return <Icon name="ai-agent" className="flex-shrink-0" style={{ width: size, height: size }} />;
+	// Unknown/custom provider: an initials chip derived from the provider
+	// name instead of one generic glyph shared by every custom provider —
+	// in the rail the letters are the only identity a custom entry has.
+	// (The pattern fallback above already claimed every model-id family
+	// token, so what reaches here is genuinely unbranded.)
+	return (
+		<span
+			className="gui-model-brand-initials"
+			style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * 0.58)) }}
+			aria-hidden="true"
+		>
+			{providerInitials(provider)}
+		</span>
+	);
 });
+
+/** Up to two initials from a provider name: first letter of the first two
+ *  separator-delimited words, uppercased ("my-provider" → "MP", "acme" →
+ *  "A"). A name with no separators (incl. CJK) contributes its first
+ *  character. Empty/degenerate names fall back to "?". */
+export function providerInitials(provider: string): string {
+	const parts = provider
+		.trim()
+		.split(/[\s\-_/.]+/)
+		.filter(Boolean);
+	if (parts.length === 0) return "?";
+	const initials = parts
+		.slice(0, 2)
+		.map(part => [...part][0] ?? "")
+		.join("");
+	return initials ? initials.toLocaleUpperCase() : "?";
+}
 
 type BrandComponent = (props: { size?: number; className?: string }) => ReactNode;
 interface BrandPair {

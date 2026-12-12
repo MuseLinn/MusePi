@@ -466,6 +466,9 @@
 /* Destinations scroll: a pin-heavy rail must not push 设置 / collapse out of
  * reach, so only the middle band scrolls (fade-mask track, no scrollbar). */
 .gui-rail-scroll {
+	position: relative;
+	--slide-thumb-bg: var(--color-accent-soft);
+	--slide-thumb-radius: var(--radius-md);
 	flex: 1;
 	min-height: 0;
 	width: 100%;
@@ -524,9 +527,17 @@
 	outline-offset: 1px;
 }
 
-.gui-rail-btn--active {
-	background: var(--color-accent-soft);
-	border-color: var(--color-accent-bd);
+/* The traveling thumb behind the active row IS its fill (accent-soft via
+ * --slide-thumb-bg on the scroll band); the row keeps only the accent
+ * text, and rows paint above the thumb. */
+.gui-rail-scroll .gui-rail-btn {
+	z-index: 1;
+}
+
+.gui-rail-btn--active,
+.gui-rail-btn--active:hover {
+	background: transparent;
+	border-color: transparent;
 	color: var(--color-accent);
 }
 

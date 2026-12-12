@@ -5,6 +5,7 @@ import { Icon } from "@musepi/client-ui-primitives";
 import { type IconInput, MorphIcon } from "morphicons/react";
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type GitUser, readGitUser } from "../lib/git-user";
+import { useSlidingThumb } from "../lib/use-sliding-thumb";
 import { onUserAvatarChanged, readUserAvatarPrefs, type UserAvatarPrefs } from "../lib/user-avatar";
 import { PunkAvatar } from "./avatar-presets";
 import { BrandOrb } from "./BrandOrb";
@@ -76,6 +77,7 @@ function RailButton({
 			title={expanded ? undefined : label}
 			aria-label={label}
 			aria-current={item.active ? "page" : undefined}
+			data-thumb-active={item.active ? "" : undefined}
 			data-rail-destination={item.id}
 			data-rail-panel={item.panelId}
 			onClick={item.onSelect}
@@ -438,6 +440,11 @@ export function AppRail({
 	};
 	const [moreOpen, setMoreOpen] = useState(false);
 	const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+	// One traveling wash for the destinations (shared sliding-thumb
+	// mechanism): switching pages slides it between rows instead of
+	// repainting a second row's background. The account/footer actions
+	// below the scroll band are not destinations and never take it.
+	const thumb = useSlidingThumb(destinations.find(d => d.active)?.id ?? null);
 	// Visibility is derived here from the host's pinned set: `home` and the
 	// active destination always show; everything unpinned hides behind More.
 	const visibleDestinations = customizable
@@ -488,7 +495,8 @@ export function AppRail({
 			) : (
 				<div className="gui-rail-top" aria-hidden="true" />
 			)}
-			<div className="gui-rail-scroll">
+			<div className="gui-rail-scroll" ref={thumb.setRoot} onScroll={thumb.onScroll}>
+				<span className="gui-slide-thumb" ref={thumb.thumbRef} aria-hidden="true" />
 				{visibleDestinations.map(item => (
 					<RailButton
 						key={item.id}
