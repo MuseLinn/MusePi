@@ -81,6 +81,12 @@ describe("MarketplaceCard", () => {
 		expect(html).toContain('alt=""');
 	});
 
+	it("renders a declared emoji glyph as itself instead of a generic vector icon", () => {
+		const html = renderToStaticMarkup(<MarketplaceCard entry={makeEntry({ name: "zzz-nomatch", icon: "🧠" })} />);
+		expect(html).toContain("mp-entry-icon-glyph");
+		expect(html).toContain("🧠");
+	});
+
 	it("renders the version stamp with the v-prefix", () => {
 		const html = renderToStaticMarkup(<MarketplaceCard entry={makeEntry()} />);
 		expect(html).toContain("v1.2.3");

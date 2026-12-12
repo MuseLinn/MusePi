@@ -44,11 +44,11 @@ import {
  * runtime into the browser bundle — the client-core is a peer over a
  * WebSocket and shouldn't carry the host's plugin discovery layer.
  *
- * `icon` may name a vector icon (`"lucide:wrench"` or `"wrench"`) or an
- * http(s)/file artwork URI. Other identifier-like values
- * (`"tabler:test-pipe"`) map through the same keyword table. Emoji and
- * arbitrary glyphs use the consistent lucide fallback so one catalog entry
- * cannot break the visual language.
+ * `icon` may name a vector icon (`"lucide:wrench"` or `"wrench"`), carry an
+ * http(s)/file artwork URI, or be a declared text glyph (emoji, symbol).
+ * `MarketplaceEntryIcon` renders artwork as an image and a glyph as itself;
+ * identifiers resolve through the keyword table below. The resolver alone
+ * (no renderer) falls back to Lucide for anything it cannot name.
  */
 export interface MarketplaceCardEntry {
 	name: string;

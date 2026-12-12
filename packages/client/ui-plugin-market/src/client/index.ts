@@ -4,6 +4,8 @@ export type { MarketplaceCardProps } from "./MarketplaceCard";
 export { MarketplaceCard } from "./MarketplaceCard";
 export type { MarketplaceCollectionsProps } from "./MarketplaceCollections";
 export { MarketplaceCollections } from "./MarketplaceCollections";
+export type { MarketplaceEntryIconProps } from "./MarketplaceEntryIcon";
+export { MarketplaceEntryIcon } from "./MarketplaceEntryIcon";
 export type { MarketplaceGridProps } from "./MarketplaceGrid";
 export { MarketplaceGrid } from "./MarketplaceGrid";
 export type { MarketplaceVersionChoiceProps } from "./MarketplaceVersionChoice";

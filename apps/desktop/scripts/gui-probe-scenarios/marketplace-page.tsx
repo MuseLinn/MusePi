@@ -55,6 +55,7 @@ const SHIPPED_ENTRIES = [
 		name: "superpowers",
 		description: "Core skills library for Claude Code: TDD, debugging, collaboration patterns",
 		version: "7.0.2",
+		icon: "https://raw.githubusercontent.com/obra/superpowers/v7.0.2/assets/app-icon.png",
 		installed: true,
 		installedVersion: "7.0.2",
 		marketplace: "superpowers-dev",
@@ -64,6 +65,7 @@ const SHIPPED_ENTRIES = [
 		description: "Keep your coding agent up to date with the latest web best practices",
 		version: "1.0.3",
 		latestVersion: "1.0.4",
+		icon: "https://raw.githubusercontent.com/GoogleChrome/modern-web-guidance/v1.0.4/assets/logo.png",
 		installed: true,
 		installedVersion: "1.0.3",
 		updateAvailable: true,
@@ -71,12 +73,34 @@ const SHIPPED_ENTRIES = [
 	},
 ];
 
+// Icons are the manifests' real declared glyphs.
 const BUNDLED_POOL = [
-	{ name: "memory", description: "记忆设置页", installed: true, marketplace: "bundled", bundled: true },
-	{ name: "index-library", description: "索引库设置页", installed: true, marketplace: "bundled", bundled: true },
-	{ name: "file-workspace", description: "文件工作区", installed: true, marketplace: "bundled", bundled: true },
-	{ name: "browser-ui", description: "受管浏览器", installed: true, marketplace: "bundled", bundled: true },
-	{ name: "panel", description: "右侧面板外壳", installed: true, marketplace: "bundled", bundled: true },
+	{ name: "memory", description: "记忆设置页", icon: "◈", installed: true, marketplace: "bundled", bundled: true },
+	{
+		name: "index-library",
+		description: "索引库设置页",
+		icon: "📚",
+		installed: true,
+		marketplace: "bundled",
+		bundled: true,
+	},
+	{
+		name: "file-workspace",
+		description: "文件工作区",
+		icon: "▤",
+		installed: true,
+		marketplace: "bundled",
+		bundled: true,
+	},
+	{
+		name: "browser-ui",
+		description: "受管浏览器",
+		icon: "🌐",
+		installed: true,
+		marketplace: "bundled",
+		bundled: true,
+	},
+	{ name: "panel", description: "右侧面板外壳", icon: "▥", installed: true, marketplace: "bundled", bundled: true },
 ];
 
 const page = (node: ReactNode) => (
@@ -163,6 +187,11 @@ const scenarios = {
 				// version the update delivers, not the stale catalog string.
 				updateLabel: body.querySelector(".mp-card-version")?.textContent?.trim() ?? null,
 				updateBadges: body.querySelectorAll(".mp-card-badge--update").length,
+				// Covers draw each member's own mark: artwork logos for the
+				// marketplace pair, declared glyphs for bundled members — never
+				// a row of identical generic cubes.
+				coverArtwork: body.querySelectorAll(".mpc-card-art .mp-entry-icon-artwork").length,
+				coverGlyphs: body.querySelectorAll(".mpc-card-art .mp-entry-icon-glyph").length,
 			};
 		},
 		expect: {
@@ -172,6 +201,8 @@ const scenarios = {
 			bundledCards: 0,
 			updateLabel: "v1.0.3 → v1.0.4",
 			updateBadges: 1,
+			coverArtwork: 2,
+			coverGlyphs: 5,
 		},
 	},
 	"market-bundled-sheet": {
@@ -200,6 +231,7 @@ const scenarios = {
 				buttonOpeners: body.querySelectorAll("button.mpc-sheet-open").length,
 				installedBadges: body.querySelectorAll(".mpc-sheet-installed").length,
 				installAllDisabled: installAll?.hasAttribute("disabled") ?? null,
+				sheetGlyphs: body.querySelectorAll(".mpc-sheet-icon .mp-entry-icon-glyph").length,
 			};
 		},
 		expect: {
@@ -208,6 +240,7 @@ const scenarios = {
 			buttonOpeners: 0,
 			installedBadges: 3,
 			installAllDisabled: true,
+			sheetGlyphs: 3,
 		},
 	},
 	"marketplace-detail-loading": {

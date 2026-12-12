@@ -1,12 +1,8 @@
 import { t } from "@musepi/client-locale/client";
 import { Check, Download, RefreshCw, Star } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import {
-	hasDesignSystemContent,
-	type MarketplaceCardAction,
-	type MarketplaceCardEntry,
-	resolveCardIcon,
-} from "./types";
+import type { ReactNode } from "react";
+import { MarketplaceEntryIcon } from "./MarketplaceEntryIcon";
+import { hasDesignSystemContent, type MarketplaceCardAction, type MarketplaceCardEntry } from "./types";
 import "./marketplace-visual.css";
 
 /**
@@ -52,10 +48,6 @@ export function MarketplaceCard({
 	className,
 	index = 0,
 }: MarketplaceCardProps): ReactNode {
-	const Icon = resolveCardIcon(entry);
-	const [brokenArtwork, setBrokenArtwork] = useState<string | null>(null);
-	const iconValue = entry.icon?.trim();
-	const artworkUri = iconValue && /^(?:https?:\/\/|file:\/\/)/.test(iconValue) ? iconValue : null;
 	const isInstalled = entry.installed === true;
 	const isBusy = entry.busy === true;
 	const hasUpdate = isInstalled && entry.updateAvailable === true;
@@ -105,17 +97,7 @@ export function MarketplaceCard({
 				aria-label={`${entry.name} details`}
 			>
 				<span className="mp-card-icon" aria-hidden="true">
-					{artworkUri && brokenArtwork !== artworkUri ? (
-						<img
-							className="mp-card-artwork"
-							src={artworkUri}
-							alt=""
-							loading="lazy"
-							onError={() => setBrokenArtwork(artworkUri)}
-						/>
-					) : (
-						<Icon size={18} strokeWidth={1.75} />
-					)}
+					<MarketplaceEntryIcon entry={entry} size={18} strokeWidth={1.75} />
 				</span>
 				<span className="mp-card-body">
 					<span className="mp-card-head">

@@ -254,6 +254,35 @@ describe("MarketplaceGrid data flow", () => {
 		}
 	});
 
+	it("collection covers draw each member's own artwork or glyph, like the cards do", async () => {
+		const { root, div } = await mount({
+			entries: [
+				makeEntry({ name: "superpowers", icon: "https://example.com/superpowers.png" }),
+				makeEntry({ name: "modern-web-guidance", icon: "https://example.com/mwg.png" }),
+			],
+			collectionEntries: [
+				makeEntry({ name: "memory", marketplace: "bundled", bundled: true, installed: true, icon: "◈" }),
+				makeEntry({ name: "panel", marketplace: "bundled", bundled: true, installed: true, icon: "▥" }),
+			],
+			collections: [
+				{ id: "ship", title: "Ship", appRefs: ["superpowers", "modern-web-guidance"] },
+				{ id: "desk", title: "Desk", appRefs: ["memory", "panel"] },
+			],
+			onAction: () => {},
+		});
+		try {
+			// Hero is the first set: its cover tiles carry the artwork images.
+			const heroImgs = div.querySelectorAll(".mpc-card--hero .mpc-card-art-icon img.mp-entry-icon-artwork");
+			expect(heroImgs.length).toBe(2);
+			// The bundled set's cover tiles carry the declared glyphs.
+			const glyphs = div.querySelectorAll(".mpc-row .mpc-card-art-icon .mp-entry-icon-glyph");
+			expect(glyphs.length).toBe(2);
+			expect(div.textContent ?? "").toContain("◈");
+		} finally {
+			await unmount(root, div);
+		}
+	});
+
 	it("controlled mode mirrors entry prop updates without a client", async () => {
 		const entries = [makeEntry()];
 		const { root, div } = await mount({ entries, onAction: () => {} });

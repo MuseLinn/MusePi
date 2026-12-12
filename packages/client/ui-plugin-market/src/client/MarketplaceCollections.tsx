@@ -2,8 +2,8 @@ import { t } from "@musepi/client-locale/client";
 import type { CSSProperties, ReactNode } from "react";
 import { useState } from "react";
 import type { ResolvedCollection } from "./collections";
+import { MarketplaceEntryIcon } from "./MarketplaceEntryIcon";
 import type { MarketplaceCardAction, MarketplaceCardEntry } from "./types";
-import { resolveCardIcon } from "./types";
 import "./marketplace-collections.css";
 
 /**
@@ -72,18 +72,16 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 				aria-label={`${item.collection.title} — ${t("marketplace.collectionOpen")}`}
 			>
 				<span className="mpc-card-art" aria-hidden="true">
-					{item.entries.slice(0, hero ? 3 : 2).map((entry, i) => {
-						const Icon = resolveCardIcon(entry);
-						return (
-							<span className="mpc-card-art-icon" key={entry.name}>
-								<Icon
-									size={hero ? 20 : 16}
-									strokeWidth={1.7}
-									style={{ "--mpc-i": String(i) } as CSSProperties}
-								/>
-							</span>
-						);
-					})}
+					{item.entries.slice(0, hero ? 3 : 2).map((entry, i) => (
+						<span className="mpc-card-art-icon" key={entry.name}>
+							<MarketplaceEntryIcon
+								entry={entry}
+								size={hero ? 20 : 16}
+								strokeWidth={1.7}
+								style={{ "--mpc-i": String(i) } as CSSProperties}
+							/>
+						</span>
+					))}
 				</span>
 				<span className="mpc-card-body">
 					<span className="mpc-eyebrow">{t("marketplace.collectionEyebrow")}</span>
@@ -142,7 +140,6 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 						</header>
 						<ul className="mpc-sheet-list">
 							{open.entries.map(entry => {
-								const Icon = resolveCardIcon(entry);
 								const isInstalled = entry.installed === true;
 								// A bundled member ships with the app: there is no
 								// marketplace detail to open and nothing to install,
@@ -150,7 +147,7 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 								const face = (
 									<>
 										<span className="mpc-sheet-icon" aria-hidden="true">
-											<Icon size={18} strokeWidth={1.6} />
+											<MarketplaceEntryIcon entry={entry} size={18} strokeWidth={1.6} />
 										</span>
 										<span className="mpc-sheet-text">
 											<span className="mpc-sheet-name">{entry.name}</span>
