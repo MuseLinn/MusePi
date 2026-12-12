@@ -11,7 +11,7 @@
 import type { ReactNode } from "react";
 import { BoardPage } from "../../src/plugins/board-page/BoardPage";
 import { PrBoardPage } from "../../src/components/PrBoardPage";
-import { ScheduledTasksPage } from "../../src/components/ScheduledTasksPage";
+import { ScheduledTasksPage } from "../../src/plugins/scheduled-tasks/ScheduledTasksPage";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readBox } from "../gui-probe-helpers";
 

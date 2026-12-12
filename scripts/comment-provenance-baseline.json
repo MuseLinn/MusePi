@@ -28,7 +28,7 @@
 		"apps/desktop/src/components/ProjectActionsDialog.tsx": 1,
 		"apps/desktop/src/components/RewardOverlay.tsx": 1,
 		"apps/desktop/src/components/RightRail.tsx": 4,
-		"apps/desktop/src/components/ScheduledTasksPage.tsx": 11,
+		"apps/desktop/src/plugins/scheduled-tasks/ScheduledTasksPage.tsx": 11,
 		"apps/desktop/src/components/SessionList.tsx": 5,
 		"apps/desktop/src/components/SessionSearchBar.tsx": 3,
 		"apps/desktop/src/plugins/settings-shell/SettingsNav.tsx": 2,

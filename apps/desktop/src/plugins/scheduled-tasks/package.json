@@ -1,0 +1,13 @@
+{
+	"name": "musepi-scheduled-tasks",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Scheduled-tasks page destination: cron task list, editor and run history.",
+	"type": "module",
+	"musepi": {
+		"icon": "🗓️",
+		"label": "MusePi Scheduled Tasks",
+		"description": "The left-rail task-center page: scheduled tasks, their editor and run history.",
+		"extensions": ["./index.ts"]
+	}
+}

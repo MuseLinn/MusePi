@@ -86,6 +86,7 @@
 | Cordis 回合评审面板 | `apps/desktop/src/plugins/panel-review/index.ts`（`panel.tab.review`） | 同文件头部；宿主经 `review` 通道注入会话 entries、回合定位请求与打开文件回调，停用即移除入口、无宿主备用面 |
 | Cordis 轨迹面板 | `apps/desktop/src/plugins/panel-trajectory/index.ts`（`panel.tab.trajectory`） | 同文件头部；宿主经 `trajectory` 通道注入 entries 窗口、历史分页与分支导航回调，turn-map 数据派生仍由宿主 lib 共享，停用即移除入口、无宿主备用面 |
 | Cordis 看板页 | `apps/desktop/src/plugins/board-page/index.ts`（keyed `main`，key `board`） | 同文件头部；宿主经 page 通道注入返回/跳转消费/对话创建，停用即移除目的地（同能力中心）、无宿主备用页 |
+| Cordis 任务中心页 | `apps/desktop/src/plugins/scheduled-tasks/index.ts`（keyed `main`，key `scheduled`） | 同文件头部；宿主经 page 通道注入返回/预选任务/打开会话，停用即移除目的地（同能力中心）、无宿主备用页；二级面板仍独立贡献 |
 | Cordis 设置外壳 | `apps/desktop/src/plugins/settings-shell/index.ts`（`settings.shell`） | 同文件头部；宿主经 `settingsShell` 通道注入事件流/返回/落点/开会话/实例 pill，无宿主备用壳，分区页仍由 `settings.section` 贡献 |
 | Cordis 会话管理 | `apps/desktop/src/plugins/session-manager/index.ts`（`settings.section`，id `sessions`） | 同文件头部；接管内置会话设置页，插件缺失或编译失败时宿主回退 `SessionsSection` |
 | Cordis 连接器设置页 | `apps/desktop/src/plugins/connectors-settings/index.ts`（`settings.section`，id `connectors`） | 同文件头部；原位接管内置连接器页，停用/编译失败回退 `ConnectorsSection`；页面实现暂由宿主源持有、构建期内联 |

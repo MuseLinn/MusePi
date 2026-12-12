@@ -820,6 +820,13 @@ export interface BoardPageNavigation {
 	onJumpConsumed?(): void;
 	onChatCreate?(text: string): void;
 }
+/** Keyed `main` scheduled-tasks destination: back, the task to preselect on
+ *  open (chat schedule-card jump), and opening a run's session. */
+export interface ScheduledTasksPageNavigation {
+	onBack(): void;
+	initialTaskId?: string | null;
+	onOpenSession?(id: string): void;
+}
 export interface SlotComponentProps {
 	/** Host content the entry wraps (hoc slots only). A contribution must
 	 *  render it as-is; a fragment adds no box, so the owner's layout is
@@ -866,7 +873,12 @@ export interface SlotComponentProps {
 	/** Extension path that contributed this component. */
 	extensionId?: string;
 	/** Navigation contract for the full-page keyed-main (capability) mount. */
-	page?: CapabilityCenterPageNavigation | NotificationsPageNavigation | ArtifactsPageNavigation | BoardPageNavigation;
+	page?:
+		| CapabilityCenterPageNavigation
+		| NotificationsPageNavigation
+		| ArtifactsPageNavigation
+		| BoardPageNavigation
+		| ScheduledTasksPageNavigation;
 	/** Host-owned welcome and session surface contract for the keyed main conversation destination. */
 	chatView?: ChatViewProps;
 	/** The input card's full contract for conversation.composer.bar: the same props the

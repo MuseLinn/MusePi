@@ -15,7 +15,7 @@
   "apps/desktop/src/components/ManagedBrowserPane.tsx": 7,
   "apps/desktop/src/components/OnboardingOverlay.tsx": 5,
   "apps/desktop/src/components/RewardOverlay.tsx": 1,
-  "apps/desktop/src/components/ScheduledTasksPage.tsx": 6,
+  "apps/desktop/src/plugins/scheduled-tasks/ScheduledTasksPage.tsx": 6,
   "apps/desktop/src/components/SelectionToolbar.tsx": 1,
   "apps/desktop/src/components/SessionComposer.tsx": 1,
   "apps/desktop/src/plugins/settings-shell/SettingsNav.tsx": 10,

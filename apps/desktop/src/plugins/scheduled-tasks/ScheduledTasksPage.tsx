@@ -7,14 +7,14 @@ import {
 	ListChecks as ListChecksIcon,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { orderedWeekdayKeys, WEEKDAY_KEYS, weekStartIndex } from "../lib/appearance";
-import { pathBaseName, projectLabels } from "../lib/project-label";
-import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../lib/schedule-target";
-import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "../lib/scheduled-task-nav";
-import type { TaskCenterView } from "../lib/scheduled-task-types";
-import { MenuPopup } from "./MenuPopup";
-import { TaskBoardView, TaskCalendarView, TaskRunsView } from "./TaskCenterViews";
-import { WorkspacePageHeader } from "./WorkspacePageHeader";
+import { MenuPopup } from "../../components/MenuPopup";
+import { TaskBoardView, TaskCalendarView, TaskRunsView } from "../../components/TaskCenterViews";
+import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
+import { orderedWeekdayKeys, WEEKDAY_KEYS, weekStartIndex } from "../../lib/appearance";
+import { pathBaseName, projectLabels } from "../../lib/project-label";
+import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../../lib/schedule-target";
+import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "../../lib/scheduled-task-nav";
+import type { TaskCenterView } from "../../lib/scheduled-task-types";
 
 /**
  * Scheduled tasks (定时任务) — openchamber scheduled-task parity.

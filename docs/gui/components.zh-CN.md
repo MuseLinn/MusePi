@@ -71,7 +71,7 @@ scope:
 - **插槽不能留白** —— 拥有者有内置读数的信息面板。只在没有任何可渲染贡献时才渲染 fallback。
 - **`overlay` —— fallback 里持有状态。** 输入卡插槽的 fallback 就是真正的 composer，草稿住在它里面。带 `overlay` 时 fallback 在整个插槽生命周期里保持挂载：它就是可见内容时包在一层 `display: contents` 的盒子里（这样它按直接子元素参与布局），有贡献接管时切成 `display: none`。**绝不要条件渲染或卸载它**——那正是打字打到一半草稿消失的原因。`test/slot-host-overlay.test.tsx` 同时钉住节点身份与两种 display 状态。
 
-**基数与作用域（对齐 dsh）。** 每个精确插槽都声明 `kind`——`single`（后注册者胜出）、`list`（全部渲染，按 order）、`keyed`（宿主按 entryKey 派发；`conversation.chat.node` 按节点 kind）、`chain`（各贡献的纯函数 `select(owner)` 按序选举，第一非空命中者渲染并收到 `matched`；`shell.overlay` 是现成例子）、`hoc`（包装宿主内容）——并声明 `scope`：`root`（窗口级）、`session`（必须有会话绑定才挂贡献、绑定变化时重挂；`session-maybe` 首次绑定不重挂、之后变化重挂，欢迎页的输入卡插槽是这一类）。根级 `main` 是按目标派发的 keyed 插槽（conversation/capability/notifications/artifacts/board）；legacy 精确名 `main.<目标>` 继续有效，与 keyed 注册同池竞争，后注册者胜。
+**基数与作用域（对齐 dsh）。** 每个精确插槽都声明 `kind`——`single`（后注册者胜出）、`list`（全部渲染，按 order）、`keyed`（宿主按 entryKey 派发；`conversation.chat.node` 按节点 kind）、`chain`（各贡献的纯函数 `select(owner)` 按序选举，第一非空命中者渲染并收到 `matched`；`shell.overlay` 是现成例子）、`hoc`（包装宿主内容）——并声明 `scope`：`root`（窗口级）、`session`（必须有会话绑定才挂贡献、绑定变化时重挂；`session-maybe` 首次绑定不重挂、之后变化重挂，欢迎页的输入卡插槽是这一类）。根级 `main` 是按目标派发的 keyed 插槽（conversation/capability/notifications/artifacts/board/scheduled）；legacy 精确名 `main.<目标>` 继续有效，与 keyed 注册同池竞争，后注册者胜。
 
 | 包 | 负责 | 状态 |
 | --- | --- | --- |

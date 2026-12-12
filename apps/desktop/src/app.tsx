@@ -116,7 +116,6 @@ import {
 import type { ReminderRow } from "./components/RemindersPanel";
 import { RemoteAccessDialog } from "./components/RemoteAccessDialog";
 import { RemoteAccessDisclaimerDialog } from "./components/RemoteAccessDisclaimerDialog";
-import { ScheduledTasksPage } from "./components/ScheduledTasksPage";
 import { ScheduledTasksPanel } from "./components/ScheduledTasksPanel";
 import type { SessionListNode } from "./components/SessionList";
 import type { SessionRetitleResult } from "./components/SessionSidebar";
@@ -277,6 +276,7 @@ import {
 	MAIN_CAPABILITY_KEY,
 	MAIN_CONVERSATION_KEY,
 	MAIN_NOTIFICATIONS_KEY,
+	MAIN_SCHEDULED_KEY,
 	MAIN_SLOT,
 	preloadSlotModules,
 	SETTINGS_SHELL_SLOT,
@@ -1629,6 +1629,10 @@ function AppInner(): ReactNode {
 	// exists only while its contribution resolves.
 	const boardComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_BOARD_KEY);
 	const boardAvailable = boardComponents.length > 0;
+	// Scheduled-tasks page is plugin-owned (scheduled-tasks, keyed main):
+	// the destination exists only while its contribution resolves.
+	const scheduledComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_SCHEDULED_KEY);
+	const scheduledAvailable = scheduledComponents.length > 0;
 	// Settings shell is plugin-owned (settings-shell package, settings.shell
 	// slot): preload its module at boot so the first open renders sync from
 	// the component cache instead of flashing blank through the import.
@@ -2066,6 +2070,9 @@ function AppInner(): ReactNode {
 	useEffect(() => {
 		if (boardOpen && !boardAvailable) viewSwapRef.current("chat");
 	}, [boardOpen, boardAvailable]);
+	useEffect(() => {
+		if (scheduledOpen && !scheduledAvailable) viewSwapRef.current("chat");
+	}, [scheduledOpen, scheduledAvailable]);
 	// Settings shell visible across the whole close transition (blur-out
 	// 150ms before unmount). While active it REPLACES the main layout by
 	// slot: the nav column fills the sidebar slot (.gui-settings-nav-slot)
@@ -6632,7 +6639,17 @@ function AppInner(): ReactNode {
 	 *  apart: primary destinations first, the notification inbox last. */
 	const builtinDestinations: ExtensionDestination[] = [
 		{ id: "home", label: "rail sessions", icon: "chat-1", panelId: "home", order: 0 },
-		{ id: "scheduled", label: "settings.scheduledTasks", icon: "calendar-schedule", panelId: "scheduled", order: 10 },
+		...(scheduledAvailable
+			? [
+					{
+						id: "scheduled",
+						label: "settings.scheduledTasks",
+						icon: "calendar-schedule",
+						panelId: "scheduled",
+						order: 10,
+					},
+				]
+			: []),
 		...(boardAvailable ? [{ id: "board", label: "settings.board", icon: "layout-column", order: 20 }] : []),
 		{ id: "prboard", label: "settings.prBoard", icon: "git-pull-request", order: 30 },
 		// Artifacts library page (left rail 产物): the workspace scan at page
@@ -7426,21 +7443,29 @@ function AppInner(): ReactNode {
 											) : leavingView === "scheduled" ? (
 												/* Leaving scheduled → chat/board: scheduled blurs out first. */
 												<ChatSurfaceShell leave>
-													<ScheduledTasksPage
+													<SlotComponentHost
 														rpc={rpc}
-														onBack={() => viewSwapRef.current("chat")}
-														onOpenSession={id => void openSession(id)}
-														initialTaskId={scheduledJumpId}
+														slot={MAIN_SLOT}
+														entryKey={MAIN_SCHEDULED_KEY}
+														page={{
+															onBack: () => viewSwapRef.current("chat"),
+															initialTaskId: scheduledJumpId,
+															onOpenSession: id => void openSession(id),
+														}}
 													/>
 												</ChatSurfaceShell>
 											) : scheduledOpen ? (
 												/* Scheduled tasks view (kimi cron page parity). */
 												<ChatSurfaceShell>
-													<ScheduledTasksPage
+													<SlotComponentHost
 														rpc={rpc}
-														onBack={() => viewSwapRef.current("chat")}
-														onOpenSession={id => void openSession(id)}
-														initialTaskId={scheduledJumpId}
+														slot={MAIN_SLOT}
+														entryKey={MAIN_SCHEDULED_KEY}
+														page={{
+															onBack: () => viewSwapRef.current("chat"),
+															initialTaskId: scheduledJumpId,
+															onOpenSession: id => void openSession(id),
+														}}
 													/>
 												</ChatSurfaceShell>
 											) : leavingView === "capability" ? (
