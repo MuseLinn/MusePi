@@ -75,6 +75,7 @@ class GlobalDictation {
 		this.triggerMachine = null;
 		this.triggerTimer = null;
 		this.triggerTarget = null;
+		this.pendingTriggerStop = false;
 		this.toggleFallback = false;
 		this.enabled = false;
 		this.accelerator = "";
@@ -223,6 +224,7 @@ class GlobalDictation {
 		this.clearTriggerTimer();
 		this.triggerMachine?.reset();
 		this.triggerTarget = null;
+		this.pendingTriggerStop = false;
 		this.holdActive = false;
 		this.holdInternalTarget = null;
 	}
@@ -251,7 +253,15 @@ class GlobalDictation {
 		}
 		if (action === "start") {
 			this.clearTriggerTimer();
-			if (this.loading || this.finishing || this.downloadKey || this.capture) {
+			if (this.capture) {
+				// Orphaned recording (a stop landed while begin() was still
+				// loading and was missed): this press unsticks it instead of
+				// silently starting a second capture.
+				this.triggerMachine.reset();
+				this.finishRecording();
+				return;
+			}
+			if (this.loading || this.finishing || this.downloadKey) {
 				this.triggerMachine.reset();
 				return;
 			}
@@ -261,6 +271,9 @@ class GlobalDictation {
 				this.triggerTarget = target;
 				return;
 			}
+			// Immediate HUD feedback: begin() can take a moment (daemon
+			// probe, model check) and a silent wait reads as "no reaction".
+			this.show({ phase: "recording", level: 0, seconds: 0, partialText: "" });
 			await this.begin();
 			return;
 		}
@@ -274,6 +287,7 @@ class GlobalDictation {
 				return;
 			}
 			if (this.capture) this.finishRecording();
+			else if (this.loading) this.pendingTriggerStop = true;
 		}
 	}
 
@@ -327,11 +341,13 @@ class GlobalDictation {
 			this.finishRecording();
 			return;
 		}
+		this.show({ phase: "recording", level: 0, seconds: 0, partialText: "" });
 		await this.begin();
 	}
 
 	async begin() {
-		
+		this.pendingTriggerStop = false;
+		 
 		if (!(await this.ensureDaemon())) {
 			this.fail("globalDictation.noDaemon", { sticky: true });
 			return;
@@ -410,7 +426,10 @@ class GlobalDictation {
 		}
 		this.show({ phase: "recording", level: 0, seconds: 0, partialText: "" });
 		this.recordTimer = setInterval(() => this.pushRecordingState(), 100);
-		if (this.trigger === "hold" && !this.toggleFallback && !this.holdActive && generation === this.generation) {
+		if (this.pendingTriggerStop) {
+			// The trigger already ended while begin() was loading: finish
+			// immediately instead of leaving an orphaned recording running.
+			this.pendingTriggerStop = false;
 			queueMicrotask(() => this.finishRecording());
 		}
 	}
