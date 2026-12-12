@@ -1169,7 +1169,11 @@ export interface CachedSessionDiscovery {
  * restart; file mtimes catch content edits of the flat config files.
  * Existence-tolerant: a missing root hashes as "0".
  */
-async function discoveryMtimeKey(cwd: string, agentDir: string): Promise<string> {
+async function discoveryMtimeKey(
+	cwd: string,
+	agentDir: string,
+	extraSkillRoots: readonly string[] = [],
+): Promise<string> {
 	const roots = [
 		agentDir,
 		path.join(agentDir, "config.yml"),
@@ -1215,6 +1219,11 @@ async function discoveryMtimeKey(cwd: string, agentDir: string): Promise<string>
 		path.join(cwd, ".musepi", "WATCHDOG.md"),
 		path.join(cwd, ".musepi", "WATCHDOG.yml"),
 		path.join(cwd, ".musepi", "WATCHDOG.yaml"),
+		// Extra skill roots (a room's member bots' workspaces): the root
+		// itself plus its project-skills dir, so an approved learning
+		// landing in a member's `.musepi/skills` invalidates the cached
+		// room discovery instead of waiting for an unrelated mtime bump.
+		...extraSkillRoots.flatMap(root => [root, path.join(root, ".musepi", "skills")]),
 	];
 	const stats = await Promise.all(
 		roots.map(async root => {
@@ -1228,6 +1237,31 @@ async function discoveryMtimeKey(cwd: string, agentDir: string): Promise<string>
 		}),
 	);
 	return stats.join("|");
+}
+
+/**
+ * A room's member bots' workspace roots, as extra skill roots for the room
+ * session's discovery: a skill a bot learned and the person approved into
+ * its own workspace (`.musepi/skills`) must follow the bot into rooms it
+ * speaks in, not only surface in its direct chat (whose cwd is that
+ * workspace). Resolution failures (deleted bot, unresolvable workspace)
+ * contribute nothing; the room's own project skills still win collisions
+ * via the primary-root rule in loadSkillsWithRoots.
+ */
+export function groupSkillRoots(
+	group: Pick<GroupIdentity, "memberIds">,
+	agentDir: string,
+	primaryCwd: string,
+): string[] {
+	const roots: string[] = [];
+	for (const botId of group.memberIds) {
+		const identity = readBot(botId, agentDir);
+		if (!identity) continue;
+		const resolved = resolveBotWorkspace(identity, agentDir);
+		if ("error" in resolved || resolved.path === primaryCwd || roots.includes(resolved.path)) continue;
+		roots.push(resolved.path);
+	}
+	return roots;
 }
 
 /**
@@ -1522,15 +1556,20 @@ export class DaemonSessionHost {
 	 * the cached values and pass them via createAgentSession options (the
 	 * sdk short-circuits each discovery when the option is present).
 	 */
-	async #discoveryFor(cwd: string, agentDir: string): Promise<CachedSessionDiscovery> {
-		const key = `${cwd}\u0000${agentDir}`;
-		const [mtimeKey, cached] = [await discoveryMtimeKey(cwd, agentDir), this.#discoveryCache.get(key)];
+	async #discoveryFor(
+		cwd: string,
+		agentDir: string,
+		extraSkillDirs: readonly string[] = [],
+	): Promise<CachedSessionDiscovery> {
+		const sortedExtra = [...extraSkillDirs].sort();
+		const key = `${cwd}\u0000${agentDir}\u0000${sortedExtra.join("\u0000")}`;
+		const [mtimeKey, cached] = [await discoveryMtimeKey(cwd, agentDir, sortedExtra), this.#discoveryCache.get(key)];
 		if (cached && cached.mtimeKey === mtimeKey) {
 			if (discoverySettingsFingerprint(cached.value.settings) === cached.fingerprint) {
 				return cached.value;
 			}
 		}
-		const value = await this.#runDiscovery(cwd, agentDir);
+		const value = await this.#runDiscovery(cwd, agentDir, sortedExtra);
 		this.#discoveryCache.set(key, {
 			mtimeKey,
 			fingerprint: discoverySettingsFingerprint(value.settings),
@@ -1589,7 +1628,11 @@ export class DaemonSessionHost {
 	 * Lazy imports keep the daemon startup cheap (startDaemon prewarms the
 	 * sdk module graph in the background, so this resolves instantly).
 	 */
-	async #runDiscovery(cwd: string, agentDir: string): Promise<CachedSessionDiscovery> {
+	async #runDiscovery(
+		cwd: string,
+		agentDir: string,
+		extraSkillDirs: readonly string[] = [],
+	): Promise<CachedSessionDiscovery> {
 		const { Settings } = await import("../config/settings");
 		const settings = await logger.time("settings", Settings.init, { cwd, agentDir });
 		const {
@@ -1614,10 +1657,15 @@ export class DaemonSessionHost {
 			logger.time("discoverPromptTemplates", discoverPromptTemplates, cwd, agentDir),
 			logger.time("discoverSlashCommands", discoverSlashCommands, cwd),
 			logger.time("discoverSkills", () =>
-				discoverSkills(cwd, agentDir, {
-					...skillsSettings,
-					disabledExtensions: disabledExtensionIds,
-				}),
+				discoverSkills(
+					cwd,
+					agentDir,
+					{
+						...skillsSettings,
+						disabledExtensions: disabledExtensionIds,
+					},
+					extraSkillDirs,
+				),
 			),
 			logger.time("discoverSessionExtensionPaths", () =>
 				discoverSessionExtensionPaths(
@@ -3154,7 +3202,11 @@ export class DaemonSessionHost {
 		// paths). The cwd-scoped MCP manager is built lazily here too so each
 		// daemon session gets one discovery + one set of server subprocesses
 		// for its project's MCP config.
-		const discovery = await this.#discoveryFor(cwd, getAgentDir());
+		const discovery = await this.#discoveryFor(
+			cwd,
+			getAgentDir(),
+			group ? groupSkillRoots(group, getAgentDir(), cwd) : [],
+		);
 		const mcpManager = await this.#ensureMcpManager(cwd, discovery);
 		// Owned subagent frames must be tagged with this session's id so the
 		// per-session stream fan-out routes them here only. session.create
@@ -3777,7 +3829,19 @@ export class DaemonSessionHost {
 		const [manager, discoveryBundle, pauseGate] = await Promise.all([
 			SessionManager.open(match.session.path, undefined, undefined, { suppressBreadcrumb: true }),
 			(async () => {
-				const discovery = await this.#discoveryFor(resumeCwd, getAgentDir());
+				// A resumed room re-discovers with its CURRENT members' skill
+				// roots (the owner stamp names the room; membership may have
+				// changed since the session was archived).
+				const persistedHeader = this.#store.load(sessionId)?.header as
+					| { owner?: { kind?: string; id?: string } }
+					| undefined;
+				const owner = persistedHeader?.owner;
+				const room = owner?.kind === "group" && owner.id ? readGroup(owner.id, getAgentDir()) : null;
+				const discovery = await this.#discoveryFor(
+					resumeCwd,
+					getAgentDir(),
+					room ? groupSkillRoots(room, getAgentDir(), resumeCwd) : [],
+				);
 				const mcpManager = await this.#ensureMcpManager(resumeCwd, discovery);
 				return { discovery, mcpManager };
 			})(),

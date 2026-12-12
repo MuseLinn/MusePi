@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { getManagedSkillsDir } from "@musepi/pi-coding-agent/autolearn/managed-skills";
 import "@musepi/pi-coding-agent/discovery";
-import { loadSkills } from "@musepi/pi-coding-agent/extensibility/skills";
+import { loadSkills, loadSkillsWithRoots } from "@musepi/pi-coding-agent/extensibility/skills";
 import { removeWithRetries } from "@musepi/pi-utils";
 import { getAgentDir, setAgentDir } from "@musepi/pi-utils/dirs";
 
@@ -81,6 +81,28 @@ describe("managed-skills discovery", () => {
 		const quxes = skills.filter(s => s.name === "qux");
 		expect(quxes).toHaveLength(1);
 		expect(quxes[0]?.source).toBe("custom:user");
+	});
+
+	it("surfaces an additional root's project skills (a member bot's approved learnings in a room)", async () => {
+		// The room session runs in the group workspace; a member bot's own
+		// workspace is passed as an additional root so the skills it learned
+		// (approved into <botWs>/.musepi/skills) follow it into the room.
+		const botWorkspace = path.join(tempHome, "bots", "writer");
+		await writeSkill(path.join(botWorkspace, ".musepi", "skills"), "poster-flow", "画海报的流程");
+		const { skills } = await loadSkillsWithRoots({ cwd: tempCwd, additionalDirectories: [botWorkspace] });
+		const found = skills.find(s => s.name === "poster-flow");
+		expect(found).toBeDefined();
+		expect(found?.source).toBe("native:project");
+	});
+
+	it("lets the primary root win a name collision over an additional root", async () => {
+		const botWorkspace = path.join(tempHome, "bots", "writer");
+		await writeSkill(path.join(botWorkspace, ".musepi", "skills"), "shared-skill", "Bot copy.");
+		await writeSkill(path.join(tempCwd, ".musepi", "skills"), "shared-skill", "Room copy.");
+		const { skills } = await loadSkillsWithRoots({ cwd: tempCwd, additionalDirectories: [botWorkspace] });
+		const matches = skills.filter(s => s.name === "shared-skill");
+		expect(matches).toHaveLength(1);
+		expect(matches[0]?.description).toBe("Room copy.");
 	});
 
 	it("keeps a managed skill visible even when a disabled provider has the same name", async () => {
