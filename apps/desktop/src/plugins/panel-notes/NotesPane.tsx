@@ -18,6 +18,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { Check as CheckIconData, Download as DownloadIconData } from "lucide";
@@ -25,7 +26,6 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { copyToClipboard } from "../../lib/electron";
-import { useScrollShadow } from "../../lib/use-scroll-shadow";
 
 /**
  * Project knowledge panel (right-panel 项目知识): notes / todos / plans in

@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { fmtDuration, t } from "@musepi/client-core";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { DialogFrame, Disclosure, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import type { ReactNode } from "react";
@@ -8,7 +9,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { openExternalUrl } from "../lib/electron";
 import { channelStateText } from "../lib/remote-access";
 import { SlotComponentHost } from "../lib/slot-host";
-import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { QrCode } from "../vendor/qrcode";
 
 type ShareScope = "workspace" | "session";

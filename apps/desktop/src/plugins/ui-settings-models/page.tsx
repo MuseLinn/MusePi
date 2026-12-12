@@ -26,8 +26,8 @@ interface SlotProps {
 }
 
 import { useProviderCatalog, useProviderEvents } from "@musepi/client-core/src/lib/use-provider-catalog";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { Icon } from "@musepi/client-ui-primitives";
-import { useScrollShadow } from "../../lib/use-scroll-shadow";
 import { CustomProviderPane } from "./custom-provider";
 
 /**

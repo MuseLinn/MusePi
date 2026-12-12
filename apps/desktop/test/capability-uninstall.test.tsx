@@ -1,10 +1,10 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { PromptProvider, useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { CapabilityCenter } from "@musepi/client-ui-plugin-market/src/client/CapabilityCenter";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { CapabilityCenter } from "../src/components/CapabilityCenter";
-import { PromptProvider, useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { RpcClient } from "../src/lib/rpc";
 
 // 能力中心本地 skill 卸载回归（用户实机回归 2026-09-28，卸载对象是

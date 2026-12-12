@@ -12,13 +12,13 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { pushActionToast } from "../lib/action-toast";
-import { botFace } from "../lib/bot-face";
-import { isPhotoAvatar, useBotPhotos } from "../lib/bot-photo";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { botFace } from "../lib/bot-face";
+import { isPhotoAvatar, useBotPhotos } from "../lib/bot-photo";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 

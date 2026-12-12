@@ -15,6 +15,7 @@
 		"@dnd-kit/utilities": "^3.2.2",
 		"@musepi/client-core": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*",
+		"@musepi/pi-wire": "workspace:*",
 		"react": "catalog:"
 	}
 }

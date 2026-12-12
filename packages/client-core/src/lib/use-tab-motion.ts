@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
 import { motionDisabled } from "@musepi/client-core/src/lib/view-transition";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const ENTER_MS = 130;
 const EXIT_MS = 140;

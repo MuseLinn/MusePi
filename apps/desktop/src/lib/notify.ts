@@ -9,9 +9,9 @@
  * stream event that maps to a notification fires here.
  */
 
-import { type ActionToastKind, pushActionToast } from "./action-toast";
-import type { ScheduledRunNote } from "./scheduled-note";
+import { type ActionToastKind, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { inQuietHours, type SfxEvent, sfxFor, soundEnabled } from "@musepi/client-core/src/lib/sfx";
+import type { ScheduledRunNote } from "./scheduled-note";
 
 /**
  * Notification events (Settings → 通知与音效).

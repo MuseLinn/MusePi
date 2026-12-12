@@ -2,9 +2,9 @@ import "./happy-dom-shim"; // MUST be first: component module graphs define HTML
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import { bindingLabel, getEntry, SHORTCUTS, setBinding } from "@musepi/client-ui-primitives";
+import { ShortcutsDialog } from "@musepi/client-ui-settings-shortcuts/ShortcutsDialog";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { ShortcutsDialog } from "../src/components/ShortcutsDialog";
 
 /**
  * Keyboard-shortcuts reference.

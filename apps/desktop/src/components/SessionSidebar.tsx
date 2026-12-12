@@ -1,9 +1,11 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t, useArchivedSessions } from "@musepi/client-core";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
 import type { ModeLabelEntry } from "@musepi/client-core/src/lib/mode-label";
 import { pathBaseName, projectLabel, projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import {
 	addSessionDirectory,
@@ -55,10 +57,8 @@ import { Folder, Layers } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { pushActionToast } from "../lib/action-toast";
 import { isElectron, openPathInFileManager, pickDirectory } from "../lib/electron";
 import { useHoverCardEnabled } from "../lib/hover-card-pref";
-import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { fileRootSelection, isRemoteMirrorCwd, resolveWorkspaceRoot, rootSelectionKey } from "../lib/workspace-roots";
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
 

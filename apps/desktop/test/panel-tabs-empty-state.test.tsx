@@ -1,8 +1,8 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM globals at evaluation time.
 import { afterEach, describe, expect, it, mock } from "bun:test";
+import { PanelTabsEmptyState } from "@musepi/client-ui-layout/src/client/panel-tabs-empty-state";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { PanelTabsEmptyState } from "../src/components/panel-tabs-empty-state";
 
 /**
  * The panel's zero-tab page is the only place a surface can be named while it

@@ -1,11 +1,11 @@
 import type { RpcClient, TranslationKey } from "@musepi/client-core";
 import { SESSION_OUTCOME_LABEL_KEYS, SearchField, Segmented, t, useArchivedSessions } from "@musepi/client-core";
-import { Switch } from "@musepi/client-ui-settings-form";
-import type { ReactNode } from "react";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { hitText } from "../../components/settings-sections/shared";
 import { projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { Switch } from "@musepi/client-ui-settings-form";
+import { hitText } from "@musepi/client-ui-settings-form/src/client/shared";
+import type { ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	CLEANUP_ACTION_KEY,
 	CLEANUP_DAYS_KEY,

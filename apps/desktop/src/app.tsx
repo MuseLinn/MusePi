@@ -49,6 +49,7 @@ import "./components/Composer";
 import { ExpectedDisconnects, RpcClient, type StreamEvent } from "@musepi/client-core";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
+import { type ActionToastInput, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAgentEvent } from "@musepi/client-core/src/lib/agent-transcripts";
 import { applyAppearancePrefs } from "@musepi/client-core/src/lib/appearance";
@@ -127,7 +128,9 @@ import {
 import { DialogFrame, eventMatches, Icon } from "@musepi/client-ui-primitives";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { THINKING_LEVELS } from "@musepi/client-ui-settings-form";
+import { ShortcutsDialog } from "@musepi/client-ui-settings-shortcuts/ShortcutsDialog";
 import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
+import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
 import {
 	applyScrollbarSkin,
@@ -169,12 +172,9 @@ import {
 import { RemoteAccessDialog } from "./components/RemoteAccessDialog";
 import type { SessionRetitleResult } from "./components/SessionSidebar";
 import { SessionSidebar } from "./components/SessionSidebar";
-import type { SessionTabRow } from "./components/SessionTabsStrip";
-import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { useSessionInfoCardVisibility } from "./components/session-info-card";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { UpdateToast } from "./components/UpdateToast";
-import { type ActionToastInput, pushActionToast } from "./lib/action-toast";
 import {
 	botFirstRunVisible,
 	destinationForSelectedSession,

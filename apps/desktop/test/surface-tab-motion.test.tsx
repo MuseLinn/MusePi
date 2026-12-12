@@ -1,15 +1,15 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { SurfaceTabStrip as SurfaceTabStripComponent } from "@musepi/client-ui-layout/src/client/surface-tabs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { SurfaceTabStrip as SurfaceTabStripComponent } from "../src/components/surface-tabs";
 
 let SurfaceTabStrip: typeof SurfaceTabStripComponent;
 
 beforeAll(async () => {
 	if (GlobalRegistrator.isRegistered) await GlobalRegistrator.unregister();
 	GlobalRegistrator.register();
-	({ SurfaceTabStrip } = await import("../src/components/surface-tabs"));
+	({ SurfaceTabStrip } = await import("@musepi/client-ui-layout/src/client/surface-tabs"));
 });
 
 afterAll(async () => {

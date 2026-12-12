@@ -10,6 +10,7 @@
  */
 
 import type { StreamEvent } from "@musepi/client-core";
+import { dismissActionToastSource, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import type { ApprovalRequest } from "@musepi/client-core/src/lib/approval-request";
 import { dispatchPetActivity } from "@musepi/client-core/src/lib/companion-events";
 import {
@@ -31,7 +32,6 @@ import {
 	type SubagentProgressPayload,
 } from "@musepi/pi-wire";
 import { MaterializedView } from "@musepi/sdk";
-import { dismissActionToastSource, pushActionToast } from "./action-toast";
 import { type FetchHistoryPage, loadAlignedHistoryBatch } from "./history-batch";
 import {
 	dispatchNotification,

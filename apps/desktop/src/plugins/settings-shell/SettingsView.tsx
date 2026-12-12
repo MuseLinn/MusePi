@@ -1,3 +1,5 @@
+import { useProviderCatalog } from "@musepi/client-core/src/lib/use-provider-catalog";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -14,8 +16,6 @@ import {
 	useExtensionRegistry,
 	useSlotComponents,
 } from "../../lib/slot-host";
-import { useProviderCatalog } from "@musepi/client-core/src/lib/use-provider-catalog";
-import { useScrollShadow } from "../../lib/use-scroll-shadow";
 import { navGroups, SettingsNav } from "./SettingsNav";
 
 /** Entry points address a section by CAPABILITY, the nav addresses it by

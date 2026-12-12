@@ -1,11 +1,5 @@
 import { t, useLocale } from "@musepi/client-core";
 import { NotificationFace } from "@musepi/client-core/src/components/NotificationFace";
-import { originFromKey, removeNotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
-import { notificationRelativeTime } from "@musepi/client-core/src/lib/notification-text";
-import { useDeckFlip } from "@musepi/client-core/src/lib/use-deck-flip";
-import { useToastCountdown } from "@musepi/client-core/src/lib/use-toast-countdown";
-import type { CSSProperties, ReactNode } from "react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
 	type ActionToast,
 	dismissActionToast,
@@ -15,7 +9,13 @@ import {
 	setActionToastTtl,
 	subscribeActionToasts,
 	ttlFor,
-} from "../lib/action-toast";
+} from "@musepi/client-core/src/lib/action-toast";
+import { originFromKey, removeNotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
+import { notificationRelativeTime } from "@musepi/client-core/src/lib/notification-text";
+import { useDeckFlip } from "@musepi/client-core/src/lib/use-deck-flip";
+import { useToastCountdown } from "@musepi/client-core/src/lib/use-toast-countdown";
+import type { CSSProperties, ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { disintegrate } from "../lib/disintegrate";
 import { openNotificationNote, subscribeNotificationSheetState } from "../lib/notification-nav";
 

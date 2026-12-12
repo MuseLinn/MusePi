@@ -2,9 +2,9 @@ import "./happy-dom-shim";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "bun:test";
 import { DndContext, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { SurfaceTabStrip, SurfaceTabStripSortable } from "@musepi/client-ui-layout/src/client/surface-tabs";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SurfaceTabStrip, SurfaceTabStripSortable } from "../src/components/surface-tabs";
 
 // The panel tab strip's drag never armed in Electron even though pointerdown
 // reached the tab. Guard the one contract that decides it: dnd-kit's synthetic

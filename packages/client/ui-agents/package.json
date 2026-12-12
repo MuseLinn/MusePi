@@ -13,6 +13,7 @@
 	"dependencies": {
 		"@musepi/client-core": "workspace:*",
 		"@musepi/client-ui-composer": "workspace:*",
+		"@musepi/client-ui-settings-form": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*",
 		"@musepi/pi-wire": "workspace:*",
 		"lucide-react": "^1.24.0",

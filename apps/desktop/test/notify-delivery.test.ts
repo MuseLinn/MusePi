@@ -47,8 +47,8 @@ function restoreGlobals(): void {
 	defineGlobal("window", savedWindow);
 }
 
+import { dismissActionToast, getToasts } from "@musepi/client-core/src/lib/action-toast";
 import { clearNotificationHistory, listNotificationHistory } from "@musepi/client-core/src/lib/notification-history";
-import { dismissActionToast, getToasts } from "../src/lib/action-toast";
 import {
 	buildNotification,
 	dispatchScheduledRun,

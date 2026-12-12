@@ -68,6 +68,7 @@ import {
 } from "@musepi/client-core/src/lib/companion-decor";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import { THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { dispatchUserAvatarChanged } from "@musepi/client-core/src/lib/user-avatar";
 import {
 	AVATAR_PRESETS,
@@ -88,20 +89,19 @@ import {
 } from "@musepi/client-ui-conversation/src/client/TurnNavigator";
 import { GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
+import { NumberStepper } from "@musepi/client-ui-settings-form/src/client/shared";
 import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppRail, type RailItem } from "../../components/AppRail";
-import { GoalSurfacePreview } from "../../components/GoalSurfacePreview";
 import { RightRail } from "../../components/RightRail";
 import { ChatSection } from "../../components/settings-sections/chat";
-import { NumberStepper } from "../../components/settings-sections/shared";
 import { useAvatarPreference, writeAvatarPreference } from "../../lib/avatar-preference";
 import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/glass";
 import { nativeHighlight } from "../../lib/highlight";
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
-import { useScrollShadow } from "../../lib/use-scroll-shadow";
+import { GoalSurfacePreview } from "./GoalSurfacePreview";
 
 const ACCENT_SWATCH: Record<string, string> = {
 	// The "follow theme" swatch paints the ACTIVE theme's own accent, so the

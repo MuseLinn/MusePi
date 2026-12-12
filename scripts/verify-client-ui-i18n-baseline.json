@@ -6,7 +6,7 @@
   "apps/desktop/src/components/ChatView.tsx": 1,
   "apps/desktop/src/components/ConnectDialog.tsx": 4,
   "apps/desktop/src/components/ExtensionsCenter.tsx": 3,
-  "apps/desktop/src/components/GoalSurfacePreview.tsx": 1,
+  "apps/desktop/src/plugins/ui-settings-appearance/GoalSurfacePreview.tsx": 1,
   "apps/desktop/src/components/GuiHeader.tsx": 3,
   "packages/client-core/src/components/MailConnectCard.tsx": 1,
   "apps/desktop/src/components/ManagedBrowserPane.tsx": 7,

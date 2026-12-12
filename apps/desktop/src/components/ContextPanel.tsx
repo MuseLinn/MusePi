@@ -31,9 +31,12 @@ import {
 import { fmtCost } from "@musepi/client-core/src/lib/format";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { useShellLayout } from "@musepi/client-core/src/lib/responsive-shell";
+import { RoomSettingsPane, type RoomSettingsValue } from "@musepi/client-ui-agents/src/client/RoomSettingsPane";
 import { SubagentAvatar } from "@musepi/client-ui-agents/src/client/SubagentAvatar";
 import { SubagentPanel, SubagentSessionView } from "@musepi/client-ui-agents/src/client/SubagentPanel";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
+import { PanelTabsEmptyState } from "@musepi/client-ui-layout/src/client/panel-tabs-empty-state";
+import { SurfaceTabStripSortable } from "@musepi/client-ui-layout/src/client/surface-tabs";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
@@ -130,10 +133,7 @@ import type { UsePanelTabsResult } from "../lib/use-panel-tabs";
 import { type PointerDragHandlers, usePointerDrag } from "../lib/use-pointer-drag";
 import { JobsPane } from "../plugins/panel-jobs/JobsPane";
 import { BotManagePane } from "./BotManagePane";
-import { PanelTabsEmptyState } from "./panel-tabs-empty-state";
-import { RoomSettingsPane, type RoomSettingsValue } from "./RoomSettingsPane";
 import { SideSessionView } from "./SideSessionView";
-import { SurfaceTabStripSortable } from "./surface-tabs";
 
 /** Electron <webview> tag (managed browser peer, mounted by
  *  ManagedBrowserHost): the DOM element exposes loadURL/executeJavaScript/etc.

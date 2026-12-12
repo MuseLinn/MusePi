@@ -556,7 +556,7 @@ describe("reset to default", () => {
 
 describe("plugin config lists", () => {
 	it("edits a list field row by row instead of joining on commas", async () => {
-		const { ConfigFormRenderer } = await import("../src/components/ConfigFormRenderer");
+		const { ConfigFormRenderer } = await import("@musepi/client-ui-settings-form/src/client/ConfigFormRenderer");
 		const changes: [string, unknown][] = [];
 		const element = document.createElement("div");
 		document.body.appendChild(element);

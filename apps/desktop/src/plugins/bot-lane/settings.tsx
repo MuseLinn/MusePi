@@ -14,18 +14,18 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { Switch, thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { BotTemplate } from "@musepi/pi-coding-agent/bots/templates";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import { pushActionToast } from "../../lib/action-toast";
 import { botFace } from "../../lib/bot-face";
 import { setCachedBotPhoto, useBotPhoto } from "../../lib/bot-photo";
 import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../../lib/bot-tints";
-import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { BotAppearancePicker } from "./appearance";
 import { type BotThinkingSuffix, joinBotModel, splitBotModel } from "./bot-model-level";
 import { writeBotFlags } from "./flags";

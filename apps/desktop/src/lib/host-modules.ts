@@ -1,5 +1,6 @@
 import * as clientCore from "@musepi/client-core";
 import * as clientCoreI18n from "@musepi/client-core/src/i18n";
+import * as actionToast from "@musepi/client-core/src/lib/action-toast";
 import * as agentSignals from "@musepi/client-core/src/lib/agent-signals";
 import * as capabilityNav from "@musepi/client-core/src/lib/capability-nav";
 import * as fileWorkspace from "@musepi/client-core/src/lib/file-workspace";
@@ -16,7 +17,6 @@ import * as seasonalTouches from "@musepi/client-ui-primitives";
 import * as useFloatingMenu from "@musepi/client-ui-primitives";
 import * as scrollbarSkins from "@musepi/client-ui-theme/skins";
 import type { ExtensionHostModuleKey } from "@musepi/collab-proto/extension-host-modules";
-import * as actionToast from "./action-toast";
 import * as botFace from "./bot-face";
 import * as botIdentity from "./bot-identity";
 import * as botPhoto from "./bot-photo";

@@ -47,6 +47,7 @@ import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/compon
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE, toolLaneOf } from "@musepi/client-core/src/lib/agent-role";
 import { type AgentOutcome, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { companionMoodFromSession, companionStateFromSignals } from "@musepi/client-core/src/lib/companion";
@@ -60,6 +61,7 @@ import { rasterizeToBlob } from "@musepi/client-core/src/lib/rasterize";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import {
 	createIncrementalSpeaker,
@@ -94,6 +96,7 @@ import {
 	worksIslandPod,
 } from "@musepi/client-ui-agents/src/client/island-pods";
 import { RoomFaceStack } from "@musepi/client-ui-agents/src/client/RoomFaceStack";
+import type { RoomSettingsValue } from "@musepi/client-ui-agents/src/client/RoomSettingsPane";
 import { useSessionTodos } from "@musepi/client-ui-agents/src/client/use-session-todos";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
@@ -146,7 +149,6 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { pushActionToast } from "../lib/action-toast";
 import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "../lib/agent-identity";
 import { readAutoOpenGit } from "../lib/auto-open-git";
 import { botFace } from "../lib/bot-face";
@@ -214,13 +216,11 @@ import { setDockOpen } from "../lib/terminal-dock-state";
 import { transcriptPathIds } from "../lib/turn-map-path";
 import { type UsePanelTabsResult, usePanelTabs } from "../lib/use-panel-tabs";
 import { usePointerDrag } from "../lib/use-pointer-drag";
-import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useStore } from "../lib/use-store";
 import { BotIntro } from "./BotIntro";
 import { Composer, type HeroComposerProps } from "./Composer";
 import { MessageTreeButton } from "./MessageTree";
 import { RightRail } from "./RightRail";
-import type { RoomSettingsValue } from "./RoomSettingsPane";
 import { SESSION_INFO_PANEL_ROW_PX, SessionInfoCard, sessionInfoSeat } from "./session-info-card";
 
 /** Stable empty map for the desktop preview before a session store lands. */

@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
-const { DictationHudView } = await import("../src/components/dictation-hud");
+const { DictationHudView } = await import("@musepi/client-ui-composer/src/composer/dictation-hud");
 afterAll(() => void GlobalRegistrator.unregister());
 
 describe("global dictation HUD", () => {

@@ -17,7 +17,11 @@
 		"@musepi/client-locale": "workspace:*",
 		"@musepi/client-motion": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*",
+		"@musepi/client-ui-settings-form": "workspace:*",
 		"@musepi/pi-utils": "catalog:",
+		"@musepi/pi-wire": "workspace:*",
+		"lucide": "^1.29.0",
+		"morphicons": "^1.7.1",
 		"react-dom": "catalog:"
 	},
 	"devDependencies": {

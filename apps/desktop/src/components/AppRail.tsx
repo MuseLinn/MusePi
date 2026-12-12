@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { punkAvatarUri, t, tLoose } from "@musepi/client-core";
+import { type GitUser, readGitUser } from "@musepi/client-core/src/lib/git-user";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import {
 	onUserAvatarChanged,
@@ -14,7 +15,6 @@ import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { type IconInput, MorphIcon } from "morphicons/react";
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { getUpdateState, onUpdateState, type UpdaterState } from "../lib/electron";
-import { type GitUser, readGitUser } from "../lib/git-user";
 
 /**
  * App rail — the persistent 52px destination column left of the panel.

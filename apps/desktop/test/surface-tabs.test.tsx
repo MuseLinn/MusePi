@@ -1,6 +1,5 @@
 import "./dom-shim";
 import { describe, expect, it } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
 import {
 	closeSurfaceTab,
 	reorderSurfaceTabs,
@@ -10,7 +9,8 @@ import {
 	type SurfaceTabState,
 	SurfaceTabStrip,
 	serializeSurfaceTabs,
-} from "../src/components/surface-tabs";
+} from "@musepi/client-ui-layout/src/client/surface-tabs";
+import { renderToStaticMarkup } from "react-dom/server";
 
 // Surface-scoped multi-instance tab strip contracts. The rail stays the
 // single navigation axis (architectural veto on a panel-header tab row);

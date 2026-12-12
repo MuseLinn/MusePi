@@ -28,7 +28,7 @@ import {
 } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useScrollShadow } from "../lib/use-scroll-shadow";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 
 /**
  * Keyboard-shortcuts reference (openchamber `HelpDialog` parity).

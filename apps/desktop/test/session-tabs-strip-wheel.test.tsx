@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
+import { SessionTabsStrip } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SessionTabsStrip } from "../src/components/SessionTabsStrip";
 
 /**
  * Header tab strip scrolling (`SessionTabsStrip`).

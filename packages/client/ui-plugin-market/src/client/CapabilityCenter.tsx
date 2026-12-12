@@ -12,6 +12,7 @@ import {
 } from "@musepi/client-core";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { lookupSkillMarketIcon } from "@musepi/client-core/src/lib/skill-market";
+import { extensionDisplayName } from "@musepi/client-core/src/lib/slot-registry";
 import { morphSurfaceFrom, surfaceName, withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { StateIcon } from "@musepi/client-ui-primitives/src/client/StateIcon";
@@ -26,7 +27,6 @@ import {
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { extensionDisplayName } from "../lib/slot-host";
 
 /**
  * 能力中心 (capability center) — the acquisition surface of the extensions

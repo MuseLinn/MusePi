@@ -11,4 +11,4 @@ export {
 	roomAdmins,
 	todoElementFor,
 	withRoomChange,
-} from "../../components/RoomSettingsPane";
+} from "@musepi/client-ui-agents/src/client/RoomSettingsPane";

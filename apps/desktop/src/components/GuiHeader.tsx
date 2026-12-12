@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t, unarchiveSession, archiveSession as writeArchivedSession } from "@musepi/client-core";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
 	type ProjectAction,
 	readProjectActions,
@@ -17,6 +18,7 @@ import {
 } from "@musepi/client-core/src/lib/session-markdown";
 import { Icon } from "@musepi/client-ui-primitives";
 import { NOTIFICATIONS_BELL_SLOT } from "@musepi/client-ui-shell/client";
+import { type SessionTabRow, SessionTabsStrip } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import {
 	MessageSquare as MessageSquareIconData,
 	MessageSquareText as MessageSquareTextIconData,
@@ -27,7 +29,6 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { pushActionToast } from "../lib/action-toast";
 import {
 	clearAnnouncedDevServers,
 	getAnnouncedDevServers,
@@ -47,7 +48,6 @@ import {
 import type { GuiSessionStore } from "../lib/session-store";
 import { SlotComponentHost } from "../lib/slot-host";
 import { useStore } from "../lib/use-store";
-import { type SessionTabRow, SessionTabsStrip } from "./SessionTabsStrip";
 
 /** Known open-in app ids → built-in oc-icon fallback (shown when the
  *  shell couldn't extract a real icon, e.g. WindowsApps aliases like

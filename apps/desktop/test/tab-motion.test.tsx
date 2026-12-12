@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { useTabMotion as useTabMotionType } from "@musepi/client-core/src/lib/use-tab-motion";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { useTabMotion as useTabMotionType } from "../src/lib/use-tab-motion";
 
 let useTabMotion: typeof useTabMotionType;
 
@@ -10,7 +10,7 @@ beforeAll(async () => {
 	if (GlobalRegistrator.isRegistered) await GlobalRegistrator.unregister();
 	GlobalRegistrator.register();
 	(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
-	({ useTabMotion } = await import("../src/lib/use-tab-motion"));
+	({ useTabMotion } = await import("@musepi/client-core/src/lib/use-tab-motion"));
 });
 
 afterAll(async () => {

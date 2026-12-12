@@ -5,7 +5,7 @@
  * itself; this pins the post-change snap.
  */
 import { useState } from "react";
-import { SessionTabsStrip, type SessionTabRow } from "../../src/components/SessionTabsStrip";
+import { SessionTabsStrip, type SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { clickText, mount, sleep } from "../gui-probe-helpers";
 

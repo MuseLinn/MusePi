@@ -9,7 +9,7 @@ import { Switch, TextListEditor } from "@musepi/client-ui-settings-form";
 import { ExecutablePathInput } from "@musepi/client-ui-settings-form/src/client/ExecutablePathInput";
 import type { ConfigFieldDesc } from "@musepi/pi-wire";
 import { type ReactNode, useId, useState } from "react";
-import { NumberStepper } from "./settings-sections/shared";
+import { NumberStepper } from "./shared";
 
 /**
  * ConfigFormRenderer — dsh 式插件配置表单(dsh 插件管理页五段式契约的

@@ -16,15 +16,15 @@
  * half where Cancel silently keeps the todo edits and drops the rest.
  */
 import { t } from "@musepi/client-core";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import type { SlotComponentBaseProps } from "@musepi/client-core/src/lib/slot-host-engine";
 import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 import { RoutineList, type RoutineView, routinesFor } from "@musepi/client-ui-agents/src/client/Routines";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { pushActionToast } from "../lib/action-toast";
-import type { SlotComponentProps } from "../lib/slot-host";
 
-type Rpc = NonNullable<SlotComponentProps["rpc"]>;
+type Rpc = NonNullable<SlotComponentBaseProps["rpc"]>;
 
 /** The rule the daemon understands; mirrored here for the picker. */
 type Responder =

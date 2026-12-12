@@ -25,12 +25,12 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { type CSSProperties, type ReactNode, useCallback, useMemo, useState } from "react";
-import { pushActionToast } from "../lib/action-toast";
-import { botFace } from "../lib/bot-face";
-import { useBotPhoto } from "../lib/bot-photo";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import { type CSSProperties, type ReactNode, useCallback, useMemo, useState } from "react";
+import { botFace } from "../lib/bot-face";
+import { useBotPhoto } from "../lib/bot-photo";
 
 /** The face ids this build can draw — the same list the lane and the settings
  *  dialog already share, so a picked face cannot render three ways. */

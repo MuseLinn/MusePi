@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { SHORTCUTS } from "@musepi/client-ui-primitives";
 import ShortcutsSettingsPage from "../../../../packages/client/ui-settings-shortcuts/page";
 import { CommandPalette } from "../../src/components/CommandPalette";
-import { ShortcutsDialog } from "../../src/components/ShortcutsDialog";
+import { ShortcutsDialog } from "@musepi/client-ui-settings-shortcuts/ShortcutsDialog";
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import { type GuiScenario, clickText, countAll, mount } from "../gui-probe-helpers";
 

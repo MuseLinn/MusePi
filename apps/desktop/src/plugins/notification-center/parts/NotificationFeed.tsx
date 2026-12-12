@@ -3,6 +3,7 @@ import { NotificationFace } from "@musepi/client-core/src/components/Notificatio
 import { safeInternalUrl } from "@musepi/client-core/src/lib/notification-format";
 import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/client-core/src/lib/notification-history";
 import { notificationPreview, notificationRelativeTime } from "@musepi/client-core/src/lib/notification-text";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -14,7 +15,6 @@ import {
 	notificationDayGroup,
 } from "../../../lib/notification-grouping";
 import { revealScrollbarOnScroll } from "../../../lib/scroll-reveal";
-import { useScrollShadow } from "../../../lib/use-scroll-shadow";
 import { approvalRequestOf, type NotificationApprovalHandler } from "./approval-decision";
 
 /** Collapse phase-1 length: members fold back into the head card over this long, then unmount. */

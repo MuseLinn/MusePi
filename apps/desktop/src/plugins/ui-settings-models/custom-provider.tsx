@@ -9,6 +9,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
 import { addProviderModels } from "@musepi/client-core/src/lib/rpc-commands";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import {
 	type CustomProviderDraft,
@@ -21,7 +22,6 @@ import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import type { ReactNode } from "react";
 import { useCallback, useRef, useState } from "react";
-import { useScrollShadow } from "../../lib/use-scroll-shadow";
 
 export interface CustomProvider {
 	name: string;

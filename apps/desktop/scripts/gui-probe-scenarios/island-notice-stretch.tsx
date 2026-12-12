@@ -390,7 +390,7 @@ const scenarios = {
 	"goal-preview-width-transition": {
 		capture: "body",
 		async render(root: HTMLElement) {
-			const { GoalSurfacePreview } = await import("../../src/components/GoalSurfacePreview");
+			const { GoalSurfacePreview } = await import("../../src/plugins/ui-settings-appearance/GoalSurfacePreview");
 			const stubRpc = {
 				request: async (method: string, params: { keys?: string[] }) => {
 					if (method === "settings.get") return { "goal.surface": "island" };
@@ -599,7 +599,7 @@ const scenarios = {
 	"goal-surface-preview": {
 		capture: "body",
 		async render(root: HTMLElement) {
-			const { GoalSurfacePreview } = await import("../../src/components/GoalSurfacePreview");
+			const { GoalSurfacePreview } = await import("../../src/plugins/ui-settings-appearance/GoalSurfacePreview");
 			const stubRpc = {
 				request: async (method: string, params: { keys?: string[] }) => {
 					if (method === "settings.get") return { "goal.surface": "island" };
@@ -671,7 +671,7 @@ const scenarios = {
 			{ waitMs: 1000 },
 		],
 		async render(root: HTMLElement) {
-			const { GoalSurfacePreview } = await import("../../src/components/GoalSurfacePreview");
+			const { GoalSurfacePreview } = await import("../../src/plugins/ui-settings-appearance/GoalSurfacePreview");
 			const stubRpc = {
 				request: async (method: string, params: { keys?: string[] }) => {
 					if (method === "settings.get") return { "goal.surface": "island" };

@@ -155,7 +155,7 @@ describe("the task editor", () => {
 			for (let index = 0; index < 4; index++) await Bun.sleep(10);
 		});
 		await act(async () => {
-			const { emitTaskNavAction } = await import("../src/lib/scheduled-task-nav");
+			const { emitTaskNavAction } = await import("@musepi/client-core/src/lib/scheduled-task-nav");
 			emitTaskNavAction({ type: "new" });
 		});
 		await act(async () => {

@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core/src/i18n";
+import type { ActionToastInput } from "@musepi/client-core/src/lib/action-toast";
 import { NOTIFICATION_ORIGINS, type NotificationOrigin } from "@musepi/client-core/src/lib/notification-origin";
-import type { ActionToastInput } from "./action-toast";
 
 /** The agent events that should surface as in-app notices. */
 export type SessionNoticeEvent =

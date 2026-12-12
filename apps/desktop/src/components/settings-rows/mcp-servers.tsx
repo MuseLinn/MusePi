@@ -1,12 +1,12 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { Switch } from "@musepi/client-ui-settings-form";
+import type { McpItem } from "@musepi/client-ui-settings-form/src/client/shared";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { openExternalUrl } from "../../lib/electron";
-import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { useExtensionRegistry } from "../../lib/slot-host";
-import type { McpItem } from "../settings-sections/shared";
 import { useMcpOAuth } from "../settings-sections/use-mcp-oauth";
 
 /** One row of daemon `mcp.servers.list` (headers/tokens never cross the wire). */

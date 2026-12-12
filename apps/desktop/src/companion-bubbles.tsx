@@ -36,20 +36,20 @@
  */
 
 import { motionDisabled, setLocale, t } from "@musepi/client-core";
-import { readVersionedOneOf } from "@musepi/client-core/src/lib/storage-keys";
-import { THEME_KEY } from "@musepi/client-core/src/lib/theme";
-import { Reveal } from "@musepi/client-ui-primitives";
-import { ArrowUp, ArrowUpRight, Check, MessageSquare, Square, X } from "lucide";
-import { MorphIcon } from "morphicons/react";
-import { type CSSProperties, isValidElement, type ReactNode, useEffect, useRef, useState } from "react";
 import {
 	type CompanionActivity,
 	type CompanionSessionCard,
 	type SpriteBubbleTheme,
 	spriteBubbleTheme,
 } from "@musepi/client-core/src/lib/companion";
+import { readVersionedOneOf } from "@musepi/client-core/src/lib/storage-keys";
+import { THEME_KEY } from "@musepi/client-core/src/lib/theme";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
+import { Reveal } from "@musepi/client-ui-primitives";
+import { ArrowUp, ArrowUpRight, Check, MessageSquare, Square, X } from "lucide";
+import { MorphIcon } from "morphicons/react";
+import { type CSSProperties, isValidElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { motionIsOff, rootMotionIsOff } from "./lib/motion-pref";
-import { useScrollShadow } from "./lib/use-scroll-shadow";
 
 interface CompanionBubblesBridge {
 	onPetActivity?(cb: (payload: CompanionActivity) => void): () => void;

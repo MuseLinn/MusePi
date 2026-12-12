@@ -10,6 +10,7 @@ import {
 	unmarkImageOrigin,
 	veilImageOrigin,
 } from "@musepi/client-core";
+import { dismissActionToastSource, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { owningArtifact, useArtifactIndex } from "@musepi/client-core/src/lib/artifact-index";
 import type { EditorLocation } from "@musepi/client-core/src/lib/editor-navigation";
 import {
@@ -76,7 +77,6 @@ import * as XLSX from "xlsx";
 import { FileCodeEditor, type FileEditorSelection } from "../../components/FileCodeEditor";
 import { FileOfficePreview, type OfficeEditorSelection } from "../../components/FileOfficePreview";
 import { FileOpenWith } from "../../components/FileOpenWith";
-import { dismissActionToastSource, pushActionToast } from "../../lib/action-toast";
 import { type BuiltinViewerDeps, builtinFileViewers } from "../../lib/builtin-file-viewers";
 import { openExternalUrl, openPathInFileManager } from "../../lib/electron";
 import { listFileViewers, orderViewers, renderWithViewerList } from "../../lib/file-viewers";

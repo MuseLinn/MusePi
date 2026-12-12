@@ -10,11 +10,11 @@ import { kindGlyph, PluginIcon } from "@musepi/client-ui-plugin-market/src/clien
 import { PluginInstallDialog } from "@musepi/client-ui-plugin-market/src/client/PluginInstallDialog";
 import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
+import { ConfigFormRenderer } from "@musepi/client-ui-settings-form/src/client/ConfigFormRenderer";
 import { coerceConfigValues, resolveLocalizedText } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { readPluginPackages } from "../lib/plugin-management";
 import { type ExtensionItem, extensionDescription, extensionDisplayName, useExtensionRegistry } from "../lib/slot-host";
-import { ConfigFormRenderer } from "./ConfigFormRenderer";
 import { PluginDetailDialog } from "./PluginDetailDialog";
 import { PluginPackageDialog } from "./PluginPackageDialog";
 

@@ -5,7 +5,7 @@ import { act } from "react";
 import { ArtifactsPanel } from "../../src/plugins/panel-artifacts/panel";
 import { GitPanel } from "../../src/plugins/panel-git/GitPanel";
 import { NotesPane } from "../../src/plugins/panel-notes/NotesPane";
-import { SurfaceTabStrip } from "../../src/components/surface-tabs";
+import { SurfaceTabStrip } from "@musepi/client-ui-layout/src/client/surface-tabs";
 import { ReviewPane } from "../../src/plugins/panel-review/ReviewPane";
 import { filePreviewBuffers } from "@musepi/client-core/src/lib/file-workspace";
 import { FilePane } from "../../src/plugins/file-workspace/FilePane";

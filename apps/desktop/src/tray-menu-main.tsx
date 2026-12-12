@@ -20,15 +20,15 @@
  */
 
 import { ensureLiquidGlass } from "@musepi/client-core";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
+import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { AppWindow, MessageSquare, Plus, Power, RotateCw, Settings } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { t } from "./i18n/index.js";
 import { botFace } from "./lib/bot-face";
-import { useScrollShadow } from "./lib/use-scroll-shadow";
-import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
 
 // Theme tokens first — the tray window renders without them today, so every
 // var(--color-*) (text, borders, the unified scrollbar thumb) falls back to

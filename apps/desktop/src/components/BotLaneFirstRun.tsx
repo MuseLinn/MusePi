@@ -12,13 +12,13 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type ReactNode, useCallback, useState } from "react";
-import { pushActionToast } from "../lib/action-toast";
 import { freeBotId, identityFromImport } from "../lib/bot-identity";
 import { pickFile } from "../lib/electron";
 import { BotSettingsDialog } from "../plugins/bot-lane/settings";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 
 /** A free default name, so making the first bot is one press. */
 function freeName(taken: readonly string[]): string {

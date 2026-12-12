@@ -15,7 +15,7 @@ async function mount(
 	const { Editor, rootCtx, defaultValueCtx } = await import("@milkdown/kit/core");
 	const { commonmark } = await import("@milkdown/kit/preset/commonmark");
 	const { getMarkdown } = await import("@milkdown/kit/utils");
-	const { markdownHtmlView } = await import("../src/components/markdown-html");
+	const { markdownHtmlView } = await import("../src/plugins/file-workspace/markdown-html");
 	(window as unknown as { electronAPI?: unknown }).electronAPI = { readFileDataUrl };
 	const root = document.createElement("div");
 	document.body.appendChild(root);

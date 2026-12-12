@@ -1,12 +1,12 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { dismissActionToast, getToasts } from "@musepi/client-core/src/lib/action-toast";
+import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { act, type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { applyRetitledSessionLabel, retitleFailureReason } from "../src/app";
-import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { SessionSidebar } from "../src/components/SessionSidebar";
-import { dismissActionToast, getToasts } from "../src/lib/action-toast";
 
 // AI rename feedback contract: the daemon answers `session.retitle` with the
 // generated title (or a reason), and the GUI must show that answer where the

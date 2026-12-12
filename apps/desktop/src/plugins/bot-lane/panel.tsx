@@ -1,5 +1,14 @@
 import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import {
+	type AgentSignals,
+	agentSignalsFromPresence,
+	orbStateFromSignals,
+} from "@musepi/client-core/src/lib/agent-signals";
+import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import {
 	type CSSProperties,
@@ -11,15 +20,10 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import { pushActionToast } from "../../lib/action-toast";
-import { type AgentSignals, agentSignalsFromPresence, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 import { type BotFace, botFace } from "../../lib/bot-face";
 import { freeBotId, identityFromImport } from "../../lib/bot-identity";
 import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
 import { pickFile, saveText } from "../../lib/electron";
-import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -34,9 +38,9 @@ interface SlotProps {
 	onExpandPanel?: () => void;
 }
 
-import { HeightMorph, type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
+import { HeightMorph, type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { CreateRoomDialog } from "./create-room";
 import { archiveBot, hideBot, pinBot, setMainBot } from "./flags";
 import { pinRoom } from "./room-flags";
