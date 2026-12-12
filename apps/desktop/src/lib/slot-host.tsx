@@ -136,8 +136,9 @@ export interface SlotComponentProps extends SlotComponentBaseProps {
 	/** Host-owned welcome and session surface contract for the keyed main conversation destination. */
 	chatView?: ChatViewProps;
 	/** The input card's full contract for conversation.composer.bar: the same props the
-	 *  built-in Composer takes, in either mode. The host keeps state ownership;
-	 *  a contributor only renders it. */
+	 *  built-in Composer takes, in either mode. ChatView builds this contract from the
+	 *  session store; the mounted composer (contribution or built-in default) owns
+	 *  draft/editor local state and receives it via initialDraft/onDraftChange. */
 	composer?: ComposerProps;
 	/** Full right-panel shell contract for panel.shell. */
 	panelShell?: PanelShellProps;

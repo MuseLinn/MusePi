@@ -730,7 +730,9 @@ function SlotEntryGuard({
  *
  *  `overlay` 是给「fallback 里持有状态」的槽位用的(输入卡草稿、DOM 状态):
  *  它让 fallback **永久挂载**,有贡献时把它包进一个隐藏容器而不是卸载,所以
- *  插件接管时草稿不会丢。参考实现的同一条规则:fallback 只隐藏、不卸载。 */
+ *  插件接管时草稿不会丢。与参考实现 `conversation.composer` chain 的接管规则
+ *  一致:默认实现只隐藏、不卸载(bar 本身是 single 席位,默认占据者是注册进该
+ *  席位的默认条目)。 */
 export function SlotComponentHost({
 	rpc,
 	slot,

@@ -5003,9 +5003,12 @@ export function ChatView({
 		},
 	};
 
-	// The input card is a Cordis seat (`conversation.composer.bar`). The host owns every
-	// piece of state; the built-in Composer is the fallback when no contribution
-	// renders, and a contribution receives this same props object.
+	// The input card is a Cordis seat (`conversation.composer.bar`, single). ChatView
+	// builds the props contract from the session store and renders the seat outlet;
+	// the default occupant is the chat-view plugin's unified Composer entry, which
+	// receives this same props object. SlotComponentHost additionally keeps the
+	// built-in composer mounted underneath a takeover (overlay: hidden, not
+	// unmounted) so its draft/DOM state survives the swap.
 	const heroComposerProps: { mode: "hero" } & HeroComposerProps = {
 		mode: "hero",
 		busy,

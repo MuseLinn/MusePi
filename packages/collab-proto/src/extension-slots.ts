@@ -35,7 +35,7 @@
  *
  * | 插槽 | 容量 | 位置 |
  * |---|---|---|
- * | `conversation.composer.bar` | **single** | 整个输入卡（hero/session 两种模式）；无贡献时宿主回退内建 |
+ * | `conversation.composer.bar` | **single** | 整个输入卡（hero/session 两种模式）；默认占据者为 chat-view 插件条目，接管时宿主默认实现仅隐藏不卸载（保住草稿/DOM 状态），无贡献时显示默认实现 |
  * | `conversation.composer.dock` | list | 输入卡下方的整行条目（读数类内容，自居中） |
  * | `conversation.input.dock` | list | 输入卡上方的整行条目（队列、待办） |
  * | `conversation.input.left` | list | 工具栏左端 |
