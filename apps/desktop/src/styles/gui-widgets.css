@@ -4605,6 +4605,18 @@
 	transform: translateY(12px) scale(0.94);
 }
 
+/* The peek is only the card's bottom edge — clip each peeking card to that
+ * strip. Unclipped, the rest of the card sits directly behind the head's
+ * translucent pane and its top/side glass edges print through the frost as
+ * a rectangular frame inside (and, via its shadow, above) the head's edges. */
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"] {
+	clip-path: inset(calc(100% - 7px) 0 0 0);
+}
+
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] {
+	clip-path: inset(calc(100% - 13px) 0 0 0);
+}
+
 /* A leaving card exits flow at once (`popLayout`): pinned to the head's slot
  * while it flies to the bell, so the follower becomes the in-flow head in the
  * same commit instead of after the exit. The `[data-stack-index]` in the
@@ -4616,6 +4628,8 @@
 	top: 0;
 	right: 0;
 	z-index: 40;
+	/* The exit flight leaves whole: the peek clip above would fly a strip. */
+	clip-path: none;
 }
 
 /* The collapsed deck's count on the head card's corner (the reference banner's

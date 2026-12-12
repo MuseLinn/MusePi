@@ -2146,6 +2146,17 @@
 	transform: translateY(-12px) scale(0.94);
 }
 
+/* Mirror of the desktop deck: the peek is only the card's top edge (this
+ * strip anchors at the bottom), so clip each peeking card to that strip —
+ * unclipped, its edges print through the head's translucent pane. */
+.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="1"] {
+	clip-path: inset(0 0 calc(100% - 7px) 0);
+}
+
+.sh-toasts[data-deck="true"] .sh-toast[data-stack-index="2"] {
+	clip-path: inset(0 0 calc(100% - 13px) 0);
+}
+
 /* A leaving card exits flow at once while the deck is folded: pinned to the
  * head's slot as it drops away, so the follower is the head in the same
  * commit. `[data-stack-index]` ties the slot rules' specificity and the rule
@@ -2156,6 +2167,8 @@
 	bottom: 0;
 	left: 0;
 	z-index: 4;
+	/* The exit flight leaves whole: the peek clip above would fly a strip. */
+	clip-path: none;
 }
 
 .sh-toast--closing {
