@@ -3,7 +3,7 @@ import {
 	type NotificationHistoryEntry,
 	removeNotificationHistoryEntry,
 } from "@musepi/client-core/src/lib/notification-history";
-import { type ComputerHandoffRequest, computerHandoffs } from "../../../lib/notification-requests";
+import { type ComputerHandoffRequest, computerHandoffs } from "@musepi/client-core/src/lib/notification-requests";
 
 /**
  * Handing control back from a notification surface (the centre's detail

@@ -3,7 +3,7 @@ import {
 	type NotificationHistoryEntry,
 	removeNotificationHistoryEntry,
 } from "@musepi/client-core/src/lib/notification-history";
-import { type MailSendRequest, mailSendRequests } from "../../../lib/notification-requests";
+import { type MailSendRequest, mailSendRequests } from "@musepi/client-core/src/lib/notification-requests";
 
 /**
  * Confirming a parked mail send from a notification surface (the centre's

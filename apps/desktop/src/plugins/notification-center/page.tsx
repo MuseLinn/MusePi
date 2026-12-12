@@ -16,6 +16,13 @@ import {
 	unreadNotificationHistoryCount,
 } from "@musepi/client-core/src/lib/notification-history";
 import { openNotificationSession } from "@musepi/client-core/src/lib/notification-nav";
+import {
+	computerHandoffs,
+	connectorRequests,
+	mailSendRequests,
+	mcpAuthRequests,
+	secretRequests,
+} from "@musepi/client-core/src/lib/notification-requests";
 import { filterNotificationHistory, originLabel } from "@musepi/client-core/src/lib/notification-text";
 import { openScheduledTask } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
@@ -29,13 +36,6 @@ import { subscribeGroupSnapshots } from "../../lib/notification-groups";
 import { subscribePendingLearnings } from "../../lib/notification-learnings";
 import { isWaitingEntry } from "../../lib/notification-pending";
 import { notificationPrompt } from "../../lib/notification-prompt";
-import {
-	computerHandoffs,
-	connectorRequests,
-	mailSendRequests,
-	mcpAuthRequests,
-	secretRequests,
-} from "../../lib/notification-requests";
 import { subscribeWorkViews } from "../../lib/notification-works";
 import { flyToComposer } from "../../lib/quote-flight";
 import { decideNotificationApproval } from "./parts/approval-decision";

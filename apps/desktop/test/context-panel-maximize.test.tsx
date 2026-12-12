@@ -8,11 +8,11 @@ import {
 } from "@musepi/client-core/src/lib/panel-maximize";
 import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
+import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
-import type { UsePanelTabsResult } from "../src/lib/use-panel-tabs";
 
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];

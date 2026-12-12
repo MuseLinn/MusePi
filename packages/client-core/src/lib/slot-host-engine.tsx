@@ -78,6 +78,13 @@ import { importCompiledModule } from "./artifact-module";
 import type { FileWorkspaceHost } from "./file-workspace";
 import { fmtTokens } from "./format";
 import { exposeHostModules, registerHostModule } from "./host-modules";
+import {
+	browserTabsForSession,
+	createTab,
+	getHostState,
+	type ManagedTab,
+	setBrowserSession,
+} from "./managed-browser-host";
 import type { RpcClient, StreamEvent } from "./rpc";
 import { type ChainSelect, electChainWinner } from "./slot-core";
 import type { ExtensionDestinationItem, SlotComponent } from "./slot-registry";
@@ -1333,3 +1340,27 @@ export function useExtensionDestinations(rpc: RpcClient | null): ExtensionDestin
 }
 
 const EMPTY_DESTINATIONS: ExtensionDestinationItem[] = [];
+
+/**
+ * Resolve (or create) the managed-browser panel tab for a session: the
+ * active scoped tab when one exists, else a fresh blank tab (published
+ * synchronously by the host store). Moved here from the desktop shim
+ * because the managed-browser host state itself now lives in client-core.
+ */
+export function resolveManagedBrowserPanelTab(options?: {
+	forceNew?: boolean;
+	url?: string;
+	sessionId?: string | null;
+}): ManagedTab {
+	if (options?.sessionId !== undefined) setBrowserSession(options.sessionId);
+	const current = getHostState();
+	const scoped = browserTabsForSession(current.sessionId, current);
+	const active = options?.forceNew === true ? undefined : scoped.find(tab => tab.id === current.activeId);
+	if (active) return active;
+	void createTab(options?.url ?? "about:blank", { sessionId: current.sessionId }).catch(() => {});
+	const created = browserTabsForSession(getHostState().sessionId, getHostState()).find(
+		tab => tab.id === getHostState().activeId,
+	);
+	if (!created) throw new Error("managed browser tab creation did not publish an active tab");
+	return created;
+}

@@ -1,12 +1,12 @@
 import "./happy-dom-shim"; // MUST be first: component modules define DOM classes at evaluation time.
 import { describe, expect, it } from "bun:test";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
+import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
 import type { AgentSnapshot } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
-import type { UsePanelTabsResult } from "../src/lib/use-panel-tabs";
 
 // 面板级 tab 状态替身（tab-primary 接线后 ContextPanel 从 panelTabs 派生 view，
 // 不再收 view prop）：agents 视图只有在 agents tab 处于激活时才可达，所以替身

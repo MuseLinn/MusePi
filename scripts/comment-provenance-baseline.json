@@ -60,7 +60,7 @@
 		"packages/client-core/src/lib/slot-host-engine.tsx": 5,
 		"packages/client-core/src/lib/suggestion-nav.ts": 1,
 		"packages/client-core/src/lib/surfaces/registry.ts": 1,
-		"apps/desktop/src/lib/use-panel-tabs.ts": 1,
+		"packages/client-core/src/lib/use-panel-tabs.ts": 1,
 		"apps/desktop/src/pet-main.tsx": 4,
 		"apps/desktop/src/plugins/board-page/BoardPage.tsx": 1,
 		"apps/desktop/src/plugins/connectors-settings/index.ts": 1,

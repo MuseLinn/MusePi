@@ -1,20 +1,7 @@
 import { Markdown, t } from "@musepi/client-core";
 import { AskCard } from "@musepi/client-core/src/components/AskCard";
 import { safeInternalUrl } from "@musepi/client-core/src/lib/notification-format";
-import {
-	fullNotificationStamp,
-	originIcon,
-	originLabel,
-	severityLabel,
-} from "@musepi/client-core/src/lib/notification-text";
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
-import { Icon } from "@musepi/client-ui-primitives";
-import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
-import { noteCopy } from "../../../lib/note-copy";
-import { subscribePendingAsks } from "../../../lib/notification-asks";
-import { subscribeGroupSnapshots } from "../../../lib/notification-groups";
-import { subscribePendingLearnings } from "../../../lib/notification-learnings";
 import {
 	computerHandoffs,
 	connectorRequests,
@@ -22,7 +9,20 @@ import {
 	mailSendRequests,
 	mcpAuthRequests,
 	secretRequests,
-} from "../../../lib/notification-requests";
+} from "@musepi/client-core/src/lib/notification-requests";
+import {
+	fullNotificationStamp,
+	originIcon,
+	originLabel,
+	severityLabel,
+} from "@musepi/client-core/src/lib/notification-text";
+import { Icon } from "@musepi/client-ui-primitives";
+import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import { noteCopy } from "../../../lib/note-copy";
+import { subscribePendingAsks } from "../../../lib/notification-asks";
+import { subscribeGroupSnapshots } from "../../../lib/notification-groups";
+import { subscribePendingLearnings } from "../../../lib/notification-learnings";
 import { subscribeWorkViews } from "../../../lib/notification-works";
 import { approvalRequestOf, type NotificationApprovalHandler } from "./approval-decision";
 import { askRequestOf, type NotificationAskHandler } from "./ask-answer";

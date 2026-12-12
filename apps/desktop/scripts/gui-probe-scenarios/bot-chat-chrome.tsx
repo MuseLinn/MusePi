@@ -23,7 +23,7 @@ import { ContextPanel } from "../../src/components/ContextPanel";
 import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import type { RpcClient } from "@musepi/client-core";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
-import type { UsePanelTabsResult } from "../../src/lib/use-panel-tabs";
+import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 

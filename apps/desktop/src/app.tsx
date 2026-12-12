@@ -114,6 +114,7 @@ import {
 } from "@musepi/client-core/src/lib/daemon-version";
 import { invalidateGitStatuses } from "@musepi/client-core/src/lib/git-status-cache";
 import { watchManagedBrowserBridge } from "@musepi/client-core/src/lib/managed-browser-bridge";
+import { mcpAuthRequests } from "@musepi/client-core/src/lib/notification-requests";
 import { dispatchNotification, dispatchScheduledRun } from "@musepi/client-core/src/lib/notify";
 import { installPanelMaximizeController } from "@musepi/client-core/src/lib/panel-maximize";
 import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
@@ -270,7 +271,6 @@ import {
 	pushNavPlace,
 } from "./lib/nav-history";
 import { registerPendingAsk, unregisterPendingAsk } from "./lib/notification-asks";
-import { mcpAuthRequests } from "./lib/notification-requests";
 import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
 import { PEEK_CLOSED, peekReducer, railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";

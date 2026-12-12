@@ -16,13 +16,6 @@
  * concrete supplier table the engine publishes.
  */
 import "./host-modules";
-import {
-	browserTabsForSession,
-	createTab,
-	getHostState,
-	type ManagedTab,
-	setBrowserSession,
-} from "@musepi/client-core/src/lib/managed-browser-host";
 import type { RpcClient } from "@musepi/client-core/src/lib/rpc";
 import type { ChainOwnerContext, ChainSelect } from "@musepi/client-core/src/lib/slot-core";
 import {
@@ -56,6 +49,7 @@ import {
 	hostReactDOMClientBindings,
 	preloadSlotComponent,
 	publishSlotHost,
+	resolveManagedBrowserPanelTab,
 	SlotComponentMount,
 	useExtensionDestinations,
 	useExtensionToolViews,
@@ -313,24 +307,6 @@ export {
 	useSlotComponentsByPrefix,
 	useUnhostedSlots,
 };
-
-export function resolveManagedBrowserPanelTab(options?: {
-	forceNew?: boolean;
-	url?: string;
-	sessionId?: string | null;
-}): ManagedTab {
-	if (options?.sessionId !== undefined) setBrowserSession(options.sessionId);
-	const current = getHostState();
-	const scoped = browserTabsForSession(current.sessionId, current);
-	const active = options?.forceNew === true ? undefined : scoped.find(tab => tab.id === current.activeId);
-	if (active) return active;
-	void createTab(options?.url ?? "about:blank", { sessionId: current.sessionId }).catch(() => {});
-	const created = browserTabsForSession(getHostState().sessionId, getHostState()).find(
-		tab => tab.id === getHostState().activeId,
-	);
-	if (!created) throw new Error("managed browser tab creation did not publish an active tab");
-	return created;
-}
 
 /**
  * Scrollbar skins from extensions.list (registerScrollbarSkin): publish the

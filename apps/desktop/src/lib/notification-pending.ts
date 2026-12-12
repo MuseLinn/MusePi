@@ -1,14 +1,14 @@
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
-import { pendingAskFor } from "./notification-asks";
-import { groupSnapshotFor } from "./notification-groups";
-import { pendingLearningFor } from "./notification-learnings";
 import {
 	computerHandoffs,
 	connectorRequests,
 	mailSendRequests,
 	mcpAuthRequests,
 	secretRequests,
-} from "./notification-requests";
+} from "@musepi/client-core/src/lib/notification-requests";
+import { pendingAskFor } from "./notification-asks";
+import { groupSnapshotFor } from "./notification-groups";
+import { pendingLearningFor } from "./notification-learnings";
 import { workViewFor } from "./notification-works";
 
 /**

@@ -3,8 +3,8 @@ import {
 	type NotificationHistoryEntry,
 	removeNotificationHistoryEntry,
 } from "@musepi/client-core/src/lib/notification-history";
+import { type McpAuthRequest, mcpAuthRequests } from "@musepi/client-core/src/lib/notification-requests";
 import { openExternalUrl } from "../../../lib/electron";
-import { type McpAuthRequest, mcpAuthRequests } from "../../../lib/notification-requests";
 
 /**
  * Acting on a parked MCP browser grant from a notification surface (the

@@ -2,12 +2,12 @@ import "./happy-dom-shim"; // MUST be first: component modules define DOM classe
 import { describe, expect, it } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
+import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
-import type { UsePanelTabsResult } from "../src/lib/use-panel-tabs";
 
 // context surface 契约:上下文卡片、按角色计数的统计卡、会话总计与最近助手消息的
 // token 表、倒序原始消息列表都来自 snap.entries 里助手消息的 usage 与 message;

@@ -81,8 +81,8 @@ import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog
 import { resolvePanelTabForPath } from "@musepi/client-core/src/lib/resource-tabs";
 import { useShellLayout } from "@musepi/client-core/src/lib/responsive-shell";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
+import { resolveManagedBrowserPanelTab } from "@musepi/client-core/src/lib/slot-host-engine";
 import { surfaceGlyph } from "@musepi/client-core/src/lib/surface-glyphs";
-import { AgentInfoPane } from "@musepi/client-ui-agents/src/client/agent-info-pane";
 import {
 	AGENT_INFO_SURFACE,
 	agentTabDescriptor,
@@ -92,7 +92,9 @@ import {
 	surfaceRequiresSession,
 	writePanelWidth,
 } from "@musepi/client-core/src/lib/surfaces/registry";
+import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { type PointerDragHandlers, usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
+import { AgentInfoPane } from "@musepi/client-ui-agents/src/client/agent-info-pane";
 import { RoomSettingsPane, type RoomSettingsValue } from "@musepi/client-ui-agents/src/client/RoomSettingsPane";
 import { SubagentAvatar } from "@musepi/client-ui-agents/src/client/SubagentAvatar";
 import { SubagentPanel, SubagentSessionView } from "@musepi/client-ui-agents/src/client/SubagentPanel";
@@ -127,14 +129,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { copyToClipboard, openExternalUrl } from "../lib/electron";
-import {
-	RIGHT_PANEL_SLOT,
-	resolveManagedBrowserPanelTab,
-	SlotComponentHost,
-	SlotComponentMount,
-	selectPanelTabComponent,
-} from "../lib/slot-host";
-import type { UsePanelTabsResult } from "../lib/use-panel-tabs";
+import { RIGHT_PANEL_SLOT, SlotComponentHost, SlotComponentMount, selectPanelTabComponent } from "../lib/slot-host";
 import { JobsPane } from "../plugins/panel-jobs/JobsPane";
 import { BotManagePane } from "./BotManagePane";
 import { SideSessionView } from "./SideSessionView";

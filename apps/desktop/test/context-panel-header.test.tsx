@@ -3,11 +3,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "bun:
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
+import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
-import type { UsePanelTabsResult } from "../src/lib/use-panel-tabs";
 
 // The single column and each split column must render their strip through the
 // same header row (`.gui-pane-head`): the row owns the height, padding and

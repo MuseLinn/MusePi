@@ -80,6 +80,13 @@ import { useIslandNotice } from "@musepi/client-core/src/lib/island-notice";
 import { type JumpTarget, resolveJumpEntryId } from "@musepi/client-core/src/lib/jump-target";
 import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "@musepi/client-core/src/lib/leaf-walk";
 import { findNotificationHistoryBySource } from "@musepi/client-core/src/lib/notification-history";
+import {
+	computerHandoffs as computerHandoffRegistry,
+	connectorRequests as connectorRequestRegistry,
+	mailConnectRequests as mailConnectRequestRegistry,
+	mailSendRequests as mailSendRequestRegistry,
+	secretRequests as secretRequestRegistry,
+} from "@musepi/client-core/src/lib/notification-requests";
 import { dispatchNotification } from "@musepi/client-core/src/lib/notify";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 import { panelTabId, toolPanelTabDescriptor } from "@musepi/client-core/src/lib/panel-tabs";
@@ -90,6 +97,7 @@ import { rasterizeToBlob } from "@musepi/client-core/src/lib/rasterize";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { resolveManagedBrowserPanelTab } from "@musepi/client-core/src/lib/slot-host-engine";
 import {
 	AGENT_INFO_SURFACE,
 	COMPACTION_PANEL_SURFACE,
@@ -101,6 +109,7 @@ import {
 import { setDockOpen } from "@musepi/client-core/src/lib/terminal-dock-state";
 import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
 import { transcriptPathIds } from "@musepi/client-core/src/lib/turn-map-path";
+import { type UsePanelTabsResult, usePanelTabs } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { useStore } from "@musepi/client-core/src/lib/use-store";
@@ -201,19 +210,11 @@ import {
 } from "react";
 import { openExternalUrl } from "../lib/electron";
 import {
-	computerHandoffs as computerHandoffRegistry,
-	connectorRequests as connectorRequestRegistry,
-	mailConnectRequests as mailConnectRequestRegistry,
-	mailSendRequests as mailSendRequestRegistry,
-	secretRequests as secretRequestRegistry,
-} from "../lib/notification-requests";
-import {
 	COMPOSER_BAR_SLOT,
 	CONVERSATION_CHAT_NODE_SLOT,
 	PANEL_SHELL_SLOT,
 	PANEL_TAB_SLOT_PREFIX,
 	preloadSlotModules,
-	resolveManagedBrowserPanelTab,
 	SlotComponentHost,
 	SlotComponentMount,
 	selectPanelTabComponent,
@@ -224,7 +225,6 @@ import {
 	useSlotComponents,
 	useSlotComponentsByPrefix,
 } from "../lib/slot-host";
-import { type UsePanelTabsResult, usePanelTabs } from "../lib/use-panel-tabs";
 import { Composer, type HeroComposerProps } from "./Composer";
 
 /** Stable empty map for the desktop preview before a session store lands. */

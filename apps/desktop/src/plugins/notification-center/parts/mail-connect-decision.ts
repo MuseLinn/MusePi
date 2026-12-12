@@ -3,8 +3,8 @@ import {
 	type NotificationHistoryEntry,
 	removeNotificationHistoryEntry,
 } from "@musepi/client-core/src/lib/notification-history";
+import { type MailConnectRequest, mailConnectRequests } from "@musepi/client-core/src/lib/notification-requests";
 import { openExternalUrl } from "../../../lib/electron";
-import { type MailConnectRequest, mailConnectRequests } from "../../../lib/notification-requests";
 
 /**
  * Connecting a mailbox from a notification surface (the centre's detail

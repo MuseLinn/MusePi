@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
+import { mailSendRequests } from "@musepi/client-core/src/lib/notification-requests";
 import { registerPendingAsk, unregisterPendingAsk } from "../src/lib/notification-asks";
 import { registerGroupSnapshot, unregisterGroupSnapshot } from "../src/lib/notification-groups";
 import {
@@ -8,7 +9,6 @@ import {
 	unregisterPendingLearning,
 } from "../src/lib/notification-learnings";
 import { isWaitingEntry } from "../src/lib/notification-pending";
-import { mailSendRequests } from "../src/lib/notification-requests";
 import { registerWorkView, unregisterWorkView } from "../src/lib/notification-works";
 
 /**
