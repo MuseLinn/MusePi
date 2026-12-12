@@ -6838,15 +6838,6 @@ button.traj-error-note:hover {
 }
 
 /* PR/issue center — check rollup dots, merge/review lines, create form. */
-.gui-pr-meta {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px 10px;
-	font-size: 11.5px;
-	color: var(--color-text-muted);
-}
-
 /* ── Diff size: the row's change bar plus its +A −D counts ─────────────
  * One glance answers "how big is this PR", which a title alone cannot. The bar
  * is a fixed five-cell strip (git's own proportion made readable at a glance
@@ -6916,11 +6907,6 @@ button.traj-error-note:hover {
 
 .gui-pr-merge--conflict {
 	color: var(--color-warning, #f87171);
-}
-
-.gui-pr-actions {
-	display: flex;
-	gap: 6px;
 }
 
 .gui-pr-create {
@@ -7788,10 +7774,6 @@ button.traj-error-note:hover {
 	color: var(--color-text);
 	padding: 5px 6px;
 	font-size: 12px;
-}
-
-.gui-pr-detail .gui-pr-actions {
-	flex-wrap: wrap;
 }
 
 /* 详情里可移除芯片（标签/审查者）上的 × 钮。 */

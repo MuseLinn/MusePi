@@ -728,4 +728,51 @@ describe("PrCenter issue workspace", () => {
 		expect(host.querySelector<HTMLInputElement>(".gui-pr-create input")?.value).toBe("My half-written PR");
 		expect(host.querySelector<HTMLTextAreaElement>(".gui-pr-create textarea")?.value).toBe("Draft body text");
 	});
+
+	test("a merged PR offers no reopen button (GitHub cannot reopen it)", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		localStorage.setItem("musepi-gui-prcenter-pr-scope:/repo", "merged");
+		const detail = prFixture(6, { title: "Merged one", state: "MERGED" });
+		const request = (method: string): Promise<unknown> => {
+			if (method === "github.prStatus") return Promise.resolve({ pr: null });
+			if (method === "github.prs") return Promise.resolve({ prs: [detail] });
+			if (method === "github.prView") return Promise.resolve({ pr: detail });
+			return Promise.resolve({});
+		};
+		await render({ request } as unknown as RpcClient);
+		const actions = host.querySelector(".gui-pr-detail-actions");
+		expect(actions).not.toBeNull();
+		// No Close/Reopen state button at all; the outward actions remain.
+		expect(actions?.textContent).not.toContain("Reopen");
+		expect(actions?.textContent).not.toContain("Close");
+		expect(actions?.textContent).toContain("browser");
+	});
+
+	test("bulk close never sends a merged row to prState closed", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		localStorage.setItem("musepi-gui-prcenter-pr-scope:/repo", "all");
+		const mergedPr = prFixture(6, { title: "Merged one", state: "MERGED" });
+		const openPr = prFixture(5, { title: "Open one" });
+		const calls: Call[] = [];
+		const request = (method: string, params?: Record<string, unknown>): Promise<unknown> => {
+			calls.push({ method, params });
+			if (method === "github.prStatus") return Promise.resolve({ pr: null });
+			if (method === "github.prs") return Promise.resolve({ prs: [mergedPr, openPr] });
+			if (method === "github.prView") return Promise.resolve({ pr: mergedPr });
+			if (method === "github.prState") return Promise.resolve({ ok: true });
+			return Promise.resolve({});
+		};
+		await render({ request } as unknown as RpcClient);
+		// Check the merged row only: the close button must stay disabled and
+		// no close request may fire for it.
+		const checks = host.querySelectorAll<HTMLElement>(".gui-pr-row-check");
+		expect(checks.length).toBe(2);
+		await act(async () => checks[0]?.click());
+		await flush();
+		const bulk = host.querySelector<HTMLButtonElement>(".gui-pr-bulk button")!;
+		expect(bulk.disabled).toBe(true);
+		await act(async () => bulk.click());
+		await flush();
+		expect(calls.filter(call => call.method === "github.prState").length).toBe(0);
+	});
 });

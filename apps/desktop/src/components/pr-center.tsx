@@ -912,24 +912,29 @@ function PrDetail({
 							</button>
 						</span>
 					)}
-					<button
-						type="button"
-						className="gui-pane-action !w-auto px-2"
-						disabled={busy}
-						onClick={() =>
-							void act(() =>
-								rpc
-									.request<{ ok?: boolean; error?: string }>("github.prState", {
-										cwd,
-										number,
-										state: open ? "closed" : "open",
-									})
-									.catch(() => null),
-							)
-						}
-					>
-						<span>{open ? t("pr close") : t("pr reopen")}</span>
-					</button>
+					{/* A merged PR cannot be reopened on GitHub — offering the
+					    button only produced a gh error. Merged keeps just the
+					    outward actions (browser/copy); closed-unmerged reopens. */}
+					{detail.state !== "MERGED" && (
+						<button
+							type="button"
+							className="gui-pane-action !w-auto px-2"
+							disabled={busy}
+							onClick={() =>
+								void act(() =>
+									rpc
+										.request<{ ok?: boolean; error?: string }>("github.prState", {
+											cwd,
+											number,
+											state: open ? "closed" : "open",
+										})
+										.catch(() => null),
+								)
+							}
+						>
+							<span>{open ? t("pr close") : t("pr reopen")}</span>
+						</button>
+					)}
 					<button
 						type="button"
 						className="gui-pane-action !w-auto px-2"
@@ -1082,7 +1087,7 @@ function PrDetail({
 							<PrMergeLine pr={detail} />
 						</div>
 					</MetaSection>
-					<MetaSection title={t("pr updated at")}>
+					<MetaSection title={t("pr meta dates")}>
 						<div className="gui-pr-rail-dates">
 							{detail.createdAt && (
 								<span>
@@ -1700,12 +1705,15 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 	};
 	/** Bulk close runs one `pr close` per PR: gh has no batch verb, and a partial
 	 *  failure must leave the successful ones closed rather than reporting the
-	 *  whole move as failed. */
+	 *  whole move as failed. Only OPEN rows are targeted — closing an already
+	 *  merged/closed PR can only fail, and in a mixed selection the action
+	 *  must not report the untouched rows as failures. */
+	const closeableSelected = selectedVisible.filter(p2 => p2.state === "OPEN");
 	const closeSelected = async (): Promise<void> => {
-		if (bulkBusy || selectedVisible.length === 0) return;
+		if (bulkBusy || closeableSelected.length === 0) return;
 		setBulkBusy(true);
 		const results = await Promise.all(
-			selectedVisible.map(item =>
+			closeableSelected.map(item =>
 				rpc
 					.request<{ ok?: boolean; error?: string }>("github.prState", {
 						cwd,
@@ -1737,6 +1745,12 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 					onSelect={() => setScope(entry.scope)}
 				/>
 			))}
+			<ScopeRow
+				label={t("state all")}
+				count={allPrs.length}
+				active={scope === "all"}
+				onSelect={() => setScope("all")}
+			/>
 			<div className="gui-pr-scope-heading">{t("pr scope people")}</div>
 			{PR_SCOPE_ORDER.slice(4).map(entry => (
 				<ScopeRow
@@ -1747,12 +1761,6 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 					onSelect={() => setScope(entry.scope)}
 				/>
 			))}
-			<ScopeRow
-				label={t("state all")}
-				count={allPrs.length}
-				active={scope === "all"}
-				onSelect={() => setScope("all")}
-			/>
 			{labelTallies.length > 0 && (
 				<>
 					<div className="gui-pr-scope-heading">{t("pr labels")}</div>
@@ -1818,7 +1826,7 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 									<button
 										type="button"
 										className="gui-pane-action !w-auto px-2"
-										disabled={bulkBusy}
+										disabled={bulkBusy || closeableSelected.length === 0}
 										onClick={() => void closeSelected()}
 									>
 										<Icon name="close" className="h-3.5 w-3.5" />
@@ -2128,7 +2136,7 @@ function IssueDetail({
 					<span className="gui-pr-detail-number">#{detail.number}</span> {detail.title}
 				</div>
 				<div className="gui-pr-detail-byline">
-					<span className={`gui-changes-badge ${open ? "gui-pr-badge--open" : "gui-pr-badge--merged"}`}>
+					<span className={`gui-changes-badge ${open ? "gui-pr-badge--open" : "gui-pr-badge--closed"}`}>
 						{open ? t("state open") : t("state closed")}
 					</span>
 					<strong>{detail.author?.login}</strong>
@@ -2219,7 +2227,7 @@ function IssueDetail({
 							<span className="gui-pr-rail-none">{t("pr meta none")}</span>
 						)}
 					</MetaSection>
-					<MetaSection title={t("pr updated at")}>
+					<MetaSection title={t("pr meta dates")}>
 						<div className="gui-pr-rail-dates">
 							{detail.createdAt && (
 								<span>
@@ -2376,7 +2384,7 @@ function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: s
 									<span className="gui-pr-list-copy">
 										<span className="gui-pr-row-head">
 											<span
-												className={`gui-changes-badge ${isOpenState(issue.state) ? "gui-pr-badge--open" : "gui-pr-badge--merged"}`}
+												className={`gui-changes-badge ${isOpenState(issue.state) ? "gui-pr-badge--open" : "gui-pr-badge--closed"}`}
 											>
 												{isOpenState(issue.state) ? "O" : "C"}
 											</span>
