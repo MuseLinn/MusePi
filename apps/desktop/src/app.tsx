@@ -7118,16 +7118,44 @@ function AppInner(): ReactNode {
 						 * column in here (id is the lookup key), so the settings
 						 * navigation occupies the sidebar's geometry — same width
 						 * language, same position — instead of a second nav column
-						 * floating inside the chat area. */
-						<div
-							id="gui-settings-nav-slot"
-							className={shell.navSlotLeaving ? "gui-settings-nav-slot gui-slot-leave" : "gui-settings-nav-slot"}
-							/* Window band: the portalled nav starts below this slot's
-							 * top padding, so this strip — not the nav column — is the
-							 * part above 返回 / 搜索 that moves the window. The band and
-							 * the nav column's opt-out both live in gui-window-drag.css. */
-							style={{ width: sideCollapsed ? 256 : sideWidth }}
-						/>
+						 * floating inside the chat area. The wrap owns the seam:
+						 * the sidebar resizer lives inside the (hidden) keeper, so
+						 * settings gets the same grip on its own right edge, driven
+						 * by the same sideWidth state. */
+						<div className="gui-settings-nav-wrap">
+							<div
+								id="gui-settings-nav-slot"
+								className={
+									shell.navSlotLeaving ? "gui-settings-nav-slot gui-slot-leave" : "gui-settings-nav-slot"
+								}
+								/* Window band: the portalled nav starts below this slot's
+								 * top padding, so this strip — not the nav column — is the
+								 * part above 返回 / 搜索 that moves the window. The band and
+								 * the nav column's opt-out both live in gui-window-drag.css. */
+								style={{ width: sideCollapsed ? 256 : sideWidth }}
+							/>
+							{!sideCollapsed && (
+								<div
+									className="gui-resize-x gui-resize-x--side"
+									role="separator"
+									aria-orientation="vertical"
+									aria-label={t("settings.resizeSidebar")}
+									tabIndex={0}
+									onMouseDown={e => {
+										e.preventDefault();
+										startResize(e.clientX, sideWidth, SIDE_WIDTH_MIN, SIDE_WIDTH_MAX);
+									}}
+									onKeyDown={e => {
+										if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+										e.preventDefault();
+										nudgeSideWidth(e.key === "ArrowLeft" ? -1 : 1, e.shiftKey);
+									}}
+									onDoubleClick={() => writeSideWidth(SIDE_WIDTH_DEFAULT)}
+								>
+									<SplitterGrip />
+								</div>
+							)}
+						</div>
 					)}
 					<div className="gui-chat-col relative flex min-w-0 flex-1 flex-col">
 						{/* Chat-column keeper: header + surface hide (display:none,

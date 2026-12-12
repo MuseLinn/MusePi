@@ -2564,6 +2564,18 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
  * sidebar's slot (same position + width language, resizable via the side
  * handle) while the content fills the chat column. The workspace keepers
  * below stay mounted (display:none) so closing restores the session view. */
+/* The wrap owns the seam the keeper's resizer used to own: same width state,
+ * same grip, so the settings nav resizes exactly like the sidebar did. */
+.gui-settings-nav-wrap {
+	position: relative;
+	display: flex;
+	flex-shrink: 0;
+}
+.gui-settings-nav-wrap > .gui-resize-x--side {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+}
 .gui-settings-nav-slot {
 	display: flex;
 	flex-direction: column;
