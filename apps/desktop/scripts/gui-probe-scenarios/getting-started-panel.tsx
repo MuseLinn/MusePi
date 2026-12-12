@@ -11,7 +11,7 @@
  */
 import { t } from "@musepi/client-core";
 import { useState } from "react";
-import { GettingStartedCapsule } from "../../src/components/GettingStartedCapsule";
+import { GettingStartedCapsule } from "@musepi/client-ui-conversation/src/client/GettingStartedCapsule";
 import { GettingStartedPanel } from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
 import { countAll, type GuiScenario, measure, mount, sleep } from "../gui-probe-helpers";
 

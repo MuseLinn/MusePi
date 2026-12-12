@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { DictationHudView } from "../../src/components/dictation-hud";
+import { DictationHudView } from "@musepi/client-ui-composer/src/composer/dictation-hud";
 import { measure, mount } from "../gui-probe-helpers";
 
 const transcript = "第一句已经定稿。第二句正在实时识别，随着语音继续增长，卡片应该换行并保持在有界高度内，不能遮挡其他应用。";

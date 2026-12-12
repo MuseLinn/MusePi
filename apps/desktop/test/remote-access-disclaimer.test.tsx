@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { RemoteAccessDisclaimerDialog } from "@musepi/client-ui-layout/src/client/RemoteAccessDisclaimerDialog";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { RemoteAccessDisclaimerDialog } from "../src/components/RemoteAccessDisclaimerDialog";
 
 setLocale("zh-CN");
 afterAll(() => setLocale("en-US"));

@@ -3,7 +3,7 @@ import { AppRail } from "../../src/components/AppRail";
 import { CapabilitySidePanel } from "../../src/plugins/capability-panel/CapabilitySidePanel";
 import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
 import { SidebarToggleButton } from "../../src/components/SidebarToggleButton";
-import { SplitterGrip } from "../../src/components/SplitterGrip";
+import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { publishCapabilityNav } from "../../src/lib/capability-nav";
 import { publishTaskNav } from "../../src/lib/scheduled-task-nav";
 import type { GuiScenario } from "../gui-probe-helpers";

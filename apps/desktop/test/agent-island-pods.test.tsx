@@ -1,10 +1,10 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { jobsIslandPod, todoIslandPod } from "@musepi/client-ui-agents/src/client/island-pods";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { jobsIslandPod, todoIslandPod } from "../src/components/agent-island/island-pods";
 import { ChatView } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
 import { GuiSessionStore } from "../src/lib/session-store";

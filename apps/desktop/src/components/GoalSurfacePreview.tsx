@@ -2,6 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import { IslandDeck } from "@musepi/client-ui-agents/src/client/island-deck";
+import { sessionGoalIslandPod } from "@musepi/client-ui-agents/src/client/island-pods";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { type GoalDetail, GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
 import { GoalChip } from "@musepi/client-ui-composer/src/composer/mode-chips";
@@ -9,7 +10,6 @@ import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { sessionGoalIslandPod } from "./agent-island/island-pods";
 
 /**
  * The `goal.surface` choice, presented the way the surface itself behaves:

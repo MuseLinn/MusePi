@@ -17,10 +17,10 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { PrCenter } from "../../components/pr-center";
-import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 
 /** The board's own memory: which workspace it was last left on. */
 const BOARD_PROJECT_KEY = "musepi-prboard-project";

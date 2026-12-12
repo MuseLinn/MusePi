@@ -1,7 +1,7 @@
 import { AgentsPanel, t } from "@musepi/client-core";
+import { SubagentAvatar } from "@musepi/client-ui-agents/src/client/SubagentAvatar";
 import type { AgentSnapshot, SessionState, SubagentLifecyclePayload, SubagentProgressPayload } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
-import { SubagentAvatar } from "./SubagentAvatar";
 
 /**
  * Right-hand details pane (prototype §3, 300px): session metadata card on

@@ -39,6 +39,15 @@
 			],
 			"@musepi/client-ui-plugin-market/src/*": [
 				"./../../packages/client/ui-plugin-market/src/*"
+			],
+			"@musepi/client-ui-layout/src/*": [
+				"./../../packages/client/ui-layout/src/*"
+			],
+			"@musepi/client-ui-primitives/src/*": [
+				"./../../packages/client/ui-primitives/src/*"
+			],
+			"@musepi/client-ui-settings-form/src/*": [
+				"./../../packages/client/ui-settings-form/src/*"
 			]
 		}
 	}

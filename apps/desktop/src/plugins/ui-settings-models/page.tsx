@@ -1,21 +1,21 @@
 import type { RpcClient } from "@musepi/client-core";
 import { SearchField, SpotlightCard, type TranslationKey, t } from "@musepi/client-core";
+import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
+import { animateFlip, captureRectsByKey } from "@musepi/client-core/src/lib/flip";
+import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
+import { logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
+import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
+import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import { DialogFrame, GuiSelect, HeightMorph, type SelectOption } from "@musepi/client-ui-primitives";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { ChevronDown as ChevronDownIconData, ChevronUp as ChevronUpIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChromaGroup } from "../../components/ChromaGroup";
-import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
-import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
-import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { openExternalUrl } from "../../lib/electron";
-import { animateFlip, captureRectsByKey } from "@musepi/client-core/src/lib/flip";
-import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
-import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
-import { logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
+import { ChromaGroup } from "./ChromaGroup";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -25,8 +25,8 @@ interface SlotProps {
 	settingsSection?: { id: string; close(): void };
 }
 
-import { Icon } from "@musepi/client-ui-primitives";
 import { useProviderCatalog, useProviderEvents } from "@musepi/client-core/src/lib/use-provider-catalog";
+import { Icon } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
 import { CustomProviderPane } from "./custom-provider";
 

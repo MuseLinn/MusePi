@@ -1,6 +1,10 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
-import { markdownImagePath, resolveDocumentPath, sanitizeMarkdownHtml } from "../src/components/markdown-html";
+import {
+	markdownImagePath,
+	resolveDocumentPath,
+	sanitizeMarkdownHtml,
+} from "../src/plugins/file-workspace/markdown-html";
 
 describe("Markdown raw HTML rendering", () => {
 	it("keeps README layout and media markup", () => {

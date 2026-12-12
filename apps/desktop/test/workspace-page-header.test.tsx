@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
+import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { WorkspacePageHeader } from "../src/components/WorkspacePageHeader";
 
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;

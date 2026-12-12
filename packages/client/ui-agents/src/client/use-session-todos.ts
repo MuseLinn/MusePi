@@ -1,8 +1,8 @@
 import type { RpcClient } from "@musepi/client-core";
-import type { SessionEntry } from "@musepi/pi-wire";
-import { useCallback, useMemo, useState } from "react";
 import { todoPhasesFromEntries } from "@musepi/client-ui-composer/src/composer/todo-from-transcript";
 import type { TodoPhaseView } from "@musepi/client-ui-composer/src/composer/todo-panel";
+import type { SessionEntry } from "@musepi/pi-wire";
+import { useCallback, useMemo, useState } from "react";
 
 /**
  * Session todo board: derived from the transcript, mutated through the daemon.

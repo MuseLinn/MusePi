@@ -1,21 +1,21 @@
 import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t, tLoose } from "@musepi/client-core";
 import { tFor } from "@musepi/client-core/src/i18n/index";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { TextSearchIndex } from "@musepi/client-core/src/lib/text-search";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { HeightMorph, Icon, shortcutLabel } from "@musepi/client-ui-primitives";
+import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
+import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import { ListChecks as ListChecksIconData, Menu as MenuIconData, Rocket as RocketIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { matchSettingRows, useSettingSearchRows } from "../lib/settings-search";
 import { useFocusTrap } from "../lib/use-focus-trap";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { navGroups } from "../plugins/settings-shell/SettingsNav";
-import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
-import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
 
 type PaletteTab = "all" | "actions" | "sessions";
 

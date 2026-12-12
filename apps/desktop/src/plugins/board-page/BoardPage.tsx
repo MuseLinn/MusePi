@@ -19,13 +19,13 @@ import {
 	type TaskRunResult,
 } from "@musepi/client-core/src/widgets/task-run";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
+import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { DialogFrame, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Bot as BotIconData, LoaderCircle as LoaderCircleIconData, Play as PlayIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { TaskModal, widgetHasTask } from "../../components/TaskModal";
-import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import {
 	ACTIVE_KEY,
 	BASE_W,

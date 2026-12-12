@@ -562,7 +562,7 @@ const scenarios = {
 		async render(root: HTMLElement) {
 			const { IslandDeck } = await import("@musepi/client-ui-agents/src/client/island-deck");
 			const { connectionIslandPod, memoryIslandPod } = await import(
-				"../../src/components/agent-island/island-pods"
+				"@musepi/client-ui-agents/src/client/island-pods"
 			);
 			const pods = [
 				memoryIslandPod({ count: 12, onOpen: () => {} }),
@@ -722,7 +722,7 @@ const scenarios = {
 		async render(root: HTMLElement) {
 			const { useState } = await import("react");
 			const { IslandDeck } = await import("@musepi/client-ui-agents/src/client/island-deck");
-			const podsMod = await import("../../src/components/agent-island/island-pods");
+			const podsMod = await import("@musepi/client-ui-agents/src/client/island-pods");
 			const stubRpc = {
 				request: async () => ({
 					enabled: true,
@@ -845,7 +845,7 @@ const scenarios = {
 		capture: "body",
 		async render(root: HTMLElement) {
 			const { IslandDeck } = await import("@musepi/client-ui-agents/src/client/island-deck");
-			const { asksIslandPod } = await import("../../src/components/agent-island/island-pods");
+			const { asksIslandPod } = await import("@musepi/client-ui-agents/src/client/island-pods");
 			const pod = asksIslandPod({ count: 2, onJump: () => {} });
 			await mount(
 				<div style={{ position: "relative", height: 160, background: "var(--bg)", width: 720 } as CSSProperties}>
@@ -875,7 +875,7 @@ const scenarios = {
 		capture: "body",
 		async render(root: HTMLElement) {
 			const { IslandDeck } = await import("@musepi/client-ui-agents/src/client/island-deck");
-			const { worksIslandPod } = await import("../../src/components/agent-island/island-pods");
+			const { worksIslandPod } = await import("@musepi/client-ui-agents/src/client/island-pods");
 			const pod = worksIslandPod({
 				works: [
 					{

@@ -2,8 +2,8 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { TaskCalendarView } from "../src/components/TaskCenterViews";
 import { ScheduledTasksPage } from "../src/plugins/scheduled-tasks/ScheduledTasksPage";
+import { TaskCalendarView } from "../src/plugins/scheduled-tasks/TaskCenterViews";
 
 const today = new Date();
 const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;

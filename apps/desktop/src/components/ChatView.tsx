@@ -76,7 +76,23 @@ import {
 import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowledge";
 import { BotDirectMessageButton } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import { IslandDeck, type IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
+import {
+	approvalsIslandPod,
+	asksIslandPod,
+	connectionIslandPod,
+	groupGoalIslandPod,
+	groupHoldIslandPod,
+	type IslandPendingLearning,
+	type IslandWorkView,
+	jobsIslandPod,
+	learningIslandPod,
+	memoryIslandPod,
+	sessionGoalIslandPod,
+	todoIslandPod,
+	worksIslandPod,
+} from "@musepi/client-ui-agents/src/client/island-pods";
 import { RoomFaceStack } from "@musepi/client-ui-agents/src/client/RoomFaceStack";
+import { useSessionTodos } from "@musepi/client-ui-agents/src/client/use-session-todos";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
@@ -95,9 +111,11 @@ import {
 	SessionArtifactPreviewDialog,
 	type SessionArtifactPreviewRequest,
 } from "@musepi/client-ui-conversation/src/client/SessionArtifactPreviewDialog";
+import { type BreadcrumbSegment, SessionTreeNav } from "@musepi/client-ui-conversation/src/client/SessionTreeNav";
 import { TurnMapCanvas } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
+import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import {
@@ -195,30 +213,12 @@ import { usePointerDrag } from "../lib/use-pointer-drag";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useStore } from "../lib/use-store";
 import { AskPopover } from "./AskPopover";
-import {
-	approvalsIslandPod,
-	asksIslandPod,
-	connectionIslandPod,
-	groupGoalIslandPod,
-	groupHoldIslandPod,
-	type IslandPendingLearning,
-	type IslandWorkView,
-	jobsIslandPod,
-	learningIslandPod,
-	memoryIslandPod,
-	sessionGoalIslandPod,
-	todoIslandPod,
-	worksIslandPod,
-} from "./agent-island/island-pods";
-import { useSessionTodos } from "./agent-island/use-session-todos";
 import { BotIntro } from "./BotIntro";
 import { Composer, type HeroComposerProps } from "./Composer";
 import { MessageTreeButton } from "./MessageTree";
 import { RightRail } from "./RightRail";
 import type { RoomSettingsValue } from "./RoomSettingsPane";
 import { SaveImageDialog } from "./SaveImageDialog";
-import { type BreadcrumbSegment, SessionTreeNav } from "./SessionTreeNav";
-import { SplitterGrip } from "./SplitterGrip";
 import { SESSION_INFO_PANEL_ROW_PX, SessionInfoCard, sessionInfoSeat } from "./session-info-card";
 import { TerminalPanel } from "./TerminalPanel";
 import { TurnNavigator } from "./TurnNavigator";

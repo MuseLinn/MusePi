@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseMarkdownMetadata, readMarkdownFrontMatter } from "../src/lib/markdown-frontmatter";
+import { parseMarkdownMetadata, readMarkdownFrontMatter } from "../src/plugins/file-workspace/markdown-frontmatter";
 
 describe("markdown front matter", () => {
 	test("splits the block from the body without touching either", () => {

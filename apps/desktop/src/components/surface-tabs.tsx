@@ -25,12 +25,12 @@ import {
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { t } from "@musepi/client-core";
+import { FillWipeIcon } from "@musepi/client-ui-primitives/src/client/FillWipeIcon";
 import { restrictToXAxis } from "@musepi/client-ui-settings-form";
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useTabMotion } from "../lib/use-tab-motion";
-import { FillWipeIcon } from "./FillWipeIcon";
 
 /** One open instance inside a surface. Content lives elsewhere; the strip
  *  only tracks tab metadata, so serialization stays trivial. */

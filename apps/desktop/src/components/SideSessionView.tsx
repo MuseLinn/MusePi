@@ -9,13 +9,13 @@ import type { DisplayContext, MessageDisplayContext } from "@musepi/client-core/
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { Icon } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "@musepi/client-ui-primitives/client";
+import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAvatarPreference } from "../lib/avatar-preference";
 import { subscribeSideSessionEvents } from "../lib/side-session-stores";
 import { useSideSessionStore } from "../lib/use-side-session-store";
 import { Composer } from "./Composer";
-import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
 
 function clientId(): string {
 	let id = localStorage.getItem("musepi-gui-client-id");

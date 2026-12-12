@@ -1,7 +1,7 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
-import { markdownImagePath } from "../src/components/FileMarkdownEditor";
-import { readMarkdownFrontMatter } from "../src/lib/markdown-frontmatter";
+import { markdownImagePath } from "../src/plugins/file-workspace/FileMarkdownEditor";
+import { readMarkdownFrontMatter } from "../src/plugins/file-workspace/markdown-frontmatter";
 
 describe("Markdown visual editor image resolution", () => {
 	it("resolves relative images from the document directory on Windows and POSIX", () => {

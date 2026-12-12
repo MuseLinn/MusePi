@@ -4,13 +4,18 @@
 	"version": "0.8.0",
 	"private": true,
 	"license": "Apache-2.0",
-	"description": "Shell layout slot contracts (dsh ui-layout parity): main pages, panels, rail, overlay and browser host.",
+	"description": "Shell layout slot contracts (dsh ui-layout parity): main pages, panels, rail, overlay and browser host; shell chrome surfaces (startup splash, boot placeholder, pause overlay, workspace page header) live alongside the contracts.",
 	"exports": {
 		".": "./src/index.ts",
 		"./client": "./src/client/index.ts",
 		"./src/*": "./src/*"
 	},
 	"dependencies": {
-		"@musepi/client-ui-slots": "workspace:*"
+		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-brand": "workspace:*",
+		"@musepi/client-ui-primitives": "workspace:*",
+		"@musepi/client-ui-slots": "workspace:*",
+		"@musepi/client-ui-status": "workspace:*",
+		"react": "catalog:"
 	}
 }

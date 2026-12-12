@@ -1,8 +1,8 @@
 import "./dom-shim";
 import { describe, expect, test } from "bun:test";
-import type { AgentSnapshot, SubagentProgressPayload } from "@musepi/pi-wire";
-import { subagentSignals } from "../src/components/SubagentAvatar";
 import { orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
+import { subagentSignals } from "@musepi/client-ui-agents/src/client/SubagentAvatar";
+import type { AgentSnapshot, SubagentProgressPayload } from "@musepi/pi-wire";
 
 const agent = (status: AgentSnapshot["status"]): AgentSnapshot => ({
 	id: "sub-1",

@@ -1,10 +1,10 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import { ErrorBoundary, RegionBoundary } from "@musepi/client-ui-layout/src/client/ErrorBoundary";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ErrorBoundary, RegionBoundary } from "../src/components/ErrorBoundary";
 
 setLocale("zh-CN");
 afterAll(() => {

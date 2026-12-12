@@ -1,5 +1,5 @@
 import { BlurText, t } from "@musepi/client-core";
-import { ThinkingOrb } from "@musepi/client-core/src/vendor/thinking-orbs";
+import { ThinkingOrb } from "@musepi/client-core/src/vendor/thinking-orbs/index";
 import { BrandOrb } from "@musepi/client-ui-brand/BrandOrb";
 import { StatusText } from "@musepi/client-ui-status/client";
 import type { ReactNode } from "react";

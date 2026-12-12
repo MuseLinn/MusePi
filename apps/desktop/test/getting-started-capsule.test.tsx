@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { GettingStartedCapsule } from "@musepi/client-ui-conversation/src/client/GettingStartedCapsule";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { GettingStartedCapsule } from "../src/components/GettingStartedCapsule";
 
 /**
  * The rail capsule is the getting-started entry point: a vertical pill in the

@@ -16,6 +16,7 @@
  */
 
 import { t } from "@musepi/client-core";
+import { BootRecoveryActions } from "@musepi/client-ui-layout/src/client/StartupSplash";
 import type { ReactNode } from "react";
 import type { CatalogHost, ManagedTargetStatus } from "../lib/connection/remote-lifecycle";
 import { type ConnectionFacts, deriveConnectionState } from "../lib/connection/state";
@@ -23,7 +24,6 @@ import type { TargetStatusMap } from "../lib/connection/target-store";
 import { type ConnectionTarget, stripToken } from "../lib/connection/targets";
 import type { WslRunner } from "../lib/connection/wsl";
 import { ConnectionManager } from "./ConnectionManager";
-import { BootRecoveryActions } from "./StartupSplash";
 
 export function ConnectionGate({
 	facts,

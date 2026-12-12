@@ -1,10 +1,6 @@
 import "./happy-dom-shim"; // MUST be first: the component graph defines DOM-bound modules at evaluation time.
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { getLocaleSnapshot, setLocale, t } from "@musepi/client-core";
-import { StatusText } from "@musepi/client-ui-status/client";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
 import {
 	BOOT_TIMINGS,
 	type BootPhase,
@@ -18,7 +14,11 @@ import {
 	StartupSplash,
 	useBootStatus,
 	useSlowBoot,
-} from "../src/components/StartupSplash";
+} from "@musepi/client-ui-layout/src/client/StartupSplash";
+import { StatusText } from "@musepi/client-ui-status/client";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 
 const ERROR_LOG_KEY = "musepi-gui-error-log";
 const PHASES: BootPhase[] = ["probe", "spawn", "gate", "connect"];

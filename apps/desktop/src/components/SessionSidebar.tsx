@@ -22,6 +22,7 @@ import { MemoryModeOptions, type SessionMemoryMode } from "@musepi/client-ui-com
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { DialogFrame, Icon, Reveal, shortcutLabel } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import { type CustomGroup, CustomGroups } from "@musepi/client-ui-sidebar/src/client/CustomGroups";
 import { GroupedSessionList } from "@musepi/client-ui-sidebar/src/client/GroupedSessionList";
 import {
@@ -60,7 +61,6 @@ import { useHoverCardEnabled } from "../lib/hover-card-pref";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { fileRootSelection, isRemoteMirrorCwd, resolveWorkspaceRoot, rootSelectionKey } from "../lib/workspace-roots";
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
-import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
 
 const SESSION_EMOJI_PALETTE = [
 	"📁",

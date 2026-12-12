@@ -1,7 +1,7 @@
 import { type TranslationKey, t } from "@musepi/client-core";
 import { DialogFrame, Disclosure, Icon } from "@musepi/client-ui-primitives";
-import type { ReactNode } from "react";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
+import type { ReactNode } from "react";
 
 const CORE_RISKS: TranslationKey[] = [
 	"settings.remoteDisclaimerRiskControl",

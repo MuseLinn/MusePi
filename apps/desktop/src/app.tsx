@@ -97,6 +97,7 @@ import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/Onboa
 import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { uploadAttachmentFiles } from "@musepi/client-ui-composer/src/composer/use-attachments";
+import { GettingStartedCapsule } from "@musepi/client-ui-conversation/src/client/GettingStartedCapsule";
 import {
 	applyGettingStartedSeeds,
 	completionStreak,
@@ -111,7 +112,18 @@ import {
 	readGettingStarted,
 	writeGettingStarted,
 } from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
+import { ChatBootPlaceholder } from "@musepi/client-ui-layout/src/client/ChatBootPlaceholder";
+import { ErrorBoundary, RegionBoundary } from "@musepi/client-ui-layout/src/client/ErrorBoundary";
+import { GlobalPauseOverlay } from "@musepi/client-ui-layout/src/client/GlobalPauseOverlay";
+import { RemoteAccessDisclaimerDialog } from "@musepi/client-ui-layout/src/client/RemoteAccessDisclaimerDialog";
+import {
+	type BootPhase,
+	StartupSplash,
+	useBootStatus,
+	useSplashHold,
+} from "@musepi/client-ui-layout/src/client/StartupSplash";
 import { DialogFrame, eventMatches, Icon } from "@musepi/client-ui-primitives";
+import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { THINKING_LEVELS } from "@musepi/client-ui-settings-form";
 import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import {
@@ -139,13 +151,9 @@ import { AnnouncementOverlay } from "./components/AnnouncementOverlay";
 import { AppRail, RailCommunityLinks, type RailItem, UserAccountButton } from "./components/AppRail";
 import { BotLaneFirstRun } from "./components/BotLaneFirstRun";
 import { BotLaneLanding } from "./components/BotLaneLanding";
-import { ChatBootPlaceholder } from "./components/ChatBootPlaceholder";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConnectDialog } from "./components/ConnectDialog";
 import { ConnectionGate } from "./components/ConnectionGate";
-import { ErrorBoundary, RegionBoundary } from "./components/ErrorBoundary";
-import { GettingStartedCapsule } from "./components/GettingStartedCapsule";
-import { GlobalPauseOverlay } from "./components/GlobalPauseOverlay";
 import { GuiHeader } from "./components/GuiHeader";
 import { InstanceButton } from "./components/InstanceButton";
 import { InstanceManagerDialog } from "./components/InstanceManagerDialog";
@@ -156,14 +164,11 @@ import {
 	type ProjectLocationChoice,
 } from "./components/ProjectDialog";
 import { RemoteAccessDialog } from "./components/RemoteAccessDialog";
-import { RemoteAccessDisclaimerDialog } from "./components/RemoteAccessDisclaimerDialog";
 import type { SessionRetitleResult } from "./components/SessionSidebar";
 import { SessionSidebar } from "./components/SessionSidebar";
 import type { SessionTabRow } from "./components/SessionTabsStrip";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { SidebarToggleButton } from "./components/SidebarToggleButton";
-import { SplitterGrip } from "./components/SplitterGrip";
-import { type BootPhase, StartupSplash, useBootStatus, useSplashHold } from "./components/StartupSplash";
 import { useSessionInfoCardVisibility } from "./components/session-info-card";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { UpdateToast } from "./components/UpdateToast";

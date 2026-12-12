@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core";
 import { Fragment, type ReactNode } from "react";
-import type { MetadataEntry } from "../../lib/markdown-frontmatter";
+import type { MetadataEntry } from "./markdown-frontmatter";
 
 /** Read-only front matter block. One card serves the file preview and the
  *  WYSIWYG editor: the editor keeps the YAML out of Crepe's document so it is

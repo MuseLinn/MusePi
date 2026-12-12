@@ -14,11 +14,11 @@
 import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
 import { type ArtifactRow, useArtifactContent, useArtifactScan } from "@musepi/client-core/src/lib/artifact-index";
+import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { Icon } from "@musepi/client-ui-primitives";
 import { FileWarning, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import type { ArtifactsPageNavigation, SlotComponentProps } from "../../lib/slot-host";
 import { ArtifactEntryView } from "./panel";
 

@@ -10,7 +10,10 @@ import {
 	useLocale,
 	useModalFocus,
 } from "@musepi/client-core";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { morphSurfaceFrom, surfaceName, withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
+import { StateIcon } from "@musepi/client-ui-primitives/src/client/StateIcon";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { LocalizedPluginText } from "@musepi/pi-wire";
 import {
@@ -22,11 +25,8 @@ import {
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { lookupSkillMarketIcon } from "../lib/skill-market";
 import { extensionDisplayName } from "../lib/slot-host";
-import { morphSurfaceFrom, surfaceName, withViewTransition } from "@musepi/client-core/src/lib/view-transition";
-import { StateIcon } from "./StateIcon";
 
 /**
  * 能力中心 (capability center) — the acquisition surface of the extensions

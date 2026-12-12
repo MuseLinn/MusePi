@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { usePdfLoadTimeout } from "../src/components/FilePdfPreview";
+import { usePdfLoadTimeout } from "../src/plugins/file-workspace/FilePdfPreview";
 
 function TimeoutHarness({ timeoutMs = 5 }: { timeoutMs?: number }): React.ReactNode {
 	const loadTimedOut = usePdfLoadTimeout(timeoutMs);

@@ -2,8 +2,8 @@ import type { Crepe } from "@milkdown/crepe";
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import "../styles/gui-markdown-editor.css";
-import { readMarkdownFrontMatter } from "../lib/markdown-frontmatter";
+import "../../styles/gui-markdown-editor.css";
+import { readMarkdownFrontMatter } from "./markdown-frontmatter";
 import { markdownHtmlView, markdownImagePath } from "./markdown-html";
 import { installMarkdownToolbarOverflow } from "./markdown-toolbar";
 

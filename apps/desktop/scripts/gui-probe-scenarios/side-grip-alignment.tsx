@@ -6,7 +6,7 @@
  * centre, which is the only triple that answers "is the handle on the divider".
  */
 import type { CSSProperties, ReactNode } from "react";
-import { SplitterGrip } from "../../src/components/SplitterGrip";
+import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 

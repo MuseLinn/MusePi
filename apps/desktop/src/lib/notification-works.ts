@@ -1,4 +1,4 @@
-import type { IslandWorkView } from "../components/agent-island/island-pods";
+import type { IslandWorkView } from "@musepi/client-ui-agents/src/client/island-pods";
 
 /**
  * Live delegation payloads by work id, for surfaces that are not the

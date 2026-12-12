@@ -26,9 +26,9 @@ import {
 	SHORTCUTS_CHANGED_EVENT,
 	type ShortcutEntry,
 } from "@musepi/client-ui-primitives";
+import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
 
 /**
  * Keyboard-shortcuts reference (openchamber `HelpDialog` parity).

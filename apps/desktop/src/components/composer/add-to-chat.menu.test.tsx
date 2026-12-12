@@ -1,6 +1,7 @@
 import "../../../test/happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { RpcClient } from "@musepi/client-core";
+import { resolveNativeFilePath, type WorkspaceEntry } from "@musepi/client-core/src/lib/file-workspace";
 import {
 	type AddToChatDraftApi,
 	type AddToChatFile,
@@ -10,8 +11,7 @@ import {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { t } from "../../i18n/index.js";
-import { resolveNativeFilePath, type WorkspaceEntry } from "@musepi/client-core/src/lib/file-workspace";
-import { FileDirectoryMenu } from "../FileDirectoryMenu";
+import { FileDirectoryMenu } from "../../plugins/file-workspace/FileDirectoryMenu";
 
 const FILE: WorkspaceEntry = {
 	name: "a b[1].md",

@@ -73,11 +73,8 @@ import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { FileCodeEditor, type FileEditorSelection } from "../../components/FileCodeEditor";
-import { FileDirectoryMenu } from "../../components/FileDirectoryMenu";
-import { FileMarkdownEditor, type FileMarkdownEditorHandle } from "../../components/FileMarkdownEditor";
 import { FileOfficePreview, type OfficeEditorSelection } from "../../components/FileOfficePreview";
 import { FileOpenWith } from "../../components/FileOpenWith";
-import type { PdfEditorSelection } from "../../components/FilePdfPreview";
 import { dismissActionToastSource, pushActionToast } from "../../lib/action-toast";
 import { type BuiltinViewerDeps, builtinFileViewers } from "../../lib/builtin-file-viewers";
 import { openExternalUrl, openPathInFileManager } from "../../lib/electron";
@@ -92,14 +89,17 @@ import {
 import { useChatHighlight } from "../../lib/highlight";
 import { htmlPreviewRequiresBuild, inlineHtmlPreviewStyles, withHtmlPreviewBase } from "../../lib/html-preview";
 import { downloadMarkdownDocx } from "../../lib/markdown-docx";
-import { type MetadataEntry, parseMarkdownMetadata, readMarkdownFrontMatter } from "../../lib/markdown-frontmatter";
 import { type MonacoPeekBuffer, revealEditorLocation } from "../../lib/monaco-lsp";
 import { type OfficeDraft, parseOfficeDraft, serializeOfficeDraft, writeOfficeDraft } from "../../lib/office-documents";
 import { previewMappingFor } from "../../lib/preview-from-viewer";
 import { captureSelectionContext } from "../../lib/selection-capture";
+import { FileDirectoryMenu } from "./FileDirectoryMenu";
+import { FileMarkdownEditor, type FileMarkdownEditorHandle } from "./FileMarkdownEditor";
 import { ImagePreview } from "./FilePaneImagePreview";
 import { useMarkdownFileNavigation } from "./FilePaneMarkdownNav";
 import { FontPreview, MediaPreview, MermaidPreview } from "./FilePanePreviews";
+import type { PdfEditorSelection } from "./FilePdfPreview";
+import { type MetadataEntry, parseMarkdownMetadata, readMarkdownFrontMatter } from "./markdown-frontmatter";
 import "../../styles/gui-file-workspace.css";
 import { MarkdownMetadata } from "./MarkdownMetadata";
 
@@ -120,7 +120,7 @@ const HTML_VIEW_SEGMENTS: SegmentedOption<"live" | "source">[] = [
 
 /** The PDFium reader is a real split point: ordinary text and image files do
  * not pay for its engine or plugin graph. */
-const FilePdfPreview = lazy(() => import("../../components/FilePdfPreview"));
+const FilePdfPreview = lazy(() => import("./FilePdfPreview"));
 
 interface PreviewState {
 	path: string;
