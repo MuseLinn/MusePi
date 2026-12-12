@@ -8,7 +8,7 @@ import {
 	SessionList,
 	type SessionListNode,
 	setAllSubtreesCollapsed,
-} from "../src/components/SessionList";
+} from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { SessionSidebar } from "../src/components/SessionSidebar";
 
 const mounted = new Set<Root>();

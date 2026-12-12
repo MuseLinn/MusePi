@@ -6,7 +6,7 @@ import {
 	hasSessionConversation,
 	type MarkdownLabels,
 	markdownFileName,
-} from "../src/lib/session-markdown";
+} from "@musepi/client-core/src/lib/session-markdown";
 
 /**
  * Session → Markdown export.

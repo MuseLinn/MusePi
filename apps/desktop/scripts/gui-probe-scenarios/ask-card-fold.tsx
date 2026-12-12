@@ -6,8 +6,8 @@
  * a folded card is much shorter than the same card expanded, and a queue keeps
  * every card's header on screen rather than hiding the second one.
  */
-import type { AskRequest } from "../../src/components/AskCard";
-import { AskCard } from "../../src/components/AskCard";
+import type { AskRequest } from "@musepi/client-core/src/components/AskCard";
+import { AskCard } from "@musepi/client-core/src/components/AskCard";
 import { type GuiScenario, measure, mount, readElement } from "../gui-probe-helpers";
 
 function dialogAsk(requestId: string, question: string): AskRequest {

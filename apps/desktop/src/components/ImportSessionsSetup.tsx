@@ -21,7 +21,7 @@ import { useEffect, useMemo, useState } from "react";
 import { projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { SlotComponentHost } from "../lib/slot-host";
 import "../styles/gui-import.css";
-import type { CustomGroup } from "./CustomGroups";
+import type { CustomGroup } from "@musepi/client-ui-sidebar/src/client/CustomGroups";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { SourceGlyph } from "@musepi/client-core/src/components/source-glyph";
 

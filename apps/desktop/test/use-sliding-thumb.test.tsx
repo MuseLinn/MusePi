@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SessionList, type SessionListNode } from "../src/components/SessionList";
+import { SessionList, type SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 
 /**

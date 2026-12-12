@@ -39,14 +39,14 @@ import {
 import { fileRootSelection, isRemoteMirrorCwd, resolveWorkspaceRoot, rootSelectionKey } from "../lib/workspace-roots";
 
 import { ContextMenu } from "./ContextMenu";
-import { type CustomGroup, CustomGroups } from "./CustomGroups";
+import { type CustomGroup, CustomGroups } from "@musepi/client-ui-sidebar/src/client/CustomGroups";
 import { GroupedSessionList } from "./GroupedSessionList";
 import { MemoryModeOptions, type SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
 import { firstCardFocusable, lastFocusable, ProjectHoverCard } from "./ProjectHoverCard";
 import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
-import { SessionHoverCard } from "./SessionHoverCard";
+import { SessionHoverCard } from "@musepi/client-ui-sidebar/src/client/SessionHoverCard";
 import {
 	hasCollapsedSubtrees,
 	revealSessionInTree,
@@ -55,9 +55,9 @@ import {
 	type SessionStatus,
 	setAllSubtreesCollapsed,
 	useHasCollapsedSubtrees,
-} from "./SessionList";
+} from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { SessionSearchBar } from "./SessionSearchBar";
-import { filterSessionTree } from "./session-list-shared";
+import { filterSessionTree } from "@musepi/client-ui-sidebar/src/client/session-list-shared";
 
 const SESSION_EMOJI_PALETTE = [
 	"📁",

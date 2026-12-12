@@ -4,7 +4,7 @@ import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notif
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { AskCard } from "../../../components/AskCard";
+import { AskCard } from "@musepi/client-core/src/components/AskCard";
 import { noteCopy } from "../../../lib/note-copy";
 import { subscribePendingAsks } from "../../../lib/notification-asks";
 import { fullNotificationStamp, originIcon, originLabel, severityLabel } from "../../../lib/notification-format";

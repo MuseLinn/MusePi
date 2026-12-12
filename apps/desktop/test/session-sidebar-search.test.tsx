@@ -4,10 +4,10 @@ import { t } from "@musepi/client-core";
 import { createRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GroupedSessionList } from "../src/components/GroupedSessionList";
-import { SessionList, type SessionListNode } from "../src/components/SessionList";
+import { SessionList, type SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { SessionSearchBar } from "../src/components/SessionSearchBar";
 import { SessionSidebar } from "../src/components/SessionSidebar";
-import { filterSessionTree } from "../src/components/session-list-shared";
+import { filterSessionTree } from "@musepi/client-ui-sidebar/src/client/session-list-shared";
 
 /**
  * Sidebar session panel contracts (search + groups-tab structure):

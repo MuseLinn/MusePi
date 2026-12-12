@@ -9,8 +9,8 @@
  * transform animations ~60ms later (inside the 220ms settle window).
  */
 import { useState } from "react";
-import { CustomGroups, type CustomGroup } from "../../src/components/CustomGroups";
-import { SessionList, type SessionListNode } from "../../src/components/SessionList";
+import { CustomGroups, type CustomGroup } from "@musepi/client-ui-sidebar/src/client/CustomGroups";
+import { SessionList, type SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { clickText, mount, sleep } from "../gui-probe-helpers";
 

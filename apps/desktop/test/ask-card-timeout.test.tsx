@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { type AskAnswer, AskCard, type AskRequest } from "../src/components/AskCard";
+import { type AskAnswer, AskCard, type AskRequest } from "@musepi/client-core/src/components/AskCard";
 
 /**
  * Caller-requested ask timeouts (dialogOptions.timeout parity with the TUI

@@ -5,8 +5,8 @@ import "./happy-dom-shim";
  */
 import { describe, expect, it, vi } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { AskAnswer, AskRequest } from "../src/components/AskCard";
-import { AskCard } from "../src/components/AskCard";
+import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
+import { AskCard } from "@musepi/client-core/src/components/AskCard";
 
 function dialogAsk(overrides: Partial<AskRequest> = {}): AskRequest {
 	return {

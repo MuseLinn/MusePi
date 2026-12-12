@@ -4,7 +4,7 @@ import { setLocale } from "@musepi/client-core";
 import { act, type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { applyRetitledSessionLabel, retitleFailureReason } from "../src/app";
-import type { SessionListNode } from "../src/components/SessionList";
+import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { SessionSidebar } from "../src/components/SessionSidebar";
 import { dismissActionToast, getToasts } from "../src/lib/action-toast";
 

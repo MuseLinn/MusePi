@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { SessionListNode } from "../src/components/SessionList";
+import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { SessionSidebar } from "../src/components/SessionSidebar";
 import { dismissActionToast, getToasts } from "../src/lib/action-toast";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";

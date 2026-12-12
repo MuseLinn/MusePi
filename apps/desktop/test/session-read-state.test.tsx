@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SessionList, type SessionListNode } from "../src/components/SessionList";
+import { SessionList, type SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 
 const mounted = new Set<Root>();
 

@@ -9,7 +9,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { FoldHead } from "../src/components/DockFold";
+import { FoldHead } from "@musepi/client-core/src/components/DockFold";
 
 const mounted = new Set<Root>();
 

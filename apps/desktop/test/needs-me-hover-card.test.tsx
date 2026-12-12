@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { reportSessionHover, SessionHoverCard } from "../src/components/SessionHoverCard";
+import { reportSessionHover, SessionHoverCard } from "@musepi/client-ui-sidebar/src/client/SessionHoverCard";
 import type { RpcClient } from "../src/lib/rpc";
 
 /**

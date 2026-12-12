@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import type { SessionListNode } from "../src/components/SessionList";
-import { sessionAncestorIds } from "../src/components/session-list-shared";
+import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
+import { sessionAncestorIds } from "@musepi/client-ui-sidebar/src/client/session-list-shared";
 
 function node(id: string, children: SessionListNode[] = []): SessionListNode {
 	const timestamp = new Date(0).toISOString();

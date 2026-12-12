@@ -1,6 +1,6 @@
+import type { AskRequest } from "@musepi/client-core/src/components/AskCard";
+import { finalAssistantText } from "@musepi/client-core/src/lib/session-markdown";
 import type { SessionEntry, SessionSummary } from "@musepi/pi-wire";
-import { finalAssistantText } from "../lib/session-markdown";
-import type { AskRequest } from "./AskCard";
 
 /**
  * 会话悬浮卡「需要你」区块的数据侧：从一次 `session.snapshot` 里挑出这个

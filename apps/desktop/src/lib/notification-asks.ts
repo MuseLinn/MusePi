@@ -1,4 +1,4 @@
-import type { AskRequest } from "../components/AskCard";
+import type { AskRequest } from "@musepi/client-core/src/components/AskCard";
 
 /**
  * Live ask payloads by request id, for surfaces that are not the owning

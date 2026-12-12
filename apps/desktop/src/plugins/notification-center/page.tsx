@@ -79,7 +79,7 @@ function NotificationInbox({
 		? (entry: NotificationHistoryEntry, approved: boolean) => decideNotificationApproval(rpc, entry, approved)
 		: undefined;
 	const onAnswerAsk = rpc
-		? (entry: NotificationHistoryEntry, answer: import("../../components/AskCard").AskAnswer) =>
+		? (entry: NotificationHistoryEntry, answer: import("@musepi/client-core/src/components/AskCard").AskAnswer) =>
 				answerNotificationAsk(rpc, entry, answer)
 		: undefined;
 	const onDecideLearning = rpc

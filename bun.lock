@@ -416,6 +416,13 @@
     "packages/client/ui-sidebar": {
       "name": "@musepi/client-ui-sidebar",
       "version": "0.8.0",
+      "dependencies": {
+        "@musepi/client-core": "workspace:*",
+        "@musepi/client-ui-primitives": "workspace:*",
+        "@musepi/pi-wire": "workspace:*",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+      },
     },
     "packages/client/ui-slots": {
       "name": "@musepi/client-ui-slots",

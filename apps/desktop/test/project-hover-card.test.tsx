@@ -15,7 +15,7 @@ import {
 	placeProjectCard,
 	ROW_HEIGHT,
 } from "../src/components/ProjectHoverCard";
-import type { SessionListNode } from "../src/components/SessionList";
+import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { SessionSidebar } from "../src/components/SessionSidebar";
 
 const mounted = new Set<Root>();

@@ -72,7 +72,7 @@ import {
 } from "lucide";
 import { AnnouncementOverlay } from "./components/AnnouncementOverlay";
 import { AppRail, RailCommunityLinks, type RailItem, UserAccountButton } from "./components/AppRail";
-import type { AskAnswer, AskRequest } from "./components/AskCard";
+import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { BotLaneFirstRun } from "./components/BotLaneFirstRun";
 import { BotLaneLanding } from "./components/BotLaneLanding";
 import { ChatBootPlaceholder } from "./components/ChatBootPlaceholder";
@@ -114,7 +114,7 @@ import {
 import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import { RemoteAccessDialog } from "./components/RemoteAccessDialog";
 import { RemoteAccessDisclaimerDialog } from "./components/RemoteAccessDisclaimerDialog";
-import type { SessionListNode } from "./components/SessionList";
+import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import type { SessionRetitleResult } from "./components/SessionSidebar";
 import { SessionSidebar } from "./components/SessionSidebar";
 import type { SessionTabRow } from "./components/SessionTabsStrip";
@@ -234,7 +234,7 @@ import { scheduledRunNote } from "./lib/scheduled-note";
 import { captureSelectionContext, captureSelectionText } from "./lib/selection-capture";
 import { guiClientId, sendRequestIdentity } from "@musepi/client-core/src/lib/send-identity";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
-import { buildSessionMarkdown, markdownFileName } from "./lib/session-markdown";
+import { buildSessionMarkdown, markdownFileName } from "@musepi/client-core/src/lib/session-markdown";
 import { isConnectionNotReadyError, type SessionOpenOutcome, SessionOpenScheduler } from "./lib/session-reopen";
 import {
 	type CompanionBubbleKind,

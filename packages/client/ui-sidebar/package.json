@@ -9,5 +9,12 @@
 		".": "./src/index.ts",
 		"./client": "./src/client/index.ts",
 		"./src/*": "./src/*"
+	},
+	"dependencies": {
+		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-primitives": "workspace:*",
+		"@musepi/pi-wire": "workspace:*",
+		"react": "catalog:",
+		"react-dom": "catalog:"
 	}
 }

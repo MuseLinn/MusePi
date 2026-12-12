@@ -12,8 +12,8 @@
  * beneath — the clearance contract itself (the tail spacer growing to the
  * float's height) is measured, not simulated.
  */
-import type { AskRequest } from "../../src/components/AskCard";
-import { AskCard } from "../../src/components/AskCard";
+import type { AskRequest } from "@musepi/client-core/src/components/AskCard";
+import { AskCard } from "@musepi/client-core/src/components/AskCard";
 import { type GuiScenario, measure, mount } from "../gui-probe-helpers";
 
 function dialogAsk(requestId: string, question: string): AskRequest {

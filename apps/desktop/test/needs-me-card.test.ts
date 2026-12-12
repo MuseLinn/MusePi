@@ -6,7 +6,7 @@ import {
 	recapFromSummary,
 	recapSentence,
 	splitApprovalPrompt,
-} from "../src/components/needs-me-card";
+} from "@musepi/client-ui-sidebar/src/client/needs-me-card";
 
 /**
  * 悬浮卡「需要你」区块的数据规则。

@@ -2,7 +2,7 @@
   "apps/desktop/src/app.tsx": 5,
   "apps/desktop/src/companion-bubbles.tsx": 2,
   "apps/desktop/src/components/AccentToggle.tsx": 1,
-  "apps/desktop/src/components/AskCard.tsx": 7,
+  "packages/client-core/src/components/AskCard.tsx": 7,
   "apps/desktop/src/components/ChatView.tsx": 1,
   "apps/desktop/src/components/ConnectDialog.tsx": 4,
   "apps/desktop/src/components/ExtensionsCenter.tsx": 3,

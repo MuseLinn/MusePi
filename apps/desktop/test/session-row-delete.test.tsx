@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import type { SessionListNode } from "../src/components/SessionList";
+import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { SessionSidebar } from "../src/components/SessionSidebar";
 
 // Row-menu delete contract (openchamber parity): an active session row

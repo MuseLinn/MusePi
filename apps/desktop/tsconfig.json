@@ -27,6 +27,9 @@
 			],
 			"@musepi/client-ui-composer/src/*": [
 				"./../../packages/client/ui-composer/src/*"
+			],
+			"@musepi/client-ui-sidebar/src/*": [
+				"./../../packages/client/ui-sidebar/src/*"
 			]
 		}
 	}

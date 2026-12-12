@@ -43,7 +43,7 @@ import {
 	hasSessionConversation,
 	type MarkdownLabels,
 	markdownFileName,
-} from "../lib/session-markdown";
+} from "@musepi/client-core/src/lib/session-markdown";
 import type { GuiSessionStore } from "../lib/session-store";
 import { SlotComponentHost } from "../lib/slot-host";
 import { useStore } from "../lib/use-store";

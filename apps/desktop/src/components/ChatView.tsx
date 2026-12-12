@@ -156,7 +156,7 @@ import { type UsePanelTabsResult, usePanelTabs } from "../lib/use-panel-tabs";
 import { usePointerDrag } from "../lib/use-pointer-drag";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useStore } from "../lib/use-store";
-import type { AskAnswer, AskRequest } from "./AskCard";
+import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { AskPopover } from "./AskPopover";
 import { IslandDeck, type IslandPodModel } from "./agent-island/island-deck";
 import {
