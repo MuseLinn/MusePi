@@ -745,6 +745,7 @@ const SessionRow = memo(function SessionRow({
 				className={`gui-session-row${selected ? " gui-session-row-active" : ""}${
 					unread && !failed ? " gui-session-row--unread" : ""
 				}`}
+				data-thumb-active={selected ? "" : undefined}
 				// Row padding is part of the click target, as it was when the whole
 				// row was the button. Controls keep their own handlers: a click
 				// inside a real button is not a row click.

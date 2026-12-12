@@ -22,6 +22,7 @@ import { pathBaseName, projectLabel, projectLabels } from "../lib/project-label"
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
 import type { RemoteHost } from "../lib/remote-hosts";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
+import { useSlidingThumb } from "../lib/use-sliding-thumb";
 import {
 	addSessionDirectory,
 	createProject,
@@ -581,6 +582,13 @@ export function SessionSidebar({
 	// mask-image fade on and off as the list overflows (useScrollShadow).
 	const sessionListRef = useRef<HTMLDivElement | null>(null);
 	useScrollShadow(sessionListRef);
+	// The traveling wash for the open session (shared sliding-thumb
+	// mechanism): one thumb inside the scroll container slides between
+	// rows across every list mode (timeline/projects/search render into
+	// this same container, keyed remounts re-place it in place). The
+	// row's own left bar keeps its job — marking the row itself — while
+	// the wash carries the position between switches.
+	const sessionThumb = useSlidingThumb(selectedId);
 	// Project blocks (projects tab): the daemon's persisted registry
 	// (`workspace.list`) — explicit managed projects plus implicit rows
 	// backfilled from session cwds. The sidebar keeps no project list of its
@@ -1576,7 +1584,10 @@ export function SessionSidebar({
 					 *  clipped the tail — the list could not scroll at all. */}
 					<div className="gui-scroll-frame flex min-h-0 flex-1 flex-col">
 						<div
-							ref={sessionListRef}
+							ref={el => {
+								sessionListRef.current = el;
+								sessionThumb.setRoot(el);
+							}}
 							/* Keyed by view so a groups↔projects (or archive) switch
 							 * remounts the pane with the fade-in — the swap reads as a
 							 * transition instead of an instant content replacement. */
@@ -1585,7 +1596,9 @@ export function SessionSidebar({
 							data-top-scroll="false"
 							data-bottom-scroll="false"
 							aria-busy={retitlingId !== null || undefined}
+							onScroll={sessionThumb.onScroll}
 						>
+							<span className="gui-slide-thumb" ref={sessionThumb.thumbRef} aria-hidden="true" />
 							{archivedView ? (
 								archived.length === 0 ? (
 									<p className="px-2 py-4 text-[13px] text-[var(--color-text-faint)]">

@@ -2,6 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { SessionList, type SessionListNode } from "../src/components/SessionList";
 import { useSlidingThumb } from "../src/lib/use-sliding-thumb";
 
 /**
@@ -64,5 +65,24 @@ describe("useSlidingThumb", () => {
 		await act(async () => firstRow.click());
 		expect(thumb.style.opacity).toBe("1");
 		expect(host.querySelectorAll("[data-thumb-active]").length).toBe(1);
+	});
+
+	test("the selected session row carries the thumb marker", async () => {
+		const node = (id: string, label: string): SessionListNode => ({
+			entry: { type: "session", id, parentId: null, timestamp: "2026-01-01T00:00:00Z", label },
+			children: [],
+		});
+		await act(async () => {
+			root.render(
+				createElement(SessionList, {
+					nodes: [node("a", "Alpha"), node("b", "Beta")],
+					selectedId: "b",
+					onSelect: () => {},
+				}),
+			);
+		});
+		const marked = host.querySelectorAll("[data-thumb-active]");
+		expect(marked.length).toBe(1);
+		expect(marked[0]?.textContent).toContain("Beta");
 	});
 });
