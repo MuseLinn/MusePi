@@ -1924,6 +1924,8 @@ export const settings = {
 	"settings.hostRoutesCount": "{count} 条线路",
 	"settings.pairCodeLabel": "配对码",
 	"settings.savedLanComputers": "已保存的局域网电脑",
+	"settings.nearbyComputers": "附近的电脑",
+	"settings.scanningNearby": "正在查找附近的电脑…",
 	"settings.current": "当前",
 	"settings.musepiSessionUpdate": "musepi 会话更新",
 	"settings.sessionUpdate": "会话更新",

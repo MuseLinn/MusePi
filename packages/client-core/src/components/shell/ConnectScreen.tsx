@@ -8,6 +8,12 @@ import { isHarmonyShell, isNativeShell } from "../../lib/capacitor";
 import { formatWhen } from "../../lib/format";
 import { haptic } from "../../lib/haptics";
 import { hostSubtitle, loadResolvedHosts, type ResolvedHost, removeHost } from "../../lib/hosts";
+import {
+	type DiscoveredHost,
+	type LanDiscoveryHandle,
+	startLanDiscovery,
+	upsertDiscovered,
+} from "../../lib/lan-discovery";
 import { secureGet, secureSet } from "../../lib/secure-store";
 import { canScanQr } from "../../lib/surface";
 import { useCollapseHeight } from "../../lib/use-collapse";
@@ -256,6 +262,8 @@ export function ConnectScreen({
 	const [pairCode, setPairCode] = useState("");
 	const [pairHost, setPairHost] = useState("");
 	const [pairBusy, setPairBusy] = useState(false);
+	const [discovered, setDiscovered] = useState<DiscoveredHost[]>([]);
+	const [discoveryLive, setDiscoveryLive] = useState(false);
 	const [openMethod, setOpenMethod] = useState<"pair" | "link" | null>(null);
 	const [scanning, setScanning] = useState(false);
 	const [offline, setOffline] = useState(typeof navigator !== "undefined" && !navigator.onLine);
@@ -307,6 +315,33 @@ export function ConnectScreen({
 			alive = false;
 		};
 	}, []);
+
+	// Nearby discovery runs only while the pair form is open — the radio lock
+	// is held for the scan's lifetime, and leaving the form is leaving the
+	// pairing intent. Unsupported shells (browser/PWA) resolve null and the
+	// section simply never renders.
+	useEffect(() => {
+		if (openMethod !== "pair") {
+			setDiscoveryLive(false);
+			return;
+		}
+		let alive = true;
+		let handle: LanDiscoveryHandle | null = null;
+		void startLanDiscovery(host => {
+			if (alive) setDiscovered(current => upsertDiscovered(current, host));
+		}).then(started => {
+			if (!alive || !started) {
+				started?.stop();
+				return;
+			}
+			handle = started;
+			setDiscoveryLive(true);
+		});
+		return () => {
+			alive = false;
+			handle?.stop();
+		};
+	}, [openMethod]);
 
 	const connect = (target: string, who: string): void => {
 		// Recording (host list + URL hash) happens in App.connect's onWelcome
@@ -719,6 +754,36 @@ export function ConnectScreen({
 											spellCheck={false}
 										/>
 									</label>
+									{(discoveryLive || discovered.length > 0) && (
+										<div className="sh-connect-pair-quick">
+											<span className="sh-field-label">{t("settings.nearbyComputers")}</span>
+											{discovered.length === 0 ? (
+												<p className="sh-field-hint">{t("settings.scanningNearby")}</p>
+											) : (
+												<div className="sh-connect-pair-found">
+													{discovered.map(host => (
+														<button
+															key={host.id}
+															type="button"
+															className="sh-connect-pair-found-row"
+															onClick={() =>
+																setPairHost(
+																	host.pairPort === 8301
+																		? host.address
+																		: `${host.address}:${host.pairPort}`,
+																)
+															}
+														>
+															<span className="sh-connect-pair-found-name">
+																{host.name ?? host.address}
+															</span>
+															<span className="sh-connect-pair-found-addr">{host.address}</span>
+														</button>
+													))}
+												</div>
+											)}
+										</div>
+									)}
 									{lanQuickPicks.length > 0 && (
 										<div className="sh-connect-pair-quick">
 											<span className="sh-field-label">{t("settings.savedLanComputers")}</span>

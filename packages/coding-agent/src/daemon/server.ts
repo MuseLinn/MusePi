@@ -78,6 +78,7 @@ import { BUILTIN_PLUGINS, loadChannelPlugins } from "../channels/plugins";
 import { CollabDeviceDirectory } from "../collab/device-directory";
 import { type ExposureStatus, exposureRegistry, LAN_EXPOSURE, lanExposureStatus } from "../collab/exposure";
 import { CollabHost } from "../collab/host";
+import { type LanBeaconHandle, startLanBeacon } from "../collab/lan-beacon";
 import {
 	configuredExposure,
 	ensureBuiltinExposures,
@@ -1443,6 +1444,10 @@ export class DaemonServer {
 			await this.#pairWs.close().catch(() => {});
 			this.#pairWs = null;
 		}
+		if (this.#lanBeacon) {
+			await this.#lanBeacon.close().catch(() => {});
+			this.#lanBeacon = null;
+		}
 	}
 
 	/** Mobile pair codes: 6-digit code → the shared webLink. The GUI displays
@@ -1451,6 +1456,8 @@ export class DaemonServer {
 	#pairCodes = new PairCodes();
 	/** LAN pair endpoint (ws://0.0.0.0:8301) — resolves pair codes only. */
 	#pairWs: DaemonWsHandle | null = null;
+	/** LAN discovery beacon, armed alongside the pair endpoint (see lan-beacon.ts). */
+	#lanBeacon: LanBeaconHandle | null = null;
 
 	/** Bot/notification channels (wechat/discord/huawei-today…). */
 	#channels: ChannelRegistry;
@@ -1584,6 +1591,15 @@ export class DaemonServer {
 				onClose: () => {},
 			});
 			this.#pairWsError = null;
+			// Announce on the LAN while pairing is armed, so a phone can find
+			// this computer by listening instead of by typing its address.
+			if (!this.#lanBeacon) {
+				this.#lanBeacon = await startLanBeacon({
+					name: os.hostname() || "MusePi",
+					pairPort: PAIR_PORT,
+					onError: error => logger.warn("lan beacon unavailable", { error: error.message }),
+				}).catch(() => null);
+			}
 		} catch (err) {
 			this.#pairWsError = err instanceof Error ? err.message : String(err);
 			logger.warn("pair endpoint unavailable", { error: this.#pairWsError });

@@ -2547,8 +2547,9 @@
 	color: var(--fg-faint);
 	/* Wrap rather than truncate: the routes suffix ("· 2 条线路") is the fact
 	 * that distinguishes two saved copies of one computer, and an ellipsis
-	 * ate exactly those characters at phone width. */
-	overflow-wrap: anywhere;
+	 * ate exactly those characters at phone width. break-word (not anywhere)
+	 * keeps hostnames intact and folds at the separator spaces. */
+	overflow-wrap: break-word;
 	max-width: 100%;
 }
 
@@ -2814,6 +2815,47 @@
 	width: 100%;
 	min-height: 48px;
 	justify-content: center;
+}
+
+/* Discovered nearby computers: hairline list rows, tap fills the pair host. */
+.sh-connect-pair-found {
+	display: flex;
+	flex-direction: column;
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-lg);
+	overflow: hidden;
+}
+
+.sh-connect-pair-found-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 48px;
+	padding: 8px 12px;
+	background: none;
+	border: 0;
+	border-bottom: 0.5px solid var(--border);
+	color: inherit;
+	text-align: left;
+}
+
+.sh-connect-pair-found-row:last-child {
+	border-bottom: 0;
+}
+
+.sh-connect-pair-found-name {
+	font-weight: 600;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sh-connect-pair-found-addr {
+	margin-left: auto;
+	flex: none;
+	font: 400 11px / 1.4 var(--font-mono);
+	color: var(--fg-faint);
 }
 
 .sh-connect-skip {
@@ -8244,6 +8286,51 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	.sh-connect-method {
 		min-height: 52px;
 		padding: 8px 12px;
+	}
+}
+
+/* Phone homepage density: the guide card top-anchors instead of floating
+ * centred in a void (the dead bands above/below read as an unfinished page
+ * and pushed the primary actions mid-screen), and the hero/method/recent
+ * spacing compacts so saved computers + scan + methods fit the first screen
+ * on typical phones. Wide surfaces keep the centred card. */
+@media (max-width: 640px) {
+	.sh-connect {
+		align-content: start;
+		grid-template-rows: minmax(0, 1fr);
+	}
+	.sh-connect-card {
+		margin: 0 auto;
+		padding: 20px 18px;
+		gap: 10px;
+	}
+	/* Full-height card: primary content anchors to the top, the quiet skip
+	 * action pins to the bottom, and overflow scrolls inside the card —
+	 * the page background no longer shows as a dead band under a
+	 * content-sized card. */
+	.sh-connect-card:not(.sh-connect-card--empty) {
+		height: 100%;
+	}
+	.sh-connect-skip {
+		margin-top: auto;
+	}
+	.sh-connect-hero {
+		padding: 8px 0 0;
+		gap: 6px;
+	}
+	.sh-connect-hero h1 {
+		font-size: 26px;
+		font-weight: 600;
+	}
+	.sh-connect-hero p {
+		font-size: 13px;
+		line-height: 1.55;
+	}
+	.sh-connect-method {
+		padding: 12px;
+	}
+	.sh-connect-recent-item {
+		padding: 8px 8px 8px 10px;
 	}
 }
 

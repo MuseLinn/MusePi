@@ -2012,6 +2012,8 @@ export const settings = {
 	"settings.hostRoutesCount": "{count} routes",
 	"settings.pairCodeLabel": "Pair code",
 	"settings.savedLanComputers": "Saved computers on this network",
+	"settings.nearbyComputers": "Computers nearby",
+	"settings.scanningNearby": "Looking for computers nearby…",
 	"settings.current": "current",
 	"settings.musepiSessionUpdate": "musepi session update",
 	"settings.sessionUpdate": "session update",
