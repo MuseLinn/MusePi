@@ -16,7 +16,7 @@
   "apps/desktop/src/components/TerminalPanel.tsx": 4,
   "packages/client/ui-conversation/src/client/TimelineOverview.tsx": 2,
   "apps/desktop/src/components/UpdateToast.tsx": 2,
-  "apps/desktop/src/components/WidgetEditor.tsx": 2,
+  "apps/desktop/src/plugins/board-page/WidgetEditor.tsx": 2,
   "apps/desktop/src/components/WorkStatusOrb.tsx": 1,
   "apps/desktop/src/components/pr-center.tsx": 4,
   "apps/desktop/src/lib/notify.ts": 2,

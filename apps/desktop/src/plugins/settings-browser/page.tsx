@@ -4,7 +4,6 @@ import { GuiSelect } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { BrowserExtensionsPanel } from "../../components/browser-extensions-panel";
 import { BrowserImportCard } from "../../components/browser-import-card";
 import {
 	BROWSER_PREFERENCES_CHANGED_EVENT,
@@ -16,6 +15,7 @@ import {
 } from "../../lib/browser-preferences";
 import { pickDirectory } from "../../lib/electron";
 import { getHostState, subscribeHost } from "../../lib/managed-browser-host";
+import { BrowserExtensionsPanel } from "./browser-extensions-panel";
 
 interface BrowserTabInfo {
 	targetId: string;

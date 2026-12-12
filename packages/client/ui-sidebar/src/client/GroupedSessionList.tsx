@@ -1,7 +1,11 @@
 import { t, useLocale } from "@musepi/client-core";
+import {
+	SessionList,
+	type SessionListNode,
+	type SessionStatus,
+} from "@musepi/client-ui-sidebar/src/client/SessionList";
 import type { ReactNode } from "react";
 import { memo, useMemo } from "react";
-import { SessionList, type SessionListNode, type SessionStatus } from "@musepi/client-ui-sidebar/src/client/SessionList";
 
 /** Bucket a timestamp into a date-group label (ZCode groups tab). */
 function dateGroup(ts: string): string {

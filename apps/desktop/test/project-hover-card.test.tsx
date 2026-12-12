@@ -1,8 +1,6 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import {
 	CARD_CHROME_HEIGHT,
 	CARD_GAP,
@@ -14,8 +12,10 @@ import {
 	ProjectHoverCard,
 	placeProjectCard,
 	ROW_HEIGHT,
-} from "../src/components/ProjectHoverCard";
+} from "@musepi/client-ui-sidebar/src/client/ProjectHoverCard";
 import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { SessionSidebar } from "../src/components/SessionSidebar";
 
 const mounted = new Set<Root>();

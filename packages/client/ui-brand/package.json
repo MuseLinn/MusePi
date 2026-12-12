@@ -8,11 +8,13 @@
 	"exports": {
 		".": "./index.ts",
 		"./welcome-backdrop": "./welcome-backdrop.tsx",
+		"./BrandOrb": "./BrandOrb.tsx",
 		"./locale/*.json": "./locale/*.json",
 		"./src/*": "./*"
 	},
 	"dependencies": {
-		"@musepi/client-core": "workspace:*"
+		"@musepi/client-core": "workspace:*",
+		"react": "catalog:"
 	},
 	"musepi": {
 		"icon": "◍",

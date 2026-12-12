@@ -25,7 +25,6 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { TaskModal, widgetHasTask } from "../../components/TaskModal";
-import { WidgetEditor } from "../../components/WidgetEditor";
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import {
 	ACTIVE_KEY,
@@ -53,6 +52,7 @@ import {
 	tickerFxPatch,
 	upgradeSampleWidget,
 } from "../../lib/board-model";
+import { WidgetEditor } from "./WidgetEditor";
 
 /**
  * BoardPage — kimi-work-style widget boards.

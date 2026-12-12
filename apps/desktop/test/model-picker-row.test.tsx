@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ModelPickerRow } from "../src/components/ModelPickerRow";
+import { ModelPickerRow } from "../src/plugins/ui-settings-subagent/ModelPickerRow";
 
 /**
  * 共用模型选择行的三条纪律。

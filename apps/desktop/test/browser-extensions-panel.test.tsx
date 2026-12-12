@@ -2,8 +2,8 @@ import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { BrowserExtensionsPanel } from "../src/components/browser-extensions-panel";
 import type { RpcClient } from "../src/lib/rpc";
+import { BrowserExtensionsPanel } from "../src/plugins/settings-browser/browser-extensions-panel";
 import { BrowserSection } from "../src/plugins/settings-browser/page";
 
 let host: HTMLDivElement;

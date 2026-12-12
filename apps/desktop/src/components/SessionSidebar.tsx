@@ -23,6 +23,12 @@ import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMe
 import { DialogFrame, Icon, Reveal, shortcutLabel } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { type CustomGroup, CustomGroups } from "@musepi/client-ui-sidebar/src/client/CustomGroups";
+import { GroupedSessionList } from "@musepi/client-ui-sidebar/src/client/GroupedSessionList";
+import {
+	firstCardFocusable,
+	lastFocusable,
+	ProjectHoverCard,
+} from "@musepi/client-ui-sidebar/src/client/ProjectHoverCard";
 import { SessionHoverCard } from "@musepi/client-ui-sidebar/src/client/SessionHoverCard";
 import {
 	hasCollapsedSubtrees,
@@ -33,6 +39,7 @@ import {
 	setAllSubtreesCollapsed,
 	useHasCollapsedSubtrees,
 } from "@musepi/client-ui-sidebar/src/client/SessionList";
+import { SessionSearchBar } from "@musepi/client-ui-sidebar/src/client/SessionSearchBar";
 import { filterSessionTree } from "@musepi/client-ui-sidebar/src/client/session-list-shared";
 import type { SessionDirectoryInfo, SessionPresence, WorkspaceProject } from "@musepi/pi-wire";
 import {
@@ -52,11 +59,8 @@ import { isElectron, openPathInFileManager, pickDirectory } from "../lib/electro
 import { useHoverCardEnabled } from "../lib/hover-card-pref";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { fileRootSelection, isRemoteMirrorCwd, resolveWorkspaceRoot, rootSelectionKey } from "../lib/workspace-roots";
-import { GroupedSessionList } from "./GroupedSessionList";
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
-import { firstCardFocusable, lastFocusable, ProjectHoverCard } from "./ProjectHoverCard";
 import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
-import { SessionSearchBar } from "./SessionSearchBar";
 
 const SESSION_EMOJI_PALETTE = [
 	"📁",

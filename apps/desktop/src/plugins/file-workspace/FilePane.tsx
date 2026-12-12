@@ -76,9 +76,6 @@ import { FileDirectoryMenu } from "../../components/FileDirectoryMenu";
 import { FileMarkdownEditor, type FileMarkdownEditorHandle } from "../../components/FileMarkdownEditor";
 import { FileOfficePreview, type OfficeEditorSelection } from "../../components/FileOfficePreview";
 import { FileOpenWith } from "../../components/FileOpenWith";
-import { ImagePreview } from "../../components/FilePaneImagePreview";
-import { useMarkdownFileNavigation } from "../../components/FilePaneMarkdownNav";
-import { FontPreview, MediaPreview, MermaidPreview } from "../../components/FilePanePreviews";
 import type { PdfEditorSelection } from "../../components/FilePdfPreview";
 import { SelectionToolbar } from "../../components/SelectionToolbar";
 import { dismissActionToastSource, pushActionToast } from "../../lib/action-toast";
@@ -100,6 +97,9 @@ import { type MonacoPeekBuffer, revealEditorLocation } from "../../lib/monaco-ls
 import { type OfficeDraft, parseOfficeDraft, serializeOfficeDraft, writeOfficeDraft } from "../../lib/office-documents";
 import { previewMappingFor } from "../../lib/preview-from-viewer";
 import { captureSelectionContext } from "../../lib/selection-capture";
+import { ImagePreview } from "./FilePaneImagePreview";
+import { useMarkdownFileNavigation } from "./FilePaneMarkdownNav";
+import { FontPreview, MediaPreview, MermaidPreview } from "./FilePanePreviews";
 import "../../styles/gui-file-workspace.css";
 import { MarkdownMetadata } from "./MarkdownMetadata";
 

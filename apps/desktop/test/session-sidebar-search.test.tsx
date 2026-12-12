@@ -1,13 +1,13 @@
 import "./dom-shim"; // MUST be first: GUI components touch peer-client element classes / the icon sprite at import time.
 import { describe, expect, test } from "bun:test";
 import { t } from "@musepi/client-core";
+import { GroupedSessionList } from "@musepi/client-ui-sidebar/src/client/GroupedSessionList";
+import { SessionList, type SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
+import { SessionSearchBar } from "@musepi/client-ui-sidebar/src/client/SessionSearchBar";
+import { filterSessionTree } from "@musepi/client-ui-sidebar/src/client/session-list-shared";
 import { createRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GroupedSessionList } from "../src/components/GroupedSessionList";
-import { SessionList, type SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
-import { SessionSearchBar } from "../src/components/SessionSearchBar";
 import { SessionSidebar } from "../src/components/SessionSidebar";
-import { filterSessionTree } from "@musepi/client-ui-sidebar/src/client/session-list-shared";
 
 /**
  * Sidebar session panel contracts (search + groups-tab structure):
