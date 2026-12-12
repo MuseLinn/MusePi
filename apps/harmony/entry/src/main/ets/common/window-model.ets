@@ -274,6 +274,16 @@ export function foldFormOf(status: number): FoldForm {
  * `vertical` is true when the band itself is tall (book posture): the hinge
  * line runs top-to-bottom and the two panes sit side by side. False is the
  * horizontal hinge (laptop posture) with panes stacked.
+ *
+ * Coordinates are WINDOW space. `display.getCurrentFoldCreaseRegion()`
+ * reports in the display's natural portrait space even when the window runs
+ * landscape — measured on Pura X Max (2026-12-12): a book half-fold in a
+ * landscape window still arrived as the portrait horizontal band
+ * {left: 0, top: 511, width: 782, height: 84}. Transposed into that landscape
+ * window the same hinge is the vertical strip {left: 511, top: 0,
+ * width: 84, height: 782}, so a landscape window transposes the rect here.
+ * The calibration is a full-screen foldable; a split-screen window maps only
+ * approximately, which is still better than the wrong axis.
  */
 export interface CreaseRect {
 	left: number;
@@ -283,16 +293,24 @@ export interface CreaseRect {
 	vertical: boolean;
 }
 
-/** `display.Rect` (px) → vp, with the band's orientation read off its shape. */
+/**
+ * `display.Rect` (px) → vp in WINDOW space, orientation read off the band's
+ * shape. A landscape window transposes the portrait-space rect first (see
+ * the note on `CreaseRect`); `vertical` follows from the transposed shape.
+ */
 export function creaseRectOf(leftPx: number, topPx: number, widthPx: number, heightPx: number,
-	scale: number): CreaseRect {
+	scale: number, landscape: boolean): CreaseRect {
 	const s = scale > 0 ? scale : 1;
+	const l = landscape ? topPx : leftPx;
+	const t = landscape ? leftPx : topPx;
+	const w = landscape ? heightPx : widthPx;
+	const h = landscape ? widthPx : heightPx;
 	return {
-		left: Math.round(leftPx / s),
-		top: Math.round(topPx / s),
-		width: Math.round(widthPx / s),
-		height: Math.round(heightPx / s),
-		vertical: heightPx >= widthPx,
+		left: Math.round(l / s),
+		top: Math.round(t / s),
+		width: Math.round(w / s),
+		height: Math.round(h / s),
+		vertical: h >= w,
 	};
 }
 

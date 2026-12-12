@@ -362,8 +362,22 @@ export default class EntryAbility extends UIAbility {
 			}
 			const density = display.getDefaultDisplaySync().densityPixels;
 			const scale = density > 0 ? density : 1;
+			// The region is reported in portrait display space; a landscape
+			// window needs it transposed (see creaseRectOf). A metrics read
+			// failing must not sink the crease publish, so it defaults to
+			// portrait rather than empty.
+			let landscape = false;
+			try {
+				const win = this.win;
+				if (win !== null) {
+					const size = win.getWindowProperties().windowRect;
+					landscape = size.width > size.height;
+				}
+			} catch (e) {
+				hilog.warn(DOMAIN, TAG, 'window size for crease failed: %{public}s', JSON.stringify(e));
+			}
 			windowState().foldCrease = JSON.stringify(
-				creaseRectOf(rect.left, rect.top, rect.width, rect.height, scale));
+				creaseRectOf(rect.left, rect.top, rect.width, rect.height, scale, landscape));
 		} catch (e) {
 			windowState().foldCrease = '';
 			hilog.warn(DOMAIN, TAG, 'fold crease failed: %{public}s', JSON.stringify(e));
