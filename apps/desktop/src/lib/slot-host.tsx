@@ -905,6 +905,14 @@ export interface SlotComponentProps {
 	jobs?: {
 		visible?: boolean;
 	};
+	/** Host-owned turn-review inputs (panel.tab.review): transcript entries
+	 *  and the turn-files reveal request live in the host session store;
+	 *  opening a file routes into the files surface only the host can open. */
+	review?: {
+		entries?: readonly SessionEntry[];
+		reviewRequest?: { path: string; nonce: number } | null;
+		onOpenFile?(path: string): void;
+	};
 	/** Shared token formatter so plugin readouts match the host transcript. */
 	formatTokens?: (value: number) => string;
 	/** Settings read/write proxy bound to this extension's keys
@@ -1478,6 +1486,7 @@ export function SlotComponentMount({
 	knowledge,
 	artifacts,
 	jobs,
+	review,
 	node,
 	turn,
 	sessionInfo,
@@ -1518,6 +1527,8 @@ export function SlotComponentMount({
 	artifacts?: SlotComponentProps["artifacts"];
 	/** Host-owned jobs-pane visibility (panel.tab.jobs only). */
 	jobs?: SlotComponentProps["jobs"];
+	/** Host-owned turn-review inputs (panel.tab.review only). */
+	review?: SlotComponentProps["review"];
 	/** conversation.chat.node slot 节点上下文: 命中
 	 *  kind 的组件收到它,可用 node.children 增强或完全自绘。 */
 	node?: SlotComponentProps["node"];
@@ -1723,6 +1734,7 @@ export function SlotComponentMount({
 		knowledge,
 		artifacts,
 		jobs,
+		review,
 		formatTokens: fmtTokens,
 		node,
 		turn,

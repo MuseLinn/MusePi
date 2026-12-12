@@ -29,9 +29,9 @@ import { Icon } from "@musepi/client-ui-primitives";
 import type { SessionEntry } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useChatHighlight } from "../lib/highlight";
-import { MenuPopup } from "./MenuPopup";
-import { type MonacoDiffContent, MonacoDiffEditor } from "./MonacoDiffEditor";
+import { MenuPopup } from "../../components/MenuPopup";
+import { type MonacoDiffContent, MonacoDiffEditor } from "../../components/MonacoDiffEditor";
+import { useChatHighlight } from "../../lib/highlight";
 
 interface GitDiffResult {
 	staged: string;

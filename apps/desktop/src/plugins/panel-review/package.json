@@ -1,0 +1,13 @@
+{
+	"name": "musepi-panel-review",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Turn review panel surface: one turn's changed files with per-operation diffs.",
+	"type": "module",
+	"musepi": {
+		"icon": "🔎",
+		"label": "MusePi Turn Review Panel",
+		"description": "The right-panel turn-review surface: files changed in one turn, with per-operation diffs.",
+		"extensions": ["./index.ts"]
+	}
+}

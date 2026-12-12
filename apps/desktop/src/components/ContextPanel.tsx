@@ -129,7 +129,6 @@ import { ContextMenu } from "./ContextMenu";
 import { FadeScroll } from "./FadeScroll";
 import { PanelTabsEmptyState } from "./panel-tabs-empty-state";
 import { RoomSettingsPane, type RoomSettingsValue } from "./RoomSettingsPane";
-import { ReviewPane } from "./review-pane";
 import { SideSessionView } from "./SideSessionView";
 import { SplitterGrip } from "./SplitterGrip";
 import { SubagentAvatar } from "./SubagentAvatar";
@@ -1506,6 +1505,7 @@ export function ContextPanel({
 	const artifactsComponent = selectPanelTabComponent(extTabs, "artifacts");
 	const gitComponent = selectPanelTabComponent(extTabs, "git");
 	const jobsComponent = selectPanelTabComponent(extTabs, "jobs");
+	const reviewComponent = selectPanelTabComponent(extTabs, "review");
 	const primarySurfaces = SURFACES.filter(
 		surface =>
 			surface.group === "primary" &&
@@ -1513,7 +1513,8 @@ export function ContextPanel({
 			(surface.id !== FILE_WORKSPACE_SURFACE || fileWorkspaceComponent !== undefined) &&
 			(surface.id !== "notes" || notesComponent !== undefined) &&
 			(surface.id !== "artifacts" || artifactsComponent !== undefined) &&
-			(surface.id !== "git" || gitComponent !== undefined),
+			(surface.id !== "git" || gitComponent !== undefined) &&
+			(surface.id !== "review" || reviewComponent !== undefined),
 	);
 	// Session-scoped surfaces (context / trajectory / agents) stay listed while
 	// the welcome scene owns the panel — an entry that names what is there beats
@@ -1700,21 +1701,33 @@ export function ContextPanel({
 				</div>
 			)
 		) : bodyView === "review" ? (
-			<ReviewPane
-				rpc={rpc}
-				cwd={cwd}
-				sessionId={snap?.sessionId ?? null}
-				entries={snap?.entries ?? []}
-				reviewRequest={reviewRequest}
-				onOpenFile={path =>
-					panelTabs.open({
-						surface: FILE_WORKSPACE_SURFACE,
-						target: path,
-						label: path.split(/[\\/]/).pop() || path,
-						preview: true,
-					})
-				}
-			/>
+			reviewComponent ? (
+				<SlotComponentMount
+					item={reviewComponent}
+					rpc={rpc}
+					sessionId={snap?.sessionId}
+					cwd={cwd}
+					panelTab={bodyTab ?? undefined}
+					review={{
+						entries: snap?.entries ?? [],
+						reviewRequest,
+						onOpenFile: path =>
+							panelTabs.open({
+								surface: FILE_WORKSPACE_SURFACE,
+								target: path,
+								label: path.split(/[\\/]/).pop() || path,
+								preview: true,
+							}),
+					}}
+				/>
+			) : (
+				<div className="gui-pane-tab-empty">
+					<span className="gui-pane-tab-empty-icon">
+						<Icon name="history" />
+					</span>
+					<p className="gui-pane-tab-empty-title">{t("tools.bundlePluginDisabled")}</p>
+				</div>
+			)
 		) : bodyView === "files" ? (
 			/* FilePane is a full-height flex column whose file list owns the
 			 * scroll. Wrapping it in the feather-scroll (padding + overflow-y)
