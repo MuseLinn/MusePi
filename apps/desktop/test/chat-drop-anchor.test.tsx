@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { ChatDropAnchor } from "@musepi/client-ui-conversation/src/client/ChatDropAnchor";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ChatDropAnchor } from "../src/components/ChatDropAnchor";
 
 // Chat drop anchor: OS files dragged over the app claim the window (Chromium
 // would otherwise navigate to the file), show where the release lands, and

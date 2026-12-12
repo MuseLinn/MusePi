@@ -11,4 +11,4 @@
  * Navigation goes out through the `musepi-getting-started-open` window event
  * the host shell listens for.
  */
-export { GettingStartedPanel as default } from "../../components/GettingStartedPanel";
+export { GettingStartedPanel as default } from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";

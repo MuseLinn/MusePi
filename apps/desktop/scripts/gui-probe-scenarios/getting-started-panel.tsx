@@ -12,7 +12,7 @@
 import { t } from "@musepi/client-core";
 import { useState } from "react";
 import { GettingStartedCapsule } from "../../src/components/GettingStartedCapsule";
-import { GettingStartedPanel } from "../../src/components/GettingStartedPanel";
+import { GettingStartedPanel } from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
 import { countAll, type GuiScenario, measure, mount, sleep } from "../gui-probe-helpers";
 
 /** Controlled capsule for the popover scenario (the shell owns this state). */

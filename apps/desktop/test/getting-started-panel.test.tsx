@@ -1,7 +1,5 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
-import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import {
 	applyGettingStartedSeeds,
 	completionStreak,
@@ -16,7 +14,9 @@ import {
 	pendingGettingStartedCount,
 	readGettingStarted,
 	writeGettingStarted,
-} from "../src/components/GettingStartedPanel";
+} from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 /**
  * REA reference contract: the getting-started second-tier panel. The hero

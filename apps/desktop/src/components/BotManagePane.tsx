@@ -21,6 +21,9 @@ import {
 	botManageTitle,
 	parentManagePage,
 } from "@musepi/client-core/src/components/bot-manage/BotManagePages";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import { MemoryDialog } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { ChevronLeft, ChevronRight, Settings } from "lucide-react";
@@ -45,13 +48,10 @@ import { BotAppearancePicker } from "../plugins/bot-lane/appearance";
 import { joinBotModel, splitBotModel } from "../plugins/bot-lane/bot-model-level";
 import { type BotChoiceOption, BotChoicePicker } from "../plugins/bot-lane/model-picker";
 import { useModelLadder } from "../plugins/bot-lane/use-model-ladder";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { BotComputerPane } from "./BotComputerPane";
 import { BotLibraryPane } from "./BotLibraryPane";
 import { BotPermissionPane } from "./BotPermissionPane";
 import { type ComputerTabId, ComputerWindow } from "./ComputerWindow";
-import { MemoryDialog } from "./MemoryDialog";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 

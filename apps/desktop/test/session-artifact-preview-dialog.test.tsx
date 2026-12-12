@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, describe, expect, test, vi } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { SessionArtifactPreviewDialog } from "@musepi/client-ui-conversation/src/client/SessionArtifactPreviewDialog";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SessionArtifactPreviewDialog } from "../src/components/SessionArtifactPreviewDialog";
 import type { RpcClient, StreamEvent } from "../src/lib/rpc";
 
 setLocale("en-US");

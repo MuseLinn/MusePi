@@ -1,9 +1,9 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { BtwFloatingCard } from "@musepi/client-ui-conversation/src/client/BtwFloatingCard";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { BtwFloatingCard } from "../src/components/BtwFloatingCard";
 
 // /btw 悬浮卡定位契约（用户实机回归 2026-09-27）：卡片在消息流中部飘出、
 // 盖住会话内容。根因是 ChatView 面板上存在 transform/filter 祖先（进场动画，

@@ -1,10 +1,14 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import {
+	rangeToMarkdown,
+	type SelectionQuoteSource,
+	SelectionToolbar,
+} from "@musepi/client-ui-conversation/src/client/SelectionToolbar";
+import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
 import type { PdfQuoteAnchor } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
-import { rangeToMarkdown, type SelectionQuoteSource, SelectionToolbar } from "../src/components/SelectionToolbar";
 import { escapeStopsTurn } from "../src/lib/escape-stop";
 
 const mounted = new Set<Root>();

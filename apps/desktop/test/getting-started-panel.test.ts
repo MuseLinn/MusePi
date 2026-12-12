@@ -14,7 +14,7 @@ import * as path from "node:path";
 const REPO_ROOT = path.resolve(import.meta.dir, "../../..");
 const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
 
-const PANEL = "apps/desktop/src/components/GettingStartedPanel.tsx";
+const PANEL = "packages/client/ui-conversation/src/client/GettingStartedPanel.tsx";
 const PLUGIN_PANEL = "apps/desktop/src/plugins/getting-started/panel.tsx";
 const PANEL_CSS = "apps/desktop/src/styles/gui-side-panel.css";
 const GLASS_CSS = "apps/desktop/src/styles/gui-glass.css";
@@ -120,7 +120,7 @@ describe("getting-started panel", () => {
 
 	test("the plugin slot re-exports the host panel", () => {
 		expect(read(PLUGIN_PANEL)).toContain(
-			'export { GettingStartedPanel as default } from "../../components/GettingStartedPanel";',
+			'export { GettingStartedPanel as default } from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";',
 		);
 	});
 });

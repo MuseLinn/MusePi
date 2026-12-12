@@ -96,6 +96,20 @@ import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/Onboa
 import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { uploadAttachmentFiles } from "@musepi/client-ui-composer/src/composer/use-attachments";
+import {
+	applyGettingStartedSeeds,
+	completionStreak,
+	GETTING_STARTED_ARRIVED_EVENT,
+	GETTING_STARTED_CHANGED_EVENT,
+	GETTING_STARTED_OPEN_EVENT,
+	GETTING_STARTED_SHOW_EVENT,
+	GETTING_STARTED_STEPS,
+	type GettingStartedState,
+	type GettingStartedStepId,
+	pendingGettingStartedCount,
+	readGettingStarted,
+	writeGettingStarted,
+} from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
 import { DialogFrame, eventMatches, Icon } from "@musepi/client-ui-primitives";
 import { THINKING_LEVELS } from "@musepi/client-ui-settings-form";
 import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
@@ -130,20 +144,6 @@ import { ConnectDialog } from "./components/ConnectDialog";
 import { ConnectionGate } from "./components/ConnectionGate";
 import { ErrorBoundary, RegionBoundary } from "./components/ErrorBoundary";
 import { GettingStartedCapsule } from "./components/GettingStartedCapsule";
-import {
-	applyGettingStartedSeeds,
-	completionStreak,
-	GETTING_STARTED_ARRIVED_EVENT,
-	GETTING_STARTED_CHANGED_EVENT,
-	GETTING_STARTED_OPEN_EVENT,
-	GETTING_STARTED_SHOW_EVENT,
-	GETTING_STARTED_STEPS,
-	type GettingStartedState,
-	type GettingStartedStepId,
-	pendingGettingStartedCount,
-	readGettingStarted,
-	writeGettingStarted,
-} from "./components/GettingStartedPanel";
 import { GlobalPauseOverlay } from "./components/GlobalPauseOverlay";
 import { GuiHeader } from "./components/GuiHeader";
 import { InstanceButton } from "./components/InstanceButton";

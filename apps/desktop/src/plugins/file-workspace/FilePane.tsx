@@ -31,6 +31,7 @@ import {
 import { directoriesEqual } from "@musepi/client-core/src/lib/workspace-projects";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
+import { SelectionToolbar } from "@musepi/client-ui-conversation/src/client/SelectionToolbar";
 import { Icon } from "@musepi/client-ui-primitives";
 import { renderAsync as renderDocx } from "docx-preview";
 import {
@@ -77,7 +78,6 @@ import { FileMarkdownEditor, type FileMarkdownEditorHandle } from "../../compone
 import { FileOfficePreview, type OfficeEditorSelection } from "../../components/FileOfficePreview";
 import { FileOpenWith } from "../../components/FileOpenWith";
 import type { PdfEditorSelection } from "../../components/FilePdfPreview";
-import { SelectionToolbar } from "../../components/SelectionToolbar";
 import { dismissActionToastSource, pushActionToast } from "../../lib/action-toast";
 import { type BuiltinViewerDeps, builtinFileViewers } from "../../lib/builtin-file-viewers";
 import { openExternalUrl, openPathInFileManager } from "../../lib/electron";

@@ -59,6 +59,15 @@ import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/
 import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import type { SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
+import { BtwFloatingCard } from "@musepi/client-ui-conversation/src/client/BtwFloatingCard";
+import { ChatDropAnchor } from "@musepi/client-ui-conversation/src/client/ChatDropAnchor";
+import { ChatFind, type FindHit } from "@musepi/client-ui-conversation/src/client/ChatFind";
+import { MemoryDialog } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
+import { SelectionToolbar } from "@musepi/client-ui-conversation/src/client/SelectionToolbar";
+import {
+	SessionArtifactPreviewDialog,
+	type SessionArtifactPreviewRequest,
+} from "@musepi/client-ui-conversation/src/client/SessionArtifactPreviewDialog";
 import { TurnMapCanvas } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
@@ -178,9 +187,6 @@ import {
 import { useSessionTodos } from "./agent-island/use-session-todos";
 import { BotDirectMessageButton } from "./BotDirectMessageButton";
 import { BotIntro } from "./BotIntro";
-import { BtwFloatingCard } from "./BtwFloatingCard";
-import { ChatDropAnchor } from "./ChatDropAnchor";
-import { ChatFind, type FindHit } from "./ChatFind";
 import { Composer, type HeroComposerProps } from "./Composer";
 import { ComputerHandoffCard, type ComputerHandoffDecision, type ComputerHandoffRequest } from "./ComputerHandoffCard";
 import { type ConnectorRequest, ConnectorRequestCard } from "./ConnectorRequestCard";
@@ -193,15 +199,12 @@ import {
 } from "./MailConnectCard";
 import { MailSendCard, type MailSendDecision, type MailSendRequest } from "./MailSendCard";
 import { McpAuthCard, type McpAuthCardState, type McpAuthRequest } from "./McpAuthCard";
-import { MemoryDialog } from "./MemoryDialog";
 import { MessageTreeButton } from "./MessageTree";
 import { RightRail } from "./RightRail";
 import { RoomFaceStack } from "./RoomFaceStack";
 import type { RoomSettingsValue } from "./RoomSettingsPane";
 import { SaveImageDialog } from "./SaveImageDialog";
 import type { SecretAnswer, SecretRequest } from "./SecretCard";
-import { SelectionToolbar } from "./SelectionToolbar";
-import { SessionArtifactPreviewDialog, type SessionArtifactPreviewRequest } from "./SessionArtifactPreviewDialog";
 import { type BreadcrumbSegment, SessionTreeNav } from "./SessionTreeNav";
 import { SplitterGrip } from "./SplitterGrip";
 import { SESSION_INFO_PANEL_ROW_PX, SessionInfoCard, sessionInfoSeat } from "./session-info-card";
