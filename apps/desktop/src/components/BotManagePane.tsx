@@ -21,6 +21,7 @@ import {
 	botManageTitle,
 	parentManagePage,
 } from "@musepi/client-core/src/components/bot-manage/BotManagePages";
+import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
 import { BotLibraryPane } from "@musepi/client-ui-agents/src/client/BotLibraryPane";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
@@ -42,7 +43,6 @@ import { pushActionToast } from "../lib/action-toast";
 import { botFace } from "../lib/bot-face";
 import { setCachedBotPhoto, useBotPhoto } from "../lib/bot-photo";
 import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../lib/bot-tints";
-import type { ComputerControl } from "../lib/computer-control";
 import type { ComputerPlace } from "../lib/computer-place";
 import { currentFrame, findComputerTool } from "../lib/computer-viewer";
 import { BotAppearancePicker } from "../plugins/bot-lane/appearance";

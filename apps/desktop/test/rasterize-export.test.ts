@@ -1,6 +1,11 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
-import { assertCanvasHasContent, cappedPixelRatio, opaqueBackground, pixelsDiffer } from "../src/lib/rasterize";
+import {
+	assertCanvasHasContent,
+	cappedPixelRatio,
+	opaqueBackground,
+	pixelsDiffer,
+} from "@musepi/client-core/src/lib/rasterize";
 
 /**
  * The export pipeline's silent failure modes, each measured on the real card

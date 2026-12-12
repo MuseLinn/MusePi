@@ -14,10 +14,10 @@
  * card is a card whose wrapper is the control.
  */
 
+import { originIcon } from "@musepi/client-core/src/lib/notification-text";
 import type { NotificationOrigin } from "@musepi/client-core/src/lib/notification-history";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { originIcon } from "../lib/notification-format";
 
 /** Severity tint applied to the glyph; the glyph SHAPE names the origin. */
 type NotificationFaceKind = "info" | "success" | "warning" | "error";

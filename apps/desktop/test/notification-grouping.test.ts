@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import {
 	filterNotificationHistory,
 	fullNotificationStamp,
 	notificationRelativeTime,
-} from "../src/lib/notification-format";
+} from "@musepi/client-core/src/lib/notification-text";
+import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import { groupNotificationHistory, notificationDayGroup } from "../src/lib/notification-grouping";
 
 /** A Wednesday, so "this week" has days before it inside the same week. */

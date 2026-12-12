@@ -7,7 +7,7 @@ import {
 	rollupCheckState,
 	sortPrs,
 	stripHtmlComments,
-} from "../src/lib/pr-status";
+} from "@musepi/client-core/src/lib/pr-status";
 
 describe("rollupCheckState", () => {
 	it("returns null for missing or empty rollups", () => {

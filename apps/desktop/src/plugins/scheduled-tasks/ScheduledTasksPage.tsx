@@ -1,6 +1,8 @@
 import { archiveSession, Segmented, t } from "@musepi/client-core";
 import { orderedWeekdayKeys, WEEKDAY_KEYS, weekStartIndex } from "@musepi/client-core/src/lib/appearance";
 import { pathBaseName, projectLabels } from "@musepi/client-core/src/lib/project-label";
+import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "@musepi/client-core/src/lib/scheduled-task-nav";
+import type { TaskCenterView } from "@musepi/client-core/src/lib/scheduled-task-types";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { DialogFrame, Disclosure, GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
@@ -12,8 +14,6 @@ import {
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../../lib/schedule-target";
-import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "../../lib/scheduled-task-nav";
-import type { TaskCenterView } from "../../lib/scheduled-task-types";
 import { TaskBoardView, TaskCalendarView, TaskRunsView } from "./TaskCenterViews";
 
 /**

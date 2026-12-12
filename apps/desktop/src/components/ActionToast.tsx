@@ -1,4 +1,5 @@
 import { t, useLocale } from "@musepi/client-core";
+import { notificationRelativeTime } from "@musepi/client-core/src/lib/notification-text";
 import { originFromKey, removeNotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import { useDeckFlip } from "@musepi/client-core/src/lib/use-deck-flip";
 import { useToastCountdown } from "@musepi/client-core/src/lib/use-toast-countdown";
@@ -15,7 +16,6 @@ import {
 	ttlFor,
 } from "../lib/action-toast";
 import { disintegrate } from "../lib/disintegrate";
-import { notificationRelativeTime } from "../lib/notification-format";
 import { openNotificationNote, subscribeNotificationSheetState } from "../lib/notification-nav";
 import { NotificationFace } from "./NotificationFace";
 

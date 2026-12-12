@@ -47,6 +47,7 @@ import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/compon
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
+import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE, toolLaneOf } from "@musepi/client-core/src/lib/agent-role";
 import { type AgentOutcome, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { companionMoodFromSession, companionStateFromSignals } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachApi } from "@musepi/client-core/src/lib/composer-attach";
@@ -55,6 +56,7 @@ import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspa
 import { findNotificationHistoryBySource } from "@musepi/client-core/src/lib/notification-history";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { rasterizeToBlob } from "@musepi/client-core/src/lib/rasterize";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
@@ -178,7 +180,6 @@ import { dispatchNotification } from "../lib/notify";
 import { panelTabId, toolPanelTabDescriptor } from "../lib/panel-tabs";
 import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "../lib/panel-width";
 import { type PendingToolCallWire, pendingToolCallsNotice } from "../lib/pending-tool-calls";
-import { rasterizeToBlob } from "../lib/rasterize";
 import type { GuiSessionStore } from "../lib/session-store";
 import {
 	COMPOSER_BAR_SLOT,
@@ -197,7 +198,6 @@ import {
 	useSlotComponents,
 	useSlotComponentsByPrefix,
 } from "../lib/slot-host";
-import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE, toolLaneOf } from "../lib/surfaces/agent-role";
 import {
 	AGENT_INFO_SURFACE,
 	COMPACTION_PANEL_SURFACE,

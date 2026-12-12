@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
+import type { ExternalExecutableProbeResult } from "@musepi/client-core/src/lib/external-agent-config";
 import { Icon } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import type { ExternalExecutableProbeResult } from "../lib/external-agent-config";
 
 type ProbeState =
 	| { status: "idle" | "checking" }

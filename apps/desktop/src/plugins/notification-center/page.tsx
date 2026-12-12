@@ -1,4 +1,5 @@
 import { type RpcClient, t, useLocale } from "@musepi/client-core";
+import { filterNotificationHistory, originLabel } from "@musepi/client-core/src/lib/notification-text";
 import {
 	clearNotificationHistory,
 	listNotificationHistory,
@@ -11,6 +12,7 @@ import {
 	subscribeNotificationHistory,
 	unreadNotificationHistoryCount,
 } from "@musepi/client-core/src/lib/notification-history";
+import { openScheduledTask } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
@@ -18,7 +20,6 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { prefillComposer } from "../../lib/composer-prefill";
 import { disintegrateAllNotificationCards, disintegrateNotificationCards } from "../../lib/disintegrate";
 import { subscribePendingAsks } from "../../lib/notification-asks";
-import { filterNotificationHistory, originLabel } from "../../lib/notification-format";
 import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { subscribeGroupSnapshots } from "../../lib/notification-groups";
 import { subscribePendingLearnings } from "../../lib/notification-learnings";
@@ -34,7 +35,6 @@ import {
 } from "../../lib/notification-requests";
 import { subscribeWorkViews } from "../../lib/notification-works";
 import { flyToComposer } from "../../lib/quote-flight";
-import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { decideNotificationApproval } from "./parts/approval-decision";
 import { answerNotificationAsk } from "./parts/ask-answer";
 import { useMemberAvatarResolver } from "./parts/BotMemberFace";

@@ -1,16 +1,16 @@
 import "./happy-dom-shim";
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
-import { act, createElement, useLayoutEffect } from "react";
-import { createRoot } from "react-dom/client";
-import type { RpcClient } from "../src/lib/rpc";
 import {
 	agentDisplayName,
 	agentRoleLabel,
 	DEFAULT_AGENT_ROLE,
 	toolLaneOf,
 	useAgentRole,
-} from "../src/lib/surfaces/agent-role";
+} from "@musepi/client-core/src/lib/agent-role";
+import { act, createElement, useLayoutEffect } from "react";
+import { createRoot } from "react-dom/client";
+import type { RpcClient } from "../src/lib/rpc";
 
 /**
  * The role contract's readable side. Two strings stay separate:

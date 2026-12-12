@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { emitCapabilityNavAction, subscribeCapabilityNavAction } from "../src/lib/capability-nav";
-import { emitTaskNavAction, subscribeTaskNavAction } from "../src/lib/scheduled-task-nav";
+import { emitCapabilityNavAction, subscribeCapabilityNavAction } from "@musepi/client-core/src/lib/capability-nav";
+import { emitTaskNavAction, subscribeTaskNavAction } from "@musepi/client-core/src/lib/scheduled-task-nav";
 
 /**
  * Hover-peek commits a destination whose page is not mounted yet: the row's

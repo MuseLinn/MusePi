@@ -10,17 +10,17 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
-import { type AgentSignals, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
-import { thinkingOrbStateFromSession } from "@musepi/client-core/src/lib/companion";
-import type { GuiSessionState } from "./session-store";
 import {
 	type AgentRole,
 	agentDisplayName,
 	agentRoleLabel,
 	DEFAULT_AGENT_ROLE,
 	useAgentRole,
-} from "./surfaces/agent-role";
+} from "@musepi/client-core/src/lib/agent-role";
+import { type AgentSignals, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
+import { thinkingOrbStateFromSession } from "@musepi/client-core/src/lib/companion";
+import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
+import type { GuiSessionState } from "./session-store";
 
 /** CSS `view-transition-name` shared by the island (old snapshot) and the
  *  Agent tab's identity head (new snapshot) for the one-take morph. */

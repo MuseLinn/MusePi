@@ -7,7 +7,12 @@ import "./happy-dom-shim";
  * 枚举让那个状态在类型层面就不存在，这里再把每个状态对应的动作钉死。
  */
 import { describe, expect, test } from "bun:test";
-import { type ComputerControlState, canTakeOver, controlAction, controlStateKey } from "../src/lib/computer-control";
+import {
+	type ComputerControlState,
+	canTakeOver,
+	controlAction,
+	controlStateKey,
+} from "@musepi/client-core/src/lib/computer-control";
 
 const STATES: ComputerControlState[] = ["idle", "agent", "user", "waiting"];
 

@@ -1,5 +1,6 @@
 import { t } from "@musepi/client-core";
 import { safeInternalUrl } from "@musepi/client-core/src/lib/notification-format";
+import { notificationPreview, notificationRelativeTime } from "@musepi/client-core/src/lib/notification-text";
 import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/client-core/src/lib/notification-history";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
@@ -7,7 +8,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NotificationFace } from "../../../components/NotificationFace";
 import { disintegrate, disintegrateNotificationCards } from "../../../lib/disintegrate";
 import { noteCopy } from "../../../lib/note-copy";
-import { notificationPreview, notificationRelativeTime } from "../../../lib/notification-format";
 import {
 	groupNotificationHistory,
 	type NotificationDayGroup,

@@ -1,8 +1,8 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterEach, describe, expect, it } from "bun:test";
+import { clearTaskNav, publishTaskNav } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { clearTaskNav, publishTaskNav } from "../src/lib/scheduled-task-nav";
 import { ScheduledTasksPanel } from "../src/plugins/scheduled-panel/ScheduledTasksPanel";
 import { ScheduledTasksPage } from "../src/plugins/scheduled-tasks/ScheduledTasksPage";
 

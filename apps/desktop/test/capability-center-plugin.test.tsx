@@ -1,10 +1,14 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
+import {
+	clearCapabilityNav,
+	emitCapabilityNavAction,
+	readCapabilityNav,
+} from "@musepi/client-core/src/lib/capability-nav";
 import type { ExtensionAPI, ExtensionComponent } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { clearCapabilityNav, emitCapabilityNavAction, readCapabilityNav } from "../src/lib/capability-nav";
 import type { RpcClient } from "../src/lib/rpc";
 import {
 	hostReactBindings,

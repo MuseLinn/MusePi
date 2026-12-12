@@ -1,13 +1,13 @@
 import { Segmented, type TranslationKey, t, tLoose } from "@musepi/client-core";
-import { GuiSelect } from "@musepi/client-ui-primitives";
-import { Switch, TextListEditor } from "@musepi/client-ui-settings-form";
-import type { ConfigFieldDesc } from "@musepi/pi-wire";
-import { type ReactNode, useId, useState } from "react";
 import {
 	type ExternalEnvironmentIssue,
 	type ExternalExecutableProbeResult,
 	externalEnvironmentIssue,
-} from "../lib/external-agent-config";
+} from "@musepi/client-core/src/lib/external-agent-config";
+import { GuiSelect } from "@musepi/client-ui-primitives";
+import { Switch, TextListEditor } from "@musepi/client-ui-settings-form";
+import type { ConfigFieldDesc } from "@musepi/pi-wire";
+import { type ReactNode, useId, useState } from "react";
 import { ExecutablePathInput } from "./ExecutablePathInput";
 import { NumberStepper } from "./settings-sections/shared";
 

@@ -3,6 +3,7 @@ import { type TranslationKey, t, tLoose } from "@musepi/client-core";
 import { tFor } from "@musepi/client-core/src/i18n/index";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { TextSearchIndex } from "@musepi/client-core/src/lib/text-search";
+import { useFocusTrap } from "@musepi/client-core/src/lib/use-focus-trap";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { HeightMorph, Icon, shortcutLabel } from "@musepi/client-ui-primitives";
 import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
@@ -13,7 +14,6 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { matchSettingRows, useSettingSearchRows } from "../lib/settings-search";
-import { useFocusTrap } from "../lib/use-focus-trap";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { navGroups } from "../plugins/settings-shell/SettingsNav";
 

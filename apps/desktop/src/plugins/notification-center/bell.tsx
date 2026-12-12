@@ -10,6 +10,7 @@ import {
 	subscribeNotificationHistory,
 	unreadNotificationHistoryCount,
 } from "@musepi/client-core/src/lib/notification-history";
+import { openScheduledTask } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { CheckCheck as CheckCheckIcon, Search as SearchIcon, Trash2 as Trash2Icon } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
@@ -25,7 +26,6 @@ import {
 } from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
 import { flyToComposer } from "../../lib/quote-flight";
-import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { decideNotificationApproval } from "./parts/approval-decision";
 import { answerNotificationAsk } from "./parts/ask-answer";
 import { useMemberAvatarResolver } from "./parts/BotMemberFace";

@@ -1,11 +1,11 @@
 import { isTopModal, t } from "@musepi/client-core";
+import { useFocusTrap } from "@musepi/client-core/src/lib/use-focus-trap";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { hasTask, type WidgetTask } from "@musepi/client-core/src/widgets/task";
 import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { useFocusTrap } from "../lib/use-focus-trap";
-import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 
 /**
  * Widget task modal (kimi 小组件任务 parity): task status toggle, name,

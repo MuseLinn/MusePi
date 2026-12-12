@@ -1,9 +1,11 @@
 import * as clientCore from "@musepi/client-core";
 import * as clientCoreI18n from "@musepi/client-core/src/i18n";
 import * as agentSignals from "@musepi/client-core/src/lib/agent-signals";
+import * as capabilityNav from "@musepi/client-core/src/lib/capability-nav";
 import * as fileWorkspace from "@musepi/client-core/src/lib/file-workspace";
 import * as notificationHistory from "@musepi/client-core/src/lib/notification-history";
 import * as promptDialog from "@musepi/client-core/src/lib/prompt-dialog";
+import * as scheduledTaskNav from "@musepi/client-core/src/lib/scheduled-task-nav";
 import * as suggestions from "@musepi/client-core/src/lib/suggestions";
 import * as viewTransition from "@musepi/client-core/src/lib/view-transition";
 import * as voice from "@musepi/client-core/src/lib/voice";
@@ -18,14 +20,12 @@ import * as actionToast from "./action-toast";
 import * as botFace from "./bot-face";
 import * as botIdentity from "./bot-identity";
 import * as botPhoto from "./bot-photo";
-import * as capabilityNav from "./capability-nav";
 import * as electron from "./electron";
 import * as managedBrowserHost from "./managed-browser-host";
 import * as monacoLsp from "./monaco-lsp";
 import * as monacoRuntime from "./monaco-runtime";
 import * as motionPref from "./motion-pref";
 import * as panelMaximize from "./panel-maximize";
-import * as scheduledTaskNav from "./scheduled-task-nav";
 import * as tooltips from "./tooltips";
 import * as updateUx from "./update-ux";
 

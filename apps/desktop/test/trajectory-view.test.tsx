@@ -1,11 +1,11 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import type { MessageTreeNode } from "@musepi/client-core/src/lib/message-tree";
 import { buildTrajectoryTree } from "@musepi/client-core/src/lib/trajectory-data";
 import { TimelineOverview } from "@musepi/client-ui-conversation/src/client/TimelineOverview";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { MessageTreeNode } from "../src/lib/message-tree";
 import { TrajectoryView, TreeNodeRow } from "../src/plugins/panel-trajectory/TrajectoryView";
 
 const roots = new Set<Root>();

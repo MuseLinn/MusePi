@@ -1,20 +1,20 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { SidebarToggleButton } from "../src/components/SidebarToggleButton";
 import {
 	type CapabilityNavAction,
 	clearCapabilityNav,
 	publishCapabilityNav,
 	subscribeCapabilityNavAction,
-} from "../src/lib/capability-nav";
+} from "@musepi/client-core/src/lib/capability-nav";
 import {
 	clearTaskNav,
 	publishTaskNav,
 	subscribeTaskNavAction,
 	type TaskNavAction,
-} from "../src/lib/scheduled-task-nav";
+} from "@musepi/client-core/src/lib/scheduled-task-nav";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { SidebarToggleButton } from "../src/components/SidebarToggleButton";
 
 let host: HTMLDivElement;
 let root: Root;

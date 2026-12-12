@@ -20,6 +20,16 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { dispatchAnnotationResult, resolveAnnotationOverlayTheme } from "@musepi/client-core/src/annotation";
+import {
+	beginViewportDrag,
+	cancelViewportDragOnBlank,
+	clampViewportSize,
+	fitViewport,
+	resolveViewportScale,
+	viewportClip,
+	viewportControlsVisible,
+	viewportOverflow,
+} from "@musepi/client-core/src/lib/browser-viewport";
 import { annotationOverlayLabels, widgetHostTheme } from "@musepi/client-core/src/widgets/html";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
@@ -32,16 +42,6 @@ import { type AnnotationHost, cancelAnnotationSession, runAnnotationSession } fr
 import { formatAddressDisplayParts, pageIcon as resolvePageIcon } from "../lib/browser-address";
 import { browserMenuModel } from "../lib/browser-menu-model";
 import { BROWSER_PREFERENCES_CHANGED_EVENT, readBrowserShowFullUrl } from "../lib/browser-preferences";
-import {
-	beginViewportDrag,
-	cancelViewportDragOnBlank,
-	clampViewportSize,
-	fitViewport,
-	resolveViewportScale,
-	viewportClip,
-	viewportControlsVisible,
-	viewportOverflow,
-} from "../lib/browser-viewport";
 import { clearAnnouncedDevServers, useAnnouncedDevServers } from "../lib/dev-server-announced";
 import {
 	clearHiddenDevServerPorts,

@@ -140,7 +140,7 @@
   "exports apps/desktop/src/lib/panel-tabs.ts clampPanelTabs",
   "exports apps/desktop/src/lib/panel-tabs.ts panelTabColumn",
   "exports apps/desktop/src/lib/panel-tabs.ts resolveActivePanelTabId",
-  "exports apps/desktop/src/lib/project-actions.ts PROJECT_ACTION_ICONS",
+  "exports packages/client-core/src/lib/project-actions.ts PROJECT_ACTION_ICONS",
   "exports packages/client-core/src/lib/project-label.ts workspaceKeySegments",
   "exports apps/desktop/src/lib/settings-nav.ts EXT_SECTION_PREFIX",
   "exports packages/client-core/src/lib/sfx.ts SELECTABLE_SOUNDS",

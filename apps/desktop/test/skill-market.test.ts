@@ -4,7 +4,7 @@ import {
 	lookupSkillMarketIcon,
 	marketEntryInstalled,
 	rememberSkillMarketIcons,
-} from "../src/lib/skill-market";
+} from "@musepi/client-core/src/lib/skill-market";
 
 // 技能市场跨面板纯逻辑契约：
 // - 已安装判定必须同时认市场条目的显示名与 slug（市场卡 name 是发布者填的

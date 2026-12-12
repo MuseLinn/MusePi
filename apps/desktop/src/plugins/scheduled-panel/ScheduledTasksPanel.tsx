@@ -1,8 +1,8 @@
 import { t } from "@musepi/client-core";
+import { projectLabels } from "@musepi/client-core/src/lib/project-label";
+import { emitTaskNavAction, readTaskNav, subscribeTaskNav } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { Icon } from "@musepi/client-ui-primitives";
 import { type ReactNode, useMemo, useState, useSyncExternalStore } from "react";
-import { projectLabels } from "@musepi/client-core/src/lib/project-label";
-import { emitTaskNavAction, readTaskNav, subscribeTaskNav } from "../../lib/scheduled-task-nav";
 
 /**
  * Task center SECOND-TIER PANEL — occupies the app's sidebar slot, the same

@@ -59,7 +59,7 @@ describe("capability-panel Cordis plugin", () => {
 		// A compiled plugin must not bundle its own copy of the bridge.
 		expect(matchExtensionHostModule("../lib/capability-nav")).toBe("capability-nav");
 		const modules = read("apps/desktop/src/lib/host-modules.ts");
-		expect(modules).toContain('import * as capabilityNav from "./capability-nav"');
+		expect(modules).toContain('import * as capabilityNav from "@musepi/client-core/src/lib/capability-nav"');
 		expect(modules).toContain('"capability-nav": capabilityNav');
 	});
 

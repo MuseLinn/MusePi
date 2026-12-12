@@ -13,7 +13,7 @@
  */
 import type { CSSProperties } from "react";
 import { ComputerWindow } from "../../src/components/ComputerWindow";
-import type { ComputerControl } from "../../src/lib/computer-control";
+import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readBox } from "../gui-probe-helpers";
 

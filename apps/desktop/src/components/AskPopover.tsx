@@ -1,11 +1,11 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Markdown } from "@musepi/client-core";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { wrapSelectionForChat } from "@musepi/client-core/src/lib/selection-capture";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { Icon } from "@musepi/client-ui-primitives";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.js";
-import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
-import { wrapSelectionForChat } from "../lib/selection-capture";
-import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 
 /**
  * Selection→ask popover (openchamber side-chat parity, minimal form):

@@ -1,6 +1,15 @@
 import { t } from "@musepi/client-core";
 import { timeFormatOptions } from "@musepi/client-core/src/lib/appearance";
 import {
+	buildMessageTree,
+	flattenMessageTree,
+	type MessageTreeNode,
+	TREE_ICON,
+	treeKindOf,
+	treeTextOf,
+	treeToolNameOf,
+} from "@musepi/client-core/src/lib/message-tree";
+import {
 	isTrajectoryEventInRange,
 	type RoundDurationMap,
 	type TrajectoryEvent,
@@ -23,15 +32,6 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import {
-	buildMessageTree,
-	flattenMessageTree,
-	type MessageTreeNode,
-	TREE_ICON,
-	treeKindOf,
-	treeTextOf,
-	treeToolNameOf,
-} from "../../lib/message-tree";
 
 /** 令牌数紧凑化(1.2k / 45.6k / 1.8M)——与 transcript usage 行同语感。 */
 function fmtTokens(n: number): string {

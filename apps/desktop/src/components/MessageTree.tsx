@@ -18,17 +18,17 @@
  * offer 切换 (`onSwitchTo`, pure leaf move), every row offers 分叉.
  */
 import { t } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
-import type { SessionEntry } from "@musepi/pi-wire";
-import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	buildMessageTree,
 	flattenMessageTree,
 	type MessageTreeNode,
 	treeKindOf,
 	treeTextOf,
-} from "../lib/message-tree";
+} from "@musepi/client-core/src/lib/message-tree";
+import { Icon } from "@musepi/client-ui-primitives";
+import type { SessionEntry } from "@musepi/pi-wire";
+import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	computeTreeGraph,
 	TreeGutter,

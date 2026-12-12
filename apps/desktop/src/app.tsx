@@ -50,6 +50,7 @@ import { ExpectedDisconnects, RpcClient, type StreamEvent } from "@musepi/client
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
+import { applyAgentEvent } from "@musepi/client-core/src/lib/agent-transcripts";
 import { applyAppearancePrefs } from "@musepi/client-core/src/lib/appearance";
 import type { CompanionSessionCard, CompanionState } from "@musepi/client-core/src/lib/companion";
 import {
@@ -65,6 +66,7 @@ import {
 } from "@musepi/client-core/src/lib/companion";
 import { applyCompanionPalette, resolvedAccent } from "@musepi/client-core/src/lib/companion-palette";
 import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { captureSelectionContext, captureSelectionText } from "@musepi/client-core/src/lib/selection-capture";
 import { guiClientId, sendRequestIdentity } from "@musepi/client-core/src/lib/send-identity";
 import { buildSessionMarkdown, markdownFileName } from "@musepi/client-core/src/lib/session-markdown";
 import {
@@ -173,7 +175,6 @@ import { useSessionInfoCardVisibility } from "./components/session-info-card";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { UpdateToast } from "./components/UpdateToast";
 import { type ActionToastInput, pushActionToast } from "./lib/action-toast";
-import { applyAgentEvent } from "./lib/agent-transcripts";
 import {
 	botFirstRunVisible,
 	destinationForSelectedSession,
@@ -261,7 +262,6 @@ import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-a
 import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
 import { RetainedSessionStores } from "./lib/retained-session-stores";
 import { scheduledRunNote } from "./lib/scheduled-note";
-import { captureSelectionContext, captureSelectionText } from "./lib/selection-capture";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
 import { isConnectionNotReadyError, type SessionOpenOutcome, SessionOpenScheduler } from "./lib/session-reopen";
 import {

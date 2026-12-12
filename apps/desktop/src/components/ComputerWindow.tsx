@@ -20,10 +20,10 @@
 
 import type { TranslationKey } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import type { ComputerControl } from "../lib/computer-control";
 import { type ComputerPlace, placeChoices, resolvePlace } from "../lib/computer-place";
 import type { ViewerFrame } from "../lib/computer-viewer";
 import { ControlBar } from "./ComputerControlBar";

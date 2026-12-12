@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { moveTabBefore } from "../src/lib/terminal-tab-order";
+import { moveTabBefore } from "@musepi/client-core/src/lib/terminal-tab-order";
 
 describe("moveTabBefore", () => {
 	const tabs = [0, 1, 2, 3].map(key => ({ key }));

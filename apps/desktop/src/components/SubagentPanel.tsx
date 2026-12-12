@@ -3,21 +3,21 @@ import { SessionErrorDock } from "@musepi/client-core";
 import { agentStatusKey } from "@musepi/client-core/src/components/agents/status";
 import { Transcript, type TranscriptProps } from "@musepi/client-core/src/components/transcript/Transcript";
 import { t } from "@musepi/client-core/src/i18n/index.js";
-import { fmtCost, fmtDuration, fmtTokens } from "@musepi/client-core/src/lib/format";
-import { decideTranscriptPoll } from "@musepi/client-core/src/lib/transcript-poll";
-import type { AgentSnapshot, SessionEntry } from "@musepi/pi-wire";
-import { ExternalLink, OctagonX, RotateCcw, SendHorizontal, X } from "lucide-react";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
 	agentTranscriptEntries,
 	isAgentTranscriptSeeded,
 	retainAgentTranscript,
 	seedAgentTranscript,
 	subscribeAgentTranscripts,
-} from "../lib/agent-transcripts";
-import { useFocusTrap } from "../lib/use-focus-trap";
+} from "@musepi/client-core/src/lib/agent-transcripts";
+import { fmtCost, fmtDuration, fmtTokens } from "@musepi/client-core/src/lib/format";
+import { decideTranscriptPoll } from "@musepi/client-core/src/lib/transcript-poll";
+import { useFocusTrap } from "@musepi/client-core/src/lib/use-focus-trap";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import type { AgentSnapshot, SessionEntry } from "@musepi/pi-wire";
+import { ExternalLink, OctagonX, RotateCcw, SendHorizontal, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const EMPTY_TOOLS: TranscriptProps["activeTools"] = new Map();
 /** A stable empty list: useSyncExternalStore compares by reference, and a fresh

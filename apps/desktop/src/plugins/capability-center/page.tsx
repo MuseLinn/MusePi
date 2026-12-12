@@ -1,5 +1,12 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import {
+	type CapabilityPluginsMode,
+	type CapabilityTab,
+	clearCapabilityNav,
+	publishCapabilityNav,
+	subscribeCapabilityNavAction,
+} from "@musepi/client-core/src/lib/capability-nav";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import type { ReactNode } from "react";
@@ -9,13 +16,6 @@ import { MarketplaceView } from "../../components/MarketplaceView";
 import { SkillMarketView } from "../../components/SkillMarketView";
 import { type PluginPackageEntry as PluginEntry, UnifiedPluginsView } from "../../components/UnifiedPluginsView";
 import { dismissActionToastSource, pushActionToast } from "../../lib/action-toast";
-import {
-	type CapabilityPluginsMode,
-	type CapabilityTab,
-	clearCapabilityNav,
-	publishCapabilityNav,
-	subscribeCapabilityNavAction,
-} from "../../lib/capability-nav";
 import { readPluginPackages, setPluginManagementEnabled } from "../../lib/plugin-management";
 
 /** First-class Skills / Plugins / Marketplace page owned by the desktop Cordis plugin.

@@ -1,11 +1,11 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { t, writeArchivedSessions } from "@musepi/client-core";
+import { clearTaskNav, publishTaskNav } from "@musepi/client-core/src/lib/scheduled-task-nav";
+import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { SessionSidebar } from "../src/components/SessionSidebar";
-import { clearTaskNav, publishTaskNav } from "../src/lib/scheduled-task-nav";
 import MemorySettingsPage from "../src/plugins/memory/page";
 import { ScheduledTasksPanel } from "../src/plugins/scheduled-panel/ScheduledTasksPanel";
 

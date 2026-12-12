@@ -1,11 +1,11 @@
 import { Markdown, t } from "@musepi/client-core";
+import { assertCanvasHasContent } from "@musepi/client-core/src/lib/rasterize";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import { Check as CheckIconData, Copy as CopyIconData } from "lucide";
 import { Loader } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { assertCanvasHasContent } from "../lib/rasterize";
 
 /**
  * 保存为图片 export dialog: a LIVE preview of the message card with three

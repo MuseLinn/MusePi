@@ -4,8 +4,8 @@ import { CapabilitySidePanel } from "../../src/plugins/capability-panel/Capabili
 import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
 import { SidebarToggleButton } from "../../src/components/SidebarToggleButton";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
-import { publishCapabilityNav } from "../../src/lib/capability-nav";
-import { publishTaskNav } from "../../src/lib/scheduled-task-nav";
+import { publishCapabilityNav } from "@musepi/client-core/src/lib/capability-nav";
+import { publishTaskNav } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 import { morphSurfaceClip, withViewTransition } from "@musepi/client-core/src/lib/view-transition";

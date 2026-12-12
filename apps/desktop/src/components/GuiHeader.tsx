@@ -1,5 +1,20 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t, unarchiveSession, archiveSession as writeArchivedSession } from "@musepi/client-core";
+import {
+	type ProjectAction,
+	readProjectActions,
+	resolveProjectActionIcon,
+	writeProjectActions,
+} from "@musepi/client-core/src/lib/project-actions";
+import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
+import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import {
+	buildSessionMarkdown,
+	finalAssistantText,
+	hasSessionConversation,
+	type MarkdownLabels,
+	markdownFileName,
+} from "@musepi/client-core/src/lib/session-markdown";
 import { Icon } from "@musepi/client-ui-primitives";
 import { NOTIFICATIONS_BELL_SLOT } from "@musepi/client-ui-shell/client";
 import {
@@ -29,21 +44,6 @@ import {
 	projectName,
 	shellPlatform,
 } from "../lib/electron";
-import {
-	type ProjectAction,
-	readProjectActions,
-	resolveProjectActionIcon,
-	writeProjectActions,
-} from "../lib/project-actions";
-import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
-import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
-import {
-	buildSessionMarkdown,
-	finalAssistantText,
-	hasSessionConversation,
-	type MarkdownLabels,
-	markdownFileName,
-} from "@musepi/client-core/src/lib/session-markdown";
 import type { GuiSessionStore } from "../lib/session-store";
 import { SlotComponentHost } from "../lib/slot-host";
 import { useStore } from "../lib/use-store";
@@ -94,8 +94,8 @@ function sessionMarkdownLabels(): MarkdownLabels {
 	};
 }
 
-import { AppMenu } from "./AppMenu";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { AppMenu } from "./AppMenu";
 import { ProjectActionsDialog } from "./ProjectActionsDialog";
 
 /** "mm:ss" hold time for the paused-state hint (matches the composer's

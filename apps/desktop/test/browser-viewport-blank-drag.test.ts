@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import * as viewport from "../src/lib/browser-viewport";
+import * as viewport from "@musepi/client-core/src/lib/browser-viewport";
 
 const pageBox = { layoutWidth: 393, layoutHeight: 852, scale: 1 };
 

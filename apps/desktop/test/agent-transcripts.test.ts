@@ -1,14 +1,14 @@
 // Live subagent transcripts: frames stream in per agent, history seeds once,
 // and the two never double up on one message.
 import { afterEach, describe, expect, test } from "bun:test";
-import type { AgentEvent, SessionEntry } from "@musepi/pi-wire";
 import {
 	agentTranscriptEntries,
 	applyAgentEvent,
 	isAgentTranscriptSeeded,
 	retainAgentTranscript,
 	seedAgentTranscript,
-} from "../src/lib/agent-transcripts";
+} from "@musepi/client-core/src/lib/agent-transcripts";
+import type { AgentEvent, SessionEntry } from "@musepi/pi-wire";
 
 const releases: (() => void)[] = [];
 function retain(agentId: string): void {

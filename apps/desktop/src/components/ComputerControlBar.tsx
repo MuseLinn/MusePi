@@ -10,8 +10,13 @@
  * 想让这件事别再继续。
  */
 import { t } from "@musepi/client-core";
+import {
+	type ComputerControl,
+	canTakeOver,
+	controlAction,
+	controlStateKey,
+} from "@musepi/client-core/src/lib/computer-control";
 import type { ReactNode } from "react";
-import { type ComputerControl, canTakeOver, controlAction, controlStateKey } from "../lib/computer-control";
 
 interface ControlBarProps {
 	control: ComputerControl;

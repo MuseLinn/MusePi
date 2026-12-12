@@ -1,6 +1,6 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
-import { captureSelectionContext } from "../src/lib/selection-capture";
+import { captureSelectionContext } from "@musepi/client-core/src/lib/selection-capture";
 
 afterEach(() => {
 	document.body.innerHTML = "";

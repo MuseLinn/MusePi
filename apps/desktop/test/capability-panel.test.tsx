@@ -1,14 +1,14 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
-import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import {
 	type CapabilityNavAction,
 	clearCapabilityNav,
 	publishCapabilityNav,
 	subscribeCapabilityNavAction,
-} from "../src/lib/capability-nav";
+} from "@musepi/client-core/src/lib/capability-nav";
+import { act, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import type { RpcClient } from "../src/lib/rpc";
 import CapabilityCenterPage, { type Tab } from "../src/plugins/capability-center/page";
 import { CapabilitySidePanel } from "../src/plugins/capability-panel/CapabilitySidePanel";

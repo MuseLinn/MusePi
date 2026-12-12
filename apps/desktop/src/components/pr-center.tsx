@@ -18,11 +18,6 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { Markdown, relTime, SearchField, type TranslationKey, t } from "@musepi/client-core";
-import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
-import { Disclosure, Icon } from "@musepi/client-ui-primitives";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { copyToClipboard, openExternalUrl } from "../lib/electron";
 import {
 	branchToTitle,
 	countLabels,
@@ -31,10 +26,14 @@ import {
 	rollupCheckCounts,
 	sortPrs,
 	stripHtmlComments,
-} from "../lib/pr-status";
+} from "@musepi/client-core/src/lib/pr-status";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
-import { FadeScroll } from "@musepi/client-ui-primitives/client";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
+import { Disclosure, Icon } from "@musepi/client-ui-primitives";
+import { FadeScroll, MenuPopup } from "@musepi/client-ui-primitives/client";
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { copyToClipboard, openExternalUrl } from "../lib/electron";
 
 /**
  * Board memory. Everything a reader sets while scanning — scope, sort,

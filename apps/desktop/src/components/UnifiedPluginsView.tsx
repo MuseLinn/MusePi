@@ -1,5 +1,9 @@
 import type { RpcClient } from "@musepi/client-core";
 import { getLocaleSnapshot, SearchField, t } from "@musepi/client-core";
+import {
+	type ExternalExecutableProbeResult,
+	externalAgentBinary,
+} from "@musepi/client-core/src/lib/external-agent-config";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { kindGlyph, PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
@@ -8,7 +12,6 @@ import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { coerceConfigValues, resolveLocalizedText } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { type ExternalExecutableProbeResult, externalAgentBinary } from "../lib/external-agent-config";
 import { readPluginPackages } from "../lib/plugin-management";
 import { type ExtensionItem, extensionDescription, extensionDisplayName, useExtensionRegistry } from "../lib/slot-host";
 import { ConfigFormRenderer } from "./ConfigFormRenderer";

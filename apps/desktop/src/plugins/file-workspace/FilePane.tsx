@@ -23,6 +23,7 @@ import {
 } from "@musepi/client-core/src/lib/file-workspace";
 import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { captureSelectionContext } from "@musepi/client-core/src/lib/selection-capture";
 import {
 	morphSurfaceBack,
 	morphSurfaceFrom,
@@ -92,7 +93,6 @@ import { downloadMarkdownDocx } from "../../lib/markdown-docx";
 import { type MonacoPeekBuffer, revealEditorLocation } from "../../lib/monaco-lsp";
 import { type OfficeDraft, parseOfficeDraft, serializeOfficeDraft, writeOfficeDraft } from "../../lib/office-documents";
 import { previewMappingFor } from "../../lib/preview-from-viewer";
-import { captureSelectionContext } from "../../lib/selection-capture";
 import { FileDirectoryMenu } from "./FileDirectoryMenu";
 import { FileMarkdownEditor, type FileMarkdownEditorHandle } from "./FileMarkdownEditor";
 import { ImagePreview } from "./FilePaneImagePreview";
