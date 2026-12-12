@@ -1,5 +1,6 @@
 import type { ComputerHandoffRequest } from "../components/ComputerHandoffCard";
 import type { ConnectorRequest } from "../components/ConnectorRequestCard";
+import type { MailConnectRequest } from "../components/MailConnectCard";
 import type { MailSendRequest } from "../components/MailSendCard";
 import type { McpAuthRequest } from "../components/McpAuthCard";
 import type { SecretRequest } from "../components/SecretCard";
@@ -15,7 +16,14 @@ import type { SecretRequest } from "../components/SecretCard";
  * centre section away, exactly like a settled ask's card.
  */
 
-export type { ComputerHandoffRequest, ConnectorRequest, MailSendRequest, McpAuthRequest, SecretRequest };
+export type {
+	ComputerHandoffRequest,
+	ConnectorRequest,
+	MailConnectRequest,
+	MailSendRequest,
+	McpAuthRequest,
+	SecretRequest,
+};
 
 interface Registry<V> {
 	register(value: V): void;
@@ -55,3 +63,4 @@ export const secretRequests = makeRegistry<SecretRequest>(value => value.request
 export const connectorRequests = makeRegistry<ConnectorRequest>(value => value.requestId);
 export const mailSendRequests = makeRegistry<MailSendRequest & { sessionId?: string }>(value => value.requestId);
 export const computerHandoffs = makeRegistry<ComputerHandoffRequest & { sessionId?: string }>(value => value.requestId);
+export const mailConnectRequests = makeRegistry<MailConnectRequest & { sessionId?: string }>(value => value.requestId);

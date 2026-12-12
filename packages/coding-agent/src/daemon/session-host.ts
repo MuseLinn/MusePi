@@ -519,6 +519,7 @@ import {
 	computerHandoffRequestPayload,
 	connectorRequestPayload,
 	createApprovalBridge,
+	mailConnectRequestPayload,
 	mailSendRequestPayload,
 	type PendingApproval,
 	secretRequestPayload,
@@ -4470,6 +4471,24 @@ export class DaemonSessionHost {
 					for (const send of live.subscribers.values()) {
 						try {
 							send({ kind: "computer-handoff-request-end", seq: 0, payload: { requestId } });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
+				onMailConnectRequest: record => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "mail-connect-request", seq: 0, payload: mailConnectRequestPayload(record) });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
+				onMailConnectResolved: requestId => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "mail-connect-request-end", seq: 0, payload: { requestId } });
 						} catch {
 							// subscriber socket died; removed on close
 						}

@@ -87,11 +87,27 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
+	const [oauthConfigured, setOauthConfigured] = useState<{ google: boolean; microsoft: boolean }>({
+		google: false,
+		microsoft: false,
+	});
+
 	const load = useCallback(async (): Promise<void> => {
 		if (!rpc) return;
 		try {
-			const list = await rpc.request<MailAccountView[]>("mail.accounts", {});
-			setAccounts(Array.isArray(list) ? list : []);
+			const result = await rpc.request<
+				| MailAccountView[]
+				| { accounts?: MailAccountView[]; oauthConfigured?: { google?: boolean; microsoft?: boolean } }
+			>("mail.accounts", {});
+			if (Array.isArray(result)) {
+				setAccounts(result);
+			} else {
+				setAccounts(Array.isArray(result?.accounts) ? result.accounts : []);
+				setOauthConfigured({
+					google: result?.oauthConfigured?.google === true,
+					microsoft: result?.oauthConfigured?.microsoft === true,
+				});
+			}
 		} catch {
 			setAccounts([]);
 		}
@@ -249,188 +265,195 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 
 	return (
 		<section className="gui-settings-section" data-mail-accounts-section="">
-			<h3 className="gui-settings-page-title" style={{ fontSize: 15 }}>
-				{t("settings.mailTitle")}
-			</h3>
-			<p className="gui-settings-page-desc">{t("settings.mailDesc")}</p>
+			<div className="gui-agent-card gui-connector-card" style={{ display: "block", padding: 16, marginBottom: 12 }}>
+				<h3 className="gui-settings-page-title" style={{ fontSize: 15 }}>
+					{t("settings.mailTitle")}
+				</h3>
+				<p className="gui-settings-page-desc">{t("settings.mailDesc")}</p>
+				<p className="gui-settings-page-desc">{t("settings.mailVaultNote")}</p>
 
-			{accounts && accounts.length > 0 && (
-				<ul className="bm-list" style={{ marginBottom: 12 }}>
-					{accounts.map(account => (
-						<li key={account.id} className="bm-row bm-row--static" data-mail-account={account.id}>
-							<span className="bm-row-label">
-								{account.address}{" "}
-								<span className="text-[11px] text-[var(--color-text-muted)]">
-									{account.kind === "bot" ? t("settings.mailKindBot") : t("settings.mailKindUser")}
+				{accounts && accounts.length > 0 && (
+					<ul className="bm-list" style={{ marginBottom: 12 }}>
+						{accounts.map(account => (
+							<li key={account.id} className="bm-row bm-row--static" data-mail-account={account.id}>
+								<span className="bm-row-label">
+									{account.address}{" "}
+									<span className="text-[11px] text-[var(--color-text-muted)]">
+										{account.kind === "bot" ? t("settings.mailKindBot") : t("settings.mailKindUser")}
+									</span>
 								</span>
-							</span>
-							{account.sendingProblem ? (
-								<span className="bm-row-value" role="alert">
-									{t("settings.mailSendingProblem", { error: account.sendingProblem })}
-								</span>
-							) : null}
-							<button
-								type="button"
-								className="gui-btn-ghost"
-								disabled={busy}
-								onClick={() => void testSending(account.id)}
-							>
-								{t("settings.mailTest")}
-							</button>
-							{account.kind === "bot" ? (
-								<span className="text-[11px] text-[var(--color-text-muted)]">
-									{t("settings.mailBotPermanent")}
-								</span>
-							) : (
+								{account.sendingProblem ? (
+									<span className="bm-row-value" role="alert">
+										{t("settings.mailSendingProblem", { error: account.sendingProblem })}
+									</span>
+								) : null}
 								<button
 									type="button"
 									className="gui-btn-ghost"
 									disabled={busy}
-									onClick={() => void disconnect(account.id)}
+									onClick={() => void testSending(account.id)}
 								>
-									{t("settings.mailDisconnect")}
+									{t("settings.mailTest")}
 								</button>
-							)}
-						</li>
-					))}
-				</ul>
-			)}
+								{account.kind === "bot" ? (
+									<span className="text-[11px] text-[var(--color-text-muted)]">
+										{t("settings.mailBotPermanent")}
+									</span>
+								) : (
+									<button
+										type="button"
+										className="gui-btn-ghost"
+										disabled={busy}
+										onClick={() => void disconnect(account.id)}
+									>
+										{t("settings.mailDisconnect")}
+									</button>
+								)}
+							</li>
+						))}
+					</ul>
+				)}
 
-			<div className="flex flex-col gap-2" style={{ maxWidth: 420 }}>
-				<div className="flex items-center gap-1.5" role="radiogroup" aria-label={t("settings.mailTitle")}>
-					{KIND_OPTIONS.map(option => (
-						<button
-							key={option.value}
-							type="button"
-							role="radio"
-							aria-checked={kind === option.value}
-							disabled={option.value === "bot" && hasBotAccount}
-							className={`gui-skill-market-chip${kind === option.value ? " gui-skill-market-chip--on" : ""}`}
-							onClick={() => setKind(option.value)}
-						>
-							{t(option.labelKey)}
-						</button>
-					))}
-				</div>
-				{kind === "bot" && (
-					<p className="text-[11px] text-[var(--color-text-muted)]">{t("settings.mailBotPermanent")}</p>
-				)}
-				<div className="flex items-center gap-1.5" role="radiogroup" aria-label={t("settings.mailAuthOauth")}>
-					{AUTH_OPTIONS.map(option => (
-						<button
-							key={option.value}
-							type="button"
-							role="radio"
-							aria-checked={authMethod === option.value}
-							className={`gui-skill-market-chip${authMethod === option.value ? " gui-skill-market-chip--on" : ""}`}
-							onClick={() => setAuthMethod(option.value)}
-						>
-							{t(option.labelKey)}
-						</button>
-					))}
-				</div>
-				{authMethod === "oauth" ? (
-					<>
-						<div
-							className="flex items-center gap-1.5"
-							role="radiogroup"
-							aria-label={t("settings.mailOauthBegin")}
-						>
-							{PROVIDER_OPTIONS.map(option => (
-								<button
-									key={option.value}
-									type="button"
-									role="radio"
-									aria-checked={provider === option.value}
-									className={`gui-skill-market-chip${provider === option.value ? " gui-skill-market-chip--on" : ""}`}
-									onClick={() => setProvider(option.value)}
-								>
-									{t(option.labelKey)}
-								</button>
-							))}
-						</div>
-						<Field label={t("settings.mailOauthClientId")} value={clientId} onChange={setClientId} />
-						<div>
+				<div className="flex flex-col gap-2" style={{ maxWidth: 420 }}>
+					<div className="flex items-center gap-1.5" role="radiogroup" aria-label={t("settings.mailTitle")}>
+						{KIND_OPTIONS.map(option => (
 							<button
+								key={option.value}
 								type="button"
-								className="gui-btn"
-								disabled={busy || oauthWaiting}
-								onClick={() => void beginOAuth()}
+								role="radio"
+								aria-checked={kind === option.value}
+								disabled={option.value === "bot" && hasBotAccount}
+								className={`gui-skill-market-chip${kind === option.value ? " gui-skill-market-chip--on" : ""}`}
+								onClick={() => setKind(option.value)}
 							>
-								{t("settings.mailOauthBegin")}
+								{t(option.labelKey)}
 							</button>
-							{oauthWaiting && (
-								<span className="text-[11px] text-[var(--color-text-muted)]" style={{ marginLeft: 8 }}>
-									{t("settings.mailOauthWaiting")}
-								</span>
-							)}
-							{oauthFlowId && !oauthWaiting && (
-								<span className="text-[11px] text-[var(--color-text-muted)]" style={{ marginLeft: 8 }}>
-									{t("settings.mailOauthDone")}
-								</span>
-							)}
-						</div>
-						<Field
-							label={t("settings.mailAddress")}
-							value={address}
-							onChange={setAddress}
-							placeholder="you@example.com"
-						/>
-					</>
-				) : (
-					<>
-						<Field
-							label={t("settings.mailAddress")}
-							value={address}
-							onChange={setAddress}
-							placeholder="you@example.com"
-						/>
-						<Field
-							label={t("settings.mailPassword")}
-							type="password"
-							value={password}
-							onChange={setPassword}
-							autoComplete="current-password"
-						/>
-						<Field
-							label={t("settings.mailSmtpPassword")}
-							type="password"
-							value={smtpPassword}
-							onChange={setSmtpPassword}
-							autoComplete="current-password"
-						/>
-					</>
-				)}
-				<button
-					type="button"
-					className="gui-btn-ghost text-left text-[12px]"
-					aria-expanded={advanced}
-					onClick={() => setAdvanced(open => !open)}
-				>
-					{t("settings.mailAdvanced")} {advanced ? "▾" : "▸"}
-				</button>
-				{advanced && (
-					<>
-						<Field label="IMAP host" value={imapHost} onChange={setImapHost} placeholder="imap.example.com" />
-						<Field label="IMAP port" value={imapPort} onChange={setImapPort} placeholder="993" />
-						<Field label="SMTP host" value={smtpHost} onChange={setSmtpHost} placeholder="smtp.example.com" />
-						<Field label="SMTP port" value={smtpPort} onChange={setSmtpPort} placeholder="587" />
-					</>
-				)}
-				{error && (
-					<div className="gui-mcp-auth-error" role="alert">
-						{error}
+						))}
 					</div>
-				)}
-				<div>
+					{kind === "bot" && (
+						<p className="text-[11px] text-[var(--color-text-muted)]">{t("settings.mailBotPermanent")}</p>
+					)}
+					<div className="flex items-center gap-1.5" role="radiogroup" aria-label={t("settings.mailAuthOauth")}>
+						{AUTH_OPTIONS.map(option => (
+							<button
+								key={option.value}
+								type="button"
+								role="radio"
+								aria-checked={authMethod === option.value}
+								className={`gui-skill-market-chip${authMethod === option.value ? " gui-skill-market-chip--on" : ""}`}
+								onClick={() => setAuthMethod(option.value)}
+							>
+								{t(option.labelKey)}
+							</button>
+						))}
+					</div>
+					{authMethod === "oauth" ? (
+						<>
+							<div
+								className="flex items-center gap-1.5"
+								role="radiogroup"
+								aria-label={t("settings.mailOauthBegin")}
+							>
+								{PROVIDER_OPTIONS.map(option => (
+									<button
+										key={option.value}
+										type="button"
+										role="radio"
+										aria-checked={provider === option.value}
+										className={`gui-skill-market-chip${provider === option.value ? " gui-skill-market-chip--on" : ""}`}
+										onClick={() => setProvider(option.value)}
+									>
+										{t(option.labelKey)}
+									</button>
+								))}
+							</div>
+							{oauthConfigured[provider] ? (
+								<p className="text-[11px] text-[var(--color-text-muted)]">{t("settings.mailOauthBuiltin")}</p>
+							) : (
+								<Field label={t("settings.mailOauthClientId")} value={clientId} onChange={setClientId} />
+							)}
+							<div>
+								<button
+									type="button"
+									className="gui-btn"
+									disabled={busy || oauthWaiting}
+									onClick={() => void beginOAuth()}
+								>
+									{t("settings.mailOauthBegin")}
+								</button>
+								{oauthWaiting && (
+									<span className="text-[11px] text-[var(--color-text-muted)]" style={{ marginLeft: 8 }}>
+										{t("settings.mailOauthWaiting")}
+									</span>
+								)}
+								{oauthFlowId && !oauthWaiting && (
+									<span className="text-[11px] text-[var(--color-text-muted)]" style={{ marginLeft: 8 }}>
+										{t("settings.mailOauthDone")}
+									</span>
+								)}
+							</div>
+							<Field
+								label={t("settings.mailAddress")}
+								value={address}
+								onChange={setAddress}
+								placeholder="you@example.com"
+							/>
+						</>
+					) : (
+						<>
+							<Field
+								label={t("settings.mailAddress")}
+								value={address}
+								onChange={setAddress}
+								placeholder="you@example.com"
+							/>
+							<Field
+								label={t("settings.mailPassword")}
+								type="password"
+								value={password}
+								onChange={setPassword}
+								autoComplete="current-password"
+							/>
+							<Field
+								label={t("settings.mailSmtpPassword")}
+								type="password"
+								value={smtpPassword}
+								onChange={setSmtpPassword}
+								autoComplete="current-password"
+							/>
+						</>
+					)}
 					<button
 						type="button"
-						className="gui-btn gui-btn-primary"
-						disabled={busy || !address.trim() || (authMethod === "password" ? !password : !oauthFlowId)}
-						onClick={() => void connect()}
+						className="gui-btn-ghost text-left text-[12px]"
+						aria-expanded={advanced}
+						onClick={() => setAdvanced(open => !open)}
 					>
-						{t("settings.mailConnect")}
+						{t("settings.mailAdvanced")} {advanced ? "▾" : "▸"}
 					</button>
+					{advanced && (
+						<>
+							<Field label="IMAP host" value={imapHost} onChange={setImapHost} placeholder="imap.example.com" />
+							<Field label="IMAP port" value={imapPort} onChange={setImapPort} placeholder="993" />
+							<Field label="SMTP host" value={smtpHost} onChange={setSmtpHost} placeholder="smtp.example.com" />
+							<Field label="SMTP port" value={smtpPort} onChange={setSmtpPort} placeholder="587" />
+						</>
+					)}
+					{error && (
+						<div className="gui-mcp-auth-error" role="alert">
+							{error}
+						</div>
+					)}
+					<div>
+						<button
+							type="button"
+							className="gui-btn gui-btn-primary"
+							disabled={busy || !address.trim() || (authMethod === "password" ? !password : !oauthFlowId)}
+							onClick={() => void connect()}
+						>
+							{t("settings.mailConnect")}
+						</button>
+					</div>
 				</div>
 			</div>
 		</section>

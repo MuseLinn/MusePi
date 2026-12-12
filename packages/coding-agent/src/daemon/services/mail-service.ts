@@ -52,6 +52,8 @@ export class MailDaemonService implements DaemonService {
 		"mail.oauthBegin": "oauthBegin",
 		"mail.oauthResult": "oauthResult",
 		"mail.connectOAuth": "connectOAuth",
+		"mail.connectPassword": "connectPassword",
+		"mail.connectResolve": "connectResolve",
 	} as const;
 
 	readonly #resolveDir: () => string;
@@ -79,7 +81,16 @@ export class MailDaemonService implements DaemonService {
 	}
 
 	accounts() {
-		return this.#svc().listAccounts();
+		return {
+			accounts: this.#svc().listAccounts(),
+			// Which OAuth providers already have a client id from the
+			// environment, so the connect form can hide its Client ID field
+			// instead of asking for what the daemon already has.
+			oauthConfigured: {
+				google: Boolean(process.env.MUSEPI_MAIL_GOOGLE_CLIENT_ID?.trim()),
+				microsoft: Boolean(process.env.MUSEPI_MAIL_MICROSOFT_CLIENT_ID?.trim()),
+			},
+		};
 	}
 
 	async connect(params: Record<string, unknown> = {}) {
@@ -114,6 +125,66 @@ export class MailDaemonService implements DaemonService {
 		const flowId = text(params.flowId);
 		if (!flowId) throw new Error("mail.oauthResult: flowId is required");
 		return this.#svc().oauthResult(flowId);
+	}
+
+	/** Find the live bridge holding a mail-connect request (session-scoped fast path). */
+	#findMailConnect(requestId: string, sessionId?: string): MailLiveSession | undefined {
+		if (sessionId && this.#host.get) {
+			const live = this.#host.get(sessionId);
+			return live?.approvals.pendingMailConnects.has(requestId) ? live : undefined;
+		}
+		for (const live of this.#host.allSessions?.() ?? []) {
+			if (live.approvals.pendingMailConnects.has(requestId)) return live;
+		}
+		return undefined;
+	}
+
+	/**
+	 * Password-mode conversational connect: the card/centre collected the
+	 * credentials; store the account first (proven login), then settle the
+	 * parked tool call so the bot wakes to a connected mailbox. The
+	 * credentials travel GUI → daemon RPC only, never through the tool.
+	 */
+	async connectPassword(params: Record<string, unknown> = {}) {
+		const requestId = text(params.requestId);
+		if (!requestId) throw new Error("mail.connectPassword: requestId is required");
+		const live = this.#findMailConnect(requestId, text(params.sessionId));
+		if (!live) throw new Error(`Unknown mail connect request: ${requestId}`);
+		const address = text(params.address);
+		if (!address) throw new Error("mail.connectPassword: address is required");
+		const password = text(params.password);
+		if (!password) throw new Error("mail.connectPassword: password is required");
+		const view = await this.#svc().connect({
+			kind: params.kind === "bot" ? "bot" : "user",
+			address,
+			password,
+			smtpPassword: text(params.smtpPassword),
+			imap: serverFields(params.imap),
+			smtp: serverFields(params.smtp),
+		});
+		live.approvals.resolveMailConnect(requestId, {
+			status: "connected",
+			accountId: view.id,
+			address: view.address,
+		});
+		return view;
+	}
+
+	/** Settle a mail-connect wait from the OAuth path (or cancel it). */
+	async connectResolve(params: Record<string, unknown> = {}): Promise<{ ok: true }> {
+		const requestId = text(params.requestId);
+		if (!requestId) throw new Error("mail.connectResolve: requestId is required");
+		const live = this.#findMailConnect(requestId, text(params.sessionId));
+		if (!live) throw new Error(`Unknown mail connect request: ${requestId}`);
+		if (params.status === "connected") {
+			const accountId = text(params.accountId);
+			const address = text(params.address);
+			if (!accountId || !address) throw new Error("mail.connectResolve: accountId and address are required");
+			live.approvals.resolveMailConnect(requestId, { status: "connected", accountId, address });
+		} else {
+			live.approvals.resolveMailConnect(requestId, { status: "cancelled" });
+		}
+		return { ok: true };
 	}
 
 	async connectOAuth(params: Record<string, unknown> = {}) {

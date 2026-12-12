@@ -7476,6 +7476,16 @@ export class DaemonServer {
 					.get<MailDaemonService>("mail")
 					.connectOAuth((params ?? {}) as Record<string, unknown>);
 			}
+			case "mail.connectPassword": {
+				return this.#services
+					.get<MailDaemonService>("mail")
+					.connectPassword((params ?? {}) as Record<string, unknown>);
+			}
+			case "mail.connectResolve": {
+				return this.#services
+					.get<MailDaemonService>("mail")
+					.connectResolve((params ?? {}) as Record<string, unknown>);
+			}
 			case "mail.sendAnswer": {
 				return this.#services
 					.get<MailDaemonService>("mail")

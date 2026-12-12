@@ -1522,6 +1522,9 @@ export const settings = {
 	"settings.mailTest": "Test sending",
 	"settings.mailBotPermanent": "Opened bot addresses stay — the address cannot be renamed or removed.",
 	"settings.mailSendingProblem": "Sending isn't working: {error}",
+	"settings.mailVaultNote":
+		"Passwords and OAuth tokens live in the encrypted connector vault (one passphrase covers all) — they intentionally don't appear in the Agent vault list above, and no bot can read them.",
+	"settings.mailOauthBuiltin": "Using the built-in OAuth client.",
 	"settings.mailAuthPassword": "App password",
 	"settings.mailAuthOauth": "Sign in with browser",
 	"settings.mailOauthGoogle": "Google",

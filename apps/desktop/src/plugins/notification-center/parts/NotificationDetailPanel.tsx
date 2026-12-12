@@ -13,6 +13,7 @@ import { subscribePendingLearnings } from "../../../lib/notification-learnings";
 import {
 	computerHandoffs,
 	connectorRequests,
+	mailConnectRequests,
 	mailSendRequests,
 	mcpAuthRequests,
 	secretRequests,
@@ -23,6 +24,11 @@ import { askRequestOf, type NotificationAskHandler } from "./ask-answer";
 import { computerHandoffOf, type NotificationComputerHandoffHandler } from "./computer-handoff-decision";
 import { groupOf, type NotificationGroupAction, type NotificationGroupHandler } from "./group-action";
 import { learningOf, type NotificationLearningHandler } from "./learning-decision";
+import {
+	mailConnectOf,
+	type NotificationMailConnectAction,
+	type NotificationMailConnectHandler,
+} from "./mail-connect-decision";
 import { mailSendOf, type NotificationMailSendHandler } from "./mail-send-decision";
 import { mcpAuthOf, type NotificationMcpAuthAction, type NotificationMcpAuthHandler } from "./mcp-auth-action";
 import { type NotificationWorkAction, type NotificationWorkHandler, workOf } from "./work-action";
@@ -68,6 +74,7 @@ export function NotificationDetailPanel({
 	onActMcpAuth,
 	onActMailSend,
 	onActComputerHandoff,
+	onActMailConnect,
 	memberAvatar,
 	closeRef,
 }: {
@@ -105,6 +112,9 @@ export function NotificationDetailPanel({
 	/** Confirm or decline the parked mail send a note names. Absent → the
 	 *  draft renders read-only (the chat card still decides). */
 	onActMailSend?: NotificationMailSendHandler;
+	/** Drive a parked conversational mail connect (browser sign-in or
+	 *  password form) from the detail. Absent → read-only. */
+	onActMailConnect?: NotificationMailConnectHandler;
 	/** Hand control back (done) or pass the step back (decline) for a
 	 *  parked computer hand-off a note names. Absent → read-only. */
 	onActComputerHandoff?: NotificationComputerHandoffHandler;
@@ -127,6 +137,12 @@ export function NotificationDetailPanel({
 	const [mcpError, setMcpError] = useState<string | null>(null);
 	const [mailBusy, setMailBusy] = useState(false);
 	const [mailError, setMailError] = useState<string | null>(null);
+	const [connectBusy, setConnectBusy] = useState(false);
+	const [connectError, setConnectError] = useState<string | null>(null);
+	const [connectKind, setConnectKind] = useState<"user" | "bot">("user");
+	const [connectAddress, setConnectAddress] = useState("");
+	const [connectPassword, setConnectPassword] = useState("");
+	const [connectSmtpPassword, setConnectSmtpPassword] = useState("");
 	const [handoffBusy, setHandoffBusy] = useState(false);
 	const [handoffError, setHandoffError] = useState<string | null>(null);
 	// One note's failed press must not print on the next note opened.
@@ -147,6 +163,12 @@ export function NotificationDetailPanel({
 		setMailBusy(false);
 		setHandoffError(null);
 		setHandoffBusy(false);
+		setConnectError(null);
+		setConnectBusy(false);
+		setConnectAddress("");
+		setConnectPassword("");
+		setConnectSmtpPassword("");
+		setConnectKind(mailConnectOf(entry)?.kind ?? "user");
 	}, [entry.id]);
 	// The ask payload lives in the shell's pending registry; re-render as
 	// asks land and settle so an answered-elsewhere card folds away here too.
@@ -162,6 +184,7 @@ export function NotificationDetailPanel({
 	useEffect(() => secretRequests.subscribe(() => setActivityTick(n => n + 1)), []);
 	useEffect(() => connectorRequests.subscribe(() => setActivityTick(n => n + 1)), []);
 	useEffect(() => mailSendRequests.subscribe(() => setActivityTick(n => n + 1)), []);
+	useEffect(() => mailConnectRequests.subscribe(() => setActivityTick(n => n + 1)), []);
 	useEffect(() => computerHandoffs.subscribe(() => setActivityTick(n => n + 1)), []);
 	const pendingAsk = onAnswerAsk ? askRequestOf(entry) : null;
 	const answerAsk = (answer: Parameters<NotificationAskHandler>[1]): void => {
@@ -250,6 +273,18 @@ export function NotificationDetailPanel({
 			})
 			.catch(() => setMailError(t("shell.notificationApprovalFailed")))
 			.finally(() => setMailBusy(false));
+	};
+	const mailConnect = onActMailConnect ? mailConnectOf(entry) : null;
+	const actOnMailConnect = (action: NotificationMailConnectAction): void => {
+		if (!onActMailConnect || connectBusy) return;
+		setConnectBusy(true);
+		setConnectError(null);
+		void onActMailConnect(entry, action)
+			.then(result => {
+				if (!result.ok) setConnectError(result.reason);
+			})
+			.catch(() => setConnectError(t("shell.notificationApprovalFailed")))
+			.finally(() => setConnectBusy(false));
 	};
 	const computerHandoff = onActComputerHandoff ? computerHandoffOf(entry) : null;
 	const actOnComputerHandoff = (decision: "done" | "decline"): void => {
@@ -477,6 +512,76 @@ export function NotificationDetailPanel({
 							<span className="gui-island-work-route">{t("computerHandoff.title")}</span>
 						</div>
 						<div className="gui-island-work-task">{computerHandoff.reason}</div>
+					</div>
+				)}
+				{/* A conversational mailbox connect parked on the person:
+				 * OAuth finishes in the browser (footer drives begin/finish),
+				 * password mode collects here — credentials go straight to
+				 * the daemon, never through the parked tool call. */}
+				{mailConnect && (
+					<div className="gui-notification-detail-ask">
+						<div className="gui-island-work-head">
+							<span className="gui-island-work-route">{t("mailConnect.title")}</span>
+							<span className="gui-island-work-status">
+								{mailConnect.mode === "oauth"
+									? (mailConnect.provider ?? "google")
+									: t("settings.mailAuthPassword")}
+							</span>
+						</div>
+						<div className="flex items-center gap-1.5" role="radiogroup" aria-label={t("mailConnect.title")}>
+							{(
+								[
+									{ value: "user", labelKey: "settings.mailKindUser" },
+									{ value: "bot", labelKey: "settings.mailKindBot" },
+								] as const
+							).map(option => (
+								<button
+									key={option.value}
+									type="button"
+									role="radio"
+									aria-checked={connectKind === option.value}
+									className={`gui-skill-market-chip${connectKind === option.value ? " gui-skill-market-chip--on" : ""}`}
+									onClick={() => setConnectKind(option.value)}
+								>
+									{t(option.labelKey)}
+								</button>
+							))}
+						</div>
+						{mailConnect.mode === "password" && (
+							<div className="flex flex-col gap-2">
+								<input
+									className="gui-input w-full"
+									type="text"
+									value={connectAddress}
+									placeholder="you@example.com"
+									aria-label={t("settings.mailAddress")}
+									onChange={event => setConnectAddress(event.target.value)}
+								/>
+								<input
+									className="gui-input w-full"
+									type="password"
+									value={connectPassword}
+									placeholder={t("settings.mailPassword")}
+									aria-label={t("settings.mailPassword")}
+									autoComplete="current-password"
+									onChange={event => setConnectPassword(event.target.value)}
+								/>
+								<input
+									className="gui-input w-full"
+									type="password"
+									value={connectSmtpPassword}
+									placeholder={t("settings.mailSmtpPassword")}
+									aria-label={t("settings.mailSmtpPassword")}
+									autoComplete="current-password"
+									onChange={event => setConnectSmtpPassword(event.target.value)}
+								/>
+							</div>
+						)}
+						{mailConnect.mode === "oauth" && mailConnect.address && (
+							<div className="gui-island-work-task">
+								{t("mailConnect.signedIn", { address: mailConnect.address })}
+							</div>
+						)}
 					</div>
 				)}
 				{(safeInternalUrl(entry.url) || entry.actions?.length) && (
@@ -755,6 +860,61 @@ export function NotificationDetailPanel({
 						{handoffError && (
 							<span className="gui-notification-approval-error" role="alert">
 								{handoffError}
+							</span>
+						)}
+					</>
+				)}
+				{mailConnect?.mode === "oauth" && (
+					<>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn"
+							disabled={connectBusy}
+							onClick={() => actOnMailConnect({ type: "begin" })}
+						>
+							{t("mailConnect.begin")}
+						</button>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn"
+							disabled={connectBusy || !mailConnect.flowId}
+							onClick={() => actOnMailConnect({ type: "finish", kind: connectKind })}
+						>
+							{t("mailConnect.finish")}
+						</button>
+					</>
+				)}
+				{mailConnect?.mode === "password" && (
+					<button
+						type="button"
+						className="gui-notification-detail-jump gui-notification-approval-btn"
+						disabled={connectBusy || !connectAddress.trim() || !connectPassword}
+						onClick={() =>
+							actOnMailConnect({
+								type: "password",
+								kind: connectKind,
+								address: connectAddress.trim(),
+								password: connectPassword,
+								...(connectSmtpPassword.trim() ? { smtpPassword: connectSmtpPassword.trim() } : {}),
+							})
+						}
+					>
+						{t("mailConnect.connect")}
+					</button>
+				)}
+				{mailConnect && (
+					<>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn gui-notification-approval-deny"
+							disabled={connectBusy}
+							onClick={() => actOnMailConnect({ type: "cancel" })}
+						>
+							{t("mailConnect.cancel")}
+						</button>
+						{connectError && (
+							<span className="gui-notification-approval-error" role="alert">
+								{connectError}
 							</span>
 						)}
 					</>

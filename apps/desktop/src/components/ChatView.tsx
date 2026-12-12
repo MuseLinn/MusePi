@@ -83,6 +83,7 @@ import {
 	recordComposerSlotHeight,
 } from "../lib/composer-tail-inset";
 import { containingBlockOrigin } from "../lib/containing-block-origin";
+import { openExternalUrl } from "../lib/electron";
 import { FILE_WORKSPACE_SURFACE } from "../lib/file-workspace";
 import { useChatHighlight } from "../lib/highlight";
 import { HISTORY_PAGE_MESSAGES } from "../lib/history-batch";
@@ -92,6 +93,7 @@ import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "../lib/l
 import {
 	computerHandoffs as computerHandoffRegistry,
 	connectorRequests as connectorRequestRegistry,
+	mailConnectRequests as mailConnectRequestRegistry,
 	mailSendRequests as mailSendRequestRegistry,
 	secretRequests as secretRequestRegistry,
 } from "../lib/notification-requests";
@@ -178,6 +180,12 @@ import type { CreationMessage } from "./CreationModeRow";
 import { flushPendingConnectorSelection } from "./composer/connector-panel";
 import type { GoalDetail } from "./composer/goal-detail-card";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "./DockCards";
+import {
+	MailConnectCard,
+	type MailConnectOAuthOutcome,
+	type MailConnectPasswordInput,
+	type MailConnectRequest,
+} from "./MailConnectCard";
 import { MailSendCard, type MailSendDecision, type MailSendRequest } from "./MailSendCard";
 import { McpAuthCard, type McpAuthCardState, type McpAuthRequest } from "./McpAuthCard";
 import { MemoryDialog } from "./MemoryDialog";
@@ -858,6 +866,148 @@ export function ChatView({
 				throw err;
 			}
 			computerHandoffRegistry.unregister(request.requestId);
+		},
+		[rpc, store?.sessionId],
+	);
+	// Conversational mail connect: the bot parks on this card while the
+	// person signs in (browser) or types credentials (password card).
+	const [mailConnectRequestsState, setMailConnectRequestsState] = useState<readonly MailConnectRequest[]>([]);
+	const answeredMailConnectsRef = useRef<Set<string>>(new Set());
+	useEffect(() => {
+		const sessionId = store?.sessionId;
+		return rpc.addEventListener(event => {
+			if (!sessionId || event.sessionId !== sessionId) return;
+			if (event.kind === "mail-connect-request") {
+				const payload = event.payload as Partial<MailConnectRequest> | undefined;
+				if (!payload || typeof payload.requestId !== "string") return;
+				const next: MailConnectRequest = {
+					requestId: payload.requestId,
+					mode: payload.mode === "password" ? "password" : "oauth",
+					...(payload.provider ? { provider: payload.provider } : {}),
+					...(payload.kind ? { kind: payload.kind } : {}),
+					...(payload.botId ? { botId: payload.botId } : {}),
+					...(payload.clientId ? { clientId: payload.clientId } : {}),
+				};
+				setMailConnectRequestsState(current =>
+					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
+				);
+				mailConnectRequestRegistry.register({ ...next, sessionId });
+				const connectKey = `mail-connect:${sessionId}:${next.requestId}`;
+				if (!findNotificationHistoryBySource(connectKey)) {
+					dispatchNotification(
+						"question",
+						{ lastMessage: t("mailConnect.title") },
+						{
+							sessionId,
+							meta: {
+								mailConnectRequestId: next.requestId,
+								...(next.botId ? { member: next.botId } : {}),
+							},
+							details: t("mailConnect.title"),
+							dedupeKey: connectKey,
+						},
+					);
+				}
+				return;
+			}
+			if (event.kind === "mail-connect-request-end") {
+				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
+				if (typeof requestId === "string" && !answeredMailConnectsRef.current.has(requestId)) {
+					setMailConnectRequestsState(current => current.filter(item => item.requestId !== requestId));
+					mailConnectRequestRegistry.unregister(requestId);
+				}
+			}
+		});
+	}, [rpc, store?.sessionId]);
+	const beginMailOAuth = useCallback(
+		async (request: MailConnectRequest): Promise<{ flowId: string }> => {
+			const begun = await rpc.request<{ flowId: string; authUrl: string }>("mail.oauthBegin", {
+				provider: request.provider ?? "google",
+				...(request.clientId ? { clientId: request.clientId } : {}),
+			});
+			await openExternalUrl(begun.authUrl).catch(() => {});
+			return { flowId: begun.flowId };
+		},
+		[rpc],
+	);
+	const pollMailOAuth = useCallback(
+		async (flowId: string, request: MailConnectRequest): Promise<MailConnectOAuthOutcome> => {
+			const result = await rpc.request<{ status: string; address?: string; error?: string }>("mail.oauthResult", {
+				flowId,
+			});
+			if (result.status === "done") {
+				// Mirror flow+address for the centre surface (its Finish
+				// button completes the same flow without this chat).
+				mailConnectRequestRegistry.register({
+					...request,
+					sessionId: store?.sessionId,
+					flowId,
+					address: result.address ?? "",
+				});
+				return { status: "done", flowId, address: result.address ?? "" };
+			}
+			if (result.status === "error") return { status: "error", error: result.error ?? "sign-in failed" };
+			return { status: "pending" };
+		},
+		[rpc, store?.sessionId],
+	);
+	const completeMailOAuth = useCallback(
+		async (request: MailConnectRequest, input: { flowId: string; kind: "user" | "bot" }): Promise<void> => {
+			answeredMailConnectsRef.current.add(request.requestId);
+			try {
+				const view = await rpc.request<{ id: string; address: string }>("mail.connectOAuth", {
+					flowId: input.flowId,
+					kind: input.kind,
+				});
+				await rpc.request("mail.connectResolve", {
+					requestId: request.requestId,
+					status: "connected",
+					accountId: view.id,
+					address: view.address,
+					sessionId: store?.sessionId,
+				});
+			} catch (err) {
+				answeredMailConnectsRef.current.delete(request.requestId);
+				throw err;
+			}
+			mailConnectRequestRegistry.unregister(request.requestId);
+		},
+		[rpc, store?.sessionId],
+	);
+	const connectMailPassword = useCallback(
+		async (request: MailConnectRequest, input: MailConnectPasswordInput): Promise<void> => {
+			answeredMailConnectsRef.current.add(request.requestId);
+			try {
+				await rpc.request("mail.connectPassword", {
+					requestId: request.requestId,
+					kind: input.kind,
+					address: input.address,
+					password: input.password,
+					...(input.smtpPassword ? { smtpPassword: input.smtpPassword } : {}),
+					sessionId: store?.sessionId,
+				});
+			} catch (err) {
+				answeredMailConnectsRef.current.delete(request.requestId);
+				throw err;
+			}
+			mailConnectRequestRegistry.unregister(request.requestId);
+		},
+		[rpc, store?.sessionId],
+	);
+	const cancelMailConnect = useCallback(
+		async (request: MailConnectRequest): Promise<void> => {
+			answeredMailConnectsRef.current.add(request.requestId);
+			try {
+				await rpc.request("mail.connectResolve", {
+					requestId: request.requestId,
+					status: "cancelled",
+					sessionId: store?.sessionId,
+				});
+			} catch (err) {
+				answeredMailConnectsRef.current.delete(request.requestId);
+				throw err;
+			}
+			mailConnectRequestRegistry.unregister(request.requestId);
 		},
 		[rpc, store?.sessionId],
 	);
@@ -6099,6 +6249,23 @@ export function ChatView({
 										onSettled={requestId => {
 											answeredMailSendRequestsRef.current.delete(requestId);
 											setMailSendRequests(current => current.filter(item => item.requestId !== requestId));
+										}}
+									/>
+								))}
+								{mailConnectRequestsState.map(request => (
+									<MailConnectCard
+										key={request.requestId}
+										request={request}
+										onBeginOAuth={() => beginMailOAuth(request)}
+										onPollOAuth={(flowId, req) => pollMailOAuth(flowId, req)}
+										onCompleteOAuth={input => completeMailOAuth(request, input)}
+										onConnectPassword={input => connectMailPassword(request, input)}
+										onCancel={() => cancelMailConnect(request)}
+										onSettled={requestId => {
+											answeredMailConnectsRef.current.delete(requestId);
+											setMailConnectRequestsState(current =>
+												current.filter(item => item.requestId !== requestId),
+											);
 										}}
 									/>
 								))}

@@ -249,6 +249,45 @@ export function computerHandoffRequestPayload(record: PendingComputerHandoff): {
 	};
 }
 
+/** Outcome of a parked mail-connect request, settled by the card/centre. */
+export type MailConnectResult = { status: "connected"; accountId: string; address: string } | { status: "cancelled" };
+
+/**
+ * One parked `mail_connect` call: the bot asked to connect a mailbox and
+ * waits while the person signs in (browser OAuth) or types credentials
+ * (password card). The actual account write happens in the mail service
+ * (`mail.connect` / `mail.connectOAuth`); this record only carries the
+ * wait — resolving it never connects anything by itself.
+ */
+export interface PendingMailConnect {
+	requestId: string;
+	mode: "oauth" | "password";
+	provider?: "google" | "microsoft";
+	kind?: "user" | "bot";
+	botId?: string;
+	clientId?: string;
+	resolve(result: MailConnectResult): void;
+}
+
+/** Wire payload for a `mail-connect-request` push. */
+export function mailConnectRequestPayload(record: PendingMailConnect): {
+	requestId: string;
+	mode: "oauth" | "password";
+	provider?: "google" | "microsoft";
+	kind?: "user" | "bot";
+	botId?: string;
+	clientId?: string;
+} {
+	return {
+		requestId: record.requestId,
+		mode: record.mode,
+		...(record.provider ? { provider: record.provider } : {}),
+		...(record.kind ? { kind: record.kind } : {}),
+		...(record.botId ? { botId: record.botId } : {}),
+		...(record.clientId ? { clientId: record.clientId } : {}),
+	};
+}
+
 /** Wire payload for an `ask-request` push. Multi-question dialogs carry the
  *  questions array; single select/input keep the flat title/options shape. */
 export function askRequestPayload(record: PendingAsk):
@@ -352,6 +391,12 @@ export interface ApprovalBridge {
 	/** Answer a pending computer hand-off. The person finishing the step in
 	 *  the computer pane settles "done"; the parked tool call then resumes. */
 	resolveComputerHandoff(requestId: string, decision: "done" | "decline"): boolean;
+	/** Active mail-connect requests keyed by requestId. */
+	pendingMailConnects: Map<string, PendingMailConnect>;
+	/** Settle a mail-connect wait. The account write already happened
+	 *  daemon-side (connect/connectOAuth) before this is called with
+	 *  "connected"; this only wakes the parked tool. */
+	resolveMailConnect(requestId: string, result: MailConnectResult): boolean;
 	/** Recently settled requests (bounded TTL). A client that fetched a
 	 *  snapshot before attaching its stream replays these to clear cards that
 	 *  were resolved in the snapshot→subscribe window. */
@@ -362,6 +407,7 @@ export interface ApprovalBridge {
 		connectors: string[];
 		mailSends: string[];
 		computerHandoffs: string[];
+		mailConnects: string[];
 	};
 }
 
@@ -393,6 +439,10 @@ export interface ApprovalBridgeOptions {
 	onComputerHandoffRequest?: (record: PendingComputerHandoff) => void;
 	/** Called after a computer hand-off settles, including the timeout decline. */
 	onComputerHandoffResolved?: (requestId: string) => void;
+	/** Push a newly parked mail-connect request to subscribers. */
+	onMailConnectRequest?: (record: PendingMailConnect) => void;
+	/** Called after a mail-connect request settles, including the timeout cancel. */
+	onMailConnectResolved?: (requestId: string) => void;
 	/**
 	 * Automatic review for `tools.approvalMode: review` sessions.
 	 *
@@ -442,6 +492,7 @@ export function createApprovalBridge(
 	const pendingConnectors = new Map<string, PendingConnectorRequest>();
 	const pendingMailSends = new Map<string, PendingMailSend>();
 	const pendingComputerHandoffs = new Map<string, PendingComputerHandoff>();
+	const pendingMailConnects = new Map<string, PendingMailConnect>();
 	const listeners = new Set<() => void>();
 	const timeoutMs = options.timeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
 	const askTimeoutGraceMs = options.askTimeoutGraceMs ?? ASK_TIMEOUT_GRACE_MS;
@@ -452,6 +503,7 @@ export function createApprovalBridge(
 	const recentConnectors = new Map<string, number>();
 	const recentMailSends = new Map<string, number>();
 	const recentComputerHandoffs = new Map<string, number>();
+	const recentMailConnects = new Map<string, number>();
 	const RECENT_TTL_MS = 60_000;
 	const RECENT_MAX = 64;
 	const pruneRecent = (): void => {
@@ -473,6 +525,9 @@ export function createApprovalBridge(
 		}
 		for (const [requestId, at] of recentComputerHandoffs) {
 			if (at < cutoff) recentComputerHandoffs.delete(requestId);
+		}
+		for (const [requestId, at] of recentMailConnects) {
+			if (at < cutoff) recentMailConnects.delete(requestId);
 		}
 		while (recentApprovals.size > RECENT_MAX) {
 			const oldest = recentApprovals.keys().next().value;
@@ -504,6 +559,11 @@ export function createApprovalBridge(
 			if (oldest === undefined) break;
 			recentComputerHandoffs.delete(oldest);
 		}
+		while (recentMailConnects.size > RECENT_MAX) {
+			const oldest = recentMailConnects.keys().next().value;
+			if (oldest === undefined) break;
+			recentMailConnects.delete(oldest);
+		}
 	};
 	const rememberApproval = (requestId: string, approved: boolean, note?: string): void => {
 		recentApprovals.set(requestId, { requestId, approved, ...(note ? { note } : {}), at: Date.now() });
@@ -527,6 +587,10 @@ export function createApprovalBridge(
 	};
 	const rememberComputerHandoff = (requestId: string): void => {
 		recentComputerHandoffs.set(requestId, Date.now());
+		pruneRecent();
+	};
+	const rememberMailConnect = (requestId: string): void => {
+		recentMailConnects.set(requestId, Date.now());
 		pruneRecent();
 	};
 	const notifyApprovals = (): void => {
@@ -954,6 +1018,35 @@ export function createApprovalBridge(
 			notifyApprovals();
 			return await promise;
 		},
+		async requestMailConnect(request) {
+			const requestId = `daemon-mail-connect-${Date.now()}-${++counter}`;
+			const { promise, resolve } = Promise.withResolvers<MailConnectResult>();
+			const record: PendingMailConnect = {
+				requestId,
+				mode: request.mode,
+				...(request.provider ? { provider: request.provider } : {}),
+				...(request.kind ? { kind: request.kind } : {}),
+				...(request.botId ? { botId: request.botId } : {}),
+				...(request.clientId ? { clientId: request.clientId } : {}),
+				resolve: result => {
+					if (!pendingMailConnects.has(requestId)) return;
+					pendingMailConnects.delete(requestId);
+					notifyApprovals();
+					resolve(result);
+				},
+			};
+			pendingMailConnects.set(requestId, record);
+			armTimeout(requestId, () => {
+				// Walking away cancels the connect; nothing was stored.
+				if (!pendingMailConnects.has(requestId)) return;
+				record.resolve({ status: "cancelled" });
+				options.onMailConnectResolved?.(requestId);
+				rememberMailConnect(requestId);
+			});
+			options.onMailConnectRequest?.(record);
+			notifyApprovals();
+			return await promise;
+		},
 		setEditorText: () => {},
 		pasteToEditor: () => {},
 		getEditorText: () => "",
@@ -1046,6 +1139,16 @@ export function createApprovalBridge(
 			rememberComputerHandoff(requestId);
 			return true;
 		},
+		pendingMailConnects,
+		resolveMailConnect(requestId, result) {
+			const record = pendingMailConnects.get(requestId);
+			if (!record) return false;
+			clearTimer(requestId);
+			record.resolve(result);
+			options.onMailConnectResolved?.(requestId);
+			rememberMailConnect(requestId);
+			return true;
+		},
 		recentResolutions() {
 			pruneRecent();
 			return {
@@ -1055,6 +1158,7 @@ export function createApprovalBridge(
 				connectors: [...recentConnectors.keys()],
 				mailSends: [...recentMailSends.keys()],
 				computerHandoffs: [...recentComputerHandoffs.keys()],
+				mailConnects: [...recentMailConnects.keys()],
 			};
 		},
 	};

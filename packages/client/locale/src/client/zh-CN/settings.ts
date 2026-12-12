@@ -1447,6 +1447,8 @@ export const settings = {
 	"settings.mailTest": "测试发送",
 	"settings.mailBotPermanent": "已打开的 bot 公共地址会保留——地址不能改名也不能删除。",
 	"settings.mailSendingProblem": "发送不可用：{error}",
+	"settings.mailVaultNote": "密码与 OAuth 令牌存入加密的连接器保险库（一个口令全覆盖）——它们故意不出现在上方 Agent 保险库列表里，bot 也读不到。",
+	"settings.mailOauthBuiltin": "使用内置 OAuth 客户端。",
 	"settings.mailAuthPassword": "应用专用密码",
 	"settings.mailAuthOauth": "浏览器登录（OAuth）",
 	"settings.mailOauthGoogle": "Google",

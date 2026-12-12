@@ -38,7 +38,7 @@ import { InspectImageTool } from "./inspect-image";
 import { KnowledgeTool } from "./knowledge";
 import { LearnTool } from "./learn";
 import { ListSecretsTool } from "./list-secrets";
-import { MailDraftTool, MailListTool, MailReadTool, MailSearchTool, MailSendTool } from "./mail";
+import { MailConnectTool, MailDraftTool, MailListTool, MailReadTool, MailSearchTool, MailSendTool } from "./mail";
 import { ManageSkillTool } from "./manage-skill";
 import { MemoryEditTool } from "./memory-edit";
 import { MemoryRecallTool } from "./memory-recall";
@@ -190,6 +190,9 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	mail_read: MailReadTool.createIf,
 	mail_draft: MailDraftTool.createIf,
 	mail_send: MailSendTool.createIf,
+	// Conversational connect exists even with zero accounts — it is how the
+	// first account gets connected without opening Settings.
+	mail_connect: s => new MailConnectTool(s),
 };
 
 export const HIDDEN_TOOLS: Record<HiddenToolName, ToolFactory> = {

@@ -15,6 +15,7 @@ import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import { MailAccountService } from "../mail/service";
 import type { MailMessageInput } from "../mail/types";
 import type { AgentMailUIContext } from "../mail/ui-context";
+import mailConnectDescription from "../prompts/tools/mail-connect.md" with { type: "text" };
 import mailDraftDescription from "../prompts/tools/mail-draft.md" with { type: "text" };
 import mailListDescription from "../prompts/tools/mail-list.md" with { type: "text" };
 import mailReadDescription from "../prompts/tools/mail-read.md" with { type: "text" };
@@ -234,6 +235,70 @@ export class MailDraftTool implements AgentTool<typeof mailDraftSchema> {
 			},
 		);
 		return textResult({ ok: true, draftUid: saved.uid, from: saved.from });
+	}
+}
+
+const mailConnectSchema = type({
+	"mode?": type("'oauth' | 'password'").describe(
+		"oauth (default): the person signs in in the browser on a card here; password: the card collects address + app password",
+	),
+	"provider?": type("'google' | 'microsoft'").describe("OAuth provider; only for mode oauth"),
+	"kind?": type("'user' | 'bot'").describe(
+		"which mailbox to connect: the person's own (default) or the shared bot address (opened at most once)",
+	),
+	"clientId?": type("string").describe("your own OAuth client id to use instead of the built-in one (advanced)"),
+});
+
+export class MailConnectTool implements AgentTool<typeof mailConnectSchema> {
+	readonly name = "mail_connect";
+	readonly approval = "read" as const;
+	readonly label = "Connect mail";
+	readonly summary = "Connect a mailbox conversationally (browser sign-in or password card)";
+	readonly description = mailConnectDescription.trim();
+	readonly parameters = mailConnectSchema;
+	readonly strict = true;
+	readonly loadMode = "essential" as const;
+
+	constructor(private readonly session: ToolSession) {}
+
+	async execute(
+		_id: string,
+		params: {
+			mode?: "oauth" | "password";
+			provider?: "google" | "microsoft";
+			kind?: "user" | "bot";
+			clientId?: string;
+		},
+	): Promise<AgentToolResult> {
+		const ui = this.session.uiContext as AgentMailUIContext | undefined;
+		if (!ui?.requestMailConnect) {
+			return textResult({
+				ok: false,
+				sent: false,
+				error: "this host cannot connect a mailbox from chat; the person can connect one in Settings → Connectors → Email",
+			});
+		}
+		const result = await ui.requestMailConnect({
+			mode: params.mode ?? "oauth",
+			provider: params.provider ?? "google",
+			kind: params.kind ?? "user",
+			...(this.session.botLane && this.session.botId ? { botId: this.session.botId } : {}),
+			...(params.clientId?.trim() ? { clientId: params.clientId.trim() } : {}),
+		});
+		if (result.status !== "connected") {
+			return textResult({
+				ok: false,
+				sent: false,
+				error: "the person cancelled (or the sign-in timed out); no mailbox was connected. Offer the settings page instead.",
+			});
+		}
+		return textResult({
+			ok: true,
+			connected: true,
+			accountId: result.accountId,
+			address: result.address,
+			note: "Connected. The mail_* tools join from the next session — tell the person to open a new chat (or continue in Settings → Connectors → Email to manage it).",
+		});
 	}
 }
 

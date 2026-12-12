@@ -17,6 +17,8 @@ export type SessionStreamEnvelope = {
 		| "connector-request-end"
 		| "mail-send-request"
 		| "mail-send-request-end"
+		| "mail-connect-request"
+		| "mail-connect-request-end"
 		| "computer-handoff-request"
 		| "computer-handoff-request-end"
 		| "agent-lifecycle"

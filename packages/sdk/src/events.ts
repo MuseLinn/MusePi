@@ -74,6 +74,8 @@ export const sessionStreamEnvelope = Type.Object({
 		Type.Literal("connector-request-end"),
 		Type.Literal("mail-send-request"),
 		Type.Literal("mail-send-request-end"),
+		Type.Literal("mail-connect-request"),
+		Type.Literal("mail-connect-request-end"),
 		Type.Literal("computer-handoff-request"),
 		Type.Literal("computer-handoff-request-end"),
 		Type.Literal("mcp-auth-request"),
@@ -168,6 +170,23 @@ export type SessionStreamEvent =
 	  }
 	// Settlement broadcast for a mail send confirmation (including timeout).
 	| { kind: "mail-send-request-end"; seq: number; payload: { requestId: string } }
+	// A conversational mail connect parked on the person (OAuth browser
+	// sign-in or password card). The client answers via
+	// `mail.connectPassword` / `mail.connectOAuth` + `mail.connectResolve`.
+	| {
+			kind: "mail-connect-request";
+			seq: number;
+			payload: {
+				requestId: string;
+				mode: "oauth" | "password";
+				provider?: "google" | "microsoft";
+				kind?: "user" | "bot";
+				botId?: string;
+				clientId?: string;
+			};
+	  }
+	// Settlement broadcast for a mail connect (including timeout cancel).
+	| { kind: "mail-connect-request-end"; seq: number; payload: { requestId: string } }
 	// A bot handed a computer step to the person (`computer_handoff`): the
 	// run is parked until they hand back. The client answers via
 	// `computer.handoffAnswer`.
