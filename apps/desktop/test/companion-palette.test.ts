@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import chroma from "chroma-js";
-import { applyCompanionPalette, companionPaletteVars } from "../src/lib/companion-palette";
+import { applyCompanionPalette, companionPaletteVars } from "@musepi/client-core/src/lib/companion-palette";
 
 /** Channels of a WRITTEN oklch() var. The deliverable contract is the
  *  string the browser receives and gamut-maps (CSS Color 4): out-of-gamut

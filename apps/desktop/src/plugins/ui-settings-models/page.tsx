@@ -7,7 +7,7 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChromaGroup } from "../../components/ChromaGroup";
-import { DeviceCode } from "../../components/DeviceCode";
+import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
@@ -26,7 +26,7 @@ interface SlotProps {
 }
 
 import { Icon } from "@musepi/client-ui-primitives";
-import { useProviderCatalog, useProviderEvents } from "../../lib/use-provider-catalog";
+import { useProviderCatalog, useProviderEvents } from "@musepi/client-core/src/lib/use-provider-catalog";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
 import { CustomProviderPane } from "./custom-provider";
 

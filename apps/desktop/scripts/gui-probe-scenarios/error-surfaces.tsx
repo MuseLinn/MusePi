@@ -7,7 +7,7 @@
  * retry interaction (covered by the boundary unit tests) and copy-to-clipboard.
  */
 import { ErrorBoundary as GuiErrorBoundary } from "@musepi/client-core";
-import { CustomProviderForm, type CustomProviderDraft } from "../../src/components/CustomProviderForm";
+import { CustomProviderForm, type CustomProviderDraft } from "@musepi/client-ui-composer/src/composer/CustomProviderForm";
 import { CustomProviderPane } from "../../src/plugins/ui-settings-models/custom-provider";
 import { LongErrorText } from "@musepi/client-core/src/components/transcript/long-error-text";
 import { ErrorBoundary, RegionBoundary } from "../../src/components/ErrorBoundary";

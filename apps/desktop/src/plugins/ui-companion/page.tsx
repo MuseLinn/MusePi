@@ -10,7 +10,7 @@ import {
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
-import "../../i18n/companion-style";
+import "@musepi/client-ui-composer/src/i18n-companion-style";
 import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";

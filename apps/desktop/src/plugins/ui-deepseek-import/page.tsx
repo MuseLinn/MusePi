@@ -13,7 +13,7 @@ import { Check, TriangleAlert } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { SourceGlyph } from "../../components/source-glyph";
+import { SourceGlyph } from "@musepi/client-core/src/components/source-glyph";
 
 interface SlotProps {
 	rpc?: RpcClient | null;

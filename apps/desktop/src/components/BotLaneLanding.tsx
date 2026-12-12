@@ -17,8 +17,8 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { botFace } from "../lib/bot-face";
 import { isPhotoAvatar, useBotPhotos } from "../lib/bot-photo";
-import { AgentAvatar } from "./AgentAvatar";
-import { AVATAR_PRESETS } from "./avatar-presets";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 

@@ -3,7 +3,12 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
+import { matchesModelQuery } from "@musepi/client-core/src/lib/fuzzy-model-match";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
+import { setSessionModel } from "@musepi/client-core/src/lib/rpc-commands";
+import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "@musepi/client-ui-primitives/client";
@@ -11,11 +16,6 @@ import type { ThinkingLevel } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { matchesModelQuery } from "@musepi/client-core/src/lib/fuzzy-model-match";
-import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
-import { setSessionModel } from "@musepi/client-core/src/lib/rpc-commands";
-import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
-import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 
 export interface WireModel {
 	id: string;

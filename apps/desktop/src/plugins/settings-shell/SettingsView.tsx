@@ -14,7 +14,7 @@ import {
 	useExtensionRegistry,
 	useSlotComponents,
 } from "../../lib/slot-host";
-import { useProviderCatalog } from "../../lib/use-provider-catalog";
+import { useProviderCatalog } from "@musepi/client-core/src/lib/use-provider-catalog";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
 import { navGroups, SettingsNav } from "./SettingsNav";
 

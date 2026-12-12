@@ -10,7 +10,7 @@
  */
 import type { CSSProperties } from "react";
 import { InstanceButton } from "../../src/components/InstanceButton";
-import { MemoryModeChip } from "../../src/components/MemoryModePicker";
+import { MemoryModeChip } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 

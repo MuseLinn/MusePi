@@ -29,8 +29,8 @@ import { type CSSProperties, type ReactNode, useCallback, useMemo, useState } fr
 import { pushActionToast } from "../lib/action-toast";
 import { botFace } from "../lib/bot-face";
 import { useBotPhoto } from "../lib/bot-photo";
-import { AgentAvatar } from "./AgentAvatar";
-import { AVATAR_PRESETS } from "./avatar-presets";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 
 /** The face ids this build can draw — the same list the lane and the settings
  *  dialog already share, so a picked face cannot render three ways. */

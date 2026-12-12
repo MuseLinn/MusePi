@@ -7,8 +7,8 @@ import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, 
 import { getUpdateState, onUpdateState, type UpdaterState } from "../lib/electron";
 import { type GitUser, readGitUser } from "../lib/git-user";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
-import { onUserAvatarChanged, readUserAvatarPrefs, type UserAvatarPrefs } from "../lib/user-avatar";
-import { PunkAvatar } from "./avatar-presets";
+import { onUserAvatarChanged, readUserAvatarPrefs, type UserAvatarPrefs } from "@musepi/client-core/src/lib/user-avatar";
+import { PunkAvatar } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { BrandOrb } from "./BrandOrb";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 

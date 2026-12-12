@@ -16,12 +16,12 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { DialogFrame } from "@musepi/client-ui-primitives";
-import type { ReactNode, RefObject } from "react";
-import { useState } from "react";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { morphSurfaceBack } from "@musepi/client-core/src/lib/view-transition";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
+import type { ReactNode, RefObject } from "react";
+import { useState } from "react";
 
 /** One-tap fills for common OpenAI-compatible providers — the object of
  *  the quick channel is "开箱即用": pick a chip, drop in the API key, go. */

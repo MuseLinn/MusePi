@@ -30,8 +30,8 @@ import {
 	randomPunkSeed,
 	setPunkSeed,
 	userPunkSeed,
-} from "../../components/avatar-presets";
-import { ColorPickerPanel } from "../../components/ColorPicker";
+} from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
 import { GoalSurfacePreview } from "../../components/GoalSurfacePreview";
 import { MockConversationPreview } from "../../components/MockConversationPreview";
 import { RightRail } from "../../components/RightRail";
@@ -99,9 +99,9 @@ import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/gla
 import { nativeHighlight } from "../../lib/highlight";
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
-import { THEME_PRESET_LABEL } from "../../lib/theme-preset-labels";
+import { THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
-import { dispatchUserAvatarChanged } from "../../lib/user-avatar";
+import { dispatchUserAvatarChanged } from "@musepi/client-core/src/lib/user-avatar";
 
 const ACCENT_SWATCH: Record<string, string> = {
 	// The "follow theme" swatch paints the ACTIVE theme's own accent, so the

@@ -58,6 +58,7 @@ import { DesignSystemRail } from "@musepi/client-ui-composer/src/composer/design
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
+import { MemoryModeChip, type SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
 import {
 	deleteMentionTokenAfter,
@@ -112,7 +113,6 @@ import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { projectName } from "../lib/electron";
 import { SlotComponentHost } from "../lib/slot-host";
-import { MemoryModeChip, type SessionMemoryMode } from "./MemoryModePicker";
 import { ONBOARDING_PROVIDER_STEP } from "./OnboardingOverlay";
 import {
 	fmtQuotaDuration,

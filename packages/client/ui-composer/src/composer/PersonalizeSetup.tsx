@@ -1,13 +1,12 @@
 import { type TranslationKey, t, tLoose } from "@musepi/client-core";
+import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
+import { dispatchUserAvatarChanged } from "@musepi/client-core/src/lib/user-avatar";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { CircleCheck as CircleCheckIconData, Circle as CircleIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useState } from "react";
-import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
-import { dispatchUserAvatarChanged } from "../lib/user-avatar";
-import "../i18n/companion-style";
+import "../i18n-companion-style";
 import type { RpcClient } from "@musepi/client-core";
-import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
 import {
 	artFormatForPackage,
 	BUILTIN_AORA_ART_ID,
@@ -31,8 +30,9 @@ import {
 	setCompanionDecorFlag,
 } from "@musepi/client-core/src/lib/companion-decor";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
-import { AVATAR_PRESETS, avatarPresetId } from "./avatar-presets";
 import { CompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
+import { AVATAR_PRESETS, avatarPresetId } from "./avatar-presets";
 
 /** Onboarding personalization uses the same pet, decoration, avatar and
  * streaming preferences as Settings. Every pet card and the right-hand

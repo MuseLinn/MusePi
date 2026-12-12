@@ -19,7 +19,7 @@ import { clampLadderValue, ThinkingLadderSlider as LadderSlider, thinkingLabel }
 import type { ContextUsageProjection } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { AgentAvatar } from "../../components/AgentAvatar";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { useAgentIdentity } from "../agent-identity";

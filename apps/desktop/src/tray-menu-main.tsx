@@ -23,8 +23,8 @@ import { ensureLiquidGlass } from "@musepi/client-core";
 import { AppWindow, MessageSquare, Plus, Power, RotateCw, Settings } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AgentAvatar } from "./components/AgentAvatar";
-import { AVATAR_PRESETS } from "./components/avatar-presets";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { t } from "./i18n/index.js";
 import { botFace } from "./lib/bot-face";
 import { useScrollShadow } from "./lib/use-scroll-shadow";
@@ -425,7 +425,7 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 				{usage && (
 					<section className="gui-tray-menu__section">
 						<div className="gui-tray-menu__sec-title">{t("tools.usage")}</div>
-						{usageRows.length > 0 && (usage.totalTokens > 0 || usage.totalCost > 0) && (
+						{usageRows.length > 0 && ((usage.totalTokens ?? 0) > 0 || (usage.totalCost ?? 0) > 0) && (
 							<div className="gui-tray-menu__totals">
 								<span>Token {formatTokens(usage.totalTokens)}</span>
 								<span className="gui-tray-menu__totals-sep">·</span>

@@ -21,8 +21,8 @@
 import { t, tLoose } from "@musepi/client-core";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { type CSSProperties, type ReactNode, useRef, useState } from "react";
-import { AVATAR_PRESETS } from "../../components/avatar-presets";
-import { ColorPickerPanel } from "../../components/ColorPicker";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
 import { readPhotoFile } from "../../lib/bot-photo";
 import { BOT_TINTS, matchingTint, sameTint, stylesForFamily } from "../../lib/bot-tints";
 

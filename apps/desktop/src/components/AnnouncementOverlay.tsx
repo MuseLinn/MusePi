@@ -24,7 +24,7 @@ import { useCallback, useEffect, useState } from "react";
 import { activeCompanionArt } from "@musepi/client-core/src/lib/companion";
 import { changelogMatchesAppVersion } from "../lib/daemon-version";
 import { checkAppUpdates, getShellVersion, openExternalUrl } from "../lib/electron";
-import { onboardingPending } from "../lib/onboarding";
+import { onboardingPending } from "@musepi/client-core/src/lib/onboarding";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { CompanionArt, useCompanionDecor } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";

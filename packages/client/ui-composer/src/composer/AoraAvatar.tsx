@@ -1,8 +1,8 @@
 import "@aora-bot/react/styles.css";
 import { agentColor, agentFace, agentShape, CharacterMark, isListedShape, type ShapeId } from "@aora-bot/react";
 import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
-import type { ReactNode } from "react";
 import { aoraStateFromSignals } from "@musepi/client-core/src/lib/aora-state";
+import type { ReactNode } from "react";
 
 export interface AoraAvatarProps {
 	signals?: AgentSignals;

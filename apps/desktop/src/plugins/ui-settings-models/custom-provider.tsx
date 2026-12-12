@@ -16,7 +16,7 @@ import {
 	type CustomProviderPayload,
 	customProviderDraftFrom,
 	emptyCustomProviderDraft,
-} from "../../components/CustomProviderForm";
+} from "@musepi/client-ui-composer/src/composer/CustomProviderForm";
 import { ScrollEdgeBlur } from "../../components/ScrollEdgeBlur";
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
 import { addProviderModels } from "@musepi/client-core/src/lib/rpc-commands";

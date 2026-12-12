@@ -28,7 +28,7 @@ interface SlotProps {
 }
 
 import { Icon } from "@musepi/client-ui-primitives";
-import { useProviderCatalog, useProviderEvents } from "../../lib/use-provider-catalog";
+import { useProviderCatalog, useProviderEvents } from "@musepi/client-core/src/lib/use-provider-catalog";
 
 interface MediaProviderEntry {
 	id: string;

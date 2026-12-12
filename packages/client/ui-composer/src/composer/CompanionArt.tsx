@@ -28,6 +28,18 @@ import {
 	type SpriteMood,
 	spriteMoodOfState,
 } from "@musepi/client-core/src/lib/companion";
+import { gazeShapeMulOf, isKnownBody, polyOf } from "@musepi/client-core/src/lib/companion-body";
+import {
+	type CompanionAccessory,
+	type CompanionDecor,
+	companionDecor,
+} from "@musepi/client-core/src/lib/companion-decor";
+import {
+	CompanionEffects,
+	type CompanionEffectTier,
+	effectsForState,
+	TIER_STRENGTH,
+} from "@musepi/client-core/src/lib/companion-effects";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import {
 	companionStateDirection,
@@ -47,20 +59,11 @@ import {
 	toPath,
 } from "@musepi/client-core/src/lib/companion-face";
 import {
-	type CSSProperties,
-	type AnimationEvent as ReactAnimationEvent,
-	type ReactNode,
-	type RefObject,
-	useEffect,
-	useId,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
-import { gazeShapeMulOf, isKnownBody, polyOf } from "@musepi/client-core/src/lib/companion-body";
-import { type CompanionAccessory, type CompanionDecor, companionDecor } from "@musepi/client-core/src/lib/companion-decor";
-import { CompanionEffects, type CompanionEffectTier, effectsForState, TIER_STRENGTH } from "@musepi/client-core/src/lib/companion-effects";
-import { advanceGazeMotion, createGazeMotionState, type GazeVec, nextBlinkDelay } from "@musepi/client-core/src/lib/companion-gaze";
+	advanceGazeMotion,
+	createGazeMotionState,
+	type GazeVec,
+	nextBlinkDelay,
+} from "@musepi/client-core/src/lib/companion-gaze";
 import {
 	faceTravelForAttention,
 	followHeadPose,
@@ -82,6 +85,17 @@ import {
 	motionTransform,
 } from "@musepi/client-core/src/lib/companion-motion";
 import { projectFaceRing, projectOpenPolyline, toOpenPath } from "@musepi/client-core/src/lib/companion-sphere";
+import {
+	type CSSProperties,
+	type AnimationEvent as ReactAnimationEvent,
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { AoraAvatar } from "./AoraAvatar";
 
 export type { GazeVec } from "@musepi/client-core/src/lib/companion-gaze";

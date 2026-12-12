@@ -33,45 +33,44 @@ import {
 	useThemePreference,
 	useUiThemePreferences,
 } from "@musepi/client-core";
-import { GuiSelect, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Switch } from "@musepi/client-ui-settings-form";
-import { KeyRound, Languages, Layers, Mic, Sparkles } from "lucide";
-import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
-import { MorphIcon } from "morphicons/react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
-import { DONE_KEY, onboardingPending } from "../lib/onboarding";
+import { DONE_KEY, onboardingPending } from "@musepi/client-core/src/lib/onboarding";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
 import { addProviderModels, logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
-import { readSessionTabsEnabled, setSessionTabsEnabled } from "../lib/session-tabs";
-import { THEME_PRESET_LABEL } from "../lib/theme-preset-labels";
-import { useProviderLogin } from "../lib/use-provider-catalog";
-import { ColorPickerPanel } from "./ColorPicker";
+import { readSessionTabsEnabled, setSessionTabsEnabled } from "@musepi/client-core/src/lib/session-tabs";
+import { THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
+import { useProviderLogin } from "@musepi/client-core/src/lib/use-provider-catalog";
+import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
 import {
 	type CustomProviderDraft,
 	CustomProviderForm,
 	type CustomProviderPayload,
 	emptyCustomProviderDraft,
-} from "./CustomProviderForm";
-import { FadeScroll } from "@musepi/client-ui-primitives/client";
+} from "@musepi/client-ui-composer/src/composer/CustomProviderForm";
+import { OnboardingVoiceSetup } from "@musepi/client-ui-composer/src/composer/OnboardingVoiceSetup";
+import { PersonalizeSetup } from "@musepi/client-ui-composer/src/composer/PersonalizeSetup";
+import { GuiSelect, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { FadeScroll, MenuPopup } from "@musepi/client-ui-primitives/client";
+import { Switch } from "@musepi/client-ui-settings-form";
+import { KeyRound, Languages, Layers, Mic, Sparkles } from "lucide";
+import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
+import { MorphIcon } from "morphicons/react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ImportSessionsSetup } from "./ImportSessionsSetup";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
-import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
-import { OnboardingVoiceSetup } from "./OnboardingVoiceSetup";
-import { PersonalizeSetup } from "./PersonalizeSetup";
 
 /** Exit animation duration (mirrors gui-obo-card-out below). */
 const ONBOARDING_EXIT_MS = 180;
 
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
 import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "@musepi/client-core/src/lib/companion";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { CompanionArt, useCompanionDecor } from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import { DeviceCode } from "./DeviceCode";
+import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
+import { Icon } from "@musepi/client-ui-primitives";
 
 const STEPS = [
 	{ icon: Languages, key: "settings.onboardingStep1" },

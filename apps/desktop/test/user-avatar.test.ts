@@ -50,7 +50,7 @@ import {
 	USER_AVATAR_MODE_KEY,
 	USER_AVATAR_URL_KEY,
 	writeUserAvatarMode,
-} from "../src/lib/user-avatar";
+} from "@musepi/client-core/src/lib/user-avatar";
 
 /** Count how many times `type` reaches a listener. */
 function countEvents(type: string): { hits: () => number } {

@@ -5,7 +5,7 @@ import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { IslandDeck } from "./agent-island/island-deck";
 import { sessionGoalIslandPod } from "./agent-island/island-pods";
 import { type GoalDetail, GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";

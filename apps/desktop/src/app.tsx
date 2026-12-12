@@ -103,7 +103,7 @@ import { ImportSessionsSetup } from "./components/ImportSessionsSetup";
 import { InstanceButton } from "./components/InstanceButton";
 import { InstanceManagerDialog } from "./components/InstanceManagerDialog";
 import type { McpAuthRequest } from "./components/McpAuthCard";
-import type { SessionMemoryMode } from "./components/MemoryModePicker";
+import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { OnboardingOverlay } from "./components/OnboardingOverlay";
 import {
 	DEFAULT_PROJECT_LOCATION,
@@ -155,7 +155,7 @@ import {
 	companionStateFromPresence,
 	companionStateFromSignals,
 } from "@musepi/client-core/src/lib/companion";
-import { applyCompanionPalette, resolvedAccent } from "./lib/companion-palette";
+import { applyCompanionPalette, resolvedAccent } from "@musepi/client-core/src/lib/companion-palette";
 import { type BootOutcome, runBootAttempt } from "./lib/connection/boot-attempt";
 import { projectDaemonChoice } from "./lib/connection/project-instance";
 import {
@@ -257,7 +257,7 @@ import {
 	savePreviewTabId,
 	saveTabIds,
 	useSessionTabsEnabled,
-} from "./lib/session-tabs";
+} from "@musepi/client-core/src/lib/session-tabs";
 import { computeSettingsShellState, settingsOpenAction } from "./lib/settings-shell";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import { applySideSessionEvent } from "./lib/side-session-stores";

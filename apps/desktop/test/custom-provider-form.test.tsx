@@ -8,7 +8,7 @@ import {
 	type CustomProviderPayload,
 	customProviderDraftFrom,
 	emptyCustomProviderDraft,
-} from "../src/components/CustomProviderForm";
+} from "@musepi/client-ui-composer/src/composer/CustomProviderForm";
 import type { RpcClient } from "../src/lib/rpc";
 
 const mounted = new Set<Root>();

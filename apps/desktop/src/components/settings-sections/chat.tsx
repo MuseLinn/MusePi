@@ -20,7 +20,7 @@ import { AUTO_OPEN_GIT_KEY, setAutoOpenGit } from "../../lib/auto-open-git";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { useChatHighlight } from "../../lib/highlight";
 import { HOVER_CARD_ENABLED_KEY, setHoverCardEnabled } from "../../lib/hover-card-pref";
-import { SESSION_TABS_CHANGED_EVENT, SESSION_TABS_ENABLED_KEY } from "../../lib/session-tabs";
+import { SESSION_TABS_CHANGED_EVENT, SESSION_TABS_ENABLED_KEY } from "@musepi/client-core/src/lib/session-tabs";
 import { STATS_MODE_EVENT, STATS_MODE_KEY } from "@musepi/client-ui-composer/src/composer/stats-pills";
 import { TypewriterPreview } from "../MockConversationPreview";
 

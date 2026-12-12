@@ -11,8 +11,8 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { AgentAvatar } from "../../components/AgentAvatar";
-import { AVATAR_PRESETS } from "../../components/avatar-presets";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
 import { type AgentSignals, agentSignalsFromPresence, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 import { type BotFace, botFace } from "../../lib/bot-face";

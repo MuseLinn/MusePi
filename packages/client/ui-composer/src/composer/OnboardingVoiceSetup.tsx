@@ -11,9 +11,9 @@ import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import "@musepi/client-ui-composer/src/i18n-voice";
 import type { RpcClient } from "@musepi/client-core";
+import { onboardingPending } from "@musepi/client-core/src/lib/onboarding";
 import { SpeakerEnrollment } from "@musepi/client-ui-composer/src/composer/speaker-enrollment";
 import { GuiSelect } from "@musepi/client-ui-primitives";
-import { onboardingPending } from "../lib/onboarding";
 import { VoiceInputDevicePicker } from "./VoiceInputDevicePicker";
 
 type MicrophonePhase = "unknown" | "granted" | "checking" | "ready" | "denied" | "unavailable";

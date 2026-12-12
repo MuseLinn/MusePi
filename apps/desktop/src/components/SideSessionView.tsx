@@ -10,7 +10,7 @@ import { agentSignalsFromSnapshot, orbStateFromSignals } from "@musepi/client-co
 import { useAvatarPreference } from "../lib/avatar-preference";
 import { subscribeSideSessionEvents } from "../lib/side-session-stores";
 import { useSideSessionStore } from "../lib/use-side-session-store";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import type { AskAnswer, AskRequest } from "./AskCard";
 import { Composer } from "./Composer";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "./DockCards";

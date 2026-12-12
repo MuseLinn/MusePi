@@ -23,7 +23,7 @@ import { SlotComponentHost } from "../lib/slot-host";
 import "../styles/gui-import.css";
 import type { CustomGroup } from "./CustomGroups";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
-import { SourceGlyph } from "./source-glyph";
+import { SourceGlyph } from "@musepi/client-core/src/components/source-glyph";
 
 interface AgentSource {
 	source: string;

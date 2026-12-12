@@ -4,7 +4,7 @@ import { Icon } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DeviceCode } from "../../components/DeviceCode";
+import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
 import { openExternalUrl } from "../../lib/electron";
 import {
 	type ChangesView,
@@ -21,7 +21,7 @@ import {
 	syncUserAvatarUrl,
 	type UserAvatarMode,
 	writeUserAvatarMode,
-} from "../../lib/user-avatar";
+} from "@musepi/client-core/src/lib/user-avatar";
 
 /* Both segment lists are built per render instead of at module load: `t()`
  * reads the live locale, so a module-level array would keep the labels of

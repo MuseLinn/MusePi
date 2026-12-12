@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 
 /**
  * openchamber-style full-width window toolbar: rides the immersive top edge

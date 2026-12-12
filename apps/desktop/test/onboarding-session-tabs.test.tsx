@@ -4,8 +4,8 @@ import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { OnboardingOverlay } from "../src/components/OnboardingOverlay";
-import { DONE_KEY } from "../src/lib/onboarding";
-import { SESSION_TABS_CHANGED_EVENT, SESSION_TABS_ENABLED_KEY } from "../src/lib/session-tabs";
+import { DONE_KEY } from "@musepi/client-core/src/lib/onboarding";
+import { SESSION_TABS_CHANGED_EVENT, SESSION_TABS_ENABLED_KEY } from "@musepi/client-core/src/lib/session-tabs";
 
 let root: Root;
 let host: HTMLDivElement;

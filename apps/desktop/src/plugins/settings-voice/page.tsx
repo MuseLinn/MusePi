@@ -48,7 +48,7 @@ import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-ove
 import { Icon } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { MockComposer, MockConversationPreview, MockUserRow } from "../../components/MockConversationPreview";
-import { VoiceInputDevicePicker } from "../../components/VoiceInputDevicePicker";
+import { VoiceInputDevicePicker } from "@musepi/client-ui-composer/src/composer/VoiceInputDevicePicker";
 import { useAvatarPreference } from "../../lib/avatar-preference";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { useExtensionRegistry } from "../../lib/slot-host";

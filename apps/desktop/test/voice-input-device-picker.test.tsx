@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { VoiceInputDevicePicker } from "../src/components/VoiceInputDevicePicker";
+import { VoiceInputDevicePicker } from "@musepi/client-ui-composer/src/composer/VoiceInputDevicePicker";
 
 interface FakeDevice {
 	deviceId: string;

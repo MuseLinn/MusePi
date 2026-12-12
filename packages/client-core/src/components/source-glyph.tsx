@@ -17,11 +17,11 @@ import Kimi from "@lobehub/icons/es/Kimi/components/Mono";
 import OpenCode from "@lobehub/icons/es/OpenCode/components/Mono";
 import Pi from "@lobehub/icons/es/Pi/components/Mono";
 import WorkBuddy from "@lobehub/icons/es/WorkBuddy/components/Mono";
+import { useBrandIconStyle } from "@musepi/client-core/src/lib/brand-icon-style";
 import type { FOREIGN_SESSION_SOURCE_IDS } from "@musepi/pi-coding-agent/session/foreign-session-source-ids";
 import { Bot } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ComponentType, ReactNode } from "react";
-import { useBrandIconStyle } from "@musepi/client-core/src/lib/brand-icon-style";
 
 type IconComponent = ComponentType<{ size?: number }>;
 type SourceBrand = { mono: IconComponent; color?: IconComponent };
@@ -41,6 +41,7 @@ export const SOURCE_BRANDS = {
 	workbuddy: pair(WorkBuddy),
 	codebuddy: pair(CodeBuddy, CodeBuddyTop),
 	dsh: pair(DeepSeek, DeepSeekTop),
+	deepseek: pair(DeepSeek, DeepSeekTop),
 	claude: pair(Claude, ClaudeTop),
 	codex: pair(Codex, CodexTop),
 } as const;

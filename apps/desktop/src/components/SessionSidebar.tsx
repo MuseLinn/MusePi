@@ -41,7 +41,7 @@ import { fileRootSelection, isRemoteMirrorCwd, resolveWorkspaceRoot, rootSelecti
 import { ContextMenu } from "./ContextMenu";
 import { type CustomGroup, CustomGroups } from "./CustomGroups";
 import { GroupedSessionList } from "./GroupedSessionList";
-import { MemoryModeOptions, type SessionMemoryMode } from "./MemoryModePicker";
+import { MemoryModeOptions, type SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
 import { firstCardFocusable, lastFocusable, ProjectHoverCard } from "./ProjectHoverCard";

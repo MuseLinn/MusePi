@@ -27,7 +27,7 @@ import {
 	savePreviewTabId,
 	saveTabIds,
 	tabIdAtIndex,
-} from "../src/lib/session-tabs";
+} from "@musepi/client-core/src/lib/session-tabs";
 
 const allRenderable = () => true;
 

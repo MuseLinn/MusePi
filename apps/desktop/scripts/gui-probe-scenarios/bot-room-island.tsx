@@ -8,7 +8,7 @@
 import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { PunkAvatar } from "../../src/components/avatar-presets";
+import { PunkAvatar } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 
 const members = [
 	{ id: "hagen", name: "Hagen·统筹" },

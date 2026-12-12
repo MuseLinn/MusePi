@@ -17,7 +17,7 @@ import {
 	subscribeAgentTranscripts,
 } from "../lib/agent-transcripts";
 import { useFocusTrap } from "../lib/use-focus-trap";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 
 const EMPTY_TOOLS: TranscriptProps["activeTools"] = new Map();
 /** A stable empty list: useSyncExternalStore compares by reference, and a fresh

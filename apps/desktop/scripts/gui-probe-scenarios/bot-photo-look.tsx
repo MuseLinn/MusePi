@@ -8,7 +8,7 @@
  * procedural face pretending to be the photo.
  */
 import type { CSSProperties } from "react";
-import { AgentAvatar } from "../../src/components/AgentAvatar";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { BotAppearancePicker } from "../../src/plugins/bot-lane/appearance";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";

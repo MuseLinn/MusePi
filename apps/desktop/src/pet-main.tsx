@@ -69,7 +69,7 @@ import {
 	spriteCustomActions,
 } from "@musepi/client-core/src/lib/companion";
 import type { CompanionGestureInput } from "@musepi/client-core/src/lib/companion-gesture";
-import { applyCompanionPalette } from "./lib/companion-palette";
+import { applyCompanionPalette } from "@musepi/client-core/src/lib/companion-palette";
 import { initTooltips } from "./lib/tooltips";
 import { useDebouncedProximity } from "./lib/use-debounced-proximity";
 import { useSpringSize } from "./lib/use-spring-size";

@@ -149,7 +149,7 @@ import {
 	stopAllTtsAndResume,
 	voiceAvailable,
 } from "@musepi/client-core/src/lib/voice";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import type { AskAnswer, AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";
 import { IslandDeck, type IslandPodModel } from "./agent-island/island-deck";
@@ -169,7 +169,7 @@ import {
 	worksIslandPod,
 } from "./agent-island/island-pods";
 import { useSessionTodos } from "./agent-island/use-session-todos";
-import { AVATAR_PRESETS } from "./avatar-presets";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { BotDirectMessageButton } from "./BotDirectMessageButton";
 import { BotIntro } from "./BotIntro";
 import { BtwFloatingCard } from "./BtwFloatingCard";
@@ -189,7 +189,7 @@ import {
 import { MailSendCard, type MailSendDecision, type MailSendRequest } from "./MailSendCard";
 import { McpAuthCard, type McpAuthCardState, type McpAuthRequest } from "./McpAuthCard";
 import { MemoryDialog } from "./MemoryDialog";
-import type { SessionMemoryMode } from "./MemoryModePicker";
+import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { MessageTreeButton } from "./MessageTree";
 import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import { RightRail } from "./RightRail";

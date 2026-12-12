@@ -18,7 +18,7 @@
  */
 import { t } from "@musepi/client-core";
 import { type CSSProperties, type ReactNode, useCallback } from "react";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 
 export interface RoomFace {
 	id: string;

@@ -10,7 +10,7 @@ import { OnboardingOverlay } from "../src/components/OnboardingOverlay";
 import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { TaskModal } from "../src/components/TaskModal";
 import { BOARDS_KEY } from "../src/lib/board-model";
-import { DONE_KEY } from "../src/lib/onboarding";
+import { DONE_KEY } from "@musepi/client-core/src/lib/onboarding";
 import type { RpcClient } from "../src/lib/rpc";
 import { BoardPage } from "../src/plugins/board-page/BoardPage";
 

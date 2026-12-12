@@ -68,7 +68,7 @@ describe("AgentAvatar gestures", () => {
 	it("turns a click into the poke reaction on the Aora preset", async () => {
 		localStorage.setItem("musepi-gui-avatar", "aora");
 		try {
-			const { AgentAvatar } = await import("../src/components/AgentAvatar");
+			const { AgentAvatar } = await import("@musepi/client-ui-composer/src/composer/AgentAvatar");
 			const container = await mount(<AgentAvatar size={32} />);
 			const avatar = container.querySelector(".gui-agent-avatar");
 			expect(avatar).not.toBeNull();

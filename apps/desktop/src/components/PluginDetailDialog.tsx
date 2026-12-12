@@ -23,7 +23,7 @@ import {
 	pluginStateLabel,
 	sourceLevelLabel,
 } from "./UnifiedPluginsView";
-import { VoiceInputDevicePicker } from "./VoiceInputDevicePicker";
+import { VoiceInputDevicePicker } from "@musepi/client-ui-composer/src/composer/VoiceInputDevicePicker";
 
 /**
  * 插件详情液态玻璃弹层（dsh 插件详情页 parity，交互形态按小袁总决策
