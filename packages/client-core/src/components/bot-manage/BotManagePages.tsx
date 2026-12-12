@@ -1027,13 +1027,30 @@ export function BotManagePages({
 			<section className="bm-section">
 				<div className="bm-section-label">{t("agents.botsWorkspace")}</div>
 				<div className="bm-card">
-					{workspaceField ?? (
-						<div className="bm-row bm-row--static" title={folder}>
-							<span className="bm-row-value bm-select-value">
-								{bot.workspace?.trim() ? shortenPath(bot.workspace) : folder}
-							</span>
-						</div>
-					)}
+					{workspaceField ??
+						(readOnly ? (
+							<div className="bm-row bm-row--static" title={folder}>
+								<span className="bm-row-value bm-select-value">
+									{bot.workspace?.trim() ? shortenPath(bot.workspace) : folder}
+								</span>
+							</div>
+						) : (
+							// No host field (peer sheet): the row itself is the door
+							// to settings, where the folder is edited. Without it the
+							// sheet had no path to persona/placement/title at all.
+							<button
+								type="button"
+								className="bm-row"
+								data-bot-manage-workspace=""
+								title={folder}
+								onClick={() => (onOpenSettings ? onOpenSettings() : onNavigate({ id: "settings" }))}
+							>
+								<span className="bm-row-value bm-select-value">
+									{bot.workspace?.trim() ? shortenPath(bot.workspace) : folder}
+								</span>
+								<ChevronRight size={16} aria-hidden className="bm-row-go" />
+							</button>
+						))}
 				</div>
 			</section>
 			<section className="bm-section">
