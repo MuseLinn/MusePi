@@ -1,11 +1,11 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { type OfficeDraft, readWordDraft, readWorkbookDraft } from "@musepi/client-core/src/lib/office-documents";
 import { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import * as XLSX from "xlsx";
-import { FileOfficePreview } from "../src/components/FileOfficePreview";
-import { type OfficeDraft, readWordDraft, readWorkbookDraft } from "../src/lib/office-documents";
+import { FileOfficePreview } from "../src/plugins/file-workspace/FileOfficePreview";
 
 const mounted = new Set<Root>();
 

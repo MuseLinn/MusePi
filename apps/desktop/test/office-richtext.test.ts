@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { describe, expect, test } from "bun:test";
+import { type OfficeDraft, readWordDraft, writeOfficeDraft } from "@musepi/client-core/src/lib/office-documents";
+import { tiptapToWordDraft, wordDraftToTiptap } from "@musepi/client-core/src/lib/office-richtext";
 import { Document, Packer, Paragraph, TextRun, UnderlineType } from "docx";
 import { strFromU8, unzipSync } from "fflate";
-import { type OfficeDraft, readWordDraft, writeOfficeDraft } from "../src/lib/office-documents";
-import { tiptapToWordDraft, wordDraftToTiptap } from "../src/lib/office-richtext";
 
 type WordDraft = Extract<OfficeDraft, { kind: "word" }>;
 

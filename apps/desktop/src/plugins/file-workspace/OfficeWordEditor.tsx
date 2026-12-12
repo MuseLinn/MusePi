@@ -1,13 +1,13 @@
 import { t } from "@musepi/client-core";
+import type { OfficeDraft } from "@musepi/client-core/src/lib/office-documents";
+import { type OfficeRestoreRequest, restoreOfficeElement } from "@musepi/client-core/src/lib/office-dom";
+import { tiptapToWordDraft, wordDraftToTiptap } from "@musepi/client-core/src/lib/office-richtext";
 import { Extension, mergeAttributes, Node } from "@tiptap/core";
 import Paragraph from "@tiptap/extension-paragraph";
 import { Plugin } from "@tiptap/pm/state";
 import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { type ReactNode, useEffect, useRef } from "react";
-import type { OfficeDraft } from "../lib/office-documents";
-import { type OfficeRestoreRequest, restoreOfficeElement } from "../lib/office-dom";
-import { tiptapToWordDraft, wordDraftToTiptap } from "../lib/office-richtext";
 
 interface OfficeWordEditorProps {
 	draft: Extract<OfficeDraft, { kind: "word" }>;

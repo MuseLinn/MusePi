@@ -1,9 +1,13 @@
 import { t } from "@musepi/client-core";
+import type { OfficeDraft } from "@musepi/client-core/src/lib/office-documents";
+import {
+	type OfficeRestoreRequest,
+	officeLocation,
+	restoreOfficeElement,
+} from "@musepi/client-core/src/lib/office-dom";
 import type { OfficeQuoteAnchor } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import type { OfficeDraft } from "../lib/office-documents";
-import { type OfficeRestoreRequest, officeLocation, restoreOfficeElement } from "../lib/office-dom";
 import { OfficeWordEditor } from "./OfficeWordEditor";
 
 export interface OfficeEditorSelection {

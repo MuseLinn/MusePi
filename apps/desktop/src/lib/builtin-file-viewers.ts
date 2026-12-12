@@ -11,8 +11,9 @@
  *
  * @module desktop-app/lib/builtin-file-viewers
  */
+
+import { readPresentationDraft, readWordDraft, readWorkbookDraft } from "@musepi/client-core/src/lib/office-documents";
 import { type FileViewer, VIEWER_PRIORITY, type ViewerInput, type ViewerResult } from "./file-viewers";
-import { readPresentationDraft, readWordDraft, readWorkbookDraft } from "./office-documents";
 
 /**
  * Files whose bytes are decoded as text when the mime does not say so.

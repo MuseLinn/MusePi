@@ -20,7 +20,7 @@
  * @module desktop-app/lib/file-viewers
  */
 
-import type { OfficeDraft } from "./office-documents";
+import type { OfficeDraft } from "@musepi/client-core/src/lib/office-documents";
 
 /** The bytes as they came off disk, plus what the host knows about them. */
 export interface ViewerInput {

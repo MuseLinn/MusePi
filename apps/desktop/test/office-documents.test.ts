@@ -1,8 +1,5 @@
 import "./happy-dom-shim";
 import { describe, expect, test } from "bun:test";
-import { Document, Packer, Paragraph, TextRun } from "docx";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import * as XLSX from "xlsx";
 import {
 	parseOfficeDraft,
 	readPresentationDraft,
@@ -10,7 +7,10 @@ import {
 	readWorkbookDraft,
 	serializeOfficeDraft,
 	writeOfficeDraft,
-} from "../src/lib/office-documents";
+} from "@musepi/client-core/src/lib/office-documents";
+import { Document, Packer, Paragraph, TextRun } from "docx";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import * as XLSX from "xlsx";
 
 async function wordBytes(): Promise<Uint8Array> {
 	const document = new Document({

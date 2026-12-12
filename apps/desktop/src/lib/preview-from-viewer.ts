@@ -11,8 +11,9 @@
  * Large text results omit `raw` and remain read-only. Markdown and HTML keep
  * their live previews beside the editor instead of using a separate edit mode.
  */
+
+import { type OfficeDraft, serializeOfficeDraft } from "@musepi/client-core/src/lib/office-documents";
 import type { ViewerResult } from "./file-viewers";
-import { type OfficeDraft, serializeOfficeDraft } from "./office-documents";
 
 /** The content fields of the file pane's preview state. Not exported: it is
  *  reached through {@link PreviewMapping}'s `fields` and nothing imports it by

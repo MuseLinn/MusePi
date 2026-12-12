@@ -22,6 +22,12 @@ import {
 	resolveNativeFilePath,
 	type WorkspaceEntry,
 } from "@musepi/client-core/src/lib/file-workspace";
+import {
+	type OfficeDraft,
+	parseOfficeDraft,
+	serializeOfficeDraft,
+	writeOfficeDraft,
+} from "@musepi/client-core/src/lib/office-documents";
 import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { captureSelectionContext } from "@musepi/client-core/src/lib/selection-capture";
@@ -75,7 +81,6 @@ import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { FileCodeEditor, type FileEditorSelection } from "../../components/FileCodeEditor";
-import { FileOfficePreview, type OfficeEditorSelection } from "../../components/FileOfficePreview";
 import { type BuiltinViewerDeps, builtinFileViewers } from "../../lib/builtin-file-viewers";
 import { openExternalUrl, openPathInFileManager } from "../../lib/electron";
 import { listFileViewers, orderViewers, renderWithViewerList } from "../../lib/file-viewers";
@@ -90,10 +95,10 @@ import { useChatHighlight } from "../../lib/highlight";
 import { htmlPreviewRequiresBuild, inlineHtmlPreviewStyles, withHtmlPreviewBase } from "../../lib/html-preview";
 import { downloadMarkdownDocx } from "../../lib/markdown-docx";
 import { type MonacoPeekBuffer, revealEditorLocation } from "../../lib/monaco-lsp";
-import { type OfficeDraft, parseOfficeDraft, serializeOfficeDraft, writeOfficeDraft } from "../../lib/office-documents";
 import { previewMappingFor } from "../../lib/preview-from-viewer";
 import { FileDirectoryMenu } from "./FileDirectoryMenu";
 import { FileMarkdownEditor, type FileMarkdownEditorHandle } from "./FileMarkdownEditor";
+import { FileOfficePreview, type OfficeEditorSelection } from "./FileOfficePreview";
 import { FileOpenWith } from "./FileOpenWith";
 import { ImagePreview } from "./FilePaneImagePreview";
 import { useMarkdownFileNavigation } from "./FilePaneMarkdownNav";
