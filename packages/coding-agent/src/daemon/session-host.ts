@@ -153,7 +153,6 @@ import type { TodoPhase } from "../tools/todo";
 import {
 	TURN_SNAPSHOT_MAX_FILE_BYTES,
 	TurnChangeRecorder,
-	type TurnFileSnapshot,
 	type TurnSummary,
 	turnChangesSidecarPath,
 } from "./changes-snapshot";
@@ -5039,15 +5038,16 @@ export class DaemonSessionHost {
 		return this.#turnRecorders.get(sessionId)?.summaries() ?? [];
 	}
 
-	/** One file's turn-start/turn-end texts (`session.turnChangeDiff` RPC). */
-	turnChangeDiff(
+	/** One file's turn-start/turn-end texts (`session.turnChangeDiff` RPC).
+	 *  Object-stored sides are read back from the repository on demand. */
+	async turnChangeDiff(
 		sessionId: string,
 		seq: number,
 		filePath: string,
-	): { original: string | null; modified: string | null; binary: boolean; oversized: boolean } | null {
-		const file: TurnFileSnapshot | null = this.#turnRecorders.get(sessionId)?.getFile(seq, filePath) ?? null;
-		if (!file) return null;
-		return { original: file.original, modified: file.modified, binary: file.binary, oversized: file.oversized };
+	): Promise<{ original: string | null; modified: string | null; binary: boolean; oversized: boolean } | null> {
+		const recorder = this.#turnRecorders.get(sessionId);
+		if (!recorder) return null;
+		return recorder.resolveFileTexts(seq, filePath);
 	}
 
 	readProjectMetadata(sessionId: string): { metadata: Record<string, unknown> | null; cwd: string } | null {

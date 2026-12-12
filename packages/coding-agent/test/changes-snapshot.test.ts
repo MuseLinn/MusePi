@@ -200,7 +200,8 @@ describe("TurnChangeRecorder", () => {
 			git(base, ["add", "."]);
 			git(base, ["commit", "-q", "-m", "init"]);
 
-			const recorder = new TurnChangeRecorder({ numstat: fakeNumstat });
+			const persistPath = path.join(base, "sidecar.jsonl");
+			const recorder = new TurnChangeRecorder({ numstat: fakeNumstat, persistPath });
 			recorder.begin(path.join(base, "sub"));
 			// Let the async turn-start tree capture land first — in a real turn
 			// the model's think time covers this window; here writes are sync.
@@ -214,11 +215,31 @@ describe("TurnChangeRecorder", () => {
 			const displays = snapshot?.files.map(f => f.display) ?? [];
 			expect(displays).toHaveLength(2);
 			const tracked = snapshot?.files.find(f => f.display.endsWith("tracked.txt"));
-			expect(tracked?.original).toBe("one\n");
-			expect(tracked?.modified).toBe("one\ntwo\n");
 			const created = snapshot?.files.find(f => f.display.endsWith("created.txt"));
 			expect(created?.original).toBeNull();
-			expect(created?.modified).toBe("fresh\n");
+			// Repo-backed turns object-store their texts as git blobs: the
+			// retained record carries shas, not inline text.
+			expect(tracked?.original).toBeNull();
+			expect(tracked?.originalSha).toMatch(/^[0-9a-f]{40,64}$/);
+			expect(tracked?.modifiedSha).toMatch(/^[0-9a-f]{40,64}$/);
+			expect(created?.modified).toBeNull();
+			expect(created?.modifiedSha).toMatch(/^[0-9a-f]{40,64}$/);
+
+			// Resolved on demand from the object store…
+			const seq = snapshot!.seq;
+			const resolved = await recorder.resolveFileTexts(seq, tracked!.display);
+			expect(resolved?.original).toBe("one\n");
+			expect(resolved?.modified).toBe("one\ntwo\n");
+
+			// …and after a sidecar reload in a fresh recorder (blobs live in
+			// the repo, so they survive the daemon-side instance).
+			for (let i = 0; i < 50 && !fs.existsSync(persistPath); i += 1) {
+				await new Promise(r => setTimeout(r, 10));
+			}
+			const reloaded = new TurnChangeRecorder({ numstat: fakeNumstat, persistPath });
+			const again = await reloaded.resolveFileTexts(seq, tracked!.display);
+			expect(again?.original).toBe("one\n");
+			expect(again?.modified).toBe("one\ntwo\n");
 		} finally {
 			fs.rmSync(base, { recursive: true, force: true });
 		}

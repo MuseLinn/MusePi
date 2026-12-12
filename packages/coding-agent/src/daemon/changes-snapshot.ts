@@ -47,8 +47,15 @@ export interface TurnFileSnapshot {
 	deleted: number;
 	binary: boolean;
 	oversized: boolean;
+	/** Inline texts. Null when the side was object-stored (see sha fields)
+	 *  or when there is no text (absent/binary/oversized). */
 	original: string | null;
 	modified: string | null;
+	/** Git blob refs when this side was object-stored at finalize
+	 *  (repo-backed turns): the text lives in the repository object store
+	 *  and `resolveFileTexts` reads it back. Absent = inline mode. */
+	originalSha?: string;
+	modifiedSha?: string;
 }
 
 export interface TurnSnapshot {
@@ -56,6 +63,8 @@ export interface TurnSnapshot {
 	startedAt: number;
 	endedAt: number;
 	cwd: string;
+	/** Canonical repo root owning this turn's blob refs, when object-stored. */
+	root?: string | null;
 	files: TurnFileSnapshot[];
 }
 
@@ -264,6 +273,35 @@ const gitTreeDiff: TreeDiffFn = async (cwd, start, end) => {
 	}
 	return out;
 };
+
+/** Write one text as a git blob in the repository object store (dsh
+ *  snapshot-storage parity): identical contents dedupe to one object
+ *  across files and turns, and the sidecar then carries only the sha.
+ *  The objects are ordinary loose objects — the same footprint
+ *  `git stash create` already leaves — so an aggressive `git gc` can
+ *  prune unreferenced blobs after its grace period; reads then degrade
+ *  to null text (entry-derived fallback), never an error. */
+async function writeGitBlob(root: string, text: string): Promise<string | null> {
+	try {
+		const proc = Bun.spawn({
+			cmd: ["git", "-C", root, "hash-object", "-w", "--stdin"],
+			stdin: new Blob([text]),
+			stdout: "pipe",
+			stderr: "pipe",
+			windowsHide: true,
+		});
+		const [out, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+		const sha = out.trim();
+		return exitCode === 0 && /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
+	} catch {
+		return null;
+	}
+}
+
+async function readGitBlob(root: string, sha: string): Promise<string | null> {
+	const res = await runGitRead(root, ["cat-file", "blob", sha], 10_000).catch(() => null);
+	return res && res.exitCode === 0 ? res.stdout : null;
+}
 
 /** Multiset line-diff fallback when git is unavailable: moved lines count as
  *  one removal + one addition (monotonic, never negative). */
@@ -521,11 +559,38 @@ export class TurnChangeRecorder {
 			};
 		});
 
+		// Object-store both sides when the turn ran inside a repository:
+		// texts become git blobs (deduped across files/turns), the retained
+		// snapshot and its sidecar carry only shas. A failed write keeps
+		// that side inline — mixed storage per file is supported.
+		if (pending.root) {
+			const root = pending.root;
+			await Promise.all(
+				files.map(async file => {
+					if (file.original !== null) {
+						const sha = await writeGitBlob(root, file.original);
+						if (sha) {
+							file.originalSha = sha;
+							file.original = null;
+						}
+					}
+					if (file.modified !== null) {
+						const sha = await writeGitBlob(root, file.modified);
+						if (sha) {
+							file.modifiedSha = sha;
+							file.modified = null;
+						}
+					}
+				}),
+			);
+		}
+
 		const snapshot: TurnSnapshot = {
 			seq: pending.seq,
 			startedAt: pending.startedAt,
 			endedAt: Date.now(),
 			cwd: pending.cwd,
+			root: pending.root,
 			files,
 		};
 		this.#turns = [...this.#turns, snapshot].slice(-MAX_TURNS);
@@ -555,6 +620,26 @@ export class TurnChangeRecorder {
 		const turn = this.#turns.find(t => t.seq === seq);
 		if (!turn) return null;
 		return turn.files.find(f => f.display === displayOrAbs || f.path === displayOrAbs) ?? null;
+	}
+
+	/** One file's turn texts, reading object-stored sides back from the
+	 *  repository on demand. A pruned/unreadable blob degrades to null
+	 *  text (the panel then falls back), never a throw. */
+	async resolveFileTexts(
+		seq: number,
+		displayOrAbs: string,
+	): Promise<{ original: string | null; modified: string | null; binary: boolean; oversized: boolean } | null> {
+		const turn = this.#turns.find(t => t.seq === seq);
+		if (!turn) return null;
+		const file = turn.files.find(f => f.display === displayOrAbs || f.path === displayOrAbs);
+		if (!file) return null;
+		let { original, modified } = file;
+		if (turn.root) {
+			const root = turn.root;
+			if (file.originalSha) original = await readGitBlob(root, file.originalSha);
+			if (file.modifiedSha) modified = await readGitBlob(root, file.modifiedSha);
+		}
+		return { original, modified, binary: file.binary, oversized: file.oversized };
 	}
 
 	discard(): void {

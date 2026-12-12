@@ -320,7 +320,7 @@ export class KnowledgeService implements DaemonService {
 	async turnChangeDiff(params: unknown): Promise<unknown> {
 		const p = (params ?? {}) as { sessionId?: string; seq?: number; path?: string };
 		if (!p.sessionId || typeof p.seq !== "number" || !p.path) return { error: "sessionId, seq and path required" };
-		const diff = this.host.turnChangeDiff(p.sessionId, p.seq, p.path);
+		const diff = await this.host.turnChangeDiff(p.sessionId, p.seq, p.path);
 		if (!diff) return { error: "turn change not found" };
 		return diff;
 	}
