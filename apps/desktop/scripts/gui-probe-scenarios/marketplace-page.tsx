@@ -208,7 +208,9 @@ const scenarios = {
 		},
 	},
 	"market-bundled-sheet": {
-		capture: ".gui-page-card",
+		// The sheet portals to the body and covers the viewport, so the
+		// capture target is the layer itself, not the page card behind it.
+		capture: ".mpc-sheet-layer",
 		async render(root: HTMLElement) {
 			localStorage.removeItem("musepi-gui-marketplace-view-v1");
 			await mount(
@@ -227,7 +229,25 @@ const scenarios = {
 		},
 		async measure(body: ParentNode) {
 			const installAll = body.querySelector<HTMLElement>(".mpc-sheet-install-all");
+			const layerEl = body.querySelector<HTMLElement>(".mpc-sheet-layer");
+			const sheetEl = body.querySelector<HTMLElement>(".mpc-sheet");
+			const view = layerEl?.ownerDocument?.defaultView;
+			const layerBox = readBox(layerEl);
+			const sheetBox = readBox(sheetEl);
 			return {
+				// Layering: the sheet portals to the body so its `fixed`
+				// box is the viewport. In place, the pane's filled entrance
+				// transform / the glass page card trapped it inside the
+				// scroller — centred against the scroll height, scrolling
+				// away with the list.
+				layerAtBody: layerEl && view ? layerEl.parentElement === view.document.body : null,
+				layerCoversViewport:
+					layerBox && view ? layerBox.w >= view.innerWidth - 1 && layerBox.h >= view.innerHeight - 1 : null,
+				sheetCenteredInViewport:
+					sheetBox && view
+						? Math.abs(sheetBox.left + sheetBox.w / 2 - view.innerWidth / 2) <= 2 &&
+							Math.abs(sheetBox.top + sheetBox.h / 2 - view.innerHeight / 2) <= 2
+						: null,
 				rowCount: body.querySelectorAll(".mpc-sheet-row").length,
 				// Bundled members are labels, not buttons that open a
 				// marketplace detail which does not exist for them.
@@ -249,6 +269,9 @@ const scenarios = {
 			};
 		},
 		expect: {
+			layerAtBody: true,
+			layerCoversViewport: true,
+			sheetCenteredInViewport: true,
 			rowCount: 3,
 			spanOpeners: 3,
 			buttonOpeners: 0,

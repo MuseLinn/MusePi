@@ -247,6 +247,14 @@
 }
 
 /* ── Member sheet ─────────────────────────────────────────────────────── */
+/* The layer portals to document.body, so `fixed; inset: 0` is the viewport:
+ * in place, a transformed or backdrop-filtered ancestor (the capability
+ * pane's filled entrance transform, the glass page card) would have made
+ * this box the size of the whole scroll content and let the list scroll
+ * the sheet away with it. Two-phase entrance: opacity 0 with no animation
+ * on the mount frame so the frost composites before anything moves, then
+ * `--entered` (double rAF later) runs the fade. Under a view transition
+ * the browser snapshots the sheet in full instead (see the VT block). */
 .mpc-sheet-layer {
 	position: fixed;
 	inset: 0;
@@ -258,6 +266,41 @@
 	background: color-mix(in oklab, var(--bg) 55%, transparent);
 	backdrop-filter: blur(6px);
 	-webkit-backdrop-filter: blur(6px);
+	overscroll-behavior: contain;
+	opacity: 0;
+}
+
+.mpc-sheet-layer--entered {
+	opacity: 1;
+	animation: mpc-sheet-layer-in 180ms ease-out;
+}
+
+.mpc-sheet-layer--entered .mpc-sheet {
+	animation: mpc-sheet-in 220ms var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1));
+}
+
+@keyframes mpc-sheet-layer-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes mpc-sheet-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.98);
+	}
+}
+
+html.gui-view-transition .mpc-sheet-layer {
+	opacity: 1;
+}
+
+html.gui-view-transition .mpc-sheet-layer--entered,
+html.gui-view-transition .mpc-sheet-layer--entered .mpc-sheet,
+html.gui-motion-off .mpc-sheet-layer--entered,
+html.gui-motion-off .mpc-sheet-layer--entered .mpc-sheet {
+	animation: none;
 }
 
 .mpc-sheet {
@@ -347,6 +390,9 @@
 	padding: 6px;
 	list-style: none;
 	overflow-y: auto;
+	/* The list owns its wheel: at either edge the chain stops here instead
+	 * of scrolling the page behind the modal. */
+	overscroll-behavior: contain;
 }
 
 .mpc-sheet-row {
@@ -494,9 +540,27 @@ html.mpc-vt::view-transition-new(root),
 	mix-blend-mode: normal;
 }
 
+/* One-take timing follows the shared dialog choreography (120ms exit,
+ * 180ms enter after a 32ms beat) on the friction curve. The group must NOT
+ * use the overshooting card spring: that curve drives width/height, so the
+ * overshoot re-rasters both snapshots past their final size every frame
+ * and reads as a bounce-stutter — the reported "一镜到底有点卡". On hosts
+ * that also load the desktop sheets these duplicate its rules with the
+ * same values; on hosts without them, they are the only copy. */
 ::view-transition-group(marketplace-collection) {
-	animation-duration: 300ms;
-	animation-timing-function: var(--spring-snappy, cubic-bezier(0.22, 1, 0.36, 1));
+	animation-duration: var(--duration-one-take, 300ms);
+	animation-timing-function: var(--ease-one-take, cubic-bezier(0.2, 0, 0.2, 1));
+}
+
+::view-transition-old(marketplace-collection) {
+	animation-duration: var(--one-take-exit, 120ms);
+	animation-timing-function: var(--ease-dismiss, cubic-bezier(0.8, 0, 0.4, 1));
+}
+
+::view-transition-new(marketplace-collection) {
+	animation-duration: var(--one-take-enter, 180ms);
+	animation-timing-function: var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1));
+	animation-delay: var(--one-take-offset, 32ms);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -504,5 +568,10 @@ html.mpc-vt::view-transition-new(root),
 	.mpc-card:hover {
 		transform: none;
 		transition: none;
+	}
+
+	.mpc-sheet-layer--entered,
+	.mpc-sheet-layer--entered .mpc-sheet {
+		animation: none;
 	}
 }

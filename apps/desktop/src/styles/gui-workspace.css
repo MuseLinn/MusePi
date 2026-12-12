@@ -5110,7 +5110,14 @@
 
 .gui-capability-pane--on {
 	display: block;
-	animation: gui-capability-pane-in 180ms var(--spring) both;
+	/* NO fill-mode, and the keyframes end at `transform: none`: `both` with a
+	 * translateY(0) endpoint left a permanent transform matrix on the pane,
+	 * which is a containing block for fixed descendants — the collection
+	 * sheet's `position: fixed; inset: 0` then covered this tall pane
+	 * instead of the viewport and scrolled away with the list (same no-fill
+	 * contract as `.gui-view-enter`). Portalling the sheet is the sheet's
+	 * own fix; this keeps the pane from trapping the next fixed layer. */
+	animation: gui-capability-pane-in 180ms var(--spring);
 }
 
 @keyframes gui-capability-pane-in {
@@ -5121,7 +5128,7 @@
 
 	to {
 		opacity: 1;
-		transform: translateY(0);
+		transform: none;
 	}
 }
 
