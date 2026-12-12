@@ -85,6 +85,12 @@ The identity owns everything the caller could otherwise override:
 
 Two concurrent creates for the same bot share one in-flight promise, so a double click cannot mint two sessions. A later `session.create { botId }` after the session was closed returns the persisted session, not a new one.
 
+### Conversation parts
+
+One continuous conversation may span several underlying sessions (parts): `bot.json` carries machine fields `currentSessionId` (the live part) and `parts[]` (archived parts, oldest first), written only by the dedicated `setBotCurrentPart` route and carried over untouched by whole-replace `bot.upsert`, like the boolean flags. `findBotSession` prefers the pointer and falls back to the legacy owner scan when it is absent or stale, so older bots need no migration.
+
+`bot.newPart { id }` begins the next part: it refuses with `{ ok: false, reason }` while the current part is streaming or has pending approvals (a switch happens between turns, never through one); otherwise it mints a fresh session under the same identity, archives the outgoing one whole (it stays searchable in the session store), flips the pointer, and seeds the new part with a handoff pack delivered as a hidden `part-handoff` custom message (the previous part's compaction summary plus its ten most recent exchanges, truncated; bot memory continuity rides the resident injection and does not depend on the pack). At an 80%-of-window context-water mark the switch happens automatically at the next quiet moment (deterministic threshold, no judge model; a new run starting meanwhile cancels it). The manage pane's "Start a new part" button uses the same RPC and opens the new part.
+
 ## Listing and grouping
 
 `session.list` rows carry `kind`, `owner` and `agentRole`. The bot's readable name is resolved **daemon-side** at listing time from `bot.json` behind a 3 s name cache, so a client never reads the store itself and a renamed bot shows its new name within the cache window plus one list refresh. A row whose name cannot be read keeps the lane and drops only the name.

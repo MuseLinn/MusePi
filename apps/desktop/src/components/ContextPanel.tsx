@@ -1884,6 +1884,7 @@ export function ContextPanel({
 							onSaved={onBotSaved}
 							onOpenRoutines={() => onViewChange?.("scheduled")}
 							onOpenKnowledge={() => onViewChange?.("notes")}
+							onOpenSession={onOpenSession ? id => onOpenSession(id) : undefined}
 						/>
 					</FadeScroll>
 				) : (

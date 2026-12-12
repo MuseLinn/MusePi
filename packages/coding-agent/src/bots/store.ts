@@ -96,6 +96,21 @@ export interface BotIdentity {
 	 * recently", and so a stale `true` cannot mean "archived since forever".
 	 */
 	archivedAt?: number;
+	/**
+	 * The bot's CURRENT conversation part (a session id). Machine-managed like
+	 * the boolean flags — written only by {@link setBotCurrentPart}, carried
+	 * over by `bot.upsert` — never by identity edits. Absent on bots written
+	 * before parts existed: their current part is the legacy owner-scan pick.
+	 */
+	currentSessionId?: string;
+	/**
+	 * Archived conversation parts, oldest first, excluding the current one.
+	 * A part is one underlying session of the bot's one continuous
+	 * conversation; switching parts archives the outgoing session here (it
+	 * stays in the session store, searchable) instead of deleting it.
+	 * Machine-managed with `currentSessionId`.
+	 */
+	parts?: string[];
 }
 
 /** 一个 bot 可以自己选定的权限档位（与 `tools.approvalMode` 同名同义）。 */
@@ -186,6 +201,13 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	if (typeof identity.archivedAt === "number" && Number.isFinite(identity.archivedAt)) {
 		picked.archivedAt = identity.archivedAt;
 	}
+	if (typeof identity.currentSessionId === "string" && identity.currentSessionId.trim().length > 0) {
+		picked.currentSessionId = identity.currentSessionId;
+	}
+	if (Array.isArray(identity.parts)) {
+		const parts = identity.parts.filter((p): p is string => typeof p === "string" && p.trim().length > 0);
+		if (parts.length > 0) picked.parts = parts;
+	}
 	return picked;
 }
 
@@ -223,6 +245,16 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	// the whole identity unreadable: the bot is still usable either way.
 	if (typeof value.archivedAt === "number" && Number.isFinite(value.archivedAt)) {
 		identity.archivedAt = value.archivedAt;
+	}
+	// Part pointers are machine-managed facts: a malformed entry reads as
+	// "no parts recorded" rather than failing the whole identity, matching
+	// how a bad permission档位 degrades above.
+	if (typeof value.currentSessionId === "string" && value.currentSessionId.trim().length > 0) {
+		identity.currentSessionId = value.currentSessionId;
+	}
+	if (Array.isArray(value.parts)) {
+		const parts = value.parts.filter((p): p is string => typeof p === "string" && p.trim().length > 0);
+		if (parts.length > 0) identity.parts = parts;
 	}
 	return identity;
 }
@@ -457,6 +489,39 @@ export function setBotArchived(
 }
 
 /**
+ * Point the bot at a new current conversation part, archiving the outgoing
+ * one. Its own route for the same reason as the flags: `bot.upsert` replaces
+ * the whole identity, so a rename must never silently reset which session is
+ * current (or resurrect an archived part as current).
+ *
+ * `archivedSessionId` is appended to `parts` once (oldest first); `null`
+ * records a first-ever session without archiving anything. The new current
+ * is dropped from `parts` if a retry ever listed it — parts are history,
+ * the current pointer is not.
+ */
+export function setBotCurrentPart(
+	id: string,
+	archivedSessionId: string | null,
+	newCurrentSessionId: string,
+	agentDir: string = getAgentDir(),
+): BotIdentity {
+	const target = readBot(id, agentDir);
+	if (!target) throw new Error(`unknown bot "${id}"`);
+	if (!newCurrentSessionId.trim()) throw new Error(`bot ${id} needs a current session id`);
+	const parts = [...(target.parts ?? [])].filter(p => p !== newCurrentSessionId);
+	if (archivedSessionId && archivedSessionId !== newCurrentSessionId && !parts.includes(archivedSessionId)) {
+		parts.push(archivedSessionId);
+	}
+	const next: BotIdentity = { ...target, currentSessionId: newCurrentSessionId };
+	if (parts.length > 0) next.parts = parts;
+	else delete next.parts;
+	writeBot(next, agentDir);
+	const stored = readBot(id, agentDir);
+	if (!stored) throw new Error(`bot ${id} vanished while switching parts`);
+	return stored;
+}
+
+/**
  * 复制一个 bot：身份字段与三份人格说明照抄，换一个 id。
  *
  * 不复制的是**记忆与工作目录**：记忆是这次对话的产物，副本应当从干净状态
@@ -490,6 +555,10 @@ export function duplicateBot(
 		private: undefined,
 		// A copied workspace path would put two bots in one folder.
 		workspace: undefined,
+		// Conversation pointers belong to the original's history: a copy
+		// starts its own first part, never pointing at the source's sessions.
+		currentSessionId: undefined,
+		parts: undefined,
 	};
 	writeBot(copy, agentDir);
 	const persona = readBotPersona(sourceId, agentDir);

@@ -810,6 +810,7 @@ export class DaemonServer {
 				botActivity: botId => this.#host.botActivity(botId),
 				onChanged: () => this.#services.get<EventService>("events").broadcastBotsChanged(),
 				ensureBotSession: async botId => (await this.#host.createSession({ botId })).sessionId,
+				startBotPart: botId => this.#host.startNewBotPart(botId, "manual"),
 				sessionIsFresh: sessionId => {
 					const live = this.#host.get(sessionId);
 					if (!live) return true;
@@ -7363,6 +7364,9 @@ export class DaemonServer {
 			}
 			case "bot.get": {
 				return this.#services.get<BotService>("bots").get((params ?? {}) as { id?: unknown });
+			}
+			case "bot.newPart": {
+				return this.#services.get<BotService>("bots").newPart((params ?? {}) as { id?: unknown });
 			}
 			case "bot.upsert": {
 				return this.#services.get<BotService>("bots").upsert((params ?? {}) as Record<string, unknown>);

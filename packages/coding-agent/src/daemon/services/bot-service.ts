@@ -125,6 +125,12 @@ export interface BotServiceDeps {
 	promptOpening?(sessionId: string, text: string): Promise<void>;
 	/** UI language for the kickoff wording, when the host knows it. */
 	uiLanguage?(): string | undefined;
+	/** Begin the bot's next conversation part (archive current, mint a fresh
+	 *  session under the same identity, seed it with a handoff pack). Absent
+	 *  = identity-only mode refuses `bot.newPart`. */
+	startBotPart?(
+		botId: string,
+	): Promise<{ ok: true; sessionId: string; archivedSessionId: string | null } | { ok: false; reason: string }>;
 	/** Person-initiated delegation actions (the GUI's works surface): the host
 	 *  owns live turns, so cancel/resume/abandon/nudge forward to it with the
 	 *  work's own parties as the actor — the person operates, the record
@@ -271,6 +277,7 @@ export class BotService implements DaemonService {
 		"bot.workResume": "workResume",
 		"bot.workAbandon": "workAbandon",
 		"bot.workNudge": "workNudge",
+		"bot.newPart": "newPart",
 		"bot.delete": "delete",
 	} as const;
 
@@ -333,6 +340,11 @@ export class BotService implements DaemonService {
 		// archiving says "this role is finished", and an edit that never mentioned
 		// it must not quietly bring the bot back. Restoring is its own route.
 		if (stored?.archivedAt !== undefined) identity.archivedAt = stored.archivedAt;
+		// Conversation parts are machine-managed facts (written only by the
+		// part-switch route): an identity edit must never reset which
+		// session is current or resurrect an archived part.
+		if (stored?.currentSessionId !== undefined) identity.currentSessionId = stored.currentSessionId;
+		if (stored?.parts !== undefined) identity.parts = stored.parts;
 		writeBot(identity, agentDir);
 		this.#notifyChanged();
 		return { ok: true };
@@ -515,6 +527,25 @@ export class BotService implements DaemonService {
 		} catch (error) {
 			throw new Error(`bot.duplicate: ${error instanceof Error ? error.message : String(error)}`);
 		}
+	}
+
+	/**
+	 * Begin the bot's next conversation part (`bot.newPart`): archive the
+	 * current session whole, mint a fresh one under the same identity and
+	 * seed it with a handoff pack. Refusals carry stable reasons (`busy`,
+	 * `pending-approval`) — a switch happens between turns, never through
+	 * one. Without a host that can mint sessions this refuses as unavailable
+	 * rather than half-switching.
+	 */
+	async newPart(
+		params: { id?: unknown } = {},
+	): Promise<{ ok: true; sessionId: string; archivedSessionId: string | null } | { ok: false; reason: string }> {
+		const botId = assertBotId("bot.newPart", params.id);
+		const start = this.#deps.startBotPart;
+		if (!start) return { ok: false, reason: "unavailable" };
+		const result = await start(botId);
+		if (result.ok) this.#notifyChanged();
+		return result;
 	}
 
 	/**

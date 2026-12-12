@@ -11,6 +11,7 @@ import {
 	readBot,
 	readBotPersona,
 	resolveBotWorkspace,
+	setBotCurrentPart,
 	writeBot,
 } from "./store";
 
@@ -59,6 +60,43 @@ describe("bots store", () => {
 	it("refuses an id that would escape the bots directory", () => {
 		const agentDir = tempAgentDir();
 		expect(() => writeBot({ id: "../escape", name: "x" }, agentDir)).toThrow(/invalid bot id/i);
+	});
+});
+
+describe("bot conversation parts", () => {
+	it("archives the outgoing part once and points current at the new session", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin", preset: "chat" }, agentDir);
+		setBotCurrentPart("marvin", null, "s1", agentDir);
+		let stored = readBot("marvin", agentDir);
+		expect(stored?.currentSessionId).toBe("s1");
+		expect(stored?.parts).toBeUndefined();
+		expect(stored?.preset).toBe("chat");
+
+		setBotCurrentPart("marvin", "s1", "s2", agentDir);
+		setBotCurrentPart("marvin", "s1", "s3", agentDir); // retry: no duplicate archive row
+		stored = readBot("marvin", agentDir);
+		expect(stored?.currentSessionId).toBe("s3");
+		expect(stored?.parts).toEqual(["s1"]);
+	});
+
+	it("a whole-replace write that carries parts through keeps them (upsert contract)", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin", preset: "chat" }, agentDir);
+		setBotCurrentPart("marvin", null, "s1", agentDir);
+		setBotCurrentPart("marvin", "s1", "s2", agentDir);
+		const current = readBot("marvin", agentDir)!;
+		writeBot({ ...current, name: "Marvin II" }, agentDir);
+		const stored = readBot("marvin", agentDir);
+		expect(stored?.name).toBe("Marvin II");
+		expect(stored?.currentSessionId).toBe("s2");
+		expect(stored?.parts).toEqual(["s1"]);
+	});
+
+	it("rejects an empty current session id", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+		expect(() => setBotCurrentPart("marvin", null, " ", agentDir)).toThrow(/current session id/);
 	});
 });
 
