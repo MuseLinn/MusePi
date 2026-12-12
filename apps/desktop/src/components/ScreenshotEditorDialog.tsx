@@ -1,4 +1,5 @@
 import { isTopModal, t, useModalFocus } from "@musepi/client-core";
+import { measureTextWidth, TEXT_FONT_STACK, wrapTextLines } from "@musepi/client-core/src/lib/sketch-geometry";
 import {
 	ArrowUpRight,
 	Check,
@@ -36,7 +37,6 @@ import {
 	type ShotStroke,
 	type ShotTool,
 } from "../lib/screenshot-editor-utils";
-import { measureTextWidth, TEXT_FONT_STACK, wrapTextLines } from "../lib/sketch-geometry";
 
 /**
  * System screenshot annotator — capture → markup → composer chip.

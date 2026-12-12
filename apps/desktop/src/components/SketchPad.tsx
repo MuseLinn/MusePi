@@ -1,4 +1,28 @@
 import { isTopModal, t, useModalFocus } from "@musepi/client-core";
+import {
+	acceptsShapeDrag,
+	caretWrapWidth,
+	MIN_DRAG,
+	measureTextWidth,
+	outlinePoints,
+	type ShapeTool,
+	scalePoints,
+	shiftPoints,
+	strokeBox,
+	strokeExtent,
+	TEXT_DEFAULT_W,
+	TEXT_FONT_STACK,
+	type Tool,
+	textAutoBox,
+	textFontSize,
+} from "@musepi/client-core/src/lib/sketch-geometry";
+import {
+	nextStrokeId,
+	type SketchScene,
+	type SketchStroke,
+	sceneStrokesFor,
+	serializeScene,
+} from "@musepi/client-core/src/lib/sketch-scene";
 import type Konva from "konva";
 import {
 	ArrowUpRight,
@@ -26,30 +50,6 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Arrow, Ellipse, Image as KonvaImage, Layer, Line, Rect, Stage, Text } from "react-konva";
 import { useConfirm } from "../lib/prompt-dialog";
-import {
-	acceptsShapeDrag,
-	caretWrapWidth,
-	MIN_DRAG,
-	measureTextWidth,
-	outlinePoints,
-	type ShapeTool,
-	scalePoints,
-	shiftPoints,
-	strokeBox,
-	strokeExtent,
-	TEXT_DEFAULT_W,
-	TEXT_FONT_STACK,
-	type Tool,
-	textAutoBox,
-	textFontSize,
-} from "../lib/sketch-geometry";
-import {
-	nextStrokeId,
-	type SketchScene,
-	type SketchStroke,
-	sceneStrokesFor,
-	serializeScene,
-} from "../lib/sketch-scene";
 
 /**
  * SketchPad (Codex 绘画 parity) — a lightweight drawing overlay launched

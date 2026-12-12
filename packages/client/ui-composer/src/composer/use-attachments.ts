@@ -1,12 +1,17 @@
 import { arrayMove } from "@dnd-kit/sortable";
 import type { RpcClient } from "@musepi/client-core";
 import { fileUrlFromPath } from "@musepi/client-core";
+import {
+	imageDataUrlSize,
+	readAutoResizeImages,
+	readFileAsDataURL,
+	resizeImageDataUrl,
+} from "@musepi/client-core/src/lib/image-resize";
+import { parseSketchScene, type SketchScene, sceneHasImage } from "@musepi/client-core/src/lib/sketch-scene";
+import { type AddToChatFile, registerAddToChatFiles } from "@musepi/client-ui-composer/src/composer/add-to-chat";
 import { ordinalMentionLabel } from "@musepi/client-ui-composer/src/composer/mention-token";
 import type { AttachmentPutResult } from "@musepi/pi-wire";
 import { useEffect, useRef, useState } from "react";
-import { imageDataUrlSize, readAutoResizeImages, readFileAsDataURL, resizeImageDataUrl } from "@musepi/client-core/src/lib/image-resize";
-import { parseSketchScene, type SketchScene, sceneHasImage } from "../../lib/sketch-scene";
-import { type AddToChatFile, registerAddToChatFiles } from "@musepi/client-ui-composer/src/composer/add-to-chat";
 
 /**
  * One attachment chip.

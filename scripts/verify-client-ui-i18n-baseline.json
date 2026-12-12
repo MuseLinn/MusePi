@@ -34,7 +34,7 @@
   "apps/desktop/src/lib/companion-effects.tsx": 1,
   "apps/desktop/src/lib/notify.ts": 2,
   "apps/desktop/src/lib/remote-access.ts": 5,
-  "apps/desktop/src/lib/sketch-geometry.ts": 1,
+  "packages/client-core/src/lib/sketch-geometry.ts": 1,
   "apps/desktop/src/lib/slot-host.tsx": 1,
   "apps/desktop/src/pet-main.tsx": 1,
   "apps/desktop/src/pin-main.tsx": 7,

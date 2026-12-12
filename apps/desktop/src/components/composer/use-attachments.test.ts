@@ -6,7 +6,7 @@ import {
 	type ComposerAttachment,
 	reorderAttachmentChips,
 	uniqueAttachmentName,
-} from "./use-attachments";
+} from "@musepi/client-ui-composer/src/composer/use-attachments";
 
 const chip = (id: number, kind: "image" | "file", name: string, file?: File): ComposerAttachment => ({
 	id,

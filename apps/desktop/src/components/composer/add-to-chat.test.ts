@@ -1,6 +1,5 @@
 import "../../../test/happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
-import { t } from "../../i18n/index.js";
 import {
 	type AddToChatDraftApi,
 	type AddToChatFile,
@@ -11,6 +10,7 @@ import {
 	registerAddToChatDraft,
 	registerAddToChatFiles,
 } from "@musepi/client-ui-composer/src/composer/add-to-chat";
+import { t } from "../../i18n/index.js";
 
 /** The bridge is the only thing the file menu calls; these fakes stand in for
  *  the composer (draft insertion) and the attachment intake (chip staging).

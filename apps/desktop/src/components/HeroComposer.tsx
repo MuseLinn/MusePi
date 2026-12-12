@@ -5,6 +5,7 @@ import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-att
 import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
 import { templateTabForChip } from "@musepi/client-core/src/lib/creation";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
+import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 import { isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
 import {
 	composeDisplayContextPrompt,
@@ -33,7 +34,25 @@ import {
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import { StartFromPicker } from "@musepi/client-ui-composer/src/composer/start-from-picker";
+import { type ComposerSendPayload, useComposerSurface } from "@musepi/client-ui-composer/src/composer/surface";
+import {
+	attachmentFiles,
+	attachmentImageParts,
+	attachmentVideoSelection,
+	type ComposerAttachment,
+	dataUrlToFile,
+	markSketchChip,
+	nextSketchFileName,
+	useAttachments,
+} from "@musepi/client-ui-composer/src/composer/use-attachments";
+import { useComposerIntake } from "@musepi/client-ui-composer/src/composer/use-composer-intake";
 import { useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
+import {
+	attachPaste,
+	isLongPastedText,
+	saveEditedPaste,
+	useLongTextPaste,
+} from "@musepi/client-ui-composer/src/composer/use-long-text-paste";
 import { HeightMorph, Icon, modLabel, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import { Plus as PlusIcon, X as XIcon } from "lucide";
@@ -44,7 +63,6 @@ import { ComposerFrame } from "../lib/composer-frame";
 import { projectName } from "../lib/electron";
 import { type ModeLabelEntry, resolveModeDescription, resolveModeLabel } from "../lib/mode-label";
 import { projectLabels } from "../lib/project-label";
-import type { SketchScene } from "../lib/sketch-scene";
 import {
 	COMPOSER_INPUT_DOCK_SLOT,
 	HERO_AGENT_PRESET_SLOT,
@@ -82,23 +100,10 @@ import { attachmentChipActions } from "./composer/chip-actions";
 import { CompletionMenus } from "./composer/completion-menus";
 import { DesignStyleSelect } from "./composer/design-styles";
 import { DesignSystemRail } from "./composer/design-system-rail";
-import { type ComposerSendPayload, useComposerSurface } from "./composer/surface";
 import { TemplateRail } from "./composer/template-rail";
-import {
-	attachmentFiles,
-	attachmentImageParts,
-	attachmentVideoSelection,
-	type ComposerAttachment,
-	dataUrlToFile,
-	markSketchChip,
-	nextSketchFileName,
-	useAttachments,
-} from "./composer/use-attachments";
 import { useCompletion } from "./composer/use-completion";
-import { useComposerIntake } from "./composer/use-composer-intake";
 import { lookupSessionTitle, useComposerMarks } from "./composer/use-composer-marks";
 import { useDictation } from "./composer/use-dictation";
-import { attachPaste, isLongPastedText, saveEditedPaste, useLongTextPaste } from "./composer/use-long-text-paste";
 import { VoiceOverlays } from "./composer/voice-overlays";
 import { useVoiceSetupGate } from "./composer/voice-setup";
 import { autosize } from "./composer-autosize";

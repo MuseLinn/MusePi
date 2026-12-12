@@ -7,7 +7,7 @@ import {
 	sceneHasImage,
 	sceneStrokesFor,
 	serializeScene,
-} from "../src/lib/sketch-scene";
+} from "@musepi/client-core/src/lib/sketch-scene";
 
 /** A scene that exercises every stride the board stores: pen triplets (with
  *  pressure), a four-number shape box, a two-number text anchor. */

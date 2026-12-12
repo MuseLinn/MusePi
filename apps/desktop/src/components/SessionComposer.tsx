@@ -13,6 +13,7 @@ import {
 } from "@musepi/client-core/src/lib/prompt-suggestion";
 import { createSendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
+import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 import { isAutoresearchCommand, isDebugCommand, isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
 import {
 	composeDisplayContextPrompt,
@@ -43,6 +44,7 @@ import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards"
 import { SessionModeToggles } from "@musepi/client-ui-composer/src/composer/session-mode-toggles";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import { QueueToggleChip, SwarmChip } from "@musepi/client-ui-composer/src/composer/status-chips";
+import { type ComposerSendPayload, useComposerSurface } from "@musepi/client-ui-composer/src/composer/surface";
 import { SwarmCardPreview } from "@musepi/client-ui-composer/src/composer/swarm-card-preview";
 import type {
 	UsageActiveAccountView,
@@ -53,8 +55,28 @@ import type {
 	UsageUnreportedAccountView,
 } from "@musepi/client-ui-composer/src/composer/usage-panel";
 import { fmtQuotaDuration, UsagePanelCard } from "@musepi/client-ui-composer/src/composer/usage-panel";
+import {
+	attachmentFileChips,
+	attachmentImageParts,
+	attachmentsFromWireImages,
+	attachmentVideoSelection,
+	dataUrlToFile,
+	markSketchChip,
+	nextSketchFileName,
+	uploadAttachmentFiles,
+	useAttachments,
+} from "@musepi/client-ui-composer/src/composer/use-attachments";
+import { useComposerIntake } from "@musepi/client-ui-composer/src/composer/use-composer-intake";
 import { useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
+import { useDraftPersistence } from "@musepi/client-ui-composer/src/composer/use-draft-persistence";
 import { useInputHistory } from "@musepi/client-ui-composer/src/composer/use-input-history";
+import {
+	attachPaste,
+	isLongPastedText,
+	saveEditedPaste,
+	useLongTextPaste,
+} from "@musepi/client-ui-composer/src/composer/use-long-text-paste";
+import { useModes } from "@musepi/client-ui-composer/src/composer/use-modes";
 import { useSessionDesignSystem } from "@musepi/client-ui-composer/src/composer/use-session-design-system";
 import { eventMatches, HeightMorph, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
@@ -66,7 +88,6 @@ import type { CompanionMood, CompanionState } from "../lib/companion";
 import { ComposerFrame } from "../lib/composer-frame";
 import { tapFeedback } from "../lib/haptic";
 import type { SessionUsageSnapshot } from "../lib/session-usage-types";
-import type { SketchScene } from "../lib/sketch-scene";
 import {
 	COMPOSER_ACTIVITY_SLOT,
 	COMPOSER_ATTACHMENTS_SLOT,
@@ -103,25 +124,9 @@ import { CompletionMenus, SlashNotice } from "./composer/completion-menus";
 import { ContextUsageCard } from "./composer/context-dialog";
 import { DesignStyleSelect } from "./composer/design-styles";
 import { SlashCommandTip } from "./composer/slash-command-tip";
-import { type ComposerSendPayload, useComposerSurface } from "./composer/surface";
-import {
-	attachmentFileChips,
-	attachmentImageParts,
-	attachmentsFromWireImages,
-	attachmentVideoSelection,
-	dataUrlToFile,
-	markSketchChip,
-	nextSketchFileName,
-	uploadAttachmentFiles,
-	useAttachments,
-} from "./composer/use-attachments";
 import { useCompletion } from "./composer/use-completion";
-import { useComposerIntake } from "./composer/use-composer-intake";
 import { lookupSessionTitle, useComposerMarks } from "./composer/use-composer-marks";
 import { useDictation } from "./composer/use-dictation";
-import { useDraftPersistence } from "./composer/use-draft-persistence";
-import { attachPaste, isLongPastedText, saveEditedPaste, useLongTextPaste } from "./composer/use-long-text-paste";
-import { useModes } from "./composer/use-modes";
 import { VoiceOverlays } from "./composer/voice-overlays";
 import { useVoiceSetupGate } from "./composer/voice-setup";
 import { autosize } from "./composer-autosize";

@@ -1,4 +1,4 @@
-import { measureTextWidth, TEXT_FONT_STACK, wrapTextLines } from "./sketch-geometry";
+import { measureTextWidth, TEXT_FONT_STACK, wrapTextLines } from "@musepi/client-core/src/lib/sketch-geometry";
 
 export interface RgbaPixel {
 	r: number;

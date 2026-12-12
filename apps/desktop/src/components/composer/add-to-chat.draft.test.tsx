@@ -1,10 +1,15 @@
 import "../../../test/happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ComposerEditorHandle } from "@musepi/client-core/src/components/composer/composer-editor-types";
+import {
+	type AddToChatKey,
+	addFileToChat,
+	addToChatUnavailableReason,
+	registerAddToChatFiles,
+} from "@musepi/client-ui-composer/src/composer/add-to-chat";
+import { useComposerIntake } from "@musepi/client-ui-composer/src/composer/use-composer-intake";
 import { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { type AddToChatKey, addFileToChat, addToChatUnavailableReason, registerAddToChatFiles } from "@musepi/client-ui-composer/src/composer/add-to-chat";
-import { useComposerIntake } from "./use-composer-intake";
 
 /**
  * The composer side of "Add to chat": the intake publishes the draft

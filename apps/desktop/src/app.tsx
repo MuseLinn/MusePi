@@ -80,7 +80,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { ConnectDialog } from "./components/ConnectDialog";
 import { ConnectionGate } from "./components/ConnectionGate";
 import type { CreationMessage } from "./components/CreationModeRow";
-import { uploadAttachmentFiles } from "./components/composer/use-attachments";
+import { uploadAttachmentFiles } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { ErrorBoundary, RegionBoundary } from "./components/ErrorBoundary";
 import { GettingStartedCapsule } from "./components/GettingStartedCapsule";
 import {

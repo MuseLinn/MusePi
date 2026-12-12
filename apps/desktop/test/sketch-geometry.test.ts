@@ -20,7 +20,7 @@ import {
 	textFontSize,
 	textLineHeight,
 	wrapTextLines,
-} from "../src/lib/sketch-geometry";
+} from "@musepi/client-core/src/lib/sketch-geometry";
 
 /**
  * Measurer stubs. The real one is canvas-backed (`measureTextWidth`), which a

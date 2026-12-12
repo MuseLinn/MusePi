@@ -1,7 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
+import type { TodoPhaseView } from "@musepi/client-ui-composer/src/composer/todo-panel";
 import type { SessionModeProjection } from "@musepi/pi-wire";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { TodoPhaseView } from "@musepi/client-ui-composer/src/composer/todo-panel";
 
 /** session.modes wire shape (TUI /goal /plan parity). */
 export interface ComposerModes {

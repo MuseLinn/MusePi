@@ -11,8 +11,8 @@
  */
 import { type ComponentProps, type ReactNode, useCallback, useState } from "react";
 import { registerHostModule } from "../lib/host-modules";
-import { type ComposerSurface, ComposerSurfaceContext, createSurfaceSend } from "./composer/surface";
-import { useAttachments } from "./composer/use-attachments";
+import { type ComposerSurface, ComposerSurfaceContext, createSurfaceSend } from "@musepi/client-ui-composer/src/composer/surface";
+import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { HeroComposer } from "./HeroComposer";
 import { SessionComposer, type SessionComposerProps } from "./SessionComposer";
 

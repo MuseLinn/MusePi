@@ -1,9 +1,9 @@
 import type { EditorMark, MentionPreview } from "@musepi/client-core/src/components/composer/composer-editor-types";
 import { resolveMentionChip } from "@musepi/client-ui-composer/src/composer/mention-token";
+import { HL_CLASS, parseHighlightSpans } from "@musepi/client-ui-composer/src/composer/token-spans";
+import type { ComposerAttachment } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { t, useLocale } from "../../i18n/index.js";
-import { HL_CLASS, parseHighlightSpans } from "@musepi/client-ui-composer/src/composer/token-spans";
-import type { ComposerAttachment } from "./use-attachments";
 
 /** Session id → title for the chips a `@history://` token paints. Cached for
  *  the process: a title changes when someone renames a session, which is not

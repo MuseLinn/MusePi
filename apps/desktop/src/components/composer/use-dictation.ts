@@ -1,8 +1,8 @@
 import type { RpcClient } from "@musepi/client-core";
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { applyDictationPostprocess, shouldSkipEnhance } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { registerGlobalDictationTarget } from "@musepi/client-core/src/lib/global-dictation-target";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import {
 	cancelActiveDictation,
 	evaluateSubmitTrigger,
