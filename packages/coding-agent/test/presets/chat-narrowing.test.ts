@@ -77,16 +77,20 @@ describe("chat preset tool narrowing", () => {
 		expect(rev13?.settings?.["compaction.enabled"]).toBe(false);
 		expect(rev13?.settings?.["tools.disabled"]).toContain("web_search");
 		expect(rev13?.settings?.["tools.disabled"]).toContain("request_login");
-		expect(BUILTIN_TEMPLATE_REVISION).toBe(14);
+		const rev14 = LEGACY_TEMPLATES[14]?.chat;
+		expect(rev14).toBeDefined();
+		expect(rev14?.settings?.["tools.disabled"]).not.toContain("web_search");
+		expect(rev14?.settings?.["tools.disabled"]).not.toContain("terminal_open");
+		expect(BUILTIN_TEMPLATE_REVISION).toBe(15);
 	});
 
-	it("upgrades an unedited revision-13 chat file to the web-capable recipe", () => {
-		const rev13 = LEGACY_TEMPLATES[13]?.chat;
-		if (!rev13) throw new Error("revision 13 chat snapshot is missing");
+	it("upgrades an unedited revision-14 chat file and denies the terminal tools", () => {
+		const rev14 = LEGACY_TEMPLATES[14]?.chat;
+		if (!rev14) throw new Error("revision 14 chat snapshot is missing");
 		const dir = mkdtempSync(path.join(os.tmpdir(), "musepi-chat-preset-"));
 		try {
 			const file = modeFilePath(dir, "chat");
-			writeFileSync(file, `${JSON.stringify({ ...rev13, builtinRevision: 13 }, null, 2)}\n`, "utf8");
+			writeFileSync(file, `${JSON.stringify({ ...rev14, builtinRevision: 14 }, null, 2)}\n`, "utf8");
 
 			ensureModeTemplates(dir);
 
@@ -97,6 +101,8 @@ describe("chat preset tool narrowing", () => {
 			expect(upgraded.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
 			expect(upgraded.settings["tools.disabled"]).toContain("present");
 			expect(upgraded.settings["tools.disabled"]).toContain("request_login");
+			expect(upgraded.settings["tools.disabled"]).toContain("terminal_open");
+			expect(upgraded.settings["tools.disabled"]).toContain("user_terminal_read");
 			expect(upgraded.settings["tools.disabled"]).not.toContain("web_search");
 			expect(upgraded.settings["compaction.enabled"]).toBeUndefined();
 		} finally {

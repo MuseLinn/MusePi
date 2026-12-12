@@ -1,11 +1,12 @@
 import { Terminal } from "@xterm/xterm";
 import type { ReactNode } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { t, useSystemTheme } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { animateFlip, captureRectsByKey, type FlipPoint } from "../lib/flip";
+import { useConfirm } from "../lib/prompt-dialog";
 import { moveTabBefore } from "../lib/terminal-tab-order";
 
 /**
@@ -20,6 +21,23 @@ interface TabEntry {
 	/** Working dir this tab's pty spawns in (may differ per tab). */
 	cwd: string;
 	label: string;
+	/** Daemon terminal id for agent-owned tabs (attach, never re-open). */
+	terminalId?: string;
+	/** Who controls an agent tab right now (drives the hand-back chip). */
+	control?: "agent" | "user";
+	agentReleased?: boolean;
+}
+
+/** One row of the daemon's `terminal.list` answer. */
+interface DaemonTerminalInfo {
+	id: string;
+	sessionId?: string;
+	origin: "user" | "agent";
+	control: "agent" | "user";
+	title: string;
+	cwd: string;
+	state: "running" | "exited";
+	agentReleased: boolean;
 }
 
 const TABS_KEY_PREFIX = "musepi-gui-terminal-tabs-";
@@ -143,11 +161,17 @@ function TerminalTab({
 	cwd,
 	active,
 	onLabel,
+	terminalId,
+	onControlChange,
 }: {
 	rpc: RpcClient;
 	cwd: string;
 	active: boolean;
 	onLabel(label: string): void;
+	/** When set, attach to this daemon terminal instead of opening a fresh pty. */
+	terminalId?: string;
+	/** Control/release changes from daemon state events, for the tab strip. */
+	onControlChange?(control: "agent" | "user", agentReleased: boolean): void;
 }): ReactNode {
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const termIdRef = useRef<string | null>(null);
@@ -167,6 +191,21 @@ function TerminalTab({
 	// the shared musepi-gui-insert-text channel (openchamber attach-selection
 	// parity — no separate transport).
 	const [selection, setSelection] = useState("");
+	// Agent-tab control state (daemon `terminal-state` events are authoritative).
+	const [control, setControl] = useState<"agent" | "user" | undefined>(undefined);
+	const [agentReleased, setAgentReleased] = useState(false);
+	const { confirm } = useConfirm();
+	// Last real user gesture inside the terminal (key/pointer/paste/IME). The
+	// daemon treats input shortly after one as `typed` — xterm reports
+	// protocol answers, focus reports and wheel input through the same data
+	// event, and none of those should take an agent terminal over.
+	const lastGestureAtRef = useRef(0);
+	// Read through a ref: the creation effect must not re-run (it would
+	// re-attach / re-open the pty) just because the parent re-rendered.
+	const onControlChangeRef = useRef(onControlChange);
+	useEffect(() => {
+		onControlChangeRef.current = onControlChange;
+	}, [onControlChange]);
 
 	useEffect(() => {
 		const host = hostRef.current;
@@ -196,9 +235,22 @@ function TerminalTab({
 			setSelection(term.getSelection());
 		});
 		const unsub = rpc.addEventListener((event: StreamEvent) => {
-			const p = event.payload as { id?: string; data?: string; code?: number; message?: string } | null;
+			const p = event.payload as {
+				id?: string;
+				data?: string;
+				code?: number;
+				message?: string;
+				control?: string;
+				agentReleased?: boolean;
+			} | null;
 			if (!p?.id || p.id !== termIdRef.current || disposed) return;
-			if (event.kind === "terminal-output" && typeof p.data === "string") {
+			if (event.kind === "terminal-state") {
+				if (p.control === "agent" || p.control === "user") {
+					setControl(p.control);
+					setAgentReleased(p.agentReleased === true);
+					onControlChangeRef.current?.(p.control, p.agentReleased === true);
+				}
+			} else if (event.kind === "terminal-output" && typeof p.data === "string") {
 				term.write(p.data);
 			} else if (event.kind === "terminal-exit") {
 				term.write(`\r\n\x1b[90m[process exited ${p.code ?? 0}]\x1b[0m\r\n`);
@@ -207,23 +259,46 @@ function TerminalTab({
 			}
 		});
 
+		// Real gestures mark following xterm data as typed (the takeover
+		// signal); protocol answers and programmatic paste() stay untyped.
+		const markGesture = (): void => {
+			lastGestureAtRef.current = Date.now();
+		};
+		host.addEventListener("keydown", markGesture);
+		host.addEventListener("pointerdown", markGesture);
+		host.addEventListener("paste", markGesture);
+		host.addEventListener("compositionend", markGesture);
+
 		const onData = (data: string): void => {
 			const id = termIdRef.current;
 			if (!id) return;
-			void rpc.request("terminal.input", { id, data }).catch(() => {});
+			const typed = Date.now() - lastGestureAtRef.current < 600;
+			void rpc.request("terminal.input", { id, data, typed }).catch(() => {});
 		};
 		term.onData(onData);
 
-		void rpc
-			.request<{ id: string }>("terminal.open", { cwd, cols: term.cols, rows: term.rows })
-			.then((res: { id: string }) => {
-				if (disposed) {
-					void rpc.request("terminal.close", { id: res.id }).catch(() => {});
-					return;
-				}
-				termIdRef.current = res.id;
-			})
-			.catch(err => setError(err instanceof Error ? err.message : String(err)));
+		if (terminalId) {
+			// Agent tab: subscribe to the existing daemon terminal; the daemon
+			// replays its raw tail as the first output burst.
+			termIdRef.current = terminalId;
+			void rpc
+				.request("terminal.attach", { id: terminalId })
+				.then(() => {
+					if (disposed) void rpc.request("terminal.detach", { id: terminalId }).catch(() => {});
+				})
+				.catch(err => setError(err instanceof Error ? err.message : String(err)));
+		} else {
+			void rpc
+				.request<{ id: string }>("terminal.open", { cwd, cols: term.cols, rows: term.rows })
+				.then((res: { id: string }) => {
+					if (disposed) {
+						void rpc.request("terminal.close", { id: res.id }).catch(() => {});
+						return;
+					}
+					termIdRef.current = res.id;
+				})
+				.catch(err => setError(err instanceof Error ? err.message : String(err)));
+		}
 
 		const onResize = (): void => {
 			const id = termIdRef.current;
@@ -255,8 +330,17 @@ function TerminalTab({
 			disposed = true;
 			unsub();
 			ro?.disconnect();
+			host.removeEventListener("keydown", markGesture);
+			host.removeEventListener("pointerdown", markGesture);
+			host.removeEventListener("paste", markGesture);
+			host.removeEventListener("compositionend", markGesture);
 			const id = termIdRef.current;
-			if (id) void rpc.request("terminal.close", { id }).catch(() => {});
+			if (id) {
+				// Agent tabs detach (the process lives on for its owner's next
+				// visit); explicit tab close is the panel's RPC, not unmount's.
+				if (terminalId) void rpc.request("terminal.detach", { id }).catch(() => {});
+				else void rpc.request("terminal.close", { id }).catch(() => {});
+			}
 			termIdRef.current = null;
 			termRef.current = null;
 			term.dispose();
@@ -306,8 +390,21 @@ function TerminalTab({
 		onLabelRef.current = onLabel;
 	}, [onLabel]);
 	useEffect(() => {
-		if (cwd) onLabelRef.current(`${baseName(cwd)}`);
-	}, [cwd]);
+		// Agent tabs keep their daemon title; only fresh ptys follow the cwd.
+		if (cwd && !terminalId) onLabelRef.current(`${baseName(cwd)}`);
+	}, [cwd, terminalId]);
+
+	const handBack = async (): Promise<void> => {
+		const id = termIdRef.current;
+		if (!id) return;
+		const first = await rpc.request<{ state?: string }>("terminal.handBack", { id }).catch(() => null);
+		if (first?.state === "needs-confirmation") {
+			const ok = await confirm(t("tools.terminalHandBackConfirm"), t("tools.terminalHandBack"));
+			if (!ok) return;
+			await rpc.request("terminal.handBack", { id, confirmed: true }).catch(() => {});
+		}
+		// The daemon's terminal-state event flips the chip off.
+	};
 
 	if (error) {
 		return (
@@ -321,6 +418,17 @@ function TerminalTab({
 	return (
 		<div className="gui-terminal-wrap">
 			<div ref={hostRef} className="gui-terminal-host" style={{ display: active ? "block" : "none" }} />
+			{terminalId && control === "user" && !agentReleased ? (
+				<button
+					type="button"
+					className="gui-terminal-attach gui-terminal-handback"
+					onClick={() => void handBack()}
+					aria-label={t("tools.terminalHandBack")}
+					title={t("tools.terminalHandBack")}
+				>
+					<span>{t("tools.terminalHandBack")}</span>
+				</button>
+			) : null}
 			{selection ? (
 				<button
 					type="button"
@@ -346,12 +454,15 @@ export function TerminalPanel({
 	rpc,
 	cwd,
 	onAllClosed,
+	sessionId,
 }: {
 	rpc: RpcClient;
 	cwd: string;
 	/** Last tab closed → fold the whole dock (the panel stays mounted, so
 	 *  a fresh tab is re-seeded and survives the toggle). */
 	onAllClosed?: () => void;
+	/** Session whose agent terminals join the tab strip (discovered live). */
+	sessionId?: string;
 }): ReactNode {
 	// Tabs seed from the project's remembered cwd list (fresh session =
 	// same tab set as fresh pties; the pties themselves are always new).
@@ -380,7 +491,12 @@ export function TerminalPanel({
 
 	// Persist the tab cwd list whenever it changes (closing the dock keeps
 	// pties alive, so this effect — not onAllClosed — is the save point).
-	const tabCwds = tabs.map(x => x.cwd).join("\u0000");
+	// Agent tabs are daemon-owned processes, not remembered shells: they
+	// reappear from terminal.list next visit, never from this list.
+	const tabCwds = tabs
+		.filter(x => !x.terminalId)
+		.map(x => x.cwd)
+		.join("\u0000");
 	useEffect(() => {
 		writeRememberedCwds(cwd, tabCwds.split("\u0000"));
 	}, [cwd, tabCwds]);
@@ -397,6 +513,71 @@ export function TerminalPanel({
 		setActive(1000);
 	}
 
+	// Agent terminals discovered live: the agent opens one at any time, so
+	// the panel polls terminal.list (and merges terminal-state events) while
+	// mounted for a session. Tabs for vanished agent terminals drop out;
+	// user tabs are never touched by discovery.
+	const tabsStateRef = useRef(tabs);
+	useEffect(() => {
+		tabsStateRef.current = tabs;
+	}, [tabs]);
+
+	const mergeDaemonTerminals = useCallback((infos: readonly DaemonTerminalInfo[]): void => {
+		const agents = infos.filter(info => info.origin === "agent" && !info.agentReleased);
+		const aliveIds = new Set(agents.map(info => info.id));
+		let next = tabsStateRef.current.filter(tab => !tab.terminalId || aliveIds.has(tab.terminalId));
+		for (const info of agents) {
+			const idx = next.findIndex(tab => tab.terminalId === info.id);
+			if (idx === -1) {
+				next = [
+					...next,
+					{
+						key: seq.current++,
+						cwd: info.cwd,
+						label: info.title,
+						terminalId: info.id,
+						control: info.control,
+						agentReleased: info.agentReleased,
+					},
+				];
+			} else {
+				next = next.map((tab, i) =>
+					i === idx
+						? { ...tab, label: info.title, control: info.control, agentReleased: info.agentReleased }
+						: tab,
+				);
+			}
+		}
+		if (next.length > 0 && next !== tabsStateRef.current) setTabs(next);
+	}, []);
+
+	useEffect(() => {
+		if (!rpc || !sessionId) return;
+		let disposed = false;
+		const discover = (): void => {
+			void rpc
+				.request<{ terminals?: DaemonTerminalInfo[] }>("terminal.list", { sessionId })
+				.then(res => {
+					if (!disposed) mergeDaemonTerminals(res?.terminals ?? []);
+				})
+				.catch(() => {});
+		};
+		discover();
+		const timer = window.setInterval(discover, 5000);
+		const unsub = rpc.addEventListener((event: StreamEvent) => {
+			if (event.kind !== "terminal-state") return;
+			const p = event.payload as { sessionId?: string; id?: string } | null;
+			if (!p?.id) return;
+			if (p.sessionId !== undefined && p.sessionId !== sessionId) return;
+			discover();
+		});
+		return () => {
+			disposed = true;
+			window.clearInterval(timer);
+			unsub();
+		};
+	}, [rpc, sessionId, mergeDaemonTerminals]);
+
 	const newTab = (dir: string): void => {
 		const key = seq.current++;
 		setTabs(ts => [...ts, { key, cwd: dir, label: baseName(dir) || "shell" }]);
@@ -404,6 +585,12 @@ export function TerminalPanel({
 	};
 
 	const closeTab = (key: number): void => {
+		const closing = tabs.find(x => x.key === key);
+		if (closing?.terminalId) {
+			// Explicit user close kills the agent terminal; unmount alone
+			// (reseed, dock toggle) only detaches.
+			void rpc.request("terminal.close", { id: closing.terminalId }).catch(() => {});
+		}
 		if (tabCountRef.current <= 1) {
 			// Closing the last tab folds the dock; a fresh tab is seeded so
 			// reopening the panel has a ready terminal.
@@ -490,6 +677,9 @@ export function TerminalPanel({
 					>
 						<Icon name="terminal-box" className="h-3.5 w-3.5 shrink-0" />
 						<span className="truncate">{tab.label}</span>
+						{tab.terminalId ? (
+							<span className="gui-terminal-tab-agent">{t("tools.terminalAgentMark")}</span>
+						) : null}
 						<button
 							type="button"
 							aria-label={t("settings.close")}
@@ -524,7 +714,11 @@ export function TerminalPanel({
 						rpc={rpc}
 						cwd={tab.cwd}
 						active={tab.key === active}
+						terminalId={tab.terminalId}
 						onLabel={label => setTabs(ts => ts.map(x => (x.key === tab.key ? { ...x, label } : x)))}
+						onControlChange={(control, agentReleased) =>
+							setTabs(ts => ts.map(x => (x.key === tab.key ? { ...x, control, agentReleased } : x)))
+						}
 					/>
 				))}
 			</div>

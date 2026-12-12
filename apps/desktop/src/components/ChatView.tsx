@@ -5899,7 +5899,12 @@ export function ChatView({
 						</div>
 					)}
 					{terminalPanelMounted && (
-						<TerminalPanel rpc={rpc} cwd={store?.cwd ?? project ?? ""} onAllClosed={onCloseTerminal} />
+						<TerminalPanel
+							rpc={rpc}
+							cwd={store?.cwd ?? project ?? ""}
+							sessionId={store?.sessionId}
+							onAllClosed={onCloseTerminal}
+						/>
 					)}
 				</div>
 			</div>

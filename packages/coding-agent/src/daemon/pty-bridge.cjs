@@ -104,7 +104,7 @@ function handle(msg) {
 					shells.delete(id);
 					send({ kind: "exit", id, code: exitCode });
 				});
-				send({ kind: "open", id, ok: true });
+				send({ kind: "open", id, ok: true, pid: proc.pid });
 				break;
 			}
 			case "input":

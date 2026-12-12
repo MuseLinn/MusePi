@@ -23,6 +23,8 @@ export type TerminalBackendType = "bun-pty" | "node-pty";
 /** 一个打开终端会话的句柄（provider 实现返回，形状与原
  *  terminal-provider.ts 的 TerminalHandle 逐字段一致）。 */
 export interface TerminalHandle {
+	/** OS process id of the top-level shell, when the provider reports it. */
+	pid?: number;
 	/** Send input (data / resize / close). */
 	write(data: string): void;
 	/** Resize cols/rows. */

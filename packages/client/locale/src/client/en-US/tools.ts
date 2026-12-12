@@ -2070,6 +2070,10 @@ export const tools = {
 	"tools.userOwnedHint": "Agent browser actions are stopped; hand it back to let the agent continue",
 	"tools.browserHandBack": "Hand back",
 	"tools.browserHandBackHint": "Give this tab back to the agent",
+	"tools.terminalHandBack": "Hand back to agent",
+	"tools.terminalHandBackConfirm":
+		"A program may be running in this terminal; after hand-back the agent's input goes to it. Hand back anyway?",
+	"tools.terminalAgentMark": "Agent",
 	"tools.browserTakeoverHint": "Take this tab and drive it yourself",
 	"tools.browserTakeoverPending": "Taking over…",
 	"tools.browserBlockedHint": "The agent is driving this page — take over to click",

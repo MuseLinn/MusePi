@@ -50,6 +50,16 @@ import { ReadTool } from "./read";
 import { RequestLoginTool } from "./request-login";
 import { RequestSecretTool } from "./request-secret";
 import { SecurityScanTool } from "./security-scan";
+import {
+	TerminalCloseTool,
+	TerminalListTool,
+	TerminalOpenTool,
+	TerminalReadTool,
+	TerminalSendTool,
+	TerminalSignalTool,
+	UserTerminalListTool,
+	UserTerminalReadTool,
+} from "./terminal";
 import { supportsExternalThinking, ThinkTool } from "./think";
 import { TodoTool } from "./todo";
 import { isToolOwnerActive, pluginProvidesTool, resolveToolImplementation } from "./tool-ownership";
@@ -138,6 +148,14 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	job_list: s => new JobListTool(s),
 	job_kill: s => new JobKillTool(s),
 	job_output: s => new JobOutputTool(s),
+	terminal_open: s => new TerminalOpenTool(s),
+	terminal_send: s => new TerminalSendTool(s),
+	terminal_read: s => new TerminalReadTool(s),
+	terminal_list: s => new TerminalListTool(s),
+	terminal_close: s => new TerminalCloseTool(s),
+	terminal_signal: s => new TerminalSignalTool(s),
+	user_terminal_list: s => new UserTerminalListTool(s),
+	user_terminal_read: s => new UserTerminalReadTool(s),
 	todo: s => new TodoTool(s),
 	knowledge: s => new KnowledgeTool(s),
 	present: s => new PresentTool(s),

@@ -1,4 +1,10 @@
 import type { Settings } from "../../config/settings";
+import {
+	SessionTerminals,
+	setDefaultSessionTerminals,
+	type TerminalDownstream,
+	type TerminalLaunchRequest,
+} from "../session-terminals";
 import { defaultTerminalRegistry, type TerminalRegistry } from "../terminal-registry";
 import type { DaemonService } from "./types";
 
@@ -6,30 +12,35 @@ import type { DaemonService } from "./types";
  * TerminalService — 交互式终端面（L2 宿主服务，P1 抽取）。
  *
  * 能力缝声明（M2-2.4）：
- * - 输入：RPC `terminal.open`（按连接开一个 pty，cwd/cols/rows）、
- *   `terminal.input` / `terminal.resize` / `terminal.close`（按 id 寻址）。
- * - 输出：pty 输出/退出经调用方连接的 envelope 推送（terminal-output /
- *  terminal-exit）；seq 编号沿用 DaemonServer 的共享计数器（依赖注入
- *  nextSeq，保证编号空间与原实现逐点一致）。
- * - 生命周期：桥接表（id → provider handle）为服务内内存态；进程退出随
- *  daemon 消亡。terminal.close 是唯一清理路径（原语义：未知 id 静默
- *  ok，input/resize 未知 id 抛错）。
- *
- * 范围边界：终端 provider 解析（terminal-provider.ts 的 manifest seam →
- *  settings → auto 三级）仍在服务内，但 provider 模块图保持动态 import
- * 懒加载；设置读取经 settings() 依赖（宿主 #settingsForRpc），P1 不搬
- * 设置面。收编第三刀（设计稿 §2）：backend 注册表经 opts.registry
- * 注入（宿主 cordis 根 Context 的 terminal:backends 键提供同一实例），
- * 缺省回落 defaultTerminalRegistry。
+ * - 输入：RPC `terminal.open`（按连接开一个会话终端，cwd/cols/rows，可选
+ *   sessionId/title）、`terminal.attach` / `terminal.input`（含 typed 标记，
+ *   人键入接管的判定在核心层）/ `terminal.resize` / `terminal.close` /
+ *   `terminal.handBack`（三态交还）/ `terminal.list`（按 session 列终端）。
+ * - 输出：pty 输出/退出/状态经订阅连接的 envelope 推送（terminal-output /
+ *   terminal-exit / terminal-state）；seq 编号沿用 DaemonServer 的共享
+ *   计数器（依赖注入 nextSeq，保证编号空间与原实现逐点一致）。
+ * - 生命周期：终端记录与进程归 {@link SessionTerminals} 核心持有——本服务
+ *   只是它的 RPC 面（provider 解析 + envelope 转发），agent 的 `terminal_*`
+ *   工具走同一核心，于是 Agent 开的终端会出现在 GUI dock 里。detach 不杀
+ *   进程；close 是唯一清理路径（原语义：未知 id 静默 ok，input/resize/
+ *   attach/handBack 未知 id 抛错）。
+ * - 范围边界：终端 provider 解析（terminal-provider.ts 的 manifest seam →
+ *   settings → auto 三级）仍在服务内，provider 模块图保持动态 import
+ *   懒加载；设置读取经 settings() 依赖（宿主 #settingsForRpc）。沙箱包裹
+ *   由工具层在创建时决定（confined argv 经 launch 请求传入）。
  */
 export interface TerminalServiceDeps {
-	/** DaemonServer 共享 envelope 序号（terminal-output / terminal-exit
-	 *  沿用原 #eventSeq 编号空间）。 */
+	/** DaemonServer 共享 envelope 序号（terminal-output / terminal-exit /
+	 *  terminal-state 沿用原 #eventSeq 编号空间）。 */
 	nextSeq(): number;
 	/** 向调用方连接推送 envelope（宿主 emitEvent）。 */
 	emit(
 		conn: unknown,
-		envelope: { kind: "terminal-output" | "terminal-exit"; seq: number; payload: Record<string, unknown> },
+		envelope: {
+			kind: "terminal-output" | "terminal-exit" | "terminal-state";
+			seq: number;
+			payload: Record<string, unknown>;
+		},
 	): void;
 	/** 解析设置（宿主 #settingsForRpc；解析失败返回 null，原语义）。 */
 	settings(): Promise<Settings | null>;
@@ -37,24 +48,22 @@ export interface TerminalServiceDeps {
 	prepare?(): Promise<void>;
 }
 
-/** 构造选项（收编第三刀）：backend 注册表注入点——宿主把
- *  terminal:backends 键 provide 进 cordis 根 Context 后，以同一实例
- *  构造本服务；缺省 defaultTerminalRegistry（TUI/测试直构路径）。 */
+/** 构造选项：backend 注册表注入点（缺省回落 defaultTerminalRegistry）与
+ *  核心注入点（缺省自建并登记为进程默认，工具层经同一实例工作）。 */
 export interface TerminalServiceOptions {
 	registry?: TerminalRegistry;
-}
-
-/** 桥接条目：provider handle 的写/处置适配面（原 server 内联形状）。 */
-interface TerminalBridge {
-	write(msg: unknown): Promise<void>;
-	dispose(): void;
+	sessionTerminals?: SessionTerminals;
 }
 
 export class TerminalService implements DaemonService {
 	readonly key = "terminal";
 	readonly routes = {
+		"terminal.attach": "attach",
 		"terminal.close": "close",
+		"terminal.detach": "detach",
+		"terminal.handBack": "handBack",
 		"terminal.input": "input",
+		"terminal.list": "list",
 		"terminal.open": "open",
 		"terminal.resize": "resize",
 	} as const;
@@ -63,44 +72,155 @@ export class TerminalService implements DaemonService {
 	/** backend 注册表（收编第三刀：opts.registry 注入，cordis
 	 *  terminal:backends 键提供的同一实例；缺省共享注册表）。 */
 	readonly #registry: TerminalRegistry;
-	/** Live pty bridges keyed by terminal id（provider 进程/handle 拥有 node-pty）。 */
-	readonly #terminals = new Map<string, TerminalBridge>();
-	#terminalSeq = 0;
+	/** 会话终端核心（RPC 面与 agent 工具共用同一实例）。 */
+	readonly terminals: SessionTerminals;
 
 	constructor(deps: TerminalServiceDeps, opts?: TerminalServiceOptions) {
 		this.#deps = deps;
 		this.#registry = opts?.registry ?? defaultTerminalRegistry;
+		this.terminals =
+			opts?.sessionTerminals ??
+			new SessionTerminals({
+				launch: request => this.#launch(request),
+				sink: (conn, event) => this.#forward(conn, event),
+			});
+		setDefaultSessionTerminals(this.terminals);
 	}
 
-	/** RPC terminal.open：开一个 pty 并把输出接到调用方连接。
-	 *  主后端 bun-pty 原生跑在 Bun daemon 内（无额外进程）；失败回退
-	 *  node pty-bridge 子进程。shell/env 处理对齐 opencode：$SHELL →
-	 *  平台默认，bash/zsh/sh/dash/ksh 登录 shell，TERM/COLORTERM 强制。 */
-	async open(params: { cwd?: string; cols?: number; rows?: number }, conn: unknown): Promise<{ id: string }> {
+	/** Core downstream event → daemon envelope (shared seq space). */
+	#forward(conn: unknown, event: TerminalDownstream): void {
+		switch (event.kind) {
+			case "terminal-output":
+				this.#deps.emit(conn, {
+					kind: "terminal-output",
+					seq: this.#deps.nextSeq(),
+					payload: { id: event.id, data: event.data },
+				});
+				break;
+			case "terminal-exit":
+				this.#deps.emit(conn, {
+					kind: "terminal-exit",
+					seq: this.#deps.nextSeq(),
+					payload: { id: event.id, code: event.code },
+				});
+				break;
+			case "terminal-state":
+				this.#deps.emit(conn, {
+					kind: "terminal-state",
+					seq: this.#deps.nextSeq(),
+					payload: {
+						id: event.id,
+						origin: event.info.origin,
+						control: event.info.control,
+						state: event.info.state,
+						agentReleased: event.info.agentReleased,
+						title: event.info.title,
+						...(event.info.sessionId !== undefined ? { sessionId: event.info.sessionId } : {}),
+					},
+				});
+				break;
+		}
+	}
+
+	/** RPC terminal.open：开一个会话终端并把调用方连接订阅为输出面。 */
+	async open(
+		params: { cwd?: string; cols?: number; rows?: number; sessionId?: string; title?: string },
+		conn: unknown,
+	): Promise<{ id: string }> {
+		const info = await this.terminals.createUserTerminal({
+			cwd: params?.cwd ?? "",
+			cols: params?.cols,
+			rows: params?.rows,
+			sessionId: params?.sessionId,
+			title: params?.title,
+		});
+		this.terminals.attach(info.id, conn);
+		return { id: info.id };
+	}
+
+	/** RPC terminal.attach：订阅已有终端并重放其原始输出尾部。 */
+	async attach(params: { id: string }, conn: unknown): Promise<{ ok: true }> {
+		const id = params?.id ?? "";
+		if (!this.terminals.attach(id, conn)) throw new Error(`Unknown terminal: ${id}`);
+		const tail = this.terminals.rawTail(id);
+		if (tail) {
+			this.#deps.emit(conn, { kind: "terminal-output", seq: this.#deps.nextSeq(), payload: { id, data: tail } });
+		}
+		return { ok: true };
+	}
+
+	/** RPC terminal.detach：取消本连接的订阅（进程继续运行）。 */
+	async detach(params: { id: string }, conn: unknown): Promise<{ ok: true }> {
+		this.terminals.detach(params?.id ?? "", conn);
+		return { ok: true };
+	}
+
+	/** RPC terminal.input：向指定 pty 写数据（未知 id 抛错，原语义）。
+	 *  `typed` 只认人真实键入/粘贴（客户端侧手势标记），协议应答不接管。 */
+	async input(params: { id: string; data?: string; typed?: boolean }): Promise<{ ok: true }> {
+		const id = params?.id ?? "";
+		if (!this.terminals.get(id)) throw new Error(`Unknown terminal: ${id}`);
+		this.terminals.input(id, params?.data ?? "", { typed: params?.typed === true });
+		return { ok: true };
+	}
+
+	/** RPC terminal.resize：改 pty 窗口尺寸（未知 id 抛错，原语义）。 */
+	async resize(params: { id: string; cols?: number; rows?: number }): Promise<{ ok: true }> {
+		const id = params?.id ?? "";
+		if (!this.terminals.get(id)) throw new Error(`Unknown terminal: ${id}`);
+		this.terminals.resize(id, params?.cols ?? 100, params?.rows ?? 30);
+		return { ok: true };
+	}
+
+	/** RPC terminal.close：关 pty 并清记录（未知 id 静默 ok，原语义）。 */
+	async close(params: { id: string }): Promise<{ ok: true }> {
+		await this.terminals.closeTerminal(params?.id ?? "");
+		return { ok: true };
+	}
+
+	/** RPC terminal.list：按 session 列终端（dock 发现 Agent 终端用）。 */
+	async list(params: { sessionId?: string }): Promise<{ terminals: ReturnType<SessionTerminals["list"]> }> {
+		return { terminals: this.terminals.list(params?.sessionId) };
+	}
+
+	/** RPC terminal.handBack：三态交还（returned | needs-confirmation | unavailable）。 */
+	async handBack(params: { id: string; confirmed?: boolean }): Promise<{ state: string }> {
+		const id = params?.id ?? "";
+		if (!this.terminals.get(id)) throw new Error(`Unknown terminal: ${id}`);
+		const state = await this.terminals.handBack(id, params?.confirmed === true);
+		return { state };
+	}
+
+	/**
+	 * 核心 spawner：provider 解析（manifest > settings > auto）与 shell/env
+	 * 处理对齐 opencode（$SHELL → 平台默认，bash/zsh/sh/dash/ksh 登录 shell，
+	 * TERM/COLORTERM 强制）。显式 argv（沙箱包裹后的命令）优先于默认 shell。
+	 */
+	async #launch(request: TerminalLaunchRequest) {
 		await this.#deps.prepare?.();
-		const p = params ?? {};
 		const path = await import("node:path");
 		const fs = await import("node:fs");
-		const id = `term-${++this.#terminalSeq}`;
-		// Resolve the shell + env exactly as the bridge would.
 		const platform = process.platform;
-		const shell = process.env.SHELL || (platform === "win32" ? "powershell.exe" : "bash");
-		const base = path.basename(shell).toLowerCase();
-		const args = ["bash", "zsh", "sh", "dash", "ksh"].includes(base) ? ["-l"] : [];
-		const cwd = p.cwd ?? "";
-		let realCwd = cwd;
+		let command = request.command;
+		let args: string[] = request.args ? [...request.args] : [];
+		if (!command) {
+			command = process.env.SHELL || (platform === "win32" ? "powershell.exe" : "bash");
+			const base = path.basename(command).toLowerCase();
+			args = ["bash", "zsh", "sh", "dash", "ksh"].includes(base) ? ["-l"] : [];
+		}
+		let realCwd = request.cwd;
 		try {
 			if (!realCwd || !fs.statSync(realCwd).isDirectory()) realCwd = process.env.HOME || "/";
 		} catch {
 			realCwd = process.env.HOME || "/";
 		}
-		const cols = p.cols ?? 100;
-		const rows = p.rows ?? 30;
+		const cols = request.cols;
+		const rows = request.rows;
 		const env: Record<string, string> = {
 			...process.env,
 			TERM: "xterm-256color",
 			COLORTERM: "truecolor",
-			SHELL: shell,
+			SHELL: command,
 			COLUMNS: String(cols),
 			LINES: String(rows),
 			// GUI-spawned daemons inherit Electron/node-child artifacts that
@@ -114,6 +234,14 @@ export class TerminalService implements DaemonService {
 			APPLE_SUPPRESS_DEVELOPER_TOOL_POPUP: "1",
 			GIT_TERMINAL_PROMPT: "0",
 		};
+		// Caller environment merges under the protected launch variables.
+		if (request.extraEnv) {
+			for (const [key, value] of Object.entries(request.extraEnv)) {
+				if (key === "TERM" || key === "COLORTERM" || key === "SHELL" || key === "COLUMNS" || key === "LINES")
+					continue;
+				env[key] = value;
+			}
+		}
 		for (const k of [
 			"ELECTRON_RUN_AS_NODE",
 			"NODE_CHANNEL_FD",
@@ -145,66 +273,6 @@ export class TerminalService implements DaemonService {
 			resolveTerminalProvider(settings ?? ({ getRaw: () => undefined } as never), manifestProvider),
 			this.#registry,
 		);
-
-		// Wrap the provider handle to emit daemon events.
-		const handle = await provider.open(realCwd, cols, rows, shell, args, env);
-		const entry: TerminalBridge = {
-			async write(msg: unknown): Promise<void> {
-				const m = msg as { method?: string; params?: Record<string, unknown> };
-				if (m.method === "input") handle.write(String(m.params?.data ?? ""));
-				else if (m.method === "resize")
-					handle.resize(Number(m.params?.cols) || cols, Number(m.params?.rows) || rows);
-				else if (m.method === "close") handle.dispose();
-			},
-			dispose(): void {
-				handle.dispose();
-			},
-		};
-		handle.onData(d =>
-			this.#deps.emit(conn, {
-				kind: "terminal-output",
-				seq: this.#deps.nextSeq(),
-				payload: { id, data: d },
-			}),
-		);
-		handle.onExit(code => {
-			this.#deps.emit(conn, {
-				kind: "terminal-exit",
-				seq: this.#deps.nextSeq(),
-				payload: { id, code: code ?? 0 },
-			});
-		});
-		this.#terminals.set(id, entry);
-		return { id };
-	}
-
-	/** RPC terminal.input：向指定 pty 写数据（未知 id 抛错，原语义）。 */
-	async input(params: { id: string; data?: string }): Promise<{ ok: true }> {
-		const p = params ?? ({} as { id: string });
-		const bridge = this.#terminals.get(p.id);
-		if (!bridge) throw new Error(`Unknown terminal: ${p.id}`);
-		await bridge.write({ method: "input", id: p.id, params: { data: p.data ?? "" } });
-		return { ok: true };
-	}
-
-	/** RPC terminal.resize：改 pty 窗口尺寸（未知 id 抛错，原语义）。 */
-	async resize(params: { id: string; cols?: number; rows?: number }): Promise<{ ok: true }> {
-		const p = params ?? ({} as { id: string });
-		const bridge = this.#terminals.get(p.id);
-		if (!bridge) throw new Error(`Unknown terminal: ${p.id}`);
-		await bridge.write({ method: "resize", id: p.id, params: { cols: p.cols ?? 100, rows: p.rows ?? 30 } });
-		return { ok: true };
-	}
-
-	/** RPC terminal.close：关 pty 并清桥接表（未知 id 静默 ok，原语义）。 */
-	async close(params: { id: string }): Promise<{ ok: true }> {
-		const p = params ?? ({} as { id: string });
-		const bridge = this.#terminals.get(p.id);
-		if (bridge) {
-			await bridge.write({ method: "close", id: p.id, params: {} });
-			bridge.dispose();
-			this.#terminals.delete(p.id);
-		}
-		return { ok: true };
+		return provider.open(realCwd, cols, rows, command, args, env);
 	}
 }

@@ -1,0 +1,1 @@
+Close a visible terminal you control, ending its shell and processes. On a terminal the user controls, this only removes it from your list — the shell keeps running for the user and can no longer be handed back.

@@ -76,6 +76,7 @@ async function spawnBunPty(
 	};
 	const proc = spawn(shell, shellArgs, { cols, rows, cwd, env });
 	return {
+		pid: proc.pid,
 		write: data => proc.write(data),
 		resize: (columns, lines) => proc.resize(columns, lines),
 		dispose: () => proc.kill(),
@@ -166,7 +167,7 @@ async function spawnNodePtyBridge(
 	timeout.unref?.();
 
 	lines.on("line", (line: string) => {
-		let msg: { kind?: string; data?: string; code?: number; message?: string };
+		let msg: { kind?: string; data?: string; code?: number; message?: string; pid?: number };
 		try {
 			msg = JSON.parse(line) as typeof msg;
 		} catch {
@@ -179,6 +180,7 @@ async function spawnNodePtyBridge(
 			case "open":
 				open = true;
 				clearTimeout(timeout);
+				if (typeof msg.pid === "number") handle.pid = msg.pid;
 				resolve(handle);
 				break;
 			case "data":

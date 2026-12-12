@@ -329,7 +329,20 @@
 .gui-terminal-attach:hover {
 	background: color-mix(in oklab, var(--color-accent) 24%, var(--color-surface-raised));
 }
+/* Hand-back chip mirrors the attach chip on the left edge so both can show. */
+.gui-terminal-handback {
+	left: 16px;
+	right: auto;
+}
 .gui-terminal-attach .oc-icon {
+	color: var(--color-accent);
+}
+
+.gui-terminal-tab-agent {
+	flex: none;
+	font-size: 9px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
 	color: var(--color-accent);
 }
 

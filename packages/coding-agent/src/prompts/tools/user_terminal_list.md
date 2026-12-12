@@ -1,0 +1,1 @@
+List the terminals the user controls in this session (their own dock terminals, plus agent terminals they have taken over), with starting directory and whether a command is running. Read-only; never writes. Subagents cannot use it.

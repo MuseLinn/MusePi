@@ -5815,12 +5815,25 @@ export class DaemonServer {
 				// 实现归 TerminalService（pty 生命周期语义不变）。
 				return this.#services
 					.get<TerminalService>("terminal")
-					.open((params ?? {}) as { cwd?: string; cols?: number; rows?: number }, conn);
+					.open(
+						(params ?? {}) as { cwd?: string; cols?: number; rows?: number; sessionId?: string; title?: string },
+						conn,
+					);
+			}
+			case "terminal.attach": {
+				return this.#services
+					.get<TerminalService>("terminal")
+					.attach((params ?? {}) as { id: string }, conn);
+			}
+			case "terminal.detach": {
+				return this.#services
+					.get<TerminalService>("terminal")
+					.detach((params ?? {}) as { id: string }, conn);
 			}
 			case "terminal.input": {
 				return this.#services
 					.get<TerminalService>("terminal")
-					.input((params ?? {}) as { id: string; data?: string });
+					.input((params ?? {}) as { id: string; data?: string; typed?: boolean });
 			}
 			case "terminal.resize": {
 				return this.#services
@@ -5829,6 +5842,16 @@ export class DaemonServer {
 			}
 			case "terminal.close": {
 				return this.#services.get<TerminalService>("terminal").close((params ?? {}) as { id: string });
+			}
+			case "terminal.list": {
+				return this.#services
+					.get<TerminalService>("terminal")
+					.list((params ?? {}) as { sessionId?: string });
+			}
+			case "terminal.handBack": {
+				return this.#services
+					.get<TerminalService>("terminal")
+					.handBack((params ?? {}) as { id: string; confirmed?: boolean });
 			}
 			case "agents.list": {
 				return this.#services.get<AgentsService>("agents").list();
