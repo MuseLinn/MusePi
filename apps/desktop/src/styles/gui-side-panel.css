@@ -91,6 +91,11 @@
 	opacity: 1;
 	visibility: visible;
 	pointer-events: auto;
+	/* The base pane rule hides inactive subtrees with
+	 * `content-visibility: hidden`; the promotion above restores every other
+	 * property but used to leave this one, so the active card painted its
+	 * frame with all contents skipped (blank sidebar). */
+	content-visibility: visible;
 }
 
 /* Capsule fold: the same active pane at the shared capsule width. The panel
@@ -605,6 +610,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	opacity: 1;
 	transform: translateX(0);
 	pointer-events: auto;
+	/* Same reset as the docked promotion: peek-open must paint contents. */
+	content-visibility: visible;
 }
 
 /* Narrow windows already have a full drawer. */
