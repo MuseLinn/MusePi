@@ -1,5 +1,5 @@
-import { t, tLoose } from "@musepi/client-core";
-import { Pencil, Search, Trash2 } from "lucide-react";
+import { SearchField, t, tLoose } from "@musepi/client-core";
+import { Pencil, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
 	bindingLabel,
@@ -84,73 +84,70 @@ export default function ShortcutsSettingsPage(): ReactNode {
 		<>
 			<h2 className="gui-settings-page-title">{t("general.shortcuts")}</h2>
 			<p className="gui-settings-page-desc">{t("general.shortcutsSettings")}</p>
-			<div className="gui-sc-search">
-				<Search size={13} className="gui-sc-search-ico" />
-				<input
-					className="gui-sc-search-input"
-					placeholder={tLoose("general.shortcutSearchPlaceholder")}
+			<div className="mb-3 mt-2.5">
+				<SearchField
 					value={query}
-					onChange={e => setQuery(e.target.value)}
+					onChange={setQuery}
+					placeholder={tLoose("general.shortcutSearchPlaceholder")}
 				/>
 			</div>
 			{conflict && (
-				<p className="gui-sc-conflict" role="alert">
+				<p className="gui-error" role="alert">
 					{tLoose("general.shortcutConflict", { label: conflict.label })}
 				</p>
 			)}
-			<div className="gui-sc-list">
-				{groups.map(g => (
-					<div key={g.key || "all"} className="gui-sc-group">
-						{g.key !== "" && <div className="gui-sc-group-title">{tLoose(g.key)}</div>}
-						{g.items.map(row => (
-							<div key={row.id} className={`gui-sc-row${capturing === row.id ? " gui-sc-row--capturing" : ""}`}>
-								<div className="gui-sc-row-text">
-									<span className="gui-sc-row-name">
-										{tLoose(row.labelKey)}
-										{isOverridden(row.id) && (
-											<em className="gui-sc-modified">{tLoose("general.shortcutModified")}</em>
-										)}
-									</span>
-									<span className="gui-sc-row-desc">{tLoose(row.descKey)}</span>
-								</div>
-								<div className="gui-sc-row-keys">
-									{capturing === row.id ? (
-										<span className="gui-sc-capture">{tLoose("general.shortcutCaptureHint")}</span>
-									) : (
-										<kbd className="gui-kbd">{bindingLabel(row.id)}</kbd>
-									)}
-									{row.editable && capturing !== row.id && (
-										<button
-											type="button"
-											className="gui-sc-btn"
-											title={tLoose("general.shortcutEdit")}
-											aria-label={tLoose("general.shortcutEdit")}
-											onClick={() => {
-												setConflict(null);
-												setCapturing(row.id);
-											}}
-										>
-											<Pencil size={12} />
-										</button>
-									)}
-									{row.editable && isOverridden(row.id) && (
-										<button
-											type="button"
-											className="gui-sc-btn"
-											title={tLoose("general.shortcutReset")}
-											aria-label={tLoose("general.shortcutReset")}
-											onClick={() => setBinding(row.id, null)}
-										>
-											<Trash2 size={12} />
-										</button>
-									)}
-								</div>
+			{groups.map(g => (
+				<section key={g.key || "all"} className="gui-settings-section">
+					{g.key !== "" && <h3 className="gui-settings-section-title">{tLoose(g.key)}</h3>}
+					{g.items.map(row => (
+						<div
+							key={row.id}
+							className={`gui-settings-field${capturing === row.id ? " gui-settings-field--capturing" : ""}`}
+						>
+							<span className="gui-settings-field-label">
+								{tLoose(row.labelKey)}
+								{isOverridden(row.id) && (
+									<em className="gui-sc-modified">{tLoose("general.shortcutModified")}</em>
+								)}
+							</span>
+							<span className="gui-settings-field-hint">{tLoose(row.descKey)}</span>
+							<div className="gui-settings-field-control">
+								{capturing === row.id ? (
+									<kbd className="gui-kbd gui-kbd--capturing">{tLoose("general.shortcutCaptureHint")}</kbd>
+								) : (
+									<kbd className="gui-kbd">{bindingLabel(row.id)}</kbd>
+								)}
+								{row.editable && capturing !== row.id && (
+									<button
+										type="button"
+										className="gui-btn gui-btn--icon"
+										title={tLoose("general.shortcutEdit")}
+										aria-label={tLoose("general.shortcutEdit")}
+										onClick={() => {
+											setConflict(null);
+											setCapturing(row.id);
+										}}
+									>
+										<Pencil size={14} />
+									</button>
+								)}
+								{row.editable && isOverridden(row.id) && (
+									<button
+										type="button"
+										className="gui-btn gui-btn--icon"
+										title={tLoose("general.shortcutReset")}
+										aria-label={tLoose("general.shortcutReset")}
+										onClick={() => setBinding(row.id, null)}
+									>
+										<Trash2 size={14} />
+									</button>
+								)}
 							</div>
-						))}
-					</div>
-				))}
-				{rows.length === 0 && <div className="gui-sc-empty">{query}</div>}
-			</div>
+						</div>
+					))}
+				</section>
+			))}
+			{rows.length === 0 && <div className="gui-note">{query}</div>}
 		</>
 	);
 }

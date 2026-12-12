@@ -6,6 +6,8 @@
  */
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { useEffect, useRef, useState } from "react";
+import { SHORTCUTS } from "@musepi/client-ui-primitives";
+import ShortcutsSettingsPage from "../../../../packages/client/ui-settings-shortcuts/page";
 import { CommandPalette } from "../../src/components/CommandPalette";
 import { ShortcutsDialog } from "../../src/components/ShortcutsDialog";
 import { morphSurfaceBack, morphSurfaceFrom } from "../../src/lib/view-transition";
@@ -249,6 +251,31 @@ export default {
 			columns: 2,
 			sections: { min: 7, max: 8 },
 			gripCount: { min: 6, max: 9 },
+		},
+	},
+	"shortcuts-settings-page": {
+		async render(root) {
+			await mount(
+				<div style={{ width: "960px", padding: "16px" }}>
+					<ShortcutsSettingsPage />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 400));
+		},
+		async measure(body) {
+			const fields = countAll(body, ".gui-settings-field");
+			return {
+				fields,
+				fieldsMatchRegistry: fields === SHORTCUTS.length,
+				hasSearch: body.querySelector('input[placeholder*="搜索快捷键"]') !== null,
+			};
+		},
+		expect: {
+			// Every registry entry renders as a standard settings field row,
+			// and the search box is the shared SearchField (placeholder set).
+			fieldsMatchRegistry: true,
+			hasSearch: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
