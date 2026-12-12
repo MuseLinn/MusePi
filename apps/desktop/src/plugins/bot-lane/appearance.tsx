@@ -19,12 +19,12 @@
  * and remove beside it. No library — one bot, one picture.
  */
 import { t, tLoose } from "@musepi/client-core";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { type CSSProperties, type ReactNode, useRef, useState } from "react";
+import { readPhotoFile } from "@musepi/client-core/src/lib/bot-photo";
+import { BOT_TINTS, matchingTint, sameTint, stylesForFamily } from "@musepi/client-core/src/lib/bot-tints";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
-import { readPhotoFile } from "../../lib/bot-photo";
-import { BOT_TINTS, matchingTint, sameTint, stylesForFamily } from "../../lib/bot-tints";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
+import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 
 export function BotAppearancePicker({
 	preset,

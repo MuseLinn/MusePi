@@ -9,7 +9,7 @@
  *  - 真根(最老条目 parentless)链完整时 complete=true,按活跃路径过滤。
  */
 import { describe, expect, test } from "bun:test";
-import { filterVisibleEntries, walkLeafPath } from "../src/lib/leaf-walk";
+import { filterVisibleEntries, walkLeafPath } from "@musepi/client-core/src/lib/leaf-walk";
 
 function user(id: string, parentId: string | null) {
 	return { id, type: "message", parentId, message: { role: "user", content: "q" } };

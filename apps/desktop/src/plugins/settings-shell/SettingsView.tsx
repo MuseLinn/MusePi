@@ -1,3 +1,4 @@
+import { useSettingSearchRows } from "@musepi/client-core/src/lib/settings-search";
 import { useProviderCatalog } from "@musepi/client-core/src/lib/use-provider-catalog";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import type { ReactNode } from "react";
@@ -5,7 +6,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { shellPlatform } from "../../lib/electron";
 import { DEFAULT_SECTION, resolveActiveSection, type SectionId, type SectionRequest } from "../../lib/settings-nav";
-import { useSettingSearchRows } from "../../lib/settings-search";
 import {
 	NOTIFICATIONS_BELL_SLOT,
 	preloadSlotComponent,

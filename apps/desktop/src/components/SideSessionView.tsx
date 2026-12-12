@@ -5,6 +5,9 @@ import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/compon
 import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { agentSignalsFromSnapshot, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
+import { useAvatarPreference } from "@musepi/client-core/src/lib/avatar-preference";
+import { subscribeSideSessionEvents } from "@musepi/client-core/src/lib/side-session-stores";
+import { useSideSessionStore } from "@musepi/client-core/src/lib/use-side-session-store";
 import type { DisplayContext, MessageDisplayContext } from "@musepi/client-core/src/messages/display-context";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { Icon } from "@musepi/client-ui-primitives";
@@ -12,9 +15,6 @@ import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useAvatarPreference } from "../lib/avatar-preference";
-import { subscribeSideSessionEvents } from "../lib/side-session-stores";
-import { useSideSessionStore } from "../lib/use-side-session-store";
 import { Composer } from "./Composer";
 
 function clientId(): string {

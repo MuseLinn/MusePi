@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import type { SessionEntry } from "@musepi/pi-wire";
 import {
 	type FetchHistoryPage,
 	HISTORY_PAGE_MESSAGES,
 	HISTORY_TURN_ALIGNMENT_EXTRA_PAGES,
 	type HistoryPageLike,
 	loadAlignedHistoryBatch,
-} from "../src/lib/history-batch";
+} from "@musepi/client-core/src/lib/history-batch";
+import type { SessionEntry } from "@musepi/pi-wire";
 
 /**
  * Turn-aligned history backfill.

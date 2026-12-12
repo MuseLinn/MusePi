@@ -1,4 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
+import { dispatchNotification, type NotifyEvent } from "@musepi/client-core/src/lib/notify";
 import { type GroupSnapshot, registerGroupSnapshot, unregisterGroupSnapshot } from "./notification-groups";
 import {
 	type PendingLearningEntry,
@@ -6,7 +7,6 @@ import {
 	unregisterPendingLearning,
 } from "./notification-learnings";
 import { type IslandWorkView, registerWorkView, unregisterWorkView } from "./notification-works";
-import { dispatchNotification, type NotifyEvent } from "./notify";
 
 /**
  * Team-wide activity watcher: the centre-side twin of the island.

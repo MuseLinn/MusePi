@@ -8,7 +8,7 @@
  * batch produce ONE emit.
  */
 import { describe, expect, test } from "bun:test";
-import { GuiSessionStore, hasPendingSessionFlush } from "../src/lib/session-store";
+import { GuiSessionStore, hasPendingSessionFlush } from "@musepi/client-core/src/lib/session-store";
 
 function emptySnapshot() {
 	return { entries: [], state: {} as never, cursor: 0 };

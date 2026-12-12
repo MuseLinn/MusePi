@@ -1,10 +1,10 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM globals at evaluation time.
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
+import { SURFACE_HIDDEN_KEY } from "@musepi/client-core/src/lib/surfaces/registry";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { RightRail } from "../src/components/RightRail";
-import { SURFACE_HIDDEN_KEY } from "../src/lib/surfaces/registry";
 
 /**
  * Right-rail "…" (more tools) overflow menu — two contracts that regressed

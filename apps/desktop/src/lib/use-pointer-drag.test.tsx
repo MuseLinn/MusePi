@@ -1,8 +1,8 @@
 import "../../test/happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { usePointerDrag } from "./use-pointer-drag";
 
 /**
  * Drag-move coalescing contract. Width drags regressed to stutter when every

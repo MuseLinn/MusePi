@@ -3,7 +3,10 @@ import { afterAll, afterEach, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { setLocale, t } from "@musepi/client-core";
+import { invalidateGitStatus } from "@musepi/client-core/src/lib/git-status-cache";
 import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { SURFACE_HIDDEN_KEY } from "@musepi/client-core/src/lib/surfaces/registry";
 import { CONNECTOR_STATUS_KEY } from "@musepi/client-ui-composer/src/composer/connector-panel";
 import type { SessionEntry, SubagentProgressPayload } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
@@ -18,11 +21,7 @@ import {
 	sessionInfoSeat,
 	useSessionInfoCardVisibility,
 } from "../src/components/session-info-card";
-import { invalidateGitStatus } from "../src/lib/git-status-cache";
 import type { RpcClient } from "../src/lib/rpc";
-import { GuiSessionStore } from "../src/lib/session-store";
-
-import { SURFACE_HIDDEN_KEY } from "../src/lib/surfaces/registry";
 
 setLocale("zh-CN");
 afterAll(() => {

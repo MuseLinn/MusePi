@@ -25,13 +25,13 @@ import {
 	fileBaseName,
 	type TurnFileChange,
 } from "@musepi/client-core/src/components/transcript/turn-files";
+import { useChatHighlight } from "@musepi/client-core/src/lib/highlight";
 import { Icon } from "@musepi/client-ui-primitives";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import type { SessionEntry } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { type MonacoDiffContent, MonacoDiffEditor } from "../../components/MonacoDiffEditor";
-import { useChatHighlight } from "../../lib/highlight";
 
 interface GitDiffResult {
 	staged: string;

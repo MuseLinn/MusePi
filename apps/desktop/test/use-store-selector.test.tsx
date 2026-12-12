@@ -1,8 +1,8 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, describe, expect, test } from "bun:test";
+import { useStoreSelector } from "@musepi/client-core/src/lib/use-store";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { useStoreSelector } from "../src/lib/use-store";
 
 /**
  * `useStoreSelector` contract: a subscriber that reads two booleans must not

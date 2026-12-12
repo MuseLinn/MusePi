@@ -13,13 +13,13 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { EditorView } from "@codemirror/view";
 import { t } from "@musepi/client-core";
 import { TRANSCRIPT_WINDOW_SIZE } from "@musepi/client-core/src/components/transcript/transcript-window";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ChatView } from "../src/components/ChatView";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { RpcClient } from "../src/lib/rpc";
-import { GuiSessionStore } from "../src/lib/session-store";
 import { settle } from "./settle-store";
 
 function entry(

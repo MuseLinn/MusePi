@@ -19,7 +19,7 @@ import {
 } from "@musepi/client-core/src/lib/agent-role";
 import { type AgentSignals, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 import { thinkingOrbStateFromSession } from "@musepi/client-core/src/lib/companion";
-import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
+import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs/index";
 import type { GuiSessionState } from "./session-store";
 
 /** CSS `view-transition-name` shared by the island (old snapshot) and the

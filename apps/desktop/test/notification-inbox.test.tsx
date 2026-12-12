@@ -8,10 +8,10 @@ import {
 	recordNotificationHistory,
 	unreadNotificationHistoryCount,
 } from "@musepi/client-core/src/lib/notification-history";
+import { OPEN_NOTIFICATION_SESSION_EVENT } from "@musepi/client-core/src/lib/notification-nav";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { INSERT_TEXT_EVENT } from "../src/lib/composer-prefill";
-import { OPEN_NOTIFICATION_SESSION_EVENT } from "../src/lib/notification-nav";
 import NotificationInbox from "../src/plugins/notification-center/page";
 
 let host: HTMLDivElement;

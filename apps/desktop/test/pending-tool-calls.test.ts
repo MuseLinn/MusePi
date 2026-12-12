@@ -1,6 +1,6 @@
 import "./dom-shim";
 import { describe, expect, test } from "bun:test";
-import { pendingToolCallsNotice } from "../src/lib/pending-tool-calls";
+import { pendingToolCallsNotice } from "@musepi/client-core/src/lib/pending-tool-calls";
 
 /**
  * Contract (resume notice, TUI parity): a branch that ended with a tool call

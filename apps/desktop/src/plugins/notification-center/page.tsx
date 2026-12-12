@@ -1,5 +1,8 @@
 import { type RpcClient, t, useLocale } from "@musepi/client-core";
-import { filterNotificationHistory, originLabel } from "@musepi/client-core/src/lib/notification-text";
+import {
+	disintegrateAllNotificationCards,
+	disintegrateNotificationCards,
+} from "@musepi/client-core/src/lib/disintegrate";
 import {
 	clearNotificationHistory,
 	listNotificationHistory,
@@ -12,18 +15,18 @@ import {
 	subscribeNotificationHistory,
 	unreadNotificationHistoryCount,
 } from "@musepi/client-core/src/lib/notification-history";
+import { openNotificationSession } from "@musepi/client-core/src/lib/notification-nav";
+import { filterNotificationHistory, originLabel } from "@musepi/client-core/src/lib/notification-text";
 import { openScheduledTask } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { prefillComposer } from "../../lib/composer-prefill";
-import { disintegrateAllNotificationCards, disintegrateNotificationCards } from "../../lib/disintegrate";
 import { subscribePendingAsks } from "../../lib/notification-asks";
 import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { subscribeGroupSnapshots } from "../../lib/notification-groups";
 import { subscribePendingLearnings } from "../../lib/notification-learnings";
-import { openNotificationSession } from "../../lib/notification-nav";
 import { isWaitingEntry } from "../../lib/notification-pending";
 import { notificationPrompt } from "../../lib/notification-prompt";
 import {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { clearNotificationHistory, listNotificationHistory } from "@musepi/client-core/src/lib/notification-history";
-import { sessionNoticeForEvent } from "../src/lib/session-notice";
+import { sessionNoticeForEvent } from "@musepi/client-core/src/lib/session-notice";
 
 let previousLocale: string;
 

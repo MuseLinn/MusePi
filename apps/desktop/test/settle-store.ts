@@ -8,7 +8,7 @@
  * requestAnimationFrame wait stays for suites that drive rAF-driven UI on top
  * of the store.
  */
-import { hasPendingSessionFlush } from "../src/lib/session-store";
+import { hasPendingSessionFlush } from "@musepi/client-core/src/lib/session-store";
 
 export async function settle(): Promise<void> {
 	await Promise.resolve();

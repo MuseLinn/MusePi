@@ -1,11 +1,11 @@
 import type { RpcClient } from "@musepi/client-core";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
-import type { ReactNode } from "react";
-import { useMemo } from "react";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import { botFace } from "../../../lib/bot-face";
-import { isPhotoAvatar, useBotPhotos } from "../../../lib/bot-photo";
+import type { ReactNode } from "react";
+import { useMemo } from "react";
 import { type BotRosterRow, useBotRoster } from "./bot-roster";
 
 /** The face ids this build can draw — the same table the bot lane reads, so

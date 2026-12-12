@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
-import { useEffect, useReducer } from "react";
 import { dataUrlToBlob, readFileAsDataURL } from "@musepi/client-core/src/lib/image-resize";
+import { useEffect, useReducer } from "react";
 
 /**
  * A bot's uploaded photo face, fetched on demand.

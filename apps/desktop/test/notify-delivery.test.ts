@@ -57,9 +57,9 @@ import {
 	saveNotifyTemplates,
 	sendTestNotification,
 	shouldNotify,
-} from "../src/lib/notify";
-import { scheduledRunNote } from "../src/lib/scheduled-note";
-import { GuiSessionStore } from "../src/lib/session-store";
+} from "@musepi/client-core/src/lib/notify";
+import { scheduledRunNote } from "@musepi/client-core/src/lib/scheduled-note";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 
 /**
  * Issue #14 — "启用通知" produced no desktop toast for real work.

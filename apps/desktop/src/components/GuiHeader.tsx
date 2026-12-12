@@ -22,6 +22,8 @@ import {
 	type MarkdownLabels,
 	markdownFileName,
 } from "@musepi/client-core/src/lib/session-markdown";
+import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { useStore } from "@musepi/client-core/src/lib/use-store";
 import { Icon } from "@musepi/client-ui-primitives";
 import { NOTIFICATIONS_BELL_SLOT } from "@musepi/client-ui-shell/client";
 import { type SessionTabRow, SessionTabsStrip } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
@@ -45,9 +47,7 @@ import {
 	projectName,
 	shellPlatform,
 } from "../lib/electron";
-import type { GuiSessionStore } from "../lib/session-store";
 import { SlotComponentHost } from "../lib/slot-host";
-import { useStore } from "../lib/use-store";
 
 /** Known open-in app ids → built-in oc-icon fallback (shown when the
  *  shell couldn't extract a real icon, e.g. WindowsApps aliases like

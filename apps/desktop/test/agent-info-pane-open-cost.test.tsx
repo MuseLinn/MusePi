@@ -1,12 +1,12 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
+import { AgentInfoPane } from "@musepi/client-core/src/lib/surfaces/agent-info-pane";
+import { MODEL_LIST_INITIAL_ROWS, ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MODEL_LIST_INITIAL_ROWS, ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import type { RpcClient } from "../src/lib/rpc";
-import type { GuiSessionState } from "../src/lib/session-store";
-import { AgentInfoPane } from "../src/lib/surfaces/agent-info-pane";
 
 /**
  * The agent tab must open cheap.

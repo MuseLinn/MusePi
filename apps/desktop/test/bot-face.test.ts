@@ -8,7 +8,7 @@
  * blank the avatar, and a `preset:seed` pair must keep both halves.
  */
 import { describe, expect, test } from "bun:test";
-import { botFace } from "../src/lib/bot-face";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
 
 const KNOWN = ["orbs", "pet", "hex", "spark", "punk", "aora"];
 

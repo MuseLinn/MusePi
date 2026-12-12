@@ -1,13 +1,13 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { AGENT_INFO_SURFACE } from "@musepi/client-core/src/lib/surfaces/registry";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { ChatView } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
-import { GuiSessionStore } from "../src/lib/session-store";
-import { AGENT_INFO_SURFACE } from "../src/lib/surfaces/registry";
 
 /**
  * The agent island is the agent info tab's launcher.

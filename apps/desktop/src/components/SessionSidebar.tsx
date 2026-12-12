@@ -2,6 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t, useArchivedSessions } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
+import { useHoverCardEnabled } from "@musepi/client-core/src/lib/hover-card-pref";
 import type { ModeLabelEntry } from "@musepi/client-core/src/lib/mode-label";
 import { pathBaseName, projectLabel, projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
@@ -20,6 +21,12 @@ import {
 	updateProject,
 	type WorkspaceMutationResult,
 } from "@musepi/client-core/src/lib/workspace-projects";
+import {
+	fileRootSelection,
+	isRemoteMirrorCwd,
+	resolveWorkspaceRoot,
+	rootSelectionKey,
+} from "@musepi/client-core/src/lib/workspace-roots";
 import { MemoryModeOptions, type SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { ProjectDialog, type ProjectDialogTarget } from "@musepi/client-ui-layout/src/client/ProjectDialog";
@@ -59,8 +66,6 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isElectron, openPathInFileManager, pickDirectory } from "../lib/electron";
-import { useHoverCardEnabled } from "../lib/hover-card-pref";
-import { fileRootSelection, isRemoteMirrorCwd, resolveWorkspaceRoot, rootSelectionKey } from "../lib/workspace-roots";
 
 const SESSION_EMOJI_PALETTE = [
 	"📁",

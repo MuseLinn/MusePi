@@ -13,19 +13,19 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
+import { agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { fmtCost } from "@musepi/client-core/src/lib/format";
+import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import { Icon, type IconName, Reveal } from "@musepi/client-ui-primitives";
 import { clampLadderValue, ThinkingLadderSlider as LadderSlider, thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { ContextUsageProjection } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
-import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
-import { useAgentIdentity } from "../agent-identity";
-import { agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
-import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
-import type { GuiSessionState } from "../session-store";
+import { useAgentIdentity } from "@musepi/client-core/src/lib/agent-identity";
+import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
 
 interface ThinkingInfo {
 	ceiling?: string | null;

@@ -4,7 +4,7 @@ import {
 	registerPanelTabPattern,
 	resetPanelTabPatternsForTest,
 	resolvePanelTabForPath,
-} from "../src/lib/resource-tabs";
+} from "@musepi/client-core/src/lib/resource-tabs";
 
 /**
  * Panel-tab resource resolver contract (dsh sidebarRightTabs parity):

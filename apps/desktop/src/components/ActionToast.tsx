@@ -10,14 +10,14 @@ import {
 	subscribeActionToasts,
 	ttlFor,
 } from "@musepi/client-core/src/lib/action-toast";
+import { disintegrate } from "@musepi/client-core/src/lib/disintegrate";
 import { originFromKey, removeNotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
+import { openNotificationNote, subscribeNotificationSheetState } from "@musepi/client-core/src/lib/notification-nav";
 import { notificationRelativeTime } from "@musepi/client-core/src/lib/notification-text";
 import { useDeckFlip } from "@musepi/client-core/src/lib/use-deck-flip";
 import { useToastCountdown } from "@musepi/client-core/src/lib/use-toast-countdown";
 import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { disintegrate } from "../lib/disintegrate";
-import { openNotificationNote, subscribeNotificationSheetState } from "../lib/notification-nav";
 
 /** The headline a toast wears when its producer supplied none: the kind, spelled
  *  once here so a message-only toast still reads as a two-line card. */

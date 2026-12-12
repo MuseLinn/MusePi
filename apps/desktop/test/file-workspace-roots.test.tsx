@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { createFilePreviewBufferStore, type FileWorkspaceHost } from "@musepi/client-core/src/lib/file-workspace";
+import { fileRootSelection } from "@musepi/client-core/src/lib/workspace-roots";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { createFilePreviewBufferStore, type FileWorkspaceHost } from "@musepi/client-core/src/lib/file-workspace";
-import { fileRootSelection } from "../src/lib/workspace-roots";
 import FileWorkspacePage from "../src/plugins/file-workspace/page";
 
 const mounted = new Set<Root>();

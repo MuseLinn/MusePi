@@ -1,10 +1,10 @@
+import { filePreviewPathEquals } from "@musepi/client-core/src/lib/file-workspace";
+import { directoriesEqual, listSessionDirectories } from "@musepi/client-core/src/lib/workspace-projects";
+import { fileRootSelection, resolveWorkspaceRoot, rootSelectionKey } from "@musepi/client-core/src/lib/workspace-roots";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { filePreviewPathEquals } from "@musepi/client-core/src/lib/file-workspace";
 import { revealEditorLocation } from "../../lib/monaco-lsp";
 import type { SlotComponentProps } from "../../lib/slot-host";
-import { directoriesEqual, listSessionDirectories } from "@musepi/client-core/src/lib/workspace-projects";
-import { fileRootSelection, resolveWorkspaceRoot, rootSelectionKey } from "../../lib/workspace-roots";
 import { FilePane } from "./FilePane";
 
 /** Adapter between the generic panel-tab seat and the file workspace contract. */

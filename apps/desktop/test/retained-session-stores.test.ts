@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { RetainedSessionStores } from "../src/lib/retained-session-stores";
-import type { GuiSessionStore } from "../src/lib/session-store";
 
 /**
  * Warm-retention pool contracts: switching away parks the store instead of

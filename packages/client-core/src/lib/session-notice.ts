@@ -1,4 +1,4 @@
-import { t } from "@musepi/client-core/src/i18n";
+import { t } from "@musepi/client-core/src/i18n/index.js";
 import type { ActionToastInput } from "@musepi/client-core/src/lib/action-toast";
 import { NOTIFICATION_ORIGINS, type NotificationOrigin } from "@musepi/client-core/src/lib/notification-origin";
 

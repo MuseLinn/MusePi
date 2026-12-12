@@ -22,6 +22,7 @@ import {
 	resolveNativeFilePath,
 	type WorkspaceEntry,
 } from "@musepi/client-core/src/lib/file-workspace";
+import { useChatHighlight } from "@musepi/client-core/src/lib/highlight";
 import {
 	type OfficeDraft,
 	parseOfficeDraft,
@@ -91,7 +92,6 @@ import {
 	writeShowHidden,
 	writeShowIgnored,
 } from "../../lib/git-prefs";
-import { useChatHighlight } from "../../lib/highlight";
 import { htmlPreviewRequiresBuild, inlineHtmlPreviewStyles, withHtmlPreviewBase } from "../../lib/html-preview";
 import { downloadMarkdownDocx } from "../../lib/markdown-docx";
 import { type MonacoPeekBuffer, revealEditorLocation } from "../../lib/monaco-lsp";

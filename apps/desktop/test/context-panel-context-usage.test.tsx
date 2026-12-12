@@ -1,12 +1,12 @@
 import "./happy-dom-shim"; // MUST be first: component modules define DOM classes at evaluation time.
 import { describe, expect, it } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
-import type { GuiSessionState } from "../src/lib/session-store";
 import type { UsePanelTabsResult } from "../src/lib/use-panel-tabs";
 
 // context surface 契约:上下文卡片、按角色计数的统计卡、会话总计与最近助手消息的

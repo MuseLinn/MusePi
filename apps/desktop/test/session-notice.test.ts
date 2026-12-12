@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core/src/i18n";
 import { dismissActionToast, getToasts } from "@musepi/client-core/src/lib/action-toast";
-import { sessionNoticeForEvent } from "../src/lib/session-notice";
+import { sessionNoticeForEvent } from "@musepi/client-core/src/lib/session-notice";
 
 afterEach(() => {
 	for (const toast of getToasts()) dismissActionToast(toast.id);

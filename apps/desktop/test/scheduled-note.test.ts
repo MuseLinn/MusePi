@@ -9,7 +9,7 @@
  * row per run.
  */
 import { describe, expect, test } from "bun:test";
-import { isSettledRun, scheduledRunNote } from "../src/lib/scheduled-note";
+import { isSettledRun, scheduledRunNote } from "@musepi/client-core/src/lib/scheduled-note";
 
 const base = {
 	taskId: "task-1",

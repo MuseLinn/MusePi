@@ -11,7 +11,7 @@
  * The first observation of a profile has no mark, and adopts what is already
  * there rather than replaying a backlog nobody asked for.
  */
-import { isSettledRun } from "./scheduled-note";
+import { isSettledRun } from "@musepi/client-core/src/lib/scheduled-note";
 
 export interface CronRunRow {
 	id: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { GuiSessionStore } from "../src/lib/session-store";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 
 // 崩溃后的幻影工作态：daemon 在回合中途被杀，`agent_end` 永远不会到达，
 // 重开会话拿到的快照可能仍带 isStreaming。`session.list` 的 working 才是

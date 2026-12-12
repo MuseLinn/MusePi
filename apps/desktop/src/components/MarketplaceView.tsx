@@ -8,6 +8,7 @@ import {
 	t,
 	useLocale,
 } from "@musepi/client-core";
+import { MARKETPLACE_COLLECTIONS } from "@musepi/client-core/src/lib/marketplace-collections";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import {
@@ -15,7 +16,6 @@ import {
 	type MarketplaceDetailEntry,
 } from "@musepi/client-ui-plugin-market/src/client/MarketplaceDetailDialog";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { MARKETPLACE_COLLECTIONS } from "../lib/marketplace-collections";
 import { extensionDescription, useExtensionRegistry } from "../lib/slot-host";
 
 /** Browse, install and inspect marketplace plugins. The detail dialog reads

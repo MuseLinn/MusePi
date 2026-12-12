@@ -5,7 +5,7 @@ import {
 	HOVER_CARD_ENABLED_KEY,
 	readHoverCardEnabled,
 	setHoverCardEnabled,
-} from "../src/lib/hover-card-pref";
+} from "@musepi/client-core/src/lib/hover-card-pref";
 
 afterEach(() => {
 	window.localStorage.clear();

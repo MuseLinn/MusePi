@@ -1,10 +1,10 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM globals at evaluation time.
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { getLocaleSnapshot, setLocale, type TranslationKey, t } from "@musepi/client-core";
+import { SURFACE_HIDDEN_KEY, surfaceById } from "@musepi/client-core/src/lib/surfaces/registry";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { RightRail } from "../src/components/RightRail";
-import { SURFACE_HIDDEN_KEY, surfaceById } from "../src/lib/surfaces/registry";
 
 /**
  * The rail is a shell-level destination and stays on screen before a session
@@ -46,6 +46,13 @@ function renderRail(sessionId: string | null): HTMLElement {
 				rightPanelOpen: false,
 				terminalOpen: false,
 				onSelect: () => {},
+				// git/notes/trajectory surfaces are plugin tabs now: the rail
+				// only offers them while their contribution is available.
+				extTabs: [
+					{ slot: "panel.tab.git", extensionId: "fixture", code: "" },
+					{ slot: "panel.tab.notes", extensionId: "fixture", code: "" },
+					{ slot: "panel.tab.trajectory", extensionId: "fixture", code: "" },
+				],
 			}),
 		);
 	});

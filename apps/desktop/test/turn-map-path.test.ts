@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { filterVisibleEntries, walkLeafPath } from "@musepi/client-core/src/lib/leaf-walk";
 import { buildTrajectoryTree } from "@musepi/client-core/src/lib/trajectory-data";
 import { layoutTurnMap } from "@musepi/client-core/src/lib/turn-map-layout";
-import { filterVisibleEntries, walkLeafPath } from "../src/lib/leaf-walk";
-import { transcriptPathIds, visibleEntryIds } from "../src/lib/turn-map-path";
+import { transcriptPathIds, visibleEntryIds } from "@musepi/client-core/src/lib/turn-map-path";
 
 /**
  * 地图的离路径集 == 转录的排除集。

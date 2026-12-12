@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { panelSeamX } from "./panel-maximize";
+import { panelSeamX } from "@musepi/client-core/src/lib/panel-maximize";
 
 /**
  * The right panel's width grip sits in the middle of the gap between the scene

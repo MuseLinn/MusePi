@@ -20,7 +20,7 @@ import {
 	toolPanelTabDescriptor,
 	upsertPanelTab,
 } from "@musepi/client-core/src/lib/panel-tabs";
-import { compactionTabDescriptor } from "../src/lib/surfaces/registry";
+import { compactionTabDescriptor } from "@musepi/client-core/src/lib/surfaces/registry";
 
 // Panel-level heterogeneous tab model (openchamber ContextPanel parity): one
 // strip hosts every surface's instances, the rail launches tabs. The

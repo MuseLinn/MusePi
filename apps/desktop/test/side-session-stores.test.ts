@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import type { StreamEvent } from "../src/lib/rpc";
-import type { GuiSessionStore } from "../src/lib/session-store";
+import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import {
 	applySideSessionEvent,
 	registerSideSessionStore,
 	subscribeSideSessionEvents,
 	unregisterSideSessionStore,
-} from "../src/lib/side-session-stores";
+} from "@musepi/client-core/src/lib/side-session-stores";
+import type { StreamEvent } from "../src/lib/rpc";
 
 function fakeStore(sessionId: string): { store: GuiSessionStore; applied: StreamEvent[] } {
 	const applied: StreamEvent[] = [];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { GuiSessionStore } from "../src/lib/session-store";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { settle } from "./settle-store";
 
 // 乐观回显契约(TUI startPendingSubmission parity):GUI 发送后立即本地

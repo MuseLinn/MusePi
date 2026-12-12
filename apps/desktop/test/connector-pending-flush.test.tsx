@@ -1,11 +1,11 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterEach, describe, expect, it, vi } from "bun:test";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { flushPendingConnectorSelection } from "@musepi/client-ui-composer/src/composer/connector-panel";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { ChatView } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
-import { GuiSessionStore } from "../src/lib/session-store";
 
 /** Persisted draft-selection key: choices made on the welcome page survive a
  *  reload, so the key is part of the storage contract. */

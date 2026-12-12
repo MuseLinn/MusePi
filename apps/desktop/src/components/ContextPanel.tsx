@@ -17,6 +17,7 @@ import {
 	browserTarget,
 	reconcileBrowserPanelTabs,
 } from "@musepi/client-core/src/lib/browser-panel-tabs";
+import { containingBlockOrigin } from "@musepi/client-core/src/lib/containing-block-origin";
 import {
 	canMoveEditorHistory,
 	type EditorHistoryDirection,
@@ -46,6 +47,17 @@ import {
 	subscribeHost as subscribeBrowserHost,
 } from "@musepi/client-core/src/lib/managed-browser-host";
 import {
+	clearPanelMaximizedGeometry,
+	exitPanelMaximized,
+	getPanelMaximized,
+	measurePanelMaximizedGeometry,
+	panelMaximizeColumn,
+	panelSeamX,
+	SCENE_CARD_SELECTOR,
+	subscribePanelMaximize,
+} from "@musepi/client-core/src/lib/panel-maximize";
+import { type PanelDropZone, panelDropPointer, resolvePanelDrop } from "@musepi/client-core/src/lib/panel-tab-dnd";
+import {
 	closePanelTabs,
 	nudgePanelSplitRatio,
 	PANEL_SPLIT_DIVIDER_PX,
@@ -56,8 +68,31 @@ import {
 	panelTabId,
 	tabsInColumn,
 } from "@musepi/client-core/src/lib/panel-tabs";
+import {
+	MAX_PANEL_WIDTH,
+	MIN_PANEL_WIDTH,
+	maxPanelWidth,
+	PANEL_WIDTH_COLLAPSE_PX,
+	PANEL_WIDTH_DEFAULT_PX,
+	panelFits,
+	setPanelOccupancy,
+} from "@musepi/client-core/src/lib/panel-width";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { resolvePanelTabForPath } from "@musepi/client-core/src/lib/resource-tabs";
 import { useShellLayout } from "@musepi/client-core/src/lib/responsive-shell";
+import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
+import { surfaceGlyph } from "@musepi/client-core/src/lib/surface-glyphs";
+import { AgentInfoPane } from "@musepi/client-ui-agents/src/client/agent-info-pane";
+import {
+	AGENT_INFO_SURFACE,
+	agentTabDescriptor,
+	panelWidth,
+	SURFACES,
+	surfaceById,
+	surfaceRequiresSession,
+	writePanelWidth,
+} from "@musepi/client-core/src/lib/surfaces/registry";
+import { type PointerDragHandlers, usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
 import { RoomSettingsPane, type RoomSettingsValue } from "@musepi/client-ui-agents/src/client/RoomSettingsPane";
 import { SubagentAvatar } from "@musepi/client-ui-agents/src/client/SubagentAvatar";
 import { SubagentPanel, SubagentSessionView } from "@musepi/client-ui-agents/src/client/SubagentPanel";
@@ -91,30 +126,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { containingBlockOrigin } from "../lib/containing-block-origin";
 import { copyToClipboard, openExternalUrl } from "../lib/electron";
-import {
-	clearPanelMaximizedGeometry,
-	exitPanelMaximized,
-	getPanelMaximized,
-	measurePanelMaximizedGeometry,
-	panelMaximizeColumn,
-	panelSeamX,
-	SCENE_CARD_SELECTOR,
-	subscribePanelMaximize,
-} from "../lib/panel-maximize";
-import { type PanelDropZone, panelDropPointer, resolvePanelDrop } from "../lib/panel-tab-dnd";
-import {
-	MAX_PANEL_WIDTH,
-	MIN_PANEL_WIDTH,
-	maxPanelWidth,
-	PANEL_WIDTH_COLLAPSE_PX,
-	PANEL_WIDTH_DEFAULT_PX,
-	panelFits,
-	setPanelOccupancy,
-} from "../lib/panel-width";
-import { resolvePanelTabForPath } from "../lib/resource-tabs";
-import type { GuiSessionState } from "../lib/session-store";
 import {
 	RIGHT_PANEL_SLOT,
 	resolveManagedBrowserPanelTab,
@@ -122,19 +134,7 @@ import {
 	SlotComponentMount,
 	selectPanelTabComponent,
 } from "../lib/slot-host";
-import { surfaceGlyph } from "../lib/surface-glyphs";
-import { AgentInfoPane } from "../lib/surfaces/agent-info-pane";
-import {
-	AGENT_INFO_SURFACE,
-	agentTabDescriptor,
-	panelWidth,
-	SURFACES,
-	surfaceById,
-	surfaceRequiresSession,
-	writePanelWidth,
-} from "../lib/surfaces/registry";
 import type { UsePanelTabsResult } from "../lib/use-panel-tabs";
-import { type PointerDragHandlers, usePointerDrag } from "../lib/use-pointer-drag";
 import { JobsPane } from "../plugins/panel-jobs/JobsPane";
 import { BotManagePane } from "./BotManagePane";
 import { SideSessionView } from "./SideSessionView";

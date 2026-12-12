@@ -1,12 +1,11 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
+import { AgentInfoPane } from "@musepi/client-core/src/lib/surfaces/agent-info-pane";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { RpcClient } from "../src/lib/rpc";
-import type { GuiSessionState } from "../src/lib/session-store";
-
-import { AgentInfoPane } from "../src/lib/surfaces/agent-info-pane";
 
 /**
  * Agent info tab body: the model disclosure, the two writes it owns and the

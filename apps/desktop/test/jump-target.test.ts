@@ -8,7 +8,7 @@
  * to the earlier one — with no error, just the wrong content on screen.
  */
 import { describe, expect, test } from "bun:test";
-import { resolveJumpEntryId } from "../src/lib/jump-target";
+import { resolveJumpEntryId } from "@musepi/client-core/src/lib/jump-target";
 
 const msg = (id: string, iso: string, text: string) => ({
 	id,

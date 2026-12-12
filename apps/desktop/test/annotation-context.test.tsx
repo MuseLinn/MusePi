@@ -1,15 +1,15 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
+import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import type { DisplayContext } from "@musepi/pi-wire";
 import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { dispatchAnnotationAttach } from "../../../packages/client-core/src/annotation/attach";
 import { UserMsgContent } from "../../../packages/client-core/src/components/transcript/transcript-content";
 import { Composer } from "../src/components/Composer";
-import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
-import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
-import { GuiSessionStore } from "../src/lib/session-store";
 import { composerDoc } from "./composer-test-utils";
 
 const annotation: DisplayContext = {

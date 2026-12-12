@@ -48,22 +48,62 @@ import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/comp
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "@musepi/client-core/src/lib/agent-identity";
 import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE, toolLaneOf } from "@musepi/client-core/src/lib/agent-role";
 import { type AgentOutcome, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
+import { readAutoOpenGit } from "@musepi/client-core/src/lib/auto-open-git";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
 import { browserPanelDescriptor } from "@musepi/client-core/src/lib/browser-panel-tabs";
 import { companionMoodFromSession, companionStateFromSignals } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachApi } from "@musepi/client-core/src/lib/composer-attach";
+import { redirectKeyToComposer, redirectPasteToComposer } from "@musepi/client-core/src/lib/composer-input-redirect";
+import {
+	publishComposerInsets,
+	publishFloatingPanelClearance,
+	registerComposerInsetReader,
+	withdrawComposerInsets,
+	withdrawFloatingPanelClearance,
+} from "@musepi/client-core/src/lib/composer-inset-readers";
+import {
+	FLOATING_COMPOSER_DEFAULT_TAIL_INSET_PX,
+	FLOATING_COMPOSER_GAP_PX,
+	forgetComposerSlot,
+	recordComposerSlotHeight,
+} from "@musepi/client-core/src/lib/composer-tail-inset";
+import { containingBlockOrigin } from "@musepi/client-core/src/lib/containing-block-origin";
 import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
 import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
+import { useChatHighlight } from "@musepi/client-core/src/lib/highlight";
+import { HISTORY_PAGE_MESSAGES } from "@musepi/client-core/src/lib/history-batch";
+import { useIslandNotice } from "@musepi/client-core/src/lib/island-notice";
+import { type JumpTarget, resolveJumpEntryId } from "@musepi/client-core/src/lib/jump-target";
+import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "@musepi/client-core/src/lib/leaf-walk";
 import { findNotificationHistoryBySource } from "@musepi/client-core/src/lib/notification-history";
+import { dispatchNotification } from "@musepi/client-core/src/lib/notify";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 import { panelTabId, toolPanelTabDescriptor } from "@musepi/client-core/src/lib/panel-tabs";
+import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "@musepi/client-core/src/lib/panel-width";
+import { type PendingToolCallWire, pendingToolCallsNotice } from "@musepi/client-core/src/lib/pending-tool-calls";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { rasterizeToBlob } from "@musepi/client-core/src/lib/rasterize";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
+import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import {
+	AGENT_INFO_SURFACE,
+	COMPACTION_PANEL_SURFACE,
+	compactionTabDescriptor,
+	sessionAgentTabDescriptor,
+	surfaceById,
+	surfaceRequiresSession,
+} from "@musepi/client-core/src/lib/surfaces/registry";
+import { setDockOpen } from "@musepi/client-core/src/lib/terminal-dock-state";
 import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
+import { transcriptPathIds } from "@musepi/client-core/src/lib/turn-map-path";
+import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
+import { useStore } from "@musepi/client-core/src/lib/use-store";
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import {
 	createIncrementalSpeaker,
@@ -152,31 +192,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "../lib/agent-identity";
-import { readAutoOpenGit } from "../lib/auto-open-git";
-import { botFace } from "../lib/bot-face";
-import { useBotPhoto } from "../lib/bot-photo";
-import { redirectKeyToComposer, redirectPasteToComposer } from "../lib/composer-input-redirect";
-import {
-	publishComposerInsets,
-	publishFloatingPanelClearance,
-	registerComposerInsetReader,
-	withdrawComposerInsets,
-	withdrawFloatingPanelClearance,
-} from "../lib/composer-inset-readers";
-import {
-	FLOATING_COMPOSER_DEFAULT_TAIL_INSET_PX,
-	FLOATING_COMPOSER_GAP_PX,
-	forgetComposerSlot,
-	recordComposerSlotHeight,
-} from "../lib/composer-tail-inset";
-import { containingBlockOrigin } from "../lib/containing-block-origin";
 import { openExternalUrl } from "../lib/electron";
-import { useChatHighlight } from "../lib/highlight";
-import { HISTORY_PAGE_MESSAGES } from "../lib/history-batch";
-import { useIslandNotice } from "../lib/island-notice";
-import { type JumpTarget, resolveJumpEntryId } from "../lib/jump-target";
-import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "../lib/leaf-walk";
 import {
 	computerHandoffs as computerHandoffRegistry,
 	connectorRequests as connectorRequestRegistry,
@@ -184,10 +200,6 @@ import {
 	mailSendRequests as mailSendRequestRegistry,
 	secretRequests as secretRequestRegistry,
 } from "../lib/notification-requests";
-import { dispatchNotification } from "../lib/notify";
-import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "../lib/panel-width";
-import { type PendingToolCallWire, pendingToolCallsNotice } from "../lib/pending-tool-calls";
-import type { GuiSessionStore } from "../lib/session-store";
 import {
 	COMPOSER_BAR_SLOT,
 	CONVERSATION_CHAT_NODE_SLOT,
@@ -205,19 +217,7 @@ import {
 	useSlotComponents,
 	useSlotComponentsByPrefix,
 } from "../lib/slot-host";
-import {
-	AGENT_INFO_SURFACE,
-	COMPACTION_PANEL_SURFACE,
-	compactionTabDescriptor,
-	sessionAgentTabDescriptor,
-	surfaceById,
-	surfaceRequiresSession,
-} from "../lib/surfaces/registry";
-import { setDockOpen } from "../lib/terminal-dock-state";
-import { transcriptPathIds } from "../lib/turn-map-path";
 import { type UsePanelTabsResult, usePanelTabs } from "../lib/use-panel-tabs";
-import { usePointerDrag } from "../lib/use-pointer-drag";
-import { useStore } from "../lib/use-store";
 import { BotIntro } from "./BotIntro";
 import { Composer, type HeroComposerProps } from "./Composer";
 import { RightRail } from "./RightRail";

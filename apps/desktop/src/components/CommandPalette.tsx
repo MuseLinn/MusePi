@@ -2,6 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t, tLoose } from "@musepi/client-core";
 import { tFor } from "@musepi/client-core/src/i18n/index";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { matchSettingRows, useSettingSearchRows } from "@musepi/client-core/src/lib/settings-search";
 import { TextSearchIndex } from "@musepi/client-core/src/lib/text-search";
 import { useFocusTrap } from "@musepi/client-core/src/lib/use-focus-trap";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
@@ -14,7 +15,6 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { matchSettingRows, useSettingSearchRows } from "../lib/settings-search";
 import { navGroups } from "../plugins/settings-shell/SettingsNav";
 
 type PaletteTab = "all" | "actions" | "sessions";

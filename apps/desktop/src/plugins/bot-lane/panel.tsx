@@ -6,7 +6,9 @@ import {
 	agentSignalsFromPresence,
 	orbStateFromSignals,
 } from "@musepi/client-core/src/lib/agent-signals";
+import { type BotFace, botFace } from "@musepi/client-core/src/lib/bot-face";
 import { freeBotId, identityFromImport } from "@musepi/client-core/src/lib/bot-identity";
+import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
@@ -21,8 +23,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { type BotFace, botFace } from "../../lib/bot-face";
-import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
 import { pickFile, saveText } from "../../lib/electron";
 
 /** The members this contribution renders with; declared here so the plugin

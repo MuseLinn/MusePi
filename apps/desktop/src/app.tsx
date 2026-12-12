@@ -25,6 +25,11 @@ import {
 	subscribeNotificationHistory,
 	unreadNotificationHistoryCount,
 } from "@musepi/client-core/src/lib/notification-history";
+import {
+	subscribeNotificationChatRequest,
+	subscribeNotificationInboxRequest,
+	subscribeNotificationSessionRequest,
+} from "@musepi/client-core/src/lib/notification-nav";
 import { createChatQuoteContext, createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import type {
 	AgentEvent,
@@ -38,11 +43,6 @@ import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { ActionToastStack } from "./components/ActionToast";
-import {
-	subscribeNotificationChatRequest,
-	subscribeNotificationInboxRequest,
-	subscribeNotificationSessionRequest,
-} from "./lib/notification-nav";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import "./components/Composer";
@@ -112,12 +112,23 @@ import {
 	shouldRestartForMissingExtensions,
 	shouldRestartForMissingMethods,
 } from "@musepi/client-core/src/lib/daemon-version";
+import { invalidateGitStatuses } from "@musepi/client-core/src/lib/git-status-cache";
 import { watchManagedBrowserBridge } from "@musepi/client-core/src/lib/managed-browser-bridge";
+import { dispatchNotification, dispatchScheduledRun } from "@musepi/client-core/src/lib/notify";
+import { installPanelMaximizeController } from "@musepi/client-core/src/lib/panel-maximize";
 import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
+import { scheduledRunNote } from "@musepi/client-core/src/lib/scheduled-note";
 import { captureSelectionContext, captureSelectionText } from "@musepi/client-core/src/lib/selection-capture";
 import { guiClientId, sendRequestIdentity } from "@musepi/client-core/src/lib/send-identity";
 import { buildSessionMarkdown, markdownFileName } from "@musepi/client-core/src/lib/session-markdown";
+import {
+	type CompanionBubbleKind,
+	clearRoundDurations,
+	clearUnviewedCompletions,
+	dispatchCompanionActivity,
+	GuiSessionStore,
+} from "@musepi/client-core/src/lib/session-store";
 import {
 	adjacentTabId,
 	clearPreviewTab,
@@ -134,6 +145,9 @@ import {
 	useSessionTabsEnabled,
 } from "@musepi/client-core/src/lib/session-tabs";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
+import { applySideSessionEvent } from "@musepi/client-core/src/lib/side-session-stores";
+import { readHiddenSurfaces, readSurfaceOrder, surfaceById } from "@musepi/client-core/src/lib/surfaces/registry";
+import { isDockOpen, setDockOpen, toggleDockOpen } from "@musepi/client-core/src/lib/terminal-dock-state";
 import {
 	morphSurfaceBack,
 	morphSurfaceClip,
@@ -244,7 +258,6 @@ import { projectDaemonChoice } from "./lib/connection/project-instance";
 import { observeCronRuns, readCronSeenAt, saveCronSeenAt } from "./lib/cron-notify";
 import { copyToClipboard, openExternalUrl, openMiniChat } from "./lib/electron";
 import { escapeStopsTurn } from "./lib/escape-stop";
-import { invalidateGitStatuses } from "./lib/git-status-cache";
 import { applyGlass, applyGlassMaterial, applyGlassTint, readGlassTint } from "./lib/glass";
 import { syncLidSleepToShell } from "./lib/lid-sleep-sync";
 import { applyMotionPreference, readMotionPreference } from "./lib/motion-pref";
@@ -259,24 +272,13 @@ import {
 } from "./lib/nav-history";
 import { registerPendingAsk, unregisterPendingAsk } from "./lib/notification-asks";
 import { mcpAuthRequests } from "./lib/notification-requests";
-import { dispatchNotification, dispatchScheduledRun } from "./lib/notify";
-import { installPanelMaximizeController } from "./lib/panel-maximize";
 import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
 import { PEEK_CLOSED, peekReducer, railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { RetainedSessionStores } from "./lib/retained-session-stores";
-import { scheduledRunNote } from "./lib/scheduled-note";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
 import { isConnectionNotReadyError, type SessionOpenOutcome, SessionOpenScheduler } from "./lib/session-reopen";
-import {
-	type CompanionBubbleKind,
-	clearRoundDurations,
-	clearUnviewedCompletions,
-	dispatchCompanionActivity,
-	GuiSessionStore,
-} from "./lib/session-store";
 import { computeSettingsShellState, settingsOpenAction } from "./lib/settings-shell";
-import { applySideSessionEvent } from "./lib/side-session-stores";
 import { sidebarDrawerThreshold } from "./lib/sidebar-drawer";
 import { dockedPane } from "./lib/sidebar-surface";
 import {
@@ -303,9 +305,7 @@ import {
 	useSlotComponents,
 	useSlotComponentsByPrefix,
 } from "./lib/slot-host";
-import { readHiddenSurfaces, readSurfaceOrder, surfaceById } from "./lib/surfaces/registry";
 import { startTeamActivityWatcher } from "./lib/team-notifications";
-import { isDockOpen, setDockOpen, toggleDockOpen } from "./lib/terminal-dock-state";
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
 import { BotLaneFirstRun } from "./plugins/bot-lane/BotLaneFirstRun";

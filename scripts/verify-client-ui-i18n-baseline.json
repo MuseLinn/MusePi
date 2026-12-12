@@ -19,7 +19,7 @@
   "apps/desktop/src/plugins/board-page/WidgetEditor.tsx": 2,
   "apps/desktop/src/components/WorkStatusOrb.tsx": 1,
   "apps/desktop/src/plugins/pr-board/pr-center.tsx": 4,
-  "apps/desktop/src/lib/notify.ts": 2,
+  "packages/client-core/src/lib/notify.ts": 2,
   "packages/client-core/src/lib/remote-access.ts": 5,
   "apps/desktop/src/pet-main.tsx": 1,
   "apps/desktop/src/pin-main.tsx": 7,

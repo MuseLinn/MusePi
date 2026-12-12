@@ -32,6 +32,7 @@ import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "@musepi/client-ui-composer/src/i18n-voice";
 import type { RpcClient } from "@musepi/client-core";
+import { useAvatarPreference } from "@musepi/client-core/src/lib/avatar-preference";
 import { applyDictationPostprocess } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
@@ -54,7 +55,6 @@ import {
 } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
 import { Icon } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
-import { useAvatarPreference } from "../../lib/avatar-preference";
 import { useExtensionRegistry } from "../../lib/slot-host";
 import { DictationHistorySettings } from "./dictation-history";
 import { DictationPipelineSettings } from "./dictation-pipeline";

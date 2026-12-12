@@ -9,11 +9,11 @@
  */
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ChatView } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
-import { GuiSessionStore } from "../src/lib/session-store";
 
 const rpc = {
 	request: async (method: string) => {

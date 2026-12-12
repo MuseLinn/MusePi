@@ -1,12 +1,12 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale, t } from "@musepi/client-core";
+import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { GuiHeader } from "../src/components/GuiHeader";
 import type { RpcClient } from "../src/lib/rpc";
-import type { GuiSessionStore } from "../src/lib/session-store";
 
 /**
  * Session menu clipboard actions.

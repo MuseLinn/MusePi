@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { dismissActionToast, getToasts } from "@musepi/client-core/src/lib/action-toast";
-import { GuiSessionStore } from "../src/lib/session-store";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { settle } from "./settle-store";
 
 // Subagent transcript availability (SubagentPanel): the daemon attaches the

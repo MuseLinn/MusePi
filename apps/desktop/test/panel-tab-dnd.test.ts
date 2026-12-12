@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import type { ClientRect } from "@dnd-kit/core";
-import { type PanelDropQuery, type PanelDropZone, panelDropPointer, resolvePanelDrop } from "../src/lib/panel-tab-dnd";
+import {
+	type PanelDropQuery,
+	type PanelDropZone,
+	panelDropPointer,
+	resolvePanelDrop,
+} from "@musepi/client-core/src/lib/panel-tab-dnd";
 
 // Drop resolution for the panel strips: containment is the authority (a chip
 // beats the column that contains it), a same-column zone release reorders via

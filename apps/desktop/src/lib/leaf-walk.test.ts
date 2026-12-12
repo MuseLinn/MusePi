@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "./leaf-walk";
+import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "@musepi/client-core/src/lib/leaf-walk";
 
 /** 条目工厂:message 条目,view-key 空间(id = "role:ts" 形态)。 */
 function msg(id: string, parentId: string | null, role = "user") {

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { documentUnfocused, GuiSessionStore, hasPendingSessionFlush } from "./session-store";
+import { documentUnfocused, GuiSessionStore, hasPendingSessionFlush } from "@musepi/client-core/src/lib/session-store";
 
 /**
  * Await the store's coalescing window.

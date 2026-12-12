@@ -9,7 +9,7 @@
 import { MarketplaceGrid, resolveCollections } from "@musepi/client-ui-plugin-market/client";
 import type { ReactNode } from "react";
 import { MarketplaceDetailDialog } from "@musepi/client-ui-plugin-market/src/client/MarketplaceDetailDialog";
-import { MARKETPLACE_COLLECTIONS } from "../../src/lib/marketplace-collections";
+import { MARKETPLACE_COLLECTIONS } from "@musepi/client-core/src/lib/marketplace-collections";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { clickText, mount, readBox, sleep, typeInto } from "../gui-probe-helpers";
 

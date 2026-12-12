@@ -7,16 +7,16 @@ import {
 	recordNotificationHistory,
 	unreadNotificationHistoryCount,
 } from "@musepi/client-core/src/lib/notification-history";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { INSERT_TEXT_EVENT } from "../src/lib/composer-prefill";
 import {
 	OPEN_NOTIFICATION_CHAT_EVENT,
 	OPEN_NOTIFICATION_INBOX_EVENT,
 	OPEN_NOTIFICATION_SESSION_EVENT,
 	openNotificationNote,
 	subscribeNotificationSheetState,
-} from "../src/lib/notification-nav";
+} from "@musepi/client-core/src/lib/notification-nav";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { INSERT_TEXT_EVENT } from "../src/lib/composer-prefill";
 import NotificationCenter from "../src/plugins/notification-center/bell";
 import { indexBotRoster } from "../src/plugins/notification-center/parts/bot-roster";
 

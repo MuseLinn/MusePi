@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { GuiSessionStore } from "../src/lib/session-store";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { settle } from "./settle-store";
 
 /**

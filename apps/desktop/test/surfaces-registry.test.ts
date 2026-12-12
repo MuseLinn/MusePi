@@ -14,7 +14,7 @@ import {
 	surfaceVisible,
 	writeHiddenSurfaces,
 	writePanelWidth,
-} from "./registry";
+} from "@musepi/client-core/src/lib/surfaces/registry";
 
 // bun test has no DOM storage; install an in-memory stand-in (only when the
 // host provides none) so persistence round-trips are deterministic.

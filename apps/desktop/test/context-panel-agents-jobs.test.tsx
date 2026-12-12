@@ -1,11 +1,11 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
-import type { GuiSessionState } from "../src/lib/session-store";
 import type { UsePanelTabsResult } from "../src/lib/use-panel-tabs";
 
 // 后台作业区块契约(agents surface 内的折叠段):折叠时不挂载 JobsPane —— 因此不花

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isRemoteMirrorCwd } from "../src/lib/workspace-roots";
+import { isRemoteMirrorCwd } from "@musepi/client-core/src/lib/workspace-roots";
 
 describe("isRemoteMirrorCwd", () => {
 	test("matches POSIX and Windows remote mounts", () => {

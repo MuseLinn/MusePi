@@ -25,17 +25,6 @@ import {
 	setActionToastTtl,
 } from "@musepi/client-core/src/lib/action-toast";
 import {
-	ALL_SOUNDS,
-	DEFAULT_SFX,
-	SFX_EVENTS,
-	setSoundFor,
-	setVolumePref,
-	soundEnabled,
-	soundFor,
-	volumePref,
-	WIRED_SOUNDS,
-} from "@musepi/client-core/src/lib/sfx";
-import {
 	buildNotification,
 	defaultTemplate,
 	dispatchNotification,
@@ -50,7 +39,18 @@ import {
 	setInAppToastEnabled,
 	setNotifySoundEnabled,
 	TEMPLATED_EVENTS,
-} from "../src/lib/notify";
+} from "@musepi/client-core/src/lib/notify";
+import {
+	ALL_SOUNDS,
+	DEFAULT_SFX,
+	SFX_EVENTS,
+	setSoundFor,
+	setVolumePref,
+	soundEnabled,
+	soundFor,
+	volumePref,
+	WIRED_SOUNDS,
+} from "@musepi/client-core/src/lib/sfx";
 
 /** Settings → 通知与音效 contract: every SFX event has a default choice that
  *  is persisted renderer-local and gateable by the master sound switch; every

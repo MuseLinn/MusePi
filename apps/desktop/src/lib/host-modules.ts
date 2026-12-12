@@ -2,11 +2,14 @@ import * as clientCore from "@musepi/client-core";
 import * as clientCoreI18n from "@musepi/client-core/src/i18n";
 import * as actionToast from "@musepi/client-core/src/lib/action-toast";
 import * as agentSignals from "@musepi/client-core/src/lib/agent-signals";
+import * as botFace from "@musepi/client-core/src/lib/bot-face";
 import * as botIdentity from "@musepi/client-core/src/lib/bot-identity";
+import * as botPhoto from "@musepi/client-core/src/lib/bot-photo";
 import * as capabilityNav from "@musepi/client-core/src/lib/capability-nav";
 import * as fileWorkspace from "@musepi/client-core/src/lib/file-workspace";
 import * as managedBrowserHost from "@musepi/client-core/src/lib/managed-browser-host";
 import * as notificationHistory from "@musepi/client-core/src/lib/notification-history";
+import * as panelMaximize from "@musepi/client-core/src/lib/panel-maximize";
 import * as promptDialog from "@musepi/client-core/src/lib/prompt-dialog";
 import * as scheduledTaskNav from "@musepi/client-core/src/lib/scheduled-task-nav";
 import * as suggestions from "@musepi/client-core/src/lib/suggestions";
@@ -20,13 +23,10 @@ import * as seasonalTouches from "@musepi/client-ui-primitives";
 import * as useFloatingMenu from "@musepi/client-ui-primitives";
 import * as scrollbarSkins from "@musepi/client-ui-theme/skins";
 import type { ExtensionHostModuleKey } from "@musepi/collab-proto/extension-host-modules";
-import * as botFace from "./bot-face";
-import * as botPhoto from "./bot-photo";
 import * as electron from "./electron";
 import * as monacoLsp from "./monaco-lsp";
 import * as monacoRuntime from "./monaco-runtime";
 import * as motionPref from "./motion-pref";
-import * as panelMaximize from "./panel-maximize";
 import * as tooltips from "./tooltips";
 
 /**

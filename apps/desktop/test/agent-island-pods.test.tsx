@@ -1,13 +1,13 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { jobsIslandPod, todoIslandPod } from "@musepi/client-ui-agents/src/client/island-pods";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { ChatView } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
-import { GuiSessionStore } from "../src/lib/session-store";
 
 /**
  * The agent island carries session status as pods (todo board, background jobs,

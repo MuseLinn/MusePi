@@ -20,6 +20,7 @@
  */
 
 import { ensureLiquidGlass } from "@musepi/client-core";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
@@ -28,7 +29,6 @@ import { AppWindow, MessageSquare, Plus, Power, RotateCw, Settings } from "lucid
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { t } from "./i18n/index.js";
-import { botFace } from "./lib/bot-face";
 
 // Theme tokens first — the tray window renders without them today, so every
 // var(--color-*) (text, borders, the unified scrollbar thumb) falls back to

@@ -1,6 +1,6 @@
 import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
 import { USER_AVATAR_EVENT } from "@musepi/client-core/src/lib/user-avatar";
-import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
+import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs/index";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { AVATAR_PRESETS, AVATAR_STORAGE_KEY, type AvatarLook, avatarPreset, ORB_TO_SIGNALS } from "./avatar-presets";
 

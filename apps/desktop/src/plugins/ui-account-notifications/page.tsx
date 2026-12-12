@@ -1,17 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t } from "@musepi/client-core";
-import { GuiSelect, Reveal } from "@musepi/client-ui-primitives";
-import { Switch } from "@musepi/client-ui-settings-form";
-import type { SoundName } from "cuelume";
-import {
-	Bell as BellIconData,
-	CircleCheck as CircleCheckIconData,
-	LoaderCircle as LoaderCircleIconData,
-	TriangleAlert as TriangleAlertIconData,
-} from "lucide";
-import { MorphIcon } from "morphicons/react";
-import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
 import {
 	defaultTemplate,
 	eventEnabled,
@@ -30,7 +18,7 @@ import {
 	setInAppToastEnabled,
 	setNotifySoundEnabled,
 	TEMPLATED_EVENTS,
-} from "../../lib/notify";
+} from "@musepi/client-core/src/lib/notify";
 import {
 	inQuietHours,
 	previewSound,
@@ -46,6 +34,18 @@ import {
 	soundFor,
 	volumePref,
 } from "@musepi/client-core/src/lib/sfx";
+import { GuiSelect, Reveal } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
+import type { SoundName } from "cuelume";
+import {
+	Bell as BellIconData,
+	CircleCheck as CircleCheckIconData,
+	LoaderCircle as LoaderCircleIconData,
+	TriangleAlert as TriangleAlertIconData,
+} from "lucide";
+import { MorphIcon } from "morphicons/react";
+import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

@@ -12,6 +12,18 @@ import { CSS } from "@dnd-kit/utilities";
 import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t } from "@musepi/client-core";
 import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
+import { surfaceGlyph } from "@musepi/client-core/src/lib/surface-glyphs";
+import {
+	readHiddenSurfaces,
+	readSurfaceOrder,
+	SURFACES,
+	type SurfaceDescriptor,
+	type SurfaceProps,
+	surfaceById,
+	surfaceVisible,
+	writeHiddenSurfaces,
+	writeSurfaceOrder,
+} from "@musepi/client-core/src/lib/surfaces/registry";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { bindingKeys, Icon, type IconName, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { FillWipeIcon } from "@musepi/client-ui-primitives/src/client/FillWipeIcon";
@@ -25,18 +37,6 @@ import {
 	selectLaunchablePanelTabs,
 	selectPanelTabComponent,
 } from "../lib/slot-host";
-import { surfaceGlyph } from "../lib/surface-glyphs";
-import {
-	readHiddenSurfaces,
-	readSurfaceOrder,
-	SURFACES,
-	type SurfaceDescriptor,
-	type SurfaceProps,
-	surfaceById,
-	surfaceVisible,
-	writeHiddenSurfaces,
-	writeSurfaceOrder,
-} from "../lib/surfaces/registry";
 import { RailTooltip } from "./RailTooltip";
 
 /**
@@ -131,7 +131,7 @@ export function RightRail({
 	// tertiary surfaces are tab hosts opened by their owner (e.g. one agent's
 	// session tab), never rail entries.
 	const items = useMemo(() => {
-		const ordered: Array<{ id: string; s: import("../lib/surfaces/registry").SurfaceDescriptor }> = [];
+		const ordered: Array<{ id: string; s: import("@musepi/client-core/src/lib/surfaces/registry").SurfaceDescriptor }> = [];
 		for (const id of order) {
 			const s = surfaceById(id);
 			if (!s || s.group === "tertiary") continue;

@@ -1,13 +1,19 @@
 import { describe, expect, it } from "bun:test";
+import { AORA_BODY_IDS } from "@musepi/client-core/src/lib/aora-bodies";
+import {
+	BOT_TINTS,
+	encodeBotAvatar,
+	matchingTint,
+	sameTint,
+	tintFromText,
+} from "@musepi/client-core/src/lib/bot-tints";
+import { listBodies } from "@musepi/client-core/src/lib/companion-body";
+import { PET_BODY_IDS } from "@musepi/client-core/src/lib/pet-bodies";
 import {
 	AORA_BODY_IDS as TOOL_AORA_BODY_IDS,
 	BOT_TINTS as TOOL_BOT_TINTS,
 	PET_BODY_IDS as TOOL_PET_BODY_IDS,
 } from "@musepi/pi-coding-agent/bots/look";
-import { AORA_BODY_IDS } from "../src/lib/aora-bodies";
-import { BOT_TINTS, encodeBotAvatar, matchingTint, sameTint, tintFromText } from "../src/lib/bot-tints";
-import { listBodies } from "@musepi/client-core/src/lib/companion-body";
-import { PET_BODY_IDS } from "../src/lib/pet-bodies";
 
 describe("bot tints", () => {
 	it("offers twelve colours, two rows of six", () => {

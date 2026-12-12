@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import type { ContextUsageProjection } from "@musepi/pi-wire";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { GuiSessionStore } from "../src/lib/session-store";
 import { useSessionProjection } from "../src/lib/use-projection";
 
 const host = () => {

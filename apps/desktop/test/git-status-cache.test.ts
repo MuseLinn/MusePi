@@ -5,7 +5,7 @@ import {
 	invalidateGitStatuses,
 	onGitStatusChanged,
 	readGitStatusCached,
-} from "../src/lib/git-status-cache";
+} from "@musepi/client-core/src/lib/git-status-cache";
 
 function fakeRpc() {
 	let calls = 0;

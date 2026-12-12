@@ -5,8 +5,9 @@
  * plus the resume baseline). Components subscribe by key; `undefined` is the
  * uniform "no value yet" state, never a fabricated zero.
  */
+
+import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { useCallback, useSyncExternalStore } from "react";
-import type { GuiSessionStore } from "./session-store";
 
 export function useSessionProjection<T>(store: GuiSessionStore | null | undefined, key: string): T | undefined {
 	const subscribe = useCallback((listener: () => void) => (store ? store.subscribe(listener) : () => {}), [store]);

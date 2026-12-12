@@ -15,7 +15,7 @@ import {
 	forgetComposerSlot,
 	recordComposerSlotHeight,
 	resolveComposerTailInset,
-} from "../src/lib/composer-tail-inset";
+} from "@musepi/client-core/src/lib/composer-tail-inset";
 
 describe("composer tail inset", () => {
 	it("reserves the resting height plus the gap", () => {

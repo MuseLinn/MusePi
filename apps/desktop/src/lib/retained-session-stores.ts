@@ -1,5 +1,5 @@
-import type { GuiSessionStore } from "./session-store";
-import { registerSideSessionStore, unregisterSideSessionStore } from "./side-session-stores";
+import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { registerSideSessionStore, unregisterSideSessionStore } from "@musepi/client-core/src/lib/side-session-stores";
 
 /**
  * Warm-retention pool for inactive main-chat session stores.

@@ -11,7 +11,7 @@ import {
 	panelRowWidth,
 	setPanelOccupancy,
 	subscribePanelOccupancy,
-} from "../src/lib/panel-width";
+} from "@musepi/client-core/src/lib/panel-width";
 
 /**
  * The chat column's minimum is the width that is never traded away.

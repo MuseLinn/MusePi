@@ -1,12 +1,12 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define DOM-backed modules at evaluation time.
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { invalidateGitStatus } from "@musepi/client-core/src/lib/git-status-cache";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ChatView } from "../src/components/ChatView";
-import { invalidateGitStatus } from "../src/lib/git-status-cache";
 import type { RpcClient, StreamEvent } from "../src/lib/rpc";
-import { GuiSessionStore } from "../src/lib/session-store";
 
 // 宿主角色的契约（M35 返工）：卡片刻在它所属的会话上；会话切换即消失；
 // 并发 secret-request 各自独占一张卡并独立 resolve。

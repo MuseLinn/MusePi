@@ -56,7 +56,7 @@ describe("ui-account-notifications Cordis plugin", () => {
 describe("the notification switches", () => {
 	it("names every switch, including the scheduled-task one", async () => {
 		const { NOTIFY_EVENT_KEY, NOTIFY_EVENT_DESC_KEY } = await import("../src/plugins/ui-account-notifications/page");
-		const { NOTIFY_EVENTS } = await import("../src/lib/notify");
+		const { NOTIFY_EVENTS } = await import("@musepi/client-core/src/lib/notify");
 		// A switch with no label renders its raw id ("cron") in a Chinese UI,
 		// which is the failure this map's presence prevents.
 		for (const ev of NOTIFY_EVENTS) {

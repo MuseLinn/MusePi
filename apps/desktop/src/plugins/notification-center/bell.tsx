@@ -1,5 +1,9 @@
 import { type RpcClient, t, useLocale } from "@musepi/client-core";
 import {
+	disintegrateAllNotificationCards,
+	disintegrateNotificationCards,
+} from "@musepi/client-core/src/lib/disintegrate";
+import {
 	clearNotificationHistory,
 	listNotificationHistory,
 	markAllNotificationHistoryRead,
@@ -10,20 +14,19 @@ import {
 	subscribeNotificationHistory,
 	unreadNotificationHistoryCount,
 } from "@musepi/client-core/src/lib/notification-history";
-import { openScheduledTask } from "@musepi/client-core/src/lib/scheduled-task-nav";
-import { CheckCheck as CheckCheckIcon, Search as SearchIcon, Trash2 as Trash2Icon } from "lucide";
-import { MorphIcon } from "morphicons/react";
-import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { prefillComposer } from "../../lib/composer-prefill";
-import { disintegrateAllNotificationCards, disintegrateNotificationCards } from "../../lib/disintegrate";
 import {
 	openNotificationChat,
 	openNotificationInbox,
 	openNotificationSession,
 	publishNotificationSheetOpen,
 	subscribeNotificationNoteRequest,
-} from "../../lib/notification-nav";
+} from "@musepi/client-core/src/lib/notification-nav";
+import { openScheduledTask } from "@musepi/client-core/src/lib/scheduled-task-nav";
+import { CheckCheck as CheckCheckIcon, Search as SearchIcon, Trash2 as Trash2Icon } from "lucide";
+import { MorphIcon } from "morphicons/react";
+import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { prefillComposer } from "../../lib/composer-prefill";
 import { notificationPrompt } from "../../lib/notification-prompt";
 import { flyToComposer } from "../../lib/quote-flight";
 import { decideNotificationApproval } from "./parts/approval-decision";

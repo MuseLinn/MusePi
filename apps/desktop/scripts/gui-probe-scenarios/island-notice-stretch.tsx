@@ -161,7 +161,7 @@ const scenarios = {
 		],
 		async render(root: HTMLElement) {
 			const { useEffect, useRef } = await import("react");
-			const { useIslandNotice } = await import("../../src/lib/island-notice");
+			const { useIslandNotice } = await import("@musepi/client-core/src/lib/island-notice");
 			const { useMorphWidth } = await import("@musepi/client-core/src/lib/scene-morph");
 			function MemoryNoticeIsland(): React.ReactNode {
 				const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -278,7 +278,7 @@ const scenarios = {
 		capture: "body",
 		async render(root: HTMLElement) {
 			const { useRef } = await import("react");
-			const { useIslandNotice } = await import("../../src/lib/island-notice");
+			const { useIslandNotice } = await import("@musepi/client-core/src/lib/island-notice");
 			const { useMorphWidth } = await import("@musepi/client-core/src/lib/scene-morph");
 			function TraceIsland(): React.ReactNode {
 				const bodyRef = useRef<HTMLDivElement | null>(null);

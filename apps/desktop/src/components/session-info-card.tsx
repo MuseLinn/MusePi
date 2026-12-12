@@ -33,28 +33,36 @@
 import type { RpcClient } from "@musepi/client-core";
 import { fractionPercent, ProgressMeter, type TranslationKey, t, useLocale } from "@musepi/client-core";
 import { fmtCost, fmtDuration } from "@musepi/client-core/src/lib/format";
-import {
-	CARD_GUTTER_PX as CARD_GUTTER_PX_METRIC,
-	PANEL_RAIL_WIDTH_PX as PANEL_RAIL_WIDTH_PX_METRIC,
-	PANEL_WIDTH_PX as PANEL_WIDTH_METRIC,
-} from "@musepi/client-core/src/lib/layout-metrics";
-import { agentProgressFraction } from "@musepi/client-core/src/tool-render/tools/task";
-import { Icon, type IconName, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
-import type { ContextUsageProjection, SessionEntry, SubagentProgressPayload } from "@musepi/pi-wire";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { copyToClipboard, openExternalUrl } from "../lib/electron";
-import { requestGitRoot } from "../lib/git-root";
+import { requestGitRoot } from "@musepi/client-core/src/lib/git-root";
 import {
 	type GitFileStats,
 	type GitStatusFile,
 	type GitStatusView,
 	onGitStatusChanged,
 	readGitStatusCached,
-} from "../lib/git-status-cache";
+} from "@musepi/client-core/src/lib/git-status-cache";
+import {
+	CARD_GUTTER_PX as CARD_GUTTER_PX_METRIC,
+	PANEL_RAIL_WIDTH_PX as PANEL_RAIL_WIDTH_PX_METRIC,
+	PANEL_WIDTH_PX as PANEL_WIDTH_METRIC,
+} from "@musepi/client-core/src/lib/layout-metrics";
 import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import {
+	readHiddenSurfaces,
+	SURFACE_HIDDEN_KEY,
+	SURFACES,
+	surfaceVisible,
+} from "@musepi/client-core/src/lib/surfaces/registry";
+import { useGitWatch } from "@musepi/client-core/src/lib/use-git-watch";
+import { agentProgressFraction } from "@musepi/client-core/src/tool-render/tools/task";
+import { ConnectorPanel, nextSelection, useConnectors } from "@musepi/client-ui-composer/src/composer/connector-panel";
+import { Icon, type IconName, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
+import type { ContextUsageProjection, SessionEntry, SubagentProgressPayload } from "@musepi/pi-wire";
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { copyToClipboard, openExternalUrl } from "../lib/electron";
 import type { SessionInfoPluginRow, SessionInfoSlotData } from "../lib/slot-host";
 import {
 	extensionDisplayName,
@@ -66,9 +74,6 @@ import {
 	useExtensionRegistry,
 	useSlotComponentsByPrefix,
 } from "../lib/slot-host";
-import { readHiddenSurfaces, SURFACE_HIDDEN_KEY, SURFACES, surfaceVisible } from "../lib/surfaces/registry";
-import { useGitWatch } from "../lib/use-git-watch";
-import { ConnectorPanel, nextSelection, useConnectors } from "@musepi/client-ui-composer/src/composer/connector-panel";
 
 /** One preference per session; the `musepi-gui-` prefix is the GUI's key rule. */
 const SESSION_INFO_STORAGE_PREFIX = "musepi-gui-session-info-";

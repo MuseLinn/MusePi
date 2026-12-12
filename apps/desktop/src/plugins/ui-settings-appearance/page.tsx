@@ -55,6 +55,7 @@ import {
 	WEEK_START_KEY,
 	type WeekStartPref,
 } from "@musepi/client-core/src/lib/appearance";
+import { useAvatarPreference, writeAvatarPreference } from "@musepi/client-core/src/lib/avatar-preference";
 import { useBrandIconStyle, writeBrandIconStyle } from "@musepi/client-core/src/lib/brand-icon-style";
 import { activeCompanionArt, BUILTIN_VECTOR_ART_ID } from "@musepi/client-core/src/lib/companion";
 import {
@@ -67,6 +68,7 @@ import {
 	setCompanionDecorFlag,
 } from "@musepi/client-core/src/lib/companion-decor";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
+import { nativeHighlight } from "@musepi/client-core/src/lib/highlight";
 import { THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { dispatchUserAvatarChanged } from "@musepi/client-core/src/lib/user-avatar";
@@ -96,9 +98,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { RightRail } from "../../components/RightRail";
 import { ChatSection } from "../../components/settings-sections/chat";
-import { useAvatarPreference, writeAvatarPreference } from "../../lib/avatar-preference";
 import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/glass";
-import { nativeHighlight } from "../../lib/highlight";
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
 import { GoalSurfacePreview } from "./GoalSurfacePreview";

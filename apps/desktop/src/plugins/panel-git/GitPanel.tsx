@@ -7,8 +7,14 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { CodeHighlightProvider, DiffBlock, SearchField, type TranslationKey, t } from "@musepi/client-core";
+import { consumeRequestedGitRoot, GIT_ROOT_EVENT } from "@musepi/client-core/src/lib/git-root";
+import { invalidateGitStatus, onGitStatusChanged } from "@musepi/client-core/src/lib/git-status-cache";
+import { useChatHighlight } from "@musepi/client-core/src/lib/highlight";
+import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
+import { useGitWatch } from "@musepi/client-core/src/lib/use-git-watch";
+import { directoriesEqual } from "@musepi/client-core/src/lib/workspace-projects";
 import { Icon, Reveal } from "@musepi/client-ui-primitives";
-import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
+import { FadeScroll, MenuPopup, useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import {
 	ArrowDown as ArrowDownIconData,
 	ArrowUp as ArrowUpIconData,
@@ -22,17 +28,9 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FadeScroll } from "@musepi/client-ui-primitives/client";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { type MonacoDiffContent, MonacoDiffEditor } from "../../components/MonacoDiffEditor";
 import { solveGraphLanes } from "../../lib/git-graph-lanes";
 import { type ChangesView, onGitPrefsChanged, readChangesView, writeChangesView } from "../../lib/git-prefs";
-import { consumeRequestedGitRoot, GIT_ROOT_EVENT } from "../../lib/git-root";
-import { invalidateGitStatus, onGitStatusChanged } from "../../lib/git-status-cache";
-import { useChatHighlight } from "../../lib/highlight";
-import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
-import { useGitWatch } from "../../lib/use-git-watch";
-import { directoriesEqual } from "@musepi/client-core/src/lib/workspace-projects";
 
 /** Structured commit row from the daemon git.log RPC (parsed from
  *  `git log --all --topo-order` with \x1f fields). */

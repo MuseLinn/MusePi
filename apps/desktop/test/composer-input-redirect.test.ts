@@ -12,14 +12,14 @@
  */
 import "./happy-dom-shim"; // MUST be first: installs the DOM globals.
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { EditorView } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import {
 	findComposerEditor,
 	isComposerRedirectTarget,
 	redirectKeyToComposer,
 	redirectPasteToComposer,
-} from "../src/lib/composer-input-redirect";
+} from "@musepi/client-core/src/lib/composer-input-redirect";
 
 let view: EditorView;
 

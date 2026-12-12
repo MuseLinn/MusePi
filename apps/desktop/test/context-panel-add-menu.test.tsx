@@ -13,6 +13,8 @@ import {
 	wireHost,
 } from "@musepi/client-core/src/lib/managed-browser-host";
 import { EMPTY_PANEL_TAB_STATE, serializePanelTabs, upsertPanelTab } from "@musepi/client-core/src/lib/panel-tabs";
+import { type GuiSessionState, GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { agentTabDescriptor, SURFACES } from "@musepi/client-core/src/lib/surfaces/registry";
 import type { AgentSnapshot } from "@musepi/pi-wire";
 import { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -20,8 +22,6 @@ import { compileComponentModule } from "../../../packages/coding-agent/src/daemo
 import { ChatView } from "../src/components/ChatView";
 import { ContextPanel } from "../src/components/ContextPanel";
 import type { RpcClient } from "../src/lib/rpc";
-import { type GuiSessionState, GuiSessionStore } from "../src/lib/session-store";
-import { agentTabDescriptor, SURFACES } from "../src/lib/surfaces/registry";
 import { type UsePanelTabsResult, usePanelTabs } from "../src/lib/use-panel-tabs";
 
 const originalLocale = getLocaleSnapshot();

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { type DockOpens, dockKey, isDockOpen, setDockOpen, toggleDockOpen } from "../src/lib/terminal-dock-state";
+import {
+	type DockOpens,
+	dockKey,
+	isDockOpen,
+	setDockOpen,
+	toggleDockOpen,
+} from "@musepi/client-core/src/lib/terminal-dock-state";
 
 /**
  * Contracts the dock render depends on: a session whose dock was never opened
