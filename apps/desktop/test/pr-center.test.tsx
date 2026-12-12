@@ -165,13 +165,16 @@ async function typeComment(text: string): Promise<void> {
 }
 
 describe("PrCenter issue workspace", () => {
-	test("groups search and surface tabs in one toolbar", async () => {
+	test("tabs live in the toolbar; search sits at the top of the list column", async () => {
 		const { rpc } = rpcWithDetails([]);
 		await render(rpc);
 		const toolbar = host.querySelector(".gui-pr-toolbar");
 		expect(toolbar).not.toBeNull();
-		expect(toolbar?.querySelector(".gui-pr-search")).not.toBeNull();
 		expect(toolbar?.querySelector(".gui-pane-subtabs")).not.toBeNull();
+		// Search moved into the list column (the reference board's layout):
+		// it scopes to the list it filters instead of floating in the page bar.
+		expect(toolbar?.querySelector(".gui-pr-search")).toBeNull();
+		expect(host.querySelector(".gui-pr-list .gui-pr-search")).not.toBeNull();
 	});
 
 	test("keeps the workspace in a constrained flex column for independent scrolling", async () => {
@@ -393,8 +396,10 @@ describe("PrCenter issue workspace", () => {
 			return Promise.resolve({});
 		};
 		await render({ request } as unknown as RpcClient);
-		expect(host.querySelector(".gui-pr-filter-row") !== null).toBe(true);
-		expect(host.querySelector(".gui-pr-filter-row")?.textContent).toContain("Refresh");
+		// Refresh moved to the footbar and state filters to the rail; an
+		// error state must keep both reachable, or the board is a dead end.
+		expect(host.querySelector(".gui-pr-footbar-refresh")?.getAttribute("aria-label")).toBe("Refresh");
+		expect(host.querySelectorAll(".gui-pr-scope .gui-side-panel-row").length).toBeGreaterThan(0);
 		expect(host.textContent).toContain("offline");
 	});
 
@@ -774,5 +779,66 @@ describe("PrCenter issue workspace", () => {
 		await act(async () => bulk.click());
 		await flush();
 		expect(calls.filter(call => call.method === "github.prState").length).toBe(0);
+	});
+
+	test("the rail sort rows reorder the list by number", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		const older = prFixture(5, {
+			title: "Older",
+			createdAt: "2026-01-01T00:00:00Z",
+			updatedAt: "2026-03-01T00:00:00Z",
+		});
+		const newer = prFixture(9, {
+			title: "Newer",
+			createdAt: "2026-02-01T00:00:00Z",
+			updatedAt: "2026-01-15T00:00:00Z",
+		});
+		const request = (method: string): Promise<unknown> => {
+			if (method === "github.prStatus") return Promise.resolve({ pr: null });
+			if (method === "github.prs") return Promise.resolve({ prs: [older, newer] });
+			if (method === "github.prView") return Promise.resolve({ pr: older });
+			return Promise.resolve({});
+		};
+		await render({ request } as unknown as RpcClient);
+		// Default sort is last-updated: #5 (Mar) before #9 (Jan).
+		expect(host.querySelector(".gui-pr-list-row")?.textContent).toContain("#5");
+		const byNumber = [...host.querySelectorAll<HTMLButtonElement>(".gui-pr-scope .gui-side-panel-row")].find(
+			row => row.textContent.trim() === "Number",
+		)!;
+		await act(async () => byNumber.click());
+		await flush();
+		expect(host.querySelector(".gui-pr-list-row")?.textContent).toContain("#9");
+	});
+
+	test("the rail repo picker switches the board project", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		const request = (method: string): Promise<unknown> => {
+			if (method === "github.prStatus") return Promise.resolve({ pr: null });
+			if (method === "github.prs") return Promise.resolve({ prs: [] });
+			return Promise.resolve({});
+		};
+		let switched: string | null = null;
+		await act(async () => {
+			root.render(
+				createElement(PrCenter, {
+					rpc: { request } as unknown as RpcClient,
+					cwd: "/repo",
+					projects: ["/repo", "/other"],
+					onSwitchProject: (dir: string) => {
+						switched = dir;
+					},
+				}),
+			);
+		});
+		await flush();
+		await flush();
+		const picker = host.querySelector(".gui-pr-repo-picker")!;
+		expect(picker.textContent).toContain("repo");
+		const item = [...host.querySelectorAll<HTMLButtonElement>(".gui-pr-repo-picker-item")].find(
+			el => el.title === "/other",
+		)!;
+		expect(item).not.toBeUndefined();
+		await act(async () => item.click());
+		expect(switched).toBe("/other");
 	});
 });

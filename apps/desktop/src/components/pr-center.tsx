@@ -1,27 +1,23 @@
 /**
  * PrCenter — the PR/issue center shared by the main-view board page. Two
- * subtabs over one three-column workspace: a filter rail (the single
- * state control, plus people scopes and, for PRs, label chips), a card
- * list (selection, sort, bulk close, the create form behind its toggle),
- * and a detail pane (large title, byline + status, actions up top, body,
- * reviews/comments, and a metadata rail for reviewers/assignees/labels/
- * milestone/branch/changes/dates). Scope, sort, label, selection, issue
- * filters, the create-form draft and comment drafts all persist per repo
- * (see the storage helpers below). All gh calls go through the daemon
- * with the machine's own credentials (gh CLI); a missing or unauthenticated
- * gh surfaces a readable error instead of a blank pane.
+ * subtabs over one three-column workspace: a filter rail (repo picker at
+ * its top, then sort, the single state control, people scopes and, for
+ * PRs, label chips), a card list (its own search field at the top, bulk
+ * close, the create form behind its toggle), and a detail pane (large
+ * title, byline + status, actions up top, manual AI summary, body,
+ * reviews/comments, and a metadata rail for AI review, reviewers/
+ * assignees/labels/milestone/branch/changes/dates). Refresh lives in the
+ * footbar beside the count and last-load time. Scope, sort, label,
+ * selection, issue filters, the create-form draft and comment drafts all
+ * persist per repo (see the storage helpers below). AI summary/review are
+ * manual-only: opening a detail never spends a token. All gh calls go
+ * through the daemon with the machine's own credentials (gh CLI); a
+ * missing or unauthenticated gh surfaces a readable error instead of a
+ * blank pane.
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import {
-	Markdown,
-	relTime,
-	SearchField,
-	Segmented,
-	type SegmentedOption,
-	type TranslationKey,
-	t,
-} from "@musepi/client-core";
+import { Markdown, relTime, SearchField, type TranslationKey, t } from "@musepi/client-core";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import { Disclosure, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
@@ -73,6 +69,54 @@ function removeStorage(key: string): void {
 }
 
 const repoKey = (cwd: string, suffix: string): string => `musepi-gui-prcenter-${suffix}:${cwd}`;
+
+/**
+ * The board's repo switcher, at the top of the filter rail (the reference
+ * board's rail carries its repo card the same way). Rendered by whichever
+ * pane is mounted; switching changes only the board's project — the page
+ * owns that state and its persistence. Hidden when the host supplied no
+ * project list (tests, embeds).
+ */
+function PrRepoPicker({
+	projects,
+	cwd,
+	onSwitchProject,
+}: {
+	projects?: string[];
+	cwd: string;
+	onSwitchProject?: (dir: string) => void;
+}): ReactNode {
+	if (!projects || projects.length === 0 || !onSwitchProject) return null;
+	const basename = (dir: string): string => dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
+	return (
+		<details className="gui-pr-repo-picker">
+			<summary title={cwd} aria-label={t("general.tagWorkspace")}>
+				<Icon name="folder" className="h-3.5 w-3.5 flex-none" />
+				<span className="min-w-0 flex-1 truncate">{basename(cwd)}</span>
+				<Icon name="arrow-down-s" className="h-3.5 w-3.5 flex-none" />
+			</summary>
+			<div className="gui-pr-repo-picker-menu" role="menu">
+				{projects.map(dir => (
+					<button
+						key={dir}
+						type="button"
+						role="menuitem"
+						className={`gui-pr-repo-picker-item${dir === cwd ? " gui-pr-repo-picker-item--active" : ""}`}
+						title={dir}
+						onClick={event => {
+							onSwitchProject(dir);
+							event.currentTarget.closest("details")?.removeAttribute("open");
+						}}
+					>
+						<Icon name="folder" className="h-3.5 w-3.5 flex-none" />
+						<span className="min-w-0 flex-1 truncate">{basename(dir)}</span>
+						{dir === cwd && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
+					</button>
+				))}
+			</div>
+		</details>
+	);
+}
 
 /** gh PR shape shared by the list and the current-branch card (the daemon
  *  passes gh's --json fields through; the check rollup stays opaque until
@@ -1324,7 +1368,10 @@ function PrCreateForm({
  *  create form behind its toggle when the branch has none. All gh calls
  *  go through the daemon with the machine's own credentials. */
 
-/** One row of the scope tree: label, count, and the selection it drives. */
+/** One row of the scope tree: label, the selection it drives, and — for
+ *  filter rows — the count behind it. Sort rows pass no count (there is
+ *  nothing to count) and show a check instead, so the two row kinds read
+ *  differently at a glance. */
 function ScopeRow({
 	label,
 	count,
@@ -1332,7 +1379,7 @@ function ScopeRow({
 	onSelect,
 }: {
 	label: string;
-	count: number;
+	count?: number;
 	active: boolean;
 	onSelect(): void;
 }): ReactNode {
@@ -1344,7 +1391,11 @@ function ScopeRow({
 			onClick={onSelect}
 		>
 			<span className="gui-pr-scope-label">{label}</span>
-			<span className="gui-pr-scope-count">{count}</span>
+			{count !== undefined ? (
+				<span className="gui-pr-scope-count">{count}</span>
+			) : active ? (
+				<Icon name="check" className="h-3.5 w-3.5 flex-none" />
+			) : null}
 		</button>
 	);
 }
@@ -1413,7 +1464,6 @@ function useNarrowPrPane(): { narrow: boolean; paneRef: (element: HTMLDivElement
 function PrWorkspace({
 	narrow,
 	itemLabel,
-	filters,
 	scopeTree,
 	notice,
 	list,
@@ -1421,9 +1471,9 @@ function PrWorkspace({
 }: {
 	narrow: boolean;
 	itemLabel: string;
-	filters: ReactNode;
-	/** The scope tree (state + people). Hidden in the narrow layout, where the
-	 *  filter row's segmented control is the reachable path instead. */
+	/** The rail (repo picker, sort, filters). Inline on wide boards; in the
+	 *  narrow layout it rides inside the list popup, so no control loses
+	 *  its reachable path when the columns collapse. */
 	scopeTree?: ReactNode;
 	notice?: ReactNode;
 	list: ReactNode;
@@ -1434,8 +1484,11 @@ function PrWorkspace({
 	useEffect(() => setListOpen(false), [narrow]);
 	return (
 		<>
-			<div className="gui-pr-filter-row">
-				{narrow && (
+			{/* The filter row exists only for the narrow list toggle now —
+			    sort/refresh/filters all live in their permanent homes (rail,
+			    list column, footbar), so wide boards carry no empty row. */}
+			{narrow && (
+				<div className="gui-pr-filter-row">
 					<button
 						ref={listButtonRef}
 						type="button"
@@ -1448,9 +1501,8 @@ function PrWorkspace({
 						<span>{itemLabel}</span>
 						<Icon name="arrow-down-s" className="h-3.5 w-3.5" />
 					</button>
-				)}
-				<div className="gui-issue-filters">{filters}</div>
-			</div>
+				</div>
+			)}
 			{notice}
 			<div
 				className={`gui-pr-workspace${narrow ? " gui-pr-workspace--narrow" : ""}${scopeTree ? " gui-pr-workspace--scope" : ""}`}
@@ -1471,9 +1523,9 @@ function PrWorkspace({
 								if ((event.target as HTMLElement).closest(".gui-pr-list-row")) setListOpen(false);
 							}}
 						>
-							{/* Narrow keeps the scope tree reachable: it is the only
-							    state filter now that the top segmented control is
-							    gone, so dropping it here would strand narrow boards. */}
+							{/* Narrow keeps the rail reachable inside the popup:
+							    sort, filters and the repo picker would otherwise
+							    have no path at this width. */}
 							{scopeTree}
 							{list}
 						</FadeScroll>
@@ -1550,7 +1602,21 @@ function PrRowChecks({ rollup }: { rollup: unknown }): ReactNode {
 	);
 }
 
-function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: string }): ReactNode {
+function PrPane({
+	rpc,
+	cwd,
+	query,
+	onQueryChange,
+	projects,
+	onSwitchProject,
+}: {
+	rpc: RpcClient;
+	cwd: string;
+	query: string;
+	onQueryChange(next: string): void;
+	projects?: string[];
+	onSwitchProject?: (dir: string) => void;
+}): ReactNode {
 	const [data, setData] = useState<{
 		pr: GhPr | null;
 		prs: GhPr[];
@@ -1735,6 +1801,22 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 	const labelTallies = countLabels(allPrs);
 	const scopeTree = (
 		<div className="gui-pr-scope" role="group" aria-label={t("pr scope filter")}>
+			<PrRepoPicker projects={projects} cwd={cwd} onSwitchProject={onSwitchProject} />
+			<div className="gui-pr-scope-heading">{t("pr sort")}</div>
+			{(
+				[
+					{ value: "updated", labelKey: "pr sort updated" },
+					{ value: "created", labelKey: "pr sort created" },
+					{ value: "number", labelKey: "pr sort number" },
+				] as const
+			).map(option => (
+				<ScopeRow
+					key={option.value}
+					label={t(option.labelKey)}
+					active={sort === option.value}
+					onSelect={() => setSort(option.value)}
+				/>
+			))}
 			<div className="gui-pr-scope-heading">{t("pr scope state")}</div>
 			{PR_SCOPE_ORDER.slice(0, 4).map(entry => (
 				<ScopeRow
@@ -1799,25 +1881,17 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 				scopeTree={scopeTree}
 				notice={error ? <div className="gui-pr-load-state gui-pr-error">{error}</div> : undefined}
 				itemLabel={activePr === null ? t("pr select detail") : `#${activePr}`}
-				filters={
-					<>
-						<label className="gui-pr-sort">
-							<span>{t("pr sort")}</span>
-							<select value={sort} aria-label={t("pr sort")} onChange={e => setSort(e.target.value as PrSort)}>
-								<option value="updated">{t("pr sort updated")}</option>
-								<option value="created">{t("pr sort created")}</option>
-								<option value="number">{t("pr sort number")}</option>
-							</select>
-						</label>
-						<button type="button" className="gui-pane-action !w-auto px-2" disabled={loading} onClick={refresh}>
-							<Icon name="refresh" className={`h-3.5 w-3.5${loading ? " animate-spin" : ""}`} />
-							<span>{t("settings.refresh")}</span>
-						</button>
-					</>
-				}
 				list={
 					data ? (
 						<>
+							<div className="gui-pr-search-row">
+								<SearchField
+									className="gui-pr-search"
+									value={query}
+									onChange={onQueryChange}
+									placeholder={t("general.prSearchPlaceholder")}
+								/>
+							</div>
 							{selectedVisible.length > 0 && (
 								<div className="gui-pr-bulk" role="group" aria-label={t("pr bulk actions")}>
 									<span className="gui-pr-bulk-count">
@@ -1999,8 +2073,20 @@ function PrPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: strin
 				<span>
 					{filteredPrs.length} {t("pull requests")}
 				</span>
-				<span>
-					{t("pr updated at")} {loadedAt !== null ? new Date(loadedAt).toLocaleTimeString() : "—"}
+				<span className="gui-pr-footbar-right">
+					<span>
+						{t("pr updated at")} {loadedAt !== null ? new Date(loadedAt).toLocaleTimeString() : "—"}
+					</span>
+					<button
+						type="button"
+						className="gui-pr-footbar-refresh"
+						disabled={loading}
+						aria-label={t("settings.refresh")}
+						title={t("settings.refresh")}
+						onClick={refresh}
+					>
+						<Icon name="refresh" className={`h-3.5 w-3.5${loading ? " animate-spin" : ""}`} />
+					</button>
 				</span>
 			</div>
 		</div>
@@ -2018,12 +2104,6 @@ interface GhIssue {
 	url: string;
 	comments: unknown[];
 }
-
-const ISSUE_STATE_SEGMENTS: SegmentedOption<"open" | "closed" | "all">[] = [
-	{ value: "open", label: t("state open") },
-	{ value: "closed", label: t("state closed") },
-	{ value: "all", label: t("state all") },
-];
 
 /** Full issue detail from `github.issueView`. */
 interface GhIssueDetail extends GhIssue {
@@ -2263,7 +2343,21 @@ function IssueDetail({
 
 /** Issues subtab: state filter + the repo's issue list (gh CLI via the
  *  daemon, same credentials as the PR tab). */
-function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: string }): ReactNode {
+function IssuesPane({
+	rpc,
+	cwd,
+	query,
+	onQueryChange,
+	projects,
+	onSwitchProject,
+}: {
+	rpc: RpcClient;
+	cwd: string;
+	query: string;
+	onQueryChange(next: string): void;
+	projects?: string[];
+	onSwitchProject?: (dir: string) => void;
+}): ReactNode {
 	// Filters and selection persist per repo, same contract as the PR pane.
 	const [state, setState] = useState<"open" | "closed" | "all">(() => {
 		const saved = readStorage(repoKey(cwd, "issue-state"));
@@ -2294,9 +2388,11 @@ function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: s
 		const seq = ++listRequestSeq.current;
 		setLoading(true);
 		void rpc
+			// One `all` fetch (label/author still server-side); the rail's
+			// state rows narrow it client-side so their counts stay honest.
 			.request<{ issues?: GhIssue[]; error?: string }>("github.issues", {
 				cwd,
-				state,
+				state: "all",
 				label: labelFilter.trim() || undefined,
 				author: authorFilter.trim() || undefined,
 			})
@@ -2313,9 +2409,14 @@ function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: s
 					setLoading(false);
 				}
 			});
-	}, [rpc, cwd, state, labelFilter, authorFilter]);
+	}, [rpc, cwd, labelFilter, authorFilter]);
 	const refresh = useFocusRefreshedLoad(load);
-	const filteredIssues = (issues ?? []).filter(i => matchesQuery(query, i.number, i.title));
+	const allIssues = issues ?? [];
+	const filteredIssues = allIssues
+		.filter(i => matchesQuery(query, i.number, i.title))
+		.filter(i => state === "all" || isOpenState(i.state) === (state === "open"));
+	const issueStateCount = (target: "open" | "closed" | "all"): number =>
+		target === "all" ? allIssues.length : allIssues.filter(i => isOpenState(i.state) === (target === "open")).length;
 	// Derived selection, same precedence as the PR pane (pick, saved, first).
 	const savedIssue = Number(readStorage(repoKey(cwd, "issue-selected")));
 	const activeIssue =
@@ -2329,41 +2430,64 @@ function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: s
 		writeStorage(repoKey(cwd, "issue-selected"), String(number));
 	};
 	const linkQuery = isLinkQuery(query);
+	// Same rail idiom as the PR pane: repo picker, then the state rows,
+	// then the server-side label/author filters as rail inputs.
+	const rail = (
+		<div className="gui-pr-scope" role="group" aria-label={t("pr scope filter")}>
+			<PrRepoPicker projects={projects} cwd={cwd} onSwitchProject={onSwitchProject} />
+			<div className="gui-pr-scope-heading">{t("pr scope state")}</div>
+			{(
+				[
+					{ value: "open", labelKey: "state open" },
+					{ value: "closed", labelKey: "state closed" },
+					{ value: "all", labelKey: "state all" },
+				] as const
+			).map(option => (
+				<ScopeRow
+					key={option.value}
+					label={t(option.labelKey)}
+					count={issueStateCount(option.value)}
+					active={state === option.value}
+					onSelect={() => pickState(option.value)}
+				/>
+			))}
+			<div className="gui-pr-scope-heading">{t("pr scope filter")}</div>
+			<div className="gui-pr-rail-inputs">
+				<input
+					className="gui-pr-rail-input"
+					value={labelFilter}
+					onChange={e => pickLabelFilter(e.target.value)}
+					placeholder={t("filter by label")}
+					aria-label={t("filter by label")}
+				/>
+				<input
+					className="gui-pr-rail-input"
+					value={authorFilter}
+					onChange={e => pickAuthorFilter(e.target.value)}
+					placeholder={t("filter by author")}
+					aria-label={t("filter by author")}
+				/>
+			</div>
+		</div>
+	);
 	return (
 		<div ref={paneRef} className="gui-pr-pane">
 			<PrWorkspace
 				narrow={narrow}
+				scopeTree={rail}
 				notice={error ? <div className="gui-pr-load-state gui-pr-error">{error}</div> : undefined}
 				itemLabel={activeIssue === null ? t("pr select detail") : `#${activeIssue}`}
-				filters={
-					<>
-						<input
-							value={labelFilter}
-							onChange={e => pickLabelFilter(e.target.value)}
-							placeholder={t("filter by label")}
-							aria-label={t("filter by label")}
-						/>
-						<input
-							value={authorFilter}
-							onChange={e => pickAuthorFilter(e.target.value)}
-							placeholder={t("filter by author")}
-							aria-label={t("filter by author")}
-						/>
-						<Segmented<"open" | "closed" | "all">
-							ariaLabel={t("issues")}
-							value={state}
-							options={ISSUE_STATE_SEGMENTS}
-							onChange={pickState}
-						/>
-						<button type="button" className="gui-pane-action !w-auto px-2" disabled={loading} onClick={refresh}>
-							<Icon name="refresh" className={`h-3.5 w-3.5${loading ? " animate-spin" : ""}`} />
-							<span>{t("settings.refresh")}</span>
-						</button>
-					</>
-				}
 				list={
 					issues ? (
 						<>
+							<div className="gui-pr-search-row">
+								<SearchField
+									className="gui-pr-search"
+									value={query}
+									onChange={onQueryChange}
+									placeholder={t("general.prSearchPlaceholder")}
+								/>
+							</div>
 							{linkQuery && (
 								<button
 									type="button"
@@ -2453,8 +2577,20 @@ function IssuesPane({ rpc, cwd, query }: { rpc: RpcClient; cwd: string; query: s
 				<span>
 					{filteredIssues.length} {t("issues")}
 				</span>
-				<span>
-					{t("pr updated at")} {loadedAt !== null ? new Date(loadedAt).toLocaleTimeString() : "—"}
+				<span className="gui-pr-footbar-right">
+					<span>
+						{t("pr updated at")} {loadedAt !== null ? new Date(loadedAt).toLocaleTimeString() : "—"}
+					</span>
+					<button
+						type="button"
+						className="gui-pr-footbar-refresh"
+						disabled={loading}
+						aria-label={t("settings.refresh")}
+						title={t("settings.refresh")}
+						onClick={refresh}
+					>
+						<Icon name="refresh" className={`h-3.5 w-3.5${loading ? " animate-spin" : ""}`} />
+					</button>
 				</span>
 			</div>
 		</div>
@@ -2484,7 +2620,18 @@ type PrCenterTab = "prs" | "issues";
 const PR_CENTER_TAB_KEY = "musepi-gui-prcenter-tab";
 
 /** PR/issue center body — hosted full-page by the main-view board page. */
-export function PrCenter({ rpc, cwd }: { rpc: RpcClient; cwd: string }): ReactNode {
+export function PrCenter({
+	rpc,
+	cwd,
+	projects,
+	onSwitchProject,
+}: {
+	rpc: RpcClient;
+	cwd: string;
+	/** Known projects for the rail's repo picker; omitted in tests/embeds. */
+	projects?: string[];
+	onSwitchProject?: (dir: string) => void;
+}): ReactNode {
 	const [tab, setTab] = useState<PrCenterTab>(() => {
 		try {
 			return localStorage.getItem(PR_CENTER_TAB_KEY) === "issues" ? "issues" : "prs";
@@ -2531,20 +2678,26 @@ export function PrCenter({ rpc, cwd }: { rpc: RpcClient; cwd: string }): ReactNo
 						{t("issues")}
 					</button>
 				</div>
-				<div className="gui-pr-search-row">
-					<SearchField
-						className="gui-pr-search"
-						value={query}
-						onChange={setQuery}
-						placeholder={t("general.prSearchPlaceholder")}
-					/>
-				</div>
 			</div>
 			<div className="flex min-h-0 flex-1 flex-col">
 				{tab === "prs" ? (
-					<PrPane rpc={rpc} cwd={cwd} query={query} />
+					<PrPane
+						rpc={rpc}
+						cwd={cwd}
+						query={query}
+						onQueryChange={setQuery}
+						projects={projects}
+						onSwitchProject={onSwitchProject}
+					/>
 				) : (
-					<IssuesPane rpc={rpc} cwd={cwd} query={query} />
+					<IssuesPane
+						rpc={rpc}
+						cwd={cwd}
+						query={query}
+						onQueryChange={setQuery}
+						projects={projects}
+						onSwitchProject={onSwitchProject}
+					/>
 				)}
 			</div>
 		</div>

@@ -1,23 +1,22 @@
 /**
  * PrBoardPage — the main-view surface for the PR/issue center (sidebar
  * 「问题与拉取请求」entry). A full page over the chat column: page header
- * with the back-to-workspace action and a project picker, then the shared
- * PrCenter body. The app keeps the chat surface mounted underneath
- * (display:none), so leaving the page restores the session view without a
- * re-mount.
+ * with the back-to-workspace action, then the shared PrCenter body. The
+ * app keeps the chat surface mounted underneath (display:none), so
+ * leaving the page restores the session view without a re-mount.
  *
  * Project semantics: the board keeps its OWN project — the one it was
  * left on (persisted under `musepi-prboard-project`), falling back to the
- * app's current workspace and then the first known project. The picker in
- * the header switches the board's project only; it never changes the
- * workspace the rest of the app shows. With no known project at all the
- * body is a one-line hint, never a spinner — there is no request in
- * flight to wait for.
+ * app's current workspace and then the first known project. The picker
+ * itself lives at the top of the board's filter rail (the reference
+ * board's repo switcher sits in its rail, not the page header); switching
+ * it changes the board's project only, never the workspace the rest of
+ * the app shows. With no known project at all the body is a one-line
+ * hint, never a spinner — there is no request in flight to wait for.
  */
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { PrCenter } from "./pr-center";
@@ -36,10 +35,6 @@ function knownProjects(): string[] {
 	} catch {
 		return [];
 	}
-}
-
-function dirBasename(dir: string): string {
-	return dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
 }
 
 /** The resolution chain: the board's own last pick while that project
@@ -83,39 +78,10 @@ export function PrBoardPage({ rpc, onBack }: { rpc: RpcClient | null; onBack(): 
 				title={t("pr board")}
 				onBack={onBack}
 				backLabel={t("settings.backWorkspace")}
-				meta={
-					projects.length > 0 && cwd ? (
-						<details className="gui-prboard-picker">
-							<summary title={cwd} aria-label={t("general.tagWorkspace")}>
-								<span className="min-w-0 truncate">{dirBasename(cwd)}</span>
-								<Icon name="arrow-down-s" className="h-3.5 w-3.5 flex-none" />
-							</summary>
-							<div className="gui-prboard-picker-menu" role="menu">
-								{projects.map(dir => (
-									<button
-										key={dir}
-										type="button"
-										role="menuitem"
-										className={`gui-prboard-picker-item${dir === cwd ? " gui-prboard-picker-item--active" : ""}`}
-										title={dir}
-										onClick={event => {
-											switchProject(dir);
-											event.currentTarget.closest("details")?.removeAttribute("open");
-										}}
-									>
-										<Icon name="folder" className="h-3.5 w-3.5 flex-none" />
-										<span className="min-w-0 flex-1 truncate">{dirBasename(dir)}</span>
-										{dir === cwd && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
-									</button>
-								))}
-							</div>
-						</details>
-					) : undefined
-				}
 			/>
 			<div className="gui-prboard-body min-h-0 flex-1">
 				{rpc && cwd ? (
-					<PrCenter rpc={rpc} cwd={cwd} />
+					<PrCenter rpc={rpc} cwd={cwd} projects={projects} onSwitchProject={switchProject} />
 				) : (
 					<div className="gui-prboard-empty">
 						<p className="text-[12.5px] leading-relaxed text-[var(--color-text-faint)]">
