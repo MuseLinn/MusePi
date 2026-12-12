@@ -31,6 +31,12 @@ export class WindowState {	/** A deep link or launcher shortcut waiting to be co
 	@Trace systemColorMode: string = 'dark';
 	/** Foldable form (`unknown|folded|expanded|half|dual`). */
 	@Trace foldForm: string = 'unknown';
+	/**
+	 * Hinge band JSON (`CreaseRect` in vp), or '' when the platform reports no
+	 * crease. Published beside `foldForm` because a rotation can flip the hinge
+	 * orientation without changing the form — the page must re-render on either.
+	 */
+	@Trace foldCrease: string = '';
 	/** Resolved page scheme — drives the window background and the bar icons. */
 	@Trace themeDark: boolean = true;
 	/**

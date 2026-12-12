@@ -4,7 +4,7 @@ import { display, window } from '@kit.ArkUI';
 // `BusinessError` is a type, not a global: every AsyncCallback below needs it.
 import { BusinessError } from '@kit.BasicServicesKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
-import { foldFormOf, Insets, FoldForm } from '../common/window-model';
+import { creaseRectOf, foldFormOf, Insets, FoldForm } from '../common/window-model';
 import { windowState } from '../common/window-state';
 
 const TAG: string = 'MusePiEntry';
@@ -330,6 +330,44 @@ export default class EntryAbility extends UIAbility {
 			hilog.warn(DOMAIN, TAG, 'fold status failed: %{public}s', JSON.stringify(e));
 		}
 		windowState().foldForm = form;
+		this.publishFoldCrease();
+	}
+
+	/**
+	 * Publish the hinge band beside the fold form.
+	 *
+	 * The form cannot distinguish a laptop half-fold (hinge across the window)
+	 * from a book half-fold (hinge down the middle) — both are `half`. The
+	 * crease rectangle can: its long axis is the hinge's direction, and the page
+	 * gets the band in vp so it can keep content off the fold without guessing.
+	 * Empty string is the honest answer on a flat device or when the platform
+	 * has no crease to report in this posture.
+	 */
+	private publishFoldCrease(): void {
+		try {
+			if (!display.isFoldable()) {
+				windowState().foldCrease = '';
+				return;
+			}
+			const region = display.getCurrentFoldCreaseRegion();
+			const rects = region.creaseRects;
+			if (!rects || rects.length === 0) {
+				windowState().foldCrease = '';
+				return;
+			}
+			const rect = rects[0];
+			if (rect === undefined) {
+				windowState().foldCrease = '';
+				return;
+			}
+			const density = display.getDefaultDisplaySync().densityPixels;
+			const scale = density > 0 ? density : 1;
+			windowState().foldCrease = JSON.stringify(
+				creaseRectOf(rect.left, rect.top, rect.width, rect.height, scale));
+		} catch (e) {
+			windowState().foldCrease = '';
+			hilog.warn(DOMAIN, TAG, 'fold crease failed: %{public}s', JSON.stringify(e));
+		}
 	}
 
 	/**
@@ -361,6 +399,7 @@ export default class EntryAbility extends UIAbility {
 		if (display.isFoldable()) {
 			this.onFoldStatusChange = (status: display.FoldStatus): void => {
 				windowState().foldForm = foldFormOf(status);
+				this.publishFoldCrease();
 				// A hinge turning moves the avoid areas on some products.
 				this.publishInsets(win);
 			};

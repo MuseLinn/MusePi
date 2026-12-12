@@ -262,6 +262,63 @@ export function foldFormOf(status: number): FoldForm {
 	}
 }
 
+/**
+ * The hinge band as the page needs it: where it is, and which way it runs.
+ *
+ * `FoldForm` alone cannot say that. A half-folded hinge can lie across the
+ * window (laptop posture: top half / bottom half) or down its middle
+ * (book posture: left half / right half), and the two want opposite layouts —
+ * the crease rectangle itself carries the answer, so it is published rather
+ * than re-derived from width on the page side.
+ *
+ * `vertical` is true when the band itself is tall (book posture): the hinge
+ * line runs top-to-bottom and the two panes sit side by side. False is the
+ * horizontal hinge (laptop posture) with panes stacked.
+ */
+export interface CreaseRect {
+	left: number;
+	top: number;
+	width: number;
+	height: number;
+	vertical: boolean;
+}
+
+/** `display.Rect` (px) → vp, with the band's orientation read off its shape. */
+export function creaseRectOf(leftPx: number, topPx: number, widthPx: number, heightPx: number,
+	scale: number): CreaseRect {
+	const s = scale > 0 ? scale : 1;
+	return {
+		left: Math.round(leftPx / s),
+		top: Math.round(topPx / s),
+		width: Math.round(widthPx / s),
+		height: Math.round(heightPx / s),
+		vertical: heightPx >= widthPx,
+	};
+}
+
+/** Parse the published crease JSON; empty or malformed is "no crease reported". */
+export function parseCrease(json: string): CreaseRect | null {
+	if (json === '') {
+		return null;
+	}
+	try {
+		const parsed: CreaseRect = JSON.parse(json) as CreaseRect;
+		if (typeof parsed.left !== 'number' || typeof parsed.top !== 'number' ||
+			typeof parsed.width !== 'number' || typeof parsed.height !== 'number') {
+			return null;
+		}
+		return {
+			left: parsed.left,
+			top: parsed.top,
+			width: parsed.width,
+			height: parsed.height,
+			vertical: parsed.vertical === true,
+		};
+	} catch (e) {
+		return null;
+	}
+}
+
 export function emptyInsets(): Insets {
 	return { top: 0, bottom: 0, left: 0, right: 0 };
 }

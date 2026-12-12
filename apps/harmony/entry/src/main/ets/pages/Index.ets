@@ -10,6 +10,7 @@ import { scanBarcode, scanCore } from '@kit.ScanKit';
 import BuildProfile from 'BuildProfile';
 import {
 	ChromeLayout,
+	CreaseRect,
 	DesktopCapability,
 	Insets,
 	WindowMetrics,
@@ -17,6 +18,7 @@ import {
 	desktopCapabilityOf,
 	listPaneWidthOf,
 	metricsOf,
+	parseCrease,
 	parseInsets,
 } from '../common/window-model';
 import { PREF_KEYS, PrefsStore } from '../common/prefs';
@@ -164,6 +166,15 @@ interface MuseWindowForm {
 	height: string;
 	fold: string;
 	rail: number;
+	/**
+	 * Hinge band in vp, or null when the platform reports no crease.
+	 *
+	 * `fold` alone cannot tell a laptop half-fold from a book half-fold; the
+	 * band's shape can (`vertical` = hinge runs top-to-bottom, panes side by
+	 * side). The page decides what to do with it — the shell only reports where
+	 * the fold physically is.
+	 */
+	crease: CreaseRect | null;
 	/**
 	 * Desktop-window capability, reported as a combination because one boolean
 	 * cannot express it.
@@ -453,6 +464,17 @@ struct Index {
 			this.applyAppColorMode(this.window.themeDark);
 			this.materialStyle = Number(PrefsStore.get('tabBarMaterial', '0'));
 			this.paneWidthPref = Number(PrefsStore.get('paneWidth', '0')) || 0;
+			// Launch destination. The connect guide is a first-run wall, not the
+			// front door: a device that has ever bound a computer lands on the
+			// session page and lets the page reconnect behind it. Decided HERE,
+			// before the first frame paints the guide — `activeTab` defaults to
+			// Connect, and the page's mirror push arrives a beat later, which
+			// flashed the whole wizard on every cold start of a bound device.
+			// A pending deep link names its own destination the same way.
+			if (PrefsStore.get('everBound', '0') === '1' || this.window.pendingDeepLink !== '') {
+				this.activeTab = 1;
+				this.webTab = 1;
+			}
 			try {
 				this.appVersion = bundleManager.getBundleInfoForSelfSync(0).versionName;
 			} catch (e) {
@@ -582,6 +604,15 @@ struct Index {
 	}
 
 	/**
+	 * Hinge band changed (a rotation can flip the hinge direction without the
+	 * fold form changing). Same push as the form monitor — one form, re-sent.
+	 */
+	@Monitor('window.foldCrease')
+	onFoldCreaseChanged(): void {
+		this.pushWindowForm();
+	}
+
+	/**
 	 * IME height changed (window event, forwarded through AppStorage).
 	 *
 	 * The page sizes the composer from `--mp-keyboard-inset` — the shell keeps
@@ -654,8 +685,15 @@ struct Index {
 	 * Serve the same rawfile assets from a private https origin instead: the
 	 * requests are same-origin, and the shell still decides what is reachable.
 	 * See Huawei guide "解决Web组件本地资源跨域问题", method one.
+	 *
+	 * The host name is `localhost` on purpose: the collab relay admits browser
+	 * upgrades only from its own origin, `https://localhost`, or Capacitor's
+	 * app origins. An invented name (`musepi.local`, which this used to be)
+	 * drew `403 origin not allowed` on every peer socket — the page loaded
+	 * fine, connected to nothing, and sat on "正在重连…" forever. Measured on
+	 * the real phone with a raw upgrade probe, not inferred from the symptom.
 	 */
-	private readonly origin: string = 'https://musepi.local';
+	private readonly origin: string = 'https://localhost';
 
 	/** MIME type for a hashed Vite asset (or any other rawfile). */
 	private mimeFor(path: string): string {
@@ -1333,6 +1371,7 @@ struct Index {
 			height: this.metrics.height,
 			fold: this.window.foldForm,
 			rail: this.railTotalWidth(),
+			crease: parseCrease(this.window.foldCrease),
 			desktopMode: desktop.desktopMode,
 			pointer: desktop.pointer,
 			hasHardwareKeyboard: desktop.hasHardwareKeyboard,
@@ -1643,23 +1682,53 @@ struct Index {
 		PrefsStore.set('paneWidth', '0');
 	}
 
+	/** Accent at an alpha byte, for translucent fills built from `accentHex`. */
+	private accentAt(alpha: string): string {
+		return this.accentHex.startsWith('#') ? alpha + this.accentHex.slice(1) : this.accentHex;
+	}
+
+	/** Grip fill: translucent ink at rest (the desktop `--gui-grip-rest`), accent while dragging. */
+	private gripFillColor(): string {
+		if (this.paneDragging) {
+			return this.accentAt('#C8');
+		}
+		return this.window.themeDark ? '#33FFFFFF' : '#26000000';
+	}
+
+	/** Grip shadow: a whisper at rest, an accent glow while dragging. */
+	private gripShadowColor(): string {
+		if (this.paneDragging) {
+			return this.accentAt('#59');
+		}
+		return '#29000000';
+	}
+
 	/**
-	 * The divider: a 12vp hit strip straddling the column edge.
+	 * The divider: a 14vp hit strip straddling the column edge, carrying a
+	 * liquid-glass capsule at its centre.
 	 *
-	 * It owns no colour of its own until touched — a permanent line beside the
-	 * list's own hairline would read as two borders. Dragging shows a grip and
-	 * tints it, which is the only affordance telling the user the column moves.
+	 * Same language as the desktop splitter grip (`--gui-grip-*`): a translucent
+	 * capsule (6×44vp, growing to 8×58 while dragging) over a blurred backdrop,
+	 * with a pale 1vp edge so it reads as glass floating on the seam in both
+	 * themes. At rest it is quiet ink; dragging swaps it to the accent with a
+	 * glow shadow — the only affordance telling the user the column moves.
+	 * The hit strip itself is unchanged, and the double-tap reset below stays.
 	 */
 	@Builder
 	paneDivider() {
 		Column() {
 			Row()
-				.width(3)
-				.height(this.paneDragging ? 44 : 26)
-				.borderRadius(2)
-				.backgroundColor(this.paneDragging
-					? this.tabSelectedColor()
-					: this.dividerColor())
+				.width(this.paneDragging ? 8 : 6)
+				.height(this.paneDragging ? 58 : 44)
+				.borderRadius(this.paneDragging ? 4 : 3)
+				.backgroundColor(this.gripFillColor())
+				.backgroundBlurStyle(BlurStyle.COMPONENT_THIN, { colorMode: this.blurMode() })
+				.border({ width: 1, color: this.window.themeDark ? '#42FFFFFF' : '#42000000' })
+				.shadow({
+					radius: this.paneDragging ? 14 : 5,
+					color: this.gripShadowColor(),
+					offsetY: this.paneDragging ? 2 : 1,
+				})
 				.animation({ duration: 180, curve: Curve.FastOutSlowIn })
 		}
 		.width(PANE_HANDLE)
@@ -2040,6 +2109,12 @@ struct Index {
 		try {
 			const s = JSON.parse(json) as ComposerStatePayload;
 			this.cLive = s.live === true;
+			// A live session is proof of a past successful connect — the second
+			// source for `everBound`, covering devices upgraded from a build
+			// that never recorded it via the hosts list.
+			if (this.cLive && PrefsStore.get('everBound', '0') !== '1') {
+				PrefsStore.set('everBound', '1');
+			}
 			this.cDraft = typeof s.draft === 'string' ? s.draft as string : this.cDraft;
 			this.cPlaceholder = typeof s.placeholder === 'string' ? s.placeholder as string : this.cPlaceholder;
 			this.cCanSend = s.canSend === true;
@@ -2389,6 +2464,14 @@ struct Index {
 			}
 			this.connectHosts = parsed.filter((row: ConnectHostRow): boolean =>
 				typeof row === 'object' && row !== null && typeof row.id === 'string' && typeof row.label === 'string');
+			// "Ever bound" is judged by whether a host was ever saved, and the
+			// shell records it separately because at cold start it must decide
+			// the landing tab before the page pushes anything. Never cleared:
+			// deleting every saved computer still leaves a device that knows
+			// how to connect, and the guide remains one tap away on its tab.
+			if (this.connectHosts.length > 0 && PrefsStore.get('everBound', '0') !== '1') {
+				PrefsStore.set('everBound', '1');
+			}
 			this.publishCard();
 		} catch (e) {
 			console.warn(`[musepi] hosts parse failed: ${JSON.stringify(e)}`);
@@ -3020,10 +3103,7 @@ struct Index {
 									.layoutWeight(1)
 							}
 							.width('100%')
-							.padding(12)
-							.borderRadius(10)
-							.backgroundColor(this.chipBg())
-							.systemMaterial(this.surfaceMaterial())
+							.padding({ left: 14, right: 14, top: 10, bottom: 10 })
 						}
 						// Saved computers lead, exactly as on the web guide:
 						// reconnecting to a known machine is the likeliest
@@ -3111,7 +3191,7 @@ struct Index {
 		.zIndex(5)
 	}
 
-	/** Saved-computer section of the connect page: a glass card of rows. */
+	/** Saved-computer section of the connect page: full-width list rows. */
 	@Builder
 	connectComputers() {
 		Column({ space: 0 }) {
@@ -3127,71 +3207,72 @@ struct Index {
 			.width('100%')
 			.padding({ left: 4, right: 4, bottom: 8 })
 
+			// Full-width list rows, no card container — the same language as the
+			// settings groups and the web connect page. Rows separate by hairline.
 			Column({ space: 0 }) {
-				ForEach(this.connectHosts, (row: ConnectHostRow) => {
-					Row({ space: 12 }) {
-						Image($r('app.media.brand_32'))
-							.width(28)
-							.height(28)
-						Column({ space: 2 }) {
-							Text(row.label)
-								.fontSize(16)
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.primaryTextColor())
-								.maxLines(1)
-								.textOverflow({ overflow: TextOverflow.Ellipsis })
-							if (row.subtitle !== '') {
-								Text(row.subtitle)
-									.fontSize(12)
-									.fontColor(this.secondaryTextColor())
+				ForEach(this.connectHosts, (row: ConnectHostRow, index: number) => {
+					Column({ space: 0 }) {
+						Row({ space: 12 }) {
+							Image($r('app.media.brand_32'))
+								.width(28)
+								.height(28)
+							Column({ space: 2 }) {
+								Text(row.label)
+									.fontSize(16)
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.primaryTextColor())
 									.maxLines(1)
 									.textOverflow({ overflow: TextOverflow.Ellipsis })
+								if (row.subtitle !== '') {
+									Text(row.subtitle)
+										.fontSize(12)
+										.fontColor(this.secondaryTextColor())
+										.maxLines(1)
+										.textOverflow({ overflow: TextOverflow.Ellipsis })
+								}
 							}
+							.alignItems(HorizontalAlign.Start)
+							.layoutWeight(1)
+							Text('›')
+								.fontSize(18)
+								.fontColor(this.secondaryTextColor())
 						}
-						.alignItems(HorizontalAlign.Start)
-						.layoutWeight(1)
-						Text('›')
-							.fontSize(18)
-							.fontColor(this.secondaryTextColor())
+						.width('100%')
+						.constraintSize({ minHeight: 60 })
+						.padding({ left: 14, right: 14 })
+						.alignItems(VerticalAlign.Center)
+						.stateStyles({
+							pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.16)) },
+						})
+						.onClick(() => {
+							this.connectHost(row.id);
+						})
+						.accessibilityText(`${row.label} ${row.subtitle}`)
+						if (index < this.connectHosts.length - 1) {
+							Divider().color(this.hairline()).margin({ left: 54, right: 14 })
+						}
 					}
 					.width('100%')
-					.constraintSize({ minHeight: 60 })
-					.padding({ left: 14, right: 14 })
-					.alignItems(VerticalAlign.Center)
-					.stateStyles({
-						pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.16)) },
-					})
-					.onClick(() => {
-						this.connectHost(row.id);
-					})
-					.accessibilityText(`${row.label} ${row.subtitle}`)
 				}, (row: ConnectHostRow): string => row.id)
 			}
 			.width('100%')
-			.borderRadius(16)
-			.backgroundColor(this.cardBg())
-			.systemMaterial(this.surfaceMaterial())
-			.padding({ top: 2, bottom: 2 })
 		}
 		.width('100%')
 	}
 
-	/** Secondary connect methods (pair code / remote link) in one glass card,
-	 *  divided by hairlines — scanning is the primary button above them. */
+	/** Secondary connect methods (pair code / remote link) as full-width list
+	 *  rows divided by hairlines — scanning is the primary button above them.
+	 *  No card container: the rows sit on the page, like the settings list. */
 	@Builder
 	connectMethodGroup() {
 		Column({ space: 0 }) {
 			this.connectMethodRow($r('app.media.connect_pair'), $r('app.string.connect_pair'),
 				$r('app.string.sheet_pair_hint'), 1)
-			Divider().color(this.hairline())
+			Divider().color(this.hairline()).margin({ left: 48, right: 14 })
 			this.connectMethodRow($r('app.media.connect_link'), $r('app.string.connect_link'),
 				$r('app.string.sheet_link_hint'), 2)
 		}
 		.width('100%')
-		.borderRadius(16)
-		.backgroundColor(this.cardBg())
-		.systemMaterial(this.surfaceMaterial())
-		.padding({ top: 2, bottom: 2 })
 	}
 
 	/** One connect method row: icon + title/subtitle + chevron, the reference
