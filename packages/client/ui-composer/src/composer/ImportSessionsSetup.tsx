@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
 import { formatWhen } from "@musepi/client-core/src/lib/format";
+import { projectLabels } from "@musepi/client-core/src/lib/project-label";
 import {
 	ArrowLeft,
 	Check,
@@ -18,12 +19,10 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { projectLabels } from "@musepi/client-core/src/lib/project-label";
-import { SlotComponentHost } from "../lib/slot-host";
-import "../styles/gui-import.css";
-import type { CustomGroup } from "@musepi/client-ui-sidebar/src/client/CustomGroups";
-import { FadeScroll } from "@musepi/client-ui-primitives/client";
+import "./gui-import.css";
 import { SourceGlyph } from "@musepi/client-core/src/components/source-glyph";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
+import type { CustomGroup } from "@musepi/client-ui-sidebar/src/client/CustomGroups";
 
 interface AgentSource {
 	source: string;
@@ -77,13 +76,22 @@ const workspaceName = (cwd: string): string => cwd.split(/[\\/]/).filter(Boolean
  * sessions are unchanged. `embedded` drops the dialog header so the same flow
  * reads correctly inside the onboarding sheet's import branch.
  */
+import type { ComponentType } from "react";
+import type { SlotHostProps } from "./SessionComposer";
+
+const NO_SLOT_HOST: ComponentType<SlotHostProps> = ({ children, fallback }) => <>{fallback ?? children}</>;
+
 export function ImportSessionsSetup({
 	rpc,
 	embedded = false,
+	slotHost,
 }: {
 	rpc: RpcClient | null;
 	embedded?: boolean;
+	/** DeepSeek-import slot renderer, injected by the host shell. */
+	slotHost?: ComponentType<SlotHostProps>;
 }): ReactNode {
+	const SlotHost = slotHost ?? NO_SLOT_HOST;
 	const [agents, setAgents] = useState<AgentSource[] | null>(null);
 	const [picked, setPicked] = useState<Set<string>>(new Set());
 	const [scanning, setScanning] = useState(false);
@@ -357,7 +365,7 @@ export function ImportSessionsSetup({
 				</div>
 			)}
 
-			<SlotComponentHost rpc={rpc} slot="import.deepseek" />
+			<SlotHost rpc={rpc} slot="import.deepseek" />
 
 			<div className="gui-import-body">
 				{sourcesStep ? (

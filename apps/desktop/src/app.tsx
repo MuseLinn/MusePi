@@ -13,6 +13,7 @@ import {
 	archiveSession as writeArchivedSession,
 } from "@musepi/client-core";
 import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
+import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import {
 	SIDEBAR_WIDTH_DEFAULT_PX,
 	SIDEBAR_WIDTH_MAX_PX,
@@ -37,7 +38,6 @@ import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { ActionToastStack } from "./components/ActionToast";
-import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import {
 	subscribeNotificationChatRequest,
 	subscribeNotificationInboxRequest,
@@ -47,8 +47,57 @@ import {
 // to `window.MusePiHostModules.composer`.
 import "./components/Composer";
 import { ExpectedDisconnects, RpcClient, type StreamEvent } from "@musepi/client-core";
+import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
+import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
+import type { CompanionSessionCard, CompanionState } from "@musepi/client-core/src/lib/companion";
+import {
+	activeCompanionArt,
+	aggregateCompanionMood,
+	aggregateCompanionState,
+	companionEnabled,
+	companionMoodOfState,
+	companionPlacement,
+	companionScale,
+	companionStateFromPresence,
+	companionStateFromSignals,
+} from "@musepi/client-core/src/lib/companion";
+import { applyCompanionPalette, resolvedAccent } from "@musepi/client-core/src/lib/companion-palette";
+import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { guiClientId, sendRequestIdentity } from "@musepi/client-core/src/lib/send-identity";
+import { buildSessionMarkdown, markdownFileName } from "@musepi/client-core/src/lib/session-markdown";
+import {
+	adjacentTabId,
+	clearPreviewTab,
+	closeOtherTabIds,
+	closeTabAndActivateNeighbour,
+	loadPreviewTabId,
+	loadTabIds,
+	openPreviewTab,
+	pinPreviewTab,
+	removeTabId,
+	reorderTabIds,
+	savePreviewTabId,
+	saveTabIds,
+	useSessionTabsEnabled,
+} from "@musepi/client-core/src/lib/session-tabs";
+import { sfxFor } from "@musepi/client-core/src/lib/sfx";
+import {
+	morphSurfaceBack,
+	morphSurfaceClip,
+	morphSurfaceFrom,
+	withViewTransition,
+} from "@musepi/client-core/src/lib/view-transition";
+import { createProject, type WorkspaceMutationResult } from "@musepi/client-core/src/lib/workspace-projects";
+import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
+import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
+import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
+import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
+import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
+import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
+import { uploadAttachmentFiles } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { DialogFrame, eventMatches, Icon } from "@musepi/client-ui-primitives";
 import { THINKING_LEVELS } from "@musepi/client-ui-settings-form";
+import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import {
 	applyScrollbarSkin,
 	readScrollbarStyle,
@@ -72,15 +121,12 @@ import {
 } from "lucide";
 import { AnnouncementOverlay } from "./components/AnnouncementOverlay";
 import { AppRail, RailCommunityLinks, type RailItem, UserAccountButton } from "./components/AppRail";
-import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { BotLaneFirstRun } from "./components/BotLaneFirstRun";
 import { BotLaneLanding } from "./components/BotLaneLanding";
 import { ChatBootPlaceholder } from "./components/ChatBootPlaceholder";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConnectDialog } from "./components/ConnectDialog";
 import { ConnectionGate } from "./components/ConnectionGate";
-import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
-import { uploadAttachmentFiles } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { ErrorBoundary, RegionBoundary } from "./components/ErrorBoundary";
 import { GettingStartedCapsule } from "./components/GettingStartedCapsule";
 import {
@@ -99,22 +145,17 @@ import {
 } from "./components/GettingStartedPanel";
 import { GlobalPauseOverlay } from "./components/GlobalPauseOverlay";
 import { GuiHeader } from "./components/GuiHeader";
-import { ImportSessionsSetup } from "./components/ImportSessionsSetup";
 import { InstanceButton } from "./components/InstanceButton";
 import { InstanceManagerDialog } from "./components/InstanceManagerDialog";
 import type { McpAuthRequest } from "./components/McpAuthCard";
-import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
-import { OnboardingOverlay } from "./components/OnboardingOverlay";
 import {
 	DEFAULT_PROJECT_LOCATION,
 	ProjectDialog,
 	type ProjectDialogTarget,
 	type ProjectLocationChoice,
 } from "./components/ProjectDialog";
-import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import { RemoteAccessDialog } from "./components/RemoteAccessDialog";
 import { RemoteAccessDisclaimerDialog } from "./components/RemoteAccessDisclaimerDialog";
-import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import type { SessionRetitleResult } from "./components/SessionSidebar";
 import { SessionSidebar } from "./components/SessionSidebar";
 import type { SessionTabRow } from "./components/SessionTabsStrip";
@@ -123,11 +164,9 @@ import { SidebarToggleButton } from "./components/SidebarToggleButton";
 import { SplitterGrip } from "./components/SplitterGrip";
 import { type BootPhase, StartupSplash, useBootStatus, useSplashHold } from "./components/StartupSplash";
 import { useSessionInfoCardVisibility } from "./components/session-info-card";
-import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { UpdateToast } from "./components/UpdateToast";
 import { type ActionToastInput, pushActionToast } from "./lib/action-toast";
-import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAgentEvent } from "./lib/agent-transcripts";
 import { applyAppearancePrefs } from "./lib/appearance";
 import {
@@ -143,19 +182,6 @@ import {
 	tabEligibleForRole,
 } from "./lib/bot-lane-open";
 import { writeBrowserSettingsTab } from "./lib/browser-preferences";
-import type { CompanionSessionCard, CompanionState } from "@musepi/client-core/src/lib/companion";
-import {
-	activeCompanionArt,
-	aggregateCompanionMood,
-	aggregateCompanionState,
-	companionEnabled,
-	companionMoodOfState,
-	companionPlacement,
-	companionScale,
-	companionStateFromPresence,
-	companionStateFromSignals,
-} from "@musepi/client-core/src/lib/companion";
-import { applyCompanionPalette, resolvedAccent } from "@musepi/client-core/src/lib/companion-palette";
 import { type BootOutcome, runBootAttempt } from "./lib/connection/boot-attempt";
 import { projectDaemonChoice } from "./lib/connection/project-instance";
 import {
@@ -224,7 +250,6 @@ import { registerPendingAsk, unregisterPendingAsk } from "./lib/notification-ask
 import { mcpAuthRequests } from "./lib/notification-requests";
 import { dispatchNotification, dispatchScheduledRun } from "./lib/notify";
 import { installPanelMaximizeController } from "./lib/panel-maximize";
-import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
 import { PEEK_CLOSED, peekReducer, railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
@@ -232,9 +257,7 @@ import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "./li
 import { RetainedSessionStores } from "./lib/retained-session-stores";
 import { scheduledRunNote } from "./lib/scheduled-note";
 import { captureSelectionContext, captureSelectionText } from "./lib/selection-capture";
-import { guiClientId, sendRequestIdentity } from "@musepi/client-core/src/lib/send-identity";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
-import { buildSessionMarkdown, markdownFileName } from "@musepi/client-core/src/lib/session-markdown";
 import { isConnectionNotReadyError, type SessionOpenOutcome, SessionOpenScheduler } from "./lib/session-reopen";
 import {
 	type CompanionBubbleKind,
@@ -243,23 +266,7 @@ import {
 	dispatchCompanionActivity,
 	GuiSessionStore,
 } from "./lib/session-store";
-import {
-	adjacentTabId,
-	clearPreviewTab,
-	closeOtherTabIds,
-	closeTabAndActivateNeighbour,
-	loadPreviewTabId,
-	loadTabIds,
-	openPreviewTab,
-	pinPreviewTab,
-	removeTabId,
-	reorderTabIds,
-	savePreviewTabId,
-	saveTabIds,
-	useSessionTabsEnabled,
-} from "@musepi/client-core/src/lib/session-tabs";
 import { computeSettingsShellState, settingsOpenAction } from "./lib/settings-shell";
-import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import { applySideSessionEvent } from "./lib/side-session-stores";
 import { sidebarDrawerThreshold } from "./lib/sidebar-drawer";
 import { dockedPane } from "./lib/sidebar-surface";
@@ -292,8 +299,6 @@ import { startTeamActivityWatcher } from "./lib/team-notifications";
 import { isDockOpen, setDockOpen, toggleDockOpen } from "./lib/terminal-dock-state";
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
-import { morphSurfaceBack, morphSurfaceClip, morphSurfaceFrom, withViewTransition } from "@musepi/client-core/src/lib/view-transition";
-import { createProject, type WorkspaceMutationResult } from "@musepi/client-core/src/lib/workspace-projects";
 import "./styles/gui.css";
 import "./styles/gui-taskcenter.css";
 
@@ -7729,7 +7734,7 @@ function AppInner(): ReactNode {
 				onResume={() => void toggleGlobalPause()}
 			/>
 			{/* First-launch primer (settings footer 引导 reopens it via event). */}
-			<OnboardingOverlay rpc={rpc} providerEvent={providerEvent} />
+			<OnboardingOverlay rpc={rpc} providerEvent={providerEvent} slotHost={SlotComponentHost} />
 			{/* What's-new release notes (daemon changelog.startup; settings
 			 * footer 新功能 reopens via musepi-open-announcement). */}
 			<AnnouncementOverlay rpc={rpc} />

@@ -21,7 +21,7 @@ const FILES = [
 	"apps/desktop/src/components/ContextPanel.tsx",
 	"apps/desktop/src/components/ManagedBrowserPane.tsx",
 	"apps/desktop/src/components/NavRail.tsx",
-	"apps/desktop/src/components/OnboardingOverlay.tsx",
+	"packages/client/ui-composer/src/composer/OnboardingOverlay.tsx",
 	"packages/client/ui-sidebar/src/client/SessionList.tsx",
 	"packages/client/ui-composer/src/composer/SketchPad.tsx",
 	"apps/desktop/src/components/SkillMarketView.tsx",

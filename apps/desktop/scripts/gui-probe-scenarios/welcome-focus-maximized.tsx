@@ -9,7 +9,7 @@
  * the focused textarea has to be far taller than its resting three rows.
  */
 import type { CSSProperties } from "react";
-import { HeroComposer } from "../../src/components/HeroComposer";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 

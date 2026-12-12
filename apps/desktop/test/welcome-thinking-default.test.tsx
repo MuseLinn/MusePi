@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { HeroComposer } from "../src/components/HeroComposer";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 
 const DETAILS: Record<string, { efforts: string[]; defaultLevel?: string }> = {

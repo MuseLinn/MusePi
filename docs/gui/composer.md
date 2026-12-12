@@ -5,8 +5,8 @@ status: living
 summary: The input card's autosize and focus morph, its footer controls, the voice strip, the stats row, and image preview.
 scope:
   - apps/desktop/src/components/composer
-  - apps/desktop/src/components/HeroComposer.tsx
-  - apps/desktop/src/components/SessionComposer.tsx
+  - packages/client/ui-composer/src/composer/HeroComposer.tsx
+  - packages/client/ui-composer/src/composer/SessionComposer.tsx
   - apps/desktop/src/styles/gui-composer.css
   - packages/client-core/src/components/composer
 ---

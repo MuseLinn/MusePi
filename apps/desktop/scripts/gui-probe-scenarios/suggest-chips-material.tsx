@@ -22,7 +22,7 @@
 import { ensureLiquidGlass } from "@musepi/client-core";
 import type { RpcClient } from "@musepi/client-core";
 import type { CSSProperties } from "react";
-import { HeroComposer } from "../../src/components/HeroComposer";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 

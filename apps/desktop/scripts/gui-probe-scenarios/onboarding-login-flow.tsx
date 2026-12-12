@@ -8,7 +8,7 @@
  * auth+progress envelopes land the URL row, device-code chip and
  * instructions together in the same tick.
  */
-import { OnboardingOverlay } from "../../src/components/OnboardingOverlay";
+import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { clickText, mount, sleep } from "../gui-probe-helpers";
 

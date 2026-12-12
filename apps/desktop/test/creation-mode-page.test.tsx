@@ -9,7 +9,7 @@ import { creation as creationZh } from "@musepi/client-locale/locale/zh-CN/creat
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
-import { HeroComposer } from "../src/components/HeroComposer";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { applyChip, buildProjectMetadata, type CREATION_CHIPS, DEFAULT_CREATION_DRAFT } from "@musepi/client-core/src/lib/creation";
 import type { RpcClient } from "../src/lib/rpc";
 import { composerDoc, composerPlaceholder, setComposerDoc } from "./composer-test-utils";

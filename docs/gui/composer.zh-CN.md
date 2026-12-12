@@ -5,8 +5,8 @@ status: living
 summary: 输入卡的自动长高与专注形变、底排控件、语音条、统计行，以及图片预览。
 scope:
   - apps/desktop/src/components/composer
-  - apps/desktop/src/components/HeroComposer.tsx
-  - apps/desktop/src/components/SessionComposer.tsx
+  - packages/client/ui-composer/src/composer/HeroComposer.tsx
+  - packages/client/ui-composer/src/composer/SessionComposer.tsx
   - apps/desktop/src/styles/gui-composer.css
   - packages/client-core/src/components/composer
 lang: zh-CN

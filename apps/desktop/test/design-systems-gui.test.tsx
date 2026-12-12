@@ -9,7 +9,7 @@ import { useSessionDesignSystem } from "@musepi/client-ui-composer/src/composer/
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
-import { HeroComposer } from "../src/components/HeroComposer";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 import { setComposerDoc } from "./composer-test-utils";
 

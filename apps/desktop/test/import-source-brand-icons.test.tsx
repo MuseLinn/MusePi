@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ImportSessionsSetup } from "../src/components/ImportSessionsSetup";
+import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
 import type { RpcClient } from "../src/lib/rpc";
 
 // Source marks: Kimi Code and Codex are real product brands, so the picker

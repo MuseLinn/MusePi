@@ -165,7 +165,7 @@ export interface SlotHostProps {
 	fallback?: ReactNode;
 }
 
-const NO_SLOT_HOST: ComponentType<SlotHostProps> = () => null;
+const NO_SLOT_HOST: ComponentType<SlotHostProps> = ({ children, fallback }) => <>{fallback ?? children}</>;
 
 export interface SessionComposerProps {
 	/** The conversation can address other bots (a bot session or a room). A

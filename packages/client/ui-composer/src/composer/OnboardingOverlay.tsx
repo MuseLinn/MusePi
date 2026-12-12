@@ -58,8 +58,10 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import { KeyRound, Languages, Layers, Mic, Sparkles } from "lucide";
 import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
+import type { ComponentType } from "react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ImportSessionsSetup } from "./ImportSessionsSetup";
+import type { SlotHostProps } from "./SessionComposer";
 
 /** Exit animation duration (mirrors gui-obo-card-out below). */
 const ONBOARDING_EXIT_MS = 180;
@@ -1376,10 +1378,13 @@ function AppearanceSetup(): ReactNode {
 
 export function OnboardingOverlay({
 	rpc,
+	slotHost,
 }: {
 	rpc: RpcClient | null;
 	/** @deprecated Login envelopes are consumed by useProviderLogin's own subscription now. */
 	providerEvent?: StreamEvent | null;
+	/** Slot renderer passed through to the import branch (see SlotHostProps). */
+	slotHost?: ComponentType<SlotHostProps>;
 }): ReactNode {
 	const [open, setOpen] = useState(onboardingPending);
 	const [step, setStep] = useState(0);
@@ -1617,7 +1622,7 @@ export function OnboardingOverlay({
 											/>
 										</button>
 										<Reveal open={branch === "import"}>
-											<ImportSessionsSetup rpc={rpc} embedded />
+											<ImportSessionsSetup rpc={rpc} embedded slotHost={slotHost} />
 										</Reveal>
 									</div>
 									<div className="gui-obo-branch">

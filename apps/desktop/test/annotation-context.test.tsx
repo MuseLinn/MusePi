@@ -7,7 +7,7 @@ import { dispatchAnnotationAttach } from "../../../packages/client-core/src/anno
 import { UserMsgContent } from "../../../packages/client-core/src/components/transcript/transcript-content";
 import { Composer } from "../src/components/Composer";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
-import { HeroComposer } from "../src/components/HeroComposer";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 import { GuiSessionStore } from "../src/lib/session-store";
 import { composerDoc } from "./composer-test-utils";

@@ -6,7 +6,7 @@ import { DialogFrame } from "@musepi/client-ui-primitives";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AnnouncementOverlay } from "../src/components/AnnouncementOverlay";
-import { OnboardingOverlay } from "../src/components/OnboardingOverlay";
+import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { TaskModal } from "../src/components/TaskModal";
 import { BOARDS_KEY } from "../src/lib/board-model";

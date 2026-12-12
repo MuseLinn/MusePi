@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, expect, it, vi } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { HeroComposer } from "../src/components/HeroComposer";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 
 const roots = new Set<Root>();
@@ -47,6 +47,9 @@ it("left-aligns workspace, mode, memory and connector choices in one row", async
 		},
 		addEventListener: () => () => {},
 	} as unknown as RpcClient;
+	// Saved-workspace chips read localStorage directly; seed it here instead
+	// of depending on an earlier file in the same process having written it.
+	localStorage.setItem("musepi-gui-projects", JSON.stringify(["/workspace", "/other/alpha", "/other/beta"]));
 	await act(async () =>
 		root.render(
 			<HeroComposer

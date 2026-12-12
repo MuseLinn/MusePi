@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { MemorySetup } from "../src/components/OnboardingOverlay";
+import { MemorySetup } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import type { RpcClient } from "../src/lib/rpc";
 
 /**

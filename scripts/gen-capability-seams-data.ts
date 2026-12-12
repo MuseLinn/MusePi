@@ -194,7 +194,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		kind: "slot",
 		domain: "Cordis 空态插槽",
 		anchor: [
-			{ pkg: "@musepi/desktop-app", path: "src/components/HeroComposer.tsx" },
+			{ pkg: "@musepi/client-ui-composer", path: "src/composer/HeroComposer.tsx" },
 			"（`conversation.hero.brand.mark/workspace/agentPreset/options`，宿主内建回退）",
 		],
 		declaration: [

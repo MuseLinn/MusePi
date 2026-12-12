@@ -69,7 +69,7 @@
 |---|---|---|
 | Cordis 会话页 | `apps/desktop/src/plugins/chat-view/index.ts`（keyed `main`，key `conversation`） | 同文件头部 |
 | Cordis 输入卡 | `apps/desktop/src/plugins/chat-view/index.ts`（`conversation.composer.bar`，与 keyed `main`（conversation 键）同插件） | 同文件头部 |
-| Cordis 空态插槽 | `apps/desktop/src/components/HeroComposer.tsx`（`conversation.hero.brand.mark/workspace/agentPreset/options`，宿主内建回退） | 插槽声明在 `packages/collab-proto/src/extension-slots.ts`；插件占住 single 插槽即替换对应控件 |
+| Cordis 空态插槽 | `packages/client/ui-composer/src/composer/HeroComposer.tsx`（`conversation.hero.brand.mark/workspace/agentPreset/options`，宿主内建回退） | 插槽声明在 `packages/collab-proto/src/extension-slots.ts`；插件占住 single 插槽即替换对应控件 |
 | Cordis 能力中心 | `apps/desktop/src/plugins/capability-center/index.ts`（keyed `main`，key `capability`） | 同文件头部 |
 | Cordis Git 设置页 | `apps/desktop/src/plugins/settings-git/index.ts`（`settings.section` id `git`） | 同文件头部 |
 | Cordis 交互设置页 | `apps/desktop/src/plugins/settings-interaction/index.ts`（`settings.section` id `interaction`） | 同文件头部 |

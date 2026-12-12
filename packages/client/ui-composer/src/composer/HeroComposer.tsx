@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { BlurText, type ComposerEditorHandle, composerPlaceholder, t } from "@musepi/client-core";
-import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation";
+import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation/index";
 import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
 import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
 import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
@@ -144,7 +144,7 @@ function projectName(path: string): string {
 	return parts.at(-1) ?? path;
 }
 
-const NO_SLOT_HOST: ComponentType<SlotHostProps> = () => null;
+const NO_SLOT_HOST: ComponentType<SlotHostProps> = ({ children, fallback }) => <>{fallback ?? children}</>;
 
 /** Static tip shown under the composer. Keys are translated at render time
  * (t is locale-aware), so a locale switch updates the tip line without a reload. */

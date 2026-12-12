@@ -10,6 +10,7 @@
  * session call sites read unchanged; the empty state must say `mode="hero"`.
  */
 
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import {
 	type ComposerSurface,
@@ -19,7 +20,6 @@ import {
 import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { type ComponentProps, type ReactNode, useCallback, useState } from "react";
 import { registerHostModule } from "../lib/host-modules";
-import { HeroComposer } from "./HeroComposer";
 
 export type HeroComposerProps = ComponentProps<typeof HeroComposer>;
 

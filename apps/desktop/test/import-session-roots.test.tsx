@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ImportSessionsSetup } from "../src/components/ImportSessionsSetup";
+import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
 import type { RpcClient } from "../src/lib/rpc";
 
 // A scanned row describes the workspace the copy lands in. Some sources record
