@@ -231,7 +231,7 @@ extLegacyPiLoadTag），onLoad 钩子把它盖到每个相对 import 上，整�
 - **忙会话门控**：会话 streaming（`isStreaming`）时重载挂起到单槽 pending，`agent_end`（含延迟 agent_end flush）空闲时补做；不引入队列/锁。
 - **MCP 不随扩展关闭**：MCP 连接由配置层启动、`MCPManager` 按 cwd 多会话共享，`SourceMeta` 是配置来源非扩展来源 —— 扩展重载不触碰 MCP server 生命周期；扩展自行管理自有连接。
 
-**参考实现**：`examples/extension-component/`（示例）、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`（编译/聚合）、`apps/desktop/src/lib/slot-host.tsx`（订阅/挂载/同步缓存）与 `lib/slot-core.ts`（纯选择逻辑，经前者再导出）、`ExtensionRunner.reloadExtension` + `AgentSession.reloadExtension`（v2 会话级重载）。
+**参考实现**：`examples/extension-component/`（示例）、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`（编译/聚合）、`packages/client-core/src/lib/slot-host-engine.tsx`（挂载/同步缓存；订阅在同包 `slot-registry.ts`，纯选择在同包 `slot-core.ts`）与 `apps/desktop/src/lib/slot-host.tsx`（桌面窄化类型与 bindings 组装/发布）、`ExtensionRunner.reloadExtension` + `AgentSession.reloadExtension`（v2 会话级重载）。
 
 ## 6.1 左栏目的地贡献（registerDestination）
 
@@ -431,7 +431,7 @@ pi.registerToolView("my_tool", { moduleUrl: "./views/my-tool.tsx", label: "My To
 
 **分派**：daemon 编译 → `extensions.list.toolViews` → GUI `useExtensionToolViews`（ChatView 挂载）blob-import 并注册进 peer-client 的 keyed 槽位 → `ToolView` 从同一张槽位表按名分派。编译失败的 view 携带 `error`，回退内置/generic 渲染器，不破坏 transcript。清除扩展集合即恢复内建视图。
 
-**参考实现**：`packages/client-core/src/tool-render/registry.ts`（`registerToolViewSlot` / `registerExternalToolRenderers`）、`apps/desktop/src/lib/slot-host.tsx`（`useExtensionToolViews`）、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`（`collectToolViews`）。
+**参考实现**：`packages/client-core/src/tool-render/registry.ts`（`registerToolViewSlot` / `registerExternalToolRenderers`）、`packages/client-core/src/lib/slot-host-engine.tsx`（`useExtensionToolViews`，经桌面 `lib/slot-host.tsx` 再导出）、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`（`collectToolViews`）。
 
 ## 10.1 扩展 widget 类型（registerWidget）
 
@@ -524,7 +524,7 @@ pi.registerComponent({
 
 **防置换**：扩展声明的 kind 只影响该 kind 条目的渲染；内建类型（message/compaction/branch_summary/model_change 等）仍由宿主持有，扩展只能经 `children` 基座增强声明的 kind。官方 sidebar/conversation 的 owner 始终是宿主，插件贡献到 seat，不覆写核心。
 
-**参考实现**：`packages/client-core/src/components/transcript/Transcript.tsx`（`transcriptNodeKind`/`renderTranscriptNode`）、`apps/desktop/src/lib/slot-core.ts`（`selectTranscriptNodeComponents`，纯选择，经 `slot-host.tsx` 再导出）、`apps/desktop/src/lib/slot-host.tsx`（`SlotComponentMount` 挂载）、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`（`collectSlotComponents` 透传 `entryKinds`）。
+**参考实现**：`packages/client-core/src/components/transcript/Transcript.tsx`（`transcriptNodeKind`/`renderTranscriptNode`）、`packages/client-core/src/lib/slot-core.ts`（`selectTranscriptNodeComponents`，纯选择，经桌面 `slot-host.tsx` 再导出）、`packages/client-core/src/lib/slot-host-engine.tsx`（`SlotComponentMount` 挂载）、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`（`collectSlotComponents` 透传 `entryKinds`）。
 
 ## 12. 桌面壳与 Shell 模式（desktop-shell, dsh-desktop parity, 2026-08-28）
 
@@ -961,7 +961,7 @@ const hostModules = {
 | `floating-menu` | `lib/use-floating-menu.tsx` | 模块级菜单 mutex |
 | `update-ux` | `lib/update-ux.ts` | 更新提示/对话框共享的标志位与订阅者集合 |
 | `tooltips` | `lib/tooltips.ts` | 提示气泡元素、计时器与 hover/focus 状态 |
-| `slot-host` | `lib/slot-host.tsx` | slot 注册表 store、挂载函数、同步组件缓存与 slot 契约常量（纯选择逻辑在 `lib/slot-core.ts`，由此再导出） |
+| `slot-host` | `packages/client-core/src/lib/slot-host-engine.tsx`（由桌面 `lib/slot-host.tsx` 组装并发布） | 挂载引擎、同步组件缓存与 slot 契约常量（注册表 store 在 `slot-registry.ts`，纯选择在 `slot-core.ts`） |
 | `monaco-runtime` | `lib/monaco-runtime.ts` | `monacoPromise`、全局 `MonacoEnvironment` 与 worker 工厂：所有编辑面共用一份 Monaco 实例与一套 worker |
 | `monaco-lsp` | `lib/monaco-lsp.ts` | LSP `documents`、provider 注册、peek model 与编辑器 opener：宿主与所有插件共用一套 LSP 运行时与 provider 集合 |
 | `voice` | `lib/voice.ts` | 活跃 TTS/听写会话、播放上下文与停止/恢复句柄：音频状态与取消操作不能跨 bundle 分叉 |

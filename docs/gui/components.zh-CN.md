@@ -91,7 +91,7 @@ scope:
 
 **命名。** `client-ui-plugin-market` 对应 dsh 的 `ui-plugin-market`，持有插件目录网格；peer 绑定（`MarketplacePanel` → `SessionClient`）留在 `client-core` 作为宿主适配器。`client-ui-charts` 是软件自己的图表（设置 → 用量）。模型写的 ```ui 回答块属于独立的 `client-ui-answer-blocks` 包：块目录里的 `BarChart`/`LineChart` 是模型可见的块类型，不是这些 React 组件。若把设置里的用量页抽出来，它是 `client-ui-usage`，不是 Cordis 插件。
 
-迁移期间桌面宿主在 `slot-host.tsx` 里再导出已搬走的插槽常量，现有 import 不变；新代码直接引用能力包。纯选择逻辑（列表合并、chain 选举、按 kind/槽位/前缀挑选）在 `lib/slot-core.ts`；`slot-host.tsx` 留订阅、挂载与同步组件缓存。设置此后已在壳层拆分：`settings-shell` 插件占据 `settings.shell` 席位并在壳内渲染 `settings.section` 贡献；知识/产物表面已成为 `panel-notes`/`panel-artifacts` 插件（`panel.tab.notes`、`panel.tab.artifacts`、keyed `main` 的 `artifacts`）。侧栏仍是单个契约包，直到出现真实消费者再拆。
+迁移期间桌面宿主在 `slot-host.tsx` 里再导出已搬走的插槽常量，现有 import 不变；新代码直接引用能力包。纯选择逻辑（列表合并、chain 选举、按 kind/槽位/前缀挑选）在 `lib/slot-core.ts`、注册表订阅在 `lib/slot-registry.ts`、挂载引擎与同步组件缓存在 `lib/slot-host-engine.tsx`（均在 `packages/client-core/src/lib/`）；桌面 `slot-host.tsx` 是窄化 props 类型并发布 bindings 的 shim。设置此后已在壳层拆分：`settings-shell` 插件占据 `settings.shell` 席位并在壳内渲染 `settings.section` 贡献；知识/产物表面已成为 `panel-notes`/`panel-artifacts` 插件（`panel.tab.notes`、`panel.tab.artifacts`、keyed `main` 的 `artifacts`）。侧栏仍是单个契约包，直到出现真实消费者再拆。
 
 ## 桌面壳（`apps/desktop/src/components/`）
 

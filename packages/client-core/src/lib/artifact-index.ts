@@ -1,7 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
-import { collectTurnReviews } from "@musepi/client-core/src/components/transcript/turn-files";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { useCallback, useEffect, useState } from "react";
+import { collectTurnReviews } from "../components/transcript/turn-files";
 /** One scanned artifact (daemon artifact.list → WorkspaceArtifact).
  *  Defined here, with the scan hooks, so the file pane's manifest awareness
  *  and the artifacts plugin's panel/page read the same shape — a second

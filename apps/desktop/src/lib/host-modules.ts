@@ -1,33 +1,33 @@
 import * as clientCore from "@musepi/client-core";
 import * as clientCoreI18n from "@musepi/client-core/src/i18n";
+import * as agentSignals from "@musepi/client-core/src/lib/agent-signals";
+import * as fileWorkspace from "@musepi/client-core/src/lib/file-workspace";
 import * as notificationHistory from "@musepi/client-core/src/lib/notification-history";
+import * as promptDialog from "@musepi/client-core/src/lib/prompt-dialog";
+import * as suggestions from "@musepi/client-core/src/lib/suggestions";
+import * as viewTransition from "@musepi/client-core/src/lib/view-transition";
 import * as voice from "@musepi/client-core/src/lib/voice";
+import * as agentAvatar from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import * as avatars from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import * as dialogFrame from "@musepi/client-ui-primitives";
 import * as seasonalTouches from "@musepi/client-ui-primitives";
 import * as useFloatingMenu from "@musepi/client-ui-primitives";
 import * as scrollbarSkins from "@musepi/client-ui-theme/skins";
-import { EXTENSION_HOST_MODULES, type ExtensionHostModuleKey } from "@musepi/collab-proto/extension-host-modules";
-import * as agentAvatar from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import * as avatars from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import type { ExtensionHostModuleKey } from "@musepi/collab-proto/extension-host-modules";
 import * as actionToast from "./action-toast";
-import * as agentSignals from "@musepi/client-core/src/lib/agent-signals";
 import * as botFace from "./bot-face";
 import * as botIdentity from "./bot-identity";
 import * as botPhoto from "./bot-photo";
 import * as capabilityNav from "./capability-nav";
 import * as electron from "./electron";
-import * as fileWorkspace from "@musepi/client-core/src/lib/file-workspace";
 import * as managedBrowserHost from "./managed-browser-host";
 import * as monacoLsp from "./monaco-lsp";
 import * as monacoRuntime from "./monaco-runtime";
 import * as motionPref from "./motion-pref";
 import * as panelMaximize from "./panel-maximize";
-import * as promptDialog from "@musepi/client-core/src/lib/prompt-dialog";
 import * as scheduledTaskNav from "./scheduled-task-nav";
-import * as suggestions from "@musepi/client-core/src/lib/suggestions";
 import * as tooltips from "./tooltips";
 import * as updateUx from "./update-ux";
-import * as viewTransition from "@musepi/client-core/src/lib/view-transition";
 
 /**
  * Instances a compiled plugin binds to through `window.MusePiHostModules`.
@@ -75,41 +75,16 @@ const hostModules = {
 	"notification-history": notificationHistory,
 } satisfies Omit<Record<ExtensionHostModuleKey, unknown>, "slot-host" | "composer">;
 
-/**
- * Bind one instance into the published table.
- *
- * The compiler throws for a key with no instance, so a module whose import
- * would be circular registers itself instead of appearing in the literal.
- */
-export function registerHostModule(key: ExtensionHostModuleKey, value: unknown): void {
-	(hostModules as Record<ExtensionHostModuleKey, unknown>)[key] = value;
-}
+import { exposeHostModules, registerHostModule } from "@musepi/client-core/src/lib/host-modules";
+
+export { exposeHostModules, registerHostModule };
 
 /**
- * Publish the table for compiled plugins. The two pre-table globals stay
- * aliases of the same namespace objects so already-compiled bundles keep
- * reading the host's context rather than a copy.
+ * Register the concrete supplier instances into the shared table (the
+ * mechanism and the window publish live in client-core; the desktop shell
+ * owns which instances exist). Runs at module load, before the slot engine
+ * publishes the table, so every key is bound by publish time.
  */
-export function exposeHostModules(): void {
-	if (typeof window === "undefined") return;
-	const target = window as unknown as {
-		MusePiHostModules: Record<ExtensionHostModuleKey, unknown>;
-		MusePiPromptDialog: unknown;
-		MusePiManagedBrowserHost: unknown;
-	};
-	// Every key is bound by the time this runs: the shell imports `slot-host`,
-	// which registers itself before calling this. Missing entries are a broken
-	// supplier contract and must fail at publish, not at a later plugin import.
-	// slot-host publishes this table and the composer pulls slot-host in, so
-	// both bind themselves during their own evaluation.
-	const selfRegistering = new Set(["slot-host", "composer"]);
-	const missing = EXTENSION_HOST_MODULES.filter(({ key }) => !selfRegistering.has(key) && !(key in hostModules)).map(
-		({ key }) => key,
-	);
-	if (missing.length > 0) {
-		throw new Error(`MusePiHostModules is missing ${missing.map(key => `"${key}"`).join(", ")}`);
-	}
-	target.MusePiHostModules = hostModules as Record<ExtensionHostModuleKey, unknown>;
-	target.MusePiPromptDialog = hostModules["prompt-dialog"];
-	target.MusePiManagedBrowserHost = hostModules["managed-browser-host"];
+for (const [key, value] of Object.entries(hostModules)) {
+	registerHostModule(key as ExtensionHostModuleKey, value);
 }

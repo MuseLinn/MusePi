@@ -11,9 +11,28 @@ import {
 } from "@dnd-kit/core";
 import type { RpcClient } from "@musepi/client-core";
 import { AgentsPanel, type ToolRenderHost, type TranslationKey, t } from "@musepi/client-core";
+import { sessionArtifactFiles } from "@musepi/client-core/src/lib/artifact-index";
+import {
+	canMoveEditorHistory,
+	type EditorHistoryDirection,
+	type EditorLocation,
+	EMPTY_EDITOR_HISTORY,
+	moveEditorHistory,
+	pushEditorHistory,
+	updateEditorHistoryCurrent,
+} from "@musepi/client-core/src/lib/editor-navigation";
+import {
+	discardFilePreviewBuffer,
+	FILE_WORKSPACE_SURFACE,
+	type FileWorkspaceHost,
+	filePreviewBuffers,
+	filePreviewWorkspacePath,
+} from "@musepi/client-core/src/lib/file-workspace";
 import { fmtCost } from "@musepi/client-core/src/lib/format";
+import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { useShellLayout } from "@musepi/client-core/src/lib/responsive-shell";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { restrictToXAxis } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { AgentSnapshot, ContextUsageProjection, PdfQuoteAnchor, WireMessage } from "@musepi/pi-wire";
@@ -38,26 +57,9 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { sessionArtifactFiles } from "../lib/artifact-index";
 import { browserPanelDescriptor, browserTarget, reconcileBrowserPanelTabs } from "../lib/browser-panel-tabs";
 import { containingBlockOrigin } from "../lib/containing-block-origin";
-import {
-	canMoveEditorHistory,
-	type EditorHistoryDirection,
-	type EditorLocation,
-	EMPTY_EDITOR_HISTORY,
-	moveEditorHistory,
-	pushEditorHistory,
-	updateEditorHistoryCurrent,
-} from "@musepi/client-core/src/lib/editor-navigation";
 import { copyToClipboard, openExternalUrl } from "../lib/electron";
-import {
-	discardFilePreviewBuffer,
-	FILE_WORKSPACE_SURFACE,
-	type FileWorkspaceHost,
-	filePreviewBuffers,
-	filePreviewWorkspacePath,
-} from "@musepi/client-core/src/lib/file-workspace";
 import {
 	browserTabsForSession,
 	closeTab as closeBrowserTab,
@@ -100,7 +102,6 @@ import {
 	panelFits,
 	setPanelOccupancy,
 } from "../lib/panel-width";
-import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { resolvePanelTabForPath } from "../lib/resource-tabs";
 import type { GuiSessionState } from "../lib/session-store";
 import {
@@ -126,7 +127,6 @@ import { type PointerDragHandlers, usePointerDrag } from "../lib/use-pointer-dra
 import { JobsPane } from "../plugins/panel-jobs/JobsPane";
 import { BotManagePane } from "./BotManagePane";
 import { ContextMenu } from "./ContextMenu";
-import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { PanelTabsEmptyState } from "./panel-tabs-empty-state";
 import { RoomSettingsPane, type RoomSettingsValue } from "./RoomSettingsPane";
 import { SideSessionView } from "./SideSessionView";

@@ -240,7 +240,7 @@ export default function (pi: ExtensionAPI): void {
 - **忙会话门控**:会话 streaming(`isStreaming`)时重载挂起到单槽 pending,`agent_end`(含延迟 agent_end flush)空闲时补做;不引入队列/锁。
 - **MCP 不随扩展关闭**:MCP 连接由配置层启动、`MCPManager` 按 cwd 多会话共享,`SourceMeta` 是配置来源非扩展来源 —— 扩展重载不触碰 MCP server 生命周期;扩展自行管理自有连接。
 
-**参考实现**:`examples/extension-component/`(示例)、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`(编译/聚合)、`apps/desktop/src/lib/slot-host.tsx`(订阅/挂载/同步缓存)与 `lib/slot-core.ts`(纯选择逻辑,经前者再导出)、`ExtensionRunner.reloadExtension` + `AgentSession.reloadExtension`(v2 会话级重载)。
+**参考实现**:`examples/extension-component/`(示例)、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`(编译/聚合)、`packages/client-core/src/lib/slot-host-engine.tsx`(挂载/同步缓存;订阅在同包 `slot-registry.ts`,纯选择在同包 `slot-core.ts`)与 `apps/desktop/src/lib/slot-host.tsx`(桌面窄化类型与 bindings 组装/发布)、`ExtensionRunner.reloadExtension` + `AgentSession.reloadExtension`(v2 会话级重载)。
 
 ## 6.1 左栏目的地贡献(registerDestination)
 
@@ -439,7 +439,7 @@ pi.registerToolView("my_tool", { moduleUrl: "./views/my-tool.tsx", label: "My To
 
 **分派**:daemon 编译 → `extensions.list.toolViews` → GUI `useExtensionToolViews`(ChatView 挂载)blob-import 并注册进 peer-client 的 keyed 槽位 → `ToolView` 从同一张槽位表按名分派。编译失败的 view 携带 `error`,回退内置/generic 渲染器,不破坏 transcript。清除扩展集合即恢复内建视图。
 
-**参考实现**:`packages/client-core/src/tool-render/registry.ts`(`registerToolViewSlot` / `registerExternalToolRenderers`)、`apps/desktop/src/lib/slot-host.tsx`(`useExtensionToolViews`)、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`(`collectToolViews`)。
+**参考实现**:`packages/client-core/src/tool-render/registry.ts`(`registerToolViewSlot` / `registerExternalToolRenderers`)、`packages/client-core/src/lib/slot-host-engine.tsx`(`useExtensionToolViews`,经桌面 `lib/slot-host.tsx` 再导出)、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`(`collectToolViews`)。
 
 ## 9.1 扩展 widget 类型（registerWidget）
 
@@ -532,7 +532,7 @@ pi.registerComponent({
 
 **防置换**: 扩展声明的 kind 只影响该 kind 条目的渲染; 内建类型(message/compaction/branch_summary/model_change 等)仍由宿主持有, 扩展只能经 `children` 基座增强声明的 kind。官方 sidebar/conversation 的 owner 始终是宿主, 插件贡献到 slot, 不覆写核心。
 
-**参考实现**: `packages/client-core/src/components/transcript/Transcript.tsx`(`transcriptNodeKind`/`renderTranscriptNode`)、`apps/desktop/src/lib/slot-core.ts`(`selectTranscriptNodeComponents`,纯选择,经 `slot-host.tsx` 再导出)、`apps/desktop/src/lib/slot-host.tsx`(`SlotComponentMount` 挂载)、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`(`collectSlotComponents` 透传 `entryKinds`)。
+**参考实现**: `packages/client-core/src/components/transcript/Transcript.tsx`(`transcriptNodeKind`/`renderTranscriptNode`)、`packages/client-core/src/lib/slot-core.ts`(`selectTranscriptNodeComponents`,纯选择,经桌面 `slot-host.tsx` 再导出)、`packages/client-core/src/lib/slot-host-engine.tsx`(`SlotComponentMount` 挂载)、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`(`collectSlotComponents` 透传 `entryKinds`)。
 
 ## 11. 桌面壳与 Shell 模式(desktop-shell, dsh-desktop parity, 2026-08-28)
 
@@ -1017,7 +1017,7 @@ Because that entry is a namespace, the rewrite reads a property: any export miss
 | `floating-menu` | `lib/use-floating-menu.tsx` | Module-level menu mutex |
 | `update-ux` | `lib/update-ux.ts` | Update-toast/dialog shared flags and subscriber set |
 | `tooltips` | `lib/tooltips.ts` | Tooltip element, timers, and hover/focus state |
-| `slot-host` | `lib/slot-host.tsx` | Slot registry store, mount helpers, the synchronous component cache, and slot contract constants (pure selection lives in `lib/slot-core.ts`, re-exported here) |
+| `slot-host` | `packages/client-core/src/lib/slot-host-engine.tsx` (assembled and published by desktop `lib/slot-host.tsx`) | Mount engine, the synchronous component cache, and slot contract constants (registry store in `slot-registry.ts`, pure selection in `slot-core.ts`) |
 | `monaco-runtime` | `lib/monaco-runtime.ts` | `monacoPromise`, the global `MonacoEnvironment`, and the worker factory: one Monaco instance and one worker set for every editor surface |
 | `monaco-lsp` | `lib/monaco-lsp.ts` | LSP `documents`, provider registrations, peek models, and the editor opener: one LSP runtime and one provider set across the shell and every plugin |
 | `voice` | `lib/voice.ts` | Active TTS/dictation sessions, playback context, and stop/resume handles: audio state and cancellation must not diverge across bundles |

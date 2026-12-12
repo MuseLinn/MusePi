@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { sessionArtifactFiles } from "@musepi/client-core/src/lib/artifact-index";
 import type { SessionEntry } from "@musepi/pi-wire";
-import { sessionArtifactFiles } from "../src/lib/artifact-index";
 
 function assistantEntry(id: string, calls: Array<{ id: string; name: string; arguments: unknown }>): SessionEntry {
 	return {

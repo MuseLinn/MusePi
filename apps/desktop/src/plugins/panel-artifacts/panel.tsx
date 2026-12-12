@@ -1,16 +1,16 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Markdown, SearchField, type TranslationKey, t } from "@musepi/client-core";
 import { extBadge } from "@musepi/client-core/src/components/transcript/FileCards";
-import { Icon } from "@musepi/client-ui-primitives";
-import { ArrowLeft, FileWarning, RefreshCw } from "lucide-react";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
 import {
 	type ArtifactRow,
 	type SessionArtifactFile,
 	useArtifactContent,
 	useArtifactScan,
-} from "../../lib/artifact-index";
+} from "@musepi/client-core/src/lib/artifact-index";
+import { Icon } from "@musepi/client-ui-primitives";
+import { ArrowLeft, FileWarning, RefreshCw } from "lucide-react";
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SlotComponentProps } from "../../lib/slot-host";
 
 /**
@@ -447,7 +447,7 @@ export function ArtifactsPanel({
 	);
 }
 
-export type { ArtifactRow } from "../../lib/artifact-index";
+export type { ArtifactRow } from "@musepi/client-core/src/lib/artifact-index";
 
 /** Slot adapter: the panel.tab.artifacts seat → ArtifactsPanel with the
  *  host's artifacts channel (session files + reveal actions). */

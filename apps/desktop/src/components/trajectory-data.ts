@@ -11,6 +11,7 @@ import {
 	advisorTurnStartDecision,
 	isTurnStart,
 } from "@musepi/client-core/src/components/transcript/round-collapse";
+import type { RoundDurationMap } from "@musepi/client-core/src/lib/slot-host-engine";
 
 export interface TrajectoryEvent {
 	id: string;
@@ -745,7 +746,7 @@ export interface TrajectoryTurnGroup {
  * ms,查询端回退兼容)。GUI store 以 Map 形态暴露,持久化快照/测试以
  * [number, number][] 形态出现。
  */
-export type RoundDurationMap = ReadonlyMap<number, number> | readonly (readonly [number, number])[];
+export type { RoundDurationMap };
 
 function roundDurationsOf(src: RoundDurationMap | undefined): ReadonlyMap<number, number> {
 	if (!src) return new Map();

@@ -10,6 +10,25 @@ import {
 	unmarkImageOrigin,
 	veilImageOrigin,
 } from "@musepi/client-core";
+import { owningArtifact, useArtifactIndex } from "@musepi/client-core/src/lib/artifact-index";
+import type { EditorLocation } from "@musepi/client-core/src/lib/editor-navigation";
+import {
+	type FilePreviewBufferStore,
+	filePreviewPathEquals,
+	filePreviewWorkspacePath,
+	panelBrowserPreviewUrl,
+	resolveFilePreviewPath,
+	resolveNativeFilePath,
+	type WorkspaceEntry,
+} from "@musepi/client-core/src/lib/file-workspace";
+import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import {
+	morphSurfaceBack,
+	morphSurfaceFrom,
+	sharedSurfaceTransitionAllowed,
+} from "@musepi/client-core/src/lib/view-transition";
+import { directoriesEqual } from "@musepi/client-core/src/lib/workspace-projects";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import { Icon } from "@musepi/client-ui-primitives";
 import { renderAsync as renderDocx } from "docx-preview";
@@ -63,20 +82,9 @@ import { FontPreview, MediaPreview, MermaidPreview } from "../../components/File
 import type { PdfEditorSelection } from "../../components/FilePdfPreview";
 import { SelectionToolbar } from "../../components/SelectionToolbar";
 import { dismissActionToastSource, pushActionToast } from "../../lib/action-toast";
-import { owningArtifact, useArtifactIndex } from "../../lib/artifact-index";
 import { type BuiltinViewerDeps, builtinFileViewers } from "../../lib/builtin-file-viewers";
-import type { EditorLocation } from "@musepi/client-core/src/lib/editor-navigation";
 import { openExternalUrl, openPathInFileManager } from "../../lib/electron";
 import { listFileViewers, orderViewers, renderWithViewerList } from "../../lib/file-viewers";
-import {
-	type FilePreviewBufferStore,
-	filePreviewPathEquals,
-	filePreviewWorkspacePath,
-	panelBrowserPreviewUrl,
-	resolveFilePreviewPath,
-	resolveNativeFilePath,
-	type WorkspaceEntry,
-} from "@musepi/client-core/src/lib/file-workspace";
 import {
 	onGitPrefsChanged,
 	readShowHidden,
@@ -91,11 +99,7 @@ import { type MetadataEntry, parseMarkdownMetadata, readMarkdownFrontMatter } fr
 import { type MonacoPeekBuffer, revealEditorLocation } from "../../lib/monaco-lsp";
 import { type OfficeDraft, parseOfficeDraft, serializeOfficeDraft, writeOfficeDraft } from "../../lib/office-documents";
 import { previewMappingFor } from "../../lib/preview-from-viewer";
-import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
-import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { captureSelectionContext } from "../../lib/selection-capture";
-import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "@musepi/client-core/src/lib/view-transition";
-import { directoriesEqual } from "@musepi/client-core/src/lib/workspace-projects";
 import "../../styles/gui-file-workspace.css";
 import { MarkdownMetadata } from "./MarkdownMetadata";
 
