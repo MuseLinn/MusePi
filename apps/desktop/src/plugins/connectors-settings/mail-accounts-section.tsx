@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { openExternalUrl } from "../../lib/electron";
 
 /**
  * The Email section of Settings → Connectors: connected mailboxes (the
@@ -53,9 +54,28 @@ function Field({
 	);
 }
 
+type AuthMethod = "password" | "oauth";
+type Provider = "google" | "microsoft";
+
+const AUTH_OPTIONS = [
+	{ value: "password", labelKey: "settings.mailAuthPassword" },
+	{ value: "oauth", labelKey: "settings.mailAuthOauth" },
+] as const;
+
+const PROVIDER_OPTIONS = [
+	{ value: "google", labelKey: "settings.mailOauthGoogle" },
+	{ value: "microsoft", labelKey: "settings.mailOauthMicrosoft" },
+] as const;
+
 export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [accounts, setAccounts] = useState<MailAccountView[] | null>(null);
 	const [kind, setKind] = useState<Kind>("user");
+	const [authMethod, setAuthMethod] = useState<AuthMethod>("password");
+	const [provider, setProvider] = useState<Provider>("google");
+	const [clientId, setClientId] = useState("");
+	const [oauthFlowId, setOauthFlowId] = useState<string | null>(null);
+	const [oauthWaiting, setOauthWaiting] = useState(false);
+	const oauthPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 	const [address, setAddress] = useState("");
 	const [password, setPassword] = useState("");
 	const [smtpPassword, setSmtpPassword] = useState("");
@@ -81,6 +101,71 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 		void load();
 	}, [load]);
 
+	useEffect(
+		() => () => {
+			if (oauthPollRef.current) clearInterval(oauthPollRef.current);
+		},
+		[],
+	);
+
+	const stopOauthPoll = (): void => {
+		if (oauthPollRef.current) {
+			clearInterval(oauthPollRef.current);
+			oauthPollRef.current = null;
+		}
+		setOauthWaiting(false);
+	};
+
+	const beginOAuth = async (): Promise<void> => {
+		if (!rpc || busy) return;
+		setBusy(true);
+		setError(null);
+		setOauthFlowId(null);
+		try {
+			const begun = await rpc.request<{ flowId: string; authUrl: string }>("mail.oauthBegin", {
+				provider,
+				...(clientId.trim() ? { clientId: clientId.trim() } : {}),
+			});
+			await openExternalUrl(begun.authUrl).catch(() => {});
+			setOauthWaiting(true);
+			stopOauthPoll();
+			setOauthWaiting(true);
+			let polls = 0;
+			oauthPollRef.current = setInterval(() => {
+				polls += 1;
+				void (async (): Promise<void> => {
+					try {
+						const result = await rpc.request<{ status: string; address?: string; error?: string }>(
+							"mail.oauthResult",
+							{ flowId: begun.flowId },
+						);
+						if (result.status === "done") {
+							stopOauthPoll();
+							setOauthFlowId(begun.flowId);
+							if (result.address) setAddress(result.address);
+							setBusy(false);
+						} else if (result.status === "error") {
+							stopOauthPoll();
+							setError(result.error ?? "sign-in failed");
+							setBusy(false);
+						} else if (polls > 150) {
+							stopOauthPoll();
+							setError("sign-in timed out");
+							setBusy(false);
+						}
+					} catch (err) {
+						stopOauthPoll();
+						setError(err instanceof Error ? err.message : String(err));
+						setBusy(false);
+					}
+				})();
+			}, 2000);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+			setBusy(false);
+		}
+	};
+
 	const hasBotAccount = accounts?.some(account => account.kind === "bot") ?? false;
 
 	const connect = async (): Promise<void> => {
@@ -88,6 +173,28 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 		setBusy(true);
 		setError(null);
 		try {
+			if (authMethod === "oauth") {
+				if (!oauthFlowId) {
+					setError(t("settings.mailOauthWaiting"));
+					setBusy(false);
+					return;
+				}
+				await rpc.request("mail.connectOAuth", {
+					flowId: oauthFlowId,
+					kind,
+					imap: {
+						...(imapHost.trim() ? { host: imapHost.trim() } : {}),
+						...(imapPort.trim() ? { port: Number(imapPort) } : {}),
+					},
+					smtp: {
+						...(smtpHost.trim() ? { host: smtpHost.trim() } : {}),
+						...(smtpPort.trim() ? { port: Number(smtpPort) } : {}),
+					},
+				});
+				setOauthFlowId(null);
+				await load();
+				return;
+			}
 			await rpc.request("mail.connect", {
 				kind,
 				address: address.trim(),
@@ -208,26 +315,92 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 				{kind === "bot" && (
 					<p className="text-[11px] text-[var(--color-text-muted)]">{t("settings.mailBotPermanent")}</p>
 				)}
-				<Field
-					label={t("settings.mailAddress")}
-					value={address}
-					onChange={setAddress}
-					placeholder="you@example.com"
-				/>
-				<Field
-					label={t("settings.mailPassword")}
-					type="password"
-					value={password}
-					onChange={setPassword}
-					autoComplete="current-password"
-				/>
-				<Field
-					label={t("settings.mailSmtpPassword")}
-					type="password"
-					value={smtpPassword}
-					onChange={setSmtpPassword}
-					autoComplete="current-password"
-				/>
+				<div className="flex items-center gap-1.5" role="radiogroup" aria-label={t("settings.mailAuthOauth")}>
+					{AUTH_OPTIONS.map(option => (
+						<button
+							key={option.value}
+							type="button"
+							role="radio"
+							aria-checked={authMethod === option.value}
+							className={`gui-skill-market-chip${authMethod === option.value ? " gui-skill-market-chip--on" : ""}`}
+							onClick={() => setAuthMethod(option.value)}
+						>
+							{t(option.labelKey)}
+						</button>
+					))}
+				</div>
+				{authMethod === "oauth" ? (
+					<>
+						<div
+							className="flex items-center gap-1.5"
+							role="radiogroup"
+							aria-label={t("settings.mailOauthBegin")}
+						>
+							{PROVIDER_OPTIONS.map(option => (
+								<button
+									key={option.value}
+									type="button"
+									role="radio"
+									aria-checked={provider === option.value}
+									className={`gui-skill-market-chip${provider === option.value ? " gui-skill-market-chip--on" : ""}`}
+									onClick={() => setProvider(option.value)}
+								>
+									{t(option.labelKey)}
+								</button>
+							))}
+						</div>
+						<Field label={t("settings.mailOauthClientId")} value={clientId} onChange={setClientId} />
+						<div>
+							<button
+								type="button"
+								className="gui-btn"
+								disabled={busy || oauthWaiting}
+								onClick={() => void beginOAuth()}
+							>
+								{t("settings.mailOauthBegin")}
+							</button>
+							{oauthWaiting && (
+								<span className="text-[11px] text-[var(--color-text-muted)]" style={{ marginLeft: 8 }}>
+									{t("settings.mailOauthWaiting")}
+								</span>
+							)}
+							{oauthFlowId && !oauthWaiting && (
+								<span className="text-[11px] text-[var(--color-text-muted)]" style={{ marginLeft: 8 }}>
+									{t("settings.mailOauthDone")}
+								</span>
+							)}
+						</div>
+						<Field
+							label={t("settings.mailAddress")}
+							value={address}
+							onChange={setAddress}
+							placeholder="you@example.com"
+						/>
+					</>
+				) : (
+					<>
+						<Field
+							label={t("settings.mailAddress")}
+							value={address}
+							onChange={setAddress}
+							placeholder="you@example.com"
+						/>
+						<Field
+							label={t("settings.mailPassword")}
+							type="password"
+							value={password}
+							onChange={setPassword}
+							autoComplete="current-password"
+						/>
+						<Field
+							label={t("settings.mailSmtpPassword")}
+							type="password"
+							value={smtpPassword}
+							onChange={setSmtpPassword}
+							autoComplete="current-password"
+						/>
+					</>
+				)}
 				<button
 					type="button"
 					className="gui-btn-ghost text-left text-[12px]"
@@ -253,7 +426,7 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 					<button
 						type="button"
 						className="gui-btn gui-btn-primary"
-						disabled={busy || !address.trim() || !password}
+						disabled={busy || !address.trim() || (authMethod === "password" ? !password : !oauthFlowId)}
 						onClick={() => void connect()}
 					>
 						{t("settings.mailConnect")}

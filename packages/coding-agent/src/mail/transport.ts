@@ -139,11 +139,15 @@ function matchesQuery(summary: MailSummary, query: MailSearchQuery): boolean {
 
 async function withImap<T>(account: ResolvedMailAccount, run: (client: ImapFlow) => Promise<T>): Promise<T> {
 	const { imap } = account.record;
+	const auth =
+		account.auth.kind === "oauth"
+			? { user: imap.username, accessToken: account.auth.accessToken }
+			: { user: imap.username, pass: account.auth.password };
 	const client = new ImapFlow({
 		host: imap.host,
 		port: imap.port,
 		secure: imap.secure,
-		auth: { user: imap.username, pass: account.password },
+		auth,
 		logger: false,
 	});
 	await client.connect();
@@ -160,11 +164,21 @@ async function withImap<T>(account: ResolvedMailAccount, run: (client: ImapFlow)
 
 function smtpTransport(account: ResolvedMailAccount): ReturnType<typeof nodemailer.createTransport> {
 	const { smtp } = account.record;
+	const auth =
+		account.auth.kind === "oauth"
+			? {
+					type: "OAuth2" as const,
+					user: smtp.username,
+					clientId: account.auth.clientId,
+					accessToken: account.auth.accessToken,
+					refreshToken: account.auth.refreshToken,
+				}
+			: { user: smtp.username, pass: account.auth.smtpPassword };
 	return nodemailer.createTransport({
 		host: smtp.host,
 		port: smtp.port,
 		secure: smtp.secure,
-		auth: { user: smtp.username, pass: account.smtpPassword },
+		auth,
 	});
 }
 

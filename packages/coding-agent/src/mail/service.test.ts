@@ -2,8 +2,17 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readConnectorSecrets } from "../connectors/secrets";
+import { startLoopbackOAuthFlow } from "./oauth";
 import { guessMailServers, MailAccountService } from "./service";
-import { addMailAccount, listMailAccounts, removeMailAccount, updateMailAccount } from "./store";
+import {
+	addMailAccount,
+	listMailAccounts,
+	removeMailAccount,
+	resolveMailAccount,
+	saveOAuthTokens,
+	updateMailAccount,
+} from "./store";
 import { extractMailText } from "./transport";
 import type { MailDetail, MailMessageInput, MailTransport, ResolvedMailAccount } from "./types";
 
@@ -245,5 +254,115 @@ describe("ImapSmtpMailTransport text extraction", () => {
 			agentDir,
 		);
 		expect(listMailAccounts(agentDir).map(account => account.id)).toEqual([record.id]);
+	});
+});
+
+describe("OAuth plumbing", () => {
+	test("loopback flow resolves on matching state and rejects on mismatch", async () => {
+		const flow = await startLoopbackOAuthFlow(2000);
+		const { port } = new URL(flow.redirectUri);
+		const bad = await fetch(`http://127.0.0.1:${port}/callback?code=x&state=wrong`);
+		expect(bad.status).toBe(400);
+		await expect(flow.waitForCode()).rejects.toThrow(/did not match/);
+		flow.close();
+
+		const good = await startLoopbackOAuthFlow(2000);
+		const goodPort = new URL(good.redirectUri).port;
+		const ok = await fetch(`http://127.0.0.1:${goodPort}/callback?code=abc&state=${good.state}`);
+		expect(ok.status).toBe(200);
+		await expect(good.waitForCode()).resolves.toEqual({ code: "abc" });
+	});
+
+	test("oauthBegin → browser redirect → connectOAuth stores tokens in the vault only", async () => {
+		const agentDir = tempAgentDir();
+		const transport = new FakeTransport();
+		const tokenBodies: string[] = [];
+		const fakeFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+			const href = String(url);
+			if (href.includes("oauth2.googleapis.com/token")) {
+				tokenBodies.push(String(init?.body ?? ""));
+				return {
+					ok: true,
+					json: async () => ({ access_token: "at-1", refresh_token: "rt-1", expires_in: 3600 }),
+				} as Response;
+			}
+			if (href.includes("openidconnect.googleapis.com")) {
+				return { ok: true, json: async () => ({ email: "Me@Gmail.com" }) } as Response;
+			}
+			throw new Error(`unexpected fetch ${href}`);
+		}) as typeof fetch;
+		const svc = new MailAccountService(agentDir, () => transport, fakeFetch);
+		const { flowId, authUrl } = await svc.oauthBegin("google", "test-client-id");
+		const auth = new URL(authUrl);
+		expect(auth.searchParams.get("code_challenge_method")).toBe("S256");
+		expect(auth.searchParams.get("client_id")).toBe("test-client-id");
+		const redirectUri = auth.searchParams.get("redirect_uri")!;
+		const state = auth.searchParams.get("state")!;
+		// Simulate the browser coming back from Google.
+		await fetch(`${redirectUri}?code=code-1&state=${state}`);
+		// Poll until the exchange lands.
+		let result: ReturnType<MailAccountService["oauthResult"]> = { status: "pending" };
+		for (let i = 0; i < 50 && result.status === "pending"; i++) {
+			result = svc.oauthResult(flowId);
+			if (result.status === "pending") await new Promise(resolve => setTimeout(resolve, 20));
+		}
+		expect(result).toEqual({ status: "done", address: "Me@Gmail.com" });
+		// PKCE verifier travelled, no client_secret anywhere.
+		expect(tokenBodies[0]).toContain("code_verifier=");
+		expect(tokenBodies[0]).not.toContain("client_secret");
+
+		const view = await svc.connectOAuth({ flowId, kind: "user" });
+		expect(view.address).toBe("me@gmail.com");
+		expect(view.authMethod).toBe("oauth");
+		expect(view.imap.host).toBe("imap.gmail.com");
+		const secrets = await readConnectorSecrets(`mail:${view.id}`, agentDir);
+		expect(secrets?.refreshToken).toBe("rt-1");
+		expect(secrets?.password).toBeUndefined();
+		const onDisk = readFileSync(join(agentDir, "mail", "accounts.json"), "utf8");
+		expect(onDisk).not.toContain("rt-1");
+	});
+
+	test("an expired OAuth access token refreshes before use and persists", async () => {
+		const agentDir = tempAgentDir();
+		const transport = new FakeTransport();
+		let refreshes = 0;
+		const fakeFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+			const href = String(url);
+			if (href.includes("oauth2.googleapis.com/token")) {
+				refreshes += 1;
+				expect(String(init?.body ?? "")).toContain("grant_type=refresh_token");
+				return {
+					ok: true,
+					json: async () => ({ access_token: "at-fresh", refresh_token: "rt-2", expires_in: 3600 }),
+				} as Response;
+			}
+			throw new Error(`unexpected fetch ${href}`);
+		}) as typeof fetch;
+		const svc = new MailAccountService(agentDir, () => transport, fakeFetch);
+		const record = await addMailAccount(
+			{
+				kind: "user",
+				address: "me@gmail.com",
+				password: "",
+				imap: { host: "imap.gmail.com", port: 993, secure: true, username: "me@gmail.com" },
+				smtp: { host: "smtp.gmail.com", port: 587, secure: false, username: "me@gmail.com" },
+				authMethod: "oauth",
+				oauth: { provider: "google", clientId: "test-client-id" },
+				oauthTokens: { accessToken: "at-stale", refreshToken: "rt-1", expiresAt: Date.now() - 1000 },
+			},
+			agentDir,
+		);
+		const resolved = await resolveMailAccount(record, agentDir);
+		expect(resolved.auth.kind).toBe("oauth");
+		const fresh = await svc.ensureFresh(resolved);
+		expect(refreshes).toBe(1);
+		expect(fresh.auth.kind === "oauth" && fresh.auth.accessToken).toBe("at-fresh");
+		const secrets = await readConnectorSecrets(`mail:${record.id}`, agentDir);
+		expect(secrets?.refreshToken).toBe("rt-2");
+		// Expire it again in the vault; ensureFresh on a re-read refreshes again.
+		await saveOAuthTokens(record.id, { accessToken: "at-fresh", refreshToken: "rt-2", expiresAt: Date.now() - 1000 }, agentDir);
+		const again = await svc.ensureFresh(await resolveMailAccount(record, agentDir));
+		expect(again.auth.kind === "oauth" && again.auth.accessToken).toBe("at-fresh");
+		expect(refreshes).toBe(2);
 	});
 });

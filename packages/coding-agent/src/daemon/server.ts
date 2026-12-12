@@ -7434,6 +7434,17 @@ export class DaemonServer {
 			case "mail.test": {
 				return this.#services.get<MailDaemonService>("mail").test((params ?? {}) as { id?: unknown });
 			}
+			case "mail.oauthBegin": {
+				return this.#services.get<MailDaemonService>("mail").oauthBegin((params ?? {}) as Record<string, unknown>);
+			}
+			case "mail.oauthResult": {
+				return this.#services.get<MailDaemonService>("mail").oauthResult((params ?? {}) as { flowId?: unknown });
+			}
+			case "mail.connectOAuth": {
+				return this.#services
+					.get<MailDaemonService>("mail")
+					.connectOAuth((params ?? {}) as Record<string, unknown>);
+			}
 			case "mail.sendAnswer": {
 				return this.#services
 					.get<MailDaemonService>("mail")

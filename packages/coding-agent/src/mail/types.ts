@@ -26,6 +26,8 @@ export interface MailConnectServers {
 	smtp?: Partial<MailServerFields>;
 }
 
+export type MailOAuthProvider = "google" | "microsoft";
+
 export interface MailAccountRecord {
 	id: string;
 	kind: MailAccountKind;
@@ -33,6 +35,10 @@ export interface MailAccountRecord {
 	address: string;
 	imap: MailServerFields;
 	smtp: MailServerFields;
+	/** Credential shape; absent means app-password (the original path). */
+	authMethod?: "password" | "oauth";
+	/** Present iff authMethod is oauth. Client id is not secret; tokens are vault-only. */
+	oauth?: { provider: MailOAuthProvider; clientId: string };
 	createdAt: number;
 	updatedAt: number;
 }
@@ -81,10 +87,20 @@ export interface MailMessageInput {
 	attachments?: Array<{ filename: string; content: Buffer }>;
 }
 
+export type ResolvedMailAuth =
+	| { kind: "password"; password: string; smtpPassword: string }
+	| {
+			kind: "oauth";
+			provider: MailOAuthProvider;
+			clientId: string;
+			accessToken: string;
+			refreshToken: string;
+			accessExpiresAt: number;
+	  };
+
 export interface ResolvedMailAccount {
 	record: MailAccountRecord;
-	password: string;
-	smtpPassword: string;
+	auth: ResolvedMailAuth;
 }
 
 /** The transport seam: real IMAP/SMTP in production, fakes in tests. */

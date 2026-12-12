@@ -4,7 +4,8 @@
  * 账号、看发送健康度，凭据永远只在 connector vault 里经服务读写。
  *
  * 接缝：
- * - 输入：`mail.accounts` / `mail.connect` / `mail.disconnect` / `mail.test`；
+ * - 输入：`mail.accounts` / `mail.connect` / `mail.disconnect` / `mail.test` /
+ *   `mail.oauthBegin` / `mail.oauthResult` / `mail.connectOAuth`；
  * - 输出：账号视图（无凭据）；连接失败以错误文本回给调用方，不落半截账号；
  * - 生命周期：无常驻连接（每次操作短连 IMAP/SMTP），stop 无副作用。
  */
@@ -48,6 +49,9 @@ export class MailDaemonService implements DaemonService {
 		"mail.disconnect": "disconnect",
 		"mail.test": "test",
 		"mail.sendAnswer": "sendAnswer",
+		"mail.oauthBegin": "oauthBegin",
+		"mail.oauthResult": "oauthResult",
+		"mail.connectOAuth": "connectOAuth",
 	} as const;
 
 	readonly #resolveDir: () => string;
@@ -60,8 +64,18 @@ export class MailDaemonService implements DaemonService {
 		this.#host = host;
 	}
 
+	readonly #cache = new Map<string, MailAccountService>();
+
 	#svc(): MailAccountService {
-		return new MailAccountService(this.#resolveDir());
+		// One service per agent dir: OAuth flows are instance state, and a
+		// per-call instance would drop a sign-in between begin and result.
+		const dir = this.#resolveDir();
+		let svc = this.#cache.get(dir);
+		if (!svc) {
+			svc = new MailAccountService(dir);
+			this.#cache.set(dir, svc);
+		}
+		return svc;
 	}
 
 	accounts() {
@@ -89,6 +103,28 @@ export class MailDaemonService implements DaemonService {
 		if (!id) throw new Error("mail.disconnect: id is required");
 		await this.#svc().disconnect(id);
 		return { ok: true };
+	}
+
+	async oauthBegin(params: Record<string, unknown> = {}) {
+		const provider = params.provider === "microsoft" ? "microsoft" : "google";
+		return this.#svc().oauthBegin(provider, text(params.clientId));
+	}
+
+	oauthResult(params: { flowId?: unknown } = {}) {
+		const flowId = text(params.flowId);
+		if (!flowId) throw new Error("mail.oauthResult: flowId is required");
+		return this.#svc().oauthResult(flowId);
+	}
+
+	async connectOAuth(params: Record<string, unknown> = {}) {
+		const flowId = text(params.flowId);
+		if (!flowId) throw new Error("mail.connectOAuth: flowId is required");
+		return this.#svc().connectOAuth({
+			flowId,
+			kind: params.kind === "bot" ? "bot" : "user",
+			imap: serverFields(params.imap),
+			smtp: serverFields(params.smtp),
+		});
 	}
 
 	async test(params: { id?: unknown } = {}) {

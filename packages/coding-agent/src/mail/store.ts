@@ -19,7 +19,13 @@ import { dirname, join } from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
 import { deleteConnectorSecrets, mergeConnectorSecrets, readConnectorSecrets } from "../connectors/secrets";
 import { writeFileAtomically } from "../utils/atomic-file";
-import type { MailAccountRecord, MailAccountView, MailServerFields, ResolvedMailAccount } from "./types";
+import type {
+	MailAccountRecord,
+	MailAccountView,
+	MailOAuthProvider,
+	MailServerFields,
+	ResolvedMailAccount,
+} from "./types";
 
 interface MailStoreFile {
 	version: 1;
@@ -85,11 +91,44 @@ export async function resolveMailAccount(
 	agentDir: string = getAgentDir(),
 ): Promise<ResolvedMailAccount> {
 	const secrets = await readConnectorSecrets(`mail:${record.id}`, agentDir);
+	if (record.authMethod === "oauth" && record.oauth) {
+		return {
+			record,
+			auth: {
+				kind: "oauth",
+				provider: record.oauth.provider,
+				clientId: record.oauth.clientId,
+				accessToken: secrets?.accessToken ?? "",
+				refreshToken: secrets?.refreshToken ?? "",
+				accessExpiresAt: Number(secrets?.accessExpiresAt ?? 0),
+			},
+		};
+	}
 	return {
 		record,
-		password: secrets?.password ?? "",
-		smtpPassword: secrets?.smtpPassword ?? secrets?.password ?? "",
+		auth: {
+			kind: "password",
+			password: secrets?.password ?? "",
+			smtpPassword: secrets?.smtpPassword ?? secrets?.password ?? "",
+		},
 	};
+}
+
+/** Persist OAuth tokens (refresh rotation replaces both halves atomically). */
+export async function saveOAuthTokens(
+	accountId: string,
+	tokens: { accessToken: string; refreshToken: string; expiresAt: number },
+	agentDir: string = getAgentDir(),
+): Promise<void> {
+	await mergeConnectorSecrets(
+		`mail:${accountId}`,
+		{
+			accessToken: tokens.accessToken,
+			...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
+			accessExpiresAt: String(tokens.expiresAt),
+		},
+		agentDir,
+	);
 }
 
 export interface ConnectMailAccountInput {
@@ -99,6 +138,10 @@ export interface ConnectMailAccountInput {
 	smtpPassword?: string;
 	imap: MailServerFields;
 	smtp: MailServerFields;
+	authMethod?: "password" | "oauth";
+	oauth?: { provider: MailOAuthProvider; clientId: string };
+	/** OAuth tokens to vault on connect (access token may be short-lived). */
+	oauthTokens?: { accessToken: string; refreshToken: string; expiresAt: number };
 }
 
 export async function addMailAccount(
@@ -115,18 +158,31 @@ export async function addMailAccount(
 		address: input.address,
 		imap: input.imap,
 		smtp: input.smtp,
+		...(input.authMethod === "oauth" && input.oauth ? { authMethod: "oauth" as const, oauth: input.oauth } : {}),
 		createdAt: Date.now(),
 		updatedAt: Date.now(),
 	};
 	store.accounts.push(record);
-	await mergeConnectorSecrets(
-		`mail:${record.id}`,
-		{
-			password: input.password,
-			...(input.smtpPassword ? { smtpPassword: input.smtpPassword } : {}),
-		},
-		agentDir,
-	);
+	if (input.oauthTokens) {
+		await mergeConnectorSecrets(
+			`mail:${record.id}`,
+			{
+				accessToken: input.oauthTokens.accessToken,
+				refreshToken: input.oauthTokens.refreshToken,
+				accessExpiresAt: String(input.oauthTokens.expiresAt),
+			},
+			agentDir,
+		);
+	} else {
+		await mergeConnectorSecrets(
+			`mail:${record.id}`,
+			{
+				password: input.password,
+				...(input.smtpPassword ? { smtpPassword: input.smtpPassword } : {}),
+			},
+			agentDir,
+		);
+	}
 	await writeStore(agentDir, store);
 	return record;
 }

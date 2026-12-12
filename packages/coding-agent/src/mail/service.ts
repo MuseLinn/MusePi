@@ -10,8 +10,21 @@
  * Declining (or no confirmation surface at all) sends nothing and says so;
  * the caller can always fall back to a draft.
  */
+
+import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+	buildAuthUrl,
+	exchangeOAuthCode,
+	fetchOAuthEmail,
+	type LoopbackOAuthFlow,
+	type OAuthTokenSet,
+	oauthClientId,
+	pkcePair,
+	refreshOAuthToken,
+	startLoopbackOAuthFlow,
+} from "./oauth";
 import {
 	addMailAccount,
 	findMailAccountByKind,
@@ -22,7 +35,7 @@ import {
 	rememberRecipients,
 	removeMailAccount,
 	resolveMailAccount,
-	updateMailAccount,
+	saveOAuthTokens,
 } from "./store";
 import { ImapSmtpMailTransport } from "./transport";
 import type {
@@ -31,6 +44,7 @@ import type {
 	MailConnectServers,
 	MailDetail,
 	MailMessageInput,
+	MailOAuthProvider,
 	MailSearchQuery,
 	MailSendRequestView,
 	MailServerFields,
@@ -80,10 +94,25 @@ export function sanitizeMailTag(tag: string | undefined): string {
 	return TAG_RE.test(clean) ? clean : "";
 }
 
+interface OAuthFlow {
+	provider: MailOAuthProvider;
+	clientId: string;
+	verifier: string;
+	redirectUri: string;
+	loopback: LoopbackOAuthFlow;
+	status: "pending" | "done" | "error";
+	address?: string;
+	tokens?: OAuthTokenSet;
+	error?: string;
+}
+
 export class MailAccountService {
+	readonly #flows = new Map<string, OAuthFlow>();
+
 	constructor(
 		private readonly agentDir: string,
 		private readonly makeTransport: MailTransportFactory = () => new ImapSmtpMailTransport(),
+		private readonly fetchFn: typeof fetch = fetch,
 	) {}
 
 	listAccounts(): MailAccountView[] {
@@ -112,8 +141,11 @@ export class MailAccountService {
 				createdAt: Date.now(),
 				updatedAt: Date.now(),
 			},
-			password: input.password,
-			smtpPassword: input.smtpPassword ?? input.password,
+			auth: {
+				kind: "password",
+				password: input.password,
+				smtpPassword: input.smtpPassword ?? input.password,
+			},
 		};
 		// Prove the mailbox signs in before anything is stored; a failed
 		// connect leaves no half-account behind.
@@ -141,7 +173,7 @@ export class MailAccountService {
 	async refreshSendingProblem(id: string): Promise<MailAccountView> {
 		const record = getMailAccount(id, this.agentDir);
 		if (!record) throw new Error(`no mail account "${id}"`);
-		const resolved = await resolveMailAccount(record, this.agentDir);
+		const resolved = await this.ensureFresh(await resolveMailAccount(record, this.agentDir));
 		const verdict = await this.makeTransport().verifySending(resolved);
 		await recordSendingProblem(id, verdict.ok ? undefined : verdict.problem, this.agentDir);
 		return this.listAccounts().find(account => account.id === id) ?? record;
@@ -160,7 +192,161 @@ export class MailAccountService {
 					: "no mailbox is connected yet; connect one in Settings → Connectors → Email first",
 			);
 		}
-		return resolveMailAccount(record, this.agentDir);
+		return this.ensureFresh(await resolveMailAccount(record, this.agentDir));
+	}
+
+	/**
+	 * Refresh an OAuth access token when it is missing or expiring within a
+	 * minute, persisting the rotation; password accounts pass straight
+	 * through. Every transport operation resolves through here so an
+	 * expired token never reaches the wire.
+	 */
+	async ensureFresh(resolved: ResolvedMailAccount): Promise<ResolvedMailAccount> {
+		if (resolved.auth.kind !== "oauth") return resolved;
+		if (resolved.auth.accessToken && resolved.auth.accessExpiresAt > Date.now() + 60_000) return resolved;
+		if (!resolved.auth.refreshToken) throw new Error("mail account needs re-sign-in (no refresh token stored)");
+		const fresh = await refreshOAuthToken(
+			resolved.auth.provider,
+			{ clientId: resolved.auth.clientId, refreshToken: resolved.auth.refreshToken },
+			this.fetchFn,
+		);
+		await saveOAuthTokens(
+			resolved.record.id,
+			{
+				accessToken: fresh.accessToken,
+				refreshToken: fresh.refreshToken || resolved.auth.refreshToken,
+				expiresAt: fresh.expiresAt,
+			},
+			this.agentDir,
+		);
+		return {
+			record: resolved.record,
+			auth: {
+				...resolved.auth,
+				accessToken: fresh.accessToken,
+				refreshToken: fresh.refreshToken || resolved.auth.refreshToken,
+				accessExpiresAt: fresh.expiresAt,
+			},
+		};
+	}
+
+	/**
+	 * Begin a browser OAuth sign-in (PKCE + loopback redirect). The caller
+	 * opens `authUrl`; `oauthResult` reports the outcome, and
+	 * `connectOAuth` finishes the account with the flow's tokens — tokens
+	 * never travel through the GUI.
+	 */
+	async oauthBegin(
+		provider: MailOAuthProvider,
+		clientIdOverride?: string,
+	): Promise<{ flowId: string; authUrl: string }> {
+		const clientId = oauthClientId(provider, clientIdOverride);
+		const loopback = await startLoopbackOAuthFlow();
+		const { verifier, challenge } = pkcePair();
+		const flowId = `oauth-${randomBytes(4).toString("hex")}`;
+		const flow: OAuthFlow = {
+			provider,
+			clientId,
+			verifier,
+			redirectUri: loopback.redirectUri,
+			loopback,
+			status: "pending",
+		};
+		this.#flows.set(flowId, flow);
+		void loopback
+			.waitForCode()
+			.then(async ({ code }) => {
+				try {
+					const tokens = await exchangeOAuthCode(
+						provider,
+						{ clientId, code, verifier, redirectUri: loopback.redirectUri },
+						this.fetchFn,
+					);
+					const address = await fetchOAuthEmail(provider, tokens.accessToken, this.fetchFn);
+					flow.tokens = tokens;
+					flow.address = address;
+					flow.status = "done";
+				} catch (error) {
+					flow.status = "error";
+					flow.error = error instanceof Error ? error.message : String(error);
+				}
+			})
+			.catch((error: unknown) => {
+				flow.status = "error";
+				flow.error = error instanceof Error ? error.message : String(error);
+			});
+		return {
+			flowId,
+			authUrl: buildAuthUrl({
+				provider,
+				clientId,
+				redirectUri: loopback.redirectUri,
+				state: loopback.state,
+				challenge,
+			}),
+		};
+	}
+
+	oauthResult(
+		flowId: string,
+	): { status: "pending" } | { status: "done"; address: string } | { status: "error"; error: string } {
+		const flow = this.#flows.get(flowId);
+		if (!flow) throw new Error(`unknown OAuth flow "${flowId}"`);
+		if (flow.status === "done") return { status: "done", address: flow.address ?? "" };
+		if (flow.status === "error") return { status: "error", error: flow.error ?? "sign-in failed" };
+		return { status: "pending" };
+	}
+
+	async connectOAuth(input: {
+		flowId: string;
+		kind: MailAccountKind;
+		imap?: Partial<MailServerFields>;
+		smtp?: Partial<MailServerFields>;
+	}): Promise<MailAccountView> {
+		const flow = this.#flows.get(input.flowId);
+		if (!flow) throw new Error(`unknown OAuth flow "${input.flowId}"`);
+		if (flow.status !== "done" || !flow.tokens || !flow.address) {
+			throw new Error(flow.status === "error" ? (flow.error ?? "sign-in failed") : "sign-in is not complete yet");
+		}
+		this.#flows.delete(input.flowId);
+		const address = flow.address.toLowerCase();
+		const servers = guessMailServers(address, { imap: input.imap, smtp: input.smtp });
+		const candidate: ResolvedMailAccount = {
+			record: {
+				id: "candidate",
+				kind: input.kind,
+				address,
+				imap: servers.imap,
+				smtp: servers.smtp,
+				authMethod: "oauth",
+				oauth: { provider: flow.provider, clientId: flow.clientId },
+				createdAt: Date.now(),
+				updatedAt: Date.now(),
+			},
+			auth: {
+				kind: "oauth",
+				provider: flow.provider,
+				clientId: flow.clientId,
+				accessToken: flow.tokens.accessToken,
+				refreshToken: flow.tokens.refreshToken,
+				accessExpiresAt: flow.tokens.expiresAt,
+			},
+		};
+		await this.makeTransport().testConnection(candidate);
+		const record = await addMailAccount(
+			{
+				kind: input.kind,
+				address,
+				password: "",
+				imap: servers.imap,
+				smtp: servers.smtp,
+				authMethod: "oauth",
+				oauth: { provider: flow.provider, clientId: flow.clientId },
+				oauthTokens: flow.tokens,
+			},
+			this.agentDir,
+		);
+		return this.refreshSendingProblem(record.id);
 	}
 
 	/** The From address a send leaves with: the bot address gains its +tag. */
