@@ -10,12 +10,15 @@
  */
 
 import type { StreamEvent } from "@musepi/client-core";
+import type { ApprovalRequest } from "@musepi/client-core/src/lib/approval-request";
+import { dispatchPetActivity } from "@musepi/client-core/src/lib/companion-events";
 import {
 	findNotificationHistoryBySource,
 	nextNotificationHistoryId,
 	recordNotificationHistory,
 	removeNotificationHistoryBySource,
 } from "@musepi/client-core/src/lib/notification-history";
+import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import {
 	type AgentEvent,
 	type AgentProgress,
@@ -29,7 +32,6 @@ import {
 } from "@musepi/pi-wire";
 import { MaterializedView } from "@musepi/sdk";
 import { dismissActionToastSource, pushActionToast } from "./action-toast";
-import { dispatchPetActivity } from "@musepi/client-core/src/lib/companion-events";
 import { type FetchHistoryPage, loadAlignedHistoryBatch } from "./history-batch";
 import {
 	dispatchNotification,
@@ -39,7 +41,6 @@ import {
 	renderNotification,
 } from "./notify";
 import { sessionNoticeForEvent } from "./session-notice";
-import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 
 /** Pet bubble kinds (伙伴): one per notification event, mapped 1:1 by the
  *  main-window bridge to the floating pet window. */
@@ -143,14 +144,7 @@ export interface GuiSessionState {
 	structureRev?: number;
 }
 
-/** One pending tool approval awaiting a GUI decision. */
-export interface ApprovalRequest {
-	requestId: string;
-	tool: string;
-	/** Full approval prompt body (Allow tool / Reason / command+args) —
-	 *  present on daemon >= 2026-08-20; older daemons omit it. */
-	prompt?: string;
-}
+export type { ApprovalRequest };
 
 /** Gap-recovery hooks (roadmap M1.4). Optional: a store built without them
  *  keeps today's "apply everything" behavior — the watermark gate still

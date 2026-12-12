@@ -1,9 +1,9 @@
-import type { ComputerHandoffRequest } from "../components/ComputerHandoffCard";
-import type { ConnectorRequest } from "../components/ConnectorRequestCard";
-import type { MailConnectRequest } from "../components/MailConnectCard";
-import type { MailSendRequest } from "../components/MailSendCard";
-import type { McpAuthRequest } from "../components/McpAuthCard";
-import type { SecretRequest } from "../components/SecretCard";
+import type { ComputerHandoffRequest } from "@musepi/client-core/src/components/ComputerHandoffCard";
+import type { ConnectorRequest } from "@musepi/client-core/src/components/ConnectorRequestCard";
+import type { MailConnectRequest } from "@musepi/client-core/src/components/MailConnectCard";
+import type { MailSendRequest } from "@musepi/client-core/src/components/MailSendCard";
+import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
+import type { SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 
 /**
  * Live parked-request payloads (secret fill, connector connect, MCP

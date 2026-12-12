@@ -1,9 +1,9 @@
 import { t } from "@musepi/client-core";
-import { ShieldAlert } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { FoldHead } from "@musepi/client-core/src/components/DockFold";
 import { haptic } from "@musepi/client-core/src/lib/haptic";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
-import { FoldHead } from "@musepi/client-core/src/components/DockFold";
+import { ShieldAlert } from "lucide-react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 
 /**
  * The approval prompt, split into what it actually carries.

@@ -48,6 +48,7 @@ import {
 import "./components/Composer";
 import { ExpectedDisconnects, RpcClient, type StreamEvent } from "@musepi/client-core";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
+import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAppearancePrefs } from "@musepi/client-core/src/lib/appearance";
 import type { CompanionSessionCard, CompanionState } from "@musepi/client-core/src/lib/companion";
@@ -148,7 +149,6 @@ import { GlobalPauseOverlay } from "./components/GlobalPauseOverlay";
 import { GuiHeader } from "./components/GuiHeader";
 import { InstanceButton } from "./components/InstanceButton";
 import { InstanceManagerDialog } from "./components/InstanceManagerDialog";
-import type { McpAuthRequest } from "./components/McpAuthCard";
 import {
 	DEFAULT_PROJECT_LOCATION,
 	ProjectDialog,

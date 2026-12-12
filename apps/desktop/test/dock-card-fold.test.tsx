@@ -5,9 +5,9 @@ import "./happy-dom-shim";
  * within its own kind, so a lone approval never renders "1 / 1".
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { DockedApprovalCard, DockedSecretCard } from "@musepi/client-core/src/components/DockCards";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { DockedApprovalCard, DockedSecretCard } from "../src/components/DockCards";
 
 const mounted = new Set<Root>();
 

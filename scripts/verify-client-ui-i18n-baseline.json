@@ -8,7 +8,7 @@
   "apps/desktop/src/components/ExtensionsCenter.tsx": 3,
   "apps/desktop/src/components/GoalSurfacePreview.tsx": 1,
   "apps/desktop/src/components/GuiHeader.tsx": 3,
-  "apps/desktop/src/components/MailConnectCard.tsx": 1,
+  "packages/client-core/src/components/MailConnectCard.tsx": 1,
   "apps/desktop/src/components/ManagedBrowserPane.tsx": 7,
   "packages/client/ui-composer/src/composer/OnboardingOverlay.tsx": 5,
   "apps/desktop/src/components/RewardOverlay.tsx": 1,

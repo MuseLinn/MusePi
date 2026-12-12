@@ -7,7 +7,7 @@
  * pass never establishes a real pointer. Hold-to-reveal is checked by the
  * component's own test instead.
  */
-import { SecretCard } from "../../src/components/SecretCard";
+import { SecretCard } from "@musepi/client-core/src/components/SecretCard";
 import { type GuiScenario, clickText, countAll, measure, mount, readElement } from "../gui-probe-helpers";
 
 const SELECTORS = {

@@ -1,9 +1,9 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define DOM-backed modules at evaluation time.
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { type SecretAnswer, SecretCard, type SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { type SecretAnswer, SecretCard, type SecretRequest } from "../src/components/SecretCard";
 
 // 密钥请求卡契约（M35）：值只用于一次 secret.answer，输入始终遮罩，
 // 提交后不留在任何可读取的 DOM 文本里；已决只保留一行结果。

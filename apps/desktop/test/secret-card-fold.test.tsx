@@ -9,9 +9,9 @@ import "./happy-dom-shim";
  */
 import { afterAll, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { SecretCard, type SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SecretCard, type SecretRequest } from "../src/components/SecretCard";
 
 setLocale("zh-CN");
 afterAll(() => {

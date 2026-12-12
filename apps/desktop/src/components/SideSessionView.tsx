@@ -1,21 +1,21 @@
 import type { RpcClient } from "@musepi/client-core";
+import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
+import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "@musepi/client-core/src/components/DockCards";
+import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
 import { t } from "@musepi/client-core/src/i18n/index.js";
+import { agentSignalsFromSnapshot, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 import type { DisplayContext, MessageDisplayContext } from "@musepi/client-core/src/messages/display-context";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { Icon } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { agentSignalsFromSnapshot, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 import { useAvatarPreference } from "../lib/avatar-preference";
 import { subscribeSideSessionEvents } from "../lib/side-session-stores";
 import { useSideSessionStore } from "../lib/use-side-session-store";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { Composer } from "./Composer";
-import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "./DockCards";
 import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
-import type { SecretAnswer, SecretRequest } from "./SecretCard";
 
 function clientId(): string {
 	let id = localStorage.getItem("musepi-gui-client-id");

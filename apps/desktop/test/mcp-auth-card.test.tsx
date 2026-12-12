@@ -1,10 +1,10 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { McpAuthCard, type McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { McpAuthCard, type McpAuthRequest } from "../src/components/McpAuthCard";
 
 setLocale("zh-CN");
 afterAll(() => {

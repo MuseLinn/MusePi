@@ -20,6 +20,30 @@ import {
 	useAsyncJobs,
 } from "@musepi/client-core";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
+import {
+	ComputerHandoffCard,
+	type ComputerHandoffDecision,
+	type ComputerHandoffRequest,
+} from "@musepi/client-core/src/components/ComputerHandoffCard";
+import { type ConnectorRequest, ConnectorRequestCard } from "@musepi/client-core/src/components/ConnectorRequestCard";
+import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "@musepi/client-core/src/components/DockCards";
+import {
+	MailConnectCard,
+	type MailConnectOAuthOutcome,
+	type MailConnectPasswordInput,
+	type MailConnectRequest,
+} from "@musepi/client-core/src/components/MailConnectCard";
+import {
+	MailSendCard,
+	type MailSendDecision,
+	type MailSendRequest,
+} from "@musepi/client-core/src/components/MailSendCard";
+import {
+	McpAuthCard,
+	type McpAuthCardState,
+	type McpAuthRequest,
+} from "@musepi/client-core/src/components/McpAuthCard";
+import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
@@ -189,22 +213,10 @@ import {
 import { useSessionTodos } from "./agent-island/use-session-todos";
 import { BotIntro } from "./BotIntro";
 import { Composer, type HeroComposerProps } from "./Composer";
-import { ComputerHandoffCard, type ComputerHandoffDecision, type ComputerHandoffRequest } from "./ComputerHandoffCard";
-import { type ConnectorRequest, ConnectorRequestCard } from "./ConnectorRequestCard";
-import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "./DockCards";
-import {
-	MailConnectCard,
-	type MailConnectOAuthOutcome,
-	type MailConnectPasswordInput,
-	type MailConnectRequest,
-} from "./MailConnectCard";
-import { MailSendCard, type MailSendDecision, type MailSendRequest } from "./MailSendCard";
-import { McpAuthCard, type McpAuthCardState, type McpAuthRequest } from "./McpAuthCard";
 import { MessageTreeButton } from "./MessageTree";
 import { RightRail } from "./RightRail";
 import type { RoomSettingsValue } from "./RoomSettingsPane";
 import { SaveImageDialog } from "./SaveImageDialog";
-import type { SecretAnswer, SecretRequest } from "./SecretCard";
 import { type BreadcrumbSegment, SessionTreeNav } from "./SessionTreeNav";
 import { SplitterGrip } from "./SplitterGrip";
 import { SESSION_INFO_PANEL_ROW_PX, SessionInfoCard, sessionInfoSeat } from "./session-info-card";

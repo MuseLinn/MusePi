@@ -13,7 +13,7 @@
  * checking on both; colour parity needs the real window.
  */
 import { t } from "@musepi/client-core";
-import { ApprovalCard } from "../../src/components/ApprovalCard";
+import { ApprovalCard } from "@musepi/client-core/src/components/ApprovalCard";
 import { type GuiScenario, countAll, measure, mount, readElement } from "../gui-probe-helpers";
 
 /**

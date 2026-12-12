@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
-import type { ApprovalRequest } from "../lib/session-store";
-import { ApprovalCard } from "./ApprovalCard";
 import { type AskAnswer, AskCard, type AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { DockFold } from "@musepi/client-core/src/components/DockFold";
+import type { ApprovalRequest } from "@musepi/client-core/src/lib/approval-request";
+import type { ReactNode } from "react";
+import { ApprovalCard } from "./ApprovalCard";
 import { type SecretAnswer, SecretCard, type SecretRequest } from "./SecretCard";
 
 /**

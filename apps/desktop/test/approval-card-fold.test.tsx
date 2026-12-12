@@ -5,8 +5,8 @@ import "./happy-dom-shim";
  * open. Folding is the person's choice — a pending card starts expanded.
  */
 import { describe, expect, it, vi } from "bun:test";
+import { ApprovalCard } from "@musepi/client-core/src/components/ApprovalCard";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ApprovalCard } from "../src/components/ApprovalCard";
 
 const PROMPT = ["Allow tool: bash", "Reason: sync the working tree", "Command: git status --short"].join("\n");
 

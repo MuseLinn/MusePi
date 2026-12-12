@@ -1,9 +1,9 @@
 import { t } from "@musepi/client-core";
+import { FoldHead } from "@musepi/client-core/src/components/DockFold";
+import { useRevealOnHold } from "@musepi/client-core/src/lib/use-reveal-on-hold";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { FoldHead } from "@musepi/client-core/src/components/DockFold";
-import { useRevealOnHold } from "./use-reveal-on-hold";
 
 /**
  * Secret request contract (tower-pinned for M35; M34 implements the daemon
