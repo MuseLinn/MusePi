@@ -300,18 +300,28 @@ const scenarios = {
 		},
 		async measure(body: ParentNode) {
 			const text = body.textContent ?? "";
+			const deck = body.querySelector<HTMLElement>(".gui-island-deck");
+			const pill = body.querySelector<HTMLElement>(".gui-agent-island");
+			const deckBox = deck ? deck.getBoundingClientRect() : null;
+			const pillBox = pill ? pill.getBoundingClientRect() : null;
 			return {
 				composerCard: text.includes("Composer") || text.includes("Composer 卡片"),
 				islandCard: text.includes("Agent 岛") || text.includes("Agent island"),
-				goalPodVisible: body.querySelector(".gui-island-deck") !== null,
-				goalCardVisible: body.querySelector(".gui-goal-actions") !== null || text.includes("目标模式") || text.includes("Goal"),
+				bannerDeck: deck !== null,
+				optionRows: body.querySelectorAll("[data-goal-surface-option]").length,
+				previewButtons: body.querySelectorAll("[data-goal-preview-button]").length,
+				// The deck hugs the pill (real island geometry: 6px breath), it
+				// does not float a stage-height below it.
+				deckGap: pillBox && deckBox ? Math.round(deckBox.top - pillBox.bottom) : null,
 			};
 		},
 		expect: {
 			composerCard: true,
 			islandCard: true,
-			goalPodVisible: true,
-			goalCardVisible: true,
+			bannerDeck: true,
+			optionRows: 2,
+			previewButtons: 2,
+			deckGap: 6,
 		},
 	},
 

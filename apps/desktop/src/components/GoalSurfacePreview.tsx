@@ -1,9 +1,9 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { CSSProperties, ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AgentAvatar } from "./AgentAvatar";
 import { IslandDeck } from "./agent-island/island-deck";
 import { sessionGoalIslandPod } from "./agent-island/island-pods";
@@ -11,17 +11,25 @@ import { type GoalDetail, GoalDetailCard } from "./composer/goal-detail-card";
 import { GoalChip } from "./composer/mode-chips";
 
 /**
- * The `goal.surface` choice, shown with the surfaces themselves instead of
- * a drawing of them: the island side is the real pill + deck + goal pod
- * (click the pod row to fold its panel), the composer side is the real
- * goal chip + detail card (click the chip to fold the card). Both write
- * the same `goal.surface` key the schema select owns, and both panels
- * render a canned active goal through a stub RPC — pause/resume/drop and
- * the budget editor answer against the stub, so the preview is explorable
- * without touching any real session.
+ * The `goal.surface` choice, presented the way the surface itself behaves:
  *
+ * 1. A banner first — the live island scene (real pill, real deck, real
+ *    goal pod, animated working orb), explorable in place: click the pod
+ *    row to fold/unfold its panel, exactly like the island over a chat.
+ * 2. One row per choice, each with a small preview button: hover (or
+ *    focus/tap) pops that surface's own live preview beside the row —
+ *    the composer chip+card, or the island pill+deck — rendered from the
+ *    same components against a canned goal behind a stub RPC, so every
+ *    control works without touching a real session.
+ *
+ * Selecting a row writes the same `goal.surface` key the schema select owns.
  * Lives in Appearance (the surface an active goal is managed on is a
  * display choice); the goal's own switches stay with the modes in Tasks.
+ *
+ * The island geometry matters and is shared with the real island: the pill
+ * sits in a 52px band (6px top, 40px tall) and the deck hangs at top:52px —
+ * a 6px breath under the pill, never a void. The stage below reproduces
+ * exactly that box, so banner and hover preview hug the pill the same way.
  */
 const GOAL_SURFACE_KEY = "goal.surface";
 
@@ -67,10 +75,117 @@ function PreviewPill(): ReactNode {
 	);
 }
 
+/** Pill + deck in the real island's box: 52px band, deck at top:52px. */
+function IslandScene({ openId, onToggle }: { openId: string | null; onToggle(id: string): void }): ReactNode {
+	const goalPod = sessionGoalIslandPod({
+		detail: previewGoal(),
+		rpc: previewRpc,
+		sessionId: "goal-surface-preview",
+		onChanged: () => {},
+		onClose: () => onToggle("session-goal"),
+	});
+	return (
+		<div
+			style={{
+				position: "relative",
+				width: "100%",
+				minHeight: openId ? 264 : 52,
+				display: "flex",
+				flexDirection: "column",
+				alignItems: "center",
+			}}
+		>
+			<div style={{ height: 52, display: "flex", alignItems: "flex-start", paddingTop: 6 }}>
+				<PreviewPill />
+			</div>
+			<IslandDeck pods={goalPod ? [goalPod] : []} openId={openId} onToggle={onToggle} />
+		</div>
+	);
+}
+
+/** The composer surface, live: chip over its detail card, foldable. */
+function ComposerScene(): ReactNode {
+	const [cardOpen, setCardOpen] = useState(true);
+	return (
+		<div style={{ display: "flex", flexDirection: "column", gap: 8, width: 320 }}>
+			<GoalChip
+				armed={false}
+				paused={false}
+				objective={previewGoal().objective}
+				onToggle={() => setCardOpen(open => !open)}
+				onOpen={() => setCardOpen(open => !open)}
+			/>
+			{cardOpen ? (
+				<GoalDetailCard
+					rpc={previewRpc}
+					sessionId="goal-surface-preview"
+					onClose={() => setCardOpen(false)}
+					onChanged={() => {}}
+				/>
+			) : null}
+		</div>
+	);
+}
+
+/** One choice's preview button: hover/focus pops the live surface beside
+ *  the row; a short close delay bridges the travel into the popover. */
+function SurfacePreviewButton({ kind, label }: { kind: "composer" | "island"; label: string }): ReactNode {
+	const [open, setOpen] = useState(false);
+	const [podOpen, setPodOpen] = useState<string | null>("session-goal");
+	const hideTimer = useRef<number | null>(null);
+	const { anchorRef, renderMenu } = useFloatingMenu(open, setOpen, { align: "right" });
+	const show = (): void => {
+		if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+		hideTimer.current = null;
+		setOpen(true);
+	};
+	const hideSoon = (): void => {
+		if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+		hideTimer.current = window.setTimeout(() => setOpen(false), 250);
+	};
+	return (
+		<>
+			<button
+				ref={anchorRef}
+				type="button"
+				className="gui-settings-reset"
+				data-goal-preview-button={kind}
+				aria-label={`${label}: ${t("general.goalSurfacePreview")}`}
+				title={label}
+				onMouseEnter={show}
+				onMouseLeave={hideSoon}
+				onFocus={show}
+				onBlur={hideSoon}
+				onClick={event => {
+					event.stopPropagation();
+					setOpen(value => !value);
+				}}
+			>
+				<Icon name="eye" className="h-3.5 w-3.5" />
+			</button>
+			{renderMenu(
+				<div
+					style={{ padding: 12 }}
+					onMouseEnter={show}
+					onMouseLeave={hideSoon}
+					onClick={event => event.stopPropagation()}
+				>
+					{kind === "composer" ? (
+						<ComposerScene />
+					) : (
+						<div style={{ width: 360 }}>
+							<IslandScene openId={podOpen} onToggle={id => setPodOpen(open => (open === id ? null : id))} />
+						</div>
+					)}
+				</div>,
+			)}
+		</>
+	);
+}
+
 export function GoalSurfacePreview({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [surface, setSurface] = useState<"composer" | "island">("composer");
 	const [openPod, setOpenPod] = useState<string | null>("session-goal");
-	const [cardOpen, setCardOpen] = useState(true);
 	useEffect(() => {
 		if (!rpc) return;
 		let alive = true;
@@ -92,107 +207,78 @@ export function GoalSurfacePreview({ rpc }: { rpc: RpcClient | null }): ReactNod
 			.then(() => dispatchSettingsChanged(GOAL_SURFACE_KEY))
 			.catch(() => {});
 	};
-	const cardStyle = (selected: boolean): CSSProperties => ({
+	const rowStyle = (selected: boolean): CSSProperties => ({
 		display: "flex",
-		flexDirection: "column",
+		alignItems: "center",
 		gap: 10,
-		alignItems: "flex-start",
-		padding: 14,
+		width: "100%",
+		padding: "10px 12px",
 		borderRadius: "var(--radius-lg)",
 		border: selected ? "1px solid var(--color-accent-bd, var(--color-border))" : "1px solid var(--color-border)",
 		background: selected ? "color-mix(in oklab, var(--color-accent) 8%, transparent)" : "transparent",
 		cursor: "pointer",
-		width: "100%",
+		textAlign: "left",
 	});
-	const goalPod = sessionGoalIslandPod({
-		detail: previewGoal(),
-		rpc: previewRpc,
-		sessionId: "goal-surface-preview",
-		onChanged: () => {},
-		onClose: () => setOpenPod(null),
-	});
+	const options: Array<{ kind: "composer" | "island"; title: string; desc: string }> = [
+		{
+			kind: "composer",
+			title: t("general.goalSurfaceComposer"),
+			desc: t("general.goalSurfaceComposerDesc"),
+		},
+		{
+			kind: "island",
+			title: t("general.goalSurfaceIsland"),
+			desc: t("general.goalSurfaceIslandDesc"),
+		},
+	];
 	return (
-		<div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
-			<span style={{ fontSize: "var(--ui-font-size-sm)", color: "var(--color-text-muted)" }}>
-				{t("general.goalSurfacePreview")}
-			</span>
+		<div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 8 }}>
+			{/* The banner: the live island scene itself — the activity every
+			    choice below is about managing. */}
 			<div
-				style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+				style={{
+					border: "1px solid var(--color-border)",
+					borderRadius: "var(--radius-lg)",
+					padding: "10px 12px 14px",
+				}}
+			>
+				<IslandScene openId={openPod} onToggle={id => setOpenPod(open => (open === id ? null : id))} />
+			</div>
+			<div
+				style={{ display: "flex", flexDirection: "column", gap: 8 }}
 				role="radiogroup"
 				aria-label={t("general.goalSurfacePreview")}
 			>
-				<div
-					role="radio"
-					tabIndex={0}
-					aria-checked={surface === "composer"}
-					style={cardStyle(surface === "composer")}
-					onClick={() => pick("composer")}
-					onKeyDown={event => {
-						if (event.key === "Enter" || event.key === " ") {
-							event.preventDefault();
-							pick("composer");
-						}
-					}}
-				>
-					<strong>{t("general.goalSurfaceComposer")}</strong>
-					<PreviewPill />
-					{/* The composer the card lives in: chip row over the real
-					    detail card. Clicks inside stop here — exploring the
-					    card must not flip the setting by accident. */}
-					<div
-						style={{ alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 8 }}
-						onClick={event => event.stopPropagation()}
-						onKeyDown={event => event.stopPropagation()}
-					>
-						<GoalChip
-							armed={false}
-							paused={false}
-							objective={previewGoal().objective}
-							onToggle={() => setCardOpen(open => !open)}
-							onOpen={() => setCardOpen(open => !open)}
-						/>
-						{cardOpen ? (
-							<GoalDetailCard
-								rpc={previewRpc}
-								sessionId="goal-surface-preview"
-								onClose={() => setCardOpen(false)}
-								onChanged={() => {}}
-							/>
-						) : null}
-					</div>
-				</div>
-				<div
-					role="radio"
-					tabIndex={0}
-					aria-checked={surface === "island"}
-					style={cardStyle(surface === "island")}
-					onClick={() => pick("island")}
-					onKeyDown={event => {
-						if (event.key === "Enter" || event.key === " ") {
-							event.preventDefault();
-							pick("island");
-						}
-					}}
-				>
-					<strong>{t("general.goalSurfaceIsland")}</strong>
-					<div style={{ alignSelf: "stretch", display: "flex", flexDirection: "column", alignItems: "center" }}>
-						<PreviewPill />
-						{/* The real deck (absolute under the pill, here held in a
-						    relative stage so it paints where the island puts it):
-						    click the pod row to fold/unfold the goal panel. */}
-						<div
-							style={{ position: "relative", width: "100%", minHeight: openPod ? 264 : 54 }}
-							onClick={event => event.stopPropagation()}
-							onKeyDown={event => event.stopPropagation()}
+				{options.map(option => (
+					<div key={option.kind} style={rowStyle(surface === option.kind)} data-goal-surface-option={option.kind}>
+						<button
+							type="button"
+							role="radio"
+							aria-checked={surface === option.kind}
+							style={{
+								flex: 1,
+								display: "flex",
+								flexDirection: "column",
+								alignItems: "flex-start",
+								gap: 2,
+								background: "none",
+								border: 0,
+								padding: 0,
+								cursor: "pointer",
+								textAlign: "left",
+								color: "inherit",
+								font: "inherit",
+							}}
+							onClick={() => pick(option.kind)}
 						>
-							<IslandDeck
-								pods={goalPod ? [goalPod] : []}
-								openId={openPod}
-								onToggle={id => setOpenPod(open => (open === id ? null : id))}
-							/>
-						</div>
+							<strong>{option.title}</strong>
+							<span style={{ color: "var(--color-text-muted)", fontSize: "var(--ui-font-size-xs)" }}>
+								{option.desc}
+							</span>
+						</button>
+						<SurfacePreviewButton kind={option.kind} label={option.title} />
 					</div>
-				</div>
+				))}
 			</div>
 		</div>
 	);
