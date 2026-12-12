@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
 import { ErrorBoundary } from "./components/common/error-boundary.js";
@@ -12,7 +13,7 @@ import "./styles/base.css";
 import "./styles/mobile.css";
 import "./styles/fold-posture.css";
 import "./styles/overlay-fallback.css";
-import "./i18n";
+import * as i18n from "./i18n";
 import {
 	getSystemBarInsets,
 	isHarmonyShell,
@@ -272,6 +273,55 @@ function Root(): React.JSX.Element {
 			{splash && <BootSplash onDone={() => setSplash(false)} />}
 		</>
 	);
+}
+
+// Slot-host contract, identical to the desktop entry (main.tsx): compiled
+// extension components reference React through window.MusePiReact so they
+// bind to THIS bundle's React instance, and peer-artifacts.ts mounts the
+// host's components into the compat registry below. The mobile entry skipped
+// both inits, so mountHostExtensions found no host and silently mounted
+// nothing on Android — the built-in UI was the only thing that ever showed.
+(window as unknown as { MusePiReact?: unknown }).MusePiReact = { ...React, createPortal };
+
+// Compiled widget renderers (registerWidget) read the shared locale through
+// `window.MusePiHostModules.i18n`; publish it here so peer/mobile boards show
+// the plugin cards' text in the user's language instead of the fallback.
+const hostModules = (window as unknown as { MusePiHostModules?: Record<string, unknown> }).MusePiHostModules ?? {};
+(window as unknown as { MusePiHostModules: Record<string, unknown> }).MusePiHostModules = {
+	...hostModules,
+	i18n,
+};
+
+// The compat slot-host registry: peer-artifacts registers each compiled
+// extension component here; the bundle's Transcript / CompatSlotHost read
+// get()/getForSlot() to render them. Initialized before mount so the page is
+// the host even before any injection script runs — until now the mobile
+// entry had no registry at all, which is why host plugins never appeared.
+if (!(globalThis as { MusePiCompatHost?: unknown }).MusePiCompatHost) {
+	const bySlot = new Map<string, Array<{ entryKinds: string[]; Component: unknown; extensionId: string }>>();
+	(globalThis as { MusePiCompatHost?: unknown }).MusePiCompatHost = {
+		register(slot: string, entryKinds: string[], Component: unknown, extensionId: string): void {
+			let list = bySlot.get(slot);
+			if (!list) {
+				list = [];
+				bySlot.set(slot, list);
+			}
+			list.push({ entryKinds, Component, extensionId });
+		},
+		getForSlot(slot: string): unknown[] {
+			return (bySlot.get(slot) ?? []).map(({ Component, extensionId, entryKinds }) => ({
+				Component,
+				extensionId,
+				entryKinds,
+			}));
+		},
+		get(slot: string, kind: string): unknown {
+			const hit = (bySlot.get(slot) ?? []).find(
+				item => item.entryKinds.includes(kind) || item.entryKinds.length === 0,
+			);
+			return hit ? { Component: hit.Component, extensionId: hit.extensionId } : undefined;
+		},
+	};
 }
 
 initTooltips();

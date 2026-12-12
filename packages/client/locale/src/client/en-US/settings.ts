@@ -1014,6 +1014,8 @@ export const settings = {
 	"settings.followSystem": "Follow system",
 	"settings.quote": "Quote",
 	"settings.quoteReply": "Quote and reply",
+	"settings.botReact": "React",
+	"settings.botMoreActions": "More actions",
 	"settings.pinTask": "Pin task",
 	"settings.unpinTask": "Unpin task",
 	"settings.renameTask": "Rename task",

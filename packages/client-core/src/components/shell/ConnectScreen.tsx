@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronRight, KeyRound, Link2, Monitor, ScanLine, X } from "lucide-react";
+import { ArrowUpRight, ChevronRight, KeyRound, Link2, Monitor, Pencil, ScanLine, X } from "lucide-react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t, tLoose } from "../../i18n/index.js";
@@ -7,7 +7,7 @@ import { useBackLayer } from "../../lib/back-stack";
 import { isHarmonyShell, isNativeShell } from "../../lib/capacitor";
 import { formatWhen } from "../../lib/format";
 import { haptic } from "../../lib/haptics";
-import { hostSubtitle, loadResolvedHosts, type ResolvedHost, removeHost } from "../../lib/hosts";
+import { hostSubtitle, loadResolvedHosts, type ResolvedHost, removeHost, renameHost } from "../../lib/hosts";
 import {
 	type DiscoveredHost,
 	type LanDiscoveryHandle,
@@ -179,11 +179,26 @@ function SavedComputers({
 	hosts,
 	onConnect,
 	onRemove,
+	onRename,
 }: {
 	hosts: readonly ResolvedHost[];
 	onConnect(host: ResolvedHost): void;
 	onRemove(id: string): void;
+	onRename(id: string, label: string): void;
 }): ReactNode {
+	const [editingId, setEditingId] = useState<string | null>(null);
+	const [draft, setDraft] = useState("");
+	// Escape cancels the rename; the blur that follows unmount must not then
+	// commit the cancelled draft.
+	const renameCancelled = useRef(false);
+	const commitRename = (id: string): void => {
+		setEditingId(null);
+		if (renameCancelled.current) {
+			renameCancelled.current = false;
+			return;
+		}
+		onRename(id, draft);
+	};
 	if (hosts.length === 0) return null;
 	return (
 		<section className="sh-connect-recent" aria-label={t("settings.recentConnections")}>
@@ -206,37 +221,82 @@ function SavedComputers({
 					// so "which of these did I use yesterday" was unanswerable from the
 					// screen — the data was there and the UI threw it away.
 					const used = formatWhen(host.lastUsedAt);
+					const editing = editingId === host.id;
 					return (
 						<div
 							key={host.id}
 							className={`sh-connect-recent-item${index === 0 ? " sh-connect-recent-item--primary" : ""}`}
 						>
-							<button
-								type="button"
-								className="sh-connect-recent-main"
-								title={`${host.label}${subtitle ? ` · ${subtitle}` : ""}${used ? ` · ${used}` : ""}`}
-								onClick={() => onConnect(host)}
-								{...pressableProps({ tone: "strong" })}
-							>
-								<span className="sh-connect-recent-icon" aria-hidden="true">
-									<Monitor size={18} />
-								</span>
-								<span className="sh-connect-recent-copy">
-									<span className="sh-connect-recent-name">{host.label}</span>
-									{subtitle !== "" && <span className="sh-connect-recent-link">{subtitle}</span>}
-								</span>
-								{used !== "" && <span className="sh-connect-recent-when">{used}</span>}
-								<ArrowUpRight className="sh-connect-recent-open" size={16} aria-hidden="true" />
-							</button>
-							<button
-								type="button"
-								className="sh-btn sh-btn-icon sh-connect-recent-rm"
-								title={t("general.remove")}
-								aria-label={`${t("general.remove")} ${host.label}`}
-								onClick={() => onRemove(host.id)}
-							>
-								<X size={15} />
-							</button>
+							{editing ? (
+								<form
+									className="sh-connect-recent-edit"
+									onSubmit={e => {
+										e.preventDefault();
+										commitRename(host.id);
+									}}
+								>
+									<input
+										autoFocus
+										className="sh-input"
+										value={draft}
+										maxLength={40}
+										aria-label={t("settings.hostName")}
+										onChange={e => setDraft(e.target.value)}
+										onBlur={() => commitRename(host.id)}
+										onKeyDown={e => {
+											if (e.key === "Escape") {
+												e.preventDefault();
+												renameCancelled.current = true;
+												setEditingId(null);
+											}
+										}}
+									/>
+								</form>
+							) : (
+								<button
+									type="button"
+									className="sh-connect-recent-main"
+									title={`${host.label}${subtitle ? ` · ${subtitle}` : ""}${used ? ` · ${used}` : ""}`}
+									onClick={() => onConnect(host)}
+									{...pressableProps({ tone: "strong" })}
+								>
+									<span className="sh-connect-recent-icon" aria-hidden="true">
+										<Monitor size={18} />
+									</span>
+									<span className="sh-connect-recent-copy">
+										<span className="sh-connect-recent-name">{host.label}</span>
+										{subtitle !== "" && <span className="sh-connect-recent-link">{subtitle}</span>}
+									</span>
+									{used !== "" && <span className="sh-connect-recent-when">{used}</span>}
+									<ArrowUpRight className="sh-connect-recent-open" size={16} aria-hidden="true" />
+								</button>
+							)}
+							{!editing && (
+								<button
+									type="button"
+									className="sh-btn sh-btn-icon sh-connect-recent-rename"
+									title={t("settings.rename")}
+									aria-label={`${t("settings.rename")} ${host.label}`}
+									onClick={() => {
+										setDraft(host.label);
+										renameCancelled.current = false;
+										setEditingId(host.id);
+									}}
+								>
+									<Pencil size={14} />
+								</button>
+							)}
+							{!editing && (
+								<button
+									type="button"
+									className="sh-btn sh-btn-icon sh-connect-recent-rm"
+									title={t("general.remove")}
+									aria-label={`${t("general.remove")} ${host.label}`}
+									onClick={() => onRemove(host.id)}
+								>
+									<X size={15} />
+								</button>
+							)}
 						</div>
 					);
 				})}
@@ -356,6 +416,11 @@ export function ConnectScreen({
 	const forgetHost = async (id: string): Promise<void> => {
 		await removeHost(id);
 		setRecent(await loadResolvedHosts());
+	};
+
+	const renameSavedHost = (id: string, label: string): void => {
+		renameHost(id, label);
+		void loadResolvedHosts().then(setRecent);
 	};
 
 	const runPair = useCallback(
@@ -541,9 +606,14 @@ export function ConnectScreen({
 		}, []),
 	);
 
+	// Route through scanResult, not connect() directly: a camera scans
+	// whatever is in front of it, and only linkFromScannedCode decides
+	// whether the payload is a collab link at all. Connecting with the raw
+	// string (the old path) presented a protocol error as if MusePi had
+	// failed, instead of the "not a pair code" guidance.
 	const onScanResult = (value: string): void => {
 		setScanning(false);
-		connect(value, name.trim() || t("settings.myPhone"));
+		scanResult(value);
 	};
 
 	const onScanCancel = (): void => {
@@ -584,6 +654,7 @@ export function ConnectScreen({
 			hosts={recent}
 			onConnect={host => connect(host.link, host.deviceName)}
 			onRemove={id => void forgetHost(id)}
+			onRename={renameSavedHost}
 		/>
 	);
 	// Saved computers on a LAN address double as pair-form quick picks: one

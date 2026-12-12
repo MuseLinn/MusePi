@@ -3074,6 +3074,18 @@
 	padding: 10px 4px 10px 14px;
 	color: var(--fg);
 }
+/* Inline rename (same pattern as HostManager's edit row): the form takes
+ * the main button's place so the row height doesn't jump while typing. */
+.sh-connect-recent-edit {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	padding: 10px 4px 10px 14px;
+}
+.sh-connect-recent-edit .sh-input {
+	width: 100%;
+}
 .sh-connect-recent-icon {
 	display: grid;
 	place-items: center;

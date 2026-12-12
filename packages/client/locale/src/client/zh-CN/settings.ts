@@ -950,6 +950,8 @@ export const settings = {
 	"settings.followSystem": "跟随系统",
 	"settings.quote": "引用",
 	"settings.quoteReply": "引用并回复",
+	"settings.botReact": "表情回应",
+	"settings.botMoreActions": "更多操作",
 	"settings.pinTask": "置顶任务",
 	"settings.unpinTask": "取消置顶",
 	"settings.renameTask": "重命名任务",

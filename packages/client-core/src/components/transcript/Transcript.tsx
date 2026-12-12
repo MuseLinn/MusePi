@@ -2,7 +2,17 @@ import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { AssistantMessage, CustomMessageEntry, SessionEntry, ToolResultMessage } from "@musepi/pi-wire";
 import { play } from "cuelume";
 import { Check as CheckIconData, Copy as CopyIconData } from "lucide";
-import { ArrowDown, GitFork, ImageDown, MessageSquare, Pencil, RefreshCw, Undo2, Volume2 } from "lucide-react";
+import {
+	ArrowDown,
+	GitFork,
+	ImageDown,
+	MessageSquare,
+	MoreHorizontal,
+	Pencil,
+	RefreshCw,
+	Undo2,
+	Volume2,
+} from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import { electronBridge } from "../../lib/electron-bridge";
 
@@ -31,6 +41,7 @@ import {
 	useState,
 } from "react";
 import { t } from "../../i18n/index.js";
+import { useBackLayer } from "../../lib/back-stack";
 import type { ActiveTool } from "../../lib/client";
 import { fmtDuration } from "../../lib/format";
 import { unmarkImageOrigin, veilImageOrigin } from "../../lib/image-origin";
@@ -306,6 +317,13 @@ export interface TranscriptProps {
 	/** Which lane this transcript belongs to (default `workbench`). The host
 	 *  knows the session's kind; the transcript does not. */
 	lane?: ToolLane;
+	/** Bot-chat treatment (set by the mobile shell only): rows answer like
+	 *  messages — emoji reactions beside the bubble, quote-reply primary,
+	 *  secondary actions under a "more" menu, and no branch/edit/retry/resend
+	 *  surgery. The transcript does not decide this itself; the host owns the
+	 *  lane fact and the surface, so desktop readings keep the full workbench
+	 *  action bar. */
+	botChat?: boolean;
 	/** How messages are drawn: `bubble` (rounded surfaces) or `flat` (edge to
 	 *  edge in the column). Defaults to the workbench's flat reading. */
 	messageLayout?: "bubble" | "flat";
@@ -488,6 +506,66 @@ function selectionTextWithin(root: HTMLElement | null): string | null {
 	return text.length > 0 ? text : null;
 }
 
+/** Emoji reactions for bot-chat rows. There is no reaction channel on the
+ *  wire yet (no RPC stores or syncs them), so the pick is device-local
+ *  state keyed by entry id — honest within this shell, and the day a sync
+ *  contract lands only the storage behind these helpers changes. */
+export const BOT_REACTION_EMOJI = ["👍", "❤️", "😂", "🎉"] as const;
+
+const BOT_REACTIONS_KEY = "musepi.botReactions.v1";
+
+interface ReactionStorage {
+	getItem(key: string): string | null;
+	setItem(key: string, value: string): void;
+}
+
+function botReactionStorage(): ReactionStorage | null {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+
+function loadBotReactions(storage: ReactionStorage | null = botReactionStorage()): Record<string, string> {
+	if (!storage) return {};
+	try {
+		const parsed: unknown = JSON.parse(storage.getItem(BOT_REACTIONS_KEY) ?? "{}");
+		if (typeof parsed !== "object" || parsed === null) return {};
+		const out: Record<string, string> = {};
+		for (const [entryId, emoji] of Object.entries(parsed as Record<string, unknown>)) {
+			if (typeof emoji === "string") out[entryId] = emoji;
+		}
+		return out;
+	} catch {
+		return {};
+	}
+}
+
+/** The reaction stored for one entry, or null. */
+export function botReactionFor(entryId: string, storage: ReactionStorage | null = botReactionStorage()): string | null {
+	return loadBotReactions(storage)[entryId] ?? null;
+}
+
+/** Toggle one reaction: picking the active emoji again clears it. Returns
+ *  the entry's reaction after the toggle (null when cleared). */
+export function toggleBotReaction(
+	entryId: string,
+	emoji: string,
+	storage: ReactionStorage | null = botReactionStorage(),
+): string | null {
+	const reactions = loadBotReactions(storage);
+	const next = reactions[entryId] === emoji ? null : emoji;
+	if (next === null) delete reactions[entryId];
+	else reactions[entryId] = next;
+	try {
+		storage?.setItem(BOT_REACTIONS_KEY, JSON.stringify(reactions));
+	} catch {
+		// storage unavailable (private mode) — the row still toggles in memory
+	}
+	return next;
+}
+
 /** A turn paints its orb on one anchor row. The rest of the turn still keeps
  *  the same rail, so every body in the turn shares one left edge instead of
  *  starting flush and jumping in when the orb scrolls past. Set per row by
@@ -527,6 +605,7 @@ function Row({
 	onSaveImage,
 	quoteText,
 	retryTarget,
+	botChat = false,
 }: {
 	kind: "user" | "assistant" | "custom" | "marker" | "bash";
 	id?: string;
@@ -564,6 +643,10 @@ function Row({
 	 *  the handler receives the row's own `id` (not the user message's) and
 	 *  re-runs the agent in place without re-sending user text. */
 	retryTarget?: { id: string; text: string } | null;
+	/** Bot-chat row (see TranscriptProps.botChat): reactions beside the
+	 *  bubble, quote primary, secondary actions in a "more" menu, and no
+	 *  fork/edit/retry/revert. */
+	botChat?: boolean;
 	/** Save-as-image: hands over the rendered message body element so the
 	 *  caller rasterizes the REAL markdown DOM
 	 *  instead of re-drawing plain text. May return a promise — the row
@@ -573,6 +656,15 @@ function Row({
 	quoteText?: string;
 }): ReactNode {
 	const [copied, setCopied] = useState(false);
+	// Bot-chat affordances: the stored reaction for this entry and the
+	// overflow menu holding the secondary actions (copy/speak/save-image).
+	const [reaction, setReaction] = useState<string | null>(() => (botChat && id ? botReactionFor(id) : null));
+	const [moreOpen, setMoreOpen] = useState(false);
+	const closeMore = useCallback((): boolean => {
+		setMoreOpen(false);
+		return true;
+	}, []);
+	useBackLayer(64, botChat && moreOpen, closeMore);
 	const copy = async (): Promise<void> => {
 		if (!quoteText) return;
 		try {
@@ -613,6 +705,71 @@ function Row({
 	// User / job / marker / bash rows own their own layout; the assistant
 	// rail is the only one that participates in this scheme.
 	const keepsRail = (kind === "assistant" || kind === "custom") && (rail ?? inheritedRail);
+	// Secondary actions as factories: the workbench bar shows them inline
+	// (icon only); a bot-chat row folds the same buttons into its "more" menu
+	// (icon + label), so one handler set serves both layouts.
+	const copyButton = (withLabel: boolean): ReactNode =>
+		quoteText ? (
+			<button
+				type="button"
+				className={withLabel ? "tr-bot-more-item" : "tr-action"}
+				title={t("settings.copyMessage")}
+				aria-label={t("settings.copyMessage")}
+				onClick={() => {
+					play("press");
+					hapticTap();
+					void copy();
+				}}
+			>
+				{/* Morphing Copy↔Check confirms the action (morphicons +
+				 * cuelume feedback per design doc §5b). */}
+				<MorphIcon icon={copied ? CheckIconData : CopyIconData} size={13} spring="snappy" />
+				{withLabel && <span>{t("settings.copyMessage")}</span>}
+			</button>
+		) : null;
+	const speakButton = (withLabel: boolean): ReactNode =>
+		onSpeak && kind === "assistant" ? (
+			<button
+				type="button"
+				className={withLabel ? "tr-bot-more-item" : `tr-action${speaking ? " tr-action--speaking" : ""}`}
+				title={speaking ? t("settings.readAloudStop") : t("settings.readAloud")}
+				aria-label={speaking ? t("settings.readAloudStop") : t("settings.readAloud")}
+				onClick={() => {
+					play("press");
+					hapticTap();
+					if (speaking) {
+						onStopSpeak?.();
+					} else if (quoteText) {
+						onSpeak(quoteText, id);
+					}
+				}}
+			>
+				<Volume2 size={13} />
+				{withLabel && <span>{speaking ? t("settings.readAloudStop") : t("settings.readAloud")}</span>}
+			</button>
+		) : null;
+	/* Opens the 保存为图片 export dialog (options + preview);
+	 * the dialog's copy button carries the Copy → ✓ morph. */
+	const saveImageButton = (withLabel: boolean): ReactNode =>
+		onSaveImage && kind === "assistant" ? (
+			<button
+				type="button"
+				className={withLabel ? "tr-bot-more-item" : "tr-action"}
+				title={t("settings.saveImage")}
+				aria-label={t("settings.saveImage")}
+				onClick={() => {
+					play("press");
+					hapticTap();
+					if (quoteText) onSaveImage(quoteText, bodyRef.current);
+				}}
+			>
+				<ImageDown size={13} />
+				{withLabel && <span>{t("settings.saveImage")}</span>}
+			</button>
+		) : null;
+	const hasSecondaryActions = Boolean(
+		quoteText || (onSpeak && kind === "assistant") || (onSaveImage && kind === "assistant"),
+	);
 	return (
 		<div
 			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}`}
@@ -632,7 +789,7 @@ function Row({
 							{new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
 						</span>
 					)}
-					{onRevert && kind === "user" && id && (
+					{!botChat && onRevert && kind === "user" && id && (
 						<button
 							type="button"
 							className="tr-action"
@@ -647,7 +804,7 @@ function Row({
 							<Undo2 size={13} />
 						</button>
 					)}
-					{onFork && kind === "user" && id && (
+					{!botChat && onFork && kind === "user" && id && (
 						<button
 							type="button"
 							className="tr-action"
@@ -660,24 +817,8 @@ function Row({
 							<GitFork size={13} />
 						</button>
 					)}
-					{quoteText && (
-						<button
-							type="button"
-							className="tr-action"
-							title={t("settings.copyMessage")}
-							aria-label={t("settings.copyMessage")}
-							onClick={() => {
-								play("press");
-								hapticTap();
-								void copy();
-							}}
-						>
-							{/* Morphing Copy↔Check confirms the action (morphicons +
-							 * cuelume feedback per design doc §5b). */}
-							<MorphIcon icon={copied ? CheckIconData : CopyIconData} size={13} spring="snappy" />
-						</button>
-					)}
-					{onEdit && kind === "user" && id && (
+					{!botChat && copyButton(false)}
+					{!botChat && onEdit && kind === "user" && id && (
 						<button
 							type="button"
 							className="tr-action"
@@ -690,7 +831,7 @@ function Row({
 							<Pencil size={13} />
 						</button>
 					)}
-					{onRetry && kind === "assistant" && id && retryTarget && (
+					{!botChat && onRetry && kind === "assistant" && id && retryTarget && (
 						<button
 							type="button"
 							className="tr-action"
@@ -710,7 +851,7 @@ function Row({
 							<RefreshCw size={13} />
 						</button>
 					)}
-					{onFork && kind === "assistant" && id && (
+					{!botChat && onFork && kind === "assistant" && id && (
 						<button
 							type="button"
 							className="tr-action"
@@ -729,41 +870,61 @@ function Row({
 							<GitFork size={13} />
 						</button>
 					)}
-					{onSpeak && kind === "assistant" && (
-						<button
-							type="button"
-							className={`tr-action${speaking ? " tr-action--speaking" : ""}`}
-							title={speaking ? t("settings.readAloudStop") : t("settings.readAloud")}
-							aria-label={speaking ? t("settings.readAloudStop") : t("settings.readAloud")}
-							onClick={() => {
-								play("press");
-								hapticTap();
-								if (speaking) {
-									onStopSpeak?.();
-								} else if (quoteText) {
-									onSpeak(quoteText, id);
-								}
-							}}
-						>
-							<Volume2 size={13} />
-						</button>
+					{!botChat && speakButton(false)}
+					{!botChat && saveImageButton(false)}
+					{/* Bot chat: reactions beside the bubble, then quote (primary)
+					 * and a "more" menu for the secondary actions above. Fork /
+					 * edit / retry / revert never render here — see botChat. */}
+					{botChat && id && (
+						<span className="tr-bot-reactors" role="group" aria-label={t("settings.botReact")}>
+							{BOT_REACTION_EMOJI.map(emoji => (
+								<button
+									key={emoji}
+									type="button"
+									className={`tr-action tr-bot-react${reaction === emoji ? " tr-bot-react--on" : ""}`}
+									title={`${t("settings.botReact")} ${emoji}`}
+									aria-label={`${t("settings.botReact")} ${emoji}`}
+									aria-pressed={reaction === emoji}
+									onClick={() => {
+										play("press");
+										hapticTap();
+										setReaction(toggleBotReaction(id, emoji));
+									}}
+								>
+									{emoji}
+								</button>
+							))}
+						</span>
 					)}
-					{onSaveImage && kind === "assistant" && (
-						/* Opens the 保存为图片 export dialog (options + preview);
-						 * the dialog's copy button carries the Copy → ✓ morph. */
-						<button
-							type="button"
-							className="tr-action"
-							title={t("settings.saveImage")}
-							aria-label={t("settings.saveImage")}
-							onClick={() => {
-								play("press");
-								hapticTap();
-								if (quoteText) onSaveImage(quoteText, bodyRef.current);
-							}}
-						>
-							<ImageDown size={13} />
-						</button>
+					{botChat && hasSecondaryActions && (
+						<span className="tr-bot-more">
+							<button
+								type="button"
+								className="tr-action"
+								title={t("settings.botMoreActions")}
+								aria-label={t("settings.botMoreActions")}
+								aria-haspopup="menu"
+								aria-expanded={moreOpen}
+								onClick={() => setMoreOpen(open => !open)}
+							>
+								<MoreHorizontal size={15} />
+							</button>
+							{moreOpen && (
+								<>
+									<button
+										type="button"
+										className="tr-bot-more-backdrop"
+										aria-label={t("settings.botMoreActions")}
+										onClick={() => setMoreOpen(false)}
+									/>
+									<div className="tr-bot-more-pop" role="menu" onClick={() => setMoreOpen(false)}>
+										{copyButton(true)}
+										{speakButton(true)}
+										{saveImageButton(true)}
+									</div>
+								</>
+							)}
+						</span>
 					)}
 					{onQuote && (
 						<button
@@ -858,6 +1019,8 @@ interface EntryRowProps {
 	onFork?(messageId: string, text: string): void;
 	onSpeak?(text: string, messageId?: string): void;
 	onSaveImage?(text: string, element: HTMLElement | null): void | Promise<void>;
+	/** Bot-chat rows (see TranscriptProps.botChat). */
+	botChat?: boolean;
 	/** Open the full-size image preview lightbox (transcript-level state). */
 	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
 	/** Open the full summary for a compaction entry in the host UI. */
@@ -1392,6 +1555,7 @@ const EntryRow = memo(function EntryRow({
 	speaking,
 	onStopSpeak,
 	retryTarget,
+	botChat = false,
 	ircContinued = false,
 	renderTranscriptNode,
 	errorAttempt,
@@ -1446,6 +1610,7 @@ const EntryRow = memo(function EntryRow({
 								onRetry={onRetry}
 								onRevert={onRevert}
 								onFork={onFork}
+								botChat={botChat}
 								quoteText={msgText(msg)}
 							>
 								<UserMsgContent
@@ -1475,6 +1640,7 @@ const EntryRow = memo(function EntryRow({
 								onSaveImage={onSaveImage}
 								speaking={speaking}
 								onStopSpeak={onStopSpeak}
+								botChat={botChat}
 								quoteText={msgText(msg)}
 								retryTarget={retryTarget}
 							>
@@ -1605,6 +1771,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		hideToolActivity = false,
 		hideBotToolActivity,
 		lane = "workbench",
+		botChat = false,
 		messageLayout = "flat",
 		messageWidth,
 		showThinking,
@@ -3312,6 +3479,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							onFork={onFork}
 							onSpeak={onSpeak}
 							onSaveImage={onSaveImage}
+							botChat={botChat}
 							onPreviewImage={openPreview}
 							onOpenCompaction={onOpenCompaction}
 							onCloseCompaction={onCloseCompaction}

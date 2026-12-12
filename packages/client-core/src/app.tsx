@@ -662,6 +662,13 @@ function TranscriptPane({
 	const lane = usePeerSelector(client, s =>
 		toolLaneOfLane(laneOf(s.workspace?.find(card => card.id === s.focusedSessionId) ?? {})),
 	);
+	// Bot lane on a touch surface reads as a chat, not a workbench: the
+	// transcript gets botChat (reactions beside the bubble, quote primary,
+	// secondary actions under a "more" menu) and the tree-surgery actions
+	// (fork / edit-resend / retry / revert) are withheld below — a bot
+	// conversation is a message stream, not a tree to operate on.
+	const botChat = mobileSurface && lane === "bot";
+	const treeActionsOff = readOnly || botChat;
 	// Read-aloud wiring (design 「语音输出四帧」): the Transcript's onSpeak slot
 	// was always there — this is the shell side that was never connected. The
 	// controller is shared with the composer mini-player/barge-in via the
@@ -907,12 +914,13 @@ function TranscriptPane({
 				working={working}
 				roundDurations={roundDurations}
 				lane={lane}
+				botChat={botChat}
 				host={host}
 				emptySlot={emptySlot}
 				userGutter={singleParty ? "" : undefined}
 				agentGutter={singleParty ? "" : undefined}
 				onRevert={
-					readOnly
+					treeActionsOff
 						? undefined
 						: (id, text) => {
 								// Kimi parity: the reverted prompt — text and pictures — goes
@@ -926,15 +934,15 @@ function TranscriptPane({
 				// 编辑并重发: same leaf move as 撤回, but the message text always
 				// lands in the composer (explicit per-message intent).
 				onEdit={
-					readOnly
+					treeActionsOff
 						? undefined
 						: (id, text) => {
 								restorePromptToComposer(id, text, "replace");
 								moveLeaf(id, true);
 							}
 				}
-				onRetry={readOnly ? undefined : (id, _text) => regenerateAt(id)}
-				onFork={readOnly ? undefined : (id, text, includeTarget) => forkAt(id, text, includeTarget)}
+				onRetry={treeActionsOff ? undefined : (id, _text) => regenerateAt(id)}
+				onFork={treeActionsOff ? undefined : (id, text, includeTarget) => forkAt(id, text, includeTarget)}
 				onSpeak={(text, id) => tts.speak(text, id)}
 				speakingId={speakingId}
 				onStopSpeak={() => tts.stop()}

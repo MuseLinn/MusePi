@@ -5440,6 +5440,76 @@ a.tr-tool-search-title:hover {
 	}
 }
 
+/* Bot-chat rows (mobile shell sets botChat): emoji reactions beside the
+ * bubble and a "more" menu for the secondary actions. The reaction buttons
+ * ride .tr-action, so the coarse-pointer 44px targets above govern them;
+ * the menu opens upward from the action row, over the message just read. */
+.tr-bot-reactors {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.tr-bot-react {
+	font-size: 16px;
+	line-height: 1;
+}
+
+.tr-bot-react--on {
+	background: color-mix(in oklab, var(--color-accent, var(--fg)) 20%, transparent);
+}
+
+.tr-actions .tr-bot-react--on {
+	color: var(--fg);
+}
+
+.tr-bot-more {
+	position: relative;
+	display: inline-flex;
+}
+
+.tr-bot-more-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 61;
+	background: transparent;
+	border: 0;
+}
+
+.tr-bot-more-pop {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 6px);
+	z-index: 62;
+	display: flex;
+	flex-direction: column;
+	min-width: 168px;
+	padding: 6px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl, 12px);
+	background: var(--bg-raised, var(--bg));
+	box-shadow: var(--gui-card-shadow, 0 12px 32px rgb(0 0 0 / 0.24));
+}
+
+.tr-bot-more-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	padding: 6px 10px;
+	border: 0;
+	border-radius: var(--radius-lg, 8px);
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	font-size: 13.5px;
+	text-align: left;
+}
+
+.tr-bot-more-item:active {
+	background: color-mix(in oklab, var(--fg) 8%, transparent);
+}
+
 /* Role names must stay on one line. The gutter is a 28–40px rail built for
  * Latin initials; a CJK display name wrapped into a vertical stack at the
  * bubble edge ("宿主" read top-to-bottom). One line, ellipsized when it does
