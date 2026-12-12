@@ -346,7 +346,12 @@ export class SessionAdvisors {
 		this.#transformProviderContext = options.transformProviderContext;
 		this.#advisorPauseGate = options.pauseGate;
 		if (options.initialCosts) this.#advisorCosts = new Map(options.initialCosts);
-		if (this.#advisorEnabled) this.#buildAdvisorRuntime();
+		// Lazy start: advisors only react to completed primary turns, so
+		// building runtimes at AgentSession construction spawns advisor
+		// sessions for activations that may never run a turn (and their
+		// dispose writes exit entries into advisor transcripts). The first
+		// onPrimaryTurnEnd builds them; explicit enable/config paths below
+		// still build eagerly.
 	}
 
 	/** Delivers one completed primary turn to every live advisor. */
@@ -362,6 +367,8 @@ export class SessionAdvisors {
 			this.#skipAdvisorReviewForNextTurn = false;
 			return;
 		}
+		// Lazy start (see constructor): build on the first completed turn.
+		if (this.#advisorEnabled && this.#advisors.length === 0) this.#buildAdvisorRuntime();
 		for (const advisor of this.#advisors) {
 			if (advisor.runtime.disposed) continue;
 			try {
@@ -1693,6 +1700,10 @@ export class SessionAdvisors {
 	 * Drives the status-line badge and `/dump advisor`.
 	 */
 	isAdvisorActive(): boolean {
+		// Build on demand: asking whether an advisor is active is an explicit
+		// read (status badge / dump), so it may settle the lazy start here —
+		// the build itself no-ops when disabled/disposed/already built.
+		if (this.#advisors.length === 0) this.#buildAdvisorRuntime();
 		return this.#advisors.length > 0;
 	}
 
@@ -1944,6 +1955,8 @@ export class SessionAdvisors {
 	 * {@link formatSessionAsText}. Returns null when no advisor is active.
 	 */
 	formatAdvisorHistoryAsText(options?: { compact?: boolean }): string | null {
+		// Explicit dump request: settle the lazy build first (see isAdvisorActive).
+		if (this.#advisors.length === 0) this.#buildAdvisorRuntime();
 		if (this.#advisors.length === 0) return null;
 		const dump = (a: ActiveAdvisor): string =>
 			options?.compact
