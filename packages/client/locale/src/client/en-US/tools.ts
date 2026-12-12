@@ -781,6 +781,9 @@ export const tools = {
 	"tools.extCreateWithAgentHint": "Enter creator mode and build your own plugin",
 	"tools.extPluginsInstalled": "Installed",
 	"tools.extPluginsBundled": "Bundled",
+	"tools.extPluginsMoreOfficial": "More official plugins",
+	"tools.extPluginsMoreOfficialHint":
+		"Optional bundled plugins kept here until enabled; enabling one pins it to the main list.",
 	// Plugin list grouped by Agent preset (a preset is a plugin composition)
 	"tools.extPluginsPresetGroup": 'Preset "{name}"',
 	// bundle/profile composition surface (capability center "Composition" tab)

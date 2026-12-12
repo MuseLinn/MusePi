@@ -1,0 +1,165 @@
+/**
+ * Capability-center plugins page (list variant): the hierarchy the page
+ * actually shows — config-bearing officials as cards on top (dsh's built-in
+ * settings cards, absorbed), same-package modules grouped under one package
+ * header, and listedByDefault:false officials held in a More section until
+ * enabled (an already-active held-back plugin is pinned back to the main
+ * experimental group).
+ */
+import type { RpcClient } from "@musepi/client-core";
+import type { ReactNode } from "react";
+import { UnifiedPluginsView } from "../../src/components/UnifiedPluginsView";
+import type { GuiScenario } from "../gui-probe-helpers";
+import { mount, readBox } from "../gui-probe-helpers";
+
+const SOURCE = { provider: "musepi-extensions", providerName: "MusePi Plugins", level: "native" as const };
+
+function builtin(over: Record<string, unknown>): Record<string, unknown> {
+	return {
+		kind: "plugin-module",
+		displayName: over.name,
+		path: `/pkg/${String(over.name)}/index.ts`,
+		source: SOURCE,
+		state: "active",
+		builtin: true,
+		...over,
+	};
+}
+
+const EXTENSIONS = [
+	builtin({
+		id: "voice-stt",
+		name: "stt",
+		displayName: "Speech to Text",
+		description: "语音输入引擎",
+		icon: "🎙",
+		packageName: "musepi-voice",
+		packagePath: "/pkg/musepi-voice",
+		config: [{ key: "model", type: "string", label: "Model" }],
+	}),
+	builtin({
+		id: "voice-tts",
+		name: "tts",
+		displayName: "Text to Speech",
+		description: "语音合成引擎",
+		icon: "🔊",
+		packageName: "musepi-voice",
+		packagePath: "/pkg/musepi-voice",
+	}),
+	builtin({
+		id: "voice-extra",
+		name: "voice-extra",
+		displayName: "Voice Extra",
+		description: "语音扩展模块",
+		packageName: "musepi-voice",
+		packagePath: "/pkg/musepi-voice",
+	}),
+	builtin({
+		id: "board",
+		name: "board",
+		displayName: "Board",
+		description: "看板插件",
+		icon: "▦",
+		packageName: "musepi-board",
+		packagePath: "/pkg/musepi-board",
+	}),
+	builtin({
+		id: "subagent-codex",
+		name: "subagent-codex",
+		displayName: "Codex Subagent",
+		description: "Run Codex through the task tool.",
+		icon: "X",
+		experimental: true,
+		listedByDefault: false,
+		state: "disabled",
+		packageName: "musepi-subagent-codex",
+		packagePath: "/pkg/musepi-subagent-codex",
+	}),
+	builtin({
+		id: "subagent-opencode",
+		name: "subagent-opencode",
+		displayName: "OpenCode Subagent",
+		description: "Run OpenCode through the task tool.",
+		icon: "O",
+		experimental: true,
+		listedByDefault: false,
+		packageName: "musepi-subagent-opencode",
+		packagePath: "/pkg/musepi-subagent-opencode",
+	}),
+];
+
+function fakeRpc(): RpcClient {
+	const registry = {
+		extensions: EXTENSIONS,
+		tabs: [],
+		providers: [],
+		components: [],
+		toolViews: [],
+		widgets: [],
+		statusBarSegments: [],
+	};
+	return {
+		request: async () => registry,
+		addEventListener: () => () => {},
+	} as unknown as RpcClient;
+}
+
+function groupByTitle(body: ParentNode, title: string): Element | null {
+	for (const group of Array.from(body.querySelectorAll(".gui-ext-group"))) {
+		if (group.querySelector(".gui-ext-group-title")?.textContent?.includes(title)) return group;
+	}
+	return null;
+}
+
+const scenarios = {
+	"plugins-hierarchy": {
+		capture: ".gui-ext-plugins",
+		async render(root: HTMLElement) {
+			await mount(
+				<div className="gui-main" style={{ width: 1080, height: 900 }}>
+					<div className="gui-page-card flex min-h-0 flex-1 flex-col" style={{ width: 1080, height: 900 }}>
+						<UnifiedPluginsView
+							rpc={fakeRpc()}
+							plugins={[]}
+							pluginsError={null}
+							onTogglePackage={() => {}}
+							onOpenMarketplace={() => {}}
+							onError={() => {}}
+						/>
+					</div>
+				</div>,
+				root,
+			);
+		},
+		async measure(body: ParentNode) {
+			const configGroup = groupByTitle(body, "配置");
+			const officialGroup = groupByTitle(body, "随应用提供");
+			const moreGroup = groupByTitle(body, "更多官方插件");
+			const experimentalGroup = groupByTitle(body, "实验");
+			return {
+				// dsh-style config cards: one card for the config-bearing module.
+				configCards: configGroup?.querySelectorAll(".gui-plugin-cards > *").length ?? null,
+				// musepi-voice's two non-config modules share one package header.
+				packageHeads: body.querySelectorAll(".gui-ext-package-head").length,
+				packageHeadLabel: body.querySelector(".gui-ext-package-head")?.textContent?.trim() ?? null,
+				officialRows: officialGroup?.querySelectorAll(".gui-plugin-card").length ?? null,
+				// Held back until enabled; the already-active one is pinned main.
+				moreRows: moreGroup?.querySelectorAll(".gui-plugin-card").length ?? null,
+				experimentalRows: experimentalGroup?.querySelectorAll(".gui-plugin-card").length ?? null,
+				boardVisible: officialGroup?.textContent?.includes("Board") ?? null,
+				layer: readBox(body.querySelector(".gui-ext-plugins")) !== null,
+			};
+		},
+		expect: {
+			configCards: 1,
+			packageHeads: 1,
+			officialRows: 3,
+			moreRows: 1,
+			experimentalRows: 1,
+			boardVisible: true,
+			layer: true,
+		},
+	},
+} satisfies Record<string, GuiScenario>;
+
+export default scenarios;

@@ -1,10 +1,14 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import {
+	heldBackPluginsFor,
+	isHeldBackOfficial,
 	isPluginLaneEntry,
 	manageablePluginCount,
 	officialPluginsFor,
 	type PluginPackageEntry,
+	packageKeyOf,
+	packageLabelOf,
 	pluginGroupOf,
 	pluginSurface,
 } from "../src/components/UnifiedPluginsView";
@@ -87,6 +91,43 @@ describe("plugin surface layering", () => {
 		expect(pluginGroupOf({ ...configurable, id: "exp", name: "exp", experimental: true })).toBe("experimental");
 		// 用户安装的模块不是官方包——它才是「已安装」。
 		expect(pluginGroupOf(installed)).toBe("installed");
+	});
+
+	it("holds listedByDefault:false officials out of the main list until enabled", () => {
+		const held = builtin({
+			id: "musepi-subagent-codex",
+			name: "subagent-codex",
+			listedByDefault: false,
+			state: "disabled",
+		});
+		const enabledHeld = {
+			...held,
+			id: "musepi-subagent-claude-code",
+			name: "subagent-claude-code",
+			state: "active" as const,
+		};
+		expect(isHeldBackOfficial(held)).toBe(true);
+		expect(isHeldBackOfficial(enabledHeld)).toBe(false);
+		expect(heldBackPluginsFor([held, enabledHeld, manageable]).map(e => e.name)).toEqual(["subagent-codex"]);
+		// 主列表不含被扣住的，设置库存面照常全量；启用后 pin 回主列表。
+		expect(officialPluginsFor("list", [held, enabledHeld]).map(e => e.name)).toEqual(["subagent-claude-code"]);
+		expect(officialPluginsFor("cards", [held, enabledHeld]).map(e => e.name)).toEqual([
+			"subagent-codex",
+			"subagent-claude-code",
+		]);
+		// 计数含主列表 + 更多区（面板能看到的全部，不重复）。
+		expect(manageablePluginCount([held, enabledHeld, manageable], [], "list")).toBe(3);
+	});
+
+	it("groups same-package modules under their daemon package identity", () => {
+		const a = builtin({ id: "voice-stt", name: "stt", packageName: "musepi-voice", packagePath: "/pkg/voice" });
+		const b = builtin({ id: "voice-tts", name: "tts", packageName: "musepi-voice", packagePath: "/pkg/voice" });
+		const solo = builtin({ id: "board", name: "board" });
+		expect(packageKeyOf(a)).toBe("/pkg/voice");
+		expect(packageKeyOf(a)).toBe(packageKeyOf(b));
+		expect(packageLabelOf(a)).toBe("musepi-voice");
+		// 没有 packagePath 的模块自成一组，不会被别的模块误并。
+		expect(packageKeyOf(solo)).toBe(solo.id);
 	});
 
 	it("counts what the pane can show, without double-counting packaged modules", () => {

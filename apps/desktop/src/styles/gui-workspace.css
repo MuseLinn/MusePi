@@ -4238,6 +4238,25 @@
 	color: var(--color-text-muted);
 	padding: 4px 2px 6px;
 }
+/* 同包多模块的包头：只在组内出现第二个包时留间距，首个包头不额外空行。 */
+.gui-ext-package-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 10px 4px 2px;
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	font-weight: 650;
+}
+.gui-ext-group-title + .gui-ext-package-head {
+	padding-top: 2px;
+}
+.gui-ext-package-count {
+	font-size: 11px;
+	font-weight: 550;
+	opacity: 0.75;
+}
 /* Overview filter row: stat cards double as scope filters and the preset
  * selector names the session plane. */
 .gui-ext-preset-select {

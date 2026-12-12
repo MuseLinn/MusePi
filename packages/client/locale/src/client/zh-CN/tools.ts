@@ -749,6 +749,8 @@ export const tools = {
 	"tools.extCreateWithAgentHint": "进入创造模式，制作属于你的插件",
 	"tools.extPluginsInstalled": "已安装",
 	"tools.extPluginsBundled": "随应用提供",
+	"tools.extPluginsMoreOfficial": "更多官方插件",
+	"tools.extPluginsMoreOfficialHint": "可选的随应用插件默认收在这里，启用后进入上方主列表。",
 	// 插件列表按 Agent 预设分组（预设 = 一组插件组合）
 	"tools.extPluginsPresetGroup": "预设「{name}」",
 	// bundle/profile 组合面（能力中心「组合」tab）

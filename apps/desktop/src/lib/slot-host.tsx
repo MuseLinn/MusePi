@@ -470,6 +470,11 @@ export interface ExtensionItem {
 	icon?: string;
 	/** 只在 Agent 预设里按会话提供（persona 包）。 */
 	presetOnly?: boolean;
+	/** Owns 包身份（package.json name + 包目录）：能力中心按它把同包模块收成包行组。 */
+	packageName?: string;
+	packagePath?: string;
+	/** 清单声明默认不进能力中心主列表；启用后 pin 回主列表（设置库存面不受影响）。 */
+	listedByDefault?: boolean;
 	trigger?: string;
 	path: string;
 	source: { provider: string; providerName: string; level: "user" | "project" | "native" };
