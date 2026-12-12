@@ -2,7 +2,7 @@ import type { EditorMark, MentionPreview } from "@musepi/client-core/src/compone
 import { resolveMentionChip } from "@musepi/client-ui-composer/src/composer/mention-token";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { t, useLocale } from "../../i18n/index.js";
-import { HL_CLASS, parseHighlightSpans } from "./token-spans";
+import { HL_CLASS, parseHighlightSpans } from "@musepi/client-ui-composer/src/composer/token-spans";
 import type { ComposerAttachment } from "./use-attachments";
 
 /** Session id → title for the chips a `@history://` token paints. Cached for

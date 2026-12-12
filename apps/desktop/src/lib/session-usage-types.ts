@@ -5,7 +5,7 @@
  * only fetched on an explicit user open.
  */
 import type { SnapcompactSavingsView, UsageSummaryView } from "../components/ContextRing";
-import type { CompactionThresholdView } from "../components/composer/auto-compact-threshold";
+import type { CompactionThresholdView } from "@musepi/client-ui-composer/src/composer/auto-compact-threshold";
 import type { ContextBreakdownView } from "@musepi/client-core/src/lib/context-command";
 
 export type SessionUsageSnapshot = {

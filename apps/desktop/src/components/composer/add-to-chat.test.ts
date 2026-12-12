@@ -10,7 +10,7 @@ import {
 	noteAddToChatFocus,
 	registerAddToChatDraft,
 	registerAddToChatFiles,
-} from "./add-to-chat";
+} from "@musepi/client-ui-composer/src/composer/add-to-chat";
 
 /** The bridge is the only thing the file menu calls; these fakes stand in for
  *  the composer (draft insertion) and the attachment intake (chip staging).

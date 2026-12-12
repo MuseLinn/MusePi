@@ -4,7 +4,7 @@ import { t } from "../../i18n/index.js";
 import type { ContextBreakdownView } from "@musepi/client-core/src/lib/context-command";
 import { formatTokenCount } from "@musepi/client-core/src/lib/format-tokens";
 import { formatSpend, type SnapcompactSavingsView, type UsageSummaryView } from "../ContextRing";
-import { AutoCompactThresholdControl, type CompactionThresholdView } from "./auto-compact-threshold";
+import { AutoCompactThresholdControl, type CompactionThresholdView } from "@musepi/client-ui-composer/src/composer/auto-compact-threshold";
 
 /** Snapcompact wire-savings detail lines (TUI /context legend parity):
  *  per-source savings when the model is vision-capable. `usedTokens` feeds

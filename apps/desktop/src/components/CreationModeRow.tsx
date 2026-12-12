@@ -18,7 +18,7 @@ import {
 	hydrateDraftFromMetadata,
 } from "@musepi/client-core/src/lib/creation";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { AssetPolicyRow } from "./composer/asset-policy-row";
+import { AssetPolicyRow } from "@musepi/client-ui-composer/src/composer/asset-policy-row";
 
 /**
  * CreationModeRow — M3.7a design 模式页的欢迎页内联形态

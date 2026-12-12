@@ -1,5 +1,5 @@
+import { t } from "@musepi/client-core/src/i18n/index.js";
 import type { ReactNode } from "react";
-import { t } from "../../i18n/index.js";
 
 /**
  * Magic-keyword affordance tip (TUI parity: the terminal editor rainbow-

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseHighlightSpans } from "./token-spans";
+import { parseHighlightSpans } from "@musepi/client-ui-composer/src/composer/token-spans";
 
 /** A resolver that only knows the attachment chips staged in the composer. */
 const noChips = (): null => null;

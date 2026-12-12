@@ -21,11 +21,14 @@ import {
 	messageDisplayContext,
 	normalizeDisplayContexts,
 } from "@musepi/client-core/src/messages/display-context";
+import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/agent-status-line";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
 import { GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LargeTextPasteGesture } from "@musepi/client-ui-composer/src/composer/large-text-paste";
+import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
+import { MagicKeywordTip } from "@musepi/client-ui-composer/src/composer/magic-keyword-tip";
 import {
 	deleteMentionTokenAfter,
 	deleteMentionTokenBefore,
@@ -33,9 +36,23 @@ import {
 	mentionReferenceContexts,
 	resolveMentionChip,
 } from "@musepi/client-ui-composer/src/composer/mention-token";
+import { GoalChip, PlanChip } from "@musepi/client-ui-composer/src/composer/mode-chips";
 import { PlanPanel } from "@musepi/client-ui-composer/src/composer/plan-panel";
+import { QueuePanel } from "@musepi/client-ui-composer/src/composer/queue-panel";
+import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
+import { SessionModeToggles } from "@musepi/client-ui-composer/src/composer/session-mode-toggles";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
+import { QueueToggleChip, SwarmChip } from "@musepi/client-ui-composer/src/composer/status-chips";
 import { SwarmCardPreview } from "@musepi/client-ui-composer/src/composer/swarm-card-preview";
+import type {
+	UsageActiveAccountView,
+	UsageDisabledCredentialView,
+	UsageReloginDeadlineView,
+	UsageReportsData,
+	UsageReportView,
+	UsageUnreportedAccountView,
+} from "@musepi/client-ui-composer/src/composer/usage-panel";
+import { fmtQuotaDuration, UsagePanelCard } from "@musepi/client-ui-composer/src/composer/usage-panel";
 import { useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
 import { useInputHistory } from "@musepi/client-ui-composer/src/composer/use-input-history";
 import { useSessionDesignSystem } from "@musepi/client-ui-composer/src/composer/use-session-design-system";
@@ -81,29 +98,12 @@ import {
 	VoiceCallBar,
 	VoiceModeButton,
 } from "./composer/action-buttons";
-import { CompactionStatusLine } from "./composer/agent-status-line";
 import { attachmentChipActions } from "./composer/chip-actions";
 import { CompletionMenus, SlashNotice } from "./composer/completion-menus";
 import { ContextUsageCard } from "./composer/context-dialog";
 import { DesignStyleSelect } from "./composer/design-styles";
-import { LongPasteDialog } from "./composer/long-paste-dialog";
-import { MagicKeywordTip } from "./composer/magic-keyword-tip";
-import { GoalChip, PlanChip } from "./composer/mode-chips";
-import { QueuePanel } from "./composer/queue-panel";
-import { QuoteCards } from "./composer/quote-cards";
-import { SessionModeToggles } from "./composer/session-mode-toggles";
 import { SlashCommandTip } from "./composer/slash-command-tip";
-import { QueueToggleChip, SwarmChip } from "./composer/status-chips";
 import { type ComposerSendPayload, useComposerSurface } from "./composer/surface";
-import type {
-	UsageActiveAccountView,
-	UsageDisabledCredentialView,
-	UsageReloginDeadlineView,
-	UsageReportsData,
-	UsageReportView,
-	UsageUnreportedAccountView,
-} from "./composer/usage-panel";
-import { fmtQuotaDuration, UsagePanelCard } from "./composer/usage-panel";
 import {
 	attachmentFileChips,
 	attachmentImageParts,
@@ -143,8 +143,12 @@ export type {
 	UsageReportsData,
 	UsageReportView,
 	UsageUnreportedAccountView,
-} from "./composer/usage-panel";
-export { fmtQuotaDuration, UsageGapLines, UsageProviderSection } from "./composer/usage-panel";
+} from "@musepi/client-ui-composer/src/composer/usage-panel";
+export {
+	fmtQuotaDuration,
+	UsageGapLines,
+	UsageProviderSection,
+} from "@musepi/client-ui-composer/src/composer/usage-panel";
 
 export interface SessionComposerProps {
 	/** The conversation can address other bots (a bot session or a room). A

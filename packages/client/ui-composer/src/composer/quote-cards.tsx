@@ -1,3 +1,4 @@
+import { t } from "@musepi/client-core/src/i18n/index.js";
 import type { DisplayContext } from "@musepi/client-core/src/messages/display-context";
 import {
 	browserAnnotationTargetCount,
@@ -9,7 +10,6 @@ import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Eye, FileText, Globe2, MessageSquareQuote, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { t } from "../../i18n/index.js";
 
 type QuoteContext = Exclude<DisplayContext, { kind: "attachment-ref" }>;
 type ContextEntry = { context: QuoteContext; index: number };

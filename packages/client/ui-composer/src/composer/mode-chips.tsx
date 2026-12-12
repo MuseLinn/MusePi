@@ -1,8 +1,8 @@
+import { t } from "@musepi/client-core/src/i18n/index.js";
 import { Icon } from "@musepi/client-ui-primitives";
 import { Pause as PauseIconData, Target as TargetIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
-import { t } from "../../i18n/index.js";
 
 /** Goal-mode chip: armed state (one tap with no live
  *  goal arms goal mode — the NEXT SENT MESSAGE becomes the objective),

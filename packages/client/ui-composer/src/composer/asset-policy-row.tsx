@@ -1,8 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t } from "@musepi/client-core";
-import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
-import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
 import {
 	ASSET_POLICIES,
 	CREATION_PLATFORMS,
@@ -12,6 +9,9 @@ import {
 	MEDIA_ASPECTS,
 	MEDIA_DURATIONS,
 } from "@musepi/client-core/src/lib/creation";
+import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
+import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
 
 /**
  * 素材策略行 + 「高级 ▸」折叠区（M3.7c §4，

@@ -23,12 +23,14 @@ import {
 } from "@musepi/client-ui-composer/src/composer/connector-panel";
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
+import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
 import {
 	deleteMentionTokenAfter,
 	deleteMentionTokenBefore,
 	expandMentionTokens,
 	resolveMentionChip,
 } from "@musepi/client-ui-composer/src/composer/mention-token";
+import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import { StartFromPicker } from "@musepi/client-ui-composer/src/composer/start-from-picker";
 import { useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
@@ -80,8 +82,6 @@ import { attachmentChipActions } from "./composer/chip-actions";
 import { CompletionMenus } from "./composer/completion-menus";
 import { DesignStyleSelect } from "./composer/design-styles";
 import { DesignSystemRail } from "./composer/design-system-rail";
-import { LongPasteDialog } from "./composer/long-paste-dialog";
-import { QuoteCards } from "./composer/quote-cards";
 import { type ComposerSendPayload, useComposerSurface } from "./composer/surface";
 import { TemplateRail } from "./composer/template-rail";
 import {

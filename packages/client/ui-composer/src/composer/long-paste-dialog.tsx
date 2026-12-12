@@ -1,5 +1,5 @@
+import { t } from "@musepi/client-core/src/i18n/index.js";
 import { useState } from "react";
-import { t } from "../../i18n/index.js";
 
 export interface LongPasteEditorProps {
 	lineCount: number;

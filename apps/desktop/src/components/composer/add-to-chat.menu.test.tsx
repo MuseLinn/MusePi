@@ -11,7 +11,7 @@ import {
 	type AddToChatFile,
 	registerAddToChatDraft,
 	registerAddToChatFiles,
-} from "./add-to-chat";
+} from "@musepi/client-ui-composer/src/composer/add-to-chat";
 
 const FILE: WorkspaceEntry = {
 	name: "a b[1].md",

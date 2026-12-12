@@ -1,13 +1,13 @@
 import { closestCenter, DndContext, type DragEndEvent, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { t } from "@musepi/client-core/src/i18n/index.js";
+import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
 import type { QueuedMessageItem, QueueGroup, QueueSnapshot } from "@musepi/client-core/src/lib/message-queue";
 import { Icon } from "@musepi/client-ui-primitives";
 import { Pause as PauseIconData, Play as PlayIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { t } from "../../i18n/index.js";
-import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
 
 /** Pending-message queue with durable ids, pause control and in-group reordering. */
 export function QueuePanel({

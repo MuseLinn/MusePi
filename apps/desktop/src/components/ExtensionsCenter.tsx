@@ -21,7 +21,7 @@ import {
 	useUnhostedSlots,
 } from "../lib/slot-host";
 import { DiagnosticsView } from "./CapabilityCenter";
-import { addTextToChat } from "./composer/add-to-chat";
+import { addTextToChat } from "@musepi/client-ui-composer/src/composer/add-to-chat";
 import { canToggleExtension, PluginManifestSections, pluginStateLabel, sourceLevelLabel } from "./UnifiedPluginsView";
 
 /**

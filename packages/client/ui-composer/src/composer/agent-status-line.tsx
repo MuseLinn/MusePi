@@ -1,7 +1,7 @@
+import { t } from "@musepi/client-core/src/i18n/index.js";
 import { Square } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { t } from "../../i18n/index.js";
 
 /** Braille spinner frames (cli-spinners "dots" parity): 10 frames at 80ms
  * reads as a rotating 2×4 dot matrix while the agent works. */

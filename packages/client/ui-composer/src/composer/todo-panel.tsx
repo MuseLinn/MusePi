@@ -1,6 +1,6 @@
+import { t } from "@musepi/client-core/src/i18n/index.js";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { t } from "../../i18n/index.js";
 
 /** Per-status glyphs for the todo panel rows (TUI todo board parity). */
 const TODO_STATUS_ICONS: Record<string, string> = {

@@ -28,7 +28,7 @@
  * one, and the answer is "unavailable" only when no live composer can take the
  * reference.
  */
-import { t } from "../../i18n/index.js";
+import { t } from "@musepi/client-core/src/i18n/index.js";
 
 /** One workspace file the menu can hand over. */
 export interface AddToChatFile {

@@ -9,7 +9,7 @@ import { AgentAvatar } from "./AgentAvatar";
 import { IslandDeck } from "./agent-island/island-deck";
 import { sessionGoalIslandPod } from "./agent-island/island-pods";
 import { type GoalDetail, GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
-import { GoalChip } from "./composer/mode-chips";
+import { GoalChip } from "@musepi/client-ui-composer/src/composer/mode-chips";
 
 /**
  * The `goal.surface` choice, presented the way the surface itself behaves:

@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
+import { formatTokenCount } from "@musepi/client-core/src/lib/format-tokens";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { formatTokenCount } from "@musepi/client-core/src/lib/format-tokens";
 
 /** Effective auto-compaction policy for the live session (session.contextUsage).
  *  `thresholdPercent` is where compaction fires as a share of the current

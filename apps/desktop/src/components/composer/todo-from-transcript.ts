@@ -15,7 +15,7 @@
  * AgentSession.
  */
 import type { SessionEntry } from "@musepi/pi-wire";
-import type { TodoPhaseView } from "./todo-panel";
+import type { TodoPhaseView } from "@musepi/client-ui-composer/src/composer/todo-panel";
 
 /** Custom-entry type the panel's own edits are persisted under (daemon-owned
  *  constant `USER_TODO_EDIT_CUSTOM_TYPE`). */
