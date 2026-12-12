@@ -22,7 +22,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 const mounted = new Set<Root>();
-/** Restores the stubbed `offsetHeight` accessor. */
+/** Restores the stubbed `offsetHeight`/`scrollHeight` accessors. */
 let restoreLayout: (() => void) | undefined;
 
 afterEach(async () => {
@@ -41,17 +41,26 @@ afterEach(async () => {
  */
 function stubLayout(): void {
 	// `offsetHeight` is an accessor, which a spy cannot replace — define the
-	// property directly and restore it afterwards.
+	// property directly and restore it afterwards. `scrollHeight` gets the
+	// same body-backed stub: HeightMorph's mid-flight retarget reads it as
+	// the content's natural height under the clip.
 	const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+	const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+	const bodyHeight = function (this: HTMLElement): number {
+		const body = this.querySelector<HTMLElement>("[data-morph-body]");
+		return body ? Number.parseFloat(body.style.height || "0") : 0;
+	};
 	Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
 		configurable: true,
-		get(this: HTMLElement) {
-			const body = this.querySelector<HTMLElement>("[data-morph-body]");
-			return body ? Number.parseFloat(body.style.height || "0") : 0;
-		},
+		get: bodyHeight,
+	});
+	Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+		configurable: true,
+		get: bodyHeight,
 	});
 	restoreLayout = (): void => {
 		if (descriptor) Object.defineProperty(HTMLElement.prototype, "offsetHeight", descriptor);
+		if (scrollDescriptor) Object.defineProperty(HTMLElement.prototype, "scrollHeight", scrollDescriptor);
 	};
 	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
 		const body = this.querySelector<HTMLElement>("[data-morph-body]");
@@ -195,6 +204,61 @@ describe("height morph motion", () => {
 			if (node.style.overflow === "hidden") clippedDuringMorph = true;
 		}
 		expect(clippedDuringMorph).toBe(true);
+	});
+
+	it("retargets mid-flight when the content SHRINKS (no stale settle, no release snap)", async () => {
+		stubLayout();
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		mounted.add(root);
+		const body = (height: number): React.ReactNode => <div data-morph-body style={{ height: `${height}px` }} />;
+		await act(async () =>
+			root.render(
+				<HeightMorph morphKey="a" fade={false}>
+					{body(40)}
+				</HeightMorph>,
+			),
+		);
+		await act(async () => {
+			for (let index = 0; index < 4; index++) await Bun.sleep(8);
+		});
+		const node = container.firstElementChild as HTMLDivElement;
+		await act(async () =>
+			root.render(
+				<HeightMorph morphKey="b" fade={false}>
+					{body(240)}
+				</HeightMorph>,
+			),
+		);
+		// Mid-flight (before the 320ms spring settles), the content lands
+		// SHORTER than the booked target: 240 -> 100 without a key change.
+		const heights: number[] = [];
+		for (let index = 0; index < 14; index++) {
+			await Bun.sleep(10);
+			heights.push(Number.parseFloat(node.style.height || "0"));
+		}
+		await act(async () =>
+			root.render(
+				<HeightMorph morphKey="b" fade={false}>
+					{body(100)}
+				</HeightMorph>,
+			),
+		);
+		for (let index = 0; index < 90; index++) {
+			await Bun.sleep(10);
+			heights.push(Number.parseFloat(node.style.height || "0"));
+		}
+		// The spring chased the NEW target down: the swap samples still show
+		// the height it had reached toward 240 (hence < 200, not < 150), but
+		// it never approaches the stale target, and the last pinned heights
+		// sit around 100 (then release reads empty). Without the retarget
+		// this settles at ~240 and snaps down on release instead.
+		const afterSwap = heights.slice(14);
+		expect(Math.max(...afterSwap)).toBeLessThan(200);
+		const lastPinned = [...afterSwap].reverse().find(height => height > 0) ?? 0;
+		expect(lastPinned).toBeGreaterThan(80);
+		expect(lastPinned).toBeLessThanOrEqual(115);
 	});
 
 	it("does not morph when the height is unchanged", async () => {

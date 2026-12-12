@@ -662,15 +662,17 @@ export class BotService implements DaemonService {
 	 * Delegations for the GUI's works surface: the records live under
 	 * `<agentDir>/works/`, read straight from the store (no host needed to
 	 * LIST them). With an `id`, only works that bot handed out or received;
-	 * without, the newest 50 overall. Names resolve from the identities so a
-	 * client never joins ids itself.
+	 * without, the newest 200 overall — wide enough that the team watcher's
+	 * poll-to-poll transition diff cannot miss a settle pushed out of the
+	 * window by newer works (the GUI slices for display itself). Names
+	 * resolve from the identities so a client never joins ids itself.
 	 */
 	works(params: { id?: unknown } = {}): BotWorkView[] {
 		const agentDir = this.#dir();
 		const botId = params.id !== undefined ? assertBotId("bot.works", params.id) : undefined;
 		const all = listBotWorks({}, agentDir);
 		const involved = botId ? all.filter(work => work.fromBotId === botId || work.toBotId === botId) : all;
-		return involved.slice(0, 50).map(work => ({
+		return involved.slice(0, 200).map(work => ({
 			...work,
 			fromName: readBot(work.fromBotId, agentDir)?.name ?? work.fromBotId,
 			toName: readBot(work.toBotId, agentDir)?.name ?? work.toBotId,
