@@ -22,6 +22,20 @@ import { createRoot } from "react-dom/client";
  * the author's side and the page's side share, so it has to live beside the
  * helpers the author actually uses.
  */
+/**
+ * One interaction in a `--gif` run, executed in order under screencast
+ * after `render` settles. `click`/`hover` take a CSS selector (real
+ * puppeteer mouse, so hover popovers and :hover states behave as they do
+ * for a person); `waitMs` lets animations settle; `scrollY` scrolls the
+ * window. Steps are data only — the runner never imports the scenario.
+ */
+export interface GuiScenarioStep {
+	click?: string;
+	hover?: string;
+	waitMs?: number;
+	scrollY?: number;
+}
+
 export interface GuiScenario {
 	/** Crop the screenshot to this selector; the whole page when omitted. */
 	capture?: string;
@@ -36,6 +50,11 @@ export interface GuiScenario {
 	 * the classes here is the scenario saying "this is the surface I mean".
 	 */
 	rootClasses?: readonly string[];
+	/**
+	 * Interaction script for `--gif` runs (see GuiScenarioStep). Without
+	 * `--gif` the steps never execute and the run is the usual static probe.
+	 */
+	steps?: readonly GuiScenarioStep[];
 	render(root: HTMLElement): Promise<void>;
 	measure?(body: ParentNode): Promise<Record<string, unknown>> | Record<string, unknown>;
 	/**

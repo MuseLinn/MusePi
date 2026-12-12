@@ -66,7 +66,7 @@ const flag = (name: string, fallback: string): string => {
 const scenarioFile = argv.find((arg, index) => !arg.startsWith("--") && !argv[index - 1]?.startsWith("--"));
 if (!scenarioFile) {
 	console.error(
-		"usage: bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [--theme light,dark] [--width 900] [--height 1100] [--out DIR] [--json]",
+		"usage: bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [--theme light,dark] [--width 900] [--height 1100] [--out DIR] [--json] [--gif]",
 	);
 	process.exit(2);
 }
@@ -78,6 +78,11 @@ const width = Number(flag("--width", "900"));
 const height = Number(flag("--height", "1100"));
 const outDir = resolve(REPO_ROOT, flag("--out", "apps/desktop/.tmp/gui-probe"));
 const jsonOnly = argv.includes("--json");
+/** --gif: after the static capture, re-run the scenario's `steps` under a
+ *  CDP screencast and assemble an animated GIF beside the PNG. Assembly
+ *  shells out to python3+Pillow when present; without it the raw frames
+ *  and stamps stay in the out dir for manual assembly. */
+const gifMode = argv.includes("--gif");
 
 /** Point 1: the stylesheets the renderer links, in the renderer's order. */
 function stylesheetText() {
@@ -340,6 +345,7 @@ try {
 	stage("measure");
 	publish("result", (await entry.measure?.(document.body)) ?? null);
 	publish("expectations", entry.expect ?? null);
+	publish("steps", entry.steps ?? null);
 	stage("done");
 } catch (error) {
 	publish("bootError", String(error && error.stack ? error.stack : error));
@@ -508,6 +514,159 @@ function checkExpectations(
 	return failures;
 }
 
+/**
+ * GIF assembly, run through python3+Pillow when the host has it (the probe
+ * itself ships no image encoder). Frames are full-viewport PNGs at CSS-pixel
+ * size — CDP screencast ignores deviceScaleFactor scaling, so the crop
+ * scale is frame_width / viewport_css_width, NEVER a hardcoded ×2 (that
+ * exact mistake padded earlier recordings with black). Identical
+ * consecutive frames merge, then the timeline thins to ~10fps.
+ */
+const GIF_ASSEMBLE_PY = `
+import glob, hashlib, json, os, sys
+from PIL import Image
+
+frames_dir, out_gif = sys.argv[1], sys.argv[2]
+with open(os.path.join(frames_dir, "clip.json")) as f:
+    meta = json.load(f)
+with open(os.path.join(frames_dir, "stamps.json")) as f:
+    stamps = json.load(f)
+paths = sorted(glob.glob(os.path.join(frames_dir, "f*.png")))
+assert paths and len(paths) == len(stamps), (len(paths), len(stamps))
+scale = Image.open(paths[0]).width / meta["viewportCssWidth"]
+box = (int(meta["x"] * scale), int(meta["y"] * scale), int((meta["x"] + meta["width"]) * scale), int((meta["y"] + meta["height"]) * scale))
+
+def crop_resize(path):
+    im = Image.open(path).convert("RGB").crop(box)
+    w, h = im.size
+    return im.resize((880, int(h * 880 / w)), Image.LANCZOS)
+
+merged = []
+prev = None
+for i, p in enumerate(paths):
+    im = crop_resize(p)
+    digest = hashlib.md5(im.tobytes()).hexdigest()
+    nxt = stamps[i + 1] if i + 1 < len(stamps) else stamps[i] + 400
+    dur = max(1, nxt - stamps[i])
+    if digest == prev and merged:
+        merged[-1] = (merged[-1][0], merged[-1][1] + dur)
+    else:
+        merged.append((im, dur))
+        prev = digest
+
+imgs, durations, acc = [], [], 0
+for im, d in merged:
+    acc += d
+    if imgs and acc < 100:
+        continue
+    imgs.append(im)
+    durations.append(max(60, min(900, acc)))
+    acc = 0
+if acc > 0 and durations:
+    durations[-1] += acc
+
+imgs[0].save(out_gif, save_all=True, append_images=imgs[1:], duration=durations, loop=0, optimize=True)
+print(f"gif: {out_gif} ({len(imgs)} frames)")
+`;
+
+/**
+ * Record one scenario's `steps` as an animated GIF (--gif): CDP screencast
+ * around real puppeteer mouse actions, frames+stamps kept beside the GIF so
+ * a missing python/Pillow still leaves you the evidence. Screencast (not
+ * page.screenshot) because each screenshot fires a window resize in this
+ * headless Chrome, which collapses floating menus mid-recording.
+ */
+type ProbePage = Awaited<
+	ReturnType<Awaited<ReturnType<typeof import("puppeteer-core")["default"]["launch"]>>["newPage"]>
+>;
+
+async function recordScenarioGif(args: {
+	page: ProbePage;
+	steps: Array<{ click?: string; hover?: string; waitMs?: number; scrollY?: number }>;
+	workDir: string;
+	outDir: string;
+	scenario: string;
+	theme: string;
+	viewportCssWidth: number;
+	height: number;
+}): Promise<{ gif: string | undefined; failures: string[] }> {
+	const failures: string[] = [];
+	const framesDir = join(args.outDir, `gif-frames-${args.scenario}-${args.theme}`);
+	const clip = await args.page.evaluate(() => {
+		const root = document.getElementById("root")!;
+		const r = root.getBoundingClientRect();
+		return {
+			x: Math.max(0, r.x - 8),
+			y: 0,
+			width: r.width + 16,
+			height: Math.min(window.innerHeight, r.height + 40),
+		};
+	});
+	await Bun.write(join(framesDir, "clip.json"), JSON.stringify({ ...clip, viewportCssWidth: args.viewportCssWidth }));
+	const client = await args.page.target().createCDPSession();
+	const stamps: number[] = [];
+	let frameCount = 0;
+	const t0 = Date.now();
+	client.on("Page.screencastFrame", async (event: { data: string; sessionId: number }) => {
+		const name = `f${String(frameCount).padStart(3, "0")}.png`;
+		await Bun.write(join(framesDir, name), Buffer.from(event.data, "base64"));
+		stamps.push(Date.now() - t0);
+		frameCount += 1;
+		await client.send("Page.screencastFrameAck", { sessionId: event.sessionId }).catch(() => {});
+	});
+	await client.send("Page.startScreencast", {
+		format: "png",
+		quality: 90,
+		maxWidth: args.viewportCssWidth * 2,
+		maxHeight: args.height * 2,
+		everyNthFrame: 2,
+	});
+	const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+	await sleep(350);
+	for (const step of args.steps) {
+		if (step.waitMs) await sleep(step.waitMs);
+		if (step.scrollY !== undefined) {
+			await args.page.evaluate(y => window.scrollTo(0, y), step.scrollY).catch(() => {});
+		}
+		if (step.hover) {
+			const center = await args.page
+				.evaluate(sel => {
+					const el = document.querySelector(sel);
+					if (!el) return null;
+					const r = el.getBoundingClientRect();
+					return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+				}, step.hover)
+				.catch(() => null);
+			if (center) await args.page.mouse.move(center.x, center.y);
+			else failures.push(`hover target not found: ${step.hover}`);
+		}
+		if (step.click) {
+			await args.page.click(step.click).catch(error => {
+				failures.push(`click failed: ${step.click} (${error instanceof Error ? error.message : String(error)})`);
+			});
+		}
+	}
+	await sleep(300);
+	await client.send("Page.stopScreencast").catch(() => {});
+	await sleep(200);
+	await Bun.write(join(framesDir, "stamps.json"), JSON.stringify(stamps));
+
+	const python = Bun.which("python3") ?? Bun.which("python");
+	const gifPath = join(args.outDir, `${args.scenario}-${args.theme}.gif`);
+	if (!python) {
+		console.error(`--gif: no python3/python on PATH; frames kept at ${framesDir}`);
+		return { gif: undefined, failures };
+	}
+	const scriptPath = join(args.workDir, "gif-assemble.py");
+	await Bun.write(scriptPath, GIF_ASSEMBLE_PY);
+	const proc = Bun.spawnSync([python, scriptPath, framesDir, gifPath]);
+	if (proc.success && existsSync(gifPath)) return { gif: gifPath, failures };
+	console.error(
+		`--gif: assembly failed (frames kept at ${framesDir}): ${new TextDecoder().decode(proc.stderr).trim()}`,
+	);
+	return { gif: undefined, failures };
+}
+
 /** Bundle the scenario behind a generated entry that re-exports it as default. */
 async function bundleScenario(scenarioPath: string, workDir: string): Promise<string> {
 	const entryFile = join(workDir, "entry.ts");
@@ -623,6 +782,42 @@ try {
 				measured: { elements?: Record<string, Record<string, unknown>> } | null;
 				expectations: Record<string, Record<string, unknown>> | null;
 			};
+			const failures = [...checkExpectations(expectations, measured), ...errors];
+			// --gif: replay the scenario's declared steps under screencast and
+			// assemble an animated GIF beside the PNG. Steps run AFTER the
+			// measurement above, so expectations still describe the rested
+			// state; the PNG below then shows the final stepped state.
+			let gif: string | undefined;
+			if (gifMode) {
+				const steps = (await page.evaluate(() => {
+					const raw = document.getElementById("root")?.dataset.stepsJson;
+					return raw
+						? (JSON.parse(raw) as Array<{
+								click?: string;
+								hover?: string;
+								waitMs?: number;
+								scrollY?: number;
+							}> | null)
+						: null;
+				})) as Array<{ click?: string; hover?: string; waitMs?: number; scrollY?: number }> | null;
+				if (steps && steps.length > 0) {
+					const recorded = await recordScenarioGif({
+						page: page as ProbePage,
+						steps,
+						workDir,
+						outDir,
+						scenario,
+						theme,
+						viewportCssWidth: width + 60,
+						height,
+					}).catch(error => ({
+						gif: undefined,
+						failures: [`gif recording failed: ${error instanceof Error ? error.message : String(error)}`],
+					}));
+					gif = recorded.gif;
+					failures.push(...recorded.failures);
+				}
+			}
 			const shot = join(outDir, `${scenario}-${theme}.png`);
 			const selector = captureSelector(source, scenario);
 			// `viewport` captures the page as painted, including position:fixed
@@ -634,9 +829,8 @@ try {
 				if (target) await target.screenshot({ path: shot });
 				else await page.screenshot({ path: shot });
 			}
-			const failures = [...checkExpectations(expectations, measured), ...errors];
 			if (failures.length > 0) exitCode = 1;
-			results.push({ scenario, theme, measured, shot, failures });
+			results.push({ scenario, theme, measured, shot, gif, failures });
 			await page.close();
 		}
 	}
@@ -651,6 +845,7 @@ try {
 			if (row.measured) console.log(JSON.stringify(row.measured, null, 1));
 			for (const failure of row.failures) console.log(`  ✗ ${failure}`);
 			console.log(`  ▸ ${row.shot}`);
+			if (row.gif) console.log(`  ▸ ${row.gif}`);
 		}
 	}
 } finally {

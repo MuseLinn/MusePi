@@ -13,14 +13,16 @@ import { GoalChip } from "./composer/mode-chips";
 /**
  * The `goal.surface` choice, presented the way the surface itself behaves:
  *
- * 1. A banner first — the live island scene (real pill, real deck, real
- *    goal pod, animated working orb), explorable in place: click the pod
- *    row to fold/unfold its panel, exactly like the island over a chat.
+ * 1. A banner first — a FIXED-SIZE category portrait: the live island
+ *    scene at rest (real pill, real deck with the goal pod row closed,
+ *    animated working orb), sized once and never resizing, so the eye
+ *    locates what this group of settings is about before reading a row.
  * 2. One row per choice, each with a small preview button: hover (or
- *    focus/tap) pops that surface's own live preview beside the row —
- *    the composer chip+card, or the island pill+deck — rendered from the
- *    same components against a canned goal behind a stub RPC, so every
- *    control works without touching a real session.
+ *    focus/tap) pops that surface's own live, explorable preview beside
+ *    the row — the composer chip+card, or the island pill+deck with its
+ *    panel foldable — rendered from the same components against a canned
+ *    goal behind a stub RPC, so every control works without touching a
+ *    real session.
  *
  * Selecting a row writes the same `goal.surface` key the schema select owns.
  * Lives in Appearance (the surface an active goal is managed on is a
@@ -72,8 +74,17 @@ function PreviewPill(): ReactNode {
 	);
 }
 
-/** Pill + deck as one island body (the real structure). */
-function IslandScene({ openId, onToggle }: { openId: string | null; onToggle(id: string): void }): ReactNode {
+/** Pill + deck as one island body (the real structure). `interactive: false`
+ *  pins the pod row closed — the banner's fixed-size category portrait. */
+function IslandScene({
+	openId,
+	onToggle,
+	interactive = true,
+}: {
+	openId: string | null;
+	onToggle(id: string): void;
+	interactive?: boolean;
+}): ReactNode {
 	const goalPod = sessionGoalIslandPod({
 		detail: previewGoal(),
 		rpc: previewRpc,
@@ -91,7 +102,11 @@ function IslandScene({ openId, onToggle }: { openId: string | null; onToggle(id:
 				style={{ position: "relative", left: "auto", top: "auto", transform: "none" }}
 			>
 				<PreviewPill />
-				<IslandDeck pods={goalPod ? [goalPod] : []} openId={openId} onToggle={onToggle} />
+				<IslandDeck
+					pods={goalPod ? [goalPod] : []}
+					openId={interactive ? openId : null}
+					onToggle={interactive ? onToggle : () => {}}
+				/>
 			</div>
 		</div>
 	);
@@ -179,7 +194,6 @@ function SurfacePreviewButton({ kind, label }: { kind: "composer" | "island"; la
 
 export function GoalSurfacePreview({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [surface, setSurface] = useState<"composer" | "island">("composer");
-	const [openPod, setOpenPod] = useState<string | null>("session-goal");
 	useEffect(() => {
 		if (!rpc) return;
 		let alive = true;
@@ -227,16 +241,25 @@ export function GoalSurfacePreview({ rpc }: { rpc: RpcClient | null }): ReactNod
 	];
 	return (
 		<div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 8 }}>
-			{/* The banner: the live island scene itself — the activity every
-			    choice below is about managing. */}
+			{/* The banner: a FIXED-SIZE category portrait — the island scene at
+			    rest (pill + goal pod row, panel closed), centered in a box that
+			    never resizes. It answers "what is this group of settings
+			    about" at a glance; the choices below carry the interactive
+			    previews. */}
 			<div
+				data-goal-banner=""
 				style={{
+					height: 132,
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "center",
 					border: "1px solid var(--color-border)",
 					borderRadius: "var(--radius-lg)",
-					padding: "10px 12px 14px",
+					padding: "0 12px",
+					overflow: "hidden",
 				}}
 			>
-				<IslandScene openId={openPod} onToggle={id => setOpenPod(open => (open === id ? null : id))} />
+				<IslandScene openId={null} onToggle={() => {}} interactive={false} />
 			</div>
 			<div
 				style={{ display: "flex", flexDirection: "column", gap: 8 }}

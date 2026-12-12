@@ -1,6 +1,6 @@
 ---
 name: musepi-gui-visual-probe
-description: 用真实样式表渲染 MusePi GUI 组件并返回截图与结构化测量，验证布局、层级与交互态；改动 GUI 组件、修样式回归、或需要视觉证据时使用。
+description: 用真实样式表渲染 MusePi GUI 组件并返回截图、结构化测量与动图 (--gif)，验证布局、层级、交互态与动效；改动 GUI 组件、修样式回归、或需要视觉证据时使用。
 ---
 
 # MusePi GUI 视觉验证
@@ -128,6 +128,31 @@ widthShare: pageBox.width / window.innerWidth   // 实测 36% 是缺陷，修后
 一个例外必须显式编码：**分段控件里的每一格不是独立目标**，手指点在整条 48px 轨道上。所以 `.gui-seg-item` 用 40 的下限，轨道本身按 44 验。把例外写成命名的常量加注释，而不是悄悄放宽全局阈值。
 
 **这条扫描必须做反向自检**：故意塞一个 36px 按钮，确认它真的被抓到。永远为绿的检查比没有检查更糟。
+
+## 动图预览（--gif）
+
+静态截图证明不了动效。场景可以在类型上声明 `steps`，探针加 `--gif` 后用 CDP screencast 把整段交互录成 GIF（输出在 `outDir/<scenario>-<theme>.gif`，原始帧与时间戳留在 `gif-frames-<scenario>-<theme>/`）：
+
+```ts
+steps: [
+	{ waitMs: 500 },
+	{ hover: '[data-preview-button="composer"]' },
+	{ waitMs: 800 },
+	{ click: ".gui-menu-popup .gui-mode-chip" },
+	{ waitMs: 600 },
+],
+```
+
+```bash
+rtk bun apps/desktop/scripts/gui-probe.ts apps/desktop/scripts/gui-probe-scenarios/island-notice-stretch.tsx --theme light --gif
+```
+
+几条实测的坑（都已在实现里处理，改录制路径时别重蹈）：
+
+- **必须用 screencast，不能用 `page.screenshot` 连拍**：本机无头 Chrome 的每次截图都会触发一次 window resize，浮层（如 `useFloatingMenu`）在 resize 时清掉定位直接消失——录到的全是「浮层一闪而过」。screencast 不 resize。
+- **screencast 帧是 CSS 像素尺寸，不是设备像素**：哪怕设了 `deviceScaleFactor: 2`，帧宽仍是视口 CSS 宽。组装时裁剪缩放必须用 `frameWidth / viewportCssWidth` 实测比值，写死 ×2 会裁出界补黑边（录制 GIF「一大半是黑的」就是这条）。
+- **组装走系统 `python3` + Pillow**（探针不自带编码器）：找不到 python 或 Pillow 时只保留帧目录并在输出里明说。组装脚本由探针生成在 workDir 的 `gif-assemble.py`，逻辑是裁剪→合并重复帧→抽稀到 ~10fps→`optimize=True`。
+- **steps 在测量之后执行**：`expect` 断言的仍是静止态；PNG 截图则是 steps 结束后的终态。需要断言中间态时，在场景自己的 `render` 里用现成的点击助手先操作再测。
 
 ## 交互态怎么验
 

@@ -254,7 +254,7 @@ const scenarios = {
 			const pods = [
 				memoryIslandPod({ count: 12, onOpen: () => {} }),
 				connectionIslandPod({ state: "closed", onReconnect: () => {} }),
-			].filter(Boolean);
+			].filter((pod): pod is NonNullable<typeof pod> => pod !== null);
 			await mount(
 				<div style={{ position: "relative", height: 200, background: "var(--bg)", width: 720 } as CSSProperties}>
 					<IslandDeck pods={pods} openId={"connection"} onToggle={() => {}} />
@@ -303,20 +303,33 @@ const scenarios = {
 			);
 			await new Promise(resolve => setTimeout(resolve, 700));
 		},
+		steps: [
+			{ waitMs: 500 },
+			{ hover: '[data-goal-preview-button="composer"]' },
+			{ waitMs: 800 },
+			{ click: ".gui-menu-popup .gui-mode-chip" },
+			{ waitMs: 600 },
+			{ hover: '[data-goal-preview-button="island"]' },
+			{ waitMs: 900 },
+		],
 		async measure(body: ParentNode) {
 			const text = body.textContent ?? "";
 			const deck = body.querySelector<HTMLElement>(".gui-island-deck");
 			const pill = body.querySelector<HTMLElement>(".gui-agent-island");
+			const banner = body.querySelector<HTMLElement>("[data-goal-banner]");
 			const deckBox = deck ? deck.getBoundingClientRect() : null;
 			const pillBox = pill ? pill.getBoundingClientRect() : null;
 			return {
 				composerCard: text.includes("Composer") || text.includes("Composer 卡片"),
 				islandCard: text.includes("Agent 岛") || text.includes("Agent island"),
 				bannerDeck: deck !== null,
+				// The banner is a fixed-size category portrait: its height never
+				// follows the pod panel inside it.
+				bannerHeight: banner ? Math.round(banner.getBoundingClientRect().height) : null,
 				optionRows: body.querySelectorAll("[data-goal-surface-option]").length,
 				previewButtons: body.querySelectorAll("[data-goal-preview-button]").length,
-				// The deck is INSIDE the island body now: its top edge is the
-				// 1px hairline under the pill row, not a floating card below.
+				// The deck is INSIDE the island body now: its top edge meets the
+				// pill row's bottom (the hairline lives inside the deck box).
 				deckGap: pillBox && deckBox ? Math.round(deckBox.top - pillBox.bottom) : null,
 			};
 		},
@@ -324,6 +337,7 @@ const scenarios = {
 			composerCard: true,
 			islandCard: true,
 			bannerDeck: true,
+			bannerHeight: 132,
 			optionRows: 2,
 			previewButtons: 2,
 			deckGap: 0,
