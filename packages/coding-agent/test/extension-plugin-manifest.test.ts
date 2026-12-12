@@ -147,6 +147,26 @@ describe("readExtensionPluginMeta", () => {
 		}
 	});
 
+	test("absolutizes a relative artwork icon to a file URI when the file exists", async () => {
+		const entry = await writeExtension({
+			"index.ts": "export default {}",
+			"package.json": JSON.stringify({ name: "art-plugin", musepi: { icon: "./icon.svg" } }),
+			"icon.svg": "<svg/>",
+		});
+		const meta = await readExtensionPluginMeta(entry);
+		expect(meta!.icon).toMatch(/^file:\/\//);
+		expect(meta!.icon).toContain("icon.svg");
+	});
+
+	test("keeps a relative artwork icon verbatim when the file is missing", async () => {
+		const entry = await writeExtension({
+			"index.ts": "export default {}",
+			"package.json": JSON.stringify({ musepi: { icon: "./missing.svg" } }),
+		});
+		const meta = await readExtensionPluginMeta(entry);
+		expect(meta!.icon).toBe("./missing.svg");
+	});
+
 	test("ignores a non-string icon and a non-true preset-only value", async () => {
 		const entry = await writeExtension({
 			"index.ts": "export default {}",

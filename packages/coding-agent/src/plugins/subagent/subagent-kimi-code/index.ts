@@ -66,7 +66,7 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 	registerExternalExecutableProbe(ctx, "kimi");
 	const executor = Promise.resolve(createKimiCodeExecutor(config));
 	ctx.subagents.register({
-		name: "kimi-code",
+		name: config?.providerName?.trim() || "kimi-code",
 		description: "Experimental: delegate a one-shot coding task to the native Kimi Code CLI.",
 		external: context => executor.then(run => run(context)),
 	});

@@ -7,6 +7,7 @@ import { z } from "@musepi/pi-coding-agent/plugin-config";
  * parallel field table.
  */
 export interface Config {
+	providerName: string;
 	executable: string;
 	model: string;
 	permissionMode: "never" | "approve-for-me" | "dangerously-bypass-approvals-and-sandbox";
@@ -15,6 +16,7 @@ export interface Config {
 }
 
 export const Config = z.object({
+	providerName: z.string().default("").describe("注册名；留空使用默认名 codex。"),
 	executable: z.string().default("").describe("留空时从 PATH 查找 codex。"),
 	model: z.string().default("").describe("可选的 Codex 原生模型标识。"),
 	permissionMode: z
@@ -22,5 +24,5 @@ export const Config = z.object({
 		.default("never")
 		.describe("权限模式"),
 	env: z.string().default("").describe("可选的字符串键值 JSON 对象。"),
-	disposeGraceMs: z.number().default(3000).describe("退出宽限（毫秒）"),
+	disposeGraceMs: z.number().int().min(0).max(2_147_483_647).default(3000).describe("退出宽限（毫秒）"),
 });

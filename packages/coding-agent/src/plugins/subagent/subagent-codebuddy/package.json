@@ -21,6 +21,7 @@
 		"*.tsx",
 		"*.md",
 		"*.json",
+		"icon.svg",
 		"locale",
 		"skills"
 	],
@@ -31,7 +32,7 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "B",
+		"icon": "./icon.svg",
 		"label": "CodeBuddy Subagent",
 		"description": "Run the native CodeBuddy CLI through the existing task tool.",
 		"experimental": true,

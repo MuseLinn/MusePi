@@ -64,7 +64,7 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 	registerExternalExecutableProbe(ctx, "opencode");
 	const executor = Promise.resolve(createOpenCodeExecutor(config));
 	ctx.subagents.register({
-		name: "opencode",
+		name: config?.providerName?.trim() || "opencode",
 		description: "Experimental: delegate a one-shot coding task to the native OpenCode CLI.",
 		external: context => executor.then(run => run(context)),
 	});

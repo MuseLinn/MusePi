@@ -24,6 +24,7 @@
  */
 import { readdir } from "node:fs/promises";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { isEacces, isEnoent, logger } from "@musepi/pi-utils";
 import type {
 	ConfigFieldDesc,
@@ -138,7 +139,14 @@ export async function readExtensionPluginMeta(entryPath: string): Promise<Extens
 	const label = typeof raw.label === "string" && raw.label.trim() ? raw.label.trim() : undefined;
 	const description =
 		typeof raw.description === "string" && raw.description.trim() ? raw.description.trim() : undefined;
-	const icon = typeof raw.icon === "string" && raw.icon.trim() ? raw.icon.trim() : undefined;
+	let icon = typeof raw.icon === "string" && raw.icon.trim() ? raw.icon.trim() : undefined;
+	// 相对路径图标（dsh 式 `./icon.svg`）绝对化为 file://，GUI 才能直接渲染；
+	// 文件不存在时保留声明原文（渲染端按普通字形回退，不留空）。标识符式
+	// 图标名（`wrench`/`lucide:wrench`）与 emoji 不是路径，不动。
+	if (icon && !/^(?:https?:\/\/|file:\/\/)/.test(icon) && !/^[a-z0-9][a-z0-9:-]*$/i.test(icon)) {
+		const candidate = path.resolve(manifest.root, icon);
+		if (await Bun.file(candidate).exists()) icon = pathToFileURL(candidate).href;
+	}
 	const presetOnly = raw.presetOnly === true;
 	const listedByDefault = raw.listedByDefault === false ? false : undefined;
 	const packageName =
