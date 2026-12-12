@@ -57,9 +57,12 @@ export function hasSlotSeats(slot: string): boolean {
  *
  * The daemon route compiles the extension graph on a cold call (measured ~7s in
  * the service test), so this must never be called per render and the result
- * must survive a component remount. Failure is silent by design: a peer whose
- * host predates the route simply has no plugin seats, which is the correct
- * rendering rather than an error banner over a working conversation.
+ * must survive a component remount. A SUCCESSFUL empty reply is cached (an
+ * older host with no seats must not re-pay the cold compile per mount); a
+ * FAILED read is not cached and logs — transient link/route failures retry
+ * on the next load instead of pinning an empty snapshot for the page's
+ * lifetime, and an empty snapshot is never mistaken for "host has no
+ * plugins" without a log line saying which of the two it was.
  */
 export async function loadSlotSnapshot(client: SessionClient): Promise<SlotSnapshot> {
 	if (cached !== null) return cached;
@@ -82,9 +85,10 @@ export async function loadSlotSnapshot(client: SessionClient): Promise<SlotSnaps
 			console.warn(
 				`[musepi] slot snapshot fetch failed, treating as no plugin seats: ${error instanceof Error ? error.message : String(error)}`,
 			);
-			cached = EMPTY;
-			for (const listener of [...listeners]) listener(cached);
-			return cached;
+			// NOT cached: the next loadSlotSnapshot retries. Listeners still
+			// hear EMPTY now so any mounted seat clears for this round.
+			for (const listener of [...listeners]) listener(EMPTY);
+			return EMPTY;
 		} finally {
 			inFlight = null;
 		}
@@ -100,10 +104,16 @@ export function subscribeSlotSnapshot(listener: (snapshot: SlotSnapshot) => void
 	};
 }
 
-/** Drop the cache — for a host switch, where seats belong to the other machine. */
+/** Drop the cache — for a host switch, where seats belong to the other machine.
+ *  Listeners hear EMPTY so the previous host's seats unmount immediately
+ *  instead of lingering until the new host's read lands. */
 export function resetSlotSnapshot(): void {
+	const hadSnapshot = cached !== null || inFlight !== null;
 	cached = null;
 	inFlight = null;
+	if (hadSnapshot) {
+		for (const listener of [...listeners]) listener(EMPTY);
+	}
 }
 
 /**
