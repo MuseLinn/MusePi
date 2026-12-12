@@ -1,7 +1,7 @@
 import { tLoose } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { Check as CheckIconData, WandSparkles as WandSparklesIconData } from "lucide";
-import { ListPlus, SendHorizontal, Square, WandSparkles } from "lucide-react";
+import { AudioLines, ListPlus, SendHorizontal, Square, WandSparkles } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -88,6 +88,27 @@ export function VoiceButton({
 			) : (
 				<Icon name="mic" className="h-3.5 w-3.5" />
 			)}
+		</button>
+	);
+}
+
+/** Voice conversation toggle (bot lane): the filled waveform circle the
+ *  reference clients put beside the mic — on, dictation sends each utterance
+ *  and replies are read aloud; off, the composer is plain text again. It is a
+ *  mode, not a moment, so it tints and stays tinted rather than flashing. */
+export function VoiceModeButton({ on, onToggle }: { on: boolean; onToggle(): void }): ReactNode {
+	const label = t("agents.voiceMode");
+	return (
+		<button
+			type="button"
+			className={`gui-composer-ico${on ? " gui-composer-ico--voice-on" : ""}`}
+			onClick={onToggle}
+			aria-pressed={on}
+			title={label}
+			aria-label={label}
+			data-voice-mode={on ? "on" : undefined}
+		>
+			<AudioLines size={15} aria-hidden />
 		</button>
 	);
 }

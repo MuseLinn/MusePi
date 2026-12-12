@@ -1882,7 +1882,6 @@ export function ContextPanel({
 							sessionId={snap?.sessionId}
 							activeTools={snap?.activeTools}
 							onSaved={onBotSaved}
-							onOpenRoutines={() => onViewChange?.("scheduled")}
 							onOpenKnowledge={() => onViewChange?.("notes")}
 						/>
 					</FadeScroll>

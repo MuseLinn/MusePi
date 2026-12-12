@@ -60,6 +60,7 @@ import {
 	RetryButton,
 	SendOrStopButton,
 	VoiceButton,
+	VoiceModeButton,
 } from "./composer/action-buttons";
 import { CompactionStatusLine } from "./composer/agent-status-line";
 import { ApprovalModeButton } from "./composer/approval-mode-button";
@@ -242,6 +243,10 @@ export interface SessionComposerProps {
 	 *  one. Present only in a bot's current part; the caller owns the RPC
 	 *  and the session switch. */
 	onNewPart?(): void;
+	/** Voice conversation mode (bot lane): present only where a voice surface
+	 *  exists; the toggle renders beside the dictation mic. */
+	voiceMode?: boolean;
+	onToggleVoiceMode?(): void;
 	/** Live `task` tool running in this session (ChatView passes the last
 	 *  active task tool's partialResult) — drives the temporary swarm status
 	 *  chip above the input. Clicking the chip opens the frosted floating
@@ -338,6 +343,8 @@ export function SessionComposer({
 	onAddProvider,
 	presetModelId,
 	showsCompactionMarks = true,
+	voiceMode,
+	onToggleVoiceMode,
 }: SessionComposerProps): ReactNode {
 	const pet = useCompanionArt();
 	// composer 座位槽(dock / left / right):
@@ -2512,6 +2519,7 @@ export function SessionComposer({
 							disabled={!sttEnabled}
 							onToggle={() => void voiceSetup.onToggle()}
 						/>
+						{onToggleVoiceMode ? <VoiceModeButton on={voiceMode === true} onToggle={onToggleVoiceMode} /> : null}
 						{/* 三合一 send control:
 						 * idle → send; working → the button itself displays the
 						 * live agent state (braille + accent shimmer), hover

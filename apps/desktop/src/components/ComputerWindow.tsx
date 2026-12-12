@@ -22,13 +22,13 @@ import type { TranslationKey } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { ComputerControl } from "../lib/computer-control";
 import { type ComputerPlace, placeChoices, resolvePlace } from "../lib/computer-place";
 import type { ViewerFrame } from "../lib/computer-viewer";
 import { ControlBar } from "./ComputerControlBar";
 
-type ComputerTabId = "home" | "browser" | "data" | "files";
+export type ComputerTabId = "home" | "browser" | "data" | "files";
 
 const TABS: ReadonlyArray<{ id: ComputerTabId; labelKey: TranslationKey }> = [
 	{ id: "home", labelKey: "tools.computerTabsHome" },
@@ -39,6 +39,8 @@ const TABS: ReadonlyArray<{ id: ComputerTabId; labelKey: TranslationKey }> = [
 
 interface ComputerWindowProps {
 	/** 这个窗口属于哪个 Bot（显示在标题与屏幕标题里）。 */
+	/** Tab to open on (the pane's browser/files rows land here directly). */
+	initialTab?: ComputerTabId;
 	botName: string;
 	/** 当前控制状态。 */
 	control: ComputerControl;
@@ -72,6 +74,7 @@ function EmptyNote({ text }: { text: string }): ReactNode {
 }
 
 export function ComputerWindow({
+	initialTab,
 	botName,
 	control,
 	frame,
@@ -90,9 +93,8 @@ export function ComputerWindow({
 	onOpenFiles,
 	onClose,
 }: ComputerWindowProps): ReactNode {
-	const [tab, setTab] = useState<ComputerTabId>("home");
+	const [tab, setTab] = useState<ComputerTabId>(initialTab ?? "home");
 	const effective = resolvePlace(place);
-	const choices = useMemo(() => placeChoices(), []);
 
 	return (
 		<div className="cw" data-computer-window="" data-control={control.state}>
@@ -207,42 +209,75 @@ export function ComputerWindow({
 			 * it swaps what EVERY tab shows. Putting it inside a tab would read
 			 * as affecting only that page. */}
 			<footer className="cw-foot">
-				<div className="cw-foot-title">{t("tools.computerWorkplaceOf", { name: botName })}</div>
-				<div className="cw-places" role="radiogroup" aria-label={t("tools.computerWorkplace")}>
-					{choices.map(choice => {
-						const selected = choice.id === effective;
-						const ok = reachable?.[choice.id] !== false;
-						return (
-							<button
-								key={choice.id}
-								type="button"
-								role="radio"
-								aria-checked={selected}
-								className="cw-place"
-								data-place={choice.id}
-								data-selected={selected ? "" : undefined}
-								data-unavailable={ok ? undefined : ""}
-								disabled={busy || !ok || !onPlaceChange}
-								onClick={() => onPlaceChange?.(choice.id)}
-							>
-								<Icon name={choice.icon} className="cw-place-icon" />
-								<span className="cw-place-label">{t(choice.labelKey)}</span>
-								{!ok ? (
-									<span className="cw-place-hint">{t("tools.computerPlaceUnavailable")}</span>
-								) : choice.id === "cloud" || choice.id === "vm" ? (
-									<span className="cw-place-hint">{t(choice.hintKey)}</span>
-								) : null}
-							</button>
-						);
-					})}
-				</div>
-				<p className="cw-foot-note">{t("tools.computerPlaceNote")}</p>
+				<ComputerPlaces
+					botName={botName}
+					place={place}
+					reachable={reachable}
+					busy={busy}
+					onPlaceChange={onPlaceChange}
+				/>
 			</footer>
 		</div>
 	);
 }
 
 /** 位置 → 它自己的名字，用作屏幕标题右上角那行。 */
+/**
+ * The workplace tiles （工作位置）, shared by the full window's footer and the
+ * bot pane's computer page — one tile grid, two surfaces, so the choices and
+ * their unavailable hints cannot drift between them.
+ */
+export function ComputerPlaces({
+	botName,
+	place,
+	reachable,
+	busy = false,
+	onPlaceChange,
+}: {
+	botName: string;
+	place: ComputerPlace;
+	reachable?: Partial<Record<ComputerPlace, boolean>>;
+	busy?: boolean;
+	onPlaceChange?(next: ComputerPlace): void;
+}): ReactNode {
+	const effective = resolvePlace(place);
+	const choices = placeChoices();
+	return (
+		<>
+			<div className="cw-foot-title">{t("tools.computerWorkplaceOf", { name: botName })}</div>
+			<div className="cw-places" role="radiogroup" aria-label={t("tools.computerWorkplace")}>
+				{choices.map(choice => {
+					const selected = choice.id === effective;
+					const ok = reachable?.[choice.id] !== false;
+					return (
+						<button
+							key={choice.id}
+							type="button"
+							role="radio"
+							aria-checked={selected}
+							className="cw-place"
+							data-place={choice.id}
+							data-selected={selected ? "" : undefined}
+							data-unavailable={ok ? undefined : ""}
+							disabled={busy || !ok || !onPlaceChange}
+							onClick={() => onPlaceChange?.(choice.id)}
+						>
+							<Icon name={choice.icon} className="cw-place-icon" />
+							<span className="cw-place-label">{t(choice.labelKey)}</span>
+							{!ok ? (
+								<span className="cw-place-hint">{t("tools.computerPlaceUnavailable")}</span>
+							) : choice.id === "cloud" || choice.id === "vm" ? (
+								<span className="cw-place-hint">{t(choice.hintKey)}</span>
+							) : null}
+						</button>
+					);
+				})}
+			</div>
+			<p className="cw-foot-note">{t("tools.computerPlaceNote")}</p>
+		</>
+	);
+}
+
 function placeLabelKey(place: ComputerPlace): TranslationKey {
 	switch (place) {
 		case "browser":

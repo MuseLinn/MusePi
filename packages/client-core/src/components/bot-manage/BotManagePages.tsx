@@ -1,8 +1,9 @@
 /**
  * The bot manage surface as a paged details home, matching the DS-Bot /
- * OpenMausBot IA: the home is a glanceable list of rows; Memory, Knowledge,
- * Routines and Settings are pushed pages. It does not invent a thread-artifact
- * library or a runtime inspector.
+ * OpenMausBot IA: avatar + name pinned on top, tabs below, and the home is a
+ * glanceable list of rows (identity, permission, memory, routines, computer);
+ * Knowledge, Routines and Settings are pushed pages. The conversation-content
+ * library is a desktop tab of its own (BotLibraryPane), not this surface.
  *
  * Desktop and the peer sheet both render this. Look (face/aora) stays a
  * desktop slot — a phone has no orb kit, so it uses a colour disc.
@@ -138,9 +139,13 @@ export function BotManagePages({
 	onOpenKnowledge,
 	onOpenSettings,
 	hero,
+	hideHero,
 	modelField,
 	presetField,
 	workspaceField,
+	onOpenMemorySummary,
+	permissionSection,
+	computerSection,
 }: {
 	bot: BotManageIdentity;
 	rpc: BotManageRpc;
@@ -156,6 +161,14 @@ export function BotManagePages({
 	presetField?: ReactNode;
 	/** Replaces the static workspace row when the host edits the folder in-pane. */
 	workspaceField?: ReactNode;
+	/** The host renders the pinned hero itself (desktop); the home then shows none. */
+	hideHero?: boolean;
+	/** Memory opens the summary dialog (DS parity) instead of the file page. */
+	onOpenMemorySummary?(): void;
+	/** Host sections inserted into the details home: permission (DS shows it
+	 *  on the first page) after the identity card, computer entry last. */
+	permissionSection?: ReactNode;
+	computerSection?: ReactNode;
 }): ReactNode {
 	const [memory, setMemory] = useState<MemoryView | null>(null);
 	const [notes, setNotes] = useState<KnowledgeNote[] | null>(null);
@@ -917,7 +930,7 @@ export function BotManagePages({
 
 	return (
 		<div className="bm-page" data-bot-manage-page="home" data-bot-manage={bot.id}>
-			{hero ?? defaultHero}
+			{hideHero ? null : (hero ?? defaultHero)}
 			<section className="bm-section">
 				<div className="bm-card">
 					{modelField ?? catalogRow("model", model)}
@@ -944,14 +957,19 @@ export function BotManagePages({
 					</button>
 				</div>
 			</section>
-			<section className="bm-section" data-bot-manage-library="">
-				<div className="bm-section-label">{t("agents.botManageLibrary")}</div>
+			{/* Permission lives on the first page (DS parity): what the bot may
+			 * do without asking is an identity fact, not a destination. */}
+			{permissionSection}
+			{/* Memory + knowledge: one unlabeled card. The memory row opens the
+			 * summary dialog where the host has one (DS: the row is a count and
+			 * a 管理 affordance, the summary is a dialog, not a page). */}
+			<section className="bm-section" data-bot-manage-content="">
 				<div className="bm-card">
 					<button
 						type="button"
 						className="bm-row"
 						data-bot-manage-memory=""
-						onClick={() => onNavigate({ id: "memory" })}
+						onClick={() => (onOpenMemorySummary ? onOpenMemorySummary() : onNavigate({ id: "memory" }))}
 					>
 						<Brain size={16} className="bm-row-icon" aria-hidden />
 						<span className="bm-row-label">{t("agents.botsMemory")}</span>
@@ -969,6 +987,11 @@ export function BotManagePages({
 						<span className="bm-row-value">{knowledgeValue()}</span>
 						<ChevronRight size={16} aria-hidden className="bm-row-go" />
 					</button>
+				</div>
+			</section>
+			<section className="bm-section" data-bot-manage-routines-section="">
+				<div className="bm-section-label">{t("agents.botRoutinesSection")}</div>
+				<div className="bm-card">
 					<button
 						type="button"
 						className="bm-row"
@@ -982,6 +1005,7 @@ export function BotManagePages({
 					</button>
 				</div>
 			</section>
+			{computerSection}
 			<div className="bm-actions">
 				<button
 					type="button"

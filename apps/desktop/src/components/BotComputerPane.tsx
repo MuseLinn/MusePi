@@ -21,6 +21,8 @@ import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ComputerPermissionsSection } from "../lib/computer-permissions/rows";
+import type { ComputerPlace } from "../lib/computer-place";
+import { ComputerPlaces, type ComputerTabId } from "./ComputerWindow";
 
 interface ComputerCapabilities {
 	/** 屏幕捕获是否可用。 */
@@ -70,7 +72,11 @@ interface BotComputerPaneProps {
 	/** 运行中的工具表（会话快照的 `activeTools`）：实时帧从这里读。 */
 	activeTools?: ReadonlyMap<string, { toolCallId: string; toolName: string; partialResult?: unknown }>;
 	/** 打开「这台电脑」窗口。缺席时屏幕是一张不能点的图（CLI/测试里没有窗口）。 */
-	onOpenWindow?(): void;
+	onOpenWindow?(tab?: ComputerTabId): void;
+	/** 工作位置瓷砖（与窗口底部同一组）：归 BotManagePane 持有，与窗口共用一份状态。 */
+	botName?: string;
+	place?: ComputerPlace;
+	onPlaceChange?(next: ComputerPlace): void;
 }
 
 /** 一行"它能做什么"，带可用状态。 */
@@ -107,6 +113,9 @@ export function BotComputerPane({
 	busy = false,
 	activeTools,
 	onOpenWindow,
+	botName,
+	place,
+	onPlaceChange,
 }: BotComputerPaneProps): ReactNode {
 	const [caps, setCaps] = useState<ComputerCapabilities | null | undefined>(undefined);
 	const [error, setError] = useState<string | null>(null);
@@ -186,7 +195,7 @@ export function BotComputerPane({
 				<div className="bm-section-label">
 					<span>{t("tools.computerPreview")}</span>
 					{onOpenWindow ? (
-						<button type="button" className="bm-section-action" data-bot-computer-open="" onClick={onOpenWindow}>
+						<button type="button" className="bm-section-action" data-bot-computer-open="" onClick={() => onOpenWindow()}>
 							{t("tools.computerWindowOpen")}
 							<Icon name="arrow-right-s" className="bm-section-action-icon" />
 						</button>
@@ -228,6 +237,66 @@ export function BotComputerPane({
 					) : null}
 				</button>
 			</section>
+
+			{/* 状态行（OMB 页同款）：谁在用、停下。开关在下面的能力区，停下在这里。 */}
+			<div className="bm-computer-status" data-computer-status={running ? "live" : effective ? "idle" : "off"}>
+				<span className="bm-computer-status-dot" aria-hidden="true" />
+				<span className="bm-computer-status-text">
+					{running
+						? t("tools.computerViewerLive")
+						: effective === true
+							? t("agents.botComputerEntryIdle")
+							: t("agents.botComputerEntryOff")}
+				</span>
+				{effective === true && onToggle ? (
+					<button
+						type="button"
+						className="gui-btn gui-btn--sm bm-computer-stop"
+						data-bot-computer-stop=""
+						disabled={busy}
+						onClick={() => {
+							onToggle(false);
+							setSessionEnabled(false);
+						}}
+					>
+						{t("tools.computerStop")}
+					</button>
+				) : null}
+			</div>
+
+			{/* 工作位置瓷砖：与全窗底部同一组（ComputerPlaces），状态由上层持有。 */}
+			{botName && place && onPlaceChange ? (
+				<section className="bm-section" data-computer-section="place">
+					<ComputerPlaces botName={botName} place={place} busy={busy} onPlaceChange={onPlaceChange} />
+				</section>
+			) : null}
+
+			{/* 浏览器 / 数据 / 文件：深层内容在全窗里，这一页只给入口行（OMB 同款）。 */}
+			{onOpenWindow ? (
+				<section className="bm-section" data-computer-section="entries">
+					<div className="bm-card">
+						{(
+							[
+								{ tab: "browser", icon: "global", labelKey: "tools.computerTabsBrowser" },
+								{ tab: "data", icon: "key", labelKey: "tools.computerTabsData" },
+								{ tab: "files", icon: "folder", labelKey: "tools.computerTabsFiles" },
+							] as const
+						).map(entry => (
+							<button
+								key={entry.tab}
+								type="button"
+								className="bm-row"
+								data-computer-entry={entry.tab}
+								onClick={() => onOpenWindow(entry.tab)}
+							>
+								<Icon name={entry.icon} className="bm-row-icon" />
+								<span className="bm-row-label">{t(entry.labelKey)}</span>
+								<Icon name="arrow-right-s" className="bm-row-go" />
+							</button>
+						))}
+					</div>
+				</section>
+			) : null}
 
 			<section className="bm-section">
 				<div className="bm-section-label">{t("tools.computerUse")}</div>

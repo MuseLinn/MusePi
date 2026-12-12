@@ -507,6 +507,14 @@
 	color: var(--color-danger, #e5484d);
 }
 
+/* Voice conversation ON: the filled waveform circle (Rakazo/GrokBot call
+ * button) — a mode that stays latched, so the fill stays too. */
+.gui-composer-ico--voice-on {
+	background: var(--color-accent);
+	color: #fff;
+	box-shadow: 0 1px 6px color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
 /* stt.enabled gate (TUI parity): the mic renders disabled while speech
  * input is off in settings — keep it visible but visibly inert. */
 .gui-composer-ico:disabled {

@@ -9618,6 +9618,32 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	padding-bottom: 8px;
 }
 
+/* Library tab chrome (GrokBot parity): search row, filter chips, sort. */
+.bm-library-search {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.bm-library-search .bm-input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.bm-library-chips {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.bm-library-sort {
+	width: auto;
+	margin-left: auto;
+	padding: 3px 8px;
+	font-size: var(--ui-font-size-xs);
+}
+
 .bm-hero {
 	display: flex;
 	align-items: center;
@@ -10410,6 +10436,38 @@ button.bm-row:focus-visible {
 	border-radius: 50%;
 	background: var(--color-success, #3fa66a);
 	animation: bm-computer-pulse 1.6s ease-in-out infinite;
+}
+
+/* Computer-page status row (OMB parity): dot + who holds the machine + stop. */
+.bm-computer-status {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 2px 2px 0;
+	font-size: var(--ui-font-size-sm);
+	color: var(--color-text-muted);
+}
+
+.bm-computer-status-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--color-text-faint);
+	flex: none;
+}
+
+.bm-computer-status[data-computer-status="live"] .bm-computer-status-dot {
+	background: var(--color-success, #3fa66a);
+	animation: bm-computer-pulse 1.6s ease-in-out infinite;
+}
+
+.bm-computer-status-text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.bm-computer-stop {
+	flex: none;
 }
 
 @keyframes bm-computer-pulse {

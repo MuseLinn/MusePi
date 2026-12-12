@@ -106,17 +106,21 @@ describe("BotManagePane", () => {
 		await flush(8);
 		expect(calls).toContain("memory.workspace");
 		expect(calls).toContain("notes.list");
-		expect(container.querySelector("[data-bot-manage-library]") === null).toBe(false);
+		expect(container.querySelector("[data-bot-manage-content]") === null).toBe(false);
 		// The home is a details list: files live on the Memory and Knowledge pages.
 		expect(container.textContent).not.toContain("MEMORY.md");
 		expect(container.querySelector("[data-bot-manage-persona]") === null).toBe(false);
 		expect(container.textContent).toContain("Persona");
+		// The memory row opens the summary dialog (DS parity), not a page.
 		const memory = container.querySelector<HTMLButtonElement>("[data-bot-manage-memory]");
 		await act(async () => memory?.click());
 		await flush();
-		expect(container.textContent).toContain("MEMORY.md");
-		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-manage-back]")?.click());
+		expect(container.querySelector(".gui-mem") === null).toBe(false);
+		await act(async () => {
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
 		await flush();
+		expect(container.querySelector(".gui-mem") === null).toBe(true);
 		const knowledge = container.querySelector<HTMLButtonElement>("[data-bot-manage-knowledge]");
 		await act(async () => knowledge?.click());
 		await flush();

@@ -5030,6 +5030,13 @@ export function ChatView({
 				onToggleFocus,
 				onBtw: q => setBtwQuestion(q),
 				botId: sessionBotId ?? roomId ?? null,
+				// Voice conversation (bot lane): talk instead of type — dictation
+				// sends, replies are read aloud. Only where a voice surface exists.
+				voiceMode: (agentRole.id === "bot" || agentRole.id === "group") && voiceAvailable() ? voiceMode : undefined,
+				onToggleVoiceMode:
+					(agentRole.id === "bot" || agentRole.id === "group") && voiceAvailable()
+						? () => setVoiceMode(value => !value)
+						: undefined,
 				// /new-part: archive this part and continue in a fresh one (the
 				// daemon refuses while streaming/pending approval — say so).
 				onNewPart: () => {
@@ -5193,23 +5200,9 @@ export function ChatView({
 														</span>
 													</button>
 												)}
-												{/* Voice conversation (bot lane): talk instead of type —
-												 *  dictation sends, replies are read aloud. Only where a
-												 *  voice surface exists on this machine. */}
-												{(agentRole.id === "bot" || agentRole.id === "group") && voiceAvailable() ? (
-													<div className="gui-surface-mode">
-														<button
-															type="button"
-															aria-pressed={voiceMode}
-															className={`gui-surface-mode-btn${voiceMode ? " gui-surface-mode-btn--on" : ""}`}
-															title={t("agents.voiceMode")}
-															onClick={() => setVoiceMode(value => !value)}
-														>
-															<Icon name="mic" className="h-3 w-3" />
-															{t("agents.voiceMode")}
-														</button>
-													</div>
-												) : null}
+												{/* Voice conversation lives in the composer beside the
+												 *  dictation mic (Rakazo/GrokBot parity) — a header chip
+												 *  read as a stray label, not a call control. */}
 												{/* Layer-3: Chat | Canvas 顶层切换(canvas = 会话树地图)。
 												 *  bot 与房间会话是单线对话：没有分支可画，也没有 leaf 可切，
 												 *  所以切换器在这里没有第二个选项。 */}
@@ -5458,7 +5451,10 @@ export function ChatView({
 												}
 												activePathIds={onPathIds ?? undefined}
 											/>
-											{onToggleSessionInfo && (
+											{/* The session info card has no seat in the bot lane (its
+											 * facts are a coding workspace's), so its toggle goes too —
+											 * a button onto an absent card is a dead control. */}
+											{onToggleSessionInfo && toolLaneOf(agentRole) !== "bot" && (
 												<button
 													type="button"
 													className="gui-chat-info-toggle"

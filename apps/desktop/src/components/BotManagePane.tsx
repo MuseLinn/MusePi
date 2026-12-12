@@ -50,25 +50,27 @@ import { AVATAR_PRESETS } from "./avatar-presets";
 import { BotComputerPane } from "./BotComputerPane";
 import { BotLibraryPane } from "./BotLibraryPane";
 import { BotPermissionPane } from "./BotPermissionPane";
-import { ComputerWindow } from "./ComputerWindow";
+import { type ComputerTabId, ComputerWindow } from "./ComputerWindow";
+import { MemoryDialog } from "./MemoryDialog";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 
 /**
- * The four questions a person comes to this panel with, in the order they ask
- * them: what is it (details), what does it keep (library), what may it do
- * without asking (permission), what can it touch (computer).
+ * Two tabs under the pinned hero (DS-Bot / OpenMausBot IA): avatar, name and
+ * title on top, the strip below controlling the body.
  *
- * Permission is its own tab rather than a row inside details because it is a
- * decision with consequences: a row that opens a page made it look like a
- * setting nobody needed to read. On its own strip it carries both the tiers
- * and the history of decisions already taken.
+ * - **Details** is the first page: identity rows, then permission, memory,
+ *   routines and the computer entry — the facts a person checks before
+ *   trusting the bot with a task (DS puts permission and memory counts on
+ *   this page; OMB puts the computer entry here too). Memory opens the
+ *   summary dialog; the computer entry pushes the computer page.
+ * - **Library** is what the bot produced in conversation: files and learned
+ *   skills, searchable and sortable (OpenMausBot/GrokBot). It is NOT memory —
+ *   the summary the prompt carries lives behind the details memory row.
  */
 const TABS = [
 	{ id: "details", labelKey: "agents.botManageTabDetails" },
 	{ id: "library", labelKey: "agents.botManageTabLibrary" },
-	{ id: "permission", labelKey: "agents.botManageTabPermission" },
-	{ id: "computer", labelKey: "agents.botManageTabComputer" },
 ] as const;
 
 type BotTab = (typeof TABS)[number]["id"];
@@ -159,7 +161,6 @@ export function BotManagePane({
 	activeTools,
 	approvalWaiting = false,
 	onComputerChanged,
-	onOpenRoutines,
 	onSaved,
 	onOpenKnowledge,
 }: {
@@ -181,8 +182,6 @@ export function BotManagePane({
 	approvalWaiting?: boolean;
 	/** The daemon accepted a new computer-tool state. */
 	onComputerChanged?(enabled: boolean): void;
-	/** Open the task center for routines. */
-	onOpenRoutines?(): void;
 	onSaved?(next: BotIdentity): void;
 	/** Open the existing notes / knowledge tab in this column. */
 	onOpenKnowledge?(): void;
@@ -195,6 +194,10 @@ export function BotManagePane({
 	const [computerWindowOpen, setComputerWindowOpen] = useState(false);
 	const [computerPlace, setComputerPlace] = useState<ComputerPlace>("auto");
 	const [page, setPage] = useState<BotManagePage>({ id: "home" });
+	const [memoryDialogOpen, setMemoryDialogOpen] = useState(false);
+	/** The computer page pushed over details (OMB: entry row on page one). */
+	const [computerOpen, setComputerOpen] = useState(false);
+	const [computerWindowTab, setComputerWindowTab] = useState<ComputerTabId>("home");
 
 	// The preview frame, read from the running computer call. Shared between the
 	// tab's stage and the full window so both show the same instant — two
@@ -394,9 +397,19 @@ export function BotManagePane({
 		}
 	};
 
+	/** The workplace and the tool's availability are one decision, not two:
+	 *  `off` really turns the tool off, and any other choice needs it on.
+	 *  Leaving them able to disagree is how a bar says "off" while the agent
+	 *  keeps driving. Shared by the tiles here and in the full window. */
+	const changeComputerPlace = (next: ComputerPlace): void => {
+		setComputerPlace(next);
+		void setComputer(next !== "off");
+	};
+
 	const openAppear = (): void => {
 		snapshot.current = { avatar: bot.avatar ?? "", color: bot.color ?? "" };
 		setAppearOpen(true);
+		setComputerOpen(false);
 		setPage({ id: "home" });
 	};
 
@@ -520,6 +533,45 @@ export function BotManagePane({
 		</header>
 	);
 
+	/** Permission on the first page (DS parity): the tiers and the decision
+	 *  history ride the details home instead of owning a tab. */
+	const permissionSection = (
+		<BotPermissionPane
+			rpc={rpc}
+			botId={bot.id}
+			value={bot.permission}
+			sessionId={sessionId}
+			busy={busy}
+			onChange={next => void writeField({ permission: next })}
+		/>
+	);
+
+	/** The computer entry (OMB parity): one row on the first page, status on
+	 *  its face; clicking pushes the computer page. */
+	const computerSection = (
+		<section className="bm-section" data-bot-computer-entry="">
+			<div className="bm-section-label">{t("agents.botComputerSection")}</div>
+			<div className="bm-card">
+				<button
+					type="button"
+					className="bm-row"
+					data-bot-computer-open-entry=""
+					onClick={() => setComputerOpen(true)}
+				>
+					<span className="bm-row-label">{t("agents.botComputerTitle", { name: bot.name })}</span>
+					<span className="bm-row-value">
+						{preview.live
+							? t("agents.botComputerEntryRunning")
+							: computerOn
+								? t("agents.botComputerEntryIdle")
+								: t("agents.botComputerEntryOff")}
+					</span>
+					<ChevronRight size={16} aria-hidden className="bm-row-go" />
+				</button>
+			</div>
+		</section>
+	);
+
 	const modelField = (
 		<div className="bm-row bm-row--field" data-bot-manage-model="">
 			<Sparkles size={16} className="bm-row-icon" aria-hidden />
@@ -595,11 +647,12 @@ export function BotManagePane({
 			data-bot-manage={bot.id}
 			data-bot-appear-open={appearOpen ? "true" : "false"}
 		>
-			{/* The tab strip never unmounts. Opening the look picker used to
-			 * replace the WHOLE pane — tabs included — with hero+picker, so
-			 * changing the face transported the person out of the section they
-			 * were in. The strip stays; only the body below it swaps, and
-			 * switching tabs closes the picker. */}
+			{/* Hero pinned on top, tabs below it (DS-Bot / OpenMausBot IA): the
+			 * face, name and title never leave while the body swaps. The tab
+			 * strip never unmounts either — opening the look picker swaps only
+			 * the body, so changing the face does not transport the person out
+			 * of the section they were in. */}
+			{hero}
 			<div className="gui-bot-manage-tabs">
 				<Segmented<BotTab>
 					value={tab}
@@ -614,6 +667,7 @@ export function BotManagePane({
 					onChange={next => {
 						setTab(next);
 						setAppearOpen(false);
+						setComputerOpen(false);
 					}}
 					ariaLabel={t("agents.botManageTabs")}
 					className="gui-seg--wide"
@@ -621,52 +675,83 @@ export function BotManagePane({
 			</div>
 
 			{appearOpen ? (
-				<>
-					{hero}
-					<BotAppearancePicker
-						preset={face.preset}
-						style={face.style}
-						seed={face.seed}
-						color={tintColor}
-						photoSrc={photoSrc}
-						onPickPhoto={dataUrl => void uploadPhoto(dataUrl)}
-						onRemovePhoto={() => void removePhoto()}
-						onPickPreset={pickPreset}
-						onPickStyle={id =>
-							void writeLook({ avatar: encodeBotAvatar(face.preset, face.seed, bot.id, id), color: tintColor })
-						}
-						onPickColor={pickColor}
-						onRandom={shuffle}
-						onReset={() => void writeLook(snapshot.current)}
-						onDone={() => setAppearOpen(false)}
-					/>
-				</>
+				<BotAppearancePicker
+					preset={face.preset}
+					style={face.style}
+					seed={face.seed}
+					color={tintColor}
+					photoSrc={photoSrc}
+					onPickPhoto={dataUrl => void uploadPhoto(dataUrl)}
+					onRemovePhoto={() => void removePhoto()}
+					onPickPreset={pickPreset}
+					onPickStyle={id =>
+						void writeLook({ avatar: encodeBotAvatar(face.preset, face.seed, bot.id, id), color: tintColor })
+					}
+					onPickColor={pickColor}
+					onRandom={shuffle}
+					onReset={() => void writeLook(snapshot.current)}
+					onDone={() => setAppearOpen(false)}
+				/>
 			) : tab === "details" ? (
 				<>
-					{page.id !== "home" ? (
-						<button
-							type="button"
-							className="gui-btn bm-pane-back"
-							data-bot-manage-back=""
-							onClick={() => setPage(parentManagePage(page))}
-						>
-							<ChevronLeft size={16} aria-hidden />
-							{botManageTitle(page, bot.name)}
-						</button>
-					) : null}
-					<BotManagePages
-						bot={bot}
-						rpc={call}
-						page={page}
-						onNavigate={setPage}
-						onSaved={next => onSaved?.(next as BotIdentity)}
-						onOpenKnowledge={onOpenKnowledge}
-						hero={page.id === "home" ? hero : undefined}
-						modelField={modelField}
-						presetField={presetField}
-						workspaceField={workspaceField}
-					/>
-					{page.id === "home" && connectors && connectors.length > 0 && (
+					{computerOpen && page.id === "home" ? (
+						<>
+							<button
+								type="button"
+								className="gui-btn bm-pane-back"
+								data-bot-computer-back=""
+								onClick={() => setComputerOpen(false)}
+							>
+								<ChevronLeft size={16} aria-hidden />
+								{t("agents.botComputerTitle", { name: bot.name })}
+							</button>
+							<BotComputerPane
+								rpc={rpc}
+								botName={bot.name}
+								sessionId={sessionId}
+								enabled={computerOn}
+								busy={busy}
+								activeTools={activeTools}
+								place={computerPlace}
+								onPlaceChange={changeComputerPlace}
+								onOpenWindow={tab => {
+									setComputerWindowTab(tab ?? "home");
+									setComputerWindowOpen(true);
+								}}
+								onToggle={next => void setComputer(next)}
+							/>
+						</>
+					) : (
+						<>
+							{page.id !== "home" ? (
+								<button
+									type="button"
+									className="gui-btn bm-pane-back"
+									data-bot-manage-back=""
+									onClick={() => setPage(parentManagePage(page))}
+								>
+									<ChevronLeft size={16} aria-hidden />
+									{botManageTitle(page, bot.name)}
+								</button>
+							) : null}
+							<BotManagePages
+								bot={bot}
+								rpc={call}
+								page={page}
+								onNavigate={setPage}
+								onSaved={next => onSaved?.(next as BotIdentity)}
+								onOpenKnowledge={onOpenKnowledge}
+								hideHero
+								onOpenMemorySummary={() => setMemoryDialogOpen(true)}
+								permissionSection={permissionSection}
+								computerSection={computerSection}
+								modelField={modelField}
+								presetField={presetField}
+								workspaceField={workspaceField}
+							/>
+						</>
+					)}
+					{page.id === "home" && !computerOpen && connectors && connectors.length > 0 && (
 						<div className="mt-3 flex flex-col gap-1.5">
 							<div className="gui-group-label px-2">{t("agents.botConnectorsTitle")}</div>
 							{connectors.map(server => {
@@ -700,30 +785,11 @@ export function BotManagePane({
 					botId={bot.id}
 					onOpenFile={name => {
 						setTab("details");
+						setComputerOpen(false);
 						setPage({ id: "memory-file", name });
 					}}
-					onOpenRoutines={onOpenRoutines}
 				/>
-			) : tab === "permission" ? (
-				<BotPermissionPane
-					rpc={rpc}
-					botId={bot.id}
-					value={bot.permission}
-					sessionId={sessionId}
-					busy={busy}
-					onChange={next => void writeField({ permission: next })}
-				/>
-			) : (
-				<BotComputerPane
-					rpc={rpc}
-					sessionId={sessionId}
-					enabled={computerOn}
-					busy={busy}
-					activeTools={activeTools}
-					onOpenWindow={() => setComputerWindowOpen(true)}
-					onToggle={next => void setComputer(next)}
-				/>
-			)}
+			) : null}
 
 			{/* The full window rides OVER the panel rather than inside its tab
 			 * body: it is a surface of its own, and mounting it in the scroller
@@ -737,6 +803,7 @@ export function BotManagePane({
 					aria-label={t("tools.computerWindowTitle")}
 				>
 					<ComputerWindow
+						initialTab={computerWindowTab}
 						botName={bot.name}
 						control={controlOf(activeTools, approvalWaiting)}
 						frame={preview.frame}
@@ -744,20 +811,23 @@ export function BotManagePane({
 						cwd={bot.workspace ?? null}
 						place={computerPlace}
 						busy={busy}
-						onPlaceChange={next => {
-							setComputerPlace(next);
-							// The workplace and the tool's availability are one
-							// decision, not two: `off` really turns the tool off,
-							// and any other choice needs it on. Leaving them able
-							// to disagree is how a bar says "off" while the agent
-							// keeps driving.
-							void setComputer(next !== "off");
-						}}
+						onPlaceChange={changeComputerPlace}
 						onStop={() => void setComputer(false)}
 						onClose={() => setComputerWindowOpen(false)}
 					/>
 				</div>
 			) : null}
+
+			{/* Memory summary dialog (DS parity): the details memory row opens
+			 * it; the summary is derived text over the same entries. */}
+			<MemoryDialog
+				open={memoryDialogOpen}
+				onClose={() => setMemoryDialogOpen(false)}
+				rpc={rpc}
+				botId={bot.id}
+				sessionId={sessionId}
+				name={bot.name}
+			/>
 		</div>
 	);
 }
