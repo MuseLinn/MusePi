@@ -13,21 +13,24 @@ import {
 } from "../../src/presets/resolve";
 
 /**
- * Chat's minimal preset is defined by what it removes (DSH minimal parity: the
- * keep-set is the shell and the persona). The removal rides the per-tool
- * denylist through the mode-settings override, so the contract spans two
- * subsystems: the template must name the denylist, and createTools must honour
- * it after the override lands in the session's settings. A template change
- * alone would be decoration; these cases prove the tools actually leave the
- * slate.
+ * Chat is defined by what it removes from the workspace slate (DSH chat-preset
+ * parity: the keep-set is the shell, ask and web_search, and compaction stays
+ * on for long conversations). The removal rides the per-tool denylist through
+ * the mode-settings override, so the contract spans two subsystems: the
+ * template must name the denylist, and createTools must honour it after the
+ * override lands in the session's settings. A template change alone would be
+ * decoration; these cases prove the tools actually leave the slate.
  */
 describe("chat preset tool narrowing", () => {
 	it("names the denylist in its settings override", () => {
 		const denylist = BUILTIN_MODE_TEMPLATES.chat?.settings?.["tools.disabled"];
 		expect(Array.isArray(denylist)).toBe(true);
-		// The keep-set: shell and the one tool a conversation can need.
+		// The keep-set: shell, the one tool a conversation can need, and the web.
 		expect(denylist as string[]).not.toContain("bash");
 		expect(denylist as string[]).not.toContain("ask");
+		expect(denylist as string[]).not.toContain("web_search");
+		// Compaction stays enabled: a long chat compacts instead of overflowing.
+		expect(BUILTIN_MODE_TEMPLATES.chat?.settings?.["compaction.enabled"]).not.toBe(false);
 		// Everything else in the builtin slate goes.
 		expect(denylist as string[]).toContain("read");
 		expect(denylist as string[]).toContain("write");
@@ -40,7 +43,7 @@ describe("chat preset tool narrowing", () => {
 		// A builtin that is neither in the keep-set nor in the denylist fails here:
 		// the chat slate grows silently otherwise, which is how the secret tools
 		// slipped in before revision 12.
-		const keep = new Set(["bash", "ask"]);
+		const keep = new Set(["bash", "ask", "web_search"]);
 		for (const name of Object.keys(BUILTIN_TOOLS)) {
 			if (!keep.has(name)) expect(denylist).toContain(name);
 		}
@@ -69,16 +72,21 @@ describe("chat preset tool narrowing", () => {
 		expect(rev12?.settings?.["tools.disabled"]).toContain("request_secret");
 		expect(rev12?.settings?.["tools.disabled"]).not.toContain("present");
 		expect(rev12?.settings?.["tools.disabled"]).not.toContain("request_login");
-		expect(BUILTIN_TEMPLATE_REVISION).toBe(13);
+		const rev13 = LEGACY_TEMPLATES[13]?.chat;
+		expect(rev13).toBeDefined();
+		expect(rev13?.settings?.["compaction.enabled"]).toBe(false);
+		expect(rev13?.settings?.["tools.disabled"]).toContain("web_search");
+		expect(rev13?.settings?.["tools.disabled"]).toContain("request_login");
+		expect(BUILTIN_TEMPLATE_REVISION).toBe(14);
 	});
 
-	it("upgrades an unedited revision-12 chat file and denies recently added tools", () => {
-		const rev12 = LEGACY_TEMPLATES[12]?.chat;
-		if (!rev12) throw new Error("revision 12 chat snapshot is missing");
+	it("upgrades an unedited revision-13 chat file to the web-capable recipe", () => {
+		const rev13 = LEGACY_TEMPLATES[13]?.chat;
+		if (!rev13) throw new Error("revision 13 chat snapshot is missing");
 		const dir = mkdtempSync(path.join(os.tmpdir(), "musepi-chat-preset-"));
 		try {
 			const file = modeFilePath(dir, "chat");
-			writeFileSync(file, `${JSON.stringify({ ...rev12, builtinRevision: 12 }, null, 2)}\n`, "utf8");
+			writeFileSync(file, `${JSON.stringify({ ...rev13, builtinRevision: 13 }, null, 2)}\n`, "utf8");
 
 			ensureModeTemplates(dir);
 
@@ -89,6 +97,8 @@ describe("chat preset tool narrowing", () => {
 			expect(upgraded.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
 			expect(upgraded.settings["tools.disabled"]).toContain("present");
 			expect(upgraded.settings["tools.disabled"]).toContain("request_login");
+			expect(upgraded.settings["tools.disabled"]).not.toContain("web_search");
+			expect(upgraded.settings["compaction.enabled"]).toBeUndefined();
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -109,6 +119,7 @@ describe("chat preset tool narrowing", () => {
 		const tools = (await createTools(session)).map(tool => tool.name);
 
 		expect(tools).toContain("bash");
+		expect(tools).toContain("web_search");
 		// `ask` is a conditional factory (createIf) and its condition is false for
 		// this bare stub session, so the assertion here is about the denylist —
 		// the tools it names are absent — not about the keep-set being complete.

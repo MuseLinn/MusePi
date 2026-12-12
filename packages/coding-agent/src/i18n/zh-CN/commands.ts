@@ -1402,7 +1402,7 @@ export const commands = {
 	"preset work name": "工作模式",
 	"preset work description": "默认工作预设:完整工具集、无提示词覆盖(未启用预设时的行为)",
 	"preset chat name": "对话模式",
-	"preset chat description": "极简对话:仅内置核心工具 + 固定 prompt + 无压缩",
+	"preset chat description": "对话模式:联网搜索 + 固定 prompt + 日期提醒 + 压缩",
 	"preset design name": "设计模式",
 	"preset design description": "设计模式:全量工具 + 设计师 persona(视觉方案优先)",
 	"preset creator name": "创造模式",

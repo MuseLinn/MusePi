@@ -361,20 +361,21 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 	chat: {
 		id: "chat",
 		label: "Chat",
-		description: "极简对话:仅核心对话工具 + 固定 prompt + 无压缩",
+		description: "对话模式:联网搜索 + 固定 prompt + 日期提醒 + 压缩",
 		modelRole: "fast",
 		extensions: [],
 		promptComplete: true,
 		runtimeContext: false,
 		plugins: [{ name: "musepi-preset-chat" }],
 		settings: {
-			"compaction.enabled": false,
-			// DSH minimal parity (web-app/presets/minimal.patch.yml): a minimal
-			// preset is defined by what it removes, and its keep-set there is the
-			// shell plus the persona. Here the keep-set is the shell and the one
-			// tool a heads-down conversation can need (ask); everything else in
-			// the builtin slate is denied through the per-tool denylist, which the
-			// mode-settings override reaches before createTools builds the slate.
+			// DSH chat-preset parity (web-app/presets/chat.patch.yml): a chat is
+			// defined by what it removes from the workspace slate, but it keeps
+			// the web and compaction a long conversation needs. The keep-set is
+			// the shell, the one tool a heads-down conversation can need (ask)
+			// and web_search; everything else in the builtin slate is denied
+			// through the per-tool denylist, which the mode-settings override
+			// reaches before createTools builds the slate. The date line itself
+			// is the preset-chat plugin's per-turn reminder, not a setting.
 			"tools.disabled": [
 				"read",
 				"edit",
@@ -403,7 +404,6 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 				"knowledge",
 				"notify_user",
 				"todo",
-				"web_search",
 				"write",
 				"board",
 				"widget",
@@ -442,7 +442,7 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 };
 
 /** 内置模板修订号:内置模板内容变更后递增(见 ensureModeTemplates 的升级规则)。 */
-export const BUILTIN_TEMPLATE_REVISION = 13;
+export const BUILTIN_TEMPLATE_REVISION = 14;
 
 /**
  * 历史修订的形状 —— 升级比对链。ensureModeTemplates 只在"文件内容仍等于
@@ -922,6 +922,70 @@ export const LEGACY_TEMPLATES: Record<number, Record<string, ModeDefinition>> = 
 					"connector_catalog",
 					"request_secret",
 					"list_secrets",
+				],
+			},
+		},
+	},
+	// v13 存档:极简 chat(关压缩、deny web_search)——v14 起对齐 dsh chat 预设。
+	13: {
+		chat: {
+			id: "chat",
+			label: "Chat",
+			description: "极简对话:仅核心对话工具 + 固定 prompt + 无压缩",
+			modelRole: "fast",
+			extensions: [],
+			promptComplete: true,
+			runtimeContext: false,
+			plugins: [{ name: "musepi-preset-chat" }],
+			settings: {
+				"compaction.enabled": false,
+				"tools.disabled": [
+					"read",
+					"edit",
+					"ast_grep",
+					"ast_edit",
+					"debug",
+					"eval",
+					"github",
+					"glob",
+					"grep",
+					"lsp",
+					"inspect_image",
+					"browser",
+					"computer",
+					"checkpoint",
+					"rewind",
+					"security_scan",
+					"task",
+					"process",
+					"job_list",
+					"job_kill",
+					"job_output",
+					"send_message",
+					"list_agents",
+					"check_inbox",
+					"knowledge",
+					"notify_user",
+					"todo",
+					"web_search",
+					"write",
+					"board",
+					"widget",
+					"memory_edit",
+					"retain",
+					"recall",
+					"reflect",
+					"learn",
+					"manage_skill",
+					"connector_catalog",
+					"request_secret",
+					"list_secrets",
+					"present",
+					"office_render",
+					"office_convert",
+					"office_recalculate",
+					"workflow",
+					"request_login",
 				],
 			},
 		},

@@ -112,7 +112,7 @@ describe("preset composition owns selection, packages own persona text", () => {
 		}
 		// A resolve over the real definition must not resurrect the old text.
 		expect(resolveMode("design", modeId => BUILTIN_MODE_TEMPLATES[modeId]).prompt).toEqual([]);
-		expect(BUILTIN_TEMPLATE_REVISION).toBe(13);
+		expect(BUILTIN_TEMPLATE_REVISION).toBe(14);
 	});
 
 	it("keeps each persona's text in its own package Markdown", () => {
@@ -159,6 +159,8 @@ describe("preset composition owns selection, packages own persona text", () => {
 		const registered: Array<{ name: string; order: number; text: string }> = [];
 		const api = {
 			setLabel: () => {},
+			on: () => () => {},
+			session: { on: () => () => {} },
 			prompts: {
 				register: (section: { name: string; order: number; text: unknown }) => {
 					if (typeof section.text === "string") registered.push({ ...section, text: section.text });
