@@ -1,6 +1,9 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
+import { setLocale } from "@musepi/client-core";
 import {
+	builtinDescription,
+	builtinDisplayName,
 	heldBackPluginsFor,
 	isHeldBackOfficial,
 	isPluginLaneEntry,
@@ -128,6 +131,30 @@ describe("plugin surface layering", () => {
 		expect(packageLabelOf(a)).toBe("musepi-voice");
 		// 没有 packagePath 的模块自成一组，不会被别的模块误并。
 		expect(packageKeyOf(solo)).toBe(solo.id);
+	});
+
+	it("resolves builtin display text from the package's own locale first", () => {
+		setLocale("zh-CN");
+		try {
+			const localized = builtin({
+				id: "musepi-voice",
+				name: "voice",
+				displayName: "MusePi Voice",
+				description: "Voice bundle",
+				displayNameI18n: { en: "MusePi Voice", "zh-CN": "MusePi 语音" },
+				descriptionI18n: { en: "Voice bundle", "zh-CN": "语音包" },
+			});
+			expect(builtinDisplayName(localized)).toBe("MusePi 语音");
+			expect(builtinDescription(localized)).toBe("语音包");
+			// 没有自带文案的旧注册表单元仍走 GUI 覆盖表（ext builtin shell 有现成译文）。
+			const legacy = builtin({ id: "shell", name: "shell", displayName: "Shell" });
+			expect(builtinDisplayName(legacy)).toBe("MusePi 桌面外壳");
+			// 两者皆无时回退 daemon 原文，不留空。
+			const bare = builtin({ id: "zzz-none", name: "zzz-none", displayName: "Zzz None" });
+			expect(builtinDisplayName(bare)).toBe("Zzz None");
+		} finally {
+			setLocale("en-US");
+		}
 	});
 
 	it("counts what the pane can show, without double-counting packaged modules", () => {

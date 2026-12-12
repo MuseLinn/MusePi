@@ -1,12 +1,17 @@
 import type { RpcClient } from "@musepi/client-core";
-import { SearchField, t } from "@musepi/client-core";
+import { getLocaleSnapshot, SearchField, t } from "@musepi/client-core";
 import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
-import { coerceConfigValues } from "@musepi/pi-wire";
+import { coerceConfigValues, resolveLocalizedText } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { type ExternalExecutableProbeResult, externalAgentBinary } from "../lib/external-agent-config";
 import { readPluginPackages } from "../lib/plugin-management";
 import { useConfirm } from "../lib/prompt-dialog";
-import { type ExtensionItem, useExtensionRegistry } from "../lib/slot-host";
+import {
+	type ExtensionItem,
+	extensionDescription,
+	extensionDisplayName,
+	useExtensionRegistry,
+} from "../lib/slot-host";
 import { ConfigFormRenderer } from "./ConfigFormRenderer";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { PluginDetailDialog } from "./PluginDetailDialog";
@@ -250,18 +255,31 @@ export function builtinText(key: string): string | null {
 	return label === key ? null : label;
 }
 
-/** 内置插件单元的 GUI 侧 i18n 覆盖：builtin-registry 的 displayName/
- *  description 是 daemon 硬编码英文原文，GUI 按 `ext builtin <name>[ desc]`
- *  键查译文，未命中回退原文（与 kindTag 同模式，不改 daemon 避免
- *  TUI/GUI 双端分叉）。 */
-export function builtinDisplayName(e: ExtensionItem): string {
-	if (!e.builtin) return e.displayName || e.name;
-	return builtinText(`ext builtin ${e.name}`) ?? e.displayName ?? e.name;
+/** 内置插件单元的显示名解析：包自带的本地化文案（daemon `locale/*.json`
+ *  按语言分列下发）优先；没有自带文案的旧 builtin-registry 单元再查 GUI
+ *  覆盖表 `ext builtin <name>[ desc]`（与 kindTag 同模式，不改 daemon 避免
+ *  TUI/GUI 双端分叉）；最后回退 daemon 原文。非内置条目同样先走本地化。 */
+export function builtinDisplayName(e: ExtensionItem, locale: string = getLocaleSnapshot()): string {
+	// 包自带的本地化文案（daemon 按语言分列下发）优先——它随包发布、随包更新；
+	// GUI 覆盖表只为没有自带文案的旧注册表单元兜底。此前这里只查覆盖表，
+	// 所有带 locale 文件的内置插件在中文界面下都显示英文 label。
+	const localized = e.displayNameI18n ? resolveLocalizedText(e.displayNameI18n, locale) : undefined;
+	if (localized) return localized;
+	if (e.builtin) {
+		const override = builtinText(`ext builtin ${e.name}`);
+		if (override) return override;
+	}
+	return extensionDisplayName(e, locale);
 }
 
-export function builtinDescription(e: ExtensionItem): string | undefined {
-	if (!e.builtin) return e.description;
-	return builtinText(`ext builtin ${e.name} desc`) ?? e.description;
+export function builtinDescription(e: ExtensionItem, locale: string = getLocaleSnapshot()): string | undefined {
+	const localized = e.descriptionI18n ? resolveLocalizedText(e.descriptionI18n, locale) : undefined;
+	if (localized) return localized;
+	if (e.builtin) {
+		const override = builtinText(`ext builtin ${e.name} desc`);
+		if (override) return override;
+	}
+	return extensionDescription(e, locale);
 }
 
 /**
