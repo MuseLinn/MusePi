@@ -344,6 +344,188 @@ const scenarios = {
 		},
 	},
 
+	// The integrated island body expanding: pill row + deck in ONE surface.
+	// The regression this guards: body width must morph WITH the height
+	// spring when the pod opens (not snap wide first), and the height spring
+	// must run to completion (not stop halfway and jump).
+	"island-body-animate": {
+		capture: "body",
+		steps: [
+			{ waitMs: 600 },
+			{ hover: '[data-goal-preview-button="island"]' },
+			{ waitMs: 1300 },
+			{ hover: '[data-goal-preview-button="composer"]' },
+			{ waitMs: 1000 },
+		],
+		async render(root: HTMLElement) {
+			const { GoalSurfacePreview } = await import("../../src/components/GoalSurfacePreview");
+			const stubRpc = {
+				request: async (method: string, params: { keys?: string[] }) => {
+					if (method === "settings.get") return { "goal.surface": "island" };
+					if (params?.keys) return {};
+					return {};
+				},
+				addEventListener: () => () => {},
+			};
+			await mount(
+				<div style={{ background: "var(--bg)", width: 900, padding: 16 } as CSSProperties}>
+					<GoalSurfacePreview rpc={stubRpc as never} />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 400));
+		},
+		async measure(body: ParentNode) {
+			const banner = body.querySelector<HTMLElement>("[data-goal-banner]");
+			return {
+				bannerHeight: banner ? Math.round(banner.getBoundingClientRect().height) : null,
+				bodyPresent: body.querySelector(".gui-agent-island-body") !== null,
+			};
+		},
+		expect: {
+			bannerHeight: 132,
+			bodyPresent: true,
+		},
+	},
+
+	// Every live activity in one deck: approvals/asks jump rows, todo/jobs/
+	// works/learning/goal panels, memory + connection pods. The steps walk the
+	// expandable ones open one at a time (single-open, like the real island).
+	"island-activities": {
+		capture: "body",
+		steps: [
+			{ waitMs: 500 },
+			{ click: '.gui-island-pod[data-pod="todo"]' },
+			{ waitMs: 900 },
+			{ click: '.gui-island-pod[data-pod="jobs"]' },
+			{ waitMs: 900 },
+			{ click: '.gui-island-pod[data-pod="works"]' },
+			{ waitMs: 900 },
+			{ click: '.gui-island-pod[data-pod="learning"]' },
+			{ waitMs: 900 },
+			{ click: '.gui-island-pod[data-pod="session-goal"]' },
+			{ waitMs: 1100 },
+		],
+		async render(root: HTMLElement) {
+			const { useState } = await import("react");
+			const { IslandDeck } = await import("../../src/components/agent-island/island-deck");
+			const podsMod = await import("../../src/components/agent-island/island-pods");
+			const stubRpc = {
+				request: async () => ({
+					enabled: true,
+					objective: "Ship the 0.8.0 release notes",
+					status: "active",
+					tokensUsed: 123400,
+					tokenBudget: 200000,
+					timeUsedSeconds: 754,
+				}),
+				addEventListener: () => () => {},
+			};
+			function ActivitiesDeck(): React.ReactNode {
+				const [openId, setOpenId] = useState<string | null>(null);
+				const pods = [
+					podsMod.approvalsIslandPod({ count: 1, onJump: () => {} }),
+					podsMod.asksIslandPod({ count: 1, onJump: () => {} }),
+					podsMod.todoIslandPod({
+						phases: [
+							{
+								name: "Ship",
+								done: 0,
+								total: 2,
+								tasks: [
+									{ content: "write the pod", status: "in_progress" },
+									{ content: "verify the morph", status: "pending" },
+								],
+							},
+						] as never,
+						total: 2,
+						done: 0,
+						hasActive: true,
+						current: "write the pod",
+						appendText: "",
+						onAppendChange: () => {},
+						onOp: () => {},
+					}),
+					podsMod.jobsIslandPod({
+						running: [
+							{ id: "job-1", type: "bash", status: "running", label: "bun test", startTime: Date.now() },
+						] as never,
+						now: Date.now(),
+						onCancel: () => {},
+						onDetails: () => {},
+					}),
+					podsMod.worksIslandPod({
+						works: [
+							{
+								id: "w2-aa",
+								fromBotId: "chief",
+								toBotId: "writer",
+								fromName: "Chief",
+								toName: "Writer",
+								task: "做 A 版海报",
+								status: "running",
+								question: "尺寸用多大？",
+								createdAt: 1,
+								updatedAt: 2,
+							},
+						],
+						nudges: {},
+						onNudgeChange: () => {},
+						onCancel: () => {},
+						onResume: () => {},
+						onAbandon: () => {},
+						onNudge: () => {},
+						onOpenBotChat: () => {},
+					}),
+					podsMod.sessionGoalIslandPod({
+						detail: {
+							enabled: true,
+							objective: "Ship the 0.8.0 release notes",
+							status: "active",
+							tokensUsed: 123400,
+							tokenBudget: 200000,
+							timeUsedSeconds: 754,
+						},
+						rpc: stubRpc as never,
+						sessionId: "preview",
+						onChanged: () => {},
+						onClose: () => setOpenId(null),
+					}),
+					podsMod.learningIslandPod({
+						items: [
+							{
+								id: "learn-aa",
+								action: "create",
+								name: "poster-flow",
+								description: "画海报的流程：先定尺寸再排版",
+								body: "# 海报流程",
+								at: 1,
+							},
+						],
+						onDecide: () => {},
+					}),
+					podsMod.memoryIslandPod({ count: 12, onOpen: () => {} }),
+					podsMod.connectionIslandPod({ state: "closed", onReconnect: () => {} }),
+				].filter((pod): pod is NonNullable<typeof pod> => pod !== null);
+				return (
+					<div style={{ position: "relative", height: 640, background: "var(--bg)", width: 720 } as CSSProperties}>
+						<IslandDeck pods={pods} openId={openId} onToggle={id => setOpenId(open => (open === id ? null : id))} />
+					</div>
+				);
+			}
+			await mount(<ActivitiesDeck />, root);
+			await new Promise(resolve => setTimeout(resolve, 500));
+		},
+		async measure(body: ParentNode) {
+			return {
+				podRows: body.querySelectorAll(".gui-island-pod").length,
+			};
+		},
+		expect: {
+			podRows: 9,
+		},
+	},
+
 	// The asks pod: a pending questionnaire rides as a warn-toned jump row
 	// (the card itself stays docked above the composer).
 	"island-asks-pod": {
