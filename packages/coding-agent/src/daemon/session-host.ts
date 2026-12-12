@@ -4728,6 +4728,27 @@ export class DaemonSessionHost {
 			if (event.type === "agent_end") {
 				const recorder = this.#turnRecorders.get(sessionId);
 				if (recorder) {
+					// Attribution freeze (synchronous, inside the emit): queue the
+					// turn-end tree capture and pre-read tool post-images NOW, so a
+					// fast follow-up turn's mutations cannot leak into this turn's
+					// end state while finalize waits on the recorder chain. Giant
+					// grown files stay on the lazy async read (bounded sync read,
+					// same event-loop discipline as pre-image capture).
+					recorder.queueEndCapture();
+					const postImages = new Map<string, string | null>();
+					for (const absPath of recorder.pendingPaths()) {
+						try {
+							const stat = fs.statSync(absPath);
+							if (!stat.isFile()) {
+								postImages.set(absPath, null);
+								continue;
+							}
+							if (stat.size > TURN_SNAPSHOT_MAX_FILE_BYTES * 4) continue;
+							postImages.set(absPath, fs.readFileSync(absPath, "utf8"));
+						} catch {
+							postImages.set(absPath, null);
+						}
+					}
 					void recorder
 						.finalize(async absPath => {
 							try {
@@ -4735,7 +4756,7 @@ export class DaemonSessionHost {
 							} catch {
 								return null;
 							}
-						})
+						}, postImages)
 						.then(snapshot => {
 							// Journaled announcement (turn_changes_recorded): the snap-
 							// shot's durable coordinate. Published after finalize, so it

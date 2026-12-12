@@ -245,6 +245,39 @@ describe("TurnChangeRecorder", () => {
 		}
 	});
 
+	it("pre-read post-images win over the lazy reader (attribution freeze)", async () => {
+		const recorder = fastRecorder();
+		recorder.begin("/repo");
+		recorder.notePreImage("/repo/a.ts", "v1");
+		const [key] = recorder.pendingPaths();
+		expect(key).toBeTruthy();
+		const preRead = new Map<string, string | null>([[key!, "v2-turn-end"]]);
+		const snapshot = await recorder.finalize(async () => "v3-next-turn", preRead);
+		expect(snapshot?.files[0]?.modified).toBe("v2-turn-end");
+	});
+
+	it("queueEndCapture supplies the end capture finalize diffs against", async () => {
+		const startCapture: TreeCapture = { sha: "start", untracked: new Map(), oversized: new Set() };
+		const endCapture: TreeCapture = { sha: "end", untracked: new Map(), oversized: new Set() };
+		let captures = 0;
+		const seen: { end: TreeCapture | null } = { end: null };
+		const recorder = new TurnChangeRecorder({
+			numstat: fakeNumstat,
+			captureTree: async () => (++captures === 1 ? startCapture : endCapture),
+			treeDiff: async (_cwd, _start, end) => {
+				seen.end = end;
+				return [{ path: "/repo/only.txt", original: "a", modified: "b", oversized: false }];
+			},
+		});
+		recorder.begin("/repo");
+		recorder.queueEndCapture();
+		recorder.queueEndCapture(); // idempotent
+		const snapshot = await recorder.finalize(async () => null);
+		expect(snapshot?.files).toHaveLength(1);
+		expect(seen.end?.sha).toBe("end");
+		expect(captures).toBe(2);
+	});
+
 	it("caps retained turns at 20, oldest first out", async () => {
 		const recorder = fastRecorder();
 		for (let i = 0; i < 25; i += 1) {

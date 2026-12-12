@@ -334,6 +334,9 @@ interface PendingTurn {
 	oversized: Set<string>;
 	/** Whole-tree capture started at begin; awaited at finalize. */
 	treeStart: Promise<TreeCapture | null>;
+	/** Turn-end capture queued synchronously at agent_end (see
+	 *  queueEndCapture); null until queued — finalize then captures lazily. */
+	treeEnd: Promise<TreeCapture | null> | null;
 }
 
 export interface TurnChangeRecorderOptions {
@@ -427,7 +430,30 @@ export class TurnChangeRecorder {
 			pre: new Map(),
 			oversized: new Set(),
 			treeStart,
+			treeEnd: null,
 		};
+	}
+
+	/** Canonical paths tool-touched this turn, for the host's synchronous
+	 *  post-image read at agent_end (attribution freeze, see finalize). */
+	pendingPaths(): string[] {
+		const pending = this.#pending;
+		if (!pending) return [];
+		return [...pending.pre.keys(), ...pending.oversized];
+	}
+
+	/** Queue the turn-end tree capture immediately (called synchronously at
+	 *  agent_end, before finalize). The capture then runs on the chain slot
+	 *  right after the turn-start one instead of whenever finalize reaches
+	 *  the head of the chain — shrinking the window where a fast follow-up
+	 *  turn's mutations could leak into this turn's end state from
+	 *  chain-backlog duration to git spawn latency. Idempotent. */
+	queueEndCapture(): void {
+		const pending = this.#pending;
+		if (!pending || pending.treeEnd) return;
+		const treeEnd = this.#chain.then(() => this.#captureTree(pending.cwd)).catch(() => null);
+		this.#chain = treeEnd.then(() => {});
+		pending.treeEnd = treeEnd;
 	}
 
 	/** Whether a pre-image (or oversized mark) already exists for this path. */
@@ -453,12 +479,19 @@ export class TurnChangeRecorder {
 
 	/** Close the turn at agent_end: read post-images, compute exact counts,
 	 *  keep the snapshot. Returns null when nothing was touched. Runs on
-	 *  the recorder chain, after every earlier turn's recording work. */
-	async finalize(postReader: (absPath: string) => Promise<string | null>): Promise<TurnSnapshot | null> {
+	 *  the recorder chain, after every earlier turn's recording work.
+	 *  `preReadPostImages` (canonical path → text, read synchronously by the
+	 *  host at agent_end) freezes tool post-images at turn end: without it
+	 *  the lazy read could observe a fast follow-up turn's early mutation
+	 *  and attribute it to this turn. Missing keys fall back to postReader. */
+	async finalize(
+		postReader: (absPath: string) => Promise<string | null>,
+		preReadPostImages?: ReadonlyMap<string, string | null>,
+	): Promise<TurnSnapshot | null> {
 		const pending = this.#pending;
 		this.#pending = null;
 		if (!pending) return null;
-		const run = this.#chain.then(() => this.#finalizeInner(pending, postReader));
+		const run = this.#chain.then(() => this.#finalizeInner(pending, postReader, preReadPostImages));
 		this.#chain = run.then(
 			() => {},
 			() => {},
@@ -469,7 +502,10 @@ export class TurnChangeRecorder {
 	async #finalizeInner(
 		pending: PendingTurn,
 		postReader: (absPath: string) => Promise<string | null>,
+		preReadPostImages?: ReadonlyMap<string, string | null>,
 	): Promise<TurnSnapshot | null> {
+		const postImageOf = async (absPath: string): Promise<string | null> =>
+			preReadPostImages?.has(absPath) ? (preReadPostImages.get(absPath) ?? null) : postReader(absPath);
 		const displayOf = (absPath: string): string => {
 			const rel = path.relative(pending.cwd, absPath);
 			const toPosix = (p: string): string => p.split(path.sep).join("/");
@@ -491,18 +527,20 @@ export class TurnChangeRecorder {
 		// of text-less oversized files in the changed filter below.
 		const merged = new Map<string, { original: string | null; modified: string | null; oversized: boolean }>();
 		for (const [absPath, original] of pending.pre) {
-			merged.set(absPath, { original, modified: await postReader(absPath), oversized: false });
+			merged.set(absPath, { original, modified: await postImageOf(absPath), oversized: false });
 		}
 		for (const absPath of pending.oversized) {
 			if (merged.has(absPath)) continue;
-			merged.set(absPath, { original: "oversized", modified: await postReader(absPath), oversized: true });
+			merged.set(absPath, { original: "oversized", modified: await postImageOf(absPath), oversized: true });
 		}
 
 		// Whole-tree supplement: changes no tool targeted (shell, external).
 		const treeStart = await pending.treeStart.catch(() => null);
 		if (treeStart?.root) pending.root = canonicalPath(treeStart.root);
 		if (treeStart) {
-			const treeEnd = await this.#captureTree(pending.cwd).catch(() => null);
+			const treeEnd = pending.treeEnd
+				? await pending.treeEnd.catch(() => null)
+				: await this.#captureTree(pending.cwd).catch(() => null);
 			if (treeEnd) {
 				const diffs = await this.#treeDiff(pending.cwd, treeStart, treeEnd).catch(() => [] as TreeDiffEntry[]);
 				for (const diff of diffs) {
