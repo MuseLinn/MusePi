@@ -15,7 +15,14 @@
  *    chat opened from the palette sat in the workbench (coder list left,
  *    header tab on top) and switching destination left the displayed
  *    conversation behind — the interface now follows the conversation, and
- *    lane chats never become header tabs.
+ *    lane chats never become header tabs;
+ *  - switching interface opened the OTHER lane's first/latest conversation,
+ *    so returning to the workbench from the lane landed on the newest coder
+ *    chat (cold-opening a session nobody had activated — a visible stall),
+ *    and the lane opened the main bot the same way. Each interface now
+ *    remembers its own scene — empty (welcome / lane landing) or the exact
+ *    conversation it last showed — and a switch restores that scene instead
+ *    of inventing one.
  *
  * Keeping the three answers here means each one is a named, testable rule
  * instead of a lambda buried in a 6k-line component.
@@ -131,42 +138,68 @@ export function tabEligibleForRole(roleId: string | undefined): boolean {
 	return !isLaneRoleId(roleId);
 }
 
-/** Row facts `latestCoderSessionId` needs (a `session.list` projection). */
-export interface LatestCoderRow {
-	id: string;
-	roleId?: string;
-	updatedAt?: string | number;
-	timestamp?: string | number;
-	subagent?: boolean;
-	advisor?: boolean;
+/**
+ * One interface's remembered scene: the welcome/landing page (`empty`) or the
+ * exact conversation it last showed. Switching to an interface restores its
+ * scene — it never opens whatever happens to be first or newest in the other
+ * lane, which cold-opens a session nobody asked for (the stall this replaced:
+ * "go home" landed on the latest coder chat by timestamp even when the
+ * workbench had been left on the welcome page).
+ */
+export type InterfaceScene = { kind: "empty" } | { kind: "session"; id: string };
+
+/** Both interfaces' scenes. `coder` is the workbench, `lane` the bot lane. */
+export interface InterfaceScenes {
+	coder: InterfaceScene;
+	lane: InterfaceScene;
 }
 
-function rowTimeMs(value: string | number | undefined): number {
-	if (value === undefined) return 0;
-	const parsed = typeof value === "number" ? value : Date.parse(value);
-	return Number.isFinite(parsed) ? parsed : 0;
+export const EMPTY_SCENES: InterfaceScenes = { coder: { kind: "empty" }, lane: { kind: "empty" } };
+
+/**
+ * Fold one selection change into the scenes. A coder selection rewrites only
+ * the coder scene, a lane selection only the lane scene — the other
+ * interface keeps what it showed. No selection (`null`) empties the scene of
+ * the interface the shell is currently in: starting a new task empties the
+ * workbench without forgetting the lane's chat, and a lane-local clear
+ * (entering the lane on its landing) empties the lane without forgetting the
+ * workbench's. `unknown` (row not published yet) records nothing; the effect
+ * re-runs when the row lands.
+ */
+export function recordInterfaceScene(
+	scenes: InterfaceScenes,
+	input: { kind: SelectedLaneKind; selectedId: string | null; destinationId: string | null },
+): InterfaceScenes {
+	if (input.selectedId === null) {
+		return input.destinationId === "bot"
+			? scenes.lane.kind === "empty"
+				? scenes
+				: { ...scenes, lane: { kind: "empty" } }
+			: scenes.coder.kind === "empty"
+				? scenes
+				: { ...scenes, coder: { kind: "empty" } };
+	}
+	if (input.kind === "coder") {
+		return scenes.coder.kind === "session" && scenes.coder.id === input.selectedId
+			? scenes
+			: { ...scenes, coder: { kind: "session", id: input.selectedId } };
+	}
+	if (input.kind === "lane") {
+		return scenes.lane.kind === "session" && scenes.lane.id === input.selectedId
+			? scenes
+			: { ...scenes, lane: { kind: "session", id: input.selectedId } };
+	}
+	return scenes;
 }
 
 /**
- * The most recently active coder conversation — where "go home" lands when
- * the open chat is a lane chat. Switching interface switches the displayed
- * session with it; subagent/advisor rows are inspections, not places to
- * land. Null when the workbench has never held a coder chat.
+ * The scene a switch should land on: the remembered one, unless its session
+ * no longer exists (deleted elsewhere while the other interface was shown) —
+ * then the interface's empty scene, never a substitute picked from the list.
+ * `exists` answers false only when the list is known not to hold the id.
  */
-export function latestCoderSessionId(rows: Iterable<LatestCoderRow>, excludeId?: string): string | null {
-	let best: LatestCoderRow | null = null;
-	let bestAt = -1;
-	for (const row of rows) {
-		if (row.id === excludeId || isLaneRoleId(row.roleId) || row.subagent === true || row.advisor === true) {
-			continue;
-		}
-		const at = Math.max(rowTimeMs(row.updatedAt), rowTimeMs(row.timestamp));
-		if (at > bestAt) {
-			best = row;
-			bestAt = at;
-		}
-	}
-	return best?.id ?? null;
+export function resolveLandingScene(scene: InterfaceScene, exists: (id: string) => boolean): InterfaceScene {
+	return scene.kind === "session" && !exists(scene.id) ? { kind: "empty" } : scene;
 }
 
 /**

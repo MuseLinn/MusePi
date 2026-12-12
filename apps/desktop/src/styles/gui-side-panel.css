@@ -2300,6 +2300,47 @@ html.gui-vt-bot-pin .gui-bot-list {
 	font-size: var(--ui-font-size-xs);
 	line-height: 18px;
 }
+
+/* The populated lane's landing (BotLaneLanding): the bots as pickable faces
+ * under the same centred mark/title/body. A face is a button at the tile
+ * size; the name rides under it like a tile's. */
+.gui-bot-landing-faces {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px 4px;
+	max-width: 560px;
+	margin-top: 22px;
+}
+
+.gui-bot-landing-face {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	width: 95px;
+	padding: 8px 6px 6px;
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	cursor: pointer;
+}
+
+.gui-bot-landing-face:hover,
+.gui-bot-landing-face:focus-visible {
+	background: color-mix(in oklab, var(--color-text-muted) 11%, transparent);
+}
+
+.gui-bot-landing-face-name {
+	max-width: 100%;
+	overflow: hidden;
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 .gui-bot-first-compact {
 	display: flex;
 	flex-direction: column;

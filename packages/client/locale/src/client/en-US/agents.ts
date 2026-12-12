@@ -386,7 +386,10 @@ export const agents = {
 	"agents.botsFirstTitle": "No bots yet",
 	"agents.botsFirstBody":
 		"A bot is a standing assistant that talks only to you: it has a name, its own way of speaking, one continuous conversation, and never joins a project's session group.",
-	"agents.botsFirstMain": "The first bot becomes the main bot — the one this lane opens by default.",
+	"agents.botsFirstMain": "The first bot becomes the main bot.",
+	"agents.botsLandingTitle": "Pick a bot to start",
+	"agents.botsLandingBody":
+		"No conversation is open here. Choose a bot from the list on the left, or tap a face below to open theirs.",
 	"context {count}": "context {count}",
 	"transcript unavailable: {reason}": "transcript unavailable: {reason}",
 	"no transcript available": "no transcript available",

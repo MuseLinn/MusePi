@@ -3,10 +3,13 @@ import { describe, expect, it } from "bun:test";
 import {
 	botFirstRunVisible,
 	destinationForSelectedSession,
+	EMPTY_SCENES,
+	type InterfaceScenes,
 	isLaneRoleId,
 	laneNameOf,
 	laneOpenLeavesLane,
-	latestCoderSessionId,
+	recordInterfaceScene,
+	resolveLandingScene,
 	selectedSessionLaneKind,
 	tabEligibleForRole,
 } from "../src/lib/bot-lane-open";
@@ -144,18 +147,44 @@ describe("interface follows the conversation", () => {
 		expect(tabEligibleForRole(undefined)).toBe(true);
 	});
 
-	it("lands 首页 on the latest coder chat, skipping lane and inspection rows", () => {
-		const rows = [
-			{ id: "bot-1", roleId: "bot", updatedAt: "2026-12-12T10:00:00Z" },
-			{ id: "sub-1", updatedAt: "2026-12-12T11:00:00Z", subagent: true },
-			{ id: "adv-1", updatedAt: "2026-12-12T11:30:00Z", advisor: true },
-			{ id: "coder-old", updatedAt: "2026-12-11T09:00:00Z" },
-			{ id: "coder-new", timestamp: "2026-12-12T09:00:00Z" },
-		];
-		expect(latestCoderSessionId(rows)).toBe("coder-new");
-		expect(latestCoderSessionId(rows, "coder-new")).toBe("coder-old");
-		expect(latestCoderSessionId([{ id: "bot-1", roleId: "group" }])).toBeNull();
-		expect(latestCoderSessionId([])).toBeNull();
+	it("records each interface's scene without touching the other's", () => {
+		// A coder pick rewrites only the coder scene.
+		const afterCoder = recordInterfaceScene(EMPTY_SCENES, { kind: "coder", selectedId: "c1", destinationId: null });
+		expect(afterCoder.coder).toEqual({ kind: "session", id: "c1" });
+		expect(afterCoder.lane).toEqual({ kind: "empty" });
+		// A lane pick rewrites only the lane scene; the coder scene survives
+		// the trip, so going home restores c1 — not the newest coder chat.
+		const afterLane = recordInterfaceScene(afterCoder, { kind: "lane", selectedId: "b1", destinationId: "bot" });
+		expect(afterLane.lane).toEqual({ kind: "session", id: "b1" });
+		expect(afterLane.coder).toEqual({ kind: "session", id: "c1" });
+		// A newer coder pick replaces the remembered one.
+		const afterCoder2 = recordInterfaceScene(afterLane, { kind: "coder", selectedId: "c2", destinationId: null });
+		expect(afterCoder2.coder).toEqual({ kind: "session", id: "c2" });
+		expect(afterCoder2.lane).toEqual({ kind: "session", id: "b1" });
+	});
+
+	it("empties only the current interface's scene when the selection clears", () => {
+		const scenes: InterfaceScenes = {
+			coder: { kind: "session", id: "c1" },
+			lane: { kind: "session", id: "b1" },
+		};
+		// New task in the workbench: welcome there, lane memory intact.
+		const workbenchCleared = recordInterfaceScene(scenes, { kind: "unknown", selectedId: null, destinationId: null });
+		expect(workbenchCleared.coder).toEqual({ kind: "empty" });
+		expect(workbenchCleared.lane).toEqual({ kind: "session", id: "b1" });
+		// Lane-local clear (entering the lane on its landing): the mirror.
+		const laneCleared = recordInterfaceScene(scenes, { kind: "unknown", selectedId: null, destinationId: "bot" });
+		expect(laneCleared.lane).toEqual({ kind: "empty" });
+		expect(laneCleared.coder).toEqual({ kind: "session", id: "c1" });
+		// Unknown kind with a selection records nothing yet.
+		expect(recordInterfaceScene(scenes, { kind: "unknown", selectedId: "c9", destinationId: null })).toBe(scenes);
+	});
+
+	it("lands on the remembered scene, falling back to empty when it was deleted", () => {
+		const exists = (id: string) => id !== "gone";
+		expect(resolveLandingScene({ kind: "session", id: "c1" }, exists)).toEqual({ kind: "session", id: "c1" });
+		expect(resolveLandingScene({ kind: "session", id: "gone" }, exists)).toEqual({ kind: "empty" });
+		expect(resolveLandingScene({ kind: "empty" }, exists)).toEqual({ kind: "empty" });
 	});
 });
 

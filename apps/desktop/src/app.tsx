@@ -75,6 +75,7 @@ import { AppRail, RailCommunityLinks, type RailItem, UserAccountButton } from ".
 import type { AskAnswer, AskRequest } from "./components/AskCard";
 import { BoardPage } from "./components/BoardPage";
 import { BotLaneFirstRun } from "./components/BotLaneFirstRun";
+import { BotLaneLanding } from "./components/BotLaneLanding";
 import { CapabilitySidePanel } from "./components/CapabilitySidePanel";
 import { ChatBootPlaceholder } from "./components/ChatBootPlaceholder";
 import { CommandPalette } from "./components/CommandPalette";
@@ -138,10 +139,12 @@ import { applyAppearancePrefs } from "./lib/appearance";
 import {
 	botFirstRunVisible,
 	destinationForSelectedSession,
-	isLaneRoleId,
+	EMPTY_SCENES,
+	type InterfaceScenes,
 	laneNameOf,
 	laneOpenLeavesLane,
-	latestCoderSessionId,
+	recordInterfaceScene,
+	resolveLandingScene,
 	selectedSessionLaneKind,
 	tabEligibleForRole,
 } from "./lib/bot-lane-open";
@@ -2110,6 +2113,23 @@ function AppInner(): ReactNode {
 		});
 		if (next !== undefined) setContributedDestinationId(next);
 	}, [selectedLaneKind, contributedDestinationId, contributedDestinations, settingsActive, pageDestinationActive]);
+	// Each interface remembers its own scene (bot-lane-open): the workbench's
+	// empty welcome or coder chat, the lane's landing or bot chat. Switching
+	// interface restores the remembered scene instead of opening the other
+	// lane's first/latest conversation — which cold-loaded a session nobody
+	// had activated and stalled the switch. A ref, not state: landings read
+	// it at click/entry time and nothing renders from it.
+	const interfaceScenesRef = useRef<InterfaceScenes>(EMPTY_SCENES);
+	useEffect(() => {
+		interfaceScenesRef.current = recordInterfaceScene(interfaceScenesRef.current, {
+			kind: selectedLaneKind,
+			selectedId,
+			destinationId: contributedDestinationId,
+		});
+	}, [selectedLaneKind, selectedId, contributedDestinationId]);
+	/** Whether a remembered session still exists; an unread list proves nothing. */
+	const rememberedSessionExists = (id: string): boolean =>
+		sessionMetaRef.current.size === 0 || sessionMetaRef.current.has(id);
 	// Cross-component navigation into a settings section (welcome composer
 	// 自定义补充 chip): open the pane on the requested section.
 	useEffect(() => {
@@ -4116,86 +4136,57 @@ function AppInner(): ReactNode {
 		[contributedDestinations, contributedDestinationId, selectSession],
 	);
 	/**
-	 * The bot lane with bots but no chat open lands on one of them.
+	 * Entering the bot lane restores the lane's own scene.
 	 *
-	 * Selecting the lane used to leave the column on the lane's first-run page
-	 * even with bots in the list, because the page keyed on `selectedId`. A lane
-	 * that holds bots has a conversation to show, so the main bot (or the first
-	 * row) is opened once — after that the person's own picks win.
-	 *
-	 * Fired on LANE ENTRY, not on every count change: creating a bot also
-	 * changes the count, and a landing that answered that change would race the
-	 * panel's own open and steal the newly created bot.
+	 * The lane used to auto-open the main bot (or the first row, or the latest
+	 * coder chat on the way back) — a conversation nobody had activated this
+	 * run, cold-loaded on every interface switch: the stall behind "coming
+	 * back always opens the first session". Now the entry lands on what the
+	 * lane last showed: its open bot chat (reopened directly), or its landing
+	 * page when none was open (nothing opens; picking a face is the person's
+	 * own click). Fired on the ENTRY edge only, so a pick made inside the
+	 * lane — or a just-opened chat whose row has not published yet — is never
+	 * fought or stolen.
 	 */
-	const botLaneEntryRef = useRef<{ previous: string | null; owed: boolean; owedForId: string | null }>({
-		previous: null,
-		owed: false,
-		owedForId: null,
-	});
+	const botLaneEntryRef = useRef<{ previous: string | null }>({ previous: null });
 	useEffect(() => {
 		const state = botLaneEntryRef.current;
 		const entered = contributedDestinationId === "bot";
 		const wasEntered = state.previous === "bot";
 		state.previous = contributedDestinationId;
-		if (!entered) {
-			// Leaving the lane re-arms the landing: the next visit opens a
-			// conversation again instead of parking on a blank column.
-			state.owed = false;
-			return;
-		}
-		if (wasEntered) return;
-		// An entry with nothing open owes the lane a chat — and so does an
-		// entry still showing a CODER chat: clicking the Bot rail from the
-		// workbench switches interface AND conversation (the mirror of the
-		// 首页 destination's lane→coder switch). An empty lane owes nothing:
-		// its column is the first-run page, and create is the door. Only an
-		// ENTRY (or the landing's own failure) arms this — arming it on a
-		// later "no session" render would fight "new session", which clears
-		// the selection on purpose. A lane chat already open owes nothing,
-		// and neither does a just-opened chat whose row the list has not
-		// published yet (kind unknown — the landing must not steal it).
+		if (!entered || wasEntered) return;
 		const kindNow = selectedSessionLaneKind({
 			selectedId,
 			roleId: selectedId ? sessionMetaRef.current.get(selectedId)?.agentRole?.id : undefined,
 			metaKnown: selectedId !== null && sessionMetaRef.current.has(selectedId),
 		});
-		state.owed = selectedId === null || kindNow === "coder";
-		state.owedForId = selectedId;
-	}, [contributedDestinationId, selectedId]);
-	useEffect(() => {
-		if (!botLaneEntryRef.current.owed) return;
-		if (contributedDestinationId !== "bot" || botCount === null || botCount === 0) return;
-		// A pick that landed after arming owns the column — a lane pick
-		// satisfies the lane, a coder pick synced the shell home (the
-		// destination check above catches that half). The selection the
-		// entry armed FOR is the one case allowed through: entering from
-		// a coder chat is the switch, not a race.
-		const pickedId = selectedIdRef.current;
-		if (pickedId !== null && pickedId !== botLaneEntryRef.current.owedForId) return;
-		if (!rpc) return;
-		botLaneEntryRef.current.owed = false;
-		void (async () => {
-			try {
-				const bots = await rpc.request<Array<{ id: string; main?: boolean }>>("bot.list", {});
-				const target = (Array.isArray(bots) ? bots : []).find(bot => bot.main === true) ?? bots?.[0];
-				if (!target) return;
-				const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId: target.id });
-				// A pick that landed while this was in flight owns the column
-				// (the arming selection is the allowed-through case, above).
-				const landedId = selectedIdRef.current;
-				if (landedId !== null && landedId !== botLaneEntryRef.current.owedForId) return;
-				await openSession(sessionId);
-			} catch (error) {
-				// The lane must not sit on a placeholder that will never resolve:
-				// the failure is said, and the next visit retries.
-				pushActionToast({
-					kind: "error",
-					message: t("agents.botsStartFailed"),
-					details: error instanceof Error ? error.message : String(error),
-				});
-			}
-		})();
-	}, [botCount, contributedDestinationId, openSession, rpc, selectedId]);
+		// A lane chat already open (restore/sync landed here) or a fresh pick
+		// whose row has not published yet: the landing must not steal it.
+		if (kindNow === "lane") return;
+		if (selectedId !== null && kindNow === "unknown") return;
+		const scene = resolveLandingScene(
+			interfaceScenesRef.current.lane,
+			id => sessionMetaRef.current.size === 0 || sessionMetaRef.current.has(id),
+		);
+		if (scene.kind === "session") {
+			if (scene.id !== selectedId) void openSession(scene.id);
+			return;
+		}
+		// Empty lane scene: land on the landing page and open nothing. A coder
+		// chat still selected would make the interface-follows-conversation
+		// sync bounce the destination straight back home, so the selection
+		// clears locally (the coder scene keeps its id for the trip back —
+		// recording the clear under the bot destination empties only the lane
+		// scene) and the destination re-asserts after that sync's pass.
+		if (kindNow === "coder") {
+			storeRef.current?.dispose();
+			storeRef.current = null;
+			setStore(null);
+			setSelectedId(null);
+			selectedIdRef.current = null;
+			setContributedDestinationId("bot");
+		}
+	}, [contributedDestinationId, selectedId, openSession]);
 	// Mini-chat: pop the row's session into the
 	// picture-in-picture mini window; on non-Electron hosts (browser dev)
 	// openMiniChat resolves false and we fall back to opening it in place.
@@ -6581,24 +6572,21 @@ function AppInner(): ReactNode {
 				// selected and the column kept the lane's empty state, so 会话
 				// appeared to do nothing at all.
 				setContributedDestinationId(null);
-				// Switching interface switches the displayed conversation with
-				// it: from a lane chat, 首页 lands on the latest coder chat
-				// (or a fresh task when there is none) instead of parking a
-				// bot transcript in the workbench under the session list.
-				if (isLaneRoleId(selectedId ? sessionMeta.get(selectedId)?.agentRole?.id : undefined)) {
-					const latest = latestCoderSessionId(
-						[...sessionMeta.entries()].map(([id, row]) => ({
-							id,
-							roleId: row.agentRole?.id,
-							updatedAt: row.updatedAt,
-							timestamp: row.timestamp,
-							subagent: row.subagent,
-							advisor: row.advisor,
-						})),
-						selectedId ?? undefined,
-					);
-					if (latest) void openSession(latest);
-					else startNewTask();
+				// Going home restores the workbench's own scene (bot-lane-open):
+				// the coder chat it last showed, or the welcome page when it
+				// showed none. It used to land on the newest coder chat by
+				// timestamp — cold-opening a session nobody had activated and
+				// stalling the switch — and parked a bot transcript in the
+				// workbench when the workbench had been left empty. A coder
+				// chat already showing (or a fresh pick not yet published)
+				// is the person's own place: leave it.
+				if (selectedLaneKind === "lane" || selectedId === null) {
+					const scene = resolveLandingScene(interfaceScenesRef.current.coder, rememberedSessionExists);
+					if (scene.kind === "session") {
+						if (scene.id !== selectedId) void openSession(scene.id);
+					} else if (selectedLaneKind === "lane") {
+						startNewTask();
+					}
 				}
 				revealSidePanel();
 			},
@@ -7262,7 +7250,10 @@ function AppInner(): ReactNode {
 															onCreated={sessionId => void openSession(sessionId)}
 														/>
 													) : (
-														<ChatBootPlaceholder />
+														<BotLaneLanding
+															rpc={rpc}
+															onOpenBot={sessionId => void openSession(sessionId)}
+														/>
 													)}
 												</ChatSurfaceShell>
 											) : leavingView === "board" ? (

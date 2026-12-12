@@ -373,7 +373,9 @@ export const agents = {
 	"agents.botsFirstTitle": "还没有 bot",
 	"agents.botsFirstBody":
 		"bot 是一个只跟你对话的长期助手：它有自己的名字、说话方式和一段连续对话，不参与项目的会话分组。",
-	"agents.botsFirstMain": "第一个 bot 会成为主 bot——打开这条通道时默认进入的就是它。",
+	"agents.botsFirstMain": "第一个 bot 会成为主 bot。",
+	"agents.botsLandingTitle": "选择一个 bot 开始",
+	"agents.botsLandingBody": "这里没有打开的对话。从左侧列表选一个 bot，或点下面的头像直接开始。",
 	"context {count}": "上下文 {count}",
 	"transcript unavailable: {reason}": "无法获取记录：{reason}",
 	"no transcript available": "暂无可用记录",

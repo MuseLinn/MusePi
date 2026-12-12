@@ -4,9 +4,11 @@
  * Two states matter, and only one is a page:
  *
  *  - zero bots -> the column owns the door (mark, sentence, create action);
- *  - bots exist -> the column owns a conversation. Whether a CHAT is open is
- *    not the question: 0.8.0 keyed the page on `selectedId`, so a populated
- *    lane with no chat open claimed "还没有 bot" beside its own bot list.
+ *  - bots exist, no chat open -> the landing page (pick a bot): entering the
+ *    lane opens nothing unasked. Whether a CHAT is open is not the question
+ *    for the first-run claim: 0.8.0 keyed the page on `selectedId`, so a
+ *    populated lane with no chat open claimed "还没有 bot" beside its own
+ *    bot list.
  *
  * The first scenario measures the page because a centred block in a 260px
  * column is a different design, not a smaller one. The second asserts the rule
@@ -14,6 +16,7 @@
  */
 import type { CSSProperties } from "react";
 import { BotLaneFirstRun } from "../../src/components/BotLaneFirstRun";
+import { BotLaneLanding } from "../../src/components/BotLaneLanding";
 import { botFirstRunVisible, laneOpenLeavesLane } from "../../src/lib/bot-lane-open";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
@@ -32,6 +35,9 @@ const laneStates = [
 	{ label: "list not read yet", destinationId: "bot", selectedId: null, botCount: null },
 	{ label: "another destination", destinationId: "home", selectedId: null, botCount: 0 },
 ] as const;
+
+let createdFor = "";
+let openedSession = "";
 
 export default {
 	"bot-firstrun-page": {
@@ -92,6 +98,62 @@ export default {
 			// Empty list = the only state that may show the page. A populated or
 			// not-yet-read lane claiming no bot exists is the 0.8.0 regression.
 			wrong: [],
+		},
+	},
+	// The populated lane's landing: faces to pick from (main first), and a
+	// pick opens that bot's conversation through the shell's one open path.
+	// Entering the lane must not open any of them unasked — that cold-opened
+	// the first/main bot on every switch.
+	"bot-lane-landing": {
+		capture: "div",
+		async render(root: HTMLElement) {
+			createdFor = "";
+			openedSession = "";
+			const rpc = {
+				request: async (method: string, params?: Record<string, unknown>) => {
+					if (method === "bot.list") {
+						return [
+							{ id: "bot-b", name: "Beta" },
+							{ id: "bot-main", name: "Main", main: true },
+						];
+					}
+					if (method === "session.create") {
+						createdFor = String(params?.botId ?? "");
+						return { sessionId: `sess-${createdFor}` };
+					}
+					return {};
+				},
+			} as never;
+			await mount(
+				<div style={{ width: 900, height: 620, display: "flex", background: "var(--color-background)" } as CSSProperties}>
+					<BotLaneLanding
+						rpc={rpc}
+						onOpenBot={sessionId => {
+							openedSession = sessionId;
+						}}
+					/>
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 300));
+			document.querySelector<HTMLElement>('[data-bot-landing-face="bot-b"]')?.click();
+			await new Promise(resolve => setTimeout(resolve, 150));
+		},
+		measure(body: ParentNode) {
+			const faces = [...body.querySelectorAll<HTMLElement>("[data-bot-landing-face]")];
+			return {
+				faceCount: faces.length,
+				firstFaceId: faces[0]?.dataset.botLandingFace ?? "",
+				createdFor,
+				openedSession,
+			};
+		},
+		expect: {
+			faceCount: 2,
+			// Main bot first, the lane's own order — the list order is not.
+			firstFaceId: "bot-main",
+			createdFor: "bot-b",
+			openedSession: "sess-bot-b",
 		},
 	},
 	"bot-click-keeps-the-lane": {

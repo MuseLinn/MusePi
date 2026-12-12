@@ -1,0 +1,113 @@
+/**
+ * The bot lane's landing when no bot conversation is open.
+ *
+ * Entering the lane used to auto-open the main bot's conversation (or the
+ * first row's), which cold-loaded a transcript the person never asked for —
+ * the stall behind "switching back always opens the first session". The lane
+ * now remembers its scene like the workbench does: a bot chat that was open
+ * reopens; when none was, this landing shows instead — the bots as faces to
+ * pick from, opening one only on the person's own click. The zero-bots case
+ * is `BotLaneFirstRun`'s page; this one is only for a populated lane.
+ */
+
+import type { RpcClient } from "@musepi/client-core";
+import { t } from "@musepi/client-core";
+import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { pushActionToast } from "../lib/action-toast";
+import { botFace } from "../lib/bot-face";
+import { isPhotoAvatar, useBotPhotos } from "../lib/bot-photo";
+import { AgentAvatar } from "./AgentAvatar";
+import { AVATAR_PRESETS } from "./avatar-presets";
+
+const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
+
+export function BotLaneLanding({
+	rpc,
+	onOpenBot,
+}: {
+	rpc: RpcClient | null;
+	/** Open the picked bot's conversation (the shell's one open path). */
+	onOpenBot(sessionId: string): void;
+}): ReactNode {
+	const [bots, setBots] = useState<BotIdentity[] | null>(null);
+	const [busyId, setBusyId] = useState<string | null>(null);
+
+	useEffect(() => {
+		if (!rpc) return;
+		let alive = true;
+		void rpc
+			.request<BotIdentity[]>("bot.list", {})
+			.then(list => {
+				if (alive) setBots(Array.isArray(list) ? list : []);
+			})
+			.catch(() => {
+				if (alive) setBots([]);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [rpc]);
+
+	const ordered = useMemo(() => {
+		if (!bots) return [];
+		return [...bots.filter(bot => bot.main === true), ...bots.filter(bot => bot.main !== true)];
+	}, [bots]);
+	const photoIds = useMemo(() => ordered.filter(bot => isPhotoAvatar(bot.avatar)).map(bot => bot.id), [ordered]);
+	const photos = useBotPhotos(rpc, photoIds);
+
+	const open = async (botId: string): Promise<void> => {
+		if (!rpc || busyId !== null) return;
+		setBusyId(botId);
+		try {
+			const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId });
+			onOpenBot(sessionId);
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("agents.botsStartFailed"),
+				details: error instanceof Error ? error.message : String(error),
+			});
+		} finally {
+			setBusyId(null);
+		}
+	};
+
+	return (
+		<div className="gui-bot-firstrun" role="status">
+			<span className="gui-bot-firstrun-mark" aria-hidden="true">
+				<AgentAvatar state="listening" size={64} seed="bot-lane-landing" />
+			</span>
+			<h2 className="gui-bot-firstrun-title">{t("agents.botsLandingTitle")}</h2>
+			<p className="gui-bot-firstrun-body">{t("agents.botsLandingBody")}</p>
+			{ordered.length > 0 ? (
+				<div className="gui-bot-landing-faces">
+					{ordered.map(bot => {
+						const face = botFace(bot, FACE_IDS);
+						return (
+							<button
+								key={bot.id}
+								type="button"
+								className="gui-bot-landing-face"
+								data-bot-landing-face={bot.id}
+								disabled={rpc === null || busyId !== null}
+								onClick={() => void open(bot.id)}
+							>
+								<AgentAvatar
+									state="listening"
+									size={64}
+									preset={face.preset}
+									seed={face.seed}
+									style={face.style}
+									tint={bot.color}
+									photoSrc={photos[bot.id]}
+								/>
+								<span className="gui-bot-landing-face-name">{bot.name}</span>
+							</button>
+						);
+					})}
+				</div>
+			) : null}
+		</div>
+	);
+}
