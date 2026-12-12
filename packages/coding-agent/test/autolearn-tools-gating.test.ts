@@ -3,7 +3,9 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { type } from "@musepi/musepi-type";
-import { getManagedSkillsDir } from "@musepi/pi-coding-agent/autolearn/managed-skills";
+import { getManagedSkillsDir, writeManagedSkill } from "@musepi/pi-coding-agent/autolearn/managed-skills";
+import { botSkillsDir, parkPendingLearning, removePendingLearning } from "@musepi/pi-coding-agent/bots/learnings";
+import { writeBot } from "@musepi/pi-coding-agent/bots/store";
 import { type SettingPath, Settings } from "@musepi/pi-coding-agent/config/settings";
 import { resetActiveSkillsForTests, type Skill, setActiveSkills } from "@musepi/pi-coding-agent/extensibility/skills";
 import type { HindsightSessionState } from "@musepi/pi-coding-agent/hindsight/state";
@@ -159,6 +161,53 @@ describe("manage_skill execute", () => {
 		expect(schema({ action: "update", name: "x", description: "d" }) instanceof type.errors).toBe(true);
 		expect(schema({ action: "create", name: "x", description: "d", body: "b" }) instanceof type.errors).toBe(false);
 		expect(schema({ action: "delete", name: "x" }) instanceof type.errors).toBe(false);
+		expect(schema({ action: "list", name: "" }) instanceof type.errors).toBe(false);
+	});
+
+	it("list names the managed skills on disk (and stays empty when none)", async () => {
+		const empty = await tool().execute("l0", { action: "list", name: "" });
+		const emptyText = empty.content.map(part => (part.type === "text" ? part.text : "")).join("");
+		expect(JSON.parse(emptyText)).toEqual({ skills: [] });
+
+		await tool().execute("l1", { action: "create", name: "demo", description: "When to demo.", body: "# Demo" });
+		const listed = await tool().execute("l2", { action: "list", name: "" });
+		const text = listed.content.map(part => (part.type === "text" ? part.text : "")).join("");
+		expect(JSON.parse(text)).toEqual({ skills: ["demo"] });
+	});
+
+	it("in a bot conversation, list shows pending proposals and approved skills", async () => {
+		const agentDir = getAgentDir();
+		const workspace = path.join(tempHome, "ws-writer");
+		await fs.mkdir(workspace, { recursive: true });
+		writeBot({ id: "writer", name: "Writer", workspace }, agentDir);
+		const botTool = new ManageSkillTool(undefined, "writer");
+
+		const queued = parkPendingLearning(
+			"writer",
+			{ action: "create", name: "poster-flow", description: "画海报的流程", body: "# 步骤" },
+			agentDir,
+		);
+		const rootDir = botSkillsDir("writer", agentDir)!;
+		await writeManagedSkill({
+			action: "create",
+			name: "approved-one",
+			description: "已批准的",
+			body: "# A",
+			rootDir,
+		});
+
+		const listed = await botTool.execute("l3", { action: "list", name: "" });
+		const text = listed.content.map(part => (part.type === "text" ? part.text : "")).join("");
+		const payload = JSON.parse(text) as {
+			pending: Array<{ id: string; name: string }>;
+			approved: string[];
+		};
+		expect(payload.pending).toEqual([
+			expect.objectContaining({ id: queued.id, name: "poster-flow", action: "create" }),
+		]);
+		expect(payload.approved).toEqual(["approved-one"]);
+
+		removePendingLearning("writer", queued.id, agentDir);
 	});
 
 	it("refuses to create a managed skill an authored skill of the same name would shadow", async () => {

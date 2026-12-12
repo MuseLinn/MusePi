@@ -1,3 +1,4 @@
+import { existsSync, readdirSync } from "node:fs";
 import * as path from "node:path";
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
@@ -7,14 +8,23 @@ import {
 	sanitizeSkillName,
 	writeManagedSkill,
 } from "../autolearn/managed-skills";
-import { parkPendingLearning } from "../bots/learnings";
+import { botSkillsDir, parkPendingLearning, readPendingLearnings } from "../bots/learnings";
 import { isNameClaimedByAuthoredSkill } from "../extensibility/skills";
 import manageSkillDescription from "../prompts/tools/manage-skill.md" with { type: "text" };
 import type { ToolSession } from ".";
 
+/** Names of skills on disk under a root (dirs holding a SKILL.md). */
+function listSkillNames(rootDir: string | null): string[] {
+	if (!rootDir || !existsSync(rootDir)) return [];
+	return readdirSync(rootDir, { withFileTypes: true })
+		.filter(entry => entry.isDirectory() && existsSync(path.join(rootDir, entry.name, "SKILL.md")))
+		.map(entry => entry.name)
+		.sort();
+}
+
 const manageSkillSchema = type({
-	action: "'create' | 'update' | 'delete'",
-	name: type("string").describe("kebab-case skill name"),
+	action: "'create' | 'update' | 'delete' | 'list'",
+	name: type("string").describe("kebab-case skill name (ignored for list; pass an empty string)"),
 	"description?": type("string").describe(
 		"one-line description of when to use the skill (required for create/update)",
 	),
@@ -22,6 +32,7 @@ const manageSkillSchema = type({
 }).narrow(
 	(p, ctx) =>
 		p.action === "delete" ||
+		p.action === "list" ||
 		(p.description !== undefined && p.body !== undefined) ||
 		// Enforce the action/field contract at validation time rather than only in
 		// execute. Kept as a cross-field narrow (not a discriminated union) so the
@@ -44,7 +55,7 @@ export class ManageSkillTool implements AgentTool<typeof manageSkillSchema> {
 	readonly parameters = manageSkillSchema;
 	readonly strict = true;
 	readonly loadMode = "essential" as const;
-	readonly summary = "Create, update, or delete an isolated managed skill";
+	readonly summary = "List, create, update, or delete an isolated managed skill";
 
 	constructor(
 		private readonly refreshSkills?: () => Promise<void>,
@@ -59,6 +70,36 @@ export class ManageSkillTool implements AgentTool<typeof manageSkillSchema> {
 	}
 
 	async execute(_id: string, params: ManageSkillParams): Promise<AgentToolResult> {
+		if (params.action === "list") {
+			// The read half: what managed skills exist, and — in a bot's own
+			// conversation — which of its proposals still wait for approval
+			// and which approved skills it already owns. Without this a bot
+			// cannot tell a fresh name from one it proposed (or owns) before.
+			if (this.botId) {
+				const payload = {
+					pending: readPendingLearnings(this.botId).map(learning => ({
+						id: learning.id,
+						action: learning.action,
+						name: learning.name,
+						description: learning.description,
+					})),
+					approved: listSkillNames(botSkillsDir(this.botId)),
+				};
+				return {
+					content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+					details: { action: "list" },
+				};
+			}
+			return {
+				content: [
+					{
+						type: "text",
+						text: JSON.stringify({ skills: listSkillNames(getManagedSkillsDir()) }, null, 2),
+					},
+				],
+				details: { action: "list" },
+			};
+		}
 		if (this.botId) {
 			// A bot's own conversation: managed-skill writes queue for the
 			// person's approval (bots/learnings.ts) instead of landing in the

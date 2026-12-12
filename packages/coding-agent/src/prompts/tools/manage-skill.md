@@ -2,6 +2,7 @@ Managed skill: `SKILL.md` in isolated `~/.musepi/agent/managed-skills`; surfaced
 Use: repeatable procedures worth codifying — setup sequence, debugging recipe, project-specific workflow.
 User-authored skills separate; tool NEVER edits them.
 
+- `action: "list"` — names what exists (`name` ignored). In a bot's own conversation it also returns your pending proposals (still awaiting the person's approval) and your approved skills, so check it before proposing a name you may already own.
 - `action: "create"` — fails if skill exists.
 - `action: "update"` — overwrites body; fails if skill absent.
 - `action: "delete"` — fails if skill absent.

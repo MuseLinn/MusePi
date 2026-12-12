@@ -221,6 +221,14 @@ function team(senderId: string) {
 				efforts: ["low", "high"],
 			},
 		],
+		getBot: botId => {
+			const bot = bots.find(row => row.id === botId);
+			if (!bot) return { error: `no bot "${botId}" exists` };
+			return {
+				bot: { ...bot },
+				persona: { identity: "测试人格", soul: "做事简短", user: "服务于团队" },
+			};
+		},
 		updateBot: input => {
 			updatedBots.push({ ...input });
 			const bot = bots.find(row => row.id === input.botId);
@@ -577,6 +585,25 @@ describe("update_bot", () => {
 		expect(result.ok).toBe(false);
 		expect(String(result.error)).toContain("Chief");
 		expect(updatedBots).toHaveLength(0);
+	});
+
+	test("action get reads the full identity and persona without writing", async () => {
+		const { handle, updatedBots } = team("chief");
+		const result = await run(createUpdateBotTool(handle), { bot: "Writer", action: "get" });
+		expect(result.ok).toBe(true);
+		const bot = result.bot as Record<string, unknown>;
+		expect(bot.id).toBe("writer");
+		const persona = result.persona as Record<string, unknown>;
+		expect(persona.identity).toBe("测试人格");
+		expect(persona.soul).toBe("做事简短");
+		expect(updatedBots).toHaveLength(0);
+	});
+
+	test("action get is main-only like update", async () => {
+		const { handle } = team("writer");
+		const result = await run(createUpdateBotTool(handle), { bot: "Chief", action: "get" });
+		expect(result.ok).toBe(false);
+		expect(String(result.error)).toContain("Chief");
 	});
 
 	test("an empty patch is refused in the tool, not written", async () => {

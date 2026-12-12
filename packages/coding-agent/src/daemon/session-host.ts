@@ -55,6 +55,7 @@ import {
 	deleteBot,
 	listBots,
 	readBot,
+	readBotPersona,
 	resolveBotWorkspace,
 	setBotArchived,
 	writeBot,
@@ -2415,6 +2416,12 @@ export class DaemonSessionHost {
 					providerLabel: registry.getProviderLabel(model.provider) ?? model.provider,
 					efforts: [...getSupportedEfforts(model)],
 				}));
+			},
+			getBot: botId => {
+				const dir = agentDir();
+				const bot = readBot(botId, dir);
+				if (!bot) return { error: `no bot "${botId}" exists` };
+				return { bot: { ...bot }, persona: readBotPersona(botId, dir) };
 			},
 			updateBot: input => {
 				const dir = agentDir();

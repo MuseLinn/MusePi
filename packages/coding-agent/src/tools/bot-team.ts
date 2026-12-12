@@ -189,6 +189,12 @@ export interface BotTeamHandle {
 	listBotModels(): Promise<
 		Array<{ ref: string; name: string; provider: string; providerLabel: string; efforts: string[] }>
 	>;
+	/** Read one bot's full identity + persona notes (main bot only, enforced
+	 *  at the tool layer like updateBot). The roster deliberately carries
+	 *  identity facts only; this is the read half of update_bot. */
+	getBot(
+		botId: string,
+	): { bot: Record<string, unknown>; persona: { identity: string; soul: string; user: string } } | { error: string };
 	/** Merge a patch over another bot's identity (main bot only, enforced here). */
 	updateBot(input: {
 		botId: string;
@@ -1075,6 +1081,9 @@ export function createListBotModelsTool(handle: BotTeamHandle): CustomTool<typeo
 
 const updateBotSchema = type({
 	bot: type("string").describe("Target bot: its id, or its display name when unambiguous (from list_bots)."),
+	"action?": type('"get" | "update"').describe(
+		"get reads the bot's full identity and persona notes (identity/soul/user) and writes nothing; update (default) merges the fields you send",
+	),
 	"name?": type("string").describe("New display name, 1–40 characters after trimming."),
 	"title?": type("string").describe("Short role label. Empty clears it."),
 	"description?": type("string").describe("One sentence saying what this bot is for. Empty clears it."),
@@ -1104,9 +1113,17 @@ export function createUpdateBotTool(handle: BotTeamHandle): CustomTool<typeof up
 		approval: () => ({ tier: "write", policy: "allow" }),
 		async execute(_toolCallId: string, params: UpdateBotParams): Promise<AgentToolResult<unknown, unknown>> {
 			if (!handle.sender()) return textResult({ ok: false, error: "this session is not a bot conversation" });
-			if (!handle.isMain()) return textResult(refusal(handle, "update other bots"));
+			if (!handle.isMain())
+				return textResult(
+					refusal(handle, params.action === "get" ? "read another bot's full profile" : "update other bots"),
+				);
 			const target = handle.resolveBot(params.bot.trim());
 			if ("error" in target) return textResult({ ok: false, error: target.error });
+			if (params.action === "get") {
+				const got = handle.getBot(target.botId);
+				if ("error" in got) return textResult({ ok: false, error: got.error });
+				return textResult({ ok: true, bot: got.bot, persona: got.persona });
+			}
 			const patch: Parameters<BotTeamHandle["updateBot"]>[0] = { botId: target.botId };
 			let fields = 0;
 			const set = (
