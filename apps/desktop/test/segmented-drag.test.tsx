@@ -102,6 +102,28 @@ describe("Segmented drag", () => {
 		expect(calls).toEqual(["two"]);
 	});
 
+	test("capture arms only once a press becomes a drag, never on a plain press", async () => {
+		const calls: string[] = [];
+		await act(async () => {
+			root.render(createElement(Harness, { onChange: (v: string) => calls.push(v) }));
+		});
+		const seg = stubTrackRect();
+		let captures = 0;
+		seg.setPointerCapture = () => {
+			captures += 1;
+		};
+		await act(async () => pointer("pointerdown", 10, seg));
+		// A plain press must stay an ordinary click: capturing on press
+		// retargets the click to the root and the button never sees it.
+		expect(captures).toBe(0);
+		await act(async () => pointer("pointermove", 12, seg));
+		expect(captures).toBe(0);
+		await act(async () => pointer("pointermove", 250, seg));
+		expect(captures).toBe(1);
+		await act(async () => pointer("pointercancel", 250, seg));
+		expect(calls).toEqual([]);
+	});
+
 	test("cancel settles nothing", async () => {
 		const calls: string[] = [];
 		await act(async () => {

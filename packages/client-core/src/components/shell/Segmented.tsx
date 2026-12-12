@@ -150,18 +150,28 @@ export function Segmented<T extends string>({
 	const onDragPointerDown = (event: React.PointerEvent<HTMLElement>): void => {
 		if (disabled || event.button !== 0) return;
 		dragRef.current = { pointerId: event.pointerId, startX: event.clientX, active: false };
-		try {
-			event.currentTarget.setPointerCapture?.(event.pointerId);
-		} catch {
-			/* capture is best-effort; hover/click still work without it */
-		}
+		// Fresh press: clear any swallow armed by a previous drag release —
+		// only that gesture's trailing click is covered.
+		suppressClickRef.current = false;
+		// No pointer capture here: capturing on press retargets the whole
+		// gesture (pointerup AND click) to the root, so a plain press never
+		// reaches the segment button's onClick and only drags can switch.
+		// Capture arms in onDragPointerMove once the press becomes a drag;
+		// until then the press stays an ordinary click, as documented above.
 	};
 
 	const onDragPointerMove = (event: React.PointerEvent<HTMLElement>): void => {
 		const drag = dragRef.current;
 		if (!drag || drag.pointerId !== event.pointerId || disabled) return;
 		if (!drag.active && Math.abs(event.clientX - drag.startX) <= 4) return;
-		drag.active = true;
+		if (!drag.active) {
+			drag.active = true;
+			try {
+				event.currentTarget.setPointerCapture?.(event.pointerId);
+			} catch {
+				/* capture is best-effort; the root handlers still see moves over it */
+			}
+		}
 		const fraction = fractionAt(event.clientX);
 		if (fraction !== null) setDragIndex(fraction);
 	};
@@ -225,6 +235,9 @@ export function Segmented<T extends string>({
 	};
 
 	const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+		// Keyboard activation never follows a pointerup, so a stale swallow
+		// armed by an earlier drag must not eat this gesture's click.
+		suppressClickRef.current = false;
 		if (disabled) return;
 		if (e.key === "ArrowRight" || e.key === "ArrowDown") {
 			e.preventDefault();
