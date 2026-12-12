@@ -160,7 +160,7 @@ export function BotLibraryPane({ rpc, botId, onOpenFile }: BotLibraryPaneProps):
 					</button>
 				))}
 				<select
-					className="bm-input bm-library-sort"
+					className="bm-input bm-select bm-library-sort"
 					value={sort}
 					aria-label={t("agents.botLibrarySort")}
 					title={t("agents.botLibrarySort")}

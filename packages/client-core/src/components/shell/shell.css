@@ -9695,12 +9695,6 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	white-space: nowrap;
 }
 
-.bm-settings-row-title {
-	font-size: 14px;
-	font-weight: 600;
-	padding: 2px 2px 0;
-}
-
 /* Value-only select row inside a labeled section (no leading label/icon).
  * Specificity beats .bm-row-value's auto margin pushing it right. */
 .bm-row .bm-select-value {
@@ -10036,13 +10030,47 @@ button.bm-row:focus-visible {
 .bm-textarea {
 	appearance: none;
 	width: 100%;
-	border: 1px solid transparent;
+	border: 1px solid var(--border);
 	border-radius: var(--radius);
-	background: var(--glass-bg);
+	/* Solid raised field, not bare glass: white-55% glass over the card's
+	 * own tinted surface vanishes in the light scheme (DS fields read as
+	 * filled gray boxes). The glass highlight stays as the top edge light. */
+	background: color-mix(in oklab, var(--color-surface-raised) 82%, transparent);
 	box-shadow: inset 0 1px 0 var(--glass-edge-hi), inset 0 -1px 0 var(--glass-edge-lo);
 	color: inherit;
 	font: inherit;
 	padding: 8px 10px;
+}
+
+.bm-input:focus-visible,
+.bm-textarea:focus-visible {
+	outline: 2px solid var(--color-accent-bd);
+	outline-offset: 0;
+}
+
+/* Native select wearing the field style: keep the platform arrow so the
+ * control reads as a dropdown, not a text box. */
+.bm-select {
+	appearance: auto;
+	padding-right: 28px;
+}
+
+/* Form cards (settings page): fields sit INSIDE the card with a safe inset,
+ * instead of flush against its border. Row-list cards keep zero padding. */
+.bm-card--padded {
+	padding: 12px;
+}
+
+.bm-card--padded .bm-field {
+	padding-inline: 0;
+}
+
+.bm-card--padded .bm-field:first-child {
+	padding-top: 0;
+}
+
+.bm-card--padded .bm-field:last-child {
+	padding-bottom: 0;
 }
 
 .bm-textarea {

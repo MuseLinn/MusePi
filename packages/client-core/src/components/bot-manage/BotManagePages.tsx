@@ -838,7 +838,7 @@ export function BotManagePages({
 				)}
 				<section className="bm-section">
 					<div className="bm-section-label">{t("agents.botSettingsProfile")}</div>
-					<div className="bm-card">
+					<div className="bm-card bm-card--padded">
 						<label className="bm-field">
 							<span className="bm-field-label">{t("agents.botsFieldName")}</span>
 							<input
@@ -887,11 +887,10 @@ export function BotManagePages({
 				</section>
 				<section className="bm-section" data-bot-code-mode-section="">
 					<div className="bm-section-label">{t("agents.botCodeModeSection")}</div>
-					<div className="bm-card">
-						<div className="bm-settings-row-title">{t("agents.botCodeModeSection")}</div>
+					<div className="bm-card bm-card--padded">
 						<p className="bm-hint">{t("agents.botCodeModeDesc")}</p>
 						<select
-							className="bm-input"
+							className="bm-input bm-select"
 							data-bot-code-mode=""
 							value={bot.codeMode === undefined ? "default" : bot.codeMode ? "on" : "off"}
 							disabled={readOnly}
@@ -911,7 +910,7 @@ export function BotManagePages({
 				</section>
 				<section className="bm-section">
 					<div className="bm-section-label">{t("agents.botsPersona")}</div>
-					<div className="bm-card">
+					<div className="bm-card bm-card--padded">
 						<div className="bm-field">
 							<div className="bm-tabs" role="tablist">
 								{(["soul", "identity", "user"] as const).map(part => (
@@ -958,7 +957,7 @@ export function BotManagePages({
 				</section>
 				<section className="bm-section">
 					<div className="bm-section-label">{t("agents.botsPlacement")}</div>
-					<div className="bm-card">
+					<div className="bm-card bm-card--padded">
 						<div className="bm-field">
 							<label className="bm-switch">
 								<input
@@ -985,7 +984,7 @@ export function BotManagePages({
 				{readOnly ? null : (
 					<section className="bm-section">
 						<div className="bm-section-label">{t("agents.botManageLook")}</div>
-						<div className="bm-card">
+						<div className="bm-card bm-card--padded">
 							<div className="bm-field" data-bot-manage-look="">
 								<div className="bm-swatches">
 									{LOOK_COLORS.map(color => (
