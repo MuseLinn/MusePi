@@ -8,8 +8,29 @@ import { AskCard } from "../../../components/AskCard";
 import { noteCopy } from "../../../lib/note-copy";
 import { subscribePendingAsks } from "../../../lib/notification-asks";
 import { fullNotificationStamp, originIcon, originLabel, severityLabel } from "../../../lib/notification-format";
+import { subscribePendingLearnings } from "../../../lib/notification-learnings";
+import { subscribeWorkViews } from "../../../lib/notification-works";
 import { approvalRequestOf, type NotificationApprovalHandler } from "./approval-decision";
 import { askRequestOf, type NotificationAskHandler } from "./ask-answer";
+import { learningOf, type NotificationLearningHandler } from "./learning-decision";
+import { type NotificationWorkAction, type NotificationWorkHandler, workOf } from "./work-action";
+
+function workStatusText(status: string): string {
+	switch (status) {
+		case "running":
+			return t("agents.workStatusRunning");
+		case "done":
+			return t("agents.workStatusDone");
+		case "failed":
+			return t("agents.workStatusFailed");
+		case "cancelled":
+			return t("agents.workStatusCancelled");
+		case "abandoned":
+			return t("agents.workStatusAbandoned");
+		default:
+			return status;
+	}
+}
 
 /**
  * One note, in full: what it said, the technical context the toast could not
@@ -29,6 +50,8 @@ export function NotificationDetailPanel({
 	onOpenScheduledTask,
 	onDecideApproval,
 	onAnswerAsk,
+	onDecideLearning,
+	onActWork,
 	memberAvatar,
 	closeRef,
 }: {
@@ -50,6 +73,13 @@ export function NotificationDetailPanel({
 	/** Answer a live questionnaire ask stamped on this note, in place.
 	 *  Absent → the ask card does not render (no RPC to answer with). */
 	onAnswerAsk?: NotificationAskHandler;
+	/** Decide a pending per-bot learning proposal stamped on this note
+	 *  (approve lands the skill in that bot's own dir; reject drops it).
+	 *  Absent → no decision controls. */
+	onDecideLearning?: NotificationLearningHandler;
+	/** Act on the delegation a work note names (nudge a blocked worker,
+	 *  cancel/resume/abandon). Absent → the work renders read-only. */
+	onActWork?: NotificationWorkHandler;
 	/** The sender's face for this note, when the host resolved one. */
 	memberAvatar?(entry: NotificationHistoryEntry): ReactNode;
 	closeRef?: React.RefObject<HTMLButtonElement | null>;
@@ -58,16 +88,31 @@ export function NotificationDetailPanel({
 	const [approvalBusy, setApprovalBusy] = useState(false);
 	const [approvalError, setApprovalError] = useState<string | null>(null);
 	const [askError, setAskError] = useState<string | null>(null);
+	const [learningBusy, setLearningBusy] = useState(false);
+	const [learningError, setLearningError] = useState<string | null>(null);
+	const [workBusy, setWorkBusy] = useState(false);
+	const [workError, setWorkError] = useState<string | null>(null);
+	const [workNudge, setWorkNudge] = useState("");
 	// One note's failed press must not print on the next note opened.
 	useEffect(() => {
 		setApprovalError(null);
 		setApprovalBusy(false);
 		setAskError(null);
+		setLearningError(null);
+		setLearningBusy(false);
+		setWorkError(null);
+		setWorkBusy(false);
+		setWorkNudge("");
 	}, [entry.id]);
 	// The ask payload lives in the shell's pending registry; re-render as
 	// asks land and settle so an answered-elsewhere card folds away here too.
 	const [, setAskTick] = useState(0);
 	useEffect(() => subscribePendingAsks(() => setAskTick(n => n + 1)), []);
+	// Learning/work payloads ride the same pattern (team watcher registry):
+	// a decision made on the island folds the controls away here too.
+	const [, setActivityTick] = useState(0);
+	useEffect(() => subscribePendingLearnings(() => setActivityTick(n => n + 1)), []);
+	useEffect(() => subscribeWorkViews(() => setActivityTick(n => n + 1)), []);
 	const pendingAsk = onAnswerAsk ? askRequestOf(entry) : null;
 	const answerAsk = (answer: Parameters<NotificationAskHandler>[1]): void => {
 		if (!onAnswerAsk) return;
@@ -91,6 +136,34 @@ export function NotificationDetailPanel({
 			})
 			.catch(() => setApprovalError(t("shell.notificationApprovalFailed")))
 			.finally(() => setApprovalBusy(false));
+	};
+	const learning = onDecideLearning ? learningOf(entry) : null;
+	const decideLearning = (approve: boolean): void => {
+		if (!onDecideLearning || learningBusy) return;
+		setLearningBusy(true);
+		setLearningError(null);
+		void onDecideLearning(entry, approve)
+			.then(result => {
+				if (!result.ok) setLearningError(result.reason);
+			})
+			.catch(() => setLearningError(t("shell.notificationApprovalFailed")))
+			.finally(() => setLearningBusy(false));
+	};
+	const work = onActWork ? workOf(entry) : null;
+	const actOnWork = (action: NotificationWorkAction): void => {
+		if (!onActWork || workBusy) return;
+		setWorkBusy(true);
+		setWorkError(null);
+		void onActWork(entry, action)
+			.then(result => {
+				if (!result.ok) {
+					setWorkError(result.reason);
+				} else if (action.type === "nudge") {
+					setWorkNudge("");
+				}
+			})
+			.catch(() => setWorkError(t("shell.notificationApprovalFailed")))
+			.finally(() => setWorkBusy(false));
 	};
 	// The reader's language, resolved once per note: a producer that sent an id
 	// gets its catalog copy here, and everything else keeps its own text.
@@ -171,6 +244,40 @@ export function NotificationDetailPanel({
 						)}
 					</div>
 				)}
+				{/* A pending per-bot learning: the proposal itself (name, kind,
+				 * description) — the decision buttons live in the footer
+				 * beside the approval pair, over the same gate RPC. */}
+				{learning && (
+					<div className="gui-notification-detail-ask">
+						<div className="gui-island-work-head">
+							<span className="gui-island-work-route">{learning.name}</span>
+							<span className="gui-island-work-status">
+								{learning.action === "create" ? t("agents.learningNew") : t("agents.learningUpdate")}
+							</span>
+						</div>
+						<div className="gui-island-work-task">{learning.description}</div>
+					</div>
+				)}
+				{/* A delegation: who handed what to whom, where it stands, and
+				 * the blocking question or the reply — the same record the
+				 * island works pod shows, acted on from the footer. */}
+				{work && (
+					<div className="gui-notification-detail-ask">
+						<div className="gui-island-work-head">
+							<span className="gui-island-work-route">
+								{work.fromName ?? work.fromBotId} → {work.toName ?? work.toBotId}
+							</span>
+							<span className="gui-island-work-status">{workStatusText(work.status)}</span>
+						</div>
+						<div className="gui-island-work-task">{work.task}</div>
+						{work.question && (
+							<div className="gui-island-work-task">
+								{t("agents.worksWaitingAnswer")}: {work.question}
+							</div>
+						)}
+						{work.reply && <div className="gui-island-work-task">{work.reply}</div>}
+					</div>
+				)}
 				{(safeInternalUrl(entry.url) || entry.actions?.length) && (
 					<div className="gui-notification-detail-actions">
 						{safeInternalUrl(entry.url) && (
@@ -235,6 +342,99 @@ export function NotificationDetailPanel({
 							</span>
 						)}
 					</>
+				)}
+				{/* A pending learning decided here, on the note that carries it —
+				 * the same queue the island pod gates, approved into the
+				 * bot's own skills dir or dropped. */}
+				{learning && (
+					<>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn"
+							disabled={learningBusy}
+							onClick={() => decideLearning(true)}
+						>
+							{t("agents.learningApprove")}
+						</button>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn gui-notification-approval-deny"
+							disabled={learningBusy}
+							onClick={() => decideLearning(false)}
+						>
+							{t("agents.learningReject")}
+						</button>
+						{learningError && (
+							<span className="gui-notification-approval-error" role="alert">
+								{learningError}
+							</span>
+						)}
+					</>
+				)}
+				{/* The delegation's closing moves, mirroring the island works
+				 * pod: answer a blocking question by nudge, or settle the
+				 * work. The note itself stays as the record. */}
+				{work && work.status === "running" && (
+					<>
+						{work.question && (
+							<>
+								<input
+									type="text"
+									value={workNudge}
+									placeholder={t("agents.worksNudgePlaceholder")}
+									aria-label={t("agents.worksNudgePlaceholder")}
+									disabled={workBusy}
+									onChange={event => setWorkNudge(event.target.value)}
+									onKeyDown={event => {
+										if (event.key === "Enter" && workNudge.trim()) {
+											actOnWork({ type: "nudge", text: workNudge.trim() });
+										}
+									}}
+								/>
+								<button
+									type="button"
+									className="gui-notification-detail-jump gui-notification-approval-btn"
+									disabled={workBusy || !workNudge.trim()}
+									onClick={() => actOnWork({ type: "nudge", text: workNudge.trim() })}
+								>
+									{t("agents.worksNudgeSend")}
+								</button>
+							</>
+						)}
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn gui-notification-approval-deny"
+							disabled={workBusy}
+							onClick={() => actOnWork({ type: "cancel" })}
+						>
+							{t("agents.worksCancel")}
+						</button>
+					</>
+				)}
+				{work && work.status === "abandoned" && (
+					<>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn"
+							disabled={workBusy}
+							onClick={() => actOnWork({ type: "resume" })}
+						>
+							{t("agents.worksResume")}
+						</button>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn gui-notification-approval-deny"
+							disabled={workBusy}
+							onClick={() => actOnWork({ type: "abandon" })}
+						>
+							{t("agents.worksAbandon")}
+						</button>
+					</>
+				)}
+				{work && workError && (
+					<span className="gui-notification-approval-error" role="alert">
+						{workError}
+					</span>
 				)}
 				{/* The task, when the note names one: the schedule, its next run and
 				 *  its history live there, and the conversation is only where one
