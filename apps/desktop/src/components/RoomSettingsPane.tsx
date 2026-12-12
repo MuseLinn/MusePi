@@ -57,6 +57,10 @@ export interface RoomSettingsValue {
 	 *  answers with the peer, so the pane explains that instead of offering a
 	 *  segmented control whose value could never take effect. */
 	dm?: boolean;
+	/** Conversation parts (machine-managed by the daemon): current timeline
+	 *  session and archived predecessors, oldest first. */
+	currentSessionId?: string;
+	parts?: string[];
 	/** The room's shared list. Owned by the room, edited through `group.todo`. */
 	todos?: RoomTodo[];
 	/** The task board: assigned work with progress, maintained by members. */

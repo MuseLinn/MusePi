@@ -3324,37 +3324,78 @@ export function ChatView({
 	// identity mirror lives here because loadOlder's closure must not chase
 	// sessionBot state through renders; the load effect below keeps it fresh.
 	const sessionBotRef = useRef<BotIdentity | null>(null);
-	const stitchedPartsRef = useRef<Array<{ partId: string; seamEntryId: string | null }>>([]);
+	const roomRef = useRef<RoomSettingsValue | null>(null);
+	const stitchedPartsRef = useRef<
+		Array<{ partId: string; seamEntryId: string | null; beforeId: string | null; hasMore: boolean }>
+	>([]);
 	const stitchingPartRef = useRef(false);
 	useEffect(() => {
 		stitchedPartsRef.current = [];
-	}, [sessionBotId, store?.sessionId]);
-	// Load the next older bot part into the view (seamed prepend). Attempts
-	// whose seam entry left the view (a snapshot reload un-stitches) are
-	// forgotten so the part can stitch again; empty parts stay attempted.
+	}, [sessionBotId, roomId, store?.sessionId]);
+	// Scroll-up stitching, two depths: page deeper into the oldest stitched
+	// part first (its snapshot was a tail window), and only when that part
+	// is exhausted cross to the next older part. Attempts whose seam entry
+	// left the view (a snapshot reload un-stitches) are forgotten so the
+	// part can stitch again; empty parts stay attempted.
 	const stitchOlderBotPart = useCallback(async (): Promise<boolean> => {
 		const activeStore = activeHistoryStoreRef.current;
-		const bot = sessionBotRef.current;
-		if (!rpc || !activeStore || !bot?.parts?.length || stitchingPartRef.current) return false;
+		const owner = sessionBotRef.current ?? roomRef.current;
+		const archived = owner?.parts ?? [];
+		const currentPointer = owner?.currentSessionId;
+		if (!rpc || !activeStore || (!archived.length && !currentPointer) || stitchingPartRef.current) return false;
 		const viewIds = new Set((activeStore.getSnapshot().entries ?? []).map(e => e.id));
 		stitchedPartsRef.current = stitchedPartsRef.current.filter(
 			a => a.seamEntryId === null || viewIds.has(a.seamEntryId),
 		);
-		const sequence = [...bot.parts, ...(bot.currentSessionId ? [bot.currentSessionId] : [])];
-		const idx = sequence.indexOf(activeStore.sessionId);
-		const candidates = (idx >= 0 ? sequence.slice(0, idx) : [...bot.parts]).filter(
-			id => !stitchedPartsRef.current.some(a => a.partId === id),
-		);
-		const targetId = candidates[candidates.length - 1];
-		if (!targetId) return false;
 		stitchingPartRef.current = true;
 		try {
-			const res = await rpc.request<{ entries?: SessionEntry[] }>("session.snapshot", { sessionId: targetId });
+			// Depth first: page the oldest stitched part deeper via its own
+			// session.history cursor before crossing to the next older part.
+			const deepest = [...stitchedPartsRef.current].reverse().find(a => a.hasMore && a.beforeId);
+			if (deepest) {
+				const page = await rpc.request<HistoryPage>("session.history", {
+					sessionId: deepest.partId,
+					beforeId: deepest.beforeId,
+					maxMessages: HISTORY_PAGE_MESSAGES,
+				});
+				if (activeHistoryStoreRef.current !== activeStore) return false;
+				const entries = page?.entries ?? [];
+				const ok = activeStore.prependStitchedPart(entries);
+				const nextBeforeId = page?.nextBeforeId ?? entries[0]?.id ?? null;
+				stitchedPartsRef.current = stitchedPartsRef.current.map(a =>
+					a.partId === deepest.partId
+						? { ...a, beforeId: nextBeforeId, hasMore: (page?.remaining ?? 0) > 0 && nextBeforeId !== null }
+						: a,
+				);
+				return ok;
+			}
+			const sequence = [
+				...archived,
+				...(currentPointer && !archived.includes(currentPointer) ? [currentPointer] : []),
+			];
+			const idx = sequence.indexOf(activeStore.sessionId);
+			const candidates = (idx >= 0 ? sequence.slice(0, idx) : [...archived]).filter(
+				id => !stitchedPartsRef.current.some(a => a.partId === id),
+			);
+			const targetId = candidates[candidates.length - 1];
+			if (!targetId) return false;
+			const res = await rpc.request<{
+				entries?: SessionEntry[];
+				tail?: { hasMore: boolean; beforeId: string | null };
+			}>("session.snapshot", { sessionId: targetId });
 			if (activeHistoryStoreRef.current !== activeStore) return false;
 			const entries = res?.entries ?? [];
 			const seamEntryId = entries[entries.length - 1]?.id ?? null;
 			const ok = activeStore.prependStitchedPart(entries);
-			stitchedPartsRef.current = [...stitchedPartsRef.current, { partId: targetId, seamEntryId }];
+			stitchedPartsRef.current = [
+				...stitchedPartsRef.current,
+				{
+					partId: targetId,
+					seamEntryId,
+					beforeId: res?.tail?.beforeId ?? entries[0]?.id ?? null,
+					hasMore: res?.tail?.hasMore === true,
+				},
+			];
 			return ok;
 		} catch {
 			return false;
@@ -4294,6 +4335,10 @@ export function ChatView({
 	 *  than only from the lane: the panel needs the notice, the answering rule
 	 *  and the shared list, not just the faces the island draws. */
 	const [room, setRoom] = useState<RoomSettingsValue | null>(null);
+	// Room mirror for the stitch closure (same reason as sessionBotRef).
+	useEffect(() => {
+		roomRef.current = room;
+	}, [room]);
 	useEffect(() => {
 		if (!roomId || !rpc) {
 			setRoomMembers([]);
@@ -4827,13 +4872,16 @@ export function ChatView({
 				focused: focusMode,
 				onToggleFocus,
 				onBtw: q => setBtwQuestion(q),
-				botId: sessionBotId,
+				botId: sessionBotId ?? roomId ?? null,
 				// /new-part: archive this part and continue in a fresh one (the
 				// daemon refuses while streaming/pending approval — say so).
 				onNewPart: () => {
-					if (!rpc || !sessionBotId) return;
+					if (!rpc || (!sessionBotId && !roomId)) return;
 					void rpc
-						.request<{ ok: boolean; sessionId?: string; reason?: string }>("bot.newPart", { id: sessionBotId })
+						.request<{ ok: boolean; sessionId?: string; reason?: string }>(
+							sessionBotId ? "bot.newPart" : "group.newPart",
+							{ id: sessionBotId ?? roomId },
+						)
 						.then(res => {
 							if (res?.ok && res.sessionId) {
 								onOpenSession?.(res.sessionId);

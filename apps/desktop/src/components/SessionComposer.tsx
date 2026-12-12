@@ -235,8 +235,8 @@ export interface SessionComposerProps {
 	 *  question to the caller (ChatView shows BtwFloatingCard) instead of
 	 *  sending it to the agent (whose btw is TUI-only). */
 	onBtw?(question: string): void;
-	/** Owning bot identity when this composer speaks in a bot's own chat
-	 *  (drives the /new-part menu entry; null/absent = workbench). */
+	/** Owning identity (bot or room) when this composer speaks in its current
+	 *  part (drives the /new-part menu entry; null/absent = workbench). */
 	botId?: string | null;
 	/** /new-part (DS Bot parity): archive this part and continue in a fresh
 	 *  one. Present only in a bot's current part; the caller owns the RPC
