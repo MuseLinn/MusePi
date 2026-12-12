@@ -55,3 +55,10 @@ export function pickGroupSession(
 ): string | null {
 	return pickOwnedSession(rows, "group", groupId);
 }
+
+export function pickGroupSessions(
+	rows: readonly { sessionId: string; owner: SessionOwner | null }[],
+	groupId: string,
+): string[] {
+	return pickOwnedSessions(rows, "group", groupId);
+}

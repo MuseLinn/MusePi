@@ -853,6 +853,7 @@ export class DaemonServer {
 				runMemberTurn: input => this.#host.runRoomMemberTurn(input),
 				appendRoomMessage: (sessionId, message) => this.#host.appendRoomMessage(sessionId, message),
 				kickGoalRun: groupId => this.#host.startGoalRun(groupId),
+				startGroupPart: groupId => this.#host.startNewGroupPart(groupId, "manual"),
 			}),
 		);
 		// 收编第四刀（设计稿 §2 目标形态）：terminal-core builtin 插件单元——
@@ -7507,6 +7508,9 @@ export class DaemonServer {
 						done?: unknown;
 					},
 				);
+			}
+			case "group.newPart": {
+				return this.#services.get<GroupService>("groups").newPart((params ?? {}) as { id?: unknown });
 			}
 			case "group.route": {
 				return this.#services

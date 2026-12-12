@@ -47,7 +47,7 @@ import { buildPartHandoff, PART_HANDOFF_CUSTOM_TYPE, type PartSwitchReason } fro
 import { botLaneSettings, botPermissionSettings, canBotReachBot } from "../bots/lane-policy";
 import { BOT_PROFILE_NAME_MAX, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
 import { renderBotPersona } from "../bots/persona";
-import { pickBotSessions, pickGroupSession } from "../bots/session-lookup";
+import { pickBotSessions, pickGroupSessions } from "../bots/session-lookup";
 import { judgeBotPartAction } from "../bots/steward";
 import {
 	type BotIdentity,
@@ -103,6 +103,7 @@ import {
 	mutateGroupTodos,
 	readGroup,
 	responderOf,
+	setGroupCurrentPart,
 	writeGroup,
 } from "../groups/store";
 import type { MCPManager, MCPServerConfig } from "../mcp";
@@ -3213,7 +3214,7 @@ export class DaemonSessionHost {
 		}
 		const existing = this.findBotSession(bot.id);
 		if (existing) {
-			this.#adoptCurrentPart(bot.id, existing);
+			this.#adoptCurrentPart("bot", bot.id, existing);
 			return { sessionId: existing };
 		}
 		// The discoverable row lands only after adopt, the store upsert, and the
@@ -3224,7 +3225,7 @@ export class DaemonSessionHost {
 		if (inFlight) return inFlight;
 		const pending = this.#createSessionNow(params, bot).finally(() => this.#botCreates.delete(bot.id));
 		this.#botCreates.set(bot.id, pending);
-		void pending.then(({ sessionId }) => this.#adoptCurrentPart(bot.id, sessionId)).catch(() => {});
+		void pending.then(({ sessionId }) => this.#adoptCurrentPart("bot", bot.id, sessionId)).catch(() => {});
 		return pending;
 	}
 
@@ -3250,11 +3251,15 @@ export class DaemonSessionHost {
 			throw new Error(`Room ${group.id} owns its folder; do not pass additionalDirectories`);
 		}
 		const existing = this.findGroupSession(group.id);
-		if (existing) return { sessionId: existing };
+		if (existing) {
+			this.#adoptCurrentPart("group", group.id, existing);
+			return { sessionId: existing };
+		}
 		const inFlight = this.#groupCreates.get(group.id);
 		if (inFlight) return inFlight;
 		const pending = this.#createSessionNow(params, null, group).finally(() => this.#groupCreates.delete(group.id));
 		this.#groupCreates.set(group.id, pending);
+		void pending.then(({ sessionId }) => this.#adoptCurrentPart("group", group.id, sessionId)).catch(() => {});
 		return pending;
 	}
 
@@ -3564,38 +3569,72 @@ export class DaemonSessionHost {
 	 *  判据与 bot 同一条——owner 标记，不是目录。房间会话与 bot 会话的区别只在
 	 *  owner 的 kind，两者共用 session-lookup 的实现。 */
 	findGroupSession(groupId: string): string | null {
-		return pickGroupSession(this.#sessionOwners(), groupId);
+		const owned = pickGroupSessions(this.#sessionOwners(), groupId);
+		if (owned.length === 0) return null;
+		// Same pointer discipline as bots: the room's current part wins over
+		// row order; pre-parts rooms fall back to the legacy first pick.
+		try {
+			const current = readGroup(groupId, this.agentDir())?.currentSessionId;
+			if (current && owned.includes(current)) return current;
+		} catch {
+			// Identity unreadable — the owner scan below is the fallback.
+		}
+		return owned[0] ?? null;
 	}
 
-	/** Adopt a bot's first (or legacy pre-parts) session as its current part
-	 *  pointer, when none is recorded yet. Best-effort bookkeeping: the owner
-	 *  scan remains the fallback either way. */
-	#adoptCurrentPart(botId: string, sessionId: string): void {
+	/** Adopt an identity's first (or legacy pre-parts) session as its current
+	 *  part pointer, when none is recorded yet. Best-effort bookkeeping: the
+	 *  owner scan remains the fallback either way. */
+	#adoptCurrentPart(kind: "bot" | "group", id: string, sessionId: string): void {
 		try {
-			const ident = readBot(botId, this.agentDir());
-			if (ident && !ident.currentSessionId) setBotCurrentPart(botId, null, sessionId, this.agentDir());
+			if (kind === "bot") {
+				const ident = readBot(id, this.agentDir());
+				if (ident && !ident.currentSessionId) setBotCurrentPart(id, null, sessionId, this.agentDir());
+			} else {
+				const ident = readGroup(id, this.agentDir());
+				if (ident && !ident.currentSessionId) setGroupCurrentPart(id, null, sessionId, this.agentDir());
+			}
 		} catch {
-			// pointer write failed — findBotSession falls back to the owner scan
+			// pointer write failed — the owner scan remains the fallback
 		}
 	}
 
-	/**
-	 * Begin the bot's next conversation part: archive the current session
-	 * (it stays whole and searchable), mint a fresh one under the same
-	 * identity, flip the current pointer, and seed it with a handoff pack.
-	 * Refused while the current part is streaming or has pending approvals —
-	 * a part switch happens between turns, never through one. When the bot
-	 * has no session yet this is just its first creation.
-	 */
+	/** Begin a bot's next conversation part (see {@link #startNewPart}). */
 	async startNewBotPart(
 		botId: string,
 		reason: PartSwitchReason = "manual",
 	): Promise<{ ok: true; sessionId: string; archivedSessionId: string | null } | { ok: false; reason: string }> {
-		const bot = readBot(botId, this.agentDir());
-		if (!bot) return { ok: false, reason: "unknown-bot" };
-		const currentId = this.findBotSession(botId);
+		return this.#startNewPart("bot", botId, reason);
+	}
+
+	/** Begin a room's next timeline part (see {@link #startNewPart}). */
+	async startNewGroupPart(
+		groupId: string,
+		reason: PartSwitchReason = "manual",
+	): Promise<{ ok: true; sessionId: string; archivedSessionId: string | null } | { ok: false; reason: string }> {
+		return this.#startNewPart("group", groupId, reason);
+	}
+
+	/**
+	 * Begin an identity's next conversation part: archive the current
+	 * session (it stays whole and searchable), mint a fresh one under the
+	 * same identity, flip the current pointer, and seed it with a handoff
+	 * pack. Refused while the current part is streaming or has pending
+	 * approvals — a part switch happens between turns, never through one.
+	 * When the identity has no session yet this is just its first creation.
+	 */
+	async #startNewPart(
+		kind: "bot" | "group",
+		id: string,
+		reason: PartSwitchReason,
+	): Promise<{ ok: true; sessionId: string; archivedSessionId: string | null } | { ok: false; reason: string }> {
+		const bot = kind === "bot" ? readBot(id, this.agentDir()) : null;
+		const group = kind === "group" ? readGroup(id, this.agentDir()) : null;
+		const ident = bot ?? group;
+		if (!ident) return { ok: false, reason: kind === "bot" ? "unknown-bot" : "unknown-group" };
+		const currentId = kind === "bot" ? this.findBotSession(id) : this.findGroupSession(id);
 		if (!currentId) {
-			const { sessionId } = await this.createSession({ botId });
+			const { sessionId } = await this.createSession(kind === "bot" ? { botId: id } : { groupId: id });
 			return { ok: true, sessionId, archivedSessionId: null };
 		}
 		const live = this.#sessions.get(currentId);
@@ -3613,13 +3652,20 @@ export class DaemonSessionHost {
 			// Handoff is best-effort: memory continuity does not depend on it.
 		}
 
-		const { sessionId: newId } = await this.#createSessionNow({ botId }, bot);
-		setBotCurrentPart(botId, currentId, newId, this.agentDir());
+		const { sessionId: newId } =
+			kind === "bot"
+				? await this.#createSessionNow({ botId: id }, bot)
+				: await this.#createSessionNow({}, null, group);
+		if (kind === "bot") setBotCurrentPart(id, currentId, newId, this.agentDir());
+		else setGroupCurrentPart(id, currentId, newId, this.agentDir());
 		const newLive = this.#sessions.get(newId);
 		if (newLive) {
-			const parts = readBot(botId, this.agentDir())?.parts ?? [];
+			const parts =
+				kind === "bot"
+					? (readBot(id, this.agentDir())?.parts ?? [])
+					: (readGroup(id, this.agentDir())?.parts ?? []);
 			const pack = buildPartHandoff(entries as never, {
-				botName: bot.name,
+				botName: ident.name,
 				partIndex: parts.length + 1,
 				reason,
 			});
@@ -3629,30 +3675,54 @@ export class DaemonSessionHost {
 					reason,
 				});
 			} catch {
-				// The pack is advisory; the part is already the bot's current.
+				// The pack is advisory; the part is already the identity's current.
 			}
 		}
 		return { ok: true, sessionId: newId, archivedSessionId: currentId };
 	}
 
-	/** Pending auto part-switch timers, one per bot. */
-	readonly #botPartTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	/** Pending auto part-switch timers, one per identity. */
+	readonly #partTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; force: boolean }>();
+	/** Owner (bot/group) per live session, cached at agent_start so per-tool
+	 *  checks never rebuild a view snapshot. */
+	readonly #partOwners = new Map<string, { kind: "bot" | "group"; id: string }>();
+	/** Sessions that touched the hard context line mid-run: their agent_end
+	 *  steward check switches without asking the judge. */
+	readonly #partForceSwitch = new Set<string>();
+
+	/** Resolve (and cache) a live session's part-switching owner, if any. */
+	#cachePartOwner(live: LiveSession, sessionId: string): { kind: "bot" | "group"; id: string } | null {
+		const cached = this.#partOwners.get(sessionId);
+		if (cached) return cached;
+		try {
+			const owner = (live.view.snapshot().header as { owner?: SessionOwner })?.owner;
+			if (owner?.kind === "bot" || owner?.kind === "group") {
+				const entry = { kind: owner.kind, id: owner.id };
+				this.#partOwners.set(sessionId, entry);
+				return entry;
+			}
+		} catch {
+			// Owner resolution is advisory housekeeping.
+		}
+		return null;
+	}
 
 	/** Schedule a context-threshold part steward check after a quiet beat: a
 	 *  new run starting in the meantime (goal continuation, a fresh user
 	 *  message) cancels by changing what is current or streaming again —
 	 *  both are re-checked when the timer fires. */
-	#scheduleBotPartSwitch(botId: string, fromSessionId: string): void {
-		const existing = this.#botPartTimers.get(botId);
-		if (existing) clearTimeout(existing);
+	#schedulePartSwitch(kind: "bot" | "group", id: string, fromSessionId: string, force: boolean): void {
+		const key = `${kind}:${id}`;
+		const existing = this.#partTimers.get(key);
+		if (existing) clearTimeout(existing.timer);
 		const timer = setTimeout(() => {
-			this.#botPartTimers.delete(botId);
-			void this.#runBotPartSteward(botId, fromSessionId).catch(() => {
+			this.#partTimers.delete(key);
+			void this.#runPartSteward(kind, id, fromSessionId, force).catch(() => {
 				// Auto-switch is housekeeping; a failure leaves the part as-is.
 			});
 		}, 1500);
 		timer.unref?.();
-		this.#botPartTimers.set(botId, timer);
+		this.#partTimers.set(key, { timer, force });
 	}
 
 	/** The steward itself: at the hard line switch unconditionally; between
@@ -3660,14 +3730,15 @@ export class DaemonSessionHost {
 	 *  switch, still-in-flight → compact in place (and switch only if that
 	 *  still leaves the part pinned at the hard line). Judge failure at
 	 *  idle defaults to switch, the reference steward's failure default. */
-	async #runBotPartSteward(botId: string, fromSessionId: string): Promise<void> {
-		if (this.findBotSession(botId) !== fromSessionId) return;
+	async #runPartSteward(kind: "bot" | "group", id: string, fromSessionId: string, force: boolean): Promise<void> {
+		const currentId = kind === "bot" ? this.findBotSession(id) : this.findGroupSession(id);
+		if (currentId !== fromSessionId) return;
 		const live = this.#sessions.get(fromSessionId);
 		if (!live || live.agentSession.isStreaming) return;
 		const usage = live.agentSession.getContextUsage();
 		if (!usage || usage.percent < BOT_PART_SWITCH_PERCENT) return;
-		if (usage.percent >= BOT_PART_HARD_PERCENT) {
-			await this.startNewBotPart(botId, "context");
+		if (usage.percent >= BOT_PART_HARD_PERCENT || force) {
+			await this.#startNewPart(kind, id, "context");
 			return;
 		}
 		let verdict: "switch" | "compact" | null = null;
@@ -3692,11 +3763,11 @@ export class DaemonSessionHost {
 			}
 			const after = live.agentSession.getContextUsage();
 			if (after && after.percent >= BOT_PART_HARD_PERCENT) {
-				await this.startNewBotPart(botId, "context");
+				await this.#startNewPart(kind, id, "context");
 			}
 			return;
 		}
-		await this.startNewBotPart(botId, "context");
+		await this.#startNewPart(kind, id, "context");
 	}
 
 	/** Erase one identity scope's memory store (`bot:<id>` / `group:<id>`),
@@ -4898,6 +4969,7 @@ export class DaemonSessionHost {
 			// review), never a broken turn.
 			if (event.type === "agent_start") {
 				this.#recorderFor(sessionId).begin(live.cwd);
+				this.#cachePartOwner(live, sessionId);
 			} else if (event.type === "tool_execution_start") {
 				try {
 					const recorder = this.#turnRecorders.get(sessionId);
@@ -4925,6 +4997,17 @@ export class DaemonSessionHost {
 					}
 				} catch {
 					// snapshot capture is advisory
+				}
+				// Mid-turn hard line: remember bot/group sessions that touched
+				// ≥95% context during this run; their agent_end steward check
+				// switches without asking the judge (see #partForceSwitch).
+				try {
+					const owner = this.#cachePartOwner(live, sessionId);
+					if (owner && (live.agentSession.getContextUsage()?.percent ?? 0) >= BOT_PART_HARD_PERCENT) {
+						this.#partForceSwitch.add(sessionId);
+					}
+				} catch {
+					// advisory housekeeping
 				}
 			}
 			// Real agent work refreshes the idle-dispose clock (issue #16): a
@@ -4988,17 +5071,19 @@ export class DaemonSessionHost {
 					// instead of compacting the same session forever. The switch
 					// itself re-checks idleness; a new run starting meanwhile wins.
 					try {
-						const owner = (live.view.snapshot().header as { owner?: SessionOwner })?.owner;
-						if (owner?.kind === "bot") {
+						const owner = this.#cachePartOwner(live, sessionId);
+						if (owner) {
 							const usage = live.agentSession.getContextUsage();
+							const force = this.#partForceSwitch.delete(sessionId);
 							if (usage && usage.percent >= BOT_PART_SWITCH_PERCENT) {
-								this.#scheduleBotPartSwitch(owner.id, live.sessionId);
+								this.#schedulePartSwitch(owner.kind, owner.id, live.sessionId, force);
 							}
 						}
 					} catch {
 						// threshold check is advisory housekeeping
 					}
 				}
+				this.#partOwners.delete(sessionId);
 				this.onAgentEnd?.(live, event);
 			}
 			// Live 消息树 seam(/tree 语义,2026-08-21):见 stampLiveMessageParentId。

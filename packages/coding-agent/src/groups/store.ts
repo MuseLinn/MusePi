@@ -152,6 +152,14 @@ export interface GroupIdentity {
 	 * 人说话」在数据上是同一件事，分成两套会让任务、未读、归档各写一遍。
 	 */
 	dm?: boolean;
+	/**
+	 * 房间当前时间线段（会话 id）与已归档段（最旧在前，不含当前段）。
+	 * 与 bot 的同名字段同一条规矩：机器维护（专用写路由
+	 * `setGroupCurrentPart`），`group.upsert` 整份替换时原样承接；
+	 * 缺席 = 旧房间，查找回退 owner 扫描首行。
+	 */
+	currentSessionId?: string;
+	parts?: string[];
 }
 
 const GROUP_FILE = "group.json";
@@ -260,6 +268,13 @@ function pickGroup(group: GroupIdentity): GroupIdentity {
 	if (group.pinned === true) picked.pinned = true;
 	if (group.hidden === true) picked.hidden = true;
 	if (group.dm === true) picked.dm = true;
+	if (typeof group.currentSessionId === "string" && group.currentSessionId.trim().length > 0) {
+		picked.currentSessionId = group.currentSessionId;
+	}
+	if (Array.isArray(group.parts)) {
+		const parts = group.parts.filter((p): p is string => typeof p === "string" && p.trim().length > 0);
+		if (parts.length > 0) picked.parts = parts;
+	}
 	return picked;
 }
 
@@ -595,6 +610,14 @@ function toGroup(value: Record<string, unknown>): GroupIdentity | null {
 	if (value.pinned === true) group.pinned = true;
 	if (value.hidden === true) group.hidden = true;
 	if (value.dm === true) group.dm = true;
+	// 段指针是机器事实：坏掉的值读作"没有段记录"，不让整个房间读失败。
+	if (typeof value.currentSessionId === "string" && value.currentSessionId.trim().length > 0) {
+		group.currentSessionId = value.currentSessionId;
+	}
+	if (Array.isArray(value.parts)) {
+		const parts = value.parts.filter((p): p is string => typeof p === "string" && p.trim().length > 0);
+		if (parts.length > 0) group.parts = parts;
+	}
 	return group;
 }
 
@@ -634,6 +657,33 @@ export function writeGroup(group: GroupIdentity, agentDir: string = getAgentDir(
 	const dir = groupDir(group.id, agentDir);
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, GROUP_FILE), `${JSON.stringify(pickGroup(group), null, 2)}\n`, "utf8");
+}
+
+/**
+ * 把房间的当前时间线段指向新会话、归档旧段。与 bot 的
+ * `setBotCurrentPart` 同一纪律：专用写路由读改写，`group.upsert` 不得
+ * 冲掉段指针；归档只追加一次（最旧在前），当前段从归档列表中摘除。
+ */
+export function setGroupCurrentPart(
+	id: string,
+	archivedSessionId: string | null,
+	newCurrentSessionId: string,
+	agentDir: string = getAgentDir(),
+): GroupIdentity {
+	const target = readGroup(id, agentDir);
+	if (!target) throw new Error(`unknown group "${id}"`);
+	if (!newCurrentSessionId.trim()) throw new Error(`group ${id} needs a current session id`);
+	const parts = [...(target.parts ?? [])].filter(p => p !== newCurrentSessionId);
+	if (archivedSessionId && archivedSessionId !== newCurrentSessionId && !parts.includes(archivedSessionId)) {
+		parts.push(archivedSessionId);
+	}
+	const next: GroupIdentity = { ...target, currentSessionId: newCurrentSessionId };
+	if (parts.length > 0) next.parts = parts;
+	else delete next.parts;
+	writeGroup(next, agentDir);
+	const stored = readGroup(id, agentDir);
+	if (!stored) throw new Error(`group ${id} vanished while switching parts`);
+	return stored;
 }
 
 /** 删掉房间身份目录。房间本身的会话由 daemon 的删除路径负责。 */

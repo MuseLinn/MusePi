@@ -75,6 +75,12 @@ export interface GroupServiceDeps {
 	/** Kick the autonomous goal loop after a write that left an active goal
 	 *  with a working run (upsert, send). Absent = identity-only mode. */
 	kickGoalRun?(groupId: string): void;
+	/** Begin the room timeline's next part (archive current, mint a fresh one
+	 *  under the same room, seed it with a handoff pack). Absent =
+	 *  identity-only mode refuses `group.newPart`. */
+	startGroupPart?(
+		groupId: string,
+	): Promise<{ ok: true; sessionId: string; archivedSessionId: string | null } | { ok: false; reason: string }>;
 }
 
 const IDENTITY_ONLY: GroupServiceDeps = {
@@ -213,6 +219,7 @@ export class GroupService implements DaemonService {
 		"group.route": "route",
 		"group.send": "send",
 		"group.todo": "todo",
+		"group.newPart": "newPart",
 	} as const;
 
 	readonly #agentDir: string | (() => string);
@@ -262,12 +269,29 @@ export class GroupService implements DaemonService {
 		// close, through the store's one transition table.
 		const stored = readGroup(identity.id, agentDir);
 		if (stored?.goalRun) identity.goalRun = stored.goalRun;
+		// Conversation parts are machine-managed like the goal run: an upsert
+		// that never mentioned them must not reset the room's current part.
+		if (stored?.currentSessionId !== undefined) identity.currentSessionId = stored.currentSessionId;
+		if (stored?.parts !== undefined) identity.parts = stored.parts;
 		const adjusted = goalRunAfterWrite(identity);
 		writeGroup(adjusted, agentDir);
 		if (adjusted.goal?.status === "active" && adjusted.goalRun?.status === "working") {
 			this.#deps.kickGoalRun?.(adjusted.id);
 		}
 		return { ok: true };
+	}
+
+	/** Begin the room timeline's next part (`group.newPart`): archive the
+	 *  current room session whole, mint a fresh one under the same room and
+	 *  seed it with a handoff pack. Refuses while the room is streaming or
+	 *  has pending approvals. */
+	async newPart(
+		params: { id?: unknown } = {},
+	): Promise<{ ok: true; sessionId: string; archivedSessionId: string | null } | { ok: false; reason: string }> {
+		const groupId = assertGroupId("group.newPart", params.id);
+		const start = this.#deps.startGroupPart;
+		if (!start) return { ok: false, reason: "unavailable" };
+		return start(groupId);
 	}
 
 	async delete(params: { id?: unknown } = {}): Promise<{ ok: boolean }> {

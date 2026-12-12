@@ -11,6 +11,7 @@ import {
 	mutateGroupTasks,
 	readGroup,
 	responderOf,
+	setGroupCurrentPart,
 	writeGroup,
 } from "./store";
 
@@ -23,6 +24,37 @@ const room = (overrides: Partial<GroupIdentity> = {}): GroupIdentity => ({
 	name: "Design",
 	memberIds: ["hagen", "ruanqing"],
 	...overrides,
+});
+
+describe("group timeline parts", () => {
+	it("archives the outgoing part once and points current at the new session", () => {
+		const agentDir = tempAgentDir();
+		writeGroup(room({ bulletin: "keep me" }), agentDir);
+		setGroupCurrentPart("design", null, "s1", agentDir);
+		let stored = readGroup("design", agentDir);
+		expect(stored?.currentSessionId).toBe("s1");
+		expect(stored?.parts).toBeUndefined();
+		expect(stored?.bulletin).toBe("keep me");
+
+		setGroupCurrentPart("design", "s1", "s2", agentDir);
+		setGroupCurrentPart("design", "s1", "s3", agentDir); // retry: no duplicate archive row
+		stored = readGroup("design", agentDir);
+		expect(stored?.currentSessionId).toBe("s3");
+		expect(stored?.parts).toEqual(["s1"]);
+	});
+
+	it("a whole-replace write that carries parts through keeps them", () => {
+		const agentDir = tempAgentDir();
+		writeGroup(room(), agentDir);
+		setGroupCurrentPart("design", null, "s1", agentDir);
+		setGroupCurrentPart("design", "s1", "s2", agentDir);
+		const current = readGroup("design", agentDir)!;
+		writeGroup({ ...current, name: "Design II" }, agentDir);
+		const stored = readGroup("design", agentDir);
+		expect(stored?.name).toBe("Design II");
+		expect(stored?.currentSessionId).toBe("s2");
+		expect(stored?.parts).toEqual(["s1"]);
+	});
 });
 
 describe("group store", () => {
