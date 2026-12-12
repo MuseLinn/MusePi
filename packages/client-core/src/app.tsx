@@ -45,7 +45,7 @@ import { CompatSlotHost } from "./lib/compat-slot-host";
 import { useConnectionHealth } from "./lib/connection-health";
 import { electronBridge } from "./lib/electron-bridge";
 import { HostClient } from "./lib/host-client";
-import { loadResolvedHosts } from "./lib/hosts";
+import { loadHosts, loadResolvedHosts } from "./lib/hosts";
 import { enableNativeGlass } from "./lib/native-glass";
 import { mountHostExtensions } from "./lib/peer-artifacts";
 import { useShellLayout } from "./lib/responsive-shell";
@@ -79,6 +79,27 @@ const NAME_KEY = "omp.collab.name";
 /** Saved peer name for the connect card's default value. */
 const storedName = (): string => storedNameFrom(NAME_KEY);
 
+/** Whether this device has ever completed a connect ("bound"). Reads the
+ *  synchronous public metadata only — credential resolution stays async in
+ *  the boot restore below. */
+function hasSavedHosts(): boolean {
+	try {
+		return loadHosts().length > 0;
+	} catch {
+		return false;
+	}
+}
+
+/** Where the app lands on a cold start. A bound device goes straight to the
+ *  session page and the boot effect reconnects the last computer behind it
+ *  (the rakazo/ds-bot shape: the connect wizard is a first-run wall, not the
+ *  front door). Only a never-bound device — or one arriving on a deep link,
+ *  which names its own destination — starts elsewhere. */
+function initialMobileTab(): MobileTab {
+	if (hasSavedHosts()) return "chat";
+	return typeof window !== "undefined" && hashLink() ? "chat" : "connect";
+}
+
 export function App(): ReactNode {
 	// Connection lifecycle lives in its own hook (lib/use-connection): which
 	// transport is live, how it is replaced, and how it comes back. What stays
@@ -97,6 +118,14 @@ export function App(): ReactNode {
 	const hostRef = connRefs.host;
 	const autoRestoreRef = connRefs.autoRestore;
 	const connectionGenerationRef = connRefs.generation;
+	// Cold-start facts, decided once: this device has bound before (so the
+	// connect screen is a management page, never a collapsible first-run
+	// wall), and the boot restore below is still in flight (so the session
+	// page can say "connecting" instead of flashing its disconnected empty
+	// state at a user who never asked to disconnect).
+	const [boundBefore, setBoundBefore] = useState<boolean>(hasSavedHosts);
+	const [hostMissing, setHostMissing] = useState(false);
+	const [bootRestorePending, setBootRestorePending] = useState<boolean>(() => hasSavedHosts() && !hashLink());
 
 	// Liveness (bitfun useConnectionHealth parity): a socket the OS tore down
 	// during suspension never fires `close`, so the shell would keep claiming
@@ -143,11 +172,13 @@ export function App(): ReactNode {
 		const link = hashLink();
 		if (link) {
 			connect(link, storedName());
+			setBootRestorePending(false);
 			return;
 		}
 		const stashed = isMobileShell() ? consumePendingDeepLink() : null;
 		if (stashed) {
 			connect(stashed, storedName());
+			setBootRestorePending(false);
 			return;
 		}
 		let cancelled = false;
@@ -160,6 +191,7 @@ export function App(): ReactNode {
 					const config = (await res.json()) as { wsUrl?: string; token?: string };
 					if (config.wsUrl && current()) {
 						connectHost(config.wsUrl, config.token);
+						setBootRestorePending(false);
 						return;
 					}
 				}
@@ -169,6 +201,7 @@ export function App(): ReactNode {
 			const hosts = await loadResolvedHosts();
 			const latest = hosts[0];
 			if (latest && current()) connect(latest.link, latest.deviceName);
+			setBootRestorePending(false);
 		})();
 		return () => {
 			cancelled = true;
@@ -234,6 +267,24 @@ export function App(): ReactNode {
 		if (!client) document.title = t("shell.musepiCollab");
 	}, [client]);
 
+	// A completed connect binds the device for good: the connect screen is a
+	// management page from then on, never the collapsible first-run wall.
+	useEffect(() => {
+		if (client) setBoundBefore(true);
+	}, [client]);
+
+	// Compat-host presence, checked once at mount. Both entries initialize
+	// the registry before first paint (main.tsx / mobile.tsx); if a future
+	// entry forgets, host plugins would vanish silently — the exact failure
+	// this guards. The strip below makes it visible instead of blank.
+	useEffect(() => {
+		const host = (globalThis as { MusePiCompatHost?: { register?: unknown } }).MusePiCompatHost;
+		if (!host || typeof host.register !== "function") {
+			console.error("[musepi] compat host not initialized on this entry — extension components cannot mount");
+			setHostMissing(true);
+		}
+	}, []);
+
 	useMobileNotifications(client, credsRef.current?.link ?? null);
 
 	// The bottom tab bar belongs to App, not Session: the connect screen had
@@ -246,7 +297,11 @@ export function App(): ReactNode {
 	// capability; this page only records the label.
 	const desktopSurface = useDesktopSurface();
 	const tabSurface = desktopSurface ? "desktop" : mobileSurface ? "mobile" : undefined;
-	const [mobileTab, setMobileTab] = useState<MobileTab>("connect");
+	const [mobileTab, setMobileTab] = useState<MobileTab>(initialMobileTab);
+	// Set when the USER picks a tab (selectTab). Automatic arrivals — the
+	// first-run handover below, Session's own chat requests — do not set it,
+	// which is how the handover tells a chosen destination from a default.
+	const tabChosenRef = useRef(false);
 	const showTabBar = mobileSurface && !desktopSurface;
 
 	useEffect(() => {
@@ -265,9 +320,16 @@ export function App(): ReactNode {
 		};
 	}, [showTabBar]);
 
+	// First-run handover only: arriving on a live session moves the Connect
+	// wall aside when the user never chose that tab themselves. A background
+	// reconnect must not yank someone off the management page they opened on
+	// purpose, and disconnecting NEVER navigates — the Chat tab's empty
+	// state owns that moment (it used to bounce the user back to Connect,
+	// which read as the app giving up on their place).
 	useEffect(() => {
-		if (client) setMobileTab(prev => (prev === "connect" ? "chat" : prev));
-		else setMobileTab(prev => (prev === "chat" ? "connect" : prev));
+		if (client && !tabChosenRef.current) {
+			setMobileTab(prev => (prev === "connect" ? "chat" : prev));
+		}
 	}, [client]);
 
 	// A destination change invalidates every transient popover.
@@ -290,6 +352,7 @@ export function App(): ReactNode {
 
 	const selectTab = useCallback(
 		(tab: MobileTab): void => {
+			tabChosenRef.current = true;
 			// One-take tab switch: the leaving scene freezes and collapses while
 			// the incoming one plays its enter beat. Without this the switch was a
 			// bare fade-in — the outgoing screen vanished on the same frame, which
@@ -409,10 +472,21 @@ export function App(): ReactNode {
 				 * disagree for a frame. */
 				<div className="sh-tab-page sh-tab-page--empty">
 					<div className="sh-not-connected">
-						<p>{t("settings.notConnectedYetConnect")}</p>
-						<button type="button" className="sh-btn sh-btn-primary" onClick={() => selectTab("connect")}>
-							{t("settings.connectComputer")}
-						</button>
+						{/* Boot restore still in flight: the session page says so
+						 * in place (requirement: connecting is a status on the
+						 * page, not a wall in front of it). Once it settles —
+						 * connected, or failed — this becomes the disconnected
+						 * empty state with its door to the connect page. */}
+						{bootRestorePending && !client ? (
+							<p>{t("shell.connectingRelay")}</p>
+						) : (
+							<>
+								<p>{t("settings.notConnectedYetConnect")}</p>
+								<button type="button" className="sh-btn sh-btn-primary" onClick={() => selectTab("connect")}>
+									{t("settings.connectComputer")}
+								</button>
+							</>
+						)}
 					</div>
 				</div>
 			) : (
@@ -421,7 +495,7 @@ export function App(): ReactNode {
 					defaultLink={hashLink() ?? undefined}
 					error={connectError}
 					onConnect={connect}
-					destination={client !== null}
+					destination={client !== null || boundBefore}
 				/>
 			)}
 		</div>
@@ -429,6 +503,11 @@ export function App(): ReactNode {
 
 	return (
 		<>
+			{hostMissing && (
+				<div className="sh-host-error" role="alert">
+					{t("shell.hostMissing")}
+				</div>
+			)}
 			{screen}
 			{/* Chat is a destination only once there is a session to show; that is
 			 * a property of the connection, read in one place. */}

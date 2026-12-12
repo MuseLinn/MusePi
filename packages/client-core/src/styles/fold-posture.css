@@ -15,7 +15,10 @@
  *             top half is the viewing pane, the bottom is where the hands are.
  *             The composer moves to the lower pane and the transcript gets a
  *             scroll container that stops at the fold, so typing never covers
- *             the reply being read.
+ *             the reply being read. The lower pane is the shelf: composer
+ *             first, and the running-tools/board entries dock beside it as
+ *             that surface lands — the pane boundary below is what makes
+ *             room for them without straddling the crease.
  *  dual     — two hinges or a foldable PC. There is no universal split, so the
  *             rule is only the one that is never wrong: nothing may straddle
  *             the seam, which is enforced by keeping every surface full-bleed
@@ -36,7 +39,10 @@
 
 .sh-app[data-harmony-fold="half"] .sh-main {
 	min-height: 0;
-	flex: 1 1 auto;
+	/* The viewing pane ends at the crease (~58% leaves the lower pane its
+	 * working room); the transcript scrolls inside it (see .tr-root below)
+	 * instead of growing under the hinge. No straddle: nothing crosses. */
+	flex: 0 1 58%;
 }
 
 /* Keep the last message clear of the hinge: the composer is below it, and a
@@ -52,10 +58,38 @@
 
 /* The composer is a shelf, not a floating card: in laptop mode it is the
  * bottom half's content, so it spans the pane and loses the pill margins that
- * would make it look like an overlay stuck to the hinge. */
+ * would make it look like an overlay stuck to the hinge. Anchored to the
+ * lower pane's bottom edge (margin-top:auto in the column flex above) with
+ * a hairline at the crease, so the shelf reads as the hands-side surface —
+ * the running-tools/board entries dock into this same pane beside it. */
 .sh-app[data-harmony-fold="half"] .sh-composer {
 	border-radius: 0;
 	margin-inline: 0;
+	margin-top: auto;
+	border-top: 1px solid color-mix(in oklab, var(--fg) 10%, transparent);
+	background: var(--bg);
+}
+
+/* Vertical hinge (book mode): left reads, right writes — a compare layout
+ * instead of stacked panes. The crease ORIENTATION is a shell fact: the
+ * native side publishes it as `data-harmony-crease` (pending the W42 shell
+ * field); the page only consumes it and never guesses. Until the shell
+ * sends it this block matches nothing and the horizontal split above is
+ * the whole half-mode story. Skeleton geometry, to be device-tuned in W42. */
+.sh-app[data-harmony-fold="half"][data-harmony-crease="vertical"] {
+	flex-direction: row;
+}
+
+.sh-app[data-harmony-fold="half"][data-harmony-crease="vertical"] .sh-main {
+	flex: 1 1 58%;
+	min-width: 0;
+}
+
+.sh-app[data-harmony-fold="half"][data-harmony-crease="vertical"] .sh-composer {
+	flex: 0 0 42%;
+	margin-top: 0;
+	border-top: 0;
+	border-left: 1px solid color-mix(in oklab, var(--fg) 10%, transparent);
 }
 
 /* ---- dual: never straddle the seam ------------------------------------ */

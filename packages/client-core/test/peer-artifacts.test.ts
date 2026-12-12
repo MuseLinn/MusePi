@@ -137,13 +137,50 @@ describe("peer mounts host extensions", () => {
 		expect(seen[0]).toEqual({ delivery: "url" });
 	});
 
-	test("no host registry means nothing to do", async () => {
-		const result = await mountHostExtensions(
-			fakeRpc(() => ({ components: [] })),
-			{
-				host: undefined,
-			},
-		);
-		expect(result).toEqual({ mounted: [], failed: [] });
+	test("a missing host registry is loud, not silent", async () => {
+		// The mobile entry once shipped without initializing the registry, and
+		// this seam returned EMPTY in perfect silence — host plugins simply
+		// never appeared. The floor (built-ins render) stays, but the defect
+		// must leave a log line naming it.
+		const errors: string[] = [];
+		const original = console.error;
+		console.error = (...args: unknown[]): void => {
+			errors.push(args.map(String).join(" "));
+		};
+		try {
+			const result = await mountHostExtensions(
+				fakeRpc(() => ({ components: [] })),
+				{
+					host: undefined,
+				},
+			);
+			expect(result).toEqual({ mounted: [], failed: [] });
+		} finally {
+			console.error = original;
+		}
+		expect(errors.some(line => line.includes("compat host missing"))).toBe(true);
+	});
+
+	test("a failed mount leaves a log line naming the plugin", async () => {
+		// The caller discards MountResult, so without this line a plugin that
+		// never mounts is indistinguishable from a host that published none.
+		const { host } = fakeHost();
+		const errors: string[] = [];
+		const original = console.error;
+		console.error = (...args: unknown[]): void => {
+			errors.push(args.map(String).join(" "));
+		};
+		try {
+			const result = await mountHostExtensions(
+				fakeRpc(() => ({
+					components: [{ extensionId: "broken-one", slot: "panel.shell", code: "export default 1" }],
+				})),
+				{ host },
+			);
+			expect(result.failed.map(f => f.extensionId)).toContain("broken-one");
+		} finally {
+			console.error = original;
+		}
+		expect(errors.some(line => line.includes("broken-one"))).toBe(true);
 	});
 });

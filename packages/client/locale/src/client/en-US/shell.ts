@@ -25,6 +25,7 @@ export const shell = {
 	"shell.showAgents": "Show agents",
 	"shell.leaveSession": "Leave session",
 	"shell.connectingRelay": "Connecting to your computer…",
+	"shell.hostMissing": "Extension host unavailable — plugins cannot load on this device.",
 	"shell.joiningSession": "Opening the session…",
 	"shell.reconnecting": "Reconnecting…",
 	"shell.sessionEnded": "Disconnected from your computer",

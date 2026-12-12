@@ -3,18 +3,18 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 /**
- * The phone connect screen keeps its card surface.
+ * The phone connect screen is a flat page, deliberately.
  *
- * The folded-Pura-X-Max height fix (459x672 — the card must not outgrow the
- * viewport) shipped with five surface resets alongside it: `padding: 0`,
- * `background: transparent`, `border: 0`, `box-shadow: none`,
- * `backdrop-filter: none`. The height rule was right; the flattening travelled
- * with it to every phone. Measured at 412x915: computed padding 0px, fill
- * transparent, no border — the dot-matrix page showed straight through the
- * panel, and the three entries read as three loose pills on the wallpaper.
- *
- * A still frame made it easy to miss because nothing overflowed and every
- * control was still reachable. These pin what the eye skipped.
+ * This file used to pin the opposite: a glass card surface, after a
+ * height-fix flattening (padding 0 / transparent / no border) shipped by
+ * accident and left three loose pills on the wallpaper. The product
+ * direction changed with the entry-flow rework: the connect screen is no
+ * longer a first-run dialog but a permanent management page, laid out like
+ * the HarmonyOS native page — full-bleed column, list rows, no floating
+ * panel. Flattening is now the design; what must NOT regress is the part
+ * the accident actually broke: real padding (safe areas + tab bar + IME
+ * owned by the column) and exactly one scroll owner (the page, not a
+ * card-inside-a-scroller). These pin the new contract.
  */
 
 const CSS = fs.readFileSync(path.resolve(import.meta.dir, "../src/components/shell/shell.css"), "utf8");
@@ -57,41 +57,43 @@ function connectPhoneBlock(css: string): string {
 	return block!;
 }
 
-describe("the phone connect card is still a surface", () => {
+describe("the phone connect page is flat by design, with real padding", () => {
 	const css = stripComments(CSS);
 
-	test("the phone block does not flatten the card", () => {
+	test("the flat surface is deliberate and the padding carries the safe areas", () => {
 		const block = connectPhoneBlock(css);
-		// Find the `.sh-connect-card` rule inside the phone block.
 		const rule = /\.sh-connect-card\s*\{([^}]*)\}/.exec(block)?.[1];
 		expect(rule).toBeDefined();
 		const body = rule!;
-		// The three that removed the material outright.
-		expect(body).not.toMatch(/background:\s*transparent/);
-		expect(body).not.toMatch(/border:\s*0\s*;/);
-		expect(body).not.toMatch(/box-shadow:\s*none/);
-		// And padding must be a real value, not the 0 that made the entries
-		// float edge-to-edge inside an invisible box.
-		expect(body).toMatch(/padding:\s*\d+px/);
+		// Flat by design (see header): no glass panel, no radius, no shadow.
+		expect(body).toMatch(/background:\s*transparent/);
+		expect(body).toMatch(/box-shadow:\s*none/);
+		// But the padding is a real, safe-area-aware value — the accident this
+		// file originally caught was padding: 0, entries floating edge-to-edge
+		// inside an invisible box. The column owns safe-top, safe-bottom, the
+		// IME inset and the floating tab bar space.
+		expect(body).toMatch(/var\(--safe-top/);
+		expect(body).toMatch(/var\(--safe-bottom/);
+		expect(body).toMatch(/var\(--sh-tabbar-space/);
+		expect(body).not.toMatch(/padding:\s*0\s*;/);
 	});
 
-	test("height is still bounded, which is what that block is for", () => {
-		// Removing the flattening must not remove the fix it shipped with: a
-		// tall pair-code form has to scroll inside the card, not push the page.
+	test("scroll lives on the page, not inside the card", () => {
+		// The old card scrolled internally under a page scroller. The flat
+		// page scrolls as one column; the card must not re-impose a height
+		// ceiling or its own overflow (the folded-viewport trap returns as
+		// content clipped between two scrollers).
 		const block = connectPhoneBlock(css);
 		const body = /\.sh-connect-card\s*\{([^}]*)\}/.exec(block)?.[1] ?? "";
-		expect(body).toMatch(/max-height:\s*100%/);
-		expect(body).toMatch(/overflow-y:\s*(auto|overlay)/);
+		expect(body).toMatch(/overflow:\s*visible/);
+		expect(body).toMatch(/max-height:\s*none/);
 	});
 
-	test("the card sizes to its content so the host can centre it", () => {
-		// `.sh-connect` centres with `place-items: safe center`. A card that
-		// fills the row leaves no free space, so centring silently did nothing:
-		// measured card top y=215 in a 915px viewport, i.e. ~194px of dead page
-		// above and ~270px below.
+	test("the column is full-bleed, not a centred card", () => {
 		const block = connectPhoneBlock(css);
 		const body = /\.sh-connect-card\s*\{([^}]*)\}/.exec(block)?.[1] ?? "";
-		expect(body).toMatch(/height:\s*fit-content/);
+		expect(body).toMatch(/max-width:\s*none/);
+		expect(body).toMatch(/margin:\s*0\s*;/);
 	});
 
 	test("the headline spans the card instead of a stale 340px", () => {

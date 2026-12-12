@@ -74,7 +74,14 @@ export async function loadSlotSnapshot(client: SessionClient): Promise<SlotSnaps
 			cached = { seats, version };
 			for (const listener of [...listeners]) listener(cached);
 			return cached;
-		} catch {
+		} catch (error) {
+			// An empty snapshot from a SUCCESSFUL reply (above) is a host with
+			// no plugin seats — correct rendering. A thrown RPC is different:
+			// the route or link failed, and that must leave a log line so an
+			// empty snapshot is never mistaken for "host has no plugins".
+			console.warn(
+				`[musepi] slot snapshot fetch failed, treating as no plugin seats: ${error instanceof Error ? error.message : String(error)}`,
+			);
 			cached = EMPTY;
 			for (const listener of [...listeners]) listener(cached);
 			return cached;

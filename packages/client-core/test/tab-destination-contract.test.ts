@@ -51,10 +51,31 @@ describe("a tab is a destination, never a destructive action", () => {
 	test("the connect screen is marked as a destination while connected", () => {
 		// Without the flag a returning user who had once dismissed the first-run
 		// wall would find a collapsed card here instead of the saved computers.
-		expect(APP).toMatch(/<ConnectScreen[\s\S]*?destination=\{client !== null\}/);
+		// `boundBefore` extends the same protection to a bound device whose
+		// auto-reconnect has not (yet) succeeded: the management page must
+		// never collapse back into the first-run wall.
+		expect(APP).toMatch(/<ConnectScreen[\s\S]*?destination=\{client !== null \|\| boundBefore\}/);
 		expect(CONNECT).toContain("if (skipped && !destination)");
 		// Nothing to skip when you are already connected.
 		expect(CONNECT).toMatch(/\{!destination && \(\s*<button[^>]*sh-connect-skip/);
+	});
+
+	test("cold start lands on chat when bound, on connect only when never bound", () => {
+		// The wizard is a first-run wall, not the front door: a bound device
+		// opens on its session page and reconnects behind it.
+		expect(APP).toContain("function initialMobileTab(): MobileTab");
+		expect(APP).toContain("loadHosts().length > 0");
+		expect(APP).toContain("useState<MobileTab>(initialMobileTab)");
+	});
+
+	test("disconnecting never navigates back to connect", () => {
+		// The old effect bounced chat -> connect on disconnect, which read as
+		// the app giving up on the user's place. The empty state owns that
+		// moment now; the only automatic move is first-run handover, gated
+		// on the user not having chosen the tab themselves.
+		expect(APP).not.toMatch(/prev === "chat" \? "connect"/);
+		expect(APP).toContain("tabChosenRef");
+		expect(APP).toMatch(/if \(client && !tabChosenRef\.current\)/);
 	});
 });
 

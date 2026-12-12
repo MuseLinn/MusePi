@@ -117,7 +117,17 @@ export async function mountHostExtensions(
 	} = {},
 ): Promise<MountResult> {
 	const host = options.host ?? (globalThis as { MusePiCompatHost?: MusePiCompatHost }).MusePiCompatHost;
-	if (!host || typeof host.register !== "function") return EMPTY;
+	if (!host || typeof host.register !== "function") {
+		// NOT the unreachable-host floor below: a missing registry is a broken
+		// entry point (mobile.tsx once shipped without initializing it), and
+		// it must never fail silently again — that exact silence is how host
+		// plugins vanished from the mobile surface with no trace. The return
+		// stays EMPTY (built-ins still render), but the log names the defect.
+		console.error(
+			"[musepi] compat host missing: window.MusePiCompatHost is not initialized — host extension components cannot mount on this surface",
+		);
+		return EMPTY;
+	}
 
 	let answer: ExtensionsListAnswer | null = null;
 	try {
@@ -168,6 +178,16 @@ export async function mountHostExtensions(
 				reason: error instanceof Error ? error.message : String(error),
 			});
 		}
+	}
+	if (failed.length > 0) {
+		// The caller discards this result, so the failure must leave a trace
+		// here: a plugin that silently never appears is indistinguishable
+		// from a host that published nothing. Built-ins still render.
+		console.error(
+			`[musepi] ${failed.length} host extension(s) failed to mount: ${failed
+				.map(f => `${f.extensionId} (${f.reason})`)
+				.join(", ")}`,
+		);
 	}
 	return { mounted, failed };
 }

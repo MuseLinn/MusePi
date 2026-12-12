@@ -2403,30 +2403,26 @@
 .sh-connect-card {
 	width: 100%;
 	min-width: 0;
-	max-width: 400px;
+	max-width: 520px;
 	max-height: 100%;
 	overflow-y: auto;
 	overflow-y: overlay;
 	overscroll-behavior: contain;
-	padding: 26px 24px;
+	padding: 28px 32px;
 	margin: auto 0;
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	/* Native-grade glass surface (SessionsSheet language): deep blur +
-	 * saturation, hairline border with a bright top edge, layered ambient
-	 * shadow and an inset highlight so the panel reads as lifted glass. */
-	background: color-mix(in oklab, var(--bg-raised) 72%, transparent);
-	backdrop-filter: blur(28px) saturate(160%);
-	-webkit-backdrop-filter: blur(28px) saturate(160%);
-	border: 0.5px solid var(--border-strong);
-	border-top-color: color-mix(in oklab, var(--fg) 16%, transparent);
-	border-radius: var(--radius-2xl);
-	box-shadow:
-		0 32px 64px oklch(0 0 0 / 38%),
-		0 6px 18px oklch(0 0 0 / 22%),
-		inset 0 1px 0 color-mix(in oklab, var(--fg) 10%, transparent);
+	gap: 20px;
+	/* Flat page column, not a floating card: this screen is a permanent
+	 * destination (saved computers, switching, adding), laid out like the
+	 * HarmonyOS native connect page — content on the page surface in
+	 * full-width list rows. The centred glass panel it replaces read as a
+	 * modal dialog parked over the page. */
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
 	animation: sh-connect-in 320ms var(--spring) both;
 }
 
@@ -2985,9 +2981,9 @@
 	max-width: 520px;
 	gap: 20px;
 	padding: 28px 32px;
-	background: var(--glass-bg);
-	border-color: var(--glass-border);
-	box-shadow: var(--glass-shadow);
+	background: transparent;
+	border-color: transparent;
+	box-shadow: none;
 }
 .sh-connect-head {
 	min-height: 44px;
@@ -3001,8 +2997,10 @@
 .sh-connect-hero {
 	display: flex;
 	flex-direction: column;
+	align-items: center;
 	gap: 8px;
 	padding: 16px 0 4px;
+	text-align: center;
 }
 .sh-connect-hero--compact {
 	padding-top: 4px;
@@ -3015,7 +3013,7 @@
 }
 .sh-connect-hero h1 {
 	max-width: 420px;
-	margin: 0;
+	margin-inline: auto;
 	color: var(--fg);
 	font-size: clamp(28px, 5vw, 38px);
 	font-weight: 500;
@@ -3024,7 +3022,7 @@
 }
 .sh-connect-hero p {
 	max-width: 400px;
-	margin: 0;
+	margin-inline: auto;
 	color: var(--fg-muted);
 	font-size: var(--ui-font-size-sm);
 	line-height: 1.65;
@@ -3049,22 +3047,29 @@
 	flex-direction: column;
 	gap: 8px;
 }
+/* Full-width list rows: the saved list is one flush column divided by
+ * hairlines (the HarmonyOS native page's list language), not a stack of
+ * glass tiles. The primary (most recent) row keeps a whisper of accent. */
+.sh-connect-recent-list {
+	gap: 0;
+}
 .sh-connect-recent-item {
-	min-height: 64px;
+	min-height: 60px;
 	gap: 0;
 	padding: 0;
 	overflow: hidden;
-	background: var(--glass-bg);
-	border-color: var(--glass-border);
-	border-radius: var(--radius-xl);
+	background: transparent;
+	border: 0;
+	border-bottom: 1px solid color-mix(in oklab, var(--fg) 9%, transparent);
+	border-radius: 0;
 }
 .sh-connect-recent-item--primary {
 	background: linear-gradient(
-		110deg,
-		color-mix(in oklab, var(--color-accent) 12%, var(--glass-bg)),
-		var(--glass-bg)
+		90deg,
+		color-mix(in oklab, var(--color-accent) 8%, transparent),
+		transparent 72%
 	);
-	border-color: color-mix(in oklab, var(--color-accent) 28%, var(--glass-border));
+	border-bottom-color: color-mix(in oklab, var(--color-accent) 26%, transparent);
 }
 .sh-connect-recent-main {
 	flex-direction: row;
@@ -3155,18 +3160,28 @@
 	border-color: transparent;
 }
 .sh-connect-methods {
-	gap: 8px;
+	gap: 0;
 }
+/* Method rows are flush list rows in one group (pair + link), hairline
+ * separated; the scan action above the group stays the one filled primary. */
 .sh-connect-method {
 	min-height: 56px;
-	padding: 12px 14px;
-	background: color-mix(in oklab, var(--bg-raised) 52%, transparent);
-	border-color: var(--glass-border);
+	padding: 14px 4px;
+	background: transparent;
+	border: 0;
+	border-bottom: 1px solid color-mix(in oklab, var(--fg) 9%, transparent);
+	border-radius: 0;
+}
+.sh-connect-methods > div.sh-connect-method {
+	border-top: 1px solid color-mix(in oklab, var(--fg) 9%, transparent);
 }
 .sh-connect-method--scan {
 	color: var(--accent-fg);
 	background: var(--color-accent);
-	border-color: color-mix(in oklab, var(--color-accent) 72%, var(--fg));
+	border: 0;
+	border-radius: var(--radius-xl);
+	margin-bottom: 14px;
+	min-height: 52px;
 	box-shadow: 0 10px 28px color-mix(in oklab, var(--color-accent) 18%, transparent);
 }
 .sh-connect-method--scan .sh-connect-method-ico {
@@ -3192,49 +3207,40 @@
 }
 .sh-connect-card div.sh-connect-method {
 	min-height: 0;
+	/* The wrapper div carries no padding or rules of its own: the inner
+	 * button is the row, the collapse body below it is the form. */
+	padding: 0;
+	border-bottom: 0;
 }
 
 @media (max-width: 640px) {
+	/* Full-bleed page: the outer scroller owns scroll, the card column owns
+	 * the safe-area padding. No centred grid, no inset panel — the connect
+	 * screen is a destination page (HarmonyOS native parity), so content
+	 * starts at the top under the status bar and rows run edge to edge. */
 	.sh-connect {
-		padding: 12px 20px;
-		padding-top: calc(12px + var(--safe-top, 0px));
-		padding-bottom: calc(20px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px));
+		display: block;
+		padding: 0;
 		background:
 			radial-gradient(110% 55% at 50% 0%, color-mix(in oklab, var(--color-accent) 10%, transparent), transparent 70%),
 			radial-gradient(color-mix(in oklab, var(--fg) 4%, transparent) 1px, transparent 1.5px) 0 0 / 22px 22px,
 			var(--bg);
 	}
 	.sh-connect-card {
-		max-width: 480px;
-		/* Height is the only thing this block owns.
-		 *
-		 * `max-height: 100%` made the card fill the grid row, so the host's
-		 * `place-items: safe center` had no free space left to centre it in and
-		 * the card sat against the top: measured at 412x915, the card began at
-		 * y=215 with ~194px of empty page above it and ~270px below. The card
-		 * must size to its content (`fit-content` in the block direction) and
-		 * keep a ceiling only so a tall pair-code form still scrolls inside
-		 * itself instead of pushing the page. */
-		max-height: 100%;
-		height: fit-content;
-		gap: 10px;
-		overflow-y: auto;
-		overflow-y: overlay;
-		overscroll-behavior: contain;
-		/* The card KEEPS its glass on a phone.
-		 *
-		 * This block used to flatten the surface — `padding: 0`,
-		 * `background: transparent`, `border: 0`, `box-shadow: none`,
-		 * `backdrop-filter: none` — as part of the folded-Pura-X-Max fix above.
-		 * That fix was about HEIGHT, and the flattening travelled with it to
-		 * every phone: measured at 412px, the card's computed padding was 0px
-		 * with a transparent fill and no border, so the dot-matrix page showed
-		 * straight through it and the three entries read as three loose pills
-		 * floating on the wallpaper instead of as one panel. The screen lost the
-		 * one thing that made it a surface.
-		 *
-		 * Height is owned above; surface and padding are not touched here. */
-		padding: 18px 16px;
+		max-width: none;
+		height: auto;
+		max-height: none;
+		gap: 14px;
+		overflow: visible;
+		margin: 0;
+		padding: calc(20px + var(--safe-top, 0px)) 20px
+			calc(20px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px) + var(--sh-tabbar-space, 0px));
+		background: transparent;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
 	}
 	.sh-connect-head {
 		min-height: 48px;
@@ -3450,7 +3456,9 @@
 	display: flex;
 	flex-direction: column;
 	max-width: 560px;
-	max-height: min(720px, calc(100dvh - 48px));
+	/* design.md §Remote host management: capped at min(76dvh, 680px) with
+	 * internal scrolling (the list below owns the scroll). */
+	max-height: min(76dvh, 680px);
 	margin: 0;
 	animation: ss-card-in 240ms var(--spring-liquid);
 }
@@ -8289,12 +8297,12 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
  * Compress the vertical rhythm here instead of letting the last card clip. */
 @media (max-height: 540px) and (max-width: 839px) {
 	.sh-connect {
-		padding-top: calc(6px + var(--safe-top, 0px));
-		padding-bottom: calc(6px + var(--safe-bottom, 0px) + var(--sh-tabbar-space, 0px));
+		padding: 0;
 	}
 	.sh-connect-card {
 		gap: 10px;
-		padding: 12px 16px;
+		padding: calc(12px + var(--safe-top, 0px)) 16px
+			calc(12px + var(--safe-bottom, 0px) + var(--sh-tabbar-space, 0px));
 	}
 	.sh-connect-head {
 		min-height: 0;
@@ -8319,21 +8327,15 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
  * spacing compacts so saved computers + scan + methods fit the first screen
  * on typical phones. Wide surfaces keep the centred card. */
 @media (max-width: 640px) {
-	.sh-connect {
-		align-content: start;
-		grid-template-rows: minmax(0, 1fr);
-	}
+	/* Density block: the page is a plain block scroller now (see the
+	 * max-width:640px block above), so this only compacts the rhythm. The
+	 * card keeps the safe-area padding owned there. */
 	.sh-connect-card {
-		margin: 0 auto;
-		padding: 20px 18px;
+		margin: 0;
 		gap: 10px;
 	}
-	/* Full-height card: primary content anchors to the top, the quiet skip
-	 * action pins to the bottom, and overflow scrolls inside the card —
-	 * the page background no longer shows as a dead band under a
-	 * content-sized card. */
 	.sh-connect-card:not(.sh-connect-card--empty) {
-		height: 100%;
+		height: auto;
 	}
 	.sh-connect-skip {
 		margin-top: auto;
@@ -8354,7 +8356,7 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 		padding: 12px;
 	}
 	.sh-connect-recent-item {
-		padding: 8px 8px 8px 10px;
+		padding: 0;
 	}
 }
 
@@ -8568,6 +8570,18 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	color: var(--fg-muted);
 	font-size: 15px;
 	line-height: 1.6;
+}
+
+/* Missing compat host (see App's mount check): a slim diagnostic strip, not
+ * an overlay — it takes layout space at the top so every destination shows
+ * it until the entry point is fixed, instead of plugins vanishing quietly. */
+.sh-host-error {
+	padding: calc(8px + var(--safe-top, 0px)) 16px 8px;
+	background: color-mix(in oklab, var(--color-danger, #b3261e) 14%, var(--bg));
+	color: var(--fg);
+	font-size: 13px;
+	line-height: 1.5;
+	text-align: center;
 }
 
 /* Destination swap: a short rise + fade so Connect ↔ Settings reads as a

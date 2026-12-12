@@ -23,6 +23,7 @@ export const shell = {
 	"shell.showAgents": "显示代理",
 	"shell.leaveSession": "离开会话",
 	"shell.connectingRelay": "正在连接电脑…",
+	"shell.hostMissing": "扩展宿主不可用：此设备上的插件将无法加载。",
 	"shell.joiningSession": "正在打开会话…",
 	"shell.reconnecting": "正在重连…",
 	"shell.sessionEnded": "与电脑的连接已断开",
