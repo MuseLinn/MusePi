@@ -3,6 +3,7 @@ import { AppRail } from "../../src/components/AppRail";
 import { CapabilitySidePanel } from "../../src/components/CapabilitySidePanel";
 import { ScheduledTasksPanel } from "../../src/components/ScheduledTasksPanel";
 import { SidebarToggleButton } from "../../src/components/SidebarToggleButton";
+import { SplitterGrip } from "../../src/components/SplitterGrip";
 import { publishCapabilityNav } from "../../src/lib/capability-nav";
 import { publishTaskNav } from "../../src/lib/scheduled-task-nav";
 import type { GuiScenario } from "../gui-probe-helpers";
@@ -818,6 +819,60 @@ const scenarios = {
 			deltaLeft: 0,
 			deltaTop: 0,
 			paintsAboveChat: true,
+		},
+	},
+
+	// The sidebar resize grip must follow ANY docked pane. It used to key on
+	// an enumerated home/scheduled/capability list, so the bot panel
+	// (data-panel="bot") kept its band in the DOM at opacity:0 — the width
+	// handle simply was not there in the bot interface.
+	"side-grip-follows-docked-panel": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			await mount(
+				<div
+					className="gui-side-keeper"
+					data-panel="bot"
+					style={{ "--gui-side-w": "280px", width: 280, height: 560 } as CSSProperties}
+				>
+					<div className="gui-resize-x gui-resize-x--side" role="separator" aria-label="resize">
+						<SplitterGrip />
+					</div>
+					<div className="gui-pane-side" style={{ width: 280, height: 560 } as CSSProperties} />
+				</div>,
+				root,
+			);
+			await sleep(250);
+		},
+		async measure(body: ParentNode) {
+			const keeper = body.querySelector<HTMLElement>(".gui-side-keeper");
+			const band = body.querySelector<HTMLElement>(".gui-resize-x--side");
+			if (!keeper || !band) return { present: false };
+			const docked = getComputedStyle(band);
+			const dockedRead = {
+				opacity: docked.opacity,
+				visibility: docked.visibility,
+				pointerEvents: docked.pointerEvents,
+			};
+			keeper.removeAttribute("data-panel");
+			await sleep(250);
+			const undocked = getComputedStyle(band);
+			return {
+				present: true,
+				dockedOpacity: dockedRead.opacity,
+				dockedVisibility: dockedRead.visibility,
+				dockedPointerEvents: dockedRead.pointerEvents,
+				undockedOpacity: undocked.opacity,
+				undockedVisibility: undocked.visibility,
+			};
+		},
+		expect: {
+			present: true,
+			dockedOpacity: "1",
+			dockedVisibility: "visible",
+			dockedPointerEvents: "auto",
+			undockedOpacity: "0",
+			undockedVisibility: "hidden",
 		},
 	},
 } satisfies Record<string, GuiScenario>;

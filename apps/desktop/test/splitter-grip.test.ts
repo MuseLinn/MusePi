@@ -223,6 +223,20 @@ describe("sidebar seam geometry", () => {
 		expect(band).toContain("transform: translateY(-50%);");
 	});
 
+	test("the sidebar grip follows any docked pane, the bot lane included", () => {
+		// The visible-band rule used to enumerate home/scheduled/capability:
+		// the bot panel (data-panel="bot") never matched, so its resize handle
+		// stayed opacity:0/pointer-events:none in the DOM. Presence of
+		// data-panel IS "a pane is docked" (resolveSidebarPanel), so the rule
+		// keys on that, not on a per-panel list a new destination silently
+		// falls out of.
+		const css = read(SETTINGS).replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(css).toContain('.gui-side-keeper[data-panel]:not([data-peek="true"]) > .gui-resize-x--side');
+		expect(css).not.toContain('[data-panel="home"] > .gui-resize-x--side');
+		expect(css).not.toContain('[data-panel="scheduled"] > .gui-resize-x--side');
+		expect(css).not.toContain('[data-panel="capability"] > .gui-resize-x--side');
+	});
+
 	test("the vertical span binds to the card, not to the workspace", () => {
 		const band = rule(read(SETTINGS), ".gui-resize-x--side {") ?? "";
 		// A workspace-relative `top: 50%` rides header + gutters above the seam.

@@ -155,7 +155,7 @@ function gatedWait() {
  *  `wanted`, exactly like `selectedIdRef` in app.tsx. */
 function harness(
 	open: (sessionId: string) => Promise<SessionOpenOutcome>,
-	options?: { selected?: string | null; wait?: (ms: number) => Promise<void> },
+	options?: { selected?: string | null; wait?: (ms: number) => Promise<void>; alreadyOpen?: (id: string) => boolean },
 ) {
 	let selected: string | null = options?.selected ?? null;
 	const abandons: Array<{ id: string; error: unknown }> = [];
@@ -165,6 +165,7 @@ function harness(
 		},
 		open,
 		wanted: () => selected,
+		alreadyOpen: options?.alreadyOpen,
 		abandon: (id, error) => void abandons.push({ id, error }),
 		wait: options?.wait,
 	});
@@ -193,6 +194,51 @@ test("a user pick is recorded before the first check, so the pick itself issues 
 	// run cancelled with no request at all.
 	expect(requests).toEqual(["B"]);
 	expect(app.selected()).toBe("B");
+});
+
+test("opening the already-open wanted session is a no-op: no select, no attempt, no reload", async () => {
+	// The bot-lane report: clicking the bot whose chat is on screen flashed
+	// the loading skeleton every time, because the click re-ran the whole
+	// open (fresh snapshot, store rebuild). The wanted+open session settles
+	// without touching the attempt or the pick recorder.
+	let attempts = 0;
+	let selects = 0;
+	const scheduler = new SessionOpenScheduler({
+		select: () => {
+			selects++;
+		},
+		open: async () => {
+			attempts++;
+			return { status: "opened" };
+		},
+		wanted: () => "A",
+		alreadyOpen: id => id === "A",
+		abandon: () => {},
+		wait: noopWait,
+	});
+	const result = await scheduler.open("A");
+	expect(result).toEqual({ status: "opened", attempts: 0, error: null });
+	expect(attempts).toBe(0);
+	expect(selects).toBe(0);
+});
+
+test("alreadyOpen does not short-circuit a different session, or a deliberate restore", async () => {
+	const requests: string[] = [];
+	const app = harness(
+		async sessionId => {
+			requests.push(sessionId);
+			return { status: "opened" };
+		},
+		{ selected: "A", alreadyOpen: id => id === "A" },
+	);
+	// Picking B (not open) runs the normal path.
+	expect((await app.scheduler.open("B")).status).toBe("opened");
+	expect(requests).toEqual(["B"]);
+	// Restore of the already-open session (resync / session.reload) still
+	// really re-opens it: the shortcut lives only on the user-pick path.
+	app.setSelected("A");
+	expect((await app.scheduler.restore("A")).status).toBe("opened");
+	expect(requests).toEqual(["B", "A"]);
 });
 
 test("a pick recorded only by the attempt cancels the run (the wiring this replaces)", async () => {

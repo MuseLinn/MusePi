@@ -5562,9 +5562,12 @@
 		visibility 0s linear 160ms;
 }
 
-.gui-side-keeper:not([data-peek="true"])[data-panel="home"] > .gui-resize-x--side,
-.gui-side-keeper:not([data-peek="true"])[data-panel="scheduled"] > .gui-resize-x--side,
-.gui-side-keeper:not([data-peek="true"])[data-panel="capability"] > .gui-resize-x--side {
+/* Any docked pane shows the grip — `data-panel` is present exactly when one
+ * is (resolveSidebarPanel), so the bot lane and every future contributed
+ * panel keep their resize handle without joining a per-panel whitelist
+ * (the bot panel's absence from that list hid its grip entirely). Peek
+ * stays excluded: the floating pane has no docked seam to resize. */
+.gui-side-keeper[data-panel]:not([data-peek="true"]) > .gui-resize-x--side {
 	opacity: 1;
 	visibility: visible;
 	pointer-events: auto;

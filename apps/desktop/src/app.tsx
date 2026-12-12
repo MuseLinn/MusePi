@@ -3962,7 +3962,10 @@ function AppInner(): ReactNode {
 						// honest recovery is the whole-snapshot re-subscribe the
 						// open path already implements.
 						onResyncRequired: () => {
-							void openSessionRef.current?.(sessionId);
+							// Force path: a resync must really re-open even though
+							// this session is already wanted+open (the pick path
+							// now settles those as no-ops in the scheduler).
+							restoreSessionRef.current(sessionId);
 						},
 						// session_leaf_moved (daemon broadcast after session.branchAt
 						// — 撤回/编辑/重试/branch switch): the active path changed
@@ -4074,6 +4077,10 @@ function AppInner(): ReactNode {
 		select: sessionId => selectRef.current(sessionId),
 		open: sessionId => openAttemptRef.current(sessionId),
 		wanted: () => selectedIdRef.current,
+		// Clicking the already-open session's row/tile settles in the
+		// scheduler without re-fetching its snapshot or flashing the loading
+		// skeleton; deliberate re-opens use `restore` (resync, reload below).
+		alreadyOpen: sessionId => storeRef.current?.sessionId === sessionId,
 		abandon: (sessionId, err) => abandonRef.current(sessionId, err),
 	});
 	openAttemptRef.current = openSessionAttempt;
@@ -4865,6 +4872,13 @@ function AppInner(): ReactNode {
 		(sessionId: string): void => {
 			const client = rpcRef.current;
 			if (!client) return;
+			// Re-open after the reload: the current session must really reload
+			// (restore path — the pick path now no-ops an already-open session);
+			// another session keeps the pick semantics (select + open).
+			const reopen = async (): Promise<void> => {
+				if (selectedIdRef.current === sessionId) await scheduler.restore(sessionId);
+				else await openSession(sessionId);
+			};
 			void client
 				.request("session.reload", { sessionId })
 				.then(async result => {

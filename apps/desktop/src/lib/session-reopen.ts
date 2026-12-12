@@ -112,6 +112,16 @@ export interface SessionOpenHooks {
 	open: (sessionId: string) => Promise<SessionOpenOutcome>;
 	/** The session the user currently wants; null on the welcome page. */
 	wanted: () => string | null;
+	/**
+	 * Whether this session is already open on screen (its store is the live
+	 * one). `open` on the wanted, already-open session is a no-op: re-issuing
+	 * it fetched a fresh snapshot and rebuilt the store — the loading
+	 * skeleton flashing on every click of the current row (reported from the
+	 * bot lane, where the row stays clickable while its chat is open).
+	 * Deliberate re-opens (resync, session.reload) go through `restore`,
+	 * which never takes this shortcut.
+	 */
+	alreadyOpen?: (sessionId: string) => boolean;
 	/** Ran out of bounded attempts: return to the welcome page with the reason. */
 	abandon: (sessionId: string, error: unknown) => void;
 	/** Injectable for tests; a real timer by default. */
@@ -146,8 +156,13 @@ export class SessionOpenScheduler {
 	}
 
 	/** User-initiated open (row pick, create, deep link, tab): commits the pick
-	 *  first, then retries on the bounded schedule. */
+	 *  first, then retries on the bounded schedule. Opening the session that
+	 *  is already wanted and already open settles immediately — no select
+	 *  (no mark-read round trip), no attempt, no reload. */
 	open(sessionId: string): Promise<SessionReopenResult> {
+		if (this.#hooks.wanted() === sessionId && this.#hooks.alreadyOpen?.(sessionId) === true) {
+			return Promise.resolve({ status: "opened", attempts: 0, error: null });
+		}
 		this.#hooks.select(sessionId);
 		return this.#start(sessionId);
 	}
