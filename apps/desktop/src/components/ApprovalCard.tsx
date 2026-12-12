@@ -2,7 +2,7 @@ import { t } from "@musepi/client-core";
 import { ShieldAlert } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { haptic } from "../lib/haptic";
-import { sfxFor } from "../lib/sfx";
+import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import { FoldHead } from "./DockFold";
 
 /**

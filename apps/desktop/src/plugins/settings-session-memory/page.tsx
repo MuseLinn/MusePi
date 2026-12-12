@@ -4,7 +4,7 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { PrefToggle } from "../../components/settings-sections/chat";
-import { PASTE_IMAGE_MENTION_KEY } from "../../lib/composer-prefs";
+import { PASTE_IMAGE_MENTION_KEY } from "@musepi/client-core/src/lib/composer-prefs";
 import {
 	SETTINGS_SECTION_SLOT,
 	SlotComponentMount,

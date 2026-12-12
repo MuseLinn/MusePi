@@ -1,4 +1,4 @@
-import type { RpcClient } from "@musepi/client-core";
+import type { RpcClient } from "./rpc";
 
 /**
  * Browser-side front resize for attached images (TUI parity).

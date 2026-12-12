@@ -11,7 +11,7 @@
 
 import { type ActionToastKind, pushActionToast } from "./action-toast";
 import type { ScheduledRunNote } from "./scheduled-note";
-import { inQuietHours, type SfxEvent, sfxFor, soundEnabled } from "./sfx";
+import { inQuietHours, type SfxEvent, sfxFor, soundEnabled } from "@musepi/client-core/src/lib/sfx";
 
 /**
  * Notification events (Settings → 通知与音效).

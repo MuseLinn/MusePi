@@ -8,7 +8,7 @@ import {
 	loadAtCompletionEntries,
 	rankAtCandidates,
 } from "../../lib/at-completion";
-import { currentLine, tokenQuery } from "../../lib/completion-trigger";
+import { currentLine, tokenQuery } from "@musepi/client-core/src/lib/completion-trigger";
 import { rankSlashEntries } from "../../lib/slash-rank";
 import { autosize } from "../composer-autosize";
 import type { SessionListNode } from "../SessionList";

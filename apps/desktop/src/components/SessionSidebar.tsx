@@ -16,7 +16,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { isElectron, openPathInFileManager, pickDirectory } from "../lib/electron";
-import { animateFlip, captureRectsByKey, type FlipPoint } from "../lib/flip";
+import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
 import { useHoverCardEnabled } from "../lib/hover-card-pref";
 import type { ModeLabelEntry } from "../lib/mode-label";
 import { pathBaseName, projectLabel, projectLabels } from "../lib/project-label";

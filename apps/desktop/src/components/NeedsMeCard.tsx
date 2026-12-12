@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { haptic } from "../lib/haptic";
-import { sfxFor } from "../lib/sfx";
+import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import type { NeedsMeAsk } from "./needs-me-card";
 
 /**

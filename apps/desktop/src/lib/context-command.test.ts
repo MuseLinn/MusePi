@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isContextCommand } from "./context-command";
+import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
 
 describe("isContextCommand", () => {
 	test("matches bare /context and /context with args", () => {

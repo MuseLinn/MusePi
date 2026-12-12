@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isUsageCommand } from "./usage-command";
+import { isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
 
 describe("isUsageCommand", () => {
 	test("matches bare /usage and /usage with args", () => {

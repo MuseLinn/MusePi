@@ -18,7 +18,7 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import { X as CloseIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { applyDictationPostprocess, parseWordReplacements } from "../../lib/dictation-postprocess";
+import { applyDictationPostprocess, parseWordReplacements } from "@musepi/client-core/src/lib/dictation-postprocess";
 
 interface PairRow {
 	id: number;

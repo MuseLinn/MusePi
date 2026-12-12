@@ -45,7 +45,7 @@ import {
 	soundFor,
 	volumePref,
 	WIRED_SOUNDS,
-} from "../src/lib/sfx";
+} from "@musepi/client-core/src/lib/sfx";
 
 /** Settings → 通知与音效 contract: every SFX event has a default choice that
  *  is persisted renderer-local and gateable by the master sound switch; every

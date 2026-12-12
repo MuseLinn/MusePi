@@ -45,7 +45,7 @@ import {
 	setVolumePref,
 	soundFor,
 	volumePref,
-} from "../../lib/sfx";
+} from "@musepi/client-core/src/lib/sfx";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

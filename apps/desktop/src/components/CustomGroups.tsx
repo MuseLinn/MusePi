@@ -2,7 +2,7 @@ import { t } from "@musepi/client-core";
 import { Icon, Reveal } from "@musepi/client-ui-primitives";
 import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { animateFlip, captureRectsByKey, type FlipPoint, offerFlipHandoff, pointOf } from "../lib/flip";
+import { animateFlip, captureRectsByKey, type FlipPoint, offerFlipHandoff, pointOf } from "@musepi/client-core/src/lib/flip";
 import { SessionList, type SessionListNode, type SessionStatus } from "./SessionList";
 
 export interface CustomGroup {

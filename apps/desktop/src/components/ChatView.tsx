@@ -69,7 +69,7 @@ import { botFace } from "../lib/bot-face";
 import { useBotPhoto } from "../lib/bot-photo";
 import { browserPanelDescriptor } from "../lib/browser-panel-tabs";
 import { companionMoodFromSession, companionStateFromSignals } from "../lib/companion";
-import type { ComposerAttachApi } from "../lib/composer-attach";
+import type { ComposerAttachApi } from "@musepi/client-core/src/lib/composer-attach";
 import { redirectKeyToComposer, redirectPasteToComposer } from "../lib/composer-input-redirect";
 import {
 	publishComposerInsets,
@@ -105,7 +105,7 @@ import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "../li
 import { type PendingToolCallWire, pendingToolCallsNotice } from "../lib/pending-tool-calls";
 import { useConfirm } from "../lib/prompt-dialog";
 import { rasterizeToBlob } from "../lib/rasterize";
-import type { SendCorrelation } from "../lib/send-identity";
+import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import type { GuiSessionStore } from "../lib/session-store";
 import {
 	COMPOSER_BAR_SLOT,

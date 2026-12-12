@@ -1,6 +1,9 @@
 import type { RpcClient } from "@musepi/client-core";
 import { composerPlaceholder, tLoose } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation";
+import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
+import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
+import { type CorrectionSuggestion, suggestCorrection } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { normalizeQueueSnapshot, type QueueGroup, type QueueSnapshot } from "@musepi/client-core/src/lib/message-queue";
 import {
 	clearPromptSuggestion,
@@ -8,6 +11,9 @@ import {
 	subscribePromptSuggestions,
 	visiblePromptSuggestion,
 } from "@musepi/client-core/src/lib/prompt-suggestion";
+import { createSendCorrelation } from "@musepi/client-core/src/lib/send-identity";
+import { sfxFor } from "@musepi/client-core/src/lib/sfx";
+import { isAutoresearchCommand, isDebugCommand, isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
 import {
 	composeDisplayContextPrompt,
 	type DisplayContext,
@@ -40,14 +46,9 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.js";
 import type { CompanionMood, CompanionState } from "../lib/companion";
-import type { ComposerAttachRef } from "../lib/composer-attach";
 import { ComposerFrame } from "../lib/composer-frame";
-import { isContextCommand } from "../lib/context-command";
-import { type CorrectionSuggestion, suggestCorrection } from "../lib/dictation-postprocess";
 import { tapFeedback } from "../lib/haptic";
-import { createSendCorrelation } from "../lib/send-identity";
 import type { SessionUsageSnapshot } from "../lib/session-usage-types";
-import { sfxFor } from "../lib/sfx";
 import type { SketchScene } from "../lib/sketch-scene";
 import {
 	COMPOSER_ACTIVITY_SLOT,
@@ -65,7 +66,6 @@ import {
 	SlotComponentHost,
 	useSlotComponents,
 } from "../lib/slot-host";
-import { isAutoresearchCommand, isDebugCommand, isUsageCommand } from "../lib/usage-command";
 import type { SttSubmitTrigger } from "../lib/voice";
 import { AttachMenu } from "./AttachMenu";
 import { AutoresearchPanel } from "./AutoresearchPanel";

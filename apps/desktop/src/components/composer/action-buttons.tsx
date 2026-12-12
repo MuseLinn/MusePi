@@ -5,7 +5,7 @@ import { AudioLines, ListPlus, SendHorizontal, Square, WandSparkles } from "luci
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
-import { formatDictationRunMeta } from "../../lib/dictation-postprocess";
+import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { DotLevelMeter } from "../DotLevelMeter";
 import { TextMorph } from "../TextMorph";
 import type { DictationRunInfo } from "./use-dictation";

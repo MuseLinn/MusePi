@@ -6,7 +6,7 @@ import { spliceMentionTokenAfterSelection } from "@musepi/client-ui-composer/src
 import { insertPastedPlainText } from "@musepi/client-ui-composer/src/composer/paste-text";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useCallback, useEffect, useRef } from "react";
-import { readPasteImageMention } from "../../lib/composer-prefs";
+import { readPasteImageMention } from "@musepi/client-core/src/lib/composer-prefs";
 import { noteAddToChatFocus, registerAddToChatDraft } from "./add-to-chat";
 import { imageChipCount, insertPastedImageMentions } from "./attachment-mention-paste";
 import type { ComposerAttachment } from "./use-attachments";

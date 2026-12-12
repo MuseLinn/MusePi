@@ -1,4 +1,4 @@
-import type { TranslationKey } from "@musepi/client-core/src/i18n/index.js";
+import type { TranslationKey } from "../i18n/index.js";
 
 /**
  * Creation surface state + metadata builder (M3.2) — the pure, testable

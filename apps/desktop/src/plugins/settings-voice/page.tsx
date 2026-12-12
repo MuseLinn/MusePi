@@ -40,9 +40,9 @@ import { VoiceOverlays } from "../../components/composer/voice-overlays";
 import { MockComposer, MockConversationPreview, MockUserRow } from "../../components/MockConversationPreview";
 import { VoiceInputDevicePicker } from "../../components/VoiceInputDevicePicker";
 import { useAvatarPreference } from "../../lib/avatar-preference";
-import { applyDictationPostprocess } from "../../lib/dictation-postprocess";
+import { applyDictationPostprocess } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { useConfirm } from "../../lib/prompt-dialog";
-import { sfxFor } from "../../lib/sfx";
+import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import { useExtensionRegistry } from "../../lib/slot-host";
 import {
 	createIncrementalSpeaker,

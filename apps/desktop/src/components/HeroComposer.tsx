@@ -1,6 +1,11 @@
 import type { RpcClient } from "@musepi/client-core";
 import { BlurText, type ComposerEditorHandle, composerPlaceholder, t } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation";
+import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
+import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
+import { templateTabForChip } from "@musepi/client-core/src/lib/creation";
+import { sfxFor } from "@musepi/client-core/src/lib/sfx";
+import { isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
 import {
 	composeDisplayContextPrompt,
 	createChatQuoteContext,
@@ -33,14 +38,10 @@ import { Plus as PlusIcon, X as XIcon } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ComposerAttachRef } from "../lib/composer-attach";
 import { ComposerFrame } from "../lib/composer-frame";
-import { isContextCommand } from "../lib/context-command";
-import { templateTabForChip } from "../lib/creation";
 import { projectName } from "../lib/electron";
 import { type ModeLabelEntry, resolveModeDescription, resolveModeLabel } from "../lib/mode-label";
 import { projectLabels } from "../lib/project-label";
-import { sfxFor } from "../lib/sfx";
 import type { SketchScene } from "../lib/sketch-scene";
 import {
 	COMPOSER_INPUT_DOCK_SLOT,
@@ -59,7 +60,6 @@ import {
 	SUGGESTIONS_COLLAPSED_COUNT,
 } from "../lib/suggestions";
 import { clampThinkingChipLevel } from "../lib/thinking-chip";
-import { isUsageCommand } from "../lib/usage-command";
 import type { SttSubmitTrigger } from "../lib/voice";
 import {
 	readWelcomeGreeting,

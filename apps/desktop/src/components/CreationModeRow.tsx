@@ -16,7 +16,7 @@ import {
 	chipForDraft,
 	DEFAULT_CREATION_DRAFT,
 	hydrateDraftFromMetadata,
-} from "../lib/creation";
+} from "@musepi/client-core/src/lib/creation";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { AssetPolicyRow } from "./composer/asset-policy-row";
 

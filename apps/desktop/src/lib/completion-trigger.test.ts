@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { currentLine, isTokenTrigger, lastTokenIndex, tokenQuery } from "./completion-trigger";
+import { currentLine, isTokenTrigger, lastTokenIndex, tokenQuery } from "@musepi/client-core/src/lib/completion-trigger";
 
 describe("isTokenTrigger", () => {
 	test("line start always triggers", () => {

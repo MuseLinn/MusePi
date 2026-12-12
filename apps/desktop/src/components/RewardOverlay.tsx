@@ -4,7 +4,7 @@ import { CircleCheck, Gift, RotateCcw, Share2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openExternalUrl } from "../lib/electron";
-import { sfxFor } from "../lib/sfx";
+import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 
 /** Exit animation duration (mirrors gui-obo-card-out in gui-widgets.css). */

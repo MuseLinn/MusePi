@@ -4,7 +4,7 @@ import { fileUrlFromPath } from "@musepi/client-core";
 import { ordinalMentionLabel } from "@musepi/client-ui-composer/src/composer/mention-token";
 import type { AttachmentPutResult } from "@musepi/pi-wire";
 import { useEffect, useRef, useState } from "react";
-import { imageDataUrlSize, readAutoResizeImages, readFileAsDataURL, resizeImageDataUrl } from "../../lib/image-resize";
+import { imageDataUrlSize, readAutoResizeImages, readFileAsDataURL, resizeImageDataUrl } from "@musepi/client-core/src/lib/image-resize";
 import { parseSketchScene, type SketchScene, sceneHasImage } from "../../lib/sketch-scene";
 import { type AddToChatFile, registerAddToChatFiles } from "./add-to-chat";
 

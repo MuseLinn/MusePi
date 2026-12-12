@@ -6,7 +6,7 @@
  */
 import type { SnapcompactSavingsView, UsageSummaryView } from "../components/ContextRing";
 import type { CompactionThresholdView } from "../components/composer/auto-compact-threshold";
-import type { ContextBreakdownView } from "./context-command";
+import type { ContextBreakdownView } from "@musepi/client-core/src/lib/context-command";
 
 export type SessionUsageSnapshot = {
 	tokens: number;

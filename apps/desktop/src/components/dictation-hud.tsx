@@ -9,8 +9,8 @@ import {
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { useEffect, useState } from "react";
-import { formatDictationRunMeta } from "../lib/dictation-postprocess";
-import { sfxFor } from "../lib/sfx";
+import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
+import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import { DotLevelMeter } from "./DotLevelMeter";
 import { TextMorph } from "./TextMorph";
 

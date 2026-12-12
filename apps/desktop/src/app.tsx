@@ -232,7 +232,7 @@ import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "./li
 import { RetainedSessionStores } from "./lib/retained-session-stores";
 import { scheduledRunNote } from "./lib/scheduled-note";
 import { captureSelectionContext, captureSelectionText } from "./lib/selection-capture";
-import { guiClientId, sendRequestIdentity } from "./lib/send-identity";
+import { guiClientId, sendRequestIdentity } from "@musepi/client-core/src/lib/send-identity";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
 import { buildSessionMarkdown, markdownFileName } from "./lib/session-markdown";
 import { isConnectionNotReadyError, type SessionOpenOutcome, SessionOpenScheduler } from "./lib/session-reopen";
@@ -259,7 +259,7 @@ import {
 	useSessionTabsEnabled,
 } from "./lib/session-tabs";
 import { computeSettingsShellState, settingsOpenAction } from "./lib/settings-shell";
-import { sfxFor } from "./lib/sfx";
+import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import { applySideSessionEvent } from "./lib/side-session-stores";
 import { sidebarDrawerThreshold } from "./lib/sidebar-drawer";
 import { dockedPane } from "./lib/sidebar-surface";

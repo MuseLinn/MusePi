@@ -39,7 +39,7 @@ import {
 	renderNotification,
 } from "./notify";
 import { sessionNoticeForEvent } from "./session-notice";
-import { sfxFor } from "./sfx";
+import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 
 /** Pet bubble kinds (伙伴): one per notification event, mapped 1:1 by the
  *  main-window bridge to the floating pet window. */

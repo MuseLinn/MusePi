@@ -10,7 +10,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { CreationMessage } from "../src/components/CreationModeRow";
 import { HeroComposer } from "../src/components/HeroComposer";
-import { applyChip, buildProjectMetadata, type CREATION_CHIPS, DEFAULT_CREATION_DRAFT } from "../src/lib/creation";
+import { applyChip, buildProjectMetadata, type CREATION_CHIPS, DEFAULT_CREATION_DRAFT } from "@musepi/client-core/src/lib/creation";
 import type { RpcClient } from "../src/lib/rpc";
 import { composerDoc, composerPlaceholder, setComposerDoc } from "./composer-test-utils";
 

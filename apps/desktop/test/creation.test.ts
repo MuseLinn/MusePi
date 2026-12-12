@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildProjectMetadata, DEFAULT_CREATION_DRAFT, hydrateDraftFromMetadata } from "../src/lib/creation";
+import { buildProjectMetadata, DEFAULT_CREATION_DRAFT, hydrateDraftFromMetadata } from "@musepi/client-core/src/lib/creation";
 
 /**
  * M3.2 creation metadata contracts (§4 契约):

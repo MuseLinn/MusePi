@@ -10,7 +10,7 @@ import {
 	applyDictationPostprocess,
 	cleanupDictationText,
 	parseWordReplacements,
-} from "../src/lib/dictation-postprocess";
+} from "@musepi/client-core/src/lib/dictation-postprocess";
 
 const requireCjs = createRequire(import.meta.url);
 const mirror = requireCjs("../electron/dictation-postprocess.cjs") as {

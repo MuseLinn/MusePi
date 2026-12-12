@@ -14,7 +14,7 @@ import { Icon } from "@musepi/client-ui-primitives";
 import { restrictToXAxis } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { animateFlip, captureRectsByKey, type FlipPoint } from "../lib/flip";
+import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
 import { SESSION_TAB_EDGE_FADE_PX, sessionTabRevealDelta } from "../lib/session-tab-reveal";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 

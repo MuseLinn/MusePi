@@ -11,7 +11,7 @@ import {
 	chipForDraft,
 	MEDIA_ASPECTS,
 	MEDIA_DURATIONS,
-} from "../../lib/creation";
+} from "@musepi/client-core/src/lib/creation";
 
 /**
  * 素材策略行 + 「高级 ▸」折叠区（M3.7c §4，

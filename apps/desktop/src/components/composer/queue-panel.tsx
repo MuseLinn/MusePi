@@ -7,7 +7,7 @@ import { Pause as PauseIconData, Play as PlayIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { t } from "../../i18n/index.js";
-import { animateFlip, captureRectsByKey, type FlipPoint } from "../../lib/flip";
+import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
 
 /** Pending-message queue with durable ids, pause control and in-group reordering. */
 export function QueuePanel({

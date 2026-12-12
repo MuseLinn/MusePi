@@ -7,7 +7,7 @@ import {
 	parseWordReplacements,
 	shouldSkipEnhance,
 	suggestCorrection,
-} from "../src/lib/dictation-postprocess";
+} from "@musepi/client-core/src/lib/dictation-postprocess";
 
 describe("parseWordReplacements", () => {
 	test("parses =>, ->, and → separators, skips comments and junk", () => {
