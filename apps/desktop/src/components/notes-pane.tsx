@@ -21,7 +21,7 @@ import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { Check as CheckIconData, Download as DownloadIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { copyToClipboard } from "../lib/electron";
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
@@ -75,14 +75,67 @@ const NOTE_SAVE_DEBOUNCE_MS = 400;
 const SECTION_KEY = "musepi-gui-notes-section";
 const COMPOSER_H_KEY = "musepi-gui-notes-h";
 
-type Section = "notes" | "todos" | "plans";
-const SECTIONS: Section[] = ["notes", "todos", "plans"];
-const SECTION_ICONS: Record<Section, IconName> = { notes: "sticky-note", todos: "checkbox-circle", plans: "file-text" };
+type Section = "notes" | "todos" | "plans" | "memory";
+const SECTIONS: Section[] = ["notes", "todos", "plans", "memory"];
+const SECTION_ICONS: Record<Section, IconName> = {
+	notes: "sticky-note",
+	todos: "checkbox-circle",
+	plans: "file-text",
+	memory: "brain",
+};
 const SECTION_LABEL: Record<Section, string> = {
 	notes: t("general.knowledgeNotes"),
 	todos: t("general.todos"),
 	plans: t("general.knowledgePlans"),
+	memory: t("general.memory"),
 };
+
+/** Agent-memory entries (`memory.entries` RPC; same shape the memory dialog
+ *  renders). `added`/`source` are display metadata only. */
+interface MemoryEntryView {
+	id: string;
+	text: string;
+	scope: "project" | "global" | "thread";
+	source?: string;
+	added?: string;
+}
+
+/* Pins (openchamber `useSessionKnowledgePins` parity): per-session sticky
+ * ordering for notes/plans, persisted locally — pins order the list, they
+ * are not knowledge content, so the daemon store stays out of it. */
+interface KnowledgePins {
+	notes: string[];
+	plans: string[];
+}
+
+const pinsStorageKey = (sessionId: string | null | undefined, cwd: string): string =>
+	`musepi-gui-knowledge-pins:${sessionId ?? cwd}`;
+
+function loadKnowledgePins(key: string): KnowledgePins {
+	try {
+		const raw = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<KnowledgePins> | null;
+		return {
+			notes: Array.isArray(raw?.notes) ? raw.notes.filter((id): id is string => typeof id === "string") : [],
+			plans: Array.isArray(raw?.plans) ? raw.plans.filter((id): id is string => typeof id === "string") : [],
+		};
+	} catch {
+		return { notes: [], plans: [] };
+	}
+}
+
+function saveKnowledgePins(key: string, pins: KnowledgePins): void {
+	try {
+		localStorage.setItem(key, JSON.stringify(pins));
+	} catch {
+		// storage unavailable — pins are cosmetic ordering
+	}
+}
+
+/** Pinned ids first, original (newest-first) order preserved within groups. */
+function pinnedFirst<T extends { id: string }>(items: readonly T[], pinned: ReadonlySet<string>): T[] {
+	if (pinned.size === 0) return [...items];
+	return [...items].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)));
+}
 
 function readNum(key: string, fallback: number, min: number, max: number): number {
 	try {
@@ -105,15 +158,19 @@ function readNum(key: string, fallback: number, min: number, max: number): numbe
 function NoteCard({
 	note,
 	expanded,
+	pinned,
 	onToggle,
 	onSave,
 	onDelete,
+	onTogglePin,
 }: {
 	note: NoteFile;
 	expanded: boolean;
+	pinned?: boolean;
 	onToggle(): void;
 	onSave(body: string): void;
 	onDelete(): void;
+	onTogglePin?(): void;
 }): ReactNode {
 	const [draft, setDraft] = useState(note.body);
 	const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -220,6 +277,18 @@ function NoteCard({
 							<Icon name="arrow-up-s" className="h-3 w-3" />
 						</button>
 					)}
+					{onTogglePin && (
+						<button
+							type="button"
+							className="gui-btn gui-btn--icon"
+							onClick={onTogglePin}
+							aria-pressed={pinned === true}
+							title={pinned ? t("general.unpinItem") : t("general.pinItem")}
+							aria-label={pinned ? t("general.unpinItem") : t("general.pinItem")}
+						>
+							<Icon name={pinned ? "pushpin-2-fill" : "pushpin"} className="h-3 w-3" />
+						</button>
+					)}
 					<button
 						type="button"
 						className="gui-btn gui-btn--icon"
@@ -236,6 +305,18 @@ function NoteCard({
 				x={menu?.x ?? 0}
 				y={menu?.y ?? 0}
 				items={[
+					...(onTogglePin
+						? [
+								{
+									label: pinned ? t("general.unpinItem") : t("general.pinItem"),
+									icon: pinned ? "unpin" : "pushpin",
+									onSelect: () => {
+										setMenu(null);
+										onTogglePin();
+									},
+								},
+							]
+						: []),
 					{
 						label: t("settings.copy"),
 						icon: "clipboard",
@@ -269,6 +350,9 @@ function NotesSection({
 	query,
 	onChanged,
 	openNoteRequest,
+	pinnedNotes,
+	onTogglePin,
+	split,
 }: {
 	rpc: RpcClient;
 	cwd: string;
@@ -277,6 +361,10 @@ function NotesSection({
 	onChanged(): void;
 	/** `knowledge` show: expand this note (nonce-keyed). */
 	openNoteRequest?: { id: string; nonce: number } | null;
+	pinnedNotes?: ReadonlySet<string>;
+	onTogglePin?(id: string): void;
+	/** Wide-panel split: list left, expanded editor right (openchamber ≥1040px). */
+	split?: boolean;
 }): ReactNode {
 	const [composer, setComposer] = useState("");
 	const [composerH, setComposerH] = useState(() => readNum(COMPOSER_H_KEY, 160, 80, 400));
@@ -334,8 +422,9 @@ function NotesSection({
 		onChanged();
 	};
 
-	return (
-		<div className="flex flex-col gap-2">
+	const selectedNote = expandedId ? notes.find(n => n.id === expandedId) : undefined;
+	const listColumn = (
+		<>
 			{/* Composer: fixed-height resizable field + counter + add (the add
 			 * lives in the field's own footer, not beside it). */}
 			<div className="flex flex-col">
@@ -376,14 +465,43 @@ function NotesSection({
 						<NoteCard
 							key={note.id}
 							note={note}
-							expanded={expandedId === note.id}
+							expanded={split !== true && expandedId === note.id}
+							pinned={pinnedNotes?.has(note.id) === true}
 							onToggle={() => setExpandedId(cur => (cur === note.id ? null : note.id))}
 							onSave={body => void saveBody(note.id, body)}
 							onDelete={() => void removeNote(note.id)}
+							onTogglePin={onTogglePin ? () => onTogglePin(note.id) : undefined}
 						/>
 					))}
 				</ul>
 			)}
+		</>
+	);
+
+	if (!split) return <div className="flex flex-col gap-2">{listColumn}</div>;
+	return (
+		<div className="flex min-h-0 flex-1">
+			<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto px-2.5 pb-3">{listColumn}</div>
+			<div className="min-w-0 flex-1 overflow-y-auto border-l px-2.5 pb-3 pt-2">
+				{selectedNote ? (
+					<ul className="flex flex-col gap-1.5">
+						<NoteCard
+							key={selectedNote.id}
+							note={selectedNote}
+							expanded
+							pinned={pinnedNotes?.has(selectedNote.id) === true}
+							onToggle={() => setExpandedId(null)}
+							onSave={body => void saveBody(selectedNote.id, body)}
+							onDelete={() => void removeNote(selectedNote.id)}
+							onTogglePin={onTogglePin ? () => onTogglePin(selectedNote.id) : undefined}
+						/>
+					</ul>
+				) : (
+					<p className="px-2 pt-1 text-[12.5px] text-[var(--color-text-faint)]">
+						{t("general.knowledgeSelectNote")}
+					</p>
+				)}
+			</div>
 		</div>
 	);
 }
@@ -432,10 +550,13 @@ function TodosSection({
 	todos,
 	query,
 	onPersist,
+	onSendToNewSession,
 }: {
 	todos: TodoItem[];
 	query: string;
 	onPersist(next: TodoItem[]): void;
+	/** Absent when the host cannot create sessions from here. */
+	onSendToNewSession?(text: string): void;
 }): ReactNode {
 	const [todoInput, setTodoInput] = useState("");
 	const [todoMenu, setTodoMenu] = useState<{ todo: TodoItem; x: number; y: number } | null>(null);
@@ -617,6 +738,18 @@ function TodosSection({
 										sendTodo(todoMenu.todo.text);
 									},
 								},
+								...(onSendToNewSession
+									? [
+											{
+												label: t("general.sendTodoToNewSession"),
+												icon: "send-plane",
+												onSelect: () => {
+													setTodoMenu(null);
+													onSendToNewSession(todoMenu.todo.text);
+												},
+											},
+										]
+									: []),
 								{
 									label: t("general.removeTodo"),
 									icon: "delete-bin",
@@ -642,12 +775,16 @@ function PlansSection({
 	onOpen,
 	onCreate,
 	onDelete,
+	pinnedPlans,
+	onTogglePin,
 }: {
 	plans: PlanFile[];
 	query: string;
 	onOpen(id: string): void;
 	onCreate(): void;
 	onDelete(id: string): void;
+	pinnedPlans?: ReadonlySet<string>;
+	onTogglePin?(id: string): void;
 }): ReactNode {
 	const [planMenu, setPlanMenu] = useState<{ plan: PlanFile; x: number; y: number } | null>(null);
 	const needle = query.trim().toLowerCase();
@@ -688,6 +825,21 @@ function PlansSection({
 										{plan.steps ? ` · ${plan.steps.done}/${plan.steps.total}` : ""}
 									</span>
 								</button>
+								{onTogglePin && (
+									<button
+										type="button"
+										className="gui-btn gui-btn-icon"
+										onClick={() => onTogglePin(plan.id)}
+										aria-pressed={pinnedPlans?.has(plan.id) === true}
+										title={pinnedPlans?.has(plan.id) ? t("general.unpinItem") : t("general.pinItem")}
+										aria-label={pinnedPlans?.has(plan.id) ? t("general.unpinItem") : t("general.pinItem")}
+									>
+										<Icon
+											name={pinnedPlans?.has(plan.id) ? "pushpin-2-fill" : "pushpin"}
+											className="h-3 w-3"
+										/>
+									</button>
+								)}
 								<button
 									type="button"
 									className="gui-notes-todo-remove"
@@ -708,6 +860,20 @@ function PlansSection({
 				items={
 					planMenu
 						? [
+								...(onTogglePin
+									? [
+											{
+												label: pinnedPlans?.has(planMenu.plan.id)
+													? t("general.unpinItem")
+													: t("general.pinItem"),
+												icon: pinnedPlans?.has(planMenu.plan.id) ? "unpin" : "pushpin",
+												onSelect: () => {
+													setPlanMenu(null);
+													onTogglePin(planMenu.plan.id);
+												},
+											},
+										]
+									: []),
 								{
 									label: t("general.openPlan"),
 									icon: "file-text",
@@ -812,6 +978,71 @@ function PlanEditor({
 	);
 }
 
+/** Agent-memory section (`memory.entries`): the same entries the memory
+ *  dialog renders, grouped project → global → thread, search-filtered like
+ *  the other sections. Removal goes through `memory.entryEdit` (forget) and
+ *  reloads from the daemon rather than splicing locally — the store is the
+ *  authority on what remains. */
+function MemorySection({
+	entries,
+	query,
+	onRemove,
+}: {
+	entries: MemoryEntryView[] | null;
+	query: string;
+	onRemove(entry: MemoryEntryView): void;
+}): ReactNode {
+	const needle = query.trim().toLowerCase();
+	if (entries === null) {
+		return <p className="px-2 pt-1 text-[12.5px] text-[var(--color-text-faint)]">{t("settings.loading")}…</p>;
+	}
+	const filtered = needle ? entries.filter(e => e.text.toLowerCase().includes(needle)) : entries;
+	const order: Array<MemoryEntryView["scope"]> = ["project", "global", "thread"];
+	const scopeLabel = (scope: MemoryEntryView["scope"]): string =>
+		scope === "thread"
+			? t("agents.memoryScopeThread")
+			: scope === "global"
+				? t("agents.memoryScopeGlobal")
+				: t("agents.memoryScopeProject");
+	return (
+		<div className="flex flex-col gap-3">
+			{filtered.length === 0 ? (
+				<p className="rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)]/40 px-3 py-3 text-[12px] text-[var(--color-text-faint)]">
+					{needle ? t("general.knowledgeNoResults") : t("agents.memoryDialogEmptyText")}
+				</p>
+			) : (
+				order.map(scope => {
+					const rows = filtered.filter(entry => entry.scope === scope);
+					if (rows.length === 0) return null;
+					return (
+						<div key={scope} className="flex flex-col gap-1.5">
+							<div className="gui-group-label px-2">{scopeLabel(scope)}</div>
+							<ul className="flex flex-col gap-1.5">
+								{rows.map(entry => (
+									<li key={entry.id} className="gui-knowledge-card flex items-start gap-1">
+										<span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-[var(--color-text)]">
+											{entry.text}
+										</span>
+										<button
+											type="button"
+											className="gui-btn gui-btn--icon flex-shrink-0"
+											onClick={() => onRemove(entry)}
+											title={t("agents.memoryForgetEntry")}
+											aria-label={t("agents.memoryForgetEntry")}
+										>
+											<Icon name="delete-bin" className="h-3 w-3" />
+										</button>
+									</li>
+								))}
+							</ul>
+						</div>
+					);
+				})
+			)}
+		</div>
+	);
+}
+
 /* ── Container ───────────────────────────────────────────────────────── */
 
 /**
@@ -823,17 +1054,25 @@ function PlanEditor({
 export function NotesPane({
 	rpc,
 	cwd,
+	sessionId,
 	showPlanRequest,
 	showNoteRequest,
+	onSendTodoToNewSession,
 }: {
 	rpc: RpcClient;
 	cwd: string;
+	/** Active session, for session-scoped pins/unseen and the memory RPC.
+	 *  Null on the welcome scene (pins fall back to the cwd key). */
+	sessionId?: string | null;
 	/** `knowledge` show: open this plan for the user. Consumed on a nonce
 	 *  change so a repeat request re-opens; see {@link openPlanFromChat}. */
 	showPlanRequest?: { directory: string; id: string; title: string; nonce: number } | null;
 	/** `knowledge` show on a note: expand it in the list. Same nonce contract;
 	 *  see {@link openNoteFromChat}. */
 	showNoteRequest?: { directory: string; id: string; title: string; nonce: number } | null;
+	/** Todo "send to new session" target; absent when the host cannot create
+	 *  sessions from here, and the menu item is hidden with it. */
+	onSendTodoToNewSession?(text: string): void;
 }): ReactNode {
 	const { prompt } = usePrompt();
 	const { confirm } = useConfirm();
@@ -873,6 +1112,79 @@ export function NotesPane({
 	 *  so a repeat request re-expands even after the user collapsed it). */
 	const [noteOpenRequest, setNoteOpenRequest] = useState<{ id: string; nonce: number } | null>(null);
 	const [todos, setTodos] = useState<TodoItem[]>([]);
+	// Pins are per-session ordering (openchamber parity), persisted locally.
+	const pinKey = pinsStorageKey(sessionId, cwd);
+	const [pins, setPins] = useState<KnowledgePins>(() => loadKnowledgePins(pinKey));
+	useEffect(() => {
+		setPins(loadKnowledgePins(pinKey));
+	}, [pinKey]);
+	const togglePin = (kind: "notes" | "plans", id: string): void => {
+		setPins(current => {
+			const has = current[kind].includes(id);
+			const next = {
+				...current,
+				[kind]: has ? current[kind].filter(p => p !== id) : [...current[kind], id],
+			};
+			saveKnowledgePins(pinKey, next);
+			return next;
+		});
+	};
+	const pinnedNotes = useMemo(() => new Set(pins.notes), [pins.notes]);
+	const pinnedPlans = useMemo(() => new Set(pins.plans), [pins.plans]);
+	// Memory entries load once (for the tab count/unseen badge) and reload
+	// with the other lists; `null` = never loaded (section shows loading).
+	const [memoryEntries, setMemoryEntries] = useState<MemoryEntryView[] | null>(null);
+	const viewedKey = `musepi-gui-memory-viewed:${sessionId ?? cwd}`;
+	const [memoryViewedIds, setMemoryViewedIds] = useState<ReadonlySet<string>>(() => {
+		try {
+			const raw = JSON.parse(localStorage.getItem(viewedKey) ?? "[]") as unknown;
+			return new Set(Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : []);
+		} catch {
+			return new Set();
+		}
+	});
+	useEffect(() => {
+		try {
+			const raw = JSON.parse(localStorage.getItem(viewedKey) ?? "[]") as unknown;
+			setMemoryViewedIds(
+				new Set(Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : []),
+			);
+		} catch {
+			setMemoryViewedIds(new Set());
+		}
+	}, [viewedKey]);
+	const loadMemory = useCallback((): void => {
+		void rpc
+			.request<{ supported?: boolean; entries?: MemoryEntryView[] }>("memory.entries", {
+				...(sessionId ? { sessionId } : {}),
+			})
+			.then(res => setMemoryEntries(res.supported === false ? [] : (res.entries ?? [])))
+			.catch(() => setMemoryEntries([]));
+	}, [rpc, sessionId]);
+	useEffect(() => {
+		loadMemory();
+	}, [loadMemory]);
+	const removeMemoryEntry = (entry: MemoryEntryView): void => {
+		void rpc
+			.request("memory.entryEdit", { op: "forget", id: entry.id, ...(sessionId ? { sessionId } : {}) })
+			.then(() => loadMemory())
+			.catch(() => loadMemory());
+	};
+	// Panel width for the ≥1040px list+detail split (openchamber parity).
+	const rootRef = useRef<HTMLDivElement | null>(null);
+	const [paneWidth, setPaneWidth] = useState(0);
+	useEffect(() => {
+		const root = rootRef.current;
+		if (!root) return;
+		setPaneWidth(root.getBoundingClientRect().width);
+		const observer = new ResizeObserver(entries => {
+			const entry = entries[entries.length - 1];
+			if (entry) setPaneWidth(entry.contentRect.width);
+		});
+		observer.observe(root);
+		return () => observer.disconnect();
+	}, []);
+	const split = paneWidth >= 1040 && (section === "notes" || section === "plans");
 
 	const loadPlans = useCallback((): void => {
 		void rpc
@@ -948,6 +1260,12 @@ export function NotesPane({
 			loadNotes();
 			loadPlans();
 			loadTodos();
+			// Memory only after its first load (the badge fetch): re-reading on
+			// every note save debounce would chase our own writes.
+			setMemoryEntries(current => {
+				if (current !== null) loadMemory();
+				return current;
+			});
 		};
 		window.addEventListener("musepi-notes-changed", reload);
 		window.addEventListener("focus", reload);
@@ -955,7 +1273,17 @@ export function NotesPane({
 			window.removeEventListener("musepi-notes-changed", reload);
 			window.removeEventListener("focus", reload);
 		};
-	}, [loadNotes, loadPlans, loadTodos]);
+	}, [loadNotes, loadPlans, loadTodos, loadMemory]);
+	// Session switch within the same project: cwd is unchanged so the loaders
+	// above do not re-run, but another session may have written the store
+	// (scheduled task, subagent) — its tool events never reached this
+	// session's store. Reload on identity change.
+	useEffect(() => {
+		loadNotes();
+		loadPlans();
+		loadTodos();
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [sessionId]);
 	// A plan belongs to its section and to this project; leaving either must
 	// not leave its editor open over a list it no longer matches. The query
 	// resets on project change (a query for the old project would hide
@@ -1088,20 +1416,49 @@ export function NotesPane({
 	const plansCount = plans
 		? plans.filter(p => !needle || `${p.title} ${p.id}`.toLowerCase().includes(needle)).length
 		: 0;
+	const memoryCount = memoryEntries
+		? memoryEntries.filter(e => !needle || e.text.toLowerCase().includes(needle)).length
+		: 0;
+	// Unseen memory entries (ids not yet marked viewed): the tab badge. Opening
+	// the section marks everything current as viewed — entries arriving later
+	// re-badge until the section is visited again.
+	const memoryUnseen = memoryEntries ? memoryEntries.filter(e => !memoryViewedIds.has(e.id)).length : 0;
+	useEffect(() => {
+		if (section !== "memory" || !memoryEntries) return;
+		const ids = memoryEntries.map(e => e.id);
+		setMemoryViewedIds(new Set(ids));
+		try {
+			localStorage.setItem(viewedKey, JSON.stringify(ids));
+		} catch {
+			// storage unavailable — badge just re-derives next mount
+		}
+	}, [section, memoryEntries, viewedKey]);
 	// Follow the search to where the matches are: a query whose hits live in
 	// another section must not leave an empty list on screen.
 	useEffect(() => {
 		if (!needle) return;
-		const counts: Record<Section, number> = { notes: notesCount, todos: todosCount, plans: plansCount };
+		const counts: Record<Section, number> = {
+			notes: notesCount,
+			todos: todosCount,
+			plans: plansCount,
+			memory: memoryCount,
+		};
 		if (counts[section] > 0) return;
 		const next = SECTIONS.find(s => counts[s] > 0);
 		if (next) setSection(next);
-	}, [needle, section, notesCount, todosCount, plansCount]);
+	}, [needle, section, notesCount, todosCount, plansCount, memoryCount]);
 
-	const counts: Record<Section, number> = { notes: notesCount, todos: todosCount, plans: plansCount };
+	const counts: Record<Section, number> = {
+		notes: notesCount,
+		todos: todosCount,
+		plans: plansCount,
+		memory: memoryCount,
+	};
+	const sortedNotes = useMemo(() => (notes ? pinnedFirst(notes, pinnedNotes) : notes), [notes, pinnedNotes]);
+	const sortedPlans = useMemo(() => (plans ? pinnedFirst(plans, pinnedPlans) : plans), [plans, pinnedPlans]);
 
 	return (
-		<div className="flex h-full min-h-0 w-full min-w-0 flex-col">
+		<div ref={rootRef} className="flex h-full min-h-0 w-full min-w-0 flex-col">
 			{/* Section tabs + search toggle in one row (openchamber's current
 			 * ProjectNotesTodoPanel toolbar). No title span: the tab strip
 			 * above already names this surface 项目知识, and a second title
@@ -1122,6 +1479,9 @@ export function NotesPane({
 							<Icon name={SECTION_ICONS[s]} className="h-3.5 w-3.5 flex-shrink-0" />
 							<span className="gui-knowledge-tab-label">{SECTION_LABEL[s]}</span>
 							<span className="gui-knowledge-tab-count">{counts[s]}</span>
+							{s === "memory" && memoryUnseen > 0 && (
+								<span className="gui-knowledge-tab-count">+{memoryUnseen}</span>
+							)}
 						</button>
 					))}
 				</nav>
@@ -1151,26 +1511,85 @@ export function NotesPane({
 				</div>
 			)}
 			{/* Content column: the panel owns the only scroller. While a plan
-			 * is open the editor scrolls itself and the column stops. */}
-			<div className={`min-h-0 min-w-0 flex-1 px-2.5 pb-3${planOpen ? " overflow-hidden" : " overflow-y-auto"}`}>
-				{section === "notes" && notes !== null && (
+			 * is open the editor scrolls itself and the column stops. At
+			 * ≥1040px the notes/plans sections split list+detail instead
+			 * (openchamber parity) and each column scrolls itself. */}
+			<div
+				className={
+					split
+						? "flex min-h-0 min-w-0 flex-1 flex-col"
+						: `min-h-0 min-w-0 flex-1 px-2.5 pb-3${planOpen ? " overflow-hidden" : " overflow-y-auto"}`
+				}
+			>
+				{section === "notes" && sortedNotes !== null && (
 					<NotesSection
 						rpc={rpc}
 						cwd={cwd}
-						notes={notes}
+						notes={sortedNotes}
 						query={query}
 						onChanged={loadNotes}
 						openNoteRequest={noteOpenRequest}
+						pinnedNotes={pinnedNotes}
+						onTogglePin={id => togglePin("notes", id)}
+						split={split}
 					/>
 				)}
 				{section === "notes" && notes === null && (
 					<p className="px-2 pt-1 text-[12.5px] text-[var(--color-text-faint)]">{t("settings.loading")}…</p>
 				)}
-				{section === "todos" && <TodosSection todos={todos} query={query} onPersist={persistTodos} />}
-				{section === "plans" && planOpen && (
+				{section === "todos" && (
+					<TodosSection
+						todos={todos}
+						query={query}
+						onPersist={persistTodos}
+						onSendToNewSession={onSendTodoToNewSession}
+					/>
+				)}
+				{section === "memory" && (
+					<MemorySection entries={memoryEntries} query={query} onRemove={removeMemoryEntry} />
+				)}
+				{section === "plans" && split && sortedPlans !== null && (
+					<div className="flex min-h-0 flex-1">
+						<div className="min-w-0 flex-1 overflow-y-auto px-2.5 pb-3">
+							{planMissing && (
+								<div className="gui-panel-empty-label" role="status">
+									{t("general.planNotFound")}
+								</div>
+							)}
+							<PlansSection
+								plans={sortedPlans}
+								query={query}
+								onOpen={id => {
+									setPlanMissing(null);
+									void openPlan(id);
+								}}
+								onCreate={() => void createPlan()}
+								onDelete={id => void deletePlan(id)}
+								pinnedPlans={pinnedPlans}
+								onTogglePin={id => togglePin("plans", id)}
+							/>
+						</div>
+						<div className="flex min-w-0 flex-1 flex-col overflow-hidden border-l px-2.5 pb-3">
+							{planOpen ? (
+								<PlanEditor
+									rpc={rpc}
+									cwd={cwd}
+									plan={planOpen}
+									onBack={() => setPlanOpen(null)}
+									onChanged={loadPlans}
+								/>
+							) : (
+								<p className="px-2 pt-1 text-[12.5px] text-[var(--color-text-faint)]">
+									{t("general.knowledgeSelectPlan")}
+								</p>
+							)}
+						</div>
+					</div>
+				)}
+				{section === "plans" && !split && planOpen && (
 					<PlanEditor rpc={rpc} cwd={cwd} plan={planOpen} onBack={() => setPlanOpen(null)} onChanged={loadPlans} />
 				)}
-				{section === "plans" && !planOpen && plans !== null && (
+				{section === "plans" && !split && !planOpen && sortedPlans !== null && (
 					<>
 						{planMissing && (
 							<div className="gui-panel-empty-label" role="status">
@@ -1178,7 +1597,7 @@ export function NotesPane({
 							</div>
 						)}
 						<PlansSection
-							plans={plans}
+							plans={sortedPlans}
 							query={query}
 							onOpen={id => {
 								setPlanMissing(null);
@@ -1186,6 +1605,8 @@ export function NotesPane({
 							}}
 							onCreate={() => void createPlan()}
 							onDelete={id => void deletePlan(id)}
+							pinnedPlans={pinnedPlans}
+							onTogglePin={id => togglePin("plans", id)}
 						/>
 					</>
 				)}

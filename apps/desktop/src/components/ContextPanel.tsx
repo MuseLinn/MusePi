@@ -1800,7 +1800,14 @@ export function ContextPanel({
 			(typeof bodyView === "string" && bodyView.startsWith("ext:")) ? (
 			<FadeScroll className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-1.5">
 				{bodyView === "notes" ? (
-					<NotesPane rpc={rpc} cwd={cwd} showPlanRequest={planShowRequest} showNoteRequest={noteShowRequest} />
+					<NotesPane
+						rpc={rpc}
+						cwd={cwd}
+						sessionId={snap?.sessionId ?? null}
+						showPlanRequest={planShowRequest}
+						showNoteRequest={noteShowRequest}
+						onSendTodoToNewSession={onNewSession ? text => onNewSession(text) : undefined}
+					/>
 				) : bodyView === "artifacts" ? (
 					/* Artifacts panel (设计板 W3): artifact.manifest.json
 					 * sidecars discovered by the daemon, each card opening
