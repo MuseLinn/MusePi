@@ -41,10 +41,10 @@ import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import "../i18n/preview";
+import { ComposerFrostCorners, ComposerSnowCap } from "@musepi/client-core/src/components/ComposerSnowOverlay";
 import { Icon, useSeasonalTouches } from "@musepi/client-ui-primitives";
 import { agentDisplayName, agentRoleLabel, DEFAULT_AGENT_ROLE } from "../lib/surfaces/agent-role";
 import { AgentAvatar } from "./AgentAvatar";
-import { ComposerFrostCorners, ComposerSnowCap } from "@musepi/client-ui-composer/src/composer/ComposerSnowOverlay";
 
 /**
  * Agent island for the mock — the real `.gui-agent-island` control, centered

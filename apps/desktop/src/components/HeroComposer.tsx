@@ -2,6 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { BlurText, type ComposerEditorHandle, composerPlaceholder, t } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation";
 import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
+import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
 import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
 import { templateTabForChip } from "@musepi/client-core/src/lib/creation";
 import { projectLabels } from "@musepi/client-core/src/lib/project-label";
@@ -71,7 +72,6 @@ import { Plus as PlusIcon, X as XIcon } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ComposerFrame } from "../lib/composer-frame";
 import { projectName } from "../lib/electron";
 import { type ModeLabelEntry, resolveModeDescription, resolveModeLabel } from "../lib/mode-label";
 import {
@@ -105,7 +105,7 @@ import {
 	type CreationRailHandle,
 	type CreationRailState,
 } from "./CreationModeRow";
-import { attachmentChipActions } from "./composer/chip-actions";
+import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
 import { useCompletion } from "./composer/use-completion";
 import { MemoryModeChip, type SessionMemoryMode } from "./MemoryModePicker";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";

@@ -14,7 +14,7 @@ import {
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
-import { type AgentSignals, agentSignalsFromPresence, orbStateFromSignals } from "../../lib/agent-signals";
+import { type AgentSignals, agentSignalsFromPresence, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 import { type BotFace, botFace } from "../../lib/bot-face";
 import { freeBotId, identityFromImport } from "../../lib/bot-identity";
 import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
@@ -36,7 +36,7 @@ interface SlotProps {
 
 import { HeightMorph, type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
-import type { OrbState } from "../../vendor/thinking-orbs";
+import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
 import { CreateRoomDialog } from "./create-room";
 import { archiveBot, hideBot, pinBot, setMainBot } from "./flags";
 import { pinRoom } from "./room-flags";

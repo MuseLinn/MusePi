@@ -84,7 +84,7 @@ import {
 } from "../../lib/appearance";
 import { useAvatarPreference, writeAvatarPreference } from "../../lib/avatar-preference";
 import { useBrandIconStyle, writeBrandIconStyle } from "../../lib/brand-icon-style";
-import { activeCompanionArt, BUILTIN_VECTOR_ART_ID } from "../../lib/companion";
+import { activeCompanionArt, BUILTIN_VECTOR_ART_ID } from "@musepi/client-core/src/lib/companion";
 import {
 	COMPANION_ACCESSORIES,
 	COMPANION_DECOR_FLAGS,
@@ -94,7 +94,7 @@ import {
 	setCompanionAccessory,
 	setCompanionDecorFlag,
 } from "../../lib/companion-decor";
-import { PET_CHANGED_EVENT } from "../../lib/companion-events";
+import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/glass";
 import { nativeHighlight } from "../../lib/highlight";
 import { applyMotionPreference } from "../../lib/motion-pref";

@@ -21,7 +21,7 @@ import { ExternalLink, Info, Palette, Sparkles, Trash2, Wrench, X } from "lucide
 import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { activeCompanionArt } from "../lib/companion";
+import { activeCompanionArt } from "@musepi/client-core/src/lib/companion";
 import { changelogMatchesAppVersion } from "../lib/daemon-version";
 import { checkAppUpdates, getShellVersion, openExternalUrl } from "../lib/electron";
 import { onboardingPending } from "../lib/onboarding";

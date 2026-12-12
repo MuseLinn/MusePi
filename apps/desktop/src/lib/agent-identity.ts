@@ -10,9 +10,9 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import type { OrbState } from "../vendor/thinking-orbs";
-import { type AgentSignals, orbStateFromSignals } from "./agent-signals";
-import { thinkingOrbStateFromSession } from "./companion";
+import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
+import { type AgentSignals, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
+import { thinkingOrbStateFromSession } from "@musepi/client-core/src/lib/companion";
 import type { GuiSessionState } from "./session-store";
 import {
 	type AgentRole,

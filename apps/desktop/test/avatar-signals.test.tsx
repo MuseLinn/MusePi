@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AVATAR_PRESETS } from "../src/components/avatar-presets";
-import { orbStateFromSignals } from "../src/lib/agent-signals";
+import { orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 
 const roots = new Set<Root>();
 

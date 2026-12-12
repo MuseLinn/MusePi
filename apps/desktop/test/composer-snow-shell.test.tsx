@@ -9,11 +9,11 @@ import {
 	frostIntensityForLength,
 	isSnowShakeKey,
 	shellTopEdgeY,
-} from "@musepi/client-ui-composer/src/composer/ComposerSnowOverlay";
+} from "@musepi/client-core/src/components/ComposerSnowOverlay";
+import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
 import { resolveSeason, seasonForDate, writeSeasonalEnabled, writeSeasonalMode } from "@musepi/client-ui-primitives";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ComposerFrame } from "../src/lib/composer-frame";
 
 const roots = new Set<Root>();
 

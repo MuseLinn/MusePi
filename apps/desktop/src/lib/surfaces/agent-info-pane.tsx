@@ -23,7 +23,7 @@ import { AgentAvatar } from "../../components/AgentAvatar";
 import { ModelSelector } from "../../components/ModelSelector";
 import { ModelBrandIcon } from "../../components/model-brand-icon";
 import { useAgentIdentity } from "../agent-identity";
-import { agentSignalsFromSnapshot } from "../agent-signals";
+import { agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import type { GuiSessionState } from "../session-store";
 

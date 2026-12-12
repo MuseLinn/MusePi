@@ -1,6 +1,6 @@
 import type { AgentSnapshot, SubagentProgressPayload } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
-import { type AgentSignals, activityVerbForTool, orbStateFromSignals } from "../lib/agent-signals";
+import { type AgentSignals, activityVerbForTool, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 import { AgentAvatar } from "./AgentAvatar";
 
 /** Project a subagent's snapshot/progress onto the shared presence contract. */

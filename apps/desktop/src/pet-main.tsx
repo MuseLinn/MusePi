@@ -67,7 +67,7 @@ import {
 	randomCompanionInteraction,
 	spriteAmbientActions,
 	spriteCustomActions,
-} from "./lib/companion";
+} from "@musepi/client-core/src/lib/companion";
 import type { CompanionGestureInput } from "./lib/companion-gesture";
 import { applyCompanionPalette } from "./lib/companion-palette";
 import { initTooltips } from "./lib/tooltips";

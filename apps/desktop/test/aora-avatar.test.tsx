@@ -4,7 +4,7 @@ import { agentColor, agentFace, agentShape } from "@aora-bot/react";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AoraAvatar } from "../src/components/AoraAvatar";
-import type { AgentSignals } from "../src/lib/agent-signals";
+import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
 
 const roots = new Set<Root>();
 

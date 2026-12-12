@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useSyncExternalStore } from "react";
 import type { GuiSessionStore } from "../lib/session-store";
-import { ThinkingOrb } from "../vendor/thinking-orbs";
+import { ThinkingOrb } from "@musepi/client-core/src/vendor/thinking-orbs";
 
 function useStore<T>(subscribe: (cb: () => void) => () => void, get: () => T): T {
 	return useSyncExternalStore(subscribe, get, get);

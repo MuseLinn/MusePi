@@ -29,7 +29,7 @@ import {
 } from "@musepi/pi-wire";
 import { MaterializedView } from "@musepi/sdk";
 import { dismissActionToastSource, pushActionToast } from "./action-toast";
-import { dispatchPetActivity } from "./companion-events";
+import { dispatchPetActivity } from "@musepi/client-core/src/lib/companion-events";
 import { type FetchHistoryPage, loadAlignedHistoryBatch } from "./history-batch";
 import {
 	dispatchNotification,

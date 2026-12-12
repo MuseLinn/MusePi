@@ -15,7 +15,7 @@
  * Headphones stay a 2D overlay: `HP_TX=6`, `HP_TY=8`, yaw/pitch = 0, and
  * only on the default gold sphere.
  */
-import { SPHERE_R } from "./companion-face";
+import { SPHERE_R } from "@musepi/client-core/src/lib/companion-face";
 
 /** Rest / authoring travel, used while attention is 0. */
 export const GAZE_TRAVEL_ABSORB = { x: 42, y: 42 } as const;

@@ -6,8 +6,8 @@ import {
 	BORED_AFTER_MS,
 	DROWSY_AFTER_MS,
 	orbStateFromSignals,
-} from "../src/lib/agent-signals";
-import { companionStateFromSignals } from "../src/lib/companion";
+} from "@musepi/client-core/src/lib/agent-signals";
+import { companionStateFromSignals } from "@musepi/client-core/src/lib/companion";
 
 describe("activityVerbForTool", () => {
 	test("maps the tool families Aora knows", () => {

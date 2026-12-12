@@ -10,14 +10,14 @@ import {
 	companionStateFromSignals,
 	DROWSY_AFTER_MS,
 	spriteMoodOfState,
-} from "../src/lib/companion";
+} from "@musepi/client-core/src/lib/companion";
 import {
 	COMPANION_EFFECTS,
 	COMPANION_STATE_EFFECTS,
 	EFFECT_LAYER,
 	effectsForState,
 } from "../src/lib/companion-effects";
-import { COMPANION_STATE_DIRECTION, companionStateDirection } from "../src/lib/companion-face";
+import { COMPANION_STATE_DIRECTION, companionStateDirection } from "@musepi/client-core/src/lib/companion-face";
 import { COMPANION_MOOD_MOTION, COMPANION_STATE_MOTION } from "../src/lib/companion-motion";
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mouthPath, mouthQuadPoints, SPHERE_C, SPHERE_R } from "../src/lib/companion-face";
+import { mouthPath, mouthQuadPoints, SPHERE_C, SPHERE_R } from "@musepi/client-core/src/lib/companion-face";
 import {
 	clipRingToFrontHorizon,
 	mapOnSphereST,

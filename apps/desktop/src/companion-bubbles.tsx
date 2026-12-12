@@ -47,7 +47,7 @@ import {
 	type CompanionSessionCard,
 	type SpriteBubbleTheme,
 	spriteBubbleTheme,
-} from "./lib/companion";
+} from "@musepi/client-core/src/lib/companion";
 import { motionIsOff, rootMotionIsOff } from "./lib/motion-pref";
 import { useScrollShadow } from "./lib/use-scroll-shadow";
 

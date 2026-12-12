@@ -59,7 +59,7 @@
 		"apps/desktop/src/env.d.ts": 1,
 		"apps/desktop/src/lib/appearance.ts": 2,
 		"apps/desktop/src/lib/browser-viewport.ts": 1,
-		"apps/desktop/src/lib/composer-frame.tsx": 1,
+		"packages/client-core/src/lib/composer-frame.tsx": 1,
 		"apps/desktop/src/lib/electron.ts": 5,
 		"apps/desktop/src/lib/git-user.ts": 1,
 		"apps/desktop/src/lib/history-batch.ts": 1,

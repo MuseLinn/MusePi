@@ -1,9 +1,12 @@
 import type { RpcClient } from "@musepi/client-core";
 import { composerPlaceholder, tLoose } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation";
+import type { CompanionMood, CompanionState } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
+import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
 import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
 import { type CorrectionSuggestion, suggestCorrection } from "@musepi/client-core/src/lib/dictation-postprocess";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { normalizeQueueSnapshot, type QueueGroup, type QueueSnapshot } from "@musepi/client-core/src/lib/message-queue";
 import {
 	clearPromptSuggestion,
@@ -37,6 +40,7 @@ import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/ag
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
 import { ContextRing, type UsageQuotaView } from "@musepi/client-ui-composer/src/composer/ContextRing";
 import { CompletionMenus, SlashNotice } from "@musepi/client-ui-composer/src/composer/completion-menus";
+import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
 import { ContextUsageCard } from "@musepi/client-ui-composer/src/composer/context-dialog";
 import { DesignStyleSelect } from "@musepi/client-ui-composer/src/composer/design-styles";
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
@@ -104,9 +108,6 @@ import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.js";
-import type { CompanionMood, CompanionState } from "../lib/companion";
-import { ComposerFrame } from "../lib/composer-frame";
-import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import type { SessionUsageSnapshot } from "../lib/session-usage-types";
 import {
 	COMPOSER_ACTIVITY_SLOT,
@@ -127,9 +128,8 @@ import {
 import { AttachMenu } from "./AttachMenu";
 import { AutoresearchPanel } from "./AutoresearchPanel";
 import { CompanionArt, useCompanionArt } from "./CompanionArt";
-import { attachmentChipActions } from "./composer/chip-actions";
+import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
 import { useCompletion } from "./composer/use-completion";
-import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
 import { DebugToolsPanel } from "./DebugToolsPanel";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";
 import { ScreenshotEditorDialog } from "./ScreenshotEditorDialog";

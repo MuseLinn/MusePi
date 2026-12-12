@@ -65,12 +65,12 @@ import {
 } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "../lib/agent-identity";
-import { type AgentOutcome, agentSignalsFromSnapshot } from "../lib/agent-signals";
+import { type AgentOutcome, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { readAutoOpenGit } from "../lib/auto-open-git";
 import { botFace } from "../lib/bot-face";
 import { useBotPhoto } from "../lib/bot-photo";
 import { browserPanelDescriptor } from "../lib/browser-panel-tabs";
-import { companionMoodFromSession, companionStateFromSignals } from "../lib/companion";
+import { companionMoodFromSession, companionStateFromSignals } from "@musepi/client-core/src/lib/companion";
 import { redirectKeyToComposer, redirectPasteToComposer } from "../lib/composer-input-redirect";
 import {
 	publishComposerInsets,

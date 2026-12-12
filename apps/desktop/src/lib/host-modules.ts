@@ -10,7 +10,7 @@ import { EXTENSION_HOST_MODULES, type ExtensionHostModuleKey } from "@musepi/col
 import * as agentAvatar from "../components/AgentAvatar";
 import * as avatars from "../components/avatar-presets";
 import * as actionToast from "./action-toast";
-import * as agentSignals from "./agent-signals";
+import * as agentSignals from "@musepi/client-core/src/lib/agent-signals";
 import * as botFace from "./bot-face";
 import * as botIdentity from "./bot-identity";
 import * as botPhoto from "./bot-photo";

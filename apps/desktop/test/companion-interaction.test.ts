@@ -6,7 +6,7 @@ import {
 	INTERACTION_HOLD_MS,
 	interactionDirection,
 	moodDirection,
-} from "../src/lib/companion-face";
+} from "@musepi/client-core/src/lib/companion-face";
 import { COMPANION_INTERACTION_MOTION, COMPANION_MOOD_MOTION } from "../src/lib/companion-motion";
 
 /**

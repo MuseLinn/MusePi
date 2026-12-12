@@ -29,7 +29,7 @@
  * docs/gui/companion.md for the shape/accessory split.
  */
 
-import { dispatchPetChanged } from "./companion-events";
+import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
 
 export const COMPANION_DECOR_KEY = "musepi-gui-pet-decor";
 

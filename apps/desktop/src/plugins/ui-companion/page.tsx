@@ -9,7 +9,7 @@ import {
 } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { dispatchPetChanged } from "../../lib/companion-events";
+import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
 import "../../i18n/companion-style";
 import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
@@ -42,7 +42,7 @@ import {
 	setCompanionArtFormat,
 	setCompanionArtId,
 	setCompanionScale,
-} from "../../lib/companion";
+} from "@musepi/client-core/src/lib/companion";
 // The card previews (BuiltinCompanionArt's gloss/accessory) still read the
 // decor record; the EDITING controls moved to general.tsx CompanionDecorSection.
 import { type CompanionDecor, companionDecor } from "../../lib/companion-decor";

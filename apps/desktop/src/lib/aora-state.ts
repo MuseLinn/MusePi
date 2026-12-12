@@ -24,7 +24,7 @@ import {
 	BORED_AFTER_MS,
 	DROWSY_AFTER_MS,
 	SLEEPING_AFTER_MS,
-} from "./agent-signals";
+} from "@musepi/client-core/src/lib/agent-signals";
 
 export const AORA_STATES = [
 	"idle",

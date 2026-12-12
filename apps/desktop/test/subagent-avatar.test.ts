@@ -2,7 +2,7 @@ import "./dom-shim";
 import { describe, expect, test } from "bun:test";
 import type { AgentSnapshot, SubagentProgressPayload } from "@musepi/pi-wire";
 import { subagentSignals } from "../src/components/SubagentAvatar";
-import { orbStateFromSignals } from "../src/lib/agent-signals";
+import { orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 
 const agent = (status: AgentSnapshot["status"]): AgentSnapshot => ({
 	id: "sub-1",

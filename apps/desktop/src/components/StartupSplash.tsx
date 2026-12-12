@@ -2,7 +2,7 @@ import { BlurText, t } from "@musepi/client-core";
 import { StatusText } from "@musepi/client-ui-status/client";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { ThinkingOrb } from "../vendor/thinking-orbs";
+import { ThinkingOrb } from "@musepi/client-core/src/vendor/thinking-orbs";
 import { BrandOrb } from "./BrandOrb";
 
 /** Boot stage the shell is currently in. Owned by app.tsx boot(); the splash

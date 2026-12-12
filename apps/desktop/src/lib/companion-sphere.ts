@@ -10,7 +10,7 @@
  * `clipRingToFrontHorizon` keeps the front hemisphere (z > 0) and seals a
  * back-facing chain with a silhouette arc, matching the approved preview.
  */
-import { type Ring, SPHERE_C, SPHERE_R } from "./companion-face";
+import { type Ring, SPHERE_C, SPHERE_R } from "@musepi/client-core/src/lib/companion-face";
 
 export type HeadPose = {
 	pitch?: number;

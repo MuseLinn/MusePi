@@ -1,4 +1,5 @@
 import type { ComposerEditorHandle } from "@musepi/client-core/src/components/composer/composer-editor-types";
+import type { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
 import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 import {
 	mentionTokenName,
@@ -11,7 +12,6 @@ import {
 	reorderAttachmentChips,
 } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import type { ComponentProps, Dispatch, RefObject, SetStateAction } from "react";
-import type { ComposerFrame } from "../../lib/composer-frame";
 
 /** The sketch board's open request, shared by both composer skins. */
 export interface SketchRequest {

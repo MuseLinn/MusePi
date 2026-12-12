@@ -7,7 +7,7 @@
  *  the pet stays hit-testable for the whole animation and the reported
  *  hitbox never moves. */
 import type { ReactNode } from "react";
-import { ThinkingOrb } from "../vendor/thinking-orbs";
+import { ThinkingOrb } from "@musepi/client-core/src/vendor/thinking-orbs";
 
 /** Enter: the sphere's settle and the particle convergence share one beat. */
 export const COMPANION_ENTER_MS = 420;

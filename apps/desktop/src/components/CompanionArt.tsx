@@ -20,7 +20,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { AgentSignals } from "../lib/agent-signals";
+import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
 import {
 	activeCompanionArt,
 	type CompanionArtDescriptor,
@@ -38,11 +38,11 @@ import {
 	type SpriteAtlasState,
 	type SpriteMood,
 	spriteMoodOfState,
-} from "../lib/companion";
+} from "@musepi/client-core/src/lib/companion";
 import { gazeShapeMulOf, isKnownBody, polyOf } from "../lib/companion-body";
 import { type CompanionAccessory, type CompanionDecor, companionDecor } from "../lib/companion-decor";
 import { CompanionEffects, type CompanionEffectTier, effectsForState, TIER_STRENGTH } from "../lib/companion-effects";
-import { PET_CHANGED_EVENT } from "../lib/companion-events";
+import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import {
 	companionStateDirection,
 	DEFAULT_DRIFT_MS,
@@ -59,7 +59,7 @@ import {
 	mouthStroke,
 	springStep,
 	toPath,
-} from "../lib/companion-face";
+} from "@musepi/client-core/src/lib/companion-face";
 import { advanceGazeMotion, createGazeMotionState, type GazeVec, nextBlinkDelay } from "../lib/companion-gaze";
 import {
 	faceTravelForAttention,

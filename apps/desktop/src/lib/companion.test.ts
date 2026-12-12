@@ -15,7 +15,7 @@ import {
 	setCompanionArtFormat,
 	setCompanionArtId,
 	spriteMoodOfState,
-} from "./companion";
+} from "@musepi/client-core/src/lib/companion";
 
 const PETDEX_KEY = "musepi-gui-petdex";
 const PET_ID_KEY = "musepi-gui-pet-id";

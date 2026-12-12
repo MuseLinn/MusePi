@@ -6,7 +6,7 @@
  */
 import { ensureLiquidGlass } from "@musepi/client-core";
 import type { CSSProperties } from "react";
-import { ComposerFrame } from "../../src/lib/composer-frame";
+import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 

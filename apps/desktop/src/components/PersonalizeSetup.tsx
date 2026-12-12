@@ -3,7 +3,7 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import { CircleCheck as CircleCheckIconData, Circle as CircleIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useState } from "react";
-import { dispatchPetChanged } from "../lib/companion-events";
+import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
 import { dispatchUserAvatarChanged } from "../lib/user-avatar";
 import "../i18n/companion-style";
 import type { RpcClient } from "@musepi/client-core";
@@ -20,7 +20,7 @@ import {
 	type SpritePackage,
 	setCompanionArtFormat,
 	setCompanionArtId,
-} from "../lib/companion";
+} from "@musepi/client-core/src/lib/companion";
 import {
 	COMPANION_ACCESSORIES,
 	COMPANION_DECOR_FLAGS,

@@ -39,7 +39,7 @@ import { KeyRound, Languages, Layers, Mic, Sparkles } from "lucide";
 import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { PET_CHANGED_EVENT } from "../lib/companion-events";
+import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { DONE_KEY, onboardingPending } from "../lib/onboarding";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
@@ -67,7 +67,7 @@ const ONBOARDING_EXIT_MS = 180;
 
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
-import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "../lib/companion";
+import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "@musepi/client-core/src/lib/companion";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { AgentAvatar } from "./AgentAvatar";
 import { CompanionArt, useCompanionDecor } from "./CompanionArt";

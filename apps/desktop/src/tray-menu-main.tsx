@@ -28,7 +28,7 @@ import { AVATAR_PRESETS } from "./components/avatar-presets";
 import { t } from "./i18n/index.js";
 import { botFace } from "./lib/bot-face";
 import { useScrollShadow } from "./lib/use-scroll-shadow";
-import type { OrbState } from "./vendor/thinking-orbs";
+import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
 
 // Theme tokens first — the tray window renders without them today, so every
 // var(--color-*) (text, borders, the unified scrollbar thumb) falls back to

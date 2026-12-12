@@ -7,7 +7,7 @@ import {
 	spriteAmbientActions,
 	spriteBubbleTheme,
 	spriteCustomActions,
-} from "../src/lib/companion";
+} from "@musepi/client-core/src/lib/companion";
 
 const atlasPackage: SpritePackage = {
 	id: "kimi-musepi",

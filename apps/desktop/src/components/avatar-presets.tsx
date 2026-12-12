@@ -1,6 +1,6 @@
 import { punkAvatarUri } from "@musepi/client-core";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { type AgentSignals, orbStateFromSignals } from "../lib/agent-signals";
+import { type AgentSignals, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 import {
 	type CompanionInteraction,
 	type CompanionState,
@@ -8,11 +8,11 @@ import {
 	randomCompanionInteraction,
 	type SpriteMood,
 	spriteMoodOfState,
-} from "../lib/companion";
+} from "@musepi/client-core/src/lib/companion";
 import type { CompanionEffectTier } from "../lib/companion-effects";
 import { companionPaletteVars, resolvedTheme } from "../lib/companion-palette";
 import { dispatchUserAvatarChanged, USER_AVATAR_EVENT } from "../lib/user-avatar";
-import { type OrbState, ThinkingOrb } from "../vendor/thinking-orbs";
+import { type OrbState, ThinkingOrb } from "@musepi/client-core/src/vendor/thinking-orbs";
 import { AoraAvatar } from "./AoraAvatar";
 import { BuiltinCompanionArt, CompanionArtBox, type GazeVec, useCompanionDecor } from "./CompanionArt";
 
