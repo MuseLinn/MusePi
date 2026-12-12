@@ -18,7 +18,7 @@ import type { AtBotEntry, SessionCompletionEntry } from "./completion-menus";
 /** Composer-intercepted slash commands (open GUI panels or fire GUI-owned
  *  RPCs instead of hitting the agent) — they win ties in the / completion
  *  ranking. */
-const SLASH_GUI_NATIVE: ReadonlySet<string> = new Set(["usage", "context", "guided-goal"]);
+const SLASH_GUI_NATIVE: ReadonlySet<string> = new Set(["usage", "context", "guided-goal", "new-part"]);
 
 /** How many sessions the "@" menu offers before the query narrows them. */
 const AT_SESSION_LIMIT = 50;
@@ -87,6 +87,7 @@ export function useCompletion({
 	cwd,
 	sessionId,
 	canMentionBots = false,
+	botId,
 	extraRoots,
 	setText,
 	atMaxDepth,
@@ -100,6 +101,9 @@ export function useCompletion({
 	 *  a bot session or a room. A workbench (coder) session cannot, so it gets no
 	 *  bot group — the mention would have nobody to reach. */
 	canMentionBots?: boolean;
+	/** Owning bot when this composer speaks in the bot's own current part —
+	 *  adds the GUI-native /new-part row (DS Bot parity). */
+	botId?: string | null;
 	/** Remembered roots for hosts without a live session (welcome composer). */
 	extraRoots?: readonly string[];
 	setText(value: string): void;
@@ -200,6 +204,12 @@ export function useCompletion({
 			kind: "command",
 			category: "GUI",
 		};
+		const guiNewPartCmd: SlashEntry = {
+			name: "new-part",
+			description: t("agents.botNewPartHint"),
+			kind: "command",
+			category: "GUI",
+		};
 		const list = [
 			// The daemon filters `commands.list` by surface: everything it returns
 			// is offered on GUI. TUI dashboards and GUI-panel commands are declared
@@ -207,6 +217,9 @@ export function useCompletion({
 			...(slashCmds ?? []).filter(c => c.name !== "usage" && c.name !== "context"),
 			guiUsageCmd,
 			guiContextCmd,
+			// /new-part exists only in a bot's own current part (DS Bot parity);
+			// the composer intercepts it before slash dispatch.
+			...(botId ? [guiNewPartCmd] : []),
 		];
 		// Ranked (slash-rank.ts): exact/prefix matches first, GUI-native
 		// commands win ties — /usage and /context open panels instead of

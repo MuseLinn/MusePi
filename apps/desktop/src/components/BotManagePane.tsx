@@ -153,7 +153,6 @@ export function BotManagePane({
 	onOpenRoutines,
 	onSaved,
 	onOpenKnowledge,
-	onOpenSession,
 }: {
 	rpc: RpcClient;
 	bot: BotIdentity;
@@ -178,8 +177,6 @@ export function BotManagePane({
 	onSaved?(next: BotIdentity): void;
 	/** Open the existing notes / knowledge tab in this column. */
 	onOpenKnowledge?(): void;
-	/** Open a session as the main chat (used after starting a new part). */
-	onOpenSession?(sessionId: string): void;
 }): ReactNode {
 	const [appearOpen, setAppearOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
@@ -222,36 +219,6 @@ export function BotManagePane({
 
 	const call: BotManageRpc = {
 		call: (method, params) => rpc.request(method, params),
-	};
-
-	// 新开一段对话：归档当前段、让 bot 在新会话里带着交接包继续（身份/记忆/
-	// 工作目录不变）。bot 忙碌或有待批时 daemon 拒绝，这里如实提示。
-	const [partBusy, setPartBusy] = useState(false);
-	const partCount = (bot.parts?.length ?? 0) + 1;
-	const startNewPart = async (): Promise<void> => {
-		setPartBusy(true);
-		try {
-			const res = await rpc.request<{ ok: boolean; sessionId?: string; reason?: string }>("bot.newPart", {
-				id: bot.id,
-			});
-			if (res?.ok && res.sessionId) {
-				const fresh = await rpc.request<BotIdentity | null>("bot.get", { id: bot.id }).catch(() => null);
-				if (fresh) onSaved?.(fresh);
-				onOpenSession?.(res.sessionId);
-			} else {
-				pushActionToast({
-					kind: "error",
-					message:
-						res?.reason === "busy" || res?.reason === "pending-approval"
-							? t("agents.botNewPartBusy")
-							: t("agents.botNewPartFailed"),
-				});
-			}
-		} catch {
-			pushActionToast({ kind: "error", message: t("agents.botNewPartFailed") });
-		} finally {
-			setPartBusy(false);
-		}
 	};
 
 	useEffect(() => {
@@ -655,13 +622,6 @@ export function BotManagePane({
 						presetField={presetField}
 						workspaceField={workspaceField}
 					/>
-					{page.id === "home" && (
-						<div className="mt-3">
-							<button type="button" className="gui-btn" disabled={partBusy} onClick={() => void startNewPart()}>
-								{t("agents.botNewPart")} · {t("agents.botPartCount", { count: partCount })}
-							</button>
-						</div>
-					)}
 				</>
 			) : tab === "library" ? (
 				<BotLibraryPane

@@ -4724,9 +4724,7 @@ export function ChatView({
 								});
 							}
 						})
-						.catch(() =>
-							pushActionToast({ kind: "error", message: t("agents.botNewPartFailed") }),
-						);
+						.catch(() => pushActionToast({ kind: "error", message: t("agents.botNewPartFailed") }));
 				},
 				activeTask:
 					displaySettings["display.taskCardStyle"] === "classic"

@@ -235,6 +235,13 @@ export interface SessionComposerProps {
 	 *  question to the caller (ChatView shows BtwFloatingCard) instead of
 	 *  sending it to the agent (whose btw is TUI-only). */
 	onBtw?(question: string): void;
+	/** Owning bot identity when this composer speaks in a bot's own chat
+	 *  (drives the /new-part menu entry; null/absent = workbench). */
+	botId?: string | null;
+	/** /new-part (DS Bot parity): archive this part and continue in a fresh
+	 *  one. Present only in a bot's current part; the caller owns the RPC
+	 *  and the session switch. */
+	onNewPart?(): void;
 	/** Live `task` tool running in this session (ChatView passes the last
 	 *  active task tool's partialResult) — drives the temporary swarm status
 	 *  chip above the input. Clicking the chip opens the frosted floating
@@ -309,6 +316,8 @@ export function SessionComposer({
 	focused,
 	onToggleFocus,
 	onBtw,
+	botId,
+	onNewPart,
 	activeTask,
 	swarmHost,
 	welcome,
@@ -563,7 +572,7 @@ export function SessionComposer({
 		atQuery,
 		onAtInput,
 		insertAt,
-	} = useCompletion({ rpc, cwd, sessionId, setText, canMentionBots });
+	} = useCompletion({ rpc, cwd, sessionId, setText, canMentionBots, botId });
 	useDraftPersistence({
 		sessionId,
 		rpc,
@@ -1616,6 +1625,17 @@ export function SessionComposer({
 				sfxFor("send");
 				return;
 			}
+			// GUI-native /new-part (DS Bot parity): in a bot's current part, archive
+			// it and continue in a fresh one. Aliases match the reference's 中文别名;
+			// `/new-partner` stays ordinary text (token must end at whitespace/EOL).
+			// Only offered while onNewPart is wired (bot current part); elsewhere the
+			// line falls through to normal slash dispatch.
+			if (onNewPart && /^\/(new-part|换段|新的一段|换到新的一段)(?:\s+.*)?$/s.test(trimmed)) {
+				onNewPart();
+				setText("");
+				sfxFor("send");
+				return;
+			}
 			// GUI-native /guided-goal (TUI parity): the typed command starts
 			// the guided interview with the inline args as the rough
 			// objective. Intercepted BEFORE the slash dispatch (which reports
@@ -1824,6 +1844,7 @@ export function SessionComposer({
 			openDebugPanel,
 			openContextPanel,
 			onBtw,
+			onNewPart,
 			showSlashNotice,
 			refreshQueued,
 			pushHistory,

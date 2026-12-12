@@ -48,6 +48,7 @@ import { botLaneSettings, botPermissionSettings, canBotReachBot } from "../bots/
 import { BOT_PROFILE_NAME_MAX, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
 import { renderBotPersona } from "../bots/persona";
 import { pickBotSessions, pickGroupSession } from "../bots/session-lookup";
+import { judgeBotPartAction } from "../bots/steward";
 import {
 	type BotIdentity,
 	botHasAvatarPhoto,
@@ -1381,8 +1382,11 @@ export function restoreModeFromJournal(session: AgentSession): void {
 
 /** Context-water mark (percent of window) at which a bot's conversation
  *  rolls to its next part at the next quiet moment. Mirrors the reference
- *  steward's default check ratio; the switch itself stays deterministic. */
+ *  steward's default check ratio. Between this and the hard line the
+ *  steward judge decides switch-vs-compact; at the hard line the switch
+ *  is unconditional. */
 const BOT_PART_SWITCH_PERCENT = 80;
+const BOT_PART_HARD_PERCENT = 95;
 
 export class DaemonSessionHost {
 	readonly #sessions = new Map<string, LiveSession>();
@@ -3618,27 +3622,62 @@ export class DaemonSessionHost {
 	/** Pending auto part-switch timers, one per bot. */
 	readonly #botPartTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-	/** Schedule a context-threshold part switch after a quiet beat: a new run
-	 *  starting in the meantime (goal continuation, a fresh user message)
-	 *  cancels by changing what is current or streaming again — both are
-	 *  re-checked when the timer fires. */
+	/** Schedule a context-threshold part steward check after a quiet beat: a
+	 *  new run starting in the meantime (goal continuation, a fresh user
+	 *  message) cancels by changing what is current or streaming again —
+	 *  both are re-checked when the timer fires. */
 	#scheduleBotPartSwitch(botId: string, fromSessionId: string): void {
 		const existing = this.#botPartTimers.get(botId);
 		if (existing) clearTimeout(existing);
 		const timer = setTimeout(() => {
 			this.#botPartTimers.delete(botId);
-			void (async () => {
-				try {
-					if (this.findBotSession(botId) !== fromSessionId) return;
-					if (this.#sessions.get(fromSessionId)?.agentSession.isStreaming) return;
-					await this.startNewBotPart(botId, "context");
-				} catch {
-					// Auto-switch is housekeeping; a failure leaves the part as-is.
-				}
-			})();
+			void this.#runBotPartSteward(botId, fromSessionId).catch(() => {
+				// Auto-switch is housekeeping; a failure leaves the part as-is.
+			});
 		}, 1500);
 		timer.unref?.();
 		this.#botPartTimers.set(botId, timer);
+	}
+
+	/** The steward itself: at the hard line switch unconditionally; between
+	 *  the water mark and the hard line let the judge decide — settle →
+	 *  switch, still-in-flight → compact in place (and switch only if that
+	 *  still leaves the part pinned at the hard line). Judge failure at
+	 *  idle defaults to switch, the reference steward's failure default. */
+	async #runBotPartSteward(botId: string, fromSessionId: string): Promise<void> {
+		if (this.findBotSession(botId) !== fromSessionId) return;
+		const live = this.#sessions.get(fromSessionId);
+		if (!live || live.agentSession.isStreaming) return;
+		const usage = live.agentSession.getContextUsage();
+		if (!usage || usage.percent < BOT_PART_SWITCH_PERCENT) return;
+		if (usage.percent >= BOT_PART_HARD_PERCENT) {
+			await this.startNewBotPart(botId, "context");
+			return;
+		}
+		let verdict: "switch" | "compact" | null = null;
+		try {
+			verdict = await judgeBotPartAction(live.agentSession.sessionManager.getBranch(), {
+				settings: live.agentSession.settings,
+				registry: live.agentSession.modelRegistry,
+				sessionId: fromSessionId,
+			});
+		} catch {
+			verdict = null;
+		}
+		if (verdict === "compact") {
+			try {
+				await live.agentSession.compact();
+			} catch {
+				// Compaction failed: fall through to the switch below only when
+				// still pinned high; otherwise the next agent_end re-checks.
+			}
+			const after = live.agentSession.getContextUsage();
+			if (after && after.percent >= BOT_PART_HARD_PERCENT) {
+				await this.startNewBotPart(botId, "context");
+			}
+			return;
+		}
+		await this.startNewBotPart(botId, "context");
 	}
 
 	/** Erase one identity scope's memory store (`bot:<id>` / `group:<id>`),
