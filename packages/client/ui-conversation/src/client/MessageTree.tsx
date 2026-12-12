@@ -25,16 +25,16 @@ import {
 	treeKindOf,
 	treeTextOf,
 } from "@musepi/client-core/src/lib/message-tree";
-import { Icon } from "@musepi/client-ui-primitives";
-import type { SessionEntry } from "@musepi/pi-wire";
-import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	computeTreeGraph,
 	TreeGutter,
 	TreeNodeRow,
 	treeGutterGeometry,
-} from "../plugins/panel-trajectory/TrajectoryView";
+} from "@musepi/client-ui-conversation/src/client/trajectory-tree";
+import { Icon } from "@musepi/client-ui-primitives";
+import type { SessionEntry } from "@musepi/pi-wire";
+import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 /** Empty tree for the closed panel (P1-12): the component stays mounted,
  *  but with the panel closed the tree/filter/full render must not run on

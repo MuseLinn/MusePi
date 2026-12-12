@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { MessageTreeButton } from "@musepi/client-ui-conversation/src/client/MessageTree";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MessageTreeButton } from "../src/components/MessageTree";
 
 // The floating message tree used to build its own turn-grouped tree from the
 // linear stream (premise: entries carry no parentId) — every re-answer branch

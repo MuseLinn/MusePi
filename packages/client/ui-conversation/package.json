@@ -20,6 +20,7 @@
 		"modern-screenshot": "^4.7.0",
 		"morphicons": "^1.7.1",
 		"react": "catalog:",
-		"@musepi/client-ui-slots": "workspace:*"
+		"@musepi/client-ui-slots": "workspace:*",
+		"@musepi/pi-wire": "workspace:*"
 	}
 }

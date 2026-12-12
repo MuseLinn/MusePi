@@ -352,6 +352,7 @@
         "@musepi/client-ui-composer": "workspace:*",
         "@musepi/client-ui-primitives": "workspace:*",
         "@musepi/client-ui-slots": "workspace:*",
+        "@musepi/pi-wire": "workspace:*",
         "@xterm/xterm": "^6.0.0",
         "lucide": "^1.29.0",
         "lucide-react": "^1.24.0",

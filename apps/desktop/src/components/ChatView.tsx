@@ -112,6 +112,7 @@ import { BtwFloatingCard } from "@musepi/client-ui-conversation/src/client/BtwFl
 import { ChatDropAnchor } from "@musepi/client-ui-conversation/src/client/ChatDropAnchor";
 import { ChatFind, type FindHit } from "@musepi/client-ui-conversation/src/client/ChatFind";
 import { MemoryDialog } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
+import { MessageTreeButton } from "@musepi/client-ui-conversation/src/client/MessageTree";
 import { SaveImageDialog } from "@musepi/client-ui-conversation/src/client/SaveImageDialog";
 import { SelectionToolbar } from "@musepi/client-ui-conversation/src/client/SelectionToolbar";
 import {
@@ -219,7 +220,6 @@ import { usePointerDrag } from "../lib/use-pointer-drag";
 import { useStore } from "../lib/use-store";
 import { BotIntro } from "./BotIntro";
 import { Composer, type HeroComposerProps } from "./Composer";
-import { MessageTreeButton } from "./MessageTree";
 import { RightRail } from "./RightRail";
 import { SESSION_INFO_PANEL_ROW_PX, SessionInfoCard, sessionInfoSeat } from "./session-info-card";
 

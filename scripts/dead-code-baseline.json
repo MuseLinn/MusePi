@@ -336,7 +336,7 @@
   "types packages/client/ui-composer/src/composer/CustomProviderForm.tsx CustomProviderModelDraft",
   "types packages/client/ui-composer/src/composer/CustomProviderForm.tsx CustomProviderModelPayload",
   "types apps/desktop/src/plugins/file-workspace/FilePdfPreview.tsx PdfRestoreRequest",
-  "types apps/desktop/src/components/MessageTree.tsx TreeFilterMode",
+  "types packages/client/ui-conversation/src/client/MessageTree.tsx TreeFilterMode",
   "types apps/desktop/src/components/ModelSelector.tsx WireModel",
   "types apps/desktop/src/components/SchemaSettings.tsx SchemaUi",
   "types apps/desktop/src/components/SessionComposer.tsx UsageAmountView",
