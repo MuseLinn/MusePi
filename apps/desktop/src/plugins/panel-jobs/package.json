@@ -1,0 +1,13 @@
+{
+	"name": "musepi-panel-jobs",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Background jobs panel surface: running/recent async jobs with live output tails.",
+	"type": "module",
+	"musepi": {
+		"icon": "🧰",
+		"label": "MusePi Jobs Panel",
+		"description": "The right-panel background-jobs surface: async jobs, cancel, and live output tails.",
+		"extensions": ["./index.ts"]
+	}
+}

@@ -10,8 +10,8 @@ import {
 	registerExternalToolRenderers,
 	registerExternalWidgets,
 	registerTranslationNamespace,
-	subscribeLocale,
 	type StreamEvent,
+	subscribeLocale,
 	type ToolRenderer,
 	t,
 	unregisterTranslationNamespace,
@@ -288,11 +288,11 @@ export {
 	MAIN_SLOT,
 	NOTIFICATIONS_BELL_SLOT,
 	PANEL_SHELL_SLOT,
-	SETTINGS_SHELL_SLOT,
 	PANEL_TAB_SLOT_PREFIX,
 	RAIL_SLOT_PREFIX,
 	RIGHT_PANEL_SLOT,
 	RIGHT_RAIL_SLOT,
+	SETTINGS_SHELL_SLOT,
 	SHELL_OVERLAY_SLOT,
 } from "@musepi/client-ui-layout/client";
 export {
@@ -899,6 +899,12 @@ export interface SlotComponentProps {
 		onBrowseFolder?(): void;
 		onOpenLibrary?(dir?: string): void;
 	};
+	/** Host-owned jobs-pane visibility (panel.tab.jobs): the pane polls only
+	 *  while the right panel is open — a closed panel keeps bodies mounted,
+	 *  so mounting alone is not visibility. */
+	jobs?: {
+		visible?: boolean;
+	};
 	/** Shared token formatter so plugin readouts match the host transcript. */
 	formatTokens?: (value: number) => string;
 	/** Settings read/write proxy bound to this extension's keys
@@ -1329,7 +1335,7 @@ export function SlotComponentHost({
 				chatView={chatView}
 				composer={composer}
 				panelShell={panelShell}
-					settingsShell={settingsShell}
+				settingsShell={settingsShell}
 				browser={browser}
 				sessionInfo={sessionInfo}
 				matched={winner.matched}
@@ -1471,6 +1477,7 @@ export function SlotComponentMount({
 	fileWorkspace,
 	knowledge,
 	artifacts,
+	jobs,
 	node,
 	turn,
 	sessionInfo,
@@ -1509,6 +1516,8 @@ export function SlotComponentMount({
 	knowledge?: SlotComponentProps["knowledge"];
 	/** Host-owned artifact reveal actions (panel.tab.artifacts only). */
 	artifacts?: SlotComponentProps["artifacts"];
+	/** Host-owned jobs-pane visibility (panel.tab.jobs only). */
+	jobs?: SlotComponentProps["jobs"];
 	/** conversation.chat.node slot 节点上下文: 命中
 	 *  kind 的组件收到它,可用 node.children 增强或完全自绘。 */
 	node?: SlotComponentProps["node"];
@@ -1713,6 +1722,7 @@ export function SlotComponentMount({
 		fileWorkspace,
 		knowledge,
 		artifacts,
+		jobs,
 		formatTokens: fmtTokens,
 		node,
 		turn,

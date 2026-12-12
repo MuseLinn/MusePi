@@ -60,6 +60,7 @@ const extTabs = [
 	{ slot: "panel.tab.notes", extensionId: "panel-notes", code: "", error: "test notes surface" },
 	{ slot: "panel.tab.artifacts", extensionId: "panel-artifacts", code: "", error: "test artifacts surface" },
 	{ slot: "panel.tab.git", extensionId: "panel-git", code: "", error: "test git surface" },
+	{ slot: "panel.tab.jobs", extensionId: "panel-jobs", code: "", error: "test jobs surface" },
 ];
 
 function electronApi(): Window["electronAPI"] {
@@ -434,6 +435,7 @@ describe("ContextPanel browser projection regressions", () => {
 								error: "test artifacts surface",
 							},
 							{ slot: "panel.tab.git", extensionId: "panel-git", code: "", error: "test git surface" },
+							{ slot: "panel.tab.jobs", extensionId: "panel-jobs", code: "", error: "test jobs surface" },
 						],
 						toolViews: [],
 						widgets: [],
