@@ -38,9 +38,6 @@ import { VoiceButton } from "../../components/composer/action-buttons";
 import { SpeakerEnrollment } from "../../components/composer/speaker-enrollment";
 import { VoiceOverlays } from "../../components/composer/voice-overlays";
 import { MockComposer, MockConversationPreview, MockUserRow } from "../../components/MockConversationPreview";
-import { DictationHistorySettings } from "../../components/settings-sections/dictation-history";
-import { DictationPipelineSettings } from "../../components/settings-sections/dictation-pipeline";
-import { GlobalDictationSettings } from "../../components/settings-sections/global-dictation";
 import { VoiceInputDevicePicker } from "../../components/VoiceInputDevicePicker";
 import { useAvatarPreference } from "../../lib/avatar-preference";
 import { applyDictationPostprocess } from "../../lib/dictation-postprocess";
@@ -55,6 +52,9 @@ import {
 	startDictationOpts,
 	type VoiceActivity,
 } from "../../lib/voice";
+import { DictationHistorySettings } from "./dictation-history";
+import { DictationPipelineSettings } from "./dictation-pipeline";
+import { GlobalDictationSettings } from "./global-dictation";
 
 /* ── Speech-model download state (stt/tts .modelStatus / .modelDownload) ──
  *  The RPC contracts (`SttModelRow`/`TtsModelRow`, the status responses, the

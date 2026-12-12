@@ -4,8 +4,6 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { PrefToggle } from "../../components/settings-sections/chat";
-import { SessionsSection } from "../../components/settings-sections/sessions";
-import { PromptsSection } from "../../components/settings-sections/suggestions";
 import { PASTE_IMAGE_MENTION_KEY } from "../../lib/composer-prefs";
 import {
 	SETTINGS_SECTION_SLOT,
@@ -13,6 +11,8 @@ import {
 	useSlotComponents,
 	useSlotComponentsByPrefix,
 } from "../../lib/slot-host";
+import { PromptsSection } from "./PromptsSection";
+import { SessionsSection } from "./SessionsSection";
 
 /**
  * 会话与记忆 — one page for everything that outlives a single message: how a

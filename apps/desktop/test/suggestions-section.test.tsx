@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { PromptsSection } from "../src/components/settings-sections/suggestions";
 import { loadUserSuggestions, SUGGESTIONS_STORAGE_KEY } from "../src/lib/suggestions";
+import { PromptsSection } from "../src/plugins/settings-session-memory/PromptsSection";
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;

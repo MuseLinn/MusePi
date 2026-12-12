@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { GlobalDictationSettings } from "../src/components/settings-sections/global-dictation";
+import { GlobalDictationSettings } from "../src/plugins/settings-voice/global-dictation";
 import "../src/i18n/voice";
 import { MockAssistantRow, MockConversationPreview, MockUserRow } from "../src/components/MockConversationPreview";
 import { PromptProvider } from "../src/lib/prompt-dialog";
