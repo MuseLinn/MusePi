@@ -17,7 +17,15 @@ import { relTime } from "../../lib/format";
 
 const POLL_MS = 30_000;
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
-const WEEKDAY_KEYS = ["peer.sun", "peer.mon", "peer.tue", "peer.wed", "peer.thu", "peer.fri", "peer.sat"] as const;
+const WEEKDAY_KEYS = [
+	"peer.sun",
+	"peer.mon",
+	"peer.tue",
+	"peer.wed",
+	"peer.thu",
+	"peer.fri",
+	"peer.sat",
+] as const;
 
 interface ScheduledPanelProps {
 	client: SessionClient;

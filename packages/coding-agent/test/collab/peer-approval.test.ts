@@ -147,6 +147,7 @@ describe("remote peer tool approvals", () => {
 		cleanups.push(() => host.stop("test done"));
 		const first = await joinAsPeer(host.link, "writer-a");
 		const second = await joinAsPeer(host.link, "writer-b");
+
 		cleanups.push(
 			() => first.socket.close(),
 			() => second.socket.close(),
@@ -162,6 +163,7 @@ describe("remote peer tool approvals", () => {
 		approvals.publish(request);
 		expect(await first.nextFrame()).toEqual({ t: "approval-request", request });
 		expect(await second.nextFrame()).toEqual({ t: "approval-request", request });
+
 
 		// A later writable peer receives only requests that are still pending.
 		const late = await joinAsPeer(host.link, "writer-late");

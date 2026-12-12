@@ -134,7 +134,6 @@ import { type PointerDragHandlers, usePointerDrag } from "../lib/use-pointer-dra
 import { BotManagePane } from "./BotManagePane";
 import { ContextMenu } from "./ContextMenu";
 import { FadeScroll } from "./FadeScroll";
-import { GitPanel } from "./git-panel";
 import { PanelTabsEmptyState } from "./panel-tabs-empty-state";
 import { RoomSettingsPane, type RoomSettingsValue } from "./RoomSettingsPane";
 import { ReviewPane } from "./review-pane";
@@ -1512,13 +1511,15 @@ export function ContextPanel({
 	const browserComponent = selectPanelTabComponent(extTabs, "browser");
 	const notesComponent = selectPanelTabComponent(extTabs, "notes");
 	const artifactsComponent = selectPanelTabComponent(extTabs, "artifacts");
+	const gitComponent = selectPanelTabComponent(extTabs, "git");
 	const primarySurfaces = SURFACES.filter(
 		surface =>
 			surface.group === "primary" &&
 			surface.availability === "always" &&
 			(surface.id !== FILE_WORKSPACE_SURFACE || fileWorkspaceComponent !== undefined) &&
 			(surface.id !== "notes" || notesComponent !== undefined) &&
-			(surface.id !== "artifacts" || artifactsComponent !== undefined),
+			(surface.id !== "artifacts" || artifactsComponent !== undefined) &&
+			(surface.id !== "git" || gitComponent !== undefined),
 	);
 	// Session-scoped surfaces (context / trajectory / agents) stay listed while
 	// the welcome scene owns the panel — an entry that names what is there beats
@@ -1688,7 +1689,22 @@ export function ContextPanel({
 				surfaceUnavailable()
 			)
 		) : bodyView === "git" || bodyView === "diff" || bodyView === "pr" ? (
-			<GitPanel rpc={rpc} cwd={cwd} sessionId={snap?.sessionId ?? null} />
+			gitComponent ? (
+				<SlotComponentMount
+					item={gitComponent}
+					rpc={rpc}
+					sessionId={snap?.sessionId}
+					cwd={cwd}
+					panelTab={bodyTab ?? undefined}
+				/>
+			) : (
+				<div className="gui-pane-tab-empty">
+					<span className="gui-pane-tab-empty-icon">
+						<Icon name="git-branch" />
+					</span>
+					<p className="gui-pane-tab-empty-title">{t("tools.bundlePluginDisabled")}</p>
+				</div>
+			)
 		) : bodyView === "review" ? (
 			<ReviewPane
 				rpc={rpc}

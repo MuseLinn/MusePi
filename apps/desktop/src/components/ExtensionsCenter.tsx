@@ -637,6 +637,7 @@ export function ExtensionsCenter({
 					{t("tools.extInventory")}
 					<span className="gui-ext-tab-count">{(extensions ?? []).length}</span>
 				</button>
+
 				{/* 槽位诊断 tab:加载失败 / 遮蔽 / 技能发现警告 / 已关闭来源 ——
 				 * 一个回答"为什么没生效"的健康视图。 */}
 				<button

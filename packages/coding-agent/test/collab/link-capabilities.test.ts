@@ -263,4 +263,5 @@ describe("collab link capabilities", () => {
 		secondPeer.socket.send({ t: "ui-response", reqId: firstRequest.request.reqId, value: "late" });
 		expect(await pending).toEqual({ kind: "answered", value: "late" });
 	});
+
 });
