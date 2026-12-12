@@ -674,6 +674,13 @@ export const settings = {
 	"settings.shareDegradedHint": "The link is no longer shown; start sharing again.",
 	"settings.participantHost": "This computer",
 	"settings.participantDevice": "Device",
+	"settings.remoteDevices": "Connected devices",
+	"settings.revokeDevice": "Revoke",
+	"settings.revokeDeviceConfirm":
+		'Revoke device "{name}"? It disconnects now and cannot rejoin a share (reopening the same browser profile does not restore it).',
+	"settings.deviceOnline": "Online",
+	"settings.deviceLastSeen": "Last seen {time}",
+	"settings.deviceRevoked": "Revoked",
 	"settings.exposureInstallTitle": "Install {name} first",
 	"settings.exposureInstallNote": "Install it, then retry; MusePi never installs it for you.",
 	"settings.exposuresLoadFailed": "Could not load network paths",

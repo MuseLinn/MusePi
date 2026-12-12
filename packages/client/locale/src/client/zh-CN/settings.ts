@@ -628,6 +628,13 @@ export const settings = {
 	"settings.shareDegradedHint": "链接已停止展示；请重新开始共享。",
 	"settings.participantHost": "本机",
 	"settings.participantDevice": "设备",
+	"settings.remoteDevices": "已连接设备",
+	"settings.revokeDevice": "吊销",
+	"settings.revokeDeviceConfirm":
+		"吊销设备「{name}」？它会立刻断开，且不能再加入共享（同一浏览器资料重新打开也不会自动恢复）。",
+	"settings.deviceOnline": "在线",
+	"settings.deviceLastSeen": "最后在线 {time}",
+	"settings.deviceRevoked": "已吊销",
 	"settings.exposureInstallTitle": "需要先安装 {name}",
 	"settings.exposureInstallNote": "安装后重试；MusePi 不会自动安装。",
 	"settings.exposuresLoadFailed": "无法读取可用的网络方式",

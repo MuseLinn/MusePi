@@ -50,6 +50,12 @@ import type { SessionEntry as StoredSessionEntry } from "../session/session-entr
 import { TASK_SUBAGENT_LIFECYCLE_CHANNEL, TASK_SUBAGENT_PROGRESS_CHANNEL } from "../task/types";
 import { parseConfiguredThinkingLevel } from "../thinking.js";
 import { generateRoomKey, generateWriteToken, importRoomKey } from "./crypto";
+import {
+	type ClaimedDevice,
+	CollabDeviceDirectory,
+	type CollabDeviceInfo,
+	CollabDeviceRevokedError,
+} from "./device-directory";
 import { collabDisplayName } from "./display-name";
 import {
 	type AgentSnapshot,
@@ -215,7 +221,7 @@ export class CollabHost {
 	#sessionId = "";
 	#unsubscribe?: () => void;
 	#workspaceUnsubscribe?: () => void;
-	#peers = new Map<number, { name: string; canWrite: boolean }>();
+	#peers = new Map<number, { name: string; canWrite: boolean; deviceId?: string }>();
 	#uiReqSeq = 0;
 	#pendingUi = new Map<number, { request: CollabUiRequest; settle(result: CollabPeerUiResult): void }>();
 	#lastStateJson = "";
@@ -233,6 +239,14 @@ export class CollabHost {
 	 */
 	onEnded?: (reason: string) => void;
 
+	/**
+	 * Device directory peers bind into at hello. The daemon replaces this
+	 * with its process-wide directory before `start()` so device records and
+	 * revocations survive across shares; a host without an injected
+	 * directory keeps its own for its lifetime.
+	 */
+	deviceDirectory: CollabDeviceDirectory = new CollabDeviceDirectory();
+
 	constructor(ctx: InteractiveModeContext, mode: CollabHostMode = "session", approvals?: CollabApprovalProvider) {
 		this.#ctx = ctx;
 		this.#mode = mode;
@@ -243,6 +257,28 @@ export class CollabHost {
 	/** True once the host has torn itself down; links are no longer usable. */
 	get stopped(): boolean {
 		return this.#stopped;
+	}
+
+	/** Snapshot of the device directory (online first, then last seen). */
+	deviceList(): CollabDeviceInfo[] {
+		return this.deviceDirectory.list();
+	}
+
+	/**
+	 * Revoke a device: refuse its future hellos, drop its live peers (an
+	 * error frame each — the relay has no per-peer kick, so the host stops
+	 * admitting and stops answering them), and forget their bindings.
+	 * Returns how many live peers were disconnected.
+	 */
+	revokeDevice(deviceId: string): number {
+		const peerIds = this.deviceDirectory.revoke(deviceId);
+		for (const peerId of peerIds) {
+			this.#socket?.send({ t: "error", message: "device revoked" }, peerId);
+			this.#peers.delete(peerId);
+			this.deviceDirectory.unbind(peerId);
+		}
+		if (peerIds.length > 0) this.#updateStatusSegment();
+		return peerIds.length;
 	}
 
 	get link(): string {
@@ -426,6 +462,7 @@ export class CollabHost {
 		this.#streamingInterval = null;
 		for (const pending of this.#pendingUi.values()) pending.settle({ kind: "unavailable" });
 		this.#pendingUi.clear();
+		this.deviceDirectory.unbindAll();
 		this.#peers.clear();
 		this.#socket?.close();
 		this.#socket = null;
@@ -448,9 +485,12 @@ export class CollabHost {
 	}
 
 	#handleFrame(frame: CollabFrame, fromPeer: number): void {
+		// A revoked device's later frames are dropped wholesale (hello alone
+		// re-runs admission, where the revocation refuses it again).
+		if (frame.t !== "hello" && this.#isRevokedPeer(fromPeer)) return;
 		switch (frame.t) {
 			case "hello":
-				this.#handleHello(frame.name, frame.proto, frame.writeToken, fromPeer);
+				this.#handleHello(frame.name, frame.proto, frame.writeToken, fromPeer, frame.device);
 				break;
 			case "prompt":
 				this.#handlePrompt(frame.text, frame.images, fromPeer);
@@ -504,7 +544,19 @@ export class CollabHost {
 		this.#socket?.send({ t: "error", message: `${action} is disabled on a read-only link` }, fromPeer);
 	}
 
-	#handleHello(name: string, proto: number, writeToken: string | undefined, fromPeer: number): void {
+	/** Whether the peer's bound device has been revoked since admission. */
+	#isRevokedPeer(peerId: number): boolean {
+		const deviceId = this.#peers.get(peerId)?.deviceId ?? this.deviceDirectory.deviceOfPeer(peerId);
+		return deviceId !== undefined && this.deviceDirectory.isRevoked(deviceId);
+	}
+
+	#handleHello(
+		name: string,
+		proto: number,
+		writeToken: string | undefined,
+		fromPeer: number,
+		device?: ClaimedDevice,
+	): void {
 		if (proto !== COLLAB_PROTO) {
 			this.#socket?.send(
 				{ t: "error", message: `protocol mismatch: host speaks v${COLLAB_PROTO}, peer sent v${proto}` },
@@ -514,7 +566,17 @@ export class CollabHost {
 		}
 		const cleanName = name.trim().slice(0, 64) || `peer-${fromPeer}`;
 		const canWrite = this.#verifyWriteToken(writeToken);
-		this.#peers.set(fromPeer, { name: cleanName, canWrite });
+		let deviceId: string;
+		try {
+			deviceId = this.deviceDirectory.bind(fromPeer, device, cleanName, canWrite);
+		} catch (error) {
+			if (error instanceof CollabDeviceRevokedError) {
+				this.#socket?.send({ t: "error", message: "device revoked" }, fromPeer);
+				return;
+			}
+			throw error;
+		}
+		this.#peers.set(fromPeer, { name: cleanName, canWrite, deviceId });
 
 		// Workspace mode: the peer lands on the session directory instead of
 		// a live transcript; it picks a session with `workspace-select`.
@@ -849,6 +911,7 @@ export class CollabHost {
 	#handlePeerLeft(peer: number): void {
 		const name = this.#peers.get(peer)?.name;
 		this.#peers.delete(peer);
+		this.deviceDirectory.unbind(peer);
 		if (name) this.#ctx.session.emitNotice("info", `${name} left the collab session`, "collab");
 		this.#updateStatusSegment();
 		this.#scheduleStateBroadcast();

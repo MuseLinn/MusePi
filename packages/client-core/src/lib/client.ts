@@ -174,6 +174,51 @@ interface PendingRpc {
 	timer?: Timer;
 }
 
+/** This browser profile's stable device id, kept in local storage. */
+const DEVICE_PROFILE_STORAGE_KEY = "musepi-collab-device-profile";
+
+let cachedDeviceClaim: { id: string; kind?: string; platform?: string; browser?: string } | undefined;
+let deviceClaimResolved = false;
+
+/**
+ * The device this client claims at hello: a stable per-profile id (survives
+ * reconnects, so the host directory can tell a returning phone from a new
+ * peer) plus display facts parsed from the user agent. Display facts only —
+ * the claim grants nothing by itself.
+ */
+function collabDeviceClaim(): { id: string; kind?: string; platform?: string; browser?: string } | undefined {
+	if (deviceClaimResolved) return cachedDeviceClaim;
+	deviceClaimResolved = true;
+	try {
+		const storage = globalThis.localStorage;
+		let id = storage?.getItem(DEVICE_PROFILE_STORAGE_KEY) ?? undefined;
+		if (!id) {
+			id = globalThis.crypto.randomUUID();
+			storage?.setItem(DEVICE_PROFILE_STORAGE_KEY, id);
+		}
+		const userAgent = globalThis.navigator?.userAgent ?? "";
+		const kind = /Android|iPhone|iPod/i.test(userAgent)
+			? "phone"
+			: /iPad|Tablet/i.test(userAgent)
+				? "tablet"
+				: "desktop";
+		const browser = /Edg\//.test(userAgent)
+			? "Edge"
+			: /Chrome\//.test(userAgent)
+				? "Chrome"
+				: /Firefox\//.test(userAgent)
+					? "Firefox"
+					: /Safari\//.test(userAgent)
+						? "Safari"
+						: undefined;
+		const platform = globalThis.navigator?.platform || undefined;
+		cachedDeviceClaim = { id, kind, platform, browser };
+	} catch {
+		cachedDeviceClaim = undefined;
+	}
+	return cachedDeviceClaim;
+}
+
 export class PeerClient {
 	readonly #socket: CollabSocket<HostFrame, PeerFrame>;
 	readonly #name: string;
@@ -186,6 +231,8 @@ export class PeerClient {
 	readonly #plaintext: boolean;
 	/** base64url write token from a full link; absent when joined via a view link. */
 	readonly #writeToken: string | undefined;
+	/** Stable device claim sent with hello (see `collabDeviceClaim`). */
+	readonly #device = collabDeviceClaim();
 	readonly #listeners = new Set<() => void>();
 	readonly #pendingTranscripts = new Map<number, PendingTranscript>();
 	readonly #pendingRpcs = new Map<number, PendingRpc>();
@@ -492,7 +539,13 @@ export class PeerClient {
 	}
 
 	#handleOpen(): void {
-		this.#socket.send({ t: "hello", proto: COLLAB_PROTO, name: this.#name, writeToken: this.#writeToken });
+		this.#socket.send({
+			t: "hello",
+			proto: COLLAB_PROTO,
+			name: this.#name,
+			writeToken: this.#writeToken,
+			...(this.#device ? { device: this.#device } : {}),
+		});
 		// A workspace-mode host answers `hello` with the DIRECTORY only; a
 		// welcome arrives solely after `workspace-select`. So a reconnecting
 		// peer that just re-greets gets the directory and nothing else — the

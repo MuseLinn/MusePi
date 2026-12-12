@@ -76,6 +76,7 @@ import {
 import { loadChannelBindings, saveChannelBindings } from "../channels/bindings";
 import { BUILTIN_PLUGINS, loadChannelPlugins } from "../channels/plugins";
 import { type ExposureStatus, exposureRegistry, LAN_EXPOSURE, lanExposureStatus } from "../collab/exposure";
+import { CollabDeviceDirectory } from "../collab/device-directory";
 import { CollabHost } from "../collab/host";
 import { configuredExposure, ensureBuiltinExposures, findLanIpv4, LocalShareManager } from "../collab/local-share";
 import { PairCodes } from "../collab/pair-codes";
@@ -1373,6 +1374,11 @@ export class DaemonServer {
 	 *  single authority for `remote-access.status`: it disappears when the
 	 *  host ends, the exposure dies, or the TTL expires. */
 	#collab: CollabShare | null = null;
+
+	/** Device directory shared by every share this daemon hosts: device
+	 *  records and revocations survive individual shares (in-memory only —
+	 *  a daemon restart forgets both, like a directory reload upstream). */
+	#deviceDirectory = new CollabDeviceDirectory();
 
 	/** Why the last share ended. Clearing the live record is what makes
 	 *  `hosting:false` honest; this keeps the reason (tunnel detail, hint,
@@ -5226,6 +5232,7 @@ export class DaemonServer {
 					},
 				});
 				const collabHost = new CollabHost(stubCtx as never, collabMode, remoteApprovals);
+				collabHost.deviceDirectory = this.#deviceDirectory;
 				collabHost.onEnded = reason => {
 					if (this.#collab?.host === collabHost) void this.#stopShare(reason);
 				};
@@ -5342,11 +5349,22 @@ export class DaemonServer {
 						role: p.role,
 						readOnly: p.readOnly === true,
 					})),
+					devices: current.host.deviceList(),
 					link: current.host.link,
 					webLink: current.host.webLink,
 					...(current.transport.shareExpiresAt ? { expiresAt: current.transport.shareExpiresAt } : {}),
 					...(current.warning ? { warning: current.warning } : {}),
 				};
+			}
+			case "remote-access.devices": {
+				return { devices: this.#deviceDirectory.list() };
+			}
+			case "remote-access.revokeDevice": {
+				const p = (params ?? {}) as { deviceId?: string };
+				if (!p.deviceId) throw new Error("deviceId required");
+				const disconnected =
+					this.#collab?.host.revokeDevice(p.deviceId) ?? this.#deviceDirectory.revoke(p.deviceId).length;
+				return { ok: true, disconnected, devices: this.#deviceDirectory.list() };
 			}
 			case "collab.pair.generate":
 			case "remote-access.pair.generate": {

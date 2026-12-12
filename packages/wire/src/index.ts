@@ -1134,6 +1134,12 @@ export type PeerFrame =
 			 * read-only and rejects their mutating frames.
 			 */
 			writeToken?: string;
+			/**
+			 * Self-claimed device identity for the owner-facing device list:
+			 * a stable per-profile id plus display facts. Untrusted claims —
+			 * the host sanitizes them and they grant nothing by themselves.
+			 */
+			device?: { id: string; name?: string; kind?: string; platform?: string; browser?: string };
 	  }
 	| { t: "prompt"; text: string; images?: ImageContent[] }
 	/** Session-level config from a writable peer (thinking ladder; design 二期 F2).

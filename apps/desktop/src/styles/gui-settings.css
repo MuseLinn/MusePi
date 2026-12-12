@@ -3364,6 +3364,77 @@
 	color: var(--color-text-faint);
 }
 
+.gui-collab-devices {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.gui-collab-devices-title {
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+
+.gui-collab-device {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 9px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+}
+
+.gui-collab-device-dot {
+	width: 7px;
+	height: 7px;
+	flex-shrink: 0;
+	border-radius: 50%;
+	background: var(--color-text-faint);
+	opacity: 0.6;
+}
+
+.gui-collab-device-dot.is-on {
+	background: var(--color-ok);
+	box-shadow: 0 0 8px color-mix(in oklab, var(--color-ok) 60%, transparent);
+	opacity: 1;
+}
+
+.gui-collab-device-main {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	gap: 1px;
+}
+
+.gui-collab-device-name {
+	overflow: hidden;
+	font-size: 12px;
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-collab-device-meta {
+	overflow: hidden;
+	font-size: 10.5px;
+	color: var(--color-text-faint);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-collab-device-revoke {
+	flex: none;
+}
+
+.gui-collab-device-revoked {
+	flex: none;
+	font-size: 10.5px;
+	color: var(--color-text-faint);
+}
+
 .gui-collab-dot {
 	width: 7px;
 	height: 7px;
