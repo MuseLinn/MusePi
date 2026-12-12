@@ -13,6 +13,7 @@ export const FOREIGN_SESSION_SOURCE_IDS = [
 	"workbuddy",
 	"codebuddy",
 	"dsh",
+	"deepseek",
 	"claude",
 	"codex",
 ] as const;

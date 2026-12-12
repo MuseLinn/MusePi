@@ -400,6 +400,8 @@ dictationStatus: () => ipcRenderer.invoke("dictation:status"),
 		ipcRenderer.on("oauth:callback", listener);
 		return () => ipcRenderer.removeListener("oauth:callback", listener);
 	},
+	/** Pick one ZIP file; returns its path or null when cancelled. */
+	pickZipFile: () => ipcRenderer.invoke("dialog:openZipFile"),
 	/** Import a Petdex zip (dialog + unpack); null when cancelled. */
 	importPetdex: () => ipcRenderer.invoke("pet-import"),
 	/** Import a Codex hatch-pet sprite directory (dialog + pet.json); null when cancelled. */

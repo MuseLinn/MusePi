@@ -1,6 +1,7 @@
 import { ClaudeSessionStore } from "./claude-session-store";
 import { CodebuddySessionStore } from "./codebuddy-session-store";
 import { CodexSessionStore } from "./codex-session-store";
+import { DeepseekChatStore } from "./deepseek-chat-store";
 import { DshSessionStore } from "./dsh-session-store";
 import type { FOREIGN_SESSION_SOURCE_IDS, ForeignSessionSource } from "./foreign-session-source-ids";
 import type { ForeignSessionInfo, ForeignSessionStore } from "./foreign-session-store";
@@ -38,6 +39,14 @@ const SOURCE_DESCRIPTORS = [
 	{ source: "workbuddy", name: "WorkBuddy", create: () => new WorkbuddySessionStore() },
 	{ source: "codebuddy", name: "CodeBuddy", create: () => new CodebuddySessionStore() },
 	{ source: "dsh", name: "DeepSeek Harness", create: () => new DshSessionStore() },
+	// DeepSeek web chats arrive as a staged export archive, not a scannable
+	// directory: the bare descriptor reads nothing (the picker filters it out
+	// at count zero) and the import service constructs the store itself.
+	{
+		source: "deepseek",
+		name: "DeepSeek Chat",
+		create: () => new DeepseekChatStore(""),
+	},
 	{ source: "claude", name: "Claude", create: () => new ClaudeSessionStore() },
 	{ source: "codex", name: "Codex", create: () => new CodexSessionStore() },
 ] as const satisfies readonly ForeignSessionSourceDescriptor[];

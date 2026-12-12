@@ -402,6 +402,7 @@ import { SessionService } from "./services/session-service";
 import { SettingsService } from "./services/settings-service";
 import { SpeechService } from "./services/speech-service";
 import { SummaryService } from "./services/summary-service";
+import { DeepseekChatImportService } from "./services/deepseek-chat-import-service";
 import { TerminalService, type TerminalServiceDeps } from "./services/terminal-service";
 import { UsageService } from "./services/usage-service";
 import { ViewStoreService } from "./services/view-store-service";
@@ -770,6 +771,15 @@ export class DaemonServer {
 		this.#services.register(new WidgetService());
 		// ArchiveService 无宿主依赖：归档落 agent dir 下，随会话隔离走。
 		this.#services.register(new ArchiveService());
+		// DeepseekChatImportService：官网导出导入是 daemon 本地文件面（与 import.*
+		// 同命名空间）；账号凭据只从环境读，GUI 不接触令牌。
+		this.#services.register(
+			new DeepseekChatImportService({
+				hostCwd: () => this.#host.cwd() ?? undefined,
+				accountToken: () => process.env.MUSEPI_DEEPSEEK_CHAT_TOKEN || undefined,
+				accountOrigin: process.env.MUSEPI_DEEPSEEK_CHAT_ORIGIN || undefined,
+			}),
+		);
 		// BotService：身份目录随 agent dir，会话面接宿主——删除要连带 bot 自己的
 		// 会话（按 owner 认，不按目录），工作目录保留（见服务头注释）。
 		this.#services.register(
@@ -7215,6 +7225,29 @@ export class DaemonServer {
 			}
 			case "archive.status": {
 				return this.#services.get<ArchiveService>("archive").status((params ?? {}) as { id?: string });
+			}
+			case "deepseekChat.limits": {
+				return this.#services.get<DeepseekChatImportService>("deepseekChatImport").limits();
+			}
+			case "deepseekChat.importFile": {
+				return this.#services
+					.get<DeepseekChatImportService>("deepseekChatImport")
+					.importFile((params ?? {}) as { path?: string; cwd?: string });
+			}
+			case "deepseekChat.importAccount": {
+				return this.#services
+					.get<DeepseekChatImportService>("deepseekChatImport")
+					.importAccount((params ?? {}) as { cwd?: string });
+			}
+			case "deepseekChat.status": {
+				return this.#services
+					.get<DeepseekChatImportService>("deepseekChatImport")
+					.status((params ?? {}) as { jobId?: string });
+			}
+			case "deepseekChat.cancel": {
+				return this.#services
+					.get<DeepseekChatImportService>("deepseekChatImport")
+					.cancel((params ?? {}) as { jobId?: string });
 			}
 			case "session.artifactRead": {
 				const p = (params ?? {}) as { sessionId?: string; id?: string };

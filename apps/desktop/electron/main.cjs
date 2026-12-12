@@ -3112,6 +3112,17 @@ app.whenReady().then(() => {
 		}, PET_METRICS_DEBOUNCE_MS);
 	});
 });
+// Pick one ZIP file and return its path (the daemon reads it locally, the
+// same namespace import.* already uses); null when cancelled.
+ipcMain.handle("dialog:openZipFile", async () => {
+	const picked = await dialog.showOpenDialog(mainWindow ?? undefined, {
+		title: "Select DeepSeek chat export ZIP",
+		filters: [{ name: "ZIP archive", extensions: ["zip"] }],
+		properties: ["openFile"],
+	});
+	return picked.filePaths?.[0] ?? null;
+});
+
 ipcMain.handle("pet-import", async () => {
 	const picked = await dialog.showOpenDialog(mainWindow ?? undefined, {
 		title: "Import Petdex package",

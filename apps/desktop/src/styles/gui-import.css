@@ -466,6 +466,86 @@
 	white-space: nowrap;
 }
 
+/* ── DeepSeek web-chat import block (own daemon job, above the picker) ── */
+
+.gui-import-deepseek {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: 7px;
+	padding: 2px 18px 10px;
+}
+
+.gui-import--embedded .gui-import-deepseek {
+	padding: 0 0 8px;
+}
+
+.gui-import-deepseek-head {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.gui-import-deepseek-modes {
+	display: inline-flex;
+	margin-left: auto;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+}
+
+.gui-import-deepseek-mode {
+	padding: 3px 9px;
+	border: 0;
+	background: transparent;
+	color: var(--fg-muted);
+	font: inherit;
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.gui-import-deepseek-mode.is-on {
+	background: var(--accent-muted);
+	color: var(--accent);
+}
+
+.gui-import-deepseek-mode:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+.gui-import-deepseek-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+.gui-import-deepseek-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 28px;
+	padding: 0 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+	color: inherit;
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-import-deepseek-input::placeholder {
+	color: var(--fg-faint);
+}
+
+.gui-import-deepseek-note {
+	margin: 0;
+	color: var(--fg-faint);
+	font-size: 11px;
+	line-height: 1.45;
+}
+
 /* ── Sticky footer: safety / progress / failures + actions ───────────── */
 
 .gui-import-foot {
