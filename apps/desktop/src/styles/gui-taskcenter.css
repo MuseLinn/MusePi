@@ -246,6 +246,53 @@
 	flex: none;
 }
 
+/* Recent Bots rows (DS tray parity): the bot's own face at orb size 20,
+ * then one ellipsized line — `• name · role · state`. The bullet is the
+ * active marker (waiting/working/unread), the state word rides only on
+ * waiting/working, exactly like the reference's native-menu grammar. */
+.gui-tray-menu__bot {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 4px 10px;
+	border: none;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: background 140ms ease-out, color 140ms ease-out;
+}
+.gui-tray-menu__bot:hover {
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+}
+.gui-tray-menu__bot-face {
+	display: inline-flex;
+	flex: none;
+	width: 24px;
+	height: 24px;
+	align-items: center;
+	justify-content: center;
+}
+.gui-tray-menu__bot-text {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-tray-menu__bot-marker {
+	color: var(--color-accent);
+	font-weight: 700;
+	margin-right: 4px;
+}
+.gui-tray-menu__bot-role,
+.gui-tray-menu__bot-state {
+	color: var(--color-text-faint);
+}
+
 .gui-tray-menu__approval {
 	padding: 6px 10px;
 	border-radius: var(--radius-lg);
@@ -410,9 +457,22 @@
 
 .gui-tray-menu__foot {
 	display: flex;
+	flex-direction: column;
 	gap: 6px;
 	padding: 10px 10px 14px;
 	border-top: 1px solid color-mix(in oklab, var(--color-text-faint) 25%, transparent);
+}
+
+/* Two rows of three (the DS footer's open / reload / settings / quit
+ * group, kept at tray density): row one opens and starts things, row two
+ * maintains and leaves. */
+.gui-tray-menu__foot-row {
+	display: flex;
+	gap: 6px;
+}
+.gui-tray-menu__foot-row button.gui-tray-menu__foot-quit:hover {
+	background: color-mix(in oklab, #ef4444 16%, transparent);
+	border-color: color-mix(in oklab, #ef4444 45%, transparent);
 }
 
 .gui-tray-menu__foot button {

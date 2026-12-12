@@ -155,6 +155,8 @@ The orb's shell, ring, eye, rim and glow are derived from the **live** `--accent
 
 **Scope.** Pet bubbles, tray session entries and welcome reminders list **primary sessions only**; advisor and subagent sessions stay hidden. Skipping an auxiliary tree node does not hide its primary descendants, and approval collection still covers auxiliary sessions.
 
+**Tray recent Bots.** The self-drawn tray menu's 最近的 Bot section (and the Linux native menu's) is a daemon projection shipped on `tray.state` (`projectTrayBots` in `daemon/tray-bots.ts`): waiting (a pending approval or question on any of the bot's sessions) outranks working, then unread, then idle, ties broken by most recent activity; hidden and archived bots are omitted (the main bot stays). A row opens the bot's current conversation — creating its lane session first when it has never spoken. The footer's 重新载入界面 reloads the main-window renderer page only: the daemon, live sessions and in-flight turns are untouched, the same recovery DS Bot's tray entry performs on its team view.
+
 ## 15. The quick bar
 
 The main-process cursor poll decides whether the bar is shown, not CSS hover, because the window is click-through and receives no pointer events to hover on. Enter 40px / leave 56px are measured from the **sprite rect**, not the window, which is mostly transparent padding; the leave path adds no extra grace because the cursor has already left the control's neighbourhood.

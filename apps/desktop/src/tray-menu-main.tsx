@@ -20,11 +20,15 @@
  */
 
 import { ensureLiquidGlass } from "@musepi/client-core";
-import { AppWindow, MessageSquare, Plus, Power } from "lucide-react";
+import { AppWindow, MessageSquare, Plus, Power, RotateCw, Settings } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { AgentAvatar } from "./components/AgentAvatar";
+import { AVATAR_PRESETS } from "./components/avatar-presets";
 import { t } from "./i18n/index.js";
+import { botFace } from "./lib/bot-face";
 import { useScrollShadow } from "./lib/use-scroll-shadow";
+import type { OrbState } from "./vendor/thinking-orbs";
 
 // Theme tokens first — the tray window renders without them today, so every
 // var(--color-*) (text, borders, the unified scrollbar thumb) falls back to
@@ -53,8 +57,22 @@ interface TrayAccountReport {
 	windows: TrayWindow[];
 }
 
-interface TraySnapshot {
-	sessions?: { id: string; title?: string; timestamp?: string; paused?: boolean }[];
+/** One recent-Bot row as the daemon projects it (`tray-bots.ts`): the
+ *  state word is already resolved — the tray only renders it. */
+interface TrayBot {
+	id: string;
+	name: string;
+	title?: string;
+	state: "waiting" | "working" | "unread" | "idle";
+	sessionId?: string;
+	avatar?: string;
+	color?: string;
+	updatedAt?: string;
+}
+
+export interface TraySnapshot {
+	sessions?: { id: string; title?: string; timestamp?: string; updatedAt?: string; paused?: boolean }[];
+	bots?: TrayBot[];
 	activeCount?: number;
 	approvals?: { id: string; sessionId: string; tool: string; prompt: string }[];
 	usage?: {
@@ -91,6 +109,38 @@ function timeLabel(iso?: string): string {
 	if (diff < 3_600_000) return t("transcript.minAgoWithCount", { count: String(Math.floor(diff / 60_000)) });
 	if (diff < 86_400_000) return t("transcript.hAgoWithCount", { count: String(Math.floor(diff / 3_600_000)) });
 	return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+/** The face ids this build can draw — the same set the bot lane offers. */
+const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
+
+/** Tray state → orb expression (the bot lane's rule: unread holds the
+ *  just-finished-a-reply `composing` face; waiting parks at `waiting`). */
+function botOrbState(state: TrayBot["state"]): OrbState {
+	switch (state) {
+		case "waiting":
+			return "waiting";
+		case "working":
+			return "working";
+		case "unread":
+			return "composing";
+		default:
+			return "listening";
+	}
+}
+
+/** The DS tray's row grammar, localized: an active bot carries the `•`
+ *  marker, waiting/working also name their state; unread is the marker
+ *  alone, idle is plain. (`formatBotMenuItem` in the reference tray.) */
+function botStateTag(state: TrayBot["state"]): string {
+	switch (state) {
+		case "waiting":
+			return t("general.botTrayWaiting");
+		case "working":
+			return t("general.botTrayWorking");
+		default:
+			return "";
+	}
 }
 
 function formatTokens(n?: number): string {
@@ -234,6 +284,7 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 		};
 	}, []);
 	const sessions = Array.isArray(snap.sessions) ? snap.sessions : [];
+	const bots = Array.isArray(snap.bots) ? snap.bots : [];
 	const approvals = Array.isArray(snap.approvals) ? snap.approvals : [];
 	const usage = snap.usage && typeof snap.usage === "object" ? snap.usage : null;
 	const active = Number.isFinite(snap.activeCount) ? (snap.activeCount ?? 0) : 0;
@@ -310,6 +361,45 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 					</section>
 				)}
 
+				{bots.length > 0 && (
+					<section className="gui-tray-menu__section">
+						<div className="gui-tray-menu__sec-title">{t("general.recentBots")}</div>
+						{bots.slice(0, 8).map(b => {
+							const face = botFace(b, FACE_IDS);
+							const tag = botStateTag(b.state);
+							return (
+								<button
+									type="button"
+									key={b.id}
+									className="gui-tray-menu__bot"
+									onClick={() => trayApi?.action("focus-bot", { botId: b.id, sessionId: b.sessionId })}
+								>
+									<span className="gui-tray-menu__bot-face" aria-hidden="true">
+										<AgentAvatar
+											state={botOrbState(b.state)}
+											size={24}
+											preset={face.preset}
+											seed={face.seed}
+											style={face.style}
+											tint={b.color}
+										/>
+									</span>
+									<span className="gui-tray-menu__bot-text">
+										{b.state !== "idle" && (
+											<span className="gui-tray-menu__bot-marker" aria-hidden="true">
+												•
+											</span>
+										)}
+										<span className="gui-tray-menu__bot-name">{b.name}</span>
+										{b.title && <span className="gui-tray-menu__bot-role">· {b.title}</span>}
+										{tag && <span className="gui-tray-menu__bot-state">· {tag}</span>}
+									</span>
+								</button>
+							);
+						})}
+					</section>
+				)}
+
 				<section className="gui-tray-menu__section">
 					<div className="gui-tray-menu__sec-title">{t("general.recentSessions")}</div>
 					{sessions.length === 0 ? (
@@ -326,7 +416,7 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 								<span className="gui-tray-menu__session-title">
 									{s.title || t("transcript.untitledSession")}
 								</span>
-								<span className="gui-tray-menu__session-meta">{timeLabel(s.timestamp)}</span>
+								<span className="gui-tray-menu__session-meta">{timeLabel(s.updatedAt ?? s.timestamp)}</span>
 							</button>
 						))
 					)}
@@ -400,26 +490,42 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 			</div>
 
 			<footer className="gui-tray-menu__foot">
-				<button
-					type="button"
-					className="gui-tray-menu__foot-primary"
-					onClick={() => trayApi?.action("new-session")}
-				>
-					<Plus size={13} aria-hidden="true" />
-					<span>{t("settings.newSession")}</span>
-				</button>
-				<button type="button" onClick={() => trayApi?.action("mini-chat")}>
-					<MessageSquare size={13} aria-hidden="true" />
-					<span>{t("general.miniChat")}</span>
-				</button>
-				<button type="button" onClick={() => trayApi?.action("show-main-window")}>
-					<AppWindow size={13} aria-hidden="true" />
-					<span>{t("shell.showMainWindow")}</span>
-				</button>
-				<button type="button" onClick={() => trayApi?.action("quit")}>
-					<Power size={13} aria-hidden="true" />
-					<span>{t("shell.quit")}</span>
-				</button>
+				<div className="gui-tray-menu__foot-row">
+					<button
+						type="button"
+						className="gui-tray-menu__foot-primary"
+						onClick={() => trayApi?.action("show-main-window")}
+					>
+						<AppWindow size={13} aria-hidden="true" />
+						<span>{t("shell.showMainWindow")}</span>
+					</button>
+					<button type="button" onClick={() => trayApi?.action("new-session")}>
+						<Plus size={13} aria-hidden="true" />
+						<span>{t("settings.newSession")}</span>
+					</button>
+					<button type="button" onClick={() => trayApi?.action("mini-chat")}>
+						<MessageSquare size={13} aria-hidden="true" />
+						<span>{t("general.miniChat")}</span>
+					</button>
+				</div>
+				<div className="gui-tray-menu__foot-row">
+					<button
+						type="button"
+						onClick={() => trayApi?.action("reload-main-window")}
+						title={t("general.reloadInterface")}
+					>
+						<RotateCw size={13} aria-hidden="true" />
+						<span>{t("general.reloadInterface")}</span>
+					</button>
+					<button type="button" onClick={() => trayApi?.action("open-settings")} title="Ctrl+,">
+						<Settings size={13} aria-hidden="true" />
+						<span>{t("settings.settings")}</span>
+					</button>
+					<button type="button" className="gui-tray-menu__foot-quit" onClick={() => trayApi?.action("quit")}>
+						<Power size={13} aria-hidden="true" />
+						<span>{t("shell.quit")}</span>
+					</button>
+				</div>
 			</footer>
 		</div>
 	);

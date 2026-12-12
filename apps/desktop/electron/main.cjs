@@ -2072,6 +2072,44 @@ function handleTrayAction(action) {
 		case "mini-chat":
 			openMiniChatWindow();
 			break;
+		case "focus-bot": {
+			// Recent-Bot row click (DS tray parity): open the bot's current
+			// conversation. A bot that has never spoken has no session to
+			// open — create its lane session over the tray socket first,
+			// then land in it like a session row.
+			const openBotSession = (sessionId) => {
+				if (typeof sessionId === "string" && sessionId && mainWindow && !mainWindow.isDestroyed()) {
+					focusMainFromPet();
+					mainWindow.webContents.send("tray:open-session", sessionId);
+				}
+			};
+			if (typeof action.sessionId === "string" && action.sessionId) {
+				openBotSession(action.sessionId);
+			} else if (typeof action.botId === "string" && action.botId) {
+				void trayRequest("session.create", { botId: action.botId }).then((created) => {
+					openBotSession(created?.sessionId);
+				});
+			}
+			break;
+		}
+		case "reload-main-window":
+			// DS Bot's "reload team view" tray entry, for the main window:
+			// reload the renderer page only — the daemon, live sessions and
+			// turns are untouched (a reload loses renderer state, never
+			// work). No window yet → build one, which loads the same page.
+			if (!mainWindow || mainWindow.isDestroyed()) void createWindow();
+			else {
+				focusMainFromPet();
+				mainWindow.reload();
+			}
+			break;
+		case "open-settings":
+			if (!mainWindow || mainWindow.isDestroyed()) void createWindow();
+			else focusMainFromPet();
+			if (mainWindow && !mainWindow.isDestroyed()) {
+				mainWindow.webContents.send("tray:open-settings");
+			}
+			break;
 		case "show-main-window":
 			if (!mainWindow || mainWindow.isDestroyed()) void createWindow();
 			focusMainFromPet();

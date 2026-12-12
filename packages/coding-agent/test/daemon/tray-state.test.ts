@@ -31,9 +31,25 @@ function liveSession(
 describe("tray.state ambient session projection", () => {
 	test("lists and counts only main sessions but retains auxiliary approvals", async () => {
 		const rows = [
-			{ sessionId: "main", createdAt: Date.now(), messageCount: 2, cwd: "", title: "Main" },
-			{ sessionId: "child", createdAt: Date.now(), messageCount: 4, cwd: "", title: "Child", subagent: true },
-			{ sessionId: "advisor", createdAt: Date.now(), messageCount: 1, cwd: "", title: "Advisor", advisor: true },
+			{ sessionId: "main", createdAt: Date.now(), updatedAt: Date.now(), messageCount: 2, cwd: "", title: "Main" },
+			{
+				sessionId: "child",
+				createdAt: Date.now(),
+				updatedAt: Date.now(),
+				messageCount: 4,
+				cwd: "",
+				title: "Child",
+				subagent: true,
+			},
+			{
+				sessionId: "advisor",
+				createdAt: Date.now(),
+				updatedAt: Date.now(),
+				messageCount: 1,
+				cwd: "",
+				title: "Advisor",
+				advisor: true,
+			},
 		];
 		const lives = new Map([
 			["main", liveSession(true, new Map())],
@@ -50,6 +66,11 @@ describe("tray.state ambient session projection", () => {
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
 			setOnBotsChanged: () => {},
+			setBotRoutineDisabler: () => {},
+			// No roster on disk: the tray Bots projection reads an empty
+			// agent dir and ships an empty list (pure ordering is covered
+			// by tray-bots.test.ts).
+			agentDir: () => "/nonexistent-tray-test-agent-dir",
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;
@@ -60,11 +81,15 @@ describe("tray.state ambient session projection", () => {
 			sessions: TraySession[];
 			activeCount: number;
 			approvals: TrayApproval[];
+			bots: unknown[];
 		};
 
 		expect(result.sessions.map(session => session.id)).toEqual(["main"]);
 		expect(result.activeCount).toBe(1);
 		expect(result.approvals).toEqual([expect.objectContaining({ id: "approval-child", sessionId: "child" })]);
+		// The snapshot carries the recent-Bots projection (empty here: the
+		// mock host has no roster on disk) instead of omitting the field.
+		expect(result.bots).toEqual([]);
 	});
 
 	test("session.list exposes background attention and the active tool", async () => {
@@ -106,6 +131,11 @@ describe("tray.state ambient session projection", () => {
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
 			setOnBotsChanged: () => {},
+			setBotRoutineDisabler: () => {},
+			// No roster on disk: the tray Bots projection reads an empty
+			// agent dir and ships an empty list (pure ordering is covered
+			// by tray-bots.test.ts).
+			agentDir: () => "/nonexistent-tray-test-agent-dir",
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;

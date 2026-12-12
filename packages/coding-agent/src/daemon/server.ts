@@ -447,6 +447,7 @@ import {
 import { type DaemonWebHandle, startDaemonWeb } from "./static-web";
 import { generateAndStore, transcriptPathForSession, transcriptSignature } from "./summary-service";
 import { createTerminalCorePlugin } from "./terminal-core-plugin";
+import { projectTrayBots } from "./tray-bots";
 import { UpdateAdmissionLock } from "./update-admission";
 import { summarizeUpdateTasks } from "./update-tasks";
 import type { WebRouteRegistry } from "./web-routes";
@@ -3196,6 +3197,9 @@ export class DaemonServer {
 						kind: sessionKindOf(r),
 						owner: sessionOwnerOf(r, r.cwd),
 						timestamp: new Date(r.createdAt).toISOString(),
+						// Last activity, for the tray's recency meta — `timestamp`
+						// stays the creation time the snapshot always carried.
+						updatedAt: new Date(r.updatedAt).toISOString(),
 						model: r.model ?? undefined,
 						messageCount: r.messageCount,
 						cwd: r.cwd || undefined,
@@ -3215,9 +3219,23 @@ export class DaemonServer {
 					sessionTitle: string | null;
 				}> = [];
 				let activeCount = 0;
+				// Live sets for the recent-Bots projection below: presence is
+				// derived once per live session (the same derivation
+				// session.list serves), so waiting/working mean the same
+				// thing in the tray as everywhere else.
+				const waitingSessionIds = new Set<string>();
+				const workingSessionIds = new Set<string>();
+				const knownById = new Map(known.map(r => [r.sessionId, r]));
 				for (const id of this.#host.sessions()) {
 					const live = this.#host.get(id);
 					if (!live) continue;
+					const presence = this.#services.get<SessionPresenceService>("sessionPresence").derive(live, {
+						sessionId: id,
+						updatedAt: new Date(knownById.get(id)?.updatedAt ?? Date.now()).toISOString(),
+						status: knownById.get(id)?.status,
+					});
+					if (presence.pendingApprovals > 0 || presence.pendingQuestions > 0) waitingSessionIds.add(id);
+					if (presence.working) workingSessionIds.add(id);
 					if (mainSessionIds.has(id) && live.agentSession.isStreaming) activeCount += 1;
 					const title = live.agentSession.sessionManager.getSessionName() ?? null;
 					for (const [requestId, record] of live.approvals.pending) {
@@ -3325,7 +3343,37 @@ export class DaemonServer {
 				} catch {
 					// stats unavailable (no session files yet) — tray omits Usage
 				}
-				return { sessions, activeCount, approvals, usage };
+				// Recent Bots (DS tray parity): waiting/working/unread first,
+				// then most-recently-active — the projection owns ordering
+				// and state words (see tray-bots.ts). Best-effort like usage:
+				// a roster read failure must not blank the whole snapshot.
+				let bots: ReturnType<typeof projectTrayBots> = [];
+				try {
+					const readState = this.#services.get<SessionReadStateService>("sessionReadState");
+					const sessionFacts = known.map(r => {
+						const owner = sessionOwnerOf(r, r.cwd);
+						return {
+							sessionId: r.sessionId,
+							ownerId: sessionKindOf(r) === "bot" && owner.kind === "bot" ? owner.id : null,
+							updatedAt: r.updatedAt,
+						};
+					});
+					const unreadSessionIds = new Set(
+						sessionFacts
+							.filter(f => f.ownerId !== null && readState.stateOf(f.sessionId).unread)
+							.map(f => f.sessionId),
+					);
+					bots = projectTrayBots({
+						identities: this.#services.get<BotService>("bots").list(),
+						sessions: sessionFacts,
+						waitingSessionIds,
+						workingSessionIds,
+						unreadSessionIds,
+					});
+				} catch {
+					// roster unavailable (identity-only host, agent dir unreadable)
+				}
+				return { sessions, activeCount, approvals, usage, bots };
 			}
 			case "browser.endpoint": {
 				// 实现归 BrowserService（共享 Chromium 面板 RPC 语义不变）。

@@ -5185,6 +5185,7 @@ function AppInner(): ReactNode {
 					onPetOpenSession?(cb: (sessionId: string) => void): () => void;
 					onTrayOpenSession?(cb: (sessionId: string) => void): () => void;
 					onTrayNewSession?(cb: () => void): () => void;
+					onTrayOpenSettings?(cb: () => void): () => void;
 					onPetGetSessionContent?(cb: (sessionId: string) => void): () => void;
 					petSessionContent?(payload: unknown): Promise<unknown>;
 					onPetCommand?(
@@ -5557,6 +5558,10 @@ function AppInner(): ReactNode {
 		const unsubTrayNew = electronAPI.onTrayNewSession?.(() => {
 			void createSession();
 		});
+		// Menu-bar tray "Settings…" → the settings view (default section).
+		const unsubTraySettings = electronAPI.onTrayOpenSettings?.(() => {
+			openSettings();
+		});
 		window.addEventListener(PET_ACTIVITY_EVENT, onBubble);
 		window.addEventListener(PET_CHANGED_EVENT, onPetChanged);
 		// DEFAULT-role model changed via the selector's "set as DEFAULT"
@@ -5751,6 +5756,7 @@ function AppInner(): ReactNode {
 			unsubPetOpen?.();
 			unsubTrayOpen?.();
 			unsubTrayNew?.();
+			unsubTraySettings?.();
 			if (recentTimer !== null) clearInterval(recentTimer);
 			window.removeEventListener(PET_ACTIVITY_EVENT, onBubble);
 			window.removeEventListener(PET_CHANGED_EVENT, onPetChanged);

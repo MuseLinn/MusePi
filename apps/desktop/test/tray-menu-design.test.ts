@@ -39,9 +39,57 @@ describe("tray menu design", () => {
 	test("recent sessions cap at four and footer actions carry icons", () => {
 		const src = read(MAIN);
 		expect(src).toContain("sessions.slice(0, 4)");
-		for (const icon of ["Plus", "MessageSquare", "AppWindow", "Power"]) {
+		for (const icon of ["Plus", "MessageSquare", "AppWindow", "Power", "RotateCw", "Settings"]) {
 			expect(src).toContain(icon);
 		}
+	});
+
+	test("recent Bots section renders daemon rows with faces and the DS state grammar", () => {
+		const src = read(MAIN);
+		// The section exists only when the daemon projected bots, caps at
+		// eight rows, and opens the bot conversation on click.
+		expect(src).toContain("bots.length > 0");
+		expect(src).toContain("bots.slice(0, 8)");
+		expect(src).toContain('trayApi?.action("focus-bot"');
+		// Faces come from the bot lane's own grammar (preset/seed/tint),
+		// not a tray-local reinvention.
+		expect(src).toContain("AgentAvatar");
+		expect(src).toContain("botFace(b, FACE_IDS)");
+		// DS row grammar: bullet for active states, words only for
+		// waiting/working (unread is the bullet alone, idle plain).
+		expect(src).toContain("gui-tray-menu__bot-marker");
+		expect(src).toContain("general.botTrayWaiting");
+		expect(src).toContain("general.botTrayWorking");
+	});
+
+	test("footer carries reload-interface and settings actions, routed in main", () => {
+		const src = read(MAIN);
+		expect(src).toContain('"reload-main-window"');
+		expect(src).toContain('"open-settings"');
+		expect(src).toContain("general.reloadInterface");
+		const main = read("apps/desktop/electron/main.cjs");
+		expect(main).toContain('case "reload-main-window"');
+		expect(main).toContain("mainWindow.reload()");
+		expect(main).toContain('case "open-settings"');
+		expect(main).toContain('"tray:open-settings"');
+		expect(main).toContain('case "focus-bot"');
+		// A bot with no session yet gets one created over the tray socket
+		// before the open-session send.
+		expect(main).toContain('trayRequest("session.create", { botId: action.botId })');
+		const preload = read("apps/desktop/electron/preload.cjs");
+		expect(preload).toContain("onTrayOpenSettings");
+	});
+
+	test("the native menu mirrors the bots section and the DS footer pair", () => {
+		const tray = read("apps/desktop/electron/tray.cjs");
+		expect(tray).toContain('label: "最近的 Bot"');
+		expect(tray).toContain("等你处理");
+		expect(tray).toContain("进行中");
+		expect(tray).toContain('label: "重新载入界面"');
+		expect(tray).toContain('accelerator: "CommandOrControl+,"');
+		// The rebuild signature covers bot rows, or the Linux menu would
+		// stay stale while the self-drawn surfaces update.
+		expect(tray).toContain("snapshot.bots");
 	});
 
 	test("the scroll area wears the shared edge feather (useScrollShadow + gui-fade-scroll)", () => {

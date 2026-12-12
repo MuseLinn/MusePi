@@ -17,10 +17,13 @@
 //     horizontal shove).
 //  2. pending approvals (permission requests blocking agents) with inline
 //     Allow/Deny actions;
-//  3. the recent session list (title + relative time, paused marker), click
+//  3. recent Bots (DS tray parity: waiting/working/unread first, then most
+//     recently active — the daemon projects the rows, see `tray-bots.ts`);
+//  4. the recent session list (title + relative time, paused marker), click
 //     to focus that session in the main window;
-//  4. usage summary (tokens + cost + top models);
-//  5. quick actions: New Session, Show MusePi, Quit.
+//  5. usage summary (tokens + cost + top models);
+//  6. quick actions: New Session, Mini Chat, Show MusePi, Reload interface,
+//     Settings, Quit.
 //
 // State is polled from the daemon in main.cjs (one `tray.state` RPC per
 // poll); this module owns only presentation. Tray clicks call back through
@@ -174,8 +177,9 @@ function buildFrameSet(color) {
  * Create the tray controller. `update(snapshot)` takes
  * `{ sessions, activeCount, approvals, usage }` from the daemon;
  * `onAction` receives `{ type }` where type is one of "focus-session"
- * (sessionId set), "respond-approval" (id + approved), "new-session",
- * "show-main-window", "quit".
+ * (sessionId set), "focus-bot" (botId + sessionId, sessionId may be
+ * absent), "respond-approval" (id + approved), "new-session", "mini-chat",
+ * "show-main-window", "reload-main-window", "open-settings", "quit".
  */
 function createTrayController({ onAction, onSnapshot }) {
 	let tray = null;
@@ -359,6 +363,25 @@ function createTrayController({ onAction, onSnapshot }) {
 		],
 	});
 
+	// Recent-Bot row (DS tray parity): `• name · role · state` for the bots
+	// that need the person or are mid-turn, the bullet alone for unread,
+	// plain text when idle — the same grammar the self-drawn menu renders.
+	const botItem = (bot) => {
+		const base = bot.title ? `${bot.name} · ${bot.title}` : bot.name;
+		const label =
+			bot.state === "waiting"
+				? `• ${base} · 等你处理`
+				: bot.state === "working"
+					? `• ${base} · 进行中`
+					: bot.state === "unread"
+						? `• ${base}`
+						: base;
+		return {
+			label: truncate(label, 48),
+			click: () => onAction({ type: "focus-bot", botId: bot.id, sessionId: bot.sessionId }),
+		};
+	};
+
 	const sessionItem = (session, overflow) => {
 		const title = truncate(session.title || "未命名会话", overflow ? 36 : 40);
 		const time = timeLabel(session.timestamp);
@@ -371,6 +394,7 @@ function createTrayController({ onAction, onSnapshot }) {
 
 	const buildMenu = (snapshot) => {
 		const sessions = Array.isArray(snapshot.sessions) ? snapshot.sessions : [];
+		const bots = Array.isArray(snapshot.bots) ? snapshot.bots : [];
 		const approvals = Array.isArray(snapshot.approvals) ? snapshot.approvals : [];
 		const usage = snapshot.usage && typeof snapshot.usage === "object" ? snapshot.usage : null;
 
@@ -387,6 +411,14 @@ function createTrayController({ onAction, onSnapshot }) {
 			const overflow = approvals.slice(MAX_APPROVALS);
 			if (overflow.length > 0) {
 				template.push({ label: `${overflow.length} 更多…`, submenu: overflow.map(approvalItem) });
+			}
+			template.push({ type: "separator" });
+		}
+
+		if (bots.length > 0) {
+			template.push({ label: "最近的 Bot", enabled: false });
+			for (const bot of bots.slice(0, 8)) {
+				template.push(botItem(bot));
 			}
 			template.push({ type: "separator" });
 		}
@@ -444,6 +476,12 @@ function createTrayController({ onAction, onSnapshot }) {
 			{ label: "新建会话", click: () => onAction({ type: "new-session" }) },
 			{ label: "迷你对话", click: () => onAction({ type: "mini-chat" }) },
 			{ label: "显示 MusePi", click: () => onAction({ type: "show-main-window" }) },
+			{ label: "重新载入界面", click: () => onAction({ type: "reload-main-window" }) },
+			{
+				label: "设置…",
+				accelerator: "CommandOrControl+,",
+				click: () => onAction({ type: "open-settings" }),
+			},
 			{ type: "separator" },
 			{ label: "退出 MusePi", click: () => onAction({ type: "quit" }) },
 		);
@@ -455,6 +493,7 @@ function createTrayController({ onAction, onSnapshot }) {
 		JSON.stringify({
 			s: (snapshot.sessions ?? []).map(s => `${s.id}|${s.title}|${s.paused ? 1 : 0}|${s.timestamp}`),
 			a: (snapshot.approvals ?? []).map(a => `${a.id}|${a.sessionId}|${a.tool}|${a.prompt}`),
+			b: (snapshot.bots ?? []).map(b => `${b.id}|${b.name}|${b.title}|${b.state}|${b.sessionId}`),
 			u: snapshot.usage ? `${snapshot.usage.totalTokens}|${snapshot.usage.totalCost}` : "",
 		});
 

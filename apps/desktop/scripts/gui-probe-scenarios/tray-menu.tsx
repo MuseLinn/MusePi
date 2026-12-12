@@ -1,15 +1,15 @@
 /**
  * Tray menu visual contract: the redesigned hierarchy (approvals first,
- * at most four recent sessions, one worst-credential bar per limit
- * window, icon footer) on the solid ultrathick glass root that fills
- * the whole window width.
+ * recent Bots with faces and state words, at most four recent sessions,
+ * one worst-credential bar per limit window, two-row icon footer) on
+ * the solid ultrathick glass root that fills the whole window width.
  */
-import { Menu } from "../../src/tray-menu-main";
+import { Menu, type TraySnapshot } from "../../src/tray-menu-main";
 import { mount } from "../gui-probe-helpers";
 
 const HOUR = 3_600_000;
 
-const SNAPSHOT = {
+const SNAPSHOT: TraySnapshot = {
 	activeCount: 2,
 	approvals: [
 		{
@@ -17,6 +17,55 @@ const SNAPSHOT = {
 			sessionId: "s1",
 			tool: "bash",
 			prompt: "rm -rf /tmp/build-cache && npm run build",
+		},
+	],
+	bots: [
+		{
+			id: "b1",
+			name: "砥柱",
+			title: "插件架构",
+			state: "waiting",
+			sessionId: "bs1",
+			avatar: "aora/blob",
+			color: "#7c3aed",
+			updatedAt: new Date(Date.now() - 2 * 60_000).toISOString(),
+		},
+		{
+			id: "b2",
+			name: "陆见",
+			title: "参考研究与逆向",
+			state: "working",
+			sessionId: "bs2",
+			avatar: "punk",
+			color: "#f97316",
+			updatedAt: new Date(Date.now() - 9 * 60_000).toISOString(),
+		},
+		{
+			id: "b3",
+			name: "鲸娘主人人",
+			title: "Chief of Staff",
+			state: "unread",
+			sessionId: "bs3",
+			color: "#0ea5e9",
+			updatedAt: new Date(Date.now() - 42 * 60_000).toISOString(),
+		},
+		{
+			id: "b4",
+			name: "听澜",
+			title: "移动端",
+			state: "idle",
+			sessionId: "bs4",
+			color: "#ef4444",
+			updatedAt: new Date(Date.now() - 3 * HOUR).toISOString(),
+		},
+		{
+			id: "b5",
+			name: "观澜",
+			title: "Android 端",
+			state: "idle",
+			sessionId: "bs5",
+			color: "#22c55e",
+			updatedAt: new Date(Date.now() - 26 * HOUR).toISOString(),
 		},
 	],
 	sessions: [

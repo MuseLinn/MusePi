@@ -236,6 +236,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		ipcRenderer.on("tray:new-session", listener);
 		return () => ipcRenderer.removeListener("tray:new-session", listener);
 	},
+	/** Main window: menu-bar tray "Settings…" → open the settings view. */
+	onTrayOpenSettings: (cb) => {
+		const listener = () => cb();
+		ipcRenderer.on("tray:open-settings", listener);
+		return () => ipcRenderer.removeListener("tray:open-settings", listener);
+	},
 	/** Report the interactive rect (pet + bubble, window-relative) that
 	 *  drives the main-process click-through cursor poll. */
 	setPetHitbox: (rect) => ipcRenderer.invoke("pet-set-hitbox", rect),
