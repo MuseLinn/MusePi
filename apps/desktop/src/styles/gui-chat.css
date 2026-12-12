@@ -1027,13 +1027,17 @@
  * the current height, then transitions to the target; flex:1 would snap). */
 /* Focus toggle (⌘⇧E) is a same-element size change: while the View
  * Transition runs, the wrap is the named surface the browser pairs between
- * the two snapshots. The name exists only inside the transition so unrelated
- * transitions never capture the composer. */
+ * the two snapshots. The name exists only under the FOCUS gesture's own
+ * class (`gui-vt-focus`, passed as that transition's extraClass): scoping it
+ * to the generic `gui-view-transition` window let every other morph — the
+ * command palette, a bot pin, the island — capture the composer into a
+ * top-layer group where it cross-faded and floated over the backdrop while
+ * the page washed out (reported as the input box flickering through them). */
 /* Welcome ⇄ session no longer runs a scene transition: the composer is one
  * node in the persistent host and moves with its own translate FLIP, so the
  * cards only cross-fade around it and no second composer is ever captured. */
 
-html.gui-view-transition .gui-composer-wrap {
+html.gui-vt-focus .gui-composer-wrap {
 	view-transition-name: composer-surface;
 }
 
@@ -8360,14 +8364,18 @@ body.gui-resizing .gui-pane-right {
  * Both sides carry the same name and only one of them is ever mounted at a
  * time (the island is in the chat, the head is in the panel), which is what
  * makes this a shared element rather than two animations. */
-html.gui-view-transition .gui-agent-island-avatar,
-html.gui-view-transition
+/* Scoped to the island gesture's own class, like composer-surface above:
+ * under the generic transition window the avatar was captured into a
+ * top-layer group by unrelated morphs (palette, pin) and stayed crisp over
+ * the washed-out page while everything around it faded. */
+html.gui-vt-agent-island .gui-agent-island-avatar,
+html.gui-vt-agent-island
 	.gui-pane-right--inner:not(.gui-pane-right--inner--closed)
 	.gui-agent-info-head
 	> .gui-agent-avatar {
 	view-transition-name: agent-island-surface;
 }
-html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-agent-dock) {
+html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-agent-dock) {
 	transition: none;
 }
 ::view-transition-group(agent-island-surface) {

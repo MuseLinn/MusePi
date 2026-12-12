@@ -457,6 +457,17 @@ html.gui-vt-clip-to-anchor .gui-side-keeper > .gui-pane-side * {
 	view-transition-name: none !important;
 }
 
+/* Bot faces carry their `bot-face-*` names for their whole life (the pin
+ * morph pairs them — see panel.tsx), which makes every OTHER transition
+ * capture them too: the command palette's one-take washed the page out
+ * under its backdrop while every bot face in the lane stayed crisp in the
+ * top layer, floating over the wash. Suppress the names in any transition
+ * window that is not the pin gesture's own (`gui-vt-bot-pin`); inline names
+ * lose to `!important`, and inside the pin morph nothing here matches. */
+html.gui-view-transition:not(.gui-vt-bot-pin) [data-bot-face] {
+	view-transition-name: none !important;
+}
+
 /* ── The fold's shared element ───────────────────────────────────────────
  * The browser sizes `::view-transition-group` from the NEW state by default.
  * A fold's new state is a zero-width pane, so the group collapsed to a 2×2 box

@@ -1992,6 +1992,9 @@ export function ChatView({
 			if (avatar && panelAvatar) {
 				morphSurfaceBack(panelAvatar, avatar, AGENT_ISLAND_TRANSITION, onToggleRightPanel, {
 					surfaceOnly: true,
+					// The avatar names in gui-chat.css exist only under this
+					// gesture's class, so unrelated morphs never capture them.
+					extraClass: "gui-vt-agent-island",
 				});
 			} else {
 				onToggleRightPanel();
@@ -2004,7 +2007,11 @@ export function ChatView({
 		};
 		// Without the avatar (avatars switched off, or the island unmounted in
 		// focus mode) the click is a plain state change.
-		if (avatar) morphSurfaceFrom(avatar, AGENT_ISLAND_TRANSITION, open, { surfaceOnly: true });
+		if (avatar)
+			morphSurfaceFrom(avatar, AGENT_ISLAND_TRANSITION, open, {
+				surfaceOnly: true,
+				extraClass: "gui-vt-agent-island",
+			});
 		else open();
 	}, [
 		agentInfoExpanded,

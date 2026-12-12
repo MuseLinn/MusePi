@@ -5858,7 +5858,7 @@ function AppInner(): ReactNode {
 			} else if (mod && eventMatches(e, "focus-mode")) {
 				// ⌘⇧E: focus mode (composer fills the surface).
 				e.preventDefault();
-				withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true });
+				withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true, extraClass: "gui-vt-focus" });
 			} else if (mod && eventMatches(e, "toggle-panel")) {
 				e.preventDefault();
 				setRightCollapsed(v => {
@@ -6484,7 +6484,11 @@ function AppInner(): ReactNode {
 							rightPanelOpen: false,
 							terminalOpen: false,
 							focusMode,
-							onToggleFocus: () => withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true }),
+							onToggleFocus: () =>
+								withViewTransition(() => setFocusMode(v => !v), {
+									surfaceOnly: true,
+									extraClass: "gui-vt-focus",
+								}),
 							reminders,
 							onSelectReminder: id => void openSession(id),
 							onMarkAllRead: markAllRead,
@@ -7031,7 +7035,12 @@ function AppInner(): ReactNode {
 										return !v;
 									});
 								}}
-								onToggleFocusMode={() => withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true })}
+								onToggleFocusMode={() =>
+									withViewTransition(() => setFocusMode(v => !v), {
+										surfaceOnly: true,
+										extraClass: "gui-vt-focus",
+									})
+								}
 								onOpenShortcuts={() => setShortcutsOpen(true)}
 								onOpenSearch={openPalette}
 								terminalOpen={bottomTerminal}
@@ -7152,7 +7161,10 @@ function AppInner(): ReactNode {
 												onToggleTerminal: toggleTerminalDock,
 												focusMode,
 												onToggleFocus: () =>
-													withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true }),
+													withViewTransition(() => setFocusMode(v => !v), {
+														surfaceOnly: true,
+														extraClass: "gui-vt-focus",
+													}),
 												reminders,
 												onSelectReminder: id => void openSession(id),
 												onMarkAllRead: markAllRead,
@@ -7520,7 +7532,9 @@ function AppInner(): ReactNode {
 				}}
 				onSelectSession={selectSession}
 				onOpenCapability={capabilityAvailable ? () => viewSwapRef.current("capability") : undefined}
-				onToggleFocusMode={() => withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true })}
+				onToggleFocusMode={() =>
+					withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true, extraClass: "gui-vt-focus" })
+				}
 				onOpenShortcuts={() => setShortcutsOpen(true)}
 				onImportSessions={() => setImportOpen(true)}
 				onShowWhatsNew={() => window.dispatchEvent(new CustomEvent("musepi-open-announcement"))}
