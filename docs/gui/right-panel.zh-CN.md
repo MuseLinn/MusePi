@@ -4,13 +4,13 @@ title: 右栏契约
 status: living
 summary: rail、标签带与 git 面板——同一个工作区，同一个宽度，同一个活动表面，一套入口规则。
 scope:
-  - apps/desktop/src/components/ContextPanel.tsx
-  - apps/desktop/src/components/RightRail.tsx
-  - apps/desktop/src/components/surface-tabs.tsx
+  - packages/client/ui-panel/src/client/ContextPanel.tsx
+  - packages/client/ui-layout/src/client/RightRail.tsx
+  - packages/client/ui-layout/src/client/surface-tabs.tsx
   - apps/desktop/src/plugins/panel-git
   - apps/desktop/src/plugins/panel-notes
   - apps/desktop/src/plugins/panel-artifacts
-  - apps/desktop/src/lib/panel-tabs.ts
+  - packages/client-core/src/lib/panel-tabs.ts
   - apps/desktop/src/styles
 lang: zh-CN
 ---

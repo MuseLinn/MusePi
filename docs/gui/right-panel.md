@@ -4,13 +4,13 @@ title: Right panel contracts
 status: living
 summary: The nav rail, the tab strip, and the git panel — one workspace with one width, one active surface, and one set of entry rules.
 scope:
-  - apps/desktop/src/components/ContextPanel.tsx
-  - apps/desktop/src/components/RightRail.tsx
-  - apps/desktop/src/components/surface-tabs.tsx
+  - packages/client/ui-panel/src/client/ContextPanel.tsx
+  - packages/client/ui-layout/src/client/RightRail.tsx
+  - packages/client/ui-layout/src/client/surface-tabs.tsx
   - apps/desktop/src/plugins/panel-git
   - apps/desktop/src/plugins/panel-notes
   - apps/desktop/src/plugins/panel-artifacts
-  - apps/desktop/src/lib/panel-tabs.ts
+  - packages/client-core/src/lib/panel-tabs.ts
   - apps/desktop/src/styles
 ---
 

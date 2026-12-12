@@ -382,7 +382,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		kind: "slot",
 		domain: "Cordis 会话信息任意分区",
 		anchor: [
-			{ pkg: "@musepi/desktop-app", path: "src/components/session-info-card.tsx" },
+			{ pkg: "@musepi/client-ui-conversation", path: "src/client/session-info-card.tsx" },
 			"（`chat.session-info.<id>` 前缀自动挂载）",
 		],
 		declaration: ["同文件头部；按前缀渲染所有贡献，《插件》分区走专用席位且无内置回退，插件新增分区无需宿主改动"],

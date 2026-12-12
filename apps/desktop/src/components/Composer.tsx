@@ -21,7 +21,7 @@ import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-atta
 import { type ComponentProps, type ReactNode, useCallback, useState } from "react";
 import { registerHostModule } from "../lib/host-modules";
 
-export type HeroComposerProps = ComponentProps<typeof HeroComposer>;
+type HeroComposerProps = ComponentProps<typeof HeroComposer>;
 
 export type ComposerProps = ({ mode?: "session" } & SessionComposerProps) | ({ mode: "hero" } & HeroComposerProps);
 

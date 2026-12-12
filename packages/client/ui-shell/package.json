@@ -11,7 +11,6 @@
 		"./src/*": "./src/*"
 	},
 	"dependencies": {
-		"@musepi/client-ui-layout": "workspace:*",
-		"@musepi/client-ui-slots": "workspace:*"
+		"@musepi/client-ui-layout": "workspace:*"
 	}
 }

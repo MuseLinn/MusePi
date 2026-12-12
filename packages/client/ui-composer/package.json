@@ -11,6 +11,10 @@
 		"./src/*": "./src/*"
 	},
 	"dependencies": {
+		"@aora-bot/react": "0.2.0",
+		"@dnd-kit/core": "^6.3.1",
+		"@dnd-kit/sortable": "^10.0.0",
+		"@dnd-kit/utilities": "^3.2.2",
 		"@musepi/client-core": "workspace:*",
 		"@musepi/client-locale": "workspace:*",
 		"@musepi/client-ui-brand": "workspace:*",
@@ -23,7 +27,10 @@
 		"@musepi/pi-wire": "workspace:*",
 		"lucide": "^1.29.0",
 		"lucide-react": "^1.24.0",
+		"konva": "^10.5.0",
 		"morphicons": "^1.7.1",
-		"react": "catalog:"
+		"perfect-freehand": "^1.2.3",
+		"react": "catalog:",
+		"react-konva": "19.2.7"
 	}
 }

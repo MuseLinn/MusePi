@@ -143,6 +143,7 @@
 		"packages/client/ui-layout/src/client/RightRail.tsx": 4,
 		"packages/client/ui-layout/src/client/contract/slots.ts": 1,
 		"packages/client/ui-layout/src/client/surface-tabs.tsx": 2,
+		"packages/client/ui-panel/src/client/ContextPanel.tsx": 19,
 		"packages/client/ui-plugin-market/src/client/PluginDetailDialog.tsx": 4,
 		"packages/client/ui-plugin-market/src/client/UnifiedPluginsView.tsx": 11,
 		"packages/client/ui-primitives/src/client/FadeScroll.tsx": 1,
