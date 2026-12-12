@@ -10,7 +10,8 @@
 	},
 	"dependencies": {
 		"@musepi/client-core": "workspace:*",
-		"@musepi/client-ui-primitives": "workspace:*"
+		"@musepi/client-ui-primitives": "workspace:*",
+		"@musepi/client-ui-settings-form": "workspace:*"
 	},
 	"description": "Seasonal composer theme plugin: interactive snow, sakura, fireflies, and autumn leaves.",
 	"type": "module",

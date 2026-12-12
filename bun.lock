@@ -360,6 +360,7 @@
       "dependencies": {
         "@musepi/client-core": "workspace:*",
         "@musepi/client-ui-primitives": "workspace:*",
+        "@musepi/client-ui-settings-form": "workspace:*",
       },
     },
     "packages/client/ui-settings": {
