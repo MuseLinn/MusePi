@@ -7518,6 +7518,9 @@ export async function startDaemon(
 			// per-cwd by design, so prewarm is the equivalent).
 			await host.prewarmDiscovery(cwd);
 		}
+		// Sessions whose cwd is not a registered workspace (CLI-created,
+		// parent-dir sessions): warm those too, most-recent first.
+		await host.prewarmRecentSessionDiscovery();
 	})();
 
 	// Process-global freeze state rides to every subscribed GUI (daemon-wide

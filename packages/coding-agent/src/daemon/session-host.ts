@@ -1556,6 +1556,31 @@ export class DaemonSessionHost {
 	}
 
 	/**
+	 * Warm discovery for the cwds of the most recently active sessions
+	 * (bounded, sequential, fire-and-forget from daemon start). Registered
+	 * workspaces are already covered by the preset preload loop; this adds
+	 * session cwds outside the registry (CLI-created sessions, parent-dir
+	 * sessions like D:\Projects) whose first send would otherwise pay full
+	 * discovery inline. knownSessions ordering is most-recent-first for
+	 * store rows, so first-seen cwds are the freshest.
+	 */
+	async prewarmRecentSessionDiscovery(limit = 8): Promise<void> {
+		try {
+			const rows = await this.knownSessions();
+			const seen = new Set<string>();
+			for (const row of rows) {
+				const cwd = row.cwd;
+				if (!cwd || seen.has(cwd)) continue;
+				seen.add(cwd);
+				await this.prewarmDiscovery(cwd);
+				if (seen.size >= limit) break;
+			}
+		} catch (error) {
+			logger.warn("Recent-session discovery prewarm failed", { error: String(error) });
+		}
+	}
+
+	/**
 	 * Compute every read-only session-create discovery from scratch (first
 	 * session per (cwd, agentDir), or a cache miss). Mirrors
 	 * createAgentSessionScoped's construction so the cached values are
