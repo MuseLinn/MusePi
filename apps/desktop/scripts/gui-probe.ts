@@ -367,7 +367,11 @@ function pageHtml(theme: string, bootName: string, scenario: string): string {
 <style>
   /* Point 4: a bare page has no inherited colour. */
   html { color: var(--color-text); }
-  body { margin: 0; padding: 20px; }
+  /* The probe page is viewport-sized like the real window: fluid stages
+   * (height: 100%) fill the capture instead of leaving the canvas showing
+   * around a short fixed-size stage. Fixed-size stages are unaffected. */
+  html, body, #root { height: 100%; }
+  body { margin: 0; padding: 20px; box-sizing: border-box; }
 
   /* Point 7: the desktop shell is deliberately transparent at html/body so the
    * native window material shows through; gui-base.css then paints the canvas

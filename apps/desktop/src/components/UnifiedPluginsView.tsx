@@ -6,12 +6,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { type ExternalExecutableProbeResult, externalAgentBinary } from "../lib/external-agent-config";
 import { readPluginPackages } from "../lib/plugin-management";
 import { useConfirm } from "../lib/prompt-dialog";
-import {
-	type ExtensionItem,
-	extensionDescription,
-	extensionDisplayName,
-	useExtensionRegistry,
-} from "../lib/slot-host";
+import { type ExtensionItem, extensionDescription, extensionDisplayName, useExtensionRegistry } from "../lib/slot-host";
 import { ConfigFormRenderer } from "./ConfigFormRenderer";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { PluginDetailDialog } from "./PluginDetailDialog";
@@ -975,11 +970,15 @@ export function UnifiedPluginsView({
 					onChange={setQuery}
 					placeholder={t("tools.extSearchPlugins")}
 				/>
-				<span className="gui-ext-plugins-toolbar-count">
-					{t("tools.extPluginsConfig")} {grouped.settings.length} · {t("tools.extPluginsExperimental")}{" "}
-					{grouped.experimental.length} · {t("tools.extPluginsInstalled")}{" "}
-					{grouped.installed.length + filteredPackages.length + standaloneModules.length}
-				</span>
+				{/* 计数行是管理面口径（grouped 只数 manage 池）；库存模式下概览统计卡
+				 * 已经报库存数，同一行再报管理面数只会误导，隐藏。 */}
+				{variant === "list" && (
+					<span className="gui-ext-plugins-toolbar-count">
+						{t("tools.extPluginsConfig")} {grouped.settings.length} · {t("tools.extPluginsExperimental")}{" "}
+						{grouped.experimental.length} · {t("tools.extPluginsInstalled")}{" "}
+						{grouped.installed.length + filteredPackages.length + standaloneModules.length}
+					</span>
+				)}
 				<button
 					type="button"
 					className="gui-btn gui-btn--sm gui-cap-action gui-cap-action--primary"

@@ -152,8 +152,8 @@ const scenarios = {
 		capture: ".gui-ext-plugins",
 		async render(root: HTMLElement) {
 			await mount(
-				<div className="gui-main" style={{ width: 1080, height: 900 }}>
-					<div className="gui-page-card flex min-h-0 flex-1 flex-col" style={{ width: 1080, height: 900 }}>
+				<div className="gui-main" style={{ width: "100%", height: "100%" }}>
+					<div className="gui-page-card flex min-h-0 flex-1 flex-col" style={{ width: "100%", height: "100%" }}>
 						<UnifiedPluginsView
 							rpc={fakeRpc()}
 							plugins={[]}
@@ -204,7 +204,7 @@ const scenarios = {
 		async render(root: HTMLElement) {
 			localStorage.removeItem("musepi-gui-marketplace-view-v1");
 			await mount(
-				<div className="gui-main" style={{ width: 1080, height: 900 }}>
+				<div className="gui-main" style={{ width: "100%", height: "100%" }}>
 					<CapabilityCenterPage
 						rpc={fakePageRpc()}
 						page={{
