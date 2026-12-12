@@ -101,8 +101,15 @@ export interface MemoryBackendSaveInput {
 	 * of one matter, invisible to every other conversation. A bot serving many
 	 * clients needs the distinction: "this client prefers invoices in EUR" is
 	 * useless, and wrong, inside another client's turn.
+	 *
+	 * `bot` is the identity scope: the lesson belongs to THIS bot (its
+	 *  `_owners/bot:<id>` store) and follows it across folders and
+	 *  conversations. Only a session that carries a bot memory scope may
+	 *  save there; backends store it through the same identity directory
+	 *  their project path already resolves to, so the difference is the
+	 *  explicit destination (and its reporting), not a second store.
 	 */
-	scope?: "project" | "thread" | "global";
+	scope?: "project" | "thread" | "global" | "bot";
 }
 
 export interface MemoryBackendSaveResult {
@@ -181,8 +188,9 @@ export interface MemoryEntry {
 	id: string;
 	/** The fact itself, one sentence, as it will be injected. */
 	text: string;
-	/** Where it lives: this project, this conversation, or every project. */
-	scope: "project" | "thread" | "global";
+	/** Where it lives: this project, this conversation, every project, the
+	 *  owning bot (`bot`), or the owning group (`group`). */
+	scope: "project" | "thread" | "global" | "bot" | "group";
 	/** The file (or topic) it came from, for a hint under the row. */
 	source?: string;
 	/** ISO date the entry was added, when the store records one. */

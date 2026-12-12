@@ -145,6 +145,8 @@ export const agents = {
 	"agents.memoryScopeProject": "This workspace",
 	"agents.memoryScopeGlobal": "Every workspace",
 	"agents.memoryScopeThread": "Only in this conversation",
+	"agents.memoryScopeBot": "This bot (across conversations)",
+	"agents.memoryScopeGroup": "This group (across conversations)",
 	"agents.memoryForgetEntry": "Forget this entry",
 	"agents.memoryEditFailed": "That change did not go through. Try again in a moment.",
 	"agents.memoryAskPlaceholder": "Ask or update",

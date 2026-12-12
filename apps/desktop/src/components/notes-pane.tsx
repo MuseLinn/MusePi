@@ -95,7 +95,7 @@ const SECTION_LABEL: Record<Section, string> = {
 interface MemoryEntryView {
 	id: string;
 	text: string;
-	scope: "project" | "global" | "thread";
+	scope: "project" | "global" | "thread" | "bot" | "group";
 	source?: string;
 	added?: string;
 }
@@ -997,13 +997,17 @@ function MemorySection({
 		return <p className="px-2 pt-1 text-[12.5px] text-[var(--color-text-faint)]">{t("settings.loading")}…</p>;
 	}
 	const filtered = needle ? entries.filter(e => e.text.toLowerCase().includes(needle)) : entries;
-	const order: Array<MemoryEntryView["scope"]> = ["project", "global", "thread"];
+	const order: Array<MemoryEntryView["scope"]> = ["bot", "group", "project", "global", "thread"];
 	const scopeLabel = (scope: MemoryEntryView["scope"]): string =>
-		scope === "thread"
-			? t("agents.memoryScopeThread")
-			: scope === "global"
-				? t("agents.memoryScopeGlobal")
-				: t("agents.memoryScopeProject");
+		scope === "bot"
+			? t("agents.memoryScopeBot")
+			: scope === "group"
+				? t("agents.memoryScopeGroup")
+				: scope === "thread"
+					? t("agents.memoryScopeThread")
+					: scope === "global"
+						? t("agents.memoryScopeGlobal")
+						: t("agents.memoryScopeProject");
 	return (
 		<div className="flex flex-col gap-3">
 			{filtered.length === 0 ? (

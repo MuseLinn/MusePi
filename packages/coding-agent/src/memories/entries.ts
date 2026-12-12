@@ -60,12 +60,15 @@ async function readIfPresent(file: string): Promise<string> {
  */
 export async function listMemoryEntries(
 	memoryRoot: string,
-	options: { threadFile?: string } = {},
+	options: { threadFile?: string; learnedScope?: MemoryEntry["scope"] } = {},
 ): Promise<MemoryEntry[]> {
 	const entries: MemoryEntry[] = [];
+	// An identity root's learned.md is the bot's (or group's) own store, not
+	// the project's — label it with the owner scope the caller derived.
+	const learnedScope = options.learnedScope ?? "project";
 	const sources: Array<{ file: string; scope: MemoryEntry["scope"]; source: string }> = [
-		{ file: path.join(memoryRoot, "learned.md"), scope: "project", source: "learned.md" },
-		{ file: path.join(memoryRoot, "archive.md"), scope: "project", source: "archive.md" },
+		{ file: path.join(memoryRoot, "learned.md"), scope: learnedScope, source: "learned.md" },
+		{ file: path.join(memoryRoot, "archive.md"), scope: learnedScope, source: "archive.md" },
 	];
 	if (options.threadFile) {
 		sources.push({ file: options.threadFile, scope: "thread", source: "thread notes" });

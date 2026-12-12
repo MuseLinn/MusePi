@@ -39,3 +39,11 @@ export function memoryDirectoryFor(cwd: string, memoryScope?: string): string {
 	if (!memoryScope?.trim()) return cwd;
 	return path.join(path.dirname(cwd), SCOPE_ROOT, scopeSegment(memoryScope));
 }
+
+/** Display/reporting scope for an identity's learned entries: the owner
+ *  kind encoded in the memory scope id, or "project" for folder sessions. */
+export function memoryScopeLabel(memoryScope: string | undefined): "bot" | "group" | "project" {
+	if (memoryScope?.startsWith("bot:")) return "bot";
+	if (memoryScope?.startsWith("group:")) return "group";
+	return "project";
+}

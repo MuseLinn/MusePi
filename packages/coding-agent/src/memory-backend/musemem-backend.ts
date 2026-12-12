@@ -19,7 +19,7 @@ import {
 } from "../memories";
 import { editMemoryEntry, listMemoryEntries } from "../memories/entries";
 import { reportMemoryActivity } from "./activity";
-import { memoryDirectoryFor } from "./memory-directory";
+import { memoryDirectoryFor, memoryScopeLabel } from "./memory-directory";
 import type { MemoryBackend } from "./types";
 
 const SUMMARY_FILE = "memory_summary.md";
@@ -238,6 +238,7 @@ export const musememBackend: MemoryBackend = {
 		const sessionFile = context.session?.sessionManager.getSessionFile();
 		const memoryRoot = getMemoryRoot(context.agentDir, context.cwd);
 		return listMemoryEntries(memoryRoot, {
+			learnedScope: memoryScopeLabel(context.session?.getMemoryScope?.()),
 			...(sessionFile ? { threadFile: threadNotePath(context.agentDir, context.cwd, sessionFile) } : {}),
 		});
 	},
@@ -255,7 +256,9 @@ export const musememBackend: MemoryBackend = {
 			reportMemoryActivity({
 				kind: edit.op === "forget" ? "cleared" : "noted",
 				backend: "musemem",
-				scope: edit.id.startsWith("thread notes:") ? "thread" : "project",
+				scope: edit.id.startsWith("thread notes:")
+					? "thread"
+					: memoryScopeLabel(context.session?.getMemoryScope?.()),
 				count: 1,
 				...(context.session ? { sessionId: context.session.sessionId } : {}),
 			});
@@ -263,6 +266,17 @@ export const musememBackend: MemoryBackend = {
 		return result;
 	},
 	async save(context, input) {
+		// Bot scope is explicit identity storage: refuse it anywhere else
+		// rather than silently landing the lesson in the project store (the
+		// learn tool guards the same way before calling us).
+		if (input.scope === "bot" && !context.session?.getMemoryScope?.()?.startsWith("bot:")) {
+			return {
+				backend: "musemem",
+				stored: 0,
+				message:
+					'Bot scope needs a bot-owned conversation (this session has no bot identity). Retry with scope "project" to keep this lesson in the current store.',
+			};
+		}
 		// A conversation's own notes live in the identity's memory root, keyed by
 		// the session file, and are written before the project path so a thread
 		// fact never lands in the shared store by accident.
@@ -301,7 +315,7 @@ export const musememBackend: MemoryBackend = {
 			reportMemoryActivity({
 				kind: "learned",
 				backend: "musemem",
-				scope: input.scope === "global" ? "global" : "project",
+				scope: input.scope === "global" ? "global" : input.scope === "bot" ? "bot" : "project",
 				count: result.stored,
 				...(context.session ? { sessionId: context.session.sessionId } : {}),
 			});

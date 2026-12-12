@@ -34,8 +34,9 @@ export interface MemoryActivity {
 	readonly kind: MemoryActivityKind;
 	/** Which backend did it, for the tooltip and for diagnostics. */
 	readonly backend: MemoryBackendId;
-	/** Where it landed: project, this thread, or the cross-project store. */
-	readonly scope: "project" | "thread" | "global";
+	/** Where it landed: project, this thread, the cross-project store, or a
+	 *  bot identity's own store. */
+	readonly scope: "project" | "thread" | "global" | "bot" | "group";
 	/** How many entries the write affected. Absent for activities where a count
 	 *  is meaningless (a consolidation pass covers an unknown number). */
 	readonly count?: number;

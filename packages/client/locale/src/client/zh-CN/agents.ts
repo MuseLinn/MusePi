@@ -139,6 +139,8 @@ export const agents = {
 	"agents.memoryScopeProject": "这个工作区",
 	"agents.memoryScopeGlobal": "所有工作区",
 	"agents.memoryScopeThread": "只在这个对话里",
+	"agents.memoryScopeBot": "这个 Bot（跨会话）",
+	"agents.memoryScopeGroup": "这个群组（跨会话）",
 	"agents.memoryForgetEntry": "忘掉这一条",
 	"agents.memoryEditFailed": "这条没有改成，稍后再试。",
 	"agents.memoryAskPlaceholder": "询问或更新",

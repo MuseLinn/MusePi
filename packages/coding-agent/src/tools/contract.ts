@@ -261,6 +261,9 @@ export interface ToolSession {
 	getHindsightSessionState?: () => HindsightSessionState | undefined;
 	/** Get Mnemopi runtime state for this agent session. */
 	getMnemopiSessionState?: () => MnemopiSessionState | undefined;
+	/** Identity memory scope (`bot:<id>` / `group:<id>`) when this session is
+	 *  owned by an identity; undefined for project sessions. */
+	getMemoryScope?: () => string | undefined;
 	/**
 	 * Invalidate the session's cached memory developer instructions and rebuild
 	 * the base prompt. Called by tools that persist memory state (e.g. `learn`)

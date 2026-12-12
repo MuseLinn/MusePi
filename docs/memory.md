@@ -38,6 +38,10 @@ If startup consolidation finishes after the first prompt build, the active sessi
 - `/memory clear` clears the current project only; `/memory clear global` clears the shared file.
 - `memory://global/learned.md` reads the full cross-project file.
 
+### Bot memory (`scope: "bot"`)
+
+A bot-owned session (memory scope `bot:<id>`) already keeps its summary and lessons under its identity root (`memories/_owners/bot-<id>/`) instead of the workspace folder's. `learn` with `scope: "bot"` addresses that store explicitly: the lesson follows the bot across folders and conversations, is injected as the bot's resident memory at the next session start, and is keyword-recalled per turn like project lessons. Outside a bot-owned conversation the scope is refused with a hint (never silently downgraded to the project store). Group-owned sessions get the same treatment under `group:<id>`; their default-scope lessons already land in the group store. The Project Knowledge Memory tab lists these entries under their own Bot/Group groups.
+
 - Treat memory as heuristic context — useful for process and prior decisions, not authoritative on current repo state.
 - Cite the memory artifact path when memory changes the plan, and pair it with current-repo evidence before acting.
 - Prefer repo state and user instruction when they conflict with memory; treat conflicting memory as stale.

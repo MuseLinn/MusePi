@@ -32,6 +32,10 @@ memory:
 `learn` 接受 `scope: "global"`，用于记录不属于当前仓库的知识——工具行为、个人工作流偏好、跨仓库约束。这类经验写入 `memories/_global/learned.md`，与每个项目的 `--<cwd>--` 目录分开，每行记录来源（`_(from <项目>, <日期>)_`）。
 
 - `musemem.globalScope`（默认开启）决定这个目标是否存在；它由 `memory-musemem` 插件提供，因此只有选中该后端时才显示这一行。关闭时 `scope: "global"` 会被拒绝，并在结果里点名该设置；不会静默降级为项目级。
+
+### Bot 记忆（`scope: "bot"`）
+
+bot 所有的会话（记忆作用域 `bot:<id>`）的摘要与经验本来就存于其身份根（`memories/_owners/bot-<id>/`）而非工作区文件夹。`learn` 的 `scope: "bot"` 显式指向该存储：经验随 bot 跨文件夹、跨对话，在下一次会话开始时作为 bot 的常驻记忆注入，并像项目经验一样按回合关键词召回。非 bot 会话使用该作用域会被拒绝并给出提示，绝不静默降级到项目存储。群会话同理存于 `group:<id>`，其默认作用域经验已落入群存储。项目知识「记忆」页签将这些条目归入独立的 Bot / 群组分组显示。
 - 项目经验先注入，跨项目经验随后，并在 `memories.summaryInjectionTokenLimit` 不足时先被截断。冲突时以项目经验为准。
 - `/memory clear` 只清当前项目；`/memory clear global` 只清共享文件。
 - `memory://global/learned.md` 可读取完整的跨项目文件。

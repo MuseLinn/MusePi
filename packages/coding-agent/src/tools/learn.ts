@@ -4,7 +4,13 @@ import { logger } from "@musepi/pi-utils";
 import { sanitizeSkillName, writeManagedSkill } from "../autolearn/managed-skills";
 import { parkPendingLearning } from "../bots/learnings";
 import { isNameClaimedByAuthoredSkill } from "../extensibility/skills";
-import { globalScopeHint, isGlobalMemoryScopeAvailable } from "../memory-backend/global-scope";
+import {
+	botScopeHint,
+	globalScopeHint,
+	isBotMemoryScopeAvailable,
+	isGlobalMemoryScopeAvailable,
+} from "../memory-backend/global-scope";
+import { memoryDirectoryFor } from "../memory-backend/memory-directory";
 import { musememBackend } from "../memory-backend/musemem-backend";
 import { isMusememBackendId, supportsLearnTool } from "../memory-backend/types";
 import learnDescription from "../prompts/tools/learn.md" with { type: "text" };
@@ -15,8 +21,8 @@ import { toolIsRegistered } from "./tool-ownership";
 const learnSchema = type({
 	memory: type("string").describe("the durable, self-contained lesson to remember (what, when, why)"),
 	"context?": type("string").describe("optional source context for the lesson"),
-	"scope?": type("'project' | 'thread' | 'global'").describe(
-		"storage scope; defaults to project. thread keeps the note in THIS conversation only — for facts about one matter that must not load into another; global stores a lesson every project recalls, and is only accepted when the active backend and its settings offer one",
+	"scope?": type("'project' | 'thread' | 'global' | 'bot'").describe(
+		"storage scope; defaults to project. thread keeps the note in THIS conversation only — for facts about one matter that must not load into another; global stores a lesson every project recalls, and is only accepted when the active backend and its settings offer one; bot stores the lesson in THIS bot's own memory (follows the bot across folders and conversations) and is only accepted in a bot-owned conversation",
 	),
 	"skill?": type({
 		action: "'create' | 'update'",
@@ -76,6 +82,18 @@ export class LearnTool implements AgentTool<typeof learnSchema> {
 				details: { scopeUnavailable: true, backend },
 			};
 		}
+		if (params.scope === "bot" && !isBotMemoryScopeAvailable(this.session)) {
+			return {
+				content: [
+					{
+						type: "text",
+						text: `Bot scope is unavailable in this conversation, so nothing was stored. ${botScopeHint()}`,
+					},
+				],
+				isError: true,
+				details: { scopeUnavailable: true, backend },
+			};
+		}
 		if (params.scope === "global" && !isGlobalMemoryScopeAvailable(this.session)) {
 			return {
 				content: [
@@ -123,7 +141,11 @@ export class LearnTool implements AgentTool<typeof learnSchema> {
 			const result = await musememBackend.save?.(
 				{
 					agentDir: this.session.settings.getAgentDir(),
-					cwd: this.session.settings.getCwd(),
+					// Identity rewrite (runtime parity): a bot/group session's memory
+					// root derives from its scope, not the workspace folder — writing
+					// to the raw cwd would land bot lessons in the project store,
+					// where this bot's own recall never looks.
+					cwd: memoryDirectoryFor(this.session.settings.getCwd(), this.session.getMemoryScope?.()),
 					// The thread scope needs the session's own file to key the note.
 					session: this.session as never,
 				},

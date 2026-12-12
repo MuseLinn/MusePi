@@ -43,6 +43,21 @@ export function isGlobalMemoryScopeAvailable(session: GlobalMemoryScopeSession):
 }
 
 /**
+ * Whether `learn` can take `scope: "bot"`: only a session owned by a bot
+ * identity (memory scope `bot:<id>`) has a bot memory to write to. Project
+ * and group sessions refuse — a group's shared store is reached by its
+ * default scope, not by addressing it as the bot.
+ */
+export function isBotMemoryScopeAvailable(session: GlobalMemoryScopeSession): boolean {
+	return session.getMemoryScope?.()?.startsWith("bot:") ?? false;
+}
+
+/** Refusal hint for a `bot` write from a session with no bot identity. */
+export function botScopeHint(): string {
+	return 'Bot scope needs a bot-owned conversation (this session has no bot identity). Retry with scope "project" to keep this lesson in the current store.';
+}
+
+/**
  * How a caller can turn global scope on, for the refusal a tool returns when it
  * is off. Naming the setting and the current restriction lets the model ask the
  * user for the right change instead of retrying the same scope.

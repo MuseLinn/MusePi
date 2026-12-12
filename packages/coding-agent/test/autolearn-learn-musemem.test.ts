@@ -10,6 +10,7 @@ import {
 	refreshMemoryToolDeveloperInstructionsCacheAfterStartup,
 	saveLearnedLesson,
 } from "@musepi/pi-coding-agent/memories";
+import { memoryDirectoryFor } from "@musepi/pi-coding-agent/memory-backend/memory-directory";
 import { musememBackend } from "@musepi/pi-coding-agent/memory-backend/musemem-backend";
 import type { AgentSession } from "@musepi/pi-coding-agent/session/agent-session";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
@@ -145,6 +146,59 @@ describe("learned-lesson storage (local backend)", () => {
 		const status = await musememBackend.status?.({ agentDir, cwd: projCwd });
 		expect(status?.writable).toBe(true);
 		expect(status?.backend).toBe("musemem");
+	});
+});
+
+describe("bot scope (identity-scoped memory)", () => {
+	let tmp: string;
+	let agentDir: string;
+	let projCwd: string;
+
+	beforeEach(async () => {
+		tmp = await fs.mkdtemp(path.join(os.tmpdir(), "omp-botmem-"));
+		agentDir = path.join(tmp, "agent");
+		projCwd = path.join(tmp, "proj");
+	});
+	afterEach(async () => {
+		await removeWithRetries(tmp);
+	});
+
+	const botSession = {
+		sessionId: "bot-session-1",
+		getMemoryScope: () => "bot:chief",
+		sessionManager: {
+			getSessionFile: () => path.join(tmp, "bot-session-1.jsonl"),
+			getCwd: () => projCwd,
+		},
+	};
+
+	it("stores a bot-scoped lesson in the identity root and labels it bot", async () => {
+		const identityDir = memoryDirectoryFor(projCwd, "bot:chief");
+		const result = await musememBackend.save?.(
+			{ agentDir, cwd: identityDir, session: botSession as never },
+			{ content: "The user prefers terse replies", scope: "bot" },
+		);
+		expect(result?.stored).toBe(1);
+		expect(result?.message).toContain("bot");
+		const botLearned = path.join(getMemoryRoot(agentDir, identityDir), "learned.md");
+		expect(await Bun.file(botLearned).text()).toContain("- The user prefers terse replies");
+		// The project store stays untouched.
+		expect(await Bun.file(path.join(getMemoryRoot(agentDir, projCwd), "learned.md")).exists()).toBe(false);
+
+		const entries = await musememBackend.listEntries?.({
+			agentDir,
+			cwd: identityDir,
+			session: botSession as never,
+		});
+		expect(entries?.[0]?.scope).toBe("bot");
+		expect(entries?.[0]?.text).toContain("terse replies");
+	});
+
+	it("refuses scope bot without a bot identity", async () => {
+		const result = await musememBackend.save?.({ agentDir, cwd: projCwd }, { content: "orphan", scope: "bot" });
+		expect(result?.stored).toBe(0);
+		expect(result?.message).toContain("bot identity");
+		expect(await Bun.file(path.join(getMemoryRoot(agentDir, projCwd), "learned.md")).exists()).toBe(false);
 	});
 });
 

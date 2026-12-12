@@ -1602,6 +1602,7 @@ export async function saveLearnedLesson(
 	}
 	const context = input.context ? normalizeLearnedText(input.context, MAX_LEARNED_CONTEXT_CHARS) : "";
 	const global = input.scope === "global";
+	const bot = input.scope === "bot";
 	const line = context ? `- ${content} _(context: ${context})_` : `- ${content}`;
 	const project = path.basename(cwd) || cwd;
 	const storedLine = global ? `${line} _(from ${project}, ${new Date().toISOString().slice(0, 10)})_` : line;
@@ -1628,7 +1629,11 @@ export async function saveLearnedLesson(
 	return {
 		backend: "musemem",
 		stored: 1,
-		message: global ? `Lesson saved to _global/${LEARNED_LESSONS_FILE}.` : `Lesson saved to ${LEARNED_LESSONS_FILE}.`,
+		message: global
+			? `Lesson saved to _global/${LEARNED_LESSONS_FILE}.`
+			: bot
+				? `Lesson saved to this bot's memory (${LEARNED_LESSONS_FILE}).`
+				: `Lesson saved to ${LEARNED_LESSONS_FILE}.`,
 	};
 }
 
@@ -1691,6 +1696,9 @@ async function appendLearnedLine(filePath: string, line: string, dedupeKey?: (li
 			lessonCount--;
 		}
 	}
+	// The memory root may not exist on the first-ever write (fresh agent dir);
+	// the atomic write itself does not create parent directories.
+	await fs.mkdir(path.dirname(filePath), { recursive: true });
 	await writeMemoryFile(filePath, `${out.join("\n")}\n`);
 	// Record the change AFTER the file is safely written, never before: a journal
 	// row that claims a change the disk never got would make history lie, and the
