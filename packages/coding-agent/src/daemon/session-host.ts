@@ -1540,6 +1540,22 @@ export class DaemonSessionHost {
 	}
 
 	/**
+	 * Warm the per-(cwd, agentDir) discovery cache without opening any
+	 * session (pure reads, fire-and-forget at daemon start for known
+	 * workspaces): the first send into a prewarmed cwd then hits the cache
+	 * instead of paying full discovery inline. Errors are logged and
+	 * swallowed — a cold cache entry just means the usual first-activation
+	 * cost, never a startup failure.
+	 */
+	async prewarmDiscovery(cwd: string): Promise<void> {
+		try {
+			await this.#discoveryFor(cwd, getAgentDir());
+		} catch (error) {
+			logger.warn("Discovery prewarm failed", { cwd, error: String(error) });
+		}
+	}
+
+	/**
 	 * Compute every read-only session-create discovery from scratch (first
 	 * session per (cwd, agentDir), or a cache miss). Mirrors
 	 * createAgentSessionScoped's construction so the cached values are
@@ -3724,20 +3740,28 @@ export class DaemonSessionHost {
 		// Lazy import: SessionManager is the interactive runtime's manager —
 		// only resume paths need it (same rationale as createSession's SDK).
 		const { SessionManager } = await import("../session/session-manager");
-		const manager = await SessionManager.open(match.session.path, undefined, undefined, {
-			suppressBreadcrumb: true,
-		});
 		const { createAgentSession } = await import("../sdk");
-		// Rehydrate a persisted pause: a session archived (idle-close/restart)
-		// while paused comes back frozen, so a long sleep never silently
-		// releases the user's pause.
-		const pauseGate = new AgentPauseGate(await readPauseSidecar(sessionId, JOURNAL_DIR));
 		const resumeCwd = match.session.cwd || cwd;
-		// Same per-(cwd, agentDir) discovery cache as createSession; the
-		// cwd-scoped MCP manager may already exist (or is built here on first
-		// need) so resumed sessions reuse the same server subprocesses.
-		const discovery = await this.#discoveryFor(resumeCwd, getAgentDir());
-		const mcpManager = await this.#ensureMcpManager(resumeCwd, discovery);
+		// Open, discovery, and pause rehydration are independent reads — run
+		// them concurrently so first-send latency is max(open, discovery)
+		// instead of their sum. Discovery is the per-(cwd, agentDir) cache
+		// shared with createSession (prewarmed at daemon start for known
+		// workspaces); the cwd-scoped MCP manager may already exist (or is
+		// built here on first need) so resumed sessions reuse the same
+		// server subprocesses.
+		const [manager, discoveryBundle, pauseGate] = await Promise.all([
+			SessionManager.open(match.session.path, undefined, undefined, { suppressBreadcrumb: true }),
+			(async () => {
+				const discovery = await this.#discoveryFor(resumeCwd, getAgentDir());
+				const mcpManager = await this.#ensureMcpManager(resumeCwd, discovery);
+				return { discovery, mcpManager };
+			})(),
+			// Rehydrate a persisted pause: a session archived (idle-close/restart)
+			// while paused comes back frozen, so a long sleep never silently
+			// releases the user's pause.
+			readPauseSidecar(sessionId, JOURNAL_DIR).then(sidecar => new AgentPauseGate(sidecar)),
+		]);
+		const { discovery, mcpManager } = discoveryBundle;
 		// M3 §3: rehydrate the creation-surface project metadata from the
 		// persisted snapshot header. The SDK prompt builder only sees metadata
 		// passed at create time, so a design-system choice (or any creation

@@ -7512,6 +7512,11 @@ export async function startDaemon(
 			} catch (error) {
 				logger.warn("Extension mode preload failed", { cwd, error: String(error) });
 			}
+			// Same loop, second warm-up: fill the per-cwd discovery cache so a
+			// first send into a known workspace doesn't pay full discovery
+			// inline (opencode loads its global config once at boot; ours is
+			// per-cwd by design, so prewarm is the equivalent).
+			await host.prewarmDiscovery(cwd);
 		}
 	})();
 
