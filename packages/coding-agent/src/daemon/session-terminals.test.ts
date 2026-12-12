@@ -1,11 +1,14 @@
 import { describe, expect, it } from "bun:test";
+import * as os from "node:os";
 import {
+	createTerminalPtyLauncher,
 	SessionTerminals,
 	type TerminalLaunchRequest,
 	TerminalLimitError,
 	TerminalUserControlError,
 } from "./session-terminals";
-import type { TerminalHandle } from "./terminal-registry";
+import { createBunPtyBackend } from "./terminal-provider";
+import { type TerminalHandle, TerminalRegistry } from "./terminal-registry";
 
 /**
  * Session-owned terminals core: user/agent origins share one registry, a
@@ -169,6 +172,46 @@ describe("SessionTerminals", () => {
 		expect(core.get(agent.id)).toBeUndefined();
 		expect(handles[0]?.disposed).toBe(true);
 	});
+
+	it("runs a real PTY end to end: echo, takeover, hand-back", async () => {
+		const registry = new TerminalRegistry();
+		registry.registerBackend("bun-pty", createBunPtyBackend());
+		const real = new SessionTerminals({
+			launch: createTerminalPtyLauncher({
+				registry,
+				settings: async () => null,
+			}),
+		});
+		const agent = await real.openForAgent("smoke-session", { title: "smoke", cwd: os.tmpdir() });
+		try {
+			const waitForText = async (needle: string): Promise<string> => {
+				const deadline = Date.now() + 10_000;
+				for (;;) {
+					const screen = await agent.readScreen();
+					if (screen.includes(needle)) return screen;
+					if (Date.now() > deadline) throw new Error(`screen never showed ${JSON.stringify(needle)}`);
+					await new Promise(resolve => setTimeout(resolve, 100));
+				}
+			};
+
+			agent.write("echo musepi-pty-smoke-ok\r");
+			expect(await waitForText("musepi-pty-smoke-ok")).toContain("musepi-pty-smoke-ok");
+
+			// Person types into the same terminal: agent writes are refused.
+			real.input(agent.id, "echo person-was-here\r", { typed: true });
+			expect(agent.info().control).toBe("user");
+			expect(() => agent.write("echo should-not-run\n")).toThrow(TerminalUserControlError);
+			expect(await waitForText("person-was-here")).toContain("person-was-here");
+
+			// Hand back (foreground is unobservable-to-shell on Windows and
+			// racy elsewhere, so confirm explicitly), then the agent drives again.
+			expect(await real.handBack(agent.id, true)).toBe("returned");
+			agent.write("echo back-with-agent\r");
+			expect(await waitForText("back-with-agent")).toContain("back-with-agent");
+		} finally {
+			await real.disposeAll();
+		}
+	}, 30_000);
 
 	it("agent close on a user-controlled terminal only releases it", async () => {
 		const { core, handles } = makeCore();

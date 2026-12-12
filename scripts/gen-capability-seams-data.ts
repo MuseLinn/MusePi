@@ -508,4 +508,50 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 			"同文件头部；对 `cost.longContext` 有档位的模型把触发点压到 `Config.capPercent`（默认 70），其余模型原样交回配置；内置按模型规则先手，显式条目仍胜出",
 		],
 	},
+	{
+		domain: "会话终端服务（`sessionTerminals`）",
+		anchor: [
+			{ pkg: "musepi-terminal", path: "session-terminals.ts" },
+			"（host 插件组件，`SessionTerminalsPlugin`；核心在 `daemon/session-terminals.ts`）",
+		],
+		declaration: [
+			"同文件头部；核心会话终端记录/屏幕渲染/接管与交还状态机单实例，daemon 的 `terminal.*` RPC 与 agent 的 `terminal_*` 工具共用；launcher 经 `terminal:deps` 读 daemon 设置与 prepare，包外回退见 `daemon/services/terminal-service.ts` 头部",
+		],
+	},
+	{
+		domain: "DeepSeek 会话导入服务（`deepseekChatImport`）",
+		anchor: [
+			{ pkg: "musepi-deepseek-chat-import", path: "index.ts" },
+			"（host 插件，`DeepseekChatImportPlugin`；核心在 `daemon/services/deepseek-chat-import-service.ts`）",
+		],
+		declaration: [
+			"同文件头部；官网导出 ZIP 经流式解压、账号经请求-轮询-下载状态机取导出，写会话归核心；账号令牌只从进程环境读；插件缺席时 daemon 注册同型核心作回退",
+		],
+	},
+	{
+		domain: "远程设备目录服务（`collabDevices`）",
+		anchor: [
+			{ pkg: "musepi-collab-devices", path: "index.ts" },
+			"（host 插件，`CollabDevicesPlugin`；目录本体在 `collab/device-directory.ts`）",
+		],
+		declaration: [
+			"同文件头部；collab peer 的 hello 设备声明在此绑定/合并/吊销，daemon 的 `remote-access.devices` / `remote-access.revokeDevice` 路由读它；内存态，daemon 重启遗忘（含吊销）；插件缺席时 daemon 自有目录回退",
+		],
+	},
+	{
+		kind: "slot",
+		domain: "DeepSeek 导入区块（`import.deepseek`，single）",
+		anchor: [{ pkg: "musepi-ui-deepseek-import", path: "index.ts" }, "（`page.tsx` 为区块实现）"],
+		declaration: [
+			"同文件头部；导入对话框顶部的 DeepSeek 官网会话区块（ZIP 上传 / 账号导入），独占该席位；宿主不保留内建副本，停用/编译失败时区块消失",
+		],
+	},
+	{
+		kind: "slot",
+		domain: "远程设备列表（`remoteAccess.devices`，single）",
+		anchor: [{ pkg: "musepi-ui-collab-devices", path: "index.ts" }, "（`page.tsx` 为列表实现）"],
+		declaration: [
+			"同文件头部；远程访问对话框内的已连接设备列表与按设备吊销，独占该席位；宿主不保留内建副本，停用/编译失败时列表消失",
+		],
+	},
 ];

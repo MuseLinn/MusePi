@@ -57,6 +57,9 @@
 | 压缩方法 provider seam | `packages/coding-agent/src/session/compaction-method-provider.ts`（`CompactionMethodProvider` / `registerCompactionMethodProvider`）+ 内置五方法 `compaction-builtin-methods.ts` | 同文件头部；`compaction.methodOrder` 的可用性判定与选择项由 provider 回答，`settings.schema` 合并插件贡献的方法（同 `memory.backend` 规则），未注册 id 在配置里被丢弃并回退内置顺序；执行体仍归会话维护（提交、花费记账、上下文重锚不外包） |
 | 压缩阈值策略 seam | `packages/coding-agent/src/session/compaction-threshold-strategy.ts`（`CompactionThresholdStrategy` / `registerCompactionThresholdStrategy`），内置「按模型阈值」规则以优先级 0 注册于 `model-compaction-threshold.ts` | 同文件头部；策略按 priority 依次询问，第一个返回结果的生效，内置规则先手，插件策略只看到它未覆盖的模型；策略只能改写阈值字段，开关、方法顺序与保留预算仍归用户配置；`ExtensionAPI.registerCompactionThresholdStrategy` 经 `registerEffect` 随实例释放 |
 | 压缩档位插件（阈值策略的首个消费者） | `packages/coding-agent/src/plugins/workspace/compaction-tiers/index.ts`（`compactionTiers.premiumCap`） | 同文件头部；对 `cost.longContext` 有档位的模型把触发点压到 `Config.capPercent`（默认 70），其余模型原样交回配置；内置按模型规则先手，显式条目仍胜出 |
+| 会话终端服务（`sessionTerminals`） | `packages/coding-agent/src/plugins/shell/terminal/session-terminals.ts`（host 插件组件，`SessionTerminalsPlugin`；核心在 `daemon/session-terminals.ts`） | 同文件头部；核心会话终端记录/屏幕渲染/接管与交还状态机单实例，daemon 的 `terminal.*` RPC 与 agent 的 `terminal_*` 工具共用；launcher 经 `terminal:deps` 读 daemon 设置与 prepare，包外回退见 `daemon/services/terminal-service.ts` 头部 |
+| DeepSeek 会话导入服务（`deepseekChatImport`） | `packages/coding-agent/src/plugins/session/deepseek-chat-import/index.ts`（host 插件，`DeepseekChatImportPlugin`；核心在 `daemon/services/deepseek-chat-import-service.ts`） | 同文件头部；官网导出 ZIP 经流式解压、账号经请求-轮询-下载状态机取导出，写会话归核心；账号令牌只从进程环境读；插件缺席时 daemon 注册同型核心作回退 |
+| 远程设备目录服务（`collabDevices`） | `packages/coding-agent/src/plugins/runtime/collab-devices/index.ts`（host 插件，`CollabDevicesPlugin`；目录本体在 `collab/device-directory.ts`） | 同文件头部；collab peer 的 hello 设备声明在此绑定/合并/吊销，daemon 的 `remote-access.devices` / `remote-access.revokeDevice` 路由读它；内存态，daemon 重启遗忘（含吊销）；插件缺席时 daemon 自有目录回退 |
 
 ### 插槽（UI 位置可被占据）
 
@@ -85,6 +88,8 @@
 | Cordis 会话信息子代理分区 | `packages/client/session-info/agents/entry.ts`（`chat.session-info.agents`） | 同文件头部；宿主只透传只读投影（百分比/阻塞/耗时/成本），组件停用或编译失败时回退内置分区 |
 | Cordis 二级左栏面板 | `apps/desktop/src/plugins/scheduled-panel/index.ts`（`sidebar.panel.scheduled`）、`apps/desktop/src/plugins/capability-panel/index.ts`（`sidebar.panel.capability`）；前缀声明在 `packages/collab-proto/src/extension-slots.ts` | 同文件头部；宿主按 `data-panel` 选面板，插件缺失/编译失败回退内置组件；`task-nav` 与 `capability-nav` 经宿主模块表共享（页面与面板是独立 React 子树）；悬停预览按 rail 按钮的 `panelId` 派发 |
 | computer-use provider 槽位 | `packages/coding-agent/src/tools/computer/provider-slot.ts`（`ComputerProvider` / `ComputerProviderSlot` / `registerComputerProvider`） | 同文件头部；槽位只锁 provider 名，工具面由 provider 自己注册，disposer 先停止接单再等待其自有工作（owner 释放上限 3s）；`ComputerSessionSnapshot.computerProvider` 记接单中的 provider，空槽或释放中为 `builtin` |
+| DeepSeek 导入区块（`import.deepseek`，single） | `apps/desktop/src/plugins/ui-deepseek-import/index.ts`（`page.tsx` 为区块实现） | 同文件头部；导入对话框顶部的 DeepSeek 官网会话区块（ZIP 上传 / 账号导入），独占该席位；宿主不保留内建副本，停用/编译失败时区块消失 |
+| 远程设备列表（`remoteAccess.devices`，single） | `apps/desktop/src/plugins/ui-collab-devices/index.ts`（`page.tsx` 为列表实现） | 同文件头部；远程访问对话框内的已连接设备列表与按设备吊销，独占该席位；宿主不保留内建副本，停用/编译失败时列表消失 |
 <!-- END GENERATED capability-seams -->
 
 存量声明按「触及时顺手补」推进，不做批量回填；新增能力无声明不得过评审。
