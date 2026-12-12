@@ -613,6 +613,27 @@ export class GuiSessionStore {
 	 * - otherwise, a page that advanced nothing while history remains →
 	 *   fail soft: warn and stop offering the fold.
 	 */
+	/**
+	 * Stitch an archived bot part's entries above the loaded view (part
+	 * continuity): the older part is a different journal, so plain prepend
+	 * would leave its chain unreachable from the active-path walk. The seam
+	 * entry (current oldest) is re-parented onto the older part's last
+	 * entry, making one walkable chain across the seam. Own-session history
+	 * state is untouched (`hasMore` stays as-is) — the caller decides when
+	 * to stitch next. Returns false when nothing fresh was prepended.
+	 */
+	prependStitchedPart(older: readonly SessionEntry[]): boolean {
+		if (older.length === 0) return false;
+		const seamEntryId = this.#view.oldestEntryId();
+		const lastOlderId = older[older.length - 1]?.id;
+		const firstFresh = this.#view.prependEntries(older);
+		if (firstFresh === null) return false;
+		if (seamEntryId && lastOlderId) this.#view.setEntryParentId(seamEntryId, lastOlderId);
+		this.#snapshot = this.#buildSnapshot();
+		this.#emit();
+		return true;
+	}
+
 	prependEntries(older: readonly SessionEntry[], remaining: number, nextBeforeId?: string | null): void {
 		if (older.length === 0) {
 			if (remaining > 0) {

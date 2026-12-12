@@ -207,6 +207,47 @@ describe("GuiSessionStore session notices", () => {
 	});
 });
 
+describe("GuiSessionStore bot part stitching", () => {
+	const partEntry = (id: string, parentId: string | null, text: string): unknown => ({
+		type: "message",
+		id,
+		parentId,
+		timestamp: "2026-01-01T00:00:00.000Z",
+		message: { role: "user", content: text, timestamp: 1 },
+	});
+
+	it("seams the previous part's chain onto the current part's first entry", async () => {
+		const store = new GuiSessionStore(
+			"s-current",
+			{ entries: [partEntry("c1", null, "current part")], cursor: 0 } as never,
+			"/tmp",
+		);
+		const older = [partEntry("o1", null, "older part start"), partEntry("o2", "o1", "older part end")] as never[];
+		expect(store.prependStitchedPart(older)).toBe(true);
+		await settle();
+		const entries = store.getSnapshot().entries;
+		expect(entries.map(e => e.id)).toEqual(["o1", "o2", "c1"]);
+		expect(entries[2]?.parentId).toBe("o2");
+
+		// A second stitch chains onto the new oldest entry the same way.
+		expect(store.prependStitchedPart([partEntry("z1", null, "oldest part")] as never)).toBe(true);
+		await settle();
+		const again = store.getSnapshot().entries;
+		expect(again.map(e => e.id)).toEqual(["z1", "o1", "o2", "c1"]);
+		expect(again[1]?.parentId).toBe("z1");
+	});
+
+	it("refuses an empty stitch and a fully-duplicate part", async () => {
+		const store = new GuiSessionStore(
+			"s-current",
+			{ entries: [partEntry("c1", null, "current part")], cursor: 0 } as never,
+			"/tmp",
+		);
+		expect(store.prependStitchedPart([])).toBe(false);
+		expect(store.prependStitchedPart([partEntry("c1", null, "dup")] as never)).toBe(false);
+	});
+});
+
 describe("GuiSessionStore compaction marks by lane", () => {
 	it("hides a bot conversation's compaction toast and keeps the workbench's", async () => {
 		// A bot's context rewrite is meant to be unnoticeable; the workbench

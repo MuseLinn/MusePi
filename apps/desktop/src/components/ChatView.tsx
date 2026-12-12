@@ -3318,6 +3318,50 @@ export function ChatView({
 	// and estimate corrections both skew the delta) and triggered
 	// measurement-correction cascades.
 	const anchorCtlRef = useRef<TranscriptAnchorCtl | null>(null);
+	// Bot part stitching: when this session's own history is exhausted, the
+	// scroll-up gesture loads the previous part's entries and seams them
+	// above the view (one continuous conversation across sessions). The bot
+	// identity mirror lives here because loadOlder's closure must not chase
+	// sessionBot state through renders; the load effect below keeps it fresh.
+	const sessionBotRef = useRef<BotIdentity | null>(null);
+	const stitchedPartsRef = useRef<Array<{ partId: string; seamEntryId: string | null }>>([]);
+	const stitchingPartRef = useRef(false);
+	useEffect(() => {
+		stitchedPartsRef.current = [];
+	}, [sessionBotId, store?.sessionId]);
+	// Load the next older bot part into the view (seamed prepend). Attempts
+	// whose seam entry left the view (a snapshot reload un-stitches) are
+	// forgotten so the part can stitch again; empty parts stay attempted.
+	const stitchOlderBotPart = useCallback(async (): Promise<boolean> => {
+		const activeStore = activeHistoryStoreRef.current;
+		const bot = sessionBotRef.current;
+		if (!rpc || !activeStore || !bot?.parts?.length || stitchingPartRef.current) return false;
+		const viewIds = new Set((activeStore.getSnapshot().entries ?? []).map(e => e.id));
+		stitchedPartsRef.current = stitchedPartsRef.current.filter(
+			a => a.seamEntryId === null || viewIds.has(a.seamEntryId),
+		);
+		const sequence = [...bot.parts, ...(bot.currentSessionId ? [bot.currentSessionId] : [])];
+		const idx = sequence.indexOf(activeStore.sessionId);
+		const candidates = (idx >= 0 ? sequence.slice(0, idx) : [...bot.parts]).filter(
+			id => !stitchedPartsRef.current.some(a => a.partId === id),
+		);
+		const targetId = candidates[candidates.length - 1];
+		if (!targetId) return false;
+		stitchingPartRef.current = true;
+		try {
+			const res = await rpc.request<{ entries?: SessionEntry[] }>("session.snapshot", { sessionId: targetId });
+			if (activeHistoryStoreRef.current !== activeStore) return false;
+			const entries = res?.entries ?? [];
+			const seamEntryId = entries[entries.length - 1]?.id ?? null;
+			const ok = activeStore.prependStitchedPart(entries);
+			stitchedPartsRef.current = [...stitchedPartsRef.current, { partId: targetId, seamEntryId }];
+			return ok;
+		} catch {
+			return false;
+		} finally {
+			stitchingPartRef.current = false;
+		}
+	}, [rpc]);
 	/**
 	 * Re-read the transcript from the daemon, so a "no reply" verdict is checked
 	 * against fresh state rather than the live stream's view — the stream can drop a
@@ -3359,7 +3403,7 @@ export function ChatView({
 		const anchor: TranscriptAnchor | null = anchorCtlRef.current?.capture() ?? null;
 		const sessionId = store.sessionId;
 		const cursorStale = (): boolean => store.historyBlockedReason === "stale";
-		const loaded = await store.loadOlder(
+		let loaded = await store.loadOlder(
 			beforeId =>
 				rpc.request<HistoryPage>("session.history", { sessionId, beforeId, maxMessages: HISTORY_PAGE_MESSAGES }),
 			// A stale cursor is repair, not the end of the session: one round
@@ -3382,13 +3426,18 @@ export function ChatView({
 				});
 			},
 		);
+		// Own history exhausted (and not blocked/stalled): cross the part seam
+		// and stitch the previous bot part above the view, same anchor flow.
+		if (!loaded && activeHistoryStoreRef.current === store && !store.hasMore && !store.historyBlockedReason) {
+			loaded = await stitchOlderBotPart();
+		}
 		if (!loaded || activeHistoryStoreRef.current !== store) return;
 		requestAnimationFrame(() => {
 			requestAnimationFrame(() => {
 				if (anchor && activeHistoryStoreRef.current === store) anchorCtlRef.current?.restore(anchor);
 			});
 		});
-	}, [rpc, store]);
+	}, [rpc, store, stitchOlderBotPart]);
 	// Stable identity for the Transcript observer (rebuilding the observer
 	// on every render would thrash the IntersectionObserver).
 	const onLoadOlderStable = useCallback((): void => {
@@ -4388,6 +4437,7 @@ export function ChatView({
 	useEffect(() => {
 		if (!sessionBotId || !rpc) {
 			setSessionBot(null);
+			sessionBotRef.current = null;
 			return;
 		}
 		let alive = true;
@@ -4395,10 +4445,16 @@ export function ChatView({
 			void rpc
 				.request<BotIdentity | null>("bot.get", { id: sessionBotId })
 				.then(found => {
-					if (alive) setSessionBot(found ?? null);
+					if (alive) {
+						setSessionBot(found ?? null);
+						sessionBotRef.current = found ?? null;
+					}
 				})
 				.catch(() => {
-					if (alive) setSessionBot(null);
+					if (alive) {
+						setSessionBot(null);
+						sessionBotRef.current = null;
+					}
 				});
 		};
 		load();

@@ -528,6 +528,29 @@ export class MaterializedView {
 		return fresh[0]?.id ?? null;
 	}
 
+	/**
+	 * Re-point one loaded entry at a new parent (bot part stitching seam):
+	 * when an archived part's entries are prepended into the current part's
+	 * view, the current part's first entry is re-parented onto the archived
+	 * part's last entry so the active-path walk crosses the seam instead of
+	 * dropping the older chain. View-local bookkeeping only — the journal
+	 * record is untouched, and a snapshot reload simply un-stitches.
+	 */
+	setEntryParentId(entryId: string, parentId: string | null): boolean {
+		const idx = this.#entries.findIndex(e => e.id === entryId);
+		if (idx === -1) return false;
+		const current = this.#entries[idx];
+		if (!current || current.parentId === parentId) return true;
+		const updated = { ...current, parentId };
+		this.#entries[idx] = updated;
+		if (updated.type === "message") this.#messages.set(messageKey(updated.message), updated);
+		else if (updated.type === "custom_message") this.#customMessages.set(updated.id, updated);
+		this.#dirtyEntries.add(updated);
+		this.#structureRev += 1;
+		this.#entriesRev += 1;
+		return true;
+	}
+
 	/** Oldest loaded entry id (history-paging cursor fallback), or null when
 	 *  the view is empty. O(1). */
 	oldestEntryId(): string | null {
