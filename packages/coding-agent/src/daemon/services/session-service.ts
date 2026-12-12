@@ -99,19 +99,12 @@ export interface SessionServiceDeps {
 	/** 写 resumeLive 登记（server `#resumeLiveByConn` 的写半；按连接归属——
 	 *  P0-7：单字段被并发 resume 跨连接串线）。 */
 	setResumeLive(conn: object, live: ResumeLiveHandle | null): void;
-	/** 后台激活登记（server `#resumePendingByConn` 的写半）：resume 的快照
-	 *  先行返回后，激活在后台继续，server 在 promise 落地时对该连接补做
-	 *  touch/subscribe 附着。失败解析为 null（保持快照可用）。 */
-	setResumePending?(conn: object, pending: Promise<ResumeLiveHandle | null>): void;
+	// (No activation hook: resume is a pure read — see resume() below.)
 	/** 会话 id 的 live 引用（宿主 session-host.get；resume 的 stream 判定）。 */
 	resolveLive?(sessionId: string): ResumeLiveHandle | undefined;
-	/** 打开历史会话时按需激活（宿主 session-host.activate）。resume 不再
-	 *  等它完成（P0-6 快照先行）：激活在后台继续，随后的 live 状态 RPC
-	 *  （thinkingInfo/contextUsage/pauseStatus）可能赶在激活前到达并按
-	 *  无 live 的口径回答（客户端对这些都容错）；send 路径走 subscribe
-	 *  时与后台激活共享宿主的去重 promise。失败（转录缺失的孤儿行）保持
-	 *  快照可用，pending 解析为 null。 */
-	activateLive?(sessionId: string): Promise<ResumeLiveHandle>;
+	// (No activateLive hook: resume never activates. Activation happens on
+	// the explicit subscribe/send/pause-action paths in the host, which is
+	// also how opencode's client works — opening a session is a pure read.)
 	/** Projection baseline for the just-activated live session. The snapshot
 	 *  above may have been built before activation; this replaces the
 	 *  transcript-folded archived baseline with the live unit values. */
@@ -238,9 +231,9 @@ export class SessionService implements DaemonService {
 	}
 
 	/** RPC session.resume：快照 + resumeLive 登记（订阅附着前置状态，
-	 *  读取侧在 server.ts 的 catchupIfNeeded）。历史会话的激活在后台进行、
-	 *  快照先行返回（P0-6）——附着由 server 在激活落定后补做
-	 *  （setResumePending）；已 live 时照旧即时附着并附带水合。
+	 *  读取侧在 server.ts 的 catchupIfNeeded）。纯读：不等待也不触发激活
+	 *  （opencode 式打开即查询）；已 live 时即时附着并附带水合，历史会话
+	 *  快照打开，激活留给首次 send/subscribe。
 	 *  compactedThrough = 请求 cursor 早于压缩检查点（期间 delta 已折进快照，
 	 *  客户端须刷新派生态）。stream = 发起 resume 的连接 id（live 已就绪时
 	 *  的切流凭证）。live 时快照附带 activeTools/agentsProgress 水合（subscribe
@@ -259,23 +252,12 @@ export class SessionService implements DaemonService {
 		compactedThrough: boolean;
 	}> {
 		const snapshot = await this.#deps.snapshot(params.sessionId, { tailEntries: TAIL_ENTRIES });
+		// Pure read (opencode parity): resume never activates. A live session
+		// attaches immediately via catchupIfNeeded; a history session opens
+		// snapshot-only and activates on first send/subscribe/pause-action.
+		// Live-status reads (pauseStatus/thinkingInfo/contextUsage) answer
+		// from persisted state for non-live sessions.
 		const live = this.#deps.resolveLive?.(params.sessionId) ?? null;
-		if (!live && this.#deps.activateLive) {
-			// Snapshot-first (P0-6): activation builds discovery + an
-			// AgentSession for the session's cwd and can take tens of
-			// seconds cold — the snapshot above is already in hand, so the
-			// response ships now and activation continues in the
-			// background (host.activate dedupes concurrent calls, so a
-			// racing send joins the same build). The server attaches this
-			// connection when the pending promise lands (setResumePending);
-			// an orphaned row resolves null and the open stays
-			// snapshot-only, the same degradation a failed activation had.
-			const pending = this.#deps
-				.activateLive(params.sessionId)
-				.then(handle => handle as ResumeLiveHandle)
-				.catch(() => null);
-			this.#deps.setResumePending?.(conn, pending);
-		}
 		this.#deps.setResumeLive(conn, live);
 		const checkpointSeq = await this.#deps.checkpointSeq(params.sessionId);
 		const compacted = typeof params.cursor === "number" && checkpointSeq > params.cursor;

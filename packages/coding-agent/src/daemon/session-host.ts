@@ -768,7 +768,7 @@ function omitBlock(block: unknown, entryId: string): unknown {
 }
 
 /** Copy-on-write omission pass; entries without heavy blocks return as-is. */
-export function omitHeavyEntryPayloads<T extends { id?: unknown }>(entries: readonly T[]): T[] {
+export function omitHeavyEntryPayloads<T>(entries: readonly T[]): T[] {
 	return entries.map(entry => {
 		const raw = entry as unknown as Record<string, unknown>;
 		const entryId = typeof raw.id === "string" ? raw.id : "";
@@ -780,7 +780,7 @@ export function omitHeavyEntryPayloads<T extends { id?: unknown }>(entries: read
 				if (omitted !== block) changed = true;
 				return omitted;
 			});
-			if (changed) return { ...(entry as object), message: { ...message, content } } as T;
+			if (changed) return { ...(entry as object), message: { ...message, content } } as unknown as T;
 			return entry;
 		}
 		// String-carried content (bashExecution/custom_message rows).
@@ -789,7 +789,7 @@ export function omitHeavyEntryPayloads<T extends { id?: unknown }>(entries: read
 				...(entry as object),
 				content: "",
 				omittedPayload: { entryId, bytes: raw.content.length },
-			} as T;
+			} as unknown as T;
 		}
 		return entry;
 	});
@@ -5883,11 +5883,11 @@ export class DaemonSessionHost {
 		// Explicit stream attach: history sessions (idle-closed / pre-restart)
 		// reactivate on demand so a client that wants the LIVE stream (send
 		// path, resync fallback) gets one, not a dead snapshot. The desktop
-		// open path opens snapshot-first via session.resume (P0-6): resume
-		// kicks this same activation in the BACKGROUND (deduped by
-		// #activating) and ships the snapshot immediately, so viewing a
-		// history session paints without waiting for AgentSession / MCP /
-		// discovery to spin up — the attach below then joins that build.
+		// open path deliberately does NOT come through here — it opens
+		// snapshot-first via session.resume (P0-6), which is a pure read:
+		// merely viewing a history session never spins up an AgentSession /
+		// MCP / discovery (MAX_LIVE_SESSIONS stays meaningful). Activation
+		// happens here, on send, or on explicit pause actions.
 		let live = this.#sessions.get(sessionId);
 		if (!live) live = await this.activate(sessionId);
 		// Multi-subscription per connection: envelopes carry `sessionId`, so

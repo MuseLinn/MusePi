@@ -217,7 +217,13 @@ function buildRegistry(): HostServices {
 	// GitHubService：只认领路由（本测试不调用 gh），cwd 桩化。
 	services.register(new GitHubService({ cwd: () => "" }));
 	// SessionInspectionService：只读会话状态，宿主会话访问桩化。
-	services.register(new SessionInspectionService({ get: () => undefined }));
+	services.register(
+		new SessionInspectionService({
+			get: () => undefined,
+			snapshot: async () => ({ entries: [] }) as never,
+			projectionsSnapshot: () => undefined,
+		}),
+	);
 	// SummaryService：只认领路由（本测试不生成摘要），宿主访问与目录桩化。
 	services.register(new SummaryService({ get: () => undefined, summaryDir: () => "" }, () => false));
 	// SpeechService：只认领路由（本测试不下载/合成语音），宿主访问桩化。

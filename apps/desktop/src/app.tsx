@@ -2772,10 +2772,17 @@ function AppInner(): ReactNode {
 			client.request("events.subscribe", {}).catch(() => {});
 			// Git-dir push: HEAD/index/refs changed outside this window. Drop the
 			// affected cache entries and tell mounted surfaces to re-read — no
-			// per-directory timer.
+			// per-directory timer. Knowledge push: any project-knowledge write
+			// (panel RPC from another window, the model's `knowledge` tool in
+			// any session) re-reads the mounted panel's lists via the same
+			// GUI-local event its own writes already dispatch.
 			client.addEventListener(event => {
 				if (event.kind !== "global-event") return;
 				const payload = event.payload as { type?: unknown; roots?: unknown } | undefined;
+				if (payload?.type === "knowledge.changed") {
+					window.dispatchEvent(new CustomEvent("musepi-notes-changed"));
+					return;
+				}
 				if (payload?.type !== "git.statusChanged") return;
 				const roots = Array.isArray(payload.roots)
 					? payload.roots.filter((root): root is string => typeof root === "string")
@@ -3821,10 +3828,11 @@ function AppInner(): ReactNode {
 				// A consumed prefetch snapshot can be up to 30s behind the
 				// journal (a turn may have run and settled while hovering);
 				// replay the delta past its watermark instead of painting
-				// the stale snapshot until the next live event. The warm-up
-				// itself was a read-only snapshot (no attach), so also fire
-				// the resume that attaches this connection and kicks the
-				// background activation; its response is not needed here.
+				// the stale snapshot until the next live event. Also fire the
+				// (now pure-read) resume so the server replays recent card
+				// settlements this connection may have missed; its snapshot
+				// response is not needed here. Activation happens lazily on
+				// first send/subscribe.
 				if (consumedPrefetch) {
 					next.requestCatchupReplay();
 					void client.request("session.resume", { sessionId }).catch(() => {});
