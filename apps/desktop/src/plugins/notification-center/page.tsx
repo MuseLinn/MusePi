@@ -17,10 +17,22 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { prefillComposer } from "../../lib/composer-prefill";
 import { disintegrateAllNotificationCards, disintegrateNotificationCards } from "../../lib/disintegrate";
+import { subscribePendingAsks } from "../../lib/notification-asks";
 import { filterNotificationHistory, originLabel } from "../../lib/notification-format";
 import { groupNotificationHistory } from "../../lib/notification-grouping";
+import { subscribeGroupSnapshots } from "../../lib/notification-groups";
+import { subscribePendingLearnings } from "../../lib/notification-learnings";
 import { openNotificationSession } from "../../lib/notification-nav";
+import { isWaitingEntry } from "../../lib/notification-pending";
 import { notificationPrompt } from "../../lib/notification-prompt";
+import {
+	computerHandoffs,
+	connectorRequests,
+	mailSendRequests,
+	mcpAuthRequests,
+	secretRequests,
+} from "../../lib/notification-requests";
+import { subscribeWorkViews } from "../../lib/notification-works";
 import { flyToComposer } from "../../lib/quote-flight";
 import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { decideNotificationApproval } from "./parts/approval-decision";
@@ -153,18 +165,42 @@ function NotificationInbox({
 		}
 		return [...byMember.entries()];
 	}, [entries]);
-	/** Waiting tab: a note is a live wait exactly while its entry stands —
-	 *  an approval's row leaves on decision/end, so the tab filters on the
-	 *  stamp, no second derivation. Settled history stays under All. */
+	/** Waiting tab: a derived view over every actionable stamp (approvals,
+	 *  asks, learnings, works, groups, mail sends, parked cards, hand-offs).
+	 *  Liveness lives in the payload registries, so the tab re-derives on
+	 *  registry ticks as well as on history changes — settling anywhere
+	 *  (island, chat card, centre) drops the row out of Waiting. */
 	const [tab, setTab] = useState<"all" | "waiting">("all");
-	const waitingCount = useMemo(() => entries.filter(entry => entry.meta?.approvalRequestId).length, [entries]);
+	const [pendingTick, setPendingTick] = useState(0);
+	useEffect(() => {
+		const bump = (): void => setPendingTick(n => n + 1);
+		const offs = [
+			subscribePendingAsks(bump),
+			subscribePendingLearnings(bump),
+			subscribeWorkViews(bump),
+			subscribeGroupSnapshots(bump),
+			mailSendRequests.subscribe(bump),
+			mcpAuthRequests.subscribe(bump),
+			secretRequests.subscribe(bump),
+			connectorRequests.subscribe(bump),
+			computerHandoffs.subscribe(bump),
+		];
+		return () => {
+			for (const off of offs) off();
+		};
+	}, []);
+	const waitingCount = useMemo(
+		() => entries.filter(isWaitingEntry).length,
+		// pendingTick re-derives liveness when registry payloads settle.
+		[entries, pendingTick],
+	);
 	const filtered = useMemo(() => {
 		let out = visible;
-		if (tab === "waiting") out = out.filter(entry => entry.meta?.approvalRequestId);
+		if (tab === "waiting") out = out.filter(isWaitingEntry);
 		if (originFilter !== null) out = out.filter(entry => entry.origin === originFilter);
 		if (memberFilter !== null) out = out.filter(entry => entry.meta?.member === memberFilter);
 		return out;
-	}, [visible, tab, originFilter, memberFilter]);
+	}, [visible, tab, originFilter, memberFilter, pendingTick]);
 	const selected = selectedId === null ? null : (entries.find(entry => entry.id === selectedId) ?? null);
 	const grouped = useMemo(() => groupNotificationHistory(filtered, now), [filtered, now]);
 

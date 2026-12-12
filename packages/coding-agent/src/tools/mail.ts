@@ -191,7 +191,12 @@ const mailComposeSchema = {
 	"attachments?": type("string[]").describe("workspace-relative file paths to attach (max 10, 25 MB total)"),
 };
 
-const mailDraftSchema = type(mailComposeSchema);
+const mailDraftSchema = type({
+	...mailComposeSchema,
+	"replaceUid?": type("number").describe(
+		"uid of an existing draft this save replaces (the old draft is removed after the new one lands)",
+	),
+});
 const mailSendSchema = type(mailComposeSchema);
 
 type MailComposeParams = typeof mailSendSchema.infer;
@@ -212,7 +217,7 @@ export class MailDraftTool implements AgentTool<typeof mailDraftSchema> {
 		return hasAccounts(session) ? new MailDraftTool(session) : null;
 	}
 
-	async execute(_id: string, params: MailComposeParams): Promise<AgentToolResult> {
+	async execute(_id: string, params: MailComposeParams & { replaceUid?: number }): Promise<AgentToolResult> {
 		const kind = accountKind(params);
 		const saved = await service(this.session).saveDraft(
 			kind,
@@ -222,7 +227,11 @@ export class MailDraftTool implements AgentTool<typeof mailDraftSchema> {
 				text: params.text,
 				attachments: readAttachments(this.session, params.attachments),
 			},
-			{ tag: params.tag, actorBotId: this.session.botLane ? this.session.botId : undefined },
+			{
+				tag: params.tag,
+				actorBotId: this.session.botLane ? this.session.botId : undefined,
+				replaceUid: params.replaceUid,
+			},
 		);
 		return textResult({ ok: true, draftUid: saved.uid, from: saved.from });
 	}
