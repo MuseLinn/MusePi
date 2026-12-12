@@ -13,9 +13,9 @@
  * 「SDK 投影 → 活跃路径 → 轨迹 → 地图」整条链路串起来,防止两侧再次漂移。
  */
 import { describe, expect, test } from "bun:test";
+import { buildTrajectoryTree } from "@musepi/client-core/src/lib/trajectory-data";
+import { layoutTurnMap } from "@musepi/client-core/src/lib/turn-map-layout";
 import { MaterializedView } from "@musepi/sdk";
-import { buildTrajectoryTree } from "../src/components/trajectory-data";
-import { layoutTurnMap } from "../src/components/turn-map-layout";
 import { filterVisibleEntries, walkLeafPath } from "../src/lib/leaf-walk";
 
 type Entry = { id: string; parentId: string | null };

@@ -1,8 +1,8 @@
 import { t } from "@musepi/client-core";
+import { timeFormatOptions } from "@musepi/client-core/src/lib/appearance";
+import type { TrajectoryTurnGroup } from "@musepi/client-core/src/lib/trajectory-data";
 import type { ReactNode } from "react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { timeFormatOptions } from "../lib/appearance";
-import type { TrajectoryTurnGroup } from "./trajectory-data";
 
 /**
  * 轨迹 Overview 时间轴(DSH Trajectory Overview parity):固定顶栏,把

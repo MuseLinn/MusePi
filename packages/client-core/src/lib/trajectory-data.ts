@@ -11,7 +11,7 @@ import {
 	advisorTurnStartDecision,
 	isTurnStart,
 } from "@musepi/client-core/src/components/transcript/round-collapse";
-import type { RoundDurationMap } from "@musepi/client-core/src/lib/slot-host-engine";
+import type { RoundDurationMap } from "./slot-host-engine";
 
 export interface TrajectoryEvent {
 	id: string;

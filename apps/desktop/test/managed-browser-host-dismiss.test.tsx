@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ContextMenu } from "../src/components/ContextMenu";
 import { ManagedBrowserHost } from "../src/components/ManagedBrowserHost";
 
 const originalElectronAPI = window.electronAPI;

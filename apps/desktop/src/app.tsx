@@ -49,6 +49,7 @@ import "./components/Composer";
 import { ExpectedDisconnects, RpcClient, type StreamEvent } from "@musepi/client-core";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
+import { applyAppearancePrefs } from "@musepi/client-core/src/lib/appearance";
 import type { CompanionSessionCard, CompanionState } from "@musepi/client-core/src/lib/companion";
 import {
 	activeCompanionArt,
@@ -168,7 +169,6 @@ import { UpdateDialog } from "./components/UpdateDialog";
 import { UpdateToast } from "./components/UpdateToast";
 import { type ActionToastInput, pushActionToast } from "./lib/action-toast";
 import { applyAgentEvent } from "./lib/agent-transcripts";
-import { applyAppearancePrefs } from "./lib/appearance";
 import {
 	botFirstRunVisible,
 	destinationForSelectedSession,

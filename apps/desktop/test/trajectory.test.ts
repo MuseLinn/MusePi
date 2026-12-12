@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { buildTrajectory, buildTrajectoryTree, isTrajectoryEventInRange } from "../src/components/trajectory-data";
-import { layoutTurnMap } from "../src/components/turn-map-layout";
+import {
+	buildTrajectory,
+	buildTrajectoryTree,
+	isTrajectoryEventInRange,
+} from "@musepi/client-core/src/lib/trajectory-data";
+import { layoutTurnMap } from "@musepi/client-core/src/lib/turn-map-layout";
 
 // 会话轨迹视图(DSH Trajectory 参考吸收):entries → 事件时间线 + 统计。
 

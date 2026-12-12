@@ -1,27 +1,9 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t, useArchivedSessions } from "@musepi/client-core";
-import { Folder, Layers } from "lucide-react";
-import { DialogFrame, Icon, Reveal, shortcutLabel } from "@musepi/client-ui-primitives";
-import type { SessionDirectoryInfo, SessionPresence, WorkspaceProject } from "@musepi/pi-wire";
-import {
-	Archive as ArchiveIconData,
-	ArchiveRestore as ArchiveRestoreIconData,
-	ChevronsDownUp as ChevronsDownUpIconData,
-	ChevronsUpDown as ChevronsUpDownIconData,
-	Search as SearchIconData,
-	X as XIconData,
-} from "lucide";
-import { MorphIcon } from "morphicons/react";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { pushActionToast } from "../lib/action-toast";
-import { isElectron, openPathInFileManager, pickDirectory } from "../lib/electron";
 import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
-import { useHoverCardEnabled } from "../lib/hover-card-pref";
 import type { ModeLabelEntry } from "@musepi/client-core/src/lib/mode-label";
 import { pathBaseName, projectLabel, projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
-import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import {
 	addSessionDirectory,
@@ -36,16 +18,11 @@ import {
 	updateProject,
 	type WorkspaceMutationResult,
 } from "@musepi/client-core/src/lib/workspace-projects";
-import { fileRootSelection, isRemoteMirrorCwd, resolveWorkspaceRoot, rootSelectionKey } from "../lib/workspace-roots";
-
-import { ContextMenu } from "./ContextMenu";
-import { type CustomGroup, CustomGroups } from "@musepi/client-ui-sidebar/src/client/CustomGroups";
-import { GroupedSessionList } from "./GroupedSessionList";
 import { MemoryModeOptions, type SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
+import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
+import { DialogFrame, Icon, Reveal, shortcutLabel } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
-import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
-import { firstCardFocusable, lastFocusable, ProjectHoverCard } from "./ProjectHoverCard";
-import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
+import { type CustomGroup, CustomGroups } from "@musepi/client-ui-sidebar/src/client/CustomGroups";
 import { SessionHoverCard } from "@musepi/client-ui-sidebar/src/client/SessionHoverCard";
 import {
 	hasCollapsedSubtrees,
@@ -56,8 +33,30 @@ import {
 	setAllSubtreesCollapsed,
 	useHasCollapsedSubtrees,
 } from "@musepi/client-ui-sidebar/src/client/SessionList";
-import { SessionSearchBar } from "./SessionSearchBar";
 import { filterSessionTree } from "@musepi/client-ui-sidebar/src/client/session-list-shared";
+import type { SessionDirectoryInfo, SessionPresence, WorkspaceProject } from "@musepi/pi-wire";
+import {
+	Archive as ArchiveIconData,
+	ArchiveRestore as ArchiveRestoreIconData,
+	ChevronsDownUp as ChevronsDownUpIconData,
+	ChevronsUpDown as ChevronsUpDownIconData,
+	Search as SearchIconData,
+	X as XIconData,
+} from "lucide";
+import { Folder, Layers } from "lucide-react";
+import { MorphIcon } from "morphicons/react";
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { pushActionToast } from "../lib/action-toast";
+import { isElectron, openPathInFileManager, pickDirectory } from "../lib/electron";
+import { useHoverCardEnabled } from "../lib/hover-card-pref";
+import { useScrollShadow } from "../lib/use-scroll-shadow";
+import { fileRootSelection, isRemoteMirrorCwd, resolveWorkspaceRoot, rootSelectionKey } from "../lib/workspace-roots";
+import { GroupedSessionList } from "./GroupedSessionList";
+import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
+import { firstCardFocusable, lastFocusable, ProjectHoverCard } from "./ProjectHoverCard";
+import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
+import { SessionSearchBar } from "./SessionSearchBar";
 
 const SESSION_EMOJI_PALETTE = [
 	"📁",

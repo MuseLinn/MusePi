@@ -30,6 +30,7 @@ import {
 } from "@musepi/client-core/src/lib/view-transition";
 import { directoriesEqual } from "@musepi/client-core/src/lib/workspace-projects";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
+import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { Icon } from "@musepi/client-ui-primitives";
 import { renderAsync as renderDocx } from "docx-preview";
 import {
@@ -70,7 +71,6 @@ import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { ContextMenu, type ContextMenuItem } from "../../components/ContextMenu";
 import { FileCodeEditor, type FileEditorSelection } from "../../components/FileCodeEditor";
 import { FileDirectoryMenu } from "../../components/FileDirectoryMenu";
 import { FileMarkdownEditor, type FileMarkdownEditorHandle } from "../../components/FileMarkdownEditor";

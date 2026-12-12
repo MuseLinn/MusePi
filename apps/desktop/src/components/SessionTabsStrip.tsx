@@ -10,13 +10,13 @@ import {
 import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS as DndCSS } from "@dnd-kit/utilities";
 import { t } from "@musepi/client-core";
+import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
+import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { Icon } from "@musepi/client-ui-primitives";
 import { restrictToXAxis } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
 import { SESSION_TAB_EDGE_FADE_PX, sessionTabRevealDelta } from "../lib/session-tab-reveal";
-import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 
 /** Firefox reports wheel deltas in lines rather than pixels. */
 const WHEEL_LINE_PIXELS = 16;

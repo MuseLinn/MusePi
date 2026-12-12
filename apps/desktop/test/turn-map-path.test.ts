@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { buildTrajectoryTree } from "../src/components/trajectory-data";
-import { layoutTurnMap } from "../src/components/turn-map-layout";
+import { buildTrajectoryTree } from "@musepi/client-core/src/lib/trajectory-data";
+import { layoutTurnMap } from "@musepi/client-core/src/lib/turn-map-layout";
 import { filterVisibleEntries, walkLeafPath } from "../src/lib/leaf-walk";
 import { transcriptPathIds, visibleEntryIds } from "../src/lib/turn-map-path";
 

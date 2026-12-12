@@ -3,7 +3,7 @@
  * wears the liquid-glass material (regular step), so context menus match
  * every other popup instead of the old flat wash.
  */
-import { ContextMenu } from "../../src/components/ContextMenu";
+import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { mount } from "../gui-probe-helpers";
 
 export default {

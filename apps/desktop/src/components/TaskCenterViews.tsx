@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
+import { orderedWeekdayKeys, weekStartIndex } from "@musepi/client-core/src/lib/appearance";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { orderedWeekdayKeys, weekStartIndex } from "../lib/appearance";
 
 /**
  * Task-center views (proma automation-calendar absorption): a calendar

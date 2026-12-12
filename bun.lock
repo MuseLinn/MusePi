@@ -332,8 +332,11 @@
       "name": "@musepi/client-ui-conversation",
       "version": "0.8.0",
       "dependencies": {
+        "@musepi/client-core": "workspace:*",
         "@musepi/client-ui-composer": "workspace:*",
+        "@musepi/client-ui-primitives": "workspace:*",
         "@musepi/client-ui-slots": "workspace:*",
+        "react": "catalog:",
       },
     },
     "packages/client/ui-layout": {

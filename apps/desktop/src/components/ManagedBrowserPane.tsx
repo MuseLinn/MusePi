@@ -21,6 +21,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { dispatchAnnotationResult, resolveAnnotationOverlayTheme } from "@musepi/client-core/src/annotation";
 import { annotationOverlayLabels, widgetHostTheme } from "@musepi/client-core/src/widgets/html";
+import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Eye as EyeIconData, EyeOff as EyeOffIconData, RefreshCw as RefreshCwIconData, X as XIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
@@ -98,7 +99,6 @@ import {
 	setBrowserDeviceToolbarVisibility,
 } from "./browser-device-toolbar";
 import { BrowserUploadDialog } from "./browser-upload-dialog";
-import { ContextMenu } from "./ContextMenu";
 import { ManagedBrowserExtensions } from "./managed-browser-extensions";
 
 // ── URL helpers (open-design DesignBrowserPanel parity) ───────────────

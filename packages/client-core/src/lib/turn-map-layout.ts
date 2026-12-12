@@ -21,8 +21,8 @@
  *     没有展开增量,后续节点也不会被推开。地图是索引,不是预览。
  */
 
-import { turnIsOffPath } from "../lib/turn-map-facts";
 import type { TrajectoryTurnGroup } from "./trajectory-data";
+import { turnIsOffPath } from "./turn-map-facts";
 
 /** 轮节点卡尺寸(px):固定高度索引行。 */
 export const TURN_NODE_W = 208;

@@ -1,9 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { t, tLoose } from "@musepi/client-core";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
+import type { TrajectoryEvent } from "@musepi/client-core/src/lib/trajectory-data";
+import { TURN_NODE_H, type TurnMapNode } from "@musepi/client-core/src/lib/turn-map-layout";
 import {
 	createDragClickGate,
 	DRAG_CLICK_WINDOW_MS,
@@ -12,9 +11,10 @@ import {
 	TurnMapCanvas,
 	turnEndEventOf,
 	turnUserEventOf,
-} from "../src/components/TurnMapCanvas";
-import type { TrajectoryEvent } from "../src/components/trajectory-data";
-import { TURN_NODE_H, type TurnMapNode } from "../src/components/turn-map-layout";
+} from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 
 /**
  * 轮卡的渲染契约。

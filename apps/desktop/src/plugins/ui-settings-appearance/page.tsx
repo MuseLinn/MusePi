@@ -17,33 +17,6 @@ import {
 	useThemePreference,
 	useUiThemePreferences,
 } from "@musepi/client-core";
-import { GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
-import { SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
-import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
-import type { ReactNode } from "react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppRail, type RailItem } from "../../components/AppRail";
-import {
-	AVATAR_PRESETS,
-	avatarPresetId,
-	PunkAvatar,
-	randomPunkSeed,
-	setPunkSeed,
-	userPunkSeed,
-} from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
-import { GoalSurfacePreview } from "../../components/GoalSurfacePreview";
-import { MockConversationPreview } from "../../components/MockConversationPreview";
-import { RightRail } from "../../components/RightRail";
-import { ChatSection } from "../../components/settings-sections/chat";
-import { NumberStepper } from "../../components/settings-sections/shared";
-import {
-	readTurnNavPref,
-	TURN_NAV_CHANGED_EVENT,
-	type TurnNavigatorSide,
-	type TurnNavigatorStyle,
-	writeTurnNavPref,
-} from "../../components/TurnNavigator";
 import {
 	applyCodeSize,
 	applyCodeThemes,
@@ -81,8 +54,7 @@ import {
 	UI_FONT_OPTIONS,
 	WEEK_START_KEY,
 	type WeekStartPref,
-} from "../../lib/appearance";
-import { useAvatarPreference, writeAvatarPreference } from "../../lib/avatar-preference";
+} from "@musepi/client-core/src/lib/appearance";
 import { useBrandIconStyle, writeBrandIconStyle } from "@musepi/client-core/src/lib/brand-icon-style";
 import { activeCompanionArt, BUILTIN_VECTOR_ART_ID } from "@musepi/client-core/src/lib/companion";
 import {
@@ -95,13 +67,41 @@ import {
 	setCompanionDecorFlag,
 } from "@musepi/client-core/src/lib/companion-decor";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
+import { THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
+import { dispatchUserAvatarChanged } from "@musepi/client-core/src/lib/user-avatar";
+import {
+	AVATAR_PRESETS,
+	avatarPresetId,
+	PunkAvatar,
+	randomPunkSeed,
+	setPunkSeed,
+	userPunkSeed,
+} from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
+import { GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
+import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AppRail, type RailItem } from "../../components/AppRail";
+import { GoalSurfacePreview } from "../../components/GoalSurfacePreview";
+import { MockConversationPreview } from "../../components/MockConversationPreview";
+import { RightRail } from "../../components/RightRail";
+import { ChatSection } from "../../components/settings-sections/chat";
+import { NumberStepper } from "../../components/settings-sections/shared";
+import {
+	readTurnNavPref,
+	TURN_NAV_CHANGED_EVENT,
+	type TurnNavigatorSide,
+	type TurnNavigatorStyle,
+	writeTurnNavPref,
+} from "../../components/TurnNavigator";
+import { useAvatarPreference, writeAvatarPreference } from "../../lib/avatar-preference";
 import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/glass";
 import { nativeHighlight } from "../../lib/highlight";
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
-import { THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
-import { dispatchUserAvatarChanged } from "@musepi/client-core/src/lib/user-avatar";
 
 const ACCENT_SWATCH: Record<string, string> = {
 	// The "follow theme" swatch paints the ACTIVE theme's own accent, so the

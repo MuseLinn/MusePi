@@ -14,7 +14,7 @@
   "apps/desktop/src/components/RewardOverlay.tsx": 1,
   "apps/desktop/src/components/SelectionToolbar.tsx": 1,
   "apps/desktop/src/components/TerminalPanel.tsx": 4,
-  "apps/desktop/src/components/TimelineOverview.tsx": 2,
+  "packages/client/ui-conversation/src/client/TimelineOverview.tsx": 2,
   "apps/desktop/src/components/UpdateToast.tsx": 2,
   "apps/desktop/src/components/WidgetEditor.tsx": 2,
   "apps/desktop/src/components/WorkStatusOrb.tsx": 1,

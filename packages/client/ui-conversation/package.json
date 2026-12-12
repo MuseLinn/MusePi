@@ -4,14 +4,17 @@
 	"version": "0.8.0",
 	"private": true,
 	"license": "Apache-2.0",
-	"description": "Conversation slot contracts: hero, chat-node and session-info (composer slots moved to client-ui-composer).",
+	"description": "Conversation surfaces and slot contracts: hero, chat-node, session-info and the turn-map trajectory canvas (composer slots moved to client-ui-composer).",
 	"exports": {
 		".": "./src/index.ts",
 		"./client": "./src/client/index.ts",
 		"./src/*": "./src/*"
 	},
 	"dependencies": {
+		"@musepi/client-core": "workspace:*",
 		"@musepi/client-ui-composer": "workspace:*",
+		"@musepi/client-ui-primitives": "workspace:*",
+		"react": "catalog:",
 		"@musepi/client-ui-slots": "workspace:*"
 	}
 }

@@ -1,4 +1,7 @@
 import { isTopModal, SpotlightCard, t, useModalFocus } from "@musepi/client-core";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
+import { morphSurfaceBack, morphSurfaceFrom, surfaceName } from "@musepi/client-core/src/lib/view-transition";
 import { WidgetErrorBoundary } from "@musepi/client-core/src/widgets/error-boundary";
 import { WidgetFit } from "@musepi/client-core/src/widgets/fit";
 import { setWidgetResourceResolver, WidgetScopeContext } from "@musepi/client-core/src/widgets/html";
@@ -15,12 +18,12 @@ import {
 	runTimeString,
 	type TaskRunResult,
 } from "@musepi/client-core/src/widgets/task-run";
+import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { DialogFrame, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Bot as BotIconData, LoaderCircle as LoaderCircleIconData, Play as PlayIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
-import { ContextMenu } from "../../components/ContextMenu";
 import { TaskModal, widgetHasTask } from "../../components/TaskModal";
 import { WidgetEditor } from "../../components/WidgetEditor";
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
@@ -50,9 +53,6 @@ import {
 	tickerFxPatch,
 	upgradeSampleWidget,
 } from "../../lib/board-model";
-import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
-import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
-import { morphSurfaceBack, morphSurfaceFrom, surfaceName } from "@musepi/client-core/src/lib/view-transition";
 
 /**
  * BoardPage — kimi-work-style widget boards.

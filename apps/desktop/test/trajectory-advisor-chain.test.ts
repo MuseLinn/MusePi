@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildTrajectory } from "../src/components/trajectory-data";
+import { buildTrajectory } from "@musepi/client-core/src/lib/trajectory-data";
 
 // Presentation contract for the 01a13e95 map bug (2026-10-15): an advisor
 // card mid-chain must NOT fork the map. Advisor opens a turn (isTurnStart:

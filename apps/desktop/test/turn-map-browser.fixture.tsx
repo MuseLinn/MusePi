@@ -1,5 +1,5 @@
+import { TurnMapCanvas } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import { createRoot } from "react-dom/client";
-import { TurnMapCanvas } from "../src/components/TurnMapCanvas";
 
 /**
  * Real-mount fixture for the map: Chromium gets the actual component with its

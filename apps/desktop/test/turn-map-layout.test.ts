@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { TrajectoryEvent, TrajectoryTurnGroup } from "../src/components/trajectory-data";
+import type { TrajectoryEvent, TrajectoryTurnGroup } from "@musepi/client-core/src/lib/trajectory-data";
 import {
 	arrowTriangle,
 	edgePathD,
@@ -15,7 +15,7 @@ import {
 	type TurnMapNode,
 	type TurnMapPoint,
 	visibleTurnMapNodes,
-} from "../src/components/turn-map-layout";
+} from "@musepi/client-core/src/lib/turn-map-layout";
 
 // 轮级会话地图布局:固定高度索引卡 + 正交带箭头连线 + 每支一条车道。
 //

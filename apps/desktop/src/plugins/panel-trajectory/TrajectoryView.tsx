@@ -1,5 +1,20 @@
 import { t } from "@musepi/client-core";
+import { timeFormatOptions } from "@musepi/client-core/src/lib/appearance";
+import {
+	isTrajectoryEventInRange,
+	type RoundDurationMap,
+	type TrajectoryEvent,
+	trajectoryTurnKey,
+} from "@musepi/client-core/src/lib/trajectory-data";
+import { createTrajectoryDeriveCache, deriveTrajectoryTree } from "@musepi/client-core/src/lib/trajectory-derive";
+import {
+	durationText,
+	TimelineOverview,
+	type TimelineRange,
+} from "@musepi/client-ui-conversation/src/client/TimelineOverview";
+import { turnEndEventOf, turnUserEventOf } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import { Icon } from "@musepi/client-ui-primitives";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import {
 	ChevronDown as ChevronDownIconData,
 	ChevronRight as ChevronRightIconData,
@@ -8,17 +23,6 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { FadeScroll } from "@musepi/client-ui-primitives/client";
-import { durationText, TimelineOverview, type TimelineRange } from "../../components/TimelineOverview";
-import { turnEndEventOf, turnUserEventOf } from "../../components/TurnMapCanvas";
-import {
-	isTrajectoryEventInRange,
-	type RoundDurationMap,
-	type TrajectoryEvent,
-	trajectoryTurnKey,
-} from "../../components/trajectory-data";
-import { createTrajectoryDeriveCache, deriveTrajectoryTree } from "../../components/trajectory-derive";
-import { timeFormatOptions } from "../../lib/appearance";
 import {
 	buildMessageTree,
 	flattenMessageTree,

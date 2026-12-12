@@ -16,12 +16,16 @@
  *  ④ 结构性失效 ——前插 / activePath 内容变化 / 输入收缩触发全量重派生。
  */
 import { describe, expect, test } from "bun:test";
-import { buildTrajectory, type TrajectoryEvent, type TrajectoryStats } from "../src/components/trajectory-data";
+import {
+	buildTrajectory,
+	type TrajectoryEvent,
+	type TrajectoryStats,
+} from "@musepi/client-core/src/lib/trajectory-data";
 import {
 	createTrajectoryDeriveCache,
 	deriveTrajectory,
 	deriveTrajectoryTree,
-} from "../src/components/trajectory-derive";
+} from "@musepi/client-core/src/lib/trajectory-derive";
 
 let seq = 0;
 function userEntry(text: string): unknown {

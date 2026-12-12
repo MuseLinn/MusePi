@@ -10,7 +10,7 @@ import {
 	TERMINAL_FONT_OPTIONS,
 	timeFormatOptions,
 	weekStartIndex,
-} from "./appearance";
+} from "@musepi/client-core/src/lib/appearance";
 
 /**
  * 设置 → 外观 → 时间格式 (TIME_FMT_KEY): the render layer must honor the

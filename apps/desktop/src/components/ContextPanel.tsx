@@ -31,6 +31,7 @@ import {
 import { fmtCost } from "@musepi/client-core/src/lib/format";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { useShellLayout } from "@musepi/client-core/src/lib/responsive-shell";
+import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { restrictToXAxis } from "@musepi/client-ui-settings-form";
@@ -126,7 +127,6 @@ import type { UsePanelTabsResult } from "../lib/use-panel-tabs";
 import { type PointerDragHandlers, usePointerDrag } from "../lib/use-pointer-drag";
 import { JobsPane } from "../plugins/panel-jobs/JobsPane";
 import { BotManagePane } from "./BotManagePane";
-import { ContextMenu } from "./ContextMenu";
 import { PanelTabsEmptyState } from "./panel-tabs-empty-state";
 import { RoomSettingsPane, type RoomSettingsValue } from "./RoomSettingsPane";
 import { SideSessionView } from "./SideSessionView";

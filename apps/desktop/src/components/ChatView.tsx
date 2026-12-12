@@ -19,6 +19,7 @@ import {
 	t,
 	useAsyncJobs,
 } from "@musepi/client-core";
+import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
@@ -58,6 +59,7 @@ import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/
 import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import type { SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
+import { TurnMapCanvas } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
@@ -156,7 +158,6 @@ import { type UsePanelTabsResult, usePanelTabs } from "../lib/use-panel-tabs";
 import { usePointerDrag } from "../lib/use-pointer-drag";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useStore } from "../lib/use-store";
-import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { AskPopover } from "./AskPopover";
 import { IslandDeck, type IslandPodModel } from "./agent-island/island-deck";
 import {
@@ -205,7 +206,6 @@ import { type BreadcrumbSegment, SessionTreeNav } from "./SessionTreeNav";
 import { SplitterGrip } from "./SplitterGrip";
 import { SESSION_INFO_PANEL_ROW_PX, SessionInfoCard, sessionInfoSeat } from "./session-info-card";
 import { TerminalPanel } from "./TerminalPanel";
-import { TurnMapCanvas } from "./TurnMapCanvas";
 import { TurnNavigator } from "./TurnNavigator";
 
 /** Stable empty map for the desktop preview before a session store lands. */

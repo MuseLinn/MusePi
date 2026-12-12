@@ -12,7 +12,7 @@
  *  - 正文不进入任何一边——正文属于对话,由「查看对话」跳转过去看。
  */
 
-import type { TrajectoryEvent, TrajectoryTurnGroup } from "../components/trajectory-data";
+import type { TrajectoryEvent, TrajectoryTurnGroup } from "./trajectory-data";
 
 /** 卡片预览的字符上限(卡片是单行省略,超出即截断)。 */
 const TURN_PREVIEW_CHARS = 90;

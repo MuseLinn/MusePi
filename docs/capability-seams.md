@@ -84,7 +84,7 @@
 | Cordis Git 面板 | `apps/desktop/src/plugins/panel-git/index.ts`（`panel.tab.git`） | 同文件头部；走标准 rpc/cwd/session props，无专用通道，停用即移除入口（含变更计数徽标）、无宿主备用面 |
 | Cordis 后台任务面板 | `apps/desktop/src/plugins/panel-jobs/index.ts`（`panel.tab.jobs`） | 同文件头部；宿主经 `jobs` 通道注入面板可见性（仅可见时轮询），agents 面折叠段复用同一组件，停用即移除入口、无宿主备用面 |
 | Cordis 回合评审面板 | `apps/desktop/src/plugins/panel-review/index.ts`（`panel.tab.review`） | 同文件头部；宿主经 `review` 通道注入会话 entries、回合定位请求与打开文件回调，停用即移除入口、无宿主备用面 |
-| Cordis 轨迹面板 | `apps/desktop/src/plugins/panel-trajectory/index.ts`（`panel.tab.trajectory`） | 同文件头部；宿主经 `trajectory` 通道注入 entries 窗口、历史分页与分支导航回调，turn-map 数据派生仍由宿主 lib 共享，停用即移除入口、无宿主备用面 |
+| Cordis 轨迹面板 | `apps/desktop/src/plugins/panel-trajectory/index.ts`（`panel.tab.trajectory`） | 同文件头部；宿主经 `trajectory` 通道注入 entries 窗口、历史分页与分支导航回调，turn-map 数据派生在 client-core 共享，停用即移除入口、无宿主备用面 |
 | Cordis 看板页 | `apps/desktop/src/plugins/board-page/index.ts`（keyed `main`，key `board`） | 同文件头部；宿主经 page 通道注入返回/跳转消费/对话创建，停用即移除目的地（同能力中心）、无宿主备用页 |
 | Cordis 任务中心页 | `apps/desktop/src/plugins/scheduled-tasks/index.ts`（keyed `main`，key `scheduled`） | 同文件头部；宿主经 page 通道注入返回/预选任务/打开会话，停用即移除目的地（同能力中心）、无宿主备用页；二级面板仍独立贡献 |
 | Cordis PR 看板页 | `apps/desktop/src/plugins/pr-board/index.ts`（keyed `main`，key `prboard`） | 同文件头部；宿主经 page 通道注入返回，看板项目记忆归本面，停用即移除目的地（同能力中心）、无宿主备用页 |

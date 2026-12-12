@@ -30,6 +30,9 @@
 			],
 			"@musepi/client-ui-sidebar/src/*": [
 				"./../../packages/client/ui-sidebar/src/*"
+			],
+			"@musepi/client-ui-conversation/src/*": [
+				"./../../packages/client/ui-conversation/src/*"
 			]
 		}
 	}

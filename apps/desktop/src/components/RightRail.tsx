@@ -11,12 +11,13 @@ import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } 
 import { CSS } from "@dnd-kit/utilities";
 import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t } from "@musepi/client-core";
+import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
+import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { bindingKeys, Icon, type IconName, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { restrictToYAxis } from "@musepi/client-ui-settings-form";
 import { PanelRightClose as PanelRightCloseIconData, PanelRightOpen as PanelRightOpenIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
 import {
 	RIGHT_RAIL_SLOT,
 	SlotComponentHost,
@@ -35,7 +36,6 @@ import {
 	writeHiddenSurfaces,
 	writeSurfaceOrder,
 } from "../lib/surfaces/registry";
-import { ContextMenu } from "./ContextMenu";
 import { FillWipeIcon } from "./FillWipeIcon";
 import { RailTooltip } from "./RailTooltip";
 

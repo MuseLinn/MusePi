@@ -1,13 +1,18 @@
 import { t, tLoose } from "@musepi/client-core";
-import { Icon, type IconName } from "@musepi/client-ui-primitives";
-import type { ReactNode } from "react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { timeFormatOptions } from "../lib/appearance";
-import { type TurnEventRow, turnEventRows, turnFacts, turnJumpEntryId, turnPreview } from "../lib/turn-map-facts";
-import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
-import { durationText, TimelineOverview, type TimelineRange } from "./TimelineOverview";
-import { type RoundDurationMap, type TrajectoryEvent, trajectoryTurnKey } from "./trajectory-data";
-import { createTrajectoryDeriveCache, deriveTrajectoryTree } from "./trajectory-derive";
+import { timeFormatOptions } from "@musepi/client-core/src/lib/appearance";
+import {
+	type RoundDurationMap,
+	type TrajectoryEvent,
+	trajectoryTurnKey,
+} from "@musepi/client-core/src/lib/trajectory-data";
+import { createTrajectoryDeriveCache, deriveTrajectoryTree } from "@musepi/client-core/src/lib/trajectory-derive";
+import {
+	type TurnEventRow,
+	turnEventRows,
+	turnFacts,
+	turnJumpEntryId,
+	turnPreview,
+} from "@musepi/client-core/src/lib/turn-map-facts";
 import {
 	arrowTriangle,
 	edgePathD,
@@ -19,7 +24,12 @@ import {
 	type TurnMapNode,
 	turnDisplayLabel,
 	visibleTurnMapNodes,
-} from "./turn-map-layout";
+} from "@musepi/client-core/src/lib/turn-map-layout";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
+import type { ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
+import { durationText, TimelineOverview, type TimelineRange } from "./TimelineOverview";
 
 /**
  * 轮级会话地图:投影单位 = 轮(与折叠/导航/轨迹同一 isTurnStart 口径)。

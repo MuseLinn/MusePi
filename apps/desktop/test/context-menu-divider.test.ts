@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isDividerOnly } from "../src/components/ContextMenu";
+import { isDividerOnly } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 
 /**
  * Issue #13 — the project folder context menu inserted a bare `{ divider: true }`

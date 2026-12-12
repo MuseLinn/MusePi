@@ -1,13 +1,13 @@
 import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
+import { resolveNativeFilePath, type WorkspaceEntry } from "@musepi/client-core/src/lib/file-workspace";
+import { addFileToChat, addToChatUnavailableReason } from "@musepi/client-ui-composer/src/composer/add-to-chat";
+import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { FileText, Folder } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { resolveNativeFilePath, type WorkspaceEntry } from "@musepi/client-core/src/lib/file-workspace";
-import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
-import { addFileToChat, addToChatUnavailableReason } from "@musepi/client-ui-composer/src/composer/add-to-chat";
-import { FadeScroll } from "@musepi/client-ui-primitives/client";
 
 /** A searchable, non-modal directory menu anchored to its breadcrumb segment.
  * Directories navigate in place; files open a tab and dismiss the menu.
