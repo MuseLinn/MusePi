@@ -2,13 +2,16 @@ import { Markdown, t, useLocale } from "@musepi/client-core";
 import { DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
+	checkUpdates,
 	downloadUpdate,
 	flashUpdateAttention,
 	getUpdateNotes,
 	getUpdateState,
 	onUpdateState,
 	openExternalUrl,
+	type UpdateCheckResult,
 	type UpdateErrorInfo,
+	type UpdaterState,
 } from "../lib/electron";
 import { localizeUpdateNotes } from "../lib/update-notes";
 import {
@@ -47,7 +50,14 @@ const NUDGE_CHECK_INTERVAL_MS = 30_000;
 export function UpdateDialog(): ReactNode {
 	const locale = useLocale();
 	const [open, setOpen] = useState(false);
-	const [mode, setMode] = useState<"reboot" | "failure">("reboot");
+	const [mode, setMode] = useState<"reboot" | "failure" | "manual">("reboot");
+	// Manual mode (rail account menu → musepi-open-update): latest updater
+	// snapshot + the checkUpdates result it triggered, so the card can show
+	// up-to-date / available / progress without waiting for a push.
+	const [snap, setSnap] = useState<UpdaterState | null>(null);
+	const [checkResult, setCheckResult] = useState<UpdateCheckResult | null>(null);
+	const [checking, setChecking] = useState(false);
+	const snapRef = useRef<UpdaterState | null>(null);
 	const [failureInfo, setFailureInfo] = useState<UpdateErrorInfo | null>(null);
 	const [version, setVersion] = useState<string | null>(null);
 	const [notes, setNotes] = useState<string | null>(null);
@@ -68,11 +78,15 @@ export function UpdateDialog(): ReactNode {
 		void getUpdateState().then(s => {
 			if (!s) return;
 			statusRef.current = s.status;
+			snapRef.current = s;
+			setSnap(s);
 			if (s.version) setVersion(s.version);
 			if (s.status === "downloaded") downloadedAtRef.current = Date.now();
 		});
 
 		const unsubState = onUpdateState(s => {
+			snapRef.current = s;
+			setSnap(s);
 			if (s.version) setVersion(s.version);
 			if (s.error?.kind.startsWith("install")) {
 				lastInstallErrorRef.current = s.error;
@@ -119,6 +133,28 @@ export function UpdateDialog(): ReactNode {
 			unsubState();
 			unsubUx();
 		};
+	}, []);
+
+	// Manual open (rail account menu): show the card now; when nothing is in
+	// flight, run a check so the idle/available/uptodate states are honest.
+	useEffect(() => {
+		const onOpen = (): void => {
+			setMode("manual");
+			setOpen(true);
+			const status = snapRef.current?.status;
+			if (!status || status === "idle" || status === "error") {
+				setChecking(true);
+				void checkUpdates()
+					.then(r => {
+						setCheckResult(r ?? null);
+						if (r?.latest) setVersion(r.latest);
+					})
+					.catch(() => setCheckResult(null))
+					.finally(() => setChecking(false));
+			}
+		};
+		window.addEventListener("musepi-open-update", onOpen);
+		return () => window.removeEventListener("musepi-open-update", onOpen);
 	}, []);
 
 	// ≥10-min downloaded nudge: fire once per downloaded episode, only while
@@ -185,6 +221,46 @@ export function UpdateDialog(): ReactNode {
 		close();
 	};
 
+	// Manual-mode phase derivation: live snapshot first, the check it fired
+	// second (a completed check with newer=true is "available" until the
+	// main process pushes that state).
+	const manualStatus = snap?.status ?? "idle";
+	const manualVersion = snap?.version ?? checkResult?.latest ?? version ?? "";
+	const manualAvailable = manualStatus === "available" || (manualStatus === "idle" && checkResult?.newer === true);
+	const manualBusy =
+		mode === "manual" &&
+		(checking ||
+			manualStatus === "checking" ||
+			manualStatus === "preparing" ||
+			manualStatus === "downloading" ||
+			manualStatus === "verifying");
+	const manualBody =
+		manualStatus === "downloaded"
+			? t("update.updateReadyBody", { version: manualVersion })
+			: manualAvailable
+				? t("update.updateAvailableBody", { version: manualVersion })
+				: manualStatus === "preparing"
+					? t("update.preparingUpdate")
+					: manualStatus === "verifying"
+						? t("update.verifyingUpdate")
+						: manualStatus === "downloading"
+							? t("update.downloadingPercent", { percent: Math.round(snap?.progress?.percent ?? 0) })
+							: manualStatus === "error" && snap?.error
+								? t(UPDATE_ERROR_BODY_KEYS[snap.error.kind])
+								: checking || manualStatus === "checking"
+									? t("update.checkingNow")
+									: t("update.upToDate");
+
+	// Manual primary action (shared by the button row and Enter below).
+	const manualPrimary = (): void => {
+		if (manualStatus === "downloaded") {
+			void doInstall();
+		} else if (manualAvailable) {
+			close();
+			void downloadUpdate();
+		}
+	};
+
 	// Enter = primary action while the card is up (confirm-class contract),
 	// unless a button already holds focus (its own click would double-fire)
 	// or the install grace window has everything locked.
@@ -195,22 +271,27 @@ export function UpdateDialog(): ReactNode {
 			if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === "BUTTON") return;
 			e.preventDefault();
 			e.stopPropagation();
-			if (mode === "reboot") void doInstall();
+			if (mode === "reboot" || (mode === "manual" && manualStatus === "downloaded")) void doInstall();
+			else if (mode === "manual") manualPrimary();
 			else retry();
 		};
 		document.addEventListener("keydown", onKey, true);
 		return () => document.removeEventListener("keydown", onKey, true);
-	}, [open, mode, failureInfo]);
+	}, [open, mode, failureInfo, manualStatus, manualAvailable]);
 
 	const failedInstall = mode === "failure" && failureInfo?.kind.startsWith("install");
 	const title =
-		mode === "reboot"
+		mode === "reboot" || (mode === "manual" && manualStatus === "downloaded")
 			? t("update.updateReadyTitle")
-			: t(failedInstall ? "update.updateFailedTitleInstall" : "update.updateFailedTitleDownload");
+			: mode === "manual"
+				? t("update.manualTitle")
+				: t(failedInstall ? "update.updateFailedTitleInstall" : "update.updateFailedTitleDownload");
 	const body =
 		mode === "reboot"
 			? t("update.updateReadyBody", { version: version ?? "" })
-			: t(UPDATE_ERROR_BODY_KEYS[failureInfo?.kind ?? "install"]);
+			: mode === "manual"
+				? manualBody
+				: t(UPDATE_ERROR_BODY_KEYS[failureInfo?.kind ?? "install"]);
 	const localizedNotes = notes ? localizeUpdateNotes(notes, locale) : null;
 
 	// DialogFrame is ALWAYS rendered (never conditionally mounted) — it owns
@@ -225,7 +306,9 @@ export function UpdateDialog(): ReactNode {
 			morphKey={`${mode}:${failureInfo?.kind ?? ""}:${installing}:${localizedNotes ? "notes" : ""}`}
 		>
 			<h3 className="text-base font-semibold">{title}</h3>
-			{mode === "reboot" && version && <div className="mt-1 text-sm opacity-70">v{version}</div>}
+			{((mode === "reboot" && version) || (mode === "manual" && manualVersion)) && (
+				<div className="mt-1 text-sm opacity-70">v{mode === "manual" ? manualVersion : version}</div>
+			)}
 			<p className="mt-2 text-sm">{body}</p>
 			{localizedNotes && (
 				<div className="mt-2 max-h-28 overflow-y-auto text-sm opacity-80">
@@ -256,13 +339,21 @@ export function UpdateDialog(): ReactNode {
 								{t("settings.goDownload")}
 							</button>
 						)}
-						<button
-							type="button"
-							className="gui-btn gui-btn-primary"
-							onClick={() => (mode === "reboot" ? void doInstall() : retry())}
-						>
-							{mode === "reboot" ? t("settings.restartNow") : t("settings.retry")}
-						</button>
+						{mode === "manual" ? (
+							!manualBusy && (manualStatus === "downloaded" || manualAvailable) ? (
+								<button type="button" className="gui-btn gui-btn-primary" onClick={manualPrimary}>
+									{manualStatus === "downloaded" ? t("settings.restartNow") : t("settings.downloadUpdate")}
+								</button>
+							) : null
+						) : (
+							<button
+								type="button"
+								className="gui-btn gui-btn-primary"
+								onClick={() => (mode === "reboot" ? void doInstall() : retry())}
+							>
+								{mode === "reboot" ? t("settings.restartNow") : t("settings.retry")}
+							</button>
+						)}
 					</>
 				)}
 			</div>

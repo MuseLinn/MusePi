@@ -4,6 +4,7 @@ import type { IconName } from "@musepi/client-ui-primitives";
 import { Icon } from "@musepi/client-ui-primitives";
 import { type IconInput, MorphIcon } from "morphicons/react";
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { getUpdateState, onUpdateState, type UpdaterState } from "../lib/electron";
 import { type GitUser, readGitUser } from "../lib/git-user";
 import { useSlidingThumb } from "../lib/use-sliding-thumb";
 import { onUserAvatarChanged, readUserAvatarPrefs, type UserAvatarPrefs } from "../lib/user-avatar";
@@ -229,6 +230,37 @@ export function UserAccountButton({
 	const user = useGitUser(rpc, cwd);
 	const label = t("general.accountMenu");
 	const close = (): void => setOpen(false);
+	// Persistent update row (OpenMausBot profile-menu parity): the toast can
+	// be dismissed, the account menu cannot lose the update. Phase label and
+	// the face badge both derive from the live main-process updater state;
+	// every row opens the manual update dialog (musepi-open-update).
+	const [upd, setUpd] = useState<UpdaterState | null>(null);
+	useEffect(() => {
+		let cancelled = false;
+		void getUpdateState().then(s => {
+			if (!cancelled && s) setUpd(s);
+		});
+		const unsub = onUpdateState(setUpd);
+		return () => {
+			cancelled = true;
+			unsub();
+		};
+	}, []);
+	const updStatus = upd?.status ?? "idle";
+	const updLabel =
+		updStatus === "downloaded"
+			? t("update.restartToVersion", { version: upd?.version ?? "" })
+			: updStatus === "available"
+				? t("update.updateAvailableTo", { version: upd?.version ?? "" })
+				: updStatus === "checking"
+					? t("update.checkingNow")
+					: updStatus === "preparing"
+						? t("update.preparingUpdate")
+						: updStatus === "verifying"
+							? t("update.verifyingUpdate")
+							: updStatus === "downloading"
+								? t("update.downloadingPercent", { percent: Math.round(upd?.progress?.percent ?? 0) })
+								: t("settings.checkUpdates");
 	return (
 		<div className="gui-account">
 			<button
@@ -247,6 +279,7 @@ export function UserAccountButton({
 				<span className="gui-account-face">
 					<UserAvatar rpc={rpc} cwd={cwd} />
 					<span className={`gui-account-dot${connected ? " gui-account-dot--on" : ""}`} aria-hidden="true" />
+					{updStatus === "downloaded" && <span className="gui-account-update-dot" aria-hidden="true" />}
 				</span>
 				{/* The wide rail names every row; this one had no text at all, so it
 				 * read as an anonymous avatar while its neighbours were labelled. */}
@@ -263,6 +296,17 @@ export function UserAccountButton({
 					<div className="gui-account-name">{user?.name || t("general.user")}</div>
 					{user?.email ? <div className="gui-account-mail">{user.email}</div> : null}
 				</div>
+				<button
+					type="button"
+					className="gui-menu-item"
+					onClick={() => {
+						close();
+						window.dispatchEvent(new CustomEvent("musepi-open-update"));
+					}}
+				>
+					<Icon name="download" className="h-3.5 w-3.5" />
+					<span>{updLabel}</span>
+				</button>
 				<button
 					type="button"
 					className="gui-menu-item"

@@ -1060,6 +1060,18 @@ function AppInner(): ReactNode {
 		petPushRef.current?.();
 	}, [sessionMeta]);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
+	// Last-opened session persists across app restarts (boot restore below
+	// reopens it through the same scheduler reconnect uses). Written on
+	// selection, never cleared on deselect — going "home" is a view, and
+	// the boot restore verifies the id still exists before opening.
+	useEffect(() => {
+		if (!selectedId) return;
+		try {
+			localStorage.setItem("musepi-gui-active-session", selectedId);
+		} catch {
+			// storage unavailable — restore is best-effort
+		}
+	}, [selectedId]);
 	/** 当前会话的父会话（「父级」返回按钮数据源）：侧栏树中
 	 *  选中节点的父节点。fork 与子代理会话均可返回;无父 = null。 */
 	const activeParentSession = useMemo(() => {
@@ -2568,6 +2580,50 @@ function AppInner(): ReactNode {
 			clearInterval(timer);
 		};
 	}, [rpc, syncUnread, refreshSessions]);
+
+	// Boot restore: reopen the session that was open when the app last quit,
+	// once the session list proves it still exists (an unfinished/interrupted
+	// run reopens on its journaled transcript — the in-flight generation is
+	// gone with the old process, the conversation and drafts are not).
+	// Skipped in the mini window (it has its own deep-link session) and when
+	// a session is already selected by faster boot paths.
+	useEffect(() => {
+		if (!rpc || status !== "open" || isMini) return;
+		let persisted: string | null = null;
+		try {
+			persisted = localStorage.getItem("musepi-gui-active-session");
+		} catch {
+			return;
+		}
+		if (!persisted || selectedIdRef.current) return;
+		let stopped = false;
+		const timer = setInterval(() => {
+			if (stopped || selectedIdRef.current) {
+				clearInterval(timer);
+				return;
+			}
+			const meta = sessionMetaRef.current;
+			if (meta.has(persisted)) {
+				clearInterval(timer);
+				restoreSessionRef.current(persisted);
+			} else if (meta.size > 0) {
+				// List loaded and the session is gone (deleted elsewhere):
+				// forget the stale id instead of retrying every launch.
+				clearInterval(timer);
+				try {
+					localStorage.removeItem("musepi-gui-active-session");
+				} catch {
+					// ignore
+				}
+			}
+		}, 500);
+		const timeout = setTimeout(() => clearInterval(timer), 30_000);
+		return () => {
+			stopped = true;
+			clearInterval(timer);
+			clearTimeout(timeout);
+		};
+	}, [rpc, status, isMini]);
 
 	const connect = useCallback(
 		/** Connect to the first reachable candidate; resolves with the endpoint that answered. */

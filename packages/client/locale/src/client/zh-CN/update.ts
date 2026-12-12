@@ -37,6 +37,14 @@ export const update = {
 	// 下载末段相位文案（§3.3-1 阶梯语义）。
 	"update.preparingUpdate": "正在准备更新…",
 	"update.verifyingUpdate": "正在校验安装包…",
+	// Rail 账户菜单更新行 + 手动打开的更新卡（musepi-open-update）。
+	"update.updateAvailableTo": "更新到 {version}",
+	"update.restartToVersion": "重启并更新到 {version}",
+	"update.downloadingPercent": "正在下载更新… {percent}%",
+	"update.manualTitle": "软件更新",
+	"update.upToDate": "已是最新版本",
+	"update.checkingNow": "正在检查更新…",
+	"update.updateAvailableBody": "新版本 {version} 已准备好下载。",
 	"update ready title": "更新已就绪",
 	"update ready body": "新版本 {version} 已下载完成，重启应用即可完成安装。",
 	"update failed title download": "更新下载失败",

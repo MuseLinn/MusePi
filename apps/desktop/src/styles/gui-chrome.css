@@ -710,6 +710,19 @@
 	bottom: -2px;
 }
 
+/* Update-ready badge on the account face: accent dot at the opposite corner
+ * from the presence dot, shown only while an update awaits restart. */
+.gui-account-update-dot {
+	position: absolute;
+	inset-inline-start: -2px;
+	top: -2px;
+	width: 8px;
+	height: 8px;
+	border-radius: 999px;
+	background: var(--color-accent, #d97757);
+	box-shadow: 0 0 0 2px var(--color-panel, #fff);
+}
+
 @keyframes gui-rail-label-in {
 	from {
 		opacity: 0;

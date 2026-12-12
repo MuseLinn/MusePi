@@ -35,6 +35,14 @@ export const update = {
 	// 下载末段相位文案（§3.3-1 阶梯语义）。
 	"update.preparingUpdate": "Preparing update…",
 	"update.verifyingUpdate": "Verifying package…",
+	// Rail account-menu update row + manually opened update card.
+	"update.updateAvailableTo": "Update to {version}",
+	"update.restartToVersion": "Restart and update to {version}",
+	"update.downloadingPercent": "Downloading update… {percent}%",
+	"update.manualTitle": "Software update",
+	"update.upToDate": "You're up to date",
+	"update.checkingNow": "Checking for updates…",
+	"update.updateAvailableBody": "Version {version} is available to download.",
 	"update ready title": "update ready title",
 	"update ready body": "update ready body",
 	"update failed title download": "update failed title download",
