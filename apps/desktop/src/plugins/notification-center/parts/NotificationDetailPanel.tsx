@@ -8,10 +8,12 @@ import { AskCard } from "../../../components/AskCard";
 import { noteCopy } from "../../../lib/note-copy";
 import { subscribePendingAsks } from "../../../lib/notification-asks";
 import { fullNotificationStamp, originIcon, originLabel, severityLabel } from "../../../lib/notification-format";
+import { subscribeGroupSnapshots } from "../../../lib/notification-groups";
 import { subscribePendingLearnings } from "../../../lib/notification-learnings";
 import { subscribeWorkViews } from "../../../lib/notification-works";
 import { approvalRequestOf, type NotificationApprovalHandler } from "./approval-decision";
 import { askRequestOf, type NotificationAskHandler } from "./ask-answer";
+import { groupOf, type NotificationGroupAction, type NotificationGroupHandler } from "./group-action";
 import { learningOf, type NotificationLearningHandler } from "./learning-decision";
 import { type NotificationWorkAction, type NotificationWorkHandler, workOf } from "./work-action";
 
@@ -52,6 +54,7 @@ export function NotificationDetailPanel({
 	onAnswerAsk,
 	onDecideLearning,
 	onActWork,
+	onActGroup,
 	memberAvatar,
 	closeRef,
 }: {
@@ -80,6 +83,9 @@ export function NotificationDetailPanel({
 	/** Act on the delegation a work note names (nudge a blocked worker,
 	 *  cancel/resume/abandon). Absent → the work renders read-only. */
 	onActWork?: NotificationWorkHandler;
+	/** Act on the room a group note names (goal pause/resume/done, release
+	 *  a hold). Absent → the room renders read-only. */
+	onActGroup?: NotificationGroupHandler;
 	/** The sender's face for this note, when the host resolved one. */
 	memberAvatar?(entry: NotificationHistoryEntry): ReactNode;
 	closeRef?: React.RefObject<HTMLButtonElement | null>;
@@ -93,6 +99,8 @@ export function NotificationDetailPanel({
 	const [workBusy, setWorkBusy] = useState(false);
 	const [workError, setWorkError] = useState<string | null>(null);
 	const [workNudge, setWorkNudge] = useState("");
+	const [groupBusy, setGroupBusy] = useState(false);
+	const [groupError, setGroupError] = useState<string | null>(null);
 	// One note's failed press must not print on the next note opened.
 	useEffect(() => {
 		setApprovalError(null);
@@ -103,6 +111,8 @@ export function NotificationDetailPanel({
 		setWorkError(null);
 		setWorkBusy(false);
 		setWorkNudge("");
+		setGroupError(null);
+		setGroupBusy(false);
 	}, [entry.id]);
 	// The ask payload lives in the shell's pending registry; re-render as
 	// asks land and settle so an answered-elsewhere card folds away here too.
@@ -113,6 +123,7 @@ export function NotificationDetailPanel({
 	const [, setActivityTick] = useState(0);
 	useEffect(() => subscribePendingLearnings(() => setActivityTick(n => n + 1)), []);
 	useEffect(() => subscribeWorkViews(() => setActivityTick(n => n + 1)), []);
+	useEffect(() => subscribeGroupSnapshots(() => setActivityTick(n => n + 1)), []);
 	const pendingAsk = onAnswerAsk ? askRequestOf(entry) : null;
 	const answerAsk = (answer: Parameters<NotificationAskHandler>[1]): void => {
 		if (!onAnswerAsk) return;
@@ -164,6 +175,18 @@ export function NotificationDetailPanel({
 			})
 			.catch(() => setWorkError(t("shell.notificationApprovalFailed")))
 			.finally(() => setWorkBusy(false));
+	};
+	const group = onActGroup ? groupOf(entry) : null;
+	const actOnGroup = (action: NotificationGroupAction): void => {
+		if (!onActGroup || groupBusy) return;
+		setGroupBusy(true);
+		setGroupError(null);
+		void onActGroup(entry, action)
+			.then(result => {
+				if (!result.ok) setGroupError(result.reason);
+			})
+			.catch(() => setGroupError(t("shell.notificationApprovalFailed")))
+			.finally(() => setGroupBusy(false));
 	};
 	// The reader's language, resolved once per note: a producer that sent an id
 	// gets its catalog copy here, and everything else keeps its own text.
@@ -276,6 +299,47 @@ export function NotificationDetailPanel({
 							</div>
 						)}
 						{work.reply && <div className="gui-island-work-task">{work.reply}</div>}
+					</div>
+				)}
+				{/* A room: its goal, the autonomous run's turns, and a hold —
+				 * the same record the island goal/hold pods show, acted on
+				 * from the footer. */}
+				{group && (
+					<div className="gui-notification-detail-ask">
+						<div className="gui-island-work-head">
+							<span className="gui-island-work-route">{group.name}</span>
+							<span className="gui-island-work-status">
+								{group.hold
+									? t("agents.groupsHeld")
+									: group.goal
+										? group.goal.status === "paused"
+											? t("general.goalStatusPaused")
+											: group.goal.status === "done"
+												? t("general.goalStatusComplete")
+												: t("general.goalStatusActive")
+										: null}
+							</span>
+						</div>
+						{group.goal && <div className="gui-island-work-task">{group.goal.objective}</div>}
+						{group.goalRun && (
+							<div className="gui-island-work-task">
+								{t("agents.goalRunProgress", {
+									status:
+										group.goalRun.status === "working"
+											? t("agents.workStatusRunning")
+											: group.goalRun.status === "done"
+												? t("agents.workStatusDone")
+												: group.goalRun.status === "failed"
+													? t("agents.workStatusFailed")
+													: group.goalRun.status === "limit"
+														? t("agents.goalRunLimit")
+														: t("general.goalStatusPaused"),
+									turn: String(group.goalRun.turnCount),
+									max: String(group.goalRun.maxTurns),
+								})}
+							</div>
+						)}
+						{group.hold && <div className="gui-island-work-task">{t("agents.groupsHoldHint")}</div>}
 					</div>
 				)}
 				{(safeInternalUrl(entry.url) || entry.actions?.length) && (
@@ -434,6 +498,53 @@ export function NotificationDetailPanel({
 				{work && workError && (
 					<span className="gui-notification-approval-error" role="alert">
 						{workError}
+					</span>
+				)}
+				{/* The room's goal lifecycle and hold release, mirroring the
+				 * island pods' presses over the whole-identity upsert. */}
+				{group?.goal && group.goal.status === "active" && (
+					<button
+						type="button"
+						className="gui-notification-detail-jump gui-notification-approval-btn"
+						disabled={groupBusy}
+						onClick={() => actOnGroup({ type: "goalStatus", status: "paused" })}
+					>
+						{t("general.goalPause")}
+					</button>
+				)}
+				{group?.goal && group.goal.status === "paused" && (
+					<button
+						type="button"
+						className="gui-notification-detail-jump gui-notification-approval-btn"
+						disabled={groupBusy}
+						onClick={() => actOnGroup({ type: "goalStatus", status: "active" })}
+					>
+						{t("general.goalResume")}
+					</button>
+				)}
+				{group?.goal && group.goal.status !== "done" && (
+					<button
+						type="button"
+						className="gui-notification-detail-jump gui-notification-approval-btn"
+						disabled={groupBusy}
+						onClick={() => actOnGroup({ type: "goalStatus", status: "done" })}
+					>
+						{t("general.goalStatusComplete")}
+					</button>
+				)}
+				{group?.hold && (
+					<button
+						type="button"
+						className="gui-notification-detail-jump gui-notification-approval-btn"
+						disabled={groupBusy}
+						onClick={() => actOnGroup({ type: "hold", held: false })}
+					>
+						{t("agents.groupsResume")}
+					</button>
+				)}
+				{group && groupError && (
+					<span className="gui-notification-approval-error" role="alert">
+						{groupError}
 					</span>
 				)}
 				{/* The task, when the note names one: the schedule, its next run and

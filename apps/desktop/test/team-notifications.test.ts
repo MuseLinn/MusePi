@@ -1,6 +1,8 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
+import type { GroupSnapshot } from "../src/lib/notification-groups";
 import {
+	groupTransitions,
 	learningIsNew,
 	startTeamActivityWatcher,
 	type WorkSnapshot,
@@ -65,6 +67,43 @@ describe("workTransition", () => {
 		).toBeNull();
 	});
 
+	it("group transitions: goal done, run limit/failed, fresh hold; pauses silent", () => {
+		const base: GroupSnapshot = {
+			id: "room-1",
+			name: "海报组",
+			goal: { objective: "做完海报", status: "active", updatedAt: 5 },
+			goalRun: { status: "working", coordinatorBotId: "chief", turnCount: 3, maxTurns: 20 },
+		};
+		expect(groupTransitions(base, { ...base, goal: { ...base.goal, status: "done", updatedAt: 9 } }, false)).toEqual(
+			[],
+		);
+		const done = groupTransitions(
+			base,
+			{
+				...base,
+				goal: { ...base.goal, status: "done", updatedAt: 9 },
+				goalRun: { ...base.goalRun, status: "done", turnCount: 7 },
+			},
+			true,
+		);
+		// Goal-done folds the simultaneous run-done into itself.
+		expect(done).toHaveLength(1);
+		expect(done[0]).toMatchObject({ event: "completion", dedupeKey: "group:room-1:goal:done:9" });
+		expect(
+			groupTransitions(base, { ...base, goalRun: { ...base.goalRun, status: "limit", turnCount: 20 } }, true)[0],
+		).toMatchObject({ event: "error", dedupeKey: "group:room-1:run:limit:20" });
+		expect(
+			groupTransitions(base, { ...base, goalRun: { ...base.goalRun, status: "failed", turnCount: 4 } }, true)[0],
+		).toMatchObject({ event: "error", dedupeKey: "group:room-1:run:failed:4" });
+		expect(groupTransitions(base, { ...base, hold: true }, true)[0]).toMatchObject({
+			event: "question",
+			dedupeKey: "group:room-1:hold",
+		});
+		// Own presses stay silent: pause, resume, release.
+		expect(groupTransitions(base, { ...base, goal: { ...base.goal, status: "paused" } }, true)).toEqual([]);
+		expect(groupTransitions({ ...base, hold: true }, base, true)).toEqual([]);
+	});
+
 	it("learningIsNew gates on the seed and the seen set", () => {
 		expect(learningIsNew(new Set(), "writer:learn-a", false)).toBe(false);
 		expect(learningIsNew(new Set(), "writer:learn-a", true)).toBe(true);
@@ -119,6 +158,16 @@ describe("startTeamActivityWatcher", () => {
 				},
 			],
 		};
+		const groups: Array<Record<string, unknown>> = [
+			{
+				id: "room-1",
+				name: "海报组",
+				memberIds: ["chief", "writer"],
+				goal: { objective: "做完海报", status: "active", byBotId: "chief", updatedAt: 5 },
+				goalRun: { status: "working", coordinatorBotId: "chief", turnCount: 3, maxTurns: 20 },
+				sessionId: "sess-room",
+			},
+		];
 		const rpc = {
 			request: async (method: string, params?: { id?: string }) => {
 				if (method === "bot.list")
@@ -127,6 +176,7 @@ describe("startTeamActivityWatcher", () => {
 						{ id: "writer", name: "Writer" },
 					];
 				if (method === "bot.works") return works;
+				if (method === "group.list") return groups;
 				if (method === "bot.learnings") return learnings[params?.id ?? ""] ?? [];
 				throw new Error(`unexpected ${method}`);
 			},
@@ -165,6 +215,21 @@ describe("startTeamActivityWatcher", () => {
 			});
 			await new Promise(resolve => setTimeout(resolve, 120));
 			expect(notes.length).toBe(2);
+
+			// The room goal finishing raises its completion note with the
+			// room session attached for the jump.
+			groups[0] = {
+				...groups[0],
+				goal: { objective: "做完海报", status: "done", byBotId: "chief", updatedAt: 42 },
+				goalRun: { status: "done", coordinatorBotId: "chief", turnCount: 7, maxTurns: 20 },
+			};
+			await waitFor(() => notes.length === 3);
+			expect(notes[2]).toMatchObject({
+				event: "completion",
+				dedupeKey: "group:room-1:goal:done:42",
+				meta: { groupId: "room-1", member: "chief", memberLabel: "Chief" },
+				sessionId: "sess-room",
+			});
 		} finally {
 			stop();
 		}

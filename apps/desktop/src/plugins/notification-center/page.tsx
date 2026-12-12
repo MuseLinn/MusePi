@@ -26,6 +26,7 @@ import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { decideNotificationApproval } from "./parts/approval-decision";
 import { answerNotificationAsk } from "./parts/ask-answer";
 import { useMemberAvatarResolver } from "./parts/BotMemberFace";
+import { actOnNotificationGroup } from "./parts/group-action";
 import { decideNotificationLearning } from "./parts/learning-decision";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
@@ -72,6 +73,10 @@ function NotificationInbox({
 	const onActWork = rpc
 		? (entry: NotificationHistoryEntry, action: Parameters<typeof actOnNotificationWork>[2]) =>
 				actOnNotificationWork(rpc, entry, action)
+		: undefined;
+	const onActGroup = rpc
+		? (entry: NotificationHistoryEntry, action: Parameters<typeof actOnNotificationGroup>[2]) =>
+				actOnNotificationGroup(rpc, entry, action)
 		: undefined;
 	const memberAvatar = useMemberAvatarResolver(rpc);
 	const locale = useLocale();
@@ -363,6 +368,7 @@ function NotificationInbox({
 							onAnswerAsk={onAnswerAsk}
 							onDecideLearning={onDecideLearning}
 							onActWork={onActWork}
+							onActGroup={onActGroup}
 							memberAvatar={memberAvatar}
 						/>
 					</div>

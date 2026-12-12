@@ -1,4 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
+import { type GroupSnapshot, registerGroupSnapshot, unregisterGroupSnapshot } from "./notification-groups";
 import {
 	type PendingLearningEntry,
 	registerPendingLearning,
@@ -12,11 +13,13 @@ import { dispatchNotification, type NotifyEvent } from "./notify";
  *
  * The island shows one session's live activity (works, learnings, goals) —
  * but only in that session's chat. This watcher polls the same daemon reads
- * (`bot.list`, `bot.works`, `bot.learnings`) for the whole team and raises a
- * stamped centre note the moment something starts waiting on the person or
- * settles: a bot proposes a learning skill (approve/reject in the centre,
- * same queue the island pod gates), a delegation blocks on a question
- * (nudge from the centre), a delegation finishes or fails. Identity rides
+ * (`bot.list`, `bot.works`, `bot.learnings`, `group.list`) for the whole
+ * team and raises a stamped centre note the moment something starts waiting
+ * on the person or settles: a bot proposes a learning skill
+ * (approve/reject in the centre, same queue the island pod gates), a
+ * delegation blocks on a question (nudge from the centre), a delegation
+ * finishes or fails, a room goal completes, a goal run spends its turns or
+ * fails, a room is held. Identity rides
  * in `meta` exactly like an approval's (`member` = the bot the note is
  * about, so the feed faces it; `learningId`/`workId` = the actionable id),
  * and the payloads sit in the notification registries so the detail panel
@@ -145,10 +148,67 @@ export function learningIsNew(seen: ReadonlySet<string>, learningId: string, see
 	return seeded && !seen.has(learningId);
 }
 
+/**
+ * The notes a room transition earns: a finished goal, a run that spent its
+ * turns or failed, a fresh hold. Pauses and resumes are the person's own
+ * presses (island pod, room settings) and stay silent; a run that ended
+ * done alongside the goal's own done transition folds into the goal note.
+ */
+export function groupTransitions(
+	prev: GroupSnapshot | undefined,
+	next: GroupSnapshot,
+	seeded: boolean,
+): ActivityTransition[] {
+	if (!seeded) return [];
+	const out: ActivityTransition[] = [];
+	const goalDone = prev?.goal?.status !== undefined && prev.goal.status !== "done" && next.goal?.status === "done";
+	if (goalDone) {
+		out.push({
+			event: "completion",
+			dedupeKey: `group:${next.id}:goal:done:${next.goal?.updatedAt ?? 0}`,
+			details: next.goal?.objective ?? next.name,
+			lastMessage: next.goal?.objective ?? next.name,
+		});
+	}
+	const runStatus = next.goalRun?.status;
+	const prevRunStatus = prev?.goalRun?.status;
+	if (runStatus === "limit" && prevRunStatus !== "limit") {
+		out.push({
+			event: "error",
+			dedupeKey: `group:${next.id}:run:limit:${next.goalRun?.turnCount ?? 0}`,
+			details: next.goal?.objective ?? next.name,
+			lastMessage: next.goal?.objective ?? next.name,
+		});
+	} else if (runStatus === "failed" && prevRunStatus !== "failed") {
+		out.push({
+			event: "error",
+			dedupeKey: `group:${next.id}:run:failed:${next.goalRun?.turnCount ?? 0}`,
+			details: next.goal?.objective ?? next.name,
+			lastMessage: next.goal?.objective ?? next.name,
+		});
+	} else if (runStatus === "done" && prevRunStatus !== "done" && !goalDone) {
+		out.push({
+			event: "completion",
+			dedupeKey: `group:${next.id}:run:done:${next.goalRun?.turnCount ?? 0}`,
+			details: next.goal?.objective ?? next.name,
+			lastMessage: next.goal?.objective ?? next.name,
+		});
+	}
+	if (next.hold === true && prev?.hold !== true) {
+		out.push({
+			event: "question",
+			dedupeKey: `group:${next.id}:hold`,
+			details: next.goal?.objective ?? next.name,
+			lastMessage: next.name,
+		});
+	}
+	return out;
+}
+
 type DispatchSink = (
 	event: NotifyEvent,
 	ctx: { lastMessage: string },
-	opts: { meta?: Readonly<Record<string, string>>; details?: string; dedupeKey?: string },
+	opts: { meta?: Readonly<Record<string, string>>; details?: string; dedupeKey?: string; sessionId?: string },
 ) => void;
 
 const defaultDispatch: DispatchSink = (event, ctx, opts) => dispatchNotification(event, ctx, opts);
@@ -163,11 +223,23 @@ export function startTeamActivityWatcher(
 	let seeded = false;
 	const seenLearnings = new Set<string>();
 	const workById = new Map<string, WorkSnapshot>();
+	const groupById = new Map<string, GroupSnapshot>();
 
 	const tick = async (): Promise<void> => {
 		if (stopped) return;
 		try {
 			const bots = ((await rpc.request("bot.list", {})) as BotRow[] | undefined) ?? [];
+			// A deleted bot's pending learnings leave the seen set and the
+			// registry with it — its queue file went with the identity, and
+			// a stale payload could only ever error on decide.
+			const liveBotIds = new Set(bots.map(bot => bot.id));
+			for (const key of [...seenLearnings]) {
+				const botId = key.slice(0, key.indexOf(":"));
+				if (!liveBotIds.has(botId)) {
+					seenLearnings.delete(key);
+					unregisterPendingLearning(botId, key.slice(botId.length + 1));
+				}
+			}
 			const works = ((await rpc.request("bot.works", {})) as IslandWorkView[] | undefined) ?? [];
 
 			const liveWorkIds = new Set<string>();
@@ -251,6 +323,41 @@ export function startTeamActivityWatcher(
 					}
 				}
 			}
+			const groups = ((await rpc.request("group.list", {})) as GroupSnapshot[] | undefined) ?? [];
+			const botNameById = new Map(bots.map(bot => [bot.id, bot.name]));
+			const liveGroupIds = new Set<string>();
+			for (const group of groups) {
+				liveGroupIds.add(group.id);
+				registerGroupSnapshot(group);
+				const transitions = groupTransitions(groupById.get(group.id), group, seeded);
+				groupById.set(group.id, group);
+				for (const transition of transitions) {
+					const member = group.goal?.byBotId ?? group.goalRun?.coordinatorBotId;
+					dispatch(
+						transition.event,
+						{ lastMessage: transition.lastMessage },
+						{
+							meta: {
+								groupId: group.id,
+								...(member ? { member } : {}),
+								...(member && botNameById.get(member)
+									? { memberLabel: botNameById.get(member) as string }
+									: {}),
+							},
+							details: transition.details,
+							dedupeKey: transition.dedupeKey,
+							...(group.sessionId ? { sessionId: group.sessionId } : {}),
+						},
+					);
+				}
+			}
+			for (const id of [...groupById.keys()]) {
+				if (!liveGroupIds.has(id)) {
+					groupById.delete(id);
+					unregisterGroupSnapshot(id);
+				}
+			}
+
 			seeded = true;
 		} catch {
 			// A failed poll retries next cycle; the registries keep the
