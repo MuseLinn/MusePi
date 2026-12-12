@@ -841,4 +841,36 @@ describe("PrCenter issue workspace", () => {
 		await act(async () => item.click());
 		expect(switched).toBe("/other");
 	});
+
+	test("AI summary is manual-only: no call on open, one call on click, cached after", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		const detail = prFixture(7, { title: "Ship it" });
+		const calls: Call[] = [];
+		const request = (method: string, params?: Record<string, unknown>): Promise<unknown> => {
+			calls.push({ method, params });
+			if (method === "github.prStatus") return Promise.resolve({ pr: null });
+			if (method === "github.prs") return Promise.resolve({ prs: [detail] });
+			if (method === "github.prView") return Promise.resolve({ pr: detail });
+			if (method === "github.summary") return Promise.resolve({ summary: "**TL;DR** ready to merge" });
+			return Promise.resolve({});
+		};
+		const rpc = { request } as unknown as RpcClient;
+		await render(rpc);
+		// Opening the detail must not spend a token.
+		expect(calls.filter(call => call.method === "github.summary").length).toBe(0);
+		const generate = [...host.querySelectorAll<HTMLButtonElement>(".gui-pr-ai-summary button")].find(b =>
+			b.textContent.includes("Generate summary"),
+		)!;
+		await act(async () => generate.click());
+		await flush();
+		expect(calls.filter(call => call.method === "github.summary")).toEqual([
+			{ method: "github.summary", params: { cwd: "/repo", kind: "pr", number: 7 } },
+		]);
+		expect(host.querySelector(".gui-pr-ai-summary-body")?.textContent).toContain("TL;DR");
+
+		await remount(rpc);
+		// Cached summary renders from localStorage — no second call.
+		expect(host.querySelector(".gui-pr-ai-summary-body")?.textContent).toContain("TL;DR");
+		expect(calls.filter(call => call.method === "github.summary").length).toBe(1);
+	});
 });

@@ -120,6 +120,7 @@ const scenarios = {
 					list: ".gui-pr-list",
 				}),
 				rows: countAll(body, ".gui-pr-list-row"),
+				aiGenerate: countAll(body, ".gui-pr-ai-summary button"),
 				checkItems: countAll(body, ".gui-pr-check-item"),
 				checkToggles: countAll(body, ".gui-pr-checks-toggle"),
 				labelChips: countAll(body, ".gui-pr-label-chip"),
@@ -133,6 +134,10 @@ const scenarios = {
 			title: { "box.h": { min: 24 } },
 			// Open scope: the draft is in the fetch but not in this list.
 			rows: 2,
+			// AI summary is manual-only: on open there is exactly the
+			// generate button and no generated text (and no RPC — the
+			// unit test locks the no-call-on-mount half).
+			aiGenerate: 1,
 			// The flat duplicate rollup list is gone; the single toggle list
 			// is the only CI rendering.
 			checkItems: 0,

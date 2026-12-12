@@ -4186,6 +4186,10 @@ export class DaemonServer {
 				// 实现归 GitHubService（github.* 面语义不变）。
 				return this.#services.get<GitHubService>("github").prComment(params ?? {});
 			}
+			case "github.summary": {
+				// 手动触发的 AI 摘要（编译归 GitHubService；模型未配置时直接报错，不拉 gh）。
+				return this.#services.get<GitHubService>("github").summary(params ?? {});
+			}
 			case "github.authStatus": {
 				// 实现归 GitHubService（github.* 面语义不变）。
 				return this.#services.get<GitHubService>("github").authStatus(params ?? {});

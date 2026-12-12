@@ -740,6 +740,111 @@ function splitCsv(raw: string): string[] {
 		.filter(s => s !== "");
 }
 
+/**
+ * Manual AI summary card (reference board's AI 摘要 slot, without its
+ * spend-on-open behaviour): mounting renders only the generate button —
+ * no RPC, no token. Clicking calls `github.summary` once; the result is
+ * cached per repo+item stamped with the item's updatedAt, so revisiting
+ * the detail is free and a stale summary never poses as current.
+ */
+function AiSummaryCard({
+	rpc,
+	cwd,
+	kind,
+	number,
+	stamp,
+}: {
+	rpc: RpcClient;
+	cwd: string;
+	kind: "pr" | "issue";
+	number: number;
+	stamp: string;
+}): ReactNode {
+	const storageKey = repoKey(cwd, `${kind}-ai-summary-${number}`);
+	const [text, setText] = useState<string | null>(() => {
+		try {
+			const raw = readStorage(storageKey);
+			if (!raw) return null;
+			const parsed = JSON.parse(raw) as { stamp?: unknown; text?: unknown };
+			return parsed.stamp === stamp && typeof parsed.text === "string" && parsed.text ? parsed.text : null;
+		} catch {
+			return null;
+		}
+	});
+	const [loading, setLoading] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const generate = (): void => {
+		if (loading) return;
+		setLoading(true);
+		setError(null);
+		void rpc
+			.request<{ summary?: string; error?: string }>("github.summary", { cwd, kind, number })
+			.then(res => {
+				if (res?.summary) {
+					setText(res.summary);
+					writeStorage(storageKey, JSON.stringify({ stamp, text: res.summary }));
+				} else {
+					setError(res?.error ?? t("general.requestFailed"));
+				}
+			})
+			.catch(() => setError(t("general.requestFailed")))
+			.finally(() => setLoading(false));
+	};
+	return (
+		<section className="gui-pr-ai-summary">
+			<div className="gui-pr-ai-summary-head">
+				<Icon name="ai-generate-2" className="h-3.5 w-3.5 flex-none" />
+				<span>{t("pr ai summary")}</span>
+				{text !== null && !loading && (
+					<button
+						type="button"
+						className="gui-pr-ai-regenerate"
+						aria-label={t("pr ai summary generate")}
+						title={t("pr ai summary generate")}
+						onClick={generate}
+					>
+						<Icon name="refresh" className="h-3.5 w-3.5" />
+					</button>
+				)}
+			</div>
+			{text !== null ? (
+				<div className="gui-pr-ai-summary-body">
+					<Markdown text={text} />
+				</div>
+			) : (
+				<button type="button" className="gui-pane-action !w-auto px-2" disabled={loading} onClick={generate}>
+					{loading ? (
+						<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin" />
+					) : (
+						<Icon name="ai-generate-2" className="h-3.5 w-3.5" />
+					)}
+					<span>{t("pr ai summary generate")}</span>
+				</button>
+			)}
+			{error && <div className="gui-pr-error">{error}</div>}
+		</section>
+	);
+}
+
+/** Manual AI review handoff: queues a review request (PR context + a
+ *  `gh pr diff` instruction for the agent's own tools) into the composer.
+ *  Nothing runs — and no token is spent — until the user sends it in
+ *  chat; the agent then reviews with full tool access and can publish
+ *  via `gh pr review`. This is the manual counterpart of the reference
+ *  board's always-on 自动审查 rail row. */
+function askAgentToReview(detail: GhPrDetail): void {
+	const diffStat =
+		detail.additions !== undefined && detail.deletions !== undefined
+			? ` (+${detail.additions} −${detail.deletions}${detail.changedFiles !== undefined ? `, ${detail.changedFiles} files` : ""})`
+			: "";
+	const text =
+		`Please review GitHub PR #${detail.number} “${detail.title}” (${detail.url})${diffStat}, ` +
+		`${detail.headRefName} → ${detail.baseRefName}.\n\n` +
+		`Use gh pr diff ${detail.number} to read the full diff. Check correctness, regression risk and test gaps; ` +
+		`report findings first, and publish with gh pr review only when the verdict is clear.`;
+	window.dispatchEvent(new CustomEvent("musepi-gui-quote-append", { detail: { text } }));
+}
+
 /** PR detail preview: fetched per selected list row; hosts the actions the
  *  list doesn't have — merge (method picker + two-step confirm), close/reopen,
  *  label/reviewer adds. `onChanged` refreshes the parent list after a mutation. */
@@ -1000,6 +1105,13 @@ function PrDetail({
 			</div>
 			<div className="gui-pr-detail-grid">
 				<div className="gui-pr-detail-main">
+					<AiSummaryCard
+						rpc={rpc}
+						cwd={cwd}
+						kind="pr"
+						number={detail.number}
+						stamp={detail.updatedAt ?? detail.createdAt ?? ""}
+					/>
 					<PrChecksList rpc={rpc} cwd={cwd} number={detail.number} rollup={detail.statusCheckRollup} />
 					<section className="gui-pr-body-card">
 						<div className="gui-pr-body-head">
@@ -1026,6 +1138,16 @@ function PrDetail({
 					<CommentComposer busy={busy} onSubmit={postComment} storageKey={repoKey(cwd, `pr-comment-${number}`)} />
 				</div>
 				<aside className="gui-pr-meta-rail">
+					<MetaSection title={t("pr ai review")}>
+						<button
+							type="button"
+							className="gui-pane-action !w-auto px-2"
+							onClick={() => askAgentToReview(detail)}
+						>
+							<Icon name="chat-1" className="h-3.5 w-3.5" />
+							<span>{t("pr ai review action")}</span>
+						</button>
+					</MetaSection>
 					<MetaSection title={t("pr reviewers")}>
 						{detail.reviewers.length > 0 ? (
 							<div className="flex flex-wrap gap-1">
@@ -2252,6 +2374,13 @@ function IssueDetail({
 			</div>
 			<div className="gui-pr-detail-grid">
 				<div className="gui-pr-detail-main">
+					<AiSummaryCard
+						rpc={rpc}
+						cwd={cwd}
+						kind="issue"
+						number={detail.number}
+						stamp={detail.updatedAt ?? detail.createdAt ?? ""}
+					/>
 					<section className="gui-pr-body-card">
 						<div className="gui-pr-body-head">
 							<span className="gui-pr-avatar" aria-hidden="true">
@@ -2451,7 +2580,7 @@ function IssuesPane({
 					onSelect={() => pickState(option.value)}
 				/>
 			))}
-			<div className="gui-pr-scope-heading">{t("pr scope filter")}</div>
+			<div className="gui-pr-scope-heading">{t("pr filter")}</div>
 			<div className="gui-pr-rail-inputs">
 				<input
 					className="gui-pr-rail-input"

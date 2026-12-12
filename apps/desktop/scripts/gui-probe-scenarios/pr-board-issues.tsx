@@ -80,6 +80,7 @@ const scenarios = {
 					footbar: ".gui-pr-footbar",
 				}),
 				rows: countAll(body, ".gui-pr-list-row"),
+				aiGenerate: countAll(body, ".gui-pr-ai-summary button"),
 				railLabels: countAll(body, ".gui-pr-meta-rail .gui-issue-label"),
 				markerLeaks: detailBody && (detailBody.textContent ?? "").includes("AGENT_MARKER") ? 1 : 0,
 				railHasMilestone: body.querySelector(".gui-pr-meta-rail")?.textContent.includes("v0.9") ? 1 : 0,
@@ -88,6 +89,7 @@ const scenarios = {
 		expect: {
 			title: { "box.h": { min: 24 } },
 			rows: 2,
+			aiGenerate: 1,
 			railLabels: 1,
 			markerLeaks: 0,
 			railHasMilestone: 1,

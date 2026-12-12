@@ -8169,6 +8169,58 @@ button.traj-error-note:hover {
 	min-width: 0;
 }
 
+/* Manual AI summary card: quiet until clicked (mounting spends no
+ * token), accent-tinted border so the slot reads as the one generated
+ * block on the page. */
+.gui-pr-ai-summary {
+	border: 1px solid color-mix(in oklab, var(--color-accent) 35%, transparent);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-accent) 6%, var(--color-surface-sunken, transparent));
+	padding: 10px 12px;
+	min-width: 0;
+}
+
+.gui-pr-ai-summary-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11.5px;
+	font-weight: 600;
+	color: var(--color-accent);
+	margin-bottom: 8px;
+}
+
+.gui-pr-ai-regenerate {
+	margin-left: auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-pr-ai-regenerate:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+
+.gui-pr-ai-regenerate:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-pr-ai-summary-body {
+	font-size: 12.5px;
+	line-height: 1.6;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
 .gui-pr-body-card {
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius-xl);
