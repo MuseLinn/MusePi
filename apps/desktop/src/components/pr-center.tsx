@@ -32,6 +32,7 @@ import {
 	sortPrs,
 	stripHtmlComments,
 } from "../lib/pr-status";
+import { useSlidingThumb } from "../lib/use-sliding-thumb";
 import { FadeScroll } from "./FadeScroll";
 import { MenuPopup } from "./MenuPopup";
 
@@ -1510,6 +1511,7 @@ function ScopeRow({
 			type="button"
 			className={`gui-side-panel-row${active ? " gui-side-panel-row--active" : ""}`}
 			aria-pressed={active}
+			data-thumb-active={active ? "" : undefined}
 			onClick={onSelect}
 		>
 			<span className="gui-pr-scope-label">{label}</span>
@@ -1519,6 +1521,30 @@ function ScopeRow({
 				<Icon name="check" className="h-3.5 w-3.5 flex-none" />
 			) : null}
 		</button>
+	);
+}
+
+/**
+ * One independently-selected rail group with its own traveling thumb
+ * (shared mechanism: lib/use-sliding-thumb.ts). The PR rail selects in
+ * three groups at once — sort, state, people — so each group owns one
+ * thumb; switching within a group slides only that group's wash.
+ */
+function ThumbGroup({
+	activeKey,
+	label,
+	children,
+}: {
+	activeKey: string | null;
+	label: string;
+	children: ReactNode;
+}): ReactNode {
+	const thumb = useSlidingThumb(activeKey);
+	return (
+		<div className="gui-pr-thumb-group" role="group" aria-label={label} ref={thumb.setRoot} onScroll={thumb.onScroll}>
+			{children}
+			<span className="gui-slide-thumb" ref={thumb.thumbRef} aria-hidden="true" />
+		</div>
 	);
 }
 
@@ -1925,46 +1951,52 @@ function PrPane({
 		<div className="gui-pr-scope" role="group" aria-label={t("pr scope filter")}>
 			<PrRepoPicker projects={projects} cwd={cwd} onSwitchProject={onSwitchProject} />
 			<div className="gui-pr-scope-heading">{t("pr sort")}</div>
-			{(
-				[
-					{ value: "updated", labelKey: "pr sort updated" },
-					{ value: "created", labelKey: "pr sort created" },
-					{ value: "number", labelKey: "pr sort number" },
-				] as const
-			).map(option => (
-				<ScopeRow
-					key={option.value}
-					label={t(option.labelKey)}
-					active={sort === option.value}
-					onSelect={() => setSort(option.value)}
-				/>
-			))}
+			<ThumbGroup activeKey={sort} label={t("pr sort")}>
+				{(
+					[
+						{ value: "updated", labelKey: "pr sort updated" },
+						{ value: "created", labelKey: "pr sort created" },
+						{ value: "number", labelKey: "pr sort number" },
+					] as const
+				).map(option => (
+					<ScopeRow
+						key={option.value}
+						label={t(option.labelKey)}
+						active={sort === option.value}
+						onSelect={() => setSort(option.value)}
+					/>
+				))}
+			</ThumbGroup>
 			<div className="gui-pr-scope-heading">{t("pr scope state")}</div>
-			{PR_SCOPE_ORDER.slice(0, 4).map(entry => (
+			<ThumbGroup activeKey={scope} label={t("pr scope state")}>
+				{PR_SCOPE_ORDER.slice(0, 4).map(entry => (
+					<ScopeRow
+						key={entry.scope}
+						label={t(entry.labelKey as TranslationKey)}
+						count={scopeCount(entry.scope)}
+						active={scope === entry.scope}
+						onSelect={() => setScope(entry.scope)}
+					/>
+				))}
 				<ScopeRow
-					key={entry.scope}
-					label={t(entry.labelKey as TranslationKey)}
-					count={scopeCount(entry.scope)}
-					active={scope === entry.scope}
-					onSelect={() => setScope(entry.scope)}
+					label={t("state all")}
+					count={allPrs.length}
+					active={scope === "all"}
+					onSelect={() => setScope("all")}
 				/>
-			))}
-			<ScopeRow
-				label={t("state all")}
-				count={allPrs.length}
-				active={scope === "all"}
-				onSelect={() => setScope("all")}
-			/>
+			</ThumbGroup>
 			<div className="gui-pr-scope-heading">{t("pr scope people")}</div>
-			{PR_SCOPE_ORDER.slice(4).map(entry => (
-				<ScopeRow
-					key={entry.scope}
-					label={t(entry.labelKey as TranslationKey)}
-					count={scopeCount(entry.scope)}
-					active={scope === entry.scope}
-					onSelect={() => setScope(entry.scope)}
-				/>
-			))}
+			<ThumbGroup activeKey={scope} label={t("pr scope people")}>
+				{PR_SCOPE_ORDER.slice(4).map(entry => (
+					<ScopeRow
+						key={entry.scope}
+						label={t(entry.labelKey as TranslationKey)}
+						count={scopeCount(entry.scope)}
+						active={scope === entry.scope}
+						onSelect={() => setScope(entry.scope)}
+					/>
+				))}
+			</ThumbGroup>
 			{labelTallies.length > 0 && (
 				<>
 					<div className="gui-pr-scope-heading">{t("pr labels")}</div>
@@ -2565,21 +2597,23 @@ function IssuesPane({
 		<div className="gui-pr-scope" role="group" aria-label={t("pr scope filter")}>
 			<PrRepoPicker projects={projects} cwd={cwd} onSwitchProject={onSwitchProject} />
 			<div className="gui-pr-scope-heading">{t("pr scope state")}</div>
-			{(
-				[
-					{ value: "open", labelKey: "state open" },
-					{ value: "closed", labelKey: "state closed" },
-					{ value: "all", labelKey: "state all" },
-				] as const
-			).map(option => (
-				<ScopeRow
-					key={option.value}
-					label={t(option.labelKey)}
-					count={issueStateCount(option.value)}
-					active={state === option.value}
-					onSelect={() => pickState(option.value)}
-				/>
-			))}
+			<ThumbGroup activeKey={state} label={t("pr scope state")}>
+				{(
+					[
+						{ value: "open", labelKey: "state open" },
+						{ value: "closed", labelKey: "state closed" },
+						{ value: "all", labelKey: "state all" },
+					] as const
+				).map(option => (
+					<ScopeRow
+						key={option.value}
+						label={t(option.labelKey)}
+						count={issueStateCount(option.value)}
+						active={state === option.value}
+						onSelect={() => pickState(option.value)}
+					/>
+				))}
+			</ThumbGroup>
 			<div className="gui-pr-scope-heading">{t("pr filter")}</div>
 			<div className="gui-pr-rail-inputs">
 				<input

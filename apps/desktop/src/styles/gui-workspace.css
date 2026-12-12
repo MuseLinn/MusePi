@@ -7298,6 +7298,29 @@ button.traj-error-note:hover {
 	padding: 2px 4px 8px;
 }
 
+/* One sliding thumb per independently-selected rail group (shared
+ * mechanism: lib/use-sliding-thumb.ts). The wash matches the row's own
+ * former active fill (accent 16%) at the row's radius; the active row
+ * itself goes transparent so the thumb is the fill that travels. */
+.gui-pr-thumb-group {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	--slide-thumb-bg: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	--slide-thumb-radius: var(--radius-md);
+}
+
+.gui-pr-thumb-group .gui-side-panel-row {
+	position: relative;
+	z-index: 1;
+}
+
+.gui-pr-thumb-group .gui-side-panel-row--active,
+.gui-pr-thumb-group .gui-side-panel-row--active:hover {
+	background: transparent;
+}
+
 .gui-pr-scope-heading {
 	padding: 8px 8px 4px;
 	font-size: 10.5px;

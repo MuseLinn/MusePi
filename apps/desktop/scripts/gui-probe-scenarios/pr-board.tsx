@@ -109,10 +109,25 @@ const scenarios = {
 				if (root.querySelector(".gui-pr-detail-title")) break;
 				await new Promise(r => setTimeout(r, 50));
 			}
+			// Slide the sort thumb: click the by-number row (third in its
+			// group) and let the 220ms glide settle before measuring.
+			const sortRow = [...root.querySelectorAll<HTMLButtonElement>(".gui-pr-thumb-group .gui-side-panel-row")].find(
+				r => r.textContent.trim() === "编号",
+			);
+			sortRow?.click();
+			await new Promise(r => setTimeout(r, 420));
 		},
 		async measure(body: ParentNode) {
 			const detailBody = body.querySelector(".gui-pr-detail-body");
+			const sortThumb = body.querySelector<HTMLElement>(".gui-pr-thumb-group .gui-slide-thumb");
+			const sortActive = body.querySelector<HTMLElement>(".gui-pr-thumb-group [data-thumb-active]");
+			const st = sortThumb?.getBoundingClientRect();
+			const sa = sortActive?.getBoundingClientRect();
 			return {
+				// Settled sort thumb sits on the by-number row (its box), and
+				// its travel is a declared transform transition.
+				sortThumbDy: st && sa ? Math.round(Math.abs(st.top - sa.top)) : -1,
+				sortThumbTransition: sortThumb ? getComputedStyle(sortThumb).transitionProperty : "",
 				elements: measure(body, {
 					title: ".gui-pr-detail-title",
 					rail: ".gui-pr-meta-rail",
@@ -138,6 +153,8 @@ const scenarios = {
 			// generate button and no generated text (and no RPC — the
 			// unit test locks the no-call-on-mount half).
 			aiGenerate: 1,
+			sortThumbDy: { max: 2 },
+			sortThumbTransition: "transform, opacity",
 			// The flat duplicate rollup list is gone; the single toggle list
 			// is the only CI rendering.
 			checkItems: 0,
