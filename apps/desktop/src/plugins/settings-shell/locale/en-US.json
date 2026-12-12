@@ -1,0 +1,6 @@
+{
+	"meta": {
+		"title": "MusePi Settings Shell",
+		"description": "The settings shell surface: nav column, section outlet and window-drag strip, rendering settings.section contributions."
+	}
+}
