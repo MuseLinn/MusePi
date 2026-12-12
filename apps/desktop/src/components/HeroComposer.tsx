@@ -5,11 +5,26 @@ import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-att
 import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
 import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
 import { templateTabForChip } from "@musepi/client-core/src/lib/creation";
+import { type ModeLabelEntry, resolveModeDescription, resolveModeLabel } from "@musepi/client-core/src/lib/mode-label";
 import { projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
+import {
+	loadSuggestions,
+	resolveSuggestion,
+	type StoredSuggestion,
+	SUGGESTIONS_CHANGED_EVENT,
+	SUGGESTIONS_COLLAPSED_COUNT,
+} from "@musepi/client-core/src/lib/suggestions";
+import { clampThinkingChipLevel } from "@musepi/client-core/src/lib/thinking-chip";
 import { isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
 import type { SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
+import {
+	readWelcomeGreeting,
+	resolveWelcomeGreeting,
+	WELCOME_GREETING_CHANGED_EVENT,
+	WELCOME_GREETING_STORAGE_KEY,
+} from "@musepi/client-core/src/lib/welcome-greeting";
 import {
 	composeDisplayContextPrompt,
 	createChatQuoteContext,
@@ -18,8 +33,15 @@ import {
 	messageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
 import { WelcomeBackdrop } from "@musepi/client-ui-brand/welcome-backdrop";
+import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
 import { FocusButton, VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
+import {
+	type CreationMessage,
+	CreationModeRow,
+	type CreationRailHandle,
+	type CreationRailState,
+} from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
 import { CompletionMenus } from "@musepi/client-ui-composer/src/composer/completion-menus";
 import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
@@ -41,9 +63,12 @@ import {
 	resolveMentionChip,
 } from "@musepi/client-ui-composer/src/composer/mention-token";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
+import { type ReminderRow, RemindersPanel } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
+import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import { StartFromPicker } from "@musepi/client-ui-composer/src/composer/start-from-picker";
 import { type ComposerSendPayload, useComposerSurface } from "@musepi/client-ui-composer/src/composer/surface";
+import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { TemplateRail } from "@musepi/client-ui-composer/src/composer/template-rail";
 import {
 	attachmentFiles,
@@ -75,7 +100,6 @@ import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { projectName } from "../lib/electron";
-import { type ModeLabelEntry, resolveModeDescription, resolveModeLabel } from "../lib/mode-label";
 import {
 	COMPOSER_INPUT_DOCK_SLOT,
 	HERO_AGENT_PRESET_SLOT,
@@ -85,32 +109,10 @@ import {
 	HERO_WORKSPACE_SLOT,
 	SlotComponentHost,
 } from "../lib/slot-host";
-import {
-	loadSuggestions,
-	resolveSuggestion,
-	type StoredSuggestion,
-	SUGGESTIONS_CHANGED_EVENT,
-	SUGGESTIONS_COLLAPSED_COUNT,
-} from "../lib/suggestions";
-import { clampThinkingChipLevel } from "../lib/thinking-chip";
-import {
-	readWelcomeGreeting,
-	resolveWelcomeGreeting,
-	WELCOME_GREETING_CHANGED_EVENT,
-	WELCOME_GREETING_STORAGE_KEY,
-} from "../lib/welcome-greeting";
-import { AttachMenu } from "./AttachMenu";
 import { CompanionArt, useCompanionArt } from "./CompanionArt";
-import {
-	type CreationMessage,
-	CreationModeRow,
-	type CreationRailHandle,
-	type CreationRailState,
-} from "./CreationModeRow";
 import { MemoryModeChip, type SessionMemoryMode } from "./MemoryModePicker";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";
 import { ONBOARDING_PROVIDER_STEP } from "./OnboardingOverlay";
-import { type ReminderRow, RemindersPanel } from "./RemindersPanel";
 import { ScreenshotEditorDialog } from "./ScreenshotEditorDialog";
 import {
 	fmtQuotaDuration,
@@ -123,8 +125,6 @@ import {
 	type UsageReportView,
 	type UsageUnreportedAccountView,
 } from "./SessionComposer";
-import { SketchPad } from "./SketchPad";
-import type { ThinkingLevel } from "./ThinkingSelector";
 
 /** Time-aware greeting: seven brackets — 清晨 / 早上 / 中午 /
  * 下午 / 晚上 / 深夜. Each bracket carries its own tone so the welcome

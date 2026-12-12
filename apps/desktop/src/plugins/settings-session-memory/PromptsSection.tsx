@@ -25,7 +25,7 @@ import {
 	resolveSuggestion,
 	type StoredSuggestion,
 	saveSuggestions,
-} from "../../lib/suggestions";
+} from "@musepi/client-core/src/lib/suggestions";
 
 /**
  * 预设提示词 (openchamber DraftPresetChips parity): manages the quick

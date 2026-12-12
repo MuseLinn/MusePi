@@ -1,10 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import type { MessageDisplayContext } from "@musepi/client-core/src/messages/display-context";
-import { Icon, type IconName } from "@musepi/client-ui-primitives";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
 	applyChip,
 	buildProjectMetadata,
@@ -17,8 +12,13 @@ import {
 	DEFAULT_CREATION_DRAFT,
 	hydrateDraftFromMetadata,
 } from "@musepi/client-core/src/lib/creation";
-import { useScrollShadow } from "../lib/use-scroll-shadow";
+import type { MessageDisplayContext } from "@musepi/client-core/src/messages/display-context";
 import { AssetPolicyRow } from "@musepi/client-ui-composer/src/composer/asset-policy-row";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
+import { useScrollShadow } from "@musepi/client-ui-primitives/client";
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * CreationModeRow — M3.7a design 模式页的欢迎页内联形态

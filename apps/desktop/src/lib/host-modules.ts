@@ -24,7 +24,7 @@ import * as motionPref from "./motion-pref";
 import * as panelMaximize from "./panel-maximize";
 import * as promptDialog from "@musepi/client-core/src/lib/prompt-dialog";
 import * as scheduledTaskNav from "./scheduled-task-nav";
-import * as suggestions from "./suggestions";
+import * as suggestions from "@musepi/client-core/src/lib/suggestions";
 import * as tooltips from "./tooltips";
 import * as updateUx from "./update-ux";
 import * as viewTransition from "@musepi/client-core/src/lib/view-transition";

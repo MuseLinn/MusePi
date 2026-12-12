@@ -4,7 +4,7 @@ import { DialogFrame } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
-import { resolveModeLabel } from "../../lib/mode-label";
+import { resolveModeLabel } from "@musepi/client-core/src/lib/mode-label";
 import {
 	collectChainIds,
 	MAX_MODE_CHAIN_DEPTH,

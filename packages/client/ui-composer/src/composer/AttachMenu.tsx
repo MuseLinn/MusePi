@@ -1,16 +1,16 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t, tLoose } from "@musepi/client-core";
-import { bindingLabel, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
 	FILE_ROW_LIMIT,
 	filterFileRows,
 	filterPluginRows,
 	flattenWorkspaceFiles,
 	type PickerTreeEntry,
-} from "../lib/plus-pickers";
-import type { ExtensionItem } from "../lib/slot-host";
+} from "@musepi/client-core/src/lib/plus-pickers";
+import type { ExtensionItem } from "@musepi/client-core/src/lib/slot-registry";
+import { bindingLabel, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 /** Load lifecycle for one picker's source data (fetched once per open). */
 type PickerLoad<T> = { kind: "loading" } | { kind: "error" } | { kind: "ready"; data: T };

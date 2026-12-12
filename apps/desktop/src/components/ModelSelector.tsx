@@ -15,7 +15,7 @@ import { reportRequestFailure } from "../lib/report-request-failure";
 import { setSessionModel } from "../lib/rpc-commands";
 import { useSlidingThumb } from "../lib/use-sliding-thumb";
 import { ModelBrandIcon } from "./model-brand-icon";
-import { ThinkingSection } from "./ThinkingSelector";
+import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 
 export interface WireModel {
 	id: string;

@@ -6,7 +6,7 @@ import {
 	WELCOME_GREETING_CHANGED_EVENT,
 	WELCOME_GREETING_STORAGE_KEY,
 	writeWelcomeGreeting,
-} from "../src/lib/welcome-greeting";
+} from "@musepi/client-core/src/lib/welcome-greeting";
 
 afterEach(() => {
 	localStorage.removeItem(WELCOME_GREETING_STORAGE_KEY);

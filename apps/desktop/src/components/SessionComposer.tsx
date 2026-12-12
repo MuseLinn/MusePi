@@ -15,6 +15,7 @@ import {
 	visiblePromptSuggestion,
 } from "@musepi/client-core/src/lib/prompt-suggestion";
 import { createSendCorrelation } from "@musepi/client-core/src/lib/send-identity";
+import type { SessionUsageSnapshot } from "@musepi/client-core/src/lib/session-usage-types";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 import { isAutoresearchCommand, isDebugCommand, isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
@@ -26,6 +27,8 @@ import {
 	messageDisplayContext,
 	normalizeDisplayContexts,
 } from "@musepi/client-core/src/messages/display-context";
+import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
+import { AutoresearchPanel } from "@musepi/client-ui-composer/src/composer/AutoresearchPanel";
 import {
 	EnhanceButton,
 	type EnhanceState,
@@ -43,6 +46,7 @@ import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/c
 import { CompletionMenus, SlashNotice } from "@musepi/client-ui-composer/src/composer/completion-menus";
 import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
 import { ContextUsageCard } from "@musepi/client-ui-composer/src/composer/context-dialog";
+import { DebugToolsPanel } from "@musepi/client-ui-composer/src/composer/DebugToolsPanel";
 import { DesignStyleSelect } from "@musepi/client-ui-composer/src/composer/design-styles";
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
 import { GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
@@ -61,6 +65,7 @@ import { GoalChip, PlanChip } from "@musepi/client-ui-composer/src/composer/mode
 import { PlanPanel } from "@musepi/client-ui-composer/src/composer/plan-panel";
 import { QueuePanel } from "@musepi/client-ui-composer/src/composer/queue-panel";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
+import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { SessionModeToggles } from "@musepi/client-ui-composer/src/composer/session-mode-toggles";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import { SlashCommandTip } from "@musepi/client-ui-composer/src/composer/slash-command-tip";
@@ -110,7 +115,6 @@ import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.js";
-import type { SessionUsageSnapshot } from "../lib/session-usage-types";
 import {
 	COMPOSER_ACTIVITY_SLOT,
 	COMPOSER_ATTACHMENTS_SLOT,
@@ -127,13 +131,9 @@ import {
 	SlotComponentHost,
 	useSlotComponents,
 } from "../lib/slot-host";
-import { AttachMenu } from "./AttachMenu";
-import { AutoresearchPanel } from "./AutoresearchPanel";
 import { CompanionArt, useCompanionArt } from "./CompanionArt";
-import { DebugToolsPanel } from "./DebugToolsPanel";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";
 import { ScreenshotEditorDialog } from "./ScreenshotEditorDialog";
-import { SketchPad } from "./SketchPad";
 
 // Design style chips (设计稿 08) live in composer/design-styles.tsx —
 // shared with the welcome empty-state composer (same chips, same

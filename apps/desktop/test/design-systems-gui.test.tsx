@@ -8,7 +8,7 @@ import { setLocale, t } from "@musepi/client-core";
 import { useSessionDesignSystem } from "@musepi/client-ui-composer/src/composer/use-session-design-system";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import type { CreationMessage } from "../src/components/CreationModeRow";
+import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import { HeroComposer } from "../src/components/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 import { setComposerDoc } from "./composer-test-utils";

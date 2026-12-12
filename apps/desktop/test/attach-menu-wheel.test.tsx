@@ -2,7 +2,7 @@ import "./happy-dom-shim"; // MUST be first: the component graph defines DOM glo
 import { afterEach, describe, expect, test } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AttachMenu } from "../src/components/AttachMenu";
+import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
 
 /**
  * The「＋」attach menu is a list of buttons with no scroll box of its own, so

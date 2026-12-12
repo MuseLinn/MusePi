@@ -2,7 +2,7 @@ import "./dom-shim"; // MUST be first: peer-client element classes extend HTMLEl
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DebugToolsPanelBody } from "../src/components/DebugToolsPanel";
+import { DebugToolsPanelBody } from "@musepi/client-ui-composer/src/composer/DebugToolsPanel";
 
 /**
  * DebugToolsPanel render test (TUI /debug selector parity). SSR-level:

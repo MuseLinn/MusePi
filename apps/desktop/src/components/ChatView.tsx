@@ -178,7 +178,7 @@ import { ChatFind, type FindHit } from "./ChatFind";
 import { Composer, type HeroComposerProps } from "./Composer";
 import { ComputerHandoffCard, type ComputerHandoffDecision, type ComputerHandoffRequest } from "./ComputerHandoffCard";
 import { type ConnectorRequest, ConnectorRequestCard } from "./ConnectorRequestCard";
-import type { CreationMessage } from "./CreationModeRow";
+import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "./DockCards";
 import {
 	MailConnectCard,
@@ -191,7 +191,7 @@ import { McpAuthCard, type McpAuthCardState, type McpAuthRequest } from "./McpAu
 import { MemoryDialog } from "./MemoryDialog";
 import type { SessionMemoryMode } from "./MemoryModePicker";
 import { MessageTreeButton } from "./MessageTree";
-import type { ReminderRow } from "./RemindersPanel";
+import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import { RightRail } from "./RightRail";
 import { RoomFaceStack } from "./RoomFaceStack";
 import type { RoomSettingsValue } from "./RoomSettingsPane";
@@ -204,7 +204,7 @@ import { type BreadcrumbSegment, SessionTreeNav } from "./SessionTreeNav";
 import { SplitterGrip } from "./SplitterGrip";
 import { SESSION_INFO_PANEL_ROW_PX, SessionInfoCard, sessionInfoSeat } from "./session-info-card";
 import { TerminalPanel } from "./TerminalPanel";
-import type { ThinkingLevel } from "./ThinkingSelector";
+import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { TurnMapCanvas } from "./TurnMapCanvas";
 import { TurnNavigator } from "./TurnNavigator";
 

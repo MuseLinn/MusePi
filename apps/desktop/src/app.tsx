@@ -79,7 +79,7 @@ import { ChatBootPlaceholder } from "./components/ChatBootPlaceholder";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConnectDialog } from "./components/ConnectDialog";
 import { ConnectionGate } from "./components/ConnectionGate";
-import type { CreationMessage } from "./components/CreationModeRow";
+import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import { uploadAttachmentFiles } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { ErrorBoundary, RegionBoundary } from "./components/ErrorBoundary";
 import { GettingStartedCapsule } from "./components/GettingStartedCapsule";
@@ -111,7 +111,7 @@ import {
 	type ProjectDialogTarget,
 	type ProjectLocationChoice,
 } from "./components/ProjectDialog";
-import type { ReminderRow } from "./components/RemindersPanel";
+import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import { RemoteAccessDialog } from "./components/RemoteAccessDialog";
 import { RemoteAccessDisclaimerDialog } from "./components/RemoteAccessDisclaimerDialog";
 import type { SessionListNode } from "./components/SessionList";
@@ -123,7 +123,7 @@ import { SidebarToggleButton } from "./components/SidebarToggleButton";
 import { SplitterGrip } from "./components/SplitterGrip";
 import { type BootPhase, StartupSplash, useBootStatus, useSplashHold } from "./components/StartupSplash";
 import { useSessionInfoCardVisibility } from "./components/session-info-card";
-import type { ThinkingLevel } from "./components/ThinkingSelector";
+import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { UpdateToast } from "./components/UpdateToast";
 import { type ActionToastInput, pushActionToast } from "./lib/action-toast";

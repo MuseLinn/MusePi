@@ -18,7 +18,7 @@ import { pushActionToast } from "../lib/action-toast";
 import { isElectron, openPathInFileManager, pickDirectory } from "../lib/electron";
 import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
 import { useHoverCardEnabled } from "../lib/hover-card-pref";
-import type { ModeLabelEntry } from "../lib/mode-label";
+import type { ModeLabelEntry } from "@musepi/client-core/src/lib/mode-label";
 import { pathBaseName, projectLabel, projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { useScrollShadow } from "../lib/use-scroll-shadow";

@@ -7,7 +7,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AnnouncementOverlay } from "../src/components/AnnouncementOverlay";
 import { OnboardingOverlay } from "../src/components/OnboardingOverlay";
-import { SketchPad } from "../src/components/SketchPad";
+import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { TaskModal } from "../src/components/TaskModal";
 import { BOARDS_KEY } from "../src/lib/board-model";
 import { DONE_KEY } from "../src/lib/onboarding";

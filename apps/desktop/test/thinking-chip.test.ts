@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { clampThinkingChipLevel } from "../src/lib/thinking-chip";
+import { clampThinkingChipLevel } from "@musepi/client-core/src/lib/thinking-chip";
 
 describe("clampThinkingChipLevel", () => {
 	it("keeps the level while the ladder is unknown (the first render before session.thinkingInfo)", () => {

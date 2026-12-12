@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { FILE_ROW_LIMIT, filterFileRows, filterPluginRows, flattenWorkspaceFiles } from "./plus-pickers";
+import { FILE_ROW_LIMIT, filterFileRows, filterPluginRows, flattenWorkspaceFiles } from "@musepi/client-core/src/lib/plus-pickers";
 
 describe("flattenWorkspaceFiles", () => {
 	test("empty tree yields an empty list", () => {

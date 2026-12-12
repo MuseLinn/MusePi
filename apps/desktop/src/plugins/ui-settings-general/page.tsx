@@ -28,7 +28,7 @@ import { Icon } from "@musepi/client-ui-primitives";
 import { SlotComponentHost } from "../../lib/slot-host";
 import { localizeUpdateNotes } from "../../lib/update-notes";
 import { UPDATE_ERROR_BODY_KEYS } from "../../lib/update-ux";
-import { readWelcomeGreeting, writeWelcomeGreeting } from "../../lib/welcome-greeting";
+import { readWelcomeGreeting, writeWelcomeGreeting } from "@musepi/client-core/src/lib/welcome-greeting";
 
 export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 	const locale = useLocale();
