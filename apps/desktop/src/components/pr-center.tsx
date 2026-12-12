@@ -443,7 +443,7 @@ function ReviewList({ reviews }: { reviews: GhReview[] }): ReactNode {
 					</span>
 					{review.body.trim() && (
 						<div className="gui-pr-comment-body">
-							<Markdown text={stripHtmlComments(review.body)} />
+							<Markdown text={stripHtmlComments(review.body)} allowHtml />
 						</div>
 					)}
 				</article>
@@ -491,7 +491,7 @@ function ReviewCommentBody({ comment }: { comment: GhPrReviewComment }): ReactNo
 				{comment.createdAt && <time>{new Date(comment.createdAt).toLocaleString()}</time>}
 			</span>
 			<div className="gui-pr-comment-body">
-				<Markdown text={stripHtmlComments(comment.body)} />
+				<Markdown text={stripHtmlComments(comment.body)} allowHtml />
 			</div>
 		</>
 	);
@@ -608,7 +608,7 @@ function CommentList({ comments }: { comments: GhComment[] }): ReactNode {
 						{c.createdAt && <span>{new Date(c.createdAt).toLocaleString()}</span>}
 					</span>
 					<div className="gui-pr-comment-body">
-						<Markdown text={stripHtmlComments(c.body)} />
+						<Markdown text={stripHtmlComments(c.body)} allowHtml />
 					</div>
 				</article>
 			))}
@@ -1123,7 +1123,7 @@ function PrDetail({
 							{Number.isFinite(createdMs) && <span>{relTime(createdMs)}</span>}
 						</div>
 						<div className="gui-pr-detail-body">
-							<Markdown text={stripHtmlComments(detail.body?.trim() || t("pr no description"))} />
+							<Markdown text={stripHtmlComments(detail.body?.trim() || t("pr no description"))} allowHtml />
 						</div>
 					</section>
 					<ReviewList reviews={detail.reviews ?? []} />
@@ -2422,7 +2422,7 @@ function IssueDetail({
 							{Number.isFinite(createdMs) && <span>{relTime(createdMs)}</span>}
 						</div>
 						<div className="gui-pr-detail-body">
-							<Markdown text={stripHtmlComments(detail.body?.trim() || t("pr no description"))} />
+							<Markdown text={stripHtmlComments(detail.body?.trim() || t("pr no description"))} allowHtml />
 						</div>
 					</section>
 					<CommentList comments={detail.comments} />

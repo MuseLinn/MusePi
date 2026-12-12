@@ -149,6 +149,175 @@ function safeHref(href: string): string | null {
 	return trimmed; // relative / fragment
 }
 
+/** Tags that survive sanitized raw HTML (GitHub issue/PR body vocabulary:
+ *  badges, pictures, sup/sub notes, details, alignment — the shapes GitHub's
+ *  own sanitizer keeps). Anything else is unwrapped (text kept, tag dropped)
+ *  or, for {@link SANITIZE_DROP_CONTENT}, removed with its contents. */
+const SANITIZE_TAGS = new Set([
+	"a",
+	"b",
+	"blockquote",
+	"br",
+	"code",
+	"dd",
+	"details",
+	"div",
+	"dl",
+	"dt",
+	"em",
+	"h1",
+	"h2",
+	"h3",
+	"h4",
+	"h5",
+	"h6",
+	"hr",
+	"i",
+	"img",
+	"li",
+	"ol",
+	"p",
+	"picture",
+	"pre",
+	"q",
+	"s",
+	"small",
+	"source",
+	"span",
+	"strong",
+	"sub",
+	"summary",
+	"sup",
+	"table",
+	"tbody",
+	"td",
+	"tfoot",
+	"th",
+	"thead",
+	"tr",
+	"u",
+	"ul",
+]);
+
+/** Elements removed WITH their contents: active/raw-text content and
+ *  foreign-content roots (svg/math parsing quirks are an XSS swamp; GitHub
+ *  bodies carry badges as <img>, never inline svg). */
+const SANITIZE_DROP_CONTENT = [
+	"script",
+	"style",
+	"iframe",
+	"object",
+	"embed",
+	"form",
+	"title",
+	"textarea",
+	"noscript",
+	"template",
+	"svg",
+	"math",
+	"xmp",
+	"noembed",
+	"noframes",
+	"plaintext",
+	"listing",
+	"frameset",
+	"frame",
+	"applet",
+	"image",
+];
+
+/** Per-tag attribute allowlist. URLs are scheme-checked, dimensions and
+ *  spans must be plain integers, alignment an enum — everything else
+ *  (on*, style, class, id, srcdoc, …) is dropped. */
+const SANITIZE_ATTRS: Record<string, string[]> = {
+	a: ["href", "title"],
+	img: ["src", "alt", "width", "height", "align"],
+	source: ["srcset", "media", "type"],
+	td: ["align", "colspan", "rowspan"],
+	th: ["align", "colspan", "rowspan"],
+	div: ["align"],
+	p: ["align"],
+	span: ["align"],
+	h1: ["align"],
+	h2: ["align"],
+	h3: ["align"],
+	h4: ["align"],
+	h5: ["align"],
+	h6: ["align"],
+	blockquote: ["cite"],
+	q: ["cite"],
+};
+
+function safeImageSrc(src: string): string | null {
+	const value = unescapeHtml(src).trim();
+	if (/^data:image\/(?:png|gif|jpe?g|webp);base64,/i.test(value)) return value;
+	const safe = safeHref(value);
+	if (safe === null || /^mailto:/i.test(safe)) return null;
+	return safe;
+}
+
+function cleanSrcset(value: string): string | null {
+	const parts: string[] = [];
+	for (const candidate of value.split(",")) {
+		const bits = candidate.trim().split(/\s+/).filter(Boolean);
+		const url = bits[0] ? safeImageSrc(bits[0]) : null;
+		if (url) parts.push([url, ...bits.slice(1)].join(" "));
+	}
+	return parts.length > 0 ? parts.join(", ") : null;
+}
+
+function sanitizeAttrs(tag: string, rawAttrs: string): string {
+	const allowed = SANITIZE_ATTRS[tag];
+	if (!allowed) return "";
+	let out = "";
+	for (const match of rawAttrs.matchAll(/([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
+		const name = (match[1] ?? "").toLowerCase();
+		if (!allowed.includes(name)) continue;
+		const value = unescapeHtml(match[2] ?? match[3] ?? match[4] ?? "");
+		if (name === "href" || name === "cite") {
+			const safe = safeHref(value);
+			if (safe === null) continue;
+			out += ` ${name}="${escapeHtml(safe)}"`;
+		} else if (name === "src") {
+			const safe = safeImageSrc(value);
+			if (safe === null) continue;
+			out += ` src="${escapeHtml(safe)}"`;
+		} else if (name === "srcset") {
+			const safe = cleanSrcset(value);
+			if (safe === null) continue;
+			out += ` srcset="${escapeHtml(safe)}"`;
+		} else if (name === "width" || name === "height" || name === "colspan" || name === "rowspan") {
+			if (/^\d{1,5}$/.test(value.trim())) out += ` ${name}="${value.trim()}"`;
+		} else if (name === "align") {
+			if (/^(left|right|center)$/i.test(value.trim())) out += ` align="${value.trim().toLowerCase()}"`;
+		} else {
+			out += ` ${name}="${escapeHtml(value)}"`;
+		}
+	}
+	if (tag === "a" && out.includes(" href=")) out += ` target="_blank" rel="noopener"`;
+	return out;
+}
+
+/**
+ * Sanitize a raw HTML fragment for surfaces that opted into it (GitHub
+ * issue/PR bodies): allowlisted tags/attributes survive with scheme-checked
+ * URLs, dangerous content is removed whole, event handlers and styles never
+ * pass. DOM-free string processing — the parse also runs server-side and in
+ * tests, and marked hands us one fragment at a time.
+ */
+export function sanitizeHtmlFragment(raw: string): string {
+	let out = raw.replace(/<!--[\s\S]*?(?:-->|$)/g, "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
+	for (const tag of SANITIZE_DROP_CONTENT) {
+		out = out.replace(new RegExp(`<${tag}\\b[^>]*>(?:[\\s\\S]*?</${tag}\\s*>)?`, "gi"), "");
+	}
+	return out.replace(/<\/?([a-zA-Z][\w-]*)((?:\s[^<>]*)?)\/?>/g, (whole, nameRaw: string, attrsRaw: string) => {
+		const tag = nameRaw.toLowerCase();
+		if (!SANITIZE_TAGS.has(tag)) return "";
+		if (whole.startsWith("</")) return `</${tag}>`;
+		return `<${tag}${sanitizeAttrs(tag, attrsRaw ?? "")}>`;
+	});
+}
+
 /**
  * How the ui fences in the next parse read. marked's renderer is shared by
  * every message, so the flags travel beside the synchronous parse rather than
@@ -158,6 +327,16 @@ function safeHref(href: string): string | null {
  */
 let uiFenceSettled = true;
 let uiFenceRepair = true;
+
+/** Whether the surface being parsed opted into sanitized raw HTML (GitHub
+ *  issue/PR bodies). Chat keeps the escaped default: model output is not a
+ *  document it can be trusted to hand-author markup in. */
+let allowRawHtml = false;
+
+/** Drop-content element the parse is currently inside (`script`, `style`, …):
+ *  marked delivers its contents as separate text tokens, so the tags alone
+ *  being dropped would leave the script/style text visible. Reset per parse. */
+let dropContentTag: string | null = null;
 
 const md = new Marked({
 	gfm: true,
@@ -191,6 +370,10 @@ const md = new Marked({
 		// labels the card, and the guidance note ("weigh, don't blindly obey")
 		// shows as a muted caption.
 		html({ text }) {
+			if (dropContentTag) {
+				if (new RegExp(`</${dropContentTag}\\s*>`, "i").test(text)) dropContentTag = null;
+				return "";
+			}
 			if (/^\s*<advisory\b/i.test(text)) {
 				const out: string[] = [];
 				for (const m of text.matchAll(/<advisory\b([^>]*)>([\s\S]*?)<\/advisory>/gi)) {
@@ -217,7 +400,49 @@ const md = new Marked({
 			}
 			const cleaned = text.replace(/<\/?(?:advisory|span|text)\b(?:\s[^>]*)?\s*\/?>/gi, "");
 			if (cleaned === "") return "";
+			if (allowRawHtml) {
+				// A lone opener (inline tokens arrive one tag at a time): its
+				// contents follow as text tokens — enter drop mode so they are
+				// swallowed too, until the matching closer.
+				const opener =
+					/<(script|style|iframe|object|embed|form|title|textarea|noscript|template|svg|math)\b[^>]*>/i.exec(
+						cleaned,
+					);
+				if (
+					opener &&
+					!new RegExp(`</${opener[1]}\\s*>`, "i").test(cleaned.slice(opener.index + opener[0].length))
+				) {
+					dropContentTag = opener[1].toLowerCase();
+				}
+				return sanitizeHtmlFragment(cleaned);
+			}
 			return escapeHtml(unescapeHtml(cleaned));
+		},
+		text({ text }) {
+			return dropContentTag ? "" : text;
+		},
+		// GitHub alert blockquotes (`> [!NOTE]` …): the marker line is consumed
+		// and the rest renders as a titled callout. Titles are GitHub's
+		// canonical English labels (GitHub renders them untranslated too).
+		blockquote({ tokens }) {
+			const first = tokens?.[0];
+			if (first?.type === "paragraph") {
+				const html = this.parser.parseInline(first.tokens ?? []);
+				const match = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i.exec(html);
+				if (match) {
+					const kind = (match[1] ?? "").toLowerCase();
+					const title =
+						{ note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution" }[
+							kind as "note" | "tip" | "important" | "warning" | "caution"
+						] ?? "Note";
+					const rest = html.slice(match[0].length);
+					const lead = rest.trim() ? `<p>${rest}</p>` : "";
+					const body = this.parser.parse(tokens.slice(1));
+					return `<div class="tr-md-alert tr-md-alert--${kind}"><p class="tr-md-alert-title">${title}</p>${lead}${body}</div>\n`;
+				}
+			}
+			const body = this.parser.parse(tokens);
+			return `<blockquote>\n${body}</blockquote>\n`;
 		},
 		link({ href, title, tokens }) {
 			const inner = this.parser.parseInline(tokens);
@@ -533,6 +758,9 @@ export interface StreamingRenderState {
 	/** Whether that surface publishes diagnostics at all (see `Markdown`'s
 	 *  `repair`); a cached reply body must not be reused on a silent surface. */
 	uiRepair: boolean;
+	/** Whether raw HTML was sanitized-and-emitted rather than escaped; cached
+	 *  blocks must not cross surfaces with different HTML contracts. */
+	allowHtml?: boolean;
 	/** Where the boundary scan last stopped, and the inline-marker state at that
 	 *  point. Both grow monotonically with `text`, so the next append resumes
 	 *  instead of rescanning the tail from `tailStart`.
@@ -719,14 +947,18 @@ function streamingBoundaryAt(
  *  reply. Fences read the flags synchronously while the parse runs, which is
  *  how a settled reply exposes diagnostics, a growing one stays quiet, and a
  *  non-reply surface stays silent throughout. */
-function parseMarkdown(text: string, settled: boolean, repair: boolean): string {
+function parseMarkdown(text: string, settled: boolean, repair: boolean, allowHtml = false): string {
 	uiFenceSettled = settled;
 	uiFenceRepair = repair;
+	allowRawHtml = allowHtml;
+	dropContentTag = null;
 	try {
 		return md.parse(text, { async: false });
 	} finally {
 		uiFenceSettled = true;
 		uiFenceRepair = true;
+		allowRawHtml = false;
+		dropContentTag = null;
 	}
 }
 
@@ -749,10 +981,11 @@ export function renderStreamingMarkdown(
 	text: string,
 	streaming: boolean,
 	prev: StreamingRenderState | null,
-	options: { uiSettled?: boolean; uiRepair?: boolean } = {},
+	options: { uiSettled?: boolean; uiRepair?: boolean; allowHtml?: boolean } = {},
 ): { html: string; tail: string | null; state: StreamingRenderState | null } {
 	const uiSettled = options.uiSettled ?? true;
 	const uiRepair = options.uiRepair ?? true;
+	const allowHtml = options.allowHtml ?? false;
 	if (!streaming) {
 		// Settle: the STRONG head blocks before the first weak one are complete
 		// markdown — reuse them verbatim and re-parse only the rest. WEAK cuts
@@ -766,6 +999,7 @@ export function renderStreamingMarkdown(
 			prev &&
 			prev.uiSettled === uiSettled &&
 			prev.uiRepair === uiRepair &&
+			(prev.allowHtml ?? false) === allowHtml &&
 			prev.blocks.length > 0 &&
 			text.startsWith(prev.text)
 		) {
@@ -776,16 +1010,17 @@ export function renderStreamingMarkdown(
 				.map(b => b.html)
 				.join("");
 			const tailText = text.slice(keep > 0 ? prev.blocks[keep - 1].end : 0);
-			const tailHtml = parseMarkdown(tailText, uiSettled, uiRepair);
+			const tailHtml = parseMarkdown(tailText, uiSettled, uiRepair, allowHtml);
 			return { html: head + tailHtml, tail: null, state: null };
 		}
-		return { html: parseMarkdown(text, uiSettled, uiRepair), tail: null, state: null };
+		return { html: parseMarkdown(text, uiSettled, uiRepair, allowHtml), tail: null, state: null };
 	}
 	try {
 		if (
 			prev &&
 			prev.uiSettled === uiSettled &&
 			prev.uiRepair === uiRepair &&
+			(prev.allowHtml ?? false) === allowHtml &&
 			text.length > prev.text.length &&
 			text.startsWith(prev.text)
 		) {
@@ -826,7 +1061,7 @@ export function renderStreamingMarkdown(
 					start: tailStart,
 					end: b.end,
 					weak: b.weak,
-					html: parseMarkdown(text.slice(tailStart, b.end), uiSettled, uiRepair),
+					html: parseMarkdown(text.slice(tailStart, b.end), uiSettled, uiRepair, allowHtml),
 				});
 				tailStart = b.end;
 				if (!b.weak) i += 1; // skip the second \n of a blank-line cut
@@ -835,7 +1070,7 @@ export function renderStreamingMarkdown(
 			return {
 				html: blocks.map(b => b.html).join(""),
 				tail: text.slice(tailStart),
-				state: { text, blocks, tailStart, uiSettled, uiRepair, scannedTo: text.length, markers },
+				state: { text, blocks, tailStart, uiSettled, uiRepair, allowHtml, scannedTo: text.length, markers },
 			};
 		}
 		// First streaming frame / non-append growth: parse once, split into
@@ -852,7 +1087,7 @@ export function renderStreamingMarkdown(
 				start: from,
 				end: b.end,
 				weak: b.weak,
-				html: parseMarkdown(text.slice(from, b.end), uiSettled, uiRepair),
+				html: parseMarkdown(text.slice(from, b.end), uiSettled, uiRepair, allowHtml),
 			});
 			from = b.end;
 			if (!b.weak) i += 1;
@@ -860,7 +1095,7 @@ export function renderStreamingMarkdown(
 		return {
 			html: blocks.map(b => b.html).join(""),
 			tail: text.slice(from),
-			state: { text, blocks, tailStart: from, uiSettled, uiRepair },
+			state: { text, blocks, tailStart: from, uiSettled, uiRepair, allowHtml },
 		};
 	} catch {
 		return { html: "", tail: text, state: null };
@@ -951,6 +1186,7 @@ export const Markdown = memo(function Markdown({
 	working = false,
 	repair = "off",
 	smoothStreaming,
+	allowHtml = false,
 	onImagePreview,
 }: {
 	text: string;
@@ -974,6 +1210,11 @@ export const Markdown = memo(function Markdown({
 	 *  Omitted → falls back to the `gui-chat-no-smooth` html class (the
 	 *  desktop chat pref), so peers and the web shell keep their behavior. */
 	smoothStreaming?: boolean;
+	/** Opt into sanitized raw HTML (allowlisted tags/attributes, URLs
+	 *  scheme-checked) for documents that legitimately carry markup —
+	 *  GitHub issue/PR bodies with badges, `<picture>` blocks, `<sup>`
+	 *  notes. Chat surfaces leave this off and raw HTML stays escaped text. */
+	allowHtml?: boolean;
 	/** Hosts that can open the image lightbox (assistant replies) wire
 	 *  this: a click on any prose `<img>` — markdown or ui-block-governed
 	 *  — reports the element (its `currentSrc` is already resolved).
@@ -1067,11 +1308,12 @@ export const Markdown = memo(function Markdown({
 		const result = renderStreamingMarkdown(open ? open.head : text, streaming && !open, streamRef.current, {
 			uiSettled: settled,
 			uiRepair: replySurface,
+			allowHtml,
 		});
 		streamRef.current = result.state;
 		if (open) result.html = `${result.html}${renderUiBlockFence(open.source, { settled, repair: replySurface })}`;
 		return result;
-	}, [text, streaming, pending, repair]);
+	}, [text, streaming, pending, repair, allowHtml]);
 
 	// Copy-button delegation: blocks render through dangerouslySetInnerHTML,
 	// so clicks arrive here. Code blocks copy the <code> textContent —

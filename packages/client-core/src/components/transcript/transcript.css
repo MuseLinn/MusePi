@@ -1074,6 +1074,44 @@ button.tr-display-context-source:hover {
 	margin-bottom: 0;
 }
 
+/* GitHub alert blockquotes (`> [!NOTE]` …), rendered by the Markdown
+ * blockquote renderer as a titled callout. One hue per kind (GitHub's
+ * palette, mapped onto theme tokens where a semantic match exists). */
+.tr-md-alert {
+	margin: 10px 0;
+	padding: 8px 12px;
+	border: 1px solid color-mix(in oklab, var(--tr-md-alert-color) 35%, transparent);
+	border-left: 3px solid var(--tr-md-alert-color);
+	border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+	background: color-mix(in oklab, var(--tr-md-alert-color) 6%, transparent);
+}
+
+.tr-md-alert > :last-child {
+	margin-bottom: 0;
+}
+
+.tr-md-alert-title {
+	margin: 0 0 4px;
+	font-weight: 600;
+	color: var(--tr-md-alert-color);
+}
+
+.tr-md-alert--note {
+	--tr-md-alert-color: var(--color-info);
+}
+.tr-md-alert--tip {
+	--tr-md-alert-color: var(--color-success);
+}
+.tr-md-alert--important {
+	--tr-md-alert-color: #8250df;
+}
+.tr-md-alert--warning {
+	--tr-md-alert-color: var(--color-warning);
+}
+.tr-md-alert--caution {
+	--tr-md-alert-color: var(--color-danger);
+}
+
 .tr-think-body .tr-md code,
 .tr-think-body .tr-md pre {
 	font-style: normal;

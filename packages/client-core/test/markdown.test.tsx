@@ -16,6 +16,10 @@ function renderMarkdown(text: string): string {
 	return renderToStaticMarkup(<Markdown text={text} />);
 }
 
+function renderMarkdownAllowHtml(text: string): string {
+	return renderToStaticMarkup(<Markdown text={text} allowHtml />);
+}
+
 describe("Transcript Markdown", () => {
 	it("preserves assistant soft line breaks for tree-shaped prose", () => {
 		const html = renderMarkdown(
@@ -40,6 +44,43 @@ describe("Transcript Markdown", () => {
 		expect(html).toContain("safe<br>");
 		expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
 		expect(html).not.toContain("<img src=x");
+	});
+
+	it("renders sanitized raw HTML when the surface opts in", () => {
+		const html = renderMarkdownAllowHtml(
+			'<div><a href="https://cursor.com/agents/abc?cursor_ref=pr_footer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/dark.png"><img alt="Open in Web" width="114" height="28" src="https://cursor.com/dark.png"></picture></a></div>',
+		);
+
+		expect(html).toContain("<picture>");
+		expect(html).toContain('srcset="https://cursor.com/dark.png"');
+		expect(html).toContain('alt="Open in Web"');
+		expect(html).toContain('width="114"');
+		expect(html).not.toContain("&lt;picture&gt;");
+		// Raw <sup> notes (GitHub bot footers) render instead of showing tags.
+		const sup = renderMarkdownAllowHtml("<sup>Reviewed by <b>Bot</b></sup>");
+		expect(sup).toContain("<sup>");
+		expect(sup).toContain("<b>Bot</b>");
+	});
+
+	it("strips dangerous markup even when raw HTML is allowed", () => {
+		const html = renderMarkdownAllowHtml(
+			'hi <script>alert(1)</script> <img src=x onerror=alert(1)> <a href="javascript:alert(1)">x</a> <iframe src="https://evil.example"></iframe>',
+		);
+
+		expect(html).not.toContain("alert(1)");
+		expect(html).not.toContain("onerror");
+		expect(html).not.toContain("javascript:");
+		expect(html).not.toContain("<iframe");
+		expect(html).not.toContain("<script");
+	});
+
+	it("renders GitHub alert blockquotes as titled callouts", () => {
+		const html = renderMarkdown("> [!NOTE]\n> Watch out for this.\n");
+
+		expect(html).toContain("tr-md-alert--note");
+		expect(html).toContain("tr-md-alert-title");
+		expect(html).toContain("Watch out for this.");
+		expect(html).not.toContain("[!NOTE]");
 	});
 
 	it("strips span and text HTML tags but preserves their contents and inline text rendering", () => {
