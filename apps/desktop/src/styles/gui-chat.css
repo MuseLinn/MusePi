@@ -1458,7 +1458,7 @@ html.gui-vt-surface-only::view-transition-new(root),
 	justify-content: center;
 	padding: 2px 0 8px;
 }
-.gui-effect-preview-identity > .gui-agent-island {
+.gui-effect-preview-identity > .gui-agent-island-body {
 	position: static;
 	top: auto;
 	/* `translateX(0)`, not `none`: the press composes with this value, and
@@ -7420,7 +7420,12 @@ body.gui-resizing .gui-pane-right {
  * scroll beneath it and the island never moves or dims — the live state is
  * worth reading at any scroll position, and a fade would make the agent
  * vanish exactly when a long answer is being read. */
-.gui-agent-island {
+/* The island body: ONE morphing surface (the reference DynamicIsland shape) —
+ * the identity pill row on top, the pod deck below it, sharing one glass
+ * card, one border and one width. The deck is no longer a second card
+ * floating under the pill; pods grow the body taller from inside it, and
+ * the width morph (status text, notices) springs the whole body. */
+.gui-agent-island-body {
 	position: absolute;
 	left: 50%;
 	/* 6px, not 4: the focus ring is drawn OUTSIDE the pill (2px + 2px offset)
@@ -7429,27 +7434,27 @@ body.gui-resizing .gui-pane-right {
 	top: 6px;
 	/* TWO parts, separate on purpose: `--gui-island-shift` is the centring
 	 * the absolute placement needs (`left: 50%`), `--gui-island-press` is the
-	 * gesture. A surface that centres the pill by LAYOUT instead (the settings
-	 * effects preview, see `.gui-effect-preview-identity`) zeroes only the
-	 * shift, so its press still scales. Before the split `:active` re-applied
-	 * `translateX(-50%)` and the preview pill jumped half its width left on
-	 * every click. */
+	 * gesture. A surface that centres the island by LAYOUT instead (the
+	 * settings effects preview, see `.gui-effect-preview-identity`) zeroes
+	 * only the shift, so its press still scales. Before the split `:active`
+	 * re-applied `translateX(-50%)` and the preview pill jumped half its
+	 * width left on every click. The press var is set when the PILL inside
+	 * is active (the body :has below) — scaling the pill alone inside a
+	 * static body would read as the row shrinking inside its own card. */
 	--gui-island-shift: translateX(-50%);
 	--gui-island-press: scale(1);
 	transform: var(--gui-island-shift) var(--gui-island-press);
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	/* Border-box: the hairline border must not grow the pill out of the 52px
+	display: flex;
+	flex-direction: column;
+	/* Border-box: the hairline border must not grow the body out of the 52px
 	 * band the scroller reserves (measured by the geometry test). */
 	box-sizing: border-box;
-	/* Two-line hierarchy (bot-capsule reference): a 40px pill still ends
-	 * inside the 52px band at top: 6px, with room for the outer focus ring. */
-	height: 40px;
-	padding: 0 10px 0 7px;
-	max-width: min(58%, 360px);
+	width: fit-content;
+	max-width: min(92%, 520px);
 	border: 1px solid var(--glass-hairline);
-	border-radius: 999px;
+	/* One radius for both postures: at pill height (40px) 22px reads as the
+	 * pill's full round; with pods open it is the island card's corner. */
+	border-radius: 22px;
 	background: color-mix(in srgb, var(--color-surface-raised) 76%, transparent);
 	backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(var(--gui-glass-saturate, 140%));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(var(--gui-glass-saturate, 140%));
@@ -7457,6 +7462,37 @@ body.gui-resizing .gui-pane-right {
 		inset 0 1px 0 var(--glass-rim-hi),
 		0 6px 18px rgb(0 0 0 / 16%);
 	color: var(--color-text-muted);
+	transition:
+		transform 120ms cubic-bezier(0.2, 0.9, 0.2, 1),
+		background-color 140ms ease,
+		border-color 140ms ease;
+}
+.gui-agent-island-body:has(> .gui-agent-island:active) {
+	--gui-island-press: scale(0.97);
+}
+.gui-agent-island-body:has(> .gui-agent-island:hover),
+.gui-agent-island-body:has(> .gui-agent-island:focus-visible) {
+	border-color: var(--glass-rim-hi);
+	background: color-mix(in srgb, var(--color-surface-raised) 92%, transparent);
+	color: var(--color-text);
+}
+/* The identity row: the body's first line. It carries no surface of its
+ * own any more — the body behind it is the glass. */
+.gui-agent-island {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	box-sizing: border-box;
+	/* Two-line hierarchy (bot-capsule reference): a 40px row ends inside the
+	 * 52px band at top: 6px, with room for the outer focus ring. */
+	height: 40px;
+	padding: 0 10px 0 7px;
+	border: 0;
+	border-radius: inherit;
+	background: transparent;
+	color: inherit;
+	font: inherit;
 	font-size: var(--ui-font-size-xs);
 	line-height: 1;
 	white-space: nowrap;
@@ -7530,26 +7566,11 @@ body.gui-resizing .gui-pane-right {
 .gui-agent-island {
 	appearance: none;
 	cursor: pointer;
-	font: inherit;
-	color: inherit;
-	transition:
-		background 140ms ease,
-		border-color 140ms ease,
-		color 140ms ease,
-		transform 120ms cubic-bezier(0.2, 0.9, 0.2, 1);
 }
-.gui-agent-island:hover,
-.gui-agent-island:focus-visible {
-	border-color: var(--glass-rim-hi);
-	background: color-mix(in srgb, var(--color-surface-raised) 92%, transparent);
-	color: var(--color-text);
-}
-/* Press feedback only in the pressed state: the resting pill never scales,
- * so its measured box stays inside the reserved band. The shift is untouched
- * — a press must scale the pill in place, never nudge it. */
-.gui-agent-island:active {
-	--gui-island-press: scale(0.97);
-}
+/* Press feedback lives on the body (`:has(> :active)` above): the resting
+ * island never scales, so its measured box stays inside the reserved band,
+ * and a press scales the whole island in place, never nudging it. The
+ * hover/focus surface shift likewise belongs to the body. */
 .gui-agent-island:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 2px;
@@ -7646,26 +7667,18 @@ body.gui-resizing .gui-pane-right {
  * The transition is on `max-width` plus a container query-free content swap.
  * `max-width` rather than `width: auto` because an auto width cannot animate —
  * the pill would snap to the new size in one frame, which is the "it just
- * jumps" version of this effect. */
-.gui-agent-island {
-	/* One duration/easing for the stretch, the copy's reflow and the go-arrow's
-	 * fade: three properties that must arrive together or the shape looks like
-	 * it is fighting itself. */
-	--gui-island-stretch-ms: 260ms;
-	--gui-island-stretch-ease: cubic-bezier(0.22, 1, 0.36, 1);
-	transition:
-		max-width var(--gui-island-stretch-ms) var(--gui-island-stretch-ease),
-		background-color 200ms linear,
-		border-color 200ms linear;
-}
-/* The notice is wider than the state line it replaces, so the pill needs a
- * larger ceiling while it is up. `min(92%, 520px)` keeps it inside the column
- * on a narrow window instead of pushing past the pane. */
-.gui-agent-island[data-notice] {
-	max-width: min(92%, 520px);
-	max-height: 40px;
+ * jumps" version of this effect. The width morph itself is JS-measured
+ * (`useMorphWidth` on the body, scene-morph family): content widths change
+ * by status text and notices, and only a measured spring follows them. */
+/* The notice is wider than the state line it replaces: the BODY takes the
+ * notice tint while a notice is up (the pill keeps the 40px row height),
+ * and the measured width morph springs the body to the notice's width. */
+.gui-agent-island-body:has(> .gui-agent-island[data-notice]) {
 	border-color: color-mix(in oklab, var(--color-accent) 34%, var(--glass-hairline));
 	background: color-mix(in srgb, var(--color-surface-raised) 84%, transparent);
+}
+.gui-agent-island[data-notice] {
+	max-height: 40px;
 }
 /* No avatar-only compact: the pill always carries its avatar, name and
  * state (neither reference island shrinks it). The resting fold hides the
@@ -7798,52 +7811,39 @@ body.gui-resizing .gui-pane-right {
 }
 
 /* ── Island pod deck ────────────────────────────────────────────────────
- * The island's second half: one compact row per piece of session status
- * (waiting approval, session todos, background jobs). It hangs under the pill
- * as chrome — it never pushes the transcript (the scroller reserves the deck's
- * resting height, see `.gui-chat-column .gui-transcript`), and an OPEN pod
- * panel overlays like any popover.
+ * The island body's second half: one compact row per piece of session
+ * status (waiting approval, session todos, background jobs), INSIDE the
+ * body's single glass surface under a hairline — not a second card. The
+ * body overlays the transcript (the scroller reserves the deck's resting
+ * height, see `.gui-chat-column .gui-transcript`), and an OPEN pod panel
+ * grows the body taller from inside it.
  *
  * Expand/collapse is MusePi's height-morph standard (`HeightMorph` inside
  * `IslandDeck`), not a CSS transition: one shape change, one spring, and the
  * deck's 0 → first-pod height is the same tween, so a pod appearing morphs
- * instead of popping. */
+ * instead of popping — the body simply grows. */
 .gui-island-deck {
-	position: absolute;
-	top: 52px;
-	left: 50%;
-	transform: translateX(-50%);
-	width: min(92%, 520px);
-	max-width: min(92%, 520px);
-	pointer-events: auto;
 	box-sizing: border-box;
-	border: 1px solid var(--glass-hairline);
-	border-radius: var(--radius-xl);
-	background: color-mix(in srgb, var(--color-surface-raised) 84%, transparent);
-	backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(var(--gui-glass-saturate, 140%));
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(var(--gui-glass-saturate, 140%));
-	box-shadow:
-		inset 0 1px 0 var(--glass-rim-hi),
-		0 10px 28px rgb(0 0 0 / 18%);
+	width: 100%;
+	border-top: 1px solid var(--glass-hairline);
+	/* Bottom corners follow the body's radius; overflow hidden clips row
+	 * hover backgrounds to the same curve. */
+	border-bottom-left-radius: inherit;
+	border-bottom-right-radius: inherit;
 	overflow: hidden;
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
 	line-height: 1.2;
 }
-/* No pods: the deck is absent, not an empty card. */
+/* No pods: the deck is absent, not an empty strip. */
 .gui-island-deck[data-empty] {
 	display: none;
 }
-/* Resting fold (idle, pointer away): HeightMorph has springed the body to
- * zero height, so the card chrome must vanish with it — otherwise the
- * empty card's hairline box stays painted where the pods were. Pointer
- * events go too: the folded deck is not a hover target (the pill is). */
+/* Resting fold (idle, pointer away): HeightMorph has springed the rows to
+ * zero height — the separating hairline must fold with them, or a stray
+ * line would underline the pill. */
 .gui-island-deck[data-collapsed] {
-	border-color: transparent;
-	background: transparent;
-	backdrop-filter: none;
-	-webkit-backdrop-filter: none;
-	box-shadow: none;
+	border-top-color: transparent;
 	pointer-events: none;
 }
 .gui-island-deck-body {

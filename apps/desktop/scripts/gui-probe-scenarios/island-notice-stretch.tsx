@@ -23,13 +23,17 @@ const BAND = 52;
 function island(notice: string | null): React.ReactNode {
 	return (
 		<div style={{ padding: "6px 12px", background: "var(--bg)", width: 720 } as CSSProperties}>
-			<button
-				type="button"
-				className="gui-agent-island"
-				data-agent-status="idle"
-				data-agent-role="bot"
-				{...(notice ? { "data-notice": "memory" } : {})}
+			<div
+				className="gui-agent-island-body"
+				style={{ position: "relative", left: "auto", top: "auto", transform: "none" } as CSSProperties}
 			>
+				<button
+					type="button"
+					className="gui-agent-island"
+					data-agent-status="idle"
+					data-agent-role="bot"
+					{...(notice ? { "data-notice": "memory" } : {})}
+				>
 				<span className="gui-agent-island-avatar">
 					<span className="gui-agent-avatar" style={{ width: 28, height: 28, display: "block" }} />
 				</span>
@@ -55,7 +59,8 @@ function island(notice: string | null): React.ReactNode {
 					</span>
 				</span>
 				<span className="gui-agent-island-go" aria-hidden="true" />
-			</button>
+				</button>
+			</div>
 		</div>
 	);
 }
@@ -310,8 +315,8 @@ const scenarios = {
 				bannerDeck: deck !== null,
 				optionRows: body.querySelectorAll("[data-goal-surface-option]").length,
 				previewButtons: body.querySelectorAll("[data-goal-preview-button]").length,
-				// The deck hugs the pill (real island geometry: 6px breath), it
-				// does not float a stage-height below it.
+				// The deck is INSIDE the island body now: its top edge is the
+				// 1px hairline under the pill row, not a floating card below.
 				deckGap: pillBox && deckBox ? Math.round(deckBox.top - pillBox.bottom) : null,
 			};
 		},
@@ -321,7 +326,7 @@ const scenarios = {
 			bannerDeck: true,
 			optionRows: 2,
 			previewButtons: 2,
-			deckGap: 6,
+			deckGap: 0,
 		},
 	},
 

@@ -61,20 +61,27 @@ function MockAgentIsland({ showAvatar = true }: { showAvatar?: boolean }): React
 	const roleLabel = agentRoleLabel(role);
 	return (
 		<div className="gui-effect-preview-identity">
-			<div className="gui-agent-island" data-agent-status="idle" data-agent-role={role.id} title={displayName}>
-				<span className="gui-agent-island-avatar">{showAvatar && <AgentAvatar state="listening" size={28} />}</span>
-				<span className="gui-agent-island-copy">
-					<span className="gui-agent-island-line">
-						<span className="gui-agent-island-name">{displayName}</span>
-						{roleLabel !== displayName && <span className="gui-agent-role-tag">{roleLabel}</span>}
+			<div
+				className="gui-agent-island-body"
+				style={{ position: "relative", left: "auto", top: "auto", transform: "none" }}
+			>
+				<div className="gui-agent-island" data-agent-status="idle" data-agent-role={role.id} title={displayName}>
+					<span className="gui-agent-island-avatar">
+						{showAvatar && <AgentAvatar state="listening" size={28} />}
 					</span>
-					<span className="gui-agent-island-meta">
-						<span className="gui-agent-island-dot" aria-hidden="true" />
-						<span className="gui-agent-island-status">{t("general.agentIslandIdle")}</span>
-						<span className="gui-agent-island-sep" aria-hidden="true" />
-						<span className="gui-agent-island-time">{t("transcript.justNow")}</span>
+					<span className="gui-agent-island-copy">
+						<span className="gui-agent-island-line">
+							<span className="gui-agent-island-name">{displayName}</span>
+							{roleLabel !== displayName && <span className="gui-agent-role-tag">{roleLabel}</span>}
+						</span>
+						<span className="gui-agent-island-meta">
+							<span className="gui-agent-island-dot" aria-hidden="true" />
+							<span className="gui-agent-island-status">{t("general.agentIslandIdle")}</span>
+							<span className="gui-agent-island-sep" aria-hidden="true" />
+							<span className="gui-agent-island-time">{t("transcript.justNow")}</span>
+						</span>
 					</span>
-				</span>
+				</div>
 			</div>
 		</div>
 	);

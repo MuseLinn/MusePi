@@ -1562,9 +1562,10 @@ export function ChatView({
 	 * stretching into the panel's identity band, dragging the island's own text
 	 * with it. What the gesture says is "this face is now the panel's head", so
 	 * the face is what travels: the same size at both ends, a short hop right.
-	 * `agentIslandRef` stays for the click target and focus; the morph uses the
+	 * `islandBodyRef` is the one morphing surface (pill + deck in one body,
+	 * the reference island's shape); the shared-element morph uses the
 	 * avatar inside it. */
-	const agentIslandRef = useRef<HTMLButtonElement | null>(null);
+	const islandBodyRef = useRef<HTMLDivElement | null>(null);
 	const agentIslandAvatarRef = useRef<HTMLSpanElement | null>(null);
 	/* Brief notices that stretch the island wide for a moment — a memory write
 	 * landing is the first one. The hook owns the timer so this component only
@@ -2758,7 +2759,7 @@ export function ChatView({
 	 * CSS max-width ceiling transition alone never moved (content sat
 	 * under both ceilings). */
 	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${agentInfoExpanded ? "x" : ""}`;
-	useMorphWidth(agentIslandRef, islandWidthKey, { maxWidth: 520 });
+	useMorphWidth(islandBodyRef, islandWidthKey, { maxWidth: 520 });
 	// A pod that stops applying must not leave its panel open.
 	useEffect(() => {
 		if (openIslandPod !== null && !islandPodIds.split(",").includes(openIslandPod)) setOpenIslandPod(null);
@@ -4605,156 +4606,158 @@ export function ChatView({
 											 * are the stable hooks the geometry and role tests assert
 											 * on. */}
 											{viewMode === "chat" && (
-												<button
-													ref={agentIslandRef}
-													type="button"
-													className={`gui-agent-island${snap?.working ? " gui-agent-island--working" : ""}`}
-													data-agent-status={
-														snap?.approvals.length ? "waiting" : snap?.working ? "working" : "idle"
-													}
-													data-agent-role={agentRole.id}
-													data-notice={islandNotice ? islandNotice.kind : undefined}
+												<div
+													ref={islandBodyRef}
+													className="gui-agent-island-body"
 													onMouseEnter={islandHoverEnter}
 													onMouseLeave={islandHoverLeave}
-													onFocus={islandHoverEnter}
-													aria-expanded={agentInfoExpanded}
-													title={t(agentInfoExpanded ? "general.agentInfoHide" : "general.agentInfoShow")}
-													onClick={toggleAgentInfo}
 												>
-													<span ref={agentIslandAvatarRef} className="gui-agent-island-avatar">
-														{showAvatars &&
-															(agentRole.id === "group" && roomMembers.length > 0 ? (
-																// A room is its members: a stack of faces says
-																// that where a single avatar would claim the
-																// room is one identity.
-																<RoomFaceStack
-																	members={roomMembers}
-																	direct={roomIsDirect}
-																	onOpenBot={botId => void openBotChat(botId)}
-																/>
-															) : (
+													<button
+														type="button"
+														className={`gui-agent-island${snap?.working ? " gui-agent-island--working" : ""}`}
+														data-agent-status={
+															snap?.approvals.length ? "waiting" : snap?.working ? "working" : "idle"
+														}
+														data-agent-role={agentRole.id}
+														data-notice={islandNotice ? islandNotice.kind : undefined}
+														onFocus={islandHoverEnter}
+														aria-expanded={agentInfoExpanded}
+														title={t(
+															agentInfoExpanded ? "general.agentInfoHide" : "general.agentInfoShow",
+														)}
+														onClick={toggleAgentInfo}
+													>
+														<span ref={agentIslandAvatarRef} className="gui-agent-island-avatar">
+															{showAvatars &&
+																(agentRole.id === "group" && roomMembers.length > 0 ? (
+																	// A room is its members: a stack of faces says
+																	// that where a single avatar would claim the
+																	// room is one identity.
+																	<RoomFaceStack
+																		members={roomMembers}
+																		direct={roomIsDirect}
+																		onOpenBot={botId => void openBotChat(botId)}
+																	/>
+																) : (
+																	<span
+																		data-bot-face={sessionFace?.preset ?? ""}
+																		data-bot-face-style={sessionFace?.style ?? ""}
+																	>
+																		{/* A bot lane waits for the identity before drawing: seeding
+																		 *  on the session id (or the app-wide preset) while
+																		 *  `bot.get` is in flight painted a pink generic face
+																		 *  that disagreed with the pane's configured look. */}
+																		{agentRole.id === "bot" && !sessionFace ? (
+																			<span
+																				className="gui-agent-avatar gui-agent-avatar--pending"
+																				aria-hidden="true"
+																			/>
+																		) : (
+																			<AgentAvatar
+																				key={
+																					sessionBot
+																						? `${sessionBot.id}:${sessionBot.avatar ?? ""}`
+																						: store.sessionId
+																				}
+																				state={orb}
+																				size={28}
+																				signals={agentSignals}
+																				seed={
+																					sessionFace?.seed ??
+																					(agentRole.id === "bot"
+																						? (sessionBotId ?? undefined)
+																						: store.sessionId)
+																				}
+																				preset={sessionFace?.preset}
+																				style={sessionFace?.style}
+																				tint={sessionBot?.color}
+																				photoSrc={sessionPhoto}
+																			/>
+																		)}
+																	</span>
+																))}
+														</span>
+														<span className="gui-agent-island-copy">
+															<span className="gui-agent-island-line">
+																{/* A live room goal swaps into the pill's title line (the
+																 * reference group-goal island): the objective is what the
+																 * room is for right now; the room's name stays on the
+																 * tooltip and in the settings pane. */}
 																<span
-																	data-bot-face={sessionFace?.preset ?? ""}
-																	data-bot-face-style={sessionFace?.style ?? ""}
+																	className="gui-agent-island-name"
+																	title={
+																		roomGoal && roomGoal.status !== "done"
+																			? agentIdentity.displayName
+																			: undefined
+																	}
 																>
-																	{/* A bot lane waits for the identity before drawing: seeding
-																	 *  on the session id (or the app-wide preset) while
-																	 *  `bot.get` is in flight painted a pink generic face
-																	 *  that disagreed with the pane's configured look. */}
-																	{agentRole.id === "bot" && !sessionFace ? (
-																		<span
-																			className="gui-agent-avatar gui-agent-avatar--pending"
+																	{roomGoal && roomGoal.status !== "done"
+																		? roomGoal.objective
+																		: agentIdentity.displayName}
+																</span>
+																{agentIdentity.roleLabel !== agentIdentity.displayName && (
+																	<span className="gui-agent-role-tag">{agentIdentity.roleLabel}</span>
+																)}
+															</span>
+															<span className="gui-agent-island-meta">
+																{/* A notice REPLACES the state line rather than joining it.
+																 * The island is 40px tall inside a 52px band; a third
+																 * element would either wrap or eat the name's width.
+																 * The notice is also the more urgent of the two — it
+																 * is news, while the state is always there. */}
+																{islandNotice ? (
+																	<span
+																		className="gui-agent-island-notice"
+																		data-kind={islandNotice.kind}
+																		title={islandNotice.title ?? islandNotice.text}
+																	>
+																		<Icon
+																			name={
+																				islandNotice.kind === "memory"
+																					? "database-2"
+																					: islandNotice.kind === "error"
+																						? "alert"
+																						: "check"
+																			}
+																			className="gui-agent-island-notice-icon"
 																			aria-hidden="true"
 																		/>
-																	) : (
-																		<AgentAvatar
-																			key={
-																				sessionBot
-																					? `${sessionBot.id}:${sessionBot.avatar ?? ""}`
-																					: store.sessionId
-																			}
-																			state={orb}
-																			size={28}
-																			signals={agentSignals}
-																			seed={
-																				sessionFace?.seed ??
-																				(agentRole.id === "bot"
-																					? (sessionBotId ?? undefined)
-																					: store.sessionId)
-																			}
-																			preset={sessionFace?.preset}
-																			style={sessionFace?.style}
-																			tint={sessionBot?.color}
-																			photoSrc={sessionPhoto}
-																		/>
-																	)}
-																</span>
-															))}
-													</span>
-													<span className="gui-agent-island-copy">
-														<span className="gui-agent-island-line">
-															{/* A live room goal swaps into the pill's title line (the
-															 * reference group-goal island): the objective is what the
-															 * room is for right now; the room's name stays on the
-															 * tooltip and in the settings pane. */}
-															<span
-																className="gui-agent-island-name"
-																title={
-																	roomGoal && roomGoal.status !== "done"
-																		? agentIdentity.displayName
-																		: undefined
-																}
-															>
-																{roomGoal && roomGoal.status !== "done"
-																	? roomGoal.objective
-																	: agentIdentity.displayName}
+																		<span className="gui-agent-island-notice-text">
+																			{islandNotice.text}
+																		</span>
+																	</span>
+																) : (
+																	<>
+																		<span className="gui-agent-island-dot" aria-hidden="true" />
+																		<span className="gui-agent-island-status">
+																			{agentIdentity.status.label}
+																		</span>
+																		{agentLastActivity && (
+																			<>
+																				<span className="gui-agent-island-sep" aria-hidden="true" />
+																				<span className="gui-agent-island-time">
+																					{agentLastActivity}
+																				</span>
+																			</>
+																		)}
+																	</>
+																)}
 															</span>
-															{agentIdentity.roleLabel !== agentIdentity.displayName && (
-																<span className="gui-agent-role-tag">{agentIdentity.roleLabel}</span>
-															)}
 														</span>
-														<span className="gui-agent-island-meta">
-															{/* A notice REPLACES the state line rather than joining it.
-															 * The island is 40px tall inside a 52px band; a third
-															 * element would either wrap or eat the name's width.
-															 * The notice is also the more urgent of the two — it
-															 * is news, while the state is always there. */}
-															{islandNotice ? (
-																<span
-																	className="gui-agent-island-notice"
-																	data-kind={islandNotice.kind}
-																	title={islandNotice.title ?? islandNotice.text}
-																>
-																	<Icon
-																		name={
-																			islandNotice.kind === "memory"
-																				? "database-2"
-																				: islandNotice.kind === "error"
-																					? "alert"
-																					: "check"
-																		}
-																		className="gui-agent-island-notice-icon"
-																		aria-hidden="true"
-																	/>
-																	<span className="gui-agent-island-notice-text">
-																		{islandNotice.text}
-																	</span>
-																</span>
-															) : (
-																<>
-																	<span className="gui-agent-island-dot" aria-hidden="true" />
-																	<span className="gui-agent-island-status">
-																		{agentIdentity.status.label}
-																	</span>
-																	{agentLastActivity && (
-																		<>
-																			<span className="gui-agent-island-sep" aria-hidden="true" />
-																			<span className="gui-agent-island-time">
-																				{agentLastActivity}
-																			</span>
-																		</>
-																	)}
-																</>
-															)}
+														<span className="gui-agent-island-go" aria-hidden="true">
+															<Icon name="arrow-right-s" className="h-3 w-3" />
 														</span>
-													</span>
-													<span className="gui-agent-island-go" aria-hidden="true">
-														<Icon name="arrow-right-s" className="h-3 w-3" />
-													</span>
-													{islandDeckHidden && islandPendingCount > 0 ? (
-														<span className="gui-agent-island-badge" aria-hidden="true">
-															{islandPendingCount}
-														</span>
-													) : null}
-												</button>
-											)}
-											{/* Pod deck: the island's second half. Session status
-											 *  (waiting approval, todos, background jobs) rides as
-											 *  compact rows under the pill and expands in place; the
-											 *  deck morphs its height on the shared spring, so a pod
-											 *  appearing or a panel opening is one shape change. */}
-											{viewMode === "chat" && (
-												<div onMouseEnter={islandHoverEnter} onMouseLeave={islandHoverLeave}>
+														{islandDeckHidden && islandPendingCount > 0 ? (
+															<span className="gui-agent-island-badge" aria-hidden="true">
+																{islandPendingCount}
+															</span>
+														) : null}
+													</button>
+													{/* Pod deck inside the same body: session status (waiting
+													 *  approval, todos, background jobs) as compact rows under
+													 *  the pill row, expanding in place; the deck morphs its
+													 *  height on the shared spring, so the BODY grows taller
+													 *  as one shape change. */}
 													<IslandDeck
 														pods={allIslandPods}
 														hidden={islandDeckHidden}

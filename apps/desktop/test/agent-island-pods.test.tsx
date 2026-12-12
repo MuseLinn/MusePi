@@ -153,6 +153,14 @@ describe("island pods", () => {
 			"C:/workspace",
 		);
 		const { host, unmount } = await mount(store, rpc);
+		// The deck rests folded while idle (hover reveals it) — pods unmount
+		// with it, so reveal first, the way a person's pointer would.
+		await act(async () => {
+			host
+				.querySelector<HTMLElement>(".gui-agent-island-body")
+				?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			host.querySelector<HTMLElement>(".gui-agent-island")?.focus();
+		});
 		const pod = host.querySelector<HTMLElement>('.gui-island-pod[data-pod="todo"]');
 		expect(pod === null).toBe(false);
 		// The open task is the row's label; the count is what the board says.
@@ -249,6 +257,12 @@ describe("island pods", () => {
 			"C:/workspace",
 		);
 		const { host, unmount } = await mount(store, rpc);
+		await act(async () => {
+			host
+				.querySelector<HTMLElement>(".gui-agent-island-body")
+				?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			host.querySelector<HTMLElement>(".gui-agent-island")?.focus();
+		});
 		expect(host.querySelector(".sh-jobbar") === null).toBe(true);
 		expect(host.querySelector(".sh-jobs-chip") === null).toBe(true);
 		const pod = host.querySelector('.gui-island-pod[data-pod="jobs"]');

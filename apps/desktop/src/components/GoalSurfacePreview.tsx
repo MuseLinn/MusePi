@@ -52,10 +52,7 @@ const previewRpc = {
  *  live status — the same classes and metrics ChatView renders. */
 function PreviewPill(): ReactNode {
 	return (
-		<span
-			className="gui-agent-island"
-			style={{ position: "relative", left: "auto", top: "auto", transform: "none", maxWidth: "none" }}
-		>
+		<span className="gui-agent-island">
 			<span className="gui-agent-island-avatar" aria-hidden="true">
 				<AgentAvatar size={28} seed="goal-surface-preview" />
 			</span>
@@ -75,7 +72,7 @@ function PreviewPill(): ReactNode {
 	);
 }
 
-/** Pill + deck in the real island's box: 52px band, deck at top:52px. */
+/** Pill + deck as one island body (the real structure). */
 function IslandScene({ openId, onToggle }: { openId: string | null; onToggle(id: string): void }): ReactNode {
 	const goalPod = sessionGoalIslandPod({
 		detail: previewGoal(),
@@ -85,20 +82,17 @@ function IslandScene({ openId, onToggle }: { openId: string | null; onToggle(id:
 		onClose: () => onToggle("session-goal"),
 	});
 	return (
-		<div
-			style={{
-				position: "relative",
-				width: "100%",
-				minHeight: openId ? 264 : 52,
-				display: "flex",
-				flexDirection: "column",
-				alignItems: "center",
-			}}
-		>
-			<div style={{ height: 52, display: "flex", alignItems: "flex-start", paddingTop: 6 }}>
+		<div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 4 }}>
+			{/* One island body (the real structure): pill row + deck inside a
+			    single glass surface, deck hugging the pill — the stage box is
+			    the body's own height, so nothing floats or gaps. */}
+			<div
+				className="gui-agent-island-body"
+				style={{ position: "relative", left: "auto", top: "auto", transform: "none" }}
+			>
 				<PreviewPill />
+				<IslandDeck pods={goalPod ? [goalPod] : []} openId={openId} onToggle={onToggle} />
 			</div>
-			<IslandDeck pods={goalPod ? [goalPod] : []} openId={openId} onToggle={onToggle} />
 		</div>
 	);
 }

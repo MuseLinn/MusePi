@@ -19,10 +19,12 @@ import type { ReactNode, RefObject } from "react";
  * - The deck mounts even when empty: `HeightMorph` then springs 0 → the first
  *   pod's height, so a pod appearing is a morph instead of a pop.
  *
- * The deck is chrome: it floats under the pill, never pushes the transcript,
- * and the chat column reserves its resting height so no message is covered
- * (ChatView publishes `--gui-island-deck-h`; the row panels overlay, which is
- * the same nature as any open popover).
+ * The deck is the island body's second half: it renders INSIDE
+ * `.gui-agent-island-body` under the identity pill row, sharing the body's
+ * one glass surface (the reference island's single morphing body, not a
+ * second card floating below). It never pushes the transcript — the body
+ * overlays, and the chat column reserves the deck's resting height so no
+ * message is covered (ChatView publishes `--gui-island-deck-h`).
  */
 export interface IslandPodModel {
 	/** Stable id: the single-open state and the morph key are keyed off it. */

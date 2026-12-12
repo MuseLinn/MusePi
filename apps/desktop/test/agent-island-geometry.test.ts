@@ -89,28 +89,30 @@ const FIXTURE = `
 			<div class="gui-chat-column gui-float-card flex min-h-0 min-w-0 flex-1 flex-col" style="height: 620px; width: 760px; background: var(--color-surface)">
 				<div class="gui-chat-head">
 					<div class="gui-chat-head-left"><div class="gui-surface-mode"><button type="button">对话</button></div></div>
-					<button type="button" class="gui-agent-island" aria-expanded="false" data-agent-status="idle" data-agent-role="coder">
-						<span class="gui-agent-island-avatar">
-							<span class="gui-agent-avatar" role="img" aria-label="agent listening">
-								<svg width="28" height="28" viewBox="0 0 28 28"><circle cx="14" cy="14" r="11" fill="none" stroke="currentColor"/></svg>
+					<div class="gui-agent-island-body">
+						<button type="button" class="gui-agent-island" aria-expanded="false" data-agent-status="idle" data-agent-role="coder">
+							<span class="gui-agent-island-avatar">
+								<span class="gui-agent-avatar" role="img" aria-label="agent listening">
+									<svg width="28" height="28" viewBox="0 0 28 28"><circle cx="14" cy="14" r="11" fill="none" stroke="currentColor"/></svg>
+								</span>
 							</span>
-						</span>
-						<span class="gui-agent-island-copy">
-							<span class="gui-agent-island-line">
-								<span class="gui-agent-island-name">助手</span>
-								<span class="gui-agent-role-tag">编码</span>
+							<span class="gui-agent-island-copy">
+								<span class="gui-agent-island-line">
+									<span class="gui-agent-island-name">助手</span>
+									<span class="gui-agent-role-tag">编码</span>
+								</span>
+								<span class="gui-agent-island-meta">
+									<span class="gui-agent-island-dot" aria-hidden="true"></span>
+									<span class="gui-agent-island-status">空闲</span>
+									<span class="gui-agent-island-sep" aria-hidden="true"></span>
+									<span class="gui-agent-island-time">2 小时前</span>
+								</span>
 							</span>
-							<span class="gui-agent-island-meta">
-								<span class="gui-agent-island-dot" aria-hidden="true"></span>
-								<span class="gui-agent-island-status">空闲</span>
-								<span class="gui-agent-island-sep" aria-hidden="true"></span>
-								<span class="gui-agent-island-time">2 小时前</span>
+							<span class="gui-agent-island-go" aria-hidden="true">
+								<svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor"/></svg>
 							</span>
-						</span>
-						<span class="gui-agent-island-go" aria-hidden="true">
-							<svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor"/></svg>
-						</span>
-					</button>
+						</button>
+					</div>
 					<button class="gui-chat-info-toggle" type="button">i</button>
 				</div>
 				<div class="gui-chat-body relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -133,7 +135,8 @@ const FIXTURE = `
 	     used to jump. -->
 	<div class="gui-effect-preview" id="preview" style="width: 420px; margin-top: 24px">
 		<div class="gui-effect-preview-identity">
-			<button type="button" class="gui-agent-island" aria-expanded="false" data-agent-status="idle" data-agent-role="coder">
+			<div class="gui-agent-island-body">
+				<button type="button" class="gui-agent-island" aria-expanded="false" data-agent-status="idle" data-agent-role="coder">
 				<span class="gui-agent-island-avatar">
 					<span class="gui-agent-avatar" role="img" aria-label="agent listening">
 						<svg width="28" height="28" viewBox="0 0 28 28"><circle cx="14" cy="14" r="11" fill="none" stroke="currentColor"/></svg>
@@ -151,7 +154,8 @@ const FIXTURE = `
 						<span class="gui-agent-island-time">2 小时前</span>
 					</span>
 				</span>
-			</button>
+				</button>
+			</div>
 		</div>
 	</div>`;
 
@@ -410,7 +414,11 @@ describe("agent island geometry", () => {
 			page.evaluate(() => {
 				const measure = (selector: string) => {
 					const capsule = document.querySelector<HTMLElement>(selector)!;
-					const style = getComputedStyle(capsule);
+					// The morph vars and transform live on the island BODY now
+					// (pill + deck are one surface); the pill's own box still
+					// measures the press shrink.
+					const body = capsule.closest<HTMLElement>(".gui-agent-island-body") ?? capsule;
+					const style = getComputedStyle(body);
 					const box = capsule.getBoundingClientRect();
 					return {
 						centre: box.left + box.width / 2,
