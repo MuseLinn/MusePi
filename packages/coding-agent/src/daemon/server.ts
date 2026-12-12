@@ -784,8 +784,7 @@ export class DaemonServer {
 				hostCwd: () => this.#host.cwd() ?? undefined,
 				accountToken: () => process.env.MUSEPI_DEEPSEEK_CHAT_TOKEN || undefined,
 				accountOrigin: process.env.MUSEPI_DEEPSEEK_CHAT_ORIGIN || undefined,
-				hostedCore: () =>
-					getHostService<{ core: DeepseekChatImportService }>("deepseekChatImport")?.core,
+				hostedCore: () => getHostService<{ core: DeepseekChatImportService }>("deepseekChatImport")?.core,
 				prepare: async () => {
 					await this.#getDynamicPlugins();
 					await this.#services.get<ExtensionService>("extensions").getExtensionRuntimeLoad();
@@ -1400,7 +1399,9 @@ export class DaemonServer {
 			.get<ExtensionService>("extensions")
 			.getExtensionRuntimeLoad()
 			.catch(() => {});
-		return getHostService<{ directory: CollabDeviceDirectory }>("collabDevices")?.directory ?? this.#ownDeviceDirectory;
+		return (
+			getHostService<{ directory: CollabDeviceDirectory }>("collabDevices")?.directory ?? this.#ownDeviceDirectory
+		);
 	}
 
 	/** Why the last share ended. Clearing the live record is what makes
