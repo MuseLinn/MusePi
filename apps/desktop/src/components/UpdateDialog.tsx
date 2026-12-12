@@ -225,7 +225,9 @@ export function UpdateDialog(): ReactNode {
 	// second (a completed check with newer=true is "available" until the
 	// main process pushes that state).
 	const manualStatus = snap?.status ?? "idle";
-	const manualVersion = snap?.version ?? checkResult?.latest ?? version ?? "";
+	// `latest` is null on the missing-feed path; fall back to `current` so the
+	// version line still shows when the card settles on "up to date".
+	const manualVersion = snap?.version ?? checkResult?.latest ?? checkResult?.current ?? version ?? "";
 	const manualAvailable = manualStatus === "available" || (manualStatus === "idle" && checkResult?.newer === true);
 	const manualBusy =
 		mode === "manual" &&
@@ -249,7 +251,11 @@ export function UpdateDialog(): ReactNode {
 								? t(UPDATE_ERROR_BODY_KEYS[snap.error.kind])
 								: checking || manualStatus === "checking"
 									? t("update.checkingNow")
-									: t("update.upToDate");
+									: !checkResult && manualStatus === "idle"
+										? // No bridge answered (web build / older shell): the check
+											// never ran, so "up to date" would be a guess as a result.
+											t("update.updateErrorCheck")
+										: t("update.upToDate");
 
 	// Manual primary action (shared by the button row and Enter below).
 	const manualPrimary = (): void => {
@@ -311,7 +317,10 @@ export function UpdateDialog(): ReactNode {
 			)}
 			<p className="mt-2 text-sm">{body}</p>
 			{localizedNotes && (
-				<div className="mt-2 max-h-28 overflow-y-auto text-sm opacity-80">
+				// Readable viewport instead of a 112px slit (the old max-h-28 left
+				// ~4 lines visible and the card looking truncated); the 44vh cap
+				// keeps the auto-height compact dialog inside short windows.
+				<div className="mt-2 overflow-y-auto text-sm opacity-80" style={{ maxHeight: "min(256px, 44vh)" }}>
 					<Markdown text={localizedNotes} />
 				</div>
 			)}
