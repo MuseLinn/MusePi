@@ -19,7 +19,7 @@ import { type BotFace, botFace } from "../../lib/bot-face";
 import { freeBotId, identityFromImport } from "../../lib/bot-identity";
 import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
 import { pickFile, saveText } from "../../lib/electron";
-import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
+import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

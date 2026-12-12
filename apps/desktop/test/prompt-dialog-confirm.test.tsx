@@ -11,7 +11,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { PromptProvider, useConfirm } from "../src/lib/prompt-dialog";
+import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"];
 

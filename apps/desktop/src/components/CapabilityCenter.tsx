@@ -22,7 +22,7 @@ import {
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useConfirm } from "../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { lookupSkillMarketIcon } from "../lib/skill-market";
 import { extensionDisplayName } from "../lib/slot-host";
 import { morphSurfaceFrom, surfaceName, withViewTransition } from "@musepi/client-core/src/lib/view-transition";

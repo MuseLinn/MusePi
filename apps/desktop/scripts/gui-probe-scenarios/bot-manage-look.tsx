@@ -6,7 +6,7 @@ import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 import { BotManagePane } from "../../src/components/BotManagePane";
-import { PromptProvider } from "../../src/lib/prompt-dialog";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 
 const bot = {
 	id: "hagen",

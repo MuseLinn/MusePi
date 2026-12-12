@@ -6,7 +6,7 @@ import { coerceConfigValues, resolveLocalizedText } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { type ExternalExecutableProbeResult, externalAgentBinary } from "../lib/external-agent-config";
 import { readPluginPackages } from "../lib/plugin-management";
-import { useConfirm } from "../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { type ExtensionItem, extensionDescription, extensionDisplayName, useExtensionRegistry } from "../lib/slot-host";
 import { ConfigFormRenderer } from "./ConfigFormRenderer";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";

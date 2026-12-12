@@ -100,7 +100,7 @@ import {
 	panelFits,
 	setPanelOccupancy,
 } from "../lib/panel-width";
-import { useConfirm, usePrompt } from "../lib/prompt-dialog";
+import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { resolvePanelTabForPath } from "../lib/resource-tabs";
 import type { GuiSessionState } from "../lib/session-store";
 import {

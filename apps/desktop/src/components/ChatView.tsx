@@ -104,7 +104,7 @@ import { dispatchNotification } from "../lib/notify";
 import { panelTabId, toolPanelTabDescriptor } from "../lib/panel-tabs";
 import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "../lib/panel-width";
 import { type PendingToolCallWire, pendingToolCallsNotice } from "../lib/pending-tool-calls";
-import { useConfirm } from "../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { rasterizeToBlob } from "../lib/rasterize";
 import type { GuiSessionStore } from "../lib/session-store";
 import {

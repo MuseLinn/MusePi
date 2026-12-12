@@ -42,7 +42,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { PET_CHANGED_EVENT } from "../lib/companion-events";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { DONE_KEY, onboardingPending } from "../lib/onboarding";
-import { usePrompt } from "../lib/prompt-dialog";
+import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { reportRequestFailure } from "../lib/report-request-failure";
 import { addProviderModels, logoutProvider } from "../lib/rpc-commands";
 import { readSessionTabsEnabled, setSessionTabsEnabled } from "../lib/session-tabs";

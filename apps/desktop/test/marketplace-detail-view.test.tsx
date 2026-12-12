@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MarketplaceView } from "../src/components/MarketplaceView";
-import { PromptProvider } from "../src/lib/prompt-dialog";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { RpcClient } from "../src/lib/rpc";
 
 const roots: Array<{ root: Root; host: HTMLElement }> = [];

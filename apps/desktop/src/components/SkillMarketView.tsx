@@ -5,7 +5,7 @@ import { formatBytes } from "@musepi/pi-utils/format";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useConfirm } from "../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
 	type InstalledMarketIndex,
 	type InstalledMarketLike,

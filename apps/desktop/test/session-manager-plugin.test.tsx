@@ -11,7 +11,7 @@ import {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
-import { PromptProvider } from "../src/lib/prompt-dialog";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { apply } from "../src/plugins/session-manager/index";
 import SessionManagerPage from "../src/plugins/session-manager/page";
 import type { SessionListRow, SessionMessage } from "../src/plugins/session-manager/types";

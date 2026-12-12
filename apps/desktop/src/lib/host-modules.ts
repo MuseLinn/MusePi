@@ -22,7 +22,7 @@ import * as monacoLsp from "./monaco-lsp";
 import * as monacoRuntime from "./monaco-runtime";
 import * as motionPref from "./motion-pref";
 import * as panelMaximize from "./panel-maximize";
-import * as promptDialog from "./prompt-dialog";
+import * as promptDialog from "@musepi/client-core/src/lib/prompt-dialog";
 import * as scheduledTaskNav from "./scheduled-task-nav";
 import * as suggestions from "./suggestions";
 import * as tooltips from "./tooltips";

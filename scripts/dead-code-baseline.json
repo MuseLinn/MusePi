@@ -382,7 +382,7 @@
   "types apps/desktop/src/lib/highlight.ts ElectronApi",
   "types apps/desktop/src/lib/leaf-walk.ts LeafWalkNode",
   "types apps/desktop/src/lib/panel-tabs.ts PanelTabSurface",
-  "types apps/desktop/src/lib/prompt-dialog.tsx PromptSpec",
+  "types packages/client-core/src/lib/prompt-dialog.tsx PromptSpec",
   "types apps/desktop/src/lib/resolve-mode-view.ts ResolvedModeView",
   "types apps/desktop/src/lib/rpc.ts RpcError",
   "types apps/desktop/src/lib/session-store.ts FocusReport",

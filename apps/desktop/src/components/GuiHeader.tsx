@@ -36,7 +36,7 @@ import {
 	writeProjectActions,
 } from "../lib/project-actions";
 import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
-import { usePrompt } from "../lib/prompt-dialog";
+import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
 	buildSessionMarkdown,
 	finalAssistantText,

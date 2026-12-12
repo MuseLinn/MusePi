@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { PromptProvider, useConfirm, usePrompt } from "../src/lib/prompt-dialog";
+import { PromptProvider, useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 
 const roots: Root[] = [];
 

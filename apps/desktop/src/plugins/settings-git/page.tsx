@@ -14,7 +14,7 @@ import {
 	writeChangesView,
 	writeShowIgnored,
 } from "../../lib/git-prefs";
-import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
+import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
 	onUserAvatarChanged,
 	readUserAvatarMode,

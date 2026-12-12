@@ -20,7 +20,7 @@ import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-c
 import { useHoverCardEnabled } from "../lib/hover-card-pref";
 import type { ModeLabelEntry } from "../lib/mode-label";
 import { pathBaseName, projectLabel, projectLabels } from "@musepi/client-core/src/lib/project-label";
-import { useConfirm, usePrompt } from "../lib/prompt-dialog";
+import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useSlidingThumb } from "../lib/use-sliding-thumb";
 import {

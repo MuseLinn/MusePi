@@ -10,7 +10,7 @@ import {
 } from "@musepi/client-core";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { MARKETPLACE_COLLECTIONS } from "../lib/marketplace-collections";
-import { useConfirm } from "../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { extensionDescription, useExtensionRegistry } from "../lib/slot-host";
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import { MarketplaceDetailDialog, type MarketplaceDetailEntry } from "./MarketplaceDetailDialog";

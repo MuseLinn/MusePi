@@ -25,7 +25,7 @@ import { pushActionToast } from "../../lib/action-toast";
 import { botFace } from "../../lib/bot-face";
 import { setCachedBotPhoto, useBotPhoto } from "../../lib/bot-photo";
 import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../../lib/bot-tints";
-import { usePrompt } from "../../lib/prompt-dialog";
+import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { BotAppearancePicker } from "./appearance";
 import { type BotThinkingSuffix, joinBotModel, splitBotModel } from "./bot-model-level";
 import { writeBotFlags } from "./flags";

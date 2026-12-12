@@ -50,7 +50,7 @@ import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { MockComposer, MockConversationPreview, MockUserRow } from "../../components/MockConversationPreview";
 import { VoiceInputDevicePicker } from "../../components/VoiceInputDevicePicker";
 import { useAvatarPreference } from "../../lib/avatar-preference";
-import { useConfirm } from "../../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { useExtensionRegistry } from "../../lib/slot-host";
 import { DictationHistorySettings } from "./dictation-history";
 import { DictationPipelineSettings } from "./dictation-pipeline";

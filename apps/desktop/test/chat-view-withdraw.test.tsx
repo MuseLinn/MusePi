@@ -17,7 +17,7 @@ import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ChatView } from "../src/components/ChatView";
-import { PromptProvider } from "../src/lib/prompt-dialog";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { RpcClient } from "../src/lib/rpc";
 import { GuiSessionStore } from "../src/lib/session-store";
 import { settle } from "./settle-store";

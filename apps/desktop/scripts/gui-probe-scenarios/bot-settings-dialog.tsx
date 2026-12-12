@@ -10,7 +10,7 @@ import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 import { BotSettingsDialog } from "../../src/plugins/bot-lane/settings";
-import { PromptProvider } from "../../src/lib/prompt-dialog";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 
 const baseBot = {
 	id: "hagen",

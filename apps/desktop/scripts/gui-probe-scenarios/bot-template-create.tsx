@@ -8,7 +8,7 @@
  * fine in a screenshot and fails the person at the only moment it matters.
  */
 import type { CSSProperties } from "react";
-import { PromptProvider } from "../../src/lib/prompt-dialog";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { BotSettingsDialog } from "../../src/plugins/bot-lane/settings";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";

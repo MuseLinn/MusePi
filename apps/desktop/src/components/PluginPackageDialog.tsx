@@ -20,7 +20,7 @@ import { t } from "@musepi/client-core";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
-import { useConfirm } from "../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
 	ConfigFormSlotMount,
 	type ExtensionItem,

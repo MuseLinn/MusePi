@@ -4,7 +4,7 @@ import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
-import { useConfirm } from "../../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

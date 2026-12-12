@@ -4,7 +4,7 @@ import { type MarketplaceCardEntry, setLocale, t } from "@musepi/client-core";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { MarketplaceView } from "../src/components/MarketplaceView";
-import { PromptProvider } from "../src/lib/prompt-dialog";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { RpcClient } from "../src/lib/rpc";
 
 /**

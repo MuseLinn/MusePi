@@ -8,7 +8,7 @@ import { ChevronDown as ChevronDownIconData, ChevronRight as ChevronRightIconDat
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dismissActionToastSource, pushActionToast } from "../lib/action-toast";
-import { useConfirm } from "../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
 	ConfigFormSlotMount,
 	type ExtensionItem,

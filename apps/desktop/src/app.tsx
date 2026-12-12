@@ -224,7 +224,7 @@ import { registerPendingAsk, unregisterPendingAsk } from "./lib/notification-ask
 import { mcpAuthRequests } from "./lib/notification-requests";
 import { dispatchNotification, dispatchScheduledRun } from "./lib/notify";
 import { installPanelMaximizeController } from "./lib/panel-maximize";
-import { PromptProvider, useConfirm } from "./lib/prompt-dialog";
+import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
 import { PEEK_CLOSED, peekReducer, railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";

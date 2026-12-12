@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { GlobalDictationSettings } from "../src/plugins/settings-voice/global-dictation";
 import "../src/i18n/voice";
 import { MockAssistantRow, MockConversationPreview, MockUserRow } from "../src/components/MockConversationPreview";
-import { PromptProvider } from "../src/lib/prompt-dialog";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { RpcClient, StreamEvent } from "../src/lib/rpc";
 import { SpeakAction, StreamPreviewAction, TtsModelPickerCard, VoiceSection } from "../src/plugins/settings-voice/page";
 

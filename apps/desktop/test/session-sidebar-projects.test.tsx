@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { SessionListNode } from "../src/components/SessionList";
 import { SessionSidebar } from "../src/components/SessionSidebar";
 import { dismissActionToast, getToasts } from "../src/lib/action-toast";
-import { PromptProvider } from "../src/lib/prompt-dialog";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { LEGACY_MIGRATION_KEY, LEGACY_PROJECTS_KEY } from "@musepi/client-core/src/lib/workspace-projects";
 
 const mounted = new Set<Root>();

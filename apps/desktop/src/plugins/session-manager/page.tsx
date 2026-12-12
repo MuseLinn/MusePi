@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hitText } from "../../components/settings-sections/shared";
 import { projectLabels } from "@musepi/client-core/src/lib/project-label";
-import { useConfirm } from "../../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
 	CLEANUP_ACTION_KEY,
 	CLEANUP_DAYS_KEY,

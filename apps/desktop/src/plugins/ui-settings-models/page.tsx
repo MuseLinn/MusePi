@@ -13,7 +13,7 @@ import { ModelSelector } from "../../components/ModelSelector";
 import { ModelBrandIcon } from "../../components/model-brand-icon";
 import { openExternalUrl } from "../../lib/electron";
 import { animateFlip, captureRectsByKey } from "@musepi/client-core/src/lib/flip";
-import { usePrompt } from "../../lib/prompt-dialog";
+import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { reportRequestFailure } from "../../lib/report-request-failure";
 import { logoutProvider } from "../../lib/rpc-commands";
 

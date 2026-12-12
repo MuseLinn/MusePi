@@ -1,9 +1,9 @@
 import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t } from "@musepi/client-core";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { useConfirm } from "../../lib/prompt-dialog";
 
 /**
  * TemplateRail — template chip 的内容区（M3.7a §3.4 机制不变），落在欢迎页

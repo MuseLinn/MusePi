@@ -24,7 +24,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ContextMenu } from "../../components/ContextMenu";
 import { copyToClipboard } from "../../lib/electron";
-import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
+import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
 
 /**

@@ -4,7 +4,7 @@ import { setLocale } from "@musepi/client-core";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { CapabilityCenter } from "../src/components/CapabilityCenter";
-import { PromptProvider, useConfirm, usePrompt } from "../src/lib/prompt-dialog";
+import { PromptProvider, useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { RpcClient } from "../src/lib/rpc";
 
 // 能力中心本地 skill 卸载回归（用户实机回归 2026-09-28，卸载对象是

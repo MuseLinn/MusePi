@@ -4,7 +4,7 @@ import { DialogFrame, Disclosure, Icon, Reveal } from "@musepi/client-ui-primiti
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openExternalUrl } from "../lib/electron";
-import { useConfirm } from "../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { channelStateText } from "../lib/remote-access";
 import { SlotComponentHost } from "../lib/slot-host";
 import { useScrollShadow } from "../lib/use-scroll-shadow";

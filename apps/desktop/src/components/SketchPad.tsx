@@ -49,7 +49,7 @@ import { getStroke } from "perfect-freehand";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Arrow, Ellipse, Image as KonvaImage, Layer, Line, Rect, Stage, Text } from "react-konva";
-import { useConfirm } from "../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 
 /**
  * SketchPad (Codex 绘画 parity) — a lightweight drawing overlay launched

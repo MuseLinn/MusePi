@@ -12,7 +12,7 @@ import { declaresSurface, parseDeclaredSlots } from "../scripts/plugin-manifest"
 import { BotLaneFirstRun } from "../src/components/BotLaneFirstRun";
 import { dismissActionToast, getToasts } from "../src/lib/action-toast";
 import { identityFromImport } from "../src/lib/bot-identity";
-import { PromptProvider } from "../src/lib/prompt-dialog";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { hideBot, pinBot, setMainBot } from "../src/plugins/bot-lane/flags";
 import { apply, name } from "../src/plugins/bot-lane/index";
 import { type BotChoiceOption, BotChoicePicker } from "../src/plugins/bot-lane/model-picker";

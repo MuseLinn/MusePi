@@ -6,7 +6,7 @@ import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { t, useSystemTheme } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
-import { useConfirm } from "../lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { moveTabBefore } from "../lib/terminal-tab-order";
 
 /**
