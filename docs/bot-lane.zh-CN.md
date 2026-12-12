@@ -54,7 +54,7 @@ lang: zh-CN
 
 `preset` 是身份的 agent 预设，在创建会话时应用；`workspace` 是身份的工作目录（见下）。其余可选字段随身份保存，并由 `bot.list`/`bot.get` 列出；三个人格 markdown **确实会被装配**：bot 会话把三份文件合成一个 section 追加到 system prompt，顺序是 `SOUL`、`USER`、`IDENTITY`，排在桌面界面说明之后。空文件不产生标题，读不出来的人格整段省略而不是让会话失败。
 
-bot 也可以戴一张上传的照片而不是程序化脸：身份的 `avatar` 写 `photo`，图片本体（`avatar.png|jpg|webp|gif`，解码后至多 256 KiB）存放在 `bot.json` 旁边，按需经 `bot.avatarRead` 取回——绝不走 `bot.list`。上传（`bot.avatarWrite`，收 data URL；选择器先把图缩到最长边 512px）与删除（`bot.avatarRemove`）都在创建对话框和管理面板的外观选择器里；没有图片时写 `photo` 令牌会在每个写入边界被拒（upsert、`update_bot`、`manage_bot_profile`）。照片脸在 bot 工作时保持静止，动效留给程序化脸；复制 bot 时照片一并带走。
+bot 也可以戴一张上传的照片而不是程序化脸：身份的 `avatar` 写 `photo`，图片本体（`avatar.png|jpg|webp|gif`，解码后至多 256 KiB）存放在 `bot.json` 旁边，按需经 `bot.avatarRead` 取回——绝不走 `bot.list`。上传（`bot.avatarWrite`，收 data URL；选择器先把图缩到最长边 512px）与删除（`bot.avatarRemove`）都在创建对话框和管理面板的外观选择器里；没有图片时写 `photo` 令牌会在每个写入边界被拒（upsert、`update_bot`、`manage_bot_profile`）。bot 也可以自己供图：`manage_bot_profile`（自己的脸）与 `update_bot`（主 bot 改别人的脸）的 `avatar` 字段接受 data URL、或目标 bot 工作区内的图片文件路径，落盘走同一套 mime/大小规则并以 `photo` 令牌佩戴——与参考实现同形。同样，bot 可以用 `manage_bot_profile` 改自己的 `model`（`provider/id`，可带 `:level` 思考档位），`preset` 仍归主 bot 与用户所有，与参考实现的自己/主 bot 分工一致。照片脸在 bot 工作时保持静止，动效留给程序化脸；复制 bot 时照片一并带走。
 
 新建 bot 时可以从一个**模板**开始（`bot.templates`）：模板是命名的一整包——角色标签、用途一句话、预设、模型、外观与三份人格笔记，垫在创建者其余选择之下，每一项显式字段都盖过模板，人格按份算。内置四个（`researcher`、`coder`、`writer`、`assistant`）随 daemon 发布；在 `<agentDir>/bot-templates/<id>.json` 放同形状的文件即加入列表，同 id 还会替换内置。坏文件直接跳过、绝不让选择器变空；模板不能带 `photo` 脸，也不能定工作目录。创建对话框选模板即把表单填好（换模板或清空时只撤回上一个模板填的东西）；`create_bot` 工具的 `template` 参数在宿主侧用同样规则展开，未知 id 会被拒并列出可用 id。
 
@@ -398,7 +398,7 @@ bot 通过自己的一组工具够到队伍——一个动词一个工具：
 | `group_task` | 维护房间任务板：派到具体成员、带状态（`open`/`doing`/`done`）与进度交代的任务。成员可建任务并更新自己的；改派、或更新/删除别人的属于管理员/主 bot。未完成项和待办一起进入成员上下文；设置面板只读展示这块板。 |
 | `read_group_chat` | 读房间的时间线（发言人+内容，最新在后，用 `limit`/`before` 翻页）：成员自己的回合上下文只带它要回答的那一行，别人此前说过什么靠按需读取，而不是凭印象编造。 |
 | `list_bot_models` | 模型目录以 `provider/id` 引用列出，带显示名与思考档位，供 `create_bot`/`update_bot` 使用。 |
-| `manage_bot_profile` | bot 自己的名字、脸、颜色与人格说明。 |
+| `manage_bot_profile` | bot 自己的名字、脸（令牌、data URL 照片或工作区图片文件）、颜色、模型与人格说明。 |
 
 两道门禁在工具里，不在提示词里。**只有主 bot 能创建**：拒绝时点名主 bot，并让请求方用 `message_bot`（ask）去请它——车道只有一个 `main`，它就是队伍的负责人，与 DS Bot 对 Main Bot 的规则一致。**重名在创建时拒绝**，让按名字寻址不会事后变得含糊。系统提示里有一段队伍说明（`bots/team-prompt.ts`）把这些讲清，并附建会话时的名册快照——模型不知道存在的工具等于不存在；快照过期时以 `list_bots` 为准。群发复用房间轮次本身（`runRoomTurn`，发言者报名），所以路由、决策服务与发言归属只有「人说」与「bot 说」同一条路径。每个动词都有转录卡片（client-core 的 `bot-team.tsx`），于是 bot 车道里被特意显示的那次失败读起来是一句原因，不是一坨 JSON。
 
