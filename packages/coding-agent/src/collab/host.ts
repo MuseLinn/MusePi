@@ -193,6 +193,8 @@ export interface CollabWorkspaceContext {
 	readPersona?(botId: string): Promise<{ identity: string; soul: string; user: string }>;
 	writePersona?(botId: string, part: string, text: string): Promise<{ ok: true }>;
 	setBotFlags?(params: Record<string, unknown>): Promise<unknown>;
+	/** Run one cron task now (the manage sheet's routines page). */
+	runCronNow?(taskId: string): Promise<unknown>;
 }
 
 export type CollabHostMode = "session" | "workspace";
@@ -1107,6 +1109,7 @@ export class CollabHost {
 		"cron.upsert": true,
 		"cron.delete": true,
 		"cron.toggle": true,
+		"cron.runNow": true,
 		"fs.write": true,
 		"fs.mkdir": true,
 		"fs.rename": true,
@@ -1220,6 +1223,15 @@ export class CollabHost {
 				task.state.nextRunAt = task.enabled ? (computeNextRun(task, Date.now()) ?? undefined) : undefined;
 				saveCronTasks(tasks);
 				return { tasks };
+			}
+			case "cron.runNow": {
+				// Running a task spawns a host session through the daemon's
+				// schedule service, which only the workspace provider can
+				// reach — the manage sheet's routines page needs exactly this.
+				const { id } = p as { id?: string };
+				if (!id) throw new Error("cron.runNow: id required");
+				if (!this.#ctx.workspace?.runCronNow) throw new Error("cron.runNow: workspace mode required");
+				return await this.#ctx.workspace.runCronNow(id);
 			}
 			case "workspace.tree": {
 				const { cwd, maxDepth, perDirLimit } = p as { cwd?: string; maxDepth?: number; perDirLimit?: number };

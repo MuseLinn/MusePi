@@ -228,6 +228,37 @@ describe("collab peer rpc", () => {
 		});
 	});
 
+	it("cron.runNow routes through the workspace provider (mobile routines page)", async () => {
+		await withIsolatedRelay(async () => {
+			const calls: string[] = [];
+			const wsCtx = {
+				...makeHostContext(),
+				workspace: {
+					listWorkspaceSessions: async () => [],
+					subscribeWorkspace: () => () => {},
+					switchWorkspaceSession: async () => true,
+					runCronNow: async (taskId: string) => {
+						calls.push(taskId);
+						return { ok: true, tasks: [] };
+					},
+				},
+			};
+			const wsHost = new CollabHost(wsCtx as unknown as InteractiveModeContext, "workspace");
+			await wsHost.start("ws://localhost:8787");
+			try {
+				const peer = await joinAsPeer(wsHost.link, "rpc-test");
+				const res = await peer.rpc("cron.runNow", { id: "task-1" });
+				expect(res.ok).toBe(true);
+				expect(calls).toEqual(["task-1"]);
+				const missing = await peer.rpc("cron.runNow", {});
+				expect(missing.ok).toBe(false);
+				expect(String(missing.error)).toMatch(/id required/i);
+			} finally {
+				await wsHost.stop("test done");
+			}
+		});
+	});
+
 	it("fs.read rejects paths escaping the workspace", async () => {
 		const peer = await joinAsPeer(host.link, "rpc-test");
 		peerCleanups.push(() => peer.close());

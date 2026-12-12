@@ -5257,6 +5257,11 @@ export class DaemonServer {
 							if (!service) throw new Error("bot.flags: bot service unavailable");
 							return service.flags(params);
 						},
+						runCronNow: async (taskId: string) => {
+							const service = this.#services.get<ScheduleService>("schedule");
+							if (!service) throw new Error("cron.runNow: schedule service unavailable");
+							return service.runNow({ id: taskId });
+						},
 					},
 				};
 				// The transport reports health so a dead tunnel cannot keep a
