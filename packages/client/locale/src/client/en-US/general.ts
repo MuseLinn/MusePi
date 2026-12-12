@@ -627,6 +627,8 @@ export const general = {
 	"general.pinItem": "Pin",
 	"general.unpinItem": "Unpin",
 	"general.sendTodoToNewSession": "Send to new session",
+	"general.floatTab": "Float panel",
+	"general.dockTab": "Dock back to panel",
 	"general.knowledgeSelectNote": "Select a note to read it",
 	"general.knowledgeSelectPlan": "Select a plan to read it",
 	"general.dropFilesToAttach": "Drop to attach files",

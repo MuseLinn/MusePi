@@ -670,6 +670,10 @@ const SIDE_WIDTH_MIN = SIDEBAR_WIDTH_MIN_PX;
 const SIDE_WIDTH_MAX = SIDEBAR_WIDTH_MAX_PX;
 const SIDE_WIDTH_DEFAULT = SIDEBAR_WIDTH_DEFAULT_PX;
 const SIDE_WIDTH_STORAGE_KEY = "musepi-gui-side-w";
+/** Rail destination pins (dsh panellist parity): null = everything pinned
+ *  (factory state); a stored array is the pinned set, the rest live behind
+ *  the rail's More menu. `home` is never unpinnable (AppRail enforces). */
+const RAIL_PINNED_STORAGE_KEY = "musepi-gui-rail-pinned";
 
 /** Snapshot shape shared by the resume and subscribe open paths. */
 interface SessionInitialSnapshot {
@@ -1150,6 +1154,16 @@ function AppInner(): ReactNode {
 	 *  its sessions sidebar fold separately, and a person who wants labels but no
 	 *  session list should not have to choose. */
 	const [railExpanded, setRailExpanded] = useState(() => localStorage.getItem("musepi-gui-rail-wide") === "1");
+	const [railPinnedIds, setRailPinnedIds] = useState<ReadonlySet<string> | null>(() => {
+		try {
+			const raw = localStorage.getItem(RAIL_PINNED_STORAGE_KEY);
+			if (!raw) return null;
+			const parsed = JSON.parse(raw) as unknown;
+			return Array.isArray(parsed) ? new Set(parsed.filter((id): id is string => typeof id === "string")) : null;
+		} catch {
+			return null;
+		}
+	});
 	const toggleRailExpanded = useCallback((): void => {
 		// Plain state change: the rail's own CSS width transition (180ms,
 		// gui-chrome.css) is the animation. Wrapping this in a view transition
@@ -6665,6 +6679,22 @@ function AppInner(): ReactNode {
 						community={<RailCommunityLinks expanded={railExpanded} />}
 						expanded={railExpanded}
 						onToggleExpanded={toggleRailExpanded}
+						customizable={{
+							pinnedIds: railPinnedIds ?? new Set(railDestinations.map(d => d.id)),
+							onTogglePin: id => {
+								setRailPinnedIds(current => {
+									const next = new Set(current ?? railDestinations.map(d => d.id));
+									if (next.has(id)) next.delete(id);
+									else next.add(id);
+									try {
+										localStorage.setItem(RAIL_PINNED_STORAGE_KEY, JSON.stringify([...next]));
+									} catch {
+										// storage unavailable — pin choice is cosmetic
+									}
+									return next;
+								});
+							},
+						}}
 					/>
 					{narrowSidebarOpen && (
 						<button

@@ -612,6 +612,8 @@ export const general = {
 	"general.pinItem": "置顶",
 	"general.unpinItem": "取消置顶",
 	"general.sendTodoToNewSession": "发送到新会话",
+	"general.floatTab": "浮动面板",
+	"general.dockTab": "停靠回面板",
 	"general.knowledgeSelectNote": "选择一条笔记查看",
 	"general.knowledgeSelectPlan": "选择一份计划查看",
 	"general.dropFilesToAttach": "松开鼠标添加附件",

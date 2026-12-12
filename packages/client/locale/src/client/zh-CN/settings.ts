@@ -2175,6 +2175,8 @@ export const settings = {
 	"settings.messageAutoFold": "消息自动折叠",
 	"settings.messageAutoFoldDescription": "回合结束时自动折叠工作过程，仅展示总结；流式进行中永不折叠。",
 	"settings.sessionTabs": "多会话标签页",
+	"settings.autoOpenGit": "自动打开 Git 面板",
+	"settings.autoOpenGitDescription": "回合改动文件后，在侧面板打开 Git 表面",
 	"settings.sessionTabsDescription":
 		"在窗口顶栏以标签页形式展示最近打开的多路会话，可拖动排序，关闭标签不影响会话本身",
 	"settings.hoverCard": "悬停快速回复卡",

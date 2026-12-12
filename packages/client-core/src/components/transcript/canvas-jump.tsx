@@ -102,3 +102,31 @@ export function openNoteFromChat(directory: string, noteId: string, title?: stri
 		}),
 	);
 }
+
+/**
+ * Generic content channel (dsh `openContent` parity): open-or-focus the tab
+ * for `kind` (a surface id, built-in or `ext:<slot>`) and deliver `content`
+ * to it as transient navigation parameters. `key` is the tab's target —
+ * reusing a key in the same kind updates that tab instead of opening
+ * another. The shell dispatches `musepi-panel-content` with `{ tabId,
+ * content }` after the open; tab bodies subscribe via
+ * {@link subscribePanelContent}. Content is never persisted in tab layout:
+ * a reload restores the tab, not this payload.
+ */
+export function openContentFromChat(kind: string, content: unknown, key?: string): void {
+	window.dispatchEvent(
+		new CustomEvent("musepi-open-content", {
+			detail: { kind, content, key: key ?? null },
+		}),
+	);
+}
+
+/** Subscribe to content delivered to `tabId` via {@link openContentFromChat}. */
+export function subscribePanelContent(tabId: string, handler: (content: unknown) => void): () => void {
+	const onEvent = (event: Event): void => {
+		const detail = (event as CustomEvent<{ tabId?: string; content?: unknown }>).detail;
+		if (detail?.tabId === tabId) handler(detail.content);
+	};
+	window.addEventListener("musepi-panel-content", onEvent);
+	return () => window.removeEventListener("musepi-panel-content", onEvent);
+}

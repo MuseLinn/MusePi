@@ -61,6 +61,7 @@ import {
 import { pushActionToast } from "../lib/action-toast";
 import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "../lib/agent-identity";
 import { type AgentOutcome, agentSignalsFromSnapshot } from "../lib/agent-signals";
+import { readAutoOpenGit } from "../lib/auto-open-git";
 import { botFace } from "../lib/bot-face";
 import { useBotPhoto } from "../lib/bot-photo";
 import { browserPanelDescriptor } from "../lib/browser-panel-tabs";
@@ -88,7 +89,7 @@ import { useIslandNotice } from "../lib/island-notice";
 import { type JumpTarget, resolveJumpEntryId } from "../lib/jump-target";
 import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "../lib/leaf-walk";
 import { dispatchNotification } from "../lib/notify";
-import { toolPanelTabDescriptor } from "../lib/panel-tabs";
+import { panelTabId, toolPanelTabDescriptor } from "../lib/panel-tabs";
 import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "../lib/panel-width";
 import { type PendingToolCallWire, pendingToolCallsNotice } from "../lib/pending-tool-calls";
 import { useConfirm } from "../lib/prompt-dialog";
@@ -1913,6 +1914,41 @@ export function ChatView({
 		};
 		window.addEventListener("musepi-open-note", onOpenNote);
 		return () => window.removeEventListener("musepi-open-note", onOpenNote);
+	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
+	// Generic content channel (openContentFromChat): open-or-focus the kind's
+	// tab, then deliver the payload on the next frame so the body has mounted
+	// its subscription. Unknown kinds are dropped — a kind nothing registered
+	// is a wiring mistake, and opening a dead tab would be worse.
+	useEffect(() => {
+		const onOpenContent = (ev: Event): void => {
+			const detail = (ev as CustomEvent<{ kind?: string; content?: unknown; key?: string | null }>).detail;
+			const kind = detail?.kind;
+			if (typeof kind !== "string" || !kind) return;
+			const known = surfaceById(kind) !== undefined || extTabsRef.current.some(item => `ext:${item.slot}` === kind);
+			if (!known) return;
+			const descriptor = { surface: kind, target: detail.key ?? null, label: tabLabelFor(kind) };
+			panelTabs.open(descriptor);
+			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			const tabId = panelTabId(descriptor);
+			const content = detail.content;
+			requestAnimationFrame(() => {
+				window.dispatchEvent(new CustomEvent("musepi-panel-content", { detail: { tabId, content } }));
+			});
+		};
+		window.addEventListener("musepi-open-content", onOpenContent);
+		return () => window.removeEventListener("musepi-open-content", onOpenContent);
+	}, [panelTabs.open, rightPanelOpen, focusMode, onExpandRightPanel, tabLabelFor]);
+	// Auto-open-Git preference: a finished turn that changed files opens the
+	// Git surface (once per turn, announced by the session store). Default
+	// off; the toggle lives in Settings → Chat.
+	useEffect(() => {
+		const onFilesChanged = (): void => {
+			if (!readAutoOpenGit()) return;
+			setActiveView("git");
+			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+		};
+		window.addEventListener("musepi-session-files-changed", onFilesChanged);
+		return () => window.removeEventListener("musepi-session-files-changed", onFilesChanged);
 	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
 	// Tree-path transcript pulse (TUI parity): branchAt / revertTo /
 	// forkAt / btwBranch all mutate the CURRENT session's message flow
