@@ -146,8 +146,10 @@ import {
 	connectionIslandPod,
 	groupGoalIslandPod,
 	groupHoldIslandPod,
+	type IslandPendingLearning,
 	type IslandWorkView,
 	jobsIslandPod,
+	learningIslandPod,
 	memoryIslandPod,
 	sessionGoalIslandPod,
 	todoIslandPod,
@@ -1866,6 +1868,32 @@ export function ChatView({
 		window.addEventListener("musepi-open-plan", onOpenPlan);
 		return () => window.removeEventListener("musepi-open-plan", onOpenPlan);
 	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
+	// `knowledge` show on a note: same bridge, expanding the note in its list
+	// instead of opening an editor (there is no separate note view).
+	const [noteShowRequest, setNoteShowRequest] = useState<{
+		directory: string;
+		id: string;
+		title: string;
+		nonce: number;
+	} | null>(null);
+	useEffect(() => {
+		const onOpenNote = (ev: Event): void => {
+			const detail = (ev as CustomEvent<{ directory?: string; id?: string; title?: string }>).detail;
+			const id = detail?.id;
+			const directory = detail?.directory;
+			if (typeof id !== "string" || !id || typeof directory !== "string" || !directory) return;
+			setNoteShowRequest(prev => ({
+				directory,
+				id,
+				title: detail.title ?? "",
+				nonce: (prev?.nonce ?? 0) + 1,
+			}));
+			setActiveView("notes");
+			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+		};
+		window.addEventListener("musepi-open-note", onOpenNote);
+		return () => window.removeEventListener("musepi-open-note", onOpenNote);
+	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
 	// Tree-path transcript pulse (TUI parity): branchAt / revertTo /
 	// forkAt / btwBranch all mutate the CURRENT session's message flow
 	// without a sessionId change, so the session-switch effect below (keyed
@@ -2634,17 +2662,37 @@ export function ChatView({
 	 * cadence like the room record; actions refresh immediately.
 	 */
 	const [botWorks, setBotWorks] = useState<IslandWorkView[]>([]);
+	const [botLearnings, setBotLearnings] = useState<IslandPendingLearning[]>([]);
 	const [workNudges, setWorkNudges] = useState<Record<string, string>>({});
 	const refreshBotWorks = useCallback((): void => {
 		if (!rpc || (!sessionBotId && !roomId)) {
 			setBotWorks([]);
+			setBotLearnings([]);
 			return;
 		}
 		void rpc
 			.request<IslandWorkView[]>("bot.works", {})
 			.then(list => setBotWorks(Array.isArray(list) ? list : []))
 			.catch(() => {});
+		if (sessionBotId) {
+			// Pending learnings ride the same cadence: a bot proposes during
+			// its turns and the pod appears without a manual refresh.
+			void rpc
+				.request<IslandPendingLearning[]>("bot.learnings", { id: sessionBotId })
+				.then(list => setBotLearnings(Array.isArray(list) ? list : []))
+				.catch(() => {});
+		}
 	}, [rpc, sessionBotId, roomId]);
+	const decideLearning = useCallback(
+		(learningId: string, approve: boolean): void => {
+			if (!rpc || !sessionBotId) return;
+			void rpc
+				.request("bot.learningDecide", { id: sessionBotId, learningId, approve })
+				.then(refreshBotWorks)
+				.catch(() => refreshBotWorks());
+		},
+		[rpc, sessionBotId, refreshBotWorks],
+	);
 	useEffect(() => {
 		refreshBotWorks();
 		if (!sessionBotId && !roomId) return undefined;
@@ -2731,6 +2779,10 @@ export function ChatView({
 			onAbandon: workId => actOnBotWork("bot.workAbandon", workId),
 			onNudge: nudgeBotWork,
 			onOpenBotChat: botId => void openBotChat(botId),
+		}),
+		learningIslandPod({
+			items: sessionBotId ? botLearnings : [],
+			onDecide: decideLearning,
 		}),
 		jobsIslandPod({
 			running: runningJobs,
@@ -4013,6 +4065,7 @@ export function ChatView({
 		(todoBoard.hasActive ? 1 : 0) +
 		roomGoalPods.length +
 		pendingWorkQuestions +
+		botLearnings.length +
 		(goalSurface === "island" && sessionGoalDetail?.enabled ? 1 : 0);
 	const islandDeckHidden =
 		agentIdentity.status.key === "idle" &&
@@ -5735,6 +5788,7 @@ export function ChatView({
 								onOpenSettings,
 								onAddProvider,
 								planShowRequest,
+								noteShowRequest,
 								onBranchTo: readOnly
 									? undefined
 									: id => {
