@@ -143,7 +143,21 @@ export async function buildPlugins(options: BuildPluginsOptions): Promise<{ arti
 	for (const entry of entries) {
 		const info = await Bun.file(entry).stat();
 		stamp = Math.max(stamp, sourceStamp(entry));
-		const result = await Bun.build(componentBuildConfig([entry]));
+		let result: Awaited<ReturnType<typeof Bun.build>>;
+		try {
+			result = await Bun.build(componentBuildConfig([entry]));
+		} catch (error) {
+			// Bun.build throws an AggregateError ("Bundle failed") for resolve
+			// failures instead of returning success=false; unwrap its inner
+			// messages or the pass dies with no entry or reason attached.
+			const details =
+				error instanceof AggregateError
+					? error.errors.map(inner => (inner instanceof Error ? inner.message : String(inner))).join("\n")
+					: error instanceof Error
+						? error.message
+						: String(error);
+			throw new Error(`build:plugins — ${entry} failed:\n${details}`);
+		}
 		if (!result.success || result.outputs.length === 0) {
 			throw new Error(`build:plugins — ${entry} failed:\n${result.logs.map(log => log.message).join("\n")}`);
 		}
