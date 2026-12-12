@@ -1,6 +1,7 @@
 import { t } from "@musepi/client-locale/client";
 import type { CSSProperties, ReactNode } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { ResolvedCollection } from "./collections";
 import { MarketplaceEntryIcon } from "./MarketplaceEntryIcon";
 import type { MarketplaceCardAction, MarketplaceCardEntry } from "./types";
@@ -21,6 +22,14 @@ import "./marketplace-collections.css";
  * so the remaining cards occupied a fraction of the page and the block read as
  * broken rather than as a hierarchy. Hero on its own, the rest in one row.
  *
+ * Cover: a banner across the top of each card, built from the members' own
+ * marks (overlapping tiles over a per-collection wash — a collection has no
+ * shipped illustration, and a placeholder image would promise art that does
+ * not exist). The sheet reuses the same cover as its header banner, and
+ * opening/closing morphs the cover between card and sheet as one shared
+ * element (View Transitions), so the sheet reads as the card grown, not as a
+ * dialog that replaced it.
+ *
  * Install-all exists because installing the members one at a time is exactly
  * the busywork a collection removes — but it routes through the same per-plugin
  * `onAction` the grid uses, so nothing bypasses the host's install path or its
@@ -40,11 +49,165 @@ function memberSummary(collection: ResolvedCollection): { installed: number; tot
 	return { installed, total };
 }
 
+/** Deterministic wash hue per collection, so each cover reads as its own set. */
+function hueOf(id: string): number {
+	let hash = 0;
+	for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
+	return Math.abs(hash) % 360;
+}
+
+type CoverVariant = "card" | "hero" | "sheet";
+
+/**
+ * The collection cover: member marks fanned across a tinted banner. The same
+ * element (same name, same recipe) fronts the card and the sheet header,
+ * which is what the shared-element morph travels between.
+ */
+function CollectionCover({
+	item,
+	variant,
+	named = false,
+}: {
+	item: ResolvedCollection;
+	variant: CoverVariant;
+	/** Carry the shared-element name (sheet side of the morph; see below). */
+	named?: boolean;
+}): ReactNode {
+	const shown = item.entries.slice(0, variant === "sheet" ? 6 : variant === "card" ? 3 : 4);
+	const extra = item.entries.length - shown.length;
+	const iconSize = variant === "card" ? 22 : 26;
+	const style = {
+		"--mpc-hue": String(hueOf(item.collection.id)),
+		...(named ? { viewTransitionName: COVER_VT_NAME } : {}),
+	} as CSSProperties;
+	const first = shown[0];
+	return (
+		<span className={`mpc-cover mpc-cover--${variant}`} style={style} aria-hidden="true">
+			<span className="mpc-cover-icons">
+				{shown.map(entry => (
+					<span className="mpc-cover-icon" key={entry.name}>
+						<MarketplaceEntryIcon entry={entry} size={iconSize} strokeWidth={1.7} />
+					</span>
+				))}
+				{extra > 0 && <span className="mpc-cover-icon mpc-cover-more">+{extra}</span>}
+			</span>
+			{/* The first member's mark, oversized at low opacity on the right:
+			 * the banner's empty side gets the set's own art instead of a
+			 * stock illustration the collection never shipped. */}
+			{first !== undefined && (
+				<span className="mpc-cover-watermark">
+					<MarketplaceEntryIcon entry={first} size={variant === "card" ? 92 : 118} strokeWidth={1.1} />
+				</span>
+			)}
+		</span>
+	);
+}
+
+/**
+ * Shared-element morph for the cover, implemented locally rather than via
+ * client-core's dialog morphs: this package sits BELOW client-core (which
+ * re-exports it), and the collection sheet is not a DialogFrame. The contract
+ * is the same one `morphSurfaceFrom`/`Back` use — name the origin before the
+ * transition, clear it inside the update, and let the destination carry the
+ * name in the new snapshot. The sheet cover carries the name inline whenever
+ * the sheet is mounted, so the old snapshot already has exactly one name.
+ * Two guards differ from a plain `startViewTransition`: reduced motion falls
+ * back to an instant swap, and a second open/close while a morph is in flight
+ * also swaps instantly (a nested View Transition can skip the first update
+ * callback entirely, which would strand the sheet state).
+ */
+const COVER_VT_NAME = "marketplace-collection-cover";
+
+type ViewTransitionDocument = Document & {
+	startViewTransition?: (update: () => void) => { finished: Promise<void> };
+};
+
+function coverTransitionAllowed(): boolean {
+	const doc = globalThis.document as ViewTransitionDocument | undefined;
+	if (!doc?.startViewTransition) return false;
+	return !(
+		typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches
+	);
+}
+
 export function MarketplaceCollections({ collections, onAction, onOpenEntry }: MarketplaceCollectionsProps): ReactNode {
 	const [openId, setOpenId] = useState<string | null>(null);
 	const [installing, setInstalling] = useState(false);
+	const coverTransitionBusy = useRef(false);
 	if (collections.length === 0) return null;
 	const open = collections.find(item => item.collection.id === openId) ?? null;
+
+	const morphCover = (prepare: () => void, update: () => void, settle: () => void): void => {
+		const doc = globalThis.document as ViewTransitionDocument | undefined;
+		if (!doc?.startViewTransition || !coverTransitionAllowed() || coverTransitionBusy.current) {
+			update();
+			return;
+		}
+		coverTransitionBusy.current = true;
+		doc.documentElement.classList.add("mpc-vt");
+		const done = (): void => {
+			coverTransitionBusy.current = false;
+			doc.documentElement.classList.remove("mpc-vt");
+			settle();
+		};
+		prepare();
+		let transition: { finished: Promise<void> };
+		try {
+			transition = doc.startViewTransition(() => {
+				flushSync(update);
+			});
+		} catch {
+			done();
+			update();
+			return;
+		}
+		void transition.finished.finally(done);
+	};
+
+	const openCollection = (id: string, cover: HTMLElement | null): void => {
+		if (cover === null) {
+			setOpenId(id);
+			return;
+		}
+		const previous = cover.style.viewTransitionName;
+		morphCover(
+			() => {
+				cover.style.viewTransitionName = COVER_VT_NAME;
+			},
+			() => {
+				cover.style.viewTransitionName = previous;
+				setOpenId(id);
+			},
+			() => {
+				cover.style.viewTransitionName = previous;
+			},
+		);
+	};
+
+	const closeCollection = (animate: boolean): void => {
+		if (!animate || open === null) {
+			setOpenId(null);
+			return;
+		}
+		const id = open.collection.id;
+		const escaped = typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(id) : id;
+		const destination = document.querySelector<HTMLElement>(`[data-mpc-collection="${escaped}"] .mpc-cover`);
+		if (destination === null) {
+			setOpenId(null);
+			return;
+		}
+		const previous = destination.style.viewTransitionName;
+		morphCover(
+			() => {},
+			() => {
+				destination.style.viewTransitionName = COVER_VT_NAME;
+				setOpenId(null);
+			},
+			() => {
+				destination.style.viewTransitionName = previous;
+			},
+		);
+	};
 
 	const installAll = async (collection: ResolvedCollection): Promise<void> => {
 		if (!onAction || installing) return;
@@ -67,22 +230,14 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 				key={item.collection.id}
 				type="button"
 				className={hero ? "mpc-card mpc-card--hero" : "mpc-card"}
+				data-mpc-collection={item.collection.id}
 				data-installed={complete ? "true" : "false"}
-				onClick={() => setOpenId(item.collection.id)}
+				onClick={event => {
+					openCollection(item.collection.id, event.currentTarget.querySelector<HTMLElement>(".mpc-cover"));
+				}}
 				aria-label={`${item.collection.title} — ${t("marketplace.collectionOpen")}`}
 			>
-				<span className="mpc-card-art" aria-hidden="true">
-					{item.entries.slice(0, hero ? 3 : 2).map((entry, i) => (
-						<span className="mpc-card-art-icon" key={entry.name}>
-							<MarketplaceEntryIcon
-								entry={entry}
-								size={hero ? 20 : 16}
-								strokeWidth={1.7}
-								style={{ "--mpc-i": String(i) } as CSSProperties}
-							/>
-						</span>
-					))}
-				</span>
+				<CollectionCover item={item} variant={hero ? "hero" : "card"} />
 				<span className="mpc-card-body">
 					<span className="mpc-eyebrow">{t("marketplace.collectionEyebrow")}</span>
 					<span className="mpc-card-title">{item.collection.title}</span>
@@ -113,7 +268,7 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 			{rest.length > 0 && <div className="mpc-row">{rest.map(item => card(item, false))}</div>}
 
 			{open !== null && (
-				<div className="mpc-sheet-layer" role="presentation" onClick={() => setOpenId(null)}>
+				<div className="mpc-sheet-layer" role="presentation" onClick={() => closeCollection(true)}>
 					<div
 						className="mpc-sheet"
 						role="dialog"
@@ -121,6 +276,17 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 						aria-label={open.collection.title}
 						onClick={event => event.stopPropagation()}
 					>
+						<div className="mpc-sheet-cover-wrap">
+							<CollectionCover item={open} variant="sheet" named />
+							<button
+								type="button"
+								className="mpc-sheet-close"
+								onClick={() => closeCollection(true)}
+								aria-label={t("settings.close")}
+							>
+								×
+							</button>
+						</div>
 						<header className="mpc-sheet-head">
 							<div className="mpc-sheet-copy">
 								<span className="mpc-eyebrow">{t("marketplace.collectionEyebrow")}</span>
@@ -129,14 +295,6 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 									<p className="mpc-sheet-blurb">{open.collection.blurb}</p>
 								)}
 							</div>
-							<button
-								type="button"
-								className="mpc-sheet-close"
-								onClick={() => setOpenId(null)}
-								aria-label={t("settings.close")}
-							>
-								×
-							</button>
 						</header>
 						<ul className="mpc-sheet-list">
 							{open.entries.map(entry => {
@@ -166,6 +324,10 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 												type="button"
 												className="mpc-sheet-open"
 												onClick={() => {
+													// No cover morph here: the host opens the
+													// plugin detail with its own shared-element
+													// transition, and two View Transitions in one
+													// click would cancel each other.
 													setOpenId(null);
 													onOpenEntry?.(entry);
 												}}

@@ -56,9 +56,8 @@
 .mpc-card {
 	position: relative;
 	display: flex;
-	align-items: stretch;
-	gap: 12px;
-	padding: 12px;
+	flex-direction: column;
+	padding: 0;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-xl);
 	background: var(--bg-raised);
@@ -92,62 +91,91 @@
 
 .mpc-card--hero {
 	grid-column: 1 / -1;
-	align-items: center;
-	gap: 16px;
-	padding: 18px 20px;
-	min-height: 128px;
-	/* A radial wash rather than a flat tint: a flat 5% tint on a full-width band
-	 * read as a slightly cream card, not as the page's opening statement. */
-	background:
-		radial-gradient(120% 200% at 0% 0%, color-mix(in oklab, var(--accent) 13%, transparent), transparent 62%),
-		var(--bg-raised);
 }
 
-/* The artwork is generated from the members' own icons — a collection has no
+/* The cover is generated from the members' own marks — a collection has no
  * shipped illustration, and a placeholder image would promise art that does
- * not exist. Members sit side by side as separate tiles: overlapping discs on
- * one tinted square merged into a single pale blob at 64px, and the point of
- * the artwork is that a collection holds several distinct things. */
-.mpc-card-art {
+ * not exist. It spans the card's top edge as a banner: a per-collection wash
+ * (hue set inline per collection) with the member tiles fanned across it,
+ * overlapping like an avatar stack so each mark stays readable while the set
+ * reads as one group. The sheet reuses this exact banner as its header, which
+ * is the element the shared-element morph travels along. */
+.mpc-cover {
 	position: relative;
+	display: flex;
+	align-items: flex-end;
 	flex: 0 0 auto;
+	overflow: hidden;
+	min-height: 84px;
+	padding: 12px 14px;
+	border-bottom: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+	background:
+		radial-gradient(90% 170% at 10% 0%, oklch(0.72 0.12 var(--mpc-hue, 36) / 0.22), transparent 65%),
+		linear-gradient(112deg, oklch(0.72 0.1 var(--mpc-hue, 36) / 0.12), transparent 58%),
+		color-mix(in oklab, var(--accent) 5%, var(--bg-raised));
+	color: var(--accent);
+}
+
+.mpc-cover--hero,
+.mpc-cover--sheet {
+	min-height: 118px;
+	padding: 16px 18px;
+}
+
+.mpc-cover-icons {
 	display: flex;
 	align-items: center;
-	justify-content: space-evenly;
-	gap: 3px;
-	width: 66px;
-	height: 66px;
-	padding: 6px;
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--accent) 11%, transparent);
-	color: var(--accent);
 }
 
-.mpc-card--hero .mpc-card-art {
-	width: 88px;
-	height: 88px;
-	padding: 8px;
-	border-radius: var(--radius-xl);
-}
-
-.mpc-card-art-icon {
+.mpc-cover-icon {
 	display: grid;
 	place-items: center;
-	/* A FIXED square, not a percentage of the container: a percentage tile
-	 * plus its aspect ratio grew past the padded box and the glyphs spilled
-	 * over the tinted square they belong to. */
 	flex: 0 0 auto;
-	width: 22px;
-	height: 22px;
-	border-radius: var(--radius-sm, 6px);
+	width: 38px;
+	height: 38px;
+	margin-left: -9px;
+	border-radius: 11px;
 	background: var(--bg-raised);
 	color: var(--accent);
-	box-shadow: 0 1px 4px color-mix(in oklab, #000 8%, transparent);
+	box-shadow:
+		0 0 0 2px var(--bg-raised),
+		0 3px 8px color-mix(in oklab, #000 18%, transparent);
 }
 
-.mpc-card--hero .mpc-card-art-icon {
-	width: 26px;
-	height: 26px;
+.mpc-cover-icon:first-child {
+	margin-left: 0;
+}
+
+.mpc-cover--hero .mpc-cover-icon,
+.mpc-cover--sheet .mpc-cover-icon {
+	width: 46px;
+	height: 46px;
+	border-radius: 13px;
+}
+
+.mpc-cover-more {
+	color: var(--fg-muted);
+	font-size: 12px;
+	font-weight: 650;
+}
+
+/* First member's mark at banner scale, bleeding off the right/bottom edges. */
+.mpc-cover-watermark {
+	position: absolute;
+	right: 8px;
+	bottom: -18px;
+	display: grid;
+	place-items: center;
+	width: 92px;
+	height: 92px;
+	opacity: 0.13;
+	pointer-events: none;
+}
+
+.mpc-cover--hero .mpc-cover-watermark,
+.mpc-cover--sheet .mpc-cover-watermark {
+	width: 118px;
+	height: 118px;
 }
 
 .mpc-card-body {
@@ -157,6 +185,11 @@
 	min-width: 0;
 	flex: 1;
 	justify-content: center;
+	padding: 10px 14px 12px;
+}
+
+.mpc-card--hero .mpc-card-body {
+	padding: 12px 18px 14px;
 }
 
 .mpc-eyebrow {
@@ -239,11 +272,18 @@
 	overflow: hidden;
 }
 
+/* The sheet opens with the same cover banner the card carried; the close
+ * button floats over it instead of taking a header row of its own. */
+.mpc-sheet-cover-wrap {
+	position: relative;
+	flex: 0 0 auto;
+}
+
 .mpc-sheet-head {
 	display: flex;
 	align-items: flex-start;
 	gap: 12px;
-	padding: 16px 16px 12px;
+	padding: 14px 16px 10px;
 	border-bottom: 1px solid var(--border);
 }
 
@@ -271,14 +311,19 @@
 }
 
 .mpc-sheet-close {
-	flex: 0 0 auto;
+	position: absolute;
+	top: 10px;
+	right: 10px;
 	display: grid;
 	place-items: center;
 	width: 26px;
 	height: 26px;
 	border: 0;
 	border-radius: var(--radius-md);
-	background: transparent;
+	background: color-mix(in oklab, var(--bg-raised) 72%, transparent);
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+	box-shadow: 0 1px 6px color-mix(in oklab, #000 16%, transparent);
 	color: var(--fg-muted);
 	font-size: 16px;
 	line-height: 1;
@@ -427,6 +472,26 @@ span.mpc-sheet-open {
 	.mpc-card--hero {
 		grid-column: auto;
 	}
+}
+
+/* Cover morph: only the named cover animates between card and sheet; the
+ * root crossfade is suppressed while `mpc-vt` is on the document element
+ * (the component adds it for the transition's lifetime), the same contract
+ * the desktop dialog morphs use for their named surfaces. */
+html.mpc-vt::view-transition-old(root),
+:root.mpc-vt::view-transition-old(root) {
+	display: none;
+}
+
+html.mpc-vt::view-transition-new(root),
+:root.mpc-vt::view-transition-new(root) {
+	animation: none;
+	mix-blend-mode: normal;
+}
+
+::view-transition-group(marketplace-collection-cover) {
+	animation-duration: 300ms;
+	animation-timing-function: var(--spring-snappy, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 @media (prefers-reduced-motion: reduce) {

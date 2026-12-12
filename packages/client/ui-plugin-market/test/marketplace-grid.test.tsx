@@ -272,10 +272,10 @@ describe("MarketplaceGrid data flow", () => {
 		});
 		try {
 			// Hero is the first set: its cover tiles carry the artwork images.
-			const heroImgs = div.querySelectorAll(".mpc-card--hero .mpc-card-art-icon img.mp-entry-icon-artwork");
+			const heroImgs = div.querySelectorAll(".mpc-card--hero .mpc-cover-icon img.mp-entry-icon-artwork");
 			expect(heroImgs.length).toBe(2);
 			// The bundled set's cover tiles carry the declared glyphs.
-			const glyphs = div.querySelectorAll(".mpc-row .mpc-card-art-icon .mp-entry-icon-glyph");
+			const glyphs = div.querySelectorAll(".mpc-row .mpc-cover-icon .mp-entry-icon-glyph");
 			expect(glyphs.length).toBe(2);
 			expect(div.textContent ?? "").toContain("◈");
 		} finally {

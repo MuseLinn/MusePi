@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 import { MarketplaceDetailDialog } from "../../src/components/MarketplaceDetailDialog";
 import { MARKETPLACE_COLLECTIONS } from "../../src/lib/marketplace-collections";
 import type { GuiScenario } from "../gui-probe-helpers";
-import { clickText, mount, readBox, typeInto } from "../gui-probe-helpers";
+import { clickText, mount, readBox, sleep, typeInto } from "../gui-probe-helpers";
 
 const COLLECTIONS = [
 	{
@@ -190,8 +190,9 @@ const scenarios = {
 				// Covers draw each member's own mark: artwork logos for the
 				// marketplace pair, declared glyphs for bundled members — never
 				// a row of identical generic cubes.
-				coverArtwork: body.querySelectorAll(".mpc-card-art .mp-entry-icon-artwork").length,
-				coverGlyphs: body.querySelectorAll(".mpc-card-art .mp-entry-icon-glyph").length,
+				coverArtwork: body.querySelectorAll(".mpc-cover-icons .mp-entry-icon-artwork").length,
+				coverGlyphs: body.querySelectorAll(".mpc-cover-icons .mp-entry-icon-glyph").length,
+				covers: body.querySelectorAll(".mpc-cover").length,
 			};
 		},
 		expect: {
@@ -202,7 +203,8 @@ const scenarios = {
 			updateLabel: "v1.0.3 → v1.0.4",
 			updateBadges: 1,
 			coverArtwork: 2,
-			coverGlyphs: 5,
+			coverGlyphs: 6,
+			covers: 3,
 		},
 	},
 	"market-bundled-sheet": {
@@ -220,6 +222,8 @@ const scenarios = {
 				root,
 			);
 			await clickText(root, ".mpc-card", "把桌面变成工作台");
+			// Let the cover morph land before measuring/capturing the sheet.
+			await sleep(450);
 		},
 		async measure(body: ParentNode) {
 			const installAll = body.querySelector<HTMLElement>(".mpc-sheet-install-all");
@@ -232,6 +236,10 @@ const scenarios = {
 				installedBadges: body.querySelectorAll(".mpc-sheet-installed").length,
 				installAllDisabled: installAll?.hasAttribute("disabled") ?? null,
 				sheetGlyphs: body.querySelectorAll(".mpc-sheet-icon .mp-entry-icon-glyph").length,
+				// The sheet carries the same cover banner as the card (the
+				// shared-element morph destination), with its member glyphs.
+				sheetCoverGlyphs: body.querySelectorAll(".mpc-sheet .mpc-cover-icons .mp-entry-icon-glyph").length,
+				sheetCoverNamed: body.querySelector<HTMLElement>(".mpc-sheet .mpc-cover")?.style.viewTransitionName ?? null,
 			};
 		},
 		expect: {
@@ -241,6 +249,8 @@ const scenarios = {
 			installedBadges: 3,
 			installAllDisabled: true,
 			sheetGlyphs: 3,
+			sheetCoverGlyphs: 3,
+			sheetCoverNamed: "marketplace-collection-cover",
 		},
 	},
 	"marketplace-detail-loading": {
