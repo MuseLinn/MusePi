@@ -59,7 +59,9 @@ body {
 .hud-glyph {
 	display: grid;
 	place-items: center;
-	width: 26px;
+	/* Wide enough for the dot-matrix meter; icons center in the same box
+	 * so phase swaps never shift the copy column. */
+	width: 44px;
 	height: 22px;
 	flex: 0 0 auto;
 	color: var(--color-accent);
@@ -75,20 +77,8 @@ body {
 	}
 }
 
-.hud-wave {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	height: 22px;
-}
-
-.hud-wave span {
-	width: 2px;
-	height: 18px;
-	border-radius: 999px;
-	background: var(--color-accent);
-	transform-origin: center;
-	transition: transform 90ms linear;
+.hud-dotlevel {
+	--dotlevel-color: var(--color-accent);
 }
 
 .hud-copy {

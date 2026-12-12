@@ -7,6 +7,7 @@ import { Hud } from "./components/dictation-hud";
 import "@musepi/client-core/src/styles/tokens.css";
 import "@musepi/client-core/src/styles/overlay-fallback.css";
 import "./styles/dictation.css";
+import "./styles/dot-level-meter.css";
 
 export { Hud } from "./components/dictation-hud";
 

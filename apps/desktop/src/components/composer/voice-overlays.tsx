@@ -1,5 +1,5 @@
 import { t, tLoose } from "@musepi/client-core";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { DictationRunNotice, VoiceStatusStrip } from "./action-buttons";
 import type { DictationRunInfo } from "./use-dictation";
 
@@ -13,8 +13,8 @@ import type { DictationRunInfo } from "./use-dictation";
 export interface VoiceOverlaysProps {
 	dictation: {
 		phase: "idle" | "recording" | "transcribing";
-		seconds: number;
-		level: number;
+		secondsRef?: RefObject<number>;
+		levelRef?: RefObject<number>;
 		error: string | null;
 		notice?: DictationRunInfo | null;
 		lastRun?: DictationRunInfo | null;
@@ -55,8 +55,8 @@ export function VoiceOverlays({ dictation, modelKey, dialog, showHint = false }:
 			{dictation.phase !== "idle" ? (
 				<VoiceStatusStrip
 					phase={dictation.phase}
-					seconds={dictation.seconds}
-					level={dictation.level}
+					secondsRef={dictation.secondsRef}
+					levelRef={dictation.levelRef}
 					meta={modelKey || null}
 				/>
 			) : dictation.notice ? (

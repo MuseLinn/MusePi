@@ -542,24 +542,10 @@
 	color: var(--color-text);
 }
 
-/* Level wave: the one motion mark, the same 5-bar drawing the global HUD
- * uses, scaled by real microphone RMS. It replaces both the old pulsing
- * dot and the horizontal meter — one level, drawn once. */
-.gui-voice-wave {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	height: 18px;
-	flex: none;
-}
-
-.gui-voice-wave span {
-	width: 2px;
-	height: 16px;
-	border-radius: 999px;
-	background: var(--color-danger);
-	transform-origin: center;
-	transition: transform 80ms linear;
+/* Level read: the shared dot-matrix meter (dot-level-meter.css) — danger
+ * is the "capture is open" signal here, matching the old wave/meter ink. */
+.gui-voice-strip {
+	--dotlevel-color: var(--color-danger);
 }
 
 .gui-voice-strip-label {
@@ -1019,7 +1005,7 @@
 	}
 }
 
-.gui-motion-off .gui-voice-wave span,
+.gui-motion-off .gui-dotlevel-dot,
 .gui-motion-off .gui-voice-spinner {
 	animation: none;
 	transition: none;
@@ -1255,7 +1241,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-voice-wave span,
+	.gui-dotlevel-dot,
 	.gui-voice-spinner,
 	.gui-voice-enroll-orb,
 	.gui-voice-enroll-ring-value,
@@ -2443,6 +2429,10 @@ textarea.gui-input,
 	transition:
 		opacity 300ms ease,
 		transform 300ms var(--spring);
+}
+
+.gui-splash-orb-particles canvas {
+	image-rendering: pixelated;
 }
 
 .gui-splash-orb-sphere {

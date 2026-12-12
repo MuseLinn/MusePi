@@ -11,6 +11,7 @@ import { MorphIcon } from "morphicons/react";
 import { useEffect, useState } from "react";
 import { formatDictationRunMeta } from "../lib/dictation-postprocess";
 import { sfxFor } from "../lib/sfx";
+import { DotLevelMeter } from "./DotLevelMeter";
 import { TextMorph } from "./TextMorph";
 
 export type DictationPhase = "hidden" | "recording" | "downloading" | "transcribing" | "inserting" | "done" | "error";
@@ -91,11 +92,7 @@ export function DictationHudView({ state }: { state: DictationState }): React.Re
 			<div className="hud-inner" data-phase={state.phase}>
 				<div className="hud-glyph">
 					{state.phase === "recording" ? (
-						<div className="hud-wave" aria-hidden="true">
-							{[0.45, 0.75, 1, 0.7, 0.4].map((weight, index) => (
-								<span key={index} style={{ transform: `scaleY(${(0.18 + level * weight).toFixed(3)})` }} />
-							))}
-						</div>
+						<DotLevelMeter level={level} small className="hud-dotlevel" />
 					) : (
 						<MorphIcon
 							icon={PHASE_ICON[state.phase] ?? MicIcon}

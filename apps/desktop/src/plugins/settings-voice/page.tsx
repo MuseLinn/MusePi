@@ -822,8 +822,10 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 	const [dictationPhase, setDictationPhase] = useState<"settings.idle" | "recording" | "transcribing">(
 		"settings.idle",
 	);
-	const [recordSeconds, setRecordSeconds] = useState(0);
-	const [recordLevel, setRecordLevel] = useState(0);
+	// Live clock/level as refs (strip rAF reads them): per-tick audio
+	// updates must not re-render the whole settings page.
+	const recordSecondsRef = useRef(0);
+	const recordLevelRef = useRef(0);
 	// Multi-turn: every finished dictation appends a user message to the
 	// preview (re-record = press the mic again — no separate reset affordance).
 	const [dictatedMessages, setDictatedMessages] = useState<string[]>([]);
@@ -901,8 +903,8 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 			return;
 		}
 		setDictationError(null);
-		setRecordSeconds(0);
-		setRecordLevel(0);
+		recordSecondsRef.current = 0;
+		recordLevelRef.current = 0;
 		setLiveDictationText("");
 		setDictating(true);
 		setDictationPhase("recording");
@@ -951,8 +953,8 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 			onState: (a: VoiceActivity) => {
 				if (a.phase === "recording") {
 					setDictationPhase("recording");
-					setRecordSeconds(a.seconds);
-					setRecordLevel(a.level);
+					recordSecondsRef.current = a.seconds;
+					recordLevelRef.current = a.level;
 				} else if (a.phase === "transcribing") {
 					setDictationPhase("transcribing");
 				} else if (a.phase === "stopped") {
@@ -1090,8 +1092,8 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 											dictationPhase === "recording" || dictationPhase === "transcribing"
 												? dictationPhase
 												: "idle",
-										seconds: recordSeconds,
-										level: recordLevel,
+										secondsRef: recordSecondsRef,
+										levelRef: recordLevelRef,
 										error: dictationError,
 									}}
 									modelKey={previewModelKey}

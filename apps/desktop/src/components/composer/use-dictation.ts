@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { applyDictationPostprocess, shouldSkipEnhance } from "../../lib/dictation-postprocess";
 import { registerGlobalDictationTarget } from "../../lib/global-dictation-target";
 import { sfxFor } from "../../lib/sfx";
@@ -57,10 +57,11 @@ export interface DictationPostSettings {
 
 export interface DictationController {
 	phase: DictationPhase;
-	/** Recording clock (seconds); live during the recording phase only. */
-	seconds: number;
-	/** Mic RMS level (0..1); live during the recording phase only. */
-	level: number;
+	/** Recording clock (seconds) as a live ref — the strip reads it in its
+	 *  own rAF loop so per-tick updates never re-render the composer. */
+	secondsRef: RefObject<number>;
+	/** Mic RMS level (0..1) as a live ref, same anti-rerender contract. */
+	levelRef: RefObject<number>;
 	/** Last dictation failure (friendly copy); auto-dismisses after 6 s. */
 	error: string | null;
 	/** Most recent finished run (raw vs final + what the pipeline changed). */
@@ -113,13 +114,12 @@ export function useDictation(opts: {
 	// Mirror for handlers that must not depend on `phase` (unmount cleanup,
 	// the toggle closure itself) — event-time state, not render-time.
 	const phaseRef = useRef(phase);
-	/** Event-time mirror of `seconds` for run bookkeeping (no re-render). */
+	/** Live clock/level mirrors read by the strip's rAF loops (no re-render). */
 	const secondsRef = useRef(0);
+	const levelRef = useRef(0);
 	useEffect(() => {
 		phaseRef.current = phase;
 	}, [phase]);
-	const [seconds, setSeconds] = useState(0);
-	const [level, setLevel] = useState(0);
 	const [error, setError] = useState<string | null>(null);
 	const errorTimer = useRef<number | null>(null);
 	const stopRef = useRef<(() => void) | null>(null);
@@ -173,9 +173,8 @@ export function useDictation(opts: {
 			discard();
 			return;
 		}
-		setSeconds(0);
 		secondsRef.current = 0;
-		setLevel(0);
+		levelRef.current = 0;
 		setNotice(null);
 		const myRun = ++runSeqRef.current;
 		// The anchored region this dictation owns: committed words plus the run
@@ -299,8 +298,7 @@ export function useDictation(opts: {
 				if (activity.phase === "recording") {
 					setPhase("recording");
 					secondsRef.current = activity.seconds;
-					setSeconds(activity.seconds);
-					setLevel(activity.level);
+					levelRef.current = activity.level;
 				} else if (activity.phase === "transcribing") {
 					setPhase("transcribing");
 				} else if (activity.phase === "stopped") {
@@ -363,5 +361,5 @@ export function useDictation(opts: {
 		setError(null);
 	}, []);
 
-	return { phase, seconds, level, error, lastRun, notice, toggle, dismissError };
+	return { phase, secondsRef, levelRef, error, lastRun, notice, toggle, dismissError };
 }

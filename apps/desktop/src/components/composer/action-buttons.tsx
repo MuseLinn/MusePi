@@ -3,9 +3,10 @@ import { Icon } from "@musepi/client-ui-primitives";
 import { Check as CheckIconData, WandSparkles as WandSparklesIconData } from "lucide";
 import { ListPlus, SendHorizontal, Square, WandSparkles } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { formatDictationRunMeta } from "../../lib/dictation-postprocess";
+import { DotLevelMeter } from "../DotLevelMeter";
 import { TextMorph } from "../TextMorph";
 import type { DictationRunInfo } from "./use-dictation";
 
@@ -94,36 +95,64 @@ export function VoiceButton({
 /** In-input dictation strip.
  *
  *  One neutral band across the composer, sharing its visual language with
- *  the global dictation HUD (a 5-bar level wave, a morphing phase word, a
- *  tabular clock) instead of the old danger-tinted wash + horizontal
- *  meter: capture state is carried by the wave itself, so there is exactly
- *  one level drawing. The band is the single place the act is described,
- *  so the mic button stays a plain state icon (see {@link VoiceButton}).
+ *  the global dictation HUD (a dot-matrix level meter, a morphing phase
+ *  word, a tabular clock) instead of the old danger-tinted wash +
+ *  horizontal meter: capture state is carried by the dots themselves, so
+ *  there is exactly one level drawing. The band is the single place the
+ *  act is described, so the mic button stays a plain state icon (see
+ *  {@link VoiceButton}).
  *
  *  Earlier passes drew the phase twice (a second pulsing mic orb with two
  *  RMS rings beside a 13-bar RMS wave) and then moved the clock and meter
  *  into the button as a capsule — both reverted by direction. This keeps
- *  the strip as the one home, with the wave as the one meter.
+ *  the strip as the one home, with the dot meter as the one level read.
+ *  Level and clock arrive as refs read by rAF loops, so ~12 audio ticks
+ *  a second never re-render the composer tree.
  *
  *  Transcribing keeps the band (the request is still in flight and Esc
- *  still cancels) but swaps the wave for a spinner: nothing is being
+ *  still cancels) but swaps the meter for a spinner: nothing is being
  *  captured any more, and a moving level would claim otherwise. A
  *  trailing meta slot names the recognition model while the act runs. */
 export function VoiceStatusStrip({
 	phase,
 	seconds = 0,
 	level = 0,
+	secondsRef,
+	levelRef,
 	meta,
 }: {
 	phase: "recording" | "transcribing";
 	seconds?: number;
-	/** Mic RMS in [0, 1] for the wave. */
+	/** Mic RMS in [0, 1] for surfaces without a live ref (tests, previews). */
 	level?: number;
+	/** Live clock/level refs (the real composer path): read by rAF loops
+	 *  that write DOM directly, so per-tick audio events never re-render
+	 *  the composer tree. */
+	secondsRef?: RefObject<number>;
+	levelRef?: RefObject<number>;
 	/** Recognition model label shown trailing the phase (source line). */
 	meta?: string | null;
 }): ReactNode {
 	const recording = phase === "recording";
-	const clamped = Math.min(1, Math.max(0, level));
+	const secondsSpanRef = useRef<HTMLSpanElement | null>(null);
+
+	// Seconds text via rAF + ref (only the changed integer writes move).
+	useEffect(() => {
+		if (!secondsRef || !recording) return;
+		let raf = 0;
+		let shown = -1;
+		const loop = (): void => {
+			const current = Math.floor(secondsRef.current ?? 0);
+			if (current !== shown && secondsSpanRef.current) {
+				shown = current;
+				secondsSpanRef.current.textContent = `${current}s`;
+			}
+			raf = requestAnimationFrame(loop);
+		};
+		raf = requestAnimationFrame(loop);
+		return () => cancelAnimationFrame(raf);
+	}, [secondsRef, recording]);
+
 	return (
 		<div
 			className={`gui-voice-strip${recording ? "" : " gui-voice-strip--transcribing"}`}
@@ -132,11 +161,7 @@ export function VoiceStatusStrip({
 			aria-live="polite"
 		>
 			{recording ? (
-				<span className="gui-voice-wave" aria-hidden>
-					{[0.45, 0.75, 1, 0.7, 0.4].map((weight, index) => (
-						<span key={index} style={{ transform: `scaleY(${(0.18 + clamped * weight).toFixed(3)})` }} />
-					))}
-				</span>
+				<DotLevelMeter level={level} levelRef={levelRef} />
 			) : (
 				<span className="gui-voice-spinner" aria-hidden />
 			)}
@@ -144,7 +169,14 @@ export function VoiceStatusStrip({
 				text={recording ? t("settings.voiceListening") : t("settings.voiceTranscribing")}
 				className="gui-voice-strip-label"
 			/>
-			{recording && <span className="gui-voice-strip-time">{seconds}s</span>}
+			{recording &&
+				(secondsRef ? (
+					<span className="gui-voice-strip-time" ref={secondsSpanRef}>
+						{Math.floor(secondsRef.current ?? 0)}s
+					</span>
+				) : (
+					<span className="gui-voice-strip-time">{seconds}s</span>
+				))}
 			{meta && <span className="gui-voice-strip-meta">{meta}</span>}
 			<span className="gui-voice-strip-hint">
 				<kbd>{t("settings.voiceEscKey")}</kbd>

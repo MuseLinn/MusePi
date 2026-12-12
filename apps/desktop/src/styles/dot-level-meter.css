@@ -1,0 +1,46 @@
+/* Dot-matrix level meter shared by the composer voice strip and the
+ * global-dictation HUD capsule (the pixelated dot-scope read). Each dot's
+ * lit amount is computed in CSS from one --voice-level custom property:
+ * column weight × level minus row threshold, clamped — so a level update
+ * is a single custom-property write, never a per-dot style pass, and only
+ * transform/opacity animate (no layout). Colour comes from the host
+ * surface via --dotlevel-color. */
+.gui-dotlevel {
+	display: grid;
+	grid-template-columns: repeat(9, 4px);
+	gap: 3px;
+	flex: none;
+}
+
+.gui-dotlevel-dot {
+	width: 4px;
+	height: 4px;
+	border-radius: 999px;
+	background: var(--dotlevel-color, var(--color-danger));
+	--lit: clamp(0, calc(var(--voice-level, 0) * var(--dot-w, 1) * 1.7 - var(--dot-t, 0)), 1);
+	transform: scale(calc(0.3 + var(--lit) * 0.75));
+	opacity: calc(0.35 + var(--lit) * 0.65);
+	transition:
+		transform 70ms linear,
+		opacity 70ms linear;
+}
+
+.gui-dotlevel--sm {
+	grid-template-columns: repeat(9, 3px);
+	gap: 2px;
+}
+
+.gui-dotlevel--sm .gui-dotlevel-dot {
+	width: 3px;
+	height: 3px;
+}
+
+.gui-motion-off .gui-dotlevel-dot {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-dotlevel-dot {
+		transition: none;
+	}
+}

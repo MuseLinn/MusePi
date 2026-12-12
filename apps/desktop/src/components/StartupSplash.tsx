@@ -248,7 +248,11 @@ export function StartupSplash({
 				 *  splash layout is identical before and after the hand-off. */}
 				<div className={`gui-splash-orb${ready ? " gui-splash-orb--ready" : ""}`}>
 					<div className="gui-splash-orb-particles" aria-hidden="true">
-						<ThinkingOrb state="working" size={64} paused={paused} style={{ width: "100%", height: "100%" }} />
+						{/* Deliberately low internal resolution (32px backing, displayed
+						 * at the 132px orb box with pixelated rendering): the chunky
+						 * dot read matches the voice dot-meter language, and the
+						 * canvas costs ~75% fewer pixels than the old 64px backing. */}
+						<ThinkingOrb state="working" size={32} paused={paused} style={{ width: "100%", height: "100%" }} />
 					</div>
 					<div className="gui-splash-orb-sphere">
 						<BrandOrb />
