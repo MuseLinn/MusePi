@@ -43,13 +43,14 @@ HarmonyOS 工具链，二者其一即可：
 
 ### 已验证 / 未验证
 
-- ✅ 编译：`bun run build:hap` → `entry-default-unsigned.hap`（约 35–36 MB，rawfile 里带整份 web bundle），
-  ArkTS 零 error 零 warn。这条命令会**先重建 `packages/client-core`** 再同步 rawfile：
+- ✅ 编译：`bun run build:hap` → `entry-default-unsigned.hap`（约 39 MB，rawfile 里带整份 web bundle）。
+  签名配置为空时只出未签名包，hvigor 会警告跳过签名。这条命令会**先重建 `packages/client-core`** 再同步 rawfile：
   它此前假设 `dist` 已是最新，于是打包时静默带上一版 bundle（实测 rawfile 里是上一版的
   `bc5e1v6g.js`，而 dist 早已是 `1n6eqzjn.js`）——包能装能跑，只是跑的是旧代码。
-- ✅ 签名：`devecocli signature generate --type debug` 生成材料（存在 `~/.ohos/config/`，不入库），
-  构建产出 `entry-default-signed.hap`。签名配置是**本机绑定**的，所以 `build-profile.json5`
-  里的 `signingConfigs` 保持为空——自己出签名包前跑一次上面那条命令即可（材料会复用）。
+- 签名：跟踪的 `build-profile.json5` 里 `signingConfigs` 保持为空，**不要把本机证书路径和口令写进仓库**。
+  `devecocli signature generate --type debug` 生成的材料在 `~/.ohos/config/`；要装到设备上时用
+  `node scripts/deploy-harmony.mjs --device <serial>`，它会临时挂载 `.tmp/harmony-signing.json5`
+  并在结束后恢复跟踪文件。`.tmp/harmony-signing.json5` 已被忽略，不要提交。
 - ✅ 模拟器（2026-11-11，API 26 / HarmonyOS 7.0.0，phone 镜像）：构建 → 签名 → 安装 → 启动 →
   connect → 会话主链路通过；`devecocli device app install <绝对路径> --device <serial>` 用绝对
   Windows 路径，相对路径会报 `install file path invalid`。
@@ -98,10 +99,12 @@ HarmonyOS 工具链，二者其一即可：
 
 ## 桥接
 
-页面侧 `window.harmonyNative`（javaScriptProxy，同步 JSON 字符串返回）：
-`getSystemBars` / `getBadge` / `setBadgeCount` / `clearBadge` / `consumeDeepLink` /
-`setBackDepth` / `openPairSheet` / `openLinkSheet` / `closeConnectSheet` /
-`openSessionsSheet` / `setSessions`。
+页面侧 `window.harmonyNative`（javaScriptProxy，同步 JSON 字符串返回）。
+`Index.ets` 里的 `MuseBridgeObject` 接口、`bridgeObject()` 和 Web 的
+`methodList` 三者必须逐一对齐：对象上有但白名单里没有的方法不会暴露给 JS。
+当前表面包括系统栏/徽章/深链/返回层、原生连接表与会话表、主题与强调色、
+窗口形态、原生输入框状态（`setComposerState`）、实况窗、通知，以及
+Asset Store 凭证（`putCredential` / `getCredential` / `deleteCredential`）。
 
 配对码／远程链接表单提交后由原生保持打开：页面接受这次提交后再调
 `closeConnectSheet` 关闭；被拒绝的值（配对码错误、主机不可达）由页面通过
@@ -109,7 +112,10 @@ HarmonyOS 工具链，二者其一即可：
 
 原生推送（runJavaScript）：`window.__harmonyDeepLink(uri)`（暖启动深链）、
 `window.__harmonyKeyboard(vp)`（IME 高度）、`window.__harmonyBack()`（消费一次返回）、
-`window.__musepiSessionAction(type, id)`（会话切换器的意图回传）。
+`window.__harmonyColorMode(mode)`、`window.__harmonyChrome(...)`、
+`window.__harmonyWindow(json)`、`window.__musepiTab(name)`、
+`window.__musepiSessionAction(type, id)`（会话切换器的意图回传）、
+`window.__musepiComposer(intent)`（原生输入框意图回传）。
 
 会话切换器：页面把已本地化的行（标题／短路径／消息数／相对时间）打包成 JSON 调
 `openSessionsSheet`，原生用系统 `bindSheet` + `Search` + `List` 渲染，点选后只回传

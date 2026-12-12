@@ -3549,12 +3549,17 @@ struct Index {
 					.javaScriptProxy({
 						object: this.bridgeObject(),
 						name: 'harmonyNative',
+						// This list is the page's view of `MuseBridgeObject`: a method
+						// present on the object but absent here is not exposed to JS at
+						// all, and capability checks in the bundle read that as "shell
+						// lacks the feature" rather than as an error. Keep it in lockstep
+						// with the interface above.
 						methodList: ['getSystemBars', 'getColorMode', 'setThemeColor', 'setAccentColor', 'getPrefs',
 							'setPref', 'setAccentPalette', 'getBadge', 'setBadgeCount', 'clearBadge', 'consumeDeepLink',
 							'setBackDepth', 'setActiveTab', 'getChromeLayout', 'getWindowForm', 'setTabBarVisible',
-							'openCameraSettings', 'getCameraDiagnostics', 'setTabBarMaterial', 'openPairSheet',
+							'openCameraSettings', 'getCameraDiagnostics', 'setTabBarMaterial', 'setComposerState', 'openPairSheet',
 							'openLinkSheet', 'closeConnectSheet', 'openSessionsSheet', 'setSessions', 'setConnectInfo', 'setHosts',
-							'setLiveView',
+							'setLiveView', 'notify',
 							// Async credential surface (system Asset Store).
 							'putCredential', 'getCredential', 'deleteCredential'],
 						controller: this.controller,
