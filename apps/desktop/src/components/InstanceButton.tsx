@@ -22,6 +22,29 @@ import { getHostState, subscribeHost } from "../lib/managed-browser-host";
 import { buildWsUrl, type RemoteHost } from "../lib/remote-hosts";
 import { MenuPopup } from "./MenuPopup";
 
+/** One bounded WebSocket handshake against a saved host; true only when the
+ *  upgrade completes (daemon there + token accepted when the row has one). */
+function probeHostReachable(url: string): Promise<boolean> {
+	return new Promise(resolve => {
+		let settled = false;
+		const done = (ok: boolean) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			try {
+				ws.close();
+			} catch {
+				// already closed
+			}
+			resolve(ok);
+		};
+		const ws = new WebSocket(url);
+		const timer = setTimeout(() => done(false), 2500);
+		ws.onopen = () => done(true);
+		ws.onerror = () => done(false);
+	});
+}
+
 export function InstanceButton({
 	rpc,
 	connected,
@@ -94,18 +117,20 @@ export function InstanceButton({
 	const activeHost = hosts.find(host => stripToken(buildWsUrl(host)) === stripToken(daemonUrl)) ?? null;
 	const currentLabel = activeHost?.label ?? t("general.local");
 
-	// Reachability dots for saved remote hosts (probe on open).
+	// Reachability dots for saved remote hosts (probe on open). The probe is
+	// a real WebSocket handshake against the stored endpoint (token included
+	// when the row carries one) with a short timeout — an HTTP fetch cannot
+	// tell a MusePi daemon from any other server that answers, and the old
+	// no-cors probe lit green for a 426 from the daemon's own upgrade socket.
 	const [hostReach, setHostReach] = useState<Record<string, boolean>>({});
 	useEffect(() => {
 		if (!open) return;
 		let cancelled = false;
 		for (const h of hosts) {
 			if (h.id === activeHost?.id) continue;
-			fetch(`${h.url.replace(/^ws/, "http")}/healthz`, { mode: "no-cors" })
-				.then(() => {
-					if (!cancelled) setHostReach(prev => ({ ...prev, [h.id]: true }));
-				})
-				.catch(() => {});
+			void probeHostReachable(buildWsUrl(h)).then(reachable => {
+				if (!cancelled) setHostReach(prev => ({ ...prev, [h.id]: reachable }));
+			});
 		}
 		return () => {
 			cancelled = true;

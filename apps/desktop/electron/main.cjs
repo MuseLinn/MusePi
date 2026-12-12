@@ -3100,6 +3100,12 @@ app.whenReady().then(() => {
 		for (const win of BrowserWindow.getAllWindows()) {
 			if (!win.isDestroyed()) win.webContents.send("app-power-resume");
 		}
+		// Sleep is the classic ssh-tunnel killer: half-open forwards survive
+		// the wake looking owned while nothing flows through them. Re-assert
+		// the tunnels the user asked us to hold (bounded restart, above).
+		require("./remote-targets.cjs")
+			.resumeDesiredTargets?.()
+			.catch(() => {});
 		// Wake is the single worst moment for the pet's geometry: the DPI flux
 		// around resume is what ratchets the window size on Windows, and a
 		// display that was detached while asleep comes back at its old

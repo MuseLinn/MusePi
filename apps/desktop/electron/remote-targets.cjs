@@ -33,11 +33,22 @@ const SSH_CONNECT_TIMEOUT_MS = 20_000;
 const DAEMON_START_TIMEOUT_MS = 60_000;
 const TERMINATE_GRACE_MS = 3_000;
 const STDERR_TAIL_LINES = 24;
+/** Auto-restart backoff for ssh tunnels killed by a transient cause (network
+ *  drop, sleep/wake, remote reset). Auth/bind failures are permanent and
+ *  never restart — see `isTransientExit`. */
+const RESTART_BACKOFF_MS = [1_000, 3_000, 8_000];
+const PERMANENT_EXIT_PATTERN =
+	/Permission denied|Host key verification failed|Address already in use|Could not resolve hostname|not installed or not on PATH|No such file or directory/i;
 
 /** Test seam: a fake spawn lets a test drive the lifecycle without a real ssh. */
 let spawnImpl = spawn;
 /** Test seam: shorten the port poll so a suite does not wait real seconds. */
-let timeouts = { ssh: SSH_CONNECT_TIMEOUT_MS, daemon: DAEMON_START_TIMEOUT_MS, terminateGrace: TERMINATE_GRACE_MS };
+let timeouts = {
+	ssh: SSH_CONNECT_TIMEOUT_MS,
+	daemon: DAEMON_START_TIMEOUT_MS,
+	terminateGrace: TERMINATE_GRACE_MS,
+	restartBackoff: RESTART_BACKOFF_MS,
+};
 
 /**
  * Records of the processes this shell owns, keyed by target id.
@@ -56,8 +67,10 @@ function resetForTests(options = {}) {
 		ssh: options.sshTimeoutMs ?? SSH_CONNECT_TIMEOUT_MS,
 		daemon: options.daemonTimeoutMs ?? DAEMON_START_TIMEOUT_MS,
 		terminateGrace: options.terminateGraceMs ?? TERMINATE_GRACE_MS,
+		restartBackoff: options.restartBackoffMs ?? RESTART_BACKOFF_MS,
 	};
 	for (const record of owned.values()) {
+		clearTimeout(record.restartTimer);
 		try {
 			record.child?.kill?.("SIGKILL");
 		} catch {
@@ -66,6 +79,39 @@ function resetForTests(options = {}) {
 	}
 	owned.clear();
 	statusListeners.clear();
+}
+
+/** Whether an ssh exit looks transient (worth one of the bounded restarts). */
+function isTransientExit(errorText) {
+	if (!errorText) return true;
+	return !PERMANENT_EXIT_PATTERN.test(errorText);
+}
+
+/**
+ * Schedule a bounded auto-restart after an unexpected ssh exit.
+ *
+ * Only ssh tunnels restart: they are pure forwards with no state to lose,
+ * and their classic death (sleep, network drop, remote reset) is exactly
+ * the transient kind. A wsl/docker daemon that exits is a different signal
+ * (the daemon itself died) and stays a plain failure for the user to retry.
+ */
+function scheduleRestart(record) {
+	if (record.kind !== "ssh" || !record.desired) return;
+	const backoff = timeouts.restartBackoff;
+	if (record.restarts >= backoff.length) return;
+	if (!isTransientExit(record.error)) return;
+	const delay = backoff[record.restarts];
+	record.restarts += 1;
+	record.error = `${record.error} — restarting in ${Math.round(delay / 1000)}s (attempt ${record.restarts}/${backoff.length})`;
+	emit(record);
+	record.restartTimer = setTimeout(() => {
+		record.restartTimer = null;
+		if (!record.desired) return;
+		// Carry the attempt count into the replacement record: without it
+		// every restart would start from zero and loop forever.
+		void startSshTunnel(record.startInput, { restarts: record.restarts }).catch(() => {});
+	}, delay);
+	record.restartTimer.unref?.();
 }
 
 function onStatus(listener) {
@@ -287,6 +333,7 @@ function spawnOwned(record, file, args) {
 			tail ||
 			(signal ? `${file} was killed by ${signal}` : `${file} exited with code ${code === null ? "unknown" : code}`);
 		emit(record);
+		scheduleRestart(record);
 	});
 	return child;
 }
@@ -320,7 +367,7 @@ function terminate(record) {
  * the local port already answers — that listener is somebody else's, and a
  * `-L` bind on it would fail anyway.
  */
-async function startSshTunnel(target) {
+async function startSshTunnel(target, internal = {}) {
 	const existing = owned.get(target.id);
 	if (existing && stillOwned(existing)) {
 		return { ok: false, reason: "already-running", status: statusOf(existing) };
@@ -353,6 +400,22 @@ async function startSshTunnel(target) {
 		startedAt: Date.now(),
 		stderr: [],
 		listeningPort: target.localPort,
+		// The user asked for this tunnel: an unexpected exit may restart it
+		// (bounded, transient causes only — see scheduleRestart). An explicit
+		// stop clears `desired` and nothing restarts.
+		desired: true,
+		restarts: internal.restarts ?? 0,
+		restartTimer: null,
+		startInput: {
+			id: target.id,
+			localPort: target.localPort,
+			remotePort: target.remotePort,
+			destination,
+			sshPort: target.sshPort,
+			proxyJump: target.proxyJump,
+			keyPath: target.keyPath,
+			sshCommand: target.sshCommand,
+		},
 	};
 	owned.set(target.id, record);
 	spawnOwned(record, target.sshCommand ?? "ssh", args);
@@ -362,6 +425,7 @@ async function startSshTunnel(target) {
 	if (record.status === "failed") return { ok: false, reason: "failed", status: statusOf(record) };
 	if (outcome === "open") {
 		record.status = "running";
+		record.restarts = 0;
 		return { ok: true, status: emit(record) };
 	}
 	record.status = "failed";
@@ -717,6 +781,10 @@ async function startWslDaemon(input) {
 async function stopTarget(targetId, options = {}) {
 	const record = owned.get(targetId);
 	if (!record) return { ok: true, stopped: false, reason: "not-owned" };
+	// An explicit stop is the user saying no: cancel any pending restart.
+	record.desired = false;
+	clearTimeout(record.restartTimer);
+	record.restartTimer = null;
 	if (record.kind === "docker" && record.containerName && targetId.startsWith("docker-run:")) {
 		owned.delete(targetId);
 		// The container may live on another host, so the removal goes the same
@@ -744,6 +812,57 @@ function listTargets() {
 	return [...owned.values()].map(statusOf);
 }
 
+/**
+ * Re-assert desired ssh tunnels after sleep/wake.
+ *
+ * Sleep kills half-open connections without an `exit` worth trusting: the
+ * child may still look owned while its forward is dead. So a still-owned
+ * tunnel whose port no longer answers is terminated and restarted, and a
+ * tunnel that already exited (its restart budget spent or timer pending)
+ * gets a fresh budget and an immediate start. Wired to Electron's
+ * `powerMonitor.resume` in main.cjs; pure-Node callers may invoke it too.
+ */
+async function resumeDesiredTargets() {
+	const jobs = [];
+	for (const record of [...owned.values()]) {
+		if (record.kind !== "ssh" || !record.desired) continue;
+		jobs.push(
+			(async () => {
+				if (stillOwned(record)) {
+					if (await portOpen(record.listeningPort)) return;
+					// Half-open: kill our own child (desired=false stops the
+					// exit handler from treating this as a crash to restart),
+					// wait for it to actually go, then start fresh.
+					record.desired = false;
+					clearTimeout(record.restartTimer);
+					record.restartTimer = null;
+					owned.delete(record.targetId);
+					const child = record.child;
+					await new Promise(resolve => {
+						const timer = setTimeout(resolve, 2_000);
+						child.once?.("exit", () => {
+							clearTimeout(timer);
+							resolve();
+						});
+						try {
+							child.kill("SIGTERM");
+						} catch {
+							clearTimeout(timer);
+							resolve();
+						}
+					});
+					await startSshTunnel(record.startInput).catch(() => {});
+					return;
+				}
+				clearTimeout(record.restartTimer);
+				record.restartTimer = null;
+				await startSshTunnel(record.startInput).catch(() => {});
+			})(),
+		);
+	}
+	await Promise.all(jobs);
+}
+
 /** Kill everything this shell owns. Called on app exit. */
 async function stopAll() {
 	const ids = [...owned.keys()];
@@ -766,6 +885,7 @@ module.exports = {
 	portOpen,
 	probeRemoteCapabilities,
 	resetForTests,
+	resumeDesiredTargets,
 	runContainer,
 	startSshTunnel,
 	startWslDaemon,

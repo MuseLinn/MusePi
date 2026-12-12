@@ -562,6 +562,16 @@ libproot.so --kill-on-exit --link2symlink --sysvipc -0 \
 - `apps/mobile/android/variables.gradle:4` — targetSdk 36
 - `bazel/triples/BUILD.bazel:44-96` — 无 Android triple
 
+## 附录 A-1：2026-12-12 复盘（现状增量）
+
+自本文成稿（11-05）以来的关键变化：
+
+- **设备目录已落地（#84 的「无」已消除）**：collab peer 在 hello 时可声明稳定的浏览器配置设备标识，daemon 维护目录（在线/最后在线/读写/平台浏览），`remote-access.devices` 列表 + `remote-access.revokeDevice` 按设备吊销（拒 hello、丢弃后续帧）。归 `musepi-collab-devices` host 插件持有（内存态，重启遗忘）。UI 层去重：远程访问面板在设备非空时不再渲染参与者名单（同一批人两份名单）。
+- **实例（hosts）已有托管生命周期**：`ConnectionManager` 对 forwarded 目标可经主进程 supervisor 拉起 ssh 隧道 / WSL / docker 守护并回读状态（含 ssh 自身 stderr），不是早期的「只给复制命令」。本次补上 supervisor 的有界自动重拉：ssh 瞬态退出退避重启（1s/3s/8s，上限 3 次，鉴权/绑端口等永久错误不重启）、显式 stop 不重启、`powerMonitor.resume` 时重申期望态（半开隧道杀掉重建）。实例可达性探针从 no-cors `/healthz`（对任何 HTTP 响应都绿、且 daemon 根本不服务该路径）改成带令牌的真实 WebSocket 握手 + 2.5s 超时。
+- **云隧道具名化已有配置面**：`collab.cloudflaredHostname` 设置可把 cloudflared 从随机 quick 隧道切到具名隧道（URL 稳定）。默认仍是 quick——手机端保存的实例在 daemon 重启后会静默失效，这条没有根治，只是给了具名通道的开关。
+- **仍缺（与本文结论一致，未动）**：移动端推送（opencode-mobile 的 APNs/FCM relay、dsh-go 的账号推送均未对应实现；MusePi 只有本地通知）；移动端连接候选竞速（direct/relay 探针让行）没有，手机仍走单条 collab 链路；实例令牌明文存 localStorage 且进 ws URL（opencode-mobile 用 Keychain/Keystore，MusePi 无对应凭据库接线）；SSH/docker 目标的「上次启动方式」以外的状态迁移（sync-to-remote 式状态同步）没有产品化，只保留了 workspace 侧的迁移面。
+- **参考增补**：opencode-mobile 现为原生双端 + Cloudflare 推送 relay（`opencode pair --remote` 扫码配对，Relay-* 任意网络）；dsh-mobile（社区插件）渠道最全（LAN/Tailscale Funnel/cpolar/cloudflared/FRP/自有代理/实验 iroh）且电脑端与远程访问分别启停、配对授权独立管理——MusePi 的 exposures（LAN/cloudflared/ngrok/tailscale）覆盖面与其接近，缺口在推送与移动端连接策略，不在通道数量。KiroCrew 的 remote guide 对 MusePi 最有价值的是「桌面端持有 SSH 隧道、睡眠后重建」与「named tunnel 保 URL 稳定」两条，均已在上文落地或备有开关。
+
 ## 附录 B：未确认清单
 
 - openchamber relay Worker 的路由/DO/限流实现（源码在 `openchamber-website` 仓库）。

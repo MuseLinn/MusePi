@@ -40,6 +40,10 @@ interface RemoteAccessInfo {
 	webLink?: string;
 
 	participants?: RemoteAccessGuest[];
+	/** Device-directory rows (presence only here; the devices slot owns the
+	 *  list UI). Non-empty hides the participants chips below — same peers,
+	 *  two lists was the redundancy. */
+	devices?: unknown[];
 	/** Wall-clock end of a time-limited share; absent when it runs until stopped. */
 	expiresAt?: number;
 	lastEnd?: ShareEnd;
@@ -677,7 +681,7 @@ export function RemoteAccessDialog({
 										</span>
 									) : null}
 								</div>
-								{(info?.participants?.length ?? 0) > 0 ? (
+								{(info?.participants?.length ?? 0) > 0 && (info?.devices?.length ?? 0) === 0 ? (
 									<div className="gui-collab-participants">
 										{(info?.participants ?? []).map(p => (
 											<span key={`${p.role}:${p.name}`} className="gui-collab-participant">

@@ -7,10 +7,12 @@
  * thing {@link RpcClient} can open; the target kind only explains where the
  * URL comes from and which command gets a daemon listening there.
  *
- * Ownership boundary (deliberate): this mission stores the endpoint and
- * connects to it. It does not start WSL daemons, open SSH tunnels or run
- * containers — the rows show the exact command to copy, and the managed
- * lifecycle is a follow-up. Nothing here may claim a tunnel is running.
+ * Ownership boundary (deliberate): this module stores the endpoint and
+ * connects to it. Starting the process behind a forwarded endpoint (ssh
+ * tunnel, WSL daemon, container) is the managed lifecycle's job
+ * (`remote-lifecycle.ts` decides, `electron/remote-targets.cjs` owns the
+ * processes) — and it must never claim a tunnel it did not start: a row
+ * whose endpoint already answers on its own stays a copyable command.
  */
 
 /** How a target's endpoint is produced. */

@@ -34,7 +34,7 @@ function tmpDir() {
  * Each entry maps a command name (`ssh`, `docker`, `wsl.exe`) to a Node script
  * that receives the real argv in `process.argv.slice(2)`.
  */
-function useFakes(scripts) {
+function useFakes(scripts, options = {}) {
 	const dir = tmpDir();
 	const files = new Map();
 	for (const [name, source] of Object.entries(scripts)) {
@@ -54,6 +54,7 @@ function useFakes(scripts) {
 		sshTimeoutMs: 8000,
 		daemonTimeoutMs: 8000,
 		terminateGraceMs: 400,
+		...(options.restartBackoffMs ? { restartBackoffMs: options.restartBackoffMs } : {}),
 	});
 	return {
 		dir,
@@ -285,8 +286,11 @@ describe("ssh tunnel lifecycle", () => {
 
 	it("marks a tunnel that dies after starting as failed with its reason", async () => {
 		const port = await freePort();
-		const fakes = useFakes({
-			ssh: `
+		// Zero restart budget: this case pins the crash-surfacing contract
+		// (failed + ssh's own words); auto-restart has its own describe below.
+		const fakes = useFakes(
+			{
+				ssh: `
 const net = require("node:net");
 const server = net.createServer();
 server.listen(${port}, "127.0.0.1", () => {
@@ -297,7 +301,9 @@ server.listen(${port}, "127.0.0.1", () => {
 	}, 700);
 });
 `,
-		});
+			},
+			{ restartBackoffMs: [] },
+		);
 		const started = await targets.startSshTunnel({
 			id: "crash",
 			localPort: port,
@@ -479,5 +485,113 @@ describe("wsl", () => {
 		const missing = await targets.listWslDistros({ wslCommand: "musepi-no-such-wsl-binary" });
 		expect(missing.ok).toBe(false);
 		expect(missing.reason).toBe("wsl-not-found");
+	});
+});
+
+describe("ssh tunnel auto-restart", () => {
+	// A fake ssh that binds the forwarded port like a real tunnel, counts its
+	// own spawns in a counter file, and fails transiently that many times
+	// before staying up — the shape of a network drop mid-session.
+	const FLAKY = (dir, port, failTimes, stderrText, exitDelayMs = 600) => `
+const fs = require("node:fs");
+const net = require("node:net");
+const counterFile = ${JSON.stringify(path.join(dir, "count.txt"))};
+let n = 0;
+try { n = Number(fs.readFileSync(counterFile, "utf8")) || 0; } catch {}
+n += 1;
+fs.writeFileSync(counterFile, String(n));
+const server = net.createServer();
+server.listen(${port}, "127.0.0.1");
+process.on("SIGTERM", () => { server.close(); process.exit(0); });
+if (n <= ${failTimes}) {
+	setTimeout(() => { process.stderr.write(${JSON.stringify(stderrText)}); server.close(() => process.exit(3)); }, ${exitDelayMs});
+}
+`;
+
+	function spawnCount(dir) {
+		try {
+			return Number(fs.readFileSync(path.join(dir, "count.txt"), "utf8")) || 0;
+		} catch {
+			return 0;
+		}
+	}
+
+	async function waitFor(predicate, timeoutMs = 9000) {
+		const deadline = Date.now() + timeoutMs;
+		for (;;) {
+			if (await predicate()) return;
+			if (Date.now() > deadline) throw new Error("waitFor timed out");
+			await new Promise(resolve => setTimeout(resolve, 50));
+		}
+	}
+
+	const statusOf = id => targets.listTargets().find(t => t.targetId === id);
+
+	it("restarts after a transient exit and reaches running again", async () => {
+		const port = await freePort();
+		const dir = tmpDir();
+		const fakes = useFakes({ ssh: FLAKY(dir, port, 1, "Connection reset by peer\r\n") }, { restartBackoffMs: [30, 60, 120] });
+		const started = await targets.startSshTunnel({
+			id: "flaky1",
+			localPort: port,
+			remotePort: 8300,
+			destination: "me@host",
+			sshCommand: fakes.command("ssh"),
+		});
+		expect(started.ok).toBe(true);
+		await waitFor(() => spawnCount(dir) >= 2 && statusOf("flaky1")?.status === "running");
+		expect(statusOf("flaky1").status).toBe("running");
+	});
+
+	it("never restarts after a permanent auth failure", async () => {
+		const port = await freePort();
+		const dir = tmpDir();
+		const fakes = useFakes({ ssh: FLAKY(dir, port, 99, "Permission denied (publickey).\r\n", 60) }, { restartBackoffMs: [30, 60, 120] });
+		await targets.startSshTunnel({
+			id: "perm1",
+			localPort: port,
+			remotePort: 8300,
+			destination: "me@host",
+			sshCommand: fakes.command("ssh"),
+		});
+		await waitFor(() => statusOf("perm1")?.status === "failed");
+		await new Promise(resolve => setTimeout(resolve, 400));
+		expect(spawnCount(dir)).toBe(1);
+		expect(statusOf("perm1").error).toContain("Permission denied");
+	});
+
+	it("an explicit stop suppresses the restart", async () => {
+		const port = await freePort();
+		const dir = tmpDir();
+		const fakes = useFakes({ ssh: FLAKY(dir, port, 99, "Connection reset by peer\r\n") }, { restartBackoffMs: [30, 60, 120] });
+		const started = await targets.startSshTunnel({
+			id: "stop1",
+			localPort: port,
+			remotePort: 8300,
+			destination: "me@host",
+			sshCommand: fakes.command("ssh"),
+		});
+		expect(started.ok).toBe(true);
+		await targets.stopTarget("stop1");
+		await new Promise(resolve => setTimeout(resolve, 400));
+		expect(spawnCount(dir)).toBe(1);
+	});
+
+	it("resumeDesiredTargets revives an exhausted tunnel with a fresh budget", async () => {
+		const port = await freePort();
+		const dir = tmpDir();
+		const fakes = useFakes({ ssh: FLAKY(dir, port, 3, "Connection reset by peer\r\n") }, { restartBackoffMs: [30, 60] });
+		await targets.startSshTunnel({
+			id: "resume1",
+			localPort: port,
+			remotePort: 8300,
+			destination: "me@host",
+			sshCommand: fakes.command("ssh"),
+		});
+		// 1 initial + 2 restarts, all transient failures: budget spent.
+		await waitFor(() => spawnCount(dir) >= 3 && statusOf("resume1")?.status === "failed");
+		await targets.resumeDesiredTargets();
+		await waitFor(() => spawnCount(dir) >= 4 && statusOf("resume1")?.status === "running");
+		expect(statusOf("resume1").status).toBe("running");
 	});
 });
