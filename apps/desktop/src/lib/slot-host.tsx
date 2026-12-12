@@ -2,6 +2,7 @@ import {
 	bindTranslationNamespace,
 	ErrorBoundary,
 	fmtTokens,
+	formatGuiErrorDetails,
 	getLocaleSnapshot,
 	InlineError,
 	importCompiledModule,
@@ -1090,6 +1091,18 @@ export const ERROR_FALLBACK_SLOT = "error.fallback";
  *  boundary into the renderer diagnostic ring with slot + extension
  *  identity. `resetKey` (mount generation + module identity) re-arms the
  *  boundary when the contribution is recompiled or remounted. */
+/** Sidebar-panel seats take part in the keeper's pane-visibility system
+ *  (`gui-side-panel.css`): an error surface for one must wear the pane's
+ *  classes so it hides with the inactive panes and takes the card's place
+ *  when its own panel is active. Rendered bare it fell into the keeper's
+ *  flow and painted below the active card. */
+function sidebarPaneClass(slot: string): string | undefined {
+	if (slot === "sidebar.panel.scheduled") return "gui-pane-side gui-scheduled-slot";
+	if (slot === "sidebar.panel.capability") return "gui-pane-side gui-capability-slot";
+	if (slot.startsWith("sidebar.panel.")) return "gui-pane-side gui-contributed-slot";
+	return undefined;
+}
+
 function SlotEntryGuard({
 	item,
 	rpc,
@@ -1108,6 +1121,7 @@ function SlotEntryGuard({
 	const faceItems = useSlotComponents(isFaceSeat ? null : (rpc ?? null), ERROR_FALLBACK_SLOT);
 	const faceItem = isFaceSeat ? undefined : faceItems[0];
 	const label = item.label ?? item.slot;
+	const paneClass = sidebarPaneClass(item.slot);
 	if (fallback !== undefined) {
 		return (
 			<ErrorBoundary fallback={fallback} scope={item.slot} label={label} resetKey={resetKey}>
@@ -1137,7 +1151,19 @@ function SlotEntryGuard({
 								}}
 							/>
 						)
-					: undefined
+					: paneClass
+						? info => (
+								<div className={paneClass}>
+									<InlineError
+										className="gui-slot-error"
+										title={label}
+										message={info.error.message || undefined}
+										details={formatGuiErrorDetails(info.error, info.componentStack)}
+										onRetry={info.reset}
+									/>
+								</div>
+							)
+						: undefined
 			}
 		>
 			{children}
@@ -1625,13 +1651,15 @@ export function SlotComponentMount({
 		};
 	}, [item.code, item.url, item.error, item.extensionId, item.slot, scopeGatedMount]);
 	if (error) {
-		return (
+		const surface = (
 			<InlineError
 				className="gui-slot-error"
 				title={`${item.label ?? item.slot} · ${t("general.guiSlotLoadFailed")}`}
 				message={error}
 			/>
 		);
+		const paneClass = sidebarPaneClass(item.slot);
+		return paneClass ? <div className={paneClass}>{surface}</div> : surface;
 	}
 	if (scopeGatedMount) return null;
 	if (!Comp) return null;
