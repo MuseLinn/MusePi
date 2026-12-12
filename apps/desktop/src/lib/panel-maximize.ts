@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import { motionDisabled } from "./view-transition";
 
 /**
  * Right-panel maximize/restore — the panel's only controller.
@@ -116,14 +117,6 @@ export function measurePanelMaximizedGeometry(panel: HTMLElement): void {
 
 export function clearPanelMaximizedGeometry(panel: HTMLElement): void {
 	for (const property of MAXIMIZE_VARS) panel.style.removeProperty(property);
-}
-
-function motionDisabled(): boolean {
-	return (
-		document.body.closest(".gui-motion-off") !== null ||
-		document.querySelector(".gui-motion-off") !== null ||
-		window.matchMedia("(prefers-reduced-motion: reduce)").matches
-	);
 }
 
 function clearGeometry(panel: HTMLElement): void {

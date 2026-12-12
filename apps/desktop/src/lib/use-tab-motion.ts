@@ -1,15 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { motionDisabled } from "./view-transition";
 
 const ENTER_MS = 130;
 const EXIT_MS = 140;
-
-function motionDisabled(): boolean {
-	if (typeof document === "undefined" || typeof window === "undefined") return false;
-	return (
-		document.documentElement?.classList?.contains("gui-motion-off") === true ||
-		window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true
-	);
-}
 
 interface ClosingTab<T> {
 	tab: T;

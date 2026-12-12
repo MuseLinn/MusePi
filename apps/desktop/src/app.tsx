@@ -227,7 +227,7 @@ import { dispatchNotification, dispatchScheduledRun } from "./lib/notify";
 import { installPanelMaximizeController } from "./lib/panel-maximize";
 import { PromptProvider, useConfirm } from "./lib/prompt-dialog";
 import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
-import { railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
+import { PEEK_CLOSED, peekReducer, railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
 import { RetainedSessionStores } from "./lib/retained-session-stores";
@@ -1153,43 +1153,31 @@ function AppInner(): ReactNode {
 	 *  without a panel floats nothing; 任务中心 peeks its own task list. The
 	 *  hover alone never re-docks the panel — a click on the destination (or on
 	 *  a row inside the floating pane) commits it and restores the width. */
-	const [peekPanel, setPeekPanel] = useState<string | null>(null);
-	/** Separate from `peekPanel`: the pointer leaves the button BEFORE the
-	 *  panel id is cleared, so opacity/transform can play a real fade-out. */
-	const [peekHovered, setPeekHovered] = useState(false);
-	const peekTimerRef = useRef<number | null>(null);
+	// One peek state (rail-peek.ts `peekReducer`): open / closing (panel id
+	// kept mounted for the 140ms fade-out) / closed. The exit timer is an
+	// effect of the `closing` phase, not a fourth hand-maintained fact.
+	const [peek, dispatchPeek] = useReducer(peekReducer, PEEK_CLOSED);
+	const peekPanel = peek.phase === "closed" ? null : peek.panelId;
+	const peekHovered = peek.phase === "open";
 	const openPeek = useCallback((panelId: string): void => {
-		if (peekTimerRef.current !== null) {
-			clearTimeout(peekTimerRef.current);
-			peekTimerRef.current = null;
-		}
-		setPeekPanel(panelId);
-		setPeekHovered(true);
+		dispatchPeek({ type: "open", panelId });
 	}, []);
 	/** Entering the floating panel must keep it open without replacing the
 	 *  panel id (the pointer leaves the tiny rail button first). */
 	const holdPeek = useCallback((): void => {
-		if (peekTimerRef.current !== null) {
-			clearTimeout(peekTimerRef.current);
-			peekTimerRef.current = null;
-		}
-		setPeekHovered(true);
+		dispatchPeek({ type: "hold" });
 	}, []);
 	const closePeek = useCallback((): void => {
-		if (peekTimerRef.current !== null) clearTimeout(peekTimerRef.current);
-		// Fade out immediately; keep the panel id for the 140ms exit so the
-		// pane stays mounted and its CSS transition can finish.
-		setPeekHovered(false);
-		peekTimerRef.current = window.setTimeout(() => setPeekPanel(null), 140);
+		dispatchPeek({ type: "close" });
 	}, []);
 	const dismissPeek = useCallback((): void => {
-		if (peekTimerRef.current !== null) {
-			clearTimeout(peekTimerRef.current);
-			peekTimerRef.current = null;
-		}
-		setPeekHovered(false);
-		setPeekPanel(null);
+		dispatchPeek({ type: "dismiss" });
 	}, []);
+	useEffect(() => {
+		if (peek.phase !== "closing") return;
+		const timer = window.setTimeout(() => dispatchPeek({ type: "elapsed" }), 140);
+		return () => window.clearTimeout(timer);
+	}, [peek]);
 	useEffect(() => {
 		if (peekPanel === null) return;
 		const onKeyDown = (event: KeyboardEvent): void => {
@@ -1258,10 +1246,13 @@ function AppInner(): ReactNode {
 	const [narrowSidebarOpen, setNarrowSidebarOpen] = useState(false);
 	/** Drawer mode is computed from the width the session column actually
 	 *  needs (see sidebarDrawerThreshold), not a fixed window breakpoint: a
-	 *  docked panel changes the answer. The ref keeps the click handlers
-	 *  below free of the state dependency. */
+	 *  docked panel changes the answer. The ref is a render-time mirror of
+	 *  the one state (the `sideCollapsedRef` pattern below) so the stable
+	 *  click handlers can read it without a state dependency — the threshold
+	 *  effect writes ONLY the state; nobody writes the ref but this render. */
 	const sidebarDrawerRef = useRef(false);
 	const [sidebarDrawer, setSidebarDrawer] = useState(false);
+	sidebarDrawerRef.current = sidebarDrawer;
 	const [sideWidth, setSideWidth] = useState<number>(() =>
 		Number(localStorage.getItem(SIDE_WIDTH_STORAGE_KEY) ?? SIDE_WIDTH_DEFAULT),
 	);
@@ -1977,10 +1968,7 @@ function AppInner(): ReactNode {
 		narrowSidebar: sidebarDrawer,
 	});
 	useEffect(() => {
-		if (!peekEligible) {
-			setPeekPanel(null);
-			setPeekHovered(false);
-		}
+		if (!peekEligible) dispatchPeek({ type: "dismiss" });
 	}, [peekEligible]);
 	/** `data-panel` is the single CSS authority for which mounted pane shows:
 	 *  docked destination, or the one panel whose rail button is hovered.
@@ -2128,9 +2116,7 @@ function AppInner(): ReactNode {
 	 *  panel that is open folds the sidebar sooner than a bare workspace. */
 	useEffect(() => {
 		const compute = (): void => {
-			const next = window.innerWidth < sidebarDrawerThreshold(sideWidth, !rightCollapsed && !focusMode);
-			sidebarDrawerRef.current = next;
-			setSidebarDrawer(next);
+			setSidebarDrawer(window.innerWidth < sidebarDrawerThreshold(sideWidth, !rightCollapsed && !focusMode));
 		};
 		compute();
 		window.addEventListener("resize", compute);
@@ -6702,6 +6688,12 @@ function AppInner(): ReactNode {
 								onNewSession={startNewTask}
 							/>
 						)}
+						{/* Built-in panes take their width from `--gui-side-w` on the
+						 * keeper (gui-side-panel.css), so they receive no width prop
+						 * here — the inline width was always overridden by that
+						 * variable's !important, and passing it only re-rendered
+						 * every pane per width commit. Slot mounts below keep the
+						 * width prop: it is part of the contributed-pane contract. */}
 						<SessionSidebar
 							nodes={tree}
 							sessionMeta={sessionMeta}
@@ -6733,7 +6725,6 @@ function AppInner(): ReactNode {
 							onImportSessions={() => setImportOpen(true)}
 							modeCatalog={welcomeModes}
 							collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
-							width={sideWidth}
 							onDeleteArchived={deleteSession}
 							onDeleteSession={deleteSession}
 							onExportSession={exportSessionById}
@@ -6762,10 +6753,7 @@ function AppInner(): ReactNode {
 								width={sideWidth}
 							/>
 						) : (
-							<ScheduledTasksPanel
-								width={sideWidth}
-								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
-							/>
+							<ScheduledTasksPanel collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed} />
 						)}
 						{/* Capability center's three destinations moved OUT of the page
 						 * header into this slot (2026-11-08): rail → one panel → one
@@ -6781,10 +6769,7 @@ function AppInner(): ReactNode {
 								width={sideWidth}
 							/>
 						) : (
-							<CapabilitySidePanel
-								width={sideWidth}
-								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
-							/>
+							<CapabilitySidePanel collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed} />
 						)}
 						{/* A plugin destination's own pane (`sidebar.panel.<id>`), the
 						 * open-ended third case: the id is the active destination's

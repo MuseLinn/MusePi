@@ -1180,17 +1180,25 @@ export function ChatView({
 		return () => window.removeEventListener("musepi-gui-terminal-placement-changed", onPlacement as EventListener);
 	}, []);
 	const rightDockStartRef = useRef(rightWidth);
+	/** Latest clamped drag width, for the release persist: reading the
+	 *  `rightWidth` state closure in onDragEnd lags the final move (the
+	 *  coalesced move's setState has not rendered yet), so the persisted
+	 *  value trailed the release point by a frame of travel. */
+	const rightDockWidthRef = useRef(rightWidth);
 	const rightDockResizeDrag = usePointerDrag({
 		onDragStart: () => {
 			terminalDockRef.current?.classList.add("gui-terminal-dock--resizing");
 			rightDockStartRef.current = rightWidth;
+			rightDockWidthRef.current = rightWidth;
 		},
 		onDragMove: ({ dx }) => {
-			setRightWidth(clampDockRightWidth(rightDockStartRef.current - dx));
+			const next = clampDockRightWidth(rightDockStartRef.current - dx);
+			rightDockWidthRef.current = next;
+			setRightWidth(next);
 		},
 		onDragEnd: () => {
 			terminalDockRef.current?.classList.remove("gui-terminal-dock--resizing");
-			localStorage.setItem("musepi-gui-terminal-right-width", String(rightWidth));
+			localStorage.setItem("musepi-gui-terminal-right-width", String(rightDockWidthRef.current));
 		},
 	});
 	// Terminal dock resize — unified usePointerDrag primitive (pointer
@@ -1516,7 +1524,12 @@ export function ChatView({
 	// while the panel is closed (only so the collapse animates) makes every
 	// session open pay for a surface nobody is looking at, so mounting waits for
 	// the first open; from then on it stays mounted and the animation is intact.
-	const panelShellMounted = useRef(false);
+	// A latch expressed as state adjusted during render (React's documented
+	// derived-state pattern), not a ref mutated mid-render: the render below
+	// reads it, and a ref write during render is invisible to the scheduler —
+	// it only appeared to work because the same render already branched on
+	// the open flag.
+	const [panelShellMounted, setPanelShellMounted] = useState(false);
 	const panelShellContributions = useSlotComponents(rpc, PANEL_SHELL_SLOT);
 	// The right panel reaches its module lazily (the shell mounts on first
 	// expand). Import it while the panel is still folded: the module cache makes
@@ -1526,7 +1539,7 @@ export function ChatView({
 	useEffect(() => {
 		preloadSlotModules(panelShellContributions);
 	}, [panelShellContributions]);
-	if ((rightPanelOpen && !focusMode) || panelShellMounted.current) panelShellMounted.current = true;
+	if (rightPanelOpen && !focusMode && !panelShellMounted) setPanelShellMounted(true);
 
 	const setActiveView = useCallback(
 		(view: string | null): void => {
@@ -5666,7 +5679,7 @@ export function ChatView({
 					{/* Right panel stays mounted so the width collapse animates;
 					 * `open` folds it to a 0px sliver instead of unmounting. The
 					 * mini window has no workspace chrome: no rail, no panel. */}
-					{!mini && panelShellMounted.current && (
+					{!mini && panelShellMounted && (
 						<SlotComponentHost
 							slot={PANEL_SHELL_SLOT}
 							rpc={rpc}

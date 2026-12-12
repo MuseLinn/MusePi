@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { railPeekEligible, resolveSidebarPanel } from "../src/lib/rail-peek";
+import { PEEK_CLOSED, peekReducer, railPeekEligible, resolveSidebarPanel } from "../src/lib/rail-peek";
 
 const base = {
 	sideCollapsed: true,
@@ -73,6 +73,44 @@ describe("resolveSidebarPanel", () => {
 				activePanelId: "scheduled",
 			}),
 		).toBeNull();
+	});
+});
+
+describe("peekReducer", () => {
+	test("hover opens, leaving starts the fade-out CLOSE, elapsed finishes it", () => {
+		const open = peekReducer(PEEK_CLOSED, { type: "open", panelId: "scheduled" });
+		expect(open).toEqual({ phase: "open", panelId: "scheduled" });
+		const closing = peekReducer(open, { type: "close" });
+		// The panel id survives the close so the pane stays mounted for its
+		// 140ms exit transition; only `elapsed` unmounts it as a peek.
+		expect(closing).toEqual({ phase: "closing", panelId: "scheduled" });
+		expect(peekReducer(closing, { type: "elapsed" })).toBe(PEEK_CLOSED);
+	});
+
+	test("re-entering during the fade-out cancels the exit, other phases untouched", () => {
+		const closing = { phase: "closing", panelId: "home" } as const;
+		expect(peekReducer(closing, { type: "hold" })).toEqual({ phase: "open", panelId: "home" });
+		// A hold on an open or closed peek is a no-op returning the same object.
+		const open = { phase: "open", panelId: "home" } as const;
+		expect(peekReducer(open, { type: "hold" })).toBe(open);
+		expect(peekReducer(PEEK_CLOSED, { type: "hold" })).toBe(PEEK_CLOSED);
+		expect(peekReducer(PEEK_CLOSED, { type: "close" })).toBe(PEEK_CLOSED);
+		expect(peekReducer(open, { type: "elapsed" })).toBe(open);
+	});
+
+	test("opening another destination's panel replaces the id, from any phase", () => {
+		const closing = { phase: "closing", panelId: "home" } as const;
+		expect(peekReducer(closing, { type: "open", panelId: "capability" })).toEqual({
+			phase: "open",
+			panelId: "capability",
+		});
+	});
+
+	test("dismiss (Escape / commit / ineligible) closes from any phase, idempotently", () => {
+		const open = { phase: "open", panelId: "bot" } as const;
+		expect(peekReducer(open, { type: "dismiss" })).toBe(PEEK_CLOSED);
+		expect(peekReducer({ phase: "closing", panelId: "bot" }, { type: "dismiss" })).toBe(PEEK_CLOSED);
+		expect(peekReducer(PEEK_CLOSED, { type: "dismiss" })).toBe(PEEK_CLOSED);
 	});
 });
 

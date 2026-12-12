@@ -29,6 +29,46 @@ export function railPeekEligible(state: {
 }
 
 /**
+ * The hover-peek lifecycle as ONE state value. This used to be three
+ * separately-updated facts in the shell (panel id, hovered flag, exit timer),
+ * each callback hand-maintaining the others — "closing" was an implicit
+ * combination (id set, hovered clear, timer pending) that every transition
+ * had to re-derive. As a reducer the combination is a named phase: `open`
+ * (pane shown), `closing` (pane id kept mounted for the 140ms fade-out the
+ * host times with an `elapsed` action), `closed` (nothing mounted as peek).
+ * Unchanged transitions return the same object, so a repeated `hold`/`close`
+ * on the same phase does not re-render.
+ */
+export type PeekPhase = { phase: "closed" } | { phase: "open" | "closing"; panelId: string };
+
+export type PeekAction =
+	| { type: "open"; panelId: string }
+	| { type: "hold" }
+	| { type: "close" }
+	| { type: "dismiss" }
+	| { type: "elapsed" };
+
+export const PEEK_CLOSED: PeekPhase = { phase: "closed" };
+
+export function peekReducer(state: PeekPhase, action: PeekAction): PeekPhase {
+	switch (action.type) {
+		case "open":
+			return state.phase === "open" && state.panelId === action.panelId
+				? state
+				: { phase: "open", panelId: action.panelId };
+		case "hold":
+			// Re-entering button or pane while fading out cancels the exit.
+			return state.phase === "closing" ? { phase: "open", panelId: state.panelId } : state;
+		case "close":
+			return state.phase === "open" ? { phase: "closing", panelId: state.panelId } : state;
+		case "dismiss":
+			return state.phase === "closed" ? state : PEEK_CLOSED;
+		case "elapsed":
+			return state.phase === "closing" ? PEEK_CLOSED : state;
+	}
+}
+
+/**
  * Resolve the pane visible in the docked (or floating) sidebar slot.
  * `null` means every mounted pane stays hidden — a folded panel with no
  * hover, a destination without a panel, or the settings nav slot in charge.

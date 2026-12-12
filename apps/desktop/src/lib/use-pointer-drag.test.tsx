@@ -19,14 +19,15 @@ afterEach(async () => {
 	document.body.innerHTML = "";
 });
 
-type Frame = { id: number; run: FrameCallback };
+type RunFrame = (time: number) => void;
+type Frame = { id: number; run: RunFrame };
 const liveFrames = new Map<number, Frame>();
 let nextFrameId = 0;
 const realRaf = globalThis.requestAnimationFrame;
 const realCancel = globalThis.cancelAnimationFrame;
 
 function stubFrames(): void {
-	globalThis.requestAnimationFrame = (run: FrameCallback): number => {
+	globalThis.requestAnimationFrame = (run: RunFrame): number => {
 		const id = ++nextFrameId;
 		liveFrames.set(id, { id, run });
 		return id;

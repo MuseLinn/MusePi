@@ -868,9 +868,10 @@ export function ContextPanel({
 	}, [browserOpenRequest, openBrowserPanel]);
 
 	const agentBrowserTabRef = useRef<string | null>(null);
-	const maximizedRef = useRef(false);
 	useEffect(() => {
-		if (maximizedRef.current || !browserHost.agentActivity || !browserHost.activity) return;
+		// The maximize store is read directly (not mirrored into a ref): it is
+		// a module-level external store, always current at callback time.
+		if (getPanelMaximized() || !browserHost.agentActivity || !browserHost.activity) return;
 		if (!browserTabs.some(tab => tab.id === browserHost.activity?.tabId)) return;
 		const key = browserHost.activity.id;
 		if (agentBrowserTabRef.current === key) return;
@@ -889,7 +890,6 @@ export function ContextPanel({
 	// class, the measured geometry and the FLIP. This component only reads the
 	// store for the labels/icon and tags its buttons with `data-panel-maximize`.
 	const maximized = useSyncExternalStore(subscribePanelMaximize, getPanelMaximized, getPanelMaximized);
-	maximizedRef.current = maximized;
 	// Publish the row footprint for the surfaces that budget beside this panel
 	// (the session info dock). The width here is the user's setting, so the
 	// reader gets the final answer in the same commit that opens the panel
@@ -1090,7 +1090,7 @@ export function ContextPanel({
 			// Publish the settled footprint now (the occupancy effect was
 			// gated during the drag; setWidth alone may bail out when the
 			// settled value equals the last move value).
-			setPanelOccupancy({ open, maximized: maximizedRef.current, width: settled });
+			setPanelOccupancy({ open, maximized: getPanelMaximized(), width: settled });
 		},
 		onTap: () => setGestureShield(false),
 	});
@@ -1136,30 +1136,31 @@ export function ContextPanel({
 	// The budget is enforced on EVERY layout, not only on a window resize: the
 	// chat column's minimum is what the panel may not take, and the room it has
 	// also changes when the sidebar folds or the panel is reopened from a wider
-	// window with a persisted width.
+	// window with a persisted width. One measurement pass per trigger does
+	// both jobs — clamp the committed width to the cap, and fold instead of
+	// rendering a sliver when no usable room remains (a folded panel costs
+	// the chat column nothing, which is the whole point of the chat-first
+	// budget). This used to be two effects, two resize listeners and two
+	// measureCap() rect reads per event for the same answer; the ResizeObserver
+	// remains only on the parent row (its box is the fixed frame the budget
+	// is measured against), never on the panel or column, whose widths are
+	// exactly what a clamp changes — observing them would loop.
 	const [roomTooNarrow, setRoomTooNarrow] = useState(false);
 	useLayoutEffect(() => {
-		const clamp = (): void => {
-			maxWidthRef.current = measureCap();
-			setWidth(w => Math.min(w, maxWidthRef.current));
+		const measure = (): void => {
+			const cap = measureCap();
+			maxWidthRef.current = cap;
+			setWidth(w => Math.min(w, cap));
+			setRoomTooNarrow(!panelFits(cap));
 		};
-		clamp();
-		window.addEventListener("resize", clamp);
-		return () => window.removeEventListener("resize", clamp);
-	}, [measureCap]);
-	// No usable room: fold the panel instead of rendering a sliver. A folded
-	// panel costs the chat column nothing, which is the whole point of the
-	// chat-first budget.
-	useLayoutEffect(() => {
-		const check = (): void => setRoomTooNarrow(!panelFits(measureCap()));
-		check();
-		const observer = new ResizeObserver(check);
+		measure();
+		const observer = new ResizeObserver(measure);
 		const row = panelRef.current?.parentElement;
 		if (row) observer.observe(row);
-		window.addEventListener("resize", check);
+		window.addEventListener("resize", measure);
 		return () => {
 			observer.disconnect();
-			window.removeEventListener("resize", check);
+			window.removeEventListener("resize", measure);
 		};
 	}, [measureCap]);
 	useEffect(() => {
@@ -2256,28 +2257,27 @@ export function ContextPanel({
 			{/* Maximize: NO scrim (user 2026-09-16 — 最大化不要遮罩，正常缩放卡片尺寸即可).
 			 * The panel floats exactly over the measured chat-column card; the
 			 * surrounding gutters stay live and the chat keeps working behind it. */}
-			{/* Gesture shield: owns the move/up half of an edge drag while the
-			 * pointer is held (see .gui-drag-shield). Pointer capture alone does
-			 * not retarget moves that leave the handle for the page's peer, and
-			 * that is what killed these drags. */}
-			{gestureShield &&
-				createPortal(
-					<div
-						className="gui-drag-shield"
-						onPointerMove={resizeDrag.onPointerMove}
-						onPointerUp={resizeDrag.onPointerUp}
-						onPointerCancel={resizeDrag.onPointerCancel}
-						aria-hidden
-					/>,
-					document.getElementById("transcript.root") ?? document.body,
-				)}
-			{/* Always mounted. Inserting a full-screen fixed layer in the very
-			 * render that onDragStart produced rebuilt the DOM while dnd-kit was
-			 * measuring droppables; pointer-events alone now arms the gesture. */}
+			{/* One always-mounted gesture shield for both drags that must cross
+			 * the browser page peer: the width-grip edge drag (move/up handlers
+			 * attached here) and the panel-tab strip drag (dnd-kit listens on
+			 * window; the shield only has to BE the hit-test target so moves
+			 * over the page stay in this renderer). Pointer capture alone does
+			 * not retarget moves that leave the handle for the page's peer —
+			 * that is what killed these drags. Always mounted: inserting a
+			 * full-screen fixed layer in the render that onDragStart produced
+			 * rebuilt the DOM while dnd-kit was measuring droppables, so
+			 * pointer-events alone (data-active) arms the gesture. The resize
+			 * handlers are inert while no width drag owns the pointer (their
+			 * state check ignores foreign pointer ids), so sharing the node
+			 * costs the strip drag nothing. */}
 			{createPortal(
 				<div
 					className="gui-drag-shield gui-panel-drag-shield"
-					data-active={stripDragId !== null ? "" : undefined}
+					data-active={gestureShield || stripDragId !== null ? "" : undefined}
+					data-resize-active={gestureShield ? "" : undefined}
+					onPointerMove={resizeDrag.onPointerMove}
+					onPointerUp={resizeDrag.onPointerUp}
+					onPointerCancel={resizeDrag.onPointerCancel}
 					aria-hidden
 				/>,
 				document.getElementById("transcript.root") ?? document.body,

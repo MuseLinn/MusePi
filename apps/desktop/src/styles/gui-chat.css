@@ -884,7 +884,9 @@
 /* Panel-tab drag: keep pointermove over the page peer inside the renderer so
  * reorder and the right-half split drop zone both receive the full gesture.
  * The layer stays mounted; only hit-testing flips with the gesture. */
-.gui-panel-drag-shield {
+/* The strip drag grabs; a width-grip drag keeps the seam's col-resize
+ * cursor from `.gui-drag-shield` (this one node serves both gestures). */
+.gui-panel-drag-shield[data-active]:not([data-resize-active]) {
 	cursor: grabbing;
 }
 .gui-panel-drag-shield:not([data-active]) {
@@ -2960,11 +2962,15 @@ html.gui-vt-surface-only::view-transition-new(root),
 	animation: gui-menu-out var(--gui-motion-menu-out) ease-in forwards;
 }
 
-.gui-pane-side,
-.gui-pane-right {
-	transition: var(--gui-pane-transition);
-}
-
+/* Pane width transitions are owned where the panes are defined, not here:
+ * the left pane's by gui-side-panel.css (width + opacity + delayed
+ * visibility), the right pane's by the EOF fold rules below (220ms width +
+ * margin + transform). This sheet's old `.gui-pane-side, .gui-pane-right`
+ * transition was shadowed by both — higher specificity on the left, later
+ * same-specificity on the right — and only a `.gui-pane-right` WITHOUT
+ * `--inner` could ever have matched it; no such element exists. It is gone
+ * so the next reader does not retune a dead declaration. The drag kill-switch
+ * below stays: it must outrank whichever owner is in force. */
 body.gui-resizing .gui-pane-side,
 body.gui-resizing .gui-pane-right {
 	transition: none;
