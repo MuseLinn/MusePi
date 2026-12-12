@@ -13,7 +13,7 @@ export interface MonacoDiffContent {
 
 interface MonacoDiffEditorProps extends MonacoDiffContent {
 	path: string;
-	scope: "staged" | "unstaged";
+	scope: "staged" | "unstaged" | "turn";
 	fallback: ReactNode;
 	/** Line annotation: quote the current modified-side selection into the
 	 *  composer. The toolbar button only appears when the host supplies this
@@ -21,7 +21,7 @@ interface MonacoDiffEditorProps extends MonacoDiffContent {
 	onQuoteSelection?(selection: {
 		text: string;
 		path: string;
-		scope: "staged" | "unstaged";
+		scope: "staged" | "unstaged" | "turn";
 		startLine: number;
 		endLine: number;
 	}): void;
@@ -132,7 +132,9 @@ export function MonacoDiffEditor({
 		editorRef.current?.goToDiff(target);
 		setChangeIndex(current => (current + (target === "next" ? 1 : -1) + changeCount) % changeCount);
 	};
-	const label = t(scope === "staged" ? "general.staged" : "general.unstaged");
+	const label = t(
+		scope === "staged" ? "general.staged" : scope === "unstaged" ? "general.unstaged" : "general.turnDiff",
+	);
 	return (
 		<section className="gui-monaco-diff" aria-label={label}>
 			<div className="gui-monaco-diff-toolbar">

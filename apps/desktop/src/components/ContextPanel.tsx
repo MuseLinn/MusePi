@@ -1679,6 +1679,7 @@ export function ContextPanel({
 			<ReviewPane
 				rpc={rpc}
 				cwd={cwd}
+				sessionId={snap?.sessionId ?? null}
 				entries={snap?.entries ?? []}
 				reviewRequest={reviewRequest}
 				onOpenFile={path =>

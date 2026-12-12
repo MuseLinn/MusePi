@@ -238,7 +238,9 @@ function buildRegistry(): HostServices {
 		}),
 	);
 	// KnowledgeService：只认领路由（本测试不读写笔记/计划/待办），cwd 桩化。
-	services.register(new KnowledgeService({ cwd: () => "" }));
+	services.register(
+		new KnowledgeService({ cwd: () => "", turnChangeSummaries: () => [], turnChangeDiff: () => null }),
+	);
 	// PresetsService：预设目录与扩展面桩化（本测试不读写预设文件）。
 	services.register(
 		new PresetsService({

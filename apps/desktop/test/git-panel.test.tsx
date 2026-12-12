@@ -83,7 +83,7 @@ async function render(rpc: RpcClient): Promise<void> {
 }
 
 function fileRowButtons(): HTMLButtonElement[] {
-	return [...host.querySelectorAll<HTMLButtonElement>("button.gui-changes-row:not(.gui-changes-row--dir)")];
+	return [...host.querySelectorAll<HTMLButtonElement>("button.gui-changes-row-main")];
 }
 
 describe("git panel changes view", () => {
@@ -109,24 +109,26 @@ describe("git panel changes view", () => {
 		expect(headers.length).toBe(3);
 		expect(headers[0]).toContain("Code");
 		expect(headers[0]).toContain("2");
-		expect(headers[0]).toContain("+8");
-		expect(headers[0]).toContain("−1");
+		// Per-group line stats were removed in the panel redesign: per-file
+		// stats on the rows themselves carry the numbers.
+		expect(headers[0]).not.toContain("+8");
 		expect(headers[1]).toContain("Tests");
-		expect(headers[1]).toContain("+10");
 		expect(headers[2]).toContain("Docs");
 
 		const rows = fileRowButtons().map(button => button.textContent ?? "");
 		expect(rows[0]).toContain("src/a.ts");
+		expect(rows[0]).toContain("+5");
 		expect(rows[1]).toContain("src/b.ts");
 		expect(rows[2]).toContain("test/x.test.ts");
 
 		const text = host.textContent ?? "";
 		expect(text).toContain("feature/review");
-		expect(text).toContain("↑2");
-		expect(text).toContain("↓1");
+		// Ahead/behind lives on the sync pill (its own git.status read), not
+		// duplicated in the meta line; the linked-worktree badge is gone.
+		expect(text).not.toContain("↑2");
 		expect(text).toContain("main");
 		expect(text).toContain("@2222222");
-		expect(text).toContain("Worktree");
+		expect(text).not.toContain("Worktree");
 		expect(text).toContain("Truncated");
 	});
 

@@ -52,9 +52,11 @@ export class KnowledgeService implements DaemonService {
 		"todos.delete": "todoDelete",
 		"todos.replace": "todoReplace",
 		"todos.importLegacy": "todoImportLegacy",
+		"changes.turns": "turnChanges",
+		"changes.diff": "turnChangeDiff",
 	} as const;
 
-	constructor(private readonly host: Pick<DaemonSessionHost, "cwd">) {}
+	constructor(private readonly host: Pick<DaemonSessionHost, "cwd" | "turnChangeSummaries" | "turnChangeDiff">) {}
 
 	async notes(params: unknown): Promise<unknown> {
 		// Project notes (right-panel 项目知识):
@@ -304,6 +306,23 @@ export class KnowledgeService implements DaemonService {
 		} catch (err) {
 			return { error: err instanceof Error ? err.message : String(err) };
 		}
+	}
+
+	/** Per-turn change summaries for the review surface (`changes.turns`):
+	 *  the host's turn snapshots (oldest first, texts stripped). */
+	async turnChanges(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { sessionId?: string };
+		if (!p.sessionId) return { error: "sessionId required" };
+		return { turns: this.host.turnChangeSummaries(p.sessionId) };
+	}
+
+	/** One file's turn-start/turn-end texts (`changes.diff`). */
+	async turnChangeDiff(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { sessionId?: string; seq?: number; path?: string };
+		if (!p.sessionId || typeof p.seq !== "number" || !p.path) return { error: "sessionId, seq and path required" };
+		const diff = this.host.turnChangeDiff(p.sessionId, p.seq, p.path);
+		if (!diff) return { error: "turn change not found" };
+		return diff;
 	}
 
 	async todoImportLegacy(params: unknown): Promise<unknown> {

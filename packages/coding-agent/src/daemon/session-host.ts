@@ -149,6 +149,12 @@ import { createMessageBotTool } from "../tools/message-bot";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
 import type { ScheduledTaskHandle } from "../tools/schedule-task";
 import type { TodoPhase } from "../tools/todo";
+import {
+	TURN_SNAPSHOT_MAX_FILE_BYTES,
+	TurnChangeRecorder,
+	type TurnFileSnapshot,
+	type TurnSummary,
+} from "./changes-snapshot";
 import { validateProjectMetadata, writeProjectMirror } from "./creation";
 import { createExtensionManagerTools } from "./extension-lifecycle-tools";
 import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-sidecar";
@@ -156,6 +162,51 @@ import { createExtensionRuntimeTools } from "./plugin-runtime-tools";
 import { deriveSessionPresence } from "./session-presence";
 import { summarySidecarPath } from "./summary-sidecar";
 import { ownerDisplayName, workspaceKindOf } from "./workspace-session-kind";
+
+/**
+ * Absolute paths a mutating tool call is about to write, for turn-snapshot
+ * pre-image capture. Mirrors the GUI's artifact extraction (write: path
+ * fields; edit/apply_patch: hashline `[path]` / `*** Update File:` headers
+ * in the content argument; ast_edit: `paths[]`).
+ */
+function mutationAbsPaths(toolName: string, args: unknown, cwd: string): string[] {
+	if (args === null || typeof args !== "object") return [];
+	const a = args as Record<string, unknown>;
+	const str = (v: unknown): string | null => (typeof v === "string" && v.trim().length > 0 ? v : null);
+	const resolve = (p: string): string => (path.isAbsolute(p) ? p : path.resolve(cwd, p));
+	const name = toolName.toLowerCase();
+	if (/^(?:write|fs_write|fs-write|create)$/i.test(name)) {
+		const p = str(a.file_path ?? a.path ?? a.filePath);
+		return p ? [resolve(p)] : [];
+	}
+	if (/^(?:edit|apply_patch|patch|file_diff|diff|ast_edit)$/i.test(name)) {
+		const content = str(a.content ?? a.patch ?? a.diff ?? a.replacement) ?? "";
+		const paths: string[] = [];
+		for (const rawLine of content.split("\n")) {
+			const line = rawLine.replace(/\r$/, "");
+			const header = /^\*{3} (?:Update|Add|Delete) File:\s*(.+)$/.exec(line.trim());
+			if (header) {
+				paths.push(header[1]!.trim());
+				continue;
+			}
+			const trimmed = line.trimEnd();
+			if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+				let body = trimmed.slice(1, -1).trim();
+				const hash = /#[0-9a-fA-F]{4}$/.exec(body);
+				if (hash) body = body.slice(0, hash.index);
+				if (body.length >= 2 && (body[0] === '"' || body[0] === "'") && body[0] === body[body.length - 1]) {
+					body = body.slice(1, -1);
+				}
+				if (body.length > 0) paths.push(body);
+			}
+		}
+		if (name === "ast_edit" && Array.isArray(a.paths)) {
+			for (const p of a.paths) if (typeof p === "string" && p.trim().length > 0) paths.push(p);
+		}
+		return [...new Set(paths)].map(resolve);
+	}
+	return [];
+}
 
 /** Stable per-project notes filename (cwd hash). */
 async function hashProjectPath(cwd: string): Promise<string> {
@@ -1324,6 +1375,10 @@ export function restoreModeFromJournal(session: AgentSession): void {
 
 export class DaemonSessionHost {
 	readonly #sessions = new Map<string, LiveSession>();
+	/** Per-session turn-change recorders (review snapshots). Bounded:
+	 *  creating a 33rd recorder evicts the oldest session's, matching the
+	 *  per-recorder turn cap. */
+	readonly #turnRecorders = new Map<string, TurnChangeRecorder>();
 	/** Callback invoked when an extension pushes a notification channel message.
 	 *  Wired by DaemonServer constructor to broadcast to GUI clients. */
 	#onExtensionNotification: ((channel: string, message: ExtensionNotificationMessage) => void) | undefined;
@@ -4595,6 +4650,42 @@ export class DaemonSessionHost {
 			// journal, the live stream and the SDK contract share one format.
 			if (!isWireAgentEvent(event)) return;
 			trackActiveToolCall(event);
+			// Turn-change snapshots for the review surface: begin at
+			// agent_start, capture each mutating tool's pre-images
+			// synchronously at tool_execution_start (before the tool runs —
+			// this subscriber runs during the emit), finalize at agent_end.
+			// Every failure path degrades to "no snapshot" (entry-derived
+			// review), never a broken turn.
+			if (event.type === "agent_start") {
+				this.#recorderFor(sessionId).begin(live.cwd);
+			} else if (event.type === "tool_execution_start") {
+				try {
+					const recorder = this.#turnRecorders.get(sessionId);
+					if (recorder) {
+						const t = event as { toolName?: unknown; args?: unknown };
+						for (const absPath of mutationAbsPaths(
+							typeof t.toolName === "string" ? t.toolName : "",
+							t.args,
+							live.cwd,
+						)) {
+							if (recorder.hasPreImage(absPath)) continue;
+							try {
+								const stat = fs.statSync(absPath);
+								if (!stat.isFile() || stat.size > TURN_SNAPSHOT_MAX_FILE_BYTES) {
+									recorder.notePreImage(absPath, null, !stat.isFile() ? false : true);
+									if (!stat.isFile()) recorder.notePreImage(absPath, null);
+								} else {
+									recorder.notePreImage(absPath, fs.readFileSync(absPath, "utf8"));
+								}
+							} catch {
+								recorder.notePreImage(absPath, null);
+							}
+						}
+					}
+				} catch {
+					// snapshot capture is advisory
+				}
+			}
 			// Real agent work refreshes the idle-dispose clock (issue #16): a
 			// 20-minute bash run or an autonomous Goal round is activity even
 			// though the user never sent another message.
@@ -4608,6 +4699,18 @@ export class DaemonSessionHost {
 				this.#noteActivity(sessionId);
 			}
 			if (event.type === "agent_end") {
+				const recorder = this.#turnRecorders.get(sessionId);
+				if (recorder) {
+					void recorder
+						.finalize(async absPath => {
+							try {
+								return await fs.promises.readFile(absPath, "utf8");
+							} catch {
+								return null;
+							}
+						})
+						.catch(() => {});
+				}
 				this.onAgentEnd?.(live, event);
 			}
 			// Live 消息树 seam(/tree 语义,2026-08-21):见 stampLiveMessageParentId。
@@ -4894,6 +4997,38 @@ export class DaemonSessionHost {
 	 * whole `projectMetadata` key) and then mirror the merged result to
 	 * `<cwd>/.musepi/project.json`. Returns null when the session is unknown.
 	 */
+	/** Recorder for one session, created on first use; the map is capped so
+	 *  long-lived daemons with many sessions cannot grow it without bound
+	 *  (snapshots are memory-only and session-scoped by design). */
+	#recorderFor(sessionId: string): TurnChangeRecorder {
+		let recorder = this.#turnRecorders.get(sessionId);
+		if (!recorder) {
+			if (this.#turnRecorders.size >= 32) {
+				const oldest = this.#turnRecorders.keys().next().value;
+				if (oldest !== undefined) this.#turnRecorders.delete(oldest);
+			}
+			recorder = new TurnChangeRecorder();
+			this.#turnRecorders.set(sessionId, recorder);
+		}
+		return recorder;
+	}
+
+	/** Turn-change summaries for the review surface (`changes.turns` RPC). */
+	turnChangeSummaries(sessionId: string): TurnSummary[] {
+		return this.#turnRecorders.get(sessionId)?.summaries() ?? [];
+	}
+
+	/** One file's turn-start/turn-end texts (`changes.diff` RPC). */
+	turnChangeDiff(
+		sessionId: string,
+		seq: number,
+		filePath: string,
+	): { original: string | null; modified: string | null; binary: boolean; oversized: boolean } | null {
+		const file: TurnFileSnapshot | null = this.#turnRecorders.get(sessionId)?.getFile(seq, filePath) ?? null;
+		if (!file) return null;
+		return { original: file.original, modified: file.modified, binary: file.binary, oversized: file.oversized };
+	}
+
 	readProjectMetadata(sessionId: string): { metadata: Record<string, unknown> | null; cwd: string } | null {
 		const persisted = this.#store.load(sessionId);
 		if (!persisted) return null;

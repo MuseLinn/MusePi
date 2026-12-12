@@ -7013,6 +7013,13 @@ export class DaemonServer {
 				);
 				return { moved };
 			}
+			case "changes.turns": {
+				// 实现归 KnowledgeService（回合快照由会话宿主在 agent_start/end 录制）。
+				return this.#services.get<KnowledgeService>("knowledge").turnChanges(params ?? {});
+			}
+			case "changes.diff": {
+				return this.#services.get<KnowledgeService>("knowledge").turnChangeDiff(params ?? {});
+			}
 			case "notes.list": {
 				// 实现归 KnowledgeService（项目笔记/计划/待办语义不变）。
 				return this.#services.get<KnowledgeService>("knowledge").notes(params ?? {});
