@@ -22,6 +22,7 @@
 /** Nav ids that have BOTH a nav row and a content branch. These are the only
  *  ids the pane renders; anything else must resolve to one of them. */
 export type SectionId =
+	| "overview"
 	| "general"
 	| "appearance"
 	| "model"
@@ -81,8 +82,12 @@ export const SECTION_ALIAS: Record<SectionAlias, SectionId> = {
 	mcp: "connectors",
 };
 
-/** Section the pane lands on when nothing valid was requested. */
-export const DEFAULT_SECTION: SectionId = "appearance";
+/** Section the pane lands on when nothing valid was requested: the
+ *  attention overview (DS Bot parity). It is a shipped plugin page like
+ *  the rest; if its contribution ever fails to register, the nav row is
+ *  gated off and unknown ids resolve here to an unclaimed page — SettingsView
+ *  falls back through the same resolver, so keep the plugin bundled. */
+export const DEFAULT_SECTION: SectionId = "overview";
 
 /** Extension-contributed tabs mount under this prefix; their ids are dynamic,
  *  so they are accepted on the prefix rather than looked up in the id set. */

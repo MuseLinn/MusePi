@@ -340,6 +340,7 @@ const SECTION_SEARCH_TERMS: Record<string, string[]> = {
  *  but only once the contribution list is KNOWN: before the registry answers,
  *  every page would look unclaimed and the whole nav would blink empty. */
 const PLUGIN_OWNED_SECTIONS: ReadonlySet<string> = new Set([
+	"overview",
 	"browser",
 	"git",
 	"interaction",
@@ -394,6 +395,7 @@ export function navGroups(
 		{
 			title: t("settings.basicSettings"),
 			items: [
+				{ id: "overview", icon: "eye", label: t("settings.overview"), enabled: true },
 				{ id: "general", icon: "settings-3", label: t("settings.general2"), enabled: true },
 				{ id: "appearance", icon: "palette", label: t("settings.appearance"), enabled: true },
 				{ id: "notifications", icon: "notification-3", label: t("settings.notificationsSound"), enabled: true },

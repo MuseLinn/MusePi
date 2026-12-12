@@ -1,0 +1,15 @@
+{
+	"name": "musepi-ui-settings-overview",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Cordis-owned settings overview page: attention items (updates, memory, models, connectors), status snapshot and quick links. The settings landing page.",
+	"type": "module",
+	"musepi": {
+		"icon": "👁",
+		"label": "MusePi Settings Overview",
+		"description": "Attention items and status snapshot for the whole app.",
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

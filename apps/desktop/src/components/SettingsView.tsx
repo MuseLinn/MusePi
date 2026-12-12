@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { shellPlatform } from "../lib/electron";
-import { resolveActiveSection, type SectionId, type SectionRequest } from "../lib/settings-nav";
+import { DEFAULT_SECTION, resolveActiveSection, type SectionId, type SectionRequest } from "../lib/settings-nav";
 import { useSettingSearchRows } from "../lib/settings-search";
 import {
 	NOTIFICATIONS_BELL_SLOT,
@@ -104,7 +104,7 @@ export function SettingsView({
 	cwd?: string | null;
 }): ReactNode {
 	const [section, setSection] = useState<SectionRequest | string>(() => {
-		return initialSection ?? "appearance";
+		return initialSection ?? DEFAULT_SECTION;
 	});
 	// 内核级 slot(P1):`settings.section` 的每个条目挂为设置页导航项
 	// (扩展声明即出现——设置面板=宿主壳,内容由插件贡献)。

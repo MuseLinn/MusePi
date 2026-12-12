@@ -10,7 +10,17 @@ import { resolveActiveSection, SECTION_ALIAS } from "../src/lib/settings-nav";
  * pins that the old id still lands there — a deep link resolving to the
  * default page would look like the feature disappeared.
  */
-const NAV_IDS = new Set(["appearance", "connectors", "skills", "subagents", "commands", "hooks", "modes", "browser"]);
+const NAV_IDS = new Set([
+	"overview",
+	"appearance",
+	"connectors",
+	"skills",
+	"subagents",
+	"commands",
+	"hooks",
+	"modes",
+	"browser",
+]);
 
 describe("settings navigation", () => {
 	it("routes the retired MCP page id to the connector page", () => {
@@ -20,6 +30,6 @@ describe("settings navigation", () => {
 	});
 
 	it("keeps an unknown section landing on the default page", () => {
-		expect(resolveActiveSection("no-such-section", NAV_IDS)).toBe("appearance");
+		expect(resolveActiveSection("no-such-section", NAV_IDS)).toBe("overview");
 	});
 });
