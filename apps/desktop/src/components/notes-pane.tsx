@@ -16,7 +16,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
+import { SearchField, t } from "@musepi/client-core";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { Check as CheckIconData, Download as DownloadIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
@@ -26,15 +26,21 @@ import { useConfirm, usePrompt } from "../lib/prompt-dialog";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 
 /**
- * Project knowledge panel (right-panel 项目知识, openchamber v1.19
- * ProjectNotesTodoPanel parity): notes / todos / plans with a cross-section
- * search, a right section nav (drag-to-resize), and plans that open AND edit
- * in place — the panel owns the only scroller.
+ * Project knowledge panel (right-panel 项目知识): notes / todos / plans in
+ * one column under a section-tab row, with a toggle search (openchamber's
+ * current ProjectNotesTodoPanel shape: tabs + counts in the toolbar, search
+ * an overlay/toggle rather than a permanent squeezed input).
  *
- * Notes are multi-entry cards (daemon notes.list/create/update/delete), one
- * expanded at a time with a local debounced draft. Todos stay per-workspace
- * localStorage. Plans live in daemon files (plans.*) and edit in-place via
- * plans.save with the id.
+ * All three kinds live in the daemon knowledge store
+ * (`<agentDir>/{notes,plans,todos}/<cwdHash>/…`, `knowledge/store.ts`) —
+ * the SAME store the model's `knowledge` tool reads and writes, so panel
+ * and agent never drift apart. Notes are multi-entry cards
+ * (notes.list/create/update/delete) with a local debounced draft; todos
+ * persist wholesale (`todos.replace`, order-sensitive); plans are daemon
+ * markdown files edited in place via plans.save. The panel reloads when
+ * the store changes under it: GUI-local writes dispatch
+ * `musepi-notes-changed`, completed `knowledge` tool calls dispatch it
+ * from the session store, and window focus reloads as a backstop.
  */
 
 interface TodoItem {
@@ -62,10 +68,7 @@ const TODO_TEXT_MAX = 120;
 const NOTE_BODY_MAX = 3000;
 const NOTE_SAVE_DEBOUNCE_MS = 400;
 const SECTION_KEY = "musepi-gui-notes-section";
-const NAV_W_KEY = "musepi-gui-notes-nav-w";
 const COMPOSER_H_KEY = "musepi-gui-notes-h";
-const NAV_W_MIN = 96;
-const NAV_W_MAX = 240;
 
 type Section = "notes" | "todos" | "plans";
 const SECTIONS: Section[] = ["notes", "todos", "plans"];
@@ -75,8 +78,6 @@ const SECTION_LABEL: Record<Section, string> = {
 	todos: t("general.todos"),
 	plans: t("general.knowledgePlans"),
 };
-
-const clampNavW = (w: number): number => Math.min(NAV_W_MAX, Math.max(NAV_W_MIN, Math.round(w)));
 
 function readNum(key: string, fallback: number, min: number, max: number): number {
 	try {
@@ -654,10 +655,10 @@ function PlanEditor({
 /* ── Container ───────────────────────────────────────────────────────── */
 
 /**
- * Project knowledge (right-panel 项目知识, openchamber v1.19 parity):
- * content column + right section nav (notes/todos/plans, drag-resize,
- * active section persisted), cross-section search in the title row with
- * per-section match counts, one scroller owned by the panel.
+ * Project knowledge (right-panel 项目知识): section tabs (notes/todos/
+ * plans, active section persisted, labels collapse to icons on a narrow
+ * panel via container query) + a toggle search field, over one content
+ * column that owns the only scroller.
  */
 export function NotesPane({
 	rpc,
@@ -689,6 +690,15 @@ export function NotesPane({
 		}
 	};
 	const [query, setQuery] = useState("");
+	// Search is a toggle, not a permanent input: in a ~300px panel a fixed
+	// 144px field clipped its own placeholder ("搜索笔记、待办、计…") and
+	// squeezed everything else. The toggle opens a full-width field row
+	// under the tabs; closing clears the query (openchamber parity).
+	const [searchOpen, setSearchOpen] = useState(false);
+	const closeSearch = (): void => {
+		setSearchOpen(false);
+		setQuery("");
+	};
 	const [notes, setNotes] = useState<NoteFile[] | null>(null);
 	const [plans, setPlans] = useState<PlanFile[] | null>(null);
 	const [planOpen, setPlanOpen] = useState<{ id: string; title: string; body: string } | null>(null);
@@ -696,7 +706,6 @@ export function NotesPane({
 	// so instead of opening an empty editor (the model believes it showed one).
 	const [planMissing, setPlanMissing] = useState<string | null>(null);
 	const [todos, setTodos] = useState<TodoItem[]>([]);
-	const [navW, setNavW] = useState(() => readNum(NAV_W_KEY, 120, NAV_W_MIN, NAV_W_MAX));
 
 	const loadPlans = useCallback((): void => {
 		void rpc
@@ -759,15 +768,27 @@ export function NotesPane({
 		loadNotes();
 		loadPlans();
 	}, [loadNotes, loadPlans]);
-	// "Add to notes" from the chat selection toolbar writes through
-	// `notes.create` without this panel knowing; the GUI-local event keeps the
-	// list live instead of needing a tab switch to re-mount (user: 添加笔记后
-	// 要切走再回来才刷新).
+	// The store changes under this panel from three directions, none of them
+	// a remount: the selection toolbar's "add to notes" (GUI-local event),
+	// the model's `knowledge` tool (session store dispatches the same event
+	// on tool_execution_end), and any other window/session writing the same
+	// project (window focus is the backstop). Reload all three lists — the
+	// tool writes any kind, and guessing which kind from the event would
+	// reintroduce the stale-list bug this replaces (user: 添加笔记后要切走再
+	// 回来才刷新；模型存的笔记面板里看不到).
 	useEffect(() => {
-		const onNotesChanged = (): void => loadNotes();
-		window.addEventListener("musepi-notes-changed", onNotesChanged);
-		return () => window.removeEventListener("musepi-notes-changed", onNotesChanged);
-	}, [loadNotes]);
+		const reload = (): void => {
+			loadNotes();
+			loadPlans();
+			loadTodos();
+		};
+		window.addEventListener("musepi-notes-changed", reload);
+		window.addEventListener("focus", reload);
+		return () => {
+			window.removeEventListener("musepi-notes-changed", reload);
+			window.removeEventListener("focus", reload);
+		};
+	}, [loadNotes, loadPlans, loadTodos]);
 	// A plan belongs to its section and to this project; leaving either must
 	// not leave its editor open over a list it no longer matches. The query
 	// resets on project change (a query for the old project would hide
@@ -775,6 +796,7 @@ export function NotesPane({
 	useEffect(() => {
 		setPlanOpen(null);
 		setQuery("");
+		setSearchOpen(false);
 	}, [cwd]);
 	useEffect(() => {
 		setPlanOpen(null);
@@ -885,127 +907,90 @@ export function NotesPane({
 		if (next) setSection(next);
 	}, [needle, section, notesCount, todosCount, plansCount]);
 
-	const navResizeRef = useRef<{ startX: number; startW: number } | null>(null);
-	const onNavResizeStart = (e: React.PointerEvent<HTMLDivElement>): void => {
-		navResizeRef.current = { startX: e.clientX, startW: navW };
-		const move = (ev: PointerEvent): void => {
-			const s = navResizeRef.current;
-			if (!s) return;
-			const next = clampNavW(s.startW + (s.startX - ev.clientX));
-			setNavW(next);
-		};
-		const up = (): void => {
-			navResizeRef.current = null;
-			window.removeEventListener("pointermove", move);
-			window.removeEventListener("pointerup", up);
-			try {
-				localStorage.setItem(NAV_W_KEY, String(navW));
-			} catch {
-				// storage unavailable
-			}
-		};
-		window.addEventListener("pointermove", move);
-		window.addEventListener("pointerup", up);
-	};
-
 	const counts: Record<Section, number> = { notes: notesCount, todos: todosCount, plans: plansCount };
 
 	return (
 		<div className="flex h-full min-h-0 w-full min-w-0 flex-col">
-			{/* Title + search share a row: search filters what is already on
-			 * screen; the back control appears here while a plan is open
-			 * (PlanEditor titles the plan itself, so a second title row
-			 * would say the same thing twice). */}
-			<div className="flex flex-shrink-0 items-center gap-1.5 px-1 pb-1 pt-1">
-				<span className="gui-group-label px-2">{t("general.projectKnowledge")}</span>
-				<div className="relative ml-auto w-36 min-w-0 flex-shrink-0">
-					<Icon
-						name="search"
-						className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[var(--color-text-faint)]"
-					/>
-					<input
-						className="gui-input h-7 w-full rounded-md !py-0.5 pl-6 pr-6 text-[12px]"
-						value={query}
-						onChange={e => setQuery(e.target.value)}
-						placeholder={t("general.knowledgeSearch")}
-						aria-label={t("general.knowledgeSearch")}
-					/>
-					{query && (
-						<button
-							type="button"
-							className="absolute right-1 top-1/2 flex h-4 w-4 -translate-y-1/2 items-center justify-center rounded text-[var(--color-text-faint)] hover:text-[var(--color-text)]"
-							onClick={() => setQuery("")}
-							aria-label={t("settings.clear")}
-							title={t("settings.clear")}
-						>
-							<Icon name="close" className="h-3 w-3" />
-						</button>
-					)}
-				</div>
-			</div>
-			<div className="flex min-h-0 flex-1">
-				{/* Content column: the panel owns the only scroller. While a plan
-				 * is open the editor scrolls itself and the column stops. */}
-				<div className={`min-h-0 min-w-0 flex-1 px-2.5 pb-3${planOpen ? " overflow-hidden" : " overflow-y-auto"}`}>
-					{section === "notes" && notes !== null && (
-						<NotesSection rpc={rpc} cwd={cwd} notes={notes} query={query} onChanged={loadNotes} />
-					)}
-					{section === "notes" && notes === null && (
-						<p className="px-2 pt-1 text-[12.5px] text-[var(--color-text-faint)]">{t("settings.loading")}…</p>
-					)}
-					{section === "todos" && <TodosSection todos={todos} query={query} onPersist={persistTodos} />}
-					{section === "plans" && planOpen && (
-						<PlanEditor
-							rpc={rpc}
-							cwd={cwd}
-							plan={planOpen}
-							onBack={() => setPlanOpen(null)}
-							onChanged={loadPlans}
-						/>
-					)}
-					{section === "plans" && !planOpen && plans !== null && (
-						<>
-							{planMissing && (
-								<div className="gui-panel-empty-label" role="status">
-									{t("general.planNotFound")}
-								</div>
-							)}
-							<PlansSection
-								plans={plans}
-								query={query}
-								onOpen={id => {
-									setPlanMissing(null);
-									void openPlan(id);
-								}}
-								onCreate={() => void createPlan()}
-								onDelete={id => void deletePlan(id)}
-							/>
-						</>
-					)}
-				</div>
-				{/* Section nav (openchamber v1.19: content left, sections right —
-				 * the same arrangement the files surface uses). */}
-				<nav className="gui-knowledge-nav" style={{ width: navW }} aria-label={t("general.projectKnowledge")}>
-					<div
-						className="gui-knowledge-nav-resize"
-						onPointerDown={onNavResizeStart}
-						role="separator"
-						aria-orientation="vertical"
-						aria-label={t("general.knowledgeResizeSections")}
-					/>
+			{/* Section tabs + search toggle in one row (openchamber's current
+			 * ProjectNotesTodoPanel toolbar). No title span: the tab strip
+			 * above already names this surface 项目知识, and a second title
+			 * here only squeezed the search field. Labels collapse to icons
+			 * on a narrow panel (container query in gui-chat.css) instead of
+			 * truncating text. */}
+			<div className="gui-knowledge-tabs">
+				<nav className="gui-knowledge-tabs-row" aria-label={t("general.projectKnowledge")}>
 					{SECTIONS.map(s => (
 						<button
 							key={s}
 							type="button"
-							className={`gui-knowledge-nav-entry${section === s ? " gui-knowledge-nav-entry--active" : ""}`}
+							className={`gui-knowledge-tab${section === s ? " gui-knowledge-tab--active" : ""}`}
 							onClick={() => setSection(s)}
+							aria-current={section === s ? "page" : undefined}
+							title={SECTION_LABEL[s]}
 						>
 							<Icon name={SECTION_ICONS[s]} className="h-3.5 w-3.5 flex-shrink-0" />
-							<span className="gui-knowledge-nav-label">{SECTION_LABEL[s]}</span>
-							<span className="gui-knowledge-nav-count">{counts[s]}</span>
+							<span className="gui-knowledge-tab-label">{SECTION_LABEL[s]}</span>
+							<span className="gui-knowledge-tab-count">{counts[s]}</span>
 						</button>
 					))}
 				</nav>
+				<button
+					type="button"
+					className={`gui-btn gui-btn-icon${searchOpen ? " gui-btn-icon--active" : ""}`}
+					onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+					aria-pressed={searchOpen}
+					aria-label={t("general.knowledgeSearch")}
+					title={t("general.knowledgeSearch")}
+				>
+					<Icon name="search" className="h-3.5 w-3.5" />
+				</button>
+			</div>
+			{searchOpen && (
+				<div className="gui-knowledge-search-row">
+					<SearchField
+						size="compact"
+						autoFocus
+						value={query}
+						onChange={setQuery}
+						placeholder={t("general.knowledgeSearch")}
+						onKeyDown={e => {
+							if (e.key === "Escape") closeSearch();
+						}}
+					/>
+				</div>
+			)}
+			{/* Content column: the panel owns the only scroller. While a plan
+			 * is open the editor scrolls itself and the column stops. */}
+			<div className={`min-h-0 min-w-0 flex-1 px-2.5 pb-3${planOpen ? " overflow-hidden" : " overflow-y-auto"}`}>
+				{section === "notes" && notes !== null && (
+					<NotesSection rpc={rpc} cwd={cwd} notes={notes} query={query} onChanged={loadNotes} />
+				)}
+				{section === "notes" && notes === null && (
+					<p className="px-2 pt-1 text-[12.5px] text-[var(--color-text-faint)]">{t("settings.loading")}…</p>
+				)}
+				{section === "todos" && <TodosSection todos={todos} query={query} onPersist={persistTodos} />}
+				{section === "plans" && planOpen && (
+					<PlanEditor rpc={rpc} cwd={cwd} plan={planOpen} onBack={() => setPlanOpen(null)} onChanged={loadPlans} />
+				)}
+				{section === "plans" && !planOpen && plans !== null && (
+					<>
+						{planMissing && (
+							<div className="gui-panel-empty-label" role="status">
+								{t("general.planNotFound")}
+							</div>
+						)}
+						<PlansSection
+							plans={plans}
+							query={query}
+							onOpen={id => {
+								setPlanMissing(null);
+								void openPlan(id);
+							}}
+							onCreate={() => void createPlan()}
+							onDelete={id => void deletePlan(id)}
+						/>
+					</>
+				)}
 			</div>
 		</div>
 	);

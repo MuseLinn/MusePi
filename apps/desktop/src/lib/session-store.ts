@@ -1600,6 +1600,18 @@ export class GuiSessionStore {
 					// pet bubbles (user-visible popups), but the error sound
 					// stays audible so the failure is still heard.
 					sfxFor("error");
+				} else if (toolName === "knowledge") {
+					// The model just wrote the project-knowledge store the right
+					// panel renders (notes/todos/plans share one store between
+					// the `knowledge` tool and `notes.*`/`todos.*`/`plans.*` RPC).
+					// Nothing else tells a mounted panel its lists are stale —
+					// it loaded on mount and would keep showing the pre-turn
+					// contents (notes the agent saved never appeared; user:
+					// 面板内容和模型侧项目笔记工具没啥关系). Same GUI-local event
+					// the selection toolbar's "add to notes" already dispatches.
+					if (typeof window !== "undefined") {
+						window.dispatchEvent(new CustomEvent("musepi-notes-changed"));
+					}
 				}
 				break;
 			}

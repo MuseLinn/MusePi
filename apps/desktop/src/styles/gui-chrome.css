@@ -1933,42 +1933,15 @@
 	min-width: 0;
 }
 
-/* Toggled header tool (show-gitignored): a persistent on-state needs its
- * own surface — hover alone cannot express "this filter is active". */
-.gui-filepane-actions .gui-btn-icon--active {
+/* Toggled icon tool: a persistent on-state needs its own surface — hover
+ * alone cannot express "this filter is active". Global (not filepane-scoped)
+ * because the same pressed state now marks the knowledge search toggle and
+ * the preview tree toggle too. The search field itself is the shared
+ * SearchField component (`--control-*` tokens); the hand-rolled
+ * `.gui-filepane-search` wrapper it replaces is gone. */
+.gui-btn-icon--active {
 	background: var(--color-accent-soft);
 	color: var(--color-accent);
-}
-
-.gui-filepane-search {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	padding: 2px 6px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-xs);
-	color: var(--color-text-faint);
-	flex: 1;
-	min-width: 0;
-}
-
-.gui-filepane-search:focus-within {
-	border-color: var(--color-accent);
-}
-
-.gui-filepane-search-icon {
-	flex-shrink: 0;
-}
-
-.gui-filepane-search input {
-	border: 0;
-	background: transparent;
-	color: inherit;
-	font: inherit;
-	font-size: var(--ui-font-size-xs);
-	width: 100%;
-	min-width: 0;
-	outline: none;
 }
 
 .gui-filepane-list {

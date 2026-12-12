@@ -3,6 +3,7 @@ import {
 	highlightToCodeHtml,
 	ImageLightbox,
 	Markdown,
+	SearchField,
 	Segmented,
 	type SegmentedOption,
 	t,
@@ -13,6 +14,7 @@ import { createFileQuoteContext } from "@musepi/client-core/src/messages/display
 import { Icon } from "@musepi/client-ui-primitives";
 import { renderAsync as renderDocx } from "docx-preview";
 import {
+	EyeClosed as EyeClosedIconData,
 	Eye as EyeIconData,
 	EyeOff as EyeOffIconData,
 	Folder as FolderIconData,
@@ -32,13 +34,11 @@ import {
 	FileImage,
 	FileJson,
 	FileLock,
-	FilePlus,
 	FileSpreadsheet,
 	FileText,
 	FileType,
 	FileVideo,
 	Folder,
-	FolderPlus,
 	Link2,
 	PanelLeft,
 	PanelRight,
@@ -46,7 +46,6 @@ import {
 	Quote,
 	RefreshCw,
 	Save,
-	Search,
 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
@@ -594,6 +593,8 @@ export function FilePane({
 	const cwd = activeRoot && activeRoot !== primaryCwd ? activeRoot : primaryCwd;
 	/** Floating menu position for the breadcrumb root switcher (null = closed). */
 	const [rootMenu, setRootMenu] = useState<{ x: number; y: number } | null>(null);
+	/** Floating menu for the head's "+" (new file / new folder), null = closed. */
+	const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null);
 	// Keep the existing editor code on one injected, host-owned draft lifecycle.
 	const unsavedBufferCache = bufferStore;
 	const stashFilePreviewBuffer = bufferStore.stash;
@@ -1692,38 +1693,44 @@ export function FilePane({
 
 	return (
 		<div className="gui-filepane">
+			{/* One toolbar row (openchamber sidebarFilesTree shape): the shared
+			 * search field flexes, then icon actions. No "文件" title span —
+			 * the tab strip above already names this surface, and the title is
+			 * what used to get squeezed to one wrapped character per line when
+			 * the hand-rolled search box claimed its fixed share. New file and
+			 * new folder merge into one "+" menu instead of two permanent
+			 * buttons. */}
 			<div className="gui-filepane-head">
-				<span className="gui-sidebar-title">{t("settings.files2")}</span>
+				<SearchField
+					size="compact"
+					className="min-w-0 flex-1"
+					value={query}
+					placeholder={t("settings.search")}
+					ariaLabel={t("settings.searchFiles")}
+					onChange={value => {
+						setQuery(value);
+						setScrollTop(0);
+					}}
+				/>
 				<div className="gui-filepane-actions">
 					<button
 						className="gui-btn gui-btn-icon"
 						type="button"
 						title={t("settings.newFile")}
-						onClick={() => startNewFile("", 1)}
+						aria-label={t("settings.newFile")}
+						aria-haspopup="menu"
+						aria-expanded={addMenu !== null}
+						onClick={event => {
+							if (addMenu) {
+								setAddMenu(null);
+								return;
+							}
+							const rect = event.currentTarget.getBoundingClientRect();
+							setAddMenu({ x: rect.left, y: rect.bottom + 4 });
+						}}
 					>
-						<FilePlus size={12} />
+						<Icon name="add" className="h-3.5 w-3.5" />
 					</button>
-					<button
-						className="gui-btn gui-btn-icon"
-						type="button"
-						title={t("settings.newFolder")}
-						onClick={() => startNewDir("", 1)}
-					>
-						<FolderPlus size={12} />
-					</button>
-					<label className="gui-filepane-search" title={t("settings.searchFiles")}>
-						<Search size={12} className="gui-filepane-search-icon" />
-						<input
-							type="text"
-							value={query}
-							placeholder={t("settings.search")}
-							onChange={ev => {
-								setQuery(ev.target.value);
-								setScrollTop(0);
-							}}
-							spellCheck={false}
-						/>
-					</label>
 					<button
 						className={`gui-btn gui-btn-icon${showIgnored ? " gui-btn-icon--active" : ""}`}
 						type="button"
@@ -1756,7 +1763,7 @@ export function FilePane({
 						}}
 					>
 						<MorphIcon
-							icon={showHidden ? ScanEyeIconData : EyeOffIconData}
+							icon={showHidden ? ScanEyeIconData : EyeClosedIconData}
 							size={12}
 							spring="snappy"
 							reducedMotion="user"
@@ -2195,6 +2202,30 @@ export function FilePane({
 					},
 				}))}
 				onClose={() => setRootMenu(null)}
+			/>
+			<ContextMenu
+				open={addMenu !== null}
+				x={addMenu?.x ?? 0}
+				y={addMenu?.y ?? 0}
+				items={[
+					{
+						label: t("settings.newFile"),
+						icon: "file-add",
+						onSelect: () => {
+							setAddMenu(null);
+							startNewFile("", 1);
+						},
+					},
+					{
+						label: t("settings.newFolder"),
+						icon: "folder-add",
+						onSelect: () => {
+							setAddMenu(null);
+							startNewDir("", 1);
+						},
+					},
+				]}
+				onClose={() => setAddMenu(null)}
 			/>
 			<ContextMenu
 				open={ctx !== null}
