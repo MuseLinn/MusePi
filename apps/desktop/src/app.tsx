@@ -19,6 +19,7 @@ import {
 	SIDEBAR_WIDTH_MIN_PX,
 } from "@musepi/client-core/src/lib/layout-metrics";
 import {
+	findNotificationHistoryBySource,
 	listNotificationHistory,
 	subscribeNotificationHistory,
 	unreadNotificationHistoryCount,
@@ -223,6 +224,7 @@ import {
 	pushNavPlace,
 } from "./lib/nav-history";
 import { registerPendingAsk, unregisterPendingAsk } from "./lib/notification-asks";
+import { mcpAuthRequests } from "./lib/notification-requests";
 import { dispatchNotification, dispatchScheduledRun } from "./lib/notify";
 import { installPanelMaximizeController } from "./lib/panel-maximize";
 import { PromptProvider, useConfirm } from "./lib/prompt-dialog";
@@ -2688,11 +2690,30 @@ function AppInner(): ReactNode {
 				// record it with its owning session even while another session is
 				// displayed (the daemon replays it on subscribe).
 				if (event.kind === "mcp-auth-request") {
+					const payload = event.payload as McpAuthRequest;
 					setPendingMcpAuth({
-						...(event.payload as McpAuthRequest),
+						...payload,
 						sessionId: event.sessionId,
 						state: "pending",
 					});
+					// Mirror the parked grant for the notification centre and
+					// stamp its note once per request (subscribe replays of a
+					// still-pending grant must not re-raise it — the approval
+					// source guard's twin).
+					mcpAuthRequests.register({ ...payload, sessionId: event.sessionId });
+					const sourceKey = `mcp-auth:${payload.requestId}`;
+					if (typeof payload.requestId === "string" && !findNotificationHistoryBySource(sourceKey)) {
+						dispatchNotification(
+							"question",
+							{ lastMessage: payload.serverName },
+							{
+								sessionId: event.sessionId,
+								meta: { mcpAuthRequestId: payload.requestId },
+								details: payload.serverName,
+								dedupeKey: sourceKey,
+							},
+						);
+					}
 					return;
 				}
 				if (event.kind === "mcp-auth-request-end") {
@@ -2706,6 +2727,7 @@ function AppInner(): ReactNode {
 							? { ...current, state, error: typeof payload.error === "string" ? payload.error : undefined }
 							: current,
 					);
+					mcpAuthRequests.unregister(requestId);
 					// A landed grant resolves the parked tool call; keep the confirmation
 					// on screen briefly, then let the transcript take over.
 					if (state === "success") {
@@ -3740,7 +3762,12 @@ function AppInner(): ReactNode {
 				}
 				for (const pending of initial.pendingAsks ?? []) upsertPendingAsk({ ...pending, sessionId });
 				const firstPendingMcpAuth = initial.pendingMcpAuth?.[0];
-				if (firstPendingMcpAuth) setPendingMcpAuth({ ...firstPendingMcpAuth, sessionId, state: "pending" });
+				if (firstPendingMcpAuth) {
+					setPendingMcpAuth({ ...firstPendingMcpAuth, sessionId, state: "pending" });
+					// Seeded payload only (no note — the live event stamps it,
+					// and a replayed pending grant is not a new ask).
+					mcpAuthRequests.register({ ...firstPendingMcpAuth, sessionId });
+				}
 				// A newer user action (another session opened while this RPC was
 				// in flight) supersedes this result: mounting the stale session's
 				// store would paint the wrong transcript under the new highlight

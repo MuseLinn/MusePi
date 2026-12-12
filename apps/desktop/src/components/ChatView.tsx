@@ -23,6 +23,7 @@ import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/comp
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
 import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
+import { findNotificationHistoryBySource } from "@musepi/client-core/src/lib/notification-history";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
@@ -88,6 +89,10 @@ import { HISTORY_PAGE_MESSAGES } from "../lib/history-batch";
 import { useIslandNotice } from "../lib/island-notice";
 import { type JumpTarget, resolveJumpEntryId } from "../lib/jump-target";
 import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "../lib/leaf-walk";
+import {
+	connectorRequests as connectorRequestRegistry,
+	secretRequests as secretRequestRegistry,
+} from "../lib/notification-requests";
 import { dispatchNotification } from "../lib/notify";
 import { panelTabId, toolPanelTabDescriptor } from "../lib/panel-tabs";
 import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "../lib/panel-width";
@@ -613,6 +618,23 @@ export function ChatView({
 				setSecretRequests(current =>
 					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
 				);
+				// Centre mirror + stamped note (the approval twin): the card
+				// stays the only place a secret VALUE can be typed; the note
+				// carries identity only, so the ask is findable from anywhere.
+				secretRequestRegistry.register(next);
+				const secretKey = `secret:${sessionId}:${next.requestId}`;
+				if (!findNotificationHistoryBySource(secretKey)) {
+					dispatchNotification(
+						"question",
+						{ lastMessage: next.name },
+						{
+							sessionId,
+							meta: { secretRequestId: next.requestId },
+							details: next.purpose,
+							dedupeKey: secretKey,
+						},
+					);
+				}
 				return;
 			}
 			// Another device answered, or the request timed out as cancel.
@@ -622,6 +644,7 @@ export function ChatView({
 				// broadcast for it is this window's own write coming back.
 				if (typeof requestId === "string" && !answeredSecretRequestsRef.current.has(requestId)) {
 					setSecretRequests(current => current.filter(item => item.requestId !== requestId));
+					secretRequestRegistry.unregister(requestId);
 				}
 			}
 		});
@@ -645,6 +668,7 @@ export function ChatView({
 				answeredSecretRequestsRef.current.delete(answer.requestId);
 				throw err;
 			}
+			secretRequestRegistry.unregister(answer.requestId);
 		},
 		[rpc],
 	);
@@ -680,12 +704,27 @@ export function ChatView({
 				setConnectorRequests(current =>
 					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
 				);
+				connectorRequestRegistry.register(next);
+				const connectorKey = `connector:${sessionId}:${next.requestId}`;
+				if (!findNotificationHistoryBySource(connectorKey)) {
+					dispatchNotification(
+						"question",
+						{ lastMessage: next.name },
+						{
+							sessionId,
+							meta: { connectorRequestId: next.requestId },
+							details: next.purpose,
+							dedupeKey: connectorKey,
+						},
+					);
+				}
 				return;
 			}
 			if (event.kind === "connector-request-end") {
 				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
 				if (typeof requestId === "string" && !answeredConnectorRequestsRef.current.has(requestId)) {
 					setConnectorRequests(current => current.filter(item => item.requestId !== requestId));
+					connectorRequestRegistry.unregister(requestId);
 				}
 			}
 		});
@@ -702,6 +741,7 @@ export function ChatView({
 				answeredConnectorRequestsRef.current.delete(request.requestId);
 				throw err;
 			}
+			connectorRequestRegistry.unregister(request.requestId);
 		},
 		[rpc],
 	);
@@ -2652,7 +2692,44 @@ export function ChatView({
 	// piece of status, one panel open at a time, and the island morphs to host
 	// it on MusePi's own height-morph spring (see agent-island/island-deck).
 	const todoBoard = useSessionTodos(rpc, store?.sessionId ?? null, visibleEntries);
-	const { running: runningJobs, cancel: cancelIslandJob } = useAsyncJobs(rpc, store?.sessionId ?? null);
+	const {
+		snapshot: jobsSnapshot,
+		running: runningJobs,
+		cancel: cancelIslandJob,
+	} = useAsyncJobs(rpc, store?.sessionId ?? null);
+	// A background job finishing while this chat is open still earns its
+	// centre note (the transcript delivery is the detail; the note is the
+	// "done — come look" signal, like the subtask twin). First snapshot for
+	// a session only seeds: jobs finished before the window opened are
+	// history, not news. Cancelled stays silent (the kill press's own echo).
+	const seenFinishedJobsRef = useRef<Set<string>>(new Set());
+	const finishedJobsSeededForRef = useRef<string | null>(null);
+	useEffect(() => {
+		const sessionId = store?.sessionId;
+		if (!sessionId || !jobsSnapshot) return;
+		const recent = jobsSnapshot.recent ?? [];
+		if (finishedJobsSeededForRef.current !== sessionId) {
+			finishedJobsSeededForRef.current = sessionId;
+			seenFinishedJobsRef.current = new Set(recent.map(job => job.id));
+			return;
+		}
+		for (const job of recent) {
+			if (seenFinishedJobsRef.current.has(job.id)) continue;
+			seenFinishedJobsRef.current.add(job.id);
+			if (job.status === "cancelled") continue;
+			const failed = job.status === "failed" || job.status === "lost";
+			dispatchNotification(
+				failed ? "error" : "subtask",
+				{ lastMessage: job.label },
+				{
+					sessionId,
+					meta: { jobId: job.id },
+					details: job.label,
+					dedupeKey: `job:${sessionId}:${job.id}:${job.status}`,
+				},
+			);
+		}
+	}, [jobsSnapshot, store?.sessionId]);
 	const [islandNow, setIslandNow] = useState(() => Date.now());
 	useEffect(() => {
 		if (runningJobs.length === 0) return undefined;

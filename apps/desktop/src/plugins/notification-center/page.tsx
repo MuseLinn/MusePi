@@ -28,6 +28,7 @@ import { answerNotificationAsk } from "./parts/ask-answer";
 import { useMemberAvatarResolver } from "./parts/BotMemberFace";
 import { actOnNotificationGroup } from "./parts/group-action";
 import { decideNotificationLearning } from "./parts/learning-decision";
+import { actOnNotificationMcpAuth } from "./parts/mcp-auth-action";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
 import { actOnNotificationWork } from "./parts/work-action";
@@ -77,6 +78,10 @@ function NotificationInbox({
 	const onActGroup = rpc
 		? (entry: NotificationHistoryEntry, action: Parameters<typeof actOnNotificationGroup>[2]) =>
 				actOnNotificationGroup(rpc, entry, action)
+		: undefined;
+	const onActMcpAuth = rpc
+		? (entry: NotificationHistoryEntry, action: Parameters<typeof actOnNotificationMcpAuth>[2]) =>
+				actOnNotificationMcpAuth(rpc, entry, action)
 		: undefined;
 	const memberAvatar = useMemberAvatarResolver(rpc);
 	const locale = useLocale();
@@ -369,6 +374,7 @@ function NotificationInbox({
 							onDecideLearning={onDecideLearning}
 							onActWork={onActWork}
 							onActGroup={onActGroup}
+							onActMcpAuth={onActMcpAuth}
 							memberAvatar={memberAvatar}
 						/>
 					</div>

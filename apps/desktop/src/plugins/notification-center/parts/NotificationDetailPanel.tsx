@@ -10,11 +10,13 @@ import { subscribePendingAsks } from "../../../lib/notification-asks";
 import { fullNotificationStamp, originIcon, originLabel, severityLabel } from "../../../lib/notification-format";
 import { subscribeGroupSnapshots } from "../../../lib/notification-groups";
 import { subscribePendingLearnings } from "../../../lib/notification-learnings";
+import { connectorRequests, mcpAuthRequests, secretRequests } from "../../../lib/notification-requests";
 import { subscribeWorkViews } from "../../../lib/notification-works";
 import { approvalRequestOf, type NotificationApprovalHandler } from "./approval-decision";
 import { askRequestOf, type NotificationAskHandler } from "./ask-answer";
 import { groupOf, type NotificationGroupAction, type NotificationGroupHandler } from "./group-action";
 import { learningOf, type NotificationLearningHandler } from "./learning-decision";
+import { mcpAuthOf, type NotificationMcpAuthAction, type NotificationMcpAuthHandler } from "./mcp-auth-action";
 import { type NotificationWorkAction, type NotificationWorkHandler, workOf } from "./work-action";
 
 function workStatusText(status: string): string {
@@ -55,6 +57,7 @@ export function NotificationDetailPanel({
 	onDecideLearning,
 	onActWork,
 	onActGroup,
+	onActMcpAuth,
 	memberAvatar,
 	closeRef,
 }: {
@@ -86,6 +89,9 @@ export function NotificationDetailPanel({
 	/** Act on the room a group note names (goal pause/resume/done, release
 	 *  a hold). Absent → the room renders read-only. */
 	onActGroup?: NotificationGroupHandler;
+	/** Authorize or abandon the MCP browser grant a note names. Absent →
+	 *  the grant renders read-only (the chat card still acts). */
+	onActMcpAuth?: NotificationMcpAuthHandler;
 	/** The sender's face for this note, when the host resolved one. */
 	memberAvatar?(entry: NotificationHistoryEntry): ReactNode;
 	closeRef?: React.RefObject<HTMLButtonElement | null>;
@@ -101,6 +107,8 @@ export function NotificationDetailPanel({
 	const [workNudge, setWorkNudge] = useState("");
 	const [groupBusy, setGroupBusy] = useState(false);
 	const [groupError, setGroupError] = useState<string | null>(null);
+	const [mcpBusy, setMcpBusy] = useState(false);
+	const [mcpError, setMcpError] = useState<string | null>(null);
 	// One note's failed press must not print on the next note opened.
 	useEffect(() => {
 		setApprovalError(null);
@@ -113,6 +121,8 @@ export function NotificationDetailPanel({
 		setWorkNudge("");
 		setGroupError(null);
 		setGroupBusy(false);
+		setMcpError(null);
+		setMcpBusy(false);
 	}, [entry.id]);
 	// The ask payload lives in the shell's pending registry; re-render as
 	// asks land and settle so an answered-elsewhere card folds away here too.
@@ -124,6 +134,9 @@ export function NotificationDetailPanel({
 	useEffect(() => subscribePendingLearnings(() => setActivityTick(n => n + 1)), []);
 	useEffect(() => subscribeWorkViews(() => setActivityTick(n => n + 1)), []);
 	useEffect(() => subscribeGroupSnapshots(() => setActivityTick(n => n + 1)), []);
+	useEffect(() => mcpAuthRequests.subscribe(() => setActivityTick(n => n + 1)), []);
+	useEffect(() => secretRequests.subscribe(() => setActivityTick(n => n + 1)), []);
+	useEffect(() => connectorRequests.subscribe(() => setActivityTick(n => n + 1)), []);
 	const pendingAsk = onAnswerAsk ? askRequestOf(entry) : null;
 	const answerAsk = (answer: Parameters<NotificationAskHandler>[1]): void => {
 		if (!onAnswerAsk) return;
@@ -188,6 +201,22 @@ export function NotificationDetailPanel({
 			.catch(() => setGroupError(t("shell.notificationApprovalFailed")))
 			.finally(() => setGroupBusy(false));
 	};
+	const mcpAuth = onActMcpAuth ? mcpAuthOf(entry) : null;
+	const actOnMcpAuth = (action: NotificationMcpAuthAction): void => {
+		if (!onActMcpAuth || mcpBusy) return;
+		setMcpBusy(true);
+		setMcpError(null);
+		void onActMcpAuth(entry, action)
+			.then(result => {
+				if (!result.ok) setMcpError(result.reason);
+			})
+			.catch(() => setMcpError(t("shell.notificationApprovalFailed")))
+			.finally(() => setMcpBusy(false));
+	};
+	const secretRequest = entry.meta?.secretRequestId ? secretRequests.forKey(entry.meta.secretRequestId) : undefined;
+	const connectorRequest = entry.meta?.connectorRequestId
+		? connectorRequests.forKey(entry.meta.connectorRequestId)
+		: undefined;
 	// The reader's language, resolved once per note: a producer that sent an id
 	// gets its catalog copy here, and everything else keeps its own text.
 	const copy = noteCopy(entry);
@@ -340,6 +369,35 @@ export function NotificationDetailPanel({
 							</div>
 						)}
 						{group.hold && <div className="gui-island-work-task">{t("agents.groupsHoldHint")}</div>}
+					</div>
+				)}
+				{/* Parked request cards mirrored from their sessions: the grant
+				 * a tool call waits on. MCP acts from the footer below;
+				 * secret/connector are answered in their chat (the jump in
+				 * the footer) — a secret value is never typed into a note. */}
+				{mcpAuth && (
+					<div className="gui-notification-detail-ask">
+						<div className="gui-island-work-head">
+							<span className="gui-island-work-route">{mcpAuth.serverName}</span>
+							<span className="gui-island-work-status">{t("mcpAuth.serverLabel")}</span>
+						</div>
+						<div className="gui-island-work-task">{t("mcpAuth.requiresAuth")}</div>
+					</div>
+				)}
+				{secretRequest && (
+					<div className="gui-notification-detail-ask">
+						<div className="gui-island-work-head">
+							<span className="gui-island-work-route">{secretRequest.name}</span>
+						</div>
+						<div className="gui-island-work-task">{secretRequest.purpose}</div>
+					</div>
+				)}
+				{connectorRequest && (
+					<div className="gui-notification-detail-ask">
+						<div className="gui-island-work-head">
+							<span className="gui-island-work-route">{connectorRequest.name}</span>
+						</div>
+						<div className="gui-island-work-task">{connectorRequest.purpose}</div>
 					</div>
 				)}
 				{(safeInternalUrl(entry.url) || entry.actions?.length) && (
@@ -546,6 +604,31 @@ export function NotificationDetailPanel({
 					<span className="gui-notification-approval-error" role="alert">
 						{groupError}
 					</span>
+				)}
+				{mcpAuth && (
+					<>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn"
+							disabled={mcpBusy}
+							onClick={() => actOnMcpAuth({ type: "authorize" })}
+						>
+							{t("mcpAuth.authorize")}
+						</button>
+						<button
+							type="button"
+							className="gui-notification-detail-jump gui-notification-approval-btn gui-notification-approval-deny"
+							disabled={mcpBusy}
+							onClick={() => actOnMcpAuth({ type: "cancel" })}
+						>
+							{t("mcpAuth.cancel")}
+						</button>
+						{mcpError && (
+							<span className="gui-notification-approval-error" role="alert">
+								{mcpError}
+							</span>
+						)}
+					</>
 				)}
 				{/* The task, when the note names one: the schedule, its next run and
 				 *  its history live there, and the conversation is only where one
