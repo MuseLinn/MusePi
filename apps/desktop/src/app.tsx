@@ -37,7 +37,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { ActionToastStack } from "./components/ActionToast";
-import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "./lib/companion-events";
+import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import {
 	subscribeNotificationChatRequest,
 	subscribeNotificationInboxRequest,
@@ -127,7 +127,7 @@ import type { ThinkingLevel } from "./components/ThinkingSelector";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { UpdateToast } from "./components/UpdateToast";
 import { type ActionToastInput, pushActionToast } from "./lib/action-toast";
-import { type AgentSignalSource, agentSignalsFromSnapshot } from "./lib/agent-signals";
+import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAgentEvent } from "./lib/agent-transcripts";
 import { applyAppearancePrefs } from "./lib/appearance";
 import {
@@ -143,7 +143,7 @@ import {
 	tabEligibleForRole,
 } from "./lib/bot-lane-open";
 import { writeBrowserSettingsTab } from "./lib/browser-preferences";
-import type { CompanionSessionCard, CompanionState } from "./lib/companion";
+import type { CompanionSessionCard, CompanionState } from "@musepi/client-core/src/lib/companion";
 import {
 	activeCompanionArt,
 	aggregateCompanionMood,
@@ -154,7 +154,7 @@ import {
 	companionScale,
 	companionStateFromPresence,
 	companionStateFromSignals,
-} from "./lib/companion";
+} from "@musepi/client-core/src/lib/companion";
 import { applyCompanionPalette, resolvedAccent } from "./lib/companion-palette";
 import { type BootOutcome, runBootAttempt } from "./lib/connection/boot-attempt";
 import { projectDaemonChoice } from "./lib/connection/project-instance";
