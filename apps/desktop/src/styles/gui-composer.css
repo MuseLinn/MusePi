@@ -1171,7 +1171,6 @@
 	border: 1px solid color-mix(in oklab, var(--enroll-state-color) 42%, var(--glass-border));
 	border-radius: 50%;
 	background:
-		var(--glass-sheen),
 		color-mix(in oklab, var(--enroll-state-color) 10%, var(--glass-bg-strong));
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
@@ -2211,7 +2210,7 @@ button.gui-stats-pill {
 	padding: 6px 9px;
 	border-radius: var(--radius-lg);
 	border: 1px solid var(--glass-border);
-	background: var(--glass-sheen), var(--glass-bg-strong);
+	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	box-shadow: var(--glass-shadow);
@@ -2246,8 +2245,8 @@ button.gui-stats-pill {
 	/* Same liquid-glass material as the welcome suggestion chips
 	 * (`.gui-suggest-chip`), not the recessed `--control-*` well. Layout
 	 * stays on the control-height / radius-lg ladder; only the surface
-	 * changes. Isolation + a behind-the-text sheen keeps unwrapped labels
-	 * readable (chips wrap theirs in a span). */
+	 * changes. Flat fill, no sheen wash — the material's two-edge rim is
+	 * what separates the button from the page. */
 	display: inline-flex;
 	position: relative;
 	isolation: isolate;
@@ -2272,16 +2271,6 @@ button.gui-stats-pill {
 		background-color 120ms ease-out,
 		box-shadow 120ms ease-out,
 		transform 120ms var(--spring-liquid, ease-out);
-}
-
-.gui-btn::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	background: var(--glass-sheen);
-	pointer-events: none;
-	z-index: -1;
 }
 
 .gui-btn:hover:not(:disabled) {
@@ -2334,10 +2323,6 @@ button.gui-stats-pill {
 	font-weight: 600;
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
-}
-
-.gui-btn-primary::before {
-	content: none;
 }
 
 .gui-btn-primary:hover:not(:disabled) {
@@ -3123,21 +3108,6 @@ textarea.gui-input,
 	border-color: color-mix(in srgb, var(--color-danger) 35%, var(--glass-border));
 }
 
-/* Diagonal specular wash — the refractive "water" highlight. Sits under the
- * dialog content (::before is unclaimed on .gui-dialog). */
-.gui-dialog::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	z-index: 0;
-	pointer-events: none;
-	background: var(--glass-sheen);
-}
-.gui-dialog > * {
-	position: relative;
-	z-index: 1;
-}
-
 .gui-dialog-head {
 	display: flex;
 	align-items: center;
@@ -3490,8 +3460,8 @@ textarea.gui-input,
  * scale-out toward the composer row (the "回落" half of the zoom).
  *
  * Liquid glass (2026-09-19): the board is an elevated glass surface like
- * `.gui-dialog` — translucent fill + saturated backdrop blur + the specular
- * rim and sheen from the tokens.css `--glass-*` ladder — and its entrance
+ * `.gui-dialog` — flat translucent fill + saturated backdrop blur + the
+ * specular rim from the tokens.css `--glass-*` ladder — and its entrance
  * rides `--spring-liquid` (overshoot) rather than a plain ease. ── */
 .gui-sketch-veil {
 	position: fixed;
@@ -3534,23 +3504,6 @@ textarea.gui-input,
 	transition:
 		transform 180ms var(--spring),
 		opacity 180ms var(--spring);
-}
-
-/* Diagonal specular wash — the refractive "water" highlight. `::before` is
- * unclaimed here, so the sheen layer needs no extra element; board content
- * is lifted above it by the > * rule below. */
-.gui-sketch-board::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	z-index: 0;
-	pointer-events: none;
-	background: var(--glass-sheen);
-}
-
-.gui-sketch-board > * {
-	position: relative;
-	z-index: 1;
 }
 
 @keyframes gui-sketch-board-in {
@@ -3980,7 +3933,7 @@ textarea.gui-input,
 }
 
 /* Token pills — slash command / shell bang / magic keyword. The MATERIAL
- * lives in the shared liquid-glass family below (fill + rim + sheen); this
+ * lives in the shared liquid-glass family below (flat fill + rim); this
  * spot only carried the pre-glass tint and has moved next to the family
  * block so the accent state wins the cascade. `@`/`#` are deliberately
  * absent — nothing in the send path expands them, a pill would promise
@@ -4135,53 +4088,6 @@ textarea.gui-input,
 	font-size: 11.5px;
 	font-family: inherit;
 	cursor: pointer;
-}
-
-/* Sheen wash: the diagonal "water" pass, clipped to the control. Sits
- * under the content via z-index so labels stay crisp. */
-.gui-approval-btn::before,
-.gui-style-select-btn::before,
-.gui-composer-pill::before,
-.gui-composer-ico::before,
-.gui-mode-toggle-arm::before,
-.gui-mode-chip::before,
-.gui-todo-chip::before,
-.gui-swarm-chip::before,
-.gui-queue-chip::before,
-.gui-stats-pill::before,
-.gui-model-capsule::before,
-.gui-send-btn::before,
-.gui-composer-queue::before,
-.gui-project-chip::before,
-.gui-memory-chip::before,
-.gui-connector-chip::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	background: var(--glass-sheen);
-	pointer-events: none;
-	z-index: 0;
-}
-
-.gui-approval-btn > *,
-.gui-style-select-btn > *,
-.gui-composer-pill > *,
-.gui-composer-ico > *,
-.gui-mode-toggle-arm > *,
-.gui-mode-chip > *,
-.gui-todo-chip > *,
-.gui-swarm-chip > *,
-.gui-queue-chip > *,
-.gui-stats-pill > *,
-.gui-model-capsule > *,
-.gui-send-btn > * > * > * > * > *,
-.gui-composer-queue > *,
-.gui-project-chip > *,
-.gui-memory-chip > *,
-.gui-connector-chip > * {
-	position: relative;
-	z-index: 1;
 }
 
 /* Hover/open lifts the pill: one more tint step plus a soft drop under the
