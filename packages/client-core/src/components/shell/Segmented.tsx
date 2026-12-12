@@ -53,6 +53,10 @@ export function segmentFitWidth(items: readonly SegmentBox[]): number {
  * - **Hover previews the landing spot** — the thumb slides to the hovered
  *   segment before the click commits, so pressing only settles it (never
  *   surprises the user with a jump they didn't aim at).
+ * - **Draggable, like the ladders** — press and move: past a few px the
+ *   thumb leaves the detents and follows the pointer fractionally (no
+ *   transition while dragging), and the release commits the nearest
+ *   segment once. A press without travel is an ordinary click.
  * - **The first paint doesn't animate** — the transition is armed one frame
  *   after mount, otherwise every mounted control slides in from index 0.
  * - **Keyboard is a first-class path** — roving tabindex + arrows/Home/End
@@ -104,6 +108,63 @@ export function Segmented<T extends string>({
 	const [armed, setArmed] = useState(false);
 	const itemsRef = useRef<(HTMLButtonElement | null)[]>([]);
 	const rootRef = useRef<HTMLDivElement | null>(null);
+	// Drag state: `dragIndex` is the FRACTIONAL index under the pointer
+	// while a drag is live (the thumb follows 1:1, transition off via
+	// gui-seg--dragging); the commit happens once, on release, at the
+	// nearest detent — the same feel as useSliderDrag's ladders.
+	const [dragIndex, setDragIndex] = useState<number | null>(null);
+	const dragRef = useRef<{ pointerId: number; startX: number; active: boolean } | null>(null);
+	const suppressClickRef = useRef(false);
+
+	const fractionAt = (clientX: number): number | null => {
+		const rect = rootRef.current?.getBoundingClientRect();
+		if (!rect || rect.width <= 4 || options.length === 0) return null;
+		const thumbWidth = (rect.width - 4) / options.length;
+		if (thumbWidth <= 0) return null;
+		return Math.min(options.length - 1, Math.max(0, (clientX - rect.left - 2) / thumbWidth));
+	};
+
+	// Release commits at the pointer's fresh fractional position (never
+	// the last rendered state, which can lag a fast final move).
+	const onDragPointerUp = (event: React.PointerEvent<HTMLElement>): void => {
+		const drag = dragRef.current;
+		if (!drag || drag.pointerId !== event.pointerId) return;
+		dragRef.current = null;
+		setDragIndex(null);
+		if (!drag.active) return;
+		const fraction = fractionAt(event.clientX);
+		if (fraction === null || disabled) return;
+		const next = options[Math.round(fraction)];
+		if (next && next.value !== value) onChange(next.value);
+		// Pointer capture retargets the trailing click to the root;
+		// swallow it so the segment under the pointer cannot also fire.
+		suppressClickRef.current = true;
+	};
+
+	const cancelDrag = (): void => {
+		if (!dragRef.current) return;
+		dragRef.current = null;
+		setDragIndex(null);
+	};
+
+	const onDragPointerDown = (event: React.PointerEvent<HTMLElement>): void => {
+		if (disabled || event.button !== 0) return;
+		dragRef.current = { pointerId: event.pointerId, startX: event.clientX, active: false };
+		try {
+			event.currentTarget.setPointerCapture?.(event.pointerId);
+		} catch {
+			/* capture is best-effort; hover/click still work without it */
+		}
+	};
+
+	const onDragPointerMove = (event: React.PointerEvent<HTMLElement>): void => {
+		const drag = dragRef.current;
+		if (!drag || drag.pointerId !== event.pointerId || disabled) return;
+		if (!drag.active && Math.abs(event.clientX - drag.startX) <= 4) return;
+		drag.active = true;
+		const fraction = fractionAt(event.clientX);
+		if (fraction !== null) setDragIndex(fraction);
+	};
 
 	// Arm the thumb transition one frame after mount: the first paint must
 	// already sit on the active segment (no slide-in from index 0).
@@ -149,7 +210,7 @@ export function Segmented<T extends string>({
 		return () => window.removeEventListener("resize", measure);
 	}, [labelKey]);
 
-	const thumbIndex = disabled ? activeIndex : (hoverIndex ?? activeIndex);
+	const thumbIndex = disabled ? activeIndex : (dragIndex ?? hoverIndex ?? activeIndex);
 
 	/** Move by `delta` with wraparound, keeping focus on the new segment. */
 	const move = (delta: number): void => {
@@ -183,18 +244,25 @@ export function Segmented<T extends string>({
 	return (
 		<div
 			ref={rootRef}
-			className={`gui-seg${iconOnly ? " gui-seg--icon" : ""}${armed ? " gui-seg--armed" : ""}${shake ? " gui-seg--shake" : ""}${className ? ` ${className}` : ""}`}
+			className={`gui-seg${iconOnly ? " gui-seg--icon" : ""}${armed ? " gui-seg--armed" : ""}${dragIndex !== null ? " gui-seg--dragging" : ""}${shake ? " gui-seg--shake" : ""}${className ? ` ${className}` : ""}`}
 			role="radiogroup"
 			aria-label={ariaLabel}
 			aria-disabled={disabled || undefined}
 			style={{ "--seg-count": options.length, "--seg-index": thumbIndex } as CSSProperties}
-			onPointerLeave={() => setHoverIndex(null)}
+			onPointerLeave={() => {
+				if (!dragRef.current) setHoverIndex(null);
+			}}
+			onPointerMove={onDragPointerMove}
+			onPointerUp={onDragPointerUp}
+			onPointerCancel={cancelDrag}
+			onLostPointerCapture={cancelDrag}
 			onKeyDown={onKeyDown}
 			// The TRACK presses, not the segments: a finger lands on the control,
 			// and shrinking one segment inside its own row would fight the thumb
 			// that is sliding under it. `docs/mobile-design.md` §5.2 names this as
-			// the segmented control's one exception.
-			{...pressableProps({ disabled })}
+			// the segmented control's one exception. The press callback also
+			// arms the thumb drag (see onDragPointerDown).
+			{...pressableProps({ disabled, onPointerDown: onDragPointerDown })}
 		>
 			<span className="gui-seg-thumb" aria-hidden onAnimationEnd={onShakeEnd} />
 			{options.map((o, i) => {
@@ -221,6 +289,10 @@ export function Segmented<T extends string>({
 						}}
 						onBlur={() => setHoverIndex(null)}
 						onClick={() => {
+							if (suppressClickRef.current) {
+								suppressClickRef.current = false;
+								return;
+							}
 							if (!disabled) onChange(o.value);
 						}}
 					>
