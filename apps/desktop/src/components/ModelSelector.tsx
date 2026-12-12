@@ -7,12 +7,13 @@ import { Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { ThinkingLevel } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { matchesModelQuery } from "../lib/fuzzy-model-match";
 import { tapFeedback } from "../lib/haptic";
 import { reportRequestFailure } from "../lib/report-request-failure";
 import { setSessionModel } from "../lib/rpc-commands";
+import { useSlidingThumb } from "../lib/use-sliding-thumb";
 import { ModelBrandIcon } from "./model-brand-icon";
 import { ThinkingSection } from "./ThinkingSelector";
 
@@ -576,7 +577,6 @@ export function ModelSelector({
 		setRowBudget(MODEL_LIST_INITIAL_ROWS);
 	}, [filter]);
 	const railRef = useRef<HTMLDivElement | null>(null);
-	const thumbRef = useRef<HTMLSpanElement | null>(null);
 	// Provider rows for the rail, from the UNFILTERED catalog and in catalog
 	// order: the rail is navigation, not a report, so it needs one entry per
 	// provider plus a sample model id to pick that provider's brand mark.
@@ -596,40 +596,21 @@ export function ModelSelector({
 	}, [providers, filter]);
 	// Sliding highlight (magpie rail parity): ONE wash travels between rail rows
 	// instead of a second row lighting up, so switching filters reads as a move.
-	// Both axes and both sizes come from the active row itself: `offsetLeft` /
-	// `offsetTop` are measured against the rail's padding box (the thumb's own
-	// containing block) and are already scroll-independent, because the thumb
-	// scrolls with the content it marks. A hardcoded `left: 5px` was the bug
-	// behind "the highlight isn't centred on the icon" — it assumed the row
-	// starts at the padding edge, so the wash sat 3px left of every mark.
-	const placeThumb = useCallback((): void => {
-		const rail = railRef.current;
-		const thumb = thumbRef.current;
-		if (!rail || !thumb) return;
-		const active = rail.querySelector<HTMLElement>("[data-rail-active]");
-		if (!active) {
-			thumb.style.opacity = "0";
-			return;
-		}
-		thumb.style.opacity = "1";
-		thumb.style.width = `${active.offsetWidth}px`;
-		thumb.style.height = `${active.offsetHeight}px`;
-		thumb.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
-	}, []);
+	// The shared hook measures both axes and both sizes from the active row
+	// itself — a hardcoded `left: 5px` was the bug behind "the highlight isn't
+	// centred on the icon" (it assumed the row starts at the padding edge).
 	// The popup portal mounts the menu in a later pass than this component's
-	// layout effect, so the effect alone would leave the thumb unpainted on the
-	// first open: the rail ref measures the moment its rows exist.
+	// layout effect, so the hook's ref callback re-measures the moment the
+	// rail's rows exist (see useSlidingThumb.setRoot).
+	const { setRoot: setThumbRoot, thumbRef, place: placeThumb, onScroll: placeThumbOnScroll } = useSlidingThumb(filter);
 	const setRail = useCallback(
 		(el: HTMLDivElement | null): void => {
 			railRef.current = el;
 			railScrollRef.current = el;
-			if (el) placeThumb();
+			setThumbRoot(el);
 		},
-		[placeThumb],
+		[setThumbRoot],
 	);
-	useLayoutEffect(() => {
-		placeThumb();
-	}, [placeThumb, filter, providers]);
 	// Rail name tip: drawn BESIDE the icon rather than by the browser, because a
 	// native tooltip lands under the pointer and covers the icon below it. The
 	// first hover in a while waits 450ms, then moving to a neighbour is instant;
@@ -1050,7 +1031,7 @@ export function ModelSelector({
 					>
 						{/* One thumb for the whole rail: it slides to the active row so
 						 * the selection reads as a position, not a fresh highlight. */}
-						<span className="gui-model-rail-thumb" ref={thumbRef} aria-hidden="true" />
+						<span className="gui-slide-thumb gui-model-rail-thumb" ref={thumbRef} aria-hidden="true" />
 						<button
 							type="button"
 							role="option"
@@ -1058,6 +1039,7 @@ export function ModelSelector({
 							aria-label={t("settings.allModels")}
 							data-rail-key="all"
 							data-rail-active={filter === "all" ? "" : undefined}
+							data-thumb-active={filter === "all" ? "" : undefined}
 							className={`gui-model-rail-item${filter === "all" ? " gui-model-rail-item--on" : ""}`}
 							onPointerEnter={e => showRailTip(e.currentTarget, false)}
 							onPointerLeave={hideRailTip}
@@ -1079,6 +1061,7 @@ export function ModelSelector({
 							aria-label={t("settings.favoriteModels")}
 							data-rail-key="fav"
 							data-rail-active={filter === "fav" ? "" : undefined}
+							data-thumb-active={filter === "fav" ? "" : undefined}
 							className={`gui-model-rail-item${filter === "fav" ? " gui-model-rail-item--on" : ""}`}
 							onPointerEnter={e => showRailTip(e.currentTarget, false)}
 							onPointerLeave={hideRailTip}
@@ -1105,6 +1088,7 @@ export function ModelSelector({
 									aria-label={group.provider}
 									data-rail-key={group.provider}
 									data-rail-active={on ? "" : undefined}
+									data-thumb-active={on ? "" : undefined}
 									className={`gui-model-rail-item${on ? " gui-model-rail-item--on" : ""}`}
 									onPointerEnter={e => showRailTip(e.currentTarget, false)}
 									onPointerLeave={hideRailTip}

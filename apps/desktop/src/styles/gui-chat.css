@@ -3428,6 +3428,9 @@ body.gui-resizing .gui-pane-right {
 }
 
 .gui-settings-nav-scroll {
+	position: relative;
+	--slide-thumb-bg: var(--color-accent-soft);
+	--slide-thumb-radius: var(--radius-md);
 	min-height: 0;
 	flex: 1;
 	overflow-y: auto;
