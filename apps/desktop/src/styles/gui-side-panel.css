@@ -4582,6 +4582,18 @@ html.gui-vt-bot-pin .gui-bot-list {
 	align-items: center;
 	gap: 4px;
 	margin: 0 0 8px;
+	/* DS page header: plain "< title" text, not a pill button. */
+	padding: 4px 2px;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.bm-pane-back:hover {
+	background: transparent;
 }
 
 /* Narrow/desktop sheet chrome: cap height; width follows SessionsSheet (.ss-card). */

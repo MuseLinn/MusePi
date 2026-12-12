@@ -149,6 +149,7 @@ export function BotManagePages({
 	onOpenMemorySummary,
 	permissionSection,
 	computerSection,
+	settingsIdentity,
 }: {
 	bot: BotManageIdentity;
 	rpc: BotManageRpc;
@@ -172,6 +173,8 @@ export function BotManagePages({
 	 *  on the first page) after the identity card, computer entry last. */
 	permissionSection?: ReactNode;
 	computerSection?: ReactNode;
+	/** Settings-page identity card (host face); absent = tinted disc fallback. */
+	settingsIdentity?: ReactNode;
 }): ReactNode {
 	const [memory, setMemory] = useState<MemoryView | null>(null);
 	const [notes, setNotes] = useState<KnowledgeNote[] | null>(null);
@@ -818,19 +821,21 @@ export function BotManagePages({
 		return (
 			<div className="bm-page" data-bot-manage-page="settings">
 				{/* Identity card (DS settings head): face disc, name, role · main. */}
-				<div className="bm-settings-id">
-					<span className="bm-disc" style={tint ? { background: tint } : undefined} aria-hidden>
-						{[...bot.name][0] ?? "?"}
-					</span>
-					<div className="bm-settings-id-copy">
-						<div className="bm-settings-id-name">{bot.name}</div>
-						<div className="bm-settings-id-sub">
-							{[bot.title?.trim(), bot.main === true ? t("agents.botsMain") : null]
-								.filter((part): part is string => Boolean(part))
-								.join(" · ")}
+				{settingsIdentity ?? (
+					<div className="bm-settings-id">
+						<span className="bm-disc" style={tint ? { background: tint } : undefined} aria-hidden>
+							{[...bot.name][0] ?? "?"}
+						</span>
+						<div className="bm-settings-id-copy">
+							<div className="bm-settings-id-name">{bot.name}</div>
+							<div className="bm-settings-id-sub">
+								{[bot.title?.trim(), bot.main === true ? t("agents.botsMain") : null]
+									.filter((part): part is string => Boolean(part))
+									.join(" · ")}
+							</div>
 						</div>
 					</div>
-				</div>
+				)}
 				<section className="bm-section">
 					<div className="bm-section-label">{t("agents.botSettingsProfile")}</div>
 					<div className="bm-card">

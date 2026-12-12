@@ -401,6 +401,34 @@ describe("bot lane policy", () => {
 		}
 	}, 30000);
 
+	it("code mode lifts the lane denylist for that bot's session only", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "codemode", name: "Codemode", codeMode: true }, agentDir);
+		writeBot({ id: "plain", name: "Plain" }, agentDir);
+
+		const coder =
+			host.get((await host.createSession({ botId: "codemode", modelPattern: "mock/mock-model" })).sessionId) ??
+			(() => {
+				throw new Error("code-mode bot session did not boot");
+			})();
+		const coderTools = new Set(coder.agentSession.getEnabledToolNames());
+		for (const name of ["task", "workflow", "send_message", "list_agents", "check_inbox"]) {
+			expect(coderTools.has(name)).toBe(true);
+		}
+		// The bot's own surface is still there alongside the coding tools.
+		expect(coderTools.has("delegate_bot")).toBe(true);
+
+		const plain =
+			host.get((await host.createSession({ botId: "plain", modelPattern: "mock/mock-model" })).sessionId) ??
+			(() => {
+				throw new Error("plain bot session did not boot");
+			})();
+		const plainTools = new Set(plain.agentSession.getEnabledToolNames());
+		for (const name of ["task", "workflow", "send_message"]) {
+			expect(plainTools.has(name)).toBe(false);
+		}
+	}, 30000);
+
 	it("gives a bot identity memory and keeps it on after a fresh host resume", async () => {
 		const { host, agentDir } = await hostForTest();
 		writeBot({ id: "remembering", name: "Remembering" }, agentDir);

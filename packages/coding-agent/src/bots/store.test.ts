@@ -30,6 +30,16 @@ describe("bots store", () => {
 		expect(readBot("nobody", tempAgentDir())).toBeNull();
 	});
 
+	it("round-trips codeMode tri-state: absent stays absent, false stays false", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "on", name: "On", codeMode: true }, agentDir);
+		writeBot({ id: "off", name: "Off", codeMode: false }, agentDir);
+		writeBot({ id: "unset", name: "Unset" }, agentDir);
+		expect(readBot("on", agentDir)?.codeMode).toBe(true);
+		expect(readBot("off", agentDir)?.codeMode).toBe(false);
+		expect(readBot("unset", agentDir)?.codeMode).toBeUndefined();
+	});
+
 	it("lists every bot directory, ignoring non-directories", () => {
 		const agentDir = tempAgentDir();
 		writeBot({ id: "marvin", name: "Marvin" }, agentDir);

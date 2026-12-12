@@ -552,6 +552,30 @@ export function BotManagePane({
 		</header>
 	);
 
+	/** Settings-page identity card with the real face (the shared pages fall
+	 *  back to a tinted disc on hosts without the orb kit). */
+	const settingsIdentity = (
+		<div className="bm-settings-id">
+			<AgentAvatar
+				state="listening"
+				size={44}
+				seed={face.seed}
+				preset={face.preset}
+				style={face.style}
+				tint={tintColor}
+				photoSrc={photoSrc}
+			/>
+			<div className="bm-settings-id-copy">
+				<div className="bm-settings-id-name">{bot.name}</div>
+				<div className="bm-settings-id-sub">
+					{[bot.title?.trim(), bot.main === true ? t("agents.botsMain") : null]
+						.filter((part): part is string => Boolean(part))
+						.join(" · ")}
+				</div>
+			</div>
+		</div>
+	);
+
 	/** Permission on the first page (DS parity): the tiers and the decision
 	 *  history ride the details home instead of owning a tab. */
 	const permissionSection = (
@@ -756,6 +780,7 @@ export function BotManagePane({
 								onOpenMemorySummary={() => setMemoryDialogOpen(true)}
 								permissionSection={permissionSection}
 								computerSection={computerSection}
+								settingsIdentity={settingsIdentity}
 								modelField={modelField}
 								presetField={presetField}
 								workspaceField={workspaceField}

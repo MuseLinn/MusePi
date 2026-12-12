@@ -200,6 +200,10 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	if (identity.permission !== undefined && BOT_PERMISSIONS.has(identity.permission)) {
 		picked.permission = identity.permission;
 	}
+	// `codeMode` is tri-state (absent = follow the global default), so BOTH
+	// booleans persist as-is — unlike the true-only flags below, `false` here
+	// is a deliberate pin against a global default of on.
+	if (typeof identity.codeMode === "boolean") picked.codeMode = identity.codeMode;
 	// Booleans are written as-is; only a real `true` is stored, so an old file
 	// and an unpinned bot read the same.
 	if (identity.pinned === true) picked.pinned = true;
@@ -245,6 +249,7 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	// 而不是让整份身份读失败。
 	const permission = typeof value.permission === "string" ? value.permission : undefined;
 	if (permission !== undefined && BOT_PERMISSIONS.has(permission)) identity.permission = permission as BotPermission;
+	if (typeof value.codeMode === "boolean") identity.codeMode = value.codeMode;
 	if (value.pinned === true) identity.pinned = true;
 	if (value.main === true) identity.main = true;
 	if (value.hidden === true) identity.hidden = true;
