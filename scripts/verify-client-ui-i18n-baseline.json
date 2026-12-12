@@ -22,7 +22,7 @@
   "apps/desktop/src/components/SketchPad.tsx": 1,
   "apps/desktop/src/components/TerminalPanel.tsx": 4,
   "apps/desktop/src/components/TimelineOverview.tsx": 2,
-  "apps/desktop/src/components/TrajectoryView.tsx": 10,
+  "apps/desktop/src/plugins/panel-trajectory/TrajectoryView.tsx": 10,
   "apps/desktop/src/components/UpdateToast.tsx": 2,
   "apps/desktop/src/components/WidgetEditor.tsx": 2,
   "apps/desktop/src/components/WorkStatusOrb.tsx": 1,

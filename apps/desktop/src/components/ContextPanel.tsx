@@ -134,7 +134,6 @@ import { SplitterGrip } from "./SplitterGrip";
 import { SubagentAvatar } from "./SubagentAvatar";
 import { SubagentPanel, SubagentSessionView } from "./SubagentPanel";
 import { SurfaceTabStripSortable } from "./surface-tabs";
-import { TrajectoryView } from "./TrajectoryView";
 
 /** Electron <webview> tag (managed browser peer, mounted by
  *  ManagedBrowserHost): the DOM element exposes loadURL/executeJavaScript/etc.
@@ -1506,6 +1505,7 @@ export function ContextPanel({
 	const gitComponent = selectPanelTabComponent(extTabs, "git");
 	const jobsComponent = selectPanelTabComponent(extTabs, "jobs");
 	const reviewComponent = selectPanelTabComponent(extTabs, "review");
+	const trajectoryComponent = selectPanelTabComponent(extTabs, "trajectory");
 	const primarySurfaces = SURFACES.filter(
 		surface =>
 			surface.group === "primary" &&
@@ -1514,7 +1514,8 @@ export function ContextPanel({
 			(surface.id !== "notes" || notesComponent !== undefined) &&
 			(surface.id !== "artifacts" || artifactsComponent !== undefined) &&
 			(surface.id !== "git" || gitComponent !== undefined) &&
-			(surface.id !== "review" || reviewComponent !== undefined),
+			(surface.id !== "review" || reviewComponent !== undefined) &&
+			(surface.id !== "trajectory" || trajectoryComponent !== undefined),
 	);
 	// Session-scoped surfaces (context / trajectory / agents) stay listed while
 	// the welcome scene owns the panel — an entry that names what is there beats
@@ -1800,22 +1801,38 @@ export function ContextPanel({
 			 * parity): its root is a flex-1 column with its own scroll list —
 			 * a scroll-wrapper + percentage-height chain lets that nested
 			 * list inflate to content height and escape the chat card. */
-			<TrajectoryView
-				entries={snap?.entries ?? []}
-				fullEntries={overviewEntries ?? null}
-				pathEntries={pathEntries ?? null}
-				fullLoading={overviewLoading}
-				fullError={overviewError}
-				onLoadOlderHistory={onLoadOlderHistory}
-				modelId={snap?.state?.model?.id}
-				roundDurations={snap?.roundDurations}
-				onJumpToEntry={onJumpToEntry}
-				leafId={leafId}
-				activePathIds={activePathIds}
-				onBranchTo={onBranchTo}
-				onSwitchTo={onSwitchTo}
-				onForkAt={onForkAt}
-			/>
+			trajectoryComponent ? (
+				<SlotComponentMount
+					item={trajectoryComponent}
+					rpc={rpc}
+					sessionId={snap?.sessionId}
+					cwd={cwd}
+					panelTab={bodyTab ?? undefined}
+					trajectory={{
+						entries: snap?.entries ?? [],
+						fullEntries: overviewEntries ?? null,
+						pathEntries: pathEntries ?? null,
+						fullLoading: overviewLoading,
+						fullError: overviewError,
+						onLoadOlderHistory,
+						modelId: snap?.state?.model?.id,
+						roundDurations: snap?.roundDurations,
+						onJumpToEntry,
+						leafId,
+						activePathIds,
+						onBranchTo,
+						onSwitchTo,
+						onForkAt,
+					}}
+				/>
+			) : (
+				<div className="gui-pane-tab-empty">
+					<span className="gui-pane-tab-empty-icon">
+						<Icon name="list-unordered" />
+					</span>
+					<p className="gui-pane-tab-empty-title">{t("tools.bundlePluginDisabled")}</p>
+				</div>
+			)
 		) : bodyView === "agent" ? (
 			/* Subagent session tab: the drawer's live transcript + chat promoted
 			 * to a first-class panel tab. Resolved by tab identity (the agent

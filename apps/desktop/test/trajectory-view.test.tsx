@@ -4,9 +4,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TimelineOverview } from "../src/components/TimelineOverview";
-import { TrajectoryView, TreeNodeRow } from "../src/components/TrajectoryView";
 import { buildTrajectoryTree } from "../src/components/trajectory-data";
 import type { MessageTreeNode } from "../src/lib/message-tree";
+import { TrajectoryView, TreeNodeRow } from "../src/plugins/panel-trajectory/TrajectoryView";
 
 const roots = new Set<Root>();
 afterEach(async () => {

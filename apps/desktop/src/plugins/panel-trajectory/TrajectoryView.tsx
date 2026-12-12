@@ -8,7 +8,17 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { timeFormatOptions } from "../lib/appearance";
+import { FadeScroll } from "../../components/FadeScroll";
+import { durationText, TimelineOverview, type TimelineRange } from "../../components/TimelineOverview";
+import { turnEndEventOf, turnUserEventOf } from "../../components/TurnMapCanvas";
+import {
+	isTrajectoryEventInRange,
+	type RoundDurationMap,
+	type TrajectoryEvent,
+	trajectoryTurnKey,
+} from "../../components/trajectory-data";
+import { createTrajectoryDeriveCache, deriveTrajectoryTree } from "../../components/trajectory-derive";
+import { timeFormatOptions } from "../../lib/appearance";
 import {
 	buildMessageTree,
 	flattenMessageTree,
@@ -17,17 +27,7 @@ import {
 	treeKindOf,
 	treeTextOf,
 	treeToolNameOf,
-} from "../lib/message-tree";
-import { FadeScroll } from "./FadeScroll";
-import { durationText, TimelineOverview, type TimelineRange } from "./TimelineOverview";
-import { turnEndEventOf, turnUserEventOf } from "./TurnMapCanvas";
-import {
-	isTrajectoryEventInRange,
-	type RoundDurationMap,
-	type TrajectoryEvent,
-	trajectoryTurnKey,
-} from "./trajectory-data";
-import { createTrajectoryDeriveCache, deriveTrajectoryTree } from "./trajectory-derive";
+} from "../../lib/message-tree";
 
 /** 令牌数紧凑化(1.2k / 45.6k / 1.8M)——与 transcript usage 行同语感。 */
 function fmtTokens(n: number): string {

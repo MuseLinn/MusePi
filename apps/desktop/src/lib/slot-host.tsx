@@ -136,6 +136,7 @@ import * as ReactDOMClient from "react-dom/client";
 import type { ChatViewProps } from "../components/ChatView";
 import type { ComposerProps } from "../components/Composer";
 import type { ContextPanel } from "../components/ContextPanel";
+import type { RoundDurationMap } from "../components/trajectory-data";
 import type { SessionArtifactFile } from "./artifact-index";
 import {
 	type ChainOwnerContext,
@@ -913,6 +914,25 @@ export interface SlotComponentProps {
 		reviewRequest?: { path: string; nonce: number } | null;
 		onOpenFile?(path: string): void;
 	};
+	/** Host-owned trajectory inputs (panel.tab.trajectory): the entry window,
+	 *  older-history paging and branch-navigation callbacks all live in the
+	 *  host session store / ChatView wiring. */
+	trajectory?: {
+		entries?: readonly unknown[];
+		fullEntries?: readonly unknown[] | null;
+		pathEntries?: readonly unknown[] | null;
+		fullLoading?: boolean;
+		fullError?: boolean;
+		onLoadOlderHistory?: () => void;
+		modelId?: string;
+		roundDurations?: RoundDurationMap;
+		onJumpToEntry?: (entryId: string) => void;
+		leafId?: string | null;
+		activePathIds?: ReadonlySet<string>;
+		onBranchTo?(id: string): void;
+		onSwitchTo?(id: string): void;
+		onForkAt?(id: string): void;
+	};
 	/** Shared token formatter so plugin readouts match the host transcript. */
 	formatTokens?: (value: number) => string;
 	/** Settings read/write proxy bound to this extension's keys
@@ -1487,6 +1507,7 @@ export function SlotComponentMount({
 	artifacts,
 	jobs,
 	review,
+	trajectory,
 	node,
 	turn,
 	sessionInfo,
@@ -1529,6 +1550,8 @@ export function SlotComponentMount({
 	jobs?: SlotComponentProps["jobs"];
 	/** Host-owned turn-review inputs (panel.tab.review only). */
 	review?: SlotComponentProps["review"];
+	/** Host-owned trajectory inputs (panel.tab.trajectory only). */
+	trajectory?: SlotComponentProps["trajectory"];
 	/** conversation.chat.node slot 节点上下文: 命中
 	 *  kind 的组件收到它,可用 node.children 增强或完全自绘。 */
 	node?: SlotComponentProps["node"];
@@ -1735,6 +1758,7 @@ export function SlotComponentMount({
 		artifacts,
 		jobs,
 		review,
+		trajectory,
 		formatTokens: fmtTokens,
 		node,
 		turn,

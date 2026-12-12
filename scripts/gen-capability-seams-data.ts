@@ -303,6 +303,14 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 	},
 	{
 		kind: "slot",
+		domain: "Cordis 轨迹面板",
+		anchor: [{ pkg: "musepi-panel-trajectory", path: "index.ts" }, "（`panel.tab.trajectory`）"],
+		declaration: [
+			"同文件头部；宿主经 `trajectory` 通道注入 entries 窗口、历史分页与分支导航回调，turn-map 数据派生仍由宿主 lib 共享，停用即移除入口、无宿主备用面",
+		],
+	},
+	{
+		kind: "slot",
 		domain: "Cordis 设置外壳",
 		anchor: [{ pkg: "musepi-settings-shell", path: "index.ts" }, "（`settings.shell`）"],
 		declaration: [

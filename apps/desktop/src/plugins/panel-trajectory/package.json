@@ -1,0 +1,13 @@
+{
+	"name": "musepi-panel-trajectory",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Trajectory panel surface: session timeline and branch tree with history paging.",
+	"type": "module",
+	"musepi": {
+		"icon": "🧭",
+		"label": "MusePi Trajectory Panel",
+		"description": "The right-panel trajectory surface: session timeline, branch tree and history paging.",
+		"extensions": ["./index.ts"]
+	}
+}

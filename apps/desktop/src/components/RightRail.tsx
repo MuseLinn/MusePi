@@ -126,6 +126,7 @@ export function RightRail({
 	const gitAvailable = selectPanelTabComponent(extTabs, "git") !== undefined;
 	const jobsAvailable = selectPanelTabComponent(extTabs, "jobs") !== undefined;
 	const reviewAvailable = selectPanelTabComponent(extTabs, "review") !== undefined;
+	const trajectoryAvailable = selectPanelTabComponent(extTabs, "trajectory") !== undefined;
 	// 注册表顺序 → 渲染项（过滤隐藏与 has-content 不可见；未知/扩展追加在尾）
 	// tertiary surfaces are tab hosts opened by their owner (e.g. one agent's
 	// session tab), never rail entries.
@@ -140,6 +141,7 @@ export function RightRail({
 			if (id === "git" && !gitAvailable) continue;
 			if (id === "jobs" && !jobsAvailable) continue;
 			if (id === "review" && !reviewAvailable) continue;
+			if (id === "trajectory" && !trajectoryAvailable) continue;
 			if (hiddenSet.has(id)) continue;
 			if (!surfaceVisible(s, ctx)) continue;
 			ordered.push({ id, s });
@@ -152,6 +154,7 @@ export function RightRail({
 			if (s.id === "git" && !gitAvailable) continue;
 			if (s.id === "jobs" && !jobsAvailable) continue;
 			if (s.id === "review" && !reviewAvailable) continue;
+			if (s.id === "trajectory" && !trajectoryAvailable) continue;
 			if (!order.includes(s.id) && !hiddenSet.has(s.id) && surfaceVisible(s, ctx)) {
 				ordered.push({ id: s.id, s });
 			}
@@ -167,6 +170,7 @@ export function RightRail({
 		gitAvailable,
 		jobsAvailable,
 		reviewAvailable,
+		trajectoryAvailable,
 	]);
 	const hiddenItems = useMemo(() => {
 		const out: Array<{ id: string; s: SurfaceDescriptor }> = [];
@@ -179,7 +183,8 @@ export function RightRail({
 				(id !== "artifacts" || artifactsAvailable) &&
 				(id !== "git" || gitAvailable) &&
 				(id !== "jobs" || jobsAvailable) &&
-				(id !== "review" || reviewAvailable)
+				(id !== "review" || reviewAvailable) &&
+				(id !== "trajectory" || trajectoryAvailable)
 			)
 				out.push({ id, s });
 		}
@@ -192,6 +197,7 @@ export function RightRail({
 		gitAvailable,
 		jobsAvailable,
 		reviewAvailable,
+		trajectoryAvailable,
 	]);
 
 	// Only launchable extension tabs render as primary items after the built-ins.

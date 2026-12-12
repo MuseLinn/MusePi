@@ -29,7 +29,12 @@ import {
 	treeKindOf,
 	treeTextOf,
 } from "../lib/message-tree";
-import { computeTreeGraph, TreeGutter, TreeNodeRow, treeGutterGeometry } from "./TrajectoryView";
+import {
+	computeTreeGraph,
+	TreeGutter,
+	TreeNodeRow,
+	treeGutterGeometry,
+} from "../plugins/panel-trajectory/TrajectoryView";
 
 /** Empty tree for the closed panel (P1-12): the component stays mounted,
  *  but with the panel closed the tree/filter/full render must not run on

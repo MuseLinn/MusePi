@@ -1403,6 +1403,11 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"slot": "panel.tab.review",
 				"source": "apps/desktop/src/plugins/panel-review/index.ts",
 				"plugin": "musepi-panel-review"
+			},
+			{
+				"slot": "panel.tab.trajectory",
+				"source": "apps/desktop/src/plugins/panel-trajectory/index.ts",
+				"plugin": "musepi-panel-trajectory"
 			}
 		]
 	},

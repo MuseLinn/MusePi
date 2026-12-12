@@ -1,8 +1,8 @@
 import "./dom-shim";
 import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TreeNodeRow } from "../src/components/TrajectoryView";
 import type { MessageTreeNode } from "../src/lib/message-tree";
+import { TreeNodeRow } from "../src/plugins/panel-trajectory/TrajectoryView";
 
 /**
  * 分支树行悬停操作的 kind 分派契约。
