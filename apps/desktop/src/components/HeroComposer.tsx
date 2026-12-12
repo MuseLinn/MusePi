@@ -7,6 +7,7 @@ import { templateTabForChip } from "@musepi/client-core/src/lib/creation";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 import { isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
+import type { SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
 import {
 	composeDisplayContextPrompt,
 	createChatQuoteContext,
@@ -15,6 +16,7 @@ import {
 	messageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
 import { WelcomeBackdrop } from "@musepi/client-ui-brand/welcome-backdrop";
+import { FocusButton, VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
 import {
 	ConnectorChip,
@@ -22,6 +24,7 @@ import {
 	nextSelection,
 	useConnectors,
 } from "@musepi/client-ui-composer/src/composer/connector-panel";
+import { DesignStyleSelect } from "@musepi/client-ui-composer/src/composer/design-styles";
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
@@ -46,13 +49,17 @@ import {
 	useAttachments,
 } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { useComposerIntake } from "@musepi/client-ui-composer/src/composer/use-composer-intake";
+import { lookupSessionTitle, useComposerMarks } from "@musepi/client-ui-composer/src/composer/use-composer-marks";
 import { useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
+import { useDictation } from "@musepi/client-ui-composer/src/composer/use-dictation";
 import {
 	attachPaste,
 	isLongPastedText,
 	saveEditedPaste,
 	useLongTextPaste,
 } from "@musepi/client-ui-composer/src/composer/use-long-text-paste";
+import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
+import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice-setup";
 import { HeightMorph, Icon, modLabel, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import { Plus as PlusIcon, X as XIcon } from "lucide";
@@ -80,7 +87,6 @@ import {
 	SUGGESTIONS_COLLAPSED_COUNT,
 } from "../lib/suggestions";
 import { clampThinkingChipLevel } from "../lib/thinking-chip";
-import type { SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
 import {
 	readWelcomeGreeting,
 	resolveWelcomeGreeting,
@@ -95,17 +101,11 @@ import {
 	type CreationRailHandle,
 	type CreationRailState,
 } from "./CreationModeRow";
-import { FocusButton, VoiceButton } from "./composer/action-buttons";
 import { attachmentChipActions } from "./composer/chip-actions";
 import { CompletionMenus } from "./composer/completion-menus";
-import { DesignStyleSelect } from "./composer/design-styles";
 import { DesignSystemRail } from "./composer/design-system-rail";
 import { TemplateRail } from "./composer/template-rail";
 import { useCompletion } from "./composer/use-completion";
-import { lookupSessionTitle, useComposerMarks } from "./composer/use-composer-marks";
-import { useDictation } from "./composer/use-dictation";
-import { VoiceOverlays } from "./composer/voice-overlays";
-import { useVoiceSetupGate } from "./composer/voice-setup";
 import { autosize } from "./composer-autosize";
 import { MemoryModeChip, type SessionMemoryMode } from "./MemoryModePicker";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";

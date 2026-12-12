@@ -2,7 +2,6 @@ import type { RpcClient } from "@musepi/client-core";
 import { applyDictationPostprocess, shouldSkipEnhance } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { registerGlobalDictationTarget } from "@musepi/client-core/src/lib/global-dictation-target";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import {
 	cancelActiveDictation,
 	evaluateSubmitTrigger,
@@ -10,6 +9,7 @@ import {
 	type SttSubmitTrigger,
 	startDictationOpts,
 } from "@musepi/client-core/src/lib/voice";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * Dictation lifecycle: idle → recording → transcribing → (insert | error).

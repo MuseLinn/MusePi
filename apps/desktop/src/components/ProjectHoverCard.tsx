@@ -3,7 +3,7 @@ import { Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, ReactNode } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 
 /**
  * 项目行悬浮卡:一张项目条目能看全它名下的每个目录。

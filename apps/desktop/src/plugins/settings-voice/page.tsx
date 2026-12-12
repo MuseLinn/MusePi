@@ -30,20 +30,10 @@ import {
 import { TriangleAlert as TriangleAlertIconData, Volume2 as Volume2IconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import "../../i18n/voice";
+import "@musepi/client-ui-composer/src/i18n-voice";
 import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
-import { SchemaTabSection } from "@musepi/client-ui-settings-form";
-import { VoiceButton } from "../../components/composer/action-buttons";
-import { SpeakerEnrollment } from "../../components/composer/speaker-enrollment";
-import { VoiceOverlays } from "../../components/composer/voice-overlays";
-import { MockComposer, MockConversationPreview, MockUserRow } from "../../components/MockConversationPreview";
-import { VoiceInputDevicePicker } from "../../components/VoiceInputDevicePicker";
-import { useAvatarPreference } from "../../lib/avatar-preference";
 import { applyDictationPostprocess } from "@musepi/client-core/src/lib/dictation-postprocess";
-import { useConfirm } from "../../lib/prompt-dialog";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
-import { useExtensionRegistry } from "../../lib/slot-host";
 import {
 	createIncrementalSpeaker,
 	getVoiceInputDevice,
@@ -52,6 +42,16 @@ import {
 	startDictationOpts,
 	type VoiceActivity,
 } from "@musepi/client-core/src/lib/voice";
+import { VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
+import { SpeakerEnrollment } from "@musepi/client-ui-composer/src/composer/speaker-enrollment";
+import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
+import { Icon } from "@musepi/client-ui-primitives";
+import { SchemaTabSection } from "@musepi/client-ui-settings-form";
+import { MockComposer, MockConversationPreview, MockUserRow } from "../../components/MockConversationPreview";
+import { VoiceInputDevicePicker } from "../../components/VoiceInputDevicePicker";
+import { useAvatarPreference } from "../../lib/avatar-preference";
+import { useConfirm } from "../../lib/prompt-dialog";
+import { useExtensionRegistry } from "../../lib/slot-host";
 import { DictationHistorySettings } from "./dictation-history";
 import { DictationPipelineSettings } from "./dictation-pipeline";
 import { GlobalDictationSettings } from "./global-dictation";
@@ -88,7 +88,7 @@ function formatBytes(n: number): string {
 
 /** Per-tier presentation metadata (openchamber model-card parity): size
  *  mirrors the daemon registry's download footprint; badge/desc are
- *  humanized one-liners (i18n keys registered by i18n/voice.ts — the
+ *  humanized one-liners (i18n keys registered by ui-composer's i18n-voice — the
  *  English sentence IS the key, matching the core map's contract). Local UI
  *  data only — the wire row stays { key, label, cached }. Kept in sync with
  *  composer/voice-setup.tsx SIZE_HINTS (STT half). */

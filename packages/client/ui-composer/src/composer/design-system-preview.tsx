@@ -1,10 +1,10 @@
 import { t } from "@musepi/client-core";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import type { DesignSystemEntry } from "@musepi/client-ui-composer/src/composer/use-design-systems";
 import { designSystemLabel } from "@musepi/client-ui-composer/src/composer/use-design-systems";
 import { resolveBorder, resolveTokenOrHost } from "@musepi/collab-proto/design-tokens";
 import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useTwoPhaseEnter } from "../../lib/use-two-phase-enter";
 
 /**
  * 设计体系预览卡的共享渲染件（M3.7b §3.3）：DesignStyleSelect 浮动菜单

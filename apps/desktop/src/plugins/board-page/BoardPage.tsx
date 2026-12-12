@@ -51,7 +51,7 @@ import {
 	upgradeSampleWidget,
 } from "../../lib/board-model";
 import { tapFeedback } from "../../lib/haptic";
-import { useTwoPhaseEnter } from "../../lib/use-two-phase-enter";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { morphSurfaceBack, morphSurfaceFrom, surfaceName } from "../../lib/view-transition";
 
 /**

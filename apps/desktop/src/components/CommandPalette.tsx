@@ -12,7 +12,7 @@ import { tapFeedback } from "../lib/haptic";
 import { matchSettingRows, useSettingSearchRows } from "../lib/settings-search";
 import { useFocusTrap } from "../lib/use-focus-trap";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { navGroups } from "../plugins/settings-shell/SettingsNav";
 import { MENU_ANIM_MS } from "./MenuPopup";
 import { ScrollEdgeBlur } from "./ScrollEdgeBlur";

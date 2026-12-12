@@ -20,9 +20,9 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { isSttDownloadEvent, type SttModelStatusResponse } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { pushActionToast } from "../../lib/action-toast";
 
 /** Size hints mirror stt/models.ts `sizeHint` (local UI data; the wire row
  *  stays { key, label, cached }). Kept in sync with plugins/settings-voice/page.tsx

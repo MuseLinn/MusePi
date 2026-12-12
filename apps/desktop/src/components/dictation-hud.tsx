@@ -1,4 +1,8 @@
 import { setLocale, t, tLoose } from "@musepi/client-core";
+import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
+import { sfxFor } from "@musepi/client-core/src/lib/sfx";
+import { DotLevelMeter } from "@musepi/client-ui-composer/src/composer/DotLevelMeter";
+import { TextMorph } from "@musepi/client-ui-composer/src/composer/TextMorph";
 import { HeightMorph } from "@musepi/client-ui-primitives";
 import {
 	TriangleAlert as AlertIcon,
@@ -9,10 +13,6 @@ import {
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { useEffect, useState } from "react";
-import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
-import { sfxFor } from "@musepi/client-core/src/lib/sfx";
-import { DotLevelMeter } from "./DotLevelMeter";
-import { TextMorph } from "./TextMorph";
 
 export type DictationPhase = "hidden" | "recording" | "downloading" | "transcribing" | "inserting" | "done" | "error";
 

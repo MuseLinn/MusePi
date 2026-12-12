@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildSessionTitleMap } from "./use-composer-marks";
+import { buildSessionTitleMap } from "@musepi/client-ui-composer/src/composer/use-composer-marks";
 
 /** The regression behind `@history://<id>` chips painting `01a2401e`: the old
  *  lookup read ONLY `session.tree` labels and dropped the `title` that

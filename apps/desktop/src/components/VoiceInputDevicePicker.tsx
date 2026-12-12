@@ -1,8 +1,13 @@
 import { t, tLoose } from "@musepi/client-core";
 import { type ReactNode, useEffect, useState } from "react";
-import "../i18n/voice";
+import "@musepi/client-ui-composer/src/i18n-voice";
+import {
+	enumerateMicDevices,
+	getVoiceInputDevice,
+	type MicDevice,
+	setVoiceInputDevice,
+} from "@musepi/client-core/src/lib/voice";
 import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
-import { enumerateMicDevices, getVoiceInputDevice, type MicDevice, setVoiceInputDevice } from "@musepi/client-core/src/lib/voice";
 
 type MonitorError = "denied" | "unavailable" | null;
 

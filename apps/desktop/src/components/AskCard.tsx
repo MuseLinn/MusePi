@@ -2,7 +2,7 @@ import { Markdown, t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
-import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { FoldHead } from "./DockFold";
 
 /** Enter-submit guard for the ask textareas (ZCode absorption #3): IME

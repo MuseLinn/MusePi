@@ -15,6 +15,7 @@ import { createSendCorrelation } from "@musepi/client-core/src/lib/send-identity
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 import { isAutoresearchCommand, isDebugCommand, isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
+import type { SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
 import {
 	composeDisplayContextPrompt,
 	type DisplayContext,
@@ -22,8 +23,21 @@ import {
 	messageDisplayContext,
 	normalizeDisplayContexts,
 } from "@musepi/client-core/src/messages/display-context";
+import {
+	EnhanceButton,
+	type EnhanceState,
+	FocusButton,
+	RetryButton,
+	SendOrStopButton,
+	VoiceButton,
+	VoiceCallBar,
+	VoiceModeButton,
+} from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/agent-status-line";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
+import { ContextRing, type UsageQuotaView } from "@musepi/client-ui-composer/src/composer/ContextRing";
+import { ContextUsageCard } from "@musepi/client-ui-composer/src/composer/context-dialog";
+import { DesignStyleSelect } from "@musepi/client-ui-composer/src/composer/design-styles";
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
 import { GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
@@ -67,7 +81,9 @@ import {
 	useAttachments,
 } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { useComposerIntake } from "@musepi/client-ui-composer/src/composer/use-composer-intake";
+import { lookupSessionTitle, useComposerMarks } from "@musepi/client-ui-composer/src/composer/use-composer-marks";
 import { useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
+import { useDictation } from "@musepi/client-ui-composer/src/composer/use-dictation";
 import { useDraftPersistence } from "@musepi/client-ui-composer/src/composer/use-draft-persistence";
 import { useInputHistory } from "@musepi/client-ui-composer/src/composer/use-input-history";
 import {
@@ -78,6 +94,8 @@ import {
 } from "@musepi/client-ui-composer/src/composer/use-long-text-paste";
 import { useModes } from "@musepi/client-ui-composer/src/composer/use-modes";
 import { useSessionDesignSystem } from "@musepi/client-ui-composer/src/composer/use-session-design-system";
+import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
+import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice-setup";
 import { eventMatches, HeightMorph, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
@@ -104,31 +122,13 @@ import {
 	SlotComponentHost,
 	useSlotComponents,
 } from "../lib/slot-host";
-import type { SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
 import { AttachMenu } from "./AttachMenu";
 import { AutoresearchPanel } from "./AutoresearchPanel";
 import { CompanionArt, useCompanionArt } from "./CompanionArt";
-import { ContextRing, type UsageQuotaView } from "./ContextRing";
-import {
-	EnhanceButton,
-	type EnhanceState,
-	FocusButton,
-	RetryButton,
-	SendOrStopButton,
-	VoiceButton,
-	VoiceCallBar,
-	VoiceModeButton,
-} from "./composer/action-buttons";
 import { attachmentChipActions } from "./composer/chip-actions";
 import { CompletionMenus, SlashNotice } from "./composer/completion-menus";
-import { ContextUsageCard } from "./composer/context-dialog";
-import { DesignStyleSelect } from "./composer/design-styles";
 import { SlashCommandTip } from "./composer/slash-command-tip";
 import { useCompletion } from "./composer/use-completion";
-import { lookupSessionTitle, useComposerMarks } from "./composer/use-composer-marks";
-import { useDictation } from "./composer/use-dictation";
-import { VoiceOverlays } from "./composer/voice-overlays";
-import { useVoiceSetupGate } from "./composer/voice-setup";
 import { autosize } from "./composer-autosize";
 import { DebugToolsPanel } from "./DebugToolsPanel";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";

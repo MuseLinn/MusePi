@@ -68,7 +68,7 @@ const ONBOARDING_EXIT_MS = 180;
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "../lib/companion";
-import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { AgentAvatar } from "./AgentAvatar";
 import { CompanionArt, useCompanionDecor } from "./CompanionArt";
 import { DeviceCode } from "./DeviceCode";

@@ -2,10 +2,10 @@ import { tLoose } from "@musepi/client-core";
 import { Check, CircleAlert, X as CloseIconData, LoaderCircle, Mic } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
-import "../../i18n/voice";
+import "../i18n-voice";
 import type { RpcClient } from "@musepi/client-core";
-import { DialogFrame, HeightMorph, Reveal } from "@musepi/client-ui-primitives";
 import { quantiseForWire, recordPcm } from "@musepi/client-core/src/lib/voice";
+import { DialogFrame, HeightMorph, Reveal } from "@musepi/client-ui-primitives";
 
 const PROMPTS = [
 	"Clear ideas sound better when I say them aloud.",

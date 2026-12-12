@@ -1,6 +1,6 @@
 import { ComposerEditor } from "@musepi/client-core";
 import { createElement } from "react";
-import { VoiceButton, VoiceStatusStrip } from "../../src/components/composer/action-buttons";
+import { VoiceButton, VoiceStatusStrip } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { mount, measure } from "../gui-probe-helpers";
 
 /** The composer in its live-dictation shape: status strip + the editor that

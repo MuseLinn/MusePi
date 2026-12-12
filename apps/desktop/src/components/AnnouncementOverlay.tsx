@@ -25,7 +25,7 @@ import { activeCompanionArt } from "../lib/companion";
 import { changelogMatchesAppVersion } from "../lib/daemon-version";
 import { checkAppUpdates, getShellVersion, openExternalUrl } from "../lib/electron";
 import { onboardingPending } from "../lib/onboarding";
-import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { CompanionArt, useCompanionDecor } from "./CompanionArt";
 import { FadeScroll } from "./FadeScroll";
 import { RewardOverlay, type RewardPayload } from "./RewardOverlay";

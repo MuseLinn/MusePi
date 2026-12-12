@@ -4,9 +4,10 @@
  * numbers come from the host `contextUsage` projection; this wider shape is
  * only fetched on an explicit user open.
  */
-import type { SnapcompactSavingsView, UsageSummaryView } from "../components/ContextRing";
-import type { CompactionThresholdView } from "@musepi/client-ui-composer/src/composer/auto-compact-threshold";
+
 import type { ContextBreakdownView } from "@musepi/client-core/src/lib/context-command";
+import type { CompactionThresholdView } from "@musepi/client-ui-composer/src/composer/auto-compact-threshold";
+import type { SnapcompactSavingsView, UsageSummaryView } from "@musepi/client-ui-composer/src/composer/ContextRing";
 
 export type SessionUsageSnapshot = {
 	tokens: number;
