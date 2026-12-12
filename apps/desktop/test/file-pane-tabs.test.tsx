@@ -200,7 +200,7 @@ describe("FilePane panel tab opening", () => {
 		expect(opens.at(-1)).toEqual({ path: "a.txt", pin: true });
 	});
 
-	it("keeps the current file open while its inline tree opens another file in a new tab", async () => {
+	it("keeps the current file open while its inline tree opens another file as the preview tab", async () => {
 		const opens: Array<{ path: string; pin: boolean; newTab: boolean }> = [];
 		const rpc = {
 			request: async (method: string) => {
@@ -243,7 +243,7 @@ describe("FilePane panel tab opening", () => {
 		expect(opens).toEqual([]);
 
 		await act(async () => buttons.find(button => button.textContent === "b.txt")?.click());
-		expect(opens).toEqual([{ path: "b.txt", pin: false, newTab: true }]);
+		expect(opens).toEqual([{ path: "b.txt", pin: false, newTab: false }]);
 		expect(container.querySelector(".gui-filepane-preview-name")?.textContent).toBe("a.txt");
 	});
 
@@ -412,7 +412,7 @@ describe("FilePane panel tab opening", () => {
 		);
 	});
 
-	it("opens an anchored searchable directory menu and registers its file as a new tab", async () => {
+	it("opens an anchored searchable directory menu and registers its file as the preview tab", async () => {
 		const opens: Array<{ path: string; pin: boolean; newTab: boolean }> = [];
 		const rpc = {
 			request: async (method: string, args?: { root?: string }) => {
@@ -454,7 +454,7 @@ describe("FilePane panel tab opening", () => {
 		// Opening a file dismisses the menu; its exit animation unmounts it
 		// CLOSE_MS later, which must land inside act before the test ends.
 		await waitFor(() => document.querySelector(".gui-filepane-directory-menu") === null);
-		expect(opens).toEqual([{ path: "docs/b.txt", pin: false, newTab: true }]);
+		expect(opens).toEqual([{ path: "docs/b.txt", pin: false, newTab: false }]);
 	});
 
 	it("routes the content close button to the real panel tab close callback", async () => {

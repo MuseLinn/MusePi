@@ -53,6 +53,15 @@ const BAND_MAX_PX = 26;
 const BAND_MIN_PX = 2;
 /** Distinct (size, radius) maps kept; panes share one map per shape. */
 const MAP_CACHE_MAX = 64;
+/** Minimum interval between map rebuilds for one pane. A width drag or fold
+ *  animation changes every glass pane's shape per frame, and each rebuild is
+ *  a 256×256 per-pixel SDF rasterisation — at 60fps that is several full
+ *  canvas builds per frame across the panes inside the resizing panel,
+ *  which is what made panel drags stutter. The bend is an edge effect: a
+ *  map up to 120ms stale drags one frame behind the rim, invisible next to
+ *  the alternative. The trailing retry at the interval end lands the final
+ *  size, so a settled pane always ends exact. */
+const MAP_MIN_INTERVAL_MS = 120;
 /** Grazing incidence deviation normalised to 0–1 (Snell, crown glass). */
 const MAX_DEVIATION = Math.tan(Math.PI / 2 - Math.asin(1 / 1.46));
 
@@ -249,6 +258,8 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 	let lastW = 0;
 	let lastH = 0;
 	let lastInset = -1;
+	let lastSyncAt = -MAP_MIN_INTERVAL_MS;
+	let retryTimer = 0;
 
 	const sync = (): void => {
 		const width = Math.round(pane.clientWidth);
@@ -318,6 +329,21 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 		const displace = entry.displace;
 		if (!image || !displace) return;
 		if (width === lastW && height === lastH && inset === lastInset) return;
+		const now = performance.now();
+		if (now - lastSyncAt < MAP_MIN_INTERVAL_MS) {
+			if (!retryTimer) {
+				retryTimer = window.setTimeout(() => {
+					retryTimer = 0;
+					sync();
+				}, MAP_MIN_INTERVAL_MS);
+			}
+			return;
+		}
+		if (retryTimer) {
+			window.clearTimeout(retryTimer);
+			retryTimer = 0;
+		}
+		lastSyncAt = now;
 		lastW = width;
 		lastH = height;
 		lastInset = inset;

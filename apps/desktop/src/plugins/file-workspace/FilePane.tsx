@@ -66,7 +66,7 @@ import { dismissActionToastSource, pushActionToast } from "../../lib/action-toas
 import { owningArtifact, useArtifactIndex } from "../../lib/artifact-index";
 import { type BuiltinViewerDeps, builtinFileViewers } from "../../lib/builtin-file-viewers";
 import type { EditorLocation } from "../../lib/editor-navigation";
-import { openExternalUrl } from "../../lib/electron";
+import { openExternalUrl, openPathInFileManager } from "../../lib/electron";
 import { listFileViewers, orderViewers, renderWithViewerList } from "../../lib/file-viewers";
 import {
 	type FilePreviewBufferStore,
@@ -976,7 +976,12 @@ export function FilePane({
 			if (onOpenFile) {
 				setSelectedPath(entry.path);
 				const absolute = resolveFilePreviewPath(cwd, entry.path);
-				if (opts?.newTab && preview && filePreviewPathEquals(cwd, preview.path, absolute)) return;
+				// Already the open preview: a plain click is a no-op (the tab is
+				// on screen); pinning (double-click) and explicit new-tab still go
+				// through so they can act on the tab that is already open.
+				if (!opts?.pin && !opts?.newTab && preview && filePreviewPathEquals(cwd, preview.path, absolute)) {
+					return;
+				}
 				// Panel tabs are keyed by path. A file under an additional root
 				// would collide with the same relative path in the primary root, so
 				// those tabs register the absolute path instead.
@@ -1507,6 +1512,11 @@ export function FilePane({
 		if (!entry.isDir) {
 			items.push({ label: t("general.openPreview"), icon: "eye", onSelect: () => openFile(entry) });
 			items.push({
+				label: t("general.openInNewTab"),
+				icon: "file-add",
+				onSelect: () => openFile(entry, { pin: true, newTab: true }),
+			});
+			items.push({
 				label: t("general.openApp"),
 				icon: "external-link",
 				onSelect: () => void window.electronAPI?.openWith("", resolveNativeFilePath(cwd, entry.path)),
@@ -1514,6 +1524,11 @@ export function FilePane({
 		}
 		items.push({ label: t("settings.rename"), icon: "pencil", onSelect: () => startRename(entry, depth) });
 		items.push({ label: t("settings.copyPath"), icon: "clipboard", onSelect: () => void copyPath(entry) });
+		items.push({
+			label: t("settings.revealFolder"),
+			icon: "folder-open",
+			onSelect: () => void openPathInFileManager(resolveNativeFilePath(cwd, entry.isDir ? entry.path : parentDir)),
+		});
 		items.push({ divider: true });
 		items.push({
 			label: ctx.confirmDelete ? t("settings.confirmDelete") : t("settings.delete"),
@@ -1609,11 +1624,18 @@ export function FilePane({
 				aria-posinset={posInSet}
 				aria-setsize={setSize}
 			>
+				{/* One open rule everywhere (VSCode preview-tab semantics, and
+				 * how markdown links / chat path clicks already behaved):
+				 * single click opens the replaceable preview tab — from the
+				 * browsing tab it takes over that placeholder, from a file
+				 * tab it retargets the preview slot without spawning a tab
+				 * per click; double-click pins. "New tab" is explicit
+				 * (context menu), never the row click's side effect. */}
 				<button
 					type="button"
 					className="gui-filepane-row"
-					onClick={() => openFile(entry, { pin: false, newTab: activeFile !== null })}
-					onDoubleClick={() => openFile(entry, { pin: true, newTab: activeFile !== null })}
+					onClick={() => openFile(entry, { pin: false })}
+					onDoubleClick={() => openFile(entry, { pin: true })}
 					onContextMenu={ev => {
 						ev.preventDefault();
 						setCtx({ entry, x: ev.clientX, y: ev.clientY });
@@ -2241,7 +2263,7 @@ export function FilePane({
 				anchor={directoryAnchor}
 				open={directoryPath !== null}
 				onClose={() => setDirectoryPath(null)}
-				onOpenFile={(path, name) => openFile({ ...syntheticEntry(path), name }, { pin: false, newTab: true })}
+				onOpenFile={(path, name) => openFile({ ...syntheticEntry(path), name }, { pin: false })}
 			/>
 			<ImageLightbox
 				items={lightbox ? [{ src: lightbox.src, alt: lightbox.name }] : []}

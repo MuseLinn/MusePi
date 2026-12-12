@@ -47,7 +47,11 @@
 
 .gui-side-keeper > .gui-pane-side {
 	/* A zero-width flex child still occupies a full-height row and would push
-	 * the active pane off-screen, so inactive panes are out of flow. */
+	 * the active pane off-screen, so inactive panes are out of flow.
+	 * No width transition: fold/expand is the clip morph (composited, no
+	 * layout), destination swaps cut instantly (only opacity/visibility
+	 * ease), and a width transition here made every swap re-layout the chat
+	 * column for 320ms while the incoming pane grew from zero. */
 	position: absolute;
 	display: flex;
 	width: 0 !important;
@@ -57,8 +61,11 @@
 	opacity: 0;
 	visibility: hidden;
 	pointer-events: none;
+	/* Inactive panes stay mounted for state, but their subtrees need no
+	 * layout while hidden — skip it (three panes' worth of rows re-laying
+	 * out on every neighbor resize/swap is most of the column's jank). */
+	content-visibility: hidden;
 	transition:
-		var(--gui-pane-transition),
 		opacity 160ms ease-out,
 		visibility 220ms;
 }
@@ -650,12 +657,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	isolation: isolate;
 }
 
-/* The fold animates the pane's own width to 0 (`--gui-pane-transition`). Left
- * alone, every region inside re-lays-out on each frame: rows, search fields and
- * section titles re-wrap against a shrinking column, so the fold reads as the
- * panel being crushed rather than emptied. Pinning each region to the expanded
- * width keeps their layout fixed and lets the narrowing pane clip more of them —
- * the collapsed rail's rows follow the same "clip, never reflow" contract.
+/* The capsule form renders expanded regions inside a 56px card. Left alone,
+ * rows, search fields and section titles re-wrap against the capsule column,
+ * so the fold reads as the panel being crushed rather than emptied. Pinning
+ * each region to the expanded width keeps their layout fixed and lets the
+ * card clip more of them — the collapsed rail's rows follow the same
+ * "clip, never reflow" contract.
  *
  * The floor goes on the REGIONS, not on `.gui-side-panel` itself: that element
  * carries `width: 0 !important`, which outranks a normal `min-width` and would

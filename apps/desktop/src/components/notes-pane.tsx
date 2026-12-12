@@ -22,8 +22,10 @@ import { Check as CheckIconData, Download as DownloadIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { copyToClipboard } from "../lib/electron";
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
+import { ContextMenu } from "./ContextMenu";
 
 /**
  * Project knowledge panel (right-panel 项目知识): notes / todos / plans in
@@ -111,6 +113,7 @@ function NoteCard({
 	onDelete(): void;
 }): ReactNode {
 	const [draft, setDraft] = useState(note.body);
+	const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 	const lastSavedRef = useRef(note.body);
 	const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -154,6 +157,12 @@ function NoteCard({
 		<li
 			className={`gui-knowledge-card${expanded ? "" : " gui-knowledge-card--collapsed"}`}
 			onClick={expanded ? undefined : onToggle}
+			onContextMenu={e => {
+				// Text fields keep the native menu (cut/copy/paste while editing).
+				if ((e.target as HTMLElement).closest("textarea, input, [contenteditable]")) return;
+				e.preventDefault();
+				setMenu({ x: e.clientX, y: e.clientY });
+			}}
 			onKeyDown={
 				expanded
 					? undefined
@@ -219,6 +228,31 @@ function NoteCard({
 					</button>
 				</div>
 			</div>
+			<ContextMenu
+				open={menu !== null}
+				x={menu?.x ?? 0}
+				y={menu?.y ?? 0}
+				items={[
+					{
+						label: t("settings.copy"),
+						icon: "clipboard",
+						onSelect: () => {
+							setMenu(null);
+							void copyToClipboard(draft);
+						},
+					},
+					{
+						label: t("general.deleteNote"),
+						icon: "delete-bin",
+						danger: true,
+						onSelect: () => {
+							setMenu(null);
+							onDelete();
+						},
+					},
+				]}
+				onClose={() => setMenu(null)}
+			/>
 		</li>
 	);
 }
@@ -343,10 +377,12 @@ function NotesSection({
 function SortableTodoRow({
 	todo,
 	sortable,
+	onContextMenu,
 	children,
 }: {
 	todo: TodoItem;
 	sortable: boolean;
+	onContextMenu?(event: React.MouseEvent): void;
 	children: ReactNode;
 }): ReactNode {
 	const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -358,6 +394,7 @@ function SortableTodoRow({
 			ref={setNodeRef}
 			className={`gui-notes-todo-row${sortable ? " gui-notes-todo-row--sortable" : ""}${isDragging ? " gui-notes-todo-row--dragging" : ""}`}
 			style={transform ? { transform: CSS.Transform.toString(transform), transition } : undefined}
+			onContextMenu={onContextMenu}
 		>
 			{sortable && (
 				<button
@@ -387,6 +424,7 @@ function TodosSection({
 	onPersist(next: TodoItem[]): void;
 }): ReactNode {
 	const [todoInput, setTodoInput] = useState("");
+	const [todoMenu, setTodoMenu] = useState<{ todo: TodoItem; x: number; y: number } | null>(null);
 	const needle = query.trim().toLowerCase();
 	const filtered = needle ? todos.filter(t => t.text.toLowerCase().includes(needle)) : todos;
 	const doneCount = todos.filter(t => t.done).length;
@@ -484,7 +522,15 @@ function TodosSection({
 						<SortableContext items={filtered.map(t => t.id)} strategy={verticalListSortingStrategy}>
 							<ul className="gui-notes-todo-list">
 								{filtered.map(todo => (
-									<SortableTodoRow key={todo.id} todo={todo} sortable={todos.length > 1}>
+									<SortableTodoRow
+										key={todo.id}
+										todo={todo}
+										sortable={todos.length > 1}
+										onContextMenu={e => {
+											e.preventDefault();
+											setTodoMenu({ todo, x: e.clientX, y: e.clientY });
+										}}
+									>
 										<button
 											type="button"
 											className={`gui-notes-todo-check${todo.done ? " gui-notes-todo-check--done" : ""}`}
@@ -511,6 +557,43 @@ function TodosSection({
 					</DndContext>
 				</div>
 			)}
+			<ContextMenu
+				open={todoMenu !== null}
+				x={todoMenu?.x ?? 0}
+				y={todoMenu?.y ?? 0}
+				items={
+					todoMenu
+						? [
+								{
+									label: todoMenu.todo.done ? t("general.markUndone") : t("general.markDone"),
+									icon: "check",
+									onSelect: () => {
+										setTodoMenu(null);
+										toggleTodo(todoMenu.todo.id);
+									},
+								},
+								{
+									label: t("settings.copy"),
+									icon: "clipboard",
+									onSelect: () => {
+										setTodoMenu(null);
+										void copyToClipboard(todoMenu.todo.text);
+									},
+								},
+								{
+									label: t("general.removeTodo"),
+									icon: "delete-bin",
+									danger: true,
+									onSelect: () => {
+										setTodoMenu(null);
+										removeTodo(todoMenu.todo.id);
+									},
+								},
+							]
+						: []
+				}
+				onClose={() => setTodoMenu(null)}
+			/>
 		</div>
 	);
 }
@@ -529,6 +612,7 @@ function PlansSection({
 	onCreate(): void;
 	onDelete(id: string): void;
 }): ReactNode {
+	const [planMenu, setPlanMenu] = useState<{ plan: PlanFile; x: number; y: number } | null>(null);
 	const needle = query.trim().toLowerCase();
 	const filtered = needle ? plans.filter(p => `${p.title} ${p.id}`.toLowerCase().includes(needle)) : plans;
 	return (
@@ -547,7 +631,14 @@ function PlansSection({
 				<div className="mt-1 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)]/40">
 					<ul className="gui-notes-plan-list">
 						{filtered.map(plan => (
-							<li key={plan.id} className="gui-notes-plan-row">
+							<li
+								key={plan.id}
+								className="gui-notes-plan-row"
+								onContextMenu={e => {
+									e.preventDefault();
+									setPlanMenu({ plan, x: e.clientX, y: e.clientY });
+								}}
+							>
 								<button
 									type="button"
 									className="gui-notes-plan-open-btn"
@@ -570,6 +661,35 @@ function PlansSection({
 					</ul>
 				</div>
 			)}
+			<ContextMenu
+				open={planMenu !== null}
+				x={planMenu?.x ?? 0}
+				y={planMenu?.y ?? 0}
+				items={
+					planMenu
+						? [
+								{
+									label: t("general.openPlan"),
+									icon: "file-text",
+									onSelect: () => {
+										setPlanMenu(null);
+										onOpen(planMenu.plan.id);
+									},
+								},
+								{
+									label: t("general.deletePlan"),
+									icon: "delete-bin",
+									danger: true,
+									onSelect: () => {
+										setPlanMenu(null);
+										onDelete(planMenu.plan.id);
+									},
+								},
+							]
+						: []
+				}
+				onClose={() => setPlanMenu(null)}
+			/>
 		</div>
 	);
 }

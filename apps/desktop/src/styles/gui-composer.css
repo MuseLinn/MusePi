@@ -3299,8 +3299,8 @@ textarea.gui-input,
 /* ── Sidebar collapse cascade (Open Design entry-rail parity) ──────────
  * On collapse each region fades + lifts out top-to-bottom in sequence
  * (side-menu → tabstrip → session list); the user footer stays opaque
- * and slides out left (it reads as a card, not a row). The pane width
- * still animates via --gui-pane-transition (320ms spring) alongside.
+ * and slides out left (it reads as a card, not a row). The pane itself
+ * folds by clip morph, not width — only these region fades ride along.
  * Expand reverses immediately — no cascade delay — so reopening stays
  * snappy.
  *

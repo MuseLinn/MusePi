@@ -308,7 +308,9 @@ export function upsertPanelTab(
 
 	// A real instance replaces its surface's placeholder. For Files, the first
 	// file therefore takes over the tree tab; the file page can reveal its own
-	// non-modal tree, and selecting another file there opens a separate tab.
+	// non-modal tree, and selecting another file there follows the same
+	// preview rule as everywhere else (reuse the preview slot; pin on
+	// double-click/edit, force a new tab only from an explicit menu action).
 	const base =
 		next.target !== null && next.dedupeKey === null
 			? state.tabs.filter(tab => !(tab.surface === next.surface && tab.target === null))

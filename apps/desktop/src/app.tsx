@@ -1256,6 +1256,39 @@ function AppInner(): ReactNode {
 	const [sideWidth, setSideWidth] = useState<number>(() =>
 		Number(localStorage.getItem(SIDE_WIDTH_STORAGE_KEY) ?? SIDE_WIDTH_DEFAULT),
 	);
+	/** The one fold animation for both directions and both triggers (toggle
+	 *  button, destination reveal): clip morph to/from the persistent toggle
+	 *  button's measured rect. Stable identity (reads no state — `next` is the
+	 *  argument) so `revealSidePanel` keeps its mount-stable contract. */
+	const morphSideCollapsed = useCallback((next: boolean, anchorArg?: HTMLButtonElement): void => {
+		const anchor = anchorArg ?? document.querySelector<HTMLButtonElement>(".gui-sidebar-toggle");
+		const keeper =
+			anchor?.closest<HTMLElement>(".gui-side-keeper") ?? document.querySelector<HTMLElement>(".gui-side-keeper");
+		const surface = dockedPane(keeper, keeper?.dataset.dockedPanel);
+		morphSurfaceClip(
+			surface ?? null,
+			anchor,
+			"gui-sidebar-surface",
+			() => {
+				// flushSync is load-bearing here: morphSurfaceClip measures the
+				// surface synchronously right after this callback (from-anchor
+				// publishes the clip + surface box from the post-update rect).
+				// Without the flush it measures the PRE-update box — the
+				// capsule — pins the transition group there, and the expanding
+				// panel renders squeezed at the left edge until the transition
+				// ends and layout snaps it home. The panel-maximize morph
+				// commits the same way for the same reason.
+				flushSync(() => {
+					setSideCollapsed(next);
+					localStorage.setItem("musepi-gui-side", next ? "0" : "1");
+				});
+			},
+			{
+				direction: next ? "to-anchor" : "from-anchor",
+				surfaceOnly: true,
+			},
+		);
+	}, []);
 	const toggleSidebar = useCallback(
 		(_anchor?: HTMLButtonElement): void => {
 			dismissPeek();
@@ -1263,35 +1296,9 @@ function AppInner(): ReactNode {
 				setNarrowSidebarOpen(open => !open);
 				return;
 			}
-			const anchor = _anchor ?? document.querySelector<HTMLButtonElement>(".gui-sidebar-toggle");
-			const keeper =
-				anchor?.closest<HTMLElement>(".gui-side-keeper") ?? document.querySelector<HTMLElement>(".gui-side-keeper");
-			const surface = dockedPane(keeper, keeper?.dataset.dockedPanel);
-			morphSurfaceClip(
-				surface ?? null,
-				anchor,
-				"gui-sidebar-surface",
-				() => {
-					// flushSync is load-bearing here: morphSurfaceClip measures the
-					// surface synchronously right after this callback (from-anchor
-					// publishes the clip + surface box from the post-update rect).
-					// Without the flush it measures the PRE-update box — the
-					// capsule — pins the transition group there, and the expanding
-					// panel renders squeezed at the left edge until the transition
-					// ends and layout snaps it home. The panel-maximize morph
-					// commits the same way for the same reason.
-					flushSync(() => {
-						setSideCollapsed(!sideCollapsed);
-						localStorage.setItem("musepi-gui-side", sideCollapsed ? "1" : "0");
-					});
-				},
-				{
-					direction: sideCollapsed ? "from-anchor" : "to-anchor",
-					surfaceOnly: true,
-				},
-			);
+			morphSideCollapsed(!sideCollapsed, _anchor);
 		},
-		[dismissPeek, sideCollapsed],
+		[dismissPeek, morphSideCollapsed, sideCollapsed],
 	);
 	/** Hover only previews a collapsed panel; clicking a destination owns the
 	 *  commit, so the destination arrives WITH the panel its interaction lives
@@ -1318,17 +1325,14 @@ function AppInner(): ReactNode {
 			localStorage.setItem("musepi-gui-side", "1");
 			return;
 		}
-		// Plain state change, like the rail-width toggle: the pane's CSS
-		// width transition (`--gui-pane-transition`, gui-side-panel.css) is
-		// the animation, and no element here carries a view-transition-name
-		// for a view transition to morph — wrapping it only added a
-		// full-window snapshot capture (flushSync render + raster) per
-		// destination click. The fold toggle above keeps `morphSurfaceClip`
-		// because that one animates a clip to a measured anchor rect, which
-		// a width transition cannot express.
-		setSideCollapsed(false);
-		localStorage.setItem("musepi-gui-side", "1");
-	}, []);
+		// Same clip morph as the fold toggle: expanding from the capsule is a
+		// fold in reverse, so it gets the fold's animation (a composited clip
+		// over a snapshot) rather than a layout width transition that
+		// re-measures the chat column every frame. The pane has no CSS width
+		// transition anymore (gui-side-panel.css) — destination swaps and
+		// drags are instant layout, folds are clips.
+		morphSideCollapsed(false);
+	}, [morphSideCollapsed]);
 	// Side-rail width drag. (The right panel has its own drag on the normalized
 	// pointer-drag primitive — see ContextPanel.)
 	const writeSideWidth = (width: number): void => {
