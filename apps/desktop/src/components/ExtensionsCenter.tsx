@@ -8,7 +8,6 @@ import { ChevronDown as ChevronDownIconData, ChevronRight as ChevronRightIconDat
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dismissActionToastSource, pushActionToast } from "../lib/action-toast";
-import { readPluginPackages, setPluginManagementEnabled } from "../lib/plugin-management";
 import { useConfirm } from "../lib/prompt-dialog";
 import {
 	ConfigFormSlotMount,
@@ -24,14 +23,7 @@ import {
 import { DiagnosticsView } from "./CapabilityCenter";
 import { addTextToChat } from "./composer/add-to-chat";
 import { MarketplaceView } from "./MarketplaceView";
-import {
-	canToggleExtension,
-	isPluginLaneEntry,
-	type PluginPackageEntry as PluginEntry,
-	PluginManifestSections,
-	pluginStateLabel,
-	sourceLevelLabel,
-} from "./UnifiedPluginsView";
+import { canToggleExtension, PluginManifestSections, pluginStateLabel, sourceLevelLabel } from "./UnifiedPluginsView";
 
 /**
  * 扩展控制中心 (extension control center) — TUI /extensions parity in the
@@ -358,9 +350,10 @@ export function ExtensionsCenter({
 		setError(null);
 		dismissActionToastSource("extensions-center");
 	}, []);
-	// 设计稿 07 五 tab：概览 / 能力清单 / 插件 / 市场 / 槽位诊断 —— 配置与
-	// 诊断视角；发现与安装（消费者视角）在一级「能力中心」（CapabilityCenterPage）。
-	const [view, setView] = useState<"overview" | "inventory" | "plugins" | "marketplace" | "diagnostics">("overview");
+	// 设计稿 07 四 tab：概览 / 能力清单 / 市场 / 槽位诊断 —— 配置与诊断视角；
+	// 发现与安装（消费者视角）在一级「能力中心」（CapabilityCenterPage），
+	// 插件管理（含全部库存）也收敛在那里，本页只留概览 CTA 深链。
+	const [view, setView] = useState<"overview" | "inventory" | "marketplace" | "diagnostics">("overview");
 	// 能力清单内部的 provider 子 tab（ALL + provider tabs，TUI buildProviderTabs 顺序）。
 	const [tab, setTab] = useState("all");
 	const [query, setQuery] = useState("");
@@ -370,27 +363,10 @@ export function ExtensionsCenter({
 	const [rawOpen, setRawOpen] = useState(false);
 	const [collapsedKinds, setCollapsedKinds] = useState<Set<string>>(new Set());
 	const { confirm } = useConfirm();
-	// 插件列表:daemon plugins.list 是会话无关
-	// 扩展扫描的独立 TTL 缓存 —— 与 extensions.list 分开拉取。
-	const [plugins, setPlugins] = useState<PluginEntry[]>([]);
-	const [pluginsError, setPluginsError] = useState<string | null>(null);
 	// 横向边缘羽化:顶部/provider 两个 tab 条 + 详情里的横向代码块,
 	// 深扫描一棵挂(只在横向溢出时出现左右羽化)。
 	const centerRef = useRef<HTMLDivElement | null>(null);
 	useDeepScrollShadow(centerRef, ".gui-ext-tabs, .gui-ext-detail-code pre");
-	useEffect(() => {
-		if (!rpc) return;
-		let alive = true;
-		void readPluginPackages(rpc)
-			.then(packages => {
-				if (!alive) return;
-				setPlugins(packages);
-			})
-			.catch((e: unknown) => alive && setPluginsError(e instanceof Error ? e.message : String(e)));
-		return () => {
-			alive = false;
-		};
-	}, [rpc]);
 	// 扩展设置卡片:settings.item.<extId> 组件
 	// 按扩展分组 —— "served ∩ enabled"(组件 extensionId = 扩展模块路径,
 	// 与扩展中心条目的 path 匹配)。
@@ -423,10 +399,6 @@ export function ExtensionsCenter({
 		: null;
 
 	const selected = useMemo(() => (extensions ?? []).find(e => e.id === selectedId) ?? null, [extensions, selectedId]);
-
-	// 插件 tab 计数 = 插件包 + 模块 lane（统一清单两条链路；判定单一权威
-	// 在 UnifiedPluginsView.isPluginLaneEntry，与本视图过滤同口径）。
-	const moduleCount = useMemo(() => (extensions ?? []).filter(isPluginLaneEntry).length, [extensions]);
 
 	// Detail content (lazy): skills → SKILL.md via skills.read; context
 	// files → fs.read; other kinds have no content file (inspector only).
@@ -496,23 +468,6 @@ export function ExtensionsCenter({
 		void rpc
 			.request("extensions.setProviderEnabled", { providerId: p.id, enabled: !p.enabled })
 			.then(clearError)
-			.catch((err: unknown) => reportError(err instanceof Error ? err.message : String(err)));
-	};
-
-	const togglePlugin = (p: PluginEntry): void => {
-		if (!rpc) return;
-		void setPluginManagementEnabled(rpc, p, !p.enabled)
-			.then(res => {
-				if (res.ok) {
-					setPlugins(prev =>
-						prev.map(x => (x.name === p.name ? { ...x, enabled: res.enabled ?? !p.enabled } : x)),
-					);
-					clearError();
-				} else {
-					setPlugins(prev => prev.map(x => (x.name === p.name ? { ...x, enabled: false } : x)));
-					reportError(`${p.name}: ${res.error ?? "load failed"}`);
-				}
-			})
 			.catch((err: unknown) => reportError(err instanceof Error ? err.message : String(err)));
 	};
 
@@ -660,7 +615,7 @@ export function ExtensionsCenter({
 					)
 				)}
 			</div>
-			{/* Top tabs (设计稿 07): 概览 / 能力清单 / 插件 / 市场 / 槽位诊断.
+			{/* Top tabs (设计稿 07): 概览 / 能力清单 / 市场 / 槽位诊断.
 			 * Provider tabs live INSIDE the inventory view. */}
 			<div className="gui-ext-tabs" role="tablist">
 				<button
@@ -682,18 +637,6 @@ export function ExtensionsCenter({
 				>
 					{t("tools.extInventory")}
 					<span className="gui-ext-tab-count">{(extensions ?? []).length}</span>
-				</button>
-				{/* 插件 tab:库存已并入能力中心单一管理面（全部库存模式），这里只留
-				 * 深链——第二份库存树与能力中心互斥维护是此前的重复面。 */}
-				<button
-					type="button"
-					role="tab"
-					aria-selected={view === "plugins"}
-					className={`gui-ext-tab${view === "plugins" ? " gui-ext-tab--active" : ""}`}
-					onClick={() => setView("plugins")}
-				>
-					{t("settings.plugins")}
-					<span className="gui-ext-tab-count">{plugins.length + moduleCount}</span>
 				</button>
 				{/* Marketplace tab:daemon marketplace.list 的远程插件目录
 				 * 浏览/一键安装。从 @musepi/client-core 复用 MarketplaceGrid,
@@ -731,35 +674,19 @@ export function ExtensionsCenter({
 						providers={providers}
 						unhosted={unhosted}
 						onOpenDiagnostics={() => setView("diagnostics")}
-						onOpenCapabilityCenter={() => window.dispatchEvent(new CustomEvent("musepi-open-capability"))}
+						onOpenCapabilityCenter={() =>
+							window.dispatchEvent(
+								new CustomEvent("musepi-open-capability", {
+									detail: { tab: "plugins", pluginsMode: "inventory" },
+								}),
+							)
+						}
 						onToggleProvider={toggleProvider}
 						slots={data?.slots ?? null}
 						onForceEnable={e => forceToggle(e as ExtensionItem, true)}
 					/>
 				) : view === "diagnostics" ? (
 					<DiagnosticsView rpc={rpc} extensions={extensions} tabs={tabs} />
-				) : view === "plugins" ? (
-					// 插件库存已并入能力中心单一管理面（全部库存模式）；这里只留深链，
-					// 不再渲染第二份 UnifiedPluginsView 库存树。
-					<div className="gui-ext-empty-state">
-						<Icon name="plug-2" className="h-5 w-5 opacity-40" />
-						<div className="gui-ext-empty-state-title">{t("tools.extPluginsMovedTitle")}</div>
-						<p className="gui-ext-empty-state-desc">{t("tools.extPluginsMovedDesc")}</p>
-						<button
-							type="button"
-							className="gui-btn"
-							onClick={() =>
-								window.dispatchEvent(
-									new CustomEvent("musepi-open-capability", {
-										detail: { tab: "plugins", pluginsMode: "inventory" },
-									}),
-								)
-							}
-						>
-							<Icon name="plug-2" className="h-3.5 w-3.5" />
-							{t("tools.extPluginsOpenCapability")}
-						</button>
-					</div>
 				) : view === "marketplace" ? (
 					<MarketplaceView rpc={rpc} />
 				) : (
