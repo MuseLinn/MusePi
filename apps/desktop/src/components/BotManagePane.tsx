@@ -24,7 +24,16 @@ import {
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { ChevronLeft, ChevronRight, Folder, Sparkles } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	type KeyboardEvent,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { botFace } from "../lib/bot-face";
 import { setCachedBotPhoto, useBotPhoto } from "../lib/bot-photo";
@@ -219,6 +228,41 @@ export function BotManagePane({
 
 	const call: BotManageRpc = {
 		call: (method, params) => rpc.request(method, params),
+	};
+
+	// Per-bot connector switches (DS BotConnectors parity): the connector
+	// state carries this bot's opt-outs (`offFor`); toggling writes the
+	// opt-out and re-derives the live session's selection daemon-side.
+	const [connectors, setConnectors] = useState<Array<{
+		name: string;
+		status: string;
+		connectorId?: string;
+		offForBots?: string[];
+	}> | null>(null);
+	const [connectorBusyId, setConnectorBusyId] = useState<string | null>(null);
+	const loadConnectors = useCallback((): void => {
+		if (!sessionId) {
+			setConnectors(null);
+			return;
+		}
+		void rpc
+			.request<{ servers?: Array<{ name: string; status: string; connectorId?: string; offForBots?: string[] }> }>(
+				"connectors.list",
+				{ sessionId },
+			)
+			.then(res => setConnectors((res.servers ?? []).filter(s => s.connectorId)))
+			.catch(() => setConnectors(null));
+	}, [rpc, sessionId]);
+	useEffect(() => {
+		loadConnectors();
+	}, [loadConnectors]);
+	const toggleConnector = (connectorId: string, off: boolean): void => {
+		setConnectorBusyId(connectorId);
+		void rpc
+			.request("connectors.setBotOff", { id: connectorId, botId: bot.id, off })
+			.then(() => loadConnectors())
+			.catch(() => loadConnectors())
+			.finally(() => setConnectorBusyId(null));
 	};
 
 	useEffect(() => {
@@ -622,6 +666,33 @@ export function BotManagePane({
 						presetField={presetField}
 						workspaceField={workspaceField}
 					/>
+					{page.id === "home" && connectors && connectors.length > 0 && (
+						<div className="mt-3 flex flex-col gap-1.5">
+							<div className="gui-group-label px-2">{t("agents.botConnectorsTitle")}</div>
+							{connectors.map(server => {
+								const off = (server.offForBots ?? []).includes(bot.id);
+								return (
+									<div
+										key={server.connectorId}
+										className="gui-knowledge-card flex items-center gap-2 px-2.5 py-1.5"
+									>
+										<span className="min-w-0 flex-1 truncate text-[12.5px]">
+											{server.name.replace(/^connector:/, "")}
+										</span>
+										<button
+											type="button"
+											className="gui-btn gui-btn--sm flex-shrink-0"
+											aria-pressed={!off}
+											disabled={connectorBusyId === server.connectorId}
+											onClick={() => toggleConnector(server.connectorId!, !off)}
+										>
+											{off ? t("agents.botConnectorDisabled") : t("agents.botConnectorEnabled")}
+										</button>
+									</div>
+								);
+							})}
+						</div>
+					)}
 				</>
 			) : tab === "library" ? (
 				<BotLibraryPane

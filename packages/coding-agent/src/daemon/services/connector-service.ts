@@ -1,3 +1,6 @@
+import { getAgentDir } from "@musepi/pi-utils";
+import { readConnectorState, setConnectorBotOff } from "../../connectors/state";
+import { connectorIdFromServerName } from "../../connectors/types";
 import type { ConnectorServerInfo } from "../session-host";
 import type { DaemonService } from "./types";
 
@@ -28,6 +31,10 @@ export interface ConnectorServiceDeps {
 	readSelection(sessionId: string): string[] | null;
 	/** 写半：应用 + 持久化（宿主 session-host.setSessionConnectors）。 */
 	setSelection(sessionId: string, servers: string[] | null): Promise<{ ok: true; appliedToLive: boolean }>;
+	/** After a per-bot off/on flip: re-derive the bot's live session selection
+	 *  so the change lands without a session restart. Optional (identity-only
+	 *  hosts simply persist the state). */
+	applyBotConnectorOff?(botId: string, connectorId: string, off: boolean): Promise<boolean>;
 }
 
 export class ConnectorService implements DaemonService {
@@ -35,6 +42,7 @@ export class ConnectorService implements DaemonService {
 	readonly routes = {
 		"connectors.list": "list",
 		"connectors.setSelected": "setSelected",
+		"connectors.setBotOff": "setBotOff",
 	} as const;
 
 	readonly #deps: ConnectorServiceDeps;
@@ -64,7 +72,16 @@ export class ConnectorService implements DaemonService {
 		// 会话尚未 live（创建中的过渡帧）也能按 cwd 给出清单，客户端不用闪空。
 		if (!snapshot && cwd) snapshot = await this.#deps.connectorsSnapshotForCwd(cwd);
 		if (!snapshot) throw new Error(`Session not live: ${sessionId}`);
-		return { servers: snapshot.servers, selected: sessionId ? this.#deps.readSelection(sessionId) : null };
+		// Enrich catalog-origin servers with their connector id and per-bot
+		// opt-outs (DS Bot `offFor` parity) so the bot panel can render its
+		// per-bot switches from this one read.
+		const state = await readConnectorState(getAgentDir());
+		const servers = snapshot.servers.map(server => {
+			const connectorId = connectorIdFromServerName(server.name);
+			if (!connectorId) return server;
+			return { ...server, connectorId, offForBots: state.connectors[connectorId]?.offFor ?? [] };
+		});
+		return { servers, selected: sessionId ? this.#deps.readSelection(sessionId) : null };
 	}
 
 	/**
@@ -84,5 +101,27 @@ export class ConnectorService implements DaemonService {
 		}
 		const servers = raw == null ? null : raw.filter((s): s is string => typeof s === "string" && s.length > 0);
 		return this.#deps.setSelection(sessionId, servers);
+	}
+
+	/**
+	 * RPC connectors.setBotOff：把某个连接器对某个 bot 开/关（DS Bot `offFor`
+	 * 同款）。写状态文件后尝试把该 bot 的 live 会话选择态同步过来。
+	 */
+	async setBotOff(params: { id?: unknown; botId?: unknown; off?: unknown }): Promise<{
+		ok: true;
+		appliedToLive: boolean;
+	}> {
+		const id = typeof params?.id === "string" ? params.id.trim() : "";
+		const botId = typeof params?.botId === "string" ? params.botId.trim() : "";
+		if (!id || !botId) throw new Error("id and botId required");
+		const off = params?.off === true;
+		await setConnectorBotOff(id, botId, off, getAgentDir());
+		let appliedToLive = false;
+		try {
+			appliedToLive = (await this.#deps.applyBotConnectorOff?.(botId, id, off)) ?? false;
+		} catch {
+			// State is persisted; the next session default still picks it up.
+		}
+		return { ok: true, appliedToLive };
 	}
 }

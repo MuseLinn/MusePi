@@ -380,6 +380,10 @@ export interface ConnectorServerInfo {
 	transport: "stdio" | "http" | "sse";
 	/** manager 权威健康态——不凭配置显示「已连接」。 */
 	status: "connected" | "connecting" | "disconnected";
+	/** Catalog connector id when this server belongs to one (`connector:<id>`). */
+	connectorId?: string;
+	/** Bot ids this connector is switched off for (per-bot opt-out). */
+	offForBots?: string[];
 }
 
 /**
@@ -495,7 +499,9 @@ import { collectReviewContext } from "../approval/context";
 import type { ApprovalLedger } from "../approval/ledger";
 import { copyFor } from "../approval/matrix";
 import { type ReviewDeps, reviewApproval } from "../approval/review";
+import { botConnectorOffSet } from "../connectors/bot-filter";
 import type { ConnectorConnectOutcome } from "../connectors/connect-outcome";
+import { connectorIdFromServerName, connectorServerName } from "../connectors/types";
 import type {
 	ExtensionNotificationMessage,
 	ExtensionSetting,
@@ -3419,6 +3425,7 @@ export class DaemonSessionHost {
 		);
 		liveRef.current = live;
 		sessionBus.setSessionId(live.sessionId);
+		if (bot) void this.#applyBotConnectorDefaults(live, bot.id);
 		// Extension-contributed settings (registerSetting): merge every loaded
 		// extension's settings into the host-level cache AND the live session
 		// so settings.schema surfaces them (the swarm style extension's
@@ -4322,6 +4329,7 @@ export class DaemonSessionHost {
 			pauseGate,
 			result.setConnectorRequests,
 		);
+		if (resumedBot && resumedBotId) void this.#applyBotConnectorDefaults(live, resumedBotId);
 		return live;
 	}
 
@@ -5442,6 +5450,59 @@ export class DaemonSessionHost {
 	 * 历史会话:只落快照头(重激活时 adopt 回读)。servers = null 清除回未配置
 	 * (存量「连接即启用」语义)。持久化失败(未知会话)抛错——与 setMode 同契约。
 	 */
+	/**
+	 * Seed a bot session's connector selection from the bot's per-connector
+	 * opt-outs (`offFor`): only when the session has no explicit selection
+	 * yet (a composer choice always wins over the identity default).
+	 * Best-effort — the SDK-side mount filter enforces the same opt-outs
+	 * independently, so a failure here only costs the composer parity.
+	 */
+	async #applyBotConnectorDefaults(live: LiveSession, botId: string): Promise<void> {
+		try {
+			if (this.readSessionConnectors(live.sessionId) !== null) return;
+			const offSet = await botConnectorOffSet(botId, this.agentDir());
+			if (offSet.size === 0) return;
+			const snapshot = await this.connectorsSnapshotForCwd(live.cwd);
+			const selected = snapshot.servers
+				.filter(server => {
+					const connectorId = connectorIdFromServerName(server.name);
+					return connectorId === undefined || !offSet.has(connectorId);
+				})
+				.map(server => server.name);
+			await this.setSessionConnectors(live.sessionId, selected);
+		} catch {
+			// Defaults are advisory; mount filtering still applies the opt-outs.
+		}
+	}
+
+	/**
+	 * Re-derive a bot session's live selection after a per-bot connector
+	 * toggle: off removes the connector server, on re-adds it (only when a
+	 * selection exists or the toggle turns a connector off — turning one
+	 * back on for an unconfigured session needs no write).
+	 */
+	async applyBotConnectorOff(botId: string, connectorId: string, off: boolean): Promise<boolean> {
+		const sessionId = this.findBotSession(botId);
+		if (!sessionId) return false;
+		const serverName = connectorServerName(connectorId);
+		const current = this.readSessionConnectors(sessionId);
+		if (current === null && !off) return false;
+		try {
+			if (current === null) {
+				const snapshot = await this.connectorsSnapshotForCwd(this.#sessions.get(sessionId)?.cwd ?? this.cwd());
+				const selected = snapshot.servers.map(s => s.name).filter(name => name !== serverName);
+				await this.setSessionConnectors(sessionId, selected);
+				return true;
+			}
+			const next = off ? current.filter(n => n !== serverName) : current.includes(serverName) ? current : [...current, serverName];
+			if (next.length === current.length && next.every((n, i) => n === current[i])) return false;
+			await this.setSessionConnectors(sessionId, next);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	async setSessionConnectors(
 		sessionId: string,
 		servers: string[] | null,

@@ -70,6 +70,7 @@ import { applyProviderGlobalsFromSettings } from "./config/provider-globals";
 import { buildServiceTierByFamily } from "./config/service-tier";
 import { Settings, type SkillsSettings } from "./config/settings";
 import type { SettingPath } from "./config/settings-schema";
+import { botConnectorOffSet, filterToolsForBot } from "./connectors/bot-filter";
 import type { ConnectorConnectOutcome } from "./connectors/connect-outcome";
 import { CursorExecHandlers, type CursorMcpResourceAdapter } from "./cursor";
 import { createBridgeEditTool, createBridgeGrepFactory } from "./cursor-bridge-tools";
@@ -2441,8 +2442,17 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 							}
 							applyMCPEnvironment(mcpResult);
 							logMCPLoadErrors(mcpResult.errors);
+							// Per-bot connector exclusions (offFor) apply to the deferred
+							// mount exactly as to the synchronous one below.
+							const botOff = options.botId
+								? await botConnectorOffSet(options.botId, settings.getAgentDir())
+								: new Set<string>();
+							const visibleTools = filterToolsForBot(
+								mcpResult.tools as Array<{ mcpServerName?: string }>,
+								botOff,
+							) as typeof mcpResult.tools;
 							// Connected MCP tools are enabled and mounted under xd:// devices.
-							await liveSession.refreshMCPTools(mcpResult.tools);
+							await liveSession.refreshMCPTools(visibleTools);
 						} catch (error) {
 							logger.error("MCP tool load failed", {
 								path: ".mcp.json",
@@ -2472,7 +2482,15 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 
 				// MCP tools are LoadedCustomTool, extract the tool property while
 				// retaining their origins for initial registry ownership.
-				const loadedMcpTools = mcpResult.tools.map(loaded => loaded.tool);
+				// Per-bot connector exclusions (offFor) filter the mount for bot
+				// sessions only; workbench sessions keep every enabled connector.
+				const botOffSet = options.botId
+					? await botConnectorOffSet(options.botId, settings.getAgentDir())
+					: new Set<string>();
+				const loadedMcpTools = filterToolsForBot(
+					mcpResult.tools.map(loaded => loaded.tool),
+					botOffSet,
+				);
 				customTools.push(...loadedMcpTools);
 				initialMcpManagerTools.push(...loadedMcpTools);
 			}

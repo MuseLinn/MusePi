@@ -230,6 +230,13 @@ export interface ConnectorStateEntry {
 	 * enabling a connector should not silently take away half its tools.
 	 */
 	readOnly?: boolean;
+	/**
+	 * Bot ids this connector is switched OFF for (per-bot opt-out, DS Bot
+	 * `offFor` parity): absent/empty = available to every bot session.
+	 * Global enablement still gates mounting at all; this only narrows
+	 * which bot conversations see the connector's tools by default.
+	 */
+	offFor?: string[];
 }
 
 /** Versioned state file, keyed by catalog id. */

@@ -57,6 +57,10 @@ function parseState(raw: unknown, filePath: string): ConnectorStateFile {
 		if (value.readOnly === true) {
 			entry.readOnly = true;
 		}
+		if (Array.isArray(value.offFor)) {
+			const offFor = value.offFor.filter((b): b is string => typeof b === "string" && b.length > 0);
+			if (offFor.length > 0) entry.offFor = [...new Set(offFor)];
+		}
 		connectors[id] = entry;
 	}
 	return { version: 1, connectors };
@@ -143,6 +147,10 @@ export async function setConnectorEnabled(
 			...(enabled && options.approvedCommand ? { approvedCommand: options.approvedCommand } : {}),
 			...(enabled && options.approvedCli ? { approvedCli: options.approvedCli } : {}),
 			...(readOnly === true ? { readOnly: true } : {}),
+			// Per-bot exclusions outlive enable/disable cycles, like readOnly:
+			// re-enabling a connector must not quietly hand it back to a bot
+			// the person switched it off for.
+			...(previous?.offFor && previous.offFor.length > 0 ? { offFor: [...previous.offFor] } : {}),
 		};
 		await writeConnectorState(state, agentDir);
 		return state;
@@ -169,6 +177,33 @@ export async function setConnectorReadOnly(
 		const next: ConnectorStateEntry = { ...previous };
 		if (readOnly) next.readOnly = true;
 		else delete next.readOnly;
+		state.connectors[id] = next;
+		await writeConnectorState(state, agentDir);
+		return state;
+	});
+}
+
+/**
+ * Switch one connector off (or back on) for one bot (DS Bot `offFor`
+ * parity). Creates the entry when absent so the exclusion survives a later
+ * enable. Returns the state after the write.
+ */
+export async function setConnectorBotOff(
+	id: string,
+	botId: string,
+	off: boolean,
+	agentDir: string = getAgentDir(),
+): Promise<ConnectorStateFile> {
+	const filePath = connectorStatePath(agentDir);
+	return withStateLock(filePath, async () => {
+		const state = await readConnectorState(agentDir);
+		const previous = state.connectors[id] ?? { enabled: false };
+		const offFor = new Set(previous.offFor ?? []);
+		if (off) offFor.add(botId);
+		else offFor.delete(botId);
+		const next: ConnectorStateEntry = { ...previous };
+		if (offFor.size > 0) next.offFor = [...offFor];
+		else delete next.offFor;
 		state.connectors[id] = next;
 		await writeConnectorState(state, agentDir);
 		return state;
