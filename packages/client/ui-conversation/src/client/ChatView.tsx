@@ -72,6 +72,7 @@ import {
 	recordComposerSlotHeight,
 } from "@musepi/client-core/src/lib/composer-tail-inset";
 import { containingBlockOrigin } from "@musepi/client-core/src/lib/containing-block-origin";
+import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
 import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
 import { useChatHighlight } from "@musepi/client-core/src/lib/highlight";
@@ -97,7 +98,19 @@ import { rasterizeToBlob } from "@musepi/client-core/src/lib/rasterize";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
-import { resolveManagedBrowserPanelTab } from "@musepi/client-core/src/lib/slot-host-engine";
+import { selectPanelTabComponent, selectTranscriptNodeComponents } from "@musepi/client-core/src/lib/slot-core";
+import {
+	resolveManagedBrowserPanelTab,
+	SlotComponentHost,
+	SlotComponentMount,
+	useExtensionToolViews,
+	useExtensionWidgets,
+} from "@musepi/client-core/src/lib/slot-host-engine";
+import {
+	preloadSlotModules,
+	useSlotComponents,
+	useSlotComponentsByPrefix,
+} from "@musepi/client-core/src/lib/slot-registry";
 import {
 	AGENT_INFO_SURFACE,
 	COMPACTION_PANEL_SURFACE,
@@ -150,15 +163,18 @@ import {
 import { RoomFaceStack } from "@musepi/client-ui-agents/src/client/RoomFaceStack";
 import type { RoomSettingsValue } from "@musepi/client-ui-agents/src/client/RoomSettingsPane";
 import { useSessionTodos } from "@musepi/client-ui-agents/src/client/use-session-todos";
+import { COMPOSER_BAR_SLOT } from "@musepi/client-ui-composer/client";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import { flushPendingConnectorSelection } from "@musepi/client-ui-composer/src/composer/connector-panel";
 import type { GoalDetail } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
-import type { SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
+import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
+import { CONVERSATION_CHAT_NODE_SLOT } from "@musepi/client-ui-conversation/client";
 import { AskPopover } from "@musepi/client-ui-conversation/src/client/AskPopover";
 import { BtwFloatingCard } from "@musepi/client-ui-conversation/src/client/BtwFloatingCard";
 import { ChatDropAnchor } from "@musepi/client-ui-conversation/src/client/ChatDropAnchor";
@@ -180,6 +196,7 @@ import {
 import { TerminalPanel } from "@musepi/client-ui-conversation/src/client/TerminalPanel";
 import { TurnMapCanvas } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import { TurnNavigator } from "@musepi/client-ui-conversation/src/client/TurnNavigator";
+import { PANEL_SHELL_SLOT, PANEL_TAB_SLOT_PREFIX } from "@musepi/client-ui-layout/client";
 import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
@@ -197,7 +214,7 @@ import {
 } from "@musepi/pi-wire";
 import { Info as InfoIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import {
 	startTransition,
 	useCallback,
@@ -208,24 +225,9 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { openExternalUrl } from "../lib/electron";
-import {
-	COMPOSER_BAR_SLOT,
-	CONVERSATION_CHAT_NODE_SLOT,
-	PANEL_SHELL_SLOT,
-	PANEL_TAB_SLOT_PREFIX,
-	preloadSlotModules,
-	SlotComponentHost,
-	SlotComponentMount,
-	selectPanelTabComponent,
-	selectTranscriptNodeComponents,
-	useExtensionScrollbarSkins,
-	useExtensionToolViews,
-	useExtensionWidgets,
-	useSlotComponents,
-	useSlotComponentsByPrefix,
-} from "../lib/slot-host";
-import { Composer, type HeroComposerProps } from "./Composer";
+
+type HeroComposerProps = ComponentProps<typeof HeroComposer>;
+type ChatComposerProps = ({ mode?: "session" } & SessionComposerProps) | ({ mode: "hero" } & HeroComposerProps);
 
 /** Stable empty map for the desktop preview before a session store lands. */
 const EMPTY_ACTIVE_TOOLS: ReadonlyMap<string, never> = new Map<string, never>();
@@ -436,6 +438,8 @@ export function ChatView({
 	onToggleSessionInfo,
 	connectionState,
 	onReconnect,
+	renderComposer,
+	useExtensionScrollbarSkins: useScrollbarSkins = () => {},
 }: {
 	store: GuiSessionStore | null;
 	rpc: RpcClient;
@@ -580,6 +584,14 @@ export function ChatView({
 	 *  "open" shows nothing. */
 	connectionState?: "idle" | "connecting" | "open" | "closed";
 	onReconnect?(): void;
+	/** Host-composer renderer injected by the desktop shell (the draft /
+	 *  attachment handoff and host-module registration live in the desktop
+	 *  wrapper). Absent renders the package SessionComposer directly. */
+	renderComposer?(props: ChatComposerProps): ReactNode;
+	/** Scrollbar-skin publishing hook injected by the desktop shell (the
+	 *  skins registry lives in ui-theme, which client-core cannot depend on
+	 *  without a cycle). Absent = skins are not published from this surface. */
+	useExtensionScrollbarSkins?(rpc: RpcClient | null): void;
 }): ReactNode {
 	const noopSubscribe = (): (() => void) => () => {};
 	const snap = useStore(
@@ -594,7 +606,7 @@ export function ChatView({
 	useExtensionWidgets(rpc);
 	// Scrollbar skins contributed by theme bundles (registerScrollbarSkin):
 	// publish them into the shared skin registry the floating rail reads.
-	useExtensionScrollbarSkins(rpc);
+	useScrollbarSkins(rpc);
 	// Presentation switches (widget/board) must apply without a restart: after
 	// any settings write, ask the daemon to drop tools that are now disabled.
 	useEffect(() => {
@@ -6367,7 +6379,13 @@ export function ChatView({
 											rpc={rpc}
 											slot={COMPOSER_BAR_SLOT}
 											composer={sessionComposerProps}
-											fallback={<Composer {...sessionComposerProps} />}
+											fallback={
+												renderComposer ? (
+													renderComposer(sessionComposerProps)
+												) : (
+													<SessionComposer {...sessionComposerProps} />
+												)
+											}
 											overlay
 										/>
 									) : null
@@ -6376,7 +6394,13 @@ export function ChatView({
 										rpc={rpc}
 										slot={COMPOSER_BAR_SLOT}
 										composer={heroComposerProps}
-										fallback={<Composer {...heroComposerProps} />}
+										fallback={
+											renderComposer ? (
+												renderComposer(heroComposerProps)
+											) : (
+												<HeroComposer {...heroComposerProps} />
+											)
+										}
 										overlay
 									/>
 								)}

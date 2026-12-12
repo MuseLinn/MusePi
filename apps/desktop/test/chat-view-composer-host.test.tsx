@@ -2,9 +2,9 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { invalidateGitStatus } from "@musepi/client-core/src/lib/git-status-cache";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { ChatView } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
 
 const rpc = {

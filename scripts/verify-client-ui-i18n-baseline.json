@@ -3,7 +3,7 @@
   "apps/desktop/src/companion-bubbles.tsx": 2,
   "apps/desktop/src/components/AccentToggle.tsx": 1,
   "packages/client-core/src/components/AskCard.tsx": 7,
-  "apps/desktop/src/components/ChatView.tsx": 1,
+  "packages/client/ui-conversation/src/client/ChatView.tsx": 1,
   "packages/client/ui-connection/src/client/ConnectDialog.tsx": 4,
   "packages/client/ui-plugin-market/src/client/ExtensionsCenter.tsx": 3,
   "apps/desktop/src/plugins/ui-settings-appearance/GoalSurfacePreview.tsx": 1,

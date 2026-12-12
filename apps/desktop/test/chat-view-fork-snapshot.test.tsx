@@ -11,10 +11,10 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ChatView } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
 
 function entry(id: string, parentId: string | null, role: "user" | "assistant", text: string): SessionEntry {

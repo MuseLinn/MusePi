@@ -91,6 +91,7 @@ import {
 	SESSION_INFO_SLOT,
 	SESSION_INFO_SLOT_PREFIX,
 } from "@musepi/client-ui-conversation/client";
+import type { ChatViewProps } from "@musepi/client-ui-conversation/src/client/ChatView";
 import {
 	BROWSER_HOST_SLOT,
 	MAIN_ARTIFACTS_KEY,
@@ -123,7 +124,6 @@ import {
 import type { SessionInfoAgentRow, SessionInfoPluginRow, SessionInfoSlotData } from "@musepi/client-ui-slots";
 import { setContributedScrollbarSkins } from "@musepi/client-ui-theme/skins";
 import { type ReactNode, useEffect } from "react";
-import type { ChatViewProps } from "../components/ChatView";
 import type { ComposerProps } from "../components/Composer";
 
 /**

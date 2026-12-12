@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { ChatView, TRANSCRIPT_HEAD_INSET } from "@musepi/client-ui-conversation/src/client/ChatView";
 import { computeScrollEdgeState, SCROLL_EDGE_THRESHOLD } from "@musepi/client-ui-primitives/client";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ChatView, TRANSCRIPT_HEAD_INSET } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
 
 /**

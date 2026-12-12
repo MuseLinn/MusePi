@@ -362,8 +362,11 @@
       "version": "0.8.0",
       "dependencies": {
         "@musepi/client-core": "workspace:*",
+        "@musepi/client-ui-agents": "workspace:*",
         "@musepi/client-ui-composer": "workspace:*",
+        "@musepi/client-ui-layout": "workspace:*",
         "@musepi/client-ui-primitives": "workspace:*",
+        "@musepi/client-ui-settings-form": "workspace:*",
         "@musepi/client-ui-slots": "workspace:*",
         "@musepi/pi-wire": "workspace:*",
         "@xterm/xterm": "^6.0.0",

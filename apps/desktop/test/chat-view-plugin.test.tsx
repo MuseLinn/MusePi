@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import type { ChatViewProps } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { ExtensionAPI, ExtensionComponent } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import type { ChatViewProps } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
 import { SlotComponentMount } from "../src/lib/slot-host";
 import { apply } from "../src/plugins/chat-view/index";

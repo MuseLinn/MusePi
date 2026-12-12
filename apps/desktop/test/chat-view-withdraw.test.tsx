@@ -15,10 +15,10 @@ import { t } from "@musepi/client-core";
 import { TRANSCRIPT_WINDOW_SIZE } from "@musepi/client-core/src/components/transcript/transcript-window";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ChatView } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
 import { settle } from "./settle-store";
 

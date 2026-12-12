@@ -1,8 +1,11 @@
 import {
+	ExpectedDisconnects,
 	ensureLiquidGlass,
 	getLocaleSnapshot,
 	isSessionArchived,
+	RpcClient,
 	resolveToolRenderer,
+	type StreamEvent,
 	setLocale,
 	setPromptSuggestion,
 	subscribeLocale,
@@ -13,42 +16,9 @@ import {
 	archiveSession as writeArchivedSession,
 } from "@musepi/client-core";
 import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
-import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
-import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
-import {
-	SIDEBAR_WIDTH_DEFAULT_PX,
-	SIDEBAR_WIDTH_MAX_PX,
-	SIDEBAR_WIDTH_MIN_PX,
-} from "@musepi/client-core/src/lib/layout-metrics";
-import {
-	findNotificationHistoryBySource,
-	listNotificationHistory,
-	subscribeNotificationHistory,
-	unreadNotificationHistoryCount,
-} from "@musepi/client-core/src/lib/notification-history";
-import {
-	subscribeNotificationChatRequest,
-	subscribeNotificationInboxRequest,
-	subscribeNotificationSessionRequest,
-} from "@musepi/client-core/src/lib/notification-nav";
-import { createChatQuoteContext, createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
-import type {
-	AgentEvent,
-	MessageDisplayContext,
-	SessionEntry,
-	SessionPresence,
-	SttModelStatusResponse,
-	SubagentProgressPayload,
-} from "@musepi/pi-wire";
-import type { CSSProperties, ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
-// Loaded for its host-table registration: compiled input-card artifacts bind
-// to `window.MusePiHostModules.composer`.
-import "./components/Composer";
-import { ExpectedDisconnects, RpcClient, type StreamEvent } from "@musepi/client-core";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
+import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import { type ActionToastInput, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAgentEvent } from "@musepi/client-core/src/lib/agent-transcripts";
@@ -66,6 +36,7 @@ import {
 	companionStateFromPresence,
 	companionStateFromSignals,
 } from "@musepi/client-core/src/lib/companion";
+import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import { applyCompanionPalette, resolvedAccent } from "@musepi/client-core/src/lib/companion-palette";
 import {
 	applyTargetStatus,
@@ -113,7 +84,23 @@ import {
 	shouldRestartForMissingMethods,
 } from "@musepi/client-core/src/lib/daemon-version";
 import { invalidateGitStatuses } from "@musepi/client-core/src/lib/git-status-cache";
+import {
+	SIDEBAR_WIDTH_DEFAULT_PX,
+	SIDEBAR_WIDTH_MAX_PX,
+	SIDEBAR_WIDTH_MIN_PX,
+} from "@musepi/client-core/src/lib/layout-metrics";
 import { watchManagedBrowserBridge } from "@musepi/client-core/src/lib/managed-browser-bridge";
+import {
+	findNotificationHistoryBySource,
+	listNotificationHistory,
+	subscribeNotificationHistory,
+	unreadNotificationHistoryCount,
+} from "@musepi/client-core/src/lib/notification-history";
+import {
+	subscribeNotificationChatRequest,
+	subscribeNotificationInboxRequest,
+	subscribeNotificationSessionRequest,
+} from "@musepi/client-core/src/lib/notification-nav";
 import { mcpAuthRequests } from "@musepi/client-core/src/lib/notification-requests";
 import { dispatchNotification, dispatchScheduledRun } from "@musepi/client-core/src/lib/notify";
 import { installPanelMaximizeController } from "@musepi/client-core/src/lib/panel-maximize";
@@ -156,6 +143,7 @@ import {
 	withViewTransition,
 } from "@musepi/client-core/src/lib/view-transition";
 import { createProject, type WorkspaceMutationResult } from "@musepi/client-core/src/lib/workspace-projects";
+import { createChatQuoteContext, createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
 import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
@@ -227,6 +215,14 @@ import {
 	SCROLLBAR_STYLE_CHANGED_EVENT,
 } from "@musepi/client-ui-theme/skins";
 import type { ExtensionDestination } from "@musepi/pi-coding-agent/extensibility/destinations";
+import type {
+	AgentEvent,
+	MessageDisplayContext,
+	SessionEntry,
+	SessionPresence,
+	SttModelStatusResponse,
+	SubagentProgressPayload,
+} from "@musepi/pi-wire";
 // Icon DATA, not components: `MorphIcon` consumes an `IconNode` (or a raw `d`
 // string), while `lucide-react` exports components it cannot read — passing one
 // threw during the first render and took the whole shell down.
@@ -241,6 +237,12 @@ import {
 	Sparkles,
 	Star,
 } from "lucide";
+import type { CSSProperties, ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
+// Loaded for its host-table registration: compiled input-card artifacts bind
+// to `window.MusePiHostModules.composer`.
+import { Composer } from "./components/Composer";
 import {
 	botFirstRunVisible,
 	destinationForSelectedSession,
@@ -301,6 +303,7 @@ import {
 	SlotComponentMount,
 	selectSidebarPanelComponent,
 	useExtensionDestinations,
+	useExtensionScrollbarSkins,
 	useSlotComponents,
 	useSlotComponentsByPrefix,
 } from "./lib/slot-host";
@@ -6546,6 +6549,8 @@ function AppInner(): ReactNode {
 						rpc={rpc}
 						fallback={<ChatBootPlaceholder />}
 						chatView={{
+							renderComposer: props => <Composer {...props} />,
+							useExtensionScrollbarSkins,
 							store,
 							rpc,
 							connectionState: status,
@@ -7245,6 +7250,8 @@ function AppInner(): ReactNode {
 											rpc={rpc}
 											fallback={<ChatBootPlaceholder />}
 											chatView={{
+												renderComposer: props => <Composer {...props} />,
+												useExtensionScrollbarSkins,
 												store,
 												rpc,
 												connectionState: status,

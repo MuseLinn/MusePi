@@ -1,10 +1,10 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ChatView } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
 
 function message(id: string, parentId: string | null, text: string, second: number): SessionEntry {

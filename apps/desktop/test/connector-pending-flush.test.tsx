@@ -2,9 +2,9 @@ import "./happy-dom-shim"; // MUST be first: component module graphs define HTML
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { flushPendingConnectorSelection } from "@musepi/client-ui-composer/src/composer/connector-panel";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { ChatView } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
 
 /** Persisted draft-selection key: choices made on the welcome page survive a

@@ -3,9 +3,9 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import { invalidateGitStatus } from "@musepi/client-core/src/lib/git-status-cache";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ChatView } from "../src/components/ChatView";
 import type { RpcClient, StreamEvent } from "../src/lib/rpc";
 
 // 宿主角色的契约（M35 返工）：卡片刻在它所属的会话上；会话切换即消失；

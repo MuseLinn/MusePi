@@ -85,6 +85,7 @@ import {
 	type ManagedTab,
 	setBrowserSession,
 } from "./managed-browser-host";
+import type { PanelShellProps } from "./panel-shell";
 import type { RpcClient, StreamEvent } from "./rpc";
 import { type ChainSelect, electChainWinner } from "./slot-core";
 import type { ExtensionDestinationItem, SlotComponent } from "./slot-registry";
@@ -492,7 +493,7 @@ export interface SlotComponentBaseProps {
 	 *  a contributor only renders it. */
 	composer?: unknown;
 	/** Full right-panel shell contract for panel.shell. */
-	panelShell?: unknown;
+	panelShell?: PanelShellProps;
 	/** Settings shell contract for settings.shell. */
 	settingsShell?: SettingsShellChannel;
 	/** Managed browser pane contract for panel.tab.browser. */

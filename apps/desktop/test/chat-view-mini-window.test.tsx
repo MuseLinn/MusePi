@@ -1,9 +1,9 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM globals at evaluation time.
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { ChatView } from "../src/components/ChatView";
 import type { RpcClient } from "../src/lib/rpc";
 
 /**

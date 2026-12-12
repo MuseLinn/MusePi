@@ -10,7 +10,7 @@
 		"packages/client/ui-conversation/src/client/AskPopover.tsx": 1,
 		"packages/client/ui-conversation/src/client/BtwFloatingCard.tsx": 1,
 		"packages/client/ui-conversation/src/client/ChatFind.tsx": 1,
-		"apps/desktop/src/components/ChatView.tsx": 2,
+		"packages/client/ui-conversation/src/client/ChatView.tsx": 2,
 		"apps/desktop/src/plugins/ui-settings-models/ChromaGroup.tsx": 1,
 		"apps/desktop/src/plugins/settings-shell/CommandPalette.tsx": 5,
 		"packages/client/ui-settings-form/src/client/ConfigFormRenderer.tsx": 1,
