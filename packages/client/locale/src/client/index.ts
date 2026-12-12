@@ -6,6 +6,7 @@
  * time, never at module load time.
  */
 
+import { withViewTransition } from "@musepi/client-motion/client";
 import { enUS } from "./en-US/index.js";
 import { zhCN } from "./zh-CN/index.js";
 
@@ -78,7 +79,6 @@ function emit(): void {
 /** Set locale at runtime (e.g., from settings change). */
 export function setLocale(locale: string): void {
 	if (currentLocale === locale) return;
-	const doc = globalThis.document as (Document & { startViewTransition?: (cb: () => void) => void }) | undefined;
 	const swap = (): void => {
 		currentLocale = locale;
 		try {
@@ -88,13 +88,10 @@ export function setLocale(locale: string): void {
 		}
 		emit();
 	};
-	if (doc?.startViewTransition) {
-		// Whole-UI cross-fade on language switch — text would snap without
-		// it (View Transitions API, Chromium 111+; safe no-op elsewhere).
-		doc.startViewTransition(swap);
-	} else {
-		swap();
-	}
+	// Whole-UI cross-fade on language switch — text would snap without it.
+	// Goes through the shared one-take helper, so reduced-motion and
+	// unsupported hosts swap instantly instead of animating.
+	withViewTransition(swap);
 }
 
 /** Subscribe to locale changes. Returns an unsubscribe function. */

@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-locale/client";
+import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-motion/client";
 import type { CSSProperties, ReactNode } from "react";
 import { useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import type { ResolvedCollection } from "./collections";
 import { MarketplaceEntryIcon } from "./MarketplaceEntryIcon";
 import type { MarketplaceCardAction, MarketplaceCardEntry } from "./types";
@@ -96,89 +96,43 @@ function CollectionCover({ item, variant }: { item: ResolvedCollection; variant:
 }
 
 /**
- * Shared-element morph for the whole sheet surface, implemented locally
- * rather than via client-core's dialog morphs: this package sits BELOW
- * client-core (which re-exports it), and the collection sheet is not a
- * DialogFrame. The contract is the same one `morphSurfaceFrom`/`Back` use —
- * name the origin surface before the transition, clear it inside the update,
- * and let the destination carry the name in the new snapshot. The sheet
- * carries the name via its CSS class whenever mounted, so the old snapshot
- * (card only) and the new snapshot (sheet only) each have exactly one name.
- * Two guards differ from a plain `startViewTransition`: reduced motion falls
- * back to an instant swap, and a second open/close while a morph is in flight
- * also swaps instantly (a nested View Transition can skip the first update
- * callback entirely, which would strand the sheet state).
+ * The sheet morphs from the card as one shared surface through the common
+ * helpers in `@musepi/client-motion` — the same contract every dialog morph
+ * uses (origin named before the transition, destination carrying the name in
+ * the new snapshot via its CSS class, so each snapshot holds exactly one
+ * name). This package previously hand-rolled that contract locally because
+ * the helpers lived above it in client-core; the motion package below both
+ * layers removed the reason. One guard stays local: a morph in flight makes
+ * the next open/close swap instantly instead of nesting View Transitions,
+ * which can skip the first update callback and strand the sheet state.
  */
 const SHEET_VT_NAME = "marketplace-collection";
-
-type ViewTransitionDocument = Document & {
-	startViewTransition?: (update: () => void) => { finished: Promise<void> };
-};
-
-function coverTransitionAllowed(): boolean {
-	const doc = globalThis.document as ViewTransitionDocument | undefined;
-	if (!doc?.startViewTransition) return false;
-	return !(
-		typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches
-	);
-}
 
 export function MarketplaceCollections({ collections, onAction, onOpenEntry }: MarketplaceCollectionsProps): ReactNode {
 	const [openId, setOpenId] = useState<string | null>(null);
 	const [installing, setInstalling] = useState(false);
-	const coverTransitionBusy = useRef(false);
+	const sheetTransitionBusy = useRef(false);
 	if (collections.length === 0) return null;
 	const open = collections.find(item => item.collection.id === openId) ?? null;
 
-	const morphSheet = (prepare: () => void, update: () => void, settle: () => void): void => {
-		const doc = globalThis.document as ViewTransitionDocument | undefined;
-		if (!doc?.startViewTransition || !coverTransitionAllowed() || coverTransitionBusy.current) {
-			update();
-			return;
-		}
-		coverTransitionBusy.current = true;
-		doc.documentElement.classList.add("mpc-vt");
-		const done = (): void => {
-			coverTransitionBusy.current = false;
-			doc.documentElement.classList.remove("mpc-vt");
-			settle();
-		};
-		prepare();
-		let transition: { finished: Promise<void> };
-		try {
-			transition = doc.startViewTransition(() => {
-				flushSync(update);
-			});
-		} catch {
-			done();
-			update();
-			return;
-		}
-		void transition.finished.finally(done);
+	const trackTransition = (transition: { finished: Promise<void> } | undefined): void => {
+		if (!transition) return;
+		sheetTransitionBusy.current = true;
+		void transition.finished.finally(() => {
+			sheetTransitionBusy.current = false;
+		});
 	};
 
 	const openCollection = (id: string, surface: HTMLElement | null): void => {
-		if (surface === null) {
+		if (surface === null || sheetTransitionBusy.current) {
 			setOpenId(id);
 			return;
 		}
-		const previous = surface.style.viewTransitionName;
-		morphSheet(
-			() => {
-				surface.style.viewTransitionName = SHEET_VT_NAME;
-			},
-			() => {
-				surface.style.viewTransitionName = previous;
-				setOpenId(id);
-			},
-			() => {
-				surface.style.viewTransitionName = previous;
-			},
-		);
+		trackTransition(morphSurfaceFrom(surface, SHEET_VT_NAME, () => setOpenId(id), { extraClass: "mpc-vt" }));
 	};
 
 	const closeCollection = (animate: boolean): void => {
-		if (!animate || open === null) {
+		if (!animate || open === null || sheetTransitionBusy.current) {
 			setOpenId(null);
 			return;
 		}
@@ -189,16 +143,9 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 			setOpenId(null);
 			return;
 		}
-		const previous = destination.style.viewTransitionName;
-		morphSheet(
-			() => {},
-			() => {
-				destination.style.viewTransitionName = SHEET_VT_NAME;
-				setOpenId(null);
-			},
-			() => {
-				destination.style.viewTransitionName = previous;
-			},
+		const sheet = document.querySelector<HTMLElement>(".mpc-sheet");
+		trackTransition(
+			morphSurfaceBack(sheet, destination, SHEET_VT_NAME, () => setOpenId(null), { extraClass: "mpc-vt" }),
 		);
 	};
 

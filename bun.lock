@@ -219,6 +219,7 @@
         "@codemirror/view": "6.43.14",
         "@musepi/client-locale": "workspace:*",
         "@musepi/client-markdown": "workspace:*",
+        "@musepi/client-motion": "workspace:*",
         "@musepi/client-ui-plugin-market": "workspace:*",
         "@musepi/client-ui-primitives": "workspace:*",
         "@musepi/collab-proto": "workspace:*",
@@ -252,6 +253,7 @@
       "name": "@musepi/client-locale",
       "version": "0.8.0",
       "dependencies": {
+        "@musepi/client-motion": "workspace:*",
         "react": "catalog:",
       },
     },
@@ -268,6 +270,14 @@
       "devDependencies": {
         "@types/react": "^19.0.0",
         "@types/react-dom": "^19.2.3",
+      },
+    },
+    "packages/client/motion": {
+      "name": "@musepi/client-motion",
+      "version": "0.8.0",
+      "dependencies": {
+        "react": "catalog:",
+        "react-dom": "catalog:",
       },
     },
     "packages/client/session-info": {
@@ -327,6 +337,7 @@
       "version": "0.8.0",
       "dependencies": {
         "@musepi/client-locale": "workspace:*",
+        "@musepi/client-motion": "workspace:*",
         "@musepi/client-ui-primitives": "workspace:*",
         "lucide-react": "^1.24.0",
         "react": "catalog:",
@@ -1985,6 +1996,8 @@
     "@musepi/client-locale": ["@musepi/client-locale@workspace:packages/client/locale"],
 
     "@musepi/client-markdown": ["@musepi/client-markdown@workspace:packages/client/markdown"],
+
+    "@musepi/client-motion": ["@musepi/client-motion@workspace:packages/client/motion"],
 
     "@musepi/client-session-info": ["@musepi/client-session-info@workspace:packages/client/session-info"],
 

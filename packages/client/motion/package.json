@@ -1,0 +1,17 @@
+{
+	"type": "module",
+	"name": "@musepi/client-motion",
+	"version": "0.8.0",
+	"private": true,
+	"license": "Apache-2.0",
+	"description": "Shared one-take motion: View Transitions morph helpers and motion-preference reads for every client surface.",
+	"exports": {
+		".": "./src/index.ts",
+		"./client": "./src/client/index.ts",
+		"./src/*": "./src/*"
+	},
+	"dependencies": {
+		"react": "catalog:",
+		"react-dom": "catalog:"
+	}
+}

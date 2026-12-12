@@ -17,6 +17,7 @@
 		"./locale/en-US": "./src/client/en-US/index.ts"
 	},
 	"dependencies": {
+		"@musepi/client-motion": "workspace:*",
 		"react": "catalog:"
 	}
 }
