@@ -35,6 +35,7 @@
 		"label": "Claude Code Subagent",
 		"description": "Run the native Claude Code CLI through the existing task tool.",
 		"experimental": true,
+		"listedByDefault": false,
 		"extensions": [
 			"./index.ts"
 		]

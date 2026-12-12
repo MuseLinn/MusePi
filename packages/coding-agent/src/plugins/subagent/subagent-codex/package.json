@@ -36,6 +36,7 @@
 		"label": "Codex Subagent",
 		"description": "Run Codex through the existing task tool and the official app-server protocol.",
 		"experimental": true,
+		"listedByDefault": false,
 		"extensions": [
 			"./index.ts"
 		]

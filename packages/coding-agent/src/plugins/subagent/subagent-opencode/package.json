@@ -35,6 +35,7 @@
 		"label": "OpenCode Subagent",
 		"description": "Run the native OpenCode CLI through the existing task tool without relaxing permissions.",
 		"experimental": true,
+		"listedByDefault": false,
 		"extensions": [
 			"./index.ts"
 		]

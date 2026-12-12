@@ -60,7 +60,18 @@ function spreadPluginMeta(
 	meta: ExtensionPluginMeta | null | undefined,
 ): Pick<
 	Extension,
-	"config" | "configErrors" | "resources" | "host" | "readonly" | "components" | "experimental" | "icon" | "presetOnly"
+	| "config"
+	| "configErrors"
+	| "resources"
+	| "host"
+	| "readonly"
+	| "components"
+	| "experimental"
+	| "icon"
+	| "presetOnly"
+	| "packageName"
+	| "packagePath"
+	| "listedByDefault"
 > {
 	if (!meta) return {};
 	const out: Pick<
@@ -74,10 +85,16 @@ function spreadPluginMeta(
 		| "experimental"
 		| "icon"
 		| "presetOnly"
+		| "packageName"
+		| "packagePath"
+		| "listedByDefault"
 	> = {};
 	if (meta.experimental) out.experimental = true;
 	if (meta.icon) out.icon = meta.icon;
 	if (meta.presetOnly) out.presetOnly = true;
+	if (meta.packageName) out.packageName = meta.packageName;
+	if (meta.packagePath) out.packagePath = meta.packagePath;
+	if (meta.listedByDefault === false) out.listedByDefault = false;
 	if (meta.fields.length > 0) out.config = meta.fields;
 	if (meta.configErrors.length > 0) out.configErrors = meta.configErrors;
 	if (meta.resources) out.resources = meta.resources;

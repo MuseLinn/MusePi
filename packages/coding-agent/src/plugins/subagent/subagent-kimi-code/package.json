@@ -35,6 +35,7 @@
 		"label": "Kimi Code Subagent",
 		"description": "Run the native Kimi Code CLI through the existing task tool.",
 		"experimental": true,
+		"listedByDefault": false,
 		"extensions": [
 			"./index.ts"
 		]

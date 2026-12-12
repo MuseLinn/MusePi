@@ -122,6 +122,31 @@ describe("readExtensionPluginMeta", () => {
 		});
 	});
 
+	test("carries the owning package identity and a literal listedByDefault false", async () => {
+		const entry = await writeExtension({
+			"index.ts": "export default {}",
+			"package.json": JSON.stringify({
+				name: "held-plugin",
+				musepi: { listedByDefault: false },
+			}),
+		});
+		const meta = await readExtensionPluginMeta(entry);
+		expect(meta).not.toBeNull();
+		expect(meta!.packageName).toBe("held-plugin");
+		expect(meta!.packagePath).toBe(dir);
+		expect(meta!.listedByDefault).toBe(false);
+	});
+
+	test("ignores listedByDefault true and non-boolean values (default listed)", async () => {
+		for (const value of [true, "false"]) {
+			const entry = await writeExtension({
+				"index.ts": "export default {}",
+				"package.json": JSON.stringify({ musepi: { listedByDefault: value } }),
+			});
+			expect(await readExtensionPluginMeta(entry)).toBeNull();
+		}
+	});
+
 	test("ignores a non-string icon and a non-true preset-only value", async () => {
 		const entry = await writeExtension({
 			"index.ts": "export default {}",
