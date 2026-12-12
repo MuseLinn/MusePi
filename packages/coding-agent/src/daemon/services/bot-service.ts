@@ -48,7 +48,13 @@
 import { getAgentDir } from "@musepi/pi-utils";
 import type { SessionPresencePhase } from "@musepi/pi-wire";
 import { writeManagedSkill } from "../../autolearn/managed-skills";
-import { botSkillsDir, type PendingLearning, readPendingLearnings, removePendingLearning } from "../../bots/learnings";
+import {
+	botSkillsDir,
+	listBotSkillNames,
+	type PendingLearning,
+	readPendingLearnings,
+	removePendingLearning,
+} from "../../bots/learnings";
 import { parseBotAvatar } from "../../bots/look";
 import { botOpeningKickoff } from "../../bots/opening";
 import { type BotSection, readBotSections, writeBotSections } from "../../bots/sections";
@@ -259,6 +265,7 @@ export class BotService implements DaemonService {
 		"bot.sectionsSave": "sectionsSave",
 		"bot.learnings": "learnings",
 		"bot.learningDecide": "learningDecide",
+		"bot.skills": "skills",
 		"bot.works": "works",
 		"bot.workCancel": "workCancel",
 		"bot.workResume": "workResume",
@@ -623,10 +630,34 @@ export class BotService implements DaemonService {
 	}
 
 	/**
+	 * What a bot has learned, for the manage pane's library: approved skill
+	 * names on disk in its own skills dir, plus the pending queue (ids,
+	 * actions, names, descriptions — the decide surface stays the island /
+	 * centre; this read only makes the approved half visible somewhere).
+	 */
+	skills(params: { id?: unknown } = {}): {
+		approved: string[];
+		pending: Array<Pick<PendingLearning, "id" | "action" | "name" | "description">>;
+	} {
+		const botId = assertBotId("bot.skills", params.id);
+		const agentDir = this.#dir();
+		return {
+			approved: listBotSkillNames(botId, agentDir),
+			pending: readPendingLearnings(botId, agentDir).map(learning => ({
+				id: learning.id,
+				action: learning.action,
+				name: learning.name,
+				description: learning.description,
+			})),
+		};
+	}
+
+	/**
 	 * Decide one pending learning. Approve writes it into the bot's OWN
-	 * skills dir (its workspace project skills — discovered only in that
-	 * bot's sessions); reject drops it. The queue entry is removed only
-	 * after a successful write, so a failed approval stays decidable.
+	 * skills dir (its workspace project skills — discovered in that bot's
+	 * sessions and in rooms it belongs to); reject drops it. The queue
+	 * entry is removed only after a successful write, so a failed approval
+	 * stays decidable.
 	 */
 	async learningDecide(params: { id?: unknown; learningId?: unknown; approve?: unknown } = {}): Promise<{
 		ok: true;

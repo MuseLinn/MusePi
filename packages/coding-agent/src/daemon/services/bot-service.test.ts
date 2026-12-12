@@ -107,13 +107,16 @@ describe("BotService learnings", () => {
 		);
 
 		expect(service.learnings({ id: "chief" }).map(entry => entry.id)).toEqual([keep.id, drop.id]);
-		await expect(service.learningDecide({ id: "chief", learningId: drop.id, approve: false })).resolves.toMatchObject({
-			approved: false,
-		});
+		await expect(service.learningDecide({ id: "chief", learningId: drop.id, approve: false })).resolves.toMatchObject(
+			{
+				approved: false,
+			},
+		);
 		await expect(service.learningDecide({ id: "chief", learningId: keep.id, approve: true })).resolves.toMatchObject({
 			approved: true,
 		});
 		expect(readPendingLearnings("chief", agentDir)).toEqual([]);
+		expect(service.skills({ id: "chief" })).toEqual({ approved: ["poster-flow"], pending: [] });
 		const written = await Bun.file(join(workspace, ".musepi", "skills", "poster-flow", "SKILL.md")).text();
 		expect(written).toContain("画海报的流程");
 		expect(written).toContain("# 步骤一");

@@ -7,7 +7,7 @@
  * surfaced like normal skills, but every write here is confined to
  * `getManagedSkillsDir()` — auto-management can never touch authored skills.
  */
-import { constants as fsConstants, type Stats } from "node:fs";
+import { existsSync, constants as fsConstants, readdirSync, type Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { getAgentDir, isEnoent } from "@musepi/pi-utils";
@@ -26,6 +26,15 @@ const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** Resolve the isolated managed-skills directory (`~/.musepi/agent/managed-skills`). */
 export function getManagedSkillsDir(agentDir: string = getAgentDir()): string {
 	return path.join(agentDir, "managed-skills");
+}
+
+/** Names of the skills on disk under a root (dirs holding a SKILL.md), sorted. */
+export function listSkillNamesInDir(rootDir: string): string[] {
+	if (!existsSync(rootDir)) return [];
+	return readdirSync(rootDir, { withFileTypes: true })
+		.filter(entry => entry.isDirectory() && existsSync(path.join(rootDir, entry.name, "SKILL.md")))
+		.map(entry => entry.name)
+		.sort();
 }
 
 /**

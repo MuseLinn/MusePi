@@ -19,7 +19,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CONFIG_DIR_NAME, getAgentDir } from "@musepi/pi-utils";
-import { sanitizeSkillName } from "../autolearn/managed-skills";
+import { listSkillNamesInDir, sanitizeSkillName } from "../autolearn/managed-skills";
 import { readBot, resolveBotWorkspace } from "./store";
 
 export interface PendingLearning {
@@ -139,6 +139,12 @@ export function removePendingLearning(
  * cwd is that workspace — i.e. this bot's. Null when the bot is gone or
  * its workspace no longer resolves.
  */
+/** Approved skill names on disk in a bot's own skills dir (dirs holding a SKILL.md). */
+export function listBotSkillNames(botId: string, agentDir: string = getAgentDir()): string[] {
+	const rootDir = botSkillsDir(botId, agentDir);
+	return rootDir ? listSkillNamesInDir(rootDir) : [];
+}
+
 export function botSkillsDir(botId: string, agentDir: string = getAgentDir()): string | null {
 	const identity = readBot(botId, agentDir);
 	if (!identity) return null;

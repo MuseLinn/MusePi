@@ -1,14 +1,16 @@
 /**
  * 「资料库」tab —— 这个 Bot 自己攒下来的东西。
  *
- * 四段，从"它记住了什么"到"它产出过什么"：
+ * 五段，从"它记住了什么"到"它产出过什么"：
  *
  * 1. **记忆**：注入系统提示的那份文本（`memory.view`）。这是它真正带着
  *    上场的东西，不是"记忆条数"这种抽象计数。
  * 2. **记忆摘要**：`memory_summary.md` / `MEMORY.md` 那份人写的摘要——
  *    用户要看的是"它对我了解多少"，一段话比一堆文件路径有用。
  * 3. **资料库文件**：`memory.workspace` 列出的文件，点进去看原文。
- * 4. **例行事项**：这个 Bot 的定时任务（只读，管理入口在任务中心）。
+ * 4. **学会的技能**：它提议并经批准落进自己技能目录的技能（`bot.skills`），
+ *    附仍在排队等批准的提案——批准动作留在岛与通知中心，这里只读。
+ * 5. **例行事项**：这个 Bot 的定时任务（只读，管理入口在任务中心）。
  *
  * 为什么不把每段都做成一行"打开设置"：资料库的全部价值是**就地可读**。
  * 一行带你去别处看的链接，等于这一页什么都没说。
@@ -31,6 +33,11 @@ interface MemoryView {
 	files?: MemoryFile[];
 	/** 文件所在的绝对目录（只用于展示，不写回）。 */
 	dir?: string;
+}
+
+interface BotSkillsView {
+	approved?: string[];
+	pending?: Array<{ id: string; action: "create" | "update"; name: string; description?: string }>;
 }
 
 interface RoutineRow {
@@ -87,17 +94,20 @@ export function BotLibraryPane({ rpc, botId, onOpenFile, onOpenRoutines }: BotLi
 	const [injected, setInjected] = useState<string | null>(null);
 	const [summary, setSummary] = useState<string | null>(null);
 	const [routines, setRoutines] = useState<RoutineRow[] | null>(null);
+	const [skills, setSkills] = useState<BotSkillsView | null>(null);
 	const [loading, setLoading] = useState(true);
 
 	const load = useCallback(async (): Promise<void> => {
 		setLoading(true);
-		const [memoryView, injectedView, routineList] = await Promise.all([
+		const [memoryView, injectedView, routineList, skillsView] = await Promise.all([
 			rpc
 				.request<MemoryView>("memory.workspace", { botId })
 				.catch(() => ({ supported: false, files: [] }) as MemoryView),
 			rpc.request<{ text?: string }>("memory.view", {}).catch(() => ({ text: "" })),
 			rpc.request<{ tasks?: RoutineRow[] }>("cron.list").catch(() => ({ tasks: [] })),
+			rpc.request<BotSkillsView>("bot.skills", { id: botId }).catch(() => ({ approved: [], pending: [] })),
 		]);
+		setSkills(skillsView ?? null);
 		setMemory(memoryView ?? null);
 		setInjected(injectedView?.text ?? "");
 		// 摘要优先读两个众所周知的文件名；后端换了文件名时退回记忆文件列表，
@@ -160,6 +170,36 @@ export function BotLibraryPane({ rpc, botId, onOpenFile, onOpenRoutines }: BotLi
 									<span className="bm-row-label">{file.name}</span>
 									<ChevronRight size={16} aria-hidden className="bm-row-go" />
 								</button>
+							</li>
+						))}
+					</ul>
+				)}
+			</section>
+
+			<section className="bm-section" data-library-section="skills">
+				<div className="bm-section-label">{t("agents.botLibrarySkills")}</div>
+				{loading ? (
+					<p className="bm-empty">{t("agents.botsMemoryLoading")}</p>
+				) : (skills?.approved?.length ?? 0) === 0 && (skills?.pending?.length ?? 0) === 0 ? (
+					<p className="bm-empty">{t("agents.botLibrarySkillsEmpty")}</p>
+				) : (
+					<ul className="bm-list">
+						{(skills?.approved ?? []).map(name => (
+							<li key={`approved:${name}`} className="bm-row bm-row--static" data-library-skill={name}>
+								<span className="bm-row-label">{name}</span>
+							</li>
+						))}
+						{(skills?.pending ?? []).map(item => (
+							<li
+								key={`pending:${item.id}`}
+								className="bm-row bm-row--static"
+								data-library-skill-pending={item.id}
+							>
+								<span className="bm-row-label">
+									{item.name} ·{" "}
+									{item.action === "create" ? t("agents.learningNew") : t("agents.learningUpdate")}
+								</span>
+								<span className="bm-row-value">{t("agents.botLibrarySkillsPending")}</span>
 							</li>
 						))}
 					</ul>

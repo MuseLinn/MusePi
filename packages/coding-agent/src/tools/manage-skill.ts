@@ -1,10 +1,10 @@
-import { existsSync, readdirSync } from "node:fs";
 import * as path from "node:path";
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import {
 	deleteManagedSkill,
 	getManagedSkillsDir,
+	listSkillNamesInDir,
 	sanitizeSkillName,
 	writeManagedSkill,
 } from "../autolearn/managed-skills";
@@ -12,15 +12,6 @@ import { botSkillsDir, parkPendingLearning, readPendingLearnings } from "../bots
 import { isNameClaimedByAuthoredSkill } from "../extensibility/skills";
 import manageSkillDescription from "../prompts/tools/manage-skill.md" with { type: "text" };
 import type { ToolSession } from ".";
-
-/** Names of skills on disk under a root (dirs holding a SKILL.md). */
-function listSkillNames(rootDir: string | null): string[] {
-	if (!rootDir || !existsSync(rootDir)) return [];
-	return readdirSync(rootDir, { withFileTypes: true })
-		.filter(entry => entry.isDirectory() && existsSync(path.join(rootDir, entry.name, "SKILL.md")))
-		.map(entry => entry.name)
-		.sort();
-}
 
 const manageSkillSchema = type({
 	action: "'create' | 'update' | 'delete' | 'list'",
@@ -83,7 +74,10 @@ export class ManageSkillTool implements AgentTool<typeof manageSkillSchema> {
 						name: learning.name,
 						description: learning.description,
 					})),
-					approved: listSkillNames(botSkillsDir(this.botId)),
+					approved: (() => {
+						const dir = botSkillsDir(this.botId);
+						return dir ? listSkillNamesInDir(dir) : [];
+					})(),
 				};
 				return {
 					content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
@@ -94,7 +88,7 @@ export class ManageSkillTool implements AgentTool<typeof manageSkillSchema> {
 				content: [
 					{
 						type: "text",
-						text: JSON.stringify({ skills: listSkillNames(getManagedSkillsDir()) }, null, 2),
+						text: JSON.stringify({ skills: listSkillNamesInDir(getManagedSkillsDir()) }, null, 2),
 					},
 				],
 				details: { action: "list" },

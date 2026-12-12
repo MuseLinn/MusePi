@@ -7385,6 +7385,9 @@ export class DaemonServer {
 			case "bot.learnings": {
 				return this.#services.get<BotService>("bots").learnings((params ?? {}) as { id?: unknown });
 			}
+			case "bot.skills": {
+				return this.#services.get<BotService>("bots").skills((params ?? {}) as { id?: unknown });
+			}
 			case "bot.learningDecide": {
 				return this.#services
 					.get<BotService>("bots")
