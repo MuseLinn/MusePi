@@ -1213,7 +1213,8 @@ export function NotesPane({
 								b =>
 									b.batch.startsWith("tidy-") ||
 									b.batch.startsWith("contradict-") ||
-									b.batch.startsWith("merge-"),
+									b.batch.startsWith("merge-") ||
+									b.batch.startsWith("promote-"),
 							),
 				),
 			)

@@ -704,6 +704,97 @@ export async function replaceLearnedLine(
 	}
 }
 
+/**
+ * Move exact resident lines into topic files (promotion pass): removed
+ * from `learned.md` WITHOUT archiving (they stay recall-searchable in
+ * their topic), appended verbatim to `memory/<topic>.md`, and journaled
+ * under one batch (remove from learned + add to topic) so the whole move
+ * undoes together. Chain-serialized with saves/tidy on the source file.
+ */
+export async function moveLearnedLinesToTopics(
+	agentDir: string,
+	cwd: string,
+	moves: ReadonlyArray<{ line: string; topic: string }>,
+	batch: string,
+): Promise<{ moved: number }> {
+	const valid = moves.filter(m => topicFileName(m.topic) !== null);
+	if (valid.length === 0) return { moved: 0 };
+	const root = getMemoryRoot(agentDir, cwd);
+	const filePath = path.join(root, LEARNED_LESSONS_FILE);
+	const run = (learnedWriteChains.get(filePath) ?? Promise.resolve()).then(async () => {
+		let existing: string;
+		try {
+			existing = await Bun.file(filePath).text();
+		} catch (err) {
+			if (isEnoent(err)) return { moved: 0 };
+			throw err;
+		}
+		const lines = existing.split("\n");
+		if (lines.at(-1) === "") lines.pop();
+		const present = new Set(lines.map(l => l.trim()));
+		const applied = valid.filter(m => present.has(m.line.trim()));
+		if (applied.length === 0) return { moved: 0 };
+		const moving = new Set(applied.map(m => m.line.trim()));
+		await writeMemoryFile(filePath, `${lines.filter(l => !moving.has(l.trim())).join("\n")}\n`);
+		// Append to topic files (dedupe exact), then journal both sides.
+		const byTopic = new Map<string, string[]>();
+		for (const m of applied) {
+			const list = byTopic.get(m.topic) ?? [];
+			list.push(m.line);
+			byTopic.set(m.topic, list);
+		}
+		for (const [topic, topicLines] of byTopic) {
+			const fileName = topicFileName(topic)!;
+			const target = path.join(root, TOPICS_DIR, fileName);
+			await fs.mkdir(path.dirname(target), { recursive: true });
+			let topicExisting = "";
+			try {
+				topicExisting = await Bun.file(target).text();
+			} catch (err) {
+				if (!isEnoent(err)) throw err;
+			}
+			const topicPresent = new Set(topicExisting.split("\n").map(l => l.trim()));
+			const fresh = topicLines.filter(l => !topicPresent.has(l.trim()));
+			if (fresh.length > 0) {
+				const body = topicExisting.replace(/\n+$/, "");
+				await writeMemoryFile(target, `${body ? `${body}\n` : ""}${fresh.join("\n")}\n`);
+			}
+			for (const line of topicLines) {
+				try {
+					await appendJournalRow(
+						root,
+						journalRow({
+							op: "remove",
+							file: LEARNED_LESSONS_FILE,
+							before: line,
+							batch,
+						}),
+					);
+					await appendJournalRow(
+						root,
+						journalRow({
+							op: "add",
+							file: `${TOPICS_DIR}/${fileName}`,
+							after: line,
+							batch,
+						}),
+					);
+				} catch {
+					// Journal is best-effort history; the move already landed.
+				}
+			}
+		}
+		return { moved: applied.length };
+	});
+	const guarded = run.catch(() => {});
+	learnedWriteChains.set(filePath, guarded);
+	try {
+		return await run;
+	} finally {
+		if (learnedWriteChains.get(filePath) === guarded) learnedWriteChains.delete(filePath);
+	}
+}
+
 export interface MemoryBatchSummary {
 	batch: string;
 	at: number;
