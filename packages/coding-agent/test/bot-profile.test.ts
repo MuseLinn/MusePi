@@ -1,9 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AORA_BODY_IDS, BOT_FACE_FAMILIES, BOT_TINTS, PET_BODY_IDS } from "@musepi/pi-coding-agent/bots/look";
-import { readBot, readBotPersona, writeBot, writeBotPersonaPart } from "@musepi/pi-coding-agent/bots/store";
+import {
+	botHasAvatarPhoto,
+	readBot,
+	readBotAvatarPhoto,
+	readBotPersona,
+	writeBot,
+	writeBotPersonaPart,
+} from "@musepi/pi-coding-agent/bots/store";
 import { createManageBotProfileTool } from "@musepi/pi-coding-agent/tools/manage-bot-profile";
 
 function tempAgentDir(): string {
@@ -62,7 +69,7 @@ describe("manage_bot_profile", () => {
 		expect(result.colors).toEqual([...BOT_TINTS]);
 		expect((result.persona as { soul: string }).soul).toBe("先确认再动手。");
 		expect(result).not.toHaveProperty("preset");
-		expect(result).not.toHaveProperty("model");
+		expect(result.model).toBe("mock/mock-model");
 		expect(result).not.toHaveProperty("workspace");
 	});
 
@@ -161,6 +168,51 @@ describe("manage_bot_profile", () => {
 		expect(result.ok).toBe(true);
 		expect(readBotPersona("marvin", agentDir).soul).toBe("先确认再动手。");
 		expect(readBot("marvin", agentDir)?.preset).toBe("work");
+	});
+
+	test("a bot may change its own model (and clear it back to inherited)", async () => {
+		const agentDir = tempAgentDir();
+		seed(agentDir);
+		const moved = await run(agentDir, { action: "update", model: "mock/other-model:high" });
+		expect(moved.ok).toBe(true);
+		expect(moved.model).toBe("mock/other-model:high");
+		expect(readBot("marvin", agentDir)?.model).toBe("mock/other-model:high");
+		expect(readBot("marvin", agentDir)?.preset).toBe("work");
+
+		const cleared = await run(agentDir, { action: "update", model: "" });
+		expect(cleared.ok).toBe(true);
+		expect(cleared.model).toBe("");
+		expect(readBot("marvin", agentDir)?.model).toBeUndefined();
+	});
+
+	test("a bot may wear a photo supplied as a data URL or workspace file", async () => {
+		const agentDir = tempAgentDir();
+		// The workspace must live OUTSIDE the agent dir (resolveBotWorkspace
+		// refuses agent-data folders as bot workspaces).
+		const workspace = mkdtempSync(join(tmpdir(), "bot-profile-ws-"));
+		seed(agentDir, { workspace });
+		const bytes = Buffer.from("fake-png-bytes");
+
+		const viaDataUrl = await run(agentDir, {
+			action: "update",
+			avatar: `data:image/png;base64,${bytes.toString("base64")}`,
+		});
+		expect(viaDataUrl.ok).toBe(true);
+		expect(viaDataUrl.avatar).toBe("photo");
+		expect(botHasAvatarPhoto("marvin", agentDir)).toBe(true);
+		expect(readBotAvatarPhoto("marvin", agentDir)?.bytes.equals(bytes)).toBe(true);
+
+		writeFileSync(join(workspace, "face2.jpg"), Buffer.from("jpeg-bytes"));
+		const viaFile = await run(agentDir, { action: "update", avatar: "face2.jpg" });
+		expect(viaFile.ok).toBe(true);
+		expect(readBotAvatarPhoto("marvin", agentDir)?.mime).toBe("image/jpeg");
+
+		// A file outside the bot's own workspace is refused.
+		const outside = join(agentDir, "outside.png");
+		writeFileSync(outside, bytes);
+		const rejected = await run(agentDir, { action: "update", avatar: outside });
+		expect(rejected.ok).toBe(false);
+		expect(String(rejected.error)).toMatch(/inside this bot's workspace/);
 	});
 
 	test("get and update declare read and auto-approved write tiers", () => {

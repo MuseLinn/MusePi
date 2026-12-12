@@ -7,8 +7,17 @@
  *
  * 目录名就是身份：读写都以调用方给的 id 为准，`bot.json` 里的 id 只是副本。
  */
-import { type Dirent, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import {
+	type Dirent,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
+import { extname, isAbsolute, join, resolve } from "node:path";
 import { getAgentDir, isEisdir, isEnoent, isEnotdir, pathIsWithin, removeSyncWithRetries } from "@musepi/pi-utils";
 
 /** bot 的机器字段。人格与工作目录不在这里，各有所属。 */
@@ -366,7 +375,8 @@ export function setBotFlags(id: string, flags: BotFlags, agentDir: string = getA
 	// Clearing a mark on an unknown bot is an answer, not an error: a panel can
 	// drop a mark another window already removed. Anything else needs the bot.
 	if (!target) {
-		if (clearingMain && flags.pinned === undefined && flags.hidden === undefined && flags.private === undefined) return {};
+		if (clearingMain && flags.pinned === undefined && flags.hidden === undefined && flags.private === undefined)
+			return {};
 		throw new Error(`unknown bot "${id}"`);
 	}
 	if (flags.hidden === true && (flags.main === true || (flags.main === undefined && target.main === true))) {
@@ -558,6 +568,73 @@ export function botHasAvatarPhoto(id: string, agentDir: string = getAgentDir()):
 	} catch {
 		return false;
 	}
+}
+
+const PHOTO_DATA_URL_RE = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/;
+
+/**
+ * Store a model-supplied photo from a data URL (the `manage_bot_profile` /
+ * `update_bot` avatar field): same mime set and decoded-size ceiling as
+ * the picker's `bot.avatarWrite`, so a tool-supplied face can never become
+ * a payload the picker path would have refused.
+ */
+export function writeBotAvatarPhotoFromDataUrl(
+	id: string,
+	dataUrl: string,
+	agentDir: string = getAgentDir(),
+): { ok: true; mime: BotAvatarPhotoMime } | { ok: false; error: string } {
+	const match = PHOTO_DATA_URL_RE.exec(dataUrl.trim());
+	if (!match) return { ok: false, error: "photo data URL must be a png, jpeg, webp or gif image" };
+	const mime = match[1] as BotAvatarPhotoMime;
+	if (!(mime in BOT_AVATAR_PHOTO_MIMES)) return { ok: false, error: "unsupported photo image type" };
+	const bytes = Buffer.from(match[2] ?? "", "base64");
+	if (bytes.length === 0) return { ok: false, error: "photo image is empty" };
+	if (bytes.length > BOT_AVATAR_PHOTO_MAX_BYTES) {
+		return { ok: false, error: `photo image is too large (max ${BOT_AVATAR_PHOTO_MAX_BYTES / 1024} KiB)` };
+	}
+	writeBotAvatarPhoto(id, bytes, mime, agentDir);
+	return { ok: true, mime };
+}
+
+/**
+ * Store a model-supplied photo from an image file inside the bot's own
+ * workspace (`allowedRoot`): the reference shape where a bot sets its face
+ * from a picture already on disk (generated, attached, or saved by the
+ * user into the workspace). Containment is by real path, so a symlink out
+ * of the workspace does not pass; relative paths start at the root.
+ */
+export function writeBotAvatarPhotoFromFile(
+	id: string,
+	filePath: string,
+	allowedRoot: string,
+	agentDir: string = getAgentDir(),
+): { ok: true; mime: BotAvatarPhotoMime } | { ok: false; error: string } {
+	const ext = extname(filePath).slice(1).toLowerCase();
+	const mime = PHOTO_EXT_TO_MIME[ext];
+	if (!mime) return { ok: false, error: "photo file must be a png, jpeg, webp or gif image" };
+	let realFile: string;
+	let realRoot: string;
+	try {
+		realFile = realpathSync(isAbsolute(filePath) ? filePath : resolve(allowedRoot, filePath));
+		realRoot = realpathSync(allowedRoot);
+	} catch {
+		return { ok: false, error: `photo file not found: ${filePath}` };
+	}
+	if (!pathIsWithin(realRoot, realFile)) {
+		return { ok: false, error: "photo file must be inside this bot's workspace" };
+	}
+	let bytes: Buffer;
+	try {
+		if (statSync(realFile).size > BOT_AVATAR_PHOTO_MAX_BYTES) {
+			return { ok: false, error: `photo image is too large (max ${BOT_AVATAR_PHOTO_MAX_BYTES / 1024} KiB)` };
+		}
+		bytes = readFileSync(realFile);
+	} catch {
+		return { ok: false, error: `photo file could not be read: ${filePath}` };
+	}
+	if (bytes.length === 0) return { ok: false, error: "photo image is empty" };
+	writeBotAvatarPhoto(id, bytes, mime, agentDir);
+	return { ok: true, mime };
 }
 
 /** Write the photo, replacing any previous one (old extension removed). */

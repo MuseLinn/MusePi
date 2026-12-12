@@ -59,6 +59,8 @@ import {
 	resolveBotWorkspace,
 	setBotArchived,
 	writeBot,
+	writeBotAvatarPhotoFromDataUrl,
+	writeBotAvatarPhotoFromFile,
 	writeBotPersonaPart,
 } from "../bots/store";
 import { renderBotTeamSection } from "../bots/team-prompt";
@@ -2439,14 +2441,31 @@ export class DaemonSessionHost {
 				let avatar = current.avatar;
 				if (input.avatar !== undefined) {
 					const trimmed = input.avatar.trim();
-					const valid = validateBotAvatar(trimmed, input.botId);
-					if (!valid.ok) return { error: valid.error };
-					if ((trimmed === "photo" || trimmed.startsWith("photo:")) && !botHasAvatarPhoto(input.botId, dir)) {
-						return {
-							error: "no photo has been uploaded for this bot yet; upload one from its appearance picker in the app first",
-						};
+					// A supplied photo (data URL, or an image file inside the
+					// target bot's own workspace) is stored first and worn as
+					// `photo` — the same shapes manage_bot_profile accepts
+					// for a bot's own face, never a file from another bot's
+					// folder (containment is against the target workspace).
+					if (trimmed.startsWith("data:")) {
+						const stored = writeBotAvatarPhotoFromDataUrl(input.botId, trimmed, dir);
+						if (!stored.ok) return { error: stored.error };
+						avatar = "photo";
+					} else if (/\.(png|jpe?g|webp|gif)$/i.test(trimmed)) {
+						const workspace = resolveBotWorkspace(current, dir);
+						if ("error" in workspace) return { error: workspace.error };
+						const stored = writeBotAvatarPhotoFromFile(input.botId, trimmed, workspace.path, dir);
+						if (!stored.ok) return { error: stored.error };
+						avatar = "photo";
+					} else {
+						const valid = validateBotAvatar(trimmed, input.botId);
+						if (!valid.ok) return { error: valid.error };
+						if ((trimmed === "photo" || trimmed.startsWith("photo:")) && !botHasAvatarPhoto(input.botId, dir)) {
+							return {
+								error: "no photo has been uploaded for this bot yet; upload one from its appearance picker in the app first, or pass a data URL or workspace image path instead",
+							};
+						}
+						avatar = trimmed || undefined;
 					}
-					avatar = trimmed || undefined;
 				}
 				let color = current.color;
 				if (input.color !== undefined) {

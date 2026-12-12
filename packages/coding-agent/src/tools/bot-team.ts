@@ -1087,7 +1087,9 @@ const updateBotSchema = type({
 	"name?": type("string").describe("New display name, 1–40 characters after trimming."),
 	"title?": type("string").describe("Short role label. Empty clears it."),
 	"description?": type("string").describe("One sentence saying what this bot is for. Empty clears it."),
-	"avatar?": type("string").describe("Face token from the manage_bot_profile catalogue. Empty clears it."),
+	"avatar?": type("string").describe(
+		"Face token from the manage_bot_profile catalogue, or a photo as a data URL / image file path inside the target bot's workspace. Empty clears it.",
+	),
 	"color?": type("string").describe("One of the twelve catalogue hex colours. Empty clears it."),
 	"model?": type("string").describe(
 		"provider/id model selector, optionally with a :level suffix (see list_bot_models). Empty clears it back to the default.",

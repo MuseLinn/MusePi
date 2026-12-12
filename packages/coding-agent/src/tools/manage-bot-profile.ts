@@ -1,6 +1,9 @@
 /**
- * `manage_bot_profile` — the model-facing way a bot changes its own name, face and
- * colour (and, optionally, one of its persona notes).
+ * `manage_bot_profile` — the model-facing way a bot changes its own name, face,
+ * colour and model (and, optionally, one of its persona notes). Model and
+ * photo-from-file follow the reference islands: a bot may move itself to
+ * another model (preset stays the main bot's call) and wear a photo it
+ * supplies as a data URL or a workspace image.
  *
  * It is offered only in that bot's own session. Writes go through the same
  * store `bot.upsert` / `bot.personaWrite` use: the current identity is read,
@@ -14,7 +17,10 @@ import {
 	botHasAvatarPhoto,
 	readBot,
 	readBotPersona,
+	resolveBotWorkspace,
 	writeBot,
+	writeBotAvatarPhotoFromDataUrl,
+	writeBotAvatarPhotoFromFile,
 	writeBotPersonaPart,
 } from "../bots/store";
 import type { AgentToolResult, CustomTool, CustomToolContext } from "../extensibility/custom-tools/types";
@@ -25,9 +31,12 @@ const manageBotProfileSchema = type({
 	),
 	"name?": type("string").describe("new display name, 1 to 40 characters after trimming"),
 	"avatar?": type("string").describe(
-		"face token from the catalogue: a family (orbs, pet, hex, spark, punk, aora) or aora/<shape>",
+		"face token from the catalogue: a family (orbs, pet, hex, spark, punk, aora) or aora/<shape>; or a photo: a data URL, or an image file path inside your workspace (.png/.jpg/.webp/.gif, up to 256 KiB) — either stores the photo and wears it",
 	),
 	"color?": type("string").describe("one of the twelve catalogue hex colours"),
+	"model?": type("string").describe(
+		"your own model as provider/id, optionally with a :level suffix for the thinking level (see list_bot_models); an empty string clears back to the inherited default. Your preset stays the main bot's and the person's call",
+	),
 	"identity?": type("string").describe("replace IDENTITY.md, this bot's note about who it is"),
 	"soul?": type("string").describe("replace SOUL.md, this bot's note about how it behaves"),
 	"user?": type("string").describe("replace USER.md, this bot's note about who it serves"),
@@ -56,6 +65,7 @@ function profileSnapshot(bot: BotIdentity, agentDir: string) {
 		name: bot.name,
 		avatar: bot.avatar ?? "",
 		color: bot.color ?? "",
+		model: bot.model ?? "",
 		persona,
 		...botLookCatalog(),
 	};
@@ -81,16 +91,41 @@ function applyUpdate(
 
 	if (params.avatar !== undefined) {
 		const avatar = params.avatar.trim();
-		const valid = validateBotAvatar(avatar, bot.id);
-		if (!valid.ok) return valid;
-		if ((avatar === "photo" || avatar.startsWith("photo:")) && !botHasAvatarPhoto(bot.id, agentDir)) {
-			return {
-				ok: false,
-				error: "no photo has been uploaded for this bot yet; upload one from its appearance picker in the app first",
-			};
+		// A photo supplied by the model itself (data URL, or an image file
+		// already inside this bot's workspace) is stored first and worn as
+		// the `photo` token — the same two shapes the reference islands
+		// accept, bounded by the same mime/size rules as the picker upload.
+		if (avatar.startsWith("data:")) {
+			const stored = writeBotAvatarPhotoFromDataUrl(bot.id, avatar, agentDir);
+			if (!stored.ok) return stored;
+			next.avatar = "photo";
+			changed = true;
+		} else if (/\.(png|jpe?g|webp|gif)$/i.test(avatar)) {
+			const workspace = resolveBotWorkspace(bot, agentDir);
+			if ("error" in workspace) return workspace;
+			const stored = writeBotAvatarPhotoFromFile(bot.id, avatar, workspace.path, agentDir);
+			if (!stored.ok) return stored;
+			next.avatar = "photo";
+			changed = true;
+		} else {
+			const valid = validateBotAvatar(avatar, bot.id);
+			if (!valid.ok) return valid;
+			if ((avatar === "photo" || avatar.startsWith("photo:")) && !botHasAvatarPhoto(bot.id, agentDir)) {
+				return {
+					ok: false,
+					error: "no photo has been uploaded for this bot yet; upload one from its appearance picker in the app first, or pass a data URL or workspace image path instead",
+				};
+			}
+			if (avatar) next.avatar = avatar;
+			else delete next.avatar;
+			changed = true;
 		}
-		if (avatar) next.avatar = avatar;
-		else delete next.avatar;
+	}
+
+	if (params.model !== undefined) {
+		const model = params.model.trim();
+		if (model) next.model = model;
+		else delete next.model;
 		changed = true;
 	}
 
@@ -125,7 +160,7 @@ function applyUpdate(
 	}
 
 	if (!changed && !personaChanged) {
-		return { ok: false, error: "update needs name, avatar, color, or a persona field" };
+		return { ok: false, error: "update needs name, avatar, color, model, or a persona field" };
 	}
 	if (changed) writeBot(next, agentDir);
 	const stored = readBot(bot.id, agentDir) ?? next;
@@ -144,7 +179,7 @@ export function createManageBotProfileTool(handle: ManageBotProfileHandle): Cust
 		label: "Bot profile",
 		loadMode: "essential",
 		description:
-			"Read or update this bot's display name, avatar and colour. get returns the current values plus the families, Aora styles and colours you may legally set. update writes only the fields you send, after reading the current identity — it cannot change this bot's preset, model, workspace or flags, and it cannot change another bot. Optional identity, soul and user fields replace the matching persona note. Allowed in this bot's own session without a confirmation prompt; invalid values are rejected.",
+			"Read or update this bot's display name, avatar, colour and model. get returns the current values (including model) plus the families, Aora styles and colours you may legally set. update writes only the fields you send — you may change your own model (provider/id, optional :level thinking suffix; empty clears to the inherited default), but not your preset, workspace or flags, and never another bot. The avatar also accepts a photo as a data URL or an image file path inside your workspace. Optional identity, soul and user fields replace the matching persona note. Allowed in this bot's own session without a confirmation prompt; invalid values are rejected.",
 		parameters: manageBotProfileSchema,
 		approval: (args: unknown) => {
 			const action =
