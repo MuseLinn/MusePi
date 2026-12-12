@@ -18,8 +18,8 @@ import {
 	emptyCustomProviderDraft,
 } from "../../components/CustomProviderForm";
 import { ScrollEdgeBlur } from "../../components/ScrollEdgeBlur";
-import { reportRequestFailure } from "../../lib/report-request-failure";
-import { addProviderModels } from "../../lib/rpc-commands";
+import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
+import { addProviderModels } from "@musepi/client-core/src/lib/rpc-commands";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 

@@ -4,7 +4,7 @@ import {
 	type CompanionGestureInput,
 	companionGestureTransform,
 	createCompanionGestureMotion,
-} from "../src/lib/companion-gesture";
+} from "@musepi/client-core/src/lib/companion-gesture";
 
 const input = (patch: Partial<CompanionGestureInput> = {}): CompanionGestureInput => ({
 	pressed: true,

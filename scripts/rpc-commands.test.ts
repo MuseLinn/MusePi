@@ -7,7 +7,7 @@ import {
 	type RpcInvoker,
 	setSessionModel,
 	submitProviderLoginInput,
-} from "../apps/desktop/src/lib/rpc-commands";
+} from "@musepi/client-core/src/lib/rpc-commands";
 import { dispatchedRoutes } from "./check-rpc-method-names";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "..");

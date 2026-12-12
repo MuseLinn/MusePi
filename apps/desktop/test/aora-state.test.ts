@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type AgentSignals, BORED_AFTER_MS, DROWSY_AFTER_MS, SLEEPING_AFTER_MS } from "@musepi/client-core/src/lib/agent-signals";
-import { AORA_STATE_SOURCE, AORA_STATES, type AoraState, aoraStateFromSignals } from "../src/lib/aora-state";
+import { AORA_STATE_SOURCE, AORA_STATES, type AoraState, aoraStateFromSignals } from "@musepi/client-core/src/lib/aora-state";
 
 /**
  * One honest producer per Aora state. If a state has no entry here, it is a

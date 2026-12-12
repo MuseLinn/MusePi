@@ -10,7 +10,7 @@ import {
 	regionSize,
 	type ShotStroke,
 	strokeRegion,
-} from "../src/lib/screenshot-editor-utils";
+} from "@musepi/client-core/src/lib/screenshot-editor-utils";
 
 function recorder(): {
 	ctx: CanvasRenderingContext2D;

@@ -5,7 +5,7 @@ import {
 	GAZE_IDLE_MS,
 	nextBlinkDelay,
 	resolveGazeTarget,
-} from "../src/lib/companion-gaze";
+} from "@musepi/client-core/src/lib/companion-gaze";
 
 describe("pet gaze — pointer sampling", () => {
 	test("the centre dead zone removes jitter without reducing full deflection", () => {

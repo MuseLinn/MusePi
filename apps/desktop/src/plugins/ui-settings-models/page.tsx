@@ -8,14 +8,14 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChromaGroup } from "../../components/ChromaGroup";
 import { DeviceCode } from "../../components/DeviceCode";
-import { MenuPopup } from "../../components/MenuPopup";
-import { ModelSelector } from "../../components/ModelSelector";
-import { ModelBrandIcon } from "../../components/model-brand-icon";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
+import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { openExternalUrl } from "../../lib/electron";
 import { animateFlip, captureRectsByKey } from "@musepi/client-core/src/lib/flip";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
-import { reportRequestFailure } from "../../lib/report-request-failure";
-import { logoutProvider } from "../../lib/rpc-commands";
+import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
+import { logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

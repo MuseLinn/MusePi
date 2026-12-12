@@ -29,10 +29,10 @@ import {
 	companionDecor,
 	setCompanionAccessory,
 	setCompanionDecorFlag,
-} from "../lib/companion-decor";
+} from "@musepi/client-core/src/lib/companion-decor";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { AVATAR_PRESETS, avatarPresetId } from "./avatar-presets";
-import { CompanionArt } from "./CompanionArt";
+import { CompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 
 /** Onboarding personalization uses the same pet, decoration, avatar and
  * streaming preferences as Settings. Every pet card and the right-hand

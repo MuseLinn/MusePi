@@ -7,7 +7,7 @@ import {
 	companionDecor,
 	setCompanionAccessory,
 	setCompanionDecorFlag,
-} from "../src/lib/companion-decor";
+} from "@musepi/client-core/src/lib/companion-decor";
 import { defineGlobal } from "./define-global";
 
 /**

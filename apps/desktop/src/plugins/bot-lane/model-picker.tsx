@@ -22,7 +22,7 @@
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
-import { matchesFuzzyQuery } from "../../lib/fuzzy-model-match";
+import { matchesFuzzyQuery } from "@musepi/client-core/src/lib/fuzzy-model-match";
 import type { BotThinkingSuffix } from "./bot-model-level";
 import type { ModelLadder } from "./use-model-ladder";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SpriteSheetArt } from "../src/components/CompanionArt";
+import { SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import {
 	resolveSpriteAnimation,
 	type SpritePackage,

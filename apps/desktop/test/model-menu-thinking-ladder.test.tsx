@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ModelSelector } from "../src/components/ModelSelector";
+import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import type { RpcClient } from "../src/lib/rpc";
 import { joinBotModel, splitBotModel } from "../src/plugins/bot-lane/bot-model-level";
 

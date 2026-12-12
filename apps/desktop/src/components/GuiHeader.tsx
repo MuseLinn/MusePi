@@ -95,7 +95,7 @@ function sessionMarkdownLabels(): MarkdownLabels {
 }
 
 import { AppMenu } from "./AppMenu";
-import { MenuPopup } from "./MenuPopup";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { ProjectActionsDialog } from "./ProjectActionsDialog";
 
 /** "mm:ss" hold time for the paused-state hint (matches the composer's

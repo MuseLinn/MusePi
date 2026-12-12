@@ -50,7 +50,7 @@ import {
 	type GazeVec,
 	useCompanionArt,
 	useCompanionDecor,
-} from "./components/CompanionArt";
+} from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import {
 	COMPANION_ENTER_MS,
 	CompanionTransition,
@@ -68,7 +68,7 @@ import {
 	spriteAmbientActions,
 	spriteCustomActions,
 } from "@musepi/client-core/src/lib/companion";
-import type { CompanionGestureInput } from "./lib/companion-gesture";
+import type { CompanionGestureInput } from "@musepi/client-core/src/lib/companion-gesture";
 import { applyCompanionPalette } from "./lib/companion-palette";
 import { initTooltips } from "./lib/tooltips";
 import { useDebouncedProximity } from "./lib/use-debounced-proximity";

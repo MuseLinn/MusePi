@@ -10,7 +10,7 @@
 import { useState } from "react";
 import type { AppMenuActions } from "../../src/components/AppMenu";
 import { AppMenu } from "../../src/components/AppMenu";
-import { MenuPopup } from "../../src/components/MenuPopup";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 

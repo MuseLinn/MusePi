@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import { readBrandIconStyle, subscribeBrandIconStyle, writeBrandIconStyle } from "./brand-icon-style";
+import { readBrandIconStyle, subscribeBrandIconStyle, writeBrandIconStyle } from "@musepi/client-core/src/lib/brand-icon-style";
 
 const store = new Map<string, string>();
 const listeners = new Set<() => void>();

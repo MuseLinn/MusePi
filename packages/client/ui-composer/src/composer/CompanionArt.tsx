@@ -9,17 +9,6 @@
  *    CSS background-position; mood selects the row, columns cycle frames.
  */
 
-import {
-	type CSSProperties,
-	type AnimationEvent as ReactAnimationEvent,
-	type ReactNode,
-	type RefObject,
-	useEffect,
-	useId,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
 import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
 import {
 	activeCompanionArt,
@@ -39,9 +28,6 @@ import {
 	type SpriteMood,
 	spriteMoodOfState,
 } from "@musepi/client-core/src/lib/companion";
-import { gazeShapeMulOf, isKnownBody, polyOf } from "../lib/companion-body";
-import { type CompanionAccessory, type CompanionDecor, companionDecor } from "../lib/companion-decor";
-import { CompanionEffects, type CompanionEffectTier, effectsForState, TIER_STRENGTH } from "../lib/companion-effects";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import {
 	companionStateDirection,
@@ -60,31 +46,45 @@ import {
 	springStep,
 	toPath,
 } from "@musepi/client-core/src/lib/companion-face";
-import { advanceGazeMotion, createGazeMotionState, type GazeVec, nextBlinkDelay } from "../lib/companion-gaze";
+import {
+	type CSSProperties,
+	type AnimationEvent as ReactAnimationEvent,
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { gazeShapeMulOf, isKnownBody, polyOf } from "@musepi/client-core/src/lib/companion-body";
+import { type CompanionAccessory, type CompanionDecor, companionDecor } from "@musepi/client-core/src/lib/companion-decor";
+import { CompanionEffects, type CompanionEffectTier, effectsForState, TIER_STRENGTH } from "@musepi/client-core/src/lib/companion-effects";
+import { advanceGazeMotion, createGazeMotionState, type GazeVec, nextBlinkDelay } from "@musepi/client-core/src/lib/companion-gaze";
 import {
 	faceTravelForAttention,
 	followHeadPose,
 	GAZE_HEAD_ROLL_ABSORB_DEG,
 	headphonePose2D,
 	headphonesAllowedForBody,
-} from "../lib/companion-gaze-follow";
+} from "@musepi/client-core/src/lib/companion-gaze-follow";
 import {
 	advanceCompanionGesture,
 	type CompanionGestureInput,
 	companionGestureTransform,
 	createCompanionGestureMotion,
-} from "../lib/companion-gesture";
+} from "@musepi/client-core/src/lib/companion-gesture";
 import {
 	COMPANION_INTERACTION_MOTION,
 	COMPANION_MOOD_MOTION,
 	COMPANION_STATE_MOTION,
 	gazeDrift,
 	motionTransform,
-} from "../lib/companion-motion";
-import { projectFaceRing, projectOpenPolyline, toOpenPath } from "../lib/companion-sphere";
+} from "@musepi/client-core/src/lib/companion-motion";
+import { projectFaceRing, projectOpenPolyline, toOpenPath } from "@musepi/client-core/src/lib/companion-sphere";
 import { AoraAvatar } from "./AoraAvatar";
 
-export type { GazeVec } from "../lib/companion-gaze";
+export type { GazeVec } from "@musepi/client-core/src/lib/companion-gaze";
 
 /** Live pet prefs: re-resolves when settings change (the settings page
  *  dispatches PET_CHANGED_EVENT after saving; storage events cover other

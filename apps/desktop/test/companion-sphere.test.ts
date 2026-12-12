@@ -7,7 +7,7 @@ import {
 	projectOnSphere,
 	projectOpenPolyline,
 	projectRingOnSphere,
-} from "../src/lib/companion-sphere";
+} from "@musepi/client-core/src/lib/companion-sphere";
 
 describe("companion sphere — r22 Rodrigues map", () => {
 	test("the origin stays on the front pole", () => {

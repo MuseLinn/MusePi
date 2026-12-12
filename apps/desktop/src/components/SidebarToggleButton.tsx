@@ -11,7 +11,7 @@ import {
 	subscribeCapabilityNav,
 } from "../lib/capability-nav";
 import { emitTaskNavAction, readTaskNav, subscribeTaskNav } from "../lib/scheduled-task-nav";
-import { MenuPopup } from "./MenuPopup";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 
 export interface SidebarQuickSession {
 	id: string;

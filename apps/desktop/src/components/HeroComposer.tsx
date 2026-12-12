@@ -97,6 +97,9 @@ import { HeightMorph, Icon, modLabel, Reveal, useFloatingMenu } from "@musepi/cl
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import { Plus as PlusIcon, X as XIcon } from "lucide";
 import { MorphIcon } from "morphicons/react";
+import { CompanionArt, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
+import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { projectName } from "../lib/electron";
@@ -109,11 +112,8 @@ import {
 	HERO_WORKSPACE_SLOT,
 	SlotComponentHost,
 } from "../lib/slot-host";
-import { CompanionArt, useCompanionArt } from "./CompanionArt";
 import { MemoryModeChip, type SessionMemoryMode } from "./MemoryModePicker";
-import { ModelThinkingCapsule } from "./ModelThinkingCapsule";
 import { ONBOARDING_PROVIDER_STEP } from "./OnboardingOverlay";
-import { ScreenshotEditorDialog } from "./ScreenshotEditorDialog";
 import {
 	fmtQuotaDuration,
 	type UsageActiveAccountView,

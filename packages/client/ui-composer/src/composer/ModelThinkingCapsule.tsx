@@ -1,9 +1,9 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { thinkingValueLabel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import type { ThinkingLevel } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { ModelSelector } from "./ModelSelector";
-import { thinkingValueLabel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 
 /**
  * The composer's model trigger — ONE pill, one menu.

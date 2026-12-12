@@ -10,7 +10,7 @@
  * spelling to the dispatcher (`scripts/check-rpc-method-names.test.ts` covers
  * the gate that keeps those spellings honest).
  */
-import type { CustomProviderPayload } from "../components/CustomProviderForm";
+import type { CustomProviderPayload } from "./custom-provider";
 
 /** The single call these helpers make; a test can stand in for the client. */
 export interface RpcInvoker {

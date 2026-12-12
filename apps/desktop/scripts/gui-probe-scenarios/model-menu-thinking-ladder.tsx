@@ -12,7 +12,7 @@
  * because a bot stores its level inside its model selector.
  */
 import type { CSSProperties } from "react";
-import { ModelThinkingCapsule } from "../../src/components/ModelThinkingCapsule";
+import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
 import { BotChoicePicker } from "../../src/plugins/bot-lane/model-picker";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";

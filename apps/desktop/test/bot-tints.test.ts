@@ -6,7 +6,7 @@ import {
 } from "@musepi/pi-coding-agent/bots/look";
 import { AORA_BODY_IDS } from "../src/lib/aora-bodies";
 import { BOT_TINTS, encodeBotAvatar, matchingTint, sameTint, tintFromText } from "../src/lib/bot-tints";
-import { listBodies } from "../src/lib/companion-body";
+import { listBodies } from "@musepi/client-core/src/lib/companion-body";
 import { PET_BODY_IDS } from "../src/lib/pet-bodies";
 
 describe("bot tints", () => {

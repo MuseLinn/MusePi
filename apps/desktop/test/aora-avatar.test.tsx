@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { agentColor, agentFace, agentShape } from "@aora-bot/react";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AoraAvatar } from "../src/components/AoraAvatar";
+import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
 import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
 
 const roots = new Set<Root>();

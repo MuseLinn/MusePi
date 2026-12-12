@@ -9,12 +9,16 @@
  * second "hand row" form.
  */
 
+import type { CustomProviderModelPayload, CustomProviderPayload } from "@musepi/client-core/src/lib/custom-provider";
+
+export type { CustomProviderModelPayload, CustomProviderPayload } from "@musepi/client-core/src/lib/custom-provider";
+
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import { FoldRegion, GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import { EndpointCandidatesDialog, QuickProviderChips, URL_HINTS, useEndpointModels } from "./provider-setup-shared";
 
 export const PROVIDER_APIS = ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"];
@@ -41,29 +45,6 @@ export interface CustomProviderDraft {
 	apiKey: string;
 	api: string;
 	models: CustomProviderModelDraft[];
-}
-
-/** One model row as `models.add` takes it (null deletes an override). */
-export interface CustomProviderModelPayload {
-	id: string;
-	name?: string;
-	api?: string | null;
-	supportsTools?: boolean | null;
-	input?: string[] | null;
-	contextWindow?: number | null;
-	maxTokens?: number | null;
-	compactionModel?: string;
-}
-
-/** The provider block `models.add` writes. */
-export interface CustomProviderPayload {
-	name: string;
-	/** Display name; null removes one an earlier save wrote. */
-	label: string | null;
-	baseUrl: string;
-	apiKey?: string;
-	api?: string;
-	models: CustomProviderModelPayload[];
 }
 
 let rowSeq = 0;

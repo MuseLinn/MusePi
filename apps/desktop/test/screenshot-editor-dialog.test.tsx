@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ScreenshotEditorDialog } from "../src/components/ScreenshotEditorDialog";
+import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
 
 const roots: Root[] = [];
 

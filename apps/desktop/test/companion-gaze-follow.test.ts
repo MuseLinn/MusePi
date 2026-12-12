@@ -18,7 +18,7 @@ import {
 	HP_TY_ABSORB,
 	headphonePose2D,
 	headphonesAllowedForBody,
-} from "../src/lib/companion-gaze-follow";
+} from "@musepi/client-core/src/lib/companion-gaze-follow";
 
 describe("companion follow absorb — r22 constants", () => {
 	test("authoring rest travel stays at the compatibility 42", () => {

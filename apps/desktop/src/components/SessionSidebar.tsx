@@ -22,7 +22,7 @@ import type { ModeLabelEntry } from "@musepi/client-core/src/lib/mode-label";
 import { pathBaseName, projectLabel, projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { useSlidingThumb } from "../lib/use-sliding-thumb";
+import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import {
 	addSessionDirectory,
 	createProject,
@@ -42,7 +42,7 @@ import { ContextMenu } from "./ContextMenu";
 import { type CustomGroup, CustomGroups } from "./CustomGroups";
 import { GroupedSessionList } from "./GroupedSessionList";
 import { MemoryModeOptions, type SessionMemoryMode } from "./MemoryModePicker";
-import { MenuPopup } from "./MenuPopup";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
 import { firstCardFocusable, lastFocusable, ProjectHoverCard } from "./ProjectHoverCard";
 import { ScrollEdgeBlur } from "./ScrollEdgeBlur";

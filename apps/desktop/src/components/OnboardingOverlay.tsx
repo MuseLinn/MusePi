@@ -43,8 +43,8 @@ import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events"
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { DONE_KEY, onboardingPending } from "../lib/onboarding";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
-import { reportRequestFailure } from "../lib/report-request-failure";
-import { addProviderModels, logoutProvider } from "../lib/rpc-commands";
+import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
+import { addProviderModels, logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
 import { readSessionTabsEnabled, setSessionTabsEnabled } from "../lib/session-tabs";
 import { THEME_PRESET_LABEL } from "../lib/theme-preset-labels";
 import { useProviderLogin } from "../lib/use-provider-catalog";
@@ -57,8 +57,8 @@ import {
 } from "./CustomProviderForm";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { ImportSessionsSetup } from "./ImportSessionsSetup";
-import { MenuPopup } from "./MenuPopup";
-import { ModelBrandIcon } from "./model-brand-icon";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { OnboardingVoiceSetup } from "./OnboardingVoiceSetup";
 import { PersonalizeSetup } from "./PersonalizeSetup";
 
@@ -70,7 +70,7 @@ import { Icon } from "@musepi/client-ui-primitives";
 import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "@musepi/client-core/src/lib/companion";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { AgentAvatar } from "./AgentAvatar";
-import { CompanionArt, useCompanionDecor } from "./CompanionArt";
+import { CompanionArt, useCompanionDecor } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { DeviceCode } from "./DeviceCode";
 
 const STEPS = [

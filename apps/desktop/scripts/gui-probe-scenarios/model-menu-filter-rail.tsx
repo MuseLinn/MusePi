@@ -13,7 +13,7 @@
  * ↑↓/click switching without doubling the list.
  */
 import type { CSSProperties } from "react";
-import { ModelSelector } from "../../src/components/ModelSelector";
+import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 

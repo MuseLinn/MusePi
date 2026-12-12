@@ -9,12 +9,12 @@ import {
 	type SpriteMood,
 	spriteMoodOfState,
 } from "@musepi/client-core/src/lib/companion";
-import type { CompanionEffectTier } from "../lib/companion-effects";
+import type { CompanionEffectTier } from "@musepi/client-core/src/lib/companion-effects";
 import { companionPaletteVars, resolvedTheme } from "../lib/companion-palette";
 import { dispatchUserAvatarChanged, USER_AVATAR_EVENT } from "../lib/user-avatar";
 import { type OrbState, ThinkingOrb } from "@musepi/client-core/src/vendor/thinking-orbs";
-import { AoraAvatar } from "./AoraAvatar";
-import { BuiltinCompanionArt, CompanionArtBox, type GazeVec, useCompanionDecor } from "./CompanionArt";
+import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
+import { BuiltinCompanionArt, CompanionArtBox, type GazeVec, useCompanionDecor } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 
 /**
  * Agent-avatar presets (companion-style switcher): the chat avatar is a

@@ -9,7 +9,7 @@ import {
 	polyOf,
 	sampleRadial,
 	silhouetteKind,
-} from "../src/lib/companion-body";
+} from "@musepi/client-core/src/lib/companion-body";
 
 /** Depth of the top indent: how far the mid-cleft sits below the two lobes. */
 function cleftDepth(pts: Array<[number, number]>): number {

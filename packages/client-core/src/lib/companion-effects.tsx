@@ -41,8 +41,8 @@
  * therefore lands as-is, no rescale.
  */
 
-import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef } from "react";
 import { FACE_BOX } from "@musepi/client-core/src/lib/companion-face";
+import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef } from "react";
 import { dashPoint } from "./companion-motion";
 
 const ORB_C = FACE_BOX / 2;

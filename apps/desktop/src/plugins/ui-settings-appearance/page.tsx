@@ -83,7 +83,7 @@ import {
 	type WeekStartPref,
 } from "../../lib/appearance";
 import { useAvatarPreference, writeAvatarPreference } from "../../lib/avatar-preference";
-import { useBrandIconStyle, writeBrandIconStyle } from "../../lib/brand-icon-style";
+import { useBrandIconStyle, writeBrandIconStyle } from "@musepi/client-core/src/lib/brand-icon-style";
 import { activeCompanionArt, BUILTIN_VECTOR_ART_ID } from "@musepi/client-core/src/lib/companion";
 import {
 	COMPANION_ACCESSORIES,
@@ -93,7 +93,7 @@ import {
 	companionDecor,
 	setCompanionAccessory,
 	setCompanionDecorFlag,
-} from "../../lib/companion-decor";
+} from "@musepi/client-core/src/lib/companion-decor";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/glass";
 import { nativeHighlight } from "../../lib/highlight";

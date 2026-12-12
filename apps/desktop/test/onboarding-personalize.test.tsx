@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { OnboardingOverlay } from "../src/components/OnboardingOverlay";
 import { BUILTIN_AORA_ART_ID, BUILTIN_VECTOR_ART_ID, DEFAULT_SPRITE_ART_ID } from "@musepi/client-core/src/lib/companion";
-import { COMPANION_DECOR_KEY } from "../src/lib/companion-decor";
+import { COMPANION_DECOR_KEY } from "@musepi/client-core/src/lib/companion-decor";
 
 let root: Root;
 let host: HTMLDivElement;

@@ -16,9 +16,9 @@ import {
 	COMPANION_STATE_EFFECTS,
 	EFFECT_LAYER,
 	effectsForState,
-} from "../src/lib/companion-effects";
+} from "@musepi/client-core/src/lib/companion-effects";
 import { COMPANION_STATE_DIRECTION, companionStateDirection } from "@musepi/client-core/src/lib/companion-face";
-import { COMPANION_MOOD_MOTION, COMPANION_STATE_MOTION } from "../src/lib/companion-motion";
+import { COMPANION_MOOD_MOTION, COMPANION_STATE_MOTION } from "@musepi/client-core/src/lib/companion-motion";
 
 /**
  * The 31-state axis is four tables that must stay in lockstep — a state added

@@ -1,4 +1,4 @@
-import { matchesFuzzyQuery } from "../lib/fuzzy-model-match";
+import { matchesFuzzyQuery } from "@musepi/client-core/src/lib/fuzzy-model-match";
 import type { SessionListNode } from "./SessionList";
 
 interface FlatNode {

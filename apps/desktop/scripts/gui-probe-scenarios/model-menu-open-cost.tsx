@@ -16,7 +16,7 @@
  * later as "有点卡顿".
  */
 import type { CSSProperties } from "react";
-import { MODEL_LIST_INITIAL_ROWS, ModelSelector } from "../../src/components/ModelSelector";
+import { MODEL_LIST_INITIAL_ROWS, ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 

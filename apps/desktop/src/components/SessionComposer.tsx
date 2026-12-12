@@ -112,6 +112,9 @@ import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice
 import { eventMatches, HeightMorph, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
+import { CompanionArt, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
+import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.js";
@@ -131,9 +134,6 @@ import {
 	SlotComponentHost,
 	useSlotComponents,
 } from "../lib/slot-host";
-import { CompanionArt, useCompanionArt } from "./CompanionArt";
-import { ModelThinkingCapsule } from "./ModelThinkingCapsule";
-import { ScreenshotEditorDialog } from "./ScreenshotEditorDialog";
 
 // Design style chips (设计稿 08) live in composer/design-styles.tsx —
 // shared with the welcome empty-state composer (same chips, same

@@ -14,7 +14,7 @@ import { useFocusTrap } from "../lib/use-focus-trap";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { navGroups } from "../plugins/settings-shell/SettingsNav";
-import { MENU_ANIM_MS } from "./MenuPopup";
+import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
 
 type PaletteTab = "all" | "actions" | "sessions";

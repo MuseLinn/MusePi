@@ -18,8 +18,8 @@ import { type TranslationKey, t } from "@musepi/client-core";
 import { Reveal } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { reportRequestFailure } from "../../lib/report-request-failure";
-import { logoutProvider } from "../../lib/rpc-commands";
+import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
+import { logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

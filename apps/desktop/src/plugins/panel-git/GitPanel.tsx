@@ -23,7 +23,7 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
-import { MenuPopup } from "../../components/MenuPopup";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { type MonacoDiffContent, MonacoDiffEditor } from "../../components/MonacoDiffEditor";
 import { solveGraphLanes } from "../../lib/git-graph-lanes";
 import { type ChangesView, onGitPrefsChanged, readChangesView, writeChangesView } from "../../lib/git-prefs";

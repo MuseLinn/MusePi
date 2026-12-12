@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ModelBrandIcon, providerInitials } from "./model-brand-icon";
+import { ModelBrandIcon, providerInitials } from "@musepi/client-core/src/components/model-brand-icon";
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, "localStorage", {

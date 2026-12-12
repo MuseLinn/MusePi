@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { matchesFuzzyQuery, matchesModelQuery } from "./fuzzy-model-match";
+import { matchesFuzzyQuery, matchesModelQuery } from "@musepi/client-core/src/lib/fuzzy-model-match";
 
 describe("matchesModelQuery", () => {
 	it("matches everything on an empty query", () => {

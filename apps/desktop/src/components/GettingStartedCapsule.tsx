@@ -2,7 +2,7 @@ import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { type ReactNode, useRef } from "react";
 import { GettingStartedRing } from "./GettingStartedPanel";
-import { MenuPopup } from "./MenuPopup";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 
 /**
  * The getting-started rail capsule — the slim always-visible entry at the

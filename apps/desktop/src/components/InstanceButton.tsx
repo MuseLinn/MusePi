@@ -20,7 +20,7 @@ import { projectRuntimeVersions } from "../lib/daemon-version";
 import { checkAppUpdates, getShellVersion, restartDaemon } from "../lib/electron";
 import { getHostState, subscribeHost } from "../lib/managed-browser-host";
 import { buildWsUrl, type RemoteHost } from "../lib/remote-hosts";
-import { MenuPopup } from "./MenuPopup";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 
 /** One bounded WebSocket handshake against a saved host; true only when the
  *  upgrade completes (daemon there + token accepted when the row has one). */

@@ -1,4 +1,5 @@
 import { isTopModal, t, useModalFocus } from "@musepi/client-core";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { measureTextWidth, TEXT_FONT_STACK, wrapTextLines } from "@musepi/client-core/src/lib/sketch-geometry";
 import {
 	ArrowUpRight,
@@ -19,8 +20,42 @@ import {
 } from "lucide-react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { pushActionToast } from "../lib/action-toast";
-import { copyToClipboard } from "../lib/electron";
+
+/** Clipboard write: Electron IPC, then the async Clipboard API, then the
+ *  legacy execCommand fallback (same chain the desktop electron lib uses). */
+async function copyToClipboard(text: string): Promise<boolean> {
+	const api = (window as unknown as { electronAPI?: { copyText?(text: string): Promise<boolean> } }).electronAPI;
+	if (api?.copyText) {
+		try {
+			return await api.copyText(text);
+		} catch {
+			// fall through to the DOM path
+		}
+	}
+	const clipboard = (navigator as Navigator & { clipboard?: Clipboard }).clipboard;
+	if (clipboard?.writeText) {
+		try {
+			await clipboard.writeText(text);
+			return true;
+		} catch {
+			// permission/gesture refused — try the DOM path
+		}
+	}
+	try {
+		const ta = document.createElement("textarea");
+		ta.value = text;
+		ta.style.position = "fixed";
+		ta.style.opacity = "0";
+		document.body.appendChild(ta);
+		ta.select();
+		const ok = document.execCommand("copy");
+		ta.remove();
+		return ok;
+	} catch {
+		return false;
+	}
+}
+
 import {
 	buildMosaicPatch,
 	clampRegion,
@@ -36,7 +71,7 @@ import {
 	regionSize,
 	type ShotStroke,
 	type ShotTool,
-} from "../lib/screenshot-editor-utils";
+} from "@musepi/client-core/src/lib/screenshot-editor-utils";
 
 /**
  * System screenshot annotator — capture → markup → composer chip.

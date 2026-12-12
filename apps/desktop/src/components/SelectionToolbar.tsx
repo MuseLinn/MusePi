@@ -13,7 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
-import { MENU_ANIM_MS } from "./MenuPopup";
+import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
 
 /** Message a DOM selection came from, so the quote can be anchored back to it. */
 export interface SelectionQuoteSource {

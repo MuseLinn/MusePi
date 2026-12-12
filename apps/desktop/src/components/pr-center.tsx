@@ -32,9 +32,9 @@ import {
 	sortPrs,
 	stripHtmlComments,
 } from "../lib/pr-status";
-import { useSlidingThumb } from "../lib/use-sliding-thumb";
+import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
-import { MenuPopup } from "./MenuPopup";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 
 /**
  * Board memory. Everything a reader sets while scanning — scope, sort,

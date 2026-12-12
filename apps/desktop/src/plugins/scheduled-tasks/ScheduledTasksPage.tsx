@@ -7,7 +7,7 @@ import {
 	ListChecks as ListChecksIcon,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MenuPopup } from "../../components/MenuPopup";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { TaskBoardView, TaskCalendarView, TaskRunsView } from "../../components/TaskCenterViews";
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { orderedWeekdayKeys, WEEKDAY_KEYS, weekStartIndex } from "../../lib/appearance";

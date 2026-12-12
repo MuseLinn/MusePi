@@ -13,8 +13,8 @@ import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events
 import "../../i18n/companion-style";
 import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
-import { AoraAvatar } from "../../components/AoraAvatar";
-import { BuiltinCompanionArt, SpriteSheetArt } from "../../components/CompanionArt";
+import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
+import { BuiltinCompanionArt, SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import {
 	artFormatForPackage,
 	BUILTIN_AORA_ART_ID,
@@ -45,7 +45,7 @@ import {
 } from "@musepi/client-core/src/lib/companion";
 // The card previews (BuiltinCompanionArt's gloss/accessory) still read the
 // decor record; the EDITING controls moved to general.tsx CompanionDecorSection.
-import { type CompanionDecor, companionDecor } from "../../lib/companion-decor";
+import { type CompanionDecor, companionDecor } from "@musepi/client-core/src/lib/companion-decor";
 
 /** Style picker: the mode gate that decides which creation paths the
  *  appearance section offers. */

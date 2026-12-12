@@ -7,7 +7,7 @@ import {
 	interactionDirection,
 	moodDirection,
 } from "@musepi/client-core/src/lib/companion-face";
-import { COMPANION_INTERACTION_MOTION, COMPANION_MOOD_MOTION } from "../src/lib/companion-motion";
+import { COMPANION_INTERACTION_MOTION, COMPANION_MOOD_MOTION } from "@musepi/client-core/src/lib/companion-motion";
 
 /**
  * The pet speaks TWO axes: `CompanionMood` is the agent's state (a session

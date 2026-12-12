@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ModelBrandIcon } from "./model-brand-icon";
+import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { SourceGlyph } from "./source-glyph";
 
 const store = new Map<string, string>();

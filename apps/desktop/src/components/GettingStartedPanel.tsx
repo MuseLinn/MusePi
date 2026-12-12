@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { MenuPopup } from "./MenuPopup";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 
 /**
  * "开始使用" floating panel — opened from the vertical capsule at the bottom

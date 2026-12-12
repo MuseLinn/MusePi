@@ -21,7 +21,7 @@ import type { FOREIGN_SESSION_SOURCE_IDS } from "@musepi/pi-coding-agent/session
 import { Bot } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ComponentType, ReactNode } from "react";
-import { useBrandIconStyle } from "../lib/brand-icon-style";
+import { useBrandIconStyle } from "@musepi/client-core/src/lib/brand-icon-style";
 
 type IconComponent = ComponentType<{ size?: number }>;
 type SourceBrand = { mono: IconComponent; color?: IconComponent };

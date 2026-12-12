@@ -49,7 +49,7 @@ describe("getting-started panel", () => {
 
 	test("the overflow menu is the shared popup, never a hand-rolled dropdown", () => {
 		const src = read(PANEL);
-		expect(src).toContain('import { MenuPopup } from "./MenuPopup";');
+		expect(src).toContain('import { MenuPopup } from "@musepi/client-ui-primitives/client";');
 		expect(src).toContain("anchor={moreRef.current}");
 		expect(src).toContain('align="right"');
 		const css = read(PANEL_CSS);
