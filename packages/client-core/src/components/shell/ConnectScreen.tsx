@@ -160,7 +160,14 @@ function SavedComputers({
 					// `deviceName` is the name the phone announced when it connected,
 					// not the computer's — showing it labelled every saved machine
 					// with this phone's name. The address is the fact that differs.
-					const subtitle = parts.relay ? t("settings.hostPathRelay") : parts.host;
+					// A host saved from a multi-route link carries alternates the
+					// connection walks automatically; the count says so without
+					// asking the user to manage routes by hand.
+					const routes =
+						host.candidates.length > 1
+							? ` · ${t("settings.hostRoutesCount", { count: String(host.candidates.length) })}`
+							: "";
+					const subtitle = `${parts.relay ? t("settings.hostPathRelay") : parts.host}${routes}`;
 					// `lastUsedAt` was already the list's sort key but was never shown,
 					// so "which of these did I use yesterday" was unanswerable from the
 					// screen — the data was there and the UI threw it away.
@@ -495,7 +502,15 @@ export function ConnectScreen({
 		if (!isHarmonyShell()) return;
 		const rows = recent.map(host => {
 			const parts = addressParts(host.candidates[0]?.address ?? "");
-			return { id: host.id, label: host.label, subtitle: parts.relay ? t("settings.hostPathRelay") : parts.host };
+			const routes =
+				host.candidates.length > 1
+					? ` · ${t("settings.hostRoutesCount", { count: String(host.candidates.length) })}`
+					: "";
+			return {
+				id: host.id,
+				label: host.label,
+				subtitle: `${parts.relay ? t("settings.hostPathRelay") : parts.host}${routes}`,
+			};
 		});
 		window.harmonyNative?.setHosts?.(JSON.stringify(rows));
 	}, [recent]);

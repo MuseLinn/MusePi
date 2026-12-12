@@ -6,6 +6,7 @@ import { t } from "../../i18n/index.js";
 import { useBackLayer } from "../../lib/back-stack";
 import type { ConnectionPhase } from "../../lib/client";
 import {
+	addressParts,
 	hostIdForLink,
 	loadHosts,
 	loadResolvedHosts,
@@ -236,13 +237,18 @@ export function HostManager({
 													type="button"
 													className="sh-switcher-main"
 													disabled={isCurrent}
+													title={host.candidates.map(candidate => candidate.address).join("\n")}
 													onClick={() => {
 														close();
 														onSwitchTo(host.link, host.deviceName);
 													}}
 												>
 													<span className="sh-switcher-label">{host.label}</span>
-													<span className="sh-switcher-host">{host.candidates[0]?.address}</span>
+													<span className="sh-switcher-host">
+														{addressParts(host.candidates[0]?.address ?? "").host}
+														{host.candidates.length > 1 &&
+															` · ${t("settings.hostRoutesCount", { count: String(host.candidates.length) })}`}
+													</span>
 												</button>
 											)}
 											<span className="sh-host-path">{pathLabel(host)}</span>

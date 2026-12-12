@@ -22,8 +22,12 @@ import {
 export type { ParsedCollabLink } from "@musepi/pi-wire";
 export { COLLAB_PROTO, DEFAULT_RELAY_URL, ENVELOPE_HEADER_LENGTH, ROOM_ID_BYTES } from "@musepi/pi-wire";
 
-const ROOM_PATH_RE = /^\/r\/([A-Za-z0-9_-]{10,64})(?:\.([A-Za-z0-9_-]+))?$/;
-const BARE_LINK_RE = /^([A-Za-z0-9_-]{10,64})[#.]([A-Za-z0-9_-]+)$/;
+const ROOM_PATH_RE = /^\/r\/([A-Za-z0-9_-]{10,64})(?:\.([A-Za-z0-9_-]+(?:~[A-Za-z0-9_-]+)?))?$/;
+const BARE_LINK_RE = /^([A-Za-z0-9_-]{10,64})[#.]([A-Za-z0-9_-]+(?:~[A-Za-z0-9_-]+)?)$/;
+/** Alternate endpoints ride after the secret as `~<base64url(origin,origin,…)>`. */
+const CANDIDATE_SEPARATOR = "~";
+/** Primary + alternates cap (the phone walks at most this many handshakes). */
+export const MAX_LINK_CANDIDATES = 8;
 const B64URL_RE = /^[A-Za-z0-9_-]+$/;
 const LOCAL_HOSTNAMES: Record<string, true> = { localhost: true, "127.0.0.1": true, "::1": true, "[::1]": true };
 
@@ -139,6 +143,51 @@ export interface CollabLinkOptions {
 	 * links that stay on one machine or a trusted private network. Default false.
 	 */
 	keyInPath?: boolean;
+	/**
+	 * Alternate relay origins for the SAME room, in priority order (second NIC,
+	 * tailnet name, tunnel URL). Each is normalized like the primary; ones that
+	 * fail validation, repeat the primary, or repeat each other are dropped.
+	 * A link with no alternates renders exactly as before.
+	 */
+	candidates?: readonly string[];
+}
+
+/** Sanitize alternate origins against the primary; shared by format and parse. */
+function sanitizeCandidateOrigins(candidates: readonly string[] | undefined, primaryOrigin: string): string[] {
+	if (!candidates) return [];
+	const seen = new Set<string>([primaryOrigin]);
+	const out: string[] = [];
+	for (const candidate of candidates) {
+		const normalized = normalizeRelayOrigin(candidate);
+		if ("error" in normalized || seen.has(normalized.origin)) continue;
+		seen.add(normalized.origin);
+		out.push(normalized.origin);
+		if (out.length >= MAX_LINK_CANDIDATES - 1) break;
+	}
+	return out;
+}
+
+function encodeCandidateOrigins(origins: readonly string[]): string {
+	return encodeBase64Url(new TextEncoder().encode(origins.join(",")));
+}
+
+function decodeCandidateOrigins(
+	token: string | undefined,
+	primaryOrigin: string,
+	roomId: string,
+): string[] | undefined {
+	if (!token) return undefined;
+	const bytes = decodeBase64Url(token);
+	if (!bytes) return undefined;
+	let text: string;
+	try {
+		text = new TextDecoder().decode(bytes);
+	} catch {
+		return undefined;
+	}
+	const origins = sanitizeCandidateOrigins(text.split(","), primaryOrigin);
+	if (origins.length === 0) return undefined;
+	return origins.map(origin => `${origin}/r/${roomId}`);
 }
 
 /**
@@ -168,7 +217,10 @@ export function formatCollabLink(
 	const normalized = normalizeRelayOrigin(relayUrl);
 	if ("error" in normalized) throw new Error(normalized.error);
 	const secret = concat(key, writeToken);
-	const keyText = encodeBase64Url(secret);
+	const alternates = sanitizeCandidateOrigins(options.candidates, normalized.origin);
+	const keyText =
+		encodeBase64Url(secret) +
+		(alternates.length > 0 ? `${CANDIDATE_SEPARATOR}${encodeCandidateOrigins(alternates)}` : "");
 	if (normalized.origin === DEFAULT_RELAY_URL) {
 		// The bare form carries no origin and no path, so nothing reaches the
 		// relay until a client expands it; the dot keeps it free of `#` so web
@@ -229,8 +281,9 @@ export function formatCollabWebLink(
 	key: Uint8Array,
 	writeToken: Uint8Array,
 	webUrl?: string,
+	options: CollabLinkOptions = {},
 ): string {
-	return `${normalizeCollabWebBaseUrl(relayUrl, webUrl)}/#${formatCollabLink(relayUrl, roomId, key, writeToken, { keyInPath: true })}`;
+	return `${normalizeCollabWebBaseUrl(relayUrl, webUrl)}/#${formatCollabLink(relayUrl, roomId, key, writeToken, { keyInPath: true, candidates: options.candidates })}`;
 }
 
 /** Parse any accepted link form back into its parts. Errors carry a message. */
@@ -289,7 +342,12 @@ export function parseCollabLink(link: string, defaultRelay = DEFAULT_RELAY_URL):
 	if (!fragment) {
 		return { error: "Collab link is missing the <key> part" };
 	}
-	const secret = B64URL_RE.test(fragment) ? decodeBase64Url(fragment) : null;
+	// Alternate endpoints, when present, trail the secret after `~`. A broken
+	// candidate token never invalidates the link — the primary still joins.
+	const separatorAt = fragment.indexOf(CANDIDATE_SEPARATOR);
+	const secretText = separatorAt >= 0 ? fragment.slice(0, separatorAt) : fragment;
+	const candidateText = separatorAt >= 0 ? fragment.slice(separatorAt + 1) : undefined;
+	const secret = B64URL_RE.test(secretText) ? decodeBase64Url(secretText) : null;
 	// Full access only. A bare 32-byte key was the read-only (view) link, retired
 	// with the feature it served: sharing a session for someone else to watch is not
 	// something this product does, so every link that still parses grants the same
@@ -299,7 +357,15 @@ export function parseCollabLink(link: string, defaultRelay = DEFAULT_RELAY_URL):
 	}
 	const key = secret.subarray(0, ROOM_KEY_BYTES);
 	const writeToken = secret.subarray(ROOM_KEY_BYTES);
-	return { wsUrl: `${normalized.origin}/r/${roomId}`, roomId, key, writeToken };
+	const wsUrl = `${normalized.origin}/r/${roomId}`;
+	const alternates = decodeCandidateOrigins(candidateText, normalized.origin, roomId);
+	return {
+		wsUrl,
+		...(alternates ? { wsUrls: [wsUrl, ...alternates] } : {}),
+		roomId,
+		key,
+		writeToken,
+	};
 }
 
 function concat(a: Uint8Array, b: Uint8Array): Uint8Array {

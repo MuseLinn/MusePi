@@ -89,7 +89,7 @@ export function addressLabel(address: string): string {
 	return parts.relay ? `${parts.host} · ${t("settings.hostPathRelay")}` : parts.host;
 }
 
-function candidateFor(address: string): HostCandidate {
+function candidateFor(address: string, id = "primary"): HostCandidate {
 	let lan = false;
 	try {
 		const hostname = new URL(address).hostname;
@@ -103,7 +103,7 @@ function candidateFor(address: string): HostCandidate {
 	} catch {
 		// parseCollabLink already validates real records; keep malformed data inert.
 	}
-	return { id: "primary", kind: lan ? "lan" : "relay", address };
+	return { id, kind: lan ? "lan" : "relay", address };
 }
 
 function isHostRecord(value: unknown): value is HostRecord {
@@ -150,20 +150,35 @@ export async function resolveHost(record: HostRecord): Promise<ResolvedHost | nu
 	return { ...record, link };
 }
 
-/** Record a successfully welcomed host, preserving a user-chosen label. */
-export async function rememberHost(link: string, deviceName: string, label?: string): Promise<ResolvedHost | null> {
+/**
+ * Record a successfully welcomed host, preserving a user-chosen label.
+ * `preferredAddress` (the candidate that actually carried the connection)
+ * sorts first, so the next cold start dials the route that worked.
+ */
+export async function rememberHost(
+	link: string,
+	deviceName: string,
+	label?: string,
+	options?: { preferredAddress?: string },
+): Promise<ResolvedHost | null> {
 	const parsed = parseCollabLink(link);
 	if ("error" in parsed) return null;
 	const id = hostIdForLink(link);
 	const access = { kind: "peer" as const, credentialRef: credentialRef(id) };
 	if (!(await secureSet(access.credentialRef, link, { mirror: false }))) return null;
 	const existing = loadHosts().find(host => host.id === id);
+	const addresses = parsed.wsUrls && parsed.wsUrls.length > 0 ? [...parsed.wsUrls] : [parsed.wsUrl];
+	const preferred = options?.preferredAddress;
+	if (preferred && addresses.length > 1) {
+		const at = addresses.indexOf(preferred);
+		if (at > 0) addresses.splice(0, 0, ...addresses.splice(at, 1));
+	}
 	const record: HostRecord = {
 		id,
 		label: label?.trim() || existing?.label || hostOf(link),
 		deviceName: deviceName.trim() || existing?.deviceName || "peer",
 		access,
-		candidates: [candidateFor(parsed.wsUrl)],
+		candidates: addresses.map((address, index) => candidateFor(address, index === 0 ? "primary" : `alt-${index}`)),
 		lastUsedAt: Date.now(),
 	};
 	persistHosts([record, ...loadHosts().filter(host => host.id !== id)]);

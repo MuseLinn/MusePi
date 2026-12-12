@@ -18,6 +18,7 @@ import {
 	LocalShareManager,
 	listLanIpv4,
 	rankLanIpv4,
+	shareCandidateUrls,
 } from "@musepi/pi-coding-agent/collab/local-share";
 
 describe("isTailscaleIpv4", () => {
@@ -190,6 +191,33 @@ function stubRegistry(): ExposureRegistry {
 	registry.register("stub", () => new StubExposure());
 	return registry;
 }
+
+describe("shareCandidateUrls", () => {
+	it("splits alternates by link variant, tailnet on the web set only", () => {
+		const candidates = shareCandidateUrls({
+			joinUrl: "ws://192.168.1.5:7654",
+			webJoinUrl: "wss://192.168.1.5:7655",
+			alt: [
+				{ joinUrl: "ws://100.64.0.2:7654", webJoinUrl: "wss://100.64.0.2:7655" },
+				{ joinUrl: "ws://10.0.0.2:7654", webJoinUrl: "wss://10.0.0.2:7655" },
+			],
+			tailnetServeUrl: "https://box.tailnet.ts.net",
+		});
+		expect(candidates.link).toEqual(["ws://100.64.0.2:7654", "ws://10.0.0.2:7654"]);
+		expect(candidates.webLink).toEqual([
+			"wss://100.64.0.2:7655",
+			"wss://10.0.0.2:7655",
+			"https://box.tailnet.ts.net",
+		]);
+	});
+
+	it("is empty for a single-route tunnel share", () => {
+		expect(shareCandidateUrls({ joinUrl: "wss://tunnel.example", webJoinUrl: "wss://tunnel.example" })).toEqual({
+			link: [],
+			webLink: [],
+		});
+	});
+});
 
 describe("LocalShareManager exposures", () => {
 	it("resolves a registered exposure and reports its health", async () => {

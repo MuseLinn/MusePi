@@ -78,7 +78,13 @@ import { BUILTIN_PLUGINS, loadChannelPlugins } from "../channels/plugins";
 import { CollabDeviceDirectory } from "../collab/device-directory";
 import { type ExposureStatus, exposureRegistry, LAN_EXPOSURE, lanExposureStatus } from "../collab/exposure";
 import { CollabHost } from "../collab/host";
-import { configuredExposure, ensureBuiltinExposures, findLanIpv4, LocalShareManager } from "../collab/local-share";
+import {
+	configuredExposure,
+	ensureBuiltinExposures,
+	findLanIpv4,
+	LocalShareManager,
+	shareCandidateUrls,
+} from "../collab/local-share";
 import { PairCodes } from "../collab/pair-codes";
 import { findConfigFile } from "../config";
 import { resolveProviderModelReference } from "../config/model-resolver";
@@ -5256,7 +5262,7 @@ export class DaemonServer {
 						requestedExposure === "lan"
 							? await transport.startLan()
 							: await transport.startExposure(requestedExposure);
-					await collabHost.start(urls.joinUrl, "", urls.webJoinUrl);
+					await collabHost.start(urls.joinUrl, "", urls.webJoinUrl, shareCandidateUrls(urls));
 				} catch (err) {
 					await transport.stop().catch(() => {});
 					throw err;

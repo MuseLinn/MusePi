@@ -146,6 +146,8 @@ export interface PeerSnapshot {
 	uiRequestPending: boolean;
 	/** Pending tool approval shared by the daemon host and writable peers. */
 	approvalRequest: ApprovalRequest | null;
+	/** Candidate endpoint the live (or last attempted) socket dialled; null on the host transport. */
+	routeAddress?: string | null;
 }
 const TRANSCRIPT_TIMEOUT_MS = 10_000;
 /** Mirrors the TUI peer's WELCOME_TIMEOUT_MS: a host that never answers hello ends the join. */
@@ -242,6 +244,10 @@ export class PeerClient {
 	/** Set by a reconnect, consumed on the next welcome (see #handleOpen). */
 	#refocusOnWelcome = false;
 	#welcomed = false;
+	/** Endpoint the current/last socket attempt dialled (candidate walk). */
+	#routeAddress: string | null = null;
+	/** Welcome budget, stretched by the extra candidates a link may carry. */
+	readonly #welcomeTimeoutMs: number;
 	#welcomeTimer: Timer | null = null;
 	#snapshotProgressTimer: Timer | null = null;
 
@@ -283,12 +289,21 @@ export class PeerClient {
 		this.#name = displayName;
 		this.#plaintext = !!options.plaintext;
 		this.#writeToken = parsed.writeToken ? encodeBase64Url(parsed.writeToken) : undefined;
+		const alternates = parsed.wsUrls && parsed.wsUrls.length > 1 ? parsed.wsUrls.length - 1 : 0;
+		this.#welcomeTimeoutMs = Math.min(WELCOME_TIMEOUT_MS + alternates * 6_000, 60_000);
 		this.#socket = new CollabSocket<HostFrame, PeerFrame>({
 			wsUrl: parsed.wsUrl,
+			...(parsed.wsUrls ? { wsUrls: parsed.wsUrls } : {}),
 			role: "peer",
 			plaintext: this.#plaintext,
 			key: this.#plaintext ? undefined : importRoomKey(parsed.key),
 		});
+		this.#socket.onRouteAttempt = url => {
+			this.#routeAddress = url;
+			if (this.#phase === "connecting" || this.#phase === "waiting" || this.#phase === "reconnecting") {
+				this.#commit();
+			}
+		};
 		this.#socket.onOpen = () => this.#handleOpen();
 		this.#socket.onFrame = frame => this.#applyFrameSafe(frame);
 		this.#socket.onControl = msg => {
@@ -309,7 +324,7 @@ export class PeerClient {
 			this.#welcomeTimer = setTimeout(() => {
 				this.#welcomeTimer = null;
 				if (!this.#welcomed) this.#end(t("sessions.timedOutWaitingHost"));
-			}, WELCOME_TIMEOUT_MS);
+			}, this.#welcomeTimeoutMs);
 		}
 	}
 
@@ -334,6 +349,11 @@ export class PeerClient {
 	/** True when this peer joined in plaintext mode (no E2E encryption). */
 	get plaintext(): boolean {
 		return this.#plaintext;
+	}
+
+	/** Candidate endpoint that carried (or is carrying) this connection. */
+	get routeAddress(): string | null {
+		return this.#routeAddress;
 	}
 
 	async sendPrompt(text: string, images?: ImageContent[]): Promise<void> {
@@ -539,6 +559,7 @@ export class PeerClient {
 	}
 
 	#handleOpen(): void {
+		this.#routeAddress = this.#socket.currentUrl ?? this.#routeAddress;
 		this.#socket.send({
 			t: "hello",
 			proto: COLLAB_PROTO,
@@ -1081,6 +1102,7 @@ export class PeerClient {
 			uiRequest: this.#uiRequest,
 			uiRequestPending: this.#uiRequestPending,
 			approvalRequest: this.#approvalRequest,
+			routeAddress: this.#routeAddress,
 		};
 	}
 

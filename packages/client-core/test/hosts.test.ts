@@ -42,6 +42,26 @@ describe("saved hosts", () => {
 		expect(await hosts.loadResolvedHosts()).toEqual([]);
 	});
 
+	it("persists every candidate a multi-route link carries, winner first", async () => {
+		const multi = formatCollabLink("ws://192.168.1.5:7466", "room-room-2", key, token, {
+			candidates: ["wss://nas.example.com:7655"],
+		});
+		const plain = await hosts.rememberHost(multi, "Phone");
+		expect(plain?.candidates.map(candidate => candidate.address)).toEqual([
+			"ws://192.168.1.5:7466/r/room-room-2",
+			"wss://nas.example.com:7655/r/room-room-2",
+		]);
+
+		// The tunnel carried the connection: it becomes the stored primary.
+		const tunnelFirst = await hosts.rememberHost(multi, "Phone", undefined, {
+			preferredAddress: "wss://nas.example.com:7655/r/room-room-2",
+		});
+		expect(tunnelFirst?.candidates[0]?.address).toBe("wss://nas.example.com:7655/r/room-room-2");
+		expect(tunnelFirst?.candidates[0]?.kind).toBe("relay");
+		// Identity still keys off the link's own primary, so the row is stable.
+		expect(tunnelFirst?.id).toBe(plain?.id);
+	});
+
 	it("migrates legacy collab recent entries without keeping them as the primary store", async () => {
 		localStorage.setItem(
 			"musepi.collab.recent",

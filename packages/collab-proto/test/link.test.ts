@@ -112,6 +112,42 @@ describe("web deep links", () => {
 		}
 	});
 
+	it("round-trips alternate endpoints after the secret, fragment form", () => {
+		const link = formatCollabLink("ws://192.168.1.5:7466", ROOM, KEY, TOKEN, {
+			candidates: ["wss://nas.example.com:7655", "ws://192.168.1.5:7466", "wss://nas.example.com:7655"],
+		});
+		const result = parsed(link);
+		expect(result.wsUrl).toBe(`ws://192.168.1.5:7466/r/${ROOM}`);
+		expect(result.wsUrls).toEqual([`ws://192.168.1.5:7466/r/${ROOM}`, `wss://nas.example.com:7655/r/${ROOM}`]);
+		// The candidate token rides the fragment with the secret; the request
+		// target an edge logs stays clean.
+		const requestTarget = link.slice(0, link.indexOf("#"));
+		expect(requestTarget).not.toContain("nas.example.com");
+	});
+
+	it("carries alternates through the web deep link's dot form", () => {
+		const link = formatCollabWebLink("wss://relay.example.com", ROOM, KEY, TOKEN, "https://web.example", {
+			candidates: ["wss://alt.example.com:8443"],
+		});
+		expect(link.split("#")).toHaveLength(2);
+		const result = parsed(link);
+		expect(result.wsUrls).toEqual([`wss://relay.example.com/r/${ROOM}`, `wss://alt.example.com:8443/r/${ROOM}`]);
+	});
+
+	it("refuses a plaintext public alternate instead of downgrading the walk", () => {
+		const link = formatCollabLink("wss://relay.example.com", ROOM, KEY, TOKEN, {
+			candidates: ["ws://relay.example.com"],
+		});
+		expect(parsed(link).wsUrls).toBeUndefined();
+	});
+
+	it("ignores a garbled candidate token without invalidating the link", () => {
+		const link = `relay.example.com/r/${ROOM}#${SECRET_TEXT}~aGVsbG8`;
+		const result = parsed(link);
+		expect(result.wsUrl).toBe(`wss://relay.example.com/r/${ROOM}`);
+		expect(result.wsUrls).toBeUndefined();
+	});
+
 	it("resolves a web deep link against the relay it was given", () => {
 		const link = formatCollabWebLink("wss://relay.example.com", ROOM, KEY, TOKEN);
 		// With no built-in relay there is no "bare" collapse: the inner link

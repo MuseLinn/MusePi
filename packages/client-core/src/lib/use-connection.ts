@@ -132,7 +132,7 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 			// must not overwrite the user's newer connection or URL.
 			next.onWelcome = (): void => {
 				if (generation !== generationRef.current) return;
-				void rememberHost(link, name);
+				void rememberHost(link, name, undefined, { preferredAddress: next.routeAddress ?? undefined });
 				try {
 					window.location.hash = link;
 				} catch {

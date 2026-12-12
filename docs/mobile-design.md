@@ -844,6 +844,7 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 ## 13. 主机管理、恢复与远程审批
 
 - `lib/hosts.ts` 统一保存主机元数据与候选路径。公开元数据不含完整房间链接；原生壳把新凭证写入 Android Keystore／iOS Keychain，不新增 localStorage 明文镜像。旧最近连接仅在凭证写入成功后迁移。
+- 多线路自动切换：share 链接在密钥之后以 `~<base64url(备用 origin 列表)>` 携带同一房间的备用地址（局域网地址、tailnet 名、隧道 URL，含主地址上限 8 条；无备用时链接与旧格式逐字节一致）。`CollabSocket` 按「上次成功者优先、其余按序」逐个试握手（单候选 6s 超时），赢家记为首选；`rememberHost` 把实际连通线路排到候选首位持久化。LAN share 生成时把全部网卡地址（明文/TLS 两套）与 tailnet Serve 地址分别下发给 link/webLink 两种形态。连接横幅显示当前拨号线路；已保存电脑与主机管理显示线路条数。
 - 连接页和会话顶栏 HostManager 共用同一份主机列表。支持添加、切换、重命名、删除；删除当前主机或添加主机会退出当前会话并回到连接页。列表仅展示地址，不展示 E2E key 或写入令牌。
 - 启动优先级：显式 hash → 原生冷启动深链 → `/__daemon.json` 本地 HostClient → 最近保存的 Peer 主机。连接代数与取消标记防止慢探测覆盖用户的新连接。
 - CollabSocket 自己负责 live／reconnecting 状态的重连。应用层只在 Peer 已 ended，或允许自动恢复的空状态下响应回前台／online；HostClient 不重复建连。用户主动退出后，自动恢复保持关闭，直到下一次显式连接。

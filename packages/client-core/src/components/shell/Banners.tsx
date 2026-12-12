@@ -17,14 +17,26 @@ export interface BannersProps {
 	 * line instead.
 	 */
 	blocking?: boolean;
+	/** Endpoint being dialled right now (multi-route links walk candidates). */
+	routeLabel?: string | null;
 }
 
-export function Banners({ phase, endedReason, onRejoin, onNewLink, blocking = true }: BannersProps): ReactNode {
+export function Banners({
+	phase,
+	endedReason,
+	onRejoin,
+	onNewLink,
+	blocking = true,
+	routeLabel,
+}: BannersProps): ReactNode {
 	if (phase === "connecting" || phase === "waiting") {
 		return (
 			<div className="sh-banner" role="status">
 				<span className="sh-banner-dot" />
-				{t(phase === "connecting" ? "shell.connectingRelay" : "shell.joiningSession")}
+				<span className="sh-banner-text">
+					{t(phase === "connecting" ? "shell.connectingRelay" : "shell.joiningSession")}
+					{routeLabel ? ` · ${routeLabel}` : ""}
+				</span>
 			</div>
 		);
 	}
@@ -32,7 +44,10 @@ export function Banners({ phase, endedReason, onRejoin, onNewLink, blocking = tr
 		return (
 			<div className="sh-banner" role="status">
 				<span className="sh-banner-dot" />
-				{t("shell.reconnecting")}
+				<span className="sh-banner-text">
+					{t("shell.reconnecting")}
+					{routeLabel ? ` · ${routeLabel}` : ""}
+				</span>
 			</div>
 		);
 	}

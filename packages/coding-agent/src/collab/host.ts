@@ -342,7 +342,12 @@ export class CollabHost {
 		}
 	}
 
-	async start(relayUrl: string, webUrl = "", webJoinUrl = ""): Promise<void> {
+	async start(
+		relayUrl: string,
+		webUrl = "",
+		webJoinUrl = "",
+		alternates?: { link?: readonly string[]; webLink?: readonly string[] },
+	): Promise<void> {
 		const rawKey = generateRoomKey();
 		const writeToken = generateWriteToken();
 		const roomId = generateRoomId();
@@ -350,8 +355,10 @@ export class CollabHost {
 		// The browser deep link needs a wss join URL that is same-origin with
 		// the https web base (plaintext ws on an https page is mixed content).
 		const joinForWeb = webJoinUrl || relayUrl;
-		this.#link = formatCollabLink(relayUrl, roomId, rawKey, writeToken);
-		this.#webLink = formatCollabWebLink(joinForWeb, roomId, rawKey, writeToken, webUrl);
+		this.#link = formatCollabLink(relayUrl, roomId, rawKey, writeToken, { candidates: alternates?.link });
+		this.#webLink = formatCollabWebLink(joinForWeb, roomId, rawKey, writeToken, webUrl, {
+			candidates: alternates?.webLink,
+		});
 
 		const parsed = parseCollabLink(this.#link);
 		if ("error" in parsed) throw new Error(parsed.error);

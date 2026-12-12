@@ -1455,6 +1455,12 @@ export const DEFAULT_SHARE_URL = "";
 export interface ParsedCollabLink {
 	/** wss://host[:port]/r/<roomId> — no query, no fragment. */
 	wsUrl: string;
+	/**
+	 * Every endpoint this room answers on, priority order, first === {@link wsUrl}:
+	 * the same relay reached by LAN address, tunnel URL, or tailnet name.
+	 * Absent when the link carries only its primary endpoint.
+	 */
+	wsUrls?: string[];
 	roomId: string;
 	key: Uint8Array;
 	/** Write token from a full link; absent for read-only (view) links. */

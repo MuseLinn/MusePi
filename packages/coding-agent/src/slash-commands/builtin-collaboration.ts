@@ -8,6 +8,7 @@ import {
 	isTailscaleIpv4,
 	type LanShareUrls,
 	LocalShareManager,
+	shareCandidateUrls,
 } from "../collab/local-share";
 import { CollabPeerLink } from "../collab/peer";
 import type { SettingPath, SettingValue } from "../config/settings";
@@ -123,7 +124,7 @@ async function startLocalShare(
 	let urls: LanShareUrls;
 	try {
 		urls = tunnelProvider ? await transport.startTunnel(tunnelProvider) : await transport.startLan();
-		await host.start(urls.joinUrl, "", urls.webJoinUrl);
+		await host.start(urls.joinUrl, "", urls.webJoinUrl, shareCandidateUrls(urls));
 	} catch (err) {
 		await transport.stop().catch(() => {});
 		const message = errorMessage(err);
@@ -538,7 +539,7 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 				let urls: LanShareUrls;
 				try {
 					urls = isTunnel ? await transport.startTunnel(provider) : await transport.startLan();
-					await host.start(urls.joinUrl, "", urls.webJoinUrl);
+					await host.start(urls.joinUrl, "", urls.webJoinUrl, shareCandidateUrls(urls));
 				} catch (err) {
 					await transport.stop().catch(() => {});
 					ctx.workspace = undefined;

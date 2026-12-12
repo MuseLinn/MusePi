@@ -179,6 +179,21 @@ export interface LanShareUrls {
 	tailnetServeUrl?: string;
 }
 
+/**
+ * Alternate join origins for one share, split by link variant: the plaintext
+ * `link` walks the ws:// set, the browser `webLink` walks the wss:// set —
+ * mixing them would send a phone to a TLS port in plaintext or vice versa.
+ * The tailnet Serve URL speaks wss to the plaintext relay port, so it rides
+ * the web set only.
+ */
+export function shareCandidateUrls(urls: LanShareUrls): { link: string[]; webLink: string[] } {
+	const alt = urls.alt ?? [];
+	return {
+		link: alt.map(entry => entry.joinUrl),
+		webLink: [...alt.map(entry => entry.webJoinUrl), ...(urls.tailnetServeUrl ? [urls.tailnetServeUrl] : [])],
+	};
+}
+
 /** Tailscale default CGNAT range 100.64.0.0/10 (RFC 6598). */
 export function isTailscaleIpv4(addr: string): boolean {
 	const [a, b] = addr.split(".").map(Number);

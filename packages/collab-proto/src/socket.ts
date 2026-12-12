@@ -91,6 +91,15 @@ const WS_BACKPRESSURE_DRAIN_RETRY_MS = 25;
 export interface CollabSocketOptions {
 	/** wss://host[:port]/r/<roomId> — no query string. */
 	wsUrl: string;
+	/**
+	 * Alternate room endpoints in priority order (the same room reached by LAN
+	 * address, tunnel URL, or tailnet name). A failed or hanging attempt walks
+	 * to the next candidate instead of waiting out the backoff ladder; the
+	 * candidate that last opened is tried first on the next cycle.
+	 */
+	wsUrls?: readonly string[];
+	/** Per-candidate handshake budget; a silent candidate is abandoned for the next. Default 6000. */
+	connectTimeoutMs?: number;
 	role: "host" | "peer";
 	/** Room key; a pending import promise is awaited inside the seal/open chains. Required unless {@link plaintext}. */
 	key?: CryptoKey | PromiseLike<CryptoKey>;
@@ -105,6 +114,8 @@ export interface CollabSocketOptions {
 export class CollabSocket<TReceive, TSend = TReceive> {
 	/** Fires after every successful (re)connect. */
 	onOpen?: () => void;
+	/** Fires when an attempt starts against a candidate endpoint (UI route label). */
+	onRouteAttempt?: (url: string) => void;
 	onFrame?: (frame: TReceive, fromPeer: number) => void;
 	onControl?: (msg: RelayControlMessage) => void;
 	/**
@@ -116,6 +127,18 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 	onClose?: (reason: string, willReconnect: boolean) => void;
 
 	readonly #opts: CollabSocketOptions;
+	/** Candidate room endpoints, deduped, priority order. */
+	readonly #candidates: string[];
+	readonly #connectTimeoutMs: number;
+	/** Index of the candidate that last opened; leads every new cycle. */
+	#preferredIndex = 0;
+	/** Attempt order for the current cycle (preferred first, then the rest). */
+	#order: number[] = [0];
+	#orderPos = 0;
+	/** Whether the current socket completed its handshake. */
+	#openedCurrent = false;
+	#currentUrl: string | null = null;
+	#connectTimer: Timer | undefined;
 	#ws: WebSocket | null = null;
 	#retryTimer: Timer | undefined;
 	/** Browser `online` listener while a retry is pending (see #armOnlineRetry). */
@@ -135,6 +158,26 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 
 	constructor(opts: CollabSocketOptions) {
 		this.#opts = opts;
+		const listed = opts.wsUrls && opts.wsUrls.length > 0 ? opts.wsUrls : [opts.wsUrl];
+		this.#candidates = [...new Set(listed.includes(opts.wsUrl) ? listed : [...listed, opts.wsUrl])];
+		this.#order = this.#attemptOrder();
+		this.#connectTimeoutMs = opts.connectTimeoutMs ?? 6000;
+	}
+
+	#attemptOrder(): number[] {
+		return [
+			this.#preferredIndex,
+			...Array.from(this.#candidates.keys()).filter(index => index !== this.#preferredIndex),
+		];
+	}
+
+	/** Candidate the live (or last attempted) socket dialled, without query. */
+	get currentUrl(): string | null {
+		return this.#currentUrl;
+	}
+
+	get candidateCount(): number {
+		return this.#candidates.length;
 	}
 
 	get isOpen(): boolean {
@@ -146,6 +189,8 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 		this.#closed = false;
 		this.#attempt = 0;
 		this.#roomClosed = undefined;
+		this.#order = this.#attemptOrder();
+		this.#orderPos = 0;
 		this.#openSocket();
 	}
 
@@ -173,6 +218,7 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 	/** Intentional close: clears any retry timer, suppresses reconnect. A later connect() starts fresh. */
 	close(): void {
 		const hadActivity = this.#ws !== null || this.#retryTimer !== undefined;
+		this.#clearConnectTimer();
 		this.#clearRetry();
 		this.#clearBackpressure();
 		const wasClosed = this.#closed;
@@ -191,14 +237,36 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 	}
 
 	#openSocket(): void {
-		const url = new URL(this.#opts.wsUrl);
+		const index = this.#order[this.#orderPos] ?? 0;
+		const base = this.#candidates[index] as string;
+		this.#currentUrl = base;
+		this.#openedCurrent = false;
+		this.onRouteAttempt?.(base);
+		const url = new URL(base);
 		url.searchParams.set("role", this.#opts.role);
 		if (this.#opts.plaintext) url.searchParams.set("plaintext", "1");
 		const ws = new WebSocket(url.toString());
 		ws.binaryType = "arraybuffer";
 		this.#ws = ws;
+		// A candidate that neither opens nor closes (home LAN address dialed
+		// from outside) must not stall the walk until the OS gives up.
+		this.#connectTimer = setTimeout(() => {
+			this.#connectTimer = undefined;
+			if (this.#ws !== ws || this.#openedCurrent || this.#closed) return;
+			this.#ws = null;
+			try {
+				ws.close();
+			} catch {
+				// already closing/closed
+			}
+			this.onClose?.("connection timed out", true);
+			this.#advanceOrBackoff();
+		}, this.#connectTimeoutMs);
 		ws.onopen = () => {
 			if (this.#ws !== ws) return;
+			this.#clearConnectTimer();
+			this.#openedCurrent = true;
+			this.#preferredIndex = index;
 			this.#attempt = 0;
 			// The relay admitted the room, so any room-closed streak is over.
 			this.#roomClosed = undefined;
@@ -268,8 +336,17 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 
 	#handleClose(code: number, reason: string): void {
 		if (this.#closed) return;
+		this.#clearConnectTimer();
 		const fatalReason = FATAL_CLOSE_REASONS[code];
 		if (fatalReason !== undefined) {
+			// A candidate that never opened may simply be the wrong relay for
+			// this room; only a fatal answer from an admitted socket (or from
+			// every candidate) is terminal.
+			if (!this.#openedCurrent && this.#orderPos < this.#order.length - 1) {
+				this.onClose?.(fatalReason, true);
+				this.#advanceOrBackoff();
+				return;
+			}
 			this.#closed = true;
 			this.#pendingSends.length = 0;
 			this.onClose?.(fatalReason, false);
@@ -287,17 +364,40 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 			}
 			// Host dropped, relay still holds the room: rejoin instead of dying.
 			this.onClose?.("room closed, waiting for the host", true);
-			this.#scheduleRetry();
+			this.#advanceOrBackoff();
 			return;
 		}
 		this.onClose?.(reason || `connection lost (code ${code})`, true);
+		this.#advanceOrBackoff();
+	}
+
+	/**
+	 * Move to the next candidate now; when the cycle is exhausted, fall back
+	 * to the backoff ladder and restart it from the preferred candidate.
+	 */
+	#advanceOrBackoff(): void {
+		if (this.#orderPos < this.#order.length - 1) {
+			this.#orderPos++;
+			this.#openSocket();
+			return;
+		}
+		this.#orderPos = 0;
+		this.#order = this.#attemptOrder();
 		this.#scheduleRetry();
+	}
+
+	#clearConnectTimer(): void {
+		if (this.#connectTimer !== undefined) {
+			clearTimeout(this.#connectTimer);
+			this.#connectTimer = undefined;
+		}
 	}
 
 	/** Decryption failure: wrong key or corrupted frame. Never reconnect. */
 	#failFatal(reason: string): void {
 		if (this.#closed) return;
 		this.#closed = true;
+		this.#clearConnectTimer();
 		this.#clearRetry();
 		this.#clearBackpressure();
 		this.#pendingSends.length = 0;
@@ -345,6 +445,8 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 			clearTimeout(this.#retryTimer);
 			this.#retryTimer = undefined;
 			this.#attempt = 0;
+			this.#order = this.#attemptOrder();
+			this.#orderPos = 0;
 			this.#openSocket();
 		};
 		this.#onlineHandler = handler;
