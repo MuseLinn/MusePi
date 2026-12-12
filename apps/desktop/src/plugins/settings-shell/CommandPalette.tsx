@@ -1,0 +1,526 @@
+import type { RpcClient } from "@musepi/client-core";
+import { type TranslationKey, t, tLoose } from "@musepi/client-core";
+import { tFor } from "@musepi/client-core/src/i18n/index";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { matchSettingRows, useSettingSearchRows } from "@musepi/client-core/src/lib/settings-search";
+import { TextSearchIndex } from "@musepi/client-core/src/lib/text-search";
+import { useFocusTrap } from "@musepi/client-core/src/lib/use-focus-trap";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
+import { HeightMorph, Icon, shortcutLabel } from "@musepi/client-ui-primitives";
+import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
+import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
+import { ListChecks as ListChecksIconData, Menu as MenuIconData, Rocket as RocketIconData } from "lucide";
+import { MorphIcon } from "morphicons/react";
+import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { navGroups } from "./SettingsNav";
+
+type PaletteTab = "all" | "actions" | "sessions";
+
+/** One session-title tier step is worth this many body matches: a title hit
+ *  always outranks the daemon's content hits, while the tiers still order the
+ *  titles themselves. */
+const TITLE_SCORE_WEIGHT = 20;
+
+interface SearchRow {
+	sessionId: string;
+	label: string;
+	count: number;
+	snippet: string;
+}
+
+/**
+ * Command palette (ZCode/openchamber parity, ⌘K / sidebar 搜索): quick
+ * actions (建议 + 面板) and cross-session message search (daemon
+ * session.search), with arrow-key navigation and Enter to run. The 文件 tab
+ * of the reference palette needs a daemon file-search RPC that does not
+ * exist yet, so the tabs are 全部 / 操作 / 任务.
+ */
+export function CommandPalette({
+	open,
+	onClose,
+	rpc,
+	sessions,
+	onNewSession,
+	onOpenWorkspace,
+	onSettings,
+	onToggleSidebar,
+	onToggleTerminal,
+	onTogglePreview,
+	onSelectSession,
+	onOpenCapability,
+	onToggleFocusMode,
+	onOpenShortcuts,
+	onImportSessions,
+	onShowWhatsNew,
+	onOpenSetting,
+}: {
+	open: boolean;
+	onClose(): void;
+	rpc: RpcClient;
+	/** Recent sessions (label lookup for search results). */
+	sessions: { id: string; label: string }[];
+	onNewSession(): void;
+	onOpenWorkspace(): void;
+	onSettings(): void;
+	onToggleSidebar(): void;
+	onToggleTerminal(): void;
+	onTogglePreview(): void;
+	onSelectSession(id: string): void;
+	/** 能力中心 (设计稿 05): optional — the palette item hides when absent. */
+	onOpenCapability?(): void;
+	/** 专注模式 / 快捷键 / 导入会话 / 新功能 — optional so a host without the
+	 *  surface hides the row instead of offering a dead command. */
+	onToggleFocusMode?(): void;
+	onOpenShortcuts?(): void;
+	onImportSessions?(): void;
+	onShowWhatsNew?(): void;
+	/** Open a settings page (and optionally scroll to one schema row). */
+	onOpenSetting?(section: string, key: string): void;
+}): ReactNode {
+	const [query, setQuery] = useState("");
+	const [tab, setTab] = useState<PaletteTab>("all");
+	// Seed for the next open (openchamber parity: the palette remembers the
+	// last query). Written on close, read back on open — never while typing.
+	const [seed, setSeed] = useState("");
+	const [rows, setRows] = useState<SearchRow[] | null>(null);
+	const [searching, setSearching] = useState(false);
+	const [active, setActive] = useState(0);
+	const listRef = useRef<HTMLDivElement | null>(null);
+	const inputRef = useRef<HTMLInputElement | null>(null);
+	// Stay mounted through the exit (Pop/DialogFrame parity): the parent
+	// renders us unconditionally and drives `open`; closing plays
+	// gui-menu-out before unmounting. Two-phase enter via the hook.
+	const [visible, setVisible] = useState(open);
+	const [closing, setClosing] = useState(false);
+	// On a closed → open transition the first render still returns null while
+	// `visible` catches up. Arm the trap only after the dialog has mounted;
+	// otherwise it captures no opener, installs no Tab handler, and never retries.
+	const dialogRef = useFocusTrap<HTMLDivElement>(open && visible);
+	const enteredCls = useTwoPhaseEnter(open);
+	// Opened by the capsule's shared-surface morph: the browser owns the
+	// geometry for this open cycle, so the palette's own two-phase entrance
+	// must stay suppressed (DialogFrame parity) — otherwise it replays when
+	// the transition marker leaves and reads as a flash after the morph.
+	const vtSuppressedRef = useRef(false);
+	if (!open) {
+		vtSuppressedRef.current = false;
+	} else if (typeof document !== "undefined" && document.documentElement.classList.contains("gui-view-transition")) {
+		vtSuppressedRef.current = true;
+	}
+	const vtSuppressed = vtSuppressedRef.current;
+	useScrollShadow(listRef);
+	useEffect(() => {
+		if (open) {
+			setVisible(true);
+			setClosing(false);
+			// Re-seed on open only: a ⌘K toggle restores the last query instead
+			// of resetting it under the user's cursor. Anything typed after
+			// this wins.
+			if (seed) setQuery(seed);
+			return;
+		}
+		// Capture the query for the next open (openchamber parity: the palette
+		// remembers it, so ⌘K does not wipe a half-typed search).
+		setSeed(query);
+		setClosing(true);
+		const t = setTimeout(() => {
+			setVisible(false);
+			setClosing(false);
+		}, MENU_ANIM_MS);
+		return () => clearTimeout(t);
+	}, [open]);
+
+	// Pasting a full session id resolves to exactly that session (openchamber
+	// parity). Fuzzy text search cannot do this: an id is a long hex string
+	// that never matches a label, so pasting a copied id got "no results".
+	const exactSession = useMemo(() => {
+		const q = query.trim();
+		if (!q) return null;
+		return sessions.find(s => s.id === q) ?? null;
+	}, [query, sessions]);
+	// Cross-session message search (debounced), like the daemon's search.
+	useEffect(() => {
+		if (open) {
+			setActive(0);
+			const q = query.trim();
+			if (!q) {
+				setRows(null);
+				setSearching(false);
+				return;
+			}
+			// An exact session id resolves locally — a fuzzy search would never
+			// match it anyway, so skip the round trip entirely.
+			if (exactSession) {
+				setRows(null);
+				setSearching(false);
+				return;
+			}
+			setSearching(true);
+			const id = setTimeout(() => {
+				void rpc
+					.request<{
+						matches: {
+							sessionId: string;
+							content: string;
+							timestamp: string;
+						}[];
+						sessions: { sessionId: string; messageCount: number }[];
+					}>("session.search", { query: q, limit: 40 })
+					.then(res => {
+						const counts = new Map((res?.sessions ?? []).map(s => [s.sessionId, s.messageCount]));
+						const labelOf = (id: string): string =>
+							sessions.find(s => s.id === id)?.label ?? t("transcript.untitledSession");
+						const seen = new Map<string, SearchRow>();
+						for (const m of res?.matches ?? []) {
+							if (!seen.has(m.sessionId)) {
+								seen.set(m.sessionId, {
+									sessionId: m.sessionId,
+									label: labelOf(m.sessionId),
+									count: counts.get(m.sessionId) ?? 1,
+									snippet: m.content.trim().slice(0, 90),
+								});
+							}
+						}
+						setRows([...seen.values()].slice(0, 12));
+						setSearching(false);
+					})
+					.catch(() => {
+						setRows([]);
+						setSearching(false);
+					});
+			}, 250);
+			return () => clearTimeout(id);
+		}
+		// Closed: defer the reset until the exit animation finished so the
+		// list doesn't collapse mid-fade.
+		if (!visible) {
+			setQuery("");
+			setRows(null);
+		}
+		return;
+	}, [query, open, visible, rpc, sessions, exactSession]);
+
+	useEffect(() => {
+		if (!open) return;
+		const onKey = (e: KeyboardEvent): void => {
+			if (e.key === "Escape") {
+				// Claim the key (lib/escape-stop): unclaimed Escape interrupts
+				// the running turn.
+				e.preventDefault();
+				onClose();
+			} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+				e.preventDefault();
+				const count = listRef.current?.querySelectorAll("[data-palette-row]").length ?? 0;
+				if (count === 0) return;
+				const delta = e.key === "ArrowDown" ? 1 : -1;
+				setActive(n => (n + delta + count) % count);
+			}
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [open, onClose]);
+
+	const run = (fn: () => void): void => {
+		tapFeedback();
+		fn();
+		onClose();
+	};
+
+	// Every visible row, flattened for keyboard navigation. Sections own the
+	// grouping; only this list owns the index, so sections never hand-compute
+	// offsets when a tab or query change reshuffles them.
+	interface PaletteItem {
+		icon: string;
+		label: string;
+		/** Every language the label was declared in; a query in either one finds
+		 *  the row, so a command keeps its name across a UI language switch. */
+		terms?: readonly string[];
+		hint?: string;
+		snippet?: string;
+		fn(): void;
+	}
+
+	/** A command row: the label renders in the current locale, and the search
+	 *  matches both languages through the shared text-search primitive. */
+	const command = (icon: string, key: TranslationKey, fn: () => void, hint?: string): PaletteItem => ({
+		icon,
+		label: t(key),
+		terms: [t(key), tFor("en-US", key)],
+		hint,
+		fn,
+	});
+
+	const queryText = query.trim();
+
+	const actions: PaletteItem[] = [
+		command("add-circle", "settings.newTask", onNewSession, "⌘N"),
+		command("folder-open", "settings.addProject", onOpenWorkspace, "⌘O"),
+		command("settings-3", "settings.settings", onSettings),
+	];
+	const panels: PaletteItem[] = [
+		command("layout-left", "settings.toggleSidebar", onToggleSidebar, "⌘B"),
+		command("terminal-box", "general.toggleTerminal", onToggleTerminal, "⌘J"),
+		command("equalizer-2", "general.togglePreview", onTogglePreview, "⌘E"),
+		...(onToggleFocusMode ? [command("fullscreen", "general.focusMode", onToggleFocusMode, "⌘⇧E")] : []),
+		...(onOpenCapability ? [command("star", "tools.capabilityCenter", onOpenCapability)] : []),
+		// openchamber parity: a Reload UI escape hatch. Every renderer-side
+		// recovery path (a stale extension slot, derived state blown away by a
+		// hot reload) bottoms out in one full reload; without this command the
+		// user has to restart the window by hand.
+		command("refresh", "general.reloadUi", () => window.location.reload()),
+	];
+	/** Commands that open an existing surface rather than move the layout. */
+	const more: PaletteItem[] = [
+		...(onOpenShortcuts ? [command("command", "general.keyboardShortcuts", onOpenShortcuts)] : []),
+		...(onImportSessions ? [command("download", "settings.importSessions", onImportSessions)] : []),
+		...(onShowWhatsNew ? [command("notification-3", "settings.whatSNew", onShowWhatsNew)] : []),
+	];
+
+	/** Title hits over the local session list, through the same primitive the
+	 *  settings search uses: the daemon only searches message bodies, so a
+	 *  session named after the query is scored here. */
+	const titleHits = useMemo(() => {
+		if (!queryText) return new Map<string, number>();
+		const hits = new TextSearchIndex(sessions, session => ({ fuzzy: [session.label] })).rank(queryText);
+		return new Map(hits.map(hit => [hit.item.id, hit.score]));
+	}, [queryText, sessions]);
+
+	/** Sessions in relevance order — never the daemon's arrival order.
+	 *  Title hits come from the local session list (the daemon only searches
+	 *  message bodies), body hits carry their match count, and both are
+	 *  ranked together: any title hit outranks a session with many loose body
+	 *  matches, while a heavily-hit body outranks a session with no title hit. */
+	const sessionRows = useMemo<PaletteItem[]>(() => {
+		const untitled = t("transcript.untitledSession");
+		if (exactSession) {
+			return [
+				{
+					icon: "chat-1",
+					label: exactSession.label || untitled,
+					fn: () => onSelectSession(exactSession.id),
+				},
+			];
+		}
+		if (!queryText) {
+			return sessions.slice(0, 8).map(s => ({
+				icon: "chat-1",
+				label: s.label || untitled,
+				fn: () => onSelectSession(s.id),
+			}));
+		}
+		const byId = new Map<string, SearchRow>();
+		for (const row of rows ?? []) byId.set(row.sessionId, row);
+		for (const session of sessions) {
+			if (byId.has(session.id) || !titleHits.has(session.id)) continue;
+			byId.set(session.id, { sessionId: session.id, label: session.label, count: 0, snippet: "" });
+		}
+		const ranked = [...byId.values()]
+			.map(row => ({
+				row,
+				score: (titleHits.get(row.sessionId) ?? 0) * TITLE_SCORE_WEIGHT + Math.min(row.count, 40),
+			}))
+			.sort((a, b) => b.score - a.score || b.row.count - a.row.count);
+		return ranked.slice(0, 12).map(({ row }) => ({
+			icon: "chat-1",
+			label: row.label || untitled,
+			hint: row.count > 0 ? String(row.count) : undefined,
+			snippet: row.snippet || undefined,
+			fn: () => onSelectSession(row.sessionId),
+		}));
+	}, [exactSession, queryText, rows, sessions, onSelectSession, titleHits]);
+
+	/** Settings pages and schema rows for the current query. The same index
+	 *  the settings pane searches (`settings.schema {all:true}`), so ⌘K can name
+	 *  a switch without the user opening settings first. */
+	const settingRows = useSettingSearchRows(rpc);
+	const settingItems = useMemo<PaletteItem[]>(() => {
+		if (!queryText || !onOpenSetting) return [];
+		const items: PaletteItem[] = [];
+		const pages = navGroups([], { contributionsKnown: false }).flatMap(group => group.items);
+		const pageLabels = new Map(pages.map(item => [item.id, item.label] as const));
+		const pageIndex = new TextSearchIndex(pages, item => ({ fuzzy: [item.label, item.id] }));
+		for (const item of pageIndex.search(queryText).slice(0, 6)) {
+			items.push({
+				icon: item.icon,
+				label: item.label,
+				hint: t("settings.settings"),
+				fn: () => onOpenSetting(item.id, ""),
+			});
+		}
+		for (const row of matchSettingRows(settingRows, queryText, 6)) {
+			items.push({
+				icon: "settings-3",
+				label: tLoose(row.label),
+				hint: pageLabels.get(row.section) ?? t("settings.settings"),
+				snippet: row.description ? tLoose(row.description) : undefined,
+				fn: () => onOpenSetting(row.section, row.key),
+			});
+		}
+		return items;
+	}, [onOpenSetting, queryText, settingRows]);
+
+	// A query filters the commands too, ranked by the same tiers: with "鹅鹅"
+	// typed, the three unrelated suggestions must not sit above the session
+	// that actually matched.
+	const matchItems = (items: readonly PaletteItem[]): PaletteItem[] => [
+		...new TextSearchIndex(items, item => ({ fuzzy: item.terms ?? [item.label] })).search(queryText),
+	];
+	const sections: { title: string; rows: PaletteItem[] }[] = [];
+	if (tab !== "sessions") {
+		const actionRows = matchItems(actions);
+		const panelRows = matchItems(panels);
+		const moreRows = matchItems(more);
+		if (actionRows.length > 0) sections.push({ title: t("general.suggestions"), rows: actionRows });
+		if (panelRows.length > 0) sections.push({ title: t("general.panels"), rows: panelRows });
+		if (moreRows.length > 0) sections.push({ title: t("general.moreActions"), rows: moreRows });
+		if (settingItems.length > 0) sections.push({ title: t("settings.settings"), rows: settingItems });
+	}
+	if (tab !== "actions") {
+		sections.push({
+			title: queryText ? t("general.sessions") : t("general.recentSessions"),
+			rows: sessionRows,
+		});
+	}
+	const items = sections.flatMap(section => section.rows);
+	useEffect(() => {
+		setActive(current => Math.max(0, Math.min(current, items.length - 1)));
+	}, [items.length]);
+	useEffect(() => {
+		listRef.current
+			?.querySelector<HTMLElement>(`[data-palette-row="${active}"]`)
+			?.scrollIntoView({ block: "nearest" });
+	}, [active]);
+
+	// Row index per section, computed once: a filtered section shrinks without
+	// renumbering the ones after it.
+	const sectionOffsets = sections.map((_, index) =>
+		sections.slice(0, index).reduce((sum, section) => sum + section.rows.length, 0),
+	);
+
+	if (!visible) return null;
+	return createPortal(
+		<div className={`gui-palette-backdrop${closing ? " gui-palette-backdrop--closing" : ""}`} onClick={onClose}>
+			<div
+				ref={dialogRef}
+				className={`gui-palette${vtSuppressed ? " gui-palette--static" : enteredCls ? " gui-palette--entered" : ""}${closing ? " gui-palette--closing" : ""}`}
+				role="dialog"
+				aria-modal="true"
+				aria-label={t("settings.search")}
+				onClick={e => e.stopPropagation()}
+				onKeyDown={e => {
+					if (e.key === "Enter") {
+						const item = items[active];
+						if (item) run(item.fn);
+					}
+				}}
+			>
+				<div className="gui-palette-search">
+					<Icon name="search" className="h-4 w-4 flex-shrink-0 text-[var(--color-text-faint)]" />
+					<input
+						ref={inputRef}
+						role="combobox"
+						aria-autocomplete="list"
+						aria-controls="gui-palette-listbox"
+						aria-expanded={open}
+						aria-activedescendant={items[active] ? `gui-palette-option-${active}` : undefined}
+						value={query}
+						onChange={e => setQuery(e.target.value)}
+						placeholder={t("general.searchActionsTasksMessages")}
+						spellCheck={false}
+						autoComplete="off"
+					/>
+				</div>
+				<div className="gui-palette-tabs">
+					{(["all", "actions", "sessions"] as PaletteTab[]).map(id => (
+						<button
+							key={id}
+							type="button"
+							className={`gui-palette-tab${tab === id ? " gui-palette-tab--active" : ""}`}
+							onClick={() => {
+								setTab(id);
+								setActive(0);
+							}}
+						>
+							<MorphIcon
+								icon={id === "all" ? MenuIconData : id === "actions" ? RocketIconData : ListChecksIconData}
+								size={14}
+								spring="snappy"
+								reducedMotion="user"
+								className="h-3.5 w-3.5"
+							/>
+							<span>
+								{id === "all"
+									? t("tools.all")
+									: id === "actions"
+										? t("general.actions")
+										: t("general.sessions")}
+							</span>
+						</button>
+					))}
+				</div>
+				<div className="gui-scroll-frame gui-palette-frame">
+					<div className="gui-palette-body" id="gui-palette-listbox" role="listbox" ref={listRef}>
+						{/* 高度形变 (HeightMorph): a tab switch morphs the panel from the
+						 * old body height, instead of snapping to the new one. Only the
+						 * tab is the morph key — typing already streams rows in, and a
+						 * height spring per keystroke would read as jitter. */}
+						<HeightMorph morphKey={tab}>
+							{sections.map((section, sectionIndex) => (
+								<div className="gui-palette-section" key={section.title}>
+									<div className="gui-palette-section-title">{section.title}</div>
+									{section.rows.length === 0 ? (
+										queryText ? (
+											<div className="gui-palette-empty">{searching ? "…" : t("general.noResults")}</div>
+										) : null
+									) : (
+										section.rows.map((row, rowIndex) => {
+											const idx = sectionOffsets[sectionIndex] + rowIndex;
+											return (
+												<button
+													key={`${row.label}-${idx}`}
+													type="button"
+													role="option"
+													id={`gui-palette-option-${idx}`}
+													aria-selected={active === idx}
+													tabIndex={-1}
+													data-palette-row={idx}
+													className={`gui-palette-row${active === idx ? " gui-palette-row--active" : ""}`}
+													onMouseEnter={() => setActive(idx)}
+													onClick={() => run(row.fn)}
+												>
+													<Icon name={row.icon as never} className="h-4 w-4 flex-shrink-0" />
+													<span className="min-w-0 flex-1">
+														<span className="block truncate text-left">{row.label}</span>
+														{row.snippet && (
+															<span className="block truncate text-left text-[11.5px] text-[var(--color-text-faint)]">
+																{row.snippet}
+															</span>
+														)}
+													</span>
+													{row.hint && <span className="gui-palette-kbd">{shortcutLabel(row.hint)}</span>}
+												</button>
+											);
+										})
+									)}
+								</div>
+							))}
+						</HeightMorph>
+					</div>
+					<ScrollEdgeBlur edge="top" />
+					<ScrollEdgeBlur edge="end" />
+				</div>
+				<div className="gui-palette-footer">
+					<button type="button" className="gui-palette-config" onClick={() => run(onSettings)}>
+						<Icon name="settings-3" className="h-3.5 w-3.5" />
+						<span>{t("general.configure")}</span>
+					</button>
+				</div>
+			</div>
+		</div>,
+		/* Inside the React root (not body) so delegated listeners fire. */
+		document.getElementById("root") ?? document.body,
+	);
+}
