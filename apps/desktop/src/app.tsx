@@ -1806,6 +1806,9 @@ function AppInner(): ReactNode {
 	// 侧边栏悬停菜单点另一个 tab 只更新了 state、组件不重挂载，永远不跳）。
 	// musepi-open-capability 事件的可选 detail.tab 载荷与侧边栏悬停菜单都写这里。
 	const [capabilityTab, setCapabilityTab] = useState<"skills" | "plugins" | "marketplace">("skills");
+	// 插件页模式（管理面/全部库存）：设置深链写入这里、能力中心插件页切换回写；
+	// 侧栏计数锚在管理面口径，所以库存模式不改计数来源。
+	const [capabilityPluginsMode, setCapabilityPluginsMode] = useState<"manage" | "inventory">("manage");
 	const swapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const viewSwapRef = useRef(
 		(_to: "board" | "scheduled" | "capability" | "prboard" | "notifications" | "chat"): void => {},
@@ -1831,8 +1834,11 @@ function AppInner(): ReactNode {
 		// 调用方保持默认 skills tab。
 		const onOpenCapability = (e: Event): void => {
 			if (!capabilityAvailable) return;
-			const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab;
-			setCapabilityTab(tab === "marketplace" || tab === "plugins" ? tab : "skills");
+			const detail = (e as CustomEvent<{ tab?: string; pluginsMode?: string }>).detail;
+			setCapabilityTab(detail?.tab === "marketplace" || detail?.tab === "plugins" ? detail.tab : "skills");
+			if (detail?.pluginsMode === "inventory" || detail?.pluginsMode === "manage") {
+				setCapabilityPluginsMode(detail.pluginsMode);
+			}
 			viewSwapRef.current("capability");
 		};
 		window.addEventListener("musepi-open-capability", onOpenCapability);
@@ -7245,6 +7251,8 @@ function AppInner(): ReactNode {
 														page={{
 															tab: capabilityTab,
 															onTabChange: setCapabilityTab,
+															pluginsMode: capabilityPluginsMode,
+															onPluginsModeChange: setCapabilityPluginsMode,
 															onBack: () => viewSwapRef.current("chat"),
 														}}
 													/>
@@ -7260,6 +7268,8 @@ function AppInner(): ReactNode {
 														page={{
 															tab: capabilityTab,
 															onTabChange: setCapabilityTab,
+															pluginsMode: capabilityPluginsMode,
+															onPluginsModeChange: setCapabilityPluginsMode,
 															onBack: () => viewSwapRef.current("chat"),
 														}}
 													/>

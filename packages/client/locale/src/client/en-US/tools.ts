@@ -784,6 +784,12 @@ export const tools = {
 	"tools.extPluginsMoreOfficial": "More official plugins",
 	"tools.extPluginsMoreOfficialHint":
 		"Optional bundled plugins kept here until enabled; enabling one pins it to the main list.",
+	"tools.pluginsModeManage": "Manage",
+	"tools.pluginsModeInventory": "Full inventory",
+	"tools.extPluginsMovedTitle": "Plugin inventory moved to the capability center",
+	"tools.extPluginsMovedDesc":
+		"Plugin management — including the full inventory — now lives in the capability center's Plugins tab.",
+	"tools.extPluginsOpenCapability": "Open in capability center",
 	// Plugin list grouped by Agent preset (a preset is a plugin composition)
 	"tools.extPluginsPresetGroup": 'Preset "{name}"',
 	// bundle/profile composition surface (capability center "Composition" tab)

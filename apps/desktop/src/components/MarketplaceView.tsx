@@ -83,7 +83,7 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		const out: MarketplaceCardEntry[] = [];
 		for (const item of registryData.extensions) {
 			if (item.kind !== "plugin-module") continue;
-			if (item.builtin !== true && item.source.level !== "native") continue;
+			if (item.builtin !== true && item.source?.level !== "native") continue;
 			out.push({
 				name: item.name,
 				description: extensionDescription(item, locale),

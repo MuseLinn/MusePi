@@ -9,6 +9,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { UnifiedPluginsView } from "../../src/components/UnifiedPluginsView";
+import CapabilityCenterPage from "../../src/plugins/capability-center/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readBox } from "../gui-probe-helpers";
 
@@ -64,6 +65,15 @@ const EXTENSIONS = [
 		packagePath: "/pkg/musepi-board",
 	}),
 	builtin({
+		id: "tool-cards",
+		name: "tool-cards",
+		displayName: "Tool Cards",
+		description: "只读渲染包",
+		readonly: true,
+		packageName: "musepi-tool-cards",
+		packagePath: "/pkg/musepi-tool-cards",
+	}),
+	builtin({
 		id: "subagent-codex",
 		name: "subagent-codex",
 		displayName: "Codex Subagent",
@@ -87,6 +97,32 @@ const EXTENSIONS = [
 		packagePath: "/pkg/musepi-subagent-opencode",
 	}),
 ];
+
+/** Page-level fake: the capability page's three panes share one rpc. */
+function fakePageRpc(): RpcClient {
+	const registry = {
+		extensions: EXTENSIONS,
+		tabs: [],
+		providers: [],
+		components: [],
+		toolViews: [],
+		widgets: [],
+		statusBarSegments: [],
+		presets: [],
+	};
+	return {
+		request: async (method: string) => {
+			if (method === "extensions.list") return registry;
+			if (method === "plugins.packages") return { plugins: [] };
+			if (method === "skills.list") return { skills: [] };
+			if (method === "marketplace.list") return { entries: [] };
+			if (method === "marketplace.topic") return { plugins: [], failures: [] };
+			if (method === "marketplace.sources.list") return { sources: [] };
+			return {};
+		},
+		addEventListener: () => () => {},
+	} as unknown as RpcClient;
+}
 
 function fakeRpc(): RpcClient {
 	const registry = {
@@ -158,6 +194,43 @@ const scenarios = {
 			experimentalRows: 1,
 			boardVisible: true,
 			layer: true,
+		},
+	},
+	// The single manager surface: the capability Plugins pane in inventory
+	// mode (what the Settings deep link lands on) — full inventory incl. the
+	// read-only pack, with the mode toggle showing inventory selected.
+	"plugins-inventory-mode": {
+		capture: ".gui-capability-page",
+		async render(root: HTMLElement) {
+			localStorage.removeItem("musepi-gui-marketplace-view-v1");
+			await mount(
+				<div className="gui-main" style={{ width: 1080, height: 900 }}>
+					<CapabilityCenterPage
+						rpc={fakePageRpc()}
+						page={{
+							tab: "plugins",
+							pluginsMode: "inventory",
+							onTabChange: () => {},
+							onPluginsModeChange: () => {},
+							onBack: () => {},
+						}}
+					/>
+				</div>,
+				root,
+			);
+		},
+		async measure(body: ParentNode) {
+			const selected = body.querySelector<HTMLElement>(".gui-capability-subtab--on");
+			return {
+				inventorySelected: selected?.textContent?.trim() ?? null,
+				readonlyVisible: body.textContent?.includes("Tool Cards") ?? null,
+				modeToggle: body.querySelectorAll(".gui-capability-subtab").length,
+			};
+		},
+		expect: {
+			inventorySelected: "全部库存",
+			readonlyVisible: true,
+			modeToggle: 2,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

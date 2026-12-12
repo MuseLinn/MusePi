@@ -10,6 +10,7 @@ import { type PluginPackageEntry as PluginEntry, UnifiedPluginsView } from "../.
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { dismissActionToastSource, pushActionToast } from "../../lib/action-toast";
 import {
+	type CapabilityPluginsMode,
 	type CapabilityTab,
 	clearCapabilityNav,
 	publishCapabilityNav,
@@ -31,7 +32,7 @@ type SkillPane = "discover" | "installed";
  *  overlay band. */
 export function CapabilityCenterPage({
 	rpc,
-	page: { onBack, tab, onTabChange },
+	page: { onBack, tab, onTabChange, pluginsMode = "manage", onPluginsModeChange },
 }: {
 	rpc: RpcClient | null;
 	/** SlotComponentMount keeps full-page navigation under the `page` prop. */
@@ -42,6 +43,10 @@ export function CapabilityCenterPage({
 		 * mount 时读一次的 initialTab 会让这些跳转静默失效。 */
 		tab: Tab;
 		onTabChange(tab: Tab): void;
+		/** 插件页模式（受控，app.tsx 持有）：设置深链以 inventory 进入全量库存，
+		 *  页内切换经 onPluginsModeChange 回写。缺省管理面。 */
+		pluginsMode?: CapabilityPluginsMode;
+		onPluginsModeChange?(mode: CapabilityPluginsMode): void;
 	};
 }): ReactNode {
 	// The design spec puts the remote catalog INSIDE 技能 as a 发现 sub-pane
@@ -172,8 +177,9 @@ export function CapabilityCenterPage({
 		() =>
 			subscribeCapabilityNavAction(action => {
 				onTabChange(action.type === "add" ? "marketplace" : action.tab);
+				if (action.type === "select" && action.pluginsMode) onPluginsModeChange?.(action.pluginsMode);
 			}),
-		[onTabChange],
+		[onTabChange, onPluginsModeChange],
 	);
 	useEffect(() => () => clearCapabilityNav(), []);
 
@@ -209,6 +215,29 @@ export function CapabilityCenterPage({
 					))}
 				</div>
 			)}
+			{/* 插件页模式（管理面/全部库存）与技能子分段同位：唯一插件管理面，
+			 * 设置里的库存已并入这里（inventory 模式），设置只留深链入口。 */}
+			{tab === "plugins" && (
+				<div className="gui-capability-subtabs" role="tablist">
+					{(
+						[
+							["manage", t("tools.pluginsModeManage")],
+							["inventory", t("tools.pluginsModeInventory")],
+						] as [CapabilityPluginsMode, string][]
+					).map(([id, label]) => (
+						<button
+							key={id}
+							type="button"
+							role="tab"
+							aria-selected={pluginsMode === id}
+							className={`gui-capability-subtab${pluginsMode === id ? " gui-capability-subtab--on" : ""}`}
+							onClick={() => onPluginsModeChange?.(id)}
+						>
+							{label}
+						</button>
+					))}
+				</div>
+			)}
 			{/* 遮罩必须留在滚动体「外面」：Chromium 不会为滚动容器内部绝对定位
 			 * 的 backdrop-filter 采样滚动内容，放里面只剩渐变遮罩、没有真模糊
 			 * （与会话记录的边缘带同一结构）。 */}
@@ -226,18 +255,18 @@ export function CapabilityCenterPage({
 						</div>
 					</div>
 					<div className={`gui-capability-pane${tab === "plugins" ? " gui-capability-pane--on" : ""}`}>
-						{/* Shared unified list, manage layer only: official plugins the user
-						 * can toggle or configure plus installed/self-built packages. The
-						 * full built-in inventory (read-only packs, preset-only personas)
-						 * stays in Settings → Extensions & plugins. */}
+						{/* 唯一插件管理面：manage 模式是可启停/可配置层，inventory 模式是
+						 * 原设置里的全部库存（只读包、预设专用 persona）。侧栏计数锚在
+						 * 管理面口径，库存模式下不回写。 */}
 						<UnifiedPluginsView
 							rpc={rpc}
 							plugins={plugins}
 							pluginsError={pluginsError}
+							variant={pluginsMode === "inventory" ? "cards" : "list"}
 							onTogglePackage={togglePlugin}
 							onOpenMarketplace={() => onTabChange("marketplace")}
 							onError={reportPluginsError}
-							onCountChange={setPluginCount}
+							onCountChange={pluginsMode === "manage" ? setPluginCount : undefined}
 						/>
 					</div>
 					<div className={`gui-capability-pane${tab === "marketplace" ? " gui-capability-pane--on" : ""}`}>

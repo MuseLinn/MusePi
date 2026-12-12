@@ -751,6 +751,11 @@ export const tools = {
 	"tools.extPluginsBundled": "随应用提供",
 	"tools.extPluginsMoreOfficial": "更多官方插件",
 	"tools.extPluginsMoreOfficialHint": "可选的随应用插件默认收在这里，启用后进入上方主列表。",
+	"tools.pluginsModeManage": "管理面",
+	"tools.pluginsModeInventory": "全部库存",
+	"tools.extPluginsMovedTitle": "插件库存已移至能力中心",
+	"tools.extPluginsMovedDesc": "插件管理（含全部库存）现统一在能力中心的「插件」页签，这里只保留深链入口。",
+	"tools.extPluginsOpenCapability": "在能力中心打开",
 	// 插件列表按 Agent 预设分组（预设 = 一组插件组合）
 	"tools.extPluginsPresetGroup": "预设「{name}」",
 	// bundle/profile 组合面（能力中心「组合」tab）

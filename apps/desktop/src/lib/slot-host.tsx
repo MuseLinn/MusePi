@@ -749,6 +749,9 @@ export interface PluginClientContext {
 export interface CapabilityCenterPageNavigation {
 	tab: "skills" | "plugins" | "marketplace";
 	onTabChange(tab: "skills" | "plugins" | "marketplace"): void;
+	/** 插件页模式（受控）：缺省管理面；设置深链以 inventory 进入全部库存。 */
+	pluginsMode?: "manage" | "inventory";
+	onPluginsModeChange?(mode: "manage" | "inventory"): void;
 	onBack(): void;
 }
 /** Keyed `main` notifications destination: the shell owns the destination, so the page only needs
