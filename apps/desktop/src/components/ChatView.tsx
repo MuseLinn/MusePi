@@ -1955,6 +1955,25 @@ export function ChatView({
 		window.addEventListener("musepi-open-note", onOpenNote);
 		return () => window.removeEventListener("musepi-open-note", onOpenNote);
 	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
+	// Turn-review open (turn-files card click): stash the named file, open the
+	// review surface. Also publishes the host capability flag the transcript
+	// card checks before routing row clicks to the review instead of the file.
+	const [reviewRequest, setReviewRequest] = useState<{ path: string; nonce: number } | null>(null);
+	useEffect(() => {
+		(window as unknown as { __musepiReviewHost?: boolean }).__musepiReviewHost = true;
+		const onOpenReview = (ev: Event): void => {
+			const detail = (ev as CustomEvent<{ path?: string }>).detail;
+			if (typeof detail?.path !== "string" || !detail.path) return;
+			setReviewRequest(prev => ({ path: detail.path as string, nonce: (prev?.nonce ?? 0) + 1 }));
+			setActiveView("review");
+			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+		};
+		window.addEventListener("musepi-open-review", onOpenReview);
+		return () => {
+			window.removeEventListener("musepi-open-review", onOpenReview);
+			(window as unknown as { __musepiReviewHost?: boolean }).__musepiReviewHost = false;
+		};
+	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
 	// Generic content channel (openContentFromChat): open-or-focus the kind's
 	// tab, then deliver the payload on the next frame so the body has mounted
 	// its subscription. Unknown kinds are dropped — a kind nothing registered
@@ -5922,6 +5941,7 @@ export function ChatView({
 								onAddProvider,
 								planShowRequest,
 								noteShowRequest,
+								reviewRequest,
 								onBranchTo: readOnly
 									? undefined
 									: id => {

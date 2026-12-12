@@ -138,6 +138,7 @@ import { GitPanel } from "./git-panel";
 import { NotesPane } from "./notes-pane";
 import { PanelTabsEmptyState } from "./panel-tabs-empty-state";
 import { RoomSettingsPane, type RoomSettingsValue } from "./RoomSettingsPane";
+import { ReviewPane } from "./review-pane";
 import { SideSessionView } from "./SideSessionView";
 import { SplitterGrip } from "./SplitterGrip";
 import { SubagentAvatar } from "./SubagentAvatar";
@@ -434,6 +435,7 @@ export function ContextPanel({
 	onJumpToEntry,
 	planShowRequest,
 	noteShowRequest,
+	reviewRequest,
 	overviewEntries,
 	overviewLoading,
 	overviewError,
@@ -559,6 +561,8 @@ export function ContextPanel({
 	/** `knowledge` show on a note: expand that note in the notes list (same
 	 *  nonce contract as `planShowRequest`). */
 	noteShowRequest?: { directory: string; id: string; title: string; nonce: number } | null;
+	/** Turn-review request from a turn-files card click: select this file. */
+	reviewRequest?: { path: string; nonce: number } | null;
 	/** Open the settings surface at a section — the agent info tab's memory
 	 *  entrance uses it (`memory`). */
 	onOpenSettings?(section?: string): void;
@@ -1671,6 +1675,21 @@ export function ContextPanel({
 			)
 		) : bodyView === "git" || bodyView === "diff" || bodyView === "pr" ? (
 			<GitPanel rpc={rpc} cwd={cwd} sessionId={snap?.sessionId ?? null} />
+		) : bodyView === "review" ? (
+			<ReviewPane
+				rpc={rpc}
+				cwd={cwd}
+				entries={snap?.entries ?? []}
+				reviewRequest={reviewRequest}
+				onOpenFile={path =>
+					panelTabs.open({
+						surface: FILE_WORKSPACE_SURFACE,
+						target: path,
+						label: path.split(/[\\/]/).pop() || path,
+						preview: true,
+					})
+				}
+			/>
 		) : bodyView === "files" ? (
 			/* FilePane is a full-height flex column whose file list owns the
 			 * scroll. Wrapping it in the feather-scroll (padding + overflow-y)

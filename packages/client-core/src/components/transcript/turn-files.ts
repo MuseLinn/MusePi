@@ -8,6 +8,7 @@
  * result details — a plain `write` carries no diff, and the card says so
  * instead of inventing numbers.
  */
+import type { SessionEntry } from "@musepi/pi-wire";
 import { diffStats } from "../../tool-render/tools/edit.js";
 import { isRecord, str } from "../../tool-render/util.js";
 import { finalArtifacts } from "./file-artifacts.js";
@@ -18,6 +19,10 @@ export interface TurnFileChange {
 	removed: number;
 	/** The tool result carried a per-file diff; false → no line-by-line view. */
 	hasDiff: boolean;
+	/** Each edit operation's unified diff text, in execution order. Absent
+	 *  when no operation carried one (plain writes) — the review surface
+	 *  falls back to the working-tree diff for those. */
+	diffs?: string[];
 }
 
 export type TurnFileBlocks = readonly { type: string; id?: string; name?: string; arguments?: unknown }[];
@@ -28,6 +33,7 @@ interface DiffRow {
 	path: string;
 	added: number;
 	removed: number;
+	diff: string;
 }
 
 /** Per-file diff rows of one edit/apply_patch result: `details.perFileResults[]`
@@ -43,20 +49,20 @@ function diffRows(details: unknown): DiffRow[] {
 			const diff = str(file.diff);
 			if (diff === null) continue;
 			const path = str(file.path) ?? "?";
-			rows.push({ path, ...diffStats(diff) });
+			rows.push({ path, diff, ...diffStats(diff) });
 		}
 		return rows;
 	}
 	const diff = str(details.diff);
 	if (diff === null) return [];
-	return [{ path: str(details.path) ?? "?", ...diffStats(diff) }];
+	return [{ path: str(details.path) ?? "?", diff, ...diffStats(diff) }];
 }
 
 export function collectTurnFiles(
 	blocks: TurnFileBlocks,
 	resultOf: (toolCallId: string) => { isError?: boolean; details?: unknown } | undefined,
 ): TurnFileChange[] {
-	const stats = new Map<string, DiffRow>();
+	const stats = new Map<string, DiffRow & { diffs: string[] }>();
 	for (const block of blocks) {
 		if (block.type !== "toolCall" || block.name === undefined || !DIFF_TOOLS.has(block.name)) continue;
 		const id = block.id ?? "";
@@ -66,11 +72,12 @@ export function collectTurnFiles(
 		for (const row of diffRows(result.details)) {
 			const seen = stats.get(row.path);
 			if (seen === undefined) {
-				stats.set(row.path, { ...row });
+				stats.set(row.path, { ...row, diffs: [row.diff] });
 				continue;
 			}
 			seen.added += row.added;
 			seen.removed += row.removed;
+			seen.diffs.push(row.diff);
 		}
 	}
 	const artifacts = finalArtifacts(blocks, id => {
@@ -84,8 +91,58 @@ export function collectTurnFiles(
 			added: row?.added ?? 0,
 			removed: row?.removed ?? 0,
 			hasDiff: row !== undefined,
+			...(row ? { diffs: row.diffs } : {}),
 		};
 	});
+}
+
+/** One turn's changed files for the review surface, oldest first. */
+export interface TurnReview {
+	/** Epoch ms of the turn's first assistant message, when recorded. */
+	startedAt: number | null;
+	files: TurnFileChange[];
+}
+
+/**
+ * Per-turn file changes over a whole journal, for the review surface.
+ * Turn boundaries mirror the transcript's own: a user message flushes the
+ * accumulated assistant messages. Only turns that touched files appear.
+ * Pure read over entries the transcript already holds — no daemon snapshot
+ * (an edit result's carried diff IS that operation's turn-local diff; a
+ * plain write's file falls back to the working-tree diff at render time).
+ */
+export function collectTurnReviews(entries: readonly SessionEntry[]): TurnReview[] {
+	const results = new Map<string, { isError?: boolean; details?: unknown }>();
+	for (const entry of entries) {
+		if (entry.type !== "message") continue;
+		const message = entry.message;
+		if (message.role === "toolResult") {
+			results.set(message.toolCallId, { isError: message.isError === true, details: message.details });
+		}
+	}
+	const resultOf = (id: string) => results.get(id);
+	const reviews: TurnReview[] = [];
+	let blocks: TurnFileBlocks = [];
+	let startedAt: number | null = null;
+	const flush = (): void => {
+		if (blocks.length === 0) return;
+		const files = collectTurnFiles(blocks, resultOf);
+		if (files.length > 0) reviews.push({ startedAt, files });
+		blocks = [];
+		startedAt = null;
+	};
+	for (const entry of entries) {
+		if (entry.type !== "message") continue;
+		const message = entry.message;
+		if (message.role === "user") {
+			flush();
+		} else if (message.role === "assistant") {
+			if (startedAt === null && typeof message.timestamp === "number") startedAt = message.timestamp;
+			blocks = [...blocks, ...message.content];
+		}
+	}
+	flush();
+	return reviews;
 }
 
 /** Turn-wide `+A −R` totals over the files that reported a diff. */

@@ -121,6 +121,27 @@ export function openContentFromChat(kind: string, content: unknown, key?: string
 	);
 }
 
+/**
+ * Turn-changes review (dsh `changes-review` parity): open the host's review
+ * surface on `path`'s turn. The desktop host sets `__musepiReviewHost` while
+ * mounted; {@link canOpenReviewFromChat} gates the turn-files card's row
+ * click so hosts without the surface keep opening the file directly.
+ */
+export function canOpenReviewFromChat(): boolean {
+	return (
+		typeof window !== "undefined" &&
+		(window as unknown as { __musepiReviewHost?: boolean }).__musepiReviewHost === true
+	);
+}
+
+export function openReviewFromChat(path: string): void {
+	window.dispatchEvent(
+		new CustomEvent("musepi-open-review", {
+			detail: { path },
+		}),
+	);
+}
+
 /** Subscribe to content delivered to `tabId` via {@link openContentFromChat}. */
 export function subscribePanelContent(tabId: string, handler: (content: unknown) => void): () => void {
 	const onEvent = (event: Event): void => {

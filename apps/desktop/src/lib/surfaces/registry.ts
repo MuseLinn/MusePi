@@ -186,6 +186,19 @@ export const SURFACES: SurfaceDescriptor[] = [
 		availability: "always",
 		defaultWidthFraction: 0.55,
 	},
+	// Turn review (dsh changes-review parity): one turn's changed files with
+	// their per-operation diffs, opened from the turn-files card. Session-
+	// scoped like trajectory — entries are its data source.
+	{
+		id: "review",
+		label: "general.turnReview",
+		description: "surface description review",
+		icon: "history",
+		group: "primary",
+		availability: "always",
+		requiresSession: true,
+		defaultWidthFraction: 0.55,
+	},
 	{
 		id: "notes",
 		label: "project knowledge",

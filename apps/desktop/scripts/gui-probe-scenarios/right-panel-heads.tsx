@@ -1,6 +1,9 @@
 import type { RpcClient } from "@musepi/client-core";
+import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
+import { GitPanel } from "../../src/components/git-panel";
 import { NotesPane } from "../../src/components/notes-pane";
+import { ReviewPane } from "../../src/components/review-pane";
 import { filePreviewBuffers } from "../../src/lib/file-workspace";
 import { FilePane } from "../../src/plugins/file-workspace/FilePane";
 import { clickText, countAll, measure, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
@@ -198,6 +201,111 @@ export default {
 			searchInputCount: 0,
 			firstLabel: { display: "none" },
 			searchToggle: { "box.w": { min: 24 } },
+		},
+	},
+	"turn-review": {
+		async render(root) {
+			const base = { parentId: null, timestamp: "0" };
+			let seq = 0;
+			const entry = (overrides: object): SessionEntry =>
+				({ ...base, id: `e${++seq}`, ...overrides }) as unknown as SessionEntry;
+			const entries: SessionEntry[] = [
+				entry({ type: "message", message: { role: "user", content: "hi", timestamp: 100 } }),
+				entry({
+					type: "message",
+					message: {
+						role: "assistant",
+						content: [
+							{ type: "toolCall", id: "c1", name: "edit", arguments: { content: "[src/a.ts]" } },
+						],
+						timestamp: 101,
+					},
+				}),
+				entry({
+					type: "message",
+					message: {
+						role: "toolResult",
+						toolCallId: "c1",
+						toolName: "edit",
+						content: [{ type: "text", text: "ok" }],
+						details: { path: "src/a.ts", diff: "@@ -1 +1 @@\n-old\n+new\n" },
+						isError: false,
+						timestamp: 102,
+					},
+				}),
+			];
+			await mount(
+				<div style={{ width: 340, height: 640 }}>
+					<ReviewPane rpc={knowledgeRpc} cwd="/workspace" entries={entries} onOpenFile={() => {}} />
+				</div>,
+				root,
+			);
+		},
+		async measure(body) {
+			return {
+				elements: measure(body, {
+					selector: "button[aria-haspopup='menu']",
+				}),
+				reviewBodyText: (body.textContent ?? "").includes("+new") ? 1 : 0,
+				emptyHintCount: countAll(body, ".gui-pane-tab-empty"),
+			};
+		},
+		expect: {
+			// The turn's edit renders as its carried diff behind a file selector.
+			reviewBodyText: 1,
+			selector: { "box.w": { min: 40 } },
+		},
+	},
+	"git-changes": {
+		capture: ".gui-changes-rootbar",
+		async render(root) {
+			const gitRpc = {
+				request: async (method: string) => {
+					if (method === "git.context") {
+						return {
+							available: true,
+							root: "/workspace",
+							worktree: { linked: true, gitDir: "/workspace/.git/worktrees/wt", commonDir: "/workspace/.git", mainRoot: "/workspace" },
+							head: { branch: "feature/review", detached: false, commit: "1111111", shortCommit: "1111111" },
+							base: { ref: "refs/heads/main", source: "local", forkPoint: "2222222" },
+							upstream: { ahead: 2, behind: 1 },
+							files: [
+								{ path: "src/b.ts", status: " M", additions: 3, deletions: 1, kind: "code" },
+								{ path: "src/a.ts", status: "M ", additions: 5, deletions: 0, kind: "code" },
+							],
+							truncated: false,
+							timedOut: false,
+							limits: { maxFiles: 2000, timeoutMs: 10_000 },
+						};
+					}
+					if (method === "git.diff") return { staged: "", unstaged: "" };
+					if (method === "git.status") return { branch: "feature/review", ahead: 2, behind: 1 };
+					return {};
+				},
+			} as unknown as RpcClient;
+			await mount(
+				<div style={{ width: 340, height: 640 }}>
+					<GitPanel rpc={gitRpc} cwd="/workspace" />
+				</div>,
+				root,
+			);
+		},
+		async measure(body) {
+			return {
+				elements: measure(body, {
+					search: ".gui-search-input",
+					rootbar: ".gui-changes-rootbar",
+				}),
+				worktreeChipCount: (body.textContent ?? "").includes("Worktree") ? 1 : 0,
+				branchText: (body.textContent ?? "").includes("feature/review") ? 1 : 0,
+			};
+		},
+		expect: {
+			// Redesigned changes head: search field present, one muted branch
+			// line (no worktree chip, no duplicated divergence counts).
+			worktreeChipCount: 0,
+			branchText: 1,
+			search: { "box.w": { min: 200 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

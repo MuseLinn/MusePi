@@ -9,6 +9,7 @@ import { FileDiff, FileText } from "lucide-react";
 import type { ReactNode } from "react";
 import { memo, useState } from "react";
 import { t } from "../../i18n/index.js";
+import { canOpenReviewFromChat, openReviewFromChat } from "./canvas-jump.js";
 import { canOpenFileInPanel, openFileInPanel } from "./FileCards";
 import { fileBaseName, type TurnFileChange, turnFileTotals } from "./turn-files.js";
 
@@ -33,6 +34,14 @@ export const TurnFilesCard = memo(function TurnFilesCard({
 	const shown = expanded ? files : files.slice(0, TURN_FILES_VISIBLE);
 	const hidden = files.length - shown.length;
 	const open = onOpenFile ?? openFileInPanel;
+	// Row click opens the turn review when the host has one (dsh
+	// changes-review parity); the explicit button beside it still opens the
+	// file itself. Hosts without the surface keep the file-open row.
+	const canReview = canOpenReviewFromChat();
+	const openRow = (path: string): void => {
+		if (canReview) openReviewFromChat(path);
+		else void open(path);
+	};
 	// The separate "Open file" button only appears when a host can actually
 	// answer the request; the row itself stays the primary target.
 	const canOpen = onOpenFile !== undefined || canOpenFileInPanel();
@@ -54,12 +63,7 @@ export const TurnFilesCard = memo(function TurnFilesCard({
 				<div className="tr-turn-file" key={file.path}>
 					{/* The row body is the open target: a 1px-padding text button at the
 					 *  far right read as decoration and was easy to miss. */}
-					<button
-						type="button"
-						className="tr-turn-file-main"
-						title={file.path}
-						onClick={() => void open(file.path)}
-					>
+					<button type="button" className="tr-turn-file-main" title={file.path} onClick={() => openRow(file.path)}>
 						<FileText size={12} className="tr-turn-file-icon" aria-hidden="true" />
 						<span className="tr-turn-file-name">{fileBaseName(file.path)}</span>
 						<span className="tr-turn-file-path">{file.path}</span>

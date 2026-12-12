@@ -15,17 +15,35 @@ interface MonacoDiffEditorProps extends MonacoDiffContent {
 	path: string;
 	scope: "staged" | "unstaged";
 	fallback: ReactNode;
+	/** Line annotation: quote the current modified-side selection into the
+	 *  composer. The toolbar button only appears when the host supplies this
+	 *  and a selection exists. */
+	onQuoteSelection?(selection: {
+		text: string;
+		path: string;
+		scope: "staged" | "unstaged";
+		startLine: number;
+		endLine: number;
+	}): void;
 }
 
 /** Read-only Monaco diff for the existing changes tree. The parent owns Git
  * versions and the patch fallback; this component owns only diff view state. */
-export function MonacoDiffEditor({ path, scope, original, modified, fallback }: MonacoDiffEditorProps): ReactNode {
+export function MonacoDiffEditor({
+	path,
+	scope,
+	original,
+	modified,
+	fallback,
+	onQuoteSelection,
+}: MonacoDiffEditorProps): ReactNode {
 	const containerRef = useRef<HTMLDivElement | null>(null);
 	const editorRef = useRef<Monaco.editor.IStandaloneDiffEditor | null>(null);
 	const [failed, setFailed] = useState(false);
 	const [ready, setReady] = useState(false);
 	const [changeCount, setChangeCount] = useState(0);
 	const [changeIndex, setChangeIndex] = useState(0);
+	const [selection, setSelection] = useState<{ text: string; startLine: number; endLine: number } | null>(null);
 	const layout = diffLayoutPref();
 
 	useEffect(() => {
@@ -75,6 +93,21 @@ export function MonacoDiffEditor({ path, scope, original, modified, fallback }: 
 					setChangeCount(editor.getLineChanges()?.length ?? 0);
 					setChangeIndex(0);
 				});
+				if (onQuoteSelection) {
+					editor.getModifiedEditor().onDidChangeCursorSelection(() => {
+						const sel = editor.getModifiedEditor().getSelection();
+						const model = editor.getModifiedEditor().getModel();
+						if (!sel || sel.isEmpty() || !model) {
+							setSelection(null);
+							return;
+						}
+						setSelection({
+							text: model.getValueInRange(sel),
+							startLine: sel.startLineNumber,
+							endLine: sel.endLineNumber,
+						});
+					});
+				}
 				observer = observeMonacoTheme(monaco);
 				setReady(true);
 			})
@@ -127,6 +160,25 @@ export function MonacoDiffEditor({ path, scope, original, modified, fallback }: 
 				>
 					<Icon name="arrow-down" className="h-3 w-3" />
 				</button>
+				{onQuoteSelection && selection && (
+					<button
+						type="button"
+						className="gui-btn gui-btn-icon"
+						title={t("general.sendTodoToChat")}
+						aria-label={t("general.sendTodoToChat")}
+						onClick={() =>
+							onQuoteSelection({
+								text: selection.text,
+								path,
+								scope,
+								startLine: selection.startLine,
+								endLine: selection.endLine,
+							})
+						}
+					>
+						<Icon name="send-plane" className="h-3 w-3" />
+					</button>
+				)}
 			</div>
 			<div
 				ref={containerRef}

@@ -6,7 +6,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { CodeHighlightProvider, DiffBlock, type TranslationKey, t } from "@musepi/client-core";
+import { CodeHighlightProvider, DiffBlock, SearchField, type TranslationKey, t } from "@musepi/client-core";
 import { Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import {
@@ -246,24 +246,29 @@ function GitLogPane({ rpc, cwd }: { rpc: RpcClient; cwd: string }): ReactNode {
 		<div className="flex h-full min-h-0 flex-col">
 			<div className="flex items-center justify-between px-1 pb-1 pt-1">
 				<span className="gui-group-label px-2">{t("settings.commitHistory")}</span>
-				<button type="button" className="gui-pane-action !w-auto px-2" onClick={() => load("reset")}>
+				<button
+					type="button"
+					className="gui-pane-tool"
+					title={t("settings.refresh")}
+					aria-label={t("settings.refresh")}
+					onClick={() => load("reset")}
+				>
 					<Icon name="refresh" className="h-3.5 w-3.5" />
-					<span>{t("settings.refresh")}</span>
 				</button>
 			</div>
 			{branch && (
-				<div className="mb-1 flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)] px-2 py-1.5 text-[12px]">
+				<div className="mb-1 flex items-center gap-2 px-2 py-1 text-[12px] text-[var(--color-text-faint)]">
 					<Icon name="git-branch" className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-					<span className="min-w-0 flex-1 truncate font-medium">{branch}</span>
+					<span className="min-w-0 flex-1 truncate font-medium text-[var(--color-text)]">{branch}</span>
 					{(ahead > 0 || behind > 0) && (
-						<span className="flex-shrink-0 text-[11px] text-[var(--color-text-faint)]">
+						<span className="flex-shrink-0 text-[11px]">
 							{ahead > 0 ? `↑${ahead} ` : ""}
 							{behind > 0 ? `↓${behind}` : ""}
 						</span>
 					)}
 				</div>
 			)}
-			<FadeScroll className="min-h-0 flex-1 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)] p-2">
+			<FadeScroll className="min-h-0 flex-1 overflow-auto px-1.5 pb-1.5">
 				{error ? (
 					<div className="px-1 py-4 text-[12.5px] text-[var(--color-text-faint)]">{error}</div>
 				) : commits === null ? (
@@ -392,22 +397,114 @@ function shortRefName(ref: string): string {
 	return ref.replace(/^refs\/heads\//, "").replace(/^refs\/remotes\//, "");
 }
 
-function sumLineStats(files: readonly GitContextFile[]): { additions: number; deletions: number } {
-	let additions = 0;
-	let deletions = 0;
-	for (const file of files) {
-		additions += file.additions ?? 0;
-		deletions += file.deletions ?? 0;
-	}
-	return { additions, deletions };
+/** Commit box, mounted only while open: its message state lives here so
+ *  typing a commit message never re-renders the changes list behind it. */
+function CommitBox({
+	rpc,
+	cwd,
+	stagedCount,
+	onClose,
+	onDone,
+}: {
+	rpc: RpcClient;
+	cwd: string;
+	stagedCount: number;
+	onClose(): void;
+	onDone(): void;
+}): ReactNode {
+	const [commitMsg, setCommitMsg] = useState("");
+	const [committing, setCommitting] = useState(false);
+	const [commitError, setCommitError] = useState<string | null>(null);
+	const [gitmojiOn, setGitmojiOn] = useState<boolean>(() => localStorage.getItem("musepi-gui-gitmoji") !== "0");
+	// Git settings (Git tab) toggles this pref and dispatches
+	// musepi-gitmoji-changed (same-window storage events don't fire).
+	useEffect(() => {
+		const sync = (): void => setGitmojiOn(localStorage.getItem("musepi-gui-gitmoji") !== "0");
+		window.addEventListener("musepi-gitmoji-changed", sync);
+		return () => window.removeEventListener("musepi-gitmoji-changed", sync);
+	}, []);
+	const runCommit = async (): Promise<void> => {
+		if (!commitMsg.trim()) return;
+		setCommitting(true);
+		setCommitError(null);
+		try {
+			const raw = localStorage.getItem("musepi-gui-git-identities");
+			let identity: GitCommitIdentity | undefined;
+			if (raw) {
+				const all = JSON.parse(raw) as GitCommitIdentity[];
+				const def = localStorage.getItem("musepi-gui-git-default-identity");
+				identity = all.find(i => i.id === def) ?? all[0];
+			}
+			const res = await rpc.request<{ ok?: boolean; error?: string }>("git.commit", {
+				message: commitMsg.trim(),
+				identity: identity ? { name: identity.name, email: identity.email } : undefined,
+				cwd,
+			});
+			if (res?.error) {
+				setCommitError(res.error);
+				return;
+			}
+			onDone();
+		} catch (err) {
+			setCommitError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setCommitting(false);
+		}
+	};
+	return (
+		<div className="gui-commit-box mb-1 rounded-lg border border-[var(--border)] bg-[var(--color-surface-raised)] p-2">
+			<textarea
+				className="gui-input min-h-[64px] w-full resize-y text-[12.5px]"
+				value={commitMsg}
+				placeholder={t("general.commitMessage")}
+				onChange={e => setCommitMsg(e.target.value)}
+				autoFocus
+				onKeyDown={e => {
+					if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void runCommit();
+					else if (e.key === "Escape") onClose();
+				}}
+			/>
+			{gitmojiOn && (
+				<div className="mt-1.5 flex flex-wrap gap-1">
+					{GITMOJIS.map(g => (
+						<button
+							key={g.code}
+							type="button"
+							className="gui-gitmoji-chip"
+							title={`${g.emoji} ${g.desc}`}
+							aria-label={g.desc}
+							onClick={() => setCommitMsg(prev => `${prev}${prev ? " " : ""}${g.code} `)}
+						>
+							<span>{g.emoji}</span>
+						</button>
+					))}
+				</div>
+			)}
+			{commitError && <div className="mt-1.5 text-[12px] text-[var(--color-danger)]">{commitError}</div>}
+			<div className="mt-2 flex items-center justify-end gap-2">
+				<span className="mr-auto text-[11.5px] text-[var(--color-text-faint)]">
+					{t("general.stagedCount", { count: String(stagedCount) })}
+				</span>
+				<button type="button" className="gui-btn" onClick={onClose}>
+					{t("settings.cancel")}
+				</button>
+				<button
+					type="button"
+					className="gui-btn gui-btn-primary"
+					disabled={committing || !commitMsg.trim()}
+					onClick={() => void runCommit()}
+				>
+					{committing ? t("general.committing") : t("general.commit")}
+				</button>
+			</div>
+		</div>
+	);
 }
 
-/** Workspace-changes view (right-pane review surface): one git.context
- *  snapshot supplies the branch/worktree/base header and the changed files,
- *  grouped by kind with per-group line totals; per-file unified diffs still
- *  come from git.diff. Rows carry stage/unstage actions, and the header
- *  offers flat/tree view and a commit dialog (subject + bundled gitmoji
- *  picker + the settings-configured default identity). */
+/** Workspace-changes view: one git.context snapshot supplies the branch/base
+ *  line and the changed files, grouped by kind; per-file unified diffs come
+ *  from git.diff. Rows carry stage/unstage actions; the header offers the
+ *  flat/tree toggle, search, and the commit dialog (CommitBox above). */
 function DiffPane({ rpc, cwd, sessionId }: { rpc: RpcClient; cwd: string; sessionId?: string | null }): ReactNode {
 	interface WorkspaceRootRow {
 		path: string;
@@ -494,19 +591,8 @@ function DiffPane({ rpc, cwd, sessionId }: { rpc: RpcClient; cwd: string; sessio
 		window.addEventListener(GIT_ROOT_EVENT, onRoot);
 		return () => window.removeEventListener(GIT_ROOT_EVENT, onRoot);
 	}, []);
-	const [gitmojiOn, setGitmojiOn] = useState<boolean>(() => localStorage.getItem("musepi-gui-gitmoji") !== "0");
-	// Git settings (Git tab) toggles this pref and dispatches
-	// omp-gitmoji-changed (same-window storage events don't fire) — keep
-	// the gitmoji badges in the context panel in sync.
-	useEffect(() => {
-		const sync = (): void => setGitmojiOn(localStorage.getItem("musepi-gui-gitmoji") !== "0");
-		window.addEventListener("musepi-gitmoji-changed", sync);
-		return () => window.removeEventListener("musepi-gitmoji-changed", sync);
-	}, []);
 	const [commitOpen, setCommitOpen] = useState(false);
-	const [commitMsg, setCommitMsg] = useState("");
-	const [committing, setCommitting] = useState(false);
-	const [commitError, setCommitError] = useState<string | null>(null);
+	const [query, setQuery] = useState("");
 	const [treeOpen, setTreeOpen] = useState<Set<string>>(new Set());
 	useEffect(() => {
 		setContext(null);
@@ -566,40 +652,23 @@ function DiffPane({ rpc, cwd, sessionId }: { rpc: RpcClient; cwd: string; sessio
 				if (diffRequestRef.current === request) setDiffLoading(false);
 			});
 	};
+	/** Line annotation: quote the diff selection into the composer with its
+	 *  file:line anchor, via the same quote channel editor selections use. */
+	const quoteDiffSelection = (sel: { text: string; path: string; startLine: number }): void => {
+		window.dispatchEvent(
+			new CustomEvent("musepi-gui-quote-append", {
+				detail: { text: `${sel.path}:${sel.startLine}\n${sel.text}` },
+			}),
+		);
+	};
 	const stagePaths = async (paths: string[], stage: boolean): Promise<void> => {
 		if (!rpc) return;
 		await rpc.request(stage ? "git.stage" : "git.unstage", { paths, cwd: activeRoot }).catch(() => {});
 		invalidateGitStatus(activeRoot);
 	};
-	const runCommit = async (): Promise<void> => {
-		if (!rpc || !commitMsg.trim()) return;
-		setCommitting(true);
-		setCommitError(null);
-		try {
-			const raw = localStorage.getItem("musepi-gui-git-identities");
-			let identity: GitCommitIdentity | undefined;
-			if (raw) {
-				const all = JSON.parse(raw) as GitCommitIdentity[];
-				const def = localStorage.getItem("musepi-gui-git-default-identity");
-				identity = all.find(i => i.id === def) ?? all[0];
-			}
-			const res = await rpc.request<{ ok?: boolean; error?: string }>("git.commit", {
-				message: commitMsg.trim(),
-				identity: identity ? { name: identity.name, email: identity.email } : undefined,
-				cwd: activeRoot,
-			});
-			if (res?.error) {
-				setCommitError(res.error);
-				return;
-			}
-			setCommitOpen(false);
-			setCommitMsg("");
-			invalidateGitStatus(activeRoot);
-		} catch (err) {
-			setCommitError(err instanceof Error ? err.message : String(err));
-		} finally {
-			setCommitting(false);
-		}
+	const commitDone = (): void => {
+		setCommitOpen(false);
+		invalidateGitStatus(activeRoot);
 	};
 
 	const FileRow = ({ file, depth = 0 }: { file: GitContextFile; depth?: number }): ReactNode => {
@@ -610,50 +679,52 @@ function DiffPane({ rpc, cwd, sessionId }: { rpc: RpcClient; cwd: string; sessio
 			file.status === "??" ? "gui-changes-badge--untracked" : sides.staged ? "gui-changes-badge--staged" : "";
 		return (
 			<div key={file.path} className="gui-changes-row-wrap">
-				<button
-					type="button"
+				{/* Row actions are real sibling buttons, not click spans nested in
+				 * the row button (invalid nesting, keyboard-inaccessible). */}
+				<div
 					className={`gui-changes-row${open ? " gui-changes-row--open" : ""}`}
 					style={depth > 0 ? { paddingLeft: 8 + depth * 14 } : undefined}
-					onClick={() => openFile(file.path)}
 				>
-					<span
-						className={`gui-changes-badge ${cls}`}
-						style={badge.length > 1 ? { width: "auto", minWidth: 16, paddingInline: 3 } : undefined}
+					<button
+						type="button"
+						className="gui-changes-row-main flex min-w-0 flex-1 items-center gap-[7px] border-0 bg-transparent p-0 text-left [font:inherit]"
+						onClick={() => openFile(file.path)}
 					>
-						{badge}
-					</span>
-					<span className="min-w-0 flex-1 truncate text-left">{file.path}</span>
-					{file.additions !== null && file.deletions !== null && (file.additions > 0 || file.deletions > 0) && (
-						<span className="gui-changes-stats">
-							<span className="gui-diff-add">+{file.additions}</span>
-							<span className="gui-diff-del">−{file.deletions}</span>
-						</span>
-					)}
-					{sides.staged && (
 						<span
+							className={`gui-changes-badge ${cls}`}
+							style={badge.length > 1 ? { width: "auto", minWidth: 16, paddingInline: 3 } : undefined}
+						>
+							{badge}
+						</span>
+						<span className="min-w-0 flex-1 truncate text-left">{file.path}</span>
+						{file.additions !== null && file.deletions !== null && (file.additions > 0 || file.deletions > 0) && (
+							<span className="gui-changes-stats">
+								<span className="gui-diff-add">+{file.additions}</span>
+								<span className="gui-diff-del">−{file.deletions}</span>
+							</span>
+						)}
+					</button>
+					{sides.staged && (
+						<button
+							type="button"
 							className="gui-changes-act"
 							title={t("general.unstage")}
 							aria-label={t("general.unstage")}
-							onClick={e => {
-								e.stopPropagation();
-								void stagePaths([file.path], false);
-							}}
+							onClick={() => void stagePaths([file.path], false)}
 						>
 							<Icon name="arrow-left-s" className="h-3.5 w-3.5" />
-						</span>
+						</button>
 					)}
 					{sides.unstaged && (
-						<span
+						<button
+							type="button"
 							className="gui-changes-act"
 							title={t("general.stage")}
 							aria-label={t("general.stage")}
-							onClick={e => {
-								e.stopPropagation();
-								void stagePaths([file.path], true);
-							}}
+							onClick={() => void stagePaths([file.path], true)}
 						>
 							<Icon name="arrow-right-s" className="h-3.5 w-3.5" />
-						</span>
+						</button>
 					)}
 					<MorphIcon
 						icon={open ? ChevronDownIconData : ChevronRightIconData}
@@ -662,9 +733,9 @@ function DiffPane({ rpc, cwd, sessionId }: { rpc: RpcClient; cwd: string; sessio
 						reducedMotion="user"
 						className="h-3 w-3 flex-shrink-0 text-[var(--color-text-faint)]"
 					/>
-				</button>
+				</div>
 				{open && (
-					<div className="gui-changes-file-diff overflow-x-auto rounded-md border border-[var(--border)] bg-[var(--color-surface-sunken)] p-2 font-mono text-[11px] leading-relaxed">
+					<div className="gui-changes-file-diff overflow-x-auto px-1 py-1 font-mono text-[11px] leading-relaxed">
 						{diffLoading ? (
 							<div className="px-1 py-2 text-[12px] text-[var(--color-text-faint)]">
 								{t("settings.loading2")}
@@ -678,6 +749,7 @@ function DiffPane({ rpc, cwd, sessionId }: { rpc: RpcClient; cwd: string; sessio
 										original={fileDiff.stagedContent.original}
 										modified={fileDiff.stagedContent.modified}
 										fallback={<DiffBlock diff={fileDiff.staged} />}
+										onQuoteSelection={sel => quoteDiffSelection(sel)}
 									/>
 								) : fileDiff?.staged ? (
 									<DiffBlock diff={fileDiff.staged} />
@@ -688,6 +760,7 @@ function DiffPane({ rpc, cwd, sessionId }: { rpc: RpcClient; cwd: string; sessio
 										scope="unstaged"
 										original={fileDiff.unstagedContent.original}
 										modified={fileDiff.unstagedContent.modified}
+										onQuoteSelection={sel => quoteDiffSelection(sel)}
 										fallback={
 											fileDiff.unstaged ? (
 												<DiffBlock diff={fileDiff.unstaged} />
@@ -787,14 +860,16 @@ function DiffPane({ rpc, cwd, sessionId }: { rpc: RpcClient; cwd: string; sessio
 	const available = context?.available === true ? context : null;
 	const total = available?.files.length ?? 0;
 	const stagedCount = available ? available.files.filter(file => statusSides(file.status).staged).length : 0;
+	const needle = query.trim().toLowerCase();
+	const visibleFiles = needle
+		? (available?.files ?? []).filter(file => file.path.toLowerCase().includes(needle))
+		: (available?.files ?? []);
 	const kindGroups = new Map<GitChangeKind, GitContextFile[]>();
-	for (const file of [...(available?.files ?? [])].sort((a, b) => a.path.localeCompare(b.path))) {
+	for (const file of [...visibleFiles].sort((a, b) => a.path.localeCompare(b.path))) {
 		const bucket = kindGroups.get(file.kind);
 		if (bucket) bucket.push(file);
 		else kindGroups.set(file.kind, [file]);
 	}
-	const ahead = available?.upstream?.ahead ?? 0;
-	const behind = available?.upstream?.behind ?? 0;
 	const headLabel = available ? (available.head.branch ?? available.head.shortCommit ?? "") : "";
 	const rootBar = (
 		<div className="gui-changes-rootbar">
@@ -819,29 +894,20 @@ function DiffPane({ rpc, cwd, sessionId }: { rpc: RpcClient; cwd: string; sessio
 			</button>
 			{available && <span className="gui-changes-count">{t("general.changesFileCount", { count: total })}</span>}
 			<div className="ml-auto flex items-center gap-0.5">
+				{/* One toggle for flat/tree (was two always-visible buttons for a
+				 * two-state pref): the glyph shows the mode it switches TO. */}
 				<button
 					type="button"
-					className={`gui-pane-tool${view === "flat" ? " gui-pane-tool--active" : ""}`}
-					title={t("general.flatList")}
-					aria-label={t("general.flatList")}
+					className="gui-pane-tool"
+					title={view === "flat" ? t("general.treeView") : t("general.flatList")}
+					aria-label={view === "flat" ? t("general.treeView") : t("general.flatList")}
 					onClick={() => {
-						setView("flat");
-						writeChangesView("flat");
+						const next = view === "flat" ? "tree" : "flat";
+						setView(next);
+						writeChangesView(next);
 					}}
 				>
-					<Icon name="align-justify" className="h-3.5 w-3.5" />
-				</button>
-				<button
-					type="button"
-					className={`gui-pane-tool${view === "tree" ? " gui-pane-tool--active" : ""}`}
-					title={t("general.treeView")}
-					aria-label={t("general.treeView")}
-					onClick={() => {
-						setView("tree");
-						writeChangesView("tree");
-					}}
-				>
-					<Icon name="node-tree" className="h-3.5 w-3.5" />
+					<Icon name={view === "flat" ? "node-tree" : "align-justify"} className="h-3.5 w-3.5" />
 				</button>
 				<button
 					type="button"
@@ -856,10 +922,7 @@ function DiffPane({ rpc, cwd, sessionId }: { rpc: RpcClient; cwd: string; sessio
 					type="button"
 					className={`gui-btn !h-6 !px-2 !py-0 !text-[11.5px]${stagedCount === 0 ? " opacity-50" : ""}`}
 					disabled={stagedCount === 0}
-					onClick={() => {
-						setCommitOpen(true);
-						setCommitError(null);
-					}}
+					onClick={() => setCommitOpen(true)}
 				>
 					<Icon name="git-commit" className="h-3 w-3" />
 					{t("general.commit")}
@@ -939,121 +1002,85 @@ function DiffPane({ rpc, cwd, sessionId }: { rpc: RpcClient; cwd: string; sessio
 		);
 	}
 	const base = context.base;
-	const worktree = context.worktree;
 	const detached = context.head.detached;
 	const forkPoint = base?.forkPoint ? base.forkPoint.slice(0, 7) : null;
 	return (
 		<div className="flex h-full min-h-0 flex-col">
 			{rootBar}
-			<div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1.5 pb-1 text-[11px] text-[var(--color-text-faint)]">
-				{headLabel.length > 0 && (
-					<span
-						className="flex min-w-0 items-center gap-1"
-						title={detached ? t("settings.detachedHead") : headLabel}
-					>
-						<Icon name="git-branch" className="h-3.5 w-3.5 flex-none text-[var(--color-accent)]" />
+			{/* One muted meta line: branch + base only. Ahead/behind lives on the
+			 * sync pill (it owns that state), the linked-worktree badge and the
+			 * chip-ified warnings were decoration over the same facts; the two
+			 * warnings stay as plain amber text when they actually occur. */}
+			{(headLabel.length > 0 || base || context.truncated || context.timedOut) && (
+				<div className="flex flex-wrap items-center gap-x-2 px-1.5 pb-1 text-[11px] text-[var(--color-text-faint)]">
+					{headLabel.length > 0 && (
 						<span
-							className={`min-w-0 truncate font-medium text-[var(--color-text)]${detached ? " font-mono" : ""}`}
+							className="flex min-w-0 items-center gap-1"
+							title={detached ? t("settings.detachedHead") : headLabel}
 						>
-							{headLabel}
+							<Icon name="git-branch" className="h-3.5 w-3.5 flex-none text-[var(--color-accent)]" />
+							<span
+								className={`min-w-0 truncate font-medium text-[var(--color-text)]${detached ? " font-mono" : ""}`}
+							>
+								{headLabel}
+							</span>
 						</span>
-					</span>
-				)}
-				{(ahead > 0 || behind > 0) && (
-					<span className="flex-none font-mono">
-						{ahead > 0 ? `↑${ahead} ` : ""}
-						{behind > 0 ? `↓${behind}` : ""}
-					</span>
-				)}
-				{base && (
-					<span className="flex min-w-0 items-center gap-1" title={t("settings.baseBranch")}>
-						<Icon name="git-fork" className="h-3.5 w-3.5 flex-none" />
-						<span className="truncate">{shortRefName(base.ref)}</span>
-						{forkPoint && <span className="flex-none font-mono">@{forkPoint}</span>}
-					</span>
-				)}
-				{worktree.linked && (
-					<span
-						className="flex-none rounded bg-[var(--color-surface-sunken)] px-1 py-px"
-						title={worktree.mainRoot}
-					>
-						{t("settings.linkedWorktree")}
-					</span>
-				)}
-				{context.truncated && (
-					<span
-						className="flex-none rounded bg-amber-500/15 px-1 py-px text-amber-700 dark:text-amber-400"
-						title={t("settings.gitContextTruncatedHint", { count: context.limits.maxFiles })}
-					>
-						{t("settings.gitContextTruncated")}
-					</span>
-				)}
-				{context.timedOut && (
-					<span
-						className="flex-none rounded bg-amber-500/15 px-1 py-px text-amber-700 dark:text-amber-400"
-						title={t("settings.gitContextTimedOutHint")}
-					>
-						{t("settings.gitContextTimedOut")}
-					</span>
-				)}
-			</div>
-			{commitOpen && (
-				<div className="gui-commit-box mb-1 rounded-lg border border-[var(--border)] bg-[var(--color-surface-raised)] p-2">
-					<textarea
-						className="gui-input min-h-[64px] w-full resize-y text-[12.5px]"
-						value={commitMsg}
-						placeholder={t("general.commitMessage")}
-						onChange={e => setCommitMsg(e.target.value)}
-						autoFocus
-						onKeyDown={e => {
-							if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void runCommit();
-							else if (e.key === "Escape") setCommitOpen(false);
-						}}
-					/>
-					{gitmojiOn && (
-						<div className="mt-1.5 flex flex-wrap gap-1">
-							{GITMOJIS.map(g => (
-								<button
-									key={g.code}
-									type="button"
-									className="gui-gitmoji-chip"
-									title={`${g.emoji} ${g.desc}`}
-									aria-label={g.desc}
-									onClick={() => setCommitMsg(prev => `${prev}${prev ? " " : ""}${g.code} `)}
-								>
-									<span>{g.emoji}</span>
-								</button>
-							))}
-						</div>
 					)}
-					{commitError && <div className="mt-1.5 text-[12px] text-[var(--color-danger)]">{commitError}</div>}
-					<div className="mt-2 flex items-center justify-end gap-2">
-						<span className="mr-auto text-[11.5px] text-[var(--color-text-faint)]">
-							{t("general.stagedCount", { count: String(stagedCount) })}
+					{base && (
+						<span className="flex min-w-0 items-center gap-1" title={t("settings.baseBranch")}>
+							<Icon name="git-fork" className="h-3.5 w-3.5 flex-none" />
+							<span className="truncate">{shortRefName(base.ref)}</span>
+							{forkPoint && <span className="flex-none font-mono">@{forkPoint}</span>}
 						</span>
-						<button type="button" className="gui-btn" onClick={() => setCommitOpen(false)}>
-							{t("settings.cancel")}
-						</button>
-						<button
-							type="button"
-							className="gui-btn gui-btn-primary"
-							disabled={committing || !commitMsg.trim()}
-							onClick={() => void runCommit()}
+					)}
+					{context.truncated && (
+						<span
+							className="flex-none text-amber-700 dark:text-amber-400"
+							title={t("settings.gitContextTruncatedHint", { count: context.limits.maxFiles })}
 						>
-							{committing ? t("general.committing") : t("general.commit")}
-						</button>
-					</div>
+							{t("settings.gitContextTruncated")}
+						</span>
+					)}
+					{context.timedOut && (
+						<span
+							className="flex-none text-amber-700 dark:text-amber-400"
+							title={t("settings.gitContextTimedOutHint")}
+						>
+							{t("settings.gitContextTimedOut")}
+						</span>
+					)}
 				</div>
 			)}
-			<FadeScroll className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)] p-1.5">
+			<div className="px-1.5 pb-1.5">
+				<SearchField
+					size="compact"
+					value={query}
+					onChange={setQuery}
+					placeholder={t("settings.search")}
+					ariaLabel={t("settings.searchFiles")}
+				/>
+			</div>
+			{commitOpen && (
+				<CommitBox
+					rpc={rpc}
+					cwd={activeRoot}
+					stagedCount={stagedCount}
+					onClose={() => setCommitOpen(false)}
+					onDone={commitDone}
+				/>
+			)}
+			<FadeScroll className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
 				{total === 0 ? (
 					<div className="px-2 py-5 text-[12.5px] text-[var(--color-text-faint)]">{t("tools.noChanges")}</div>
+				) : visibleFiles.length === 0 ? (
+					<div className="px-2 py-5 text-[12.5px] text-[var(--color-text-faint)]">
+						{t("general.knowledgeNoResults")}
+					</div>
 				) : (
 					CHANGE_KIND_ORDER.map(kind => {
 						const files = kindGroups.get(kind);
 						if (!files || files.length === 0) return null;
 						const open = !collapsedKinds.has(kind);
-						const stats = sumLineStats(files);
 						return (
 							<div key={kind}>
 								<button
@@ -1073,12 +1100,6 @@ function DiffPane({ rpc, cwd, sessionId }: { rpc: RpcClient; cwd: string; sessio
 										{t(CHANGE_KIND_LABEL[kind])}
 									</span>
 									<span className="flex-none text-[11px] text-[var(--color-text-faint)]">{files.length}</span>
-									{(stats.additions > 0 || stats.deletions > 0) && (
-										<span className="gui-changes-stats">
-											{stats.additions > 0 && <span className="gui-diff-add">+{stats.additions}</span>}
-											{stats.deletions > 0 && <span className="gui-diff-del">−{stats.deletions}</span>}
-										</span>
-									)}
 									<MorphIcon
 										icon={open ? ChevronDownIconData : ChevronRightIconData}
 										size={12}
@@ -1162,9 +1183,14 @@ function StashPane({ rpc, cwd }: { rpc: RpcClient; cwd: string }): ReactNode {
 		<div className="flex h-full min-h-0 flex-col">
 			<div className="flex items-center justify-between px-1 pb-1 pt-1">
 				<span className="gui-group-label px-2">{t("stashes")}</span>
-				<button type="button" className="gui-pane-action !w-auto px-2" onClick={load}>
+				<button
+					type="button"
+					className="gui-pane-tool"
+					title={t("settings.refresh")}
+					aria-label={t("settings.refresh")}
+					onClick={load}
+				>
 					<Icon name="refresh" className="h-3.5 w-3.5" />
-					<span>{t("settings.refresh")}</span>
 				</button>
 			</div>
 			<div className="mb-1 flex items-center gap-1.5 px-1">
@@ -1188,7 +1214,7 @@ function StashPane({ rpc, cwd }: { rpc: RpcClient; cwd: string }): ReactNode {
 				</button>
 			</div>
 			{error && <div className="gui-pr-error px-2 pb-1">{error}</div>}
-			<FadeScroll className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--color-surface-sunken)] p-1.5">
+			<FadeScroll className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
 				{entries === null ? (
 					<div className="px-1 py-4 text-[12.5px] text-[var(--color-text-faint)]">{t("settings.loading2")}</div>
 				) : entries.length === 0 ? (
@@ -1200,22 +1226,15 @@ function StashPane({ rpc, cwd }: { rpc: RpcClient; cwd: string }): ReactNode {
 								<span className="gui-changes-badge">{entry.ref.replace(/^stash@{(\d+)}$/, "#$1")}</span>
 								<span className="min-w-0 flex-1 truncate text-left">{entry.message}</span>
 								<span className="flex-shrink-0 text-[10.5px] text-[var(--color-text-faint)]">{entry.age}</span>
-								<span
+								<button
+									type="button"
 									className="gui-changes-act"
-									role="button"
-									tabIndex={0}
 									title={t("stash pop")}
 									aria-label={t("stash pop")}
-									onClick={e => {
-										e.stopPropagation();
-										void act("git.stashPop", entry.ref);
-									}}
-									onKeyDown={e => {
-										if (e.key === "Enter") void act("git.stashPop", entry.ref);
-									}}
+									onClick={() => void act("git.stashPop", entry.ref)}
 								>
 									<Icon name="arrow-down" className="h-3.5 w-3.5" />
-								</span>
+								</button>
 								<button
 									type="button"
 									className="gui-changes-act"
