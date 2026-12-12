@@ -167,6 +167,63 @@ describe("TurnChangeRecorder", () => {
 		expect(recorder.summaries().map(t => t.seq)).toEqual([1, 2]);
 	});
 
+	it("displays repo files above the turn cwd with ../ and outside files absolute", async () => {
+		const capture: TreeCapture = { sha: "x", root: "/repo", untracked: new Map(), oversized: new Set() };
+		const recorder = new TurnChangeRecorder({
+			numstat: fakeNumstat,
+			captureTree: async () => capture,
+			treeDiff: async () => [],
+		});
+		recorder.begin("/repo/sub");
+		recorder.notePreImage("/repo/top.ts", "a");
+		recorder.notePreImage("/repo/sub/in.ts", "a");
+		recorder.notePreImage("/elsewhere/out.ts", "a");
+		const snapshot = await recorder.finalize(async () => "b");
+		const byDisplay = new Map(snapshot?.files.map(f => [f.display, f]));
+		expect(byDisplay.has("../top.ts")).toBe(true);
+		expect(byDisplay.has("in.ts")).toBe(true);
+		const outside = [...byDisplay.keys()].find(d => d.endsWith("out.ts"));
+		expect(outside?.startsWith("..")).toBe(false);
+		expect(outside).toContain("elsewhere");
+	});
+
+	it("real git: records shell-only changes from a subdirectory cwd", async () => {
+		const { execFileSync } = await import("node:child_process");
+		const git = (cwd: string, args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8" });
+		const base = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-turnsnap-git-"));
+		try {
+			git(base, ["init", "-q"]);
+			git(base, ["config", "user.email", "t@t"]);
+			git(base, ["config", "user.name", "t"]);
+			fs.writeFileSync(path.join(base, "tracked.txt"), "one\n");
+			fs.mkdirSync(path.join(base, "sub"));
+			git(base, ["add", "."]);
+			git(base, ["commit", "-q", "-m", "init"]);
+
+			const recorder = new TurnChangeRecorder({ numstat: fakeNumstat });
+			recorder.begin(path.join(base, "sub"));
+			// Let the async turn-start tree capture land first — in a real turn
+			// the model's think time covers this window; here writes are sync.
+			await new Promise(r => setTimeout(r, 600));
+			// Shell-only changes during the turn: tracked modify + new untracked.
+			fs.writeFileSync(path.join(base, "tracked.txt"), "one\ntwo\n");
+			fs.writeFileSync(path.join(base, "created.txt"), "fresh\n");
+
+			const snapshot = await recorder.finalize(async () => null);
+			expect(snapshot).not.toBeNull();
+			const displays = snapshot?.files.map(f => f.display) ?? [];
+			expect(displays).toHaveLength(2);
+			const tracked = snapshot?.files.find(f => f.display.endsWith("tracked.txt"));
+			expect(tracked?.original).toBe("one\n");
+			expect(tracked?.modified).toBe("one\ntwo\n");
+			const created = snapshot?.files.find(f => f.display.endsWith("created.txt"));
+			expect(created?.original).toBeNull();
+			expect(created?.modified).toBe("fresh\n");
+		} finally {
+			fs.rmSync(base, { recursive: true, force: true });
+		}
+	});
+
 	it("caps retained turns at 20, oldest first out", async () => {
 		const recorder = fastRecorder();
 		for (let i = 0; i < 25; i += 1) {
@@ -176,6 +233,7 @@ describe("TurnChangeRecorder", () => {
 		}
 		const summaries = recorder.summaries();
 		expect(summaries).toHaveLength(20);
-		expect(summaries[0]?.files[0]?.path).toBe("/repo/a.ts");
+		// Path is canonicalized (realpath form); compare separator-insensitively.
+		expect(summaries[0]?.files[0]?.path.replaceAll("\\", "/")).toMatch(/\/a\.ts$/);
 	});
 });

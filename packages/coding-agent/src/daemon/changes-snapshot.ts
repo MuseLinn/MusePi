@@ -82,10 +82,28 @@ const MAX_TURNS = 20;
 const MAX_PERSIST_BYTES = 8_000_000;
 const BINARY_SNIFF_BYTES = 8192;
 
+/** Canonical absolute form (dsh paths.ts parity): realpath when the target
+ *  exists, else realpath of the parent + basename, else the input — so
+ *  symlinked temp dirs, 8.3 names, and drive-letter casing cannot split one
+ *  file into two merge keys. */
+function canonicalPath(p: string): string {
+	try {
+		return fsSync.realpathSync(p);
+	} catch {
+		try {
+			return path.join(fsSync.realpathSync(path.dirname(p)), path.basename(p));
+		} catch {
+			return p;
+		}
+	}
+}
+
 /** Whole-tree capture at one instant: the tracked tree as a stash-create
  *  commit (null = clean tree, i.e. HEAD's tree) plus untracked contents. */
 export interface TreeCapture {
 	sha: string | null;
+	/** Canonical repository root enclosing the turn cwd, when inside one. */
+	root?: string | null;
 	/** Absolute path → text; null when oversized (see `oversized`). */
 	untracked: Map<string, string | null>;
 	oversized: Set<string>;
@@ -130,28 +148,32 @@ type NumstatFn = (
 ) => Promise<Map<string, { added: number; deleted: number; binary: boolean }>>;
 
 /** Exact line counts via `git diff --no-index` over temp pre/post trees.
- *  One invocation per finalized turn; temp files are always cleaned up. */
+ *  One invocation per finalized turn; temp files are always cleaned up.
+ *  Files are written under synthetic tokens, never their display paths:
+ *  a `../` display would escape the temp tree, and tokens make the
+ *  numstat-output → file mapping unambiguous. */
 const gitNumstat: NumstatFn = async files => {
 	const usable = files.filter(f => f.original !== null || f.modified !== null);
 	if (usable.length === 0) return new Map();
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-turndiff-"));
 	try {
-		const writeSide = async (side: "pre" | "post", filePath: string, content: string | null): Promise<void> => {
-			const target = path.join(dir, side, filePath);
+		const writeSide = async (side: "pre" | "post", token: string, content: string | null): Promise<void> => {
+			const target = path.join(dir, side, token);
 			await fs.mkdir(path.dirname(target), { recursive: true });
 			await fs.writeFile(target, content ?? "", "utf8");
 		};
 		await Promise.all(
-			usable.flatMap(f => [writeSide("pre", f.display, f.original), writeSide("post", f.display, f.modified)]),
+			usable.flatMap((f, i) => [writeSide("pre", `t${i}`, f.original), writeSide("post", `t${i}`, f.modified)]),
 		);
 		const res = await runGitRead(dir, ["diff", "--no-index", "--numstat", "pre", "post"], 15_000);
 		const counts = parseNumstat(res.stdout);
-		// `--no-index` reports paths as `pre/<path>` / `post/<path>` pairs in
-		// rename form or a single side's prefix; normalize back to display.
 		const normalized = new Map<string, { added: number; deleted: number; binary: boolean }>();
 		for (const [filePath, value] of counts) {
-			const display = filePath.replace(/^(?:pre|post)\//, "");
-			normalized.set(display, value);
+			const token = filePath.replace(/^(?:pre|post)\//, "");
+			const match = /^t(\d+)$/.exec(token);
+			const index = match ? Number(match[1]) : Number.NaN;
+			const file = usable[index];
+			if (file) normalized.set(file.display, value);
 		}
 		return normalized;
 	} finally {
@@ -161,18 +183,24 @@ const gitNumstat: NumstatFn = async files => {
 
 /** Default whole-tree capture: `git stash create` (index+worktree of tracked
  *  files as one commit, no side effects) plus bounded untracked contents.
- *  Null when the cwd is not a usable repository. */
+ *  Repository discovery first (`rev-parse --show-toplevel`): capture runs
+ *  at the repo root, so a turn cwd in a subdirectory still snapshots the
+ *  whole tree and ls-files/diff paths are root-relative. Null when the cwd
+ *  is not inside a usable repository. */
 const gitCaptureTree: CaptureTreeFn = async cwd => {
-	const stash = await runGitRead(cwd, ["stash", "create"], 10_000).catch(() => null);
+	const top = await runGitRead(cwd, ["rev-parse", "--show-toplevel"], 10_000).catch(() => null);
+	if (top?.exitCode !== 0) return null;
+	const root = canonicalPath(top.stdout.trim());
+	const stash = await runGitRead(root, ["stash", "create"], 10_000).catch(() => null);
 	if (stash?.exitCode !== 0) return null;
 	const untracked = new Map<string, string | null>();
 	const oversized = new Set<string>();
-	const ls = await runGitRead(cwd, ["ls-files", "--others", "--exclude-standard", "-z"], 10_000).catch(() => null);
+	const ls = await runGitRead(root, ["ls-files", "--others", "--exclude-standard", "-z"], 10_000).catch(() => null);
 	if (ls && ls.exitCode === 0) {
 		const rels = ls.stdout.split("\0").filter(Boolean).slice(0, MAX_FILES_PER_TURN);
 		await Promise.all(
 			rels.map(async rel => {
-				const abs = path.resolve(cwd, rel);
+				const abs = canonicalPath(path.resolve(root, rel));
 				try {
 					const stat = await fs.stat(abs);
 					if (!stat.isFile()) return;
@@ -188,7 +216,7 @@ const gitCaptureTree: CaptureTreeFn = async cwd => {
 			}),
 		);
 	}
-	return { sha: stash.stdout.trim() || null, untracked, oversized };
+	return { sha: stash.stdout.trim() || null, root, untracked, oversized };
 };
 
 /** Default tree delta: tracked changes between the two stash commits (null
@@ -197,13 +225,16 @@ const gitCaptureTree: CaptureTreeFn = async cwd => {
  *  instant, not whatever the worktree does later. */
 const gitTreeDiff: TreeDiffFn = async (cwd, start, end) => {
 	const out: TreeDiffEntry[] = [];
+	// Diff/show run at the repository root: `--name-only` paths are
+	// root-relative regardless of the turn cwd.
+	const root = start.root ?? end.root ?? cwd;
 	const revOf = (capture: TreeCapture): string => capture.sha ?? "HEAD";
 	const [revA, revB] = [revOf(start), revOf(end)];
 	if (revA !== revB) {
-		const names = await runGitRead(cwd, ["diff", "--name-only", "-z", revA, revB], 15_000).catch(() => null);
+		const names = await runGitRead(root, ["diff", "--name-only", "-z", revA, revB], 15_000).catch(() => null);
 		if (names && names.exitCode === 0) {
 			const show = async (rev: string, rel: string): Promise<string | null> => {
-				const res = await runGitRead(cwd, ["show", `${rev}:${rel}`], 10_000).catch(() => null);
+				const res = await runGitRead(root, ["show", `${rev}:${rel}`], 10_000).catch(() => null);
 				return res && res.exitCode === 0 ? res.stdout : null;
 			};
 			for (const rel of names.stdout.split("\0").filter(Boolean).slice(0, MAX_FILES_PER_TURN)) {
@@ -212,7 +243,7 @@ const gitTreeDiff: TreeDiffFn = async (cwd, start, end) => {
 					text !== null && Buffer.byteLength(text, "utf8") > MAX_FILE_BYTES;
 				const oversized = tooBig(original) || tooBig(modified);
 				out.push({
-					path: path.resolve(cwd, rel),
+					path: canonicalPath(path.resolve(root, rel)),
 					original: oversized ? null : original,
 					modified: oversized ? null : modified,
 					oversized,
@@ -256,7 +287,10 @@ function multisetCounts(original: string | null, modified: string | null): { add
 interface PendingTurn {
 	seq: number;
 	startedAt: number;
+	/** Canonical turn-start directory (display paths are relative to it). */
 	cwd: string;
+	/** Canonical repo root from the tree capture, when inside a repository. */
+	root: string | null;
 	/** Absolute path → pre-image text (null = absent or oversized; oversized tracked separately). */
 	pre: Map<string, string | null>;
 	oversized: Set<string>;
@@ -344,12 +378,14 @@ export class TurnChangeRecorder {
 	 *  capture is queued on the recorder chain and runs concurrently with
 	 *  the turn. */
 	begin(cwd: string): void {
-		const treeStart = this.#chain.then(() => this.#captureTree(cwd)).catch(() => null);
+		const canonicalCwd = canonicalPath(cwd);
+		const treeStart = this.#chain.then(() => this.#captureTree(canonicalCwd)).catch(() => null);
 		this.#chain = treeStart.then(() => {});
 		this.#pending = {
 			seq: this.#nextSeq++,
 			startedAt: Date.now(),
-			cwd,
+			cwd: canonicalCwd,
+			root: null,
 			pre: new Map(),
 			oversized: new Set(),
 			treeStart,
@@ -358,17 +394,23 @@ export class TurnChangeRecorder {
 
 	/** Whether a pre-image (or oversized mark) already exists for this path. */
 	hasPreImage(absPath: string): boolean {
-		return this.#pending !== null && (this.#pending.pre.has(absPath) || this.#pending.oversized.has(absPath));
+		if (this.#pending === null) return false;
+		const key = canonicalPath(absPath);
+		return this.#pending.pre.has(key) || this.#pending.oversized.has(key);
 	}
 
 	/** Record one file's pre-image. First touch wins — later touches in the
-	 *  same turn keep the turn-start image. */
+	 *  same turn keep the turn-start image. Paths are canonicalized so the
+	 *  host's cwd-resolved form and the tree capture's root-resolved form
+	 *  merge onto one key. */
 	notePreImage(absPath: string, content: string | null, oversized = false): void {
 		const pending = this.#pending;
-		if (!pending || this.hasPreImage(absPath)) return;
+		if (!pending) return;
+		const key = canonicalPath(absPath);
+		if (pending.pre.has(key) || pending.oversized.has(key)) return;
 		if (pending.pre.size + pending.oversized.size >= MAX_FILES_PER_TURN) return;
-		if (oversized) pending.oversized.add(absPath);
-		else pending.pre.set(absPath, content);
+		if (oversized) pending.oversized.add(key);
+		else pending.pre.set(key, content);
 	}
 
 	/** Close the turn at agent_end: read post-images, compute exact counts,
@@ -392,7 +434,18 @@ export class TurnChangeRecorder {
 	): Promise<TurnSnapshot | null> {
 		const displayOf = (absPath: string): string => {
 			const rel = path.relative(pending.cwd, absPath);
-			return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel.split(path.sep).join("/") : absPath;
+			const toPosix = (p: string): string => p.split(path.sep).join("/");
+			if (rel && !path.isAbsolute(rel)) {
+				// Inside the turn cwd: plain relative. Above it (starts with
+				// `..`) but still inside the repository: keep the `../` form
+				// (dsh display parity). Outside the repo entirely: absolute.
+				if (!rel.startsWith("..")) return toPosix(rel);
+				if (pending.root) {
+					const relRoot = path.relative(pending.root, absPath);
+					if (relRoot && !relRoot.startsWith("..") && !path.isAbsolute(relRoot)) return toPosix(rel);
+				}
+			}
+			return absPath;
 		};
 
 		// Merged by absolute path, tool-captured entries first (they win):
@@ -409,13 +462,15 @@ export class TurnChangeRecorder {
 
 		// Whole-tree supplement: changes no tool targeted (shell, external).
 		const treeStart = await pending.treeStart.catch(() => null);
+		if (treeStart?.root) pending.root = canonicalPath(treeStart.root);
 		if (treeStart) {
 			const treeEnd = await this.#captureTree(pending.cwd).catch(() => null);
 			if (treeEnd) {
 				const diffs = await this.#treeDiff(pending.cwd, treeStart, treeEnd).catch(() => [] as TreeDiffEntry[]);
 				for (const diff of diffs) {
-					if (merged.has(diff.path)) continue;
-					merged.set(diff.path, {
+					const key = canonicalPath(diff.path);
+					if (merged.has(key)) continue;
+					merged.set(key, {
 						original: diff.oversized ? "oversized" : diff.original,
 						modified: diff.modified,
 						oversized: diff.oversized,
