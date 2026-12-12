@@ -155,6 +155,7 @@ import {
 	TurnChangeRecorder,
 	type TurnFileSnapshot,
 	type TurnSummary,
+	turnChangesSidecarPath,
 } from "./changes-snapshot";
 import { validateProjectMetadata, writeProjectMirror } from "./creation";
 import { createExtensionManagerTools } from "./extension-lifecycle-tools";
@@ -4678,9 +4679,10 @@ export class DaemonSessionHost {
 							if (recorder.hasPreImage(absPath)) continue;
 							try {
 								const stat = fs.statSync(absPath);
-								if (!stat.isFile() || stat.size > TURN_SNAPSHOT_MAX_FILE_BYTES) {
-									recorder.notePreImage(absPath, null, !stat.isFile() ? false : true);
-									if (!stat.isFile()) recorder.notePreImage(absPath, null);
+								if (!stat.isFile()) {
+									recorder.notePreImage(absPath, null);
+								} else if (stat.size > TURN_SNAPSHOT_MAX_FILE_BYTES) {
+									recorder.notePreImage(absPath, null, true);
 								} else {
 									recorder.notePreImage(absPath, fs.readFileSync(absPath, "utf8"));
 								}
@@ -5005,8 +5007,9 @@ export class DaemonSessionHost {
 	 * `<cwd>/.musepi/project.json`. Returns null when the session is unknown.
 	 */
 	/** Recorder for one session, created on first use; the map is capped so
-	 *  long-lived daemons with many sessions cannot grow it without bound
-	 *  (snapshots are memory-only and session-scoped by design). */
+	 *  long-lived daemons with many sessions cannot grow it without bound.
+	 *  Snapshots persist to the session's turnchanges sidecar, so an evicted
+	 *  recorder reloads its retained turns on next use. */
 	#recorderFor(sessionId: string): TurnChangeRecorder {
 		let recorder = this.#turnRecorders.get(sessionId);
 		if (!recorder) {
@@ -5014,18 +5017,18 @@ export class DaemonSessionHost {
 				const oldest = this.#turnRecorders.keys().next().value;
 				if (oldest !== undefined) this.#turnRecorders.delete(oldest);
 			}
-			recorder = new TurnChangeRecorder();
+			recorder = new TurnChangeRecorder({ persistPath: turnChangesSidecarPath(sessionId, JOURNAL_DIR) });
 			this.#turnRecorders.set(sessionId, recorder);
 		}
 		return recorder;
 	}
 
-	/** Turn-change summaries for the review surface (`changes.turns` RPC). */
+	/** Turn-change summaries for the review surface (`session.turnChanges` RPC). */
 	turnChangeSummaries(sessionId: string): TurnSummary[] {
 		return this.#turnRecorders.get(sessionId)?.summaries() ?? [];
 	}
 
-	/** One file's turn-start/turn-end texts (`changes.diff` RPC). */
+	/** One file's turn-start/turn-end texts (`session.turnChangeDiff` RPC). */
 	turnChangeDiff(
 		sessionId: string,
 		seq: number,
@@ -6059,6 +6062,8 @@ export class DaemonSessionHost {
 		// Intent summary: a derived artifact of a transcript that no longer
 		// exists. Left behind, it would answer for a re-created session id.
 		await removeWithRetries(summarySidecarPath(sessionId, JOURNAL_DIR));
+		// Turn-change snapshots: derived review history of a deleted session.
+		await removeWithRetries(turnChangesSidecarPath(sessionId, JOURNAL_DIR));
 		if (transcriptPath) {
 			// Exact path from the scan (subagent depth-3 transcripts) — the
 			// glob below only reaches depth 2. Absence is fine (adopted

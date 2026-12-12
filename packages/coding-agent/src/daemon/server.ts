@@ -7019,11 +7019,11 @@ export class DaemonServer {
 				);
 				return { moved };
 			}
-			case "changes.turns": {
+			case "session.turnChanges": {
 				// 实现归 KnowledgeService（回合快照由会话宿主在 agent_start/end 录制）。
 				return this.#services.get<KnowledgeService>("knowledge").turnChanges(params ?? {});
 			}
-			case "changes.diff": {
+			case "session.turnChangeDiff": {
 				return this.#services.get<KnowledgeService>("knowledge").turnChangeDiff(params ?? {});
 			}
 			case "notes.list": {

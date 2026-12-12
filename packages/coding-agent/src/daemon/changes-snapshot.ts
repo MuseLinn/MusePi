@@ -7,16 +7,37 @@
  * turn-start → turn-end comparison per file instead of reconstructing it
  * from tool-call arguments.
  *
+ * Whole-tree supplement (dsh records full-tree snapshots): at turn start an
+ * async capture takes a `git stash create` commit (tracked tree, without
+ * touching index or worktree) plus bounded contents of untracked files; at
+ * turn end the same capture runs again and the tree delta is merged in for
+ * files no tool touched (shell redirection, external edits). Tool-captured
+ * pre-images always win — they are synchronous and exact, while the tree
+ * capture is async and a mutation landing inside its first ~100ms window
+ * may be misattributed for shell-only files.
+ *
  * Bounded by construction: at most 64 files and 1MB per file per turn, the
  * last 20 turns per session. Oversized or binary files are recorded as
- * such (no texts kept); a capture failure degrades to "no snapshot" and
- * the panel falls back to entry-derived diffs — recording must never fail
- * a turn.
+ * such (no texts kept); a capture failure degrades to "no snapshot" (or to
+ * tool-capture only) and the panel falls back to entry-derived diffs —
+ * recording must never fail a turn.
+ *
+ * Persistence: when constructed with a persist path, finalized turns are
+ * written there (JSONL, ≤8MB, oldest turns dropped first) and reloaded on
+ * construction, so snapshots survive a daemon restart. The file is a
+ * derived artifact like the summary sidecar — deleting it only loses
+ * review history, never session data.
  */
+import * as fsSync from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { runGitRead } from "./git-runner";
+
+/** Sidecar path for one session's persisted turn snapshots (JSONL). */
+export function turnChangesSidecarPath(sessionId: string, dir: string): string {
+	return path.join(dir, `${sessionId}.turnchanges.jsonl`);
+}
 
 export interface TurnFileSnapshot {
 	path: string;
@@ -58,7 +79,28 @@ export interface TurnSummary {
 const MAX_FILES_PER_TURN = 64;
 const MAX_FILE_BYTES = 1_000_000;
 const MAX_TURNS = 20;
+const MAX_PERSIST_BYTES = 8_000_000;
 const BINARY_SNIFF_BYTES = 8192;
+
+/** Whole-tree capture at one instant: the tracked tree as a stash-create
+ *  commit (null = clean tree, i.e. HEAD's tree) plus untracked contents. */
+export interface TreeCapture {
+	sha: string | null;
+	/** Absolute path → text; null when oversized (see `oversized`). */
+	untracked: Map<string, string | null>;
+	oversized: Set<string>;
+}
+
+export interface TreeDiffEntry {
+	/** Absolute path. */
+	path: string;
+	original: string | null;
+	modified: string | null;
+	oversized: boolean;
+}
+
+type CaptureTreeFn = (cwd: string) => Promise<TreeCapture | null>;
+type TreeDiffFn = (cwd: string, start: TreeCapture, end: TreeCapture) => Promise<TreeDiffEntry[]>;
 
 function isBinaryText(text: string | null): boolean {
 	if (text === null) return false;
@@ -117,6 +159,81 @@ const gitNumstat: NumstatFn = async files => {
 	}
 };
 
+/** Default whole-tree capture: `git stash create` (index+worktree of tracked
+ *  files as one commit, no side effects) plus bounded untracked contents.
+ *  Null when the cwd is not a usable repository. */
+const gitCaptureTree: CaptureTreeFn = async cwd => {
+	const stash = await runGitRead(cwd, ["stash", "create"], 10_000).catch(() => null);
+	if (stash?.exitCode !== 0) return null;
+	const untracked = new Map<string, string | null>();
+	const oversized = new Set<string>();
+	const ls = await runGitRead(cwd, ["ls-files", "--others", "--exclude-standard", "-z"], 10_000).catch(() => null);
+	if (ls && ls.exitCode === 0) {
+		const rels = ls.stdout.split("\0").filter(Boolean).slice(0, MAX_FILES_PER_TURN);
+		await Promise.all(
+			rels.map(async rel => {
+				const abs = path.resolve(cwd, rel);
+				try {
+					const stat = await fs.stat(abs);
+					if (!stat.isFile()) return;
+					if (stat.size > MAX_FILE_BYTES) {
+						untracked.set(abs, null);
+						oversized.add(abs);
+						return;
+					}
+					untracked.set(abs, await fs.readFile(abs, "utf8"));
+				} catch {
+					untracked.set(abs, null);
+				}
+			}),
+		);
+	}
+	return { sha: stash.stdout.trim() || null, untracked, oversized };
+};
+
+/** Default tree delta: tracked changes between the two stash commits (null
+ *  sha = HEAD's tree), plus the untracked symmetric/content delta. Texts
+ *  come from the commits themselves, so the end state is the capture
+ *  instant, not whatever the worktree does later. */
+const gitTreeDiff: TreeDiffFn = async (cwd, start, end) => {
+	const out: TreeDiffEntry[] = [];
+	const revOf = (capture: TreeCapture): string => capture.sha ?? "HEAD";
+	const [revA, revB] = [revOf(start), revOf(end)];
+	if (revA !== revB) {
+		const names = await runGitRead(cwd, ["diff", "--name-only", "-z", revA, revB], 15_000).catch(() => null);
+		if (names && names.exitCode === 0) {
+			const show = async (rev: string, rel: string): Promise<string | null> => {
+				const res = await runGitRead(cwd, ["show", `${rev}:${rel}`], 10_000).catch(() => null);
+				return res && res.exitCode === 0 ? res.stdout : null;
+			};
+			for (const rel of names.stdout.split("\0").filter(Boolean).slice(0, MAX_FILES_PER_TURN)) {
+				const [original, modified] = await Promise.all([show(revA, rel), show(revB, rel)]);
+				const tooBig = (text: string | null): boolean =>
+					text !== null && Buffer.byteLength(text, "utf8") > MAX_FILE_BYTES;
+				const oversized = tooBig(original) || tooBig(modified);
+				out.push({
+					path: path.resolve(cwd, rel),
+					original: oversized ? null : original,
+					modified: oversized ? null : modified,
+					oversized,
+				});
+			}
+		}
+	}
+	const untrackedKeys = new Set([...start.untracked.keys(), ...end.untracked.keys()]);
+	for (const abs of untrackedKeys) {
+		const original = start.untracked.get(abs) ?? null;
+		const modified = end.untracked.get(abs) ?? null;
+		const oversized = start.oversized.has(abs) || end.oversized.has(abs);
+		// An oversized untracked file present on both sides has no comparable
+		// texts; assume untouched rather than reporting a phantom change.
+		if (oversized && start.untracked.has(abs) && end.untracked.has(abs)) continue;
+		if (!oversized && original === modified) continue;
+		out.push({ path: abs, original: oversized ? null : original, modified: oversized ? null : modified, oversized });
+	}
+	return out;
+};
+
 /** Multiset line-diff fallback when git is unavailable: moved lines count as
  *  one removal + one addition (monotonic, never negative). */
 function multisetCounts(original: string | null, modified: string | null): { added: number; deleted: number } {
@@ -143,19 +260,90 @@ interface PendingTurn {
 	/** Absolute path → pre-image text (null = absent or oversized; oversized tracked separately). */
 	pre: Map<string, string | null>;
 	oversized: Set<string>;
+	/** Whole-tree capture started at begin; awaited at finalize. */
+	treeStart: Promise<TreeCapture | null>;
+}
+
+export interface TurnChangeRecorderOptions {
+	numstat?: NumstatFn;
+	captureTree?: CaptureTreeFn;
+	treeDiff?: TreeDiffFn;
+	/** JSONL sidecar to persist finalized turns to / reload from. */
+	persistPath?: string;
 }
 
 export class TurnChangeRecorder {
 	#pending: PendingTurn | null = null;
 	#turns: TurnSnapshot[] = [];
 	#nextSeq = 1;
+	readonly #numstat: NumstatFn;
+	readonly #captureTree: CaptureTreeFn;
+	readonly #treeDiff: TreeDiffFn;
+	readonly #persistPath: string | undefined;
 
-	constructor(private readonly numstat: NumstatFn = gitNumstat) {}
+	constructor(options: TurnChangeRecorderOptions = {}) {
+		this.#numstat = options.numstat ?? gitNumstat;
+		this.#captureTree = options.captureTree ?? gitCaptureTree;
+		this.#treeDiff = options.treeDiff ?? gitTreeDiff;
+		this.#persistPath = options.persistPath;
+		if (this.#persistPath) this.#loadPersisted(this.#persistPath);
+	}
+
+	/** Reload persisted turns (best effort: a corrupt/absent file means no
+	 *  history, never a broken recorder). */
+	#loadPersisted(filePath: string): void {
+		try {
+			const raw = fsSync.readFileSync(filePath, "utf8");
+			const turns: TurnSnapshot[] = [];
+			for (const line of raw.split("\n")) {
+				if (!line.trim()) continue;
+				try {
+					const parsed = JSON.parse(line) as TurnSnapshot;
+					if (typeof parsed.seq !== "number" || !Array.isArray(parsed.files)) continue;
+					turns.push(parsed);
+				} catch {
+					// skip corrupt lines
+				}
+			}
+			this.#turns = turns.slice(-MAX_TURNS);
+			const maxSeq = this.#turns.reduce((max, t) => Math.max(max, t.seq), 0);
+			this.#nextSeq = maxSeq + 1;
+		} catch {
+			// absent sidecar = fresh recorder
+		}
+	}
+
+	/** Rewrite the sidecar with the retained turns, dropping oldest turns
+	 *  until the byte cap fits. Fire-and-forget: persistence must never
+	 *  fail a turn. */
+	#savePersisted(): void {
+		const filePath = this.#persistPath;
+		if (!filePath) return;
+		void (async () => {
+			const kept = [...this.#turns];
+			let body = `${kept.map(t => JSON.stringify(t)).join("\n")}\n`;
+			while (Buffer.byteLength(body, "utf8") > MAX_PERSIST_BYTES && kept.length > 1) {
+				kept.shift();
+				body = `${kept.map(t => JSON.stringify(t)).join("\n")}\n`;
+			}
+			await fs.mkdir(path.dirname(filePath), { recursive: true });
+			await fs.writeFile(filePath, body, "utf8");
+		})().catch(() => {});
+	}
 
 	/** Open a turn at agent_start. An abandoned pending turn (previous run
-	 *  never ended cleanly in this process) is dropped. */
+	 *  never ended cleanly in this process) is dropped. The whole-tree
+	 *  capture starts now and runs concurrently with the turn. */
 	begin(cwd: string): void {
-		this.#pending = { seq: this.#nextSeq++, startedAt: Date.now(), cwd, pre: new Map(), oversized: new Set() };
+		const treeStart = this.#captureTree(cwd).catch(() => null);
+		this.#pending = {
+			seq: this.#nextSeq++,
+			startedAt: Date.now(),
+			cwd,
+			pre: new Map(),
+			oversized: new Set(),
+			treeStart,
+		};
 	}
 
 	/** Whether a pre-image (or oversized mark) already exists for this path. */
@@ -178,32 +366,52 @@ export class TurnChangeRecorder {
 	async finalize(postReader: (absPath: string) => Promise<string | null>): Promise<TurnSnapshot | null> {
 		const pending = this.#pending;
 		this.#pending = null;
-		if (!pending || (pending.pre.size === 0 && pending.oversized.size === 0)) return null;
+		if (!pending) return null;
 
 		const displayOf = (absPath: string): string => {
 			const rel = path.relative(pending.cwd, absPath);
 			return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel.split(path.sep).join("/") : absPath;
 		};
 
-		const entries: { absPath: string; display: string; original: string | null; modified: string | null }[] = [];
+		// Merged by absolute path, tool-captured entries first (they win):
+		// `original === "oversized"` is the sentinel that forces inclusion
+		// of text-less oversized files in the changed filter below.
+		const merged = new Map<string, { original: string | null; modified: string | null; oversized: boolean }>();
 		for (const [absPath, original] of pending.pre) {
-			entries.push({ absPath, display: displayOf(absPath), original, modified: await postReader(absPath) });
+			merged.set(absPath, { original, modified: await postReader(absPath), oversized: false });
 		}
 		for (const absPath of pending.oversized) {
-			entries.push({
-				absPath,
-				display: displayOf(absPath),
-				original: "oversized",
-				modified: await postReader(absPath),
-			});
+			if (merged.has(absPath)) continue;
+			merged.set(absPath, { original: "oversized", modified: await postReader(absPath), oversized: true });
 		}
+
+		// Whole-tree supplement: changes no tool targeted (shell, external).
+		const treeStart = await pending.treeStart.catch(() => null);
+		if (treeStart) {
+			const treeEnd = await this.#captureTree(pending.cwd).catch(() => null);
+			if (treeEnd) {
+				const diffs = await this.#treeDiff(pending.cwd, treeStart, treeEnd).catch(() => [] as TreeDiffEntry[]);
+				for (const diff of diffs) {
+					if (merged.has(diff.path)) continue;
+					merged.set(diff.path, {
+						original: diff.oversized ? "oversized" : diff.original,
+						modified: diff.modified,
+						oversized: diff.oversized,
+					});
+				}
+			}
+		}
+
+		const entries = [...merged.entries()]
+			.slice(0, MAX_FILES_PER_TURN)
+			.map(([absPath, e]) => ({ absPath, display: displayOf(absPath), ...e }));
 
 		const changed = entries.filter(e => e.original !== e.modified);
 		if (changed.length === 0) return null;
 
 		let counts: Map<string, { added: number; deleted: number; binary: boolean }>;
 		try {
-			counts = await this.numstat(
+			counts = await this.#numstat(
 				changed.map(e => ({
 					display: e.display,
 					original: e.original === "oversized" ? null : e.original,
@@ -216,6 +424,7 @@ export class TurnChangeRecorder {
 
 		const files: TurnFileSnapshot[] = changed.map(entry => {
 			const oversized =
+				entry.oversized ||
 				pending.oversized.has(entry.absPath) ||
 				(entry.modified !== null && Buffer.byteLength(entry.modified, "utf8") > MAX_FILE_BYTES);
 			const binary = !oversized && (isBinaryText(entry.original) || isBinaryText(entry.modified));
@@ -243,6 +452,7 @@ export class TurnChangeRecorder {
 			files,
 		};
 		this.#turns = [...this.#turns, snapshot].slice(-MAX_TURNS);
+		this.#savePersisted();
 		return snapshot;
 	}
 
@@ -273,6 +483,10 @@ export class TurnChangeRecorder {
 	discard(): void {
 		this.#pending = null;
 		this.#turns = [];
+		if (this.#persistPath) {
+			const filePath = this.#persistPath;
+			void fs.unlink(filePath).catch(() => {});
+		}
 	}
 }
 

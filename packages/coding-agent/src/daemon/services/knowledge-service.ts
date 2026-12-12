@@ -52,8 +52,8 @@ export class KnowledgeService implements DaemonService {
 		"todos.delete": "todoDelete",
 		"todos.replace": "todoReplace",
 		"todos.importLegacy": "todoImportLegacy",
-		"changes.turns": "turnChanges",
-		"changes.diff": "turnChangeDiff",
+		"session.turnChanges": "turnChanges",
+		"session.turnChangeDiff": "turnChangeDiff",
 	} as const;
 
 	constructor(private readonly host: Pick<DaemonSessionHost, "cwd" | "turnChangeSummaries" | "turnChangeDiff">) {}
@@ -308,7 +308,7 @@ export class KnowledgeService implements DaemonService {
 		}
 	}
 
-	/** Per-turn change summaries for the review surface (`changes.turns`):
+	/** Per-turn change summaries for the review surface (`session.turnChanges`):
 	 *  the host's turn snapshots (oldest first, texts stripped). */
 	async turnChanges(params: unknown): Promise<unknown> {
 		const p = (params ?? {}) as { sessionId?: string };
@@ -316,7 +316,7 @@ export class KnowledgeService implements DaemonService {
 		return { turns: this.host.turnChangeSummaries(p.sessionId) };
 	}
 
-	/** One file's turn-start/turn-end texts (`changes.diff`). */
+	/** One file's turn-start/turn-end texts (`session.turnChangeDiff`). */
 	async turnChangeDiff(params: unknown): Promise<unknown> {
 		const p = (params ?? {}) as { sessionId?: string; seq?: number; path?: string };
 		if (!p.sessionId || typeof p.seq !== "number" || !p.path) return { error: "sessionId, seq and path required" };

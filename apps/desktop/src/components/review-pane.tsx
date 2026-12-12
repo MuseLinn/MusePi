@@ -2,7 +2,7 @@
  * Turn review (dsh `changes-review` parity): one turn's changed files behind
  * a file selector. Two data sources, in priority order:
  *
- * 1. Daemon turn snapshots (`changes.turns` / `changes.diff`): the host
+ * 1. Daemon turn snapshots (`session.turnChanges` / `session.turnChangeDiff`): the host
  *    records each touched file's turn-start pre-image at
  *    `tool_execution_start` and its turn-end post-image at `agent_end`, so
  *    the comparison is exact — including plain writes and multi-edit files.
@@ -163,7 +163,7 @@ export function ReviewPane({
 		let cancelled = false;
 		const load = (): void => {
 			void rpc
-				.request<{ turns?: DaemonTurn[] }>("changes.turns", { sessionId })
+				.request<{ turns?: DaemonTurn[] }>("session.turnChanges", { sessionId })
 				.then(res => {
 					if (cancelled) return;
 					const list = Array.isArray(res?.turns) ? res.turns : [];
@@ -225,7 +225,7 @@ export function ReviewPane({
 		setSnapDiff(null);
 		setSnapLoading(true);
 		void rpc
-			.request<DaemonDiff>("changes.diff", { sessionId, seq: file.seq, path: file.display })
+			.request<DaemonDiff>("session.turnChangeDiff", { sessionId, seq: file.seq, path: file.display })
 			.then(res => {
 				if (snapRequest.current !== request) return;
 				setSnapDiff(res ?? null);
