@@ -1,4 +1,5 @@
 import { Markdown } from "@musepi/client-core";
+import { type SlashEntry, SlashRow } from "@musepi/client-core/src/components/SlashRow";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { type AtCandidate, type AtCandidateGroup, atCandidateGroup } from "@musepi/client-core/src/lib/at-completion";
 import { Icon } from "@musepi/client-ui-primitives";
@@ -6,7 +7,6 @@ import { CircleX as CircleXIconData, Info as InfoIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
-import { type SlashEntry, SlashRow } from "@musepi/client-core/src/components/SlashRow";
 
 /** One session row in the "@" menu (session.list shape). */
 /**

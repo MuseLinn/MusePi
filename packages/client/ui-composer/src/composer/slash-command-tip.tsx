@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import type { SlashEntry } from "@musepi/client-core/src/components/SlashRow";
+import type { ReactNode } from "react";
 
 /**
  * Slash-command badge tip (TUI parity: the terminal editor paints the
