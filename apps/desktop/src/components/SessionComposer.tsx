@@ -39,6 +39,7 @@ import {
 import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/agent-status-line";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
 import { ContextRing, type UsageQuotaView } from "@musepi/client-ui-composer/src/composer/ContextRing";
+import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
 import { CompletionMenus, SlashNotice } from "@musepi/client-ui-composer/src/composer/completion-menus";
 import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
 import { ContextUsageCard } from "@musepi/client-ui-composer/src/composer/context-dialog";
@@ -86,6 +87,7 @@ import {
 	uploadAttachmentFiles,
 	useAttachments,
 } from "@musepi/client-ui-composer/src/composer/use-attachments";
+import { useCompletion } from "@musepi/client-ui-composer/src/composer/use-completion";
 import { useComposerIntake } from "@musepi/client-ui-composer/src/composer/use-composer-intake";
 import { lookupSessionTitle, useComposerMarks } from "@musepi/client-ui-composer/src/composer/use-composer-marks";
 import { useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
@@ -128,8 +130,6 @@ import {
 import { AttachMenu } from "./AttachMenu";
 import { AutoresearchPanel } from "./AutoresearchPanel";
 import { CompanionArt, useCompanionArt } from "./CompanionArt";
-import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
-import { useCompletion } from "./composer/use-completion";
 import { DebugToolsPanel } from "./DebugToolsPanel";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";
 import { ScreenshotEditorDialog } from "./ScreenshotEditorDialog";

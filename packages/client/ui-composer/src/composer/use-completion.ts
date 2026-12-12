@@ -1,5 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import type { ComposerEditorHandle } from "@musepi/client-core/src/components/composer/composer-editor-types";
+import type { SlashEntry } from "@musepi/client-core/src/components/SlashRow";
+import { t } from "@musepi/client-core/src/i18n/index.js";
 import {
 	type AtCandidate,
 	type AtCompletionEntry,
@@ -7,13 +9,11 @@ import {
 	rankAtCandidates,
 } from "@musepi/client-core/src/lib/at-completion";
 import { currentLine, tokenQuery } from "@musepi/client-core/src/lib/completion-trigger";
+import type { SessionListNode } from "@musepi/client-core/src/lib/session-list-types";
 import { rankSlashEntries } from "@musepi/client-core/src/lib/slash-rank";
 import type { AtBotEntry, SessionCompletionEntry } from "@musepi/client-ui-composer/src/composer/completion-menus";
-import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
-import { t } from "../../i18n/index.js";
 import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
-import type { SessionListNode } from "../SessionList";
-import type { SlashEntry } from "@musepi/client-core/src/components/SlashRow";
+import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 
 /** Composer-intercepted slash commands (open GUI panels or fire GUI-owned
  *  RPCs instead of hitting the agent) — they win ties in the / completion

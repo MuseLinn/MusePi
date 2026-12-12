@@ -20,6 +20,7 @@ import {
 import { WelcomeBackdrop } from "@musepi/client-ui-brand/welcome-backdrop";
 import { FocusButton, VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
+import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
 import { CompletionMenus } from "@musepi/client-ui-composer/src/composer/completion-menus";
 import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
 import {
@@ -54,6 +55,7 @@ import {
 	nextSketchFileName,
 	useAttachments,
 } from "@musepi/client-ui-composer/src/composer/use-attachments";
+import { useCompletion } from "@musepi/client-ui-composer/src/composer/use-completion";
 import { useComposerIntake } from "@musepi/client-ui-composer/src/composer/use-composer-intake";
 import { lookupSessionTitle, useComposerMarks } from "@musepi/client-ui-composer/src/composer/use-composer-marks";
 import { useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
@@ -105,8 +107,6 @@ import {
 	type CreationRailHandle,
 	type CreationRailState,
 } from "./CreationModeRow";
-import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
-import { useCompletion } from "./composer/use-completion";
 import { MemoryModeChip, type SessionMemoryMode } from "./MemoryModePicker";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";
 import { ONBOARDING_PROVIDER_STEP } from "./OnboardingOverlay";

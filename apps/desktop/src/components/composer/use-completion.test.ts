@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyAtInsertion, applySlashInsertion } from "./use-completion";
+import { applyAtInsertion, applySlashInsertion } from "@musepi/client-ui-composer/src/composer/use-completion";
 
 /** Picking from the "@" menu used to leave the caret where the `@` was, so it
  *  sat inside the freshly drawn chip: a space pressed against the chip and a

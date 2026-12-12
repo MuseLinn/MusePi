@@ -1,11 +1,14 @@
 import { compactAge, type TranslationKey, t } from "@musepi/client-core";
+import { animateFlip, captureRectsByKey, type FlipPoint, takeFlipHandoff } from "@musepi/client-core/src/lib/flip";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import type { SessionListNode } from "@musepi/client-core/src/lib/session-list-types";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, ReactNode } from "react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { animateFlip, captureRectsByKey, type FlipPoint, takeFlipHandoff } from "@musepi/client-core/src/lib/flip";
-import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { clearSessionHover, isUserFork, reportSessionHover, type SessionHoverPayload } from "./SessionHoverCard";
 import { flattenTree, sessionAncestorIds, sessionSortKey, sortSessionTree } from "./session-list-shared";
+
+export type { SessionListEntry, SessionListNode } from "@musepi/client-core/src/lib/session-list-types";
 
 /**
  * 会话列表节点(命名来源:本组件渲染的是左侧栏的**会话列表** — 每个节点
@@ -28,30 +31,6 @@ const SESSION_STATUS_KEY: Record<string, TranslationKey> = {
 	pending: "sessions.sessionStatusPending",
 	unknown: "sessions.sessionStatusUnknown",
 };
-
-export interface SessionListEntry {
-	type: string;
-	id: string;
-	/** 会话级父会话 id(fork 来源;消息树场景对应 entry 父节点,见 message-tree)。 */
-	parentId: string | null;
-	timestamp: string;
-	/** Last-activity time (openchamber `time.updated` parity) — the session
-	 *  tree orders by this so a resumed session rises; falls back to
-	 *  `timestamp` (createdAt) when the daemon predates the field. */
-	updatedAt?: string;
-	label?: string;
-	/** Session origin — "cron" for scheduled-task runs (grouped apart). */
-	source?: string;
-	/** 子代理会话（transcript 挂在父会话目录下，daemon 两层扫描合并时
-	 *  打标）——行尾渲染子代理标记，与 fork 标记同级。 */
-	subagent?: boolean;
-	/** 顾问 transcript 行（`__advisor[.<slug>].jsonl`）——渲染顾问标记
-	 *  （区别于任务子代理），打开后转录只读。 */
-	advisor?: boolean;
-	/** 子代理定义名（`session_init.agent`，如 `sonic`）——行标签是实例
-	 *  名称，回答不了“这是哪个子代理”，行尾用它标注。 */
-	agentName?: string;
-}
 
 /** Session lifecycle status (TUI session-list parity). */
 export type SessionStatus = "complete" | "interrupted" | "aborted" | "error" | "pending" | "unknown";
@@ -115,12 +94,6 @@ function fullTime(ts: string): string {
 	const d = new Date(ts);
 	if (Number.isNaN(d.getTime())) return "";
 	return d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-}
-
-export interface SessionListNode {
-	entry: SessionListEntry;
-	children: SessionListNode[];
-	label?: string;
 }
 
 /** Accent wash for a matched title fragment — the same palette language as
