@@ -1027,6 +1027,7 @@ export class DaemonServer {
 				connectorsSnapshotForCwd: cwd => this.#host.connectorsSnapshotForCwd(cwd),
 				readSelection: sessionId => this.#host.readSessionConnectors(sessionId),
 				setSelection: (sessionId, servers) => this.#host.setSessionConnectors(sessionId, servers),
+				applyBotConnectorOff: (botId, connectorId, off) => this.#host.applyBotConnectorOff(botId, connectorId, off),
 			}),
 		);
 		// User-scope connector file (integrations page add/remove). The path is
@@ -3081,6 +3082,11 @@ export class DaemonServer {
 				// M4 P1: 写会话级连接器白名单并即时生效（安全边界在
 				// SessionTools，daemon 权威）。实现归 ConnectorService。
 				return this.#services.get<ConnectorService>("connectors").setSelected(params ?? {});
+			}
+			case "connectors.setBotOff": {
+				// Per-bot connector opt-out (DS Bot offFor parity): persists on
+				// the connector state and re-derives the bot's live selection.
+				return this.#services.get<ConnectorService>("connectors").setBotOff(params ?? {});
 			}
 			case "mcp.servers.list": {
 				// 用户级 mcp.json 清单（集成页安装态）；摘要不含 token。

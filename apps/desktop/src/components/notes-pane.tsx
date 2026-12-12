@@ -1209,7 +1209,12 @@ export function NotesPane({
 				setMemoryBatches(
 					res.supported === false
 						? []
-						: (res.batches ?? []).filter(b => b.batch.startsWith("tidy-") || b.batch.startsWith("contradict-")),
+						: (res.batches ?? []).filter(
+								b =>
+									b.batch.startsWith("tidy-") ||
+									b.batch.startsWith("contradict-") ||
+									b.batch.startsWith("merge-"),
+							),
 				),
 			)
 			.catch(() => setMemoryBatches([]));

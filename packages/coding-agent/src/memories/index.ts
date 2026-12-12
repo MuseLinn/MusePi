@@ -25,7 +25,7 @@ import readPathTemplate from "../prompts/memories/read-path.md" with { type: "te
 import stageOneInputTemplate from "../prompts/memories/stage_one_input.md" with { type: "text" };
 import stageOneSystemTemplate from "../prompts/memories/stage_one_system.md" with { type: "text" };
 import type { AgentSession } from "../session/agent-session";
-import { appendJournalRow, journalRow } from "./journal";
+import { appendJournalRow, journalRow, readJournal } from "./journal";
 import {
 	claimStage1Jobs,
 	clearMemoryData as clearMemoryDataInDb,
@@ -574,9 +574,10 @@ async function tidyLearnedFile(filePath: string): Promise<{ removed: number; arc
 		await fs.mkdir(memoryRoot, { recursive: true });
 		await writeMemoryFile(filePath, `${lines.filter((_, i) => !dropIdx.has(i)).join("\n")}\n`);
 		const fileName = path.basename(filePath);
+		const batch = `tidy-${Date.now().toString(36)}`;
 		for (const i of [...dropIdx].sort((a, b) => a - b)) {
 			try {
-				await appendJournalRow(memoryRoot, journalRow({ op: "remove", file: fileName, before: lines[i] }));
+				await appendJournalRow(memoryRoot, journalRow({ op: "remove", file: fileName, before: lines[i], batch }));
 			} catch {
 				// Journal is best-effort history; the tidy already landed.
 			}
@@ -604,6 +605,222 @@ export async function tidyLearnedLessons(
 	const local = await tidyLearnedFile(path.join(getMemoryRoot(agentDir, cwd), LEARNED_LESSONS_FILE));
 	const global = await tidyLearnedFile(path.join(getGlobalMemoryRoot(agentDir), LEARNED_LESSONS_FILE));
 	return { removed: local.removed + global.removed, archived: local.archived + global.archived };
+}
+
+/**
+ * Remove exact lesson lines from the resident file (contradiction pass):
+ * chain-serialized like saves, drops are archived (never hard-deleted) and
+ * journaled under one batch so the pass can be undone whole.
+ */
+export async function removeLearnedLines(
+	agentDir: string,
+	cwd: string,
+	linesToRemove: readonly string[],
+	batch: string,
+): Promise<{ removed: number }> {
+	if (linesToRemove.length === 0) return { removed: 0 };
+	const filePath = path.join(getMemoryRoot(agentDir, cwd), LEARNED_LESSONS_FILE);
+	const wanted = new Set(linesToRemove.map(l => l.trim()));
+	const run = (learnedWriteChains.get(filePath) ?? Promise.resolve()).then(async () => {
+		let existing: string;
+		try {
+			existing = await Bun.file(filePath).text();
+		} catch (err) {
+			if (isEnoent(err)) return { removed: 0 };
+			throw err;
+		}
+		const lines = existing.split("\n");
+		if (lines.at(-1) === "") lines.pop();
+		const removedLines = lines.filter(l => wanted.has(l.trim()));
+		if (removedLines.length === 0) return { removed: 0 };
+		const memoryRoot = path.dirname(filePath);
+		await writeMemoryFile(filePath, `${lines.filter(l => !wanted.has(l.trim())).join("\n")}\n`);
+		for (const line of removedLines) {
+			try {
+				await appendJournalRow(
+					memoryRoot,
+					journalRow({ op: "remove", file: path.basename(filePath), before: line, batch }),
+				);
+			} catch {
+				// Journal is best-effort history; the removal already landed.
+			}
+		}
+		await archiveLessons(filePath, removedLines);
+		return { removed: removedLines.length };
+	});
+	const guarded = run.catch(() => {});
+	learnedWriteChains.set(filePath, guarded);
+	try {
+		return await run;
+	} finally {
+		if (learnedWriteChains.get(filePath) === guarded) learnedWriteChains.delete(filePath);
+	}
+}
+
+/**
+ * Rewrite one resident lesson line in place (merge keeper), journaled as a
+ * `rewrite` row under the caller's batch so the pass stays undoable.
+ * Chain-serialized with saves/tidy on the same file.
+ */
+export async function replaceLearnedLine(
+	agentDir: string,
+	cwd: string,
+	oldLine: string,
+	newLine: string,
+	batch: string,
+): Promise<boolean> {
+	const filePath = path.join(getMemoryRoot(agentDir, cwd), LEARNED_LESSONS_FILE);
+	const run = (learnedWriteChains.get(filePath) ?? Promise.resolve()).then(async () => {
+		let existing: string;
+		try {
+			existing = await Bun.file(filePath).text();
+		} catch (err) {
+			if (isEnoent(err)) return false;
+			throw err;
+		}
+		const lines = existing.split("\n");
+		if (lines.at(-1) === "") lines.pop();
+		const idx = lines.findIndex(l => l.trim() === oldLine.trim());
+		if (idx === -1) return false;
+		const before = lines[idx]!;
+		lines[idx] = newLine;
+		await writeMemoryFile(filePath, `${lines.join("\n")}\n`);
+		try {
+			await appendJournalRow(
+				path.dirname(filePath),
+				journalRow({ op: "rewrite", file: path.basename(filePath), before, after: newLine, batch }),
+			);
+		} catch {
+			// Journal is best-effort history; the rewrite already landed.
+		}
+		return true;
+	});
+	const guarded = run.catch(() => {});
+	learnedWriteChains.set(filePath, guarded);
+	try {
+		return await run;
+	} finally {
+		if (learnedWriteChains.get(filePath) === guarded) learnedWriteChains.delete(filePath);
+	}
+}
+
+export interface MemoryBatchSummary {
+	batch: string;
+	at: number;
+	removed: number;
+	added: number;
+}
+
+/** Tidy/contradiction batches recorded in a root's journal, newest first. */
+export async function listMemoryBatches(agentDir: string, cwd: string): Promise<MemoryBatchSummary[]> {
+	const root = getMemoryRoot(agentDir, cwd);
+	const { rows } = await readJournal(root);
+	const byBatch = new Map<string, MemoryBatchSummary>();
+	for (const row of rows) {
+		if (!row.batch) continue;
+		const summary = byBatch.get(row.batch) ?? { batch: row.batch, at: row.at, removed: 0, added: 0 };
+		summary.at = Math.max(summary.at, row.at);
+		if (row.op === "remove") summary.removed += 1;
+		else if (row.op === "add") summary.added += 1;
+		byBatch.set(row.batch, summary);
+	}
+	return [...byBatch.values()].sort((a, b) => b.at - a.at);
+}
+
+/**
+ * Undo one journal batch: remove-rows re-insert their line at the head of
+ * the file's bullet block (newest-first, the position tidy found them),
+ * add-rows delete their line again, rewrite-rows restore the before text.
+ * Clear rows are not undoable here and count as skipped. The undo itself
+ * is journaled under `<batch>-undo` so the history stays honest.
+ */
+export async function undoMemoryBatch(
+	agentDir: string,
+	cwd: string,
+	batch: string,
+): Promise<{ undone: number; skipped: number }> {
+	const root = getMemoryRoot(agentDir, cwd);
+	const { rows } = await readJournal(root);
+	const batchRows = rows.filter(r => r.batch === batch);
+	if (batchRows.length === 0) return { undone: 0, skipped: 0 };
+	let undone = 0;
+	let skipped = 0;
+	// Reverse order: later rows undo first, mirroring how they landed.
+	const byFile = new Map<string, typeof batchRows>();
+	for (const row of [...batchRows].reverse()) {
+		const group = byFile.get(row.file) ?? [];
+		group.push(row);
+		byFile.set(row.file, group);
+	}
+	for (const [fileName, fileRows] of byFile) {
+		const filePath = path.join(root, fileName);
+		let raw = "";
+		try {
+			raw = await Bun.file(filePath).text();
+		} catch (err) {
+			if (!isEnoent(err)) throw err;
+		}
+		const lines = raw ? raw.split("\n") : [];
+		if (lines.at(-1) === "") lines.pop();
+		const isLesson = (l: string): boolean => l.trimStart().startsWith("- ");
+		let changed = false;
+		for (const row of fileRows) {
+			if (row.op === "remove" && row.before) {
+				if (!lines.includes(row.before)) {
+					const firstBullet = lines.findIndex(isLesson);
+					if (firstBullet === -1) lines.push(row.before);
+					else lines.splice(firstBullet, 0, row.before);
+					changed = true;
+				}
+				undone += 1;
+				try {
+					await appendJournalRow(
+						root,
+						journalRow({ op: "add", file: fileName, after: row.before, batch: `${batch}-undo` }),
+					);
+				} catch {}
+			} else if (row.op === "rewrite" && row.before && row.after) {
+				const idx = lines.indexOf(row.after);
+				if (idx !== -1) {
+					lines[idx] = row.before;
+					changed = true;
+				}
+				undone += 1;
+				try {
+					await appendJournalRow(
+						root,
+						journalRow({
+							op: "rewrite",
+							file: fileName,
+							before: row.after,
+							after: row.before,
+							batch: `${batch}-undo`,
+						}),
+					);
+				} catch {}
+			} else if (row.op === "add" && row.after) {
+				const idx = lines.indexOf(row.after);
+				if (idx !== -1) {
+					lines.splice(idx, 1);
+					changed = true;
+				}
+				undone += 1;
+				try {
+					await appendJournalRow(
+						root,
+						journalRow({ op: "remove", file: fileName, before: row.after, batch: `${batch}-undo` }),
+					);
+				} catch {}
+			} else {
+				skipped += 1;
+			}
+		}
+		if (changed) {
+			await fs.mkdir(root, { recursive: true });
+			await writeMemoryFile(filePath, `${lines.join("\n")}\n`);
+		}
+	}
+	return { undone, skipped };
 }
 
 interface MemoryStartupOptions {
@@ -1730,7 +1947,7 @@ function boundChars(text: string, maxChars: number): string {
  * FIRST, then redact secrets (so delimiter stripping can't reassemble a token
  * the redactor would have caught), then bound the length.
  */
-function normalizeLearnedText(text: string, maxChars: number): string {
+export function normalizeLearnedText(text: string, maxChars: number): string {
 	return boundChars(redactSecrets(neutralizeInjection(text)).trim(), maxChars);
 }
 
@@ -1763,11 +1980,7 @@ async function appendLessonLineChained(
  * creating `memory/` on first use. Best-effort like {@link archiveLessons}:
  * the source write already landed, so a failed move must not fail it.
  */
-async function moveLinesToTopic(
-	fromFilePath: string,
-	topic: string,
-	linesToMove: readonly string[],
-): Promise<void> {
+async function moveLinesToTopic(fromFilePath: string, topic: string, linesToMove: readonly string[]): Promise<void> {
 	if (linesToMove.length === 0) return;
 	const dir = path.join(path.dirname(fromFilePath), TOPICS_DIR);
 	const target = path.join(dir, `${topic}.md`);
