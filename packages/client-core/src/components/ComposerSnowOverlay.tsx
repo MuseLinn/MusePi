@@ -92,7 +92,15 @@ export function baseSnowThickness(x: number, width: number, radius: number): num
 	if (width <= 0) return 0;
 	const edgeDist = Math.min(x, width - x);
 	const cornerFade = smoothstep(5, Math.max(14, radius + 4), edgeDist);
-	const wave = 2.3 + Math.sin(x * 0.043) * 1.05 + Math.sin(x * 0.117 + 1.4) * 0.58 + Math.cos(x * 0.23 + 0.7) * 0.3;
+	// Wave frequencies are tuned at a 640px shell; scale them by width so a
+	// wide tray keeps the same scallop count instead of stacking dozens of
+	// drips along the cap's lower edge. Amplitudes stay gentle: the cap
+	// should read as a settled snow ledge, not icicles.
+	const freqScale = 640 / width;
+	const wave =
+		2.6 +
+		Math.sin(x * 0.043 * freqScale) * 0.7 +
+		Math.sin(x * 0.117 * freqScale + 1.4) * 0.3;
 	return Math.max(0.35, wave) * cornerFade;
 }
 
