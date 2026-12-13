@@ -31,6 +31,7 @@
  * events land in this tool result's `details.statusEvents`, persisted
  * with the tool-result message in the session log.
  */
+import runCodeDescription from "../prompts/tools/run_code.md" with { type: "text" };
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolContext, AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
 import type { BotCodeMode } from "../bots/store";
@@ -140,8 +141,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 	readonly strict = true;
 	readonly concurrency = "exclusive";
 	readonly parameters = runCodeSchema;
-	readonly description =
-		"Run a JavaScript/TypeScript script that orchestrates session tools: await tools.<name>(args) inside the script (bash, pwsh, read, read_image, write, edit, apply_patch, glob, grep, working_directory, web_fetch, web_search, and any mcp__* tool). Prefer this over many direct calls when the calls depend on each other's results. Inner calls are approval-gated and logged exactly like direct calls; other tools are not callable from scripts and must be called directly. The returned text is capped at 8000 code points.";
+	readonly description = runCodeDescription.trim();
 
 	readonly #backend: ExecutorBackend;
 
