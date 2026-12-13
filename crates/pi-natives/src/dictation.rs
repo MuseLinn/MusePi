@@ -3,7 +3,7 @@ use napi::{
 	threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode, UnknownReturnValue},
 };
 use napi_derive::napi;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use parking_lot::Mutex;
 
 type DictationCallback = ThreadsafeFunction<String, UnknownReturnValue>;
@@ -394,7 +394,8 @@ mod windows_hook {
 #[cfg(target_os = "macos")]
 mod macos_hook {
 	use std::{
-		ffi::{NonNull, c_void},
+		ffi::c_void,
+		ptr::NonNull,
 		sync::{
 			Arc, Mutex,
 			atomic::{AtomicBool, Ordering},
@@ -403,7 +404,7 @@ mod macos_hook {
 	};
 
 	use napi::bindgen_prelude::Result;
-	use objc2_core_foundation::{CFMachPort, CFRetained, CFRunLoop, CFRunLoopMode};
+	use objc2_core_foundation::{CFMachPort, CFRetained, CFRunLoop, kCFRunLoopCommonModes};
 	use objc2_core_graphics::{
 		CGEvent, CGEventField, CGEventFlags, CGEventTapCallBack, CGEventTapLocation,
 		CGEventTapOptions, CGEventTapPlacement, CGEventTapProxy, CGEventType,
@@ -635,7 +636,7 @@ mod macos_hook {
 						let _ = ready.send(None);
 						return;
 					};
-					runloop.add_source(Some(&source), CFRunLoopMode::kCFRunLoopCommonModes);
+					runloop.add_source(Some(&source), kCFRunLoopCommonModes);
 					if let Ok(mut slot) = thread_slot.lock() {
 						*slot = Some(runloop.clone());
 					}
@@ -777,7 +778,8 @@ mod linux_hook {
 			let remaining = max_keycode - first + 1;
 			let count = remaining.min(255);
 			let reply = get_keyboard_mapping(conn, first, count)
-				.and_then(|cookie| cookie.reply())
+				.map_err(|err| err.to_string())
+				.and_then(|cookie| cookie.reply().map_err(|err| err.to_string()))
 				.map_err(|err| format!("cannot read X11 keyboard mapping: {err}"))?;
 			per_keycode = reply.keysyms_per_keycode as usize;
 			if first == min_keycode {
@@ -806,7 +808,7 @@ mod linux_hook {
 		};
 
 		let mut modifier_keycodes: Vec<Keycode> = Vec::new();
-		let mut main_keysym: Option<Keysym> = None;
+		let mut main_key: Option<Keysym> = None;
 		for token in accelerator.split('+').map(str::trim) {
 			if let Some(symbols) = keysyms_for(token) {
 				let codes = keycodes_for(&symbols);
@@ -815,17 +817,17 @@ mod linux_hook {
 				}
 				modifier_keycodes.extend(codes);
 			} else {
-				if main_keysym.is_some() {
+				if main_key.is_some() {
 					return Err(format!("multiple main keys in {accelerator}"));
 				}
-				main_keysym = Some(main_keysym(token)?);
+				main_key = Some(main_keysym(token)?);
 			}
 		}
 		if modifier_keycodes.is_empty() {
 			return Err("hold chord requires a modifier".into());
 		}
-		let main_keysym = main_keysym.ok_or_else(|| "hold chord requires a main key".to_string())?;
-		let main_codes = keycodes_for(&[main_keysym]);
+		let main_key = main_key.ok_or_else(|| "hold chord requires a main key".to_string())?;
+		let main_codes = keycodes_for(&[main_key]);
 		let main_keycode = *main_codes
 			.first()
 			.ok_or_else(|| format!("dictation key not found on this keyboard: {accelerator}"))?;
@@ -868,8 +870,9 @@ mod linux_hook {
 						keys[index / 8] & (1 << (index % 8)) != 0
 					};
 					if query_keymap(&conn)
-						.and_then(|cookie| cookie.reply())
-						.is_err()
+						.ok()
+						.and_then(|cookie| cookie.reply().ok())
+						.is_none()
 					{
 						let _ = ready.send(None);
 						return;
@@ -877,7 +880,10 @@ mod linux_hook {
 					let _ = ready.send(Some(()));
 					let mut pressed = false;
 					while !thread_stop.load(Ordering::SeqCst) {
-						if let Ok(reply) = query_keymap(&conn).and_then(|cookie| cookie.reply()) {
+						if let Some(reply) = query_keymap(&conn)
+							.ok()
+							.and_then(|cookie| cookie.reply().ok())
+						{
 							let chord_down = is_down(&reply.keys, chord.main_keycode)
 								&& chord
 									.modifier_keycodes
