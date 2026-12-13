@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 
 /**
  * System-notification delivery on the Capacitor shell.
@@ -11,6 +11,13 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
  * under a per-event stable id (same source replaces, different sources
  * coexist — the desktop `tag: omp-<event>` semantics) + badge increment;
  * focused window → gated out entirely.
+ *
+ * The plugin surface is stubbed through the Capacitor Plugins registry —
+ * the same injection face badgeBridge() in capacitor.ts reads — never via
+ * module mocking (check-no-module-mocking: mock.module rewrites the shared
+ * registry and leaks into later files). A namespace spyOn cannot intercept
+ * the registerPlugin proxy the shell resolves, so the dispatcher reads the
+ * registry entry first and the test owns that entry.
  */
 
 class MemoryStorage {
@@ -35,17 +42,6 @@ Object.defineProperty(globalThis, "localStorage", { value: storage, configurable
 const scheduled: Array<{ notifications: Array<Record<string, unknown>> }> = [];
 const badgeSets: Array<{ count: number }> = [];
 
-mock.module("@capacitor/local-notifications", () => ({
-	LocalNotifications: {
-		schedule: async (options: { notifications: Array<Record<string, unknown>> }) => {
-			scheduled.push(options);
-		},
-		checkPermissions: async () => ({ display: "granted" }),
-		requestPermissions: async () => ({ display: "granted" }),
-		addListener: async () => ({}),
-	},
-}));
-
 type WindowStub = {
 	Capacitor?: { isNativePlatform?: () => boolean; Plugins?: Record<string, unknown> };
 	Notification?: unknown;
@@ -59,6 +55,11 @@ function installCapacitorShell(): void {
 	win.Capacitor = {
 		isNativePlatform: () => true,
 		Plugins: {
+			LocalNotifications: {
+				schedule: async (options: { notifications: Array<Record<string, unknown>> }) => {
+					scheduled.push(options);
+				},
+			},
 			Badge: {
 				get: async () => ({ count: 2 }),
 				set: async (options: { count: number }) => {
@@ -76,11 +77,17 @@ function installCapacitorShell(): void {
 const { dispatchNotification } = await import("./notify");
 const { setNotificationLink } = await import("./capacitor");
 
-async function flushDelivery(): Promise<void> {
+async function flushDelivery(expectedMinimum = 0): Promise<void> {
 	// deliverCapacitorNotification is fire-and-forget from the dispatcher's
-	// point of view; let its awaits settle.
-	for (let i = 0; i < 10; i++) await Promise.resolve();
-	await Bun.sleep(0);
+	// point of view and its first call pays the plugin module import, so
+	// poll until the expected schedules land instead of sleeping a guessed
+	// duration (a late landing would otherwise bleed into the next case).
+	for (let i = 0; i < 200 && scheduled.length < expectedMinimum; i++) {
+		await Bun.sleep(5);
+	}
+	// Zero-expectation cases still need a settle window so a wrongly
+	// scheduled note has time to land before the length assertion.
+	await Bun.sleep(expectedMinimum === 0 ? 25 : 0);
 }
 
 describe("notify dispatch on a Capacitor shell", () => {
@@ -98,7 +105,7 @@ describe("notify dispatch on a Capacitor shell", () => {
 	test("a question post schedules a native notification with the session deep link and bumps the badge", async () => {
 		installCapacitorShell();
 		dispatchNotification("question", { lastMessage: "approve the write?" }, { sessionId: "sess-42" });
-		await flushDelivery();
+		await flushDelivery(1);
 
 		expect(scheduled).toHaveLength(1);
 		const note = scheduled[0]?.notifications[0] as {
@@ -118,7 +125,7 @@ describe("notify dispatch on a Capacitor shell", () => {
 		installCapacitorShell();
 		setNotificationLink("musepi://connect?link=wss%3A%2F%2Fhost%2Froom");
 		dispatchNotification("error", { lastMessage: "boom" });
-		await flushDelivery();
+		await flushDelivery(1);
 
 		expect(scheduled).toHaveLength(1);
 		const note = scheduled[0]?.notifications[0] as { extra?: { link?: string } };
@@ -144,7 +151,7 @@ describe("notify dispatch on a Capacitor shell", () => {
 		dispatchNotification("question", { lastMessage: "approve?" }, { sessionId: "sess-1" });
 		dispatchNotification("completion", { lastMessage: "done" }, { sessionId: "sess-2" });
 		dispatchNotification("question", { lastMessage: "approve the retry?" }, { sessionId: "sess-1" });
-		await flushDelivery();
+		await flushDelivery(3);
 
 		const ids = scheduled.map(call => (call.notifications[0] as { id: number }).id);
 		// question, completion, question-again: the second question must

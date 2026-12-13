@@ -482,9 +482,21 @@ async function deliverCapacitorNotification(
 	sessionId?: string,
 ): Promise<void> {
 	try {
+		// Registry first (the badgeBridge pattern in capacitor.ts): once the
+		// plugin module has been imported anywhere in the shell it registers
+		// itself here, and the registry object is the same plugin instance.
+		// The dynamic import remains the cold-start path.
 		const { LocalNotifications } = await import("@capacitor/local-notifications");
+		const registered = (
+			window.Capacitor as unknown as
+				| {
+						Plugins?: { LocalNotifications?: typeof LocalNotifications };
+				  }
+				| undefined
+		)?.Plugins?.LocalNotifications;
+		const plugin = registered ?? LocalNotifications;
 		const link = sessionId ? `musepi://session/${sessionId}` : notificationLink();
-		await LocalNotifications.schedule({
+		await plugin.schedule({
 			notifications: [
 				{
 					id: NATIVE_NOTIFICATION_IDS[event],
