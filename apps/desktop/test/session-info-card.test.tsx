@@ -1,5 +1,5 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
-import { afterAll, afterEach, describe, expect, it, vi } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { setLocale, t } from "@musepi/client-core";
@@ -21,12 +21,48 @@ import type { SessionEntry, SubagentProgressPayload } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { collectSlotComponents } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
 import type { RpcClient } from "../src/lib/rpc";
+import { SESSION_INFO_SLOT } from "../src/lib/slot-host";
 
 setLocale("zh-CN");
 afterAll(() => {
 	setLocale("en-US");
 });
+
+/**
+ * The plugins section is a Cordis contribution (`chat.session-info.plugins`),
+ * not a card built-in (see session-info-plugins.test.tsx for the section's
+ * own suite). These card-level cases therefore inject the section's REAL
+ * compiled code through `extensions.list`'s components — the same payload
+ * the daemon serves — instead of expecting a built-in fallback that no
+ * longer exists. Compiled once here and shared by the five cases.
+ */
+let pluginSectionComponent: { slot: string; extensionId: string; code: string } | null = null;
+beforeAll(async () => {
+	const components = await collectSlotComponents(
+		[
+			{
+				kind: "plugin-module",
+				state: "active",
+				path: path.resolve(import.meta.dir, "..", "..", "..", "packages/client/session-info/plugins/entry.ts"),
+			},
+		],
+		path.resolve(import.meta.dir, "..", "..", "..", "packages/client/session-info"),
+	);
+	const compiled = components.find(component => component.slot === SESSION_INFO_SLOT && !component.error);
+	if (!compiled) throw new Error("plugins section did not compile for injection");
+	pluginSectionComponent = {
+		slot: SESSION_INFO_SLOT,
+		extensionId: "/plugins/session-info/plugins/entry.ts",
+		code: compiled.code,
+	};
+}, 60_000);
+
+function withPluginSection<T extends { extensions: unknown[] }>(payload: T): T & { components: unknown[] } {
+	if (!pluginSectionComponent) throw new Error("plugin section not compiled (beforeAll)");
+	return { ...payload, components: [pluginSectionComponent] };
+}
 
 interface RpcCall {
 	method: string;
@@ -389,14 +425,15 @@ describe("SessionInfoCard 连接器与插件", () => {
 
 	it("插件 section 显示运行数，展开后列出运行/禁用状态", async () => {
 		const rpc = makeRpc({
-			"extensions.list": () => ({
-				extensions: [
-					{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" },
-					{ id: "beta", kind: "plugin-module", name: "beta", displayName: "", state: "disabled" },
-					{ id: "gamma", kind: "extension-module", name: "gamma", displayName: "", state: "active" },
-					{ id: "theme", kind: "theme-pack", name: "theme", displayName: "", state: "active" },
-				],
-			}),
+			"extensions.list": () =>
+				withPluginSection({
+					extensions: [
+						{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" },
+						{ id: "beta", kind: "plugin-module", name: "beta", displayName: "", state: "disabled" },
+						{ id: "gamma", kind: "extension-module", name: "gamma", displayName: "", state: "active" },
+						{ id: "theme", kind: "theme-pack", name: "theme", displayName: "", state: "active" },
+					],
+				}),
 		});
 		const { host, unmount } = await mount(<SessionInfoCard {...CARD_PROPS} rpc={rpc} />);
 		const head = host.querySelector<HTMLButtonElement>(".gui-session-info-plugins-head")!;
@@ -419,12 +456,13 @@ describe("SessionInfoCard 连接器与插件", () => {
 
 	it("插件只有一个入口：分区头展开列表，不再有重复的状态条与浮层", async () => {
 		const rpc = makeRpc({
-			"extensions.list": () => ({
-				extensions: [
-					{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" },
-					{ id: "beta", kind: "plugin-module", name: "beta", displayName: "", state: "disabled" },
-				],
-			}),
+			"extensions.list": () =>
+				withPluginSection({
+					extensions: [
+						{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" },
+						{ id: "beta", kind: "plugin-module", name: "beta", displayName: "", state: "disabled" },
+					],
+				}),
 		});
 		const { host, unmount } = await mount(<SessionInfoCard {...CARD_PROPS} rpc={rpc} />);
 		expect(host.querySelector(".gui-session-info-plugin-status") === null).toBe(true);
@@ -439,9 +477,10 @@ describe("SessionInfoCard 连接器与插件", () => {
 
 	it("全部插件停用时分区仍保留禁用读数", async () => {
 		const rpc = makeRpc({
-			"extensions.list": () => ({
-				extensions: [{ id: "beta", kind: "plugin-module", name: "beta", displayName: "", state: "disabled" }],
-			}),
+			"extensions.list": () =>
+				withPluginSection({
+					extensions: [{ id: "beta", kind: "plugin-module", name: "beta", displayName: "", state: "disabled" }],
+				}),
 		});
 		const { host, unmount } = await mount(<SessionInfoCard {...CARD_PROPS} rpc={rpc} />);
 		expect(host.querySelector(".gui-session-info-plugin-status") === null).toBe(true);
@@ -452,8 +491,10 @@ describe("SessionInfoCard 连接器与插件", () => {
 		await unmount();
 	});
 
-	it("没有任何插件时分区不渲染", async () => {
-		const rpc = makeRpc({ "extensions.list": () => ({ extensions: [] }) });
+	it("没有任何插件时分区不渲染（无贡献组件时）", async () => {
+		const rpc = makeRpc({
+			"extensions.list": () => withPluginSection({ extensions: [] as Array<Record<string, unknown>> }),
+		});
 		const { host, unmount } = await mount(<SessionInfoCard {...CARD_PROPS} rpc={rpc} />);
 		expect(host.querySelector(".gui-session-info-plugins-head") === null).toBe(true);
 		expect(host.querySelector(".gui-session-info-plugin-status") === null).toBe(true);
@@ -467,7 +508,11 @@ describe("SessionInfoCard 连接器与插件", () => {
 		const listeners: Array<(event: { payload?: unknown }) => void> = [];
 		const rpc = {
 			request: async (method: string): Promise<unknown> =>
-				method === "extensions.list" ? { extensions } : method.startsWith("models.list") ? [] : {},
+				method === "extensions.list"
+					? withPluginSection({ extensions })
+					: method.startsWith("models.list")
+						? []
+						: {},
 			addEventListener: (listener: (event: { payload?: unknown }) => void) => {
 				listeners.push(listener);
 				return () => {};
@@ -1104,9 +1149,12 @@ describe("ChatView 会话信息卡座位", () => {
 				servers: [{ name: "fs", transport: "stdio", status: "connected" }],
 				selected: null,
 			}),
-			"extensions.list": () => ({
-				extensions: [{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" }],
-			}),
+			"extensions.list": () =>
+				withPluginSection({
+					extensions: [
+						{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" },
+					],
+				}),
 		});
 		const view = await mount(renderChat({ sessionInfoOpen: true, rightPanelOpen: false, rpc }));
 		const card = view.host.querySelector<HTMLElement>(".gui-session-info--dock")!;
