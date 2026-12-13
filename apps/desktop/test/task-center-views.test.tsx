@@ -14,6 +14,7 @@ function task(id: string, name: string) {
 		name,
 		enabled: true,
 		schedule: { kind: "once" as const, date: iso, time: "09:00" },
+		triggers: [{ kind: "schedule", schedule: { kind: "once" as const, date: iso, time: "09:00" } }],
 		prompt: `Prompt ${id}`,
 		cwd: "/repo",
 		state: { createdAt: Date.now(), nextRunAt: today.getTime() + 60_000 },

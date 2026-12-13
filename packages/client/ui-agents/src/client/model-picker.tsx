@@ -128,6 +128,13 @@ export function BotChoicePicker({
 	const listRef = useRef<HTMLDivElement | null>(null);
 	const { anchorRef, renderMenu } = useFloatingMenu(open, setOpen, {
 		className: "gui-bot-picker-panel",
+		// A picker is a select, not a context menu: hang below the trigger and
+		// flip up only on bottom overflow (mid-dialog fields must not cover the
+		// rows above), on our own opaque surface (material off — the panel
+		// class below paints the solid fill, since description rows over dense
+		// form text read straight through the shared glass).
+		flipMode: "overflow",
+		material: false,
 	});
 
 	const attachTrigger = (node: HTMLButtonElement | null): void => {
