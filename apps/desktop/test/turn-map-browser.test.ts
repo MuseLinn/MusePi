@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { setLocale } from "@musepi/client-core";
 import type { BunPlugin } from "bun";
-import puppeteer, { type Browser, type Page } from "puppeteer-core";
+import puppeteer, { type Browser, type CDPSession, type Page } from "puppeteer-core";
 import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/tools/browser/launch";
 
 setLocale("zh-CN");
@@ -82,6 +82,7 @@ const ROOT_STYLE = `:root{
 
 let browser: Browser;
 let page: Page;
+let mediaSession: CDPSession | undefined;
 let pageErrors: string[] = [];
 
 beforeAll(async () => {
@@ -110,9 +111,16 @@ async function open(shape: "linear" | "nested", turns = 3): Promise<void> {
 	//
 	// `page.emulate({isMobile:false})` alone does NOT flip the media on CI's
 	// headless Chrome (measured: matchMedia still reports hover:none after
-	// it — device-metrics emulation only). The flip that actually works is
-	// the touch flag: `Emulation.setTouchEmulationEnabled(false)` (with the
-	// media features sent too, for Chrome builds that honor them). The
+	// it — device-metrics emulation only). Two flips are therefore sent on
+	// one CDP session, because which one takes effect depends on the host:
+	// `Emulation.setTouchEmulationEnabled(false)` flips where Chrome has a
+	// fallback pointer device to fall back to (Windows headless does —
+	// measured locally from a touch preset), while `setEmulatedMedia` is the
+	// override that remains where it does not (CI's Linux headless reports
+	// hover:none with touch emulation off and no device behind it).
+	// Detaching the media session discards the `setEmulatedMedia` override —
+	// the hover-card-geometry fixture keeps its session attached for the
+	// same reason — so this session lives until the page is closed. The
 	// P1-4 cases assert the pinned values before measuring, so a future
 	// runner where the pin silently stops working fails on the environment
 	// line instead of the opacity line.
@@ -121,15 +129,16 @@ async function open(shape: "linear" | "nested", turns = 3): Promise<void> {
 		userAgent:
 			"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
 	});
-	const cdp = await page.createCDPSession();
-	await cdp.send("Emulation.setEmulatedMedia", {
-		features: [
-			{ name: "hover", value: "hover" },
-			{ name: "pointer", value: "fine" },
-		],
-	});
-	await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false }).catch(() => {});
-	await cdp.detach().catch(() => {});
+	mediaSession = await page.createCDPSession();
+	await mediaSession.send("Emulation.setTouchEmulationEnabled", { enabled: false }).catch(() => {});
+	await mediaSession
+		.send("Emulation.setEmulatedMedia", {
+			features: [
+				{ name: "hover", value: "hover" },
+				{ name: "pointer", value: "fine" },
+			],
+		})
+		.catch(() => {});
 	pageErrors = [];
 	page.on("pageerror", (error: unknown) => pageErrors.push(String(error)));
 	await page.setContent(
