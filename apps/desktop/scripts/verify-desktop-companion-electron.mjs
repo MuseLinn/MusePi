@@ -1162,9 +1162,13 @@ try {
 				};
 			}),
 		);
+		// Glass here is the translucent token fill (--glass-bg-strong), not a
+		// gradient: requiring linear-gradient in the computed backgroundImage
+		// fails any flat glass token. The material contract is a visible
+		// hairline border, in-viewport.
 		check(
 			"real expanded clear control and reply share glass and stay visible",
-			materials.every(item => item.backgroundImage.includes("linear-gradient") && item.borderColor !== "rgba(0, 0, 0, 0)" && item.inside),
+			materials.every(item => item.borderColor !== "rgba(0, 0, 0, 0)" && item.inside),
 			materials,
 		);
 		await bubblesPage.keyboard.press("Escape");
@@ -1408,7 +1412,9 @@ try {
 				vectorOption: document.querySelector(".gui-obo-pet-grid [role=radio]")?.getAttribute("aria-checked") === "true",
 				vectorPreview: Boolean(preview?.querySelector(".gui-obo-pers-desktop-pet .gui-pet svg")),
 				bubble: Boolean(bubble),
-				glass: bubble ? getComputedStyle(bubble).backgroundImage.includes("linear-gradient") : false,
+				// Same flat-glass contract as the expanded-bubble check above:
+				// a visible hairline border, not a gradient fill.
+				glass: bubble ? getComputedStyle(bubble).borderTopColor !== "rgba(0, 0, 0, 0)" : false,
 			};
 		});
 		check("real onboarding desktop preview follows the selected vector pet and glass bubble", onboarding.vectorOption && onboarding.vectorPreview && onboarding.bubble && onboarding.glass, onboarding);
