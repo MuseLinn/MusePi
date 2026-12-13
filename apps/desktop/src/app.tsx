@@ -229,7 +229,6 @@ import type {
 // threw during the first render and took the whole shell down.
 import {
 	CalendarClock,
-	GitPullRequest,
 	House as HouseNode,
 	HousePlus,
 	LayoutDashboard,
@@ -6657,6 +6656,19 @@ function AppInner(): ReactNode {
 	// "the plugin destination is current" true for every predicate below.
 	const selectContributedDestination = (id: string): void => {
 		dismissPeek();
+		// The pr-board destination is plugin-registered but owns the whole
+		// column (its keyed main page), not a second-tier panel: selecting it
+		// swaps through the same viewSwap the deleted built-in decoration
+		// used, then latches the contributed id so the rail item (which now
+		// resolves active/onSelect from the contributed fallback decoration)
+		// reads current. viewSwap clears the latch for built-in pages, hence
+		// the set AFTER the swap call.
+		if (id === MAIN_PRBOARD_KEY) {
+			viewSwapRef.current("prboard");
+			setContributedDestinationId(id);
+			revealSidePanel();
+			return;
+		}
 		closeSettings();
 		viewSwapRef.current("chat");
 		setContributedDestinationId(id);
@@ -6680,7 +6692,9 @@ function AppInner(): ReactNode {
 				]
 			: []),
 		...(boardAvailable ? [{ id: "board", label: "settings.board", icon: "layout-column", order: 20 }] : []),
-		...(prBoardAvailable ? [{ id: "prboard", label: "settings.prBoard", icon: "git-pull-request", order: 30 }] : []),
+		// prboard is plugin-registered (destinations.register in its own
+		// package, order 30): the rail item arrives with the contributed
+		// merge and disappears with the plugin — no host row to gate here.
 		// Artifacts library page (left rail 产物): the workspace scan at page
 		// width, twin of the right panel's artifacts surface — one scan, one
 		// viewer, two widths. Ordered with the other content pages.
@@ -6746,11 +6760,6 @@ function AppInner(): ReactNode {
 			morphIcon: { idle: LayoutDashboard, current: LayoutPanelTop },
 			active: boardOpen,
 			onSelect: () => viewSwapRef.current("board"),
-		},
-		prboard: {
-			morphIcon: { idle: GitPullRequest, current: GitPullRequest },
-			active: prBoardOpen,
-			onSelect: () => viewSwapRef.current("prboard"),
 		},
 		artifacts: {
 			active: artifactsOpen,
