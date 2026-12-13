@@ -812,6 +812,9 @@ export class DaemonServer {
 				deleteSession: sessionId => this.#host.deleteSession(sessionId),
 				botActivity: botId => this.#host.botActivity(botId),
 				onChanged: () => this.#services.get<EventService>("events").broadcastBotsChanged(),
+				onBotModelWritten: botId => {
+					void this.#host.refreshBotSessionModel(botId);
+				},
 				ensureBotSession: async botId => (await this.#host.createSession({ botId })).sessionId,
 				startBotPart: botId => this.#host.startNewBotPart(botId, "manual"),
 				sessionIsFresh: sessionId => {
@@ -4575,6 +4578,11 @@ export class DaemonServer {
 				// reactivated session has no in-flight events, so there is no
 				// catch-up gap to fill here.
 				await this.#host.subscribe(p.sessionId, conn);
+				// A bot chat runs the identity's CURRENT model: re-apply before
+				// this turn so a panel-side switch (or any out-of-band identity
+				// write) takes effect on the very next message. No-op for
+				// non-bot sessions and when the model already matches.
+				await this.#host.refreshBotModelForSession(p.sessionId);
 				// Send idempotency: cancellation/retry on the same device must
 				// not append a second user message. The identity and fingerprint
 				// are persisted on the user message itself, so the map can be

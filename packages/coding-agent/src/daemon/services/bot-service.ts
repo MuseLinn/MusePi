@@ -125,6 +125,10 @@ export interface BotServiceDeps {
 	/** Fired after a successful identity, flag or persona write, so a listener
 	 *  can refresh surfaces that still poll `bot.list` as a fallback. */
 	onChanged?(): void;
+	/** Fired after an upsert that CHANGED the bot's model selector, so the
+	 *  host can re-apply it to the bot's already-open conversation (the
+	 *  identity model otherwise only binds at session creation). */
+	onBotModelWritten?(botId: string): void | Promise<void>;
 	/** Preset hard-check for `bot.duplicate` (dsbot checkedPreset parity):
 	 *  whether a pinned preset id is in the authoritative usable set.
 	 *  Injected by the host (presets enumeration); absent = no check, the
@@ -422,6 +426,16 @@ export class BotService implements DaemonService {
 		if (stored?.currentSessionId !== undefined) identity.currentSessionId = stored.currentSessionId;
 		if (stored?.parts !== undefined) identity.parts = stored.parts;
 		writeBot(identity, agentDir);
+		// A model change must reach the already-open conversation on its next
+		// turn, not just the next creation: notify the host (fire-and-forget;
+		// the host compares-and-applies and never throws into the write).
+		if (stored?.model !== identity.model) {
+			try {
+				void Promise.resolve(this.#deps.onBotModelWritten?.(identity.id)).catch(() => {});
+			} catch {
+				// A synchronous throw from the dep must not fail the write.
+			}
+		}
 		// The lane keeps exactly one main bot, and a lane with none has no
 		// default entry: a bot created while no main exists becomes it,
 		// whichever door created it (the GUI re-derived this per door and

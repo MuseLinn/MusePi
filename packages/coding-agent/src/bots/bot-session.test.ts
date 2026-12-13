@@ -188,6 +188,37 @@ describe("bot session create", () => {
 		expect(store.load(sessionId)?.header.model).toBe("mock/mock-model");
 	});
 
+	it("applies an identity model change to the already-open bot session on next reuse", async () => {
+		const { host, agentDir } = await hostForTest();
+		// Two resolvable models before the first create: the registry reads
+		// models.yml at session creation.
+		await Bun.write(
+			path.join(agentDir, "models.yml"),
+			`providers:\n  mock:\n    baseUrl: http://127.0.0.1\n    apiKey: test-key\n    api: openai-completions\n    models:\n      - id: mock-model\n        name: Mock Model\n        reasoning: false\n        input: [text]\n        supportsTools: true\n        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }\n        contextWindow: 128000\n        maxTokens: 4096\n      - id: mock-model-2\n        name: Mock Model 2\n        reasoning: true\n        input: [text]\n        supportsTools: true\n        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }\n        contextWindow: 128000\n        maxTokens: 4096\n`,
+		);
+		writeBot({ id: "switcher", name: "Switcher", model: "mock/mock-model" }, agentDir);
+		const { sessionId } = await host.createSession({ botId: "switcher" });
+		const live = host.get(sessionId);
+		expect(live?.agentSession.model?.id).toBe("mock-model");
+
+		// The panel writes the identity model; reopening the bot's one
+		// conversation (createSession reuse) must apply it to the live
+		// session — model AND level suffix — not keep the create-time pin.
+		writeBot({ id: "switcher", name: "Switcher", model: "mock/mock-model-2:high" }, agentDir);
+		const again = await host.createSession({ botId: "switcher" });
+		expect(again.sessionId).toBe(sessionId);
+		expect(live?.agentSession.model?.id).toBe("mock-model-2");
+		expect(String(live?.agentSession.thinkingLevel)).toBe("high");
+		const store = botRows();
+		expect(store.load(sessionId)?.header.model).toBe("mock/mock-model-2:high");
+
+		// Level-only change applies the same way.
+		writeBot({ id: "switcher", name: "Switcher", model: "mock/mock-model-2:low" }, agentDir);
+		await host.createSession({ botId: "switcher" });
+		expect(live?.agentSession.model?.id).toBe("mock-model-2");
+		expect(String(live?.agentSession.thinkingLevel)).toBe("low");
+	});
+
 	it("keeps the caller's model when the bot names none", async () => {
 		const { host, agentDir } = await hostForTest();
 		writeBot({ id: "marvin", name: "Marvin", model: "" }, agentDir);
@@ -439,7 +470,7 @@ describe("bot lane policy", () => {
 		// A bot without a configured backend gets the local identity bank; the
 		// memory scope is already the bot's, so the two agree about whose memory
 		// this is.
-		expect(created.agentSession.settings.get("memory.backend")).toBe("mnemopi");
+		expect(created.agentSession.settings.get("memory.backend")).toBe("musemem");
 		expect(created.agentSession.getMemoryScope()).toBe("bot:remembering");
 		// Follow-up must actually be armed: the memory tools exist, and the
 		// controller that runs a capture turn is installed.
@@ -453,7 +484,7 @@ describe("bot lane policy", () => {
 		const restarted = new DaemonSessionHost();
 		cleanups.push(() => restarted.dispose());
 		const resumed = await restarted.activate(sessionId);
-		expect(resumed.agentSession.settings.get("memory.backend")).toBe("mnemopi");
+		expect(resumed.agentSession.settings.get("memory.backend")).toBe("musemem");
 		expect(resumed.agentSession.isAdvisorEnabled()).toBe(false);
 		expect(new Set(resumed.agentSession.getEnabledToolNames()).has("task")).toBe(false);
 	}, 30000);

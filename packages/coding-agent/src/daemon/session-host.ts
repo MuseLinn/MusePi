@@ -90,6 +90,7 @@ import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
 import type { ModelRegistry } from "../config/model-registry";
+import { parseModelPattern } from "../config/model-resolver";
 import type { PromptTemplate } from "../config/prompt-templates";
 import type { Settings } from "../config/settings";
 import type { CustomTool } from "../extensibility/custom-tools/types";
@@ -3240,6 +3241,10 @@ export class DaemonSessionHost {
 		const existing = this.findBotSession(bot.id);
 		if (existing) {
 			this.#adoptCurrentPart("bot", bot.id, existing);
+			// Reuse must not resurrect the create-time model pin: the identity
+			// may have been re-pointed since (panel switch, tool write, daemon
+			// restart), and reopening the chat is where that becomes visible.
+			await this.refreshBotSessionModel(bot.id);
 			return { sessionId: existing };
 		}
 		// The discoverable row lands only after adopt, the store upsert, and the
@@ -3651,6 +3656,66 @@ export class DaemonSessionHost {
 	 *  lookup above deliberately answers "the conversation to open". */
 	findBotSessions(botId: string): string[] {
 		return pickBotSessions(this.#sessionOwners(), botId);
+	}
+
+	/**
+	 * Re-apply the bot identity's model to its already-open conversation.
+	 * The identity model is otherwise resolved only at session creation and
+	 * pinned on the header, so changing it in the panel had no effect on the
+	 * open chat (it kept calling the create-time model). Compare-and-apply:
+	 * a no-op when the live session already runs the identity's model+level.
+	 * Never throws — an unresolvable pattern keeps the current model.
+	 */
+	async refreshBotSessionModel(botId: string): Promise<void> {
+		try {
+			const bot = readBot(botId, this.agentDir());
+			if (bot) await this.#applyBotIdentityModel(bot);
+		} catch (error) {
+			logger.warn("bot model refresh failed", { botId, error: String(error) });
+		}
+	}
+
+	/** Send-time variant: resolve the bot from the session header's owner. */
+	async refreshBotModelForSession(sessionId: string): Promise<void> {
+		try {
+			const header = this.#store.load(sessionId)?.header as { owner?: { kind?: unknown; id?: unknown } } | undefined;
+			const botId =
+				header?.owner?.kind === "bot" && typeof header.owner.id === "string" ? header.owner.id : undefined;
+			if (botId) await this.refreshBotSessionModel(botId);
+		} catch (error) {
+			logger.warn("bot model refresh failed", { sessionId, error: String(error) });
+		}
+	}
+
+	async #applyBotIdentityModel(bot: BotIdentity): Promise<void> {
+		// A bound local agent drives through its synthetic engine model; the
+		// identity's built-in model pattern must not displace it.
+		if (localEngineIdOf(bot.engine)) return;
+		const sessionId = this.findBotSession(bot.id);
+		if (!sessionId) return;
+		const pattern = bot.model?.trim();
+		const live = this.get(sessionId);
+		if (!live) {
+			// Not live: keep the persisted header in step so reactivation
+			// resolves the current identity model, not the create-time pin.
+			if (pattern) this.persistHeaderPatch(sessionId, { model: pattern });
+			return;
+		}
+		const defaultPattern = (this.settings()?.get("modelRoles") as { default?: unknown } | undefined)?.default;
+		const effective = pattern || (typeof defaultPattern === "string" ? defaultPattern.trim() : "");
+		if (!effective) return;
+		const parsed = parseModelPattern(effective, live.agentSession.getAvailableModels());
+		if (!parsed.model) {
+			logger.warn("bot model not resolvable, keeping session model", { bot: bot.id, pattern: effective });
+			return;
+		}
+		const current = live.agentSession.model;
+		const sameModel = current?.provider === parsed.model.provider && current?.id === parsed.model.id;
+		const sameLevel = parsed.thinkingLevel === undefined || live.agentSession.thinkingLevel === parsed.thinkingLevel;
+		if (!sameModel || !sameLevel) {
+			await live.agentSession.setModelTemporary(parsed.model, parsed.thinkingLevel);
+		}
+		if (pattern) this.persistHeaderPatch(sessionId, { model: pattern });
 	}
 
 	/** 一个房间只有一条共享时间线：返回这条会话的 id，`null` 表示还没有。
