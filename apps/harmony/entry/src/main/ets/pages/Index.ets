@@ -85,6 +85,13 @@ const BAR_GAP: number = 8;
 const BAR_BLOCK: number = BAR_HEIGHT + BAR_GAP * 2;
 /** Rail row rhythm; 72vp keeps a 44vp-plus touch target with label. */
 const RAIL_ROW_MIN: number = 64;
+/**
+ * Side-rail width (`lg` and up): icon over a two-character label, capsule
+ * inset 8vp each side. Sized from a reference capture (≈80vp column, ≈21vp
+ * icons, ≈12vp labels, selected fill a light warm tint) — the wide enough
+ * answer for the widest label here (连接/会话/设置 at 11vp).
+ */
+const SIDE_RAIL_WIDTH: number = 80;
 /** Hit strip for the session-column divider (the visible grip is 3vp). */
 const PANE_HANDLE: number = 14;
 
@@ -1672,14 +1679,17 @@ struct Index {
 			.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
 			.onClick(() => this.pushSessionAction('new', ''))
 		}
-		.width(this.listPaneWidth() + this.insets().left)
+		.width(this.listPaneWidth() + this.insets().left + this.paneShift())
 		.height('100%')
 		// A landscape cutout sits in the left inset, and the pane starts at the
 		// window edge: the strip is added OUTSIDE the designed column width, so
 		// the list keeps its width instead of losing a notch-wide slice. The
-		// divider follows the widened edge (see `paneDivider`).
+		// divider follows the widened edge (see `paneDivider`). The side rail
+		// (`lg` up) overlays the same edge, so its width shifts the column the
+		// same way — the pane keeps its designed width, the rail covers only
+		// the added strip.
 		.padding({
-			left: this.insets().left + 6,
+			left: this.insets().left + 6 + this.paneShift(),
 			right: 6,
 			top: this.insets().top + BAR_GAP,
 			bottom: this.insets().bottom + BAR_GAP,
@@ -1706,8 +1716,8 @@ struct Index {
 			return fallback;
 		}
 		const insets = this.insets();
-		return clampPaneWidth(this.paneWidthPref, this.metrics.widthVp, this.metrics.railWidth,
-			insets.left, insets.right);
+		return clampPaneWidth(this.paneWidthPref, this.metrics.widthVp,
+			this.metrics.railWidth + this.paneShift(), insets.left, insets.right);
 	}
 
 	/** Drag the divider. The value is committed once, on release, so a drag
@@ -1715,7 +1725,7 @@ struct Index {
 	private onDividerDrag(offsetX: number): void {
 		const insets = this.insets();
 		const next = clampPaneWidth(this.paneDragFrom + offsetX, this.metrics.widthVp,
-			this.metrics.railWidth, insets.left, insets.right);
+			this.metrics.railWidth + this.paneShift(), insets.left, insets.right);
 		if (next !== this.paneWidthPref) {
 			this.paneWidthPref = next;
 		}
@@ -1792,7 +1802,7 @@ struct Index {
 		// The list column carries the left cutout inset as extra width, and the
 		// handle has to sit on that wider edge or it drifts off the border.
 		.position({
-			x: this.listPaneWidth() + this.insets().left - PANE_HANDLE / 2,
+			x: this.listPaneWidth() + this.insets().left + this.paneShift() - PANE_HANDLE / 2,
 			y: 0,
 		})
 		.zIndex(11)
@@ -2200,8 +2210,10 @@ struct Index {
 			// takes the width. Expanded: the tab bar is out and the input is a
 			// chip that brings it back. Every tap here only flips `tabRowOpen`
 			// — the bar and the field share the same row, so they can never
-			// disagree about where the other one is.
-			if (!this.tabRowOpen) {
+			// disagree about where the other one is. From `lg` up the side
+			// rail owns navigation instead, so neither chip renders and
+			// the input always takes the row.
+			if (!this.tabRowOpen && !this.sideRailOn()) {
 				Button() {
 					Image(this.activeTab === 0 ? $r('app.media.tab_connect')
 						: (this.activeTab === 1 ? $r('app.media.tab_chat') : $r('app.media.tab_settings')))
@@ -2221,7 +2233,7 @@ struct Index {
 				})
 			}
 
-			if (this.tabRowOpen) {
+			if (this.tabRowOpen && !this.sideRailOn()) {
 				// The input, collapsed. It stays a control rather than
 				// disappearing, so the row never loses its anchor and the way
 				// back is the same place the way out was.
@@ -3105,7 +3117,9 @@ struct Index {
 			.width('100%')
 			// The mark is the first thing on the page; without this it sat flush
 			// against the window edge while every card below insets by 20.
-			.padding({ left: 20, right: 20 })
+			// From `lg` up the side rail owns the left strip, so the guide's
+			// edge moves right by the same shift as the session column.
+			.padding({ left: 20 + this.paneShift(), right: 20 })
 
 			Scroll() {
 				Column({ space: 14 }) {
@@ -3216,7 +3230,7 @@ struct Index {
 					}
 				}
 				.width('100%')
-				.padding({ left: 20, right: 20, top: 4, bottom: 16 })
+				.padding({ left: 20 + this.paneShift(), right: 20, top: 4, bottom: 16 })
 			}
 			.width('100%')
 			.layoutWeight(1)
@@ -3643,9 +3657,118 @@ struct Index {
 		TabContent().tabBar(this.tabBarStyle($r('app.media.tab_settings'), $r('app.string.tab_settings')))
 	}
 
+	/**
+	 * Left side rail — the navigation from `lg` up, in place of the
+	 * floating pill. Same destinations, same order, same `activateTab`
+	 * path (`onTabChanged`); only the geometry changes: icon over label,
+	 * selected item on a light tinted capsule. The surface is the session
+	 * column's own material (thin blur over a translucent tint, hairline
+	 * edge), so rail and pane read as one left chrome family.
+	 *
+	 * It overlays rather than taking layout space, like the pill: the
+	 * surfaces it would cover (session column, connect guide, settings)
+	 * shift right by `paneShift()`, and it stacks above the disconnected
+	 * layer (zIndex 4) exactly as the pill does — navigation never
+	 * disappears behind an app-level state. On a half-folded book
+	 * posture the hinge sits mid-window; this strip lives in the left
+	 * pane and never straddles the crease.
+	 */
+	@Builder
+	sideRail() {
+		Column({ space: 8 }) {
+			this.sideRailItem($r('app.media.tab_connect'), $r('app.string.tab_connect'), 0)
+			this.sideRailItem($r('app.media.tab_chat'), $r('app.string.tab_chat'), 1)
+			this.sideRailItem($r('app.media.tab_settings'), $r('app.string.tab_settings'), 2)
+		}
+		.width(SIDE_RAIL_WIDTH + this.insets().left)
+		.height('100%')
+		.padding({
+			left: this.insets().left,
+			top: this.insets().top + 12,
+			bottom: this.insets().bottom + 12,
+		})
+		.alignItems(HorizontalAlign.Center)
+		.backgroundBlurStyle(BlurStyle.COMPONENT_THIN, { colorMode: this.blurMode() })
+		.backgroundColor(this.window.themeDark ? '#400C0E12' : '#33F5F2EC')
+		.border({ width: { right: 0.5 }, color: this.dividerColor() })
+		.zIndex(this.settingsOpen ? 30 : 5)
+	}
+
+	/** One rail destination: 22vp icon over an 11vp label. The selected
+	 *  capsule reads accent-then-icon (accent icon + tinted fill), the
+	 *  idle items stay quiet ink. `activeTab` is read in the body so the
+	 *  capsule follows page-driven tab changes, not only taps. */
+	@Builder
+	sideRailItem(icon: Resource, label: Resource, index: number) {
+		Column({ space: 4 }) {
+			Image(icon)
+				.width(22)
+				.height(22)
+				.fillColor(this.activeTab === index ? this.accentHex : this.tabIdleColor())
+			Text(label)
+				.fontSize(11)
+				.fontWeight(FontWeight.Medium)
+				.fontColor(this.activeTab === index ? this.accentHex : this.tabIdleColor())
+		}
+		.width(SIDE_RAIL_WIDTH - 16)
+		.constraintSize({ minHeight: RAIL_ROW_MIN })
+		.padding({ top: 8, bottom: 8 })
+		.borderRadius(16)
+		.backgroundColor(this.activeTab === index
+			? this.accentTint(this.window.themeDark ? 0.22 : 0.16) : Color.Transparent)
+		.alignItems(HorizontalAlign.Center)
+		.justifyContent(FlexAlign.Center)
+		.stateStyles({
+			pressed: {
+				.backgroundColor(this.activeTab === index
+					? this.accentTint(this.window.themeDark ? 0.30 : 0.24)
+					: this.accentTint(this.window.themeDark ? 0.14 : 0.10))
+			},
+		})
+		.onClick(() => {
+			this.onTabChanged(index);
+		})
+		.accessibilityText(label)
+		.accessibilityDescription(this.activeTab === index ? this.selectedLabel : '')
+	}
+
+	/**
+	 * Navigation chrome by window width, one predicate driving both
+	 * builders in the same build pass so the swap never shows both bars
+	 * (or neither) for a frame: below `lg` the floating bottom pill,
+	 * from `lg` (840vp, the existing `metricsOf` cut) up the left side
+	 * rail. The threshold is the shell's own breakpoint, not a new
+	 * device list — a resized free window crosses it the same way.
+	 */
+	private sideRailOn(): boolean {
+		return this.metrics.width === 'lg' || this.metrics.width === 'xl';
+	}
+
+	/** The rail follows the same full-screen-overlay gate as the pill
+	 *  (`tabBarVisible`, pushed by the page for the scanner etc.). */
+	private sideRailVisible(): boolean {
+		return this.sideRailOn() && this.tabBarVisible;
+	}
+
+	/**
+	 * Width the left-edge surfaces (session column, connect guide) shift
+	 * right by when the rail is up, so the rail overlays chrome the shell
+	 * owns instead of covering it. The WebView column needs no shift: on
+	 * the destinations where it is visible the session column already
+	 * puts it past this strip.
+	 */
+	private paneShift(): number {
+		return this.sideRailOn() ? SIDE_RAIL_WIDTH : 0;
+	}
+
 	/** The bar is hidden under full-screen overlays and on rail layouts; the
 	 *  Tabs stays mounted so returning to phone width keeps its index. */
 	private bottomChromeVisible(): Visibility {
+		// The side rail IS the navigation from `lg` up; the pill never
+		// shows alongside it.
+		if (this.sideRailOn()) {
+			return Visibility.None;
+		}
 		// While the native composer owns the chat tab's bottom row, the bar and
 		// the input take turns in that one row: hidden here means "collapsed to
 		// the chip in the composer row", not "no navigation".
@@ -3909,10 +4032,11 @@ struct Index {
 	}
 
 	build() {
-		// One shell for every form factor: the floating bottom bar is the
-		// navigation everywhere (official `barFloatingStyle` with per-breakpoint
-		// width + 智感握姿), and a wide window just gains the draggable session
-		// column beside the content. No hand-drawn left rail.
+		// One shell for every form factor: below `lg` the floating bottom
+		// bar is the navigation (official `barFloatingStyle` with
+		// per-breakpoint width + 智感握姿); from `lg` up a left side rail
+		// takes that job (`sideRailOn`). A wide window also gains the
+		// draggable session column beside the content.
 		Stack({ alignContent: Alignment.Bottom }) {
 			Row() {
 				if (!this.settingsOpen && this.activeTab !== 0 && this.listPaneWidth() > 0) {
@@ -3962,7 +4086,7 @@ struct Index {
 				// Collapsed: the row IS the bottom chrome, so it only clears the
 				// gesture inset. Expanded: the bar is out, and the row sits
 				// above it.
-				.padding({ bottom: this.insets().bottom + (this.tabRowOpen ? BAR_HEIGHT : 8) })
+				.padding({ bottom: this.insets().bottom + ((this.tabRowOpen && !this.sideRailOn()) ? BAR_HEIGHT : 8) })
 				// No background on this column: in the expanded state it reserves
 				// the bar's height as padding, and an opaque fill here would paint
 				// OVER the bar that padding was making room for.
@@ -3976,6 +4100,18 @@ struct Index {
 			// a filter on the Tabs node (the effect is a scene, not an
 			// attribute, and a Tabs node cannot host one).
 			this.pillEdgeLight()
+
+			// From `lg` up the side rail is the navigation and the pill is
+			// hidden (`bottomChromeVisible`), driven by the same metrics
+			// value in this one build pass — never both, never neither.
+			if (this.sideRailVisible()) {
+				Row() {
+					this.sideRail()
+				}
+				.width('100%')
+				.height('100%')
+				.justifyContent(FlexAlign.Start)
+			}
 
 			if (this.settingsOpen) {
 				this.settingsRow()
@@ -4056,9 +4192,11 @@ struct Index {
 		.alignItems(VerticalAlign.Top)
 		// Settings is a destination like any tab: the page background runs all
 		// the way to the bottom edge and the floating pill hovers over it (no
-		// padding here — a bottom padding would expose the shell's own colour as
+		// bottom padding here — that would expose the shell's own colour as
 		// a second band under the pill). Content clears the pill through the
-		// page's own `bottomReserve` instead.
+		// page's own `bottomReserve` instead. The left edge DOES shift: from
+		// `lg` up the side rail owns that strip above this overlay.
+		.padding({ left: this.paneShift() })
 		.zIndex(20)
 	}
 
