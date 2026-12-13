@@ -920,7 +920,9 @@ export class DaemonServer {
 		this.#services.register(schedule);
 		// Bot deletion disables the bot's routines through the schedule
 		// service that owns the in-memory task list (the host cannot reach it).
-		this.#host.setBotRoutineDisabler(botId => schedule.disableForBot(botId));
+		// Optional on the host seam: test stubs (and any host that cannot
+		// delete bots) omit it; the real session host always implements it.
+		this.#host.setBotRoutineDisabler?.(botId => schedule.disableForBot(botId));
 		this.#services.register(
 			new ExtensionService({
 				settings: () => this.#host.settings(),

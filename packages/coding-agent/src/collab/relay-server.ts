@@ -676,8 +676,8 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 			// Peers that joined during the grace window were told nobody, so the
 			// reclaiming host learns about them now.
 			if (reclaim) {
-				for (const peer of target.peers.values()) {
-					sendControl(peer, { t: "peer-joined", peer: peer.id, plaintext: peer.plaintext });
+				for (const waiting of target.peers.values()) {
+					sendControl(peer, { t: "peer-joined", peer: waiting.id, plaintext: waiting.plaintext });
 				}
 				onStatus?.(`collab relay: host reclaimed room ${roomId}`);
 			} else {

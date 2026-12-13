@@ -1295,6 +1295,15 @@ export async function loadPluginFromFactory(
 		// An inline factory is Track A: the same real context a file entry receives.
 		ownContext => ownContext as unknown as PluginAPI,
 		config,
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		// Inline factories declare no inject list; like the Track B path they
+		// receive every host service (the file-entry path passes its declared
+		// names instead). Without this the fiber injected nothing and any
+		// ctx.<service> read threw "without inject".
+		PLUGIN_SERVICE_NAMES,
 	);
 	if (capture) capture.published = published;
 	return extension;

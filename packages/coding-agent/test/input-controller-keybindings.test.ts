@@ -163,6 +163,7 @@ async function createContext() {
 			addStartListener,
 			getFocused: vi.fn(() => focused),
 			hasOverlay: vi.fn(() => overlayVisible),
+			getFullscreenSession: vi.fn(() => false),
 			terminal: { write: terminalWrite, refreshAppearance },
 		} as unknown as InteractiveModeContext["ui"],
 		loadingAnimation: undefined,

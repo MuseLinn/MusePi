@@ -29,6 +29,7 @@ function makeHarness() {
 		setOnBotsChanged: () => {},
 		setMcpAuthFlow: () => {},
 		setConnectorConnectPort: () => {},
+		setBotRoutineDisabler: () => {},
 	} as unknown as DaemonSessionHost;
 	const server = new DaemonServer(host);
 	const conn = { id: "slots", send: () => {} } as DaemonConnection;
