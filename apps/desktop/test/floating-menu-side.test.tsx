@@ -85,7 +85,7 @@ function stubAnchor(rect: { left: number; top: number; right: number; bottom: nu
 function renderMenu(
 	side: "bottom" | "left" | "right",
 	anchor: HTMLElement,
-	options: { flip?: boolean } = {},
+	options: { flip?: boolean; flipMode?: "roomy" | "overflow" } = {},
 ): HTMLDivElement {
 	const host = document.createElement("div");
 	host.id = "root";
@@ -100,6 +100,7 @@ function renderMenu(
 			anchor,
 			gap: GAP,
 			flip: options.flip,
+			flipMode: options.flipMode,
 		});
 		return createElement("div", null, render(createElement("div", null, "item")));
 	}
@@ -174,6 +175,27 @@ describe("useFloatingMenu flyout side", () => {
 		const menu = renderMenu("bottom", anchor, { flip: false });
 		expect(num(menu.style.top)).toBeGreaterThanOrEqual(bottom);
 		expect(menu.style.bottom).toBe("auto");
+	});
+
+	test("flipMode=overflow keeps a fitting menu below despite more room above", () => {
+		// Same mid-low anchor as the roomy default above: the 120px menu fits
+		// in the ~172px below, so a select must hang below its trigger instead
+		// of covering the rows over the field (the bot-settings picker report).
+		const bottom = VIEWPORT_H - 180;
+		const anchor = stubAnchor({ left: 400, top: bottom - 32, right: 460, bottom });
+		const menu = renderMenu("bottom", anchor, { flipMode: "overflow" });
+		expect(num(menu.style.top)).toBeGreaterThanOrEqual(bottom);
+		expect(menu.style.bottom).toBe("auto");
+	});
+
+	test("flipMode=overflow flips above only when the menu overflows the bottom", () => {
+		// Near the viewport bottom the 120px menu cannot fit below: flip up and
+		// anchor the menu's bottom edge to the trigger's top.
+		const bottom = VIEWPORT_H - 24;
+		const anchor = stubAnchor({ left: 400, top: bottom - 32, right: 460, bottom });
+		const menu = renderMenu("bottom", anchor, { flipMode: "overflow" });
+		expect(menu.style.top).toBe("auto");
+		expect(num(menu.style.bottom)).toBeGreaterThanOrEqual(0);
 	});
 
 	test("side=right opens a flyout beside its menu card, not on top of it", () => {

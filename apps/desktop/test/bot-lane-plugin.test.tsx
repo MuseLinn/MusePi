@@ -1708,6 +1708,39 @@ describe("BotSettingsDialog", () => {
 		// 跟随=删 pin：upsert 的 params 里没有 codeMode（store 读回即 undefined）。
 		expect(Object.hasOwn(upsert!.params, "codeMode")).toBe(false);
 	});
+
+	it("code mode menu lists all five tiers with descriptions, last row included", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return fullIdentity({ id: "marvin" });
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
+			</PromptProvider>,
+		);
+		await click(document.querySelector<HTMLElement>("[data-bot-picker='codeMode']")!);
+		await flush(4);
+		const rows = [...document.querySelectorAll<HTMLElement>("[data-bot-picker-row]")];
+		// 继承行（跟随全局）+ 四档：五项全在，描述行不被渲染层吞掉。
+		expect(rows.map(r => r.dataset.botPickerValue)).toEqual(["", "off", "hybrid", "script", "code-only"]);
+		const descs = rows.map(r => r.querySelector(".gui-bot-picker-desc")?.textContent);
+		expect(descs).toEqual([
+			t("agents.botCodeModeDefaultDesc"),
+			t("agents.botCodeModeOffDesc"),
+			t("agents.botCodeModeHybridDesc"),
+			t("agents.botCodeModeScriptDesc"),
+			t("agents.botCodeModeCodeOnlyDesc"),
+		]);
+		// 面板走实底：不挂共享玻璃材质（透字来源），表面类在面板自身上。
+		const panel = document.querySelector<HTMLElement>(".gui-bot-picker-panel")!;
+		expect(panel !== null).toBe(true);
+		expect(panel.classList.contains("gui-liquid-glass")).toBe(false);
+	});
 });
 
 describe("bot settings pickers", () => {
