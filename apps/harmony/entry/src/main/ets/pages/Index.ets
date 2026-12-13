@@ -437,6 +437,14 @@ struct Index {
 	 * "connecting" empty state covers that beat.
 	 */
 	@Local connectSettled: boolean = false;
+	/**
+	 * Generation of the settle timer above. Every page load increments it;
+	 * a timer callback may settle only its own generation. Without the
+	 * guard, a reload inside the 1.2s beat leaves the previous load's
+	 * timer alive to settle the NEW page early — the disconnected layer
+	 * then covers a still-connecting boot.
+	 */
+	private connectSettleGen: number = 0;
 	/** Pair resolution in flight — the button shows its disabled state and a
 	 *  second tap cannot open a second socket. */
 	@Local pairBusy: boolean = false;
@@ -1325,7 +1333,10 @@ struct Index {
 	 * to type into. `connectLive()` alone cannot gate this: it mirrors the
 	 * connect guide (skip / offline / error) and simply stays true while
 	 * the page sits on the Chat empty state, which would hide the layer
-	 * exactly when it is needed.
+	 * exactly when it is needed. `cLive` is kept honest at both ends of a
+	 * session's life: the page pushes `live: false` when its composer
+	 * unmounts, and the shell clears it on every page load (a reload runs
+	 * no unmount cleanup).
 	 */
 	private disconnectedOverlayVisible(): boolean {
 		return this.everBound && this.connectSettled && this.activeTab === 1 &&
@@ -3971,10 +3982,20 @@ struct Index {
 						// and the welcome handshake get this long before the
 						// shell may call the device disconnected (the page's
 						// own connecting state covers the beat). Re-armed on
-						// every load, including the layer's own reload.
+						// every load, including the layer's own reload — the
+						// generation guard stops the PREVIOUS load's timer
+						// from settling this one early.
+						const settleGen = ++this.connectSettleGen;
 						this.connectSettled = false;
+						// A reload destroys the page without its unmount
+						// cleanup running, so a `cLive` from the old document
+						// would outlive it. Until the new page's first push
+						// the honest answer is "no session to type into".
+						this.cLive = false;
 						setTimeout(() => {
-							this.connectSettled = true;
+							if (settleGen === this.connectSettleGen) {
+								this.connectSettled = true;
+							}
 						}, 1200);
 						// Cold-start link stashed before the page mounted its handler.
 						// Drained through `consumeDeepLink()` rather than re-read: the
