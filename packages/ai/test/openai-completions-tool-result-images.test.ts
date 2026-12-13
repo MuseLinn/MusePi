@@ -522,8 +522,13 @@ describe("openai-completions convertMessages", () => {
 			expect(toolMessage?.content as string).toContain(NON_VISION_IMAGE_PLACEHOLDER);
 		}
 	});
-	it("preserves image_url for the multimodal DeepSeek OCR model", () => {
-		const model = getBundledModel("novita", "deepseek/deepseek-ocr-2") as Model<"openai-completions">;
+	it("preserves image_url for the multimodal DeepSeek V4.1 Flash model", () => {
+		// The bundled Novita catalog no longer carries deepseek-ocr-2 (removed
+		// by the 2026-12-14 catalog refresh); deepseek-v4.1-flash is the
+		// current bundled multimodal DeepSeek SKU (input includes "image")
+		// and exercises the same vision-guard carve-out for DeepSeek models
+		// that genuinely accept image_url.
+		const model = getBundledModel("novita", "deepseek/deepseek-v4.1-flash") as Model<"openai-completions">;
 		const context: GenerateContext = {
 			messages: [
 				{

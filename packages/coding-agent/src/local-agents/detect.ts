@@ -59,11 +59,11 @@ export interface DetectDeps {
 }
 
 /** Split a PATH value into directories, dropping empties and duplicates. */
-export function splitPathDirs(value: string | undefined): string[] {
+export function splitPathDirs(value: string | undefined, delimiter: string = path.delimiter): string[] {
 	if (!value) return [];
 	const seen = new Set<string>();
 	const dirs: string[] = [];
-	for (const dir of value.split(path.delimiter)) {
+	for (const dir of value.split(delimiter)) {
 		if (!dir || seen.has(dir)) continue;
 		seen.add(dir);
 		dirs.push(dir);
@@ -123,15 +123,20 @@ export function findExecutable(command: string, deps: DetectDeps = {}): string |
 	for (const dir of dirs) {
 		if (seen.has(dir)) continue;
 		seen.add(dir);
+		// Candidate joins follow the TARGET platform: a win32 probe on a POSIX
+		// host must still produce backslash candidates (the credential FS and
+		// real Windows PATH entries are win32-shaped) — host path.join would
+		// splice "/" separators into "C:\tools/claude.cmd" and never match.
+		const joiner = platform === "win32" ? path.win32.join : path.join;
 		const candidates =
 			platform === "win32"
 				? [
-						path.join(dir, `${command}.exe`),
-						path.join(dir, `${command}.cmd`),
-						path.join(dir, `${command}.bat`),
-						path.join(dir, command),
+						joiner(dir, `${command}.exe`),
+						joiner(dir, `${command}.cmd`),
+						joiner(dir, `${command}.bat`),
+						joiner(dir, command),
 					]
-				: [path.join(dir, command)];
+				: [joiner(dir, command)];
 		for (const candidate of candidates) {
 			if (fileExists(candidate)) return candidate;
 		}
