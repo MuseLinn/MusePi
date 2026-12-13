@@ -31,6 +31,7 @@ import type { Settings } from "../../../config/settings";
 import type { PromptHostSurface } from "../../../prompts/host";
 import type { EventBus } from "../../../utils/event-bus";
 import { enablementAllowsPath } from "../../enablement-manifest";
+import { recordHostExtensionModes } from "../../extensions/host-modes";
 import { loadExtensions } from "../../extensions/loader";
 import type { Extension, LoadExtensionsResult } from "../../extensions/types";
 import { PluginRuntime } from "../../plugin-runtime/plugin-api";
@@ -214,8 +215,12 @@ export async function loadSessionPlugins(
 					// module so a `fresh` load does not run it twice.
 					preloaded: new Map([[entryPath, module]]),
 				});
-				if (legacy.extensions[0]) extensions.push(legacy.extensions[0]);
-				else errors.push(...legacy.errors);
+				if (legacy.extensions[0]) {
+					extensions.push(legacy.extensions[0]);
+					// Host-level preset registry, same as the Track A mount records:
+					// a mode is listable without a live session once declared.
+					recordHostExtensionModes([legacy.extensions[0]]);
+				} else errors.push(...legacy.errors);
 			} catch (err) {
 				errors.push({
 					path: entryPath,

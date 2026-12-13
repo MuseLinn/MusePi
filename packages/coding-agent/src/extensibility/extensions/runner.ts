@@ -4,7 +4,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { Context } from "@deepseek-ai/cordis";
+import { Context } from "@deepseek-ai/cordis";
 import type {
 	AgentMessage,
 	AgentTool,
@@ -32,6 +32,7 @@ import { pluginHostOwner } from "../plugin-runtime/plugin-api";
 import { disposePluginPrimitives } from "../plugins/runtime/cordis-primitives";
 import { updateVolatileValue } from "../plugins/runtime/declared-config";
 import { isSharedSessionExtension } from "../plugins/runtime/session-loader";
+import { PLUGIN_KEY } from "../plugins/services/plugin-carrier";
 import type { BranchHandler, NavigateTreeHandler, NewSessionHandler } from "../session-handler-types";
 import { hasCordisListeners } from "./bus-listeners";
 import { loadExtensions } from "./loader";
@@ -45,7 +46,7 @@ import {
 	type ScheduleRecord,
 	type ScheduleUpdate,
 } from "./schedule";
-import { runInSessionScope, SESSION_SCOPE_TAG, sessionCarrier } from "./session-dispatch";
+import { runInSessionScope, SESSION_SCOPE_TAG, sessionCarrier, tagRuntimeScope } from "./session-dispatch";
 import { applyToolResultPatch } from "./tool-result-patch";
 import type {
 	AfterProviderResponseEvent,
@@ -118,7 +119,13 @@ interface BeforeAgentStartCombinedResult {
 
 export type ExtensionErrorListener = (error: ExtensionError) => void;
 
-import { defaultExtensionHandlerTimeoutMs, handlerTimeoutSignal, normalizeHandlerTimeout } from "./handler-timeout";
+import {
+	defaultExtensionHandlerTimeoutMs,
+	EXECUTOR_WRAPPED_HOOK,
+	handlerTimeoutForEvent,
+	handlerTimeoutSignal,
+	normalizeHandlerTimeout,
+} from "./handler-timeout";
 
 export {
 	EXTENSION_HANDLER_TIMEOUT_MS,
@@ -2045,8 +2052,13 @@ export class ExtensionRunner {
 		let context: Context | undefined;
 		const fiber = (bus as unknown as Context).inject({}, scope => {
 			// The tag is what the dispatch carrier filters on. `extend` keeps the
-			// same fiber (one disposal) and the same event registry.
-			context = (scope as Context).extend({ [SESSION_SCOPE_TAG]: key });
+			// same fiber (one disposal) and the same event registry. The runtime
+			// tag matters too: session listeners live on the shared root hook
+			// table, so without it another runtime's hasHandlers counts them.
+			context = tagRuntimeScope(
+				(scope as Context).extend({ [SESSION_SCOPE_TAG]: key }),
+				this.runtime.scopeKey ?? this.runtime,
+			);
 		});
 		// Awaiting the fiber settles once its context is active; `ctx.session`
 		// must be usable by the `session_start` listeners dispatched next.
@@ -2279,10 +2291,10 @@ export class ExtensionRunner {
 	}
 
 	/** Report one listener failure without failing the dispatch. */
-	#reportListenerFailure(event: string, error: unknown): void {
+	#reportListenerFailure(event: string, error: unknown, extensionPath = "<listener>"): void {
 		const message = error instanceof Error ? error.message : String(error);
 		const report = this.runtime.eventErrorSink;
-		if (report) report({ extensionPath: "<listener>", event, error: message });
+		if (report) report({ extensionPath, event, error: message });
 		else logger.warn("extension lifecycle listener failed", { event, error: message });
 	}
 
@@ -2318,25 +2330,92 @@ export class ExtensionRunner {
 		const key = this.#sessionKey;
 		// Always carry the filter: with one tree the event registry is shared, so a dispatch
 		// that named nothing would reach every runtime's listeners.
-		const dispatchArgs: unknown[] = [
-			sessionCarrier(key, this.#presetKey, this.runtime.scopeKey ?? this.runtime),
-			name,
-			...args,
-		];
+		const carrier = sessionCarrier(key, this.#presetKey, this.runtime.scopeKey ?? this.runtime);
+		const dispatchArgs: unknown[] = [carrier, name, ...args];
+		// Snapshot the filtered hooks in dispatch order so a throwing listener can be
+		// attributed to its extension (dispatch returns bare bound callbacks).
+		const filter = (carrier as unknown as Record<symbol, (ctx: unknown) => boolean>)[Context.filter];
+		const rawHooks = (bus.events as unknown as { _hooks?: Record<string, Array<{ ctx?: Record<symbol, unknown> }>> })
+			._hooks?.[name];
+		const hooks = (rawHooks ?? []).filter(hook => {
+			try {
+				return filter.call(carrier, hook.ctx);
+			} catch {
+				return true;
+			}
+		});
+		const extensionPathOf = (hook: { ctx?: Record<symbol, unknown> } | undefined): string => {
+			const ext = hook?.ctx?.[PLUGIN_KEY] as { resolvedPath?: string; path?: string } | undefined;
+			return ext?.resolvedPath ?? ext?.path ?? "<listener>";
+		};
+		const extensionOf = (hook: { ctx?: Record<symbol, unknown> } | undefined): Extension =>
+			(hook?.ctx?.[PLUGIN_KEY] as Extension | undefined) ?? ({ path: extensionPathOf(hook) } as Extension);
 		// `dispatch` consumes the receiver and the name, leaving the payload arguments; the
 		// returned callbacks are already bound to the dispatch receiver.
 		const callbacks = bus.events.dispatch(mode, dispatchArgs);
-		const run = async (callback: (...values: unknown[]) => unknown): Promise<unknown> => {
+		const run = async (callback: (...values: unknown[]) => unknown, hookIndex: number): Promise<unknown> => {
 			try {
 				this.#synthesizeEvent(name, dispatchArgs);
-				return await callback(...dispatchArgs);
+				const hookCallback = (hooks[hookIndex] as { callback?: unknown } | undefined)?.callback as
+					| Record<symbol, unknown>
+					| undefined;
+				const execute = this.runtime.handlerExecutor;
+				if (execute === undefined || hookCallback?.[EXECUTOR_WRAPPED_HOOK] === true) {
+					return await callback(...dispatchArgs);
+				}
+				// Raw Cordis listener (a Track A / inline-factory plugin holding
+				// the real context): its registration never passed through the
+				// façade wrapper, so it carries no timeout, tool-registration
+				// drain, or error channel of its own. Route it through the same
+				// executor the façade wrapper uses — bail/result semantics are
+				// preserved because the executor returns the handler result.
+				// The bound callback already carries its receiver (dispatch
+				// bound it and consumed receiver+name from dispatchArgs), so
+				// the bridge passes payload arguments only.
+				const handler = (event: unknown, ctx: unknown): unknown => callback(event, ctx);
+				const extension = extensionOf(hooks[hookIndex]);
+				// `dispatch` above consumed (shifted) the receiver and the name
+				// from dispatchArgs, so the payload now starts at index 0 —
+				// the same post-shift layout #synthesizeEvent already relies on.
+				const eventArg = dispatchArgs[0];
+				const ctxArg = dispatchArgs[1];
+				if (ctxArg === null || typeof ctxArg !== "object") {
+					return await callback(...dispatchArgs);
+				}
+				if (name === "tool_call") {
+					const opts = dispatchArgs[2] as { timeoutMs?: number; signal?: AbortSignal } | undefined;
+					const timeoutMs = opts?.timeoutMs ?? handlerTimeoutForEvent(name);
+					return await execute(
+						handler as (event: unknown, ctx: ExtensionContext) => unknown,
+						eventArg as { type: string },
+						ctxArg as ExtensionContext,
+						extension,
+						timeoutMs,
+						(kind, message) => ({
+							block: true,
+							reason:
+								kind === "timeout"
+									? `Extension ${extension.path} timed out after ${timeoutMs}ms`
+									: `Extension ${extension.path} failed: ${message}`,
+						}),
+						opts?.signal,
+					);
+				}
+				return await execute(
+					handler as (event: unknown, ctx: ExtensionContext) => unknown,
+					(eventArg ?? { type: name }) as { type: string },
+					ctxArg as ExtensionContext,
+					extension,
+					handlerTimeoutForEvent(name),
+					() => undefined,
+				);
 			} catch (error) {
-				this.#reportListenerFailure(name, error);
+				this.#reportListenerFailure(name, error, extensionPathOf(hooks[hookIndex]));
 				return undefined;
 			}
 		};
 		if (mode === "parallel") {
-			await Promise.all(callbacks.map(run));
+			await Promise.all(callbacks.map((callback, index) => run(callback, index)));
 			return undefined;
 		}
 		const scope = this.#sessionScope;
@@ -2352,8 +2431,8 @@ export class ExtensionRunner {
 						else signal.addEventListener("abort", () => resolve(abortedSymbol), { once: true });
 					})
 				: undefined;
-		for (const callback of callbacks) {
-			const work = runInSessionScope(scope, () => run(callback));
+		for (const [index, callback] of callbacks.entries()) {
+			const work = runInSessionScope(scope, () => run(callback, index));
 			const result = aborted === undefined ? await work : await Promise.race([work, aborted]);
 			if (result === abortedSymbol) return undefined;
 			if (result !== null && result !== false && result !== undefined) return result;

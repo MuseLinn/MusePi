@@ -947,6 +947,7 @@ export class CordisDynamicPluginRuntime {
 						await this.#sharedRuntime(),
 						{
 							wrapApi: (api, extension) => this.#ledgerApi(record.key, api, extension, ctx),
+							serviceRegistry: this.#serviceRegistry(),
 						},
 					);
 					if (!bound.extension) {
@@ -1101,6 +1102,7 @@ export class CordisDynamicPluginRuntime {
 						await this.#sharedRuntime(),
 						{
 							wrapApi: (api, extension) => this.#ledgerApi(owner, api, extension, cctx),
+							serviceRegistry: this.#serviceRegistry(),
 						},
 					);
 					if (!bound.extension) {

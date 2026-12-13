@@ -11,7 +11,7 @@
 import type { PluginAPI } from "../../src/extensibility/extensions/types";
 
 export const name = "extension-component";
-export const inject = [] as const;
+export const inject = ["slots"] as const;
 
 export function apply(ctx: PluginAPI): void {
 	ctx.slots.register({

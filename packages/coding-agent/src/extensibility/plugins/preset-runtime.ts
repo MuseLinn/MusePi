@@ -134,11 +134,18 @@ export class CordisPresetRuntime {
 							this.#options.cwd,
 							this.#options.eventBus,
 							this.#options.runtime,
+							{ serviceRegistry: services(scope) },
 						);
 						if (!bound.extension) {
 							throw new Error(`${bound.code ?? "factory-threw"}: ${bound.error ?? "extension failed to bind"}`);
 						}
-						mountedRecord = { fiber, extension: bound.extension, row };
+						// Same lifetime as the Track A branch: disposing this row's
+						// fiber runs the bound extension's primitive cleanups.
+						const boundExtension = bound.extension;
+						ctx.effect(() => async () => {
+							await disposePluginPrimitives(boundExtension);
+						});
+						mountedRecord = { fiber, extension: boundExtension, row };
 						return;
 					}
 					const ownConfig = row.group !== true && !Array.isArray(row.config) ? row.config : undefined;

@@ -17,7 +17,12 @@ import { enablementAllowsPath } from "../enablement-manifest";
 import { readCompatibilityExemptions, resolveCompatibilityPath } from "../plugins/compat/compatibility-store";
 import { installLegacyPiSpecifierShim, loadLegacyPiModule } from "../plugins/compat/legacy-pi-compat";
 import { compatibilityGateForExtensionPath, pluginCompatibilityWarning } from "../plugins/compat/plugin-compatibility";
-import { type PluginEntryModule, resolvePluginEntry, toFactory } from "../plugins/runtime/cordis-entry";
+import {
+	type PluginEntryModule,
+	resolvePluginEntry,
+	type ServiceRegistry,
+	toFactory,
+} from "../plugins/runtime/cordis-entry";
 import { getAllPluginExtensionPaths } from "../plugins/runtime/loader";
 import { resolvePath, withHostGuard } from "../utils";
 import { DynamicExtensionLoadError, type DynamicExtensionLoadErrorCode } from "./dynamic-extension-error";
@@ -163,6 +168,9 @@ async function bindExtension(
 	/** 宿主级动态装载传入每插件 fiber 的 Context；省略时会话装载在 runtime
 	 *  根 scope 下自建 fiber，语义不变。 */
 	mountContext?: Context,
+	/** Plugin-to-plugin / host-provided service ledger for the façade's
+	 *  `ctx.get(name)` seam; omitted on the session path. */
+	serviceRegistry?: ServiceRegistry,
 ): Promise<{ extension: Extension | null; error: string | null; code?: DynamicExtensionLoadErrorCode }> {
 	const factory = imported.factory;
 	if (imported.error !== null || factory === null) {
@@ -185,7 +193,7 @@ async function bindExtension(
 				ownContext => wrapApi(createPluginAPI(extension, runtime, cwd, eventBus, ownContext), extension),
 				undefined,
 				undefined,
-				undefined,
+				serviceRegistry,
 				undefined,
 				mountContext,
 			),
@@ -238,10 +246,20 @@ export async function bindExtensionEntry(
 	options: {
 		wrapApi?: (api: ExtensionAPI, extension: Extension) => ExtensionAPI;
 		mountContext?: Context;
+		serviceRegistry?: ServiceRegistry;
 	} = {},
 ): Promise<{ extension: Extension | null; error: string | null; code?: DynamicExtensionLoadErrorCode }> {
 	const imported = preloadedExtensionModule(extensionPath, module, cwd);
-	return bindExtension(extensionPath, imported, cwd, eventBus, runtime, options.wrapApi, options.mountContext);
+	return bindExtension(
+		extensionPath,
+		imported,
+		cwd,
+		eventBus,
+		runtime,
+		options.wrapApi,
+		options.mountContext,
+		options.serviceRegistry,
+	);
 }
 
 /**

@@ -27,7 +27,7 @@ import type { CustomMessagePayload } from "../../session/messages";
 import type { FileDeleteFallbackHandler, FileWriteFallbackHandler } from "../../tools/file-write-fallback";
 import type { EventBus } from "../../utils/event-bus";
 import type { SearchProviderDescriptor } from "../../web/search/registry";
-import { handlerTimeoutForEvent } from "../extensions/handler-timeout";
+import { EXECUTOR_WRAPPED_HOOK, handlerTimeoutForEvent } from "../extensions/handler-timeout";
 import { currentSessionScope, PRESET_SCOPE_TAG, tagRuntimeScope } from "../extensions/session-dispatch";
 import { sessionStopContinues } from "../extensions/session-stop-result";
 import { applyToolResultPatch } from "../extensions/tool-result-patch";
@@ -747,6 +747,9 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 					});
 			}
 		};
+		// Marked so the runner's dispatcher routes raw Cordis registrations
+		// through the executor without double-wrapping this one.
+		(wrapped as unknown as Record<symbol, unknown>)[EXECUTOR_WRAPPED_HOOK] = true;
 		const off = bus.on(event, wrapped, options);
 		const counts = this.runtime.eventHandlerCounts;
 		counts?.set(event, (counts.get(event) ?? 0) + 1);

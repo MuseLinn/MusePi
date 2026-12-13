@@ -50,19 +50,19 @@ export class SandboxPlugin extends Service {
 	 */
 	static provide = ["sandbox"] as const;
 
-	readonly #config: Config;
+	private readonly config: Config;
 	/** One provider per host; created on first need, then cached (null = cannot confine). */
-	#provider: SandboxProvider | null | undefined;
+	private provider: SandboxProvider | null | undefined;
 
 	constructor(ctx: Context, config?: Config) {
 		super(ctx, "sandbox");
-		this.#config = config ?? {};
+		this.config = config ?? {};
 		// The fiber owns the backend: unloading the plugin disposes the provider, which
 		// revokes the temp ACL grants it made. Nothing is left to the caller's bookkeeping.
 		ctx.effect(
 			() => () => {
-				const current = this.#provider;
-				this.#provider = undefined;
+				const current = this.provider;
+				this.provider = undefined;
 				if (current && typeof (current as unknown as { dispose?: () => void }).dispose === "function") {
 					(current as unknown as { dispose: () => void }).dispose();
 				}
@@ -78,7 +78,7 @@ export class SandboxPlugin extends Service {
 	 * boundary the caller's approval level promised.
 	 */
 	async confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv> {
-		const selected = await this.#loadProvider();
+		const selected = await this.loadProvider();
 		if (selected === null) {
 			const { SandboxUnavailableError } = await import("@musepi/sandbox");
 			throw new SandboxUnavailableError(policy.mode, "no sandbox backend is available on this host");
@@ -88,27 +88,27 @@ export class SandboxPlugin extends Service {
 
 	/** Whether this host can enforce a boundary at all. */
 	async available(): Promise<boolean> {
-		return (await this.#loadProvider()) !== null;
+		return (await this.loadProvider()) !== null;
 	}
 
 	/** Load the platform backend lazily. `null` means this host cannot confine. */
-	async #loadProvider(): Promise<SandboxProvider | null> {
-		if (this.#provider !== undefined) return this.#provider;
+	private async loadProvider(): Promise<SandboxProvider | null> {
+		if (this.provider !== undefined) return this.provider;
 		try {
 			const [{ Context: CordisContext }, { LocalSandboxProvider }] = await Promise.all([
 				import("@deepseek-ai/cordis"),
 				import("@musepi/sandbox-local"),
 			]);
-			this.#provider = new LocalSandboxProvider(new CordisContext(), {
-				runnerCommand: this.#config.runnerCommand ?? [],
-				runnerFailureSignatures: this.#config.runnerFailureSignatures ?? [],
-				probeTimeoutMs: this.#config.probeTimeoutMs ?? 5_000,
+			this.provider = new LocalSandboxProvider(new CordisContext(), {
+				runnerCommand: this.config.runnerCommand ?? [],
+				runnerFailureSignatures: this.config.runnerFailureSignatures ?? [],
+				probeTimeoutMs: this.config.probeTimeoutMs ?? 5_000,
 			}) as unknown as SandboxProvider;
-			return this.#provider;
+			return this.provider;
 		} catch {
 			// No backend for this platform, or its runtime is missing. Recorded so the cost
 			// is one failed import rather than one per command.
-			this.#provider = null;
+			this.provider = null;
 			return null;
 		}
 	}
