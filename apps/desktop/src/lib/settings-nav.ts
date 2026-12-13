@@ -48,6 +48,7 @@ export type SectionId =
 	| "usage"
 	| "migration"
 	| "browser"
+	| "about"
 	| "modes";
 
 /** Capability names entry points use, which are NOT section ids: they must go
