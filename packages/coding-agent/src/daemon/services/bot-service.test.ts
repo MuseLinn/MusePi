@@ -519,7 +519,7 @@ describe("BotService persona", () => {
 });
 
 describe("BotService duplicate", () => {
-	it("copies the identity and persona but no marks and no workspace", () => {
+	it("copies the identity and persona but no marks and no workspace", async () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin", preset: "chat", model: "mock/one" });
@@ -530,7 +530,7 @@ describe("BotService duplicate", () => {
 		// bots editing one folder is the contention the lane exists to avoid.
 		writeBot({ ...readBot("marvin", agentDir)!, workspace: "/tmp/project" }, agentDir);
 
-		const copy = service.duplicate({ id: "marvin" });
+		const copy = await service.duplicate({ id: "marvin" });
 		expect(copy.id).not.toBe("marvin");
 		expect(copy.name).toBe("Marvin copy");
 		expect(copy.preset).toBe("chat");
@@ -550,12 +550,12 @@ describe("BotService duplicate", () => {
 		expect(readBot("marvin", agentDir)).toMatchObject({ pinned: true, workspace: "/tmp/project" });
 	});
 
-	it("gives the copy a free id instead of overwriting", () => {
+	it("gives the copy a free id instead of overwriting", async () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
-		const first = service.duplicate({ id: "marvin" });
-		const second = service.duplicate({ id: "marvin" });
+		const first = await service.duplicate({ id: "marvin" });
+		const second = await service.duplicate({ id: "marvin" });
 		expect(new Set([first.id, second.id]).size).toBe(2);
 		// Three bots, and the original still there.
 		expect(
@@ -566,49 +566,49 @@ describe("BotService duplicate", () => {
 		).toEqual([first.id, "marvin", second.id].sort());
 	});
 
-	it("refuses an unknown source", () => {
+	it("refuses an unknown source", async () => {
 		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
-		expect(() => service.duplicate({ id: "nobody" })).toThrow(/unknown bot/);
+		await expect(service.duplicate({ id: "nobody" })).rejects.toThrow(/unknown bot/);
 	});
 
-	it("refuses to copy a private bot at the service and the store", () => {
+	it("refuses to copy a private bot at the service and the store", async () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "chief", name: "Chief" });
 		service.upsert({ id: "vault", name: "Vault" });
 		service.flags({ id: "vault", private: true });
-		expect(() => service.duplicate({ id: "vault" })).toThrow(/private.*cannot be copied/);
+		await expect(service.duplicate({ id: "vault" })).rejects.toThrow(/private.*cannot be copied/);
 		expect(() => duplicateBot("vault", "vault-copy", "Vault copy", agentDir)).toThrow(/private.*cannot be copied/);
 		// No partial copy is left behind by either refusal.
 		expect(service.list().map(bot => bot.id)).toEqual(["chief", "vault"]);
 	});
 
-	it("freshens the copy name on collision instead of failing", () => {
+	it("freshens the copy name on collision instead of failing", async () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
-		expect(service.duplicate({ id: "marvin" }).name).toBe("Marvin copy");
-		expect(service.duplicate({ id: "marvin" }).name).toBe("Marvin copy 2");
+		expect((await service.duplicate({ id: "marvin" })).name).toBe("Marvin copy");
+		expect((await service.duplicate({ id: "marvin" })).name).toBe("Marvin copy 2");
 		// A caller-supplied colliding name increments the same way.
-		expect(service.duplicate({ id: "marvin", name: "Marvin copy" }).name).toBe("Marvin copy 3");
+		expect((await service.duplicate({ id: "marvin", name: "Marvin copy" })).name).toBe("Marvin copy 3");
 	});
 
-	it("falls back from a stale served model, keeps served and custom models", () => {
+	it("falls back from a stale served model, keeps served and custom models", async () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "stale", name: "Stale", model: "deepseek/deepseek-v9-ultra:high" });
-		const staleCopy = service.duplicate({ id: "stale" });
+		const staleCopy = await service.duplicate({ id: "stale" });
 		// Not in the current catalog: cleared (the session resolves the
 		// default at start), effort suffix dropped with it.
 		expect(staleCopy.model).toBeUndefined();
 
 		service.upsert({ id: "fresh", name: "Fresh", model: "deepseek/deepseek-v4-pro:high" });
-		expect(service.duplicate({ id: "fresh" }).model).toBe("deepseek/deepseek-v4-pro:high");
+		expect((await service.duplicate({ id: "fresh" })).model).toBe("deepseek/deepseek-v4-pro:high");
 
 		// A provider the bundled catalog does not know (custom gateway) is
 		// left untouched — the bundle cannot judge it.
 		service.upsert({ id: "custom", name: "Custom", model: "mock/one" });
-		expect(service.duplicate({ id: "custom" }).model).toBe("mock/one");
+		expect((await service.duplicate({ id: "custom" })).model).toBe("mock/one");
 	});
 
 	it("notifies after a successful identity write", () => {
@@ -678,18 +678,18 @@ describe("BotService avatar photo", () => {
 		expect(service.avatarRead({ id: "marvin" }).dataUrl).toBeNull();
 	});
 
-	it("duplicate carries the photo to the copy", () => {
+	it("duplicate carries the photo to the copy", async () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
 		service.avatarWrite({ id: "marvin", dataUrl: pngUrl });
 		service.upsert({ id: "marvin", name: "Marvin", avatar: "photo" });
-		const copy = service.duplicate({ id: "marvin" });
+		const copy = await service.duplicate({ id: "marvin" });
 		expect(service.avatarRead({ id: copy.id }).dataUrl).toBe(pngUrl);
 		expect(copy.photoDropped).toBeUndefined();
 	});
 
-	it("a photo that cannot be copied drops the token observably instead of dangling", () => {
+	it("a photo that cannot be copied drops the token observably instead of dangling", async () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
@@ -697,7 +697,7 @@ describe("BotService avatar photo", () => {
 		service.upsert({ id: "marvin", name: "Marvin", avatar: "photo" });
 		// The copy's photo path is blocked by a directory where the file goes.
 		mkdirSync(join(botsDir(agentDir), "marvin-copy", "avatar.png"), { recursive: true });
-		const copy = service.duplicate({ id: "marvin" });
+		const copy = await service.duplicate({ id: "marvin" });
 		expect(copy.photoDropped).toBe(true);
 		expect(readBot(copy.id, agentDir)?.avatar).toBeUndefined();
 	});
