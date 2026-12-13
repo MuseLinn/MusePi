@@ -13,7 +13,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { Segmented, t } from "@musepi/client-core";
+import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { setCachedBotPhoto, useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
@@ -151,6 +151,19 @@ function presetChoices(presets: readonly PresetRow[]): BotChoiceOption[] {
  * the create flow (`allowMissing`) may merge over a null: the draft does not
  * exist yet and this write is what brings it into being.
  */
+/** The bot's five code-mode tiers, in picker order. `""` (no tier) is the
+ *  picker's inherit row: the pin stays absent and the global decides. */
+const CODE_MODE_TIERS = ["off", "hybrid", "script", "code-only"] as const;
+
+/** Stored pin → picker value. Legacy booleans migrate with the store's rule
+ *  (true → hybrid, false → off) so a pre-enum record echoes its tier instead
+ *  of collapsing to on/off; anything unrecognized reads as following. */
+function codeModePinOf(value: unknown): string {
+	if (value === true) return "hybrid";
+	if (value === false) return "off";
+	return (CODE_MODE_TIERS as readonly string[]).includes(value as string) ? (value as string) : "";
+}
+
 async function saveIdentity(
 	rpc: BotRpc,
 	botId: string,
@@ -209,15 +222,13 @@ export function BotSettingsDialog({
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
-	/** The identity's code-mode pin, as the store's tri-state: `default` leaves
-	 *  the field ABSENT so the global `bots.codeMode` decides (absent ≠ off —
-	 *  off is its own pin against a global on). Seeded from the stored pin and
-	 *  written only by Confirm, like the other identity fields above; the
-	 *  placement switches below are the immediate-commit exception, and this
-	 *  is not one of them — it rides `bot.upsert`, not `bot.flags`. */
-	const [codeMode, setCodeMode] = useState<"default" | "on" | "off">(
-		bot?.codeMode === undefined ? "default" : bot.codeMode ? "on" : "off",
-	);
+	/** The identity's code-mode pin as a picker value: `""` = follow the
+	 *  global (field absent — absent ≠ off, off is its own tier), otherwise
+	 *  one of {@link CODE_MODE_TIERS}. Seeded from the stored pin (legacy
+	 *  booleans migrated) and written only by Confirm, like the other
+	 *  identity fields; the placement switches below are the immediate-commit
+	 *  exception, and this is not one of them — it rides `bot.upsert`. */
+	const [codeMode, setCodeMode] = useState<string>(() => codeModePinOf(bot?.codeMode));
 	/** The identity's face: a preset id, optionally followed by `:seed`.
 	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
@@ -529,7 +540,7 @@ export function BotSettingsDialog({
 			(model.trim() || "") !== (bot.model ?? "") ||
 			(preset.trim() || "") !== (bot.preset ?? "") ||
 			(workspace.trim() || "") !== (bot.workspace ?? "") ||
-			codeMode !== (bot.codeMode === undefined ? "default" : bot.codeMode ? "on" : "off") ||
+			codeMode !== codeModePinOf(bot.codeMode) ||
 			(nextAvatar || "") !== (bot.avatar ?? "") ||
 			(resolvedColor || "") !== (bot.color ?? "") ||
 			persona.identity !== personaBase.identity ||
@@ -618,11 +629,11 @@ export function BotSettingsDialog({
 					model: model.trim() || undefined,
 					preset: preset.trim() || undefined,
 					workspace: workspace.trim() || undefined,
-					// Tri-state, same "empty means unset" rule: `default` sends
-					// no pin (the spread above already carries the stored one,
-					// so this clears it), `off` sends an explicit false — a
-					// deliberate pin against a global on, not the absence of one.
-					codeMode: codeMode === "on" ? true : codeMode === "off" ? false : undefined,
+					// Five tiers, same "empty means unset" rule: following the
+					// global sends no pin (saveIdentity deletes the key), every
+					// tier sends its explicit enum value — `off` included, as a
+					// deliberate pin against a global non-off default.
+					codeMode: codeMode === "" ? undefined : (codeMode as NonNullable<BotIdentity["codeMode"]>),
 					avatar: nextAvatar || undefined,
 					color: resolvedColor || undefined,
 				},
@@ -954,26 +965,47 @@ export function BotSettingsDialog({
 								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsWorkspaceHint")}</span>
 							</div>
 
-							{/* Code mode is the lane-policy exception, not a tool channel:
-							 *  on=true lifts the bot denylist (goal/task/workflow/
-							 *  send_message/list_agents/check_inbox) and the advisor
-							 *  force-off; `default` leaves the pin ABSENT so the
-							 *  global `bots.codeMode` decides. One hint line carries
-							 *  both halves — what opens, and what this is NOT — because
-							 *  the label alone ("code mode") invites the scripted-
-							 *  orchestration reading. */}
+							{/* Code mode's tiers, DS parity: one dropdown, each tier
+							 *  carrying its one-line consequence in the menu itself —
+							 *  the label alone ("code mode") says nothing about what
+							 *  opens. The inherit row is the follow-global stop; the
+							 *  hint underneath carries the lane-policy half (every
+							 *  non-off tier also lifts the denylist). */}
 							<div className="gui-field gui-bot-settings-row">
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.botCodeModeSection")}</span>
-								<Segmented<"default" | "on" | "off">
+								<BotChoicePicker
+									field="codeMode"
 									value={codeMode}
+									options={[
+										{
+											value: "off",
+											label: t("agents.botCodeModeOff"),
+											description: t("agents.botCodeModeOffDesc"),
+										},
+										{
+											value: "hybrid",
+											label: t("agents.botCodeModeHybrid"),
+											description: t("agents.botCodeModeHybridDesc"),
+										},
+										{
+											value: "script",
+											label: t("agents.botCodeModeScript"),
+											description: t("agents.botCodeModeScriptDesc"),
+										},
+										{
+											value: "code-only",
+											label: t("agents.botCodeModeCodeOnly"),
+											description: t("agents.botCodeModeCodeOnlyDesc"),
+										},
+									]}
 									onChange={setCodeMode}
+									inheritLabel={t("agents.botCodeModeDefault")}
+									inheritDescription={t("agents.botCodeModeDefaultDesc")}
+									placeholder={t("agents.botCodeModeDefault")}
+									searchPlaceholder={t("agents.botCodeModeSection")}
+									emptyLabel={t("agents.botCodeModeSection")}
 									ariaLabel={t("agents.botCodeModeSection")}
 									disabled={busy}
-									options={[
-										{ value: "default", label: t("agents.botCodeModeDefault") },
-										{ value: "on", label: t("agents.botCodeModeOn") },
-										{ value: "off", label: t("agents.botCodeModeOff") },
-									]}
 								/>
 								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botCodeModeDesc")}</span>
 							</div>

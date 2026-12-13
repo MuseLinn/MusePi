@@ -3,8 +3,17 @@ import type { SettingsKey } from "../zh-CN/settings.js";
 export const settings = {
 	// ── Schema-label entries (mirrors of the zh-CN additions) ──
 	"Bot code mode (default)": "Bot code mode (default)",
-	"Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.":
-		"Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.",
+	"Default code-mode tier for bots that do not pin their own: off = bot-lane denylist applies; hybrid = full coding toolset plus the run_code script channel; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. Legacy boolean values migrate true→hybrid, false→off.":
+		"Default code-mode tier for bots that do not pin their own: off = bot-lane denylist applies; hybrid = full coding toolset plus the run_code script channel; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. Legacy boolean values migrate true→hybrid, false→off.",
+	Hybrid: "Hybrid",
+	Script: "Script",
+	"Code only": "Code only",
+	"Call tools directly, one by one": "Call tools directly, one by one",
+	"Direct calls alongside run_code; MCP tools run inside scripts":
+		"Direct calls alongside run_code; MCP tools run inside scripts",
+	"Orchestrate tools via run_code; interactive tools stay direct":
+		"Orchestrate tools via run_code; interactive tools stay direct",
+	"Every visible tool runs inside run_code": "Every visible tool runs inside run_code",
 	"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows, macOS, or Linux/X11)":
 		"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows, macOS, or Linux/X11)",
 	"Word replacements": "Word replacements",

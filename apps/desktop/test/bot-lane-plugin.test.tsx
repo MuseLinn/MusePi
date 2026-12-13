@@ -1425,8 +1425,8 @@ describe("BotSettingsDialog", () => {
 		// the identity's stored value, which is the whole point — a bot's model is
 		// a catalog identity, so the field must not accept a typed spelling.
 		const pickers = [...container.ownerDocument.querySelectorAll<HTMLElement>("[data-bot-picker]")];
-		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset"]);
-		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset"]);
+		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset", "codeMode"]);
+		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", ""]);
 	});
 
 	it("keeps look editing off the settings form and uses the shared field language", async () => {
@@ -1587,7 +1587,7 @@ describe("BotSettingsDialog", () => {
 		expect(cancel?.classList.contains("gui-btn-primary")).toBe(false);
 	});
 
-	it("code mode echoes an absent pin as Default (follow the global)", async () => {
+	it("code mode echoes an absent pin as Follow (global default)", async () => {
 		const rpc = {
 			request: async (method: string) => {
 				if (method === "bot.get") return fullIdentity({ id: "marvin" });
@@ -1601,52 +1601,17 @@ describe("BotSettingsDialog", () => {
 				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
 			</PromptProvider>,
 		);
-		const seg = document.querySelector<HTMLElement>(".gui-bot-settings-row .gui-seg")!;
-		const checked = [...seg.querySelectorAll<HTMLElement>(".gui-seg-item")].filter(
-			b => b.getAttribute("aria-checked") === "true",
-		);
-		expect(checked.map(b => b.textContent?.trim())).toEqual([t("agents.botCodeModeDefault")]);
+		const trigger = document.querySelector<HTMLElement>("[data-bot-picker='codeMode']")!;
+		expect(trigger !== null).toBe(true);
+		// value "" 是 picker 的 inherit 语义：字段缺席、跟随全局。
+		expect(trigger.dataset.botPickerValue).toBe("");
+		expect(trigger.textContent).toContain(t("agents.botCodeModeDefault"));
 	});
 
-	it("code mode writes an explicit false when Off is picked from no pin", async () => {
-		const calls: Array<{ method: string; params: unknown }> = [];
-		const rpc = {
-			request: async (method: string, params: unknown) => {
-				calls.push({ method, params });
-				if (method === "bot.get") return fullIdentity({ id: "marvin" });
-				if (method === "models.listAvailable") return [];
-				if (method === "presets.list") return { modes: [] };
-				return { ok: true };
-			},
-		};
-		await mount(
-			<PromptProvider>
-				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
-			</PromptProvider>,
-		);
-		const seg = document.querySelector<HTMLElement>(".gui-bot-settings-row .gui-seg")!;
-		const pickOff = [...seg.querySelectorAll<HTMLElement>(".gui-seg-item")].find(
-			b => b.textContent?.trim() === t("agents.botCodeModeOff"),
-		)!;
-		await click(pickOff);
-		await flush(4);
-		// 分段点击后脏状态必须亮起确认钮，否则再长的等待也点不动 Save。
-		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
-			button => button.textContent?.trim() === t("settings.confirm"),
-		)!;
-		expect((save as HTMLButtonElement).disabled).toBe(false);
-		await click(save);
-		await flush(6);
-		const upsert = calls.find(call => call.method === "bot.upsert");
-		expect(upsert).toBeTruthy();
-		// 无 pin 时选「关闭」必须写显式 false（对冲全局开启），不是删字段。
-		expect((upsert!.params as Record<string, unknown>).codeMode).toBe(false);
-	});
-
-	it("code mode echoes a stored off pin as Off, not Default", async () => {
+	it("code mode echoes a legacy true pin as Hybrid", async () => {
 		const rpc = {
 			request: async (method: string) => {
-				if (method === "bot.get") return fullIdentity({ id: "marvin", codeMode: false });
+				if (method === "bot.get") return fullIdentity({ id: "marvin" });
 				if (method === "models.listAvailable") return [];
 				if (method === "presets.list") return { modes: [] };
 				return { ok: true };
@@ -1656,25 +1621,62 @@ describe("BotSettingsDialog", () => {
 			<PromptProvider>
 				<BotSettingsDialog
 					rpc={rpc as never}
-					bot={fullIdentity({ id: "marvin", codeMode: false })}
+					bot={
+						{ ...fullIdentity({ id: "marvin" }), codeMode: true as unknown as BotIdentity["codeMode"] } as never
+					}
 					open
 					onClose={() => {}}
 				/>
 			</PromptProvider>,
 		);
-		const seg = document.querySelector<HTMLElement>(".gui-bot-settings-row .gui-seg")!;
-		const checked = [...seg.querySelectorAll<HTMLElement>(".gui-seg-item")].filter(
-			b => b.getAttribute("aria-checked") === "true",
-		);
-		expect(checked.map(b => b.textContent?.trim())).toEqual([t("agents.botCodeModeOff")]);
+		const trigger = document.querySelector<HTMLElement>("[data-bot-picker='codeMode']")!;
+		// store 迁移规则 true→hybrid：旧盘面布尔回显混合，不是笼统的「开」。
+		expect(trigger.dataset.botPickerValue).toBe("hybrid");
+		expect(trigger.textContent).toContain(t("agents.botCodeModeHybrid"));
 	});
+
+	for (const tier of ["off", "hybrid", "script", "code-only"] as const) {
+		it(`code mode writes the "${tier}" tier verbatim`, async () => {
+			const calls: Array<{ method: string; params: unknown }> = [];
+			const rpc = {
+				request: async (method: string, params: unknown) => {
+					calls.push({ method, params });
+					if (method === "bot.get") return fullIdentity({ id: "marvin" });
+					if (method === "models.listAvailable") return [];
+					if (method === "presets.list") return { modes: [] };
+					return { ok: true };
+				},
+			};
+			await mount(
+				<PromptProvider>
+					<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
+				</PromptProvider>,
+			);
+			await click(document.querySelector<HTMLElement>("[data-bot-picker='codeMode']")!);
+			await flush(4);
+			const row = document.querySelector<HTMLElement>(`[data-bot-picker-row][data-bot-picker-value='${tier}']`);
+			expect(row !== null).toBe(true);
+			await click(row!);
+			await flush(4);
+			const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+				button => button.textContent?.trim() === t("settings.confirm"),
+			)!;
+			expect((save as HTMLButtonElement).disabled).toBe(false);
+			await click(save);
+			await flush(6);
+			const upsert = calls.find(call => call.method === "bot.upsert");
+			expect(upsert).toBeTruthy();
+			// 显式档位（含 off）原样落盘：off 是对冲全局的 pin，不是删字段。
+			expect((upsert!.params as Record<string, unknown>).codeMode).toBe(tier);
+		});
+	}
 
 	it("code mode back to following the global clears the pin", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
 				calls.push({ method, params });
-				if (method === "bot.get") return fullIdentity({ id: "marvin", codeMode: true });
+				if (method === "bot.get") return fullIdentity({ id: "marvin", codeMode: "script" });
 				if (method === "models.listAvailable") return [];
 				if (method === "presets.list") return { modes: [] };
 				return { ok: true };
@@ -1684,18 +1686,18 @@ describe("BotSettingsDialog", () => {
 			<PromptProvider>
 				<BotSettingsDialog
 					rpc={rpc as never}
-					bot={fullIdentity({ id: "marvin", codeMode: true })}
+					bot={fullIdentity({ id: "marvin", codeMode: "script" })}
 					open
 					onClose={() => {}}
 				/>
 			</PromptProvider>,
 		);
-		const seg = document.querySelector<HTMLElement>(".gui-bot-settings-row .gui-seg")!;
-		expect(seg !== null).toBe(true);
-		const pickDefault = [...seg.querySelectorAll<HTMLElement>(".gui-seg-item")].find(
-			b => b.textContent?.trim() === t("agents.botCodeModeDefault"),
-		)!;
-		await click(pickDefault);
+		await click(document.querySelector<HTMLElement>("[data-bot-picker='codeMode']")!);
+		await flush(4);
+		const inheritRow = document.querySelector<HTMLElement>("[data-bot-picker-kind='inherit']")!;
+		expect(inheritRow !== null).toBe(true);
+		await click(inheritRow);
+		await flush(4);
 		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
 			button => button.textContent?.trim() === t("settings.confirm"),
 		)!;

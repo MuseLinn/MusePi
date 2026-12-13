@@ -595,10 +595,18 @@ export const SETTINGS_SCHEMA = {
 			description:
 				"Default code-mode tier for bots that do not pin their own: off = bot-lane denylist applies; hybrid = full coding toolset plus the run_code script channel; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. Legacy boolean values migrate true→hybrid, false→off.",
 			options: [
-				{ value: "off", label: "Off" },
-				{ value: "hybrid", label: "Hybrid" },
-				{ value: "script", label: "Script" },
-				{ value: "code-only", label: "Code only" },
+				{ value: "off", label: "Off", description: "Call tools directly, one by one" },
+				{
+					value: "hybrid",
+					label: "Hybrid",
+					description: "Direct calls alongside run_code; MCP tools run inside scripts",
+				},
+				{
+					value: "script",
+					label: "Script",
+					description: "Orchestrate tools via run_code; interactive tools stay direct",
+				},
+				{ value: "code-only", label: "Code only", description: "Every visible tool runs inside run_code" },
 			],
 		},
 	},
