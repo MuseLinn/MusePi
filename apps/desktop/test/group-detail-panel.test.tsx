@@ -73,8 +73,8 @@ describe("GroupDetailPanel (group room)", () => {
 		expect(text).toContain("核对发布清单");
 		expect(text).toContain("写发布说明");
 		// No todo editor: the list is read-only here.
-		expect(container.querySelector("input")).toBeNull();
-		expect(container.querySelector("textarea")).toBeNull();
+		expect(container.querySelector("input") === null).toBe(true);
+		expect(container.querySelector("textarea") === null).toBe(true);
 		// Admin badge on Leo's row, member role on Hagen's.
 		const rows = [...container.querySelectorAll<HTMLElement>("[data-group-detail-member]")];
 		expect(rows).toHaveLength(3);
@@ -174,7 +174,7 @@ describe("GroupDetailPanel (DM room)", () => {
 		);
 		const text = container.textContent ?? "";
 		expect(text).toContain("随叫随到");
-		expect(container.querySelector("[data-group-detail-goal-entry]")).toBeNull();
+		expect(container.querySelector("[data-group-detail-goal-entry]") === null).toBe(true);
 		expect(text).not.toContain("Q3 发布检查清单");
 		expect(text).not.toContain("核对发布清单");
 		expect(text).not.toContain("写发布说明");

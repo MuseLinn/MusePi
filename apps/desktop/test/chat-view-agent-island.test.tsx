@@ -329,9 +329,9 @@ describe("agent island", () => {
 				?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
 			island?.focus();
 		});
-		expect(island?.querySelector(".gui-agent-role-tag")).toBeNull();
-		expect(host.querySelector('[data-pod="group-goal"]')).toBeNull();
-		expect(host.querySelector('[data-pod="works"]')).toBeNull();
+		expect(island?.querySelector(".gui-agent-role-tag") === null).toBe(true);
+		expect(host.querySelector('[data-pod="group-goal"]') === null).toBe(true);
+		expect(host.querySelector('[data-pod="works"]') === null).toBe(true);
 		expect(island?.querySelector(".gui-agent-island-name")?.textContent).toBe("我 ↔ Leo");
 		expect(host.querySelector("[data-bot-dm-capsule]") !== null).toBe(true);
 		await unmount();

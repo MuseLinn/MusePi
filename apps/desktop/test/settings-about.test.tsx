@@ -46,6 +46,6 @@ describe("AboutSettingsPage", () => {
 		expect(
 			[...container.querySelectorAll("button")].some(b => (b.textContent ?? "").includes(t("settings.check"))),
 		).toBe(true);
-		expect(container.querySelector("[data-setting-key]")).toBeNull();
+		expect(container.querySelector("[data-setting-key]") === null).toBe(true);
 	});
 });

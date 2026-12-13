@@ -60,7 +60,7 @@ describe("RoomSettingsPane faces", () => {
 		expect(heroFaces.length).toBe(2);
 		expect(heroFaces[0]?.querySelector(".gui-agent-avatar-photo-fallback")?.textContent).toBe("H");
 		expect(heroFaces[0]?.querySelector(".gui-agent-avatar")?.getAttribute("style") ?? "").toContain("--bot-tint");
-		expect(heroFaces[1]?.querySelector(".gui-agent-avatar-photo-fallback")).toBeNull();
+		expect(heroFaces[1]?.querySelector(".gui-agent-avatar-photo-fallback") === null).toBe(true);
 	});
 
 	it("member rows render the candidate's chosen preset face", async () => {
@@ -68,6 +68,6 @@ describe("RoomSettingsPane faces", () => {
 		const hagenRow = container.querySelector('[data-member="hagen"]');
 		const leoRow = container.querySelector('[data-member="leo"]');
 		expect(hagenRow?.querySelector(".gui-agent-avatar-photo-fallback")?.textContent).toBe("H");
-		expect(leoRow?.querySelector(".gui-agent-avatar-photo-fallback")).toBeNull();
+		expect(leoRow?.querySelector(".gui-agent-avatar-photo-fallback") === null).toBe(true);
 	});
 });

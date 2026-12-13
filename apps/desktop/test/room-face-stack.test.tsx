@@ -109,7 +109,7 @@ describe("faceLayoutFor", () => {
 		// The chosen tint rides the avatar wrapper style.
 		expect(faces[0]?.querySelector(".gui-agent-avatar")?.getAttribute("style") ?? "").toContain("--bot-tint");
 		// No chosen face: the seeded orb path, no photo fallback.
-		expect(faces[1]?.querySelector(".gui-agent-avatar-photo-fallback")).toBeNull();
+		expect(faces[1]?.querySelector(".gui-agent-avatar-photo-fallback") === null).toBe(true);
 	});
 
 	it("renders preset faces in a group stack too, not only in private chat", async () => {

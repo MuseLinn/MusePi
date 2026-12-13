@@ -171,7 +171,7 @@ describe("BotAppearancePicker", () => {
 		// cells; with no photo upload the tools row does not render at all.
 		expect(random?.closest(".gui-bot-colors-dots")).toBeTruthy();
 		expect(palette?.closest(".gui-bot-colors-dots")).toBeTruthy();
-		expect(tools).toBeNull();
+		expect(tools === null).toBe(true);
 		expect(random?.closest(".gui-bot-look-actions") === null).toBe(true);
 		expect(container.querySelector(".gui-bot-look-actions") === null).toBe(true);
 		expect(random?.classList.contains("gui-bot-color-tool")).toBe(true);

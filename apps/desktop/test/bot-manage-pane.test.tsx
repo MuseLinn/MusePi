@@ -211,7 +211,7 @@ describe("BotManagePane", () => {
 		};
 		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: "mock/alpha" }} />);
 		await flush(10);
-		expect(container.querySelector("[data-bot-manage-thinking]")).toBeNull();
+		expect(container.querySelector("[data-bot-manage-thinking]") === null).toBe(true);
 	});
 
 	it("opens the workspace editor as a pane page from the home row", async () => {
