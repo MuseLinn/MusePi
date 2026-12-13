@@ -37,8 +37,7 @@ class FakeAgent implements Agent {
 		};
 	}
 
-	async newSession(params: { cwd?: string; mcpServers?: unknown }) {
-		this.#seenMcpServers = params.mcpServers;
+	async newSession(_params: { cwd?: string; mcpServers?: unknown }) {
 		return { sessionId: this.#sessionId };
 	}
 

@@ -164,7 +164,7 @@ export async function listAllPresets(deps: ListAllPresetsDeps): Promise<PresetSu
 export function presetUsableIn(rows: readonly PresetSummaryRow[], presetId: string | undefined): boolean {
 	if (!presetId) return true;
 	const row = rows.find(candidate => candidate.id === presetId);
-	return row?.usable;
+	return row?.usable ?? false;
 }
 
 export class PresetsService implements DaemonService {
