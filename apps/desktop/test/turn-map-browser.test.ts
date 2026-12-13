@@ -107,11 +107,29 @@ async function open(shape: "linear" | "nested", turns = 3): Promise<void> {
 	// button hit there. That contract is a MOUSE contract (hover reveals,
 	// resting state intercepts nothing), so the fixture pins the desktop
 	// media instead of inheriting whatever the runner defaults to.
+	//
+	// `page.emulate({isMobile:false})` alone does NOT flip the media on CI's
+	// headless Chrome (measured: matchMedia still reports hover:none after
+	// it — device-metrics emulation only). The flip that actually works is
+	// the touch flag: `Emulation.setTouchEmulationEnabled(false)` (with the
+	// media features sent too, for Chrome builds that honor them). The
+	// P1-4 cases assert the pinned values before measuring, so a future
+	// runner where the pin silently stops working fails on the environment
+	// line instead of the opacity line.
 	await page.emulate({
 		viewport: { width: 1100, height: 800, deviceScaleFactor: 1, isMobile: false, hasTouch: false },
 		userAgent:
 			"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
 	});
+	const cdp = await page.createCDPSession();
+	await cdp.send("Emulation.setEmulatedMedia", {
+		features: [
+			{ name: "hover", value: "hover" },
+			{ name: "pointer", value: "fine" },
+		],
+	});
+	await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false }).catch(() => {});
+	await cdp.detach().catch(() => {});
 	pageErrors = [];
 	page.on("pageerror", (error: unknown) => pageErrors.push(String(error)));
 	await page.setContent(
@@ -411,6 +429,15 @@ describe("P1-2 — keyboard traversal is reachable and works", () => {
 describe("P1-4 — hidden actions do not intercept clicks", () => {
 	test("with the pointer away, a point over the actions area resolves to the card", async () => {
 		await open("linear");
+		// Environment self-check: the desktop pin in open() must actually hold
+		// on this runner; if the media flipped back to touch values the
+		// assertions below would blame the CSS for the harness's doing.
+		const media = await page.evaluate(() => ({
+			hoverHover: matchMedia("(hover: hover)").matches,
+			pointerFine: matchMedia("(pointer: fine)").matches,
+		}));
+		expect(media.hoverHover).toBe(true);
+		expect(media.pointerFine).toBe(true);
 		const probe = await page.evaluate(() => {
 			const card = document.querySelector<HTMLElement>(".tm-node")!;
 			const actions = card.querySelector<HTMLElement>(".tm-card-actions")!;
@@ -434,6 +461,12 @@ describe("P1-4 — hidden actions do not intercept clicks", () => {
 
 	test("a pointer press on a hidden action's centre reaches the card, not the button", async () => {
 		await open("linear");
+		const media = await page.evaluate(() => ({
+			hoverHover: matchMedia("(hover: hover)").matches,
+			pointerFine: matchMedia("(pointer: fine)").matches,
+		}));
+		expect(media.hoverHover).toBe(true);
+		expect(media.pointerFine).toBe(true);
 		// Aim at a SPECIFIC button's centre. The strip's own centre is the 2px gap
 		// between buttons, so a click there resolves to the strip and lands on the
 		// card whether or not the buttons intercept — a guard that cannot fail.
