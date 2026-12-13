@@ -6,7 +6,7 @@ name: Warm bazel disk cache
 # every action on ubuntu-22.04), so seed the disk cache from the same image
 # PR jobs run on. Runs the full hosted action set — Rust validation (test,
 # clippy, rustfmt) plus the native addons — so one exact-key archive covers
-# both rust_validate and native_addons for this source generation. The v3
+# the merged native_addons_x64 job for this source generation. The v3
 # key embeds a crates/** source fingerprint, so a native change on main
 # means an exact miss: the build seeds from the previous generation via the
 # config-scoped prefix and the refreshed archive is saved. An exact hit
@@ -52,22 +52,22 @@ jobs:
            uses: ./.github/actions/bazel-cache
            with:
               scope: linux
-         # Invocation set mirrors the hosted CI jobs (rust_validate +
-         # native_addons) so the saved archive serves both.
+         # Invocation set mirrors the hosted CI jobs (native_addons_x64's
+         # validation + addon steps) so the saved archive serves it.
          - name: Rust tests
            run: |
               set -euo pipefail
               if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 65536 ]; then ulimit -Sn 65536 || true; fi
-              # Mirrors ci.yml rust_validate's invocation set. The kill-builtin
+              # Mirrors ci.yml native_addons_x64's invocation set. The kill-builtin
               # signal test is a known Linux flake (upstream v17.2.12 sync
               # platform bug; passes on macOS) and is skipped there — this skip
               # must match, or the seeded pi-shell test action key diverges and
-              # the archive never covers rust_validate's run.
+              # the archive never covers the merged job's run.
               bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" test //crates/... \
                 --test_arg=--skip=shell::tests::kill_builtin_signals_every_process_in_a_jobspec_pipeline
-         # Clippy scopes mirror ci.yml rust_validate exactly — strict/default
+         # Clippy scopes mirror ci.yml native_addons_x64 exactly — strict/default
          # split plus the clippy-ported pi-builtins config — so the seeded
-         # archive covers every clippy action rust_validate re-queries.
+         # archive covers every clippy action the merged job re-queries.
          - name: Clippy (workspace lint policy on opted-in crates)
            run: |
               bazelisk query "kind('rust_library|rust_shared_library', //crates/pi-ast/... + //crates/pi-iso/... + //crates/pi-natives/... + //crates/pi-shell/... + //crates/pi-voice/... + //crates/pi-walker/...)" \

@@ -209,7 +209,7 @@ jobs:
               rm -f "$changed"
 
    check:
-      name: Lint, type check & web build
+      name: Type check & web build
       runs-on: ubuntu-22.04
       # The workspace type check now includes 68 plugin projects; the cold
       # host build plus every package's own program is the long pole.
@@ -218,7 +218,12 @@ jobs:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
          - uses: ./.github/actions/bun-install
          - name: Type check workspace
-           run: bun run ci:check:full
+           # Split from `check:tools` (see check_lint): `ci:check:full` ran
+           # the ~40 serial tool scripts and the tsgo/workspace checks in one
+           # job; they share nothing but the checkout, so they now overlap.
+           run: |
+              bunx tsgo -b packages/coding-agent/tsconfig.plugin-host.json
+              bun run --sequential --workspaces --if-present check
          # The gate's own `needs` list is a contract: a new job that is not wired
          # into `CI required` would leave it unguarded, so the contract test runs
          # here rather than only locally.
@@ -226,6 +231,19 @@ jobs:
            run: bun test scripts/ci-contract.test.ts
          - name: Build collab web
            run: bun run collab:web:build
+
+   # The ~40 serial static-check scripts (`check:tools`): biome + docs/guards
+   # scripts. Always runs, like `check` — a skipped lint must never read as a
+   # pass (ci-contract's always-run set and required_checks.py enforce it).
+   check_lint:
+      name: Static checks (tools lint)
+      runs-on: ubuntu-22.04
+      timeout-minutes: 30
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - uses: ./.github/actions/bun-install
+         - name: Tool lint chain (biome + check:* scripts)
+           run: bun run check:tools
 
    # Static documentation gates plus the recovery protocol models. Both are
    # independent of the native/build fan-out and cheap enough to run on every
@@ -263,72 +281,31 @@ jobs:
          - name: TLA+ model checks
            run: bun run test:tla
 
-   # Rust validation runs before merge as well as on main and release, using
-   # the same hosted bazel cache as the x64 addon build.
-   rust_validate:
-      name: Validate Rust workspace (bazel)
-      needs: [changes]
-      if: needs.changes.outputs.rust == 'true'
-      runs-on: ubuntu-22.04
-      steps:
-         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-         - id: cache
-           uses: ./.github/actions/bazel-cache
-           with:
-              scope: linux
-         - name: Rust tests
-           # The ulimit guard runs in the step that launches the bazel server
-           # (limits are per-process and the server persists across steps).
-           # Known failure: kill_builtin_signals_every_process_in_a_jobspec_pipeline
-           # fails on Linux (passes on macOS) — upstream v17.2.12 sync platform
-           # bug, tracked separately; excluded here until fixed.
-           run: |
-              if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 65536 ]; then ulimit -Sn 65536 || true; fi
-              bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" test //crates/... \
-                --test_arg=--skip=shell::tests::kill_builtin_signals_every_process_in_a_jobspec_pipeline
-         # Clippy scope mirrors `cargo clippy --workspace` (libraries only, no
-         # test targets) plus the strict/default split: crates with
-         # `[lints] workspace = true` get the workspace policy, the vendored
-         # brush-core fork is exempt (same as run-rs-task.ts's cargo excludes).
-         # pi-builtins allows every clippy group in its own manifest (ported
-         # brush/uutils/jaq code) but is still held to zero rustc warnings;
-         # cargo honors that via `[lints]`, bazel via the clippy-ported config.
-         - name: Clippy (workspace lint policy on opted-in crates)
-           run: |
-              bazelisk query "kind('rust_library|rust_shared_library', //crates/pi-ast/... + //crates/pi-iso/... + //crates/pi-natives/... + //crates/pi-shell/... + //crates/pi-voice/... + //crates/pi-walker/...)" \
-                | xargs bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build --config=clippy-strict --
-         - name: Clippy (default lints elsewhere)
-           run: |
-              bazelisk query "kind('rust_library|rust_shared_library', //crates/... - (//crates/pi-ast/... + //crates/pi-iso/... + //crates/pi-natives/... + //crates/pi-shell/... + //crates/pi-voice/... + //crates/pi-walker/...) - //crates/pi-builtins/... - //crates/vendor/brush-core/...)" \
-                | xargs bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build --config=clippy --
-         - name: Clippy (manifest allows on ported pi-builtins)
-           run: |
-              bazelisk query "kind('rust_library|rust_shared_library', //crates/pi-builtins/...)" \
-                | xargs bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build --config=clippy-ported --
-         - name: Rustfmt
-           run: bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build --config=rustfmt //crates/...
-
    # `cargo` is what developers run locally (`bun run check:rs`, `cargo test`),
    # and CI ran none of it: the bazel jobs above build the same crates through
    # their own toolchain, so a `cfg(target_os = "macos")` branch stayed untyped
-   # until a release darwin build compiled it. Two gaps close here:
+   # until a release darwin build compiled it. The gap this job closes:
    #
-   # 1. `cargo check` never links, so the darwin target type-checks on this
-   #    Linux runner. The dependencies that build native code for the target
-   #    from their build scripts still need the macOS SDK (`cc` for zstd-sys,
-   #    pcre2-sys and ring, `cmake` for the opus inside webrtc), so
-   #    `scripts/run-rs-task.ts` resolves those drivers to `true` for the
-   #    darwin target only: the build scripts finish, nothing is compiled, and
-   #    nothing links it. The gate therefore covers darwin-only Rust, not darwin
-   #    native objects — the release darwin leg compiles those for real.
-   # 2. The `desktop::` suite on Linux had never run in CI at all; it does not
-   #    need a display on the headless host.
+   # `cargo check` never links, so the darwin target type-checks on this
+   # Linux runner. The dependencies that build native code for the target
+   # from their build scripts still need the macOS SDK (`cc` for zstd-sys,
+   # pcre2-sys and ring, `cmake` for the opus inside webrtc), so
+   # `scripts/run-rs-task.ts` resolves those drivers to `true` for the
+   # darwin target only: the build scripts finish, nothing is compiled, and
+   # nothing links it. The gate therefore covers darwin-only Rust, not darwin
+   # native objects — the release darwin leg compiles those for real.
+   #
+   # The former Linux `desktop::` cargo leg is gone: `bazel test //crates/...`
+   # runs pi_natives_test over the same crate with cfg(test), desktop module
+   # included (target-list audited 2026-12 — `cargo test -p pi-natives --lib
+   # desktop::` is a strict subset). What cargo uniquely still proves here is
+   # manifest/feature resolution for the darwin target.
    #
    # Cold cost is the one-time dependency graph: roughly 5 min for the darwin
-   # check (metadata only, no C objects) plus 7 min to build and link the Linux
-   # test binary. The registry cache below only removes the download.
+   # check (metadata only, no C objects). The registry cache below only
+   # removes the download.
    rust_platform_check:
-      name: Cargo check (macOS target) & desktop tests
+      name: Cargo check (macOS target)
       needs: [changes]
       if: needs.changes.outputs.rust == 'true'
       runs-on: ubuntu-22.04
@@ -351,33 +328,78 @@ jobs:
               restore-keys: cargo-${{ runner.os }}-
          - name: Type check the macOS target
            # The C-toolchain stubs that make this possible are exported by
-           # `scripts/run-rs-task.ts` to this command only; the Linux native
-           # step below runs with the plain environment.
+           # `scripts/run-rs-task.ts` to this command only.
            run: bun scripts/run-rs-task.ts check:rs:darwin
-         - name: Desktop suite on Linux
-           run: bun scripts/run-rs-task.ts check:rs:desktop
 
    # PRs and main build the linux-x64 pair locally; fork runs restore the
    # default-branch bazel cache. Main additionally builds the platforms needed
    # by release artifacts. TS jobs depend only on the x64 artifact, not the
    # slower cross-platform release aggregate.
+   #
+   # This job also carries Rust validation (formerly the separate
+   # `rust_validate` job): one runner, one bazel cache restore, and the
+   # test/clippy compiles warm the disk cache the addon build then reuses
+   # (the reverse order — addon first — would leave test/clippy cold). The
+   # three clippy configs keep separate analyses by design (different lint
+   # flags are different action keys; sharing is in the compiled deps).
+   # The rust steps run only when the rust surface changed; the addon steps
+   # only when a test surface did — the job-level `if` is their union.
    native_addons_x64:
-      name: Build native addons (x64 gnu)
+      name: Validate Rust & build native addons (x64 gnu)
       needs: [changes]
       # Every test bucket links these addons, so the build runs whenever any
       # surface that has a suite changed. A mobile-only change has none.
-      if: ${{ needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true' }}
+      # The rust surface alone also runs the job (validation steps only).
+      if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true' }}
       runs-on: ubuntu-22.04
       # Bound a wedged build so it cannot occupy the main concurrency group for
-      # the 6h Actions default. The slowest observed addon leg took 22-27 min.
-      timeout-minutes: 60
+      # the 6h Actions default. The slowest observed addon leg took 22-27 min;
+      # validation + addon sequential needs more headroom than either alone.
+      timeout-minutes: 90
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
          - id: cache
            uses: ./.github/actions/bazel-cache
            with:
               scope: linux
+         - name: Rust tests
+           if: needs.changes.outputs.rust == 'true'
+           # The ulimit guard runs in the step that launches the bazel server
+           # (limits are per-process and the server persists across steps).
+           # Known failure: kill_builtin_signals_every_process_in_a_jobspec_pipeline
+           # fails on Linux (passes on macOS) — upstream v17.2.12 sync platform
+           # bug, tracked separately; excluded here until fixed.
+           run: |
+              if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 65536 ]; then ulimit -Sn 65536 || true; fi
+              bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" test //crates/... \
+                --test_arg=--skip=shell::tests::kill_builtin_signals_every_process_in_a_jobspec_pipeline
+         # Clippy scope mirrors `cargo clippy --workspace` (libraries only, no
+         # test targets) plus the strict/default split: crates with
+         # `[lints] workspace = true` get the workspace policy, the vendored
+         # brush-core fork is exempt (same as run-rs-task.ts's cargo excludes).
+         # pi-builtins allows every clippy group in its own manifest (ported
+         # brush/uutils/jaq code) but is still held to zero rustc warnings;
+         # cargo honors that via `[lints]`, bazel via the clippy-ported config.
+         - name: Clippy (workspace lint policy on opted-in crates)
+           if: needs.changes.outputs.rust == 'true'
+           run: |
+              bazelisk query "kind('rust_library|rust_shared_library', //crates/pi-ast/... + //crates/pi-iso/... + //crates/pi-natives/... + //crates/pi-shell/... + //crates/pi-voice/... + //crates/pi-walker/...)" \
+                | xargs bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build --config=clippy-strict --
+         - name: Clippy (default lints elsewhere)
+           if: needs.changes.outputs.rust == 'true'
+           run: |
+              bazelisk query "kind('rust_library|rust_shared_library', //crates/... - (//crates/pi-ast/... + //crates/pi-iso/... + //crates/pi-natives/... + //crates/pi-shell/... + //crates/pi-voice/... + //crates/pi-walker/...) - //crates/pi-builtins/... - //crates/vendor/brush-core/...)" \
+                | xargs bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build --config=clippy --
+         - name: Clippy (manifest allows on ported pi-builtins)
+           if: needs.changes.outputs.rust == 'true'
+           run: |
+              bazelisk query "kind('rust_library|rust_shared_library', //crates/pi-builtins/...)" \
+                | xargs bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build --config=clippy-ported --
+         - name: Rustfmt
+           if: needs.changes.outputs.rust == 'true'
+           run: bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build --config=rustfmt //crates/...
          - name: Build native addons (x64 gnu)
+           if: ${{ needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true' }}
            run: |
               set -eo pipefail
               if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 65536 ]; then ulimit -Sn 65536 || true; fi
@@ -392,7 +414,7 @@ jobs:
          # thousands of actions is the failure mode that made CI slow — make
          # it visible in the run summary instead of discovering it weeks in.
          - name: Report bazel cache stats
-           if: github.event_name != 'pull_request'
+           if: ${{ github.event_name != 'pull_request' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
            shell: bash
            run: |
               # Bazel runs with --color=yes (config=ci); strip ANSI before
@@ -402,6 +424,7 @@ jobs:
               echo "::notice title=Bazel build summary::${summary:-no process summary found}"
 
          - name: Upload native addon artifacts
+           if: ${{ needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true' }}
            uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
            with:
               name: native-addons-x64
@@ -839,8 +862,8 @@ jobs:
          [
             changes,
             check,
+            check_lint,
             docs_spec,
-            rust_validate,
             rust_platform_check,
             native_addons_x64,
             native_addons,
@@ -869,7 +892,7 @@ jobs:
    release_gate:
       name: Release validation gate
       if: ${{ needs.release_metadata.outputs.is-release == 'true' && !cancelled() &&
-         needs.rust_validate.result == 'success' &&
+         needs.native_addons_x64.result == 'success' &&
          needs.rust_platform_check.result == 'success' &&
          needs.native_addons.result == 'success' &&
          needs.test_workspace.result == 'success' &&
@@ -881,8 +904,8 @@ jobs:
          needs.test_coding_agent_runtime.result == 'success' &&
          needs.test_coding_agent_native.result == 'success' &&
          needs.test_smoke.result == 'success' && needs.test_desktop_smoke.result == 'success' &&
-         needs.check.result == 'success' && needs.docs_spec.result == 'success' && needs.install_methods.result == 'success' }}
-      needs: [release_metadata, check, docs_spec, rust_validate, rust_platform_check, native_addons, test_workspace, test_client, test_mobile, test_coding_agent_singleton, test_ts_native, test_coding_agent_ui, test_coding_agent_runtime, test_coding_agent_native, test_smoke, test_desktop_smoke, install_methods]
+         needs.check.result == 'success' && needs.check_lint.result == 'success' && needs.docs_spec.result == 'success' && needs.install_methods.result == 'success' }}
+      needs: [release_metadata, check, check_lint, docs_spec, native_addons_x64, rust_platform_check, native_addons, test_workspace, test_client, test_mobile, test_coding_agent_singleton, test_ts_native, test_coding_agent_ui, test_coding_agent_runtime, test_coding_agent_native, test_smoke, test_desktop_smoke, install_methods]
       runs-on: ubuntu-22.04
       steps:
          - run: echo "release validation green"
