@@ -80,6 +80,7 @@ import { type ScheduledTaskHandle, scheduleTaskTool } from "./tools/schedule-tas
 import "./discovery";
 import { createImageUrlServiceFromSettings } from "./blob-broker/service";
 import { wrapStreamFnWithBlobUrlFallback } from "./blob-broker/stream-fallback";
+import type { BotCodeMode } from "./bots/store";
 import { initializeWithSettings } from "./discovery";
 import { discoverBundledPresetPluginPackages } from "./discovery/builtin";
 import { setInvocationConfiguredExtensions, withOmpExtensionRootScope } from "./discovery/omp-extension-roots";
@@ -677,10 +678,11 @@ export interface CreateAgentSessionOptions {
 	botLane?: boolean;
 	/** The bot id when `botLane` is set (per-bot learnings capture). */
 	botId?: string;
-	/** Code-mode execution channel: install `run_code` for this session.
-	 *  Set by the daemon host from the bot's resolved `bots.codeMode`; the
-	 *  lane denylist relief is a separate setting derivation. */
-	codeModeChannel?: boolean;
+	/** Code-mode tier for bot sessions: installs `run_code` and tiers the
+	 *  direct tool set (see session/session-tools.ts). Set by the daemon
+	 *  host from the bot's resolved `bots.codeMode`; the lane denylist
+	 *  relief is a separate setting derivation. */
+	codeMode?: BotCodeMode;
 	/** Display name for the agent in IRC. Default: "main" or "sub". */
 	agentDisplayName?: string;
 	/** Optional shared agent registry for IRC routing. Default: AgentRegistry.global(). */
@@ -2361,7 +2363,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			asyncJobManager: scopedAsyncJobManager,
 			...(options.botLane ? { botLane: true } : {}),
 			...(options.botId ? { botId: options.botId } : {}),
-			...(options.codeModeChannel ? { codeModeChannel: true } : {}),
+			...(options.codeMode ? { codeMode: options.codeMode } : {}),
 		};
 
 		// Wire process-wide internal URL singletons owned by their real classes.
@@ -4744,6 +4746,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			skills,
 			skillWarnings,
 			skillsReloadable: options.skills === undefined,
+			codeMode: options.codeMode,
 			skillsSettings: settings.getGroup("skills"),
 			modelRegistry,
 			toolRegistry,

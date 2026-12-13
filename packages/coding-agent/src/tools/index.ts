@@ -136,10 +136,10 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	ask: AskTool.createIf,
 	debug: DebugTool.createIf,
 	eval: s => new EvalTool(s),
-	// Code-mode channel: only bot sessions whose resolved code mode is on
-	// carry the flag (threaded by the daemon host); every other session
-	// gets no run_code offer at all. See tools/run-code.ts.
-	run_code: s => (s.codeModeChannel === true ? new RunCodeTool(s) : null),
+	// Code-mode channel: only bot sessions whose resolved code mode is
+	// non-off carry the tier (threaded by the daemon host); every other
+	// session gets no run_code offer at all. See tools/run-code.ts.
+	run_code: s => (s.codeMode && s.codeMode !== "off" ? new RunCodeTool(s) : null),
 	github: GithubTool.createIf,
 	glob: s => new GlobTool(s, { rootPathAlias: true }),
 	grep: s => new GrepTool(s),

@@ -51,6 +51,7 @@ interface PendingRun {
 	toolContext?: AgentToolContext;
 	/** Nested-dispatch allowlist from the owning call (`run_code` channel). */
 	toolAllowlist?: ReadonlySet<string>;
+	toolAllowAll?: boolean;
 	resolve(value: { value: unknown }): void;
 	reject(error: Error): void;
 	toolCalls: Map<string, AbortController>;
@@ -138,6 +139,7 @@ export async function executeInVmContext(options: {
 	session: ToolSession;
 	context?: AgentToolContext;
 	toolAllowlist?: ReadonlySet<string>;
+	toolAllowAll?: boolean;
 	localRoots?: Record<string, string>;
 	reset?: boolean;
 	code: string;
@@ -282,6 +284,7 @@ async function runOnce(
 		session: ToolSession;
 		context?: AgentToolContext;
 		toolAllowlist?: ReadonlySet<string>;
+		toolAllowAll?: boolean;
 		localRoots?: Record<string, string>;
 		code: string;
 		filename: string;
@@ -296,6 +299,7 @@ async function runOnce(
 		toolSession: options.session,
 		toolContext: options.context,
 		toolAllowlist: options.toolAllowlist,
+		toolAllowAll: options.toolAllowAll,
 		resolve,
 		reject,
 		toolCalls: new Map(),
@@ -548,6 +552,7 @@ async function handleToolCall(session: JsSession, msg: Extract<WorkerOutbound, {
 			session: pending.toolSession,
 			context: pending.toolContext,
 			toolAllowlist: pending.toolAllowlist,
+			toolAllowAll: pending.toolAllowAll,
 			signal: ctrl.signal,
 			emitStatus: (event: JsStatusEvent) => {
 				trackDeferPhase(pending, event);

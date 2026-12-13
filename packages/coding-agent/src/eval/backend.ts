@@ -25,6 +25,13 @@ export interface ExecutorBackendExecOptions {
 	 */
 	toolAllowlist?: ReadonlySet<string>;
 	/**
+	 * Code-only channel: every registered session tool is callable from the
+	 * script; the eval-internal bridges (`__agent__` etc.) still refuse.
+	 * Mutually exclusive with toolAllowlist in practice; both set = allowlist
+	 * governs non-internal names and internal bridges refuse either way.
+	 */
+	toolAllowAll?: boolean;
+	/**
 	 * Runtime-work budget in milliseconds (the cell's `timeout`). Cancellation is
 	 * driven entirely by `signal`, which the eval tool arms as a watchdog that
 	 * pauses on bridge timeout-control status events and fires a `TimeoutError`

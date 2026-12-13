@@ -1,18 +1,21 @@
 /**
  * `run_code` — the code-mode execution channel for bot sessions.
  *
- * A bot whose code mode resolves on (`bots.codeMode` tri-state, see
+ * A bot whose code mode resolves non-off (`bots.codeMode` tiers, see
  * bots/lane-policy.ts `resolveBotCodeMode`) gets this tool installed; the
  * script runs on the eval JS backend and calls session tools from inside
  * via `await tools.<name>(args)` (alias of the prelude's `tool` proxy).
  *
- * This is the hybrid channel only: direct tool calls keep working exactly
- * as before (run_code never replaces them), and code-only mode is a later
- * batch. Two mappings are kept deliberately separate:
- * - `bots.codeMode` on also lifts the bot-lane denylist (lane-policy) —
+ * This is the hybrid channel: direct tool calls keep working exactly as
+ * before. Tier assembly lives in session/session-tools.ts
+ * (`directToolNamesForMode` below is the single source): hybrid = direct
+ * set untouched; script = the allowlist tools leave the direct set;
+ * code-only = direct set is run_code alone and the bridge lets every
+ * registered tool through. Two mappings are kept deliberately separate:
+ * - `bots.codeMode` non-off also lifts the bot-lane denylist (lane-policy) —
  *   that relief is unchanged by this tool's existence;
- * - the channel itself opens only when the same resolution is on, threaded
- *   into the session as `codeModeChannel` by the daemon host.
+ * - the channel itself opens only when the same resolution is non-off,
+ *   threaded into the session as `codeMode` by the daemon host.
  *
  * Inner calls are NOT a side door: they dispatch through the same
  * session tool registry the agent loop uses, i.e. the same
@@ -30,6 +33,7 @@
  */
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolContext, AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
+import type { BotCodeMode } from "../bots/store";
 import { jsBackend } from "../eval";
 import type { ExecutorBackend, ExecutorBackendResult } from "../eval/backend";
 import { IdleTimeout } from "../eval/idle-timeout";
@@ -64,6 +68,22 @@ export const RUN_CODE_TOOL_ALLOWLIST: readonly string[] = [
 ];
 
 const RUN_CODE_ALLOWLIST_SET: ReadonlySet<string> = new Set(RUN_CODE_TOOL_ALLOWLIST);
+
+/**
+ * The direct (model-facing) tool set for a code-mode tier — the single
+ * source of the assembly split, applied by session/session-tools.ts:
+ * - off/hybrid: untouched (hybrid = direct + script side by side).
+ * - script: program tools leave the direct set; they remain callable
+ *   inside run_code scripts, everything else stays direct.
+ * - code-only: run_code is the only direct tool.
+ * `apply_patch` is edit's wire alias, never a registry name, so it never
+ * appears in `allNames`; removing `edit` covers it.
+ */
+export function directToolNamesForMode(allNames: readonly string[], mode: BotCodeMode): string[] {
+	if (mode === "code-only") return allNames.includes("run_code") ? ["run_code"] : [];
+	if (mode === "script") return allNames.filter(name => !RUN_CODE_ALLOWLIST_SET.has(name));
+	return [...allNames];
+}
 
 /** Model-facing result cap, in Unicode code points (not UTF-16 units, not
  *  bytes): astral characters count once. Aligned with the reference
@@ -142,10 +162,10 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		if (!this.session) {
 			throw new ToolError("run_code tool requires a session");
 		}
-		if (this.session.codeModeChannel !== true) {
-			// Defense in depth: the factory only builds this tool when the
-			// channel is on, but a tool instance must never execute without it.
-			throw new ToolError("run_code is not enabled for this session (code mode channel is off).");
+		if (!this.session.codeMode || this.session.codeMode === "off") {
+			// Defense in depth: the factory only builds this tool for non-off
+			// tiers, but a tool instance must never execute without the channel.
+			throw new ToolError("run_code is not enabled for this session (code mode is off).");
 		}
 		if (!resolveEvalBackends(this.session).js) {
 			throw new ToolError("JavaScript backend is disabled (PI_JS=0 or eval.js = false).");
@@ -173,7 +193,10 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 				signal: combinedSignal,
 				session,
 				context: ctx,
-				toolAllowlist: RUN_CODE_ALLOWLIST_SET,
+				// code-only: every registered tool callable from the script
+				// (internal bridges still refuse in the bridge); hybrid/script:
+				// the program-tools allowlist above.
+				...(session.codeMode === "code-only" ? { toolAllowAll: true } : { toolAllowlist: RUN_CODE_ALLOWLIST_SET }),
 				idleTimeoutMs: timeoutMs > 0 ? timeoutMs : undefined,
 				reset: false,
 				onChunk: () => undefined,

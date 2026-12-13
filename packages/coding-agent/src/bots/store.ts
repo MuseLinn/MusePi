@@ -57,13 +57,16 @@ export interface BotIdentity {
 	 */
 	permission?: BotPermission;
 	/**
-	 * 代码模式（DS-Bot parity）：这个 bot 是否按编码会话运行——开启时，
+	 * 代码模式（DS-Bot parity）：这个 bot 的模式档位（off / hybrid / script /
+	 * code-only， absent = 跟随全局 `bots.codeMode`）。模式非 off 时
 	 * lane-policy 的 deny 名单（goal/task/workflow 与工作台 peer verbs）与
-	 * advisor 锁定都不生效，它用完整的工作台工具面。缺席 = 跟随全局
-	 * `bots.codeMode` 配置（未启用时默认关闭）。只对 bot 本人的会话生效；
+	 * advisor 锁定都不生效（equivalently to the old boolean `true`);run_code
+	 * 通道的分档装配见 tools/run-code.ts。只对 bot 本人的会话生效；
 	 * 群会话由群的 lane 策略决定，不读成员的 codeMode。
+	 * 旧盘面布尔 `true`/`false` 按迁移规则读作 hybrid/off（见
+	 * {@link parseBotCodeMode}）。
 	 */
-	codeMode?: boolean;
+	codeMode?: BotCodeMode;
 	/** 面板把置顶的 bot 排在最前。缺席 = 未置顶。 */
 	pinned?: boolean;
 	/** 主 bot：面板默认进入的那一个，也自动排在置顶之上。全库至多一个。
@@ -127,6 +130,27 @@ export type BotPermission = "always-ask" | "write" | "review" | "yolo";
 const BOT_PERMISSIONS: ReadonlySet<string> = new Set(["always-ask", "write", "review", "yolo"]);
 
 export { BOT_PERMISSIONS };
+
+/** 代码模式档位：off=现状直调（lane 名单限制）；hybrid=直调并存 run_code；
+ *  script=程序工具只进脚本；code-only=直调只剩 run_code。缺席 = 跟随全局。 */
+export type BotCodeMode = "off" | "hybrid" | "script" | "code-only";
+
+export const BOT_CODE_MODES: readonly BotCodeMode[] = ["off", "hybrid", "script", "code-only"];
+
+const BOT_CODE_MODE_SET: ReadonlySet<string> = new Set(BOT_CODE_MODES);
+
+/**
+ * Parse a stored/supplied code-mode value. Migration rule (written once,
+ * used by identity read/write and the global setting read): legacy boolean
+ * `true` → "hybrid", `false` → "off"; exact enum strings pass; anything
+ * else is undefined (absent/invalid reads as "not pinned").
+ */
+export function parseBotCodeMode(value: unknown): BotCodeMode | undefined {
+	if (value === true) return "hybrid";
+	if (value === false) return "off";
+	if (typeof value === "string" && BOT_CODE_MODE_SET.has(value)) return value as BotCodeMode;
+	return undefined;
+}
 
 const BOT_FILE = "bot.json";
 const IDENTITY_FILE = "IDENTITY.md";
@@ -200,10 +224,12 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	if (identity.permission !== undefined && BOT_PERMISSIONS.has(identity.permission)) {
 		picked.permission = identity.permission;
 	}
-	// `codeMode` is tri-state (absent = follow the global default), so BOTH
-	// booleans persist as-is — unlike the true-only flags below, `false` here
-	// is a deliberate pin against a global default of on.
-	if (typeof identity.codeMode === "boolean") picked.codeMode = identity.codeMode;
+	// `codeMode` 三态（absent = 跟随全局默认），故每个合法档位都原样落盘——
+	// unlike the true-only flags below,"off" here is a deliberate pin against
+	// a global non-off default. 旧布尔经 parseBotCodeMode 按迁移规则入盘
+	// （true→hybrid、false→off），读回永远是新枚举。
+	const codeMode = parseBotCodeMode(identity.codeMode);
+	if (codeMode !== undefined) picked.codeMode = codeMode;
 	// Booleans are written as-is; only a real `true` is stored, so an old file
 	// and an unpinned bot read the same.
 	if (identity.pinned === true) picked.pinned = true;
@@ -249,7 +275,8 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	// 而不是让整份身份读失败。
 	const permission = typeof value.permission === "string" ? value.permission : undefined;
 	if (permission !== undefined && BOT_PERMISSIONS.has(permission)) identity.permission = permission as BotPermission;
-	if (typeof value.codeMode === "boolean") identity.codeMode = value.codeMode;
+	const storedCodeMode = parseBotCodeMode(value.codeMode);
+	if (storedCodeMode !== undefined) identity.codeMode = storedCodeMode;
 	if (value.pinned === true) identity.pinned = true;
 	if (value.main === true) identity.main = true;
 	if (value.hidden === true) identity.hidden = true;

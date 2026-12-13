@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -30,14 +30,31 @@ describe("bots store", () => {
 		expect(readBot("nobody", tempAgentDir())).toBeNull();
 	});
 
-	it("round-trips codeMode tri-state: absent stays absent, false stays false", () => {
+	it("round-trips codeMode tiers: enum persists, legacy booleans migrate on read", () => {
 		const agentDir = tempAgentDir();
-		writeBot({ id: "on", name: "On", codeMode: true }, agentDir);
-		writeBot({ id: "off", name: "Off", codeMode: false }, agentDir);
+		writeBot({ id: "script", name: "Script", codeMode: "script" }, agentDir);
+		writeBot({ id: "off", name: "Off", codeMode: "off" }, agentDir);
 		writeBot({ id: "unset", name: "Unset" }, agentDir);
-		expect(readBot("on", agentDir)?.codeMode).toBe(true);
-		expect(readBot("off", agentDir)?.codeMode).toBe(false);
+		// Pre-enum on-disk fixtures: raw bot.json with boolean / junk values.
+		const writeRaw = (id: string, codeMode: unknown): void => {
+			mkdirSync(join(botsDir(agentDir), id), { recursive: true });
+			writeFileSync(join(botsDir(agentDir), id, "bot.json"), JSON.stringify({ id, name: id, codeMode }));
+		};
+		writeRaw("legacy-on", true);
+		writeRaw("legacy-off", false);
+		writeRaw("legacy-junk", "banana");
+		expect(readBot("script", agentDir)?.codeMode).toBe("script");
+		expect(readBot("off", agentDir)?.codeMode).toBe("off");
 		expect(readBot("unset", agentDir)?.codeMode).toBeUndefined();
+		expect(readBot("legacy-on", agentDir)?.codeMode).toBe("hybrid");
+		expect(readBot("legacy-off", agentDir)?.codeMode).toBe("off");
+		expect(readBot("legacy-junk", agentDir)?.codeMode).toBeUndefined();
+		// A rewrite after read persists the migrated enum, not the old boolean.
+		writeBot(readBot("legacy-on", agentDir)!, agentDir);
+		const raw = JSON.parse(readFileSync(join(botsDir(agentDir), "legacy-on", "bot.json"), "utf8")) as {
+			codeMode?: unknown;
+		};
+		expect(raw.codeMode).toBe("hybrid");
 	});
 
 	it("lists every bot directory, ignoring non-directories", () => {

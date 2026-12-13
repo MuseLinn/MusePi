@@ -6,7 +6,12 @@ import { callSessionTool } from "../src/eval/js/tool-bridge";
 import { ExtensionToolWrapper } from "../src/extensibility/extensions/wrapper";
 import type { ToolSession } from "../src/tools";
 import { BUILTIN_TOOLS } from "../src/tools";
-import { RUN_CODE_TOOL_ALLOWLIST, RunCodeTool, truncateRunCodeOutput } from "../src/tools/run-code";
+import {
+	directToolNamesForMode,
+	RUN_CODE_TOOL_ALLOWLIST,
+	RunCodeTool,
+	truncateRunCodeOutput,
+} from "../src/tools/run-code";
 
 function settings(values: Record<string, unknown> = {}): Settings {
 	return { get: (key: string) => values[key] } as unknown as Settings;
@@ -137,7 +142,8 @@ describe("RunCodeTool", () => {
 	test("factory offers the tool only when the channel is on", async () => {
 		const off = stubSession();
 		expect(await BUILTIN_TOOLS.run_code(off)).toBeNull();
-		const on = stubSession({ codeModeChannel: true });
+		expect(await BUILTIN_TOOLS.run_code(stubSession({ codeMode: "off" }))).toBeNull();
+		const on = stubSession({ codeMode: "hybrid" });
 		const tool = await BUILTIN_TOOLS.run_code(on);
 		expect(tool?.name).toBe("run_code");
 	});
@@ -151,7 +157,7 @@ describe("RunCodeTool", () => {
 
 	test("forwards allowlist + caller context to the backend and truncates the result", async () => {
 		const { backend, seen } = fakeBackend("😀".repeat(9000));
-		const session = stubSession({ codeModeChannel: true });
+		const session = stubSession({ codeMode: "hybrid" });
 		const tool = new RunCodeTool(session, { backend });
 		const context = { settings: settings({ "tools.approvalMode": "review" }) } as AgentToolContext;
 		const result = await tool.execute("id", { code: "await tools.bash({})" }, undefined, undefined, context);
@@ -164,5 +170,47 @@ describe("RunCodeTool", () => {
 		expect([...text].slice(0, 8000).every(ch => ch === "😀")).toBe(true);
 		expect(result.details?.truncated).toBe(true);
 		expect(result.details?.totalCodePoints).toBe(9000);
+	});
+
+	test("code-only forwards toolAllowAll instead of the allowlist", async () => {
+		const { backend, seen } = fakeBackend("ok");
+		const tool = new RunCodeTool(stubSession({ codeMode: "code-only" }), { backend });
+		await tool.execute("id", { code: "await tools.task({})" });
+		expect(seen[0]?.toolAllowAll).toBe(true);
+		expect(seen[0]?.toolAllowlist).toBeUndefined();
+	});
+});
+
+describe("directToolNamesForMode (tier assembly)", () => {
+	const all = ["read", "bash", "write", "edit", "task", "ask", "run_code", "mcp__s__t"];
+
+	test("off and hybrid keep the direct set untouched", () => {
+		expect(directToolNamesForMode(all, "off")).toEqual(all);
+		expect(directToolNamesForMode(all, "hybrid")).toEqual(all);
+	});
+
+	test("script removes program tools from direct, keeps the rest", () => {
+		const direct = directToolNamesForMode(all, "script");
+		for (const name of RUN_CODE_TOOL_ALLOWLIST) expect(direct).not.toContain(name);
+		expect(direct).toContain("task");
+		expect(direct).toContain("ask");
+		expect(direct).toContain("run_code");
+		expect(direct).toContain("mcp__s__t");
+	});
+
+	test("code-only leaves run_code as the only direct tool", () => {
+		expect(directToolNamesForMode(all, "code-only")).toEqual(["run_code"]);
+		expect(directToolNamesForMode(["read"], "code-only")).toEqual([]);
+	});
+});
+
+describe("code-only bridge gate", () => {
+	test("allows any registered tool but still refuses internal bridges", async () => {
+		const session = {
+			getToolByName: (name: string) => recordingTool(name),
+		} as unknown as ToolSession;
+		await expect(callSessionTool("task", {}, { session, toolAllowAll: true })).resolves.toBe("task ok");
+		const refused = callSessionTool("__agent__", { prompt: "x" }, { session, toolAllowAll: true });
+		await expect(refused).rejects.toThrow("eval-internal machinery");
 	});
 });

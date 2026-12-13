@@ -403,7 +403,7 @@ describe("bot lane policy", () => {
 
 	it("code mode lifts the lane denylist for that bot's session only", async () => {
 		const { host, agentDir } = await hostForTest();
-		writeBot({ id: "codemode", name: "Codemode", codeMode: true }, agentDir);
+		writeBot({ id: "codemode", name: "Codemode", codeMode: "hybrid" }, agentDir);
 		writeBot({ id: "plain", name: "Plain" }, agentDir);
 
 		const coder =

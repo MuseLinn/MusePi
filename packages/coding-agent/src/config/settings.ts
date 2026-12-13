@@ -1696,6 +1696,18 @@ export class Settings {
 			todoObj.eager = todoObj.eager ? "always" : "default";
 		}
 
+		// bots.codeMode (boolean) -> enum (off|hybrid|script|code-only), same
+		// key in place: true -> hybrid, false -> off. Enum strings pass
+		// through untouched; bots/lane-policy re-parses defensively, so a
+		// hand-edited boolean that slips past this block still migrates.
+		const botsObj = isRecord(raw.bots) ? (raw.bots as Record<string, unknown>) : undefined;
+		if (botsObj && typeof botsObj.codeMode === "boolean") {
+			botsObj.codeMode = botsObj.codeMode ? "hybrid" : "off";
+		}
+		if (typeof raw["bots.codeMode"] === "boolean") {
+			raw["bots.codeMode"] = raw["bots.codeMode"] ? "hybrid" : "off";
+		}
+
 		// features.unexpectedStopDetection (boolean) -> enum none|mechanical|smart.
 		// `true` reproduced the previous small-model-classified behavior, which is
 		// now "smart"; `false` maps to "none" so explicitly disabled configs remain
