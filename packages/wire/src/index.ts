@@ -1382,6 +1382,9 @@ export interface WorkspaceProject {
 	additionalDirs: string[];
 	createdAt: number;
 	lastOpenedAt: number;
+	/** Origin remote slug (`owner/repo`) derived daemon-side at list time;
+	 *  null when the root has no parseable origin. Not persisted. */
+	gitRemote?: string | null;
 }
 
 /** A caller-supplied directory that was already part of a workspace. */

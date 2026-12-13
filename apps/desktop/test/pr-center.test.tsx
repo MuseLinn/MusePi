@@ -823,9 +823,13 @@ describe("PrCenter issue workspace", () => {
 				createElement(PrCenter, {
 					rpc: { request } as unknown as RpcClient,
 					cwd: "/repo",
-					projects: ["/repo", "/other"],
-					onSwitchProject: (dir: string) => {
-						switched = dir;
+					picker: {
+						selection: "/repo",
+						repos: [],
+						locals: ["/repo", "/other"],
+						onSwitch: (value: string) => {
+							switched = value;
+						},
 					},
 				}),
 			);

@@ -70,53 +70,122 @@ function removeStorage(key: string): void {
 
 const repoKey = (cwd: string, suffix: string): string => `musepi-gui-prcenter-${suffix}:${cwd}`;
 
+/** Selection value for the all-repositories aggregate pseudo-option. */
+export const ALL_REPOS_SELECTION = "__all__";
+
+/**
+ * The board's repo picker model, assembled by the page: every selectable
+ * target in one value space — `__all__` (cross-repo aggregate), a repo slug
+ * (remote, with its local checkout dir when one exists), or a local
+ * directory with no parseable origin.
+ */
+export interface RepoPickerModel {
+	selection: string;
+	repos: { slug: string; dir?: string }[];
+	locals: string[];
+	onSwitch(value: string): void;
+}
+
 /**
  * The board's repo switcher, at the top of the filter rail (the reference
- * board's rail carries its repo card the same way). Rendered by whichever
- * pane is mounted; switching changes only the board's project — the page
- * owns that state and its persistence. Hidden when the host supplied no
- * project list (tests, embeds).
+ * board's rail carries its repo card the same way). The face shows the
+ * all-repositories label, the repo slug, or the directory basename with a
+ * folder icon — the fallback state reads apart from a real remote. The
+ * menu groups mirror the model: 全部仓库 pseudo-option, 仓库 (remote slugs),
+ * 本地 (origin-less directories). Hidden when the host supplied no model
+ * (tests, embeds).
  */
-function PrRepoPicker({
-	projects,
-	cwd,
-	onSwitchProject,
-}: {
-	projects?: string[];
-	cwd: string;
-	onSwitchProject?: (dir: string) => void;
-}): ReactNode {
-	if (!projects || projects.length === 0 || !onSwitchProject) return null;
+function PrRepoPicker({ picker }: { picker?: RepoPickerModel | null }): ReactNode {
+	if (!picker || (picker.repos.length === 0 && picker.locals.length === 0)) return null;
 	const basename = (dir: string): string => dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
+	const selectedRepo = picker.repos.find(r => r.slug === picker.selection);
+	const isAll = picker.selection === ALL_REPOS_SELECTION;
+	const faceLabel = isAll ? t("pr all repositories") : (selectedRepo?.slug ?? basename(picker.selection));
+	const faceTitle = selectedRepo?.dir ?? picker.selection;
+	const pick =
+		(value: string) =>
+		(event: { currentTarget: HTMLElement }): void => {
+			picker.onSwitch(value);
+			event.currentTarget.closest("details")?.removeAttribute("open");
+		};
 	return (
 		<details className="gui-pr-repo-picker">
-			<summary title={cwd} aria-label={t("general.tagWorkspace")}>
-				<Icon name="folder" className="h-3.5 w-3.5 flex-none" />
-				<span className="min-w-0 flex-1 truncate">{basename(cwd)}</span>
+			<summary title={faceTitle} aria-label={t("general.tagWorkspace")}>
+				<Icon name={isAll || selectedRepo ? "github-fill" : "folder"} className="h-3.5 w-3.5 flex-none" />
+				<span className="min-w-0 flex-1 truncate">{faceLabel}</span>
 				<Icon name="arrow-down-s" className="h-3.5 w-3.5 flex-none" />
 			</summary>
 			<div className="gui-pr-repo-picker-menu" role="menu">
-				{projects.map(dir => (
-					<button
-						key={dir}
-						type="button"
-						role="menuitem"
-						className={`gui-pr-repo-picker-item${dir === cwd ? " gui-pr-repo-picker-item--active" : ""}`}
-						title={dir}
-						onClick={event => {
-							onSwitchProject(dir);
-							event.currentTarget.closest("details")?.removeAttribute("open");
-						}}
-					>
-						<Icon name="folder" className="h-3.5 w-3.5 flex-none" />
-						<span className="min-w-0 flex-1 truncate">{basename(dir)}</span>
-						{dir === cwd && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
-					</button>
-				))}
+				{picker.repos.length > 0 && (
+					<>
+						<button
+							type="button"
+							role="menuitem"
+							className={`gui-pr-repo-picker-item${isAll ? " gui-pr-repo-picker-item--active" : ""}`}
+							title={t("pr all repositories")}
+							onClick={pick(ALL_REPOS_SELECTION)}
+						>
+							<Icon name="github-fill" className="h-3.5 w-3.5 flex-none" />
+							<span className="min-w-0 flex-1 truncate">{t("pr all repositories")}</span>
+							{isAll && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
+						</button>
+						<div className="gui-pr-repo-picker-group">{t("pr repositories")}</div>
+						{picker.repos.map(repo => (
+							<button
+								key={repo.slug}
+								type="button"
+								role="menuitem"
+								className={`gui-pr-repo-picker-item${repo.slug === picker.selection ? " gui-pr-repo-picker-item--active" : ""}`}
+								title={repo.dir ?? repo.slug}
+								onClick={pick(repo.slug)}
+							>
+								<Icon name="github-fill" className="h-3.5 w-3.5 flex-none" />
+								<span className="min-w-0 flex-1 truncate">{repo.slug}</span>
+								{repo.slug === picker.selection && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
+							</button>
+						))}
+					</>
+				)}
+				{picker.locals.length > 0 && (
+					<>
+						<div className="gui-pr-repo-picker-group">{t("pr local projects")}</div>
+						{picker.locals.map(dir => (
+							<button
+								key={dir}
+								type="button"
+								role="menuitem"
+								className={`gui-pr-repo-picker-item${dir === picker.selection ? " gui-pr-repo-picker-item--active" : ""}`}
+								title={dir}
+								onClick={pick(dir)}
+							>
+								<Icon name="folder" className="h-3.5 w-3.5 flex-none" />
+								<span className="min-w-0 flex-1 truncate">{basename(dir)}</span>
+								{dir === picker.selection && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
+							</button>
+						))}
+					</>
+				)}
 			</div>
 		</details>
 	);
 }
+
+/** gh routing params: a slug targets that repo wherever it lives (remote-only
+ *  repos have no local cwd to resolve from); otherwise the local cwd decides.
+ *  `cwd` here is the board's storage base — in slug modes it may be a slug or
+ *  the aggregate sentinel, never a directory the daemon should spawn in. */
+function ghParams(
+	cwd: string,
+	repoSlug: string | null | undefined,
+	extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+	return repoSlug ? { ...extra, repo: repoSlug } : { ...extra, cwd };
+}
+
+/** All-repositories aggregate bounds: repos fanned out per load, and merged
+ *  rows kept (newest first) before the "还有更多" note takes over. */
+const AGGREGATE_REPO_CAP = 20;
+const AGGREGATE_ITEM_CAP = 500;
 
 /** gh PR shape shared by the list and the current-branch card (the daemon
  *  passes gh's --json fields through; the check rollup stays opaque until
@@ -147,6 +216,9 @@ interface GhPr {
 	/** Row scan line and list ordering; the daemon requests both fields. */
 	createdAt?: string;
 	updatedAt?: string;
+	/** Set client-side in the all-repositories aggregate: which repo this row
+	 *  came from (numbers collide across repos, so selection keys on it). */
+	repoSlug?: string;
 }
 
 /** Diff size for a PR row: a five-cell bar plus the `+A −D` counts.
@@ -241,11 +313,13 @@ function bucketRank(bucket: string | undefined): number {
 function PrChecksList({
 	rpc,
 	cwd,
+	repoSlug,
 	number,
 	rollup,
 }: {
 	rpc: RpcClient;
 	cwd: string;
+	repoSlug?: string | null;
 	number: number;
 	/** The detail payload's rollup — tallied for the toggle line's summary
 	 *  counts, so the collapsed state already answers "how many of each"
@@ -260,7 +334,7 @@ function PrChecksList({
 		if (loading) return;
 		setLoading(true);
 		void rpc
-			.request<{ checks?: GhCheck[]; error?: string }>("github.prChecks", { cwd, number })
+			.request<{ checks?: GhCheck[]; error?: string }>("github.prChecks", ghParams(cwd, repoSlug, { number }))
 			.then(res => {
 				setError(res.error ?? null);
 				setChecks(res.checks ?? []);
@@ -750,12 +824,14 @@ function splitCsv(raw: string): string[] {
 function AiSummaryCard({
 	rpc,
 	cwd,
+	repoSlug,
 	kind,
 	number,
 	stamp,
 }: {
 	rpc: RpcClient;
 	cwd: string;
+	repoSlug?: string | null;
 	kind: "pr" | "issue";
 	number: number;
 	stamp: string;
@@ -778,7 +854,7 @@ function AiSummaryCard({
 		setLoading(true);
 		setError(null);
 		void rpc
-			.request<{ summary?: string; error?: string }>("github.summary", { cwd, kind, number })
+			.request<{ summary?: string; error?: string }>("github.summary", ghParams(cwd, repoSlug, { kind, number }))
 			.then(res => {
 				if (res?.summary) {
 					setText(res.summary);
@@ -851,11 +927,13 @@ function askAgentToReview(detail: GhPrDetail): void {
 function PrDetail({
 	rpc,
 	cwd,
+	repoSlug,
 	number,
 	onChanged,
 }: {
 	rpc: RpcClient;
 	cwd: string;
+	repoSlug?: string | null;
 	number: number;
 	onChanged(): void;
 }): ReactNode {
@@ -881,7 +959,7 @@ function PrDetail({
 		setDetail(undefined);
 		setError(null);
 		void rpc
-			.request<{ pr?: GhPrDetail | null; error?: string }>("github.prView", { cwd, number })
+			.request<{ pr?: GhPrDetail | null; error?: string }>("github.prView", ghParams(cwd, repoSlug, { number }))
 			.then(res => {
 				if (seq !== requestSeq.current) return;
 				if (res?.error) setError(res.error);
@@ -917,7 +995,9 @@ function PrDetail({
 		if (labels.length === 0) return;
 		setLabelInput("");
 		void act(() =>
-			rpc.request<{ ok?: boolean; error?: string }>("github.prEdit", { cwd, number, addLabels }).catch(() => null),
+			rpc
+				.request<{ ok?: boolean; error?: string }>("github.prEdit", ghParams(cwd, repoSlug, { number, addLabels }))
+				.catch(() => null),
 		);
 	};
 	const addReviewers = (): void => {
@@ -926,21 +1006,30 @@ function PrDetail({
 		setReviewerInput("");
 		void act(() =>
 			rpc
-				.request<{ ok?: boolean; error?: string }>("github.prEdit", { cwd, number, addReviewers })
+				.request<{ ok?: boolean; error?: string }>(
+					"github.prEdit",
+					ghParams(cwd, repoSlug, { number, addReviewers }),
+				)
 				.catch(() => null),
 		);
 	};
 	const removeLabel = (name: string): void => {
 		void act(() =>
 			rpc
-				.request<{ ok?: boolean; error?: string }>("github.prEdit", { cwd, number, removeLabels: [name] })
+				.request<{ ok?: boolean; error?: string }>(
+					"github.prEdit",
+					ghParams(cwd, repoSlug, { number, removeLabels: [name] }),
+				)
 				.catch(() => null),
 		);
 	};
 	const removeReviewer = (login: string): void => {
 		void act(() =>
 			rpc
-				.request<{ ok?: boolean; error?: string }>("github.prEdit", { cwd, number, removeReviewers: [login] })
+				.request<{ ok?: boolean; error?: string }>(
+					"github.prEdit",
+					ghParams(cwd, repoSlug, { number, removeReviewers: [login] }),
+				)
 				.catch(() => null),
 		);
 	};
@@ -950,7 +1039,7 @@ function PrDetail({
 		setActionError(null);
 		try {
 			const res = await rpc
-				.request<{ ok?: boolean; error?: string }>("github.prComment", { cwd, number, body })
+				.request<{ ok?: boolean; error?: string }>("github.prComment", ghParams(cwd, repoSlug, { number, body }))
 				.catch(() => null);
 			if (!res?.ok) {
 				setActionError(res?.error ?? t("general.requestFailed"));
@@ -969,7 +1058,10 @@ function PrDetail({
 		setActionError(null);
 		try {
 			const res = await rpc
-				.request<{ ok?: boolean; error?: string }>("github.prReview", { cwd, number, event, body })
+				.request<{ ok?: boolean; error?: string }>(
+					"github.prReview",
+					ghParams(cwd, repoSlug, { number, event, body }),
+				)
 				.catch(() => null);
 			if (!res?.ok) {
 				setActionError(res?.error ?? t("general.requestFailed"));
@@ -1043,11 +1135,10 @@ function PrDetail({
 									}
 									void act(() =>
 										rpc
-											.request<{ ok?: boolean; error?: string }>("github.prMerge", {
-												cwd,
-												number,
-												method,
-											})
+											.request<{ ok?: boolean; error?: string }>(
+												"github.prMerge",
+												ghParams(cwd, repoSlug, { number, method }),
+											)
 											.catch(() => null),
 									);
 								}}
@@ -1072,11 +1163,10 @@ function PrDetail({
 							onClick={() =>
 								void act(() =>
 									rpc
-										.request<{ ok?: boolean; error?: string }>("github.prState", {
-											cwd,
-											number,
-											state: open ? "closed" : "open",
-										})
+										.request<{ ok?: boolean; error?: string }>(
+											"github.prState",
+											ghParams(cwd, repoSlug, { number, state: open ? "closed" : "open" }),
+										)
 										.catch(() => null),
 								)
 							}
@@ -1108,11 +1198,18 @@ function PrDetail({
 					<AiSummaryCard
 						rpc={rpc}
 						cwd={cwd}
+						repoSlug={repoSlug}
 						kind="pr"
 						number={detail.number}
 						stamp={detail.updatedAt ?? detail.createdAt ?? ""}
 					/>
-					<PrChecksList rpc={rpc} cwd={cwd} number={detail.number} rollup={detail.statusCheckRollup} />
+					<PrChecksList
+						rpc={rpc}
+						cwd={cwd}
+						repoSlug={repoSlug}
+						number={detail.number}
+						rollup={detail.statusCheckRollup}
+					/>
 					<section className="gui-pr-body-card">
 						<div className="gui-pr-body-head">
 							<span className="gui-pr-avatar" aria-hidden="true">
@@ -1752,17 +1849,22 @@ function PrRowChecks({ rollup }: { rollup: unknown }): ReactNode {
 function PrPane({
 	rpc,
 	cwd,
+	repoSlug,
+	aggregateRepos,
+	picker,
 	query,
 	onQueryChange,
-	projects,
-	onSwitchProject,
 }: {
 	rpc: RpcClient;
+	/** Storage base (local dir, repo slug, or the aggregate sentinel). */
 	cwd: string;
+	/** Single-repo remote mode: every gh call targets this slug. */
+	repoSlug?: string | null;
+	/** All-repositories mode: slugs to fan out over (already capped by the page). */
+	aggregateRepos?: string[] | null;
+	picker?: RepoPickerModel | null;
 	query: string;
 	onQueryChange(next: string): void;
-	projects?: string[];
-	onSwitchProject?: (dir: string) => void;
 }): ReactNode {
 	const [data, setData] = useState<{
 		pr: GhPr | null;
@@ -1772,7 +1874,11 @@ function PrPane({
 		branches: string[];
 	} | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const [selectedPr, setSelectedPr] = useState<number | null>(null);
+	const [selectedKey, setSelectedKey] = useState<string | null>(null);
+	/** Aggregate mode only: per-repo load failures + cap note, shown above the
+	 *  list so one bad repo never blanks or blocks the merged rows. */
+	const [repoNotes, setRepoNotes] = useState<{ slug: string; error: string }[]>([]);
+	const [aggregateTruncated, setAggregateTruncated] = useState(false);
 	const [loading, setLoading] = useState(false);
 	const [loadedAt, setLoadedAt] = useState<number | null>(null);
 	/** The authenticated GitHub login, or null when gh cannot say who it is. */
@@ -1782,27 +1888,92 @@ function PrPane({
 	const load = useCallback((): void => {
 		const seq = ++listRequestSeq.current;
 		setLoading(true);
+		const applyViewer = (authRes: { login?: string; authenticated?: boolean } | null): void => {
+			// The viewer names "mine" / "assigned" / "reviewing". Without a login
+			// those three scopes are empty rather than guessed: matching nothing is
+			// honest, while matching everyone would silently widen the filter.
+			setViewer(authRes?.authenticated && authRes.login ? authRes.login : null);
+		};
+		if (aggregateRepos) {
+			// All-repositories: fan out one `all` fetch per repo (capped), merge
+			// newest-first, and keep per-repo failures as list-area notes.
+			const slugs = aggregateRepos.slice(0, AGGREGATE_REPO_CAP);
+			void Promise.all([
+				Promise.all(
+					slugs.map(async slug => {
+						try {
+							const res = await rpc.request<{ prs?: GhPr[]; error?: string }>("github.prs", {
+								repo: slug,
+								state: "all",
+							});
+							return { slug, res };
+						} catch {
+							return { slug, res: null };
+						}
+					}),
+				),
+				rpc.request<{ login?: string; authenticated?: boolean }>("github.authStatus", {}).catch(() => null),
+			]).then(([results, authRes]) => {
+				if (seq !== listRequestSeq.current) return;
+				const notes: { slug: string; error: string }[] = [];
+				const merged: GhPr[] = [];
+				for (const { slug, res } of results) {
+					if (res === null || res.error) {
+						notes.push({ slug, error: res?.error ?? t("general.requestFailed") });
+						continue;
+					}
+					for (const item of res.prs ?? []) merged.push({ ...item, repoSlug: slug });
+				}
+				merged.sort((a, b) => String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
+				setRepoNotes(notes);
+				setAggregateTruncated(merged.length > AGGREGATE_ITEM_CAP);
+				setError(null);
+				setData({
+					pr: null,
+					prs: merged.slice(0, AGGREGATE_ITEM_CAP),
+					branch: null,
+					ahead: 0,
+					branches: [],
+				});
+				applyViewer(authRes);
+				setLoadedAt(Date.now());
+				setLoading(false);
+			});
+			return;
+		}
+		const local = !repoSlug;
 		void Promise.all([
-			rpc.request<{ pr?: GhPr | null; error?: string }>("github.prStatus", { cwd }).catch(() => null),
+			local
+				? rpc.request<{ pr?: GhPr | null; error?: string }>("github.prStatus", { cwd }).catch(() => null)
+				: Promise.resolve(null),
 			// One `all` fetch feeds every scope: the rail is the single
 			// state control, so counts and rows can never disagree the
 			// way the old segmented + tree pair did.
-			rpc.request<{ prs?: GhPr[]; error?: string }>("github.prs", { cwd, state: "all" }).catch(() => null),
 			rpc
-				.request<{ branch?: string | null; ahead?: number; error?: string }>("git.status", { cwd })
+				.request<{ prs?: GhPr[]; error?: string }>("github.prs", ghParams(cwd, repoSlug, { state: "all" }))
 				.catch(() => null),
-			rpc.request<{ branches?: string[]; error?: string }>("git.branches", { cwd }).catch(() => null),
+			local
+				? rpc
+						.request<{ branch?: string | null; ahead?: number; error?: string }>("git.status", { cwd })
+						.catch(() => null)
+				: Promise.resolve(null),
+			local
+				? rpc.request<{ branches?: string[]; error?: string }>("git.branches", { cwd }).catch(() => null)
+				: Promise.resolve(null),
 			rpc.request<{ login?: string; authenticated?: boolean }>("github.authStatus", {}).catch(() => null),
 		]).then(([statusRes, listRes, gitRes, branchesRes, authRes]) => {
 			if (seq !== listRequestSeq.current) return;
 			// A null slot means the RPC itself failed at the transport/daemon
 			// layer — without this the pane silently renders "no PR → create
-			// form" while gh is actually broken or unreachable.
+			// form" while gh is actually broken or unreachable. In slug mode
+			// the local slots are skipped by design, not failures.
 			setError(
-				statusRes === null || listRes === null
+				listRes === null || (local && statusRes === null)
 					? t("general.requestFailed")
-					: (statusRes.error ?? listRes.error ?? null),
+					: (statusRes?.error ?? listRes.error ?? null),
 			);
+			setRepoNotes([]);
+			setAggregateTruncated(false);
 			setData({
 				pr: statusRes?.pr === undefined ? null : statusRes.pr,
 				prs: listRes?.prs ?? [],
@@ -1810,14 +1981,11 @@ function PrPane({
 				ahead: gitRes?.ahead ?? 0,
 				branches: branchesRes?.branches ?? [],
 			});
-			// The viewer names "mine" / "assigned" / "reviewing". Without a login
-			// those three scopes are empty rather than guessed: matching nothing is
-			// honest, while matching everyone would silently widen the filter.
-			setViewer(authRes?.authenticated && authRes.login ? authRes.login : null);
+			applyViewer(authRes);
 			setLoadedAt(Date.now());
 			setLoading(false);
 		});
-	}, [rpc, cwd]);
+	}, [rpc, cwd, repoSlug, aggregateRepos]);
 	const refresh = useFocusRefreshedLoad(load);
 	const pr = data?.pr ?? null;
 	/** The scope tree is the ONE state filter: it narrows the single
@@ -1868,11 +2036,13 @@ function PrPane({
 			return !open;
 		});
 	};
-	/** Bulk selection. A Set of PR numbers, mirrored from the rows the reader can
-	 *  currently see — selecting rows and then narrowing the scope keeps the
-	 *  selection intact but the ACTION only ever targets visible rows, so a
-	 *  hidden leftover can never be closed by a bulk move nobody saw. */
-	const [selected, setSelected] = useState<Set<number>>(() => new Set());
+	/** Bulk selection. A Set of selection keys (`<repo>#<number>` — numbers
+	 *  collide across repos in the aggregate), mirrored from the rows the
+	 *  reader can currently see — selecting rows and then narrowing the scope
+	 *  keeps the selection intact but the ACTION only ever targets visible
+	 *  rows, so a hidden leftover can never be closed by a bulk move nobody
+	 *  saw. */
+	const [selected, setSelected] = useState<Set<string>>(() => new Set());
 	const [bulkBusy, setBulkBusy] = useState(false);
 	// 搜索词过滤（编号/标题）；链接形态不改列表，交给「打开链接」行。
 	// The label chip narrows on top of the scope, then the reader's sort
@@ -1885,34 +2055,38 @@ function PrPane({
 			.filter(p2 => labelFilter === null || (p2.labels ?? []).some(l => l.name === labelFilter)),
 		sort,
 	);
+	// Selection identity is `<repo>#<number>` — PR numbers collide across
+	// repos in the aggregate, so neither the detail pick nor the bulk set can
+	// key on the bare number there.
+	const keyOf = (item: GhPr): string => `${item.repoSlug ?? repoSlug ?? cwd}#${item.number}`;
 	// Selection memory, derived (not an effect): current pick wins, then
 	// this repo's persisted pick, then the current branch's PR, then the
 	// first visible row. The pool is the FILTERED list — the old effect
 	// matched the query-only list, so the detail could show a PR the
-	// scope hid.
-	const savedSelected = Number(readStorage(repoKey(cwd, "pr-selected")));
-	const activePr =
-		selectedPr !== null && filteredPrs.some(item => item.number === selectedPr)
-			? selectedPr
-			: Number.isInteger(savedSelected) &&
-					savedSelected > 0 &&
-					filteredPrs.some(item => item.number === savedSelected)
-				? savedSelected
-				: pr !== null && filteredPrs.some(item => item.number === pr.number)
-					? pr.number
-					: (filteredPrs[0]?.number ?? null);
-	const pickPr = (number: number): void => {
-		setSelectedPr(number);
-		writeStorage(repoKey(cwd, "pr-selected"), String(number));
+	// scope hid. A legacy bare-number save still resolves inside this base.
+	const savedRaw = readStorage(repoKey(cwd, "pr-selected")) ?? "";
+	const savedKey = savedRaw.includes("#") ? savedRaw : savedRaw ? `${cwd}#${savedRaw}` : null;
+	const activeItem =
+		(selectedKey !== null ? filteredPrs.find(item => keyOf(item) === selectedKey) : undefined) ??
+		(savedKey !== null ? filteredPrs.find(item => keyOf(item) === savedKey) : undefined) ??
+		(pr !== null ? filteredPrs.find(item => item.number === pr.number && !item.repoSlug) : undefined) ??
+		filteredPrs[0] ??
+		null;
+	const activeKey = activeItem ? keyOf(activeItem) : null;
+	const activePr = activeItem?.number ?? null;
+	const pickPr = (item: GhPr): void => {
+		const key = keyOf(item);
+		setSelectedKey(key);
+		writeStorage(repoKey(cwd, "pr-selected"), key);
 	};
 	const linkQuery = isLinkQuery(query);
 	const allPrs = data?.prs ?? [];
-	const selectedVisible = filteredPrs.filter(p2 => selected.has(p2.number));
-	const toggleSelected = (number: number): void => {
+	const selectedVisible = filteredPrs.filter(p2 => selected.has(keyOf(p2)));
+	const toggleSelected = (key: string): void => {
 		setSelected(current => {
 			const next = new Set(current);
-			if (next.has(number)) next.delete(number);
-			else next.add(number);
+			if (next.has(key)) next.delete(key);
+			else next.add(key);
 			return next;
 		});
 	};
@@ -1928,11 +2102,10 @@ function PrPane({
 		const results = await Promise.all(
 			closeableSelected.map(item =>
 				rpc
-					.request<{ ok?: boolean; error?: string }>("github.prState", {
-						cwd,
-						number: item.number,
-						state: "closed",
-					})
+					.request<{ ok?: boolean; error?: string }>(
+						"github.prState",
+						ghParams(cwd, item.repoSlug ?? repoSlug, { number: item.number, state: "closed" }),
+					)
 					.catch(() => ({ error: "request failed" })),
 			),
 		);
@@ -1948,7 +2121,7 @@ function PrPane({
 	const labelTallies = countLabels(allPrs);
 	const scopeTree = (
 		<div className="gui-pr-scope" role="group" aria-label={t("pr scope filter")}>
-			<PrRepoPicker projects={projects} cwd={cwd} onSwitchProject={onSwitchProject} />
+			<PrRepoPicker picker={picker} />
 			<div className="gui-pr-scope-heading">{t("pr sort")}</div>
 			<ThumbGroup activeKey={sort} label={t("pr sort")}>
 				{(
@@ -2045,6 +2218,22 @@ function PrPane({
 									placeholder={t("general.prSearchPlaceholder")}
 								/>
 							</div>
+							{/* Aggregate failure trace: per-repo failures and the cap note sit
+							    above the rows; the merged list itself stays usable. */}
+							{aggregateRepos && (repoNotes.length > 0 || aggregateTruncated) && (
+								<div className="gui-pr-aggregate-notes" role="status">
+									{repoNotes.map(note => (
+										<div key={note.slug} className="gui-pr-aggregate-note">
+											{t("pr aggregate repo failed")} {note.slug}: {note.error}
+										</div>
+									))}
+									{aggregateTruncated && (
+										<div className="gui-pr-aggregate-note">
+											{t("pr aggregate truncated", { count: AGGREGATE_ITEM_CAP })}
+										</div>
+									)}
+								</div>
+							)}
 							{selectedVisible.length > 0 && (
 								<div className="gui-pr-bulk" role="group" aria-label={t("pr bulk actions")}>
 									<span className="gui-pr-bulk-count">
@@ -2068,7 +2257,7 @@ function PrPane({
 									</button>
 								</div>
 							)}
-							{!pr && (
+							{!pr && !repoSlug && !aggregateRepos && (
 								<>
 									<button
 										type="button"
@@ -2123,29 +2312,29 @@ function PrPane({
 							)}
 							{filteredPrs.map(pr => (
 								<button
-									key={pr.number}
+									key={keyOf(pr)}
 									type="button"
-									className={`gui-changes-row gui-pr-list-row${activePr === pr.number ? " gui-changes-row--active" : ""}${selected.has(pr.number) ? " gui-pr-list-row--checked" : ""}`}
-									onClick={() => pickPr(pr.number)}
+									className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(pr) ? " gui-changes-row--active" : ""}${selected.has(keyOf(pr)) ? " gui-pr-list-row--checked" : ""}`}
+									onClick={() => pickPr(pr)}
 								>
 									<span
 										role="checkbox"
-										aria-checked={selected.has(pr.number)}
+										aria-checked={selected.has(keyOf(pr))}
 										aria-label={t("pr bulk select row", { number: pr.number })}
 										tabIndex={0}
-										className={`gui-pr-row-check${selected.has(pr.number) ? " gui-pr-row-check--on" : ""}`}
+										className={`gui-pr-row-check${selected.has(keyOf(pr)) ? " gui-pr-row-check--on" : ""}`}
 										onClick={event => {
 											event.stopPropagation();
-											toggleSelected(pr.number);
+											toggleSelected(keyOf(pr));
 										}}
 										onKeyDown={event => {
 											if (event.key !== "Enter" && event.key !== " ") return;
 											event.preventDefault();
 											event.stopPropagation();
-											toggleSelected(pr.number);
+											toggleSelected(keyOf(pr));
 										}}
 									>
-										{selected.has(pr.number) ? <Icon name="check" className="h-3 w-3" /> : null}
+										{selected.has(keyOf(pr)) ? <Icon name="check" className="h-3 w-3" /> : null}
 									</span>
 									<span className="gui-pr-list-copy">
 										<span className="gui-pr-row-head">
@@ -2165,6 +2354,11 @@ function PrPane({
 											{pr.title}
 										</span>
 										<span className="gui-pr-list-meta">
+											{pr.repoSlug && (
+												<span className="gui-pr-row-repo" title={pr.repoSlug}>
+													{pr.repoSlug}
+												</span>
+											)}
 											<PrDiffStat pr={pr} showFiles />
 											<PrRowChecks rollup={pr.statusCheckRollup} />
 											{(pr.comments?.length ?? 0) > 0 && (
@@ -2208,8 +2402,15 @@ function PrPane({
 				}
 				detail={
 					data ? (
-						activePr !== null ? (
-							<PrDetail key={activePr} rpc={rpc} cwd={cwd} number={activePr} onChanged={refresh} />
+						activeItem !== null ? (
+							<PrDetail
+								key={activeKey}
+								rpc={rpc}
+								cwd={cwd}
+								repoSlug={activeItem.repoSlug ?? repoSlug}
+								number={activeItem.number}
+								onChanged={refresh}
+							/>
 						) : (
 							<div className="gui-pr-detail-empty">{t("pr select detail")}</div>
 						)
@@ -2256,6 +2457,8 @@ interface GhIssue {
 	updatedAt: string;
 	url: string;
 	comments: unknown[];
+	/** Aggregate-mode source repo (see GhPr.repoSlug). */
+	repoSlug?: string;
 }
 
 /** Full issue detail from `github.issueView`. */
@@ -2272,11 +2475,13 @@ interface GhIssueDetail extends GhIssue {
 function IssueDetail({
 	rpc,
 	cwd,
+	repoSlug,
 	number,
 	onChanged,
 }: {
 	rpc: RpcClient;
 	cwd: string;
+	repoSlug?: string | null;
 	number: number;
 	onChanged(): void;
 }): ReactNode {
@@ -2298,7 +2503,10 @@ function IssueDetail({
 		setDetail(undefined);
 		setError(null);
 		void rpc
-			.request<{ issue?: GhIssueDetail | null; error?: string }>("github.issueView", { cwd, number })
+			.request<{ issue?: GhIssueDetail | null; error?: string }>(
+				"github.issueView",
+				ghParams(cwd, repoSlug, { number }),
+			)
 			.then(res => {
 				if (seq !== requestSeq.current) return;
 				if (res?.error) setError(res.error);
@@ -2315,11 +2523,10 @@ function IssueDetail({
 		setActionError(null);
 		try {
 			const res = await rpc
-				.request<{ ok?: boolean; error?: string }>("github.issueState", {
-					cwd,
-					number,
-					state: isOpenState(detail.state) ? "closed" : "open",
-				})
+				.request<{ ok?: boolean; error?: string }>(
+					"github.issueState",
+					ghParams(cwd, repoSlug, { number, state: isOpenState(detail.state) ? "closed" : "open" }),
+				)
 				.catch(() => null);
 			if (res?.ok) {
 				onChanged();
@@ -2337,7 +2544,7 @@ function IssueDetail({
 		setActionError(null);
 		try {
 			const res = await rpc
-				.request<{ ok?: boolean; error?: string }>("github.issueComment", { cwd, number, body })
+				.request<{ ok?: boolean; error?: string }>("github.issueComment", ghParams(cwd, repoSlug, { number, body }))
 				.catch(() => null);
 			if (!res?.ok) {
 				setActionError(res?.error ?? t("general.requestFailed"));
@@ -2408,6 +2615,7 @@ function IssueDetail({
 					<AiSummaryCard
 						rpc={rpc}
 						cwd={cwd}
+						repoSlug={repoSlug}
 						kind="issue"
 						number={detail.number}
 						stamp={detail.updatedAt ?? detail.createdAt ?? ""}
@@ -2506,17 +2714,19 @@ function IssueDetail({
 function IssuesPane({
 	rpc,
 	cwd,
+	repoSlug,
+	aggregateRepos,
+	picker,
 	query,
 	onQueryChange,
-	projects,
-	onSwitchProject,
 }: {
 	rpc: RpcClient;
 	cwd: string;
+	repoSlug?: string | null;
+	aggregateRepos?: string[] | null;
+	picker?: RepoPickerModel | null;
 	query: string;
 	onQueryChange(next: string): void;
-	projects?: string[];
-	onSwitchProject?: (dir: string) => void;
 }): ReactNode {
 	// Filters and selection persist per repo, same contract as the PR pane.
 	const [state, setState] = useState<"open" | "closed" | "all">(() => {
@@ -2539,25 +2749,66 @@ function IssuesPane({
 	};
 	const [issues, setIssues] = useState<GhIssue[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [repoNotes, setRepoNotes] = useState<{ slug: string; error: string }[]>([]);
+	const [aggregateTruncated, setAggregateTruncated] = useState(false);
 	const [loading, setLoading] = useState(false);
 	const [loadedAt, setLoadedAt] = useState<number | null>(null);
-	const [selectedIssue, setSelectedIssue] = useState<number | null>(null);
+	const [selectedKey, setSelectedKey] = useState<string | null>(null);
 	const listRequestSeq = useRef(0);
 	const { narrow, paneRef } = useNarrowPrPane();
 	const load = useCallback((): void => {
 		const seq = ++listRequestSeq.current;
 		setLoading(true);
+		const filterParams = {
+			state: "all",
+			label: labelFilter.trim() || undefined,
+			author: authorFilter.trim() || undefined,
+		};
+		if (aggregateRepos) {
+			// All-repositories: fan out per repo (capped), merge newest-first,
+			// per-repo failures become list-area notes (same contract as PRs).
+			const slugs = aggregateRepos.slice(0, AGGREGATE_REPO_CAP);
+			void Promise.all(
+				slugs.map(async slug => {
+					try {
+						const res = await rpc.request<{ issues?: GhIssue[]; error?: string }>("github.issues", {
+							repo: slug,
+							...filterParams,
+						});
+						return { slug, res };
+					} catch {
+						return { slug, res: null };
+					}
+				}),
+			).then(results => {
+				if (seq !== listRequestSeq.current) return;
+				const notes: { slug: string; error: string }[] = [];
+				const merged: GhIssue[] = [];
+				for (const { slug, res } of results) {
+					if (res === null || res.error) {
+						notes.push({ slug, error: res?.error ?? t("general.requestFailed") });
+						continue;
+					}
+					for (const item of res.issues ?? []) merged.push({ ...item, repoSlug: slug });
+				}
+				merged.sort((a, b) => String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
+				setRepoNotes(notes);
+				setAggregateTruncated(merged.length > AGGREGATE_ITEM_CAP);
+				setError(null);
+				setIssues(merged.slice(0, AGGREGATE_ITEM_CAP));
+				setLoadedAt(Date.now());
+				setLoading(false);
+			});
+			return;
+		}
 		void rpc
 			// One `all` fetch (label/author still server-side); the rail's
 			// state rows narrow it client-side so their counts stay honest.
-			.request<{ issues?: GhIssue[]; error?: string }>("github.issues", {
-				cwd,
-				state: "all",
-				label: labelFilter.trim() || undefined,
-				author: authorFilter.trim() || undefined,
-			})
+			.request<{ issues?: GhIssue[]; error?: string }>("github.issues", ghParams(cwd, repoSlug, filterParams))
 			.then(res => {
 				if (seq !== listRequestSeq.current) return;
+				setRepoNotes([]);
+				setAggregateTruncated(false);
 				setIssues(res?.issues ?? []);
 				setError(res?.error ?? null);
 				setLoadedAt(Date.now());
@@ -2569,7 +2820,7 @@ function IssuesPane({
 					setLoading(false);
 				}
 			});
-	}, [rpc, cwd, labelFilter, authorFilter]);
+	}, [rpc, cwd, repoSlug, aggregateRepos, labelFilter, authorFilter]);
 	const refresh = useFocusRefreshedLoad(load);
 	const allIssues = issues ?? [];
 	const filteredIssues = allIssues
@@ -2577,24 +2828,29 @@ function IssuesPane({
 		.filter(i => state === "all" || isOpenState(i.state) === (state === "open"));
 	const issueStateCount = (target: "open" | "closed" | "all"): number =>
 		target === "all" ? allIssues.length : allIssues.filter(i => isOpenState(i.state) === (target === "open")).length;
-	// Derived selection, same precedence as the PR pane (pick, saved, first).
-	const savedIssue = Number(readStorage(repoKey(cwd, "issue-selected")));
-	const activeIssue =
-		selectedIssue !== null && filteredIssues.some(i => i.number === selectedIssue)
-			? selectedIssue
-			: Number.isInteger(savedIssue) && savedIssue > 0 && filteredIssues.some(i => i.number === savedIssue)
-				? savedIssue
-				: (filteredIssues[0]?.number ?? null);
-	const pickIssue = (number: number): void => {
-		setSelectedIssue(number);
-		writeStorage(repoKey(cwd, "issue-selected"), String(number));
+	// Derived selection, same precedence as the PR pane (pick, saved, first);
+	// keyed `<repo>#<number>` because numbers collide across repos.
+	const keyOf = (item: GhIssue): string => `${item.repoSlug ?? repoSlug ?? cwd}#${item.number}`;
+	const savedRaw = readStorage(repoKey(cwd, "issue-selected")) ?? "";
+	const savedKey = savedRaw.includes("#") ? savedRaw : savedRaw ? `${cwd}#${savedRaw}` : null;
+	const activeItem =
+		(selectedKey !== null ? filteredIssues.find(i => keyOf(i) === selectedKey) : undefined) ??
+		(savedKey !== null ? filteredIssues.find(i => keyOf(i) === savedKey) : undefined) ??
+		filteredIssues[0] ??
+		null;
+	const activeKey = activeItem ? keyOf(activeItem) : null;
+	const activeIssue = activeItem?.number ?? null;
+	const pickIssue = (item: GhIssue): void => {
+		const key = keyOf(item);
+		setSelectedKey(key);
+		writeStorage(repoKey(cwd, "issue-selected"), key);
 	};
 	const linkQuery = isLinkQuery(query);
 	// Same rail idiom as the PR pane: repo picker, then the state rows,
 	// then the server-side label/author filters as rail inputs.
 	const rail = (
 		<div className="gui-pr-scope" role="group" aria-label={t("pr scope filter")}>
-			<PrRepoPicker projects={projects} cwd={cwd} onSwitchProject={onSwitchProject} />
+			<PrRepoPicker picker={picker} />
 			<div className="gui-pr-scope-heading">{t("pr scope state")}</div>
 			<ThumbGroup activeKey={state} label={t("pr scope state")}>
 				{(
@@ -2650,6 +2906,20 @@ function IssuesPane({
 									placeholder={t("general.prSearchPlaceholder")}
 								/>
 							</div>
+							{aggregateRepos && (repoNotes.length > 0 || aggregateTruncated) && (
+								<div className="gui-pr-aggregate-notes" role="status">
+									{repoNotes.map(note => (
+										<div key={note.slug} className="gui-pr-aggregate-note">
+											{t("pr aggregate repo failed")} {note.slug}: {note.error}
+										</div>
+									))}
+									{aggregateTruncated && (
+										<div className="gui-pr-aggregate-note">
+											{t("pr aggregate truncated", { count: AGGREGATE_ITEM_CAP })}
+										</div>
+									)}
+								</div>
+							)}
 							{linkQuery && (
 								<button
 									type="button"
@@ -2662,10 +2932,10 @@ function IssuesPane({
 							)}
 							{filteredIssues.map(issue => (
 								<button
-									key={issue.number}
+									key={keyOf(issue)}
 									type="button"
-									className={`gui-changes-row gui-pr-list-row${activeIssue === issue.number ? " gui-changes-row--active" : ""}`}
-									onClick={() => pickIssue(issue.number)}
+									className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(issue) ? " gui-changes-row--active" : ""}`}
+									onClick={() => pickIssue(issue)}
 								>
 									<span className="gui-pr-list-copy">
 										<span className="gui-pr-row-head">
@@ -2682,6 +2952,11 @@ function IssuesPane({
 											{issue.title}
 										</span>
 										<span className="gui-pr-list-meta">
+											{issue.repoSlug && (
+												<span className="gui-pr-row-repo" title={issue.repoSlug}>
+													{issue.repoSlug}
+												</span>
+											)}
 											{issue.labels.slice(0, 3).map(label => (
 												<span
 													key={label.name}
@@ -2721,8 +2996,15 @@ function IssuesPane({
 				}
 				detail={
 					issues ? (
-						activeIssue !== null ? (
-							<IssueDetail key={activeIssue} rpc={rpc} cwd={cwd} number={activeIssue} onChanged={refresh} />
+						activeItem !== null ? (
+							<IssueDetail
+								key={activeKey}
+								rpc={rpc}
+								cwd={cwd}
+								repoSlug={activeItem.repoSlug ?? repoSlug}
+								number={activeItem.number}
+								onChanged={refresh}
+							/>
 						) : (
 							<div className="gui-pr-detail-empty">{t("pr select detail")}</div>
 						)
@@ -2785,14 +3067,18 @@ const PR_CENTER_TAB_KEY = "musepi-gui-prcenter-tab";
 export function PrCenter({
 	rpc,
 	cwd,
-	projects,
-	onSwitchProject,
+	repoSlug,
+	aggregateRepos,
+	picker,
 }: {
 	rpc: RpcClient;
 	cwd: string;
-	/** Known projects for the rail's repo picker; omitted in tests/embeds. */
-	projects?: string[];
-	onSwitchProject?: (dir: string) => void;
+	/** Single-repo remote mode (slug targets a repo with no local cwd). */
+	repoSlug?: string | null;
+	/** All-repositories aggregate mode (fan-out slug list). */
+	aggregateRepos?: string[] | null;
+	/** Repo picker model; omitted in tests/embeds. */
+	picker?: RepoPickerModel | null;
 }): ReactNode {
 	const [tab, setTab] = useState<PrCenterTab>(() => {
 		try {
@@ -2846,19 +3132,21 @@ export function PrCenter({
 					<PrPane
 						rpc={rpc}
 						cwd={cwd}
+						repoSlug={repoSlug}
+						aggregateRepos={aggregateRepos}
+						picker={picker}
 						query={query}
 						onQueryChange={setQuery}
-						projects={projects}
-						onSwitchProject={onSwitchProject}
 					/>
 				) : (
 					<IssuesPane
 						rpc={rpc}
 						cwd={cwd}
+						repoSlug={repoSlug}
+						aggregateRepos={aggregateRepos}
+						picker={picker}
 						query={query}
 						onQueryChange={setQuery}
-						projects={projects}
-						onSwitchProject={onSwitchProject}
 					/>
 				)}
 			</div>
