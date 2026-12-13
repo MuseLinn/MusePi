@@ -19,7 +19,7 @@ import { computerShotsOf, detailsRecord, isRecord, resultImagesOf } from "../../
 /** Tools whose card IS the deliverable: the card never auto-collapses and the
  *  round fold never hides the row. `notify_user` joins the visualizations
  *  because its card is turn content, not process (see isProgressUpdateRow). */
-const ARTIFACT_TOOLS: ReadonlySet<string> = new Set(["widget", "board", "schedule_task", "notify_user"]);
+const ARTIFACT_TOOLS: ReadonlySet<string> = new Set(["widget", "board", "schedule_task", "notify_user", "message_bot"]);
 
 export function isArtifactTool(name: string): boolean {
 	return ARTIFACT_TOOLS.has(name);

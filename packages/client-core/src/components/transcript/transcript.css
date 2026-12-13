@@ -6535,6 +6535,48 @@ a.tr-tool-search-title:hover {
 	overflow-wrap: anywhere;
 }
 
+/* The message_bot marker: a centered event pill in the flow (ds-bot
+ * EventLine parity) — quiet 12px ink, the peer's face carrying its tint.
+ * Whole-pill clickable (the button IS the hit area); static hosts get the
+ * same pill as inert text. */
+.bot-marker-row {
+	display: flex;
+	justify-content: center;
+	padding: 4px 0;
+}
+.bot-marker {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	max-width: 100%;
+	min-height: 24px;
+	padding: 3px 8px;
+	border-radius: var(--radius-full);
+	color: var(--fg-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+.bot-marker--button {
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+	font: inherit;
+	transition: background 120ms ease-out;
+}
+.bot-marker--button:hover {
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+}
+.bot-marker--button:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+.bot-marker-name {
+	font-weight: 500;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .tr-inline-ref {
 	display: inline-flex;
 	align-items: baseline;

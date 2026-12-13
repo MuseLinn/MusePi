@@ -12,7 +12,10 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** 一个可选作私聊对象的 bot。 */
@@ -185,5 +188,68 @@ export function BotDirectMessageButton({
 				</div>
 			)}
 		</div>
+	);
+}
+
+const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
+
+/** The DM head capsule: both bots' faces and tinted names with the swap
+ *  glyph between them — the destination rectangle of the message-marker
+ *  morph (its CSS carries the shared view-transition-name only under the
+ *  morph's scene class). Optional close returns to the previous session. */
+export function BotDmCapsule({
+	bots,
+	onClose,
+}: {
+	bots: readonly { id: string; name: string; avatar?: string; color?: string }[];
+	onClose?(): void;
+}): ReactNode {
+	return (
+		<span className="gui-bot-dm-capsule" data-bot-dm-capsule="">
+			{bots.map((bot, i) => {
+				const face = botFace({ id: bot.id, avatar: bot.avatar }, BOT_FACE_IDS);
+				const tint = bot.color ?? tintFromText(bot.name);
+				return (
+					<span key={bot.id} className="gui-bot-dm-capsule-bot">
+						{i > 0 ? (
+							<span className="gui-bot-dm-capsule-swap" aria-hidden="true">
+								⇄
+							</span>
+						) : null}
+						<AgentAvatar
+							state="listening"
+							size={20}
+							preset={face.preset}
+							seed={face.seed}
+							style={face.style}
+							tint={tint}
+						/>
+						<span className="gui-bot-dm-capsule-name" style={{ color: tint }} title={bot.name}>
+							{bot.name}
+						</span>
+					</span>
+				);
+			})}
+			{onClose ? (
+				<button
+					type="button"
+					className="gui-bot-dm-capsule-close"
+					data-bot-dm-close=""
+					aria-label={t("agents.directMessageClose")}
+					title={t("agents.directMessageClose")}
+					onClick={onClose}
+				>
+					<svg viewBox="0 0 24 24" className="h-3.5 w-3.5" aria-hidden="true">
+						<path
+							d="M6 6l12 12M18 6L6 18"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="1.8"
+							strokeLinecap="round"
+						/>
+					</svg>
+				</button>
+			) : null}
+		</span>
 	);
 }

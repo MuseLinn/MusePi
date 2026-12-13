@@ -7,6 +7,7 @@ import {
 } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { ToolCard } from "@musepi/client-core/src/components/transcript/ToolCard";
 
 /**
  * The private-chat entry that lives in a bot's own conversation.
@@ -147,5 +148,77 @@ describe("BotDirectMessageButton", () => {
 		// A lone bot has no one to private-message, so the entry is absent rather
 		// than disabled.
 		expect(container.querySelector("[data-bot-action='direct-message']") === null).toBe(true);
+	});
+});
+
+describe("message_bot marker", () => {
+	it("renders a centered clickable pill instead of a tool card, and opens the pair's DM", async () => {
+		const opened: Array<[string, string]> = [];
+		const host = {
+			selfBotId: "hagen",
+			botFaceInfo: () => ({ name: "Leo", color: "#2563eb" }),
+			openBotDm: async (from: string, to: string) => {
+				opened.push([from, to]);
+				return "session-dm";
+			},
+		};
+		const container = await mount(
+			<ToolCard
+				toolCallId="call-1"
+				name="message_bot"
+				args={{ to: "leo", mode: "reply", text: "hi" }}
+				result={
+					{
+						content: [
+							{
+								type: "text",
+								text: JSON.stringify({
+									to: { id: "leo", name: "Leo" },
+									mode: "reply",
+									woke: true,
+									reply: "ok",
+								}),
+							},
+						],
+					} as never
+				}
+				running={false}
+				host={host as never}
+			/>,
+		);
+		// Centered event row, not a folded tool card: no card head, one pill.
+		expect(container.querySelector(".tv-card") === null).toBe(true);
+		const pill = container.querySelector<HTMLElement>("[data-bot-marker]")!;
+		expect(pill !== null).toBe(true);
+		expect(pill.textContent).toContain("Leo");
+		await act(async () => pill.click());
+		await flush(10);
+		// The click resolves through the host to the pair's DM session open.
+		expect(opened).toEqual([["hagen", "leo"]]);
+	});
+
+	it("stays inert text when the host cannot open a DM", async () => {
+		const container = await mount(
+			<ToolCard
+				toolCallId="call-2"
+				name="message_bot"
+				args={{ to: "leo" }}
+				result={
+					{
+						content: [
+							{
+								type: "text",
+								text: JSON.stringify({ to: { id: "leo", name: "Leo" }, mode: "note", woke: false }),
+							},
+						],
+					} as never
+				}
+				running={false}
+			/>,
+		);
+		const marker = container.querySelector<HTMLElement>("[data-bot-marker]")!;
+		expect(marker !== null).toBe(true);
+		// No host capability: static pill, not a button posing as one.
+		expect(marker.tagName).toBe("SPAN");
 	});
 });

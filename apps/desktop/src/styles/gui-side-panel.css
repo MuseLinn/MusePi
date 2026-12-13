@@ -3204,6 +3204,60 @@ html.gui-vt-bot-pin .gui-bot-list {
 	height: 100%;
 }
 
+/* The DM head capsule: both bots' faces and tinted names — the morph
+ * destination of the message marker (named only under the gesture class,
+ * see gui-chat.css). Reads as one pill at the head's height. */
+.gui-bot-dm-capsule {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	padding: 3px 6px 3px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+	font-size: var(--ui-font-size-sm);
+}
+.gui-bot-dm-capsule-bot {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+}
+.gui-bot-dm-capsule-name {
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 9em;
+}
+.gui-bot-dm-capsule-swap {
+	color: var(--color-text-faint);
+	margin: 0 2px;
+}
+.gui-bot-dm-capsule-close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 22px;
+	height: 22px;
+	margin-left: 2px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-faint);
+	cursor: pointer;
+}
+.gui-bot-dm-capsule-close:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+.gui-bot-dm-capsule-close:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 1px;
+}
+
 /* ── A room's island faces ───────────────────────────────────────────────
  * The count decides the arrangement, not a fixed stack clipped by width:
  * 1 full size, 2 side by side, 3 in a fan, 4+ as `3 + N`. Four 22px faces in

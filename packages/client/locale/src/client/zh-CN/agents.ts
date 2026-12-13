@@ -279,6 +279,7 @@ export const agents = {
 	"agents.groupsDeleteConfirm": "删除「{name}」？",
 	"agents.groupsDeleteBody": "房间里共享的那段对话会被删除；成员 bot 与它们各自的对话都保留。",
 	"agents.directMessage": "和另一个 bot 私聊",
+	"agents.directMessageClose": "返回原会话",
 	"agents.directMessageSelf": "我",
 	"agents.groupsSettings": "群聊设置",
 	"agents.groupsSaveFailed": "无法保存群聊",

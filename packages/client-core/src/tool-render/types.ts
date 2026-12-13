@@ -54,6 +54,17 @@ export interface ToolRenderHost {
 	hasAgent?(id: string): boolean;
 	/** Open the sub-session/transcript view for an agent id. */
 	openAgent?(id: string): void;
+	/** This conversation's own bot id, when the host knows it (bot lane).
+	 *  The message_bot marker needs the sender end of the pair to open the
+	 *  two bots' private chat; absent, the marker renders static. */
+	selfBotId?: string;
+	/** Face facts for a bot id (avatar preset seed + tint), for markers that
+	 *  draw a bot beside its name. Absent = name-only rendering. */
+	botFaceInfo?(id: string): { name?: string; avatar?: string; color?: string } | undefined;
+	/** Find or create the two bots' private chat and open it, resolving to
+	 *  the session id once it is on screen. Hosts without a bot lane omit
+	 *  it and the marker stays inert text. */
+	openBotDm?(fromBotId: string, toBotId: string): Promise<string | undefined>;
 	/** Move a running foreground subagent to the background without
 	 *  restarting it; its result arrives later through the host's background
 	 *  task channel. Hosts without the capability omit it and the task card
