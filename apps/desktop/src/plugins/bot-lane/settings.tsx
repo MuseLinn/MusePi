@@ -159,6 +159,14 @@ const CODE_MODE_TIERS = ["off", "hybrid", "script", "code-only"] as const;
 /** Stored pin → picker value. Legacy booleans migrate with the store's rule
  *  (true → hybrid, false → off) so a pre-enum record echoes its tier instead
  *  of collapsing to on/off; anything unrecognized reads as following. */
+/** Computer-control tiers, in picker order (`""` = unset; the effective tier
+ *  then reads as background — see the picker's default row). */
+const COMPUTER_LEVELS = ["off", "view", "background", "foreground", "full"] as const;
+
+function computerLevelPinOf(value: unknown): string {
+	return (COMPUTER_LEVELS as readonly string[]).includes(value as string) ? (value as string) : "";
+}
+
 function codeModePinOf(value: unknown): string {
 	if (value === true) return "hybrid";
 	if (value === false) return "off";
@@ -236,6 +244,10 @@ export function BotSettingsDialog({
 	 *  identity fields; the placement switches below are the immediate-commit
 	 *  exception, and this is not one of them — it rides `bot.upsert`. */
 	const [codeMode, setCodeMode] = useState<string>(() => codeModePinOf(bot?.codeMode));
+	/** The identity's computer-control pin as a picker value: `""` = unset
+	 *  (effective tier background), otherwise one of {@link COMPUTER_LEVELS}.
+	 *  Written only by Confirm via `bot.upsert`, like the code-mode pin. */
+	const [computerLevel, setComputerLevel] = useState<string>(() => computerLevelPinOf(bot?.computer?.level));
 	/** The identity's face: a preset id, optionally followed by `:seed`.
 	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
@@ -550,6 +562,7 @@ export function BotSettingsDialog({
 			(preset.trim() || "") !== (bot.preset ?? "") ||
 			(workspace.trim() || "") !== (bot.workspace ?? "") ||
 			codeMode !== codeModePinOf(bot.codeMode) ||
+			computerLevel !== computerLevelPinOf(bot.computer?.level) ||
 			(nextAvatar || "") !== (bot.avatar ?? "") ||
 			(resolvedColor || "") !== (bot.color ?? "") ||
 			persona.identity !== personaBase.identity ||
@@ -643,6 +656,12 @@ export function BotSettingsDialog({
 					// tier sends its explicit enum value — `off` included, as a
 					// deliberate pin against a global non-off default.
 					codeMode: codeMode === "" ? undefined : (codeMode as NonNullable<BotIdentity["codeMode"]>),
+					// Same unset rule: no pin sends no computer object (the
+					// background default applies); every tier sends its pin.
+					computer:
+						computerLevel === ""
+							? undefined
+							: { level: computerLevel as NonNullable<NonNullable<BotIdentity["computer"]>["level"]> },
 					avatar: nextAvatar || undefined,
 					color: resolvedColor || undefined,
 				},
@@ -676,6 +695,7 @@ export function BotSettingsDialog({
 		preset,
 		workspace,
 		codeMode,
+		computerLevel,
 		nextAvatar,
 		resolvedColor,
 		persona,
@@ -1021,6 +1041,56 @@ export function BotSettingsDialog({
 									disabled={busy}
 								/>
 								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botCodeModeDesc")}</span>
+							</div>
+
+							{/* Desktop-control tiers, five steps like the runtime gate:
+							 *  the inherit row is "unset" (effective tier background —
+							 *  unlike code mode there is no global tier to pin
+							 *  against, so an explicit background pin is written just
+							 *  like any other) and the hint carries the global-switch
+							 *  relation: computer.enabled off makes every tier moot. */}
+							<div className="gui-field gui-bot-settings-row">
+								<span className="gui-field-label gui-bot-settings-label">{t("agents.botControlSection")}</span>
+								<BotChoicePicker
+									field="computerLevel"
+									value={computerLevel}
+									options={[
+										{
+											value: "off",
+											label: t("agents.botControlOff"),
+											description: t("agents.botControlOffDesc"),
+										},
+										{
+											value: "view",
+											label: t("agents.botControlView"),
+											description: t("agents.botControlViewDesc"),
+										},
+										{
+											value: "background",
+											label: t("agents.botControlBackground"),
+											description: t("agents.botControlBackgroundDesc"),
+										},
+										{
+											value: "foreground",
+											label: t("agents.botControlForeground"),
+											description: t("agents.botControlForegroundDesc"),
+										},
+										{
+											value: "full",
+											label: t("agents.botControlFull"),
+											description: t("agents.botControlFullDesc"),
+										},
+									]}
+									onChange={setComputerLevel}
+									inheritLabel={t("agents.botControlDefault")}
+									inheritDescription={t("agents.botControlDefaultDesc")}
+									placeholder={t("agents.botControlDefault")}
+									searchPlaceholder={t("agents.botControlSection")}
+									emptyLabel={t("agents.botControlSection")}
+									ariaLabel={t("agents.botControlSection")}
+									disabled={busy}
+								/>
+								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botControlDesc")}</span>
 							</div>
 
 							{/* The persona is the bot's own voice, and it had no editor at all:
