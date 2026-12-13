@@ -224,7 +224,8 @@ export const agents = {
 	"agents.botAboutPlaceholder": "What this bot is for…",
 	"agents.botSettingsProfile": "Profile",
 	"agents.botCodeModeSection": "Code mode",
-	"agents.botCodeModeDesc": "Follows the global default (off when unset).",
+	"agents.botCodeModeDesc":
+		"On: this bot's own sessions drop the lane denylist — goal/task/workflow/send_message and the other blocked tools, plus the forced advisor-off — and run with the full workbench toolset like a coding session. This is not scripted tool orchestration. “Default” follows the global Bots setting (off when unset); “Off” pins it off even when the global default is on.",
 	"agents.botCodeModeDefault": "Default",
 	"agents.botCodeModeOn": "On",
 	"agents.botCodeModeOff": "Off",

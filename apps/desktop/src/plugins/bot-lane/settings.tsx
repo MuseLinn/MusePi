@@ -13,7 +13,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
+import { Segmented, t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { setCachedBotPhoto, useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
@@ -160,6 +160,16 @@ async function saveIdentity(
 	const current = await rpc.request<BotIdentity | null>("bot.get", { id: botId });
 	if (current === null && !allowMissing) throw new Error(`bot "${botId}" no longer exists`);
 	const next = { ...(current ?? {}), ...patch, id: botId } as BotIdentity;
+	// An explicit `undefined` in the patch DELETES the field: spreading it
+	// leaves the key present with value undefined, and the store drops
+	// undefined on write — but the merged object must not carry it either,
+	// or a patch that means "unset" (title, model, codeMode pin) would
+	// resurrect the stored value's key. Deleting here is what makes
+	// "follow the global" a real absence, not a stale pin.
+	for (const key of Object.keys(patch)) {
+		if ((patch as Record<string, unknown>)[key] === undefined)
+			delete (next as unknown as Record<string, unknown>)[key];
+	}
 	await rpc.request("bot.upsert", next);
 	return next;
 }
@@ -199,6 +209,15 @@ export function BotSettingsDialog({
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
+	/** The identity's code-mode pin, as the store's tri-state: `default` leaves
+	 *  the field ABSENT so the global `bots.codeMode` decides (absent ≠ off —
+	 *  off is its own pin against a global on). Seeded from the stored pin and
+	 *  written only by Confirm, like the other identity fields above; the
+	 *  placement switches below are the immediate-commit exception, and this
+	 *  is not one of them — it rides `bot.upsert`, not `bot.flags`. */
+	const [codeMode, setCodeMode] = useState<"default" | "on" | "off">(
+		bot?.codeMode === undefined ? "default" : bot.codeMode ? "on" : "off",
+	);
 	/** The identity's face: a preset id, optionally followed by `:seed`.
 	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
@@ -510,6 +529,7 @@ export function BotSettingsDialog({
 			(model.trim() || "") !== (bot.model ?? "") ||
 			(preset.trim() || "") !== (bot.preset ?? "") ||
 			(workspace.trim() || "") !== (bot.workspace ?? "") ||
+			codeMode !== (bot.codeMode === undefined ? "default" : bot.codeMode ? "on" : "off") ||
 			(nextAvatar || "") !== (bot.avatar ?? "") ||
 			(resolvedColor || "") !== (bot.color ?? "") ||
 			persona.identity !== personaBase.identity ||
@@ -525,6 +545,7 @@ export function BotSettingsDialog({
 		model,
 		preset,
 		workspace,
+		codeMode,
 		nextAvatar,
 		resolvedColor,
 		persona,
@@ -597,6 +618,11 @@ export function BotSettingsDialog({
 					model: model.trim() || undefined,
 					preset: preset.trim() || undefined,
 					workspace: workspace.trim() || undefined,
+					// Tri-state, same "empty means unset" rule: `default` sends
+					// no pin (the spread above already carries the stored one,
+					// so this clears it), `off` sends an explicit false — a
+					// deliberate pin against a global on, not the absence of one.
+					codeMode: codeMode === "on" ? true : codeMode === "off" ? false : undefined,
 					avatar: nextAvatar || undefined,
 					color: resolvedColor || undefined,
 				},
@@ -629,6 +655,7 @@ export function BotSettingsDialog({
 		model,
 		preset,
 		workspace,
+		codeMode,
 		nextAvatar,
 		resolvedColor,
 		persona,
@@ -925,6 +952,30 @@ export function BotSettingsDialog({
 									</button>
 								</div>
 								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsWorkspaceHint")}</span>
+							</div>
+
+							{/* Code mode is the lane-policy exception, not a tool channel:
+							 *  on=true lifts the bot denylist (goal/task/workflow/
+							 *  send_message/list_agents/check_inbox) and the advisor
+							 *  force-off; `default` leaves the pin ABSENT so the
+							 *  global `bots.codeMode` decides. One hint line carries
+							 *  both halves — what opens, and what this is NOT — because
+							 *  the label alone ("code mode") invites the scripted-
+							 *  orchestration reading. */}
+							<div className="gui-field gui-bot-settings-row">
+								<span className="gui-field-label gui-bot-settings-label">{t("agents.botCodeModeSection")}</span>
+								<Segmented<"default" | "on" | "off">
+									value={codeMode}
+									onChange={setCodeMode}
+									ariaLabel={t("agents.botCodeModeSection")}
+									disabled={busy}
+									options={[
+										{ value: "default", label: t("agents.botCodeModeDefault") },
+										{ value: "on", label: t("agents.botCodeModeOn") },
+										{ value: "off", label: t("agents.botCodeModeOff") },
+									]}
+								/>
+								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botCodeModeDesc")}</span>
 							</div>
 
 							{/* The persona is the bot's own voice, and it had no editor at all:
