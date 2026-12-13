@@ -57,6 +57,10 @@ export const agents = {
 	"agents.botsUnpinHint": "Drop here to unpin",
 	"agents.botsMain": "Main bot",
 	"agents.botsSetMain": "Set as main bot",
+	"agents.botsMainHint": "The lane's default entry. Cannot be hidden, private, archived or deleted.",
+	"agents.botsMainOnlyHint":
+		"The only Main Bot. To hand the role to another Bot, make another Bot the Main Bot first.",
+	"agents.botsMainPrivateHint": "A private Bot cannot be a Main Bot.",
 	"agents.botsPlacement": "In the list",
 	"agents.botIntroTitle": "I'm {name}.",
 	"agents.botIntroBody": "Tell me in one sentence what I'm for, and I'll keep it as who I am.",
