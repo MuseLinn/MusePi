@@ -279,6 +279,9 @@ if (!globalThis.__musepi_js_prelude_loaded__) {
 	globalThis.print = consoleBridge.log;
 	globalThis.display = display;
 	globalThis.tool = tool;
+	// DS-Bot-shaped alias for the run_code channel: `await tools.<name>(args)`
+	// is the same proxy as `tool.<name>(args)`.
+	globalThis.tools = tool;
 	globalThis.completion = completion;
 	globalThis.output = output;
 	globalThis.agent = agent;

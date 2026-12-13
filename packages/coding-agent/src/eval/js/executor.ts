@@ -33,6 +33,9 @@ export interface JsExecutorOptions {
 	 * session settings instead of the wrapper's unconfigured default.
 	 */
 	context?: AgentToolContext;
+	/** Nested-dispatch allowlist forwarded to the tool bridge (see
+	 *  ExecutorBackendExecOptions.toolAllowlist). */
+	toolAllowlist?: ReadonlySet<string>;
 	/** On-disk roots the helpers substitute for internal-URL schemes (e.g. `local://`). */
 	localRoots?: Record<string, string>;
 }
@@ -113,6 +116,7 @@ export async function executeJs(code: string, options: JsExecutorOptions): Promi
 			cwd: options.cwd ?? options.session.cwd,
 			session: options.session,
 			context: options.context,
+			toolAllowlist: options.toolAllowlist,
 			localRoots: options.localRoots,
 			reset: options.reset,
 			code,

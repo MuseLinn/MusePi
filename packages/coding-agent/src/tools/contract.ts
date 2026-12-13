@@ -335,6 +335,12 @@ export interface ToolSession {
 	 *  from a bot session park as per-bot pending learnings instead of
 	 *  landing in the global managed dir — see bots/learnings.ts. */
 	botId?: string;
+	/** Code-mode execution channel on (bot identity/global `bots.codeMode`
+	 *  resolved true): the session offers `run_code`, whose script-side tool
+	 *  calls run through the same approval/sandbox gates under an allowlist.
+	 *  Distinct from the lane-policy denylist relief `bots.codeMode` also
+	 *  drives — see tools/run-code.ts. */
+	codeModeChannel?: boolean;
 	/** MCP manager visible to subagents without relying on the process-global singleton. */
 	mcpManager?: MCPManager;
 	/** Extension runner owning this session's registered subagent types (see

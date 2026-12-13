@@ -3430,6 +3430,7 @@ export class DaemonSessionHost {
 							advisorLockedOff: !resolveBotCodeMode(bot, discovery.settings),
 							botLane: true,
 							botId: bot.id,
+							...(resolveBotCodeMode(bot, discovery.settings) ? { codeModeChannel: true } : {}),
 						}
 					: {}),
 			}),
@@ -4322,7 +4323,14 @@ export class DaemonSessionHost {
 								],
 							}
 						: {}),
-				...(resumedBot ? { advisorLockedOff: !resumedCodeModeOn, botLane: true, botId: resumedBotId } : {}),
+				...(resumedBot
+					? {
+							advisorLockedOff: !resumedCodeModeOn,
+							botLane: true,
+							botId: resumedBotId,
+							...(resumedCodeModeOn ? { codeModeChannel: true } : {}),
+						}
+					: {}),
 			}),
 		);
 		// The resumed manager adopts the transcript's header id; a mismatch

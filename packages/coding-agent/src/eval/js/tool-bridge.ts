@@ -18,6 +18,12 @@ interface ToolBridgeOptions {
 	 * never had one (the approval gate then keeps its own default).
 	 */
 	context?: AgentToolContext;
+	/**
+	 * Nested-dispatch allowlist (`run_code` channel): names outside the set
+	 * are refused before lookup — `mcp__*` always passes. Internal bridges
+	 * (`__agent__` etc.) are NOT exempt here; the channel decides.
+	 */
+	toolAllowlist?: ReadonlySet<string>;
 	signal?: AbortSignal;
 	emitStatus?: (event: JsStatusEvent) => void;
 }
@@ -130,6 +136,11 @@ function summarizeToolResult(
 }
 
 export async function callSessionTool(name: string, args: unknown, options: ToolBridgeOptions): Promise<ToolValue> {
+	if (options.toolAllowlist && !options.toolAllowlist.has(name) && !name.startsWith("mcp__")) {
+		throw new ToolError(
+			`tool "${name}" is not callable inside run_code. Callable from scripts: ${[...options.toolAllowlist].join(", ")}, plus mcp__* tools. Call it directly instead.`,
+		);
+	}
 	if (name === EVAL_COMPLETION_BRIDGE_NAME) {
 		return await runEvalCompletion(args, options);
 	}
