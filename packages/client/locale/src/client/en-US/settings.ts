@@ -8190,13 +8190,4 @@ export const settings = {
 	"20 seconds": "20 seconds",
 	"How long `job_output` watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.":
 		"How long `job_output` watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.",
-	"Block Desktop Preview": "Block Desktop Preview",
-	"Computer-use plugin preference: never show the picture-in-picture desktop preview while the tool runs":
-		"Computer-use plugin preference: never show the picture-in-picture desktop preview while the tool runs",
-	"Block Glow Animations": "Block Glow Animations",
-	"Computer-use plugin preference: suppress the full-screen glow overlay. This sits under the Screen Glow Indicator master switch — either one off keeps the overlay hidden":
-		"Computer-use plugin preference: suppress the full-screen glow overlay. This sits under the Screen Glow Indicator master switch — either one off keeps the overlay hidden",
-	"Block System Input": "Block System Input",
-	"Computer-use plugin preference: refuse actions that request foreground (system) input delivery instead of running them in the background":
-		"Computer-use plugin preference: refuse actions that request foreground (system) input delivery instead of running them in the background",
 } as const satisfies Record<SettingsKey, string>;
