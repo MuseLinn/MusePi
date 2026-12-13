@@ -730,9 +730,11 @@ function SlotEntryGuard({
  *
  *  `overlay` 是给「fallback 里持有状态」的槽位用的(输入卡草稿、DOM 状态):
  *  它让 fallback **永久挂载**,有贡献时把它包进一个隐藏容器而不是卸载,所以
- *  插件接管时草稿不会丢。与参考实现 `conversation.composer` chain 的接管规则
- *  一致:默认实现只隐藏、不卸载(bar 本身是 single 席位,默认占据者是注册进该
- *  席位的默认条目)。 */
+ *  插件接管时草稿不会丢。这里借的是参考实现 `conversation.composer`
+ *  **chain** 的 fallback 语义(`renderSlotChain` 的 overlay:fallback 只隐藏、
+ *  不卸载——dsh 里 bar 本身就是该 chain 的 fallback);MusePi 的 bar 席位
+ *  本身并不相同:它是 single 席位,默认占据者是注册进该席位的 chat-view
+ *  插件条目,宿主内建 Composer 只是另一份并存的 fallback 副本。 */
 export function SlotComponentHost({
 	rpc,
 	slot,
@@ -848,7 +850,9 @@ export function SlotComponentHost({
 			 *  `display: none` hides it when a contribution wins. Rendering it
 			 *  conditionally (or unmounting it) would destroy the state it holds:
 			 *  the composer slot's fallback IS the real Composer, so its draft lives
-			 *  here. Same technique as the reference's chain overlay. */}
+			 *  here. Same technique as the reference's chain overlay — borrowed from
+			 *  dsh's `conversation.composer` chain fallback (the bar seat itself is a
+			 *  `single` here, with the built-in Composer as a separate fallback copy). */}
 			{fallback !== undefined && overlay ? (
 				<div data-slot-overlay-fallback={slot} style={{ display: renderable.length === 0 ? "contents" : "none" }}>
 					{fallback}

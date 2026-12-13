@@ -35,7 +35,7 @@
  *
  * | 插槽 | 容量 | 位置 |
  * |---|---|---|
- * | `conversation.composer.bar` | **single** | 整个输入卡（hero/session 两种模式）；默认占据者为 chat-view 插件条目，接管时宿主默认实现仅隐藏不卸载（保住草稿/DOM 状态），无贡献时显示默认实现 |
+ * | `conversation.composer.bar` | **single** | 整个输入卡（hero/session 两种模式）；两个默认并存：默认占据者为 chat-view 插件条目（unified Composer 入口），宿主另有一份内建 Composer 副本作 fallback——条目接管时副本仅隐藏不卸载（保住草稿/DOM 状态），无可用贡献或编译失败时显示该副本。与 dsh 不同：dsh 同名席位为 chain，fallback 本身就是默认输入卡、没有第二份默认 |
  * | `conversation.composer.dock` | list | 输入卡下方的整行条目（读数类内容，自居中） |
  * | `conversation.input.dock` | list | 输入卡上方的整行条目（队列、待办） |
  * | `conversation.input.left` | list | 工具栏左端 |
@@ -151,8 +151,11 @@ export const EXTENSION_SLOT_DECLARATION = {
 		 *  there without one. */
 		"remoteAccess.devices": { kind: "single", scope: "root" },
 		// 输入区(见上表)。list 组在前、single 组在后;全部 session 作用域。
-		/** 整个输入卡本身(single):占住者渲染 hero/session 两种模式,
-		 *  宿主在无贡献或编译失败时渲染内建 Composer。 */
+		/** 整个输入卡本身(single):占住者渲染 hero/session 两种模式。
+		 *  口径与上表 bar 行一致——两个默认并存:默认占住者是 chat-view
+		 *  插件条目,宿主另留一份内建 Composer 副本,无可用贡献或编译
+		 *  失败时显示副本,条目接管时副本只隐藏不卸载。与 dsh 不同:
+		 *  dsh 同名席位是 chain,fallback 本身即默认输入卡,没有第二份默认。 */
 		"conversation.composer.bar": { kind: "single", scope: "session-maybe" },
 		"conversation.composer.dock": { kind: "list", scope: "session-maybe" },
 		"conversation.input.dock": { kind: "list", scope: "session-maybe" },
