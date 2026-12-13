@@ -60,11 +60,17 @@ const detail = {
 };
 
 const stubRpc = {
-	request(method: string, params?: { cwd?: string }): Promise<unknown> {
+	request(method: string, params?: { cwd?: string; repo?: string }): Promise<unknown> {
 		switch (method) {
 			case "github.prStatus":
 				return Promise.resolve({ pr: current });
-			case "github.prs":
+			case "github.prs": {
+				// Aggregate fan-out is per-repo: ghost/repo fails (its failure must
+				// stay a list-area note), other/repo collides on PR number 57.
+				if (params?.repo === "ghost/repo") return Promise.resolve({ error: "Could not resolve to a Repository" });
+				if (params?.repo === "other/repo") {
+					return Promise.resolve({ prs: [pr(57, "other repo pull request fifty-seven")] });
+				}
 				return Promise.resolve({
 					prs: [
 						current,
@@ -72,6 +78,7 @@ const stubRpc = {
 						pr(27, "fix(desktop-app): restore main window on win32 tray click"),
 					],
 				});
+			}
 			case "git.status":
 				return Promise.resolve({ branch: "cursor/model-pick-identity-5f00", ahead: 0 });
 			case "git.branches":
@@ -188,8 +195,13 @@ const scenarios = {
 					<PrCenter
 						rpc={stubRpc as any}
 						cwd="/repo"
-						projects={["/repo", "/local/notes"]}
-						onSwitchProject={() => undefined}
+						repoSlug="MuseLinn/MusePi"
+						picker={{
+							selection: "MuseLinn/MusePi",
+							repos: [{ slug: "MuseLinn/MusePi", dir: "/repo" }],
+							locals: ["/local/notes"],
+							onSwitch: () => undefined,
+						}}
 					/>
 				</div>,
 				root,
@@ -261,9 +273,66 @@ const scenarios = {
 			railOverflowY: "auto",
 			listScrollTop: { min: 80 },
 			pickerShowsSlug: 1,
-			pickerGroupCount: 1,
+			pickerGroupCount: 2,
 			pickerFallbackItem: 1,
 			rows: 2,
+		},
+	},
+	/**
+	 * All-repositories aggregate: per-repo fan-out merges rows (PR numbers
+	 * collide across repos — selection keys on slug+number), each row carries
+	 * its source repo tag, and the failing repo leaves a note above the list
+	 * instead of blanking the page.
+	 */
+	"pr-board-aggregate": {
+		capture: ".pr-board-probe",
+		async render(root: HTMLElement) {
+			await mount(
+				<div className="pr-board-probe" style={{ width: 1480, height: 760 }}>
+					{/* biome-ignore lint/suspicious/noExplicitAny: probe stub, not the product RPC */}
+					<PrCenter
+						rpc={stubRpc as any}
+						cwd="__all__"
+						aggregateRepos={["MuseLinn/MusePi", "other/repo", "ghost/repo"]}
+						picker={{
+							selection: "__all__",
+							repos: [
+								{ slug: "MuseLinn/MusePi", dir: "/repo" },
+								{ slug: "other/repo" },
+								{ slug: "ghost/repo" },
+							],
+							locals: ["/local/notes"],
+							onSwitch: () => undefined,
+						}}
+					/>
+				</div>,
+				root,
+			);
+			for (let i = 0; i < 40; i++) {
+				if (root.querySelector(".gui-pr-aggregate-notes")) break;
+				await new Promise(r => setTimeout(r, 50));
+			}
+			await new Promise(r => setTimeout(r, 300));
+		},
+		async measure(body: ParentNode) {
+			const summary = body.querySelector(".gui-pr-repo-picker summary");
+			return {
+				elements: measure(body, { list: ".gui-pr-list" }),
+				rows: countAll(body, ".gui-pr-list-row"),
+				repoTags: countAll(body, ".gui-pr-row-repo"),
+				failureNotes: countAll(body, ".gui-pr-aggregate-note"),
+				notesMentionGhost: body.querySelector(".gui-pr-aggregate-notes")?.textContent.includes("ghost/repo") ? 1 : 0,
+				pickerShowsAll:
+					summary?.textContent.includes("全部仓库") || summary?.textContent.includes("All repositories") ? 1 : 0,
+			};
+		},
+		expect: {
+			// Two repos both carry a #57 (collision handled), one draft scoped out.
+			rows: 3,
+			repoTags: 3,
+			failureNotes: 1,
+			notesMentionGhost: 1,
+			pickerShowsAll: 1,
 		},
 	},
 	/** Narrow pane (<960px): the list folds into its popup and the detail

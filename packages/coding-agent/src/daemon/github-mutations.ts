@@ -12,11 +12,12 @@ export async function commentOnGithub(
 	number: number,
 	body: string,
 	run: GhRunner,
+	extraArgs: string[] = [],
 ): Promise<{ ok?: boolean; error?: string }> {
 	if (!Number.isInteger(number) || number <= 0) return { error: "number required" };
 	const comment = body.trim();
 	if (!comment) return { error: "comment required" };
-	const res = await run(cwd, [kind, "comment", String(number), "--body", comment]);
+	const res = await run(cwd, [kind, "comment", String(number), "--body", comment, ...extraArgs]);
 	if (res.exitCode === null) return { error: "gh CLI not installed" };
 	if (res.exitCode !== 0) return { error: res.stderr.trim() || `gh ${kind} comment failed` };
 	return { ok: true };
@@ -28,12 +29,14 @@ export async function reviewOnGithub(
 	event: "approve" | "request-changes",
 	body: string,
 	run: GhRunner,
+	extraArgs: string[] = [],
 ): Promise<{ ok?: boolean; error?: string }> {
 	if (!Number.isInteger(number) || number <= 0) return { error: "number required" };
 	const comment = body.trim();
 	if (event === "request-changes" && !comment) return { error: "review body required" };
 	const args = ["pr", "review", String(number), event === "approve" ? "--approve" : "--request-changes"];
 	if (comment) args.push("--body", comment);
+	args.push(...extraArgs);
 	const res = await run(cwd, args, 30_000);
 	if (res.exitCode === null) return { error: "gh CLI not installed" };
 	if (res.exitCode !== 0) return { error: res.stderr.trim() || "gh pr review failed" };

@@ -7824,6 +7824,44 @@ button.traj-error-note:hover {
 	color: var(--color-text-faint);
 }
 
+/* All-repositories aggregate: per-repo failure trace + cap note above the
+ * merged rows. Quiet single lines — the rows stay the content. */
+.gui-pr-aggregate-notes {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0 2px 6px;
+	padding: 6px 8px;
+	border: 1px solid color-mix(in oklab, var(--color-warning, #f87171) 35%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-warning, #f87171) 8%, transparent);
+	font-size: 11px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+}
+
+.gui-pr-aggregate-note {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Source-repo tag on an aggregate row's meta line. */
+.gui-pr-row-repo {
+	flex: none;
+	max-width: 150px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 0 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+	font-weight: 600;
+	line-height: 16px;
+}
+
 /* 独立阅读列：正文、评论、检查项与操作区。 */
 .gui-pr-detail {
 	display: flex;
