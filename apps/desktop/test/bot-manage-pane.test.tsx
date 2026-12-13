@@ -160,6 +160,56 @@ describe("BotManagePane", () => {
 		expect(container.querySelector('[data-bot-manage-page="settings"]') === null).toBe(false);
 	});
 
+	it("shows the thinking slider inline under the model picker and writes the :level suffix back", async () => {
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const rpc = {
+			request: async (method: string, params: Record<string, unknown> = {}) => {
+				calls.push({ method, params });
+				if (method === "models.listAvailable") {
+					return [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" }];
+				}
+				if (method === "models.detail") return { efforts: ["off", "low", "high", "max"] };
+				if (method === "settings.get") return { modelRoles: { default: "mock/alpha" } };
+				if (method === "bot.get") return { ...bot, model: "mock/alpha:high" };
+				if (method === "bot.upsert") return { ...bot, ...params };
+				return {};
+			},
+		};
+		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: "mock/alpha:high" }} />);
+		await flush(10);
+		const row = container.querySelector("[data-bot-manage-thinking]");
+		expect(row === null).toBe(false);
+		expect(row?.querySelector(".gui-slider") === null).toBe(false);
+		// Current rung reads back as the stored suffix.
+		expect(row?.querySelector("[data-bot-manage-thinking-value]")?.textContent).toContain("High");
+		const thumb = row?.querySelector<HTMLElement>('[role="slider"]');
+		expect(thumb === null || thumb === undefined).toBe(false);
+		await act(async () => {
+			thumb?.focus();
+			thumb?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+		});
+		await flush(10);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert?.params).toMatchObject({ id: "hagen", model: "mock/alpha:max" });
+	});
+
+	it("hides the thinking row when the model has no ladder", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "models.listAvailable") {
+					return [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" }];
+				}
+				if (method === "models.detail") return { efforts: [] };
+				if (method === "settings.get") return { modelRoles: {} };
+				if (method === "bot.get") return { ...bot };
+				return {};
+			},
+		};
+		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: "mock/alpha" }} />);
+		await flush(10);
+		expect(container.querySelector("[data-bot-manage-thinking]")).toBeNull();
+	});
+
 	it("opens the workspace editor as a pane page from the home row", async () => {
 		const container = await mount(<BotManagePane rpc={{ request: async () => ({}) } as never} bot={bot} />);
 		const workspace = container.querySelector<HTMLButtonElement>("[data-bot-manage-workspace]");
