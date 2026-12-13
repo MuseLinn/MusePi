@@ -537,12 +537,20 @@ export class BotService implements DaemonService {
 	 * avoid. It also inherits no marks — a copy that arrived pinned or hidden
 	 * would be a bot the person did not place.
 	 */
-	duplicate(params: { id?: unknown; name?: unknown } = {}): BotIdentity {
+	duplicate(params: { id?: unknown; name?: unknown } = {}): BotIdentity & { photoDropped?: boolean } {
 		const botId = assertBotId("bot.duplicate", params.id);
 		const agentDir = this.#dir();
 		const source = readBot(botId, agentDir);
 		if (!source) throw new Error(`bot.duplicate: unknown bot "${botId}"`);
-		const name = typeof params.name === "string" && params.name.trim() ? params.name.trim() : `${source.name} copy`;
+		const requested =
+			typeof params.name === "string" && params.name.trim() ? params.name.trim() : `${source.name} copy`;
+		// A taken name increments ("… copy", "… copy 2", …) instead of failing:
+		// copying twice in a row is the normal case, not an error. The stem is
+		// capped the way the reference's freshName caps it.
+		const taken = new Set(listBots(agentDir).map(bot => bot.name.trim().toLowerCase()));
+		const stem = requested.slice(0, 34);
+		let name = stem;
+		for (let suffix = 2; taken.has(name.toLowerCase()); suffix += 1) name = `${stem} ${suffix}`;
 		// A free id derived from the new name, with a numeric suffix on collision.
 		const base =
 			name
