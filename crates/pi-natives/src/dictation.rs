@@ -644,7 +644,10 @@ mod macos_hook {
 						let _ = ready.send(None);
 						return;
 					};
-					runloop.add_source(Some(&source), kCFRunLoopCommonModes);
+					// SAFETY: `kCFRunLoopCommonModes` is a CoreFoundation
+					// constant mode array; reading it only borrows the
+					// well-known common-modes set for this registration.
+					runloop.add_source(Some(&source), unsafe { kCFRunLoopCommonModes });
 					if let Ok(mut slot) = thread_slot.lock() {
 						// SAFETY: `runloop` is the current thread's loop (just
 						// retained by `CFRunLoop::current()`); its address is
@@ -702,8 +705,8 @@ mod macos_hook {
 /// Linux X11 polling monitor: samples the X server keymap from a thread
 /// (physical state only — synthetic `XSendEvent` does not move the keymap)
 /// and emits press/release edges for the chord. Wayland sessions have no
-/// global keymap to read (XWayland only sees its own clients), so a
-/// WAYLAND_DISPLAY environment fails startup and the caller falls back
+/// global keymap to read (`XWayland` only sees its own clients), so a
+/// `WAYLAND_DISPLAY` environment fails startup and the caller falls back
 /// to the toggle shortcut.
 #[cfg(target_os = "linux")]
 mod linux_hook {
@@ -876,12 +879,9 @@ mod linux_hook {
 						let _ = ready.send(None);
 						return;
 					};
-					let chord = match parse_chord(&conn, &accelerator) {
-						Ok(chord) => chord,
-						Err(_) => {
-							let _ = ready.send(None);
-							return;
-						},
+					let Ok(chord) = parse_chord(&conn, &accelerator) else {
+						let _ = ready.send(None);
+						return;
 					};
 					let is_down = |keys: &[u8; 32], keycode: Keycode| -> bool {
 						let index = keycode as usize;
@@ -938,10 +938,10 @@ mod linux_hook {
 	impl Drop for LinuxDictationMonitor {
 		fn drop(&mut self) {
 			self.stop.store(true, Ordering::SeqCst);
-			if let Some(worker) = self.thread.take() {
-				if worker.thread().id() != thread::current().id() {
-					let _ = worker.join();
-				}
+			if let Some(worker) = self.thread.take()
+				&& worker.thread().id() != thread::current().id()
+			{
+				let _ = worker.join();
 			}
 		}
 	}
