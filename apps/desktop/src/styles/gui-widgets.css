@@ -786,7 +786,21 @@
 	display: flex;
 	flex-direction: column;
 }
+/* DialogFrame wraps children in `.gui-dialog-morph`, which is a block by
+ * default. A block wrapper voids the form scroller's `flex: 1 1 auto`, so the
+ * form grew past the dialog's height and the dialog clipped it: the footer
+ * (Save and the two switches) sat below the edge with no scrollbar and no
+ * wheel target — unreachable, not merely off-screen. Continue the dialog's
+ * flex column here and let the form, not the footer, absorb the overflow.
+ * Same contract as `.gui-collab-dialog`. */
+.gui-dialog.gui-cron-dialog > .gui-dialog-morph {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
 .gui-cron-form-scroll {
+	flex: 1 1 auto;
 	overflow-y: auto;
 	overflow-x: hidden;
 	min-height: 0;
