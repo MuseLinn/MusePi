@@ -530,3 +530,207 @@ describe("collab peer rpc: the manage surface", () => {
 		}
 	});
 });
+
+/**
+ * Host extension distribution (`extensions.list` / `extensions.slots`).
+ *
+ * A hybrid-mode peer (phone, browser) mounts the host's slot components from its own
+ * registry, so it needs the same answers the daemon RPC serves. These routes are reads
+ * on the peer lane, forwarded to the host's extension service; the regression shape
+ * they guard is a peer lane that either invents its own inventory or, worse, forwards
+ * a mutating extensions.* method — both would let the phone and the desktop disagree
+ * about what the host publishes, or let a peer change host state.
+ */
+describe("collab peer rpc: host extension distribution", () => {
+	/** Fixture in the exact shape ExtensionService.list/slotSnapshots answer with. */
+	const listAnswer = {
+		extensions: [
+			{ id: "ext-a", name: "ext-a" },
+			{ id: "ext-b", name: "ext-b" },
+		],
+		components: [
+			{
+				extensionId: "ext-a",
+				slot: "conversation.composer.dock",
+				label: "A dock",
+				order: 10,
+				code: "export default function ADock() { return null; }",
+				css: ".a-dock { color: red; }",
+				entryKinds: ["note"],
+			},
+		],
+		version: "2:deadbeef",
+	};
+	const slotsAnswer = {
+		slots: [{ slot: "conversation.composer.dock", extensionId: "ext-a", label: "A dock", order: 10 }],
+		version: "2:deadbeef",
+	};
+
+	async function hostWithExtensions(overrides: Record<string, unknown>): Promise<CollabHost> {
+		const ctx = makeHostContext() as unknown as { workspace?: Record<string, unknown> };
+		ctx.workspace = {
+			listWorkspaceSessions: async () => [],
+			subscribeWorkspace: () => () => {},
+			switchWorkspaceSession: async () => true,
+			...overrides,
+		};
+		const extHost = new CollabHost(ctx as unknown as InteractiveModeContext);
+		await extHost.start("ws://localhost:8787");
+		return extHost;
+	}
+
+	it("serves extensions.list with the component payload a peer mounts from", async () => {
+		await withIsolatedRelay(async () => {
+			const seenParams: Array<Record<string, unknown>> = [];
+			const extHost = await hostWithExtensions({
+				listExtensions: async (params: Record<string, unknown>) => {
+					seenParams.push(params);
+					return listAnswer;
+				},
+				extensionSlots: async () => slotsAnswer,
+			});
+			try {
+				const peer = await joinAsPeer(extHost.link, "rpc-test");
+				peerCleanups.push(() => peer.close());
+				const res = await peer.rpc("extensions.list", { delivery: "url" });
+				expect(res.ok).toBe(true);
+				const data = res.data as typeof listAnswer;
+				// Plugin count and the mountable component, field by field: this is
+				// the shape peer-artifacts.ts consumes (extensionId/slot/code/...).
+				expect(data.extensions).toHaveLength(2);
+				expect(data.components).toHaveLength(1);
+				const component = data.components[0]!;
+				expect(component.extensionId).toBe("ext-a");
+				expect(component.slot).toBe("conversation.composer.dock");
+				expect(component.code).toContain("export default");
+				expect(component.entryKinds).toEqual(["note"]);
+				expect(data.version).toBe("2:deadbeef");
+				// Params are forwarded untouched, so delivery selection stays the
+				// service's decision, not the lane's.
+				expect(seenParams).toEqual([{ delivery: "url" }]);
+			} finally {
+				await extHost.stop("extensions test done");
+			}
+		});
+	});
+
+	it("serves extensions.slots as a declaration-only snapshot (no code aboard)", async () => {
+		await withIsolatedRelay(async () => {
+			const extHost = await hostWithExtensions({
+				listExtensions: async () => listAnswer,
+				extensionSlots: async () => slotsAnswer,
+			});
+			try {
+				const peer = await joinAsPeer(extHost.link, "rpc-test");
+				peerCleanups.push(() => peer.close());
+				const res = await peer.rpc("extensions.slots");
+				expect(res.ok).toBe(true);
+				const data = res.data as typeof slotsAnswer;
+				expect(data.slots).toHaveLength(1);
+				expect(data.slots[0]).toMatchObject({
+					slot: "conversation.composer.dock",
+					extensionId: "ext-a",
+					label: "A dock",
+					order: 10,
+				});
+				// The omission is the contract: a slot snapshot carries placement
+				// only, never a module a peer could evaluate.
+				expect("code" in data.slots[0]!).toBe(false);
+				expect(data.version).toBe("2:deadbeef");
+			} finally {
+				await extHost.stop("extensions test done");
+			}
+		});
+	});
+
+	it("drops extensions.list from a peer that never said hello", async () => {
+		await withIsolatedRelay(async () => {
+			const calls: string[] = [];
+			const extHost = await hostWithExtensions({
+				listExtensions: async () => {
+					calls.push("list");
+					return listAnswer;
+				},
+				extensionSlots: async () => slotsAnswer,
+			});
+			try {
+				// A raw socket in the room that sends rpc-request BEFORE hello: the
+				// host must drop it (no peer record, no dispatch), not answer it.
+				// If dispatch ever moved ahead of the admitted-peer check, this
+				// sees a result and a provider call — both asserted absent.
+				const parsed = parseCollabLink(extHost.link);
+				if ("error" in parsed) throw new Error(parsed.error);
+				const key = await importRoomKey(parsed.key);
+				const writeToken = parsed.writeToken ? Buffer.from(parsed.writeToken).toString("base64url") : undefined;
+				const socket = new CollabSocket({ wsUrl: parsed.wsUrl, role: "peer", key });
+				const results: CollabFrame[] = [];
+				socket.onFrame = frame => {
+					if (frame.t === "rpc-result") results.push(frame);
+				};
+				let reqSeq = 0;
+				socket.onOpen = () => {
+					socket.send({ t: "rpc-request", reqId: ++reqSeq, method: "extensions.list", params: {} });
+				};
+				socket.connect();
+				try {
+					await new Promise(resolve => setTimeout(resolve, 300));
+					expect(results).toEqual([]);
+					expect(calls).toEqual([]);
+					// Same socket, now authenticated by hello: admitted, and the
+					// very same request is answered — proving the drop above was
+					// the missing hello, not a dead socket.
+					socket.send({ t: "hello", proto: COLLAB_PROTO, name: "rpc-test", writeToken });
+					await new Promise(resolve => setTimeout(resolve, 300));
+					socket.send({ t: "rpc-request", reqId: ++reqSeq, method: "extensions.list", params: {} });
+					await new Promise(resolve => setTimeout(resolve, 300));
+					expect(calls).toEqual(["list"]);
+					expect(results).toHaveLength(1);
+					expect((results[0] as { ok?: unknown }).ok).toBe(true);
+				} finally {
+					socket.close();
+				}
+			} finally {
+				await extHost.stop("extensions test done");
+			}
+		});
+	});
+
+	it("does not forward mutating extensions methods onto the peer lane", async () => {
+		await withIsolatedRelay(async () => {
+			const extHost = await hostWithExtensions({
+				listExtensions: async () => listAnswer,
+				extensionSlots: async () => slotsAnswer,
+			});
+			try {
+				const peer = await joinAsPeer(extHost.link, "rpc-test");
+				peerCleanups.push(() => peer.close());
+				// extensions.setEnabled stays a daemon-RPC-only write: on the peer
+				// lane it is simply an unknown method, read-only or not.
+				for (const method of ["extensions.setEnabled", "extensions.remove", "extensions.raw"]) {
+					const res = await peer.rpc(method, { id: "ext-a", enabled: false });
+					expect(res.ok).toBe(false);
+					expect(String(res.error)).toContain("unknown rpc method");
+				}
+			} finally {
+				await extHost.stop("extensions test done");
+			}
+		});
+	});
+
+	it("answers an error rather than crashing when the host has no extension service", async () => {
+		await withIsolatedRelay(async () => {
+			const extHost = await hostWithExtensions({});
+			try {
+				const peer = await joinAsPeer(extHost.link, "rpc-test");
+				peerCleanups.push(() => peer.close());
+				for (const method of ["extensions.list", "extensions.slots"]) {
+					const res = await peer.rpc(method);
+					expect(res.ok).toBe(false);
+					expect(String(res.error)).toContain("workspace mode required");
+				}
+			} finally {
+				await extHost.stop("extensions test done");
+			}
+		});
+	});
+});

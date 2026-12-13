@@ -5331,6 +5331,21 @@ export class DaemonServer {
 							if (!service) throw new Error("cron.runNow: schedule service unavailable");
 							return service.runNow({ id: taskId });
 						},
+						// Host extension distribution for hybrid-mode peers: the same
+						// ExtensionService.List/Slots the daemon RPC serves, so a peer
+						// mounts exactly what the desktop renders. Read-only — the
+						// mutating extensions.* routes are deliberately not forwarded
+						// onto the peer lane (see CollabHost.#rpcDispatch).
+						listExtensions: async (params: Record<string, unknown>) => {
+							const service = this.#services.get<ExtensionService>("extensions");
+							if (!service) throw new Error("extensions.list: extension service unavailable");
+							return service.list(params);
+						},
+						extensionSlots: async () => {
+							const service = this.#services.get<ExtensionService>("extensions");
+							if (!service) throw new Error("extensions.slots: extension service unavailable");
+							return service.slotSnapshots();
+						},
 					},
 				};
 				// The transport reports health so a dead tunnel cannot keep a
