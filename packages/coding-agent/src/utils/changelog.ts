@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { getLastChangelogVersionPath, isEnoent, logger } from "@musepi/pi-utils";
 import bundledMusepiChangelogPath from "../../CHANGELOG.musepi.md" with { type: "file" };
@@ -470,6 +471,33 @@ export async function readLastChangelogVersion(agentDir?: string): Promise<strin
 			logger.warn("Failed to read last-changelog-version marker", { error: String(error) });
 		}
 		return undefined;
+	}
+}
+
+/**
+ * Synchronously persist the current version when no usable marker exists yet
+ * (first install or unparseable marker) — the same branch
+ * {@link resolveStartupChangelogForDisplay} takes, minus the display
+ * decision. Startup calls this before the heavyweight init phases so the
+ * first-run marker lands even when later phases saturate the event loop
+ * with synchronous module loading; the async resolver then sees a valid
+ * marker and stays a no-op for this install. Best-effort: failures are
+ * logged, never thrown.
+ */
+export function persistFirstRunChangelogMarkerSync(currentVersion: string): void {
+	try {
+		const markerPath = getLastChangelogVersionPath();
+		let existing: string | undefined;
+		try {
+			existing = fs.readFileSync(markerPath, "utf8").trim() || undefined;
+		} catch {
+			existing = undefined;
+		}
+		if (parseChangelogVersion(existing)) return;
+		fs.mkdirSync(path.dirname(markerPath), { recursive: true });
+		fs.writeFileSync(markerPath, currentVersion);
+	} catch (error) {
+		logger.warn("Failed to persist first-run changelog marker", { error: String(error) });
 	}
 }
 

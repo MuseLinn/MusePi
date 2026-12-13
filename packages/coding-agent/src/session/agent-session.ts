@@ -3712,6 +3712,12 @@ export class AgentSession {
 			this.#persistSessionMessageIfMissing(ctx.assistantMessage);
 			await this.sessionManager.ensureOnDisk();
 			this.#recordToolExecutionStart(event);
+			await this.sessionManager.flush();
+			// Durable intent must land BEFORE the start event is emitted: the
+			// daemon subscriber reuses the seq this append assigns instead of
+			// appending a second record. Emitting first (fire-and-forget)
+			// raced the flush and duplicated every journaled start.
+			await this.#flushDurableToolIntent?.(event);
 			void this.#emitSessionEvent(event).catch(error => {
 				logger.warn("Failed to emit durable tool execution start", {
 					toolCallId: ctx.toolCall.id,
@@ -3719,8 +3725,6 @@ export class AgentSession {
 				});
 			});
 			emissionStarted = true;
-			await this.sessionManager.flush();
-			await this.#flushDurableToolIntent?.(event);
 		} catch (error) {
 			if (!emissionStarted) this.#durableToolIntentIds.delete(ctx.toolCall.id);
 			throw error;

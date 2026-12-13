@@ -962,9 +962,12 @@ async function runPhase1(options: MemoryStartupOptions): Promise<void> {
 			logger.debug("Phase1 skipped: no model available");
 			return;
 		}
-		const phase1ApiKey = await modelRegistry.getApiKey(phase1Model, session.sessionId);
-		if (!phase1ApiKey) {
-			logger.debug("Phase1 skipped: no API key for phase1 model", {
+		// Availability is a synchronous side-effect-free probe here: resolving
+		// the real key refreshes OAuth tokens over the network, and startup
+		// must not pay that (or block resume on it) when no auth is configured
+		// — or when there turns out to be no claimed work below.
+		if (!modelRegistry.hasConfiguredAuth(phase1Model)) {
+			logger.debug("Phase1 skipped: no configured auth for phase1 model", {
 				provider: phase1Model.provider,
 				model: phase1Model.id,
 			});
