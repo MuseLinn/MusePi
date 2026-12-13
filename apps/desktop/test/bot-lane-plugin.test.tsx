@@ -1096,6 +1096,33 @@ describe("BotLanePanel drag", () => {
 		});
 	});
 
+	it("the main bot's tile is not draggable (it always sits in the tile row)", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return method === "bot.list"
+					? [fullIdentity({ id: "chief", main: true }), fullIdentity({ id: "a" })]
+					: { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const tiles = container.querySelector<HTMLElement>("[data-bot-zone='tiles']")!;
+		const listZone = container.querySelector<HTMLElement>("[data-bot-zone='list']")!;
+		const chiefTile = tiles.querySelector<HTMLElement>("[data-bot-id='chief']")!;
+		// dragProps withholds `draggable` from the main bot: pinning is
+		// meaningless for a bot the tile row always carries, so no drag can
+		// start from its tile (dropPinChange refuses it in both zones too).
+		expect(chiefTile.draggable).not.toBe(true);
+		expect(chiefTile.getAttribute("draggable")).toBeNull();
+		const out = transfer();
+		await act(async () => chiefTile.dispatchEvent(drag("dragstart", out)));
+		await flush(2);
+		await act(async () => listZone.dispatchEvent(drag("drop", out)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([]);
+	});
+
 	it("keeps the ghost preview until the pin write lands, so the row never re-centres twice", async () => {
 		// The drop clears the drag at once, but the daemon answers later. If the
 		// preview died with the drag, `--tile-cols` collapsed for the length of
