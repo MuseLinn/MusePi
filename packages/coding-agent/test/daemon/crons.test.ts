@@ -451,6 +451,58 @@ describe("parseCronTriggers", () => {
 		expect(validateCronTask({ name: "x", prompt: "p" }).ok).toBe(false);
 		expect(validateCronTask({ name: "x", prompt: "p", triggers: [] }).ok).toBe(false);
 	});
+
+	test("watch loud compat: loud:false maps to suppressNote:true, loud:true/absent drops the flag", () => {
+		const quiet = parseCronTriggers([{ kind: "watch", watch: { kind: "command", command: "ls" }, loud: false }]);
+		expect("triggers" in quiet && quiet.triggers[0]?.kind === "watch" ? quiet.triggers[0].suppressNote : null).toBe(
+			true,
+		);
+		const loud = parseCronTriggers([{ kind: "watch", watch: { kind: "command", command: "ls" }, loud: true }]);
+		expect(
+			"triggers" in loud && loud.triggers[0]?.kind === "watch" ? loud.triggers[0].suppressNote : "x",
+		).toBeUndefined();
+		const explicit = parseCronTriggers([
+			{ kind: "watch", watch: { kind: "command", command: "ls" }, suppressNote: true },
+		]);
+		expect(
+			"triggers" in explicit && explicit.triggers[0]?.kind === "watch" ? explicit.triggers[0].suppressNote : null,
+		).toBe(true);
+	});
+
+	test("endsAt: invalid values rejected, valid carried through merge", () => {
+		expect(
+			validateCronTask({
+				name: "x",
+				prompt: "p",
+				triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }],
+				endsAt: -5,
+			}).ok,
+		).toBe(false);
+		const merged = mergeCronTask(
+			undefined,
+			{
+				...task({ kind: "daily", time: "09:00" }),
+				endsAt: FROM + 86_400_000,
+			} as CronTask,
+			FROM,
+			"/def",
+		);
+		expect(merged.endsAt).toBe(FROM + 86_400_000);
+	});
+
+	test("computeNextRun is null once the next fire would land past endsAt", () => {
+		const bounded: CronTask = {
+			...task({ kind: "daily", time: "18:00" }),
+			endsAt: new Date(2026, 7, 8, 12, 0, 0).getTime(),
+		};
+		// 18:00 today is past the 12:00 end bound; tomorrow's is too.
+		expect(computeNextRun(bounded, FROM)).toBeNull();
+		const within: CronTask = {
+			...bounded,
+			endsAt: new Date(2026, 7, 8, 19, 0, 0).getTime(),
+		};
+		expect(computeNextRun(within, FROM)).toBe(new Date(2026, 7, 8, 18, 0, 0).getTime());
+	});
 });
 
 describe("computeNextRun across triggers", () => {

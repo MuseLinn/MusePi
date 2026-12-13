@@ -55,13 +55,15 @@ type WatchSpec =
 /** Mirrors the wire ScheduleTrigger. */
 type ScheduleTrigger =
 	| { kind: "schedule"; schedule: CronSchedule }
-	| { kind: "watch"; watch: WatchSpec; everyMinutes: number; loud?: boolean };
+	| { kind: "watch"; watch: WatchSpec; everyMinutes: number; suppressNote?: boolean };
 
 interface CronTask {
 	id: string;
 	name: string;
 	enabled: boolean;
 	triggers: ScheduleTrigger[];
+	/** Epoch ms after which the task stops firing (ended state). */
+	endsAt?: number;
 	prompt: string;
 	cwd: string;
 	/** The bot this routine belongs to; absent = a plain cwd-bound task. */
@@ -199,13 +201,14 @@ function watchTriggerLabel(w: WatchSpec): string {
 }
 
 function triggersLabel(task: CronTask): string {
-	return task.triggers
+	const base = task.triggers
 		.map(trigger =>
 			trigger.kind === "schedule"
 				? scheduleLabel(trigger.schedule)
 				: `${watchTriggerLabel(trigger.watch)} · ${t("settings.scheduledEveryMinutes")} ${trigger.everyMinutes}`,
 		)
 		.join(" · ");
+	return task.endsAt !== undefined && Date.now() > task.endsAt ? `${base} · ${t("settings.scheduledEnded")}` : base;
 }
 
 function fmtTime(ms?: number): string {
@@ -1470,7 +1473,7 @@ export function CronEditor({
 												kind: "watch",
 												watch,
 												everyMinutes,
-												...(watchLoud ? {} : { loud: false }),
+												...(watchLoud ? {} : { suppressNote: true }),
 											});
 										}}
 									>
@@ -1578,11 +1581,11 @@ export function CronEditor({
 										<label className="gui-cron-enabled">
 											<input
 												type="checkbox"
-												checked={sel.loud !== false}
+												checked={sel.suppressNote !== true}
 												onChange={e =>
 													patchTriggerAt(triggers.indexOf(sel), {
 														...sel,
-														loud: e.target.checked ? undefined : false,
+														suppressNote: e.target.checked ? undefined : true,
 													})
 												}
 											/>

@@ -4,6 +4,7 @@ import {
 	type CronSchedule,
 	type CronTask,
 	describeTarget,
+	isCronTaskEnded,
 	parseCronTriggers,
 	type ScheduleTrigger,
 	targetOf,
@@ -48,15 +49,24 @@ const scheduleSchema = type({
 
 const scheduleTaskSchema = type({
 	action: type
-		.enumerated("create", "list")
-		.describe('"create" adds or updates a task, "list" shows the existing ones'),
+		.enumerated("create", "list", "toggle", "runNow")
+		.describe(
+			'"create" adds or updates a task, "list" shows the existing ones, "toggle" enables/disables one task by id, "runNow" runs one task immediately',
+		),
 	"name?": type("string").describe('Task name, shown in the task center (required for action="create")'),
 	"prompt?": type("string").describe(
 		'What to run each time, written as an instruction to the agent (required for action="create")',
 	),
 	"schedule?": scheduleSchema.describe('When to run (required for action="create" unless `triggers` is given)'),
 	"triggers?": type("unknown").describe(
-		'Alternative to `schedule`: a trigger list — {kind:"schedule",schedule:{...}} and/or {kind:"watch",watch:{kind:"files",paths:[...]}|{kind:"command",command}|{kind:"http",url},everyMinutes?} entries',
+		'Alternative to `schedule`: a trigger list — {kind:"schedule",schedule:{...}} and/or {kind:"watch",watch:{kind:"files",paths:[...]}|{kind:"command",command}|{kind:"http",url},everyMinutes?,suppressNote?} entries',
+	),
+	"endsAt?": type("string").describe(
+		"ISO 8601 datetime after which the task stops firing (e.g. 2026-12-31T23:59:59+08:00); the task then reads as ended, distinct from disabled",
+	),
+	"enabled?": type("boolean").describe('action="toggle" only: new enabled state; omit to flip the current state'),
+	"botId?": type("string").describe(
+		'Destination bot for conversations this task CREATES (written as create.botId). Ignored when target is "this_chat" (the explicit target choice already pins the calling conversation; a botId there would be a second competing destination). Works with target "new"/"new_once" or no target',
 	),
 	"id?": type("string").describe("Existing task id to update instead of creating a new one"),
 	"cwd?": type("string").describe("Workspace the task runs in (default: the current session's workspace)"),
@@ -88,6 +98,8 @@ export interface ScheduledTaskHandle {
 		prompt: string;
 		schedule?: CronSchedule;
 		triggers?: ScheduleTrigger[];
+		endsAt?: number;
+		botId?: string;
 		cwd?: string;
 		model?: string;
 		thinkingLevel?: CronThinkingLevel;
@@ -97,12 +109,16 @@ export interface ScheduledTaskHandle {
 		sessionId?: string;
 	}): Promise<CronTask>;
 	list(): Promise<CronTask[]>;
+	/** Enable/disable one task; omitted `enabled` flips the current state. */
+	toggle(id: string, enabled?: boolean): Promise<CronTask>;
+	/** Fire one occurrence now (fire-and-forget, source label `manual`). */
+	runNow(id: string): Promise<CronTask>;
 	/** Current workspace, used when the call omits `cwd`. */
 	defaultCwd(): string;
 }
 
 interface ScheduleTaskDetails {
-	readonly action: "create" | "list";
+	readonly action: "create" | "list" | "toggle" | "runNow";
 	readonly taskId?: string;
 	readonly scheduleSummary?: string;
 	readonly nextRunAt?: number;
@@ -219,16 +235,66 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 				id: t.id,
 				name: t.name,
 				summary: describeCronTriggers(t.triggers),
+				ended: isCronTaskEnded(t, Date.now()),
 				nextRunAt: t.state.nextRunAt,
+				...((t.create?.botId ?? t.botId) ? { botId: t.create?.botId ?? t.botId } : {}),
 			}));
 			const lines = rows.map(
 				r =>
-					`- ${r.name} (${r.id}): ${r.summary}${r.nextRunAt ? ` → next ${new Date(r.nextRunAt).toLocaleString()}` : ""}`,
+					`- ${r.name} (${r.id}): ${r.summary}${r.ended ? " · ended" : ""}${r.nextRunAt ? ` → next ${new Date(r.nextRunAt).toLocaleString()}` : ""}`,
 			);
 			return {
 				content: [{ type: "text", text: `Scheduled tasks:\n${lines.join("\n")}` }],
 				details: { action: "list", tasks: rows },
 			};
+		}
+
+		if (params.action === "toggle" || params.action === "runNow") {
+			const id = params.id?.trim();
+			if (!id) {
+				return {
+					content: [{ type: "text", text: `\`id\` is required for action="${params.action}".` }],
+					details: { action: params.action },
+					isError: true,
+				};
+			}
+			try {
+				if (params.action === "toggle") {
+					const task = await handle.toggle(id, params.enabled);
+					const ended = isCronTaskEnded(task, Date.now());
+					return {
+						content: [
+							{
+								type: "text",
+								text: `Scheduled task "${task.name}" (${task.id}) is now ${task.enabled ? "enabled" : "disabled"}${ended ? " (ended)" : ""}.`,
+							},
+						],
+						details: {
+							action: "toggle",
+							taskId: task.id,
+							enabled: task.enabled,
+							nextRunAt: task.state.nextRunAt,
+							ended,
+						},
+					};
+				}
+				const task = await handle.runNow(id);
+				return {
+					content: [{ type: "text", text: `Scheduled task "${task.name}" (${task.id}) triggered now.` }],
+					details: { action: "runNow", taskId: task.id },
+				};
+			} catch (error) {
+				return {
+					content: [
+						{
+							type: "text",
+							text: `Could not ${params.action === "toggle" ? "toggle" : "run"} the task: ${error instanceof Error ? error.message : String(error)}`,
+						},
+					],
+					details: { action: params.action },
+					isError: true,
+				};
+			}
 		}
 
 		// action === "create"
@@ -256,12 +322,28 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 				isError: true,
 			};
 		}
+		let endsAt: number | undefined;
+		if (params.endsAt !== undefined) {
+			const parsed = Date.parse(params.endsAt);
+			if (!Number.isFinite(parsed) || parsed <= 0) {
+				return {
+					content: [
+						{ type: "text", text: "`endsAt` must be an ISO 8601 datetime (e.g. 2026-12-31T23:59:59+08:00)." },
+					],
+					details: { action: "create" },
+					isError: true,
+				};
+			}
+			endsAt = parsed;
+		}
 		try {
 			const task = await handle.upsert({
 				id: params.id,
 				name,
 				prompt: taskPrompt,
 				triggers: parsedTriggers.triggers,
+				endsAt,
+				botId: params.botId,
 				cwd: params.cwd ?? handle.defaultCwd(),
 				model: params.model,
 				thinkingLevel: params.thinkingLevel,
@@ -276,6 +358,8 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 				`- id: ${task.id}`,
 				`- schedule: ${summary}`,
 				next ? `- next run: ${new Date(next).toLocaleString()}` : "- next run: not scheduled (disabled)",
+				...(task.endsAt !== undefined ? [`- ends: ${new Date(task.endsAt).toLocaleString()}`] : []),
+				...((task.create?.botId ?? task.botId) ? [`- bot: ${task.create?.botId ?? task.botId}`] : []),
 				`- reports to: ${describeTarget(targetOf(task))}`,
 			];
 			return {

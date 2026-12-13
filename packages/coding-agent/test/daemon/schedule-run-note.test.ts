@@ -216,6 +216,51 @@ describe("a long answer", () => {
 	});
 });
 
+describe("the tool handle: botId destination, toggle, manual run", () => {
+	test("botId lands on create.botId for new/new_once targets", async () => {
+		const service = new ScheduleService(depsFor(undefined));
+		const handle = service.taskHandle(process.cwd());
+		const task = await handle.upsert({
+			name: "dest",
+			prompt: "p",
+			schedule: { kind: "daily", time: "09:00" },
+			target: "new",
+			botId: "target-bot",
+		});
+		expect(task.create?.botId).toBe("target-bot");
+	});
+
+	test("botId beside this_chat is ignored (this_chat owns the destination)", async () => {
+		const service = new ScheduleService(depsFor(undefined));
+		const handle = service.taskHandle(process.cwd(), undefined, () => "calling-session");
+		const task = await handle.upsert({
+			name: "here",
+			prompt: "p",
+			schedule: { kind: "daily", time: "09:00" },
+			target: "this_chat",
+			botId: "target-bot",
+		});
+		expect(task.create?.botId).toBeUndefined();
+		expect(task.target).toEqual({ kind: "session", sessionId: "calling-session" });
+	});
+
+	test("toggle flips state and runNow stamps the manual source label", async () => {
+		const live = liveSession(() => assistantSaid("done"));
+		const service = new ScheduleService(depsFor(live));
+		addTask(service, "manual-one");
+		const handle = service.taskHandle(process.cwd());
+		const off = await handle.toggle("manual-one");
+		expect(off.enabled).toBe(false);
+		expect(off.state.nextRunAt).toBeUndefined();
+		const on = await handle.toggle("manual-one", true);
+		expect(on.enabled).toBe(true);
+		await handle.runNow("manual-one");
+		const run = await settled(service, "manual-one");
+		expect(run.trigger).toBe("manual");
+		expect(run.status).toBe("success");
+	});
+});
+
 describe("legacy trigger migration on load", () => {
 	test("a bare-schedule record wraps on read; write-back drops the old field", async () => {
 		const { cronStoragePath: storagePath, loadCronTasks, saveCronTasks } = await import("../../src/daemon/crons");

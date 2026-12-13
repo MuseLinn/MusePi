@@ -30,7 +30,7 @@ export interface TaskCenterTask {
 	botId?: string;
 	triggers: Array<
 		| { kind: "schedule"; schedule: TaskScheduleShape }
-		| { kind: "watch"; watch: { kind: string }; everyMinutes: number; loud?: boolean }
+		| { kind: "watch"; watch: { kind: string }; everyMinutes: number; suppressNote?: boolean }
 	>;
 	state: {
 		lastStatus?: "idle" | "running" | "success" | "error";

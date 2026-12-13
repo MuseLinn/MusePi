@@ -11,6 +11,7 @@ import {
 	computeNextRun,
 	createSpecOf,
 	defaultWatchDeps,
+	isCronTaskEnded,
 	loadCronRuns,
 	loadCronTasks,
 	mergeCronTask,
@@ -157,6 +158,16 @@ export class ScheduleService implements DaemonService {
 		for (const task of this.#cronTasks) {
 			if (!task.enabled) continue;
 			if (this.#cronStarting.has(task.id)) continue;
+			// Ended tasks never fire again (and their stale nextRunAt clears
+			// once, so the list stops promising a run that will not happen).
+			if (isCronTaskEnded(task, now)) {
+				if (task.state.nextRunAt !== undefined) {
+					task.state.nextRunAt = undefined;
+					saveCronTasks(this.#cronTasks);
+					this.#deps.onCronsChanged();
+				}
+				continue;
+			}
 			if (task.state.nextRunAt === undefined || task.state.nextRunAt <= now) {
 				void this.#cronRun(task, { label: "schedule" });
 			}
@@ -176,6 +187,7 @@ export class ScheduleService implements DaemonService {
 		let dirty = false;
 		for (const task of this.#cronTasks) {
 			if (!task.enabled || this.#cronStarting.has(task.id) || this.#cronWatchChecking.has(task.id)) continue;
+			if (isCronTaskEnded(task, now)) continue;
 			const watches = task.triggers.filter(t => t.kind === "watch");
 			if (watches.length === 0) continue;
 			this.#cronWatchChecking.add(task.id);
@@ -197,7 +209,7 @@ export class ScheduleService implements DaemonService {
 					if (outcome.changed && !fire) {
 						fire = {
 							label: `watch:${trigger.watch.kind}`,
-							...(trigger.loud === false ? {} : outcome.note ? { note: outcome.note } : {}),
+							...(trigger.suppressNote === true ? {} : outcome.note ? { note: outcome.note } : {}),
 						};
 					}
 				}
@@ -402,6 +414,7 @@ export class ScheduleService implements DaemonService {
 					name: input.name,
 					enabled: true,
 					...(input.triggers ? { triggers: input.triggers } : { schedule: input.schedule }),
+					...(input.endsAt !== undefined ? { endsAt: input.endsAt } : {}),
 					prompt: input.prompt,
 					cwd: resolveCwd(input.cwd),
 					// A task created from a bot's conversation is that bot's
@@ -409,6 +422,13 @@ export class ScheduleService implements DaemonService {
 					// session, which is the thing this attribution exists to avoid.
 					...(botId ? { botId } : {}),
 					...(target ? { target } : {}),
+					// A caller-named destination bot (tool `botId` param) decides
+					// where a CREATED conversation belongs. With `this_chat` it
+					// is ignored by design: this_chat already pins the calling
+					// conversation, so a botId beside it would be a second,
+					// competing destination declaration — the explicit target
+					// choice wins and the botId never silently overrides it.
+					...(input.botId && choice !== "this_chat" ? { create: { botId: input.botId } } : {}),
 					...(input.model ? { model: input.model } : {}),
 					...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
 					state: { createdAt: Date.now() },
@@ -420,8 +440,30 @@ export class ScheduleService implements DaemonService {
 				return this.#upsertCronTask(candidate as CronTask);
 			},
 			list: async () => this.#cronTasks,
+			toggle: async (id, enabled) => {
+				const task = this.#cronTasks.find(t => t.id === id);
+				if (!task) throw new Error(`unknown task "${id}"`);
+				return this.#setTaskEnabled(task, enabled ?? !task.enabled);
+			},
+			runNow: async id => {
+				const task = this.#cronTasks.find(t => t.id === id);
+				if (!task) throw new Error(`unknown task "${id}"`);
+				void this.#cronRun(task, { label: "manual" });
+				return task;
+			},
 			defaultCwd: () => fallbackCwd,
 		};
+	}
+
+	/** Enable/disable one task in place (RPC + tool handle share this one
+	 *  path): recomputes nextRunAt from the same computeNextRun the scanner
+	 *  uses, so an ended task toggled back on stays ended. */
+	#setTaskEnabled(task: CronTask, enabled: boolean): CronTask {
+		task.enabled = enabled;
+		task.state.nextRunAt = enabled ? (computeNextRun(task, Date.now()) ?? undefined) : undefined;
+		saveCronTasks(this.#cronTasks);
+		this.#deps.onCronsChanged();
+		return task;
 	}
 
 	/** RPC cron.list：任务全量 + 全局最近 20 条运行记录。 */
@@ -493,10 +535,7 @@ export class ScheduleService implements DaemonService {
 		const { id, enabled } = (params ?? {}) as { id?: string; enabled?: boolean };
 		const task = this.#cronTasks.find(t => t.id === id);
 		if (!task) throw new Error(`cron.toggle: unknown task "${id}"`);
-		task.enabled = enabled !== false;
-		task.state.nextRunAt = task.enabled ? (computeNextRun(task, Date.now()) ?? undefined) : undefined;
-		saveCronTasks(this.#cronTasks);
-		this.#deps.onCronsChanged();
+		this.#setTaskEnabled(task, enabled !== false);
 		return { tasks: this.#cronTasks };
 	}
 
@@ -530,7 +569,7 @@ export class ScheduleService implements DaemonService {
 		const { id } = (params ?? {}) as { id?: string };
 		const task = this.#cronTasks.find(t => t.id === id);
 		if (!task) throw new Error(`cron.runNow: unknown task "${id}"`);
-		void this.#cronRun(task);
+		void this.#cronRun(task, { label: "manual" });
 		this.#deps.onCronsChanged();
 		return { ok: true, tasks: this.#cronTasks };
 	}
