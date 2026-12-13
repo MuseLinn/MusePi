@@ -611,6 +611,13 @@ export const SETTINGS_SCHEMA = {
 			],
 		},
 	},
+	// User-registered custom local agents (name/command/args/kind/env).
+	// Machine data on the settings surface — the Local agents settings page
+	// owns its editor; there is deliberately no schema-driven row for it.
+	"localAgents.custom": {
+		type: "array",
+		default: [] as unknown[],
+	},
 	"advisor.enabled": {
 		type: "boolean",
 		default: false,

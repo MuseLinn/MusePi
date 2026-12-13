@@ -345,6 +345,7 @@ import {
 } from "../extensibility/plugins/compat/compatibility-store";
 import { mergePluginTrackRows, uninstallIdentityOf } from "../extensibility/plugins/profile/plugin-management";
 import { setKnowledgeChangeListener } from "../knowledge/store";
+import { LocalAgentsService } from "../local-agents/service";
 import { USER_INTERRUPT_LABEL } from "../session/messages";
 import { collectTurns } from "../session/summary-transcript";
 import { dropManagedBrowserBridge } from "../tools/browser/managed-bridge";
@@ -833,6 +834,28 @@ export class DaemonServer {
 				resumeBotWork: workId => this.#host.resumeWorkById(workId),
 				abandonBotWork: workId => this.#host.abandonWorkById(workId),
 				nudgeBotWork: (workId, text) => this.#host.nudgeWorkById(workId, text),
+			}),
+		);
+		// LocalAgentsService：本机 coding CLI 的检测面（版本/登录态）+
+		// 自定义 agent 的设置面存储。只检测不驱动（第二期接 ACP）。设置面走
+		// 与 SettingsService 同款懒引导：会话前先 ensureRegistry 再取实例。
+		this.#services.register(
+			new LocalAgentsService({
+				settings: {
+					get: async (key: "localAgents.custom") => {
+						if (!this.#host.settings()) await this.#host.ensureRegistry();
+						const settings = this.#host.settings();
+						if (!settings) throw new Error("settings unavailable");
+						return settings.get(key);
+					},
+					set: async (key: "localAgents.custom", value: unknown) => {
+						if (!this.#host.settings()) await this.#host.ensureRegistry();
+						const settings = this.#host.settings();
+						if (!settings) throw new Error("settings unavailable");
+						settings.set(key, value as never);
+						await settings.flush();
+					},
+				} as never,
 			}),
 		);
 		// MailDaemonService：邮箱账号（用户邮箱 + bot 公共地址），凭据走 connector vault。
@@ -7474,6 +7497,25 @@ export class DaemonServer {
 				const p = (params ?? {}) as { cwd?: string; dir?: string; entry?: string };
 				if (!p.cwd || !p.dir || !p.entry) return { error: "missing cwd/dir/entry" };
 				return readArtifactEntryText(p.cwd, p.dir, p.entry);
+			}
+			case "localAgents.list": {
+				return this.#services.get<LocalAgentsService>("localAgents").list();
+			}
+			case "localAgents.refresh": {
+				return this.#services.get<LocalAgentsService>("localAgents").refresh();
+			}
+			case "localAgents.customList": {
+				return this.#services.get<LocalAgentsService>("localAgents").customList();
+			}
+			case "localAgents.customUpsert": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.customUpsert((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.customRemove": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.customRemove((params ?? {}) as { id?: unknown });
 			}
 			case "bot.list": {
 				return this.#services.get<BotService>("bots").list();
