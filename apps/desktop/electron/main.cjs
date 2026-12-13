@@ -2636,6 +2636,8 @@ ipcMain.handle("pet-context-menu", () => {
 // the agent's own background input keeps working.
 let glowWindows = new Set();
 let glowActive = false;
+/** Pending delayed destroy while the ending fade (1000ms) plays. */
+let glowDestroyTimer = null;
 /** Accent passed by the renderer; the overlay falls back to its own green. */
 let glowAccent = null;
 
@@ -2646,12 +2648,25 @@ function sendGlowTheme(win) {
 
 function setComputerGlow(on, accent) {
 	if (typeof accent === "string" && accent.trim()) glowAccent = accent;
-	if (on === glowActive) {
-		for (const w of glowWindows) sendGlowTheme(w);
-		return;
-	}
-	glowActive = on;
 	if (on) {
+		if (glowDestroyTimer) {
+			// Re-enabled inside the fade window: keep the same overlay windows
+			// and abort their fade instead of stacking a second set.
+			clearTimeout(glowDestroyTimer);
+			glowDestroyTimer = null;
+			glowActive = true;
+			for (const w of glowWindows) {
+				if (w.isDestroyed()) continue;
+				w.webContents.send("glow:restart");
+				sendGlowTheme(w);
+			}
+			return;
+		}
+		if (glowActive) {
+			for (const w of glowWindows) sendGlowTheme(w);
+			return;
+		}
+		glowActive = true;
 		for (const d of screen.getAllDisplays()) {
 			const { x, y, width, height } = d.bounds;
 			const w = new BrowserWindow({
@@ -2694,10 +2709,23 @@ function setComputerGlow(on, accent) {
 			glowWindows.add(w);
 			w.on("closed", () => glowWindows.delete(w));
 		}
-	} else {
+		return;
+	}
+	// Off: fade the outline and pointer out over 1000ms (dsh Presence FadeMs)
+	// before destroying the windows, so a finished run leaves no hard cut.
+	// A re-enable inside the window aborts via the restart path above.
+	if (!glowActive) return;
+	glowActive = false;
+	if (glowWindows.size === 0) return;
+	for (const w of glowWindows) {
+		if (!w.isDestroyed()) w.webContents.send("glow:ending");
+	}
+	glowDestroyTimer = setTimeout(() => {
+		glowDestroyTimer = null;
 		for (const w of glowWindows) if (!w.isDestroyed()) w.destroy();
 		glowWindows.clear();
-	}
+	}, 1050);
+	glowDestroyTimer.unref?.();
 }
 
 // Main-window renderer toggles the glow when a computer tool starts/ends.
@@ -2722,16 +2750,33 @@ ipcMain.handle("computer-glow", async (event, on, accent) => {
 // with coordinates rebased from global screen space to that window's viewport.
 ipcMain.handle("glow-target", (_event, input) => {
 	if (!input || glowWindows.size === 0) return { ok: true };
-	const rect = input.rect;
-	if (!rect || typeof rect.x !== "number") return { ok: true };
-	const cx = rect.x + rect.width / 2;
-	const cy = rect.y + rect.height / 2;
+	// Route by the action anchor: the rect center for framed actions, else
+	// the action point — a pointer-only event (click with no resolved
+	// element frame) must still reach the overlay so the virtual pointer
+	// can follow it.
+	const rect = input.rect && typeof input.rect.x === "number" ? input.rect : null;
+	const anchor = rect
+		? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+		: input.point && typeof input.point.x === "number"
+			? input.point
+			: null;
+	if (!anchor) {
+		// A `follow` event without a rect means the framed window is gone:
+		// broadcast so every overlay drops its frame (only the showing one
+		// reacts), instead of leaving it stranded until the hide timer.
+		if (input.kind === "follow") {
+			for (const w of glowWindows) {
+				if (!w.isDestroyed()) w.webContents.send("glow:target", { kind: "follow", windowId: input.windowId });
+			}
+		}
+		return { ok: true };
+	}
 	for (const w of glowWindows) {
 		const b = w.getBounds();
-		if (cx < b.x || cx >= b.x + b.width || cy < b.y || cy >= b.y + b.height) continue;
+		if (anchor.x < b.x || anchor.x >= b.x + b.width || anchor.y < b.y || anchor.y >= b.y + b.height) continue;
 		const local = {
 			...input,
-			rect: { x: rect.x - b.x, y: rect.y - b.y, width: rect.width, height: rect.height },
+			...(rect ? { rect: { x: rect.x - b.x, y: rect.y - b.y, width: rect.width, height: rect.height } } : {}),
 			point: input.point ? { x: input.point.x - b.x, y: input.point.y - b.y } : undefined,
 		};
 		w.webContents.send("glow:target", local);
