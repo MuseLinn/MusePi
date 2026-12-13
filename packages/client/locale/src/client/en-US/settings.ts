@@ -8110,6 +8110,9 @@ export const settings = {
 	"Use larger context windows where supported; may incur premium pricing. Off keeps default or standard-pricing windows.":
 		"Use larger context windows where supported; may incur premium pricing. Off keeps default or standard-pricing windows.",
 	"Message layout": "Message layout",
+	"Bot message layout": "Bot message layout",
+	"Bot or room conversations only: overrides the global message layout for bot/room chats. Unset follows the global layout, then the lane default (bubble).":
+		"Bot or room conversations only: overrides the global message layout for bot/room chats. Unset follows the global layout, then the lane default (bubble).",
 	"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.":
 		"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.",
 	"Bubble width": "Bubble width",

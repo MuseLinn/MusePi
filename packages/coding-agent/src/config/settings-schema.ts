@@ -645,6 +645,23 @@ export const SETTINGS_SCHEMA = {
 			],
 		},
 	},
+	"chat.botMessageLayout": {
+		type: "enum",
+		values: ["bubble", "flat"] as const,
+		default: undefined,
+		ui: {
+			tab: "appearance",
+			group: "Messages",
+			label: "Bot message layout",
+			description:
+				"Bot or room conversations only: overrides the global message layout for bot/room chats. Unset follows the global layout, then the lane default (bubble).",
+			options: [
+				{ value: "bubble", label: "Bubble" },
+				{ value: "flat", label: "Flat" },
+			],
+		},
+	},
+
 	"chat.bubbleWidth": {
 		type: "number",
 		default: 78,

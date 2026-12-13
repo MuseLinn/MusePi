@@ -1,48 +1,87 @@
 import { describe, expect, test } from "bun:test";
-import { BOT_REACTION_EMOJI, botReactionFor, toggleBotReaction } from "../src/components/transcript/Transcript";
+import {
+	BOT_REACTION_EMOJI,
+	botReactionFor,
+	botReactionKey,
+	toggleBotReaction,
+} from "../src/components/transcript/Transcript";
 
-function fakeStorage(initial?: string): {
-	storage: { getItem(key: string): string | null; setItem(key: string, value: string): void };
+function fakeStorage(initial?: Record<string, string>): {
+	storage: {
+		getItem(key: string): string | null;
+		setItem(key: string, value: string): void;
+		removeItem(key: string): void;
+	};
 	values: Map<string, string>;
 } {
-	const values = new Map<string, string>();
-	if (initial !== undefined) values.set("musepi.botReactions.v1", initial);
+	const values = new Map<string, string>(Object.entries(initial ?? {}));
 	return {
 		values,
 		storage: {
 			getItem: key => values.get(key) ?? null,
 			setItem: (key, value) => void values.set(key, value),
+			removeItem: key => void values.delete(key),
 		},
 	};
 }
 
-describe("bot reactions (device-local store)", () => {
-	test("picking an emoji stores it; picking it again clears it", () => {
-		const { storage } = fakeStorage();
-		expect(botReactionFor("entry-1", storage)).toBeNull();
-		expect(toggleBotReaction("entry-1", "👍", storage)).toBe("👍");
-		expect(botReactionFor("entry-1", storage)).toBe("👍");
-		expect(toggleBotReaction("entry-1", "👍", storage)).toBeNull();
-		expect(botReactionFor("entry-1", storage)).toBeNull();
+const V2 = "musepi.botReactions.v2";
+const V1 = "musepi.botReactions.v1";
+
+describe("bot reactions (local multi-toggle store)", () => {
+	test("the offered set is the dsbot six", () => {
+		expect(BOT_REACTION_EMOJI).toEqual(["👍", "❤️", "😂", "😮", "😢", "🙏"]);
 	});
 
-	test("switching emoji replaces instead of stacking; entries are independent", () => {
+	test("canonical key anchors to the owning session, entry fallback when unknown", () => {
+		expect(botReactionKey("session-9", "entry-1")).toBe("session-9:entry-1");
+		expect(botReactionKey(null, "entry-1")).toBe("entry-1");
+		expect(botReactionKey(undefined, "entry-1")).toBe("entry-1");
+		expect(botReactionKey("", "entry-1")).toBe("entry-1");
+	});
+
+	test("multiple emojis toggle independently; picking again clears only that one", () => {
 		const { storage } = fakeStorage();
-		toggleBotReaction("entry-1", "👍", storage);
-		expect(toggleBotReaction("entry-1", "❤️", storage)).toBe("❤️");
-		toggleBotReaction("entry-2", "🎉", storage);
-		expect(botReactionFor("entry-1", storage)).toBe("❤️");
-		expect(botReactionFor("entry-2", storage)).toBe("🎉");
+		const key = botReactionKey("s1", "entry-1");
+		expect(botReactionFor(key, storage)).toEqual([]);
+		expect(toggleBotReaction(key, "👍", storage)).toEqual(["👍"]);
+		expect(toggleBotReaction(key, "❤️", storage)).toEqual(["👍", "❤️"]);
+		expect(botReactionFor(key, storage)).toEqual(["👍", "❤️"]);
+		expect(toggleBotReaction(key, "👍", storage)).toEqual(["❤️"]);
+		expect(toggleBotReaction(key, "❤️", storage)).toEqual([]);
+		expect(botReactionFor(key, storage)).toEqual([]);
+	});
+
+	test("entries are independent and unknown emojis are ignored", () => {
+		const { storage } = fakeStorage();
+		toggleBotReaction(botReactionKey("s1", "a"), "😂", storage);
+		toggleBotReaction(botReactionKey("s1", "b"), "🙏", storage);
+		expect(botReactionFor(botReactionKey("s1", "a"), storage)).toEqual(["😂"]);
+		expect(botReactionFor(botReactionKey("s1", "b"), storage)).toEqual(["🙏"]);
+		// 🎉 was in the old four; the dsbot set dropped it — toggling it is a no-op.
+		expect(toggleBotReaction(botReactionKey("s1", "a"), "🎉", storage)).toEqual(["😂"]);
+	});
+
+	test("legacy v1 single reactions migrate by bare entry id; unmappable ones drop", () => {
+		const { storage, values } = fakeStorage({
+			[V1]: JSON.stringify({ "entry-1": "👍", "entry-2": "🎉" }),
+		});
+		const key = botReactionKey("s1", "entry-1");
+		// Read folds the legacy pick in…
+		expect(botReactionFor(key, storage)).toEqual(["👍"]);
+		// …and the next write migrates it to the canonical v2 key, removing v1.
+		toggleBotReaction(key, "❤️", storage);
+		expect(JSON.parse(values.get(V2) ?? "{}")).toEqual({ "s1:entry-1": ["👍", "❤️"] });
+		expect(JSON.parse(values.get(V1) ?? "{}")).toEqual({ "entry-2": "🎉" });
+		// 🎉 is not in the offered set: its legacy entry never surfaces or migrates.
+		expect(botReactionFor(botReactionKey("s1", "entry-2"), storage)).toEqual([]);
 	});
 
 	test("corrupt stored JSON reads as no reaction and recovers on write", () => {
-		const { storage } = fakeStorage("{not json");
-		expect(botReactionFor("entry-1", storage)).toBeNull();
-		expect(toggleBotReaction("entry-1", "😂", storage)).toBe("😂");
-		expect(botReactionFor("entry-1", storage)).toBe("😂");
-	});
-
-	test("the offered set is the four quick reactions", () => {
-		expect(BOT_REACTION_EMOJI).toEqual(["👍", "❤️", "😂", "🎉"]);
+		const { storage } = fakeStorage({ [V2]: "{not json" });
+		const key = botReactionKey("s1", "entry-1");
+		expect(botReactionFor(key, storage)).toEqual([]);
+		expect(toggleBotReaction(key, "😮", storage)).toEqual(["😮"]);
+		expect(botReactionFor(key, storage)).toEqual(["😮"]);
 	});
 });

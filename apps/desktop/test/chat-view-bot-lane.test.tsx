@@ -1,7 +1,7 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
-import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
+import { ChatView, resolveMessageLayout } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -70,6 +70,7 @@ async function render(
 		withMessages?: boolean;
 		avatar?: string;
 		background?: { kind: string; value?: string };
+		settings?: Record<string, unknown>;
 		opening?: { ok: true; started: boolean } | "throw";
 	} = {},
 ): Promise<{ html: string; openingCalls: Array<Record<string, unknown>> }> {
@@ -99,7 +100,7 @@ async function render(
 				if (opts.opening === "throw") throw new Error("no model");
 				return opts.opening ?? { ok: true, started: false };
 			}
-			if (method === "settings.get") return {};
+			if (method === "settings.get") return opts.settings ?? {};
 			return {};
 		},
 		addEventListener: () => () => {},
@@ -252,5 +253,39 @@ describe("a bot chat's configured background", () => {
 		});
 		expect(bot.html).toContain("data-bot-chat-background");
 		expect(bot.html).toContain("data:image/png");
+	});
+});
+
+describe("message layout fallback chain", () => {
+	it("resolves bot-dedicated > global > lane default, workbench global-only", () => {
+		// Bot lane: dedicated wins over global.
+		expect(resolveMessageLayout({ botConfigured: "flat", configured: "bubble", isBotLane: true })).toBe("flat");
+		expect(resolveMessageLayout({ botConfigured: "bubble", configured: "flat", isBotLane: true })).toBe("bubble");
+		// Bot lane without a dedicated value: global, then bubble default.
+		expect(resolveMessageLayout({ configured: "flat", isBotLane: true })).toBe("flat");
+		expect(resolveMessageLayout({ isBotLane: true })).toBe("bubble");
+		expect(resolveMessageLayout({ botConfigured: undefined, configured: undefined, isBotLane: true })).toBe("bubble");
+		// Invalid stored values fall through, never win.
+		expect(resolveMessageLayout({ botConfigured: "grid", configured: "flat", isBotLane: true })).toBe("flat");
+		expect(resolveMessageLayout({ botConfigured: "grid", configured: 42, isBotLane: true })).toBe("bubble");
+		// Workbench: dedicated value is invisible; global then flat default.
+		expect(resolveMessageLayout({ botConfigured: "flat", configured: "bubble", isBotLane: false })).toBe("bubble");
+		expect(resolveMessageLayout({ botConfigured: "bubble", isBotLane: false })).toBe("flat");
+		expect(resolveMessageLayout({ isBotLane: false })).toBe("flat");
+	});
+
+	it("renders the bot-dedicated layout in a bot chat and ignores it in the workbench", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, {
+			settings: { "chat.botMessageLayout": "flat", "chat.messageLayout": "bubble" },
+		});
+		expect(bot.html).toContain('data-message-layout="flat"');
+
+		const coder = await render({ id: "coder" }, false, {
+			settings: { "chat.botMessageLayout": "flat", "chat.messageLayout": "bubble" },
+		});
+		expect(coder.html).toContain('data-message-layout="bubble"');
+
+		const botDefault = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
+		expect(botDefault.html).toContain('data-message-layout="bubble"');
 	});
 });
