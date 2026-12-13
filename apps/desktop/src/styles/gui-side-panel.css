@@ -974,6 +974,45 @@ html.gui-vt-bot-pin .gui-bot-list {
 	background: var(--color-accent);
 }
 
+/* Settled-hover preview card: the tile is its positioning context. It drops
+ * below the tile over the list rather than growing the tile row, and never
+ * takes pointer events (the tile's own click/drag stays live underneath). */
+.gui-bot-tile-preview {
+	position: absolute;
+	top: calc(100% + 6px);
+	left: 0;
+	z-index: 30;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-width: 220px;
+	padding: 8px 10px;
+	border: 0.5px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+	pointer-events: none;
+	text-align: left;
+}
+
+.gui-bot-tile-preview-name {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	line-height: 16px;
+	color: var(--color-text);
+}
+
+.gui-bot-tile-preview-text,
+.gui-bot-tile-preview-status {
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	color: var(--color-text-muted);
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
 .gui-bot-tile-badge {
 	position: absolute;
 	top: 6px;
@@ -1129,6 +1168,30 @@ html.gui-vt-bot-pin .gui-bot-list {
 	border-radius: var(--radius-lg);
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
+}
+
+/* The hide drop zone at the panel foot: collapsed unless a hideable bot is
+ * in flight (--armed), lit while the pointer is over it (--over). */
+.gui-bot-drop-hidden {
+	display: none;
+}
+
+.gui-bot-drop-hidden--armed {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+	margin: 8px 10px 10px;
+	border: 1px dashed var(--color-border);
+	border-radius: var(--radius-xl);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+.gui-bot-drop-hidden--over {
+	border-color: var(--color-accent);
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
 }
 
 /* A hint that only says where to drop is decoration unless a drop is in
