@@ -133,7 +133,7 @@ function interactiveScenario(layout: "bubble" | "flat") {
 			const field = (index: number, selector: string) =>
 				insideRoot(roots[index] ?? null, roots[index]?.querySelector(selector) ?? null);
 			return {
-				elements: { frame: readElement(roots[0] as HTMLElement | undefined) },
+				elements: { frame: readElement((roots[0] as HTMLElement | undefined) ?? null) },
 				rootCount: roots.length,
 				sliderIn: field(0, ".tr-ui-range"),
 				tabsIn: field(1, INTERACTIVE_TARGETS[1] as string),

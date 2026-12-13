@@ -4258,6 +4258,10 @@ export class DaemonServer {
 				// 实现归 GitHubService（github.* 面语义不变）。
 				return this.#services.get<GitHubService>("github").prs(params ?? {});
 			}
+			case "github.repoInfo": {
+				// 实现归 GitHubService（github.* 面语义不变）。
+				return this.#services.get<GitHubService>("github").repoInfo(params ?? {});
+			}
 			case "github.prChecks": {
 				return this.#services.get<GitHubService>("github").prChecks(params ?? {});
 			}

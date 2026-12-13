@@ -76,26 +76,62 @@ const repoKey = (cwd: string, suffix: string): string => `musepi-gui-prcenter-${
  * pane is mounted; switching changes only the board's project — the page
  * owns that state and its persistence. Hidden when the host supplied no
  * project list (tests, embeds).
+ *
+ * The face shows the repo's origin slug (`owner/repo`, via the daemon's
+ * `github.repoInfo` — the same origin probe token host selection uses)
+ * with a GitHub icon; a project with no parseable origin falls back to its
+ * directory basename with a folder icon, so the two states read apart at a
+ * glance. Slugs cache per session (the daemon caches per process too); the
+ * current project's slug resolves on mount, the rest on first open.
  */
+const repoSlugCache = new Map<string, string | null>();
+const repoSlugInflight = new Set<string>();
+
 function PrRepoPicker({
+	rpc,
 	projects,
 	cwd,
 	onSwitchProject,
 }: {
+	rpc: RpcClient;
 	projects?: string[];
 	cwd: string;
 	onSwitchProject?: (dir: string) => void;
 }): ReactNode {
+	const [, bumpSlugVersion] = useState(0);
+	const fetchSlug = useCallback(
+		(dir: string): void => {
+			if (repoSlugCache.has(dir) || repoSlugInflight.has(dir)) return;
+			repoSlugInflight.add(dir);
+			void rpc
+				.request<{ slug?: string | null }>("github.repoInfo", { cwd: dir })
+				.then(res => repoSlugCache.set(dir, res?.slug ?? null))
+				.catch(() => repoSlugCache.set(dir, null))
+				.finally(() => {
+					repoSlugInflight.delete(dir);
+					bumpSlugVersion(v => v + 1);
+				});
+		},
+		[rpc],
+	);
+	useEffect(() => fetchSlug(cwd), [fetchSlug, cwd]);
 	if (!projects || projects.length === 0 || !onSwitchProject) return null;
 	const basename = (dir: string): string => dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
+	const slugOf = (dir: string): string | null => repoSlugCache.get(dir) ?? null;
 	return (
-		<details className="gui-pr-repo-picker">
+		<details
+			className="gui-pr-repo-picker"
+			onToggle={event => {
+				if ((event.currentTarget as HTMLDetailsElement).open) for (const dir of projects) fetchSlug(dir);
+			}}
+		>
 			<summary title={cwd} aria-label={t("general.tagWorkspace")}>
-				<Icon name="folder" className="h-3.5 w-3.5 flex-none" />
-				<span className="min-w-0 flex-1 truncate">{basename(cwd)}</span>
+				<Icon name={slugOf(cwd) ? "github-fill" : "folder"} className="h-3.5 w-3.5 flex-none" />
+				<span className="min-w-0 flex-1 truncate">{slugOf(cwd) ?? basename(cwd)}</span>
 				<Icon name="arrow-down-s" className="h-3.5 w-3.5 flex-none" />
 			</summary>
 			<div className="gui-pr-repo-picker-menu" role="menu">
+				<div className="gui-pr-repo-picker-group">{t("pr repositories")}</div>
 				{projects.map(dir => (
 					<button
 						key={dir}
@@ -108,8 +144,8 @@ function PrRepoPicker({
 							event.currentTarget.closest("details")?.removeAttribute("open");
 						}}
 					>
-						<Icon name="folder" className="h-3.5 w-3.5 flex-none" />
-						<span className="min-w-0 flex-1 truncate">{basename(dir)}</span>
+						<Icon name={slugOf(dir) ? "github-fill" : "folder"} className="h-3.5 w-3.5 flex-none" />
+						<span className="min-w-0 flex-1 truncate">{slugOf(dir) ?? basename(dir)}</span>
 						{dir === cwd && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
 					</button>
 				))}
@@ -1948,7 +1984,7 @@ function PrPane({
 	const labelTallies = countLabels(allPrs);
 	const scopeTree = (
 		<div className="gui-pr-scope" role="group" aria-label={t("pr scope filter")}>
-			<PrRepoPicker projects={projects} cwd={cwd} onSwitchProject={onSwitchProject} />
+			<PrRepoPicker rpc={rpc} projects={projects} cwd={cwd} onSwitchProject={onSwitchProject} />
 			<div className="gui-pr-scope-heading">{t("pr sort")}</div>
 			<ThumbGroup activeKey={sort} label={t("pr sort")}>
 				{(
@@ -2594,7 +2630,7 @@ function IssuesPane({
 	// then the server-side label/author filters as rail inputs.
 	const rail = (
 		<div className="gui-pr-scope" role="group" aria-label={t("pr scope filter")}>
-			<PrRepoPicker projects={projects} cwd={cwd} onSwitchProject={onSwitchProject} />
+			<PrRepoPicker rpc={rpc} projects={projects} cwd={cwd} onSwitchProject={onSwitchProject} />
 			<div className="gui-pr-scope-heading">{t("pr scope state")}</div>
 			<ThumbGroup activeKey={state} label={t("pr scope state")}>
 				{(

@@ -1702,6 +1702,7 @@ export const general = {
 	"pr no description": "（无描述）",
 	"pr new": "新建拉取请求",
 	"pr sort": "排序",
+	"pr repositories": "仓库",
 	"pr sort number": "编号",
 	"pr sort updated": "最后更新",
 	"pr sort created": "最近创建",

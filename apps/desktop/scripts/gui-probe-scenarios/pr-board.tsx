@@ -60,7 +60,7 @@ const detail = {
 };
 
 const stubRpc = {
-	request(method: string): Promise<unknown> {
+	request(method: string, params?: { cwd?: string }): Promise<unknown> {
 		switch (method) {
 			case "github.prStatus":
 				return Promise.resolve({ pr: current });
@@ -86,6 +86,13 @@ const stubRpc = {
 						{ name: "lint", bucket: "pass" },
 						{ name: "test", bucket: "fail" },
 					],
+				});
+			case "github.repoInfo":
+				// Origin slug per project dir: /repo has one, the rest fall back
+				// to their directory basename in the picker.
+				return Promise.resolve({
+					slug: params?.cwd === "/repo" ? "MuseLinn/MusePi" : null,
+					host: "github.com",
 				});
 			default:
 				return Promise.resolve({});
@@ -162,6 +169,132 @@ const scenarios = {
 			labelChips: 1,
 			markerLeaks: 0,
 			railHasMilestone: 1,
+		},
+	},
+	/**
+	 * Pane layout: the three columns own their scrolls (frames pinned to the
+	 * workspace box even when the rail's content is taller than the pane), the
+	 * list column keeps its readable floor, and the repo picker shows the
+	 * origin slug. A 2000px spacer injected into the rail is the dent: before
+	 * the bounded-row fix this stretched the grid row and the whole page
+	 * scrolled under the frames.
+	 */
+	"pr-board-layout": {
+		capture: ".pr-board-probe",
+		async render(root: HTMLElement) {
+			await mount(
+				<div className="pr-board-probe" style={{ width: 1480, height: 760 }}>
+					{/* biome-ignore lint/suspicious/noExplicitAny: probe stub, not the product RPC */}
+					<PrCenter
+						rpc={stubRpc as any}
+						cwd="/repo"
+						projects={["/repo", "/local/notes"]}
+						onSwitchProject={() => undefined}
+					/>
+				</div>,
+				root,
+			);
+			for (let i = 0; i < 40; i++) {
+				if (root.querySelector(".gui-pr-detail-title")) break;
+				await new Promise(r => setTimeout(r, 50));
+			}
+			// Picker slug resolves async; wait for the summary face to show it.
+			for (let i = 0; i < 40; i++) {
+				if (root.querySelector(".gui-pr-repo-picker summary")?.textContent.includes("MuseLinn/MusePi")) break;
+				await new Promise(r => setTimeout(r, 50));
+			}
+			// Dent: an over-tall rail (many label chips in real use).
+			const rail = root.querySelector(".gui-pr-scope");
+			if (rail) {
+				const spacer = document.createElement("div");
+				spacer.style.height = "2000px";
+				spacer.style.flexShrink = "0";
+				rail.append(spacer);
+			}
+			// Open the picker menu and scroll the list inside its own frame
+			// (a spacer makes the short stub list overflow like a long one).
+			root.querySelector<HTMLElement>(".gui-pr-repo-picker summary")?.click();
+			const list = root.querySelector<HTMLElement>(".gui-pr-list");
+			if (list) {
+				const spacer = document.createElement("div");
+				spacer.style.height = "2000px";
+				spacer.style.flexShrink = "0";
+				list.append(spacer);
+				list.scrollTop = 80;
+			}
+			await new Promise(r => setTimeout(r, 420));
+		},
+		async measure(body: ParentNode) {
+			const rect = (sel: string) => body.querySelector(sel)?.getBoundingClientRect();
+			const workspace = rect(".gui-pr-workspace");
+			const list = rect(".gui-pr-list");
+			const detail = rect(".gui-pr-detail-pane");
+			const railEl = body.querySelector<HTMLElement>(".gui-pr-scope-tree");
+			const listEl = body.querySelector<HTMLElement>(".gui-pr-list");
+			const summary = body.querySelector(".gui-pr-repo-picker summary");
+			const menu = body.querySelector(".gui-pr-repo-picker-menu");
+			return {
+				elements: measure(body, { list: ".gui-pr-list", rail: ".gui-pr-scope-tree" }),
+				// List column keeps the clamp floor at this width.
+				listW: list ? Math.round(list.width) : -1,
+				// Frames pinned: all three columns share the workspace box height.
+				framePinOk:
+					workspace && list && detail
+						? Math.abs(list.bottom - workspace.bottom) <= 2 && Math.abs(detail.bottom - workspace.bottom) <= 2
+							? 1
+							: 0
+						: -1,
+				// The over-tall rail scrolls inside its own frame.
+				railScrolls: railEl ? (railEl.scrollHeight > railEl.clientHeight ? 1 : 0) : -1,
+				railOverflowY: railEl ? getComputedStyle(railEl).overflowY : "",
+				listScrollTop: listEl ? Math.round(listEl.scrollTop) : -1,
+				pickerShowsSlug: summary?.textContent.includes("MuseLinn/MusePi") ? 1 : 0,
+				pickerGroupCount: countAll(body, ".gui-pr-repo-picker-group"),
+				pickerFallbackItem: menu?.textContent.includes("notes") ? 1 : 0,
+				rows: countAll(body, ".gui-pr-list-row"),
+			};
+		},
+		expect: {
+			listW: { min: 300 },
+			framePinOk: 1,
+			railScrolls: 1,
+			railOverflowY: "auto",
+			listScrollTop: { min: 80 },
+			pickerShowsSlug: 1,
+			pickerGroupCount: 1,
+			pickerFallbackItem: 1,
+			rows: 2,
+		},
+	},
+	/** Narrow pane (<960px): the list folds into its popup and the detail
+	 *  takes the full width — the list column floor is never squeezed. */
+	"pr-board-narrow": {
+		capture: ".pr-board-probe",
+		async render(root: HTMLElement) {
+			await mount(
+				<div className="pr-board-probe" style={{ width: 860, height: 760 }}>
+					{/* biome-ignore lint/suspicious/noExplicitAny: probe stub, not the product RPC */}
+					<PrCenter rpc={stubRpc as any} cwd="/repo" />
+				</div>,
+				root,
+			);
+			for (let i = 0; i < 40; i++) {
+				if (root.querySelector(".gui-pr-detail-title")) break;
+				await new Promise(r => setTimeout(r, 50));
+			}
+			await new Promise(r => setTimeout(r, 300));
+		},
+		async measure(body: ParentNode) {
+			const detail = body.querySelector(".gui-pr-detail-pane")?.getBoundingClientRect();
+			return {
+				elements: measure(body, { detail: ".gui-pr-detail-pane" }),
+				listToggles: countAll(body, ".gui-pr-list-toggle"),
+				detailW: detail ? Math.round(detail.width) : -1,
+			};
+		},
+		expect: {
+			listToggles: 1,
+			detailW: { min: 800 },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

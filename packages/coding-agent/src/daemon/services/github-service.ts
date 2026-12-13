@@ -29,6 +29,7 @@ import {
 	friendlyNetworkError,
 	ghPath,
 	readGhToken,
+	remoteOriginFor,
 	runGh,
 	writeGhToken,
 } from "../github-cli";
@@ -108,6 +109,7 @@ export class GitHubService implements DaemonService {
 		"github.patConnect": "patConnect",
 		"github.accountRemove": "accountRemove",
 		"github.authLogout": "authLogout",
+		"github.repoInfo": "repoInfo",
 	} as const;
 
 	constructor(
@@ -156,6 +158,17 @@ export class GitHubService implements DaemonService {
 		} catch {
 			return { error: "invalid gh output" };
 		}
+	}
+
+	/** Origin slug for the board's repo picker: `owner/repo` parsed from the
+	 *  cwd's origin remote (same probe `runGh` uses for token host selection).
+	 *  Fail-soft: no origin / unparseable URL → slug null, never an error —
+	 *  the picker falls back to the directory name. */
+	async repoInfo(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { cwd?: string };
+		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
+		const origin = await remoteOriginFor(cwd);
+		return { slug: origin.slug, host: origin.host };
 	}
 
 	async prStatus(params: unknown): Promise<unknown> {

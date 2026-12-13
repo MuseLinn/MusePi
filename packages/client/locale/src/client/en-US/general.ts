@@ -1727,6 +1727,7 @@ export const general = {
 	"pr no description": "(no description)",
 	"pr new": "New pull request",
 	"pr sort": "Sort",
+	"pr repositories": "Repositories",
 	"pr sort number": "Number",
 	"pr sort updated": "Last updated",
 	"pr sort created": "Recently created",
