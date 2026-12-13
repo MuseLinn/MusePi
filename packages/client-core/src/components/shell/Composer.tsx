@@ -1174,6 +1174,23 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		pending.length,
 		files.length,
 	]);
+	// Unmount must tell the shell there is nowhere to type. Without this the
+	// shell's `cLive` mirror stays true after the session goes away (leave,
+	// or the Connect destination unmounting Session), and every shell-side
+	// "is a session live" answer — the native composer row, the bound-device
+	// disconnected layer — keeps believing in a session that is gone. Kept
+	// out of the push effect above on purpose: that effect re-runs per
+	// keystroke, and its cleanup would push `live: false` constantly.
+	// Draft/placeholder are omitted so the shell keeps the last text for a
+	// remount; the next full push overwrites everything anyway.
+	useEffect(() => {
+		if (!nativeComposer) return;
+		return () => {
+			harmonyComposerBridge()?.setComposerState?.(
+				JSON.stringify({ live: false, canSend: false, streaming: false, attachCount: 0 }),
+			);
+		};
+	}, [nativeComposer]);
 	useEffect(() => {
 		if (!nativeComposer) return;
 		const w = window as unknown as { __musepiComposer?: (payload: unknown) => void };
