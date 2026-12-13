@@ -68,7 +68,9 @@ describe("first-party voice packages", () => {
 
 	test("lists declared fields and settings-backed values", async () => {
 		fixture.settings.set("stt.modelName", "sensevoice");
-		const listed = await fixture.service.list();
+		// Light form: declared fields + settings-backed values are row-plane
+		// data; the full form's cold artifact compile is not under test here.
+		const listed = await fixture.service.list({ components: false });
 		const stt = listed.extensions.find(entry => entry.id === "stt");
 		expect(stt?.builtin).toBe(true);
 		expect(stt?.config?.map(field => field.key)).toEqual([
@@ -96,14 +98,14 @@ describe("first-party voice packages", () => {
 		// The answer mirrors what the field itself declares (a live-applicable
 		// value reports `none`, one the engine reads at session start reports
 		// `session`), so the test follows the declaration instead of pinning it.
-		const declared = (await fixture.service.list()).extensions
+		const declared = (await fixture.service.list({ components: false })).extensions
 			.find(entry => entry.id === "tts")
 			?.config?.find(field => field.key === "tts.rate");
 		const result = await fixture.service.setConfig({ id: "tts", key: "tts.rate", value: 1.5 });
 		expect(result.restart).toBe(declared?.restart ?? "none");
 		expect(fixture.settings.getRaw("tts.rate")).toBe(1.5);
 		expect(fixture.changedCount()).toBe(before + 1);
-		const tts = (await fixture.service.list()).extensions.find(entry => entry.id === "tts");
+		const tts = (await fixture.service.list({ components: false })).extensions.find(entry => entry.id === "tts");
 		expect(tts?.configValues?.["tts.rate"]).toBe(1.5);
 	}, 30_000);
 
@@ -124,7 +126,9 @@ describe("first-party voice packages", () => {
 		expect(fixture.settings.getRaw("stt.enabled")).toBe(true);
 		expect(fixture.settings.get("disabledExtensions")).toContain("stt");
 		expect(fixture.runtime.inspect().find(plugin => plugin.name === "stt")?.status).toBe("unloaded");
-		expect((await fixture.service.list()).extensions.find(entry => entry.id === "stt")?.state).toBe("disabled");
+		expect(
+			(await fixture.service.list({ components: false })).extensions.find(entry => entry.id === "stt")?.state,
+		).toBe("disabled");
 
 		await fixture.service.setEnabled({ id: "stt", enabled: true });
 		expect(fixture.settings.getRaw("stt.enabled")).toBe(true);
@@ -172,7 +176,7 @@ describe("other first-party packages", () => {
 	});
 
 	test("terminal is read-only and uses canonical config IDs", async () => {
-		const terminal = (await service.list()).extensions.find(entry => entry.id === "terminal");
+		const terminal = (await service.list({ components: false })).extensions.find(entry => entry.id === "terminal");
 		expect(terminal?.readonly).toBe(true);
 		expect(terminal?.config?.map(field => field.key)).toEqual([
 			"terminal.provider",
@@ -189,7 +193,9 @@ describe("other first-party packages", () => {
 		await service.setEnabled({ id: "browser", enabled: false });
 		expect(settings.getRaw("browser.enabled")).toBe(true);
 		expect(settings.get("disabledExtensions")).toContain("browser");
-		expect((await service.list()).extensions.find(entry => entry.id === "browser")?.state).toBe("disabled");
+		expect((await service.list({ components: false })).extensions.find(entry => entry.id === "browser")?.state).toBe(
+			"disabled",
+		);
 		await service.setConfig({ id: "browser", key: "browser.headless", value: false });
 		expect(settings.getRaw("browser.headless")).toBe(false);
 	});
@@ -198,7 +204,9 @@ describe("other first-party packages", () => {
 		settings.set("computer.enabled", true);
 		await service.setEnabled({ id: "computer", enabled: false });
 		expect(settings.getRaw("computer.enabled")).toBe(true);
-		expect((await service.list()).extensions.find(entry => entry.id === "computer")?.state).toBe("disabled");
+		expect((await service.list({ components: false })).extensions.find(entry => entry.id === "computer")?.state).toBe(
+			"disabled",
+		);
 		await service.setConfig({ id: "lsp", key: "lsp.lazy", value: false });
 		expect(settings.getRaw("lsp.lazy")).toBe(false);
 	});
@@ -217,7 +225,7 @@ describe("entry components", () => {
 
 	test("lists manifest components and toggles computer independently", async () => {
 		const { settings, service } = fixture;
-		const listed = await service.list();
+		const listed = await service.list({ components: false });
 		expect(
 			listed.extensions.find(entry => entry.id === "browser")?.components?.map(component => component.id),
 		).toEqual(["launch", "attach", "gui"]);
@@ -230,7 +238,7 @@ describe("entry components", () => {
 		await service.setComponentEnabled({ id: "browser", component: "gui", enabled: false });
 		expect(settings.get("tools.disabled")).toEqual([]);
 		expect(settings.get("disabledExtensionComponents")).toEqual(["browser/gui"]);
-		const after = (await service.list()).extensions.find(entry => entry.id === "browser");
+		const after = (await service.list({ components: false })).extensions.find(entry => entry.id === "browser");
 		expect(after?.components?.find(component => component.id === "gui")?.enabled).toBe(false);
 		expect(after?.state).toBe(before?.state);
 		await service.setComponentEnabled({ id: "browser", component: "gui", enabled: true });
@@ -309,12 +317,31 @@ describe("extensions.list preset plane", () => {
 			path.join(modesDir, "no-explicit.json"),
 			JSON.stringify({ id: "no-explicit", label: "No Explicit" }),
 		);
-		const listed = await service.list();
+		const listed = await service.list({ components: false });
 		const mine = listed.extensions.find(entry => entry.kind === "extension-module" && entry.name === "my-ext");
 		expect(mine?.enabledInPresets).toEqual(["My Preset"]);
+	});
+
+	test("full list carries the preset plane the light poll omits", async () => {
+		// The top-level `presets` plane is not in the light poll shape
+		// (`components: false` above). The full form cold-compiles every
+		// component graph (~10s local, slower on CI runners), so this case
+		// carries the 120s budget the extensions-slot-registration
+		// full-list cases already use.
+		await fs.mkdir(path.join(tmpCwd, ".musepi", "extensions", "my-ext"), { recursive: true });
+		await fs.writeFile(path.join(tmpCwd, ".musepi", "extensions", "my-ext", "index.ts"), "export default {};\n");
+		await fs.writeFile(
+			path.join(modesDir, "my-preset.json"),
+			JSON.stringify({ id: "my-preset", label: "My Preset", extensions: ["my-ext"] }),
+		);
+		await fs.writeFile(
+			path.join(modesDir, "no-explicit.json"),
+			JSON.stringify({ id: "no-explicit", label: "No Explicit" }),
+		);
+		const listed = await service.list();
 		expect(listed.presets?.some(preset => preset.id === "my-preset")).toBe(true);
 		expect(listed.presets?.some(preset => preset.id === "no-explicit")).toBe(false);
-	});
+	}, 120_000);
 
 	test("extensions outside the whitelist have no preset annotation", async () => {
 		await fs.mkdir(path.join(tmpCwd, ".musepi", "extensions", "other-ext"), { recursive: true });
@@ -323,7 +350,7 @@ describe("extensions.list preset plane", () => {
 			path.join(modesDir, "my-preset.json"),
 			JSON.stringify({ id: "my-preset", label: "My Preset", extensions: ["unrelated"] }),
 		);
-		const other = (await service.list()).extensions.find(
+		const other = (await service.list({ components: false })).extensions.find(
 			entry => entry.kind === "extension-module" && entry.name === "other-ext",
 		);
 		expect(other?.enabledInPresets).toBeUndefined();
@@ -344,7 +371,7 @@ describe("extensions.list runtime state", () => {
 
 	test("runtime follows the package fiber, not domain switches", async () => {
 		fixture.settings.set("stt.enabled", false);
-		const stt = (await fixture.service.list()).extensions.find(entry => entry.id === "stt");
+		const stt = (await fixture.service.list({ components: false })).extensions.find(entry => entry.id === "stt");
 		const inspected = fixture.runtime.inspect().find(plugin => plugin.name === "stt");
 		expect(inspected).toBeDefined();
 		if (!inspected?.fiberState) throw new Error("stt runtime inspection missing");
@@ -366,7 +393,7 @@ describe("extensions.list runtime state", () => {
 			webPortFile: () => path.join(fixture.agentDir, "web.port"),
 			onChanged: () => {},
 		});
-		const stt = (await service.list()).extensions.find(entry => entry.id === "stt");
+		const stt = (await service.list({ components: false })).extensions.find(entry => entry.id === "stt");
 		expect(stt).toBeDefined();
 		expect(stt?.runtime).toBeUndefined();
 		expect(stt?.activation).toBeUndefined();
