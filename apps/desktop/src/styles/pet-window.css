@@ -198,6 +198,14 @@
  * lets clicks land — a transparent window that ignores mouse input cannot
  * receive them on its own. */
 .pet-window__quickbar {
+	/* The bubble shadow token is defined on .pet-bubbles, which does not
+	 * ancestor this row — restate it here so the pill keeps the same
+	 * presence the cards have (it computed to `none` before). */
+	--pet-bubble-shadow:
+		0 4px 12px oklch(0 0 0 / 24%),
+		0 1px 3px oklch(0 0 0 / 18%),
+		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo);
 	position: absolute;
 	/* Anchored to the stage: horizontally centred on the sprite, clear of its
 	 * feet and of the rest shadow. `bottom: -18px` put the row's top edge
@@ -211,10 +219,16 @@
 	align-items: center;
 	gap: var(--pet-quickbar-gap, 8px);
 	padding: 0 2px;
-	border: 1px solid var(--glass-border);
+	/* Frosted, wallpaper-proof surface: the window mirrors the MAIN theme,
+	 * not the wallpaper behind the pet, so a light glass wash (the old
+	 * --glass-bg-strong mix) left white icons floating on bright photos.
+	 * The pane tint is the darkest translucent step of the glass ladder in
+	 * dark scheme and near-white in light scheme, matching the icon ink in
+	 * both; the hairline keeps the pill edge on busy backgrounds. */
+	border: 1px solid var(--glass-pane-hairline);
 	border-radius: var(--radius-full);
 	height: var(--pet-quickbar-control, 24px);
-	background: color-mix(in oklab, var(--glass-bg-strong) 95%, var(--pet-surface));
+	background: var(--glass-pane-tint-ultrathick);
 	box-shadow: var(--pet-bubble-shadow);
 	overflow: hidden;
 	pointer-events: auto;
@@ -406,6 +420,66 @@
 .pet-window__quickbar-btn--failed,
 .pet-window__quickbar-menu-row--failed {
 	color: var(--color-danger);
+}
+
+/* Voice presentation by snapshot state (data-voice-state, pet-voice-state.ts).
+ * The --busy/--failed classes above lump starting/recording/transcribing into
+ * one pulse; these attribute rules are the precise layer: recording is the
+ * only FILLED state (accent disc, dark ink glyph, breathing ring), starting
+ * and transcribing stay outlined accent pulses, error is danger. */
+.pet-window__quickbar-btn[data-voice-state="recording"] {
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+	animation: pet-voice-ring 1400ms ease-in-out infinite;
+}
+
+.pet-window__quickbar-btn[data-voice-state="recording"]:hover::before {
+	background: transparent;
+}
+
+.pet-window__quickbar-btn[data-voice-state="starting"],
+.pet-window__quickbar-btn[data-voice-state="transcribing"] {
+	color: var(--color-accent);
+	animation: pet-quickbar-busy 700ms ease-in-out infinite;
+}
+
+.pet-window__quickbar-btn[data-voice-state="transcribing"]::before {
+	background: color-mix(in oklab, var(--color-accent) 22%, transparent);
+}
+
+.pet-window__quickbar-btn[data-voice-state="error"] {
+	color: var(--color-danger);
+}
+
+.pet-window__quickbar-menu-row[data-voice-state="recording"] {
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+}
+
+.pet-window__quickbar-menu-row[data-voice-state="starting"],
+.pet-window__quickbar-menu-row[data-voice-state="transcribing"] {
+	color: var(--color-accent);
+}
+
+.pet-window__quickbar-menu-row[data-voice-state="error"] {
+	color: var(--color-danger);
+}
+
+/* Disabled quickbar controls read as inert, not as a lighter resting state.
+ * (Send already had its own rule; this covers the row buttons generally.) */
+.pet-window__quickbar-btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+@keyframes pet-voice-ring {
+	0%,
+	100% {
+		box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 38%, transparent);
+	}
+	50% {
+		box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-accent) 14%, transparent);
+	}
 }
 
 @keyframes pet-quickbar-busy {
