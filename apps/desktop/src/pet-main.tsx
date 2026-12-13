@@ -73,6 +73,7 @@ import {
 import { createRoot } from "react-dom/client";
 import { useDebouncedProximity } from "./lib/use-debounced-proximity";
 import { useSpringSize } from "./lib/use-spring-size";
+import { type PetVoiceSnapshot, petVoiceState } from "./pet-voice-state";
 
 /** Horizontal travel (px) that must accumulate before the pet mirrors its
  *  walk frames — absorbs the ±1–2px per-move jitter of real mouse deltas. */
@@ -245,10 +246,26 @@ function PetApp(): ReactNode {
 	const [composerOpen, setComposerOpen] = useState(false);
 	/** The add menu inside the composer. */
 	const [quickMenuOpen, setQuickMenuOpen] = useState(false);
-	/** A dictate click acknowledges itself for a beat, then reports failure. */
-	const [dictateBusy, setDictateBusy] = useState(false);
-	const [dictateFailed, setDictateFailed] = useState(false);
+	/**
+	 * Voice button state comes from the main window's dictation snapshot
+	 * (pushed over pet:activity — the active composer's real phase), not
+	 * from a local timer guessing whether the click landed. `pending`
+	 * bridges the IPC round-trip until the first snapshot answers; the
+	 * safety timer turns a never-answered click into the error state so
+	 * the button can never hang in "starting".
+	 */
+	const [dictateSnapshot, setDictateSnapshot] = useState<PetVoiceSnapshot | null>(null);
+	const [dictatePending, setDictatePending] = useState(false);
+	/** Local-only failures a snapshot cannot describe: "request" = the IPC
+	 *  send itself failed (main window unreachable), "timeout" = no snapshot
+	 *  answered within the pending window. Both fade on a timer. */
+	const [dictateLocalError, setDictateLocalError] = useState<null | "request" | "timeout">(null);
 	const dictateTimer = useRef<number | null>(null);
+	const dictateSnapshotRef = useRef<PetVoiceSnapshot | null>(null);
+	dictateSnapshotRef.current = dictateSnapshot;
+	/** The snapshot that was current when the pending window opened; the
+	 *  first different snapshot is the answer that closes it. */
+	const dictatePendingFrom = useRef<PetVoiceSnapshot | null>(null);
 	const [composerText, setComposerText] = useState("");
 	/** Images riding this message: photos picked here or one screenshot. */
 	const [attachments, setAttachments] = useState<PetAttachment[]>([]);
@@ -423,6 +440,20 @@ function PetApp(): ReactNode {
 		if (!bridge?.onPetActivity) return;
 		return bridge.onPetActivity?.(payload => {
 			if (payload.mood) setMood(payload.mood);
+			// Dictation snapshot from the main window's active composer — the
+			// voice button's single source of truth (phase/error/starting).
+			if (
+				payload.dictation &&
+				(payload.dictation.phase === "idle" ||
+					payload.dictation.phase === "recording" ||
+					payload.dictation.phase === "transcribing")
+			) {
+				setDictateSnapshot({
+					phase: payload.dictation.phase,
+					error: typeof payload.dictation.error === "string" ? payload.dictation.error : null,
+					starting: payload.dictation.starting === true,
+				});
+			}
 			if (payload.companionState) setSessionState(payload.companionState);
 			if (typeof payload.scale === "number" && payload.scale > 0) setSizeScale(payload.scale);
 			if (payload.bubbles) setBubblesState(payload.bubbles);
@@ -615,16 +646,39 @@ function PetApp(): ReactNode {
 		setAttachments(current => current.filter(attachment => attachment.id !== id));
 	}, []);
 	/**
-	 * Voice has no visible surface of its own until the main window handles
-	 * it, so the click acknowledges immediately (busy pulse) and reports a
-	 * failure (the window was not connected) instead of doing nothing.
+	 * Voice entry: the request goes to the main window, which owns the
+	 * dictation lifecycle (active composer surface + engine). The button
+	 * shows "starting" until the main window's snapshot answers; the IPC
+	 * result only distinguishes "main window unreachable" (its own copy)
+	 * from "delivered" (the snapshot decides from there). A click that no
+	 * snapshot answers within the pending window becomes the error state
+	 * instead of spinning forever.
 	 */
 	const requestDictate = useCallback((): void => {
 		setQuickMenuOpen(false);
-		setDictateBusy(true);
-		setDictateFailed(false);
+		setDictateLocalError(null);
+		setDictatePending(true);
+		dictatePendingFrom.current = dictateSnapshotRef.current;
 		if (dictateTimer.current !== null) window.clearTimeout(dictateTimer.current);
+		dictateTimer.current = window.setTimeout(() => {
+			dictateTimer.current = null;
+			setDictatePending(false);
+			setDictateLocalError("timeout");
+			dictateTimer.current = window.setTimeout(() => {
+				dictateTimer.current = null;
+				setDictateLocalError(null);
+			}, 4000);
+		}, 2500);
 		const bridgeCall = bridge?.petQuickCommand?.("dictate");
+		const failRequest = (): void => {
+			setDictatePending(false);
+			setDictateLocalError("request");
+			if (dictateTimer.current !== null) window.clearTimeout(dictateTimer.current);
+			dictateTimer.current = window.setTimeout(() => {
+				dictateTimer.current = null;
+				setDictateLocalError(null);
+			}, 1400);
+		};
 		void Promise.resolve(bridgeCall)
 			.then(result => {
 				const ok =
@@ -633,24 +687,11 @@ function PetApp(): ReactNode {
 						: typeof result === "object" && result !== null && "ok" in result
 							? (result as { ok?: unknown }).ok !== false
 							: true;
-				if (!ok) setDictateFailed(true);
-				dictateTimer.current = window.setTimeout(
-					() => {
-						setDictateBusy(false);
-						setDictateFailed(false);
-						dictateTimer.current = null;
-					},
-					ok ? 700 : 1400,
-				);
+				if (!ok) failRequest();
+				// ok: delivered — the answering snapshot (or the safety
+				// timer above) settles the pending window.
 			})
-			.catch(() => {
-				setDictateFailed(true);
-				dictateTimer.current = window.setTimeout(() => {
-					setDictateBusy(false);
-					setDictateFailed(false);
-					dictateTimer.current = null;
-				}, 1400);
-			});
+			.catch(failRequest);
 	}, [bridge]);
 
 	useEffect(
@@ -660,6 +701,34 @@ function PetApp(): ReactNode {
 		},
 		[],
 	);
+
+	// The first snapshot that differs from the one current at click time
+	// answers the pending window and disarms its safety timer — from there
+	// the snapshot alone drives the button.
+	useEffect(() => {
+		if (!dictatePending) return;
+		if (dictateSnapshot === dictatePendingFrom.current) return;
+		setDictatePending(false);
+		if (dictateTimer.current !== null) window.clearTimeout(dictateTimer.current);
+		dictateTimer.current = null;
+	}, [dictatePending, dictateSnapshot]);
+
+	/** The voice button's one state enum (see pet-voice-state): drives the
+	 *  busy/failed classes the painter hooks, the data attribute, and the
+	 *  accessible label — recording/transcribing press = stop, exactly like
+	 *  the main composer's mic. */
+	const voiceState = petVoiceState(dictateSnapshot, dictatePending, dictateLocalError !== null);
+	const voiceBusy = voiceState === "starting" || voiceState === "recording" || voiceState === "transcribing";
+	const voiceFailed = voiceState === "error";
+	const voiceLabel = voiceFailed
+		? t(
+				dictateLocalError === "request" && !dictateSnapshot?.error
+					? "settings.petQuickbarVoiceFailed"
+					: "settings.petQuickbarVoiceError",
+			)
+		: voiceState === "recording" || voiceState === "transcribing"
+			? t("settings.voiceRecordingStop")
+			: t("settings.petQuickbarDictate");
 
 	const submitComposer = useCallback((): void => {
 		const text = composerText.trim();
@@ -1679,9 +1748,10 @@ function PetApp(): ReactNode {
 					<span className="pet-window__quickbar-divider" aria-hidden="true" />
 					<button
 						type="button"
-						className={`pet-window__quickbar-btn${dictateBusy ? " pet-window__quickbar-btn--busy" : ""}${dictateFailed ? " pet-window__quickbar-btn--failed" : ""}`}
-						aria-label={dictateFailed ? t("settings.petQuickbarVoiceFailed") : t("settings.petQuickbarDictate")}
-						title={dictateFailed ? t("settings.petQuickbarVoiceFailed") : t("settings.petQuickbarDictate")}
+						className={`pet-window__quickbar-btn${voiceBusy ? " pet-window__quickbar-btn--busy" : ""}${voiceFailed ? " pet-window__quickbar-btn--failed" : ""}`}
+						data-voice-state={voiceState}
+						aria-label={voiceLabel}
+						title={voiceLabel}
 						tabIndex={petNear && !composerOpen ? 0 : -1}
 						onClick={requestDictate}
 					>
@@ -1748,11 +1818,12 @@ function PetApp(): ReactNode {
 							<button
 								type="button"
 								role="menuitem"
-								className={`pet-window__quickbar-menu-row${dictateBusy ? " pet-window__quickbar-menu-row--busy" : ""}${dictateFailed ? " pet-window__quickbar-menu-row--failed" : ""}`}
+								className={`pet-window__quickbar-menu-row${voiceBusy ? " pet-window__quickbar-menu-row--busy" : ""}${voiceFailed ? " pet-window__quickbar-menu-row--failed" : ""}`}
+								data-voice-state={voiceState}
 								onClick={requestDictate}
 							>
 								<MorphIcon icon={AudioLines} size={13} />
-								<span>{t("settings.petQuickbarDictate")}</span>
+								<span>{voiceLabel}</span>
 							</button>
 							<button
 								type="button"
