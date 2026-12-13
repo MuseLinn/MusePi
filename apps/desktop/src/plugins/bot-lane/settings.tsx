@@ -251,11 +251,23 @@ export function BotSettingsDialog({
 	/** The identity's face: a preset id, optionally followed by `:seed`.
 	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
-	const [avatar, setAvatar] = useState(bot?.avatar ?? (draft ? (AVATAR_PRESETS[0]?.id ?? "") : ""));
-	const [color, setColor] = useState(bot?.color ?? "");
+	const [avatar, setAvatar] = useState(() => {
+		// A new bot opens on a random look (shape + colour), like the reference
+		// create form: the fixed first preset read as an unchosen default and
+		// every created bot wore the same orb until changed by hand.
+		if (bot?.avatar) return bot.avatar;
+		if (!draft) return "";
+		const presetId = randomPreset(AVATAR_PRESETS.map(option => option.id));
+		return encodeBotAvatar(presetId, "", "bot", randomStyleFor(presetId));
+	});
+	const [color, setColor] = useState(() => {
+		if (bot?.color) return bot.color;
+		return draft ? randomTint() : "";
+	});
 	/** Once the person picks a tint (or shuffles), the colour no longer
-	 *  follows the name. A stored colour starts already touched. */
-	const [colorTouched, setColorTouched] = useState(() => Boolean(bot?.color?.trim()));
+	 *  follows the name. A stored colour starts already touched; a draft's
+	 *  random opening colour counts as picked (it is on screen as chosen). */
+	const [colorTouched, setColorTouched] = useState(() => Boolean(bot?.color?.trim()) || draft);
 	/** The face the grid highlights and the seed field edits. Derived, not
 	 *  stored: `avatar` is the one value written, and a second copy would drift
 	 *  from it the moment either is cleared. */
@@ -321,9 +333,16 @@ export function BotSettingsDialog({
 		setModel(bot?.model ?? "");
 		setPreset(bot?.preset ?? "");
 		setWorkspace(bot?.workspace ?? "");
-		setAvatar(bot?.avatar ?? (isDraft ? (AVATAR_PRESETS[0]?.id ?? "") : ""));
-		setColor(bot?.color ?? "");
-		setColorTouched(Boolean(bot?.color?.trim()));
+		setAvatar(bot?.avatar ?? "");
+		if (isDraft && !bot?.avatar) {
+			const presetId = randomPreset(AVATAR_PRESETS.map(option => option.id));
+			setAvatar(encodeBotAvatar(presetId, "", "bot", randomStyleFor(presetId)));
+			setColor(randomTint());
+			setColorTouched(true);
+		} else {
+			setColor(bot?.color ?? "");
+			setColorTouched(Boolean(bot?.color?.trim()));
+		}
 		setHidden(bot?.hidden === true);
 		setPrivate(bot?.private === true);
 		setPinned(bot?.pinned === true);
@@ -792,6 +811,7 @@ export function BotSettingsDialog({
 							maxLength={40}
 							placeholder={t("agents.botsNamePlaceholder")}
 							aria-label={t("agents.botsFieldName")}
+							aria-required={isDraft || undefined}
 							autoFocus={isDraft}
 							onKeyDown={event => {
 								if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -800,6 +820,9 @@ export function BotSettingsDialog({
 								}
 							}}
 						/>
+						{isDraft && !name.trim() ? (
+							<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsNameRequired")}</span>
+						) : null}
 						{/* The role label is settings copy, not creation copy: the
 						 * lane row reads fine from the name until it is set. */}
 						{!isDraft ? (

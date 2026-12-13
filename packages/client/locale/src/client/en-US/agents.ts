@@ -293,6 +293,7 @@ export const agents = {
 	"agents.botsWorkspaceHint": "Where it reads and writes files. Empty uses its own folder.",
 	"agents.botsMoreActions": "More actions",
 	"agents.botsNamePlaceholder": "Name it",
+	"agents.botsNameRequired": "Give it a name first.",
 	"agents.botsStartFailed": "Could not start the chat",
 	"agents.botsSaveFailed": "Could not save the bot",
 	"agents.botsBusySave": "Still saving — try that again in a moment",

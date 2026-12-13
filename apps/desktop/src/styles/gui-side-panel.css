@@ -4444,14 +4444,27 @@ html.gui-vt-bot-pin .gui-bot-list {
 	padding: var(--gui-space-1) 0;
 }
 
-/* Every shipped look as one flat grid — five across, cells sized by the
- * column, so the dialog width decides the rhythm and nothing overflows.
- * Tiles themselves reuse the family-cell look below. */
+/* Every shipped look in one fixed-height scroll view, grouped under its
+ * family caption: the dialog keeps its height, the grid scrolls inside. */
+.gui-bot-look-flat-scroll {
+	height: 264px;
+	overflow-y: auto;
+	overflow-x: clip;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	padding-right: 2px;
+}
+
+.gui-bot-look-section + .gui-bot-look-section {
+	margin-top: var(--gui-space-3);
+}
+
 .gui-bot-look-flat {
 	display: grid;
 	grid-template-columns: repeat(5, 1fr);
 	gap: var(--gui-space-2);
 	width: 100%;
+	margin-top: var(--gui-space-2);
 }
 
 .gui-bot-look-family {
@@ -4464,6 +4477,9 @@ html.gui-vt-bot-pin .gui-bot-list {
 	border-radius: var(--radius-lg);
 	background: transparent;
 	cursor: pointer;
+	transition:
+		box-shadow var(--duration-quick) var(--ease-appear-snappy),
+		background-color var(--duration-quick) var(--ease-appear-snappy);
 }
 
 .gui-bot-look-family:hover {
@@ -4558,11 +4574,14 @@ html.gui-vt-bot-pin .gui-bot-list {
 /* Colour is a quiet third property of the current face, not a competing section.
  * Two rows of six dots, with Random and the custom palette stacked on the
  * right — one circular tool per row — so there is no extra button row. */
+/* Colour sits centred under the shape grid, the same width language: the
+ * dots form one centred block, and Random / palette / upload form a second
+ * centred row beneath them (the reference create form's look bar). */
 .gui-bot-colors {
 	display: flex;
-	justify-content: flex-start;
+	flex-direction: column;
 	align-items: center;
-	gap: var(--gui-space-3);
+	gap: var(--gui-space-2);
 	width: 100%;
 }
 
@@ -4574,10 +4593,11 @@ html.gui-vt-bot-pin .gui-bot-list {
 }
 
 .gui-bot-colors-tools {
-	display: grid;
-	grid-template-rows: 20px 20px;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
 	gap: var(--gui-space-2);
-	align-content: center;
 }
 
 /* Random and the palette are two more cells in the colour-dot grid — same

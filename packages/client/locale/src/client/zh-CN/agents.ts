@@ -281,6 +281,7 @@ export const agents = {
 	"agents.botsWorkspaceHint": "bot 在这里读写文件；留空用它自己的目录。",
 	"agents.botsMoreActions": "更多操作",
 	"agents.botsNamePlaceholder": "给它起个名字",
+	"agents.botsNameRequired": "先给它起个名字，再创建。",
 	"agents.botsStartFailed": "无法开始对话",
 	"agents.botsSaveFailed": "无法保存 bot",
 	"agents.botsBusySave": "还在保存，稍等再试",
