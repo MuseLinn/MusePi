@@ -3691,7 +3691,6 @@ struct Index {
 		.backgroundBlurStyle(BlurStyle.COMPONENT_THIN, { colorMode: this.blurMode() })
 		.backgroundColor(this.window.themeDark ? '#400C0E12' : '#33F5F2EC')
 		.border({ width: { right: 0.5 }, color: this.dividerColor() })
-		.zIndex(this.settingsOpen ? 30 : 5)
 	}
 
 	/** One rail destination: 22vp icon over an 11vp label. The selected
@@ -4111,6 +4110,12 @@ struct Index {
 				.width('100%')
 				.height('100%')
 				.justifyContent(FlexAlign.Start)
+				// The zIndex must live on this wrapper: it is the Stack child,
+				// and a grandchild's zIndex cannot lift it above siblings
+				// (the guide/disconnected layers at 4–5 otherwise paint
+				// straight over the rail — measured on device, the rail was
+				// simply absent in `lg` while the pill stayed hidden).
+				.zIndex(this.settingsOpen ? 30 : 5)
 			}
 
 			if (this.settingsOpen) {
