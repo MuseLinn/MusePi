@@ -5459,6 +5459,33 @@ a.tr-tool-search-title:hover {
 	background: color-mix(in oklab, var(--color-accent, var(--fg)) 20%, transparent);
 }
 
+/* Reaction picker bar (dsbot form): one smile button in the hover actions
+ * opens a floating six-emoji strip above the row; picks multi-toggle and
+ * chosen reactions stay behind as chips beside the button. */
+.tr-bot-react-picker-wrap {
+	position: relative;
+	display: inline-flex;
+}
+
+.tr-bot-reaction-picker {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 6px);
+	z-index: 62;
+	display: flex;
+	gap: 2px;
+	padding: 6px;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: var(--bg-raised, var(--bg));
+	box-shadow: var(--gui-card-shadow, 0 12px 32px rgb(0 0 0 / 0.24));
+}
+
+.tr-bot-reaction-picker .tr-bot-react {
+	padding: 4px 6px;
+	border-radius: 999px;
+}
+
 .tr-actions .tr-bot-react--on {
 	color: var(--fg);
 }

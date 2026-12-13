@@ -478,3 +478,63 @@ describe("message quote action", () => {
 		await act(async () => root.unmount());
 	});
 });
+
+describe("bot-chat reactions (picker bar, multi-toggle, storage sync)", () => {
+	const V2_KEY = "musepi.botReactions.v2";
+
+	function fireStorageEvent(key: string): void {
+		let event: Event;
+		try {
+			event = new StorageEvent("storage", { key });
+		} catch {
+			event = new Event("storage");
+			Object.defineProperty(event, "key", { value: key });
+		}
+		if ((event as { key?: unknown }).key !== key) {
+			Object.defineProperty(event, "key", { value: key });
+		}
+		window.dispatchEvent(event);
+	}
+
+	it("opens the six-emoji picker from the reaction button and toggles several at once", async () => {
+		localStorage.removeItem(V2_KEY);
+		localStorage.setItem(V2_KEY, JSON.stringify({ "session-1:assistant-2": ["👍"] }));
+		const { container, root } = await mount(
+			transcriptEl([userEntry(1), assistantText(2)], { botChat: true, sessionKey: "session-1" }),
+		);
+		const row = container.querySelector<HTMLElement>(".tr-row--assistant");
+		expect(row).not.toBeNull();
+		// The seeded reaction shows as a chip; the picker bar starts closed.
+		expect(row!.querySelector("[data-bot-reaction-chip='👍']")).not.toBeNull();
+		expect(row!.querySelector("[data-bot-reaction-picker]")).toBeNull();
+
+		const reactButton = row!.querySelector<HTMLButtonElement>("[data-bot-reaction-button]");
+		expect(reactButton).not.toBeNull();
+		await act(async () => reactButton!.click());
+		const picker = row!.querySelector<HTMLElement>("[data-bot-reaction-picker]");
+		expect(picker).not.toBeNull();
+		const options = [...picker!.querySelectorAll<HTMLButtonElement>("[data-bot-reaction-emoji]")];
+		expect(options.map(o => o.dataset.botReactionEmoji)).toEqual(["👍", "❤️", "😂", "😮", "😢", "🙏"]);
+		expect(options.find(o => o.dataset.botReactionEmoji === "👍")?.getAttribute("aria-pressed")).toBe("true");
+
+		// Multi-toggle: ❤️ stacks beside 👍; a second click on ❤️ removes only it.
+		const heart = options.find(o => o.dataset.botReactionEmoji === "❤️")!;
+		await act(async () => heart.click());
+		expect(row!.querySelector("[data-bot-reaction-chip='❤️']")).not.toBeNull();
+		expect(row!.querySelector("[data-bot-reaction-chip='👍']")).not.toBeNull();
+		await act(async () => heart.click());
+		expect(row!.querySelector("[data-bot-reaction-chip='❤️']")).toBeNull();
+		expect(row!.querySelector("[data-bot-reaction-chip='👍']")).not.toBeNull();
+
+		// Another window's write arrives via the storage event.
+		localStorage.setItem(V2_KEY, JSON.stringify({ "session-1:assistant-2": ["😂"] }));
+		await act(async () => {
+			fireStorageEvent(V2_KEY);
+		});
+		expect(row!.querySelector("[data-bot-reaction-chip='😂']")).not.toBeNull();
+		expect(row!.querySelector("[data-bot-reaction-chip='👍']")).toBeNull();
+
+		await act(async () => root.unmount());
+		localStorage.removeItem(V2_KEY);
+	});
+});

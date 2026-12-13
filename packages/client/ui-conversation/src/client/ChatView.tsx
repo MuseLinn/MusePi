@@ -389,6 +389,26 @@ export const TRANSCRIPT_HEAD_INSET = 52;
 /** Module-level frozen object: two hooks compare deps by reference, and an
  *  inline object would re-attach every render. */
 
+/**
+ * Message-layout fallback chain: on bot/room lanes the bot-dedicated value
+ * wins, then the global `chat.messageLayout`, then the lane default (bubble
+ * for bot/room voices, flat for the workbench). The workbench never reads
+ * the bot-dedicated value. Invalid stored values fall through, never win.
+ */
+export function resolveMessageLayout(input: {
+	botConfigured?: unknown;
+	configured?: unknown;
+	isBotLane: boolean;
+}): "bubble" | "flat" {
+	const valid = (value: unknown): "bubble" | "flat" | undefined =>
+		value === "bubble" || value === "flat" ? value : undefined;
+	return (
+		(input.isBotLane ? valid(input.botConfigured) : undefined) ??
+		valid(input.configured) ??
+		(input.isBotLane ? "bubble" : "flat")
+	);
+}
+
 export function ChatView({
 	store,
 	rpc,
@@ -4964,16 +4984,25 @@ export function ChatView({
 		let alive = true;
 		void rpc
 			.request<Record<string, unknown>>("settings.get", {
-				keys: ["chat.messageLayout", "chat.bubbleWidth", "chat.flatWidth", "chat.showThinking"],
+				keys: [
+					"chat.messageLayout",
+					"chat.botMessageLayout",
+					"chat.bubbleWidth",
+					"chat.flatWidth",
+					"chat.showThinking",
+				],
 			})
 			.then(read => {
 				if (!alive) return;
 				// `settings.get` answers with the values directly, keyed by name.
 				const values = read ?? {};
-				const configured = values["chat.messageLayout"];
 				const isBotLane = toolLaneOf(agentRole) === "bot";
 				setMessageLayout(
-					configured === "flat" || configured === "bubble" ? configured : isBotLane ? "bubble" : "flat",
+					resolveMessageLayout({
+						botConfigured: values["chat.botMessageLayout"],
+						configured: values["chat.messageLayout"],
+						isBotLane,
+					}),
 				);
 				const bubble = Number(values["chat.bubbleWidth"]);
 				if (Number.isFinite(bubble)) setBubbleWidth(Math.min(100, Math.max(40, bubble)));
