@@ -8,27 +8,24 @@
  * bottom.
  */
 
-.gui-mem-backdrop {
-	position: fixed;
-	inset: 0;
-	z-index: 60;
-	display: grid;
-	place-items: center;
-	padding: 24px;
-	background: color-mix(in oklab, var(--bg-inset) 62%, transparent);
-	backdrop-filter: blur(6px);
-	-webkit-backdrop-filter: blur(6px);
-	animation: gui-mem-backdrop-in 160ms ease-out both;
+/* The frame owns size + portal + modal layering (DialogFrame); this sheet
+ * styles only the content surface inside it. */
+.gui-dialog.gui-memory-dialog {
+	width: min(880px, 94vw);
+	height: min(80vh, 780px);
+	max-height: calc(100vh - 48px);
+	padding: 0;
+	border-radius: var(--radius-2xl);
+	overflow: hidden;
 }
 
 .gui-mem {
 	display: flex;
 	flex-direction: column;
-	/* DS-size dialog: a fixed tall measure, not a strip that collapses to its
-	 * content height when the summary is short. */
-	width: min(880px, 94vw);
-	height: min(80vh, 780px);
-	max-height: calc(100vh - 48px);
+	height: 100%;
+	/* Shared-surface morph name: entry points morph from their trigger into
+	 * this surface (and back on close) via the view-transition helpers. */
+	view-transition-name: memory-summary-dialog;
 	border-radius: var(--radius-2xl);
 	border: 1px solid var(--glass-hairline);
 	background: var(--color-surface-raised);
@@ -36,26 +33,6 @@
 		0 24px 64px rgb(0 0 0 / 32%),
 		0 2px 8px rgb(0 0 0 / 18%);
 	color: var(--color-text);
-	animation: gui-mem-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes gui-mem-backdrop-in {
-	from {
-		opacity: 0;
-	}
-	to {
-		opacity: 1;
-	}
-}
-@keyframes gui-mem-in {
-	from {
-		opacity: 0;
-		transform: translateY(8px) scale(0.985);
-	}
-	to {
-		opacity: 1;
-		transform: none;
-	}
 }
 
 /* ── Head ──────────────────────────────────────────────────────────────── */
@@ -378,7 +355,6 @@
 /* Motion off, and reduced motion: the dialog still appears and still works; it
  * just does not travel. */
 .gui-motion-off .gui-mem,
-.gui-motion-off .gui-mem-backdrop,
 .gui-motion-off .gui-mem-skeleton > span,
 .gui-motion-off .gui-mem-spin {
 	animation: none;
@@ -386,7 +362,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
 	.gui-mem,
-	.gui-mem-backdrop,
 	.gui-mem-skeleton > span,
 	.gui-mem-spin {
 		animation: none;

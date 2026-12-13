@@ -1,3 +1,11 @@
+/* While any DialogFrame modal is open, shell chrome outside the modal
+ * layering (splitter grip pills, the sidebar fold toggle) must not paint
+ * over the backdrop. DialogFrame marks the root (data-gui-modal-open). */
+[data-gui-modal-open] .gui-split-grip,
+[data-gui-modal-open] .gui-sidebar-toggle {
+	visibility: hidden;
+}
+
 .gui-task-modal {
 	position: fixed;
 	inset: 0;
