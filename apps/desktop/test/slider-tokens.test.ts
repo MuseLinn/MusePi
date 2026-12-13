@@ -24,9 +24,15 @@ const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel),
 
 const CHAT = "apps/desktop/src/styles/gui-chat.css";
 const SETTINGS = "apps/desktop/src/styles/gui-settings.css";
-const COMPONENT = "apps/desktop/src/components/LadderSlider.tsx";
+const COMPONENT = "packages/client/ui-composer/src/composer/ThinkingSelector.tsx";
+const COMPONENT_BASE = "packages/client/ui-settings-form/src/client/LadderSliderBase.tsx";
 const SETTINGS_COMPONENT = "packages/client/ui-settings-form/src/client/LadderSlider.tsx";
-const PANE = "apps/desktop/src/lib/surfaces/agent-info-pane.tsx";
+const PANE = "packages/client/ui-agents/src/client/agent-info-pane.tsx";
+
+/** The ladder implementation since the split: LadderSlider (heads) over
+ *  LadderSliderBase (track + drag pointer math). The contract assertions
+ *  below read the family as one source again. */
+const componentSource = (): string => `${read(SETTINGS_COMPONENT)}\n${read(COMPONENT_BASE)}`;
 
 const FAMILY = [
 	"--gui-slider-hit",
@@ -79,7 +85,6 @@ describe("shared slider tokens", () => {
 
 	test("one track markup draws both ladders from the family", () => {
 		const chat = read(CHAT);
-		const thinking = read(COMPONENT);
 		const settings = read(SETTINGS_COMPONENT);
 		// The track is ONE component: the settings ladder renders the thinking
 		// ladder's `SliderTrack` instead of carrying a second track, so the two
@@ -106,7 +111,7 @@ describe("shared slider tokens", () => {
 		expect(knob.some(rule => uses(rule.body, "--gui-slider-knob-size"))).toBe(true);
 		expect(knob.some(rule => uses(rule.body, "--gui-slider-knob"))).toBe(true);
 		// Both rungs are dots on the groove, not tick marks beside it.
-		expect(thinking).toContain("gui-slider-dot${index <= slider.target");
+		expect(componentSource()).toContain("gui-slider-dot${index <= slider.target");
 		expect(chat).toContain(".gui-slider-dot::after");
 	});
 
@@ -121,7 +126,7 @@ describe("shared slider tokens", () => {
 
 	test("the two ladders differ by their head, never by a second track", () => {
 		const chat = read(CHAT);
-		const component = read(COMPONENT);
+		const component = componentSource();
 		const settings = read(SETTINGS_COMPONENT);
 		// The retired native-range classes must not come back.
 		expect(chat).not.toContain(".gui-ladder-range");
@@ -144,7 +149,7 @@ describe("shared slider tokens", () => {
 	});
 
 	test("the ceiling note is part of the slider's accessible description", () => {
-		const component = read(COMPONENT);
+		const component = componentSource();
 		// The track owns `aria-describedby`; the thinking ladder points it at the
 		// note it renders, so a screen reader hears why the top rungs are hollow
 		// instead of meeting a paragraph it may never reach.
@@ -155,7 +160,7 @@ describe("shared slider tokens", () => {
 	});
 
 	test("a capped ladder keeps its keyboard alive and clamps through the same rule", () => {
-		const component = read(COMPONENT);
+		const component = componentSource();
 		// Deliberate: the key handler gates on `disabled` only. A ladder whose
 		// model caps the top rungs still has legal rungs (`off`, everything at or
 		// below the ceiling, `auto`), so refusing every key while any rung is
@@ -200,7 +205,7 @@ describe("shared slider tokens", () => {
 	});
 
 	test("pointer math reads the laid-out rail, never a restated knob radius", () => {
-		const component = read(COMPONENT);
+		const component = componentSource();
 		// `--gui-slider-inset` is the single authority for the end-stop inset;
 		// the shared drag hook measures the CSS-inset rail so a knob-size change
 		// moves hit-testing with it.
@@ -236,7 +241,7 @@ describe("shared slider tokens", () => {
 
 	test("the thinking head is one line; no rung label sits under the track", () => {
 		const chat = read(CHAT);
-		const component = read(COMPONENT);
+		const component = componentSource();
 		// The head carries the section label and the current level together, and
 		// the row cannot wrap: the level was the line the narrow Agent pane
 		// pushed underneath the label.
@@ -262,7 +267,7 @@ describe("shared slider tokens", () => {
 	});
 
 	test("the auto readout replaces the value instead of adding a second line", () => {
-		const component = read(COMPONENT);
+		const component = componentSource();
 		// One readout string feeds the head, `aria-valuetext` and the dots, so the
 		// visible value and the announcement cannot disagree — and `Auto · <level>`
 		// spends the same slot as a plain level rather than a row of its own.
@@ -273,7 +278,7 @@ describe("shared slider tokens", () => {
 
 	test("a capped rung stays named and the off rung stays reachable", () => {
 		const chat = read(CHAT);
-		const component = read(COMPONENT);
+		const component = componentSource();
 		// Capped is a SHAPE change, not a disappearance: the dot keeps its title,
 		// so a rung above the model's ceiling is still readable by hover.
 		expect(chat).toContain(".gui-slider-dot[data-capped]");
