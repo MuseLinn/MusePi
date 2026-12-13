@@ -648,6 +648,71 @@ describe("BotService avatar photo", () => {
 	});
 });
 
+describe("BotService chat background", () => {
+	const pngUrl = `data:image/png;base64,${Buffer.from("fake png bytes").toString("base64")}`;
+
+	it("round-trips a color and a gradient background, and none clears it", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", background: { kind: "color", value: "#112233" } });
+		expect(readBot("marvin", agentDir)?.background).toEqual({ kind: "color", value: "#112233" });
+		service.upsert({
+			id: "marvin",
+			name: "Marvin",
+			background: { kind: "gradient", value: "linear-gradient(135deg, #111111, #222222)" },
+		});
+		expect(readBot("marvin", agentDir)?.background).toEqual({
+			kind: "gradient",
+			value: "linear-gradient(135deg, #111111, #222222)",
+		});
+		service.upsert({ id: "marvin", name: "Marvin", background: { kind: "none" } });
+		expect(readBot("marvin", agentDir)?.background).toEqual({ kind: "none" });
+	});
+
+	it("refuses malformed color and gradient values instead of dropping them", () => {
+		const service = new BotService(tempAgentDir());
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(() =>
+			service.upsert({ id: "marvin", name: "Marvin", background: { kind: "color", value: "not a color!!" } }),
+		).toThrow(/background/);
+		expect(() =>
+			service.upsert({ id: "marvin", name: "Marvin", background: { kind: "gradient", value: "red" } }),
+		).toThrow(/background/);
+		expect(() =>
+			service.upsert({
+				id: "marvin",
+				name: "Marvin",
+				background: { kind: "gradient", value: `linear-gradient(${"x".repeat(600)})` },
+			}),
+		).toThrow(/background/);
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", background: { kind: "photo", value: "x" } })).toThrow(
+			/background/,
+		);
+	});
+
+	it("refuses an image background naming a missing asset, accepts the uploaded one", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(() =>
+			service.upsert({ id: "marvin", name: "Marvin", background: { kind: "image", value: "background.png" } }),
+		).toThrow(/background/);
+		// The avatar upload surface with the background slot: same validation,
+		// separate asset — the face slot stays empty.
+		const written = service.avatarWrite({ id: "marvin", dataUrl: pngUrl, slot: "background" });
+		expect(written.token).toBe("background.png");
+		expect(service.avatarRead({ id: "marvin", slot: "background" }).dataUrl).toBe(pngUrl);
+		expect(service.avatarRead({ id: "marvin" }).dataUrl).toBeNull();
+		service.upsert({ id: "marvin", name: "Marvin", background: { kind: "image", value: written.token } });
+		expect(readBot("marvin", agentDir)?.background).toEqual({ kind: "image", value: "background.png" });
+		// An asset id for another bot's file does not satisfy this bot.
+		service.upsert({ id: "other", name: "Other" });
+		expect(() =>
+			service.upsert({ id: "other", name: "Other", background: { kind: "image", value: "background.png" } }),
+		).toThrow(/background/);
+	});
+});
+
 describe("BotService templates", () => {
 	it("answers the built-in catalog and a user override through the route surface", () => {
 		const agentDir = tempAgentDir();

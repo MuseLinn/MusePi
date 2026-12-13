@@ -78,6 +78,13 @@ export interface BotIdentity {
 	 * 定档），workbench 与群会话从不读它。
 	 */
 	computer?: { level?: BotComputerLevel };
+	/**
+	 * Per-bot chat background for this bot's one-to-one conversation.
+	 * 产品自选、无参考实现：dsbot 该版本源码无此字段与 UI，这是用户点名的自选
+	 * 设计，按自选实现。`image` 的 value 是该 bot 目录内的资产文件名
+	 * （`background.<ext>`，见 {@link writeBotBackgroundImage}）。
+	 */
+	background?: BotChatBackground;
 	/** 面板把置顶的 bot 排在最前。缺席 = 未置顶。 */
 	pinned?: boolean;
 	/** 主 bot：面板默认进入的那一个，也自动排在置顶之上。全库至多一个。
@@ -177,6 +184,70 @@ export function parseBotComputerLevel(value: unknown): BotComputerLevel | undefi
 	return undefined;
 }
 
+/** 产品自选、无参考实现：per-bot 聊天背景的种类（见 {@link BotIdentity.background}）。 */
+export type BotChatBackgroundKind = "none" | "color" | "gradient" | "image";
+
+export interface BotChatBackground {
+	kind: BotChatBackgroundKind;
+	/** color 色值 / gradient 渐变串 / image 资产文件名；`none` 时缺席。 */
+	value?: string;
+}
+
+/** 渐变串的长度上限：一行 CSS 里装得下的量，挡住把整段样式塞进身份文件。 */
+export const BOT_BACKGROUND_MAX_GRADIENT_LENGTH = 512;
+
+const BOT_BACKGROUND_KINDS: ReadonlySet<string> = new Set(["none", "color", "gradient", "image"]);
+const BOT_BACKGROUND_COLOR_RE =
+	/^(#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|rgba?\([\d\s.,%/-]+\)|hsla?\([\d\s.,%/-]+\)|[a-z]{1,24})$/i;
+const BOT_BACKGROUND_GRADIENT_RE = /^((repeating-)?(linear|radial|conic)-gradient\()/i;
+const BOT_BACKGROUND_IMAGE_RE = /^background\.(png|jpe?g|webp|gif)$/i;
+
+/**
+ * Validate a chat-background value. Shape/value rules only — whether an
+ * `image` asset actually exists in this bot's directory is the write
+ * boundary's check (bot-service `toUpsertIdentity`), the same split as the
+ * `photo` avatar token.
+ */
+export function validateBotBackground(
+	value: unknown,
+): { ok: true; background?: BotChatBackground } | { ok: false; error: string } {
+	if (value === undefined) return { ok: true };
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		return { ok: false, error: "background must be an object with a kind" };
+	}
+	const { kind, value: raw } = value as { kind?: unknown; value?: unknown };
+	if (typeof kind !== "string" || !BOT_BACKGROUND_KINDS.has(kind)) {
+		return { ok: false, error: "background.kind must be one of none, color, gradient, image" };
+	}
+	if (kind === "none") {
+		if (raw !== undefined && raw !== "") return { ok: false, error: "background of kind none carries no value" };
+		return { ok: true, background: { kind: "none" } };
+	}
+	if (typeof raw !== "string" || raw.trim() === "") {
+		return { ok: false, error: `background of kind ${kind} needs a value` };
+	}
+	const text = raw.trim();
+	if (kind === "color") {
+		if (text.length > 64 || !BOT_BACKGROUND_COLOR_RE.test(text)) {
+			return { ok: false, error: `background color "${text}" is not a CSS color` };
+		}
+		return { ok: true, background: { kind: "color", value: text } };
+	}
+	if (kind === "gradient") {
+		if (text.length > BOT_BACKGROUND_MAX_GRADIENT_LENGTH) {
+			return { ok: false, error: `background gradient exceeds ${BOT_BACKGROUND_MAX_GRADIENT_LENGTH} characters` };
+		}
+		if (!BOT_BACKGROUND_GRADIENT_RE.test(text) || !text.endsWith(")") || /url\(|;|{|}/i.test(text)) {
+			return { ok: false, error: "background gradient must be a linear/radial/conic-gradient(...) string" };
+		}
+		return { ok: true, background: { kind: "gradient", value: text } };
+	}
+	if (!BOT_BACKGROUND_IMAGE_RE.test(text)) {
+		return { ok: false, error: `background image "${text}" must name a background.<ext> asset` };
+	}
+	return { ok: true, background: { kind: "image", value: text } };
+}
+
 /** The effective tier for a bot identity: its pin, or background when unset. */
 export function effectiveBotComputerLevel(identity: Pick<BotIdentity, "computer">): BotComputerLevel {
 	return parseBotComputerLevel(identity.computer?.level) ?? "background";
@@ -273,6 +344,12 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	// lands here (hand-edited file) reads back as unset.
 	const computerLevel = parseBotComputerLevel(identity.computer?.level);
 	if (computerLevel !== undefined) picked.computer = { level: computerLevel };
+	// 产品自选背景：非法形状在这里丢弃（与 permission 同惯例——手改盘面读回当
+	// 未设置），写边界（bot.upsert）先行拒绝，两处不各写一份规则。
+	const background = validateBotBackground(identity.background);
+	if (identity.background !== undefined && background.ok && background.background) {
+		picked.background = background.background;
+	}
 	// Booleans are written as-is; only a real `true` is stored, so an old file
 	// and an unpinned bot read the same.
 	if (identity.pinned === true) picked.pinned = true;
@@ -326,6 +403,10 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 			: undefined,
 	);
 	if (storedComputerLevel !== undefined) identity.computer = { level: storedComputerLevel };
+	const storedBackground = validateBotBackground(value.background);
+	if (value.background !== undefined && storedBackground.ok && storedBackground.background) {
+		identity.background = storedBackground.background;
+	}
 	if (value.pinned === true) identity.pinned = true;
 	if (value.main === true) identity.main = true;
 	if (value.hidden === true) identity.hidden = true;
@@ -679,6 +760,20 @@ export function duplicateBot(
 		currentSessionId: undefined,
 		parts: undefined,
 	};
+	// An image background names an asset in the source's own directory: carry
+	// the file to the copy, or degrade to none rather than name a missing file.
+	if (copy.background?.kind === "image") {
+		const asset = readBotBackgroundImage(sourceId, agentDir);
+		try {
+			if (asset && asset.assetId === copy.background.value) {
+				writeBotBackgroundImage(newId, asset.bytes, asset.mime, agentDir);
+			} else {
+				copy.background = { kind: "none" };
+			}
+		} catch {
+			copy.background = { kind: "none" };
+		}
+	}
 	writeBot(copy, agentDir);
 	const persona = readBotPersona(sourceId, agentDir);
 	for (const part of ["identity", "soul", "user"] as const) {
@@ -871,6 +966,58 @@ export function deleteBotAvatarPhoto(id: string, agentDir: string = getAgentDir(
 		}
 	}
 	return removed;
+}
+
+/**
+ * The chat-background image asset: `background.<ext>` beside the identity,
+ * landed by the same surface as the avatar photo (same mime set and size
+ * ceiling, {@link writeBotAvatarPhoto}) but a separate file — the face slot
+ * must never be clobbered by a background pick. 产品自选、无参考实现。
+ */
+export function botBackgroundImagePath(id: string, mime: BotAvatarPhotoMime, agentDir: string = getAgentDir()): string {
+	return join(botDir(id, agentDir), `background.${BOT_AVATAR_PHOTO_MIMES[mime]}`);
+}
+
+/** Write the background image, replacing any previous one (old extension removed). Returns the asset id. */
+export function writeBotBackgroundImage(
+	id: string,
+	bytes: Uint8Array,
+	mime: BotAvatarPhotoMime,
+	agentDir: string = getAgentDir(),
+): string {
+	const dir = botDir(id, agentDir);
+	mkdirSync(dir, { recursive: true });
+	for (const ext of Object.keys(PHOTO_EXT_TO_MIME)) {
+		if (ext !== BOT_AVATAR_PHOTO_MIMES[mime]) removeSyncWithRetries(join(dir, `background.${ext}`));
+	}
+	writeFileSync(botBackgroundImagePath(id, mime, agentDir), bytes);
+	return `background.${BOT_AVATAR_PHOTO_MIMES[mime]}`;
+}
+
+export function readBotBackgroundImage(
+	id: string,
+	agentDir: string = getAgentDir(),
+): { bytes: Buffer; mime: BotAvatarPhotoMime; assetId: string } | null {
+	assertBotId(id);
+	const dir = botDir(id, agentDir);
+	for (const [ext, mime] of Object.entries(PHOTO_EXT_TO_MIME)) {
+		const path = join(dir, `background.${ext}`);
+		if (!existsSync(path)) continue;
+		try {
+			return { bytes: readFileSync(path), mime, assetId: `background.${ext}` };
+		} catch {
+			return null;
+		}
+	}
+	return null;
+}
+
+export function botHasBackgroundImage(id: string, agentDir: string = getAgentDir()): boolean {
+	try {
+		return Object.keys(PHOTO_EXT_TO_MIME).some(ext => existsSync(join(botDir(id, agentDir), `background.${ext}`)));
+	} catch {
+		return false;
+	}
 }
 
 /** bot 工作目录的根：`MUSEPI_BOT_WORKSPACE` 优先（与 `MUSEPI_MODES_DIR` 同款覆盖），否则 `<agentDir>/workspace`。 */ /** bot 工作目录的根：`MUSEPI_BOT_WORKSPACE` 优先（与 `MUSEPI_MODES_DIR` 同款覆盖），否则 `<agentDir>/workspace`。 */

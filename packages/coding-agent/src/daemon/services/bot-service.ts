@@ -77,12 +77,15 @@ import {
 	listBots,
 	readBot,
 	readBotAvatarPhoto,
+	readBotBackgroundImage,
 	readBotPersona,
 	resolveBotWorkspace,
 	setBotArchived,
 	setBotFlags,
+	validateBotBackground,
 	writeBot,
 	writeBotAvatarPhoto,
+	writeBotBackgroundImage,
 	writeBotPersonaPart,
 } from "../../bots/store";
 import { type BotTemplate, listBotTemplates } from "../../bots/templates";
@@ -257,6 +260,24 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 				throw new Error(`${route}: computer.level must be one of ${BOT_COMPUTER_LEVELS.join(", ")}`);
 			}
 			identity.computer = { level: level as BotComputerLevel };
+		}
+	}
+	// Chat background （产品自选、无参考实现）: same refuse-don't-drop rule as
+	// permission/computer. An image kind must name an asset that exists in
+	// THIS bot's directory — another bot's file does not satisfy it.
+	if (params.background !== undefined) {
+		const background = validateBotBackground(params.background);
+		if (!background.ok) throw new Error(`${route}: ${background.error}`);
+		if (background.background) {
+			if (
+				background.background.kind === "image" &&
+				readBotBackgroundImage(id, agentDir)?.assetId !== background.background.value
+			) {
+				throw new Error(
+					`${route}: background image "${background.background.value}" has not been uploaded for this bot`,
+				);
+			}
+			identity.background = background.background;
 		}
 	}
 	// Checked here so a bot the create path would refuse is never minted: the
@@ -480,8 +501,15 @@ export class BotService implements DaemonService {
 	 * uploads while its draft id exists but `bot.json` does not yet, and the
 	 * upsert that follows validates the file is there (see toUpsertIdentity).
 	 */
-	avatarWrite(params: { id?: unknown; dataUrl?: unknown } = {}): { token: string; dataUrl: string } {
+	avatarWrite(params: { id?: unknown; dataUrl?: unknown; slot?: unknown } = {}): { token: string; dataUrl: string } {
 		const botId = assertBotId("bot.avatarWrite", params.id);
+		// The background slot （产品自选、无参考实现） reuses this upload surface —
+		// same validation, same per-bot landing — under its own asset file, so
+		// picking a background never clobbers the face.
+		const slot = params.slot === undefined ? "avatar" : params.slot;
+		if (slot !== "avatar" && slot !== "background") {
+			throw new Error("bot.avatarWrite: slot must be avatar or background");
+		}
 		if (typeof params.dataUrl !== "string") throw new Error("bot.avatarWrite: dataUrl must be a string");
 		const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/.exec(params.dataUrl.trim());
 		if (!match) {
@@ -495,17 +523,28 @@ export class BotService implements DaemonService {
 			throw new Error(`bot.avatarWrite: image is too large (max ${BOT_AVATAR_PHOTO_MAX_BYTES / 1024} KiB)`);
 		}
 		const agentDir = this.#dir();
-		writeBotAvatarPhoto(botId, bytes, mime, agentDir);
+		let token: string;
+		if (slot === "background") {
+			token = writeBotBackgroundImage(botId, bytes, mime, agentDir);
+		} else {
+			writeBotAvatarPhoto(botId, bytes, mime, agentDir);
+			token = "photo";
+		}
 		this.#notifyChanged();
-		return { token: "photo", dataUrl: `data:${mime};base64,${bytes.toString("base64")}` };
+		return { token, dataUrl: `data:${mime};base64,${bytes.toString("base64")}` };
 	}
 
 	/** The uploaded face as a data URL, or null when the bot has none (the
 	 *  caller falls back to its procedural face). Fetched on demand only —
 	 *  `bot.list` never carries image bytes. */
-	avatarRead(params: { id?: unknown } = {}): { dataUrl: string | null } {
+	avatarRead(params: { id?: unknown; slot?: unknown } = {}): { dataUrl: string | null } {
 		const botId = assertBotId("bot.avatarRead", params.id);
-		const photo = readBotAvatarPhoto(botId, this.#dir());
+		const slot = params.slot === undefined ? "avatar" : params.slot;
+		if (slot !== "avatar" && slot !== "background") {
+			throw new Error("bot.avatarRead: slot must be avatar or background");
+		}
+		const photo =
+			slot === "background" ? readBotBackgroundImage(botId, this.#dir()) : readBotAvatarPhoto(botId, this.#dir());
 		return { dataUrl: photo ? `data:${photo.mime};base64,${photo.bytes.toString("base64")}` : null };
 	}
 

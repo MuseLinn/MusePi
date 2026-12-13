@@ -7497,6 +7497,18 @@ body.gui-resizing .gui-pane-right {
 	position: relative;
 }
 
+/* Per-bot chat background layer （产品自选、无参考实现）: fills the session
+ * column above its card surface and below every content row (z-index −1
+ * inside the column's stacking context), and never takes pointer events —
+ * scroll and input stay with the column. */
+.gui-bot-chat-background {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	border-radius: inherit;
+}
+
 /* ── One gutter below the header ─────────────────────────────────────
  * The surface's window gutter is invisible on the top edge — the surface
  * paints no box — but it stacked with the card's own gutter into a 16px band
