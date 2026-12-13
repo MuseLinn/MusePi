@@ -2,10 +2,16 @@ import type { AgentTool, AgentToolContext, AgentToolResult } from "@musepi/pi-ag
 import { INTENT_FIELD } from "@musepi/pi-wire";
 import type { ToolSession } from "../../tools";
 import { ToolError } from "../../tools/tool-errors";
-import { EVAL_AGENT_BRIDGE_NAME, runEvalAgent } from "../agent-bridge";
-import { EVAL_BUDGET_BRIDGE_NAME, type EvalBudgetResult, runEvalBudget } from "../budget-bridge";
-import { EVAL_COMPLETION_BRIDGE_NAME, runEvalCompletion } from "../completion-bridge";
-import { EVAL_CONCURRENCY_BRIDGE_NAME, type EvalConcurrencyResult, runEvalConcurrency } from "../concurrency-bridge";
+import { runEvalAgent } from "../agent-bridge";
+import {
+	EVAL_AGENT_BRIDGE_NAME,
+	EVAL_BUDGET_BRIDGE_NAME,
+	EVAL_COMPLETION_BRIDGE_NAME,
+	EVAL_CONCURRENCY_BRIDGE_NAME,
+} from "../bridge-names";
+import { type EvalBudgetResult, runEvalBudget } from "../budget-bridge";
+import { runEvalCompletion } from "../completion-bridge";
+import { type EvalConcurrencyResult, runEvalConcurrency } from "../concurrency-bridge";
 import type { JsStatusEvent } from "./shared/types";
 
 export type { JsStatusEvent } from "./shared/types";

@@ -10,7 +10,7 @@
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 
 export const name = "musepi-feishu-cli";
-export const inject = [] as const;
+export const inject = ["skills"] as const;
 
 const SKILL_CONTENT = `# Feishu through lark-cli
 

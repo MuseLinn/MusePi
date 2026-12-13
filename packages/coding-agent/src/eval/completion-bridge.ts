@@ -30,7 +30,7 @@ import { withBridgeTimeoutPause } from "./bridge-timeout";
 import type { JsStatusEvent } from "./js/shared/types";
 
 /** Synthetic bridge name reserved for the `completion()` helper across both runtimes. */
-export const EVAL_COMPLETION_BRIDGE_NAME = "__completion__";
+export { EVAL_COMPLETION_BRIDGE_NAME } from "./bridge-names";
 
 /** Synthetic tool the model is forced to call when a `schema` is supplied. */
 const STRUCTURED_TOOL_NAME = "respond";

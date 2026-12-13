@@ -18,7 +18,7 @@ import type { JsStatusEvent } from "./js/shared/types";
 import "../tools/review";
 
 /** Synthetic bridge name reserved for the `agent()` helper across both runtimes. */
-export const EVAL_AGENT_BRIDGE_NAME = "__agent__";
+export { EVAL_AGENT_BRIDGE_NAME } from "./bridge-names";
 
 const agentArgsSchema = type({
 	prompt: "string>0",
