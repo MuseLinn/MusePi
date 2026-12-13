@@ -1672,6 +1672,7 @@ describe("BotSettingsDialog", () => {
 			t("agents.botsFieldDescription"),
 			t("agents.botsChatBackground"),
 			t("agents.botsFieldModel"),
+			t("agents.botEngineSection"),
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
 			// Code mode is the lane-policy exception, shown to existing bots
@@ -1704,8 +1705,20 @@ describe("BotSettingsDialog", () => {
 		// the identity's stored value, which is the whole point — a bot's model is
 		// a catalog identity, so the field must not accept a typed spelling.
 		const pickers = [...container.ownerDocument.querySelectorAll<HTMLElement>("[data-bot-picker]")];
-		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset", "codeMode", "computerLevel"]);
-		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", "", ""]);
+		expect(pickers.map(node => node.dataset.botPicker)).toEqual([
+			"model",
+			"engine",
+			"preset",
+			"codeMode",
+			"computerLevel",
+		]);
+		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual([
+			"mock/old-model",
+			"builtin",
+			"value-preset",
+			"",
+			"",
+		]);
 	});
 
 	it("writes a chat background color through Confirm", async () => {
@@ -1942,6 +1955,7 @@ describe("BotSettingsDialog", () => {
 			t("agents.botsLookEdit"),
 			t("agents.botsChatBackground"),
 			t("agents.botsFieldModel"),
+			t("agents.botEngineSection"),
 			t("agents.botsFieldPreset"),
 		]);
 		expect(document.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);

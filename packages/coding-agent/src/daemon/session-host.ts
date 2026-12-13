@@ -115,6 +115,10 @@ import {
 	setGroupCurrentPart,
 	writeGroup,
 } from "../groups/store";
+import { sanitizeCustomLocalAgents } from "../local-agents/custom";
+import { findExecutable } from "../local-agents/detect";
+import { localAgentModel, localEngineIdOf, registerLocalAcpDriver } from "../local-agents/provider";
+import { builtinLocalAgent } from "../local-agents/registry";
 import type { MCPManager, MCPServerConfig } from "../mcp";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
 import { initializeExtensions } from "../modes/runtime-init";
@@ -3320,6 +3324,28 @@ export class DaemonSessionHost {
 		// (see the persist below), so a re-activated session keeps that model
 		// instead of falling back to the app default.
 		const modelPattern = bot ? bot.model?.trim() || params.modelPattern : params.modelPattern;
+		// Local-agent binding: a bound bot drives through its ACP engine, not
+		// a built-in model. Unknown/undetected engines refuse HERE, visibly —
+		// never a silent fall-back to the built-in model (dsbot 口径）.
+		const boundEngineId = bot ? localEngineIdOf(bot.engine) : undefined;
+		let boundLocalModel = undefined as ReturnType<typeof localAgentModel> | undefined;
+		if (bot && boundEngineId) {
+			const custom = sanitizeCustomLocalAgents(this.settings()?.get("localAgents.custom"));
+			const builtin = builtinLocalAgent(boundEngineId);
+			const entry = custom.find(candidate => candidate.id === boundEngineId);
+			const specCommand = entry?.command ?? builtin?.command;
+			if (!specCommand) {
+				throw new Error(
+					`bot "${bot.id}" is bound to unknown local agent "${boundEngineId}"; register it in Settings → Local agents or unbind the bot`,
+				);
+			}
+			if (!findExecutable(specCommand)) {
+				throw new Error(
+					`bot "${bot.id}" is bound to local agent "${boundEngineId}" ("${specCommand}"), which is not detected on this machine; install it or sign in, then retry`,
+				);
+			}
+			boundLocalModel = localAgentModel(boundEngineId, entry?.name ?? builtin?.name);
+		}
 		/**
 		 * What this session's memory belongs to.
 		 *
@@ -3409,7 +3435,7 @@ export class DaemonSessionHost {
 				// M3 §3: designSystemId 随创建进 SDK——rebuildSystemPrompt 每次
 				// 重解析注册表注入设计体系简报（composer source=design-system）。
 				...(projectMetadata ? { projectMetadata } : {}),
-				...(modelPattern ? { modelPattern } : {}),
+				...(boundLocalModel ? { model: boundLocalModel } : modelPattern ? { modelPattern } : {}),
 				...(memoryScope ? { memoryScope } : {}),
 				...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
 				...(agentPreset ? { modeId: agentPreset } : {}),
@@ -3452,6 +3478,32 @@ export class DaemonSessionHost {
 		);
 		liveRef.current = live;
 		sessionBus.setSessionId(live.sessionId);
+		// Bound local agent: arm the pseudo-provider driver for this session.
+		// Registration is process-global by api id, so the latest bound
+		// session's deps win — live drivers are keyed by session id inside.
+		if (bot && boundEngineId && boundLocalModel) {
+			const custom = sanitizeCustomLocalAgents(discovery.settings.get("localAgents.custom"));
+			const builtin = builtinLocalAgent(boundEngineId);
+			const entry = custom.find(candidate => candidate.id === boundEngineId);
+			registerLocalAcpDriver({
+				resolveSpec: id => {
+					const customEntry = custom.find(candidate => candidate.id === id);
+					if (customEntry) {
+						return {
+							id: customEntry.id,
+							command: customEntry.command,
+							args: customEntry.args,
+							env: customEntry.env,
+							cwd,
+						};
+					}
+					const engine = builtinLocalAgent(id);
+					return engine ? { id: engine.id, command: engine.command, args: engine.versionArgs, cwd } : undefined;
+				},
+				session: live.agentSession as never,
+				permissionBridge: live.agentSession.clientBridge,
+			});
+		}
 		if (bot) void this.#applyBotConnectorDefaults(live, bot.id);
 		// Extension-contributed settings (registerSetting): merge every loaded
 		// extension's settings into the host-level cache AND the live session
