@@ -10,7 +10,6 @@ import {
 	type ThemePreference,
 	type TranslationKey,
 	t,
-	tLoose,
 	type UiThemeId,
 	UNIFIED_THEME_PRESETS,
 	useAccentPreference,
@@ -1085,9 +1084,9 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 			 * desktop-irrelevant options (Resize Scrollback, Mermaid, …)
 			 * never mix with the desktop behavior above. ── */}
 			<div className="gui-settings-section">
-				<div className="gui-settings-section-title">{tLoose("terminal behavior")}</div>
+				<div className="gui-settings-section-title">{t("terminal behavior")}</div>
 				<div className="gui-settings-section-desc">
-					{tLoose("Affects the terminal (TUI) interface only; desktop settings live above")}
+					{t("Affects the terminal (TUI) interface only; desktop settings live above")}
 				</div>
 				<SchemaTabSection rpc={rpc ?? null} tabs={["appearance"]} excludeGroups={["Images", "Goal Display"]} />
 			</div>

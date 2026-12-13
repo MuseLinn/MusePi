@@ -405,7 +405,7 @@ export function navGroups(
 				{ id: "shortcuts", icon: "command", label: t("general.shortcuts"), enabled: true },
 				{ id: "model", icon: "ai-agent", label: t("settings.modelSettings"), enabled: true },
 				{ id: "interaction", icon: "shuffle", label: t("settings.interaction"), enabled: true },
-				{ id: "voice", icon: "mic", label: tLoose("voice settings"), enabled: true },
+				{ id: "voice", icon: "mic", label: t("voice settings"), enabled: true },
 				{ id: "context", icon: "stack", label: t("settings.context"), enabled: true },
 				{ id: "shell", icon: "terminal-window", label: t("settings.shell"), enabled: true },
 				{ id: "tools", icon: "plug-2", label: t("settings.tools"), enabled: true },

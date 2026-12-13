@@ -274,7 +274,7 @@ export function StreamPreviewAction({
 		if (running) stop();
 		else void start();
 	};
-	const label = running ? tLoose("Stop streaming preview") : tLoose("Streaming preview");
+	const label = running ? t("Stop streaming preview") : t("Streaming preview");
 	return (
 		<button
 			type="button"
@@ -317,11 +317,11 @@ function DisabledVoicePluginNote({
 			<div className="gui-settings-row">
 				<div className="min-w-0 flex-1">
 					<div className="gui-settings-row-label">{tLoose(copyKey)}</div>
-					<div className="gui-settings-row-desc">{tLoose("voice plugin disabled hint")}</div>
+					<div className="gui-settings-row-desc">{t("voice plugin disabled hint")}</div>
 				</div>
 				<button type="button" className="gui-btn" disabled={!rpc || busy} onClick={enable}>
 					<Icon name="volume-up" className="h-3.5 w-3.5" />
-					{tLoose("voice plugin enable")}
+					{t("voice plugin enable")}
 				</button>
 			</div>
 		</div>
@@ -500,7 +500,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{tLoose("voice settings")}</h2>
+			<h2 className="gui-settings-page-title">{t("voice settings")}</h2>
 
 			{/* All voice schema rows share one tab and group with the TUI.
 			 * stt.modelName and tts.localModel are excluded: the picker cards
@@ -533,22 +533,20 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 			{sttOn && <DictationHistorySettings rpc={rpc} />}
 			{ttsOn && (
 				<div className="gui-settings-section">
-					<div className="gui-settings-section-title">{tLoose("How the read-aloud settings fit together")}</div>
-					<div className="gui-settings-section-desc">{tLoose("read aloud dependency hint")}</div>
+					<div className="gui-settings-section-title">{t("How the read-aloud settings fit together")}</div>
+					<div className="gui-settings-section-desc">{t("read aloud dependency hint")}</div>
 				</div>
 			)}
 			{sttOn && (
 				<div className="gui-settings-section">
 					<div className="gui-settings-row">
 						<div className="min-w-0 flex-1">
-							<div className="gui-settings-row-label">{tLoose("Your voice")}</div>
-							<div className="gui-settings-row-desc">
-								{tLoose("Only your voiceprint is stored on this device.")}
-							</div>
+							<div className="gui-settings-row-label">{t("Your voice")}</div>
+							<div className="gui-settings-row-desc">{t("Only your voiceprint is stored on this device.")}</div>
 						</div>
 						<button type="button" className="gui-btn" disabled={!rpc} onClick={() => setEnrollmentOpen(true)}>
 							<Icon name="mic" className="h-3.5 w-3.5" />
-							{hasVoiceProfile ? tLoose("Re-enroll") : tLoose("Enroll voice")}
+							{hasVoiceProfile ? t("Re-enroll") : t("Enroll voice")}
 						</button>
 					</div>
 				</div>
@@ -579,8 +577,8 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 			 * sample carries the read-aloud action — exactly how chat will
 			 * look and sound. */}
 			<div className="gui-settings-section">
-				<div className="gui-settings-section-title">{tLoose("voice test preview")}</div>
-				<div className="gui-settings-section-desc">{tLoose("voice test preview description")}</div>
+				<div className="gui-settings-section-title">{t("voice test preview")}</div>
+				<div className="gui-settings-section-desc">{t("voice test preview description")}</div>
 				<div className="gui-settings-row">
 					<div>
 						<div className="gui-settings-row-label">{t("settings.voiceInputDevice")}</div>
