@@ -49,6 +49,30 @@ describe("built-in destinations keep their panel", () => {
 		expect(bot?.active).toBe(true);
 	});
 
+	it("carries the plugin-registered prboard destination and drops it when absent", () => {
+		// pr-board self-registers (order 30, no panel): present only while its
+		// plugin contributes it — the disable case is contributes-nothing.
+		const contributed = [{ id: "prboard", label: "settings.prBoard", icon: "git-pull-request", order: 30 }];
+		let selected: string | null = null;
+		const items = railDestinationsFrom(builtin, contributed, {}, "prboard", (id: string) => {
+			selected = id;
+		});
+		const prboard = items.find(item => item.id === "prboard")!;
+		expect(prboard).not.toBeUndefined();
+		expect(prboard.label).toBe("settings.prBoard");
+		expect(prboard.icon).toBe("git-pull-request");
+		expect(prboard.panelId).toBeUndefined();
+		expect(prboard.active).toBe(true);
+		prboard.onSelect?.();
+		expect(selected).toBe("prboard");
+		// Order 30 sits between board (20) and where capability (40) would be.
+		const ids = items.map(item => item.id);
+		expect(ids.indexOf("prboard")).toBe(ids.indexOf("board") + 1);
+
+		const without = railDestinationsFrom(builtin, [], {}, null, () => {});
+		expect(without.find(item => item.id === "prboard")).toBeUndefined();
+	});
+
 	it("falls back to a visible glyph for an icon the sprite does not know", () => {
 		const item = railItemFrom({ id: "x", label: "x", icon: "not-a-real-icon" }, { onSelect() {} });
 		expect(item.icon).toBe("apps-2-ai");
