@@ -1333,7 +1333,7 @@ export type WatchSpec =
 /** One way a scheduled task can fire; a task carries at least one. */
 export type ScheduleTrigger =
 	| { kind: "schedule"; schedule: CronSchedule }
-	| { kind: "watch"; watch: WatchSpec; everyMinutes: number; loud?: boolean };
+	| { kind: "watch"; watch: WatchSpec; everyMinutes: number; suppressNote?: boolean };
 
 export type CronStatus = "idle" | "running" | "success" | "error";
 
@@ -1342,6 +1342,8 @@ export interface CronTask {
 	name: string;
 	enabled: boolean;
 	triggers: ScheduleTrigger[];
+	/** Epoch ms after which the task stops firing (ended state). */
+	endsAt?: number;
 	prompt: string;
 	cwd: string;
 	/** Task-level model id; unset → session default. */

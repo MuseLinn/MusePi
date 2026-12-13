@@ -1141,6 +1141,7 @@ export const settings = {
 	"settings.scheduledEveryMinutes": "检查间隔（分钟）",
 	"settings.scheduledTriggerRemove": "删除触发器",
 	"settings.scheduledWatchLoud": "变化时在运行记录中注明",
+	"settings.scheduledEnded": "已结束",
 	"settings.scheduledDate": "日期",
 	"settings.scheduledTime": "时间",
 	"settings.scheduledWeekdays": "星期",

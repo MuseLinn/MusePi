@@ -1210,6 +1210,7 @@ export const settings = {
 	"settings.scheduledEveryMinutes": "Check every (minutes)",
 	"settings.scheduledTriggerRemove": "Remove trigger",
 	"settings.scheduledWatchLoud": "Note the change in the run record",
+	"settings.scheduledEnded": "Ended",
 	"settings.scheduledDate": "Date",
 	"settings.scheduledTime": "Time",
 	"settings.scheduledWeekdays": "Weekdays",

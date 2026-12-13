@@ -71,9 +71,11 @@ export type ScheduleTrigger =
 			watch: WatchSpec;
 			/** Check interval in minutes (clamped 5..1440, default 15). */
 			everyMinutes: number;
-			/** When false, watch-fired runs record no change description in
-			 *  the run note (the run still happens). Default true. */
-			loud?: boolean;
+			/** True = watch-fired runs record NO change description in the run
+			 *  note (the run still happens). Default/recorded when absent.
+			 *  Renamed from the first-batch `loud` (loud:false meant the same);
+			 *  the parse layer still maps a stored `loud:false`. */
+			suppressNote?: boolean;
 	  };
 
 /**
@@ -157,6 +159,10 @@ export interface CronTask {
 	 *  `schedule` field, which migration wraps as one schedule trigger and
 	 *  writes back only in this form. */
 	triggers: ScheduleTrigger[];
+	/** Stop firing after this epoch-ms instant. Once the clock passes it the
+	 *  task is ended: nextRunAt clears and summaries mark it 已结束, distinct
+	 *  from disabled (已暂停). */
+	endsAt?: number;
 	prompt: string;
 	cwd: string;
 	/** Task-level model id; unset → session default. */
@@ -336,7 +342,9 @@ export function parseCronTriggers(rawTriggers: unknown, legacySchedule?: unknown
 				kind: "watch",
 				watch: parsed.spec,
 				everyMinutes: clampWatchEveryMinutes(t.everyMinutes),
-				...(t.loud === false ? { loud: false } : {}),
+				// Compat: first-batch `loud:false` meant "don't note" — the
+				// same fact the renamed suppressNote:true now states.
+				...(t.suppressNote === true || t.loud === false ? { suppressNote: true as const } : {}),
 			});
 			continue;
 		}
@@ -414,11 +422,23 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 		console.warn(`[crons] dropping task ${o.id}: ${parsed.error}`);
 		return null;
 	}
+	// endsAt present-but-invalid drops the whole task (same rule as a bad
+	// trigger list): a silently ignored end bound would resurrect a routine
+	// the record meant to stop.
+	let endsAt: number | undefined;
+	if (o.endsAt !== undefined) {
+		if (typeof o.endsAt !== "number" || !Number.isFinite(o.endsAt) || o.endsAt <= 0) {
+			console.warn(`[crons] dropping task ${o.id}: invalid endsAt`);
+			return null;
+		}
+		endsAt = o.endsAt;
+	}
 	return {
 		id: o.id,
 		name: o.name,
 		enabled: o.enabled !== false,
 		triggers: parsed.triggers,
+		...(endsAt !== undefined ? { endsAt } : {}),
 		prompt: o.prompt,
 		cwd: typeof o.cwd === "string" ? o.cwd : process.cwd(),
 		model: typeof o.model === "string" && o.model ? o.model : undefined,
@@ -535,6 +555,9 @@ export function validateCronTask(t: unknown): { ok: boolean; error?: string } {
 	// migration as the read path), so older clients keep working.
 	const parsed = parseCronTriggers(o.triggers, o.schedule);
 	if ("error" in parsed) return { ok: false, error: parsed.error };
+	if (o.endsAt !== undefined && (typeof o.endsAt !== "number" || !Number.isFinite(o.endsAt) || o.endsAt <= 0)) {
+		return { ok: false, error: "endsAt must be a positive epoch-ms timestamp" };
+	}
 	return { ok: true };
 }
 
@@ -563,6 +586,7 @@ export function mergeCronTask(existing: CronTask | undefined, t: CronTask, now: 
 				name: t.name,
 				enabled: t.enabled !== false,
 				triggers: incomingTriggers ?? [],
+				endsAt: t.endsAt,
 				prompt: t.prompt,
 				cwd: t.cwd || defaultCwd,
 				model: t.model,
@@ -708,7 +732,7 @@ function calendarDay(anchor: CalendarDay, i: number): CalendarDay {
 /** Next run (epoch ms) after `from` across every schedule-type trigger;
  *  null when none of them ever fires again. Watch triggers carry no
  *  computable next time and never contribute. */
-export function computeNextRun(task: Pick<CronTask, "triggers">, from: number): number | null {
+export function computeNextRun(task: Pick<CronTask, "triggers" | "endsAt">, from: number): number | null {
 	let best: number | null = null;
 	for (const trigger of task.triggers ?? []) {
 		if (trigger.kind !== "schedule") continue;
@@ -717,7 +741,14 @@ export function computeNextRun(task: Pick<CronTask, "triggers">, from: number): 
 		const at = constrainToIdleWindow(raw, trigger.schedule.idleWindow, from, trigger.schedule.timezone);
 		if (best === null || at < best) best = at;
 	}
+	// Ended tasks never fire again: a next time past endsAt is no next time.
+	if (best !== null && task.endsAt !== undefined && best > task.endsAt) return null;
 	return best;
+}
+
+/** Whether the task's end bound has passed (distinct from disabled). */
+export function isCronTaskEnded(task: Pick<CronTask, "endsAt">, now: number): boolean {
+	return task.endsAt !== undefined && now > task.endsAt;
 }
 
 function computeNextRunRaw(s: CronSchedule, from: number): number | null {
