@@ -1555,6 +1555,77 @@ describe("BotLanePanel delete and first run", () => {
 		// opening that menu must still offer no delete.
 		expect(container.querySelector("[data-bot-id='chief'] [data-bot-action='more']") !== null).toBe(true);
 		expect(container.querySelector(".gui-bot-row-main") !== null).toBe(true);
+		await click(container.querySelector<HTMLElement>("[data-bot-id='chief'] [data-bot-action='more']")!);
+		await flush(4);
+		expect(document.querySelector("[data-bot-action='menu-delete']") === null).toBe(true);
+	});
+
+	it("lists the actual consequences in the delete confirm (photo, kept workspace, session count)", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list"
+					? [fullIdentity({ id: "b", name: "B", avatar: "photo", workspace: "/tmp/b-work" })]
+					: method === "session.list"
+						? [
+								{ id: "session-b1", agentRole: { id: "bot", ownerId: "b", name: "B" } },
+								{ id: "session-b2", agentRole: { id: "bot", ownerId: "b", name: "B" } },
+								{ id: "session-x", agentRole: { id: "bot", ownerId: "other", name: "Other" } },
+							]
+						: { ok: true },
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} />
+			</PromptProvider>,
+		);
+		await chooseMenuAction(container, "b", "menu-delete");
+		const body = document.querySelector(".gui-dialog-body")?.textContent ?? "";
+		expect(body).toContain(t("agents.botsDeleteConsequenceIdentity"));
+		expect(body).toContain(t("agents.botsDeleteConsequenceSessionsCount", { count: "2" }));
+		expect(body).toContain(t("agents.botsDeleteConsequenceMemoryRoutines"));
+		expect(body).toContain(t("agents.botsDeleteConsequenceAvatar"));
+		expect(body).toContain(t("agents.botsDeleteConsequenceWorkspaceKept", { path: "/tmp/b-work" }));
+		expect(body).not.toContain(t("agents.botsDeleteConsequencePrivate"));
+		const cancel = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button => button.textContent?.trim() === t("settings.cancel"),
+		)!;
+		await click(cancel);
+		await flush(20);
+	});
+
+	it("notes on a private bot that its conversations are deleted too, nothing archived", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list"
+					? [
+							fullIdentity({
+								id: "vault",
+								name: "Vault",
+								private: true,
+								avatar: "punk:notes",
+								workspace: undefined,
+							}),
+						]
+					: method === "session.list"
+						? [{ id: "session-v", agentRole: { id: "bot", ownerId: "vault", name: "Vault" } }]
+						: { ok: true },
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} />
+			</PromptProvider>,
+		);
+		await chooseMenuAction(container, "vault", "menu-delete");
+		const body = document.querySelector(".gui-dialog-body")?.textContent ?? "";
+		expect(body).toContain(t("agents.botsDeleteConsequencePrivate"));
+		// No photo face and no explicit workspace: neither line is claimed.
+		expect(body).not.toContain(t("agents.botsDeleteConsequenceAvatar"));
+		expect(body).toContain(t("agents.botsDeleteConsequenceWorkspace"));
+		const cancel = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button => button.textContent?.trim() === t("settings.cancel"),
+		)!;
+		await click(cancel);
+		await flush(20);
 	});
 
 	it("points at the column's first run when the lane has no bots", async () => {
@@ -1676,6 +1747,8 @@ describe("BotSettingsDialog", () => {
 			// Code mode is the lane-policy exception, shown to existing bots
 			// only (creation asks identity, not restrictions).
 			t("agents.botCodeModeSection"),
+			// Desktop-control tier, same existing-bots-only rules as code mode.
+			t("agents.botControlSection"),
 			t("agents.botsPersona"),
 			// What the bot remembers: the reference's Memory panel, read-only
 			// because the bot is the writer.
@@ -1701,8 +1774,8 @@ describe("BotSettingsDialog", () => {
 		// the identity's stored value, which is the whole point — a bot's model is
 		// a catalog identity, so the field must not accept a typed spelling.
 		const pickers = [...container.ownerDocument.querySelectorAll<HTMLElement>("[data-bot-picker]")];
-		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset", "codeMode"]);
-		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", ""]);
+		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset", "codeMode", "computerLevel"]);
+		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", "", ""]);
 	});
 
 	it("keeps look editing off the settings form and uses the shared field language", async () => {
