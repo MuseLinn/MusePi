@@ -8,8 +8,9 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
  * (approval-needed, error, completion, cron) silently vanished on mobile
  * even though the permission prompt and the tap router were already wired.
  * These cases pin the routing: native shell → LocalNotifications.schedule
- * under the shared single-card id + badge increment; focused window →
- * gated out entirely.
+ * under a per-event stable id (same source replaces, different sources
+ * coexist — the desktop `tag: omp-<event>` semantics) + badge increment;
+ * focused window → gated out entirely.
  */
 
 class MemoryStorage {
@@ -106,7 +107,8 @@ describe("notify dispatch on a Capacitor shell", () => {
 			body: string;
 			extra?: { link?: string };
 		};
-		expect(note.id).toBe(1);
+		// Per-event native id (question), mirroring the desktop tag omp-question.
+		expect(note.id).toBe(5);
 		expect(note.body).toContain("approve the write?");
 		expect(note.extra?.link).toBe("musepi://session/sess-42");
 		expect(badgeSets).toEqual([{ count: 3 }]);
@@ -135,6 +137,20 @@ describe("notify dispatch on a Capacitor shell", () => {
 
 		expect(scheduled).toHaveLength(0);
 		expect(badgeSets).toHaveLength(0);
+	});
+
+	test("different events coexist under different ids; the same event reuses its id", async () => {
+		installCapacitorShell();
+		dispatchNotification("question", { lastMessage: "approve?" }, { sessionId: "sess-1" });
+		dispatchNotification("completion", { lastMessage: "done" }, { sessionId: "sess-2" });
+		dispatchNotification("question", { lastMessage: "approve the retry?" }, { sessionId: "sess-1" });
+		await flushDelivery();
+
+		const ids = scheduled.map(call => (call.notifications[0] as { id: number }).id);
+		// question, completion, question-again: the second question must
+		// REPLACE the first (same id), and must not overwrite completion.
+		expect(ids).toEqual([5, 2, 5]);
+		expect(new Set(ids).size).toBe(2);
 	});
 
 	test("without a native shell there is no Capacitor scheduling", async () => {
