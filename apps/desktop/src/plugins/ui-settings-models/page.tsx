@@ -1893,7 +1893,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																			</button>
 																		</MenuPopup>
 																	</div>
-																) : (
+																) : p.canLogin || p.canImport ? (
 																	<div className="relative shrink-0">
 																		<button
 																			type="button"
@@ -1957,7 +1957,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																			)}
 																		</MenuPopup>
 																	</div>
-																)}
+																) : null}
 															</div>
 															{p.models.length > 0 && (
 																<div className="gui-provider-tags">
