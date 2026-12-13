@@ -119,7 +119,7 @@ export class AcpDriver {
 	 *  from the spec are offered at session/new. */
 	async start(): Promise<{ sessionId: string }> {
 		if (this.#connection) throw new AcpDriverError("unavailable", `ACP agent ${this.#spec.id} is already started`);
-		const searchPath = process.env["PATH"] ?? "";
+		const searchPath = process.env.PATH ?? "";
 		const argv = acpSpawnPlan(this.#spec, searchPath);
 		const plan = planSpawn(argv, searchPath);
 		let proc: ReturnType<typeof Bun.spawn>;

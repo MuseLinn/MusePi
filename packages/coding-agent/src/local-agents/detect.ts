@@ -81,7 +81,7 @@ export function commonInstallDirs(homeDir: string, platform: NodeJS.Platform): s
 	if (platform === "darwin") {
 		dirs.push("/opt/homebrew/bin", "/usr/local/bin", path.join(homeDir, ".volta", "bin"));
 	} else if (platform === "win32") {
-		const localAppData = process.env["LOCALAPPDATA"] ?? path.join(homeDir, "AppData", "Local");
+		const localAppData = process.env.LOCALAPPDATA ?? path.join(homeDir, "AppData", "Local");
 		dirs.push(
 			path.join(localAppData, "Programs"),
 			path.join(localAppData, "Microsoft", "WindowsApps"),
@@ -114,7 +114,7 @@ export function findExecutable(command: string, deps: DetectDeps = {}): string |
 		return fileExists(direct) ? direct : undefined;
 	}
 	const dirs: string[] = [
-		...splitPathDirs(deps.pathEnv ?? process.env["PATH"]),
+		...splitPathDirs(deps.pathEnv ?? process.env.PATH),
 		...(deps.loginShellPath?.() ? splitPathDirs(deps.loginShellPath()) : []),
 	];
 	const home = deps.homeDir ?? os.homedir();
@@ -154,7 +154,7 @@ export async function defaultRunVersion(
 	argv: readonly string[],
 ): Promise<{ stdout: string; stderr: string; ok: boolean }> {
 	const env = { ...process.env } as Record<string, string | undefined>;
-	const searchPath = env["PATH"] ?? "";
+	const searchPath = env.PATH ?? "";
 	const plan = planSpawn([...argv], searchPath);
 	let timedOut = false;
 	let proc: ReturnType<typeof Bun.spawn> | undefined;
@@ -202,7 +202,7 @@ export function detectSignIn(
 	fileExists: (candidate: string) => boolean = defaultFileExists,
 ): SignInState {
 	if (!homeDir || !engine.credentialPaths || engine.credentialPaths.length === 0) return null;
-	return engine.credentialPaths.some(rel => fileExists(path.join(homeDir, rel))) ? true : false;
+	return !!engine.credentialPaths.some(rel => fileExists(path.join(homeDir, rel)));
 }
 
 /** Detect one engine end to end. Never throws: probe failures degrade to

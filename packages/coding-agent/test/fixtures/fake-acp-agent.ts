@@ -16,7 +16,7 @@
 import * as stream from "node:stream";
 import { type Agent, AgentSideConnection, ndJsonStream, type SessionNotification } from "@musepi/pi-utils/acp";
 
-const scenario = process.env["FAKE_ACP_SCENARIO"] ?? "ok";
+const scenario = process.env.FAKE_ACP_SCENARIO ?? "ok";
 
 class FakeAgent implements Agent {
 	#conn: AgentSideConnection | undefined;
@@ -41,8 +41,6 @@ class FakeAgent implements Agent {
 		this.#seenMcpServers = params.mcpServers;
 		return { sessionId: this.#sessionId };
 	}
-
-	#seenMcpServers: unknown;
 
 	async prompt(params: { sessionId: string; prompt: Array<{ type: string; text?: string }> }) {
 		const conn = this.#conn!;

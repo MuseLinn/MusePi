@@ -36,7 +36,7 @@ export const LOCAL_ACP_API = "local-acp";
 export const LOCAL_ENGINE_PREFIX = "local:";
 
 export function localEngineIdOf(engine: string | undefined): string | undefined {
-	if (!engine || !engine.startsWith(LOCAL_ENGINE_PREFIX)) return undefined;
+	if (!engine?.startsWith(LOCAL_ENGINE_PREFIX)) return undefined;
 	const id = engine.slice(LOCAL_ENGINE_PREFIX.length).trim();
 	return id || undefined;
 }
@@ -258,7 +258,7 @@ function applyUpdate(
 	if (kind === "agent_message_chunk" && typeof value?.content?.text === "string") {
 		const delta = value.content.text;
 		let block = assistant.content[assistant.content.length - 1];
-		if (!block || block.type !== "text") {
+		if (block?.type !== "text") {
 			block = { type: "text", text: "" };
 			assistant.content.push(block);
 			stream.push({
@@ -278,7 +278,7 @@ function applyUpdate(
 	if (kind === "agent_thought_chunk" && typeof value?.content?.text === "string") {
 		const delta = value.content.text;
 		let block = assistant.content[assistant.content.length - 1];
-		if (!block || block.type !== "thinking") {
+		if (block?.type !== "thinking") {
 			block = { type: "thinking", thinking: "" };
 			assistant.content.push(block);
 			stream.push({

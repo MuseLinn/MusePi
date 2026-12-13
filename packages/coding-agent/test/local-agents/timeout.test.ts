@@ -66,7 +66,7 @@ describe("version probe timeout", () => {
 			const result = await detectLocalAgent(
 				{ ...engine, versionArgs: ["run", scriptPath] },
 				{
-					pathEnv: process.env["PATH"],
+					pathEnv: process.env.PATH,
 					homeDir: path.dirname(scriptPath),
 					platform: process.platform,
 					runVersion: argv => runVersionWithBudget(argv, 300),

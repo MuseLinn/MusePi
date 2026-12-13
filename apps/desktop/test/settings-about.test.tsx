@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
-import AboutSettingsPage from "../src/plugins/ui-settings-about/page";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import AboutSettingsPage from "../src/plugins/ui-settings-about/page";
 
 const mounted = new Set<Root>();
 
