@@ -346,6 +346,15 @@ export class BotService implements DaemonService {
 		if (stored?.currentSessionId !== undefined) identity.currentSessionId = stored.currentSessionId;
 		if (stored?.parts !== undefined) identity.parts = stored.parts;
 		writeBot(identity, agentDir);
+		// The lane keeps exactly one main bot, and a lane with none has no
+		// default entry: a bot created while no main exists becomes it,
+		// whichever door created it (the GUI re-derived this per door and
+		// missed the first-run and import ones). An explicit mark sweeps
+		// through the same setBotFlags rule instead of leaving two mains.
+		const wantMain = params.main === true || identity.main === true;
+		if (wantMain || (stored === null && !listBots(agentDir).some(bot => bot.main === true))) {
+			setBotFlags(identity.id, { main: true }, agentDir);
+		}
 		this.#notifyChanged();
 		return { ok: true };
 	}

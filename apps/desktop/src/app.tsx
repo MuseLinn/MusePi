@@ -20,6 +20,7 @@ import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/A
 import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
 import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import { type ActionToastInput, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { peekAgentRoleSeed } from "@musepi/client-core/src/lib/agent-role";
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAgentEvent } from "@musepi/client-core/src/lib/agent-transcripts";
 import { applyAppearancePrefs } from "@musepi/client-core/src/lib/appearance";
@@ -2206,6 +2207,7 @@ function AppInner(): ReactNode {
 		selectedId,
 		roleId: selectedSessionMeta?.agentRole?.id,
 		metaKnown: selectedSessionMeta !== undefined,
+		seedRoleId: peekAgentRoleSeed(selectedId)?.id,
 	});
 	useEffect(() => {
 		const next = destinationForSelectedSession({
@@ -4271,6 +4273,7 @@ function AppInner(): ReactNode {
 			selectedId,
 			roleId: selectedId ? sessionMetaRef.current.get(selectedId)?.agentRole?.id : undefined,
 			metaKnown: selectedId !== null && sessionMetaRef.current.has(selectedId),
+			seedRoleId: peekAgentRoleSeed(selectedId)?.id,
 		});
 		// A lane chat already open (restore/sync landed here) or a fresh pick
 		// whose row has not published yet: the landing must not steal it.

@@ -5,6 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { t } from "@musepi/client-core";
 import { dismissActionToast, getToasts } from "@musepi/client-core/src/lib/action-toast";
+import { peekAgentRoleSeed } from "@musepi/client-core/src/lib/agent-role";
 import { identityFromImport } from "@musepi/client-core/src/lib/bot-identity";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { type BotChoiceOption, BotChoicePicker } from "@musepi/client-ui-agents/src/client/model-picker";
@@ -1017,6 +1018,18 @@ describe("BotLanePanel main bot landing", () => {
 	});
 });
 
+describe("bot chat role seeding", () => {
+	it("startBotChat seeds the bot lane before the shell switches sessions", async () => {
+		// The panel's open/create doors mint the session themselves; without
+		// the seed the first frame reads the coder fallback (workbench
+		// chrome) until the session.list row lands.
+		const rpc = { request: async () => ({ sessionId: "s-seed-1" }) };
+		const sessionId = await startBotChat(rpc as never, "bot-1");
+		expect(sessionId).toBe("s-seed-1");
+		expect(peekAgentRoleSeed("s-seed-1")).toEqual({ id: "bot", ownerId: "bot-1" });
+	});
+});
+
 describe("BotLanePanel drag", () => {
 	/** A `DataTransfer` stand-in: the panel reads `types`, calls `setData` on the
 	 *  source and the zone reads the id back. happy-dom's `DragEvent` drops the
@@ -1081,6 +1094,33 @@ describe("BotLanePanel drag", () => {
 			method: "bot.flags",
 			params: { id: "b", pinned: false },
 		});
+	});
+
+	it("the main bot's tile is not draggable (it always sits in the tile row)", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return method === "bot.list"
+					? [fullIdentity({ id: "chief", main: true }), fullIdentity({ id: "a" })]
+					: { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const tiles = container.querySelector<HTMLElement>("[data-bot-zone='tiles']")!;
+		const listZone = container.querySelector<HTMLElement>("[data-bot-zone='list']")!;
+		const chiefTile = tiles.querySelector<HTMLElement>("[data-bot-id='chief']")!;
+		// dragProps withholds `draggable` from the main bot: pinning is
+		// meaningless for a bot the tile row always carries, so no drag can
+		// start from its tile (dropPinChange refuses it in both zones too).
+		expect(chiefTile.draggable).not.toBe(true);
+		expect(chiefTile.getAttribute("draggable")).toBeNull();
+		const out = transfer();
+		await act(async () => chiefTile.dispatchEvent(drag("dragstart", out)));
+		await flush(2);
+		await act(async () => listZone.dispatchEvent(drag("drop", out)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([]);
 	});
 
 	it("keeps the ghost preview until the pin write lands, so the row never re-centres twice", async () => {

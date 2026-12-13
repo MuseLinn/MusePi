@@ -91,15 +91,22 @@ export type SelectedLaneKind = "lane" | "coder" | "unknown";
  *
  * `unknown` until the row is known (no selection, or the list has not
  * published it yet): syncing on a guess would bounce the shell to the
- * wrong interface on every cold start and every cross-lane open.
+ * wrong interface on every cold start and every cross-lane open. The one
+ * exception is a synchronous seed (`seedRoleId`, minted by the opener that
+ * already knows the lane): a lane seed settles the question before the row
+ * lands, so the shell follows the conversation on the first frame instead
+ * of flashing the workbench until the next poll. The published row still
+ * wins once known.
  */
 export function selectedSessionLaneKind(input: {
 	selectedId: string | null;
 	roleId: string | undefined;
 	metaKnown: boolean;
+	seedRoleId?: string;
 }): SelectedLaneKind {
-	if (input.selectedId === null || !input.metaKnown) return "unknown";
-	return isLaneRoleId(input.roleId) ? "lane" : "coder";
+	if (input.selectedId === null) return "unknown";
+	if (input.metaKnown) return isLaneRoleId(input.roleId) ? "lane" : "coder";
+	return isLaneRoleId(input.seedRoleId) ? "lane" : "unknown";
 }
 
 /**
