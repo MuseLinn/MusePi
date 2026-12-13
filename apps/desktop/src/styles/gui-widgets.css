@@ -505,23 +505,27 @@
 	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
 	color: var(--color-accent);
 }
-/* CronEditor trigger list + add menu (multi-trigger editor). */
+/* CronEditor trigger list + add menu (multi-trigger editor). Rows carry the
+ * template-card surface (1px var(--border) + radius-lg + raised fill) so the
+ * list reads as the same card language as the empty-state templates; the
+ * selected row alone takes the accent edge, never louder than the field. */
 .gui-cron-trigger-list {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: var(--space-2);
 }
 .gui-cron-trigger-row {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	border: 1px solid rgba(128, 128, 128, 0.3);
-	border-radius: var(--radius-md);
-	padding: 4px 6px 4px 10px;
+	gap: var(--space-2);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+	padding: 8px 8px 8px 12px;
 }
 .gui-cron-trigger-row--on {
 	border-color: var(--color-accent);
-	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
 }
 .gui-cron-trigger-main {
 	flex: 1;
@@ -529,7 +533,7 @@
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	gap: 1px;
+	gap: 2px;
 	background: none;
 	border: 0;
 	color: inherit;
@@ -540,22 +544,55 @@
 .gui-cron-trigger-kind {
 	font-size: var(--ui-font-size-xs);
 	font-weight: 600;
-	color: var(--color-text-muted);
+	color: var(--color-text-faint);
 }
 .gui-cron-trigger-summary {
 	max-width: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: var(--ui-font-size-xs);
+	font-size: var(--ui-font-size-sm);
+	font-variant-numeric: tabular-nums;
 }
+/* Delete rests faint; row hover lifts it one step, its own focus one more —
+ * present without competing with the row's summary. */
+.gui-cron-trigger-row .gui-tool-btn {
+	color: var(--color-text-faint);
+}
+.gui-cron-trigger-row:hover .gui-tool-btn {
+	color: var(--color-text-muted);
+}
+.gui-cron-trigger-row .gui-tool-btn:focus-visible {
+	color: var(--color-text);
+}
+/* Group boundary between the trigger list and the selected trigger's edit
+ * surface: one hairline at the field gap's rhythm, not a card inside a card. */
+.gui-cron-trigger-divider {
+	height: 1px;
+	background: var(--border);
+	margin: 4px 0;
+}
+/* Validation speaks in danger ink; ordinary hints stay muted. */
+.gui-cron-trigger-error {
+	color: var(--color-danger);
+}
+/* Solid panel (material off at the hook, W91 picker口径): the menu carries a
+ * form of its own, so the shared glass read straight through to the fields
+ * behind it. Same edge/rim/lift tokens as the picker panel. */
 .gui-cron-trigger-menu {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: var(--space-3);
 	min-width: 260px;
 	max-width: 340px;
-	padding: 10px;
+	padding: 12px;
+	border: 1px solid var(--glass-hairline);
+	border-radius: var(--radius-xl);
+	background-color: var(--glass-card-bg);
+	box-shadow:
+		inset 0 1px 0 var(--glass-rim-hi),
+		inset 0 -1px 0 var(--glass-rim-lo),
+		var(--glass-card-shadow);
 }
 .gui-cron-trigger-menu-group {
 	font-size: var(--ui-font-size-xs);
@@ -567,12 +604,12 @@
 .gui-cron-trigger-presets {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 6px;
+	gap: var(--space-2);
 }
 .gui-cron-trigger-preset {
-	padding: 4px 10px;
-	border: 1px solid rgba(128, 128, 128, 0.3);
-	border-radius: 999px;
+	padding: var(--space-1) var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
 	background: transparent;
 	color: inherit;
 	font-size: var(--ui-font-size-xs);
@@ -863,12 +900,12 @@
 .gui-cron-add-time {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--space-1);
 	background: none;
-	border: 1px dashed rgba(128, 128, 128, 0.4);
-	border-radius: var(--radius-md);
-	padding: 4px 9px;
-	font-size: 12.5px;
+	border: 1px dashed var(--border-strong);
+	border-radius: var(--radius-lg);
+	padding: 6px 12px;
+	font-size: var(--ui-font-size-xs);
 	color: var(--color-accent);
 	cursor: pointer;
 }

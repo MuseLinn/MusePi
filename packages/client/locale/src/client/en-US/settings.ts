@@ -1218,6 +1218,8 @@ export const settings = {
 	"settings.scheduledWatchUrl": "URL (https only, no credentials)",
 	"settings.scheduledEveryMinutes": "Check every (minutes)",
 	"settings.scheduledTriggerRemove": "Remove trigger",
+	"settings.scheduledTriggersInvalid":
+		"At least one valid trigger is required: complete the schedule, or fill in the watch path, command or URL.",
 	"settings.scheduledWatchLoud": "Note the change in the run record",
 	"settings.scheduledEnded": "Ended",
 	"settings.scheduledDate": "Date",

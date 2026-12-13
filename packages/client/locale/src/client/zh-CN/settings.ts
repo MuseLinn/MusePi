@@ -1148,6 +1148,7 @@ export const settings = {
 	"settings.scheduledWatchUrl": "URL（必须 https、无凭据）",
 	"settings.scheduledEveryMinutes": "检查间隔（分钟）",
 	"settings.scheduledTriggerRemove": "删除触发器",
+	"settings.scheduledTriggersInvalid": "至少需要一个有效的触发器：计划需填完整，监听需填路径、命令或网址。",
 	"settings.scheduledWatchLoud": "变化时在运行记录中注明",
 	"settings.scheduledEnded": "已结束",
 	"settings.scheduledDate": "日期",

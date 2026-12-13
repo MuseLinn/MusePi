@@ -1326,6 +1326,11 @@ export function CronEditor({
 										</div>
 									))}
 								</div>
+								{!triggersValid(triggers) && (
+									<span className="gui-field-hint gui-cron-trigger-error">
+										{t("settings.scheduledTriggersInvalid")}
+									</span>
+								)}
 								<button
 									ref={addAnchorRef}
 									type="button"
@@ -1341,6 +1346,8 @@ export function CronEditor({
 								<MenuPopup
 									open={addOpen}
 									className="gui-cron-trigger-menu"
+									material={false}
+									flipMode="overflow"
 									portal
 									anchor={addAnchorRef.current}
 									align="left"
@@ -1387,10 +1394,11 @@ export function CronEditor({
 										))}
 									</div>
 									<div className="gui-cron-trigger-menu-group">{t("settings.scheduledTriggerByWatch")}</div>
-									<GuiSelect
-										className="gui-settings-select"
+									<Segmented<WatchSpec["kind"]>
+										className="gui-seg--compact"
 										value={watchKind}
-										onChange={v => setWatchKind(v as WatchSpec["kind"])}
+										onChange={setWatchKind}
+										ariaLabel={t("settings.scheduledTriggerByWatch")}
 										options={[
 											{ value: "files", label: t("settings.scheduledWatchFiles") },
 											{ value: "command", label: t("settings.scheduledWatchCommand") },
@@ -1480,15 +1488,18 @@ export function CronEditor({
 									</button>
 								</MenuPopup>
 							</div>
+							{/* List above, selected trigger's edit surface below: the
+							    divider is the group boundary the flat field stack lacked. */}
+							<div className="gui-cron-trigger-divider" aria-hidden="true" />
 							{sel?.kind === "watch" && (
 								<>
 									<div className="gui-widget-editor-field">
 										<span className="gui-widget-editor-label">{t("settings.scheduledTriggerByWatch")}</span>
-										<GuiSelect
-											className="gui-settings-select"
+										<Segmented<WatchSpec["kind"]>
+											className="gui-seg--compact"
 											value={sel.watch.kind}
 											onChange={v => {
-												const nextKind = v as WatchSpec["kind"];
+												const nextKind = v;
 												const nextWatch: WatchSpec =
 													nextKind === "files"
 														? { kind: "files", paths: [] }
@@ -1497,6 +1508,7 @@ export function CronEditor({
 															: { kind: "http", url: "" };
 												patchTriggerAt(triggers.indexOf(sel), { ...sel, watch: nextWatch });
 											}}
+											ariaLabel={t("settings.scheduledTriggerByWatch")}
 											options={[
 												{ value: "files", label: t("settings.scheduledWatchFiles") },
 												{ value: "command", label: t("settings.scheduledWatchCommand") },
