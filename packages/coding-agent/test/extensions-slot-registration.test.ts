@@ -50,11 +50,12 @@ describe("desktop slot registration", () => {
 			expect(byId.get(id)?.builtin).toBe(true);
 			expect(byId.get(id)?.kind).toBe("plugin-module");
 		}
+		// Both desktop surfaces register under the shared "main" seat now
+		// (apps/desktop/src/plugins/chat-view/index.ts, capability-center);
+		// the old main.conversation / main.capability seats no longer exist.
 		const slots = new Set(res.components.map(component => component.slot));
-		for (const slot of ["main.conversation", "main.capability"]) {
-			expect(slots).toContain(slot);
-		}
-		const chat = res.components.find(component => component.slot === "main.conversation");
+		expect(slots).toContain("main");
+		const chat = res.components.find(component => component.extensionId === "chat-view");
 		expect((chat?.code?.length ?? 0) > 0).toBe(true);
 	}, 120_000);
 
