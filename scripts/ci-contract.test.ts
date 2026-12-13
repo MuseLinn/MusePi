@@ -296,7 +296,7 @@ describe("CI merge gate", () => {
 	});
 
 	it("gates every heavy job on a surface the changes detector reports", () => {
-		const alwaysRuns = new Set(["changes", "ci_required", "check", "docs_spec"]);
+		const alwaysRuns = new Set(["changes", "ci_required", "check", "check_lint", "docs_spec"]);
 		const surfaces = ["engine", "gui", "mobile", "tui", "native", "rust", "code"];
 		for (const [name, job] of Object.entries(jobs)) {
 			if (alwaysRuns.has(name) || name.startsWith("release_")) continue;
@@ -334,7 +334,7 @@ describe("CI merge gate", () => {
 					rust: "false",
 				}),
 				check: result("success"),
-				rust_validate: result("skipped"),
+				native_addons_x64: result("skipped"),
 				test_workspace: result("skipped"),
 			}),
 		).toBe(0);
@@ -352,7 +352,7 @@ describe("CI merge gate", () => {
 					rust: "true",
 				}),
 				check: result("success"),
-				rust_validate: result("success"),
+				native_addons_x64: result("success"),
 				test_workspace: result("success"),
 			}),
 		).toBe(0);
