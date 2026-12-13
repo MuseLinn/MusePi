@@ -2427,7 +2427,10 @@ export class AgentSession {
 	 */
 	#subscriberEmitGate: Promise<void> = Promise.resolve();
 
-	async #emitSessionEvent(event: AgentSessionEvent, options?: { detachExtensions?: boolean }): Promise<void> {
+	async #emitSessionEvent(
+		event: AgentSessionEvent,
+		options?: { detachExtensions?: boolean; skipSubscriberEmit?: boolean },
+	): Promise<void> {
 		if (event.type === "message_update") {
 			this.#emit(event);
 			void this.#queueExtensionEvent(event);
@@ -2454,7 +2457,9 @@ export class AgentSession {
 				this.#pendingAgentEndEmit = event;
 				return;
 			}
-			this.#emit(event);
+			// Callers that already delivered to subscribers synchronously (the
+			// durable-intent start path) skip the fan-out here to avoid doubles.
+			if (options?.skipSubscriberEmit !== true) this.#emit(event);
 		} finally {
 			releaseGate();
 		}
@@ -3718,18 +3723,19 @@ export class AgentSession {
 			// appending a second record. Emitting first (fire-and-forget)
 			// raced the flush and duplicated every journaled start.
 			await this.#flushDurableToolIntent?.(event);
-			// Awaited (not fire-and-forget): subscriber fan-out is async behind
-			// the extension emit + FIFO gate, so voiding it let the tool execute
-			// before any subscriber saw the start. Errors still only warn.
-			try {
-				await this.#emitSessionEvent(event);
-			} catch (error) {
+			// Deliver to subscribers synchronously, then let the extension emit
+			// proceed async behind the FIFO gate. Awaiting the whole emit would
+			// couple execution to every earlier event's extension handlers (the
+			// subscriber gate), stalling tools behind pending message_end hooks;
+			// voiding it let the tool execute before subscribers saw the start.
+			this.#emit(event);
+			emissionStarted = true;
+			void this.#emitSessionEvent(event, { skipSubscriberEmit: true }).catch(error => {
 				logger.warn("Failed to emit durable tool execution start", {
 					toolCallId: ctx.toolCall.id,
 					error: String(error),
 				});
-			}
-			emissionStarted = true;
+			});
 		} catch (error) {
 			if (!emissionStarted) this.#durableToolIntentIds.delete(ctx.toolCall.id);
 			throw error;
