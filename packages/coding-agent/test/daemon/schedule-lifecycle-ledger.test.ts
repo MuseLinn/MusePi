@@ -52,7 +52,7 @@ const SEEDED_TASK: CronTask = {
 	id: "seeded-task",
 	name: "nightly report",
 	enabled: true,
-	schedule: { kind: "daily", time: "03:00" },
+	triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "03:00" } }],
 	prompt: "run the suite",
 	cwd: process.cwd(),
 	state: { createdAt: 1_700_000_000_000 },

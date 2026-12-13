@@ -1319,8 +1319,21 @@ export interface CronSchedule {
 	dayOfMonth?: number;
 	/** cron expression (5 fields) — kind=cron */
 	cron?: string;
+	/** Idle-run window HH:mm–HH:mm; due runs outside defer to its start. */
+	idleWindow?: { start: string; end: string };
 	timezone?: string;
 }
+
+/** What a watch trigger watches (see ScheduleTrigger). */
+export type WatchSpec =
+	| { kind: "files"; paths: string[] }
+	| { kind: "command"; command: string; cwd?: string }
+	| { kind: "http"; url: string };
+
+/** One way a scheduled task can fire; a task carries at least one. */
+export type ScheduleTrigger =
+	| { kind: "schedule"; schedule: CronSchedule }
+	| { kind: "watch"; watch: WatchSpec; everyMinutes: number; loud?: boolean };
 
 export type CronStatus = "idle" | "running" | "success" | "error";
 
@@ -1328,7 +1341,7 @@ export interface CronTask {
 	id: string;
 	name: string;
 	enabled: boolean;
-	schedule: CronSchedule;
+	triggers: ScheduleTrigger[];
 	prompt: string;
 	cwd: string;
 	/** Task-level model id; unset → session default. */

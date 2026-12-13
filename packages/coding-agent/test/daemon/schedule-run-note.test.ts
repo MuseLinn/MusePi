@@ -168,7 +168,7 @@ describe("the read whitelist", () => {
 				id: "kept",
 				name: "kept",
 				enabled: true,
-				schedule: { kind: "daily", time: "09:00" },
+				triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }],
 				prompt: "check the queue",
 				cwd: process.cwd(),
 				state: {
@@ -191,7 +191,7 @@ describe("the silent flag", () => {
 				id: "quiet",
 				name: "quiet",
 				enabled: true,
-				schedule: { kind: "daily", time: "09:00" },
+				triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }],
 				prompt: "check the queue",
 				cwd: process.cwd(),
 				silent: true,
@@ -213,5 +213,76 @@ describe("a long answer", () => {
 		const run = await settled(service, "verbose");
 		expect(run.summary?.length).toBeGreaterThan(4_000);
 		expect(run.summary?.length).toBeLessThanOrEqual(8_000);
+	});
+});
+
+describe("legacy trigger migration on load", () => {
+	test("a bare-schedule record wraps on read; write-back drops the old field", async () => {
+		const { cronStoragePath: storagePath, loadCronTasks, saveCronTasks } = await import("../../src/daemon/crons");
+		const { readFileSync, writeFileSync } = await import("node:fs");
+		writeFileSync(
+			storagePath(),
+			JSON.stringify({
+				tasks: [
+					{
+						id: "legacy",
+						name: "legacy",
+						enabled: true,
+						schedule: { kind: "daily", time: "09:00" },
+						prompt: "check the queue",
+						cwd: process.cwd(),
+						state: { createdAt: 1 },
+					},
+				],
+			}),
+		);
+		const [task] = loadCronTasks();
+		expect(task?.triggers).toEqual([{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }]);
+		saveCronTasks(loadCronTasks());
+		const persisted = JSON.parse(readFileSync(storagePath(), "utf8")) as {
+			tasks: Array<Record<string, unknown>>;
+		};
+		expect(persisted.tasks[0]?.schedule).toBeUndefined();
+		expect(persisted.tasks[0]?.triggers).toEqual([{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }]);
+	});
+
+	test("an unknown trigger kind drops the whole task with a warning", async () => {
+		const { cronStoragePath: storagePath, loadCronTasks } = await import("../../src/daemon/crons");
+		const { writeFileSync } = await import("node:fs");
+		const warnings: string[] = [];
+		const originalWarn = console.warn;
+		console.warn = (...args: unknown[]) => warnings.push(args.map(String).join(" "));
+		try {
+			writeFileSync(
+				storagePath(),
+				JSON.stringify({
+					tasks: [
+						{
+							id: "future-kind",
+							name: "future",
+							enabled: true,
+							triggers: [{ kind: "webhook", url: "https://x.test/hook" }],
+							prompt: "p",
+							cwd: process.cwd(),
+							state: { createdAt: 1 },
+						},
+						{
+							id: "kept",
+							name: "kept",
+							enabled: true,
+							triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }],
+							prompt: "p",
+							cwd: process.cwd(),
+							state: { createdAt: 1 },
+						},
+					],
+				}),
+			);
+			const tasks = loadCronTasks();
+			expect(tasks.map(t => t.id)).toEqual(["kept"]);
+			expect(warnings.some(w => w.includes("future-kind"))).toBe(true);
+		} finally {
+			console.warn = originalWarn;
+		}
 	});
 });
