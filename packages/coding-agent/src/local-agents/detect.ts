@@ -113,9 +113,16 @@ export function findExecutable(command: string, deps: DetectDeps = {}): string |
 		const direct = path.isAbsolute(command) ? command : path.resolve(command);
 		return fileExists(direct) ? direct : undefined;
 	}
+	// PATH splitting follows the TARGET platform, same as the candidate joins
+	// below: a win32 PATH entry carries a drive-letter ":" ("C:\tools"), so
+	// splitting it with a POSIX host's ":" delimiter shreds it into
+	// ["C", "\\tools"] and no candidate ever matches. Production never
+	// overrides `platform` (it defaults to the host), so this only changes
+	// cross-platform probes, never a real host's own PATH handling.
+	const delimiter = platform === "win32" ? path.win32.delimiter : path.posix.delimiter;
 	const dirs: string[] = [
-		...splitPathDirs(deps.pathEnv ?? process.env.PATH),
-		...(deps.loginShellPath?.() ? splitPathDirs(deps.loginShellPath()) : []),
+		...splitPathDirs(deps.pathEnv ?? process.env.PATH, delimiter),
+		...(deps.loginShellPath?.() ? splitPathDirs(deps.loginShellPath(), delimiter) : []),
 	];
 	const home = deps.homeDir ?? os.homedir();
 	dirs.push(...commonInstallDirs(home, platform));
