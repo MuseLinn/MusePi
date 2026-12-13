@@ -7,8 +7,10 @@ import {
 	type CronSchedule,
 	type CronStatus,
 	type CronTask,
+	checkWatchTrigger,
 	computeNextRun,
 	createSpecOf,
+	defaultWatchDeps,
 	loadCronRuns,
 	loadCronTasks,
 	mergeCronTask,
@@ -19,6 +21,7 @@ import {
 	targetOf,
 	validateCronSchedule,
 	validateCronTask,
+	watchKey,
 } from "../crons";
 import type { DaemonService } from "./types";
 
@@ -113,6 +116,7 @@ export class ScheduleService implements DaemonService {
 	#cronRuns: CronRun[] = [];
 	#cronTimer: ReturnType<typeof setInterval> | null = null;
 	#cronStarting = new Set<string>();
+	#cronWatchChecking = new Set<string>();
 
 	constructor(deps: ScheduleServiceDeps) {
 		this.#deps = deps;
@@ -154,7 +158,56 @@ export class ScheduleService implements DaemonService {
 			if (!task.enabled) continue;
 			if (this.#cronStarting.has(task.id)) continue;
 			if (task.state.nextRunAt === undefined || task.state.nextRunAt <= now) {
-				void this.#cronRun(task);
+				void this.#cronRun(task, { label: "schedule" });
+			}
+		}
+		void this.#cronWatchScan();
+	}
+
+	/**
+	 * Watch triggers share the 30s scan surface: each watch trigger checks
+	 * on its own everyMinutes cadence (throttled via persisted
+	 * lastCheckedAt), and a fingerprint change fires the task through the
+	 * same occurrence path as a due schedule (OR semantics). Check failures
+	 * record on the watch state and never fire.
+	 */
+	async #cronWatchScan(): Promise<void> {
+		const now = Date.now();
+		let dirty = false;
+		for (const task of this.#cronTasks) {
+			if (!task.enabled || this.#cronStarting.has(task.id) || this.#cronWatchChecking.has(task.id)) continue;
+			const watches = task.triggers.filter(t => t.kind === "watch");
+			if (watches.length === 0) continue;
+			this.#cronWatchChecking.add(task.id);
+			try {
+				task.state.watch ??= {};
+				let fire: { label: string; note?: string } | null = null;
+				for (const trigger of watches) {
+					if (trigger.kind !== "watch") continue;
+					const key = watchKey(trigger.watch);
+					const prev = task.state.watch[key];
+					if (prev?.lastCheckedAt !== undefined && now - prev.lastCheckedAt < trigger.everyMinutes * 60_000) {
+						continue;
+					}
+					const outcome = await checkWatchTrigger(trigger.watch, prev, defaultWatchDeps, task.cwd);
+					const next = { ...outcome.state, lastCheckedAt: now };
+					if (!outcome.error) delete next.lastError;
+					task.state.watch[key] = next;
+					dirty = true;
+					if (outcome.changed && !fire) {
+						fire = {
+							label: `watch:${trigger.watch.kind}`,
+							...(trigger.loud === false ? {} : outcome.note ? { note: outcome.note } : {}),
+						};
+					}
+				}
+				if (dirty) saveCronTasks(this.#cronTasks);
+				if (fire) {
+					this.#deps.onCronsChanged();
+					void this.#cronRun(task, fire);
+				}
+			} finally {
+				this.#cronWatchChecking.delete(task.id);
 			}
 		}
 	}
@@ -210,8 +263,9 @@ export class ScheduleService implements DaemonService {
 		return await create();
 	}
 
-	/** Execute one scheduled task in a fresh session bound to its cwd. */
-	async #cronRun(task: CronTask): Promise<void> {
+	/** Execute one scheduled task in a fresh session bound to its cwd.
+	 *  `origin` stamps the firing trigger onto the run record. */
+	async #cronRun(task: CronTask, origin?: { label: string; note?: string }): Promise<void> {
 		if (this.#cronStarting.has(task.id)) return;
 		this.#cronStarting.add(task.id);
 		const startedAt = Date.now();
@@ -220,6 +274,8 @@ export class ScheduleService implements DaemonService {
 			taskId: task.id,
 			startedAt,
 			status: "running",
+			trigger: origin?.label,
+			note: origin?.note,
 		};
 		this.#cronRuns.push(run);
 		saveCronRuns(this.#cronRuns);
@@ -345,7 +401,7 @@ export class ScheduleService implements DaemonService {
 					id: input.id ?? "",
 					name: input.name,
 					enabled: true,
-					schedule: input.schedule,
+					...(input.triggers ? { triggers: input.triggers } : { schedule: input.schedule }),
 					prompt: input.prompt,
 					cwd: resolveCwd(input.cwd),
 					// A task created from a bot's conversation is that bot's

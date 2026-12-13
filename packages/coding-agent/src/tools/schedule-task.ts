@@ -1,6 +1,13 @@
 import { type } from "@musepi/musepi-type";
 import { prompt } from "@musepi/pi-utils";
-import { type CronSchedule, type CronTask, describeTarget, targetOf } from "../daemon/crons";
+import {
+	type CronSchedule,
+	type CronTask,
+	describeTarget,
+	parseCronTriggers,
+	type ScheduleTrigger,
+	targetOf,
+} from "../daemon/crons";
 
 /** Task-level thinking effort (matches CronTask.thinkingLevel). */
 export type CronThinkingLevel = NonNullable<CronTask["thinkingLevel"]>;
@@ -47,7 +54,10 @@ const scheduleTaskSchema = type({
 	"prompt?": type("string").describe(
 		'What to run each time, written as an instruction to the agent (required for action="create")',
 	),
-	"schedule?": scheduleSchema.describe('When to run (required for action="create")'),
+	"schedule?": scheduleSchema.describe('When to run (required for action="create" unless `triggers` is given)'),
+	"triggers?": type("unknown").describe(
+		'Alternative to `schedule`: a trigger list — {kind:"schedule",schedule:{...}} and/or {kind:"watch",watch:{kind:"files",paths:[...]}|{kind:"command",command}|{kind:"http",url},everyMinutes?} entries',
+	),
 	"id?": type("string").describe("Existing task id to update instead of creating a new one"),
 	"cwd?": type("string").describe("Workspace the task runs in (default: the current session's workspace)"),
 	"model?": type("string").describe("Model id for the task (default: the session default)"),
@@ -76,7 +86,8 @@ export interface ScheduledTaskHandle {
 		id?: string;
 		name: string;
 		prompt: string;
-		schedule: CronSchedule;
+		schedule?: CronSchedule;
+		triggers?: ScheduleTrigger[];
 		cwd?: string;
 		model?: string;
 		thinkingLevel?: CronThinkingLevel;
@@ -136,6 +147,23 @@ export function describeCronSchedule(schedule: CronSchedule): string {
 	return parts.join(" · ");
 }
 
+/** One-line summary per trigger, watch forms included — the string the GUI
+ *  card and the tool result both render. */
+export function describeCronTrigger(trigger: ScheduleTrigger): string {
+	if (trigger.kind === "schedule") return describeCronSchedule(trigger.schedule);
+	const spec =
+		trigger.watch.kind === "files"
+			? `files ${trigger.watch.paths.join(", ")}`
+			: trigger.watch.kind === "command"
+				? `command \`${trigger.watch.command}\``
+				: `http ${trigger.watch.url}`;
+	return `watch ${spec} every ${trigger.everyMinutes}m`;
+}
+
+export function describeCronTriggers(triggers: readonly ScheduleTrigger[]): string {
+	return triggers.map(describeCronTrigger).join(" · ");
+}
+
 export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTaskDetails> = {
 	name: "schedule_task",
 	label: "ScheduleTask",
@@ -149,10 +177,14 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 			: { tier: "write", reason: "Creates a scheduled task that will run the given prompt unattended." };
 	},
 	formatApprovalDetails: (args: unknown) => {
-		const a = (args ?? {}) as { action?: string; name?: string; schedule?: CronSchedule };
+		const a = (args ?? {}) as { action?: string; name?: string; schedule?: CronSchedule; triggers?: unknown };
 		const lines = [`Action: ${a.action ?? "create"}`];
 		if (a.name) lines.push(`Name: ${a.name}`);
 		if (a.schedule) lines.push(`Schedule: ${describeCronSchedule(a.schedule)}`);
+		else if (a.triggers !== undefined) {
+			const parsed = parseCronTriggers(a.triggers);
+			if ("triggers" in parsed) lines.push(`Triggers: ${describeCronTriggers(parsed.triggers)}`);
+		}
 		return lines;
 	},
 	description: prompt.render(
@@ -186,7 +218,7 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 			const rows = tasks.map(t => ({
 				id: t.id,
 				name: t.name,
-				summary: describeCronSchedule(t.schedule),
+				summary: describeCronTriggers(t.triggers),
 				nextRunAt: t.state.nextRunAt,
 			}));
 			const lines = rows.map(
@@ -209,20 +241,27 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 				isError: true,
 			};
 		}
-		if (!params.schedule) {
+		if (!params.schedule && params.triggers === undefined) {
 			return {
 				content: [{ type: "text", text: "`schedule` is required to create a scheduled task." }],
 				details: { action: "create" },
 				isError: true,
 			};
 		}
-		const schedule = params.schedule as CronSchedule;
+		const parsedTriggers = parseCronTriggers(params.triggers, params.schedule);
+		if ("error" in parsedTriggers) {
+			return {
+				content: [{ type: "text", text: `Could not schedule the task: ${parsedTriggers.error}` }],
+				details: { action: "create" },
+				isError: true,
+			};
+		}
 		try {
 			const task = await handle.upsert({
 				id: params.id,
 				name,
 				prompt: taskPrompt,
-				schedule,
+				triggers: parsedTriggers.triggers,
 				cwd: params.cwd ?? handle.defaultCwd(),
 				model: params.model,
 				thinkingLevel: params.thinkingLevel,
@@ -230,7 +269,7 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 				// means "and tell me here", not "start a stranger conversation".
 				target: params.target ?? "this_chat",
 			});
-			const summary = describeCronSchedule(task.schedule);
+			const summary = describeCronTriggers(task.triggers);
 			const next = task.state.nextRunAt;
 			const lines = [
 				`Scheduled task "${task.name}" ${params.id ? "updated" : "created"}.`,
@@ -246,7 +285,7 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 					taskId: task.id,
 					scheduleSummary: summary,
 					nextRunAt: next,
-					idleWindow: task.schedule.idleWindow,
+					idleWindow: task.triggers.find(t => t.kind === "schedule")?.schedule.idleWindow,
 				},
 			};
 		} catch (error) {

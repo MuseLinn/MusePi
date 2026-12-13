@@ -19,7 +19,7 @@ function task(over: Partial<CronTask> = {}): CronTask {
 		id: "cron-1",
 		name: "nightly tests",
 		enabled: true,
-		schedule: { kind: "daily", time: "22:00" },
+		triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "22:00" } }],
 		prompt: "run the test suite",
 		cwd: "/proj",
 		state: { createdAt: Date.now(), nextRunAt: Date.now() + 3600_000 },
@@ -35,7 +35,11 @@ function fakeHandle(over: Partial<ScheduledTaskHandle> = {}): {
 	const handle: ScheduledTaskHandle = {
 		upsert: async input => {
 			calls.push(input as unknown as Record<string, unknown>);
-			return task({ name: input.name, schedule: input.schedule });
+			return task({
+				name: input.name,
+				...(input.triggers ? { triggers: input.triggers } : {}),
+				...(input.schedule ? { triggers: [{ kind: "schedule" as const, schedule: input.schedule }] } : {}),
+			});
 		},
 		list: async () => [task()],
 		defaultCwd: () => "/proj",
@@ -162,7 +166,9 @@ describe("schedule_task tool", () => {
 			ctxWith(handle) as never,
 		);
 		expect((result as { isError?: boolean }).isError).toBe(true);
-		expect(textOf(result as never)).toContain("daily schedule needs a time");
+		// The tool layer parses triggers before the handle is consulted, so
+		// the rejection surfaces with the daemon validator's own wording.
+		expect(textOf(result as never)).toContain("daily schedule needs time(s)");
 	});
 
 	test("lists existing tasks", async () => {

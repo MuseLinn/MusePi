@@ -11,22 +11,27 @@ import { useState } from "react";
  * view shows — no extra data path.
  */
 
+export interface TaskScheduleShape {
+	kind: "once" | "daily" | "weekly" | "monthly" | "cron";
+	time?: string;
+	times?: string[];
+	date?: string;
+	weekdays?: number[];
+	dayOfMonth?: number;
+	cron?: string;
+	idleWindow?: { start: string; end: string };
+}
+
 export interface TaskCenterTask {
 	id: string;
 	name: string;
 	enabled: boolean;
 	/** Owning bot when the routine runs as one; absent = plain cwd task. */
 	botId?: string;
-	schedule: {
-		kind: "once" | "daily" | "weekly" | "monthly" | "cron";
-		time?: string;
-		times?: string[];
-		date?: string;
-		weekdays?: number[];
-		dayOfMonth?: number;
-		cron?: string;
-		idleWindow?: { start: string; end: string };
-	};
+	triggers: Array<
+		| { kind: "schedule"; schedule: TaskScheduleShape }
+		| { kind: "watch"; watch: { kind: string }; everyMinutes: number; loud?: boolean }
+	>;
 	state: {
 		lastStatus?: "idle" | "running" | "success" | "error";
 		lastError?: string;
@@ -35,7 +40,7 @@ export interface TaskCenterTask {
 }
 
 /** Human schedule label (list/detail/board share one source). */
-export function taskScheduleLabel(s: TaskCenterTask["schedule"]): string {
+export function taskScheduleLabel(s: TaskScheduleShape): string {
 	switch (s.kind) {
 		case "once":
 			return `${s.date ?? "?"} ${s.time ?? ""}`.trim();
@@ -62,6 +67,17 @@ export function taskScheduleLabel(s: TaskCenterTask["schedule"]): string {
 	}
 }
 
+/** Label across all of a task's triggers (calendar/board share one source). */
+export function taskTriggersLabel(task: TaskCenterTask): string {
+	return task.triggers
+		.map(trigger =>
+			trigger.kind === "schedule"
+				? taskScheduleLabel(trigger.schedule)
+				: `watch:${trigger.watch.kind} · ${trigger.everyMinutes}m`,
+		)
+		.join(" · ");
+}
+
 /** "M月D日 HH:mm" (zh) via the word list — never a hardcoded locale. */
 function fmtNextRunAt(epoch: number): string {
 	const d = new Date(epoch);
@@ -72,9 +88,18 @@ function fmtNextRunAt(epoch: number): string {
 	});
 }
 
-/** Days of a month (1-based) a task is scheduled to run on. */
+/** Days of a month (1-based) a task is scheduled to run on: the union over
+ *  its schedule triggers (watch triggers mark no calendar days). */
 function monthRunDays(task: TaskCenterTask, year: number, month: number): number[] {
-	const s = task.schedule;
+	const days = new Set<number>();
+	for (const trigger of task.triggers) {
+		if (trigger.kind !== "schedule") continue;
+		for (const day of scheduleRunDays(trigger.schedule, year, month)) days.add(day);
+	}
+	return [...days].sort((a, b) => a - b);
+}
+
+function scheduleRunDays(s: TaskScheduleShape, year: number, month: number): number[] {
 	const daysInMonth = new Date(year, month + 1, 0).getDate();
 	switch (s.kind) {
 		case "daily":
@@ -99,14 +124,14 @@ function monthRunDays(task: TaskCenterTask, year: number, month: number): number
 		case "cron":
 			// 5-field cron on a month grid: mark days whose dow matches the
 			// cron's dow field when it is a plain list (best effort).
-			return cronDowDays(task, year, month);
+			return cronDowDays(s.cron ?? "", year, month);
 		default:
 			return [];
 	}
 }
 
-function cronDowDays(task: TaskCenterTask, year: number, month: number): number[] {
-	const expr = (task.schedule.cron ?? "").trim().split(/\s+/);
+function cronDowDays(exprText: string, year: number, month: number): number[] {
+	const expr = exprText.trim().split(/\s+/);
 	if (expr.length !== 5) return [];
 	const dow = expr[4]!;
 	if (dow === "*") return Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => i + 1);
@@ -233,7 +258,7 @@ export function TaskCalendarView({
 							onClick={() => onSelectTask?.(task.id)}
 						>
 							<strong>{task.name || t("settings.scheduledUntitled")}</strong>
-							<span>{taskScheduleLabel(task.schedule)}</span>
+							<span>{taskTriggersLabel(task)}</span>
 						</button>
 					))}
 				</div>
@@ -284,7 +309,7 @@ export function TaskBoardView({
 										<span className="gui-taskboard-card-name">
 											{task.name || t("settings.scheduledUntitled")}
 										</span>
-										<span className="gui-taskboard-card-sched">{taskScheduleLabel(task.schedule)}</span>
+										<span className="gui-taskboard-card-sched">{taskTriggersLabel(task)}</span>
 										{task.state.nextRunAt && task.enabled && (
 											<span className="gui-taskboard-card-next">
 												{t("settings.scheduledNext")} {fmtNextRunAt(task.state.nextRunAt)}

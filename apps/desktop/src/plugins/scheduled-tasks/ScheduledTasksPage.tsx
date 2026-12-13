@@ -46,11 +46,22 @@ interface CronSchedule {
 	timezone?: string;
 }
 
+/** Mirrors the wire WatchSpec (daemon/crons.ts is the authority). */
+type WatchSpec =
+	| { kind: "files"; paths: string[] }
+	| { kind: "command"; command: string; cwd?: string }
+	| { kind: "http"; url: string };
+
+/** Mirrors the wire ScheduleTrigger. */
+type ScheduleTrigger =
+	| { kind: "schedule"; schedule: CronSchedule }
+	| { kind: "watch"; watch: WatchSpec; everyMinutes: number; loud?: boolean };
+
 interface CronTask {
 	id: string;
 	name: string;
 	enabled: boolean;
-	schedule: CronSchedule;
+	triggers: ScheduleTrigger[];
 	prompt: string;
 	cwd: string;
 	/** The bot this routine belongs to; absent = a plain cwd-bound task. */
@@ -81,21 +92,32 @@ const EMPTY_TASK: CronTask = {
 	id: "",
 	name: "",
 	enabled: true,
-	schedule: { kind: "cron", cron: "" },
+	triggers: [{ kind: "schedule", schedule: { kind: "cron", cron: "" } }],
 	prompt: "",
 	cwd: "",
 	state: { createdAt: 0 },
 };
 
-/** An editable copy of a task for the editor. `schedule` is shallow-copied
- *  and its arrays cloned, so typing in the form never writes through to the
- *  source — the starter templates are module constants, and a shared
- *  `times`/`weekdays` array would leak one open into the next. */
+/** An editable copy of a task for the editor. Triggers are normalized (a
+ *  task without any gets one default schedule trigger) and their arrays
+ *  cloned, so typing in the form never writes through to the source — the
+ *  starter templates are module constants, and a shared `times`/`weekdays`
+ *  array would leak one open into the next. */
 function seedTask(task: CronTask): CronTask {
-	const schedule: CronSchedule = { ...task.schedule };
-	if (task.schedule.times) schedule.times = [...task.schedule.times];
-	if (task.schedule.weekdays) schedule.weekdays = [...task.schedule.weekdays];
-	return { ...task, schedule };
+	const source = task.triggers?.length
+		? task.triggers
+		: [{ kind: "schedule" as const, schedule: { kind: "daily" as const, times: ["09:00"] } }];
+	const triggers = source.map(t => {
+		if (t.kind === "schedule") {
+			const schedule: CronSchedule = { ...t.schedule };
+			if (schedule.times) schedule.times = [...schedule.times];
+			if (schedule.weekdays) schedule.weekdays = [...schedule.weekdays];
+			return { ...t, schedule };
+		}
+		if (t.watch.kind === "files") return { ...t, watch: { ...t.watch, paths: [...t.watch.paths] } };
+		return { ...t, watch: { ...t.watch } };
+	});
+	return { ...task, triggers };
 }
 
 interface CronRun {
@@ -163,6 +185,27 @@ function scheduleLabel(s: CronSchedule): string {
 		case "cron":
 			return `cron ${s.cron ?? ""}`;
 	}
+}
+
+function watchTriggerLabel(w: WatchSpec): string {
+	switch (w.kind) {
+		case "files":
+			return `${t("settings.scheduledWatchFiles")}: ${w.paths.join(", ")}`;
+		case "command":
+			return `${t("settings.scheduledWatchCommand")}: ${w.command}`;
+		case "http":
+			return `${t("settings.scheduledWatchHttp")}: ${w.url}`;
+	}
+}
+
+function triggersLabel(task: CronTask): string {
+	return task.triggers
+		.map(trigger =>
+			trigger.kind === "schedule"
+				? scheduleLabel(trigger.schedule)
+				: `${watchTriggerLabel(trigger.watch)} · ${t("settings.scheduledEveryMinutes")} ${trigger.everyMinutes}`,
+		)
+		.join(" · ");
 }
 
 function fmtTime(ms?: number): string {
@@ -350,7 +393,12 @@ export function ScheduledTasksPage({
 			id: "",
 			name: template?.name ?? "",
 			enabled: true,
-			schedule: template?.schedule ?? { kind: "daily", times: ["09:00"] },
+			triggers: [
+				{
+					kind: "schedule",
+					schedule: template?.schedule ?? { kind: "daily", times: ["09:00"] },
+				},
+			],
 			prompt: template?.prompt ?? "",
 			cwd: "",
 			thinkingLevel: "default",
@@ -588,7 +636,7 @@ export function ScheduledTasksPage({
 								<h3 className="gui-scheduled-detail-title">
 									{selected.name || t("settings.scheduledUntitled")}
 								</h3>
-								<div className="gui-scheduled-detail-sched">{scheduleLabel(selected.schedule)}</div>
+								<div className="gui-scheduled-detail-sched">{triggersLabel(selected)}</div>
 								<div className="gui-scheduled-detail-status">
 									<span className="gui-scheduled-detail-status-item">
 										<Icon name="time" className="h-3.5 w-3.5" />
@@ -717,7 +765,9 @@ export function ScheduledTasksPage({
 									<button
 										type="button"
 										className="gui-btn"
-										onClick={() => setDraft({ ...selected, schedule: { ...selected.schedule } })}
+										onClick={() =>
+											setDraft({ ...selected, triggers: selected.triggers.map(t => ({ ...t })) })
+										}
 									>
 										<Icon name="pencil" className="h-4 w-4" />
 										<span>{t("settings.boardEdit")}</span>
@@ -971,7 +1021,52 @@ function CalendarPicker({ value, onChange }: { value?: string; onChange(date: st
 
 /* ── Editor dialog (openchamber two-column parity) ───────────────── */
 
-function CronEditor({
+/** Client-side mirror of the daemon's per-trigger validation (kept small on
+ *  purpose: the daemon re-validates everything on upsert; this only drives
+ *  the Save button and inline hints). */
+function scheduleTriggerValid(s: CronSchedule): boolean {
+	switch (s.kind) {
+		case "once":
+			return typeof s.date === "string" && s.date.trim() !== "";
+		case "daily":
+			return (s.times?.length ? s.times : s.time ? [s.time] : []).every(x => /^\d{1,2}:\d{2}$/.test(x));
+		case "weekly":
+			return Array.isArray(s.weekdays) && s.weekdays.length > 0 && typeof s.time === "string" && s.time !== "";
+		case "monthly":
+			return typeof s.dayOfMonth === "number" && typeof s.time === "string" && s.time !== "";
+		case "cron":
+			return typeof s.cron === "string" && s.cron.trim() !== "";
+	}
+}
+
+function watchTriggerValid(t: ScheduleTrigger): boolean {
+	if (t.kind !== "watch") return true;
+	switch (t.watch.kind) {
+		case "files":
+			return t.watch.paths.length > 0;
+		case "command":
+			return t.watch.command.trim() !== "";
+		case "http": {
+			try {
+				const url = new URL(t.watch.url);
+				return url.protocol === "https:" && !url.username && !url.password;
+			} catch {
+				return false;
+			}
+		}
+	}
+}
+
+function triggersValid(triggers: readonly ScheduleTrigger[]): boolean {
+	if (triggers.length === 0) return false;
+	const schedules = triggers.filter(t => t.kind === "schedule");
+	// once rule (daemon-enforced too): a one-off may not sit beside a second
+	// schedule trigger.
+	if (schedules.length > 1 && schedules.some(t => t.schedule.kind === "once")) return false;
+	return triggers.every(t => (t.kind === "schedule" ? scheduleTriggerValid(t.schedule) : watchTriggerValid(t)));
+}
+
+export function CronEditor({
 	open,
 	rpc,
 	task,
@@ -987,6 +1082,16 @@ function CronEditor({
 	onSave(task: CronTask): void;
 }): ReactNode {
 	const [draft, setDraft] = useState<CronTask>(() => seedTask(task));
+	const [selIdx, setSelIdx] = useState(0);
+	const [addOpen, setAddOpen] = useState(false);
+	const addAnchorRef = useRef<HTMLButtonElement | null>(null);
+	const [watchKind, setWatchKind] = useState<WatchSpec["kind"]>("files");
+	const [watchPathsText, setWatchPathsText] = useState("");
+	const [watchCommand, setWatchCommand] = useState("");
+	const [watchUrl, setWatchUrl] = useState("");
+	const [watchEvery, setWatchEvery] = useState("15");
+	const [watchLoud, setWatchLoud] = useState(true);
+>>>>>>> feat/cron-triggers
 	const [models, setModels] = useState<Array<{ id: string; provider: string; name?: string }>>([]);
 	// DialogFrame stays mounted so it can play its exit animation, so this
 	// editor outlives a close and its `useState` seed only runs once. Every
@@ -1004,14 +1109,35 @@ function CronEditor({
 	}, [open, task]);
 	const [cronPreview, setCronPreview] = useState<string[]>([]);
 	const patch = (p: Partial<CronTask>): void => setDraft(prev => ({ ...prev, ...p }));
-	const patchSchedule = (p: Partial<CronSchedule>): void =>
-		setDraft(prev => ({ ...prev, schedule: { ...prev.schedule, ...p } }));
-	const kind = draft.schedule.kind;
-	const times = draft.schedule.times?.length
-		? draft.schedule.times
-		: draft.schedule.time
-			? [draft.schedule.time]
-			: ["09:00"];
+	const triggers = draft.triggers;
+	const sel = triggers[Math.min(selIdx, Math.max(0, triggers.length - 1))];
+	const selSchedule: CronSchedule | undefined = sel?.kind === "schedule" ? sel.schedule : undefined;
+	// Read fallback for the schedule-variant field blocks (they render only
+	// when a schedule trigger is selected, so this only satisfies types).
+	const schedule: CronSchedule = selSchedule ?? { kind: "daily" };
+	const patchTriggerAt = (index: number, next: ScheduleTrigger): void =>
+		setDraft(prev => ({ ...prev, triggers: prev.triggers.map((t, j) => (j === index ? next : t)) }));
+	const patchSelSchedule = (p: Partial<CronSchedule>): void => {
+		if (sel?.kind !== "schedule") return;
+		patchTriggerAt(triggers.indexOf(sel), { kind: "schedule", schedule: { ...sel.schedule, ...p } });
+	};
+	const removeTrigger = (index: number): void => {
+		setDraft(prev => ({ ...prev, triggers: prev.triggers.filter((_, j) => j !== index) }));
+		setSelIdx(s => Math.max(0, Math.min(s, triggers.length - 2)));
+	};
+	const addTrigger = (trigger: ScheduleTrigger): void => {
+		setDraft(prev => ({ ...prev, triggers: [...prev.triggers, trigger] }));
+		setSelIdx(triggers.length);
+		setAddOpen(false);
+	};
+	const kind = selSchedule?.kind;
+	const times = selSchedule
+		? selSchedule.times?.length
+			? selSchedule.times
+			: selSchedule.time
+				? [selSchedule.time]
+				: ["09:00"]
+		: ["09:00"];
 
 	// Model list (models.listAvailable — welcome-composer parity).
 	useEffect(() => {
@@ -1035,8 +1161,8 @@ function CronEditor({
 	// expression must not spam RPCs; epochs render as wall time in the
 	// picked timezone.
 	useEffect(() => {
-		const expr = (draft.schedule.cron ?? "").trim();
-		if (kind !== "cron" || !expr) {
+		const expr = (selSchedule?.cron ?? "").trim();
+		if (kind !== "cron" || !expr || !selSchedule) {
 			setCronPreview([]);
 			return;
 		}
@@ -1044,11 +1170,11 @@ function CronEditor({
 		if (!rpc) return;
 		const timer = setTimeout(() => {
 			void rpc
-				.request("cron.nextRuns", { schedule: { ...draft.schedule, cron: expr }, count: 4 })
+				.request("cron.nextRuns", { schedule: { ...selSchedule, cron: expr }, count: 4 })
 				.then(res => {
 					if (!alive) return;
 					const runs = (res as { runs?: number[] } | null)?.runs ?? [];
-					setCronPreview(runs.map(at => formatRunAt(at, draft.schedule.timezone)));
+					setCronPreview(runs.map(at => formatRunAt(at, selSchedule.timezone)));
 				})
 				.catch(() => {
 					if (alive) setCronPreview([]);
@@ -1058,10 +1184,10 @@ function CronEditor({
 			alive = false;
 			clearTimeout(timer);
 		};
-	}, [kind, draft.schedule, rpc]);
+	}, [kind, selSchedule, rpc]);
 
 	const setTimes = (next: string[]): void => {
-		patchSchedule({ times: next, time: next[0] });
+		patchSelSchedule({ times: next, time: next[0] });
 	};
 
 	return (
@@ -1123,8 +1249,8 @@ function CronEditor({
 									<input
 										className="gui-task-input"
 										type="time"
-										value={draft.schedule.time ?? ""}
-										onChange={e => patchSchedule({ time: e.target.value })}
+										value={selSchedule?.time ?? ""}
+										onChange={e => patchSelSchedule({ time: e.target.value })}
 									/>
 								</div>
 							)}
@@ -1134,8 +1260,8 @@ function CronEditor({
 									<input
 										className="gui-task-input"
 										type="time"
-										value={draft.schedule.time ?? ""}
-										onChange={e => patchSchedule({ time: e.target.value })}
+										value={selSchedule?.time ?? ""}
+										onChange={e => patchSelSchedule({ time: e.target.value })}
 									/>
 								</div>
 							)}
@@ -1163,25 +1289,329 @@ function CronEditor({
 							</div>
 						</div>
 						<div className="gui-cron-form-col">
+							{/* Trigger list: every firing source is one row (type + summary +
+							    delete); the selected row's edit surface follows below. */}
 							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.scheduledType")}</span>
-								<GuiSelect
-									className="gui-settings-select"
-									value={kind}
-									onChange={v => patchSchedule({ kind: v as CronSchedule["kind"] })}
-									options={[
-										{ value: "once", label: t("settings.scheduledTypeOnce") },
-										{ value: "daily", label: t("settings.scheduledTypeDaily") },
-										{ value: "weekly", label: t("settings.scheduledTypeWeekly") },
-										{ value: "monthly", label: t("settings.scheduledTypeMonthly") },
-										{ value: "cron", label: t("settings.scheduledTypeCron") },
-									]}
-								/>
+								<span className="gui-widget-editor-label">{t("settings.scheduledTriggers")}</span>
+								<div className="gui-cron-trigger-list">
+									{triggers.map((trigger, i) => (
+										<div
+											key={i}
+											className={`gui-cron-trigger-row${i === selIdx ? " gui-cron-trigger-row--on" : ""}`}
+										>
+											<button type="button" className="gui-cron-trigger-main" onClick={() => setSelIdx(i)}>
+												<span className="gui-cron-trigger-kind">
+													{trigger.kind === "schedule"
+														? t("settings.scheduledTriggerBySchedule")
+														: t("settings.scheduledTriggerByWatch")}
+												</span>
+												<span className="gui-cron-trigger-summary">
+													{trigger.kind === "schedule"
+														? scheduleLabel(trigger.schedule)
+														: `${watchTriggerLabel(trigger.watch)} · ${trigger.everyMinutes}m`}
+												</span>
+											</button>
+											<button
+												type="button"
+												className="gui-tool-btn"
+												disabled={triggers.length <= 1}
+												onClick={() => removeTrigger(i)}
+												title={t("settings.scheduledTriggerRemove")}
+												aria-label={t("settings.scheduledTriggerRemove")}
+											>
+												<Icon name="delete-bin" className="h-3.5 w-3.5" />
+											</button>
+										</div>
+									))}
+								</div>
+								<button
+									ref={addAnchorRef}
+									type="button"
+									className="gui-cron-add-time"
+									data-cron-trigger-add=""
+									aria-expanded={addOpen}
+									onClick={() => setAddOpen(o => !o)}
+								>
+									<Icon name="add" className="h-3.5 w-3.5" />
+									<span>{t("settings.scheduledTriggerAdd")}</span>
+									<Icon name="arrow-down-s" className="h-3.5 w-3.5" />
+								</button>
+								<MenuPopup
+									open={addOpen}
+									className="gui-cron-trigger-menu"
+									portal
+									anchor={addAnchorRef.current}
+									align="left"
+									onOpenChange={setAddOpen}
+								>
+									<div className="gui-cron-trigger-menu-group">{t("settings.scheduledTriggerBySchedule")}</div>
+									<div className="gui-cron-trigger-presets">
+										{(
+											[
+												{
+													label: t("settings.scheduledTriggerHourly"),
+													schedule: { kind: "cron", cron: "0 * * * *" },
+												},
+												{
+													label: t("settings.scheduledTriggerDaily"),
+													schedule: { kind: "daily", time: "09:00" },
+												},
+												{
+													label: t("settings.scheduledTriggerWeekdays"),
+													schedule: { kind: "weekly", weekdays: [1, 2, 3, 4, 5], time: "09:00" },
+												},
+												{
+													label: t("settings.scheduledTriggerWeekly"),
+													schedule: { kind: "weekly", weekdays: [1], time: "09:00" },
+												},
+												{
+													label: t("settings.scheduledTriggerMonthly"),
+													schedule: { kind: "monthly", dayOfMonth: 1, time: "09:00" },
+												},
+												{
+													label: t("settings.scheduledTriggerInterval"),
+													schedule: { kind: "cron", cron: "*/30 * * * *" },
+												},
+											] as Array<{ label: string; schedule: CronSchedule }>
+										).map(preset => (
+											<button
+												key={preset.label}
+												type="button"
+												className="gui-cron-trigger-preset"
+												onClick={() => addTrigger({ kind: "schedule", schedule: preset.schedule })}
+											>
+												{preset.label}
+											</button>
+										))}
+									</div>
+									<div className="gui-cron-trigger-menu-group">{t("settings.scheduledTriggerByWatch")}</div>
+									<GuiSelect
+										className="gui-settings-select"
+										value={watchKind}
+										onChange={v => setWatchKind(v as WatchSpec["kind"])}
+										options={[
+											{ value: "files", label: t("settings.scheduledWatchFiles") },
+											{ value: "command", label: t("settings.scheduledWatchCommand") },
+											{ value: "http", label: t("settings.scheduledWatchHttp") },
+										]}
+									/>
+									{watchKind === "files" && (
+										<textarea
+											className="gui-task-input gui-widget-editor-textarea"
+											rows={3}
+											value={watchPathsText}
+											onChange={e => setWatchPathsText(e.target.value)}
+											placeholder={"/repo/CHANGELOG.md"}
+										/>
+									)}
+									{watchKind === "command" && (
+										<input
+											className="gui-task-input"
+											value={watchCommand}
+											onChange={e => setWatchCommand(e.target.value)}
+											placeholder="git status --porcelain"
+										/>
+									)}
+									{watchKind === "http" && (
+										<input
+											className="gui-task-input"
+											value={watchUrl}
+											onChange={e => setWatchUrl(e.target.value)}
+											placeholder="https://example.com/health"
+										/>
+									)}
+									<div className="gui-cron-trigger-watch-row">
+										<label>
+											<span>{t("settings.scheduledEveryMinutes")}</span>
+											<input
+												className="gui-task-input"
+												type="number"
+												min={5}
+												max={1440}
+												value={watchEvery}
+												onChange={e => setWatchEvery(e.target.value)}
+											/>
+										</label>
+										<label className="gui-cron-enabled">
+											<input
+												type="checkbox"
+												checked={watchLoud}
+												onChange={e => setWatchLoud(e.target.checked)}
+											/>
+											<span>{t("settings.scheduledWatchLoud")}</span>
+										</label>
+									</div>
+									<button
+										type="button"
+										className="gui-btn gui-scheduled-new"
+										disabled={
+											watchKind === "files"
+												? watchPathsText.trim() === ""
+												: watchKind === "command"
+													? watchCommand.trim() === ""
+													: watchUrl.trim() === ""
+										}
+										onClick={() => {
+											const everyMinutes = Number(watchEvery) || 15;
+											const watch: WatchSpec =
+												watchKind === "files"
+													? {
+															kind: "files",
+															paths: watchPathsText
+																.split("\n")
+																.map(p => p.trim())
+																.filter(Boolean)
+																.slice(0, 20),
+														}
+													: watchKind === "command"
+														? { kind: "command", command: watchCommand.trim() }
+														: { kind: "http", url: watchUrl.trim() };
+											addTrigger({
+												kind: "watch",
+												watch,
+												everyMinutes,
+												...(watchLoud ? {} : { loud: false }),
+											});
+										}}
+									>
+										{t("settings.scheduledTriggerAdd")}
+									</button>
+								</MenuPopup>
 							</div>
+							{sel?.kind === "watch" && (
+								<>
+									<div className="gui-widget-editor-field">
+										<span className="gui-widget-editor-label">{t("settings.scheduledTriggerByWatch")}</span>
+										<GuiSelect
+											className="gui-settings-select"
+											value={sel.watch.kind}
+											onChange={v => {
+												const nextKind = v as WatchSpec["kind"];
+												const nextWatch: WatchSpec =
+													nextKind === "files"
+														? { kind: "files", paths: [] }
+														: nextKind === "command"
+															? { kind: "command", command: "" }
+															: { kind: "http", url: "" };
+												patchTriggerAt(triggers.indexOf(sel), { ...sel, watch: nextWatch });
+											}}
+											options={[
+												{ value: "files", label: t("settings.scheduledWatchFiles") },
+												{ value: "command", label: t("settings.scheduledWatchCommand") },
+												{ value: "http", label: t("settings.scheduledWatchHttp") },
+											]}
+										/>
+									</div>
+									{sel.watch.kind === "files" && (
+										<div className="gui-widget-editor-field">
+											<span className="gui-widget-editor-label">{t("settings.scheduledWatchPaths")}</span>
+											<textarea
+												className="gui-task-input gui-widget-editor-textarea"
+												rows={3}
+												value={sel.watch.paths.join("\n")}
+												onChange={e =>
+													patchTriggerAt(triggers.indexOf(sel), {
+														...sel,
+														watch: {
+															kind: "files",
+															paths: e.target.value
+																.split("\n")
+																.map(p => p.trim())
+																.filter(Boolean),
+														},
+													})
+												}
+											/>
+										</div>
+									)}
+									{sel.watch.kind === "command" && (
+										<div className="gui-widget-editor-field">
+											<span className="gui-widget-editor-label">
+												{t("settings.scheduledWatchCommandLabel")}
+											</span>
+											<input
+												className="gui-task-input"
+												value={sel.watch.command}
+												onChange={e =>
+													patchTriggerAt(triggers.indexOf(sel), {
+														...sel,
+														watch: {
+															kind: "command",
+															command: e.target.value,
+															cwd: sel.watch.kind === "command" ? sel.watch.cwd : undefined,
+														},
+													})
+												}
+											/>
+										</div>
+									)}
+									{sel.watch.kind === "http" && (
+										<div className="gui-widget-editor-field">
+											<span className="gui-widget-editor-label">{t("settings.scheduledWatchUrl")}</span>
+											<input
+												className="gui-task-input"
+												value={sel.watch.url}
+												onChange={e =>
+													patchTriggerAt(triggers.indexOf(sel), {
+														...sel,
+														watch: { kind: "http", url: e.target.value },
+													})
+												}
+											/>
+										</div>
+									)}
+									<div className="gui-widget-editor-field">
+										<span className="gui-widget-editor-label">{t("settings.scheduledEveryMinutes")}</span>
+										<input
+											className="gui-task-input"
+											type="number"
+											min={5}
+											max={1440}
+											value={sel.everyMinutes}
+											onChange={e =>
+												patchTriggerAt(triggers.indexOf(sel), {
+													...sel,
+													everyMinutes: Number(e.target.value) || 15,
+												})
+											}
+										/>
+										<label className="gui-cron-enabled">
+											<input
+												type="checkbox"
+												checked={sel.loud !== false}
+												onChange={e =>
+													patchTriggerAt(triggers.indexOf(sel), {
+														...sel,
+														loud: e.target.checked ? undefined : false,
+													})
+												}
+											/>
+											<span>{t("settings.scheduledWatchLoud")}</span>
+										</label>
+									</div>
+								</>
+							)}
+							{selSchedule && (
+								<div className="gui-widget-editor-field">
+									<span className="gui-widget-editor-label">{t("settings.scheduledType")}</span>
+									<GuiSelect
+										className="gui-settings-select"
+										value={kind ?? "daily"}
+										onChange={v => patchSelSchedule({ kind: v as CronSchedule["kind"] })}
+										options={[
+											{ value: "once", label: t("settings.scheduledTypeOnce") },
+											{ value: "daily", label: t("settings.scheduledTypeDaily") },
+											{ value: "weekly", label: t("settings.scheduledTypeWeekly") },
+											{ value: "monthly", label: t("settings.scheduledTypeMonthly") },
+											{ value: "cron", label: t("settings.scheduledTypeCron") },
+										]}
+									/>
+								</div>
+							)}
 							{kind === "once" && (
 								<div className="gui-widget-editor-field">
 									<span className="gui-widget-editor-label">{t("settings.scheduledDate")}</span>
-									<CalendarPicker value={draft.schedule.date} onChange={date => patchSchedule({ date })} />
+									<CalendarPicker value={schedule.date} onChange={date => patchSelSchedule({ date })} />
 								</div>
 							)}
 							{kind === "weekly" && (
@@ -1194,12 +1624,12 @@ function CronEditor({
 												<button
 													key={key}
 													type="button"
-													className={`gui-cron-weekday${(draft.schedule.weekdays ?? []).includes(day) ? " gui-cron-weekday--on" : ""}`}
+													className={`gui-cron-weekday${(schedule.weekdays ?? []).includes(day) ? " gui-cron-weekday--on" : ""}`}
 													onClick={() => {
-														const cur = new Set(draft.schedule.weekdays ?? []);
+														const cur = new Set(schedule.weekdays ?? []);
 														if (cur.has(day)) cur.delete(day);
 														else cur.add(day);
-														patchSchedule({ weekdays: [...cur].sort() });
+														patchSelSchedule({ weekdays: [...cur].sort() });
 													}}
 												>
 													{t(key as never)}
@@ -1217,68 +1647,70 @@ function CronEditor({
 										type="number"
 										min={1}
 										max={31}
-										value={draft.schedule.dayOfMonth ?? 1}
-										onChange={e => patchSchedule({ dayOfMonth: Number(e.target.value) })}
+										value={schedule.dayOfMonth ?? 1}
+										onChange={e => patchSelSchedule({ dayOfMonth: Number(e.target.value) })}
 									/>
 								</div>
 							)}
 							{/* Idle-run window (闲时任务, proma activeWindow parity): the
 							 * task only executes inside HH:mm–HH:mm (crosses midnight
 							 * allowed) — heavy jobs wait for a quiet machine. */}
-							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.idleWindow")}</span>
-								<div className="gui-cron-time-row">
-									<input
-										className="gui-task-input"
-										type="time"
-										value={draft.schedule.idleWindow?.start ?? ""}
-										onChange={e =>
-											patchSchedule({
-												idleWindow: {
-													start: e.target.value,
-													end: draft.schedule.idleWindow?.end ?? "08:00",
-												},
-											})
-										}
-										aria-label={t("settings.idleWindowStart")}
-									/>
-									<span className="gui-cron-idle-sep">–</span>
-									<input
-										className="gui-task-input"
-										type="time"
-										value={draft.schedule.idleWindow?.end ?? ""}
-										onChange={e =>
-											patchSchedule({
-												idleWindow: {
-													start: draft.schedule.idleWindow?.start ?? "22:00",
-													end: e.target.value,
-												},
-											})
-										}
-										aria-label={t("settings.idleWindowEnd")}
-									/>
-									{draft.schedule.idleWindow && (
-										<button
-											type="button"
-											className="gui-tool-btn"
-											onClick={() => patchSchedule({ idleWindow: undefined })}
-											title={t("settings.idleWindowClear")}
-											aria-label={t("settings.idleWindowClear")}
-										>
-											<Icon name="delete-bin" className="h-3.5 w-3.5" />
-										</button>
-									)}
+							{selSchedule && (
+								<div className="gui-widget-editor-field">
+									<span className="gui-widget-editor-label">{t("settings.idleWindow")}</span>
+									<div className="gui-cron-time-row">
+										<input
+											className="gui-task-input"
+											type="time"
+											value={schedule.idleWindow?.start ?? ""}
+											onChange={e =>
+												patchSelSchedule({
+													idleWindow: {
+														start: e.target.value,
+														end: schedule.idleWindow?.end ?? "08:00",
+													},
+												})
+											}
+											aria-label={t("settings.idleWindowStart")}
+										/>
+										<span className="gui-cron-idle-sep">–</span>
+										<input
+											className="gui-task-input"
+											type="time"
+											value={schedule.idleWindow?.end ?? ""}
+											onChange={e =>
+												patchSelSchedule({
+													idleWindow: {
+														start: schedule.idleWindow?.start ?? "22:00",
+														end: e.target.value,
+													},
+												})
+											}
+											aria-label={t("settings.idleWindowEnd")}
+										/>
+										{schedule.idleWindow && (
+											<button
+												type="button"
+												className="gui-tool-btn"
+												onClick={() => patchSelSchedule({ idleWindow: undefined })}
+												title={t("settings.idleWindowClear")}
+												aria-label={t("settings.idleWindowClear")}
+											>
+												<Icon name="delete-bin" className="h-3.5 w-3.5" />
+											</button>
+										)}
+									</div>
+									<div className="gui-cron-idle-hint">{t("settings.idleWindowHint")}</div>
 								</div>
-								<div className="gui-cron-idle-hint">{t("settings.idleWindowHint")}</div>
-							</div>
+							)}
 							{kind === "cron" && (
 								<>
 									<div className="gui-widget-editor-field">
 										<span className="gui-widget-editor-label">{t("settings.scheduledCron")} *</span>
 										<input
 											className="gui-task-input gui-cron-expr"
-											value={draft.schedule.cron ?? ""}
-											onChange={e => patchSchedule({ cron: e.target.value })}
+											value={schedule.cron ?? ""}
+											onChange={e => patchSelSchedule({ cron: e.target.value })}
 											placeholder="*/5 * * * *"
 										/>
 										{cronPreview.length > 0 && (
@@ -1300,7 +1732,7 @@ function CronEditor({
 													key={ex.expr}
 													type="button"
 													className="gui-cron-example"
-													onClick={() => patchSchedule({ cron: ex.expr })}
+													onClick={() => patchSelSchedule({ cron: ex.expr })}
 												>
 													<code>{ex.expr}</code>
 													<span>{t(ex.label as never)}</span>
@@ -1310,18 +1742,20 @@ function CronEditor({
 									</div>
 								</>
 							)}
-							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.scheduledTimezone")}</span>
-								<GuiSelect
-									className="gui-settings-select"
-									value={draft.schedule.timezone ?? ""}
-									onChange={v => patchSchedule({ timezone: v || undefined })}
-									options={[
-										{ value: "", label: t("settings.scheduledTzLocal") },
-										...TIMEZONES.map(tz => ({ value: tz, label: tz })),
-									]}
-								/>
-							</div>
+							{selSchedule && (
+								<div className="gui-widget-editor-field">
+									<span className="gui-widget-editor-label">{t("settings.scheduledTimezone")}</span>
+									<GuiSelect
+										className="gui-settings-select"
+										value={schedule.timezone ?? ""}
+										onChange={v => patchSelSchedule({ timezone: v || undefined })}
+										options={[
+											{ value: "", label: t("settings.scheduledTzLocal") },
+											...TIMEZONES.map(tz => ({ value: tz, label: tz })),
+										]}
+									/>
+								</div>
+							)}
 							<div className="gui-widget-editor-field">
 								<span className="gui-widget-editor-label">{t("settings.scheduledThinking")}</span>
 								<GuiSelect
@@ -1397,14 +1831,18 @@ function CronEditor({
 					<button
 						type="button"
 						className="gui-btn gui-btn--primary gui-scheduled-new"
-						disabled={
-							busy || !draft.name.trim() || !draft.prompt.trim() || (kind === "once" && !draft.schedule.date)
-						}
+						disabled={busy || !draft.name.trim() || !draft.prompt.trim() || !triggersValid(triggers)}
 						onClick={() => {
-							const iw = draft.schedule.idleWindow;
-							const clean =
-								iw?.start.trim() && iw.end.trim() ? { start: iw.start.trim(), end: iw.end.trim() } : undefined;
-							onSave({ ...draft, schedule: { ...draft.schedule, idleWindow: clean } });
+							const cleaned = triggers.map(trigger => {
+								if (trigger.kind !== "schedule") return trigger;
+								const iw = trigger.schedule.idleWindow;
+								const clean =
+									iw?.start.trim() && iw.end.trim()
+										? { start: iw.start.trim(), end: iw.end.trim() }
+										: undefined;
+								return { ...trigger, schedule: { ...trigger.schedule, idleWindow: clean } };
+							});
+							onSave({ ...draft, triggers: cleaned });
 						}}
 					>
 						{t("general.save")}

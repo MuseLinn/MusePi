@@ -505,6 +505,98 @@
 	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
 	color: var(--color-accent);
 }
+/* CronEditor trigger list + add menu (multi-trigger editor). */
+.gui-cron-trigger-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.gui-cron-trigger-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	border: 1px solid rgba(128, 128, 128, 0.3);
+	border-radius: var(--radius-md);
+	padding: 4px 6px 4px 10px;
+}
+.gui-cron-trigger-row--on {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+.gui-cron-trigger-main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 1px;
+	background: none;
+	border: 0;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+	padding: 2px 0;
+}
+.gui-cron-trigger-kind {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+.gui-cron-trigger-summary {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-xs);
+}
+.gui-cron-trigger-menu {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 260px;
+	max-width: 340px;
+	padding: 10px;
+}
+.gui-cron-trigger-menu-group {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--color-text-faint);
+}
+.gui-cron-trigger-presets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.gui-cron-trigger-preset {
+	padding: 4px 10px;
+	border: 1px solid rgba(128, 128, 128, 0.3);
+	border-radius: 999px;
+	background: transparent;
+	color: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+.gui-cron-trigger-preset:hover {
+	border-color: var(--color-accent);
+	color: var(--color-accent);
+}
+.gui-cron-trigger-watch-row {
+	display: flex;
+	align-items: flex-end;
+	gap: 12px;
+}
+.gui-cron-trigger-watch-row label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+}
+.gui-cron-trigger-watch-row input[type="number"] {
+	width: 76px;
+}
 .gui-cron-expr {
 	font-family: var(--gui-font-mono, ui-monospace, monospace);
 }
