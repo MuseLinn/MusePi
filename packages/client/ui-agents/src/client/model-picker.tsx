@@ -52,7 +52,7 @@ export interface BotChoicePickerProps {
 	emptyLabel: string;
 	ariaLabel: string;
 	/** Stable hook for the probe and the tests: which catalog this picker lists. */
-	field: "model" | "preset" | "template" | "permission" | "codeMode";
+	field: "model" | "preset" | "template" | "permission" | "codeMode" | "computerLevel";
 	disabled?: boolean;
 	/** Marks rendered after the trigger's text — the model field's level
 	 *  readout, so the closed trigger says what the bot will run at. */

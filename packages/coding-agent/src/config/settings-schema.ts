@@ -4938,6 +4938,18 @@ export const SETTINGS_SCHEMA = {
 		},
 	},
 
+	// Per-bot computer-control tier, folded into bot sessions at create time
+	// (bots/lane-policy `botComputerLevelSettings`): off/view/background/
+	// foreground/full. Global default absent = unset; bot sessions always
+	// carry an explicit tier (identity pin or the background default), while
+	// workbench/group sessions never see the key — the worker treats an
+	// absent tier as unlimited. There is deliberately no settings-page UI
+	// for this machine-level key: the tier is per-bot, edited on the bot.
+	"computer.level": {
+		type: "enum",
+		values: ["off", "view", "background", "foreground", "full"] as const,
+	},
+
 	"computer.backgroundFallback": {
 		type: "enum",
 		values: ["takeover", "refuse"] as const,

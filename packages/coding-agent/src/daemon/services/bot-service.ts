@@ -61,8 +61,11 @@ import { type BotSection, readBotSections, writeBotSections } from "../../bots/s
 import {
 	BOT_AVATAR_PHOTO_MAX_BYTES,
 	BOT_AVATAR_PHOTO_MIMES,
+	BOT_COMPUTER_LEVEL_SET,
+	BOT_COMPUTER_LEVELS,
 	BOT_PERMISSIONS,
 	type BotAvatarPhotoMime,
+	type BotComputerLevel,
 	type BotFlags,
 	type BotIdentity,
 	botHasAvatarPhoto,
@@ -240,6 +243,21 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 			throw new Error(`${route}: permission must be one of ${[...BOT_PERMISSIONS].join(", ")}`);
 		}
 		identity.permission = permission as BotIdentity["permission"];
+	}
+	// `computer.level` 五档，同 permission 的拒绝口径：写不进比静默退回
+	// background 强（后者会让收紧意图落空）。缺席 = 不设（走 background 缺省）。
+	const rawComputer = params.computer;
+	if (rawComputer !== undefined) {
+		if (typeof rawComputer !== "object" || rawComputer === null || Array.isArray(rawComputer)) {
+			throw new Error(`${route}: computer must be an object with a level`);
+		}
+		const level = (rawComputer as { level?: unknown }).level;
+		if (level !== undefined) {
+			if (typeof level !== "string" || !BOT_COMPUTER_LEVEL_SET.has(level)) {
+				throw new Error(`${route}: computer.level must be one of ${BOT_COMPUTER_LEVELS.join(", ")}`);
+			}
+			identity.computer = { level: level as BotComputerLevel };
+		}
 	}
 	// Checked here so a bot the create path would refuse is never minted: the
 	// session lane resolves this path at create time and has no repair path.
