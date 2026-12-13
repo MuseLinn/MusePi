@@ -29,6 +29,7 @@ import {
 	CONNECTOR_INDEX_FILE,
 	type ConnectorAuthMode,
 	type ConnectorCatalogEntry,
+	type ConnectorCliAccountSpec,
 	type ConnectorCliSpec,
 	type ConnectorOAuthSpec,
 	type ConnectorPlatform,
@@ -164,6 +165,54 @@ function parsePlatformCommand(raw: unknown): ConnectorPlatformCommand | undefine
 	return Object.keys(commands).length > 0 ? commands : undefined;
 }
 
+/** One account operation argv tail: non-empty strings only, length-capped. */
+function parseArgvTail(raw: unknown): string[] | undefined {
+	if (!Array.isArray(raw) || raw.length === 0 || raw.length > 16) return undefined;
+	const argv: string[] = [];
+	for (const part of raw) {
+		const text = readString(part, 512);
+		if (!text) return undefined;
+		argv.push(text);
+	}
+	return argv;
+}
+
+/**
+ * Managed-CLI account contract. A package without a pinned version is not an
+ * account: prepare must never float to latest, because the binary it lands
+ * (and the install script that verifies its digest) has to be the one the
+ * catalog named.
+ */
+function parseCliAccountSpec(raw: unknown, warnings: string[], source: string): ConnectorCliAccountSpec | undefined {
+	if (!isRecord(raw)) return undefined;
+	const packageName = readString(raw.packageName, 256);
+	const version = readString(raw.version, 64);
+	if (!packageName || !version) {
+		warnings.push(`${source}: CLI account needs a pinned packageName and version`);
+		return undefined;
+	}
+	const spec: ConnectorCliAccountSpec = { packageName, version };
+	const installScript = readString(raw.installScript, 512);
+	if (installScript) spec.installScript = installScript;
+	const binaryName = readString(raw.binaryName, 128);
+	if (binaryName) spec.binaryName = binaryName;
+	for (const key of ["link", "signIn", "signOut", "check"] as const) {
+		const argv = parseArgvTail(raw[key]);
+		if (argv) spec[key] = argv;
+	}
+	if (Array.isArray(raw.allowedLinkHosts)) {
+		const hosts = raw.allowedLinkHosts
+			.map(host => readString(host, 256))
+			.filter((host): host is string => host !== undefined);
+		if (hosts.length > 0) spec.allowedLinkHosts = hosts;
+	}
+	if (!spec.link && !spec.signIn && !spec.check) {
+		warnings.push(`${source}: CLI account declares no operations`);
+		return undefined;
+	}
+	return spec;
+}
+
 function parseCliSpec(raw: unknown, warnings: string[], source: string): ConnectorCliSpec | undefined {
 	if (!isRecord(raw)) return undefined;
 	const spec: ConnectorCliSpec = {};
@@ -193,7 +242,9 @@ function parseCliSpec(raw: unknown, warnings: string[], source: string): Connect
 	if (statusMatch) spec.statusMatch = statusMatch;
 	const authUrlDomain = readString(raw.authUrlDomain, 256);
 	if (authUrlDomain) spec.authUrlDomain = authUrlDomain;
-	if (!spec.init && !spec.auth) {
+	const account = parseCliAccountSpec(raw.account, warnings, source);
+	if (account) spec.account = account;
+	if (!spec.init && !spec.auth && !spec.account) {
 		warnings.push(`${source}: CLI connector has neither init nor auth commands`);
 		return undefined;
 	}

@@ -590,6 +590,42 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 		detailsZh: "Lark 国际版的云文档、消息与成员。流程与飞书相同，走 larksuite.com 域名。",
 		...oauth("https://mcp.larksuite.com/mcp"),
 	},
+	{
+		// The CLI-shaped sibling of the `feishu` remote row above: same vendor,
+		// different surface. The remote row stays for browser OAuth; this one
+		// installs the vendor-pinned lark-cli and drives its app-link + device
+		// sign-in through the managed CLI account service. The two rows coexist
+		// on purpose (kind distinguishes them in the UI) until the remote row's
+		// usage says it can retire.
+		id: "feishu-cli",
+		name: "飞书 (CLI)",
+		category: "business",
+		docsUrl: "https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/",
+		description: "Docs, messages, and people in Feishu, via the official lark-cli.",
+		descriptionZh: "通过官方 lark-cli 访问飞书的云文档、消息与成员。",
+		details:
+			"Feishu through the vendor's own lark-cli, installed pinned into an isolated prefix. Linking creates/selects an app in the browser; sign-in is a device grant; credentials stay in lark-cli's own config, shared with your terminal.",
+		detailsZh:
+			"通过官方 lark-cli 访问飞书：CLI 固定版本装进隔离目录，绑定应用走浏览器链接页，登录走设备授权，凭据留在 lark-cli 自身配置里，与终端共用同一份。",
+		examples: [
+			"Search our Feishu docs for the onboarding checklist",
+			"What did the team say in this group last week?",
+		],
+		examplesZh: ["在飞书文档里搜一下入职清单", "上周这个群里团队说了什么？"],
+		cli: {
+			versionCheck: { command: "lark-cli --version", minVersion: "1.0.0" },
+			account: {
+				packageName: "@larksuite/cli",
+				version: "1.0.101",
+				installScript: "scripts/install.js",
+				link: ["config", "init", "--new"],
+				signIn: ["auth", "login", "--json"],
+				signOut: ["auth", "logout", "--json"],
+				check: ["auth", "status", "--verify", "--json"],
+				allowedLinkHosts: ["feishu.cn", "larksuite.com"],
+			},
+		},
+	},
 
 	// ── Design ─────────────────────────────────────────────────────────────
 	{
