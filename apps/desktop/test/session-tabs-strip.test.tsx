@@ -119,7 +119,7 @@ function clickMenuItem(host: HTMLElement, label: string): void {
 	const item = Array.from(host.querySelectorAll<HTMLButtonElement>("[role=menuitem]")).find(
 		button => button.textContent === label,
 	);
-	expect(item, `missing menu item ${label}` === undefined).toBe(false);
+	expect(item === undefined, `missing menu item ${label}`).toBe(false);
 	act(() => item!.click());
 }
 

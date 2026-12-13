@@ -15,8 +15,8 @@ import * as path from "node:path";
 const REPO_ROOT = path.resolve(import.meta.dir, "../../..");
 const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
 
-const RAIL = "apps/desktop/src/components/RightRail.tsx";
-const TOOLTIP = "apps/desktop/src/components/RailTooltip.tsx";
+const RAIL = "packages/client/ui-layout/src/client/RightRail.tsx";
+const TOOLTIP = "packages/client/ui-primitives/src/client/RailTooltip.tsx";
 const REGISTRY = "packages/client/ui-primitives/src/client/shortcut-registry.ts";
 
 describe("right panel collapse hint", () => {
