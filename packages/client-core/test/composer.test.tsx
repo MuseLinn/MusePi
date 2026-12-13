@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
 import type { AgentSnapshot, SessionHeader, SessionState } from "@musepi/pi-wire";
 import type { KeyboardEvent } from "react";
@@ -6,6 +7,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Composer, shouldSubmitOnEnter } from "../src/components/shell/Composer";
 import type { PeerSnapshot } from "../src/lib/client";
 import { PeerClient } from "../src/lib/client";
+
+// react-dom/server's legacy browser build reads `window` while rendering;
+// the bunfig preload only warms react-dom/client's detection, so SSR suites
+// rendering a component with live client state need a DOM present. Register
+// happy-dom for this file (the same GlobalRegistrator pattern the desktop
+// suites use); the shouldSubmitOnEnter cases below are pure and unaffected.
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new Uint8Array(32), new Uint8Array(16));
 

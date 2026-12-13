@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
 import type { AgentSnapshot, SessionHeader, SessionState } from "@musepi/pi-wire";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Composer } from "../src/components/shell/Composer";
 import { PeerClient } from "../src/lib/client";
 import { CollabSocket } from "../src/lib/socket";
+
+// react-dom/server's legacy browser build reads `window` while rendering
+// (same as test/composer.test.tsx): register happy-dom so SSR has a DOM.
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new Uint8Array(32), new Uint8Array(16));
 

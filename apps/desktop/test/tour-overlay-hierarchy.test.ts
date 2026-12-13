@@ -21,8 +21,8 @@ const REPO_ROOT = path.resolve(import.meta.dir, "../../..");
 const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
 
 const WIDGETS = "apps/desktop/src/styles/gui-widgets.css";
-const ANNOUNCEMENT_TSX = "apps/desktop/src/components/AnnouncementOverlay.tsx";
-const ONBOARDING_TSX = "apps/desktop/src/components/OnboardingOverlay.tsx";
+const ANNOUNCEMENT_TSX = "packages/client/ui-layout/src/client/AnnouncementOverlay.tsx";
+const ONBOARDING_TSX = "packages/client/ui-composer/src/composer/OnboardingOverlay.tsx";
 
 /** Extract a declaration body from a selector block (single-level braces). */
 function rule(css: string, selector: string): string | null {
@@ -41,7 +41,7 @@ function declaration(body: string, name: string): string {
 describe("both tour cards paint the same L3 glass", () => {
 	test("the what's-new card keeps the flat translucent strong fill, no gradient wash", () => {
 		const body = rule(read(WIDGETS), ".gui-announcement-card");
-		expect(body, "no .gui-announcement-card block" === null).toBe(false);
+		expect(body === null, "no .gui-announcement-card block").toBe(false);
 		const background = declaration(body!, "background");
 		// The diagonal sheen layer is retired everywhere (flat fill + rim is
 		// the material now); the accent wash above the fill stays artwork.
@@ -63,7 +63,7 @@ describe("both tour cards paint the same L3 glass", () => {
 			[".gui-announcement-title", title],
 			[".gui-announcement-heading", heading],
 		] as const) {
-			expect(body, `no ${name} block` === null).toBe(false);
+			expect(body === null, `no ${name} block`).toBe(false);
 			expect(declaration(body!, "font-size"), `${name} heading step`).toBe("20px");
 			expect(declaration(body!, "font-weight"), `${name} heading weight`).toBe("650");
 		}
@@ -71,7 +71,7 @@ describe("both tour cards paint the same L3 glass", () => {
 
 	test("the announcement footer is a right-aligned dialog footer", () => {
 		const body = rule(read(WIDGETS), ".gui-announcement-card .gui-onboarding-actions");
-		expect(body, "no announcement footer block" === null).toBe(false);
+		expect(body === null, "no announcement footer block").toBe(false);
 		expect(declaration(body!, "justify-content")).toBe("flex-end");
 		expect(declaration(body!, "border-top")).toContain("var(--border)");
 	});
@@ -118,7 +118,7 @@ describe("the appearance step exposes every theme axis", () => {
 	});
 
 	test("the primer and the settings page read one preset label table", () => {
-		const labels = read("apps/desktop/src/lib/theme-preset-labels.ts");
+		const labels = read("packages/client-core/src/lib/theme-preset-labels.ts");
 		expect(labels).toContain("THEME_PRESET_LABEL");
 		// Both surfaces import the shared table instead of keeping a copy.
 		for (const file of [ONBOARDING_TSX, "apps/desktop/src/plugins/ui-settings-appearance/page.tsx"]) {
@@ -144,7 +144,7 @@ describe("the primer header shares its row with the icon", () => {
 		expect(tsx).toContain('className="gui-onboarding-head-copy"');
 		const css = read(WIDGETS);
 		const head = rule(css, ".gui-onboarding-head");
-		expect(head, "no .gui-onboarding-head block" === null).toBe(false);
+		expect(head === null, "no .gui-onboarding-head block").toBe(false);
 		expect(declaration(head!, "display")).toBe("flex");
 		// The title no longer pushes itself down off the icon's baseline.
 		expect(declaration(rule(css, ".gui-onboarding-title")!, "margin-top")).toBe("0");
@@ -158,7 +158,7 @@ describe("primer controls answer the pointer and the keyboard", () => {
 		// until the handler's effect lands.
 		const css = read("apps/desktop/src/styles/gui-composer.css");
 		const body = rule(css, ".gui-btn");
-		expect(body, "no .gui-btn block" === null).toBe(false);
+		expect(body === null, "no .gui-btn block").toBe(false);
 		expect(declaration(body!, "transition")).toContain("transform");
 		expect(css).toContain(".gui-btn:active:not(:disabled)");
 		expect(css).toContain(".gui-btn:focus-visible");
@@ -184,7 +184,7 @@ describe("the voice step reads as icon, copy, action", () => {
 	test("the action keeps its own column so its label can change", () => {
 		const css = read("apps/desktop/src/styles/gui-misc.css");
 		const card = rule(css, ".gui-obo-voice-check");
-		expect(card, "no .gui-obo-voice-check block" === null).toBe(false);
+		expect(card === null, "no .gui-obo-voice-check block").toBe(false);
 		// icon | copy | action — a two-column card put the button under the
 		// status text, so its position drifted with the copy length.
 		expect(declaration(card!, "grid-template-columns")).toBe("32px minmax(0, 1fr) auto");
@@ -217,7 +217,7 @@ describe("the provider preview mirrors the real list", () => {
 
 describe("the voice step reuses the shared voice controls", () => {
 	test("the microphone card is the settings device picker, not a probe button", () => {
-		const tsx = read("apps/desktop/src/components/OnboardingVoiceSetup.tsx");
+		const tsx = read("packages/client/ui-composer/src/composer/OnboardingVoiceSetup.tsx");
 		expect(tsx).toContain("<VoiceInputDevicePicker active />");
 		// The picker opens the device and reports permission itself; a manual
 		// "Check microphone" button would be the second detection path §5n bans.
@@ -226,7 +226,7 @@ describe("the voice step reuses the shared voice controls", () => {
 	});
 
 	test("ready states are announced, not repeated on screen", () => {
-		const tsx = read("apps/desktop/src/components/OnboardingVoiceSetup.tsx");
+		const tsx = read("packages/client/ui-composer/src/composer/OnboardingVoiceSetup.tsx");
 		// "Microphone permission granted" / "Speech model ready" repeated the
 		// green tile, the border and the select's own value, and the closing
 		// sentence repeated the step body — three lines of scroll for nothing.
@@ -236,7 +236,7 @@ describe("the voice step reuses the shared voice controls", () => {
 	});
 
 	test("the voiceprint card opens the shared enrollment dialog", () => {
-		const tsx = read("apps/desktop/src/components/OnboardingVoiceSetup.tsx");
+		const tsx = read("packages/client/ui-composer/src/composer/OnboardingVoiceSetup.tsx");
 		expect(tsx).toContain("<SpeakerEnrollment");
 		expect(tsx).toContain('"voice.speakerStatus"');
 		expect(tsx).toContain('tLoose("Enroll voice")');
@@ -262,7 +262,7 @@ describe("the primer keeps one vertical rhythm across steps", () => {
 			[".gui-obo-voice-setup", rule(misc, ".gui-obo-voice-setup")],
 			[".gui-obo-branches", rule(widgets, ".gui-obo-branches")],
 		] as const) {
-			expect(body, `no ${name} block` === null).toBe(false);
+			expect(body === null, `no ${name} block`).toBe(false);
 			expect(declaration(body!, "margin-top"), `${name} heading gap`).toBe("14px");
 		}
 	});
@@ -325,7 +325,7 @@ describe("the appearance step uses the settings page's own controls", () => {
 		// "separate/unified" instead of settings that only exist under it.
 		expect(tsx).toContain('className="gui-obo-appearance-dependent"');
 		const block = rule(css, ".gui-obo-appearance-dependent");
-		expect(block, "no .gui-obo-appearance-dependent block" === null).toBe(false);
+		expect(block === null, "no .gui-obo-appearance-dependent block").toBe(false);
 		expect(declaration(block!, "border-left")).toContain("var(--accent)");
 		expect(declaration(block!, "grid-template-columns")).toBe("1fr 1fr");
 	});
@@ -351,7 +351,7 @@ describe("the segmented control answers a press", () => {
 	test("the press scales the thumb around its own segment", () => {
 		const css = read("packages/client-core/src/styles/tokens.css");
 		const pressed = rule(css, '.gui-seg:active:not([aria-disabled="true"]) .gui-seg-thumb');
-		expect(pressed, "no pressed-thumb block" === null).toBe(false);
+		expect(pressed === null, "no pressed-thumb block").toBe(false);
 		// The offset must be restated INSIDE the same transform. The standalone
 		// `scale` property composes before `transform` and scales about the
 		// element's untranslated centre, so it pulled every segment after the
@@ -365,7 +365,7 @@ describe("the segmented control answers a press", () => {
 	test("the resting thumb does not opt into a scale transition", () => {
 		const css = read("packages/client-core/src/styles/tokens.css");
 		const thumb = rule(css, ".gui-seg-thumb");
-		expect(thumb, "no .gui-seg-thumb block" === null).toBe(false);
+		expect(thumb === null, "no .gui-seg-thumb block").toBe(false);
 		expect(declaration(thumb!, "transition")).toBe("");
 	});
 });

@@ -22,6 +22,10 @@ afterEach(async () => {
 		if (root) await act(async () => root.unmount());
 	}
 	document.body.innerHTML = "";
+	// Drafts persist per conversation (lib/drafts): a suggestion accepted in
+	// one case must not leak into the next case's restore, whose contract is
+	// "lands only in an empty draft".
+	window.localStorage.clear();
 	vi.restoreAllMocks();
 });
 
