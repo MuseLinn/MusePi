@@ -16,10 +16,16 @@ import type { LocalAgentEngine } from "../../src/local-agents/registry";
  * Detection against a virtual filesystem + fake executables: the three
  * search paths, version parsing across the vendors' output shapes, the
  * three-state sign-in tripwire, and probe failure degradation. Runs are
- * written platform-neutrally (path.join everywhere, fake FS normalized).
+ * written platform-neutrally (path.join everywhere, fake FS normalized);
+ * PATH fixtures for a target platform use that platform's own delimiter
+ * and home shape, so the cases mean the same thing on any host.
  */
 
 const HOME = path.join(path.sep === "\\" ? "C:\\Users\\tester" : "/home/tester");
+/** POSIX-shaped home for linux-target probes (a windows host's C:\ home
+ *  would corrupt ":"-split PATH fixtures; production splits by target). */
+const POSIX_HOME = "/home/tester";
+const POSIX_DELIMITER = ":";
 const join = (...parts: string[]): string => path.join(...parts);
 
 function fakeFs(existing: readonly string[]): (candidate: string) => boolean {
@@ -39,8 +45,8 @@ const claudeEngine: LocalAgentEngine = {
 describe("findExecutable (three search paths)", () => {
 	it("finds on the inherited PATH first", () => {
 		const deps = {
-			pathEnv: ["/usr/bin", "/opt/bin"].join(path.delimiter),
-			homeDir: HOME,
+			pathEnv: ["/usr/bin", "/opt/bin"].join(POSIX_DELIMITER),
+			homeDir: POSIX_HOME,
 			platform: "linux" as const,
 			fileExists: fakeFs([join("/opt", "bin", "claude")]),
 		};
@@ -50,31 +56,31 @@ describe("findExecutable (three search paths)", () => {
 	it("finds via the login-shell PATH when the daemon PATH misses it", () => {
 		const deps = {
 			pathEnv: "/usr/bin",
-			homeDir: HOME,
+			homeDir: POSIX_HOME,
 			platform: "linux" as const,
-			loginShellPath: () => [join(HOME, ".local", "bin"), "/usr/bin"].join(path.delimiter),
-			fileExists: fakeFs([join(HOME, ".local", "bin", "claude")]),
+			loginShellPath: () => [join(POSIX_HOME, ".local", "bin"), "/usr/bin"].join(POSIX_DELIMITER),
+			fileExists: fakeFs([join(POSIX_HOME, ".local", "bin", "claude")]),
 		};
-		expect(findExecutable("claude", deps)).toBe(join(HOME, ".local", "bin", "claude"));
+		expect(findExecutable("claude", deps)).toBe(join(POSIX_HOME, ".local", "bin", "claude"));
 	});
 
 	it("finds in common install dirs last", () => {
 		const deps = {
 			pathEnv: "/usr/bin",
-			homeDir: HOME,
+			homeDir: POSIX_HOME,
 			platform: "linux" as const,
-			fileExists: fakeFs([join(HOME, ".local", "bin", "claude")]),
+			fileExists: fakeFs([join(POSIX_HOME, ".local", "bin", "claude")]),
 		};
-		expect(findExecutable("claude", deps)).toBe(join(HOME, ".local", "bin", "claude"));
+		expect(findExecutable("claude", deps)).toBe(join(POSIX_HOME, ".local", "bin", "claude"));
 	});
 
 	it("prefers PATH over login shell over install dirs", () => {
 		const deps = {
 			pathEnv: "/a",
-			homeDir: HOME,
+			homeDir: POSIX_HOME,
 			platform: "linux" as const,
 			loginShellPath: () => "/b",
-			fileExists: fakeFs(["/a/claude", "/b/claude", join(HOME, ".local", "bin", "claude")]),
+			fileExists: fakeFs(["/a/claude", "/b/claude", join(POSIX_HOME, ".local", "bin", "claude")]),
 		};
 		expect(findExecutable("claude", deps)).toBe(join("/a", "claude"));
 	});
@@ -85,6 +91,30 @@ describe("findExecutable (three search paths)", () => {
 			homeDir: "C:\\Users\\t",
 			platform: "win32" as const,
 			fileExists: fakeFs(["C:\\tools\\claude.cmd"]),
+		};
+		expect(findExecutable("claude", deps)?.endsWith("claude.cmd")).toBe(true);
+	});
+
+	it("prefers .exe over .cmd on win32 when both exist", () => {
+		const deps = {
+			pathEnv: "C:\\tools",
+			homeDir: "C:\\Users\\t",
+			platform: "win32" as const,
+			fileExists: fakeFs(["C:\\tools\\claude.cmd", "C:\\tools\\claude.exe"]),
+		};
+		expect(findExecutable("claude", deps)?.endsWith("claude.exe")).toBe(true);
+	});
+
+	it("splits a win32 PATH on ';' regardless of host (drive letters carry ':')", () => {
+		// Regression: splitting by a POSIX host's ":" delimiter shreds
+		// "C:\tools;D:\other" into ["C", "\\tools;D", "\\other"] and the
+		// lookup misses every candidate. Target-platform splitting
+		// resolves the same fixture on any host.
+		const deps = {
+			pathEnv: "C:\\tools;D:\\other",
+			homeDir: "C:\\Users\\t",
+			platform: "win32" as const,
+			fileExists: fakeFs(["D:\\other\\claude.cmd"]),
 		};
 		expect(findExecutable("claude", deps)?.endsWith("claude.cmd")).toBe(true);
 	});
@@ -107,6 +137,8 @@ describe("splitPathDirs / commonInstallDirs", () => {
 		const d = path.delimiter;
 		expect(splitPathDirs(["/a", "/b", "/a", ""].join(d))).toEqual(["/a", "/b"]);
 		expect(splitPathDirs(undefined)).toEqual([]);
+		// Explicit target delimiter: win32 entries keep their drive letters.
+		expect(splitPathDirs("C:\\a;D:\\b", ";")).toEqual(["C:\\a", "D:\\b"]);
 	});
 
 	it("includes the per-user bin on every platform", () => {
