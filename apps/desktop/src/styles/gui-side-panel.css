@@ -4633,7 +4633,9 @@ html.gui-vt-bot-pin .gui-bot-list {
 
 .gui-bot-colors-dots {
 	display: grid;
-	grid-template-columns: repeat(6, 1fr);
+	/* 12 named tints + random + custom as cells 13/14: seven columns put all
+	 * fourteen in two full rows at any container width. */
+	grid-template-columns: repeat(7, 1fr);
 	justify-items: center;
 	gap: var(--gui-space-2);
 	width: 100%;
