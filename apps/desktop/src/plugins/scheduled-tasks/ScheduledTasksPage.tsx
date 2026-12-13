@@ -516,14 +516,16 @@ export function ScheduledTasksPage({
 				</div>
 			) : tasks.length === 0 ? (
 				<div className="gui-scheduled-empty">
-					<div className="gui-scheduled-empty-icon">⏰</div>
+					<div className="gui-scheduled-empty-icon" aria-hidden="true">
+						<Icon name="timer" className="h-4 w-4" />
+					</div>
 					<div className="gui-scheduled-empty-title">{t("settings.scheduledEmptyTitle")}</div>
 					<div className="gui-scheduled-empty-desc">{t("settings.scheduledEmptyDesc")}</div>
-					<button type="button" className="gui-btn gui-scheduled-new" onClick={() => openNew()}>
+					<button type="button" className="gui-btn gui-btn--primary gui-scheduled-new" onClick={() => openNew()}>
 						<Icon name="add" className="h-4 w-4" />
 						<span>{t("settings.scheduledNew")}</span>
 					</button>
-					<p className="gui-scheduled-empty-desc">{t("settings.scheduledEmptyChatHint")}</p>
+					<p className="gui-scheduled-empty-hint">{t("settings.scheduledEmptyChatHint")}</p>
 					<div className="gui-task-templates" role="group" aria-label={t("settings.taskTemplatesTitle")}>
 						{TASK_TEMPLATES.map(template => (
 							<button
@@ -539,14 +541,28 @@ export function ScheduledTasksPage({
 									})
 								}
 							>
-								<span className="gui-task-template-name">
-									{t(`settings.taskTemplate${capitalize(template.key)}Name` as never)}
+								<span className="gui-task-template-icon" aria-hidden="true">
+									<Icon
+										name={
+											template.key === "errors"
+												? "notification-3"
+												: template.key === "standup"
+													? "chat-history"
+													: "timer"
+										}
+										className="h-4 w-4"
+									/>
 								</span>
-								<span className="gui-task-template-desc">
-									{t(`settings.taskTemplate${capitalize(template.key)}Desc` as never)}
-								</span>
-								<span className="gui-task-template-sched">
-									{scheduleLabel({ ...template.schedule, timezone: undefined })}
+								<span className="gui-task-template-body">
+									<span className="gui-task-template-name">
+										{t(`settings.taskTemplate${capitalize(template.key)}Name` as never)}
+									</span>
+									<span className="gui-task-template-desc">
+										{t(`settings.taskTemplate${capitalize(template.key)}Desc` as never)}
+									</span>
+									<span className="gui-task-template-sched">
+										{scheduleLabel({ ...template.schedule, timezone: undefined })}
+									</span>
 								</span>
 							</button>
 						))}
@@ -721,7 +737,9 @@ export function ScheduledTasksPage({
 							</>
 						) : (
 							<div className="gui-scheduled-empty gui-scheduled-detail-empty">
-								<div className="gui-scheduled-empty-icon">⏰</div>
+								<div className="gui-scheduled-empty-icon" aria-hidden="true">
+									<Icon name="timer" className="h-4 w-4" />
+								</div>
 								<div className="gui-scheduled-empty-title">{t("settings.scheduledDetailEmpty")}</div>
 							</div>
 						)}
@@ -1356,7 +1374,7 @@ function CronEditor({
 					</button>
 					<button
 						type="button"
-						className="gui-btn gui-scheduled-new"
+						className="gui-btn gui-btn--primary gui-scheduled-new"
 						disabled={
 							busy || !draft.name.trim() || !draft.prompt.trim() || (kind === "once" && !draft.schedule.date)
 						}
