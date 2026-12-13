@@ -8,6 +8,7 @@ import {
 	migrateLegacyProjects,
 	mirrorProjects,
 	removeProjectDirectory,
+	visibleSidebarProjects,
 	type WorkspaceStorage,
 } from "@musepi/client-core/src/lib/workspace-projects";
 
@@ -140,5 +141,23 @@ describe("workspace project registry helpers", () => {
 		expect(directoriesEqual("/work/a/", "/work/a")).toBe(true);
 		expect(directoriesEqual("D:\\Work\\A", "d:/work/a/")).toBe(true);
 		expect(directoriesEqual("/work/A", "/work/a")).toBe(false);
+	});
+
+	it("sidebar visibility drops only remote-mirror implicits, per instance", () => {
+		const row = (root: string, kind: "managed" | "implicit") =>
+			({ id: root, root, name: root, kind, additionalDirs: [], createdAt: 0, lastOpenedAt: 0 }) as never;
+		const rows = [
+			row("/work/local", "managed"),
+			row("/work/implicit", "implicit"),
+			row("/home/u/.musepi/remote/buildbox/work", "implicit"),
+			row("/home/u/.musepi/remote/buildbox/managed", "managed"),
+		];
+		// Managed rows are the registry's own — kept on every instance,
+		// remote-mirror paths included; only implicit remote mirrors hide.
+		expect(visibleSidebarProjects(rows as never).map(project => project.root)).toEqual([
+			"/work/local",
+			"/work/implicit",
+			"/home/u/.musepi/remote/buildbox/managed",
+		]);
 	});
 });

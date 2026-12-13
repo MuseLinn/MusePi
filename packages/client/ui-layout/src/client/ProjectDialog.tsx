@@ -76,6 +76,7 @@ export function ProjectDialog({
 	onLocationChange,
 	hosts = [],
 	onCreate,
+	onAddConnection,
 }: {
 	open: boolean;
 	mode: "create" | "edit";
@@ -102,8 +103,10 @@ export function ProjectDialog({
 	 */
 	location?: ProjectLocationChoice;
 	onLocationChange?(next: ProjectLocationChoice): void;
-	/** Instances the location chips can point at, newest first. */
-	hosts?: readonly { id: string; label: string; host: string }[];
+	/** Instances the location chips can point at, newest first. `kind` is the
+	 *  stored row's kind; `host` is the fact it matches on (ssh destination,
+	 *  container name or distro name, by kind). */
+	hosts?: readonly { id: string; label: string; kind: string; host: string }[];
 	/**
 	 * Creates the project, when the caller owns which daemon receives it.
 	 *
@@ -118,6 +121,12 @@ export function ProjectDialog({
 		root: string;
 		additionalDirs: readonly string[];
 	}): Promise<WorkspaceMutationResult>;
+	/**
+	 * Jump to the connection manager (add an instance for the chosen host).
+	 * A plain navigation handed to the shell — the dialog owns no connection
+	 * form of its own. Absent, the button is not drawn.
+	 */
+	onAddConnection?(): void;
 }): ReactNode {
 	const [name, setName] = useState("");
 	const [primary, setPrimary] = useState("");
@@ -181,6 +190,15 @@ export function ProjectDialog({
 			: null
 		: (remoteHost ?? null);
 	const locationIncomplete = locationProp?.location === "remote" && !effectiveHost;
+	/** Stored instances the environment chip names: system → ssh rows,
+	 *  container → docker rows, wsl → wsl rows (remote has none). */
+	const environmentHosts = useMemo(() => {
+		if (!locationProp) return [];
+		const kind =
+			locationProp.environment === "container" ? "docker" : locationProp.environment === "wsl" ? "wsl" : "ssh";
+		if (locationProp.location === "remote" && kind === "wsl") return [];
+		return hosts.filter(host => host.kind === kind);
+	}, [hosts, locationProp]);
 	const blockedByMissing = [...missing].some(directory =>
 		additional.some(existing => directoriesEqual(existing, directory)),
 	);
@@ -350,26 +368,26 @@ export function ProjectDialog({
 									);
 								})}
 							</div>
+							{environmentHosts.length > 0 && (
+								<div className="gui-proj-hosts" role="list">
+									{environmentHosts.map(host => (
+										<button
+											key={host.id}
+											type="button"
+											role="listitem"
+											aria-pressed={locationProp.host === host.host}
+											className="gui-proj-host"
+											onClick={() => onLocationChange({ ...locationProp, host: host.host })}
+										>
+											<Icon name="server" className="h-3.5 w-3.5" />
+											{host.label}
+											<span className="gui-proj-host-addr">{host.host}</span>
+										</button>
+									))}
+								</div>
+							)}
 							{locationProp.location === "remote" && (
 								<>
-									{hosts.length > 0 && (
-										<div className="gui-proj-hosts" role="list">
-											{hosts.map(host => (
-												<button
-													key={host.id}
-													type="button"
-													role="listitem"
-													aria-pressed={locationProp.host === host.host}
-													className="gui-proj-host"
-													onClick={() => onLocationChange({ ...locationProp, host: host.host })}
-												>
-													<Icon name="server" className="h-3.5 w-3.5" />
-													{host.label}
-													<span className="gui-proj-host-addr">{host.host}</span>
-												</button>
-											))}
-										</div>
-									)}
 									<div className="gui-new-project-label">
 										{t("settings.connectionSshHost")} <span className="gui-new-project-req">*</span>
 									</div>
@@ -382,6 +400,17 @@ export function ProjectDialog({
 										aria-label={t("settings.connectionSshHost")}
 										onChange={event => onLocationChange({ ...locationProp, host: event.target.value })}
 									/>
+									{onAddConnection && (
+										<button
+											type="button"
+											className="gui-btn"
+											data-project-add-connection=""
+											disabled={busy}
+											onClick={onAddConnection}
+										>
+											{t("settings.projectAddConnection")}
+										</button>
+									)}
 								</>
 							)}
 						</div>

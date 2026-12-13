@@ -294,6 +294,83 @@ describe("ProjectDialog location", () => {
 		expect(footer[footer.length - 1]?.disabled).toBe(true);
 	});
 
+	it("lists only the chosen environment's instances, and typing replaces the pick", async () => {
+		const picked: Array<{ location: string; environment: string; host: string }> = [];
+		const rpc = {
+			async request<T>(): Promise<T> {
+				return {} as T;
+			},
+		};
+		await mount(
+			<ProjectDialog
+				open
+				mode="create"
+				target={{ root: "", name: "", additionalDirs: [] }}
+				rpc={rpc as never}
+				onClose={() => {}}
+				onSaved={() => {}}
+				location={{ location: "local", environment: "container", host: "" }}
+				onLocationChange={next => picked.push(next)}
+				hosts={[
+					{ id: "t-ssh", label: "build-box", kind: "ssh", host: "me@build" },
+					{ id: "t-docker", label: "dev container", kind: "docker", host: "musepi-dev" },
+					{ id: "t-wsl", label: "Ubuntu", kind: "wsl", host: "Ubuntu-26.04" },
+				]}
+			/>,
+		);
+		// Only the container row is offered under the container chip — the
+		// ssh/wsl rows name other daemons and must not pose as this choice.
+		const offered = [...document.body.querySelectorAll<HTMLElement>(".gui-proj-host")].map(
+			node => node.textContent ?? "",
+		);
+		expect(offered).toHaveLength(1);
+		expect(offered[0]).toContain("dev container");
+		expect(offered[0]).toContain("musepi-dev");
+
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-proj-host")?.click());
+		expect(picked.at(-1)?.host).toBe("musepi-dev");
+
+		// The free-text host box still wins when the person types instead.
+		const input = document.querySelector<HTMLInputElement>("input[aria-label='SSH host']");
+		if (input) {
+			await act(async () => {
+				const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+				desc?.set?.call(input, "other-box");
+				const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"));
+				(input[propsKey as keyof HTMLInputElement] as { onChange(e: { target: HTMLInputElement }): void }).onChange(
+					{ target: input },
+				);
+			});
+			expect(picked.at(-1)?.host).toBe("other-box");
+		}
+	});
+
+	it("offers a jump to the connection manager from the remote host box", async () => {
+		let jumps = 0;
+		const rpc = {
+			async request<T>(): Promise<T> {
+				return {} as T;
+			},
+		};
+		await mount(
+			<ProjectDialog
+				open
+				mode="create"
+				target={{ root: "", name: "", additionalDirs: [] }}
+				rpc={rpc as never}
+				onClose={() => {}}
+				onSaved={() => {}}
+				location={{ location: "remote", environment: "system", host: "" }}
+				onLocationChange={() => {}}
+				onAddConnection={() => jumps++}
+			/>,
+		);
+		const jump = document.querySelector<HTMLButtonElement>("[data-project-add-connection]");
+		expect(jump !== null).toBe(true);
+		await act(async () => jump?.click());
+		expect(jumps).toBe(1);
+	});
+
 	it("WSL is refused on a remote host and kept on this machine", async () => {
 		const rpc = {
 			async request<T>(): Promise<T> {

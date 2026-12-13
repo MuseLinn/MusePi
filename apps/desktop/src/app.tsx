@@ -4583,7 +4583,15 @@ function AppInner(): ReactNode {
 			root: string;
 			additionalDirs: readonly string[];
 		}): Promise<WorkspaceMutationResult> => {
-			const choice = projectDaemonChoice(projectLocation, connTargetsRef.current, chosenTargetIdRef.current);
+			const choice = projectDaemonChoice(
+				{
+					location: projectLocation.location,
+					environment: projectLocation.environment,
+					host: projectLocation.host,
+				},
+				connTargetsRef.current,
+				chosenTargetIdRef.current,
+			);
 			if (choice.kind === "missing-host") throw new Error(t("settings.connectionHostRequired"));
 			if (choice.kind === "unreachable") {
 				throw new Error(t("settings.projectHostNoInstance"));
@@ -7786,9 +7794,21 @@ function AppInner(): ReactNode {
 					setProjectDialog(current => (current ? { ...current, location: next } : current));
 				}}
 				onCreate={createProjectOnChosenInstance}
-				hosts={connTargets.flatMap(row =>
-					row.kind === "ssh" && row.sshHost ? [{ id: row.id, label: row.label, host: row.sshHost }] : [],
-				)}
+				hosts={connTargets.flatMap(row => {
+					const fact =
+						row.kind === "ssh"
+							? row.sshHost
+							: row.kind === "docker"
+								? row.container
+								: row.kind === "wsl"
+									? row.distro
+									: undefined;
+					return fact ? [{ id: row.id, label: row.label, kind: row.kind, host: fact }] : [];
+				})}
+				onAddConnection={() => {
+					setProjectDialog(null);
+					setConnectOpen(true);
+				}}
 				onClose={() => setProjectDialog(null)}
 				onSaved={applyCreatedProject}
 			/>
