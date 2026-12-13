@@ -44,7 +44,9 @@ describe("browser backend components through extensions RPC", () => {
 	}, 30_000);
 
 	it("lists launch as disabled and the other backends as enabled", async () => {
-		const browser = (await service.list()).extensions.find(entry => entry.id === "browser");
+		// Light form: the assertions read the row plane (manifest components +
+		// denylist), not the compiled slot artifacts the full form assembles.
+		const browser = (await service.list({ components: false })).extensions.find(entry => entry.id === "browser");
 		const byId = new Map(browser?.components?.map(component => [component.id, component]));
 		expect(byId.get("launch")?.enabled).toBe(false);
 		expect(byId.get("attach")?.enabled).toBe(true);
