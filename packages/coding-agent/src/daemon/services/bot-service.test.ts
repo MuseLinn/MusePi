@@ -518,6 +518,26 @@ describe("BotService persona", () => {
 	});
 });
 
+describe("BotService model write notification", () => {
+	it("notifies only when the stored model actually changes", () => {
+		const notified: string[] = [];
+		const service = new BotService(tempAgentDir(), {
+			...fakeHost().deps,
+			onBotModelWritten: botId => {
+				notified.push(botId);
+			},
+		});
+		service.upsert({ id: "marvin", name: "Marvin", model: "mock/one" });
+		expect(notified).toEqual(["marvin"]);
+		// Same model resent by a rename-shaped upsert: no notification.
+		service.upsert({ id: "marvin", name: "Marvin II", model: "mock/one" });
+		expect(notified).toEqual(["marvin"]);
+		// Level-only change is a model change.
+		service.upsert({ id: "marvin", name: "Marvin II", model: "mock/one:high" });
+		expect(notified).toEqual(["marvin", "marvin"]);
+	});
+});
+
 describe("BotService duplicate", () => {
 	it("copies the identity and persona but no marks and no workspace", async () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
