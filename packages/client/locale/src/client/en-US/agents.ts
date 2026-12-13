@@ -79,6 +79,8 @@ export const agents = {
 	"agents.botsPinHint": "Kept above the others.",
 	"agents.botsDuplicate": "Duplicate",
 	"agents.botsDuplicateHint": "A copy with the same identity and notes, and a fresh memory.",
+	"agents.botsDuplicatePrivate": "Private bots cannot be copied",
+	"agents.botsDuplicatePhotoDropped": "Copy created without its photo face",
 	"agents.botsHide": "Hide from the list",
 	"agents.botsHideHint": "Search still finds it.",
 	"agents.botsUnhide": "Show in the list",

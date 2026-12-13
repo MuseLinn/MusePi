@@ -1164,9 +1164,18 @@ export default function BotLanePanel({
 	const duplicate = useCallback(
 		async (target: BotRow): Promise<void> => {
 			if (!rpc || busy) return;
+			// Private bots refuse at every door: the menu greys the verb, and
+			// this guard refuses a programmatic call the same way the store does.
+			if (target.private === true) {
+				pushActionToast({ kind: "error", message: t("agents.botsDuplicatePrivate") });
+				return;
+			}
 			setBusy(true);
 			try {
 				const copy = await duplicateBot(rpc, target.id);
+				if ((copy as BotIdentity & { photoDropped?: boolean }).photoDropped === true) {
+					pushActionToast({ kind: "warning", message: t("agents.botsDuplicatePhotoDropped") });
+				}
 				setReloadToken(token => token + 1);
 				setSelectedId(copy.id);
 				const sessionId = await startBotChat(rpc, copy.id);
@@ -2799,7 +2808,12 @@ export default function BotLanePanel({
 									type="button"
 									className="gui-menu-item"
 									data-bot-action="menu-duplicate"
-									title={t("agents.botsDuplicateHint")}
+									disabled={menuBot.private === true}
+									title={
+										menuBot.private === true
+											? t("agents.botsDuplicatePrivate")
+											: t("agents.botsDuplicateHint")
+									}
 									onClick={() => {
 										const target = menuBot;
 										setMenu(null);

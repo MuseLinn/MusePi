@@ -861,6 +861,19 @@ describe("duplicating a bot", () => {
 		// The copy is opened, and only after it exists.
 		expect(openAt).toBeGreaterThan(duplicateAt);
 	});
+
+	it("greys duplicate on a private bot", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list" ? [fullIdentity({ id: "vault", private: true })] : { ok: true },
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		await click(container.querySelector<HTMLElement>("[data-bot-id='vault'] [data-bot-action='more']")!);
+		await flush(4);
+		const item = document.querySelector<HTMLButtonElement>("[data-bot-action='menu-duplicate']");
+		expect(item !== null).toBe(true);
+		expect(item?.disabled).toBe(true);
+	});
 });
 
 describe("hidden bots", () => {

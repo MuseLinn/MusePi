@@ -75,6 +75,8 @@ export const agents = {
 	"agents.botsPinHint": "排在其他 bot 之前。",
 	"agents.botsDuplicate": "复制一份",
 	"agents.botsDuplicateHint": "复制同样的身份和人格说明，记忆是全新的。",
+	"agents.botsDuplicatePrivate": "私密 bot 不能复制",
+	"agents.botsDuplicatePhotoDropped": "副本已创建，但头像照片未复制，已回落预设脸",
 	"agents.botsHide": "从列表中隐藏",
 	"agents.botsHideHint": "搜索仍然能找到它。",
 	"agents.botsUnhide": "在列表中显示",

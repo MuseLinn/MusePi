@@ -18,6 +18,12 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
+import {
+	type GeneratedProvider,
+	getBundledModels,
+	getBundledModelsDevCapabilities,
+	getBundledProviders,
+} from "@musepi/pi-catalog/models";
 import { getAgentDir, isEisdir, isEnoent, isEnotdir, pathIsWithin, removeSyncWithRetries } from "@musepi/pi-utils";
 
 /** bot 的机器字段。人格与工作目录不在这里，各有所属。 */
@@ -640,12 +646,45 @@ export function setBotCurrentPart(
 	return stored;
 }
 
+/** Thinking-level suffixes the daemon's model-pattern grammar accepts after
+ *  the last colon (mirrors the client picker's BOT_THINKING_SUFFIXES). */
+const BOT_MODEL_LEVEL_SUFFIXES = ["off", "auto", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+/**
+ * Whether a stored bot model (`provider/id[:level]`) is still served by the
+ * current catalog. The bundled catalog is the synchronous authority the
+ * store can consult; a provider the bundle does not know (a custom gateway)
+ * cannot be judged here and the model is left untouched. A known provider
+ * whose id has vanished from both the bundle and the models.dev gap table
+ * reads as not served.
+ */
+function botModelStillServed(model: string | undefined): boolean {
+	if (!model) return true;
+	const colon = model.lastIndexOf(":");
+	const bare =
+		colon > 0 && (BOT_MODEL_LEVEL_SUFFIXES as readonly string[]).includes(model.slice(colon + 1))
+			? model.slice(0, colon)
+			: model;
+	const slash = bare.indexOf("/");
+	if (slash <= 0) return true;
+	const provider = bare.slice(0, slash);
+	const id = bare.slice(slash + 1);
+	if (!(getBundledProviders() as readonly string[]).includes(provider)) return true;
+	if (getBundledModels(provider as GeneratedProvider).some(entry => entry.id === id)) return true;
+	return getBundledModelsDevCapabilities().has(id);
+}
+
 /**
  * 复制一个 bot：身份字段与三份人格说明照抄，换一个 id。
  *
  * 不复制的是**记忆与工作目录**：记忆是这次对话的产物，副本应当从干净状态
  * 开始（参考实现的说法是 “fresh memory”）；工作目录若指向用户自己的项目，
  * 两个 bot 同时改同一个目录正是要避免的事，所以副本回到自己的默认目录。
+ *
+ * 私密 bot 拒绝复制（参考实现同一口径）：隐私是这个身份的立场，复制成一个
+ * 公开副本等于未经同意把它介绍给了所有人。preset 原样带走：MusePi 的 preset
+ * 解析面是多源的（文件/profile/扩展代码层，见 presets-service），store 这一层
+ * 看不到全集，坏 preset 留到副本会话启动时像源 bot 一样报错，不在这里猜测。
  *
  * 三份人格在同一个调用里写完，因为「有身份、没人格」的中间态一旦被别的窗口
  * 读到，就是一个刚建好就失忆的 bot。
@@ -655,9 +694,10 @@ export function duplicateBot(
 	newId: string,
 	newName: string,
 	agentDir: string = getAgentDir(),
-): BotIdentity {
+): BotIdentity & { photoDropped?: boolean } {
 	const source = readBot(sourceId, agentDir);
 	if (!source) throw new Error(`unknown bot "${sourceId}"`);
+	if (source.private === true) throw new Error(`bot ${sourceId} is private and cannot be copied`);
 	if (!isValidBotId(newId)) throw new Error(invalidBotIdMessage(newId));
 	if (readBot(newId, agentDir)) throw new Error(`bot "${newId}" already exists`);
 	const copy: BotIdentity = {
@@ -666,8 +706,6 @@ export function duplicateBot(
 		name: newName,
 		// Identity flags belong to the original: a copy is not the main bot, not
 		// pinned, and not hidden — it just appeared, so it must be findable.
-		// Nor private: privacy is a stance about the original identity, and a
-		// fresh copy nobody introduced yet starts reachable.
 		pinned: undefined,
 		main: undefined,
 		hidden: undefined,
@@ -678,6 +716,10 @@ export function duplicateBot(
 		// starts its own first part, never pointing at the source's sessions.
 		currentSessionId: undefined,
 		parts: undefined,
+		// A model the current catalog no longer serves falls back to "no model
+		// pinned" (the session resolves its default at start), effort suffix
+		// dropped with it; a served model keeps its effort exactly as stored.
+		model: botModelStillServed(source.model) ? source.model : undefined,
 	};
 	writeBot(copy, agentDir);
 	const persona = readBotPersona(sourceId, agentDir);
@@ -685,9 +727,24 @@ export function duplicateBot(
 		const text = persona[part];
 		if (text) writeBotPersonaPart(newId, part, text, agentDir);
 	}
-	const photo = readBotAvatarPhoto(sourceId, agentDir);
-	if (photo) writeBotAvatarPhoto(newId, photo.bytes, photo.mime, agentDir);
-	return readBot(newId, agentDir) ?? copy;
+	// The photo asset travels with the copy when it can. A failed copy must
+	// not leave the `photo` token pointing at a missing file: drop the token
+	// (the face falls back to the id-seeded preset) and say so on the result.
+	const wantsPhoto = copy.avatar?.trim().split(":")[0] === "photo";
+	let photoDropped = false;
+	try {
+		const photo = readBotAvatarPhoto(sourceId, agentDir);
+		if (photo) writeBotAvatarPhoto(newId, photo.bytes, photo.mime, agentDir);
+		else if (wantsPhoto) photoDropped = true;
+	} catch {
+		photoDropped = true;
+	}
+	if (photoDropped) {
+		const stored = readBot(newId, agentDir);
+		if (stored) writeBot({ ...stored, avatar: undefined }, agentDir);
+	}
+	const stored = readBot(newId, agentDir) ?? copy;
+	return photoDropped ? { ...stored, photoDropped: true } : stored;
 }
 
 /** 读三份人格 markdown；每份独立，缺哪份哪份是空串。 */

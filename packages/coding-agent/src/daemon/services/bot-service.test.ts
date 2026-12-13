@@ -7,6 +7,7 @@ import { renderBotPersona } from "../../bots/persona";
 import {
 	botHasAvatarPhoto,
 	botsDir,
+	duplicateBot,
 	readBot,
 	readBotAvatarPhoto,
 	readBotPersona,
@@ -570,6 +571,46 @@ describe("BotService duplicate", () => {
 		expect(() => service.duplicate({ id: "nobody" })).toThrow(/unknown bot/);
 	});
 
+	it("refuses to copy a private bot at the service and the store", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief" });
+		service.upsert({ id: "vault", name: "Vault" });
+		service.flags({ id: "vault", private: true });
+		expect(() => service.duplicate({ id: "vault" })).toThrow(/private.*cannot be copied/);
+		expect(() => duplicateBot("vault", "vault-copy", "Vault copy", agentDir)).toThrow(/private.*cannot be copied/);
+		// No partial copy is left behind by either refusal.
+		expect(service.list().map(bot => bot.id)).toEqual(["chief", "vault"]);
+	});
+
+	it("freshens the copy name on collision instead of failing", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(service.duplicate({ id: "marvin" }).name).toBe("Marvin copy");
+		expect(service.duplicate({ id: "marvin" }).name).toBe("Marvin copy 2");
+		// A caller-supplied colliding name increments the same way.
+		expect(service.duplicate({ id: "marvin", name: "Marvin copy" }).name).toBe("Marvin copy 3");
+	});
+
+	it("falls back from a stale served model, keeps served and custom models", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "stale", name: "Stale", model: "deepseek/deepseek-v9-ultra:high" });
+		const staleCopy = service.duplicate({ id: "stale" });
+		// Not in the current catalog: cleared (the session resolves the
+		// default at start), effort suffix dropped with it.
+		expect(staleCopy.model).toBeUndefined();
+
+		service.upsert({ id: "fresh", name: "Fresh", model: "deepseek/deepseek-v4-pro:high" });
+		expect(service.duplicate({ id: "fresh" }).model).toBe("deepseek/deepseek-v4-pro:high");
+
+		// A provider the bundled catalog does not know (custom gateway) is
+		// left untouched — the bundle cannot judge it.
+		service.upsert({ id: "custom", name: "Custom", model: "mock/one" });
+		expect(service.duplicate({ id: "custom" }).model).toBe("mock/one");
+	});
+
 	it("notifies after a successful identity write", () => {
 		const agentDir = tempAgentDir();
 		let calls = 0;
@@ -645,6 +686,20 @@ describe("BotService avatar photo", () => {
 		service.upsert({ id: "marvin", name: "Marvin", avatar: "photo" });
 		const copy = service.duplicate({ id: "marvin" });
 		expect(service.avatarRead({ id: copy.id }).dataUrl).toBe(pngUrl);
+		expect(copy.photoDropped).toBeUndefined();
+	});
+
+	it("a photo that cannot be copied drops the token observably instead of dangling", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.avatarWrite({ id: "marvin", dataUrl: pngUrl });
+		service.upsert({ id: "marvin", name: "Marvin", avatar: "photo" });
+		// The copy's photo path is blocked by a directory where the file goes.
+		mkdirSync(join(botsDir(agentDir), "marvin-copy", "avatar.png"), { recursive: true });
+		const copy = service.duplicate({ id: "marvin" });
+		expect(copy.photoDropped).toBe(true);
+		expect(readBot(copy.id, agentDir)?.avatar).toBeUndefined();
 	});
 });
 
