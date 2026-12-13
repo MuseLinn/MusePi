@@ -694,7 +694,10 @@ function readPrebuiltArtifact(
 	}
 }
 
-export async function compileComponentModule(componentPath: string): Promise<{ code: string; css?: string }> {
+export async function compileComponentModule(
+	componentPath: string,
+	options?: { plugins?: BunPlugin[] },
+): Promise<{ code: string; css?: string }> {
 	let entry: { mtimeMs: number; size: number } | undefined;
 	try {
 		const info = await Bun.file(componentPath).stat();
@@ -703,14 +706,15 @@ export async function compileComponentModule(componentPath: string): Promise<{ c
 		// Path vanished — fall through to a fresh compile attempt.
 	}
 	const cached = compileCache.get(componentPath);
-	if (cached && entry !== undefined && cached.mtimeMs === entry.mtimeMs) {
+	if (!options?.plugins?.length && cached && entry !== undefined && cached.mtimeMs === entry.mtimeMs) {
 		return { code: cached.code, css: cached.css };
 	}
 	// Revalidated against the sources that decide the output, so a daemon that
 	// just started serves what the previous one compiled instead of rebuilding
-	// the whole plugin composition.
+	// the whole plugin composition. Caller plugins change the output shape,
+	// so every cache read/write is bypassed while they are present.
 	const stamp = sourceStamp(componentPath);
-	if (entry !== undefined) {
+	if (entry !== undefined && !options?.plugins?.length) {
 		const built = readPrebuiltArtifact(componentPath, stamp, entry);
 		if (built) {
 			compileCache.set(componentPath, { mtimeMs: entry.mtimeMs, code: built.code, css: built.css });
@@ -723,7 +727,10 @@ export async function compileComponentModule(componentPath: string): Promise<{ c
 		}
 	}
 
-	const result = await Bun.build(componentBuildConfig([componentPath]));
+	const config = componentBuildConfig([componentPath]);
+	const result = await Bun.build(
+		options?.plugins?.length ? { ...config, plugins: [...(config.plugins ?? []), ...options.plugins] } : config,
+	);
 	const output = result.outputs[0];
 	if (!output) {
 		throw new Error(result.logs.map(l => l.message).join("; ") || "no output");
@@ -745,7 +752,7 @@ export async function compileComponentModule(componentPath: string): Promise<{ c
 		const companion = componentPath.replace(/\.js$/, ".css");
 		if (await Bun.file(companion).exists()) css = await Bun.file(companion).text();
 	}
-	if (entry !== undefined) {
+	if (entry !== undefined && !options?.plugins?.length) {
 		compileCache.set(componentPath, { mtimeMs: entry.mtimeMs, code, css });
 		await writeArtifactCache(componentPath, {
 			version: ARTIFACT_CACHE_VERSION,

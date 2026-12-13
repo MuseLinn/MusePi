@@ -47,6 +47,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { compileComponentModule } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler.ts";
+import { demoExternalPlugins } from "./web-demo-externals.mjs";
 
 const root = path.resolve(import.meta.dir, "../../..");
 const dist = path.join(root, "apps/desktop/dist");
@@ -175,9 +176,9 @@ async function buildPlugins(dir) {
 		// a slot-derived suffix so two modules never collide on one filename.
 		for (const [index, component] of registered.entries()) {
 			const file = index === 0 ? name : `${name}.${component.slot.replace(/[^\w]+/g, "-")}`;
-			const compiled = await compileComponentModule(
-				path.resolve(path.dirname(source), component.moduleUrl),
-			);
+			const compiled = await compileComponentModule(path.resolve(path.dirname(source), component.moduleUrl), {
+				plugins: demoExternalPlugins(),
+			});
 			writeFileSync(path.join(dir, `${file}.js`), compiled.code);
 			const pruned = compiled.css ? pruneCss(compiled.css, PLUGIN_KEPT_FACES) : null;
 			if (pruned) {
