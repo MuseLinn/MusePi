@@ -588,6 +588,15 @@ mod macos_hook {
 		context: usize,
 	}
 
+	// SAFETY: the run loop is only ever *stopped* from another thread (via
+	// CFRunLoopStop on the retained handle); it is created, run, and cloned
+	// exclusively on the monitor thread, and CFRunLoop handles are
+	// thread-safe by design. The Arc<Mutex<…>> already serializes every
+	// cross-thread touch. A bare Send impl would also drag the raw
+	// `context: usize` pointer across threads without that story, so Send
+	// stays derived (the pointer transfer is the spawn, documented there).
+	unsafe impl Sync for CFRunLoop {}
+
 	impl MacDictationMonitor {
 		pub(super) fn start(accelerator: &str, callback: DictationCallback) -> Result<Self> {
 			let chord = parse_chord(accelerator).map_err(napi::Error::from_reason)?;
@@ -650,15 +659,14 @@ mod macos_hook {
 				.map_err(|error| {
 					napi::Error::from_reason(format!("cannot start dictation keyboard monitor: {error}"))
 				})?;
-			let ready_ok = receive.recv().ok().flatten().is_some();
-			if !ready_ok {
+			let Some(()) = receive.recv().ok().flatten() else {
 				let _ = worker.join();
 				// SAFETY: the failed thread never ran the callback past creation.
 				unsafe { drop(Box::from_raw(context_ptr as *mut MacMonitorContext)) };
 				return Err(napi::Error::from_reason(
 					"cannot install the macOS dictation event tap (Input Monitoring permission?)",
 				));
-			}
+			};
 			Ok(Self { thread: Some(worker), runloop: runloop_slot, context: context_ptr })
 		}
 	}
@@ -671,10 +679,10 @@ mod macos_hook {
 					runloop.wake_up();
 				}
 			}
-			if let Some(worker) = self.thread.take() {
-				if worker.thread().id() != thread::current().id() {
-					let _ = worker.join();
-				}
+			if let Some(worker) = self.thread.take()
+				&& worker.thread().id() != thread::current().id()
+			{
+				let _ = worker.join();
 			}
 			// SAFETY: the tap's run loop has stopped and its thread joined,
 			// so no callback can touch the context anymore.
@@ -684,7 +692,7 @@ mod macos_hook {
 }
 
 /// Linux X11 polling monitor: samples the X server keymap from a thread
-/// (physical state only — synthetic XSendEvent does not move the keymap)
+/// (physical state only — synthetic `XSendEvent` does not move the keymap)
 /// and emits press/release edges for the chord. Wayland sessions have no
 /// global keymap to read (XWayland only sees its own clients), so a
 /// WAYLAND_DISPLAY environment fails startup and the caller falls back
@@ -778,7 +786,7 @@ mod linux_hook {
 		let mut first = min_keycode;
 		loop {
 			let remaining = max_keycode - first + 1;
-			let count = remaining.min(255);
+			let count = remaining.clamp(0, 255);
 			let reply = get_keyboard_mapping(conn, first, count)
 				.map_err(|err| err.to_string())
 				.and_then(|cookie| cookie.reply().map_err(|err| err.to_string()))
@@ -850,7 +858,7 @@ mod linux_hook {
 				));
 			}
 			let (ready, receive) = flume::bounded(1);
-			let stop = Arc::new(AtomicBool::new(false));
+			let stop = Arc::default();
 			let thread_stop = Arc::clone(&stop);
 			let accelerator = accelerator.to_string();
 			let worker = thread::Builder::new()
@@ -909,13 +917,12 @@ mod linux_hook {
 				.map_err(|error| {
 					napi::Error::from_reason(format!("cannot start dictation keyboard monitor: {error}"))
 				})?;
-			let ready_ok = receive.recv().ok().flatten().is_some();
-			if !ready_ok {
+			let Some(()) = receive.recv().ok().flatten() else {
 				let _ = worker.join();
 				return Err(napi::Error::from_reason(
 					"cannot install the X11 dictation keyboard monitor",
 				));
-			}
+			};
 			Ok(Self { thread: Some(worker), stop })
 		}
 	}
