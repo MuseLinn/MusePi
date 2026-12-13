@@ -1094,7 +1094,6 @@ export function CronEditor({
 	const [watchUrl, setWatchUrl] = useState("");
 	const [watchEvery, setWatchEvery] = useState("15");
 	const [watchLoud, setWatchLoud] = useState(true);
->>>>>>> feat/cron-triggers
 	const [models, setModels] = useState<Array<{ id: string; provider: string; name?: string }>>([]);
 	// DialogFrame stays mounted so it can play its exit animation, so this
 	// editor outlives a close and its `useState` seed only runs once. Every
