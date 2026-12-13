@@ -479,6 +479,27 @@ export async function setupNotificationTapHandler(): Promise<void> {
 }
 
 /**
+ * The one notification id the mobile shells ever post. Reusing it makes a
+ * later note REPLACE the card rather than stack one per turn — the shade
+ * should answer "is there something new right now", and history lives in
+ * the transcript. Shared by the settled-reply watcher in app.tsx and the
+ * notify.ts dispatcher (approval/error/completion) so both surfaces post
+ * to the same card.
+ */
+export const MOBILE_NOTIFICATION_ID = 1;
+
+let notificationLinkValue: string | null = null;
+
+/** The connect link notifications should carry when they name no session. */
+export function setNotificationLink(link: string | null): void {
+	notificationLinkValue = link;
+}
+
+export function notificationLink(): string | null {
+	return notificationLinkValue;
+}
+
+/**
  * Native system-bar insets in dp/vp (CSS px). `left`/`right` exist because a
  * landscape cutout sits on the side; a shell that cannot report them leaves
  * them undefined and the CSS falls back to env(safe-area-inset-*).

@@ -37,7 +37,9 @@ import {
 	incrementBadge,
 	isMobileShell,
 	isNativeShell,
+	MOBILE_NOTIFICATION_ID,
 	SHORTCUT_EVENT,
+	setNotificationLink,
 } from "./lib/capacitor";
 import { PeerClient } from "./lib/client";
 import { isCompatShell } from "./lib/compat-shell";
@@ -210,11 +212,20 @@ export function App(): ReactNode {
 	}, [connect, connectHost]);
 
 	// Native links arriving after boot replace the current session directly.
+	// Notification taps carry musepi://session/<id> (or the bare chat jump):
+	// the session switcher lives inside Session, so from App level the tap
+	// lands on the chat surface of the connected session — reconnecting is
+	// never the right answer to "your approval is waiting".
 	useEffect(() => {
 		if (!isMobileShell()) return;
 		const onLink = (event: Event): void => {
 			const link = (event as CustomEvent<{ link: string }>).detail?.link;
-			if (link) connect(link, storedName());
+			if (!link) return;
+			if (link === "musepi://chat" || link.startsWith("musepi://session/")) {
+				setMobileTab("chat");
+				return;
+			}
+			connect(link, storedName());
 		};
 		window.addEventListener(DEEP_LINK_EVENT, onLink);
 		return () => window.removeEventListener(DEEP_LINK_EVENT, onLink);
@@ -287,6 +298,10 @@ export function App(): ReactNode {
 	}, []);
 
 	useMobileNotifications(client, credsRef.current?.link ?? null);
+	// The connected session's running state, for the tab bar's chat dot: the
+	// same snapshot field Session's header island reads, lifted here so the
+	// chrome can say "something is working" from any destination tab.
+	const tabWorking = useTabWorking(client);
 
 	// The bottom tab bar belongs to App, not Session: the connect screen had
 	// no settings destination at all before, and a tab bar that disappears on
@@ -530,7 +545,14 @@ export function App(): ReactNode {
 			{screen}
 			{/* Chat is a destination only once there is a session to show; that is
 			 * a property of the connection, read in one place. */}
-			{showTabBar && <MobileTabBar active={mobileTab} chatAvailable={client !== null} onChange={selectTab} />}
+			{showTabBar && (
+				<MobileTabBar
+					active={mobileTab}
+					chatAvailable={client !== null}
+					working={tabWorking}
+					onChange={selectTab}
+				/>
+			)}
 		</>
 	);
 }
@@ -545,16 +567,26 @@ export function App(): ReactNode {
  */
 
 /**
- * The one notification id this app ever posts.
- *
- * Reusing it is what makes a later turn REPLACE the card rather than add to it.
- * The shell keeps a single card per app, because the only durable question a
- * notification answers is "is there something new for me right now" — the
- * per-turn history lives in the transcript.
+ * The connected session's `working` flag for App-level chrome. `client` is
+ * null before the first connect, which `usePeerSelector` (typed for the
+ * always-connected Session subtree) cannot express — subscribe directly,
+ * mirroring useMobileNotifications' imperative pattern below.
  */
-const MOBILE_SESSION_NOTIFICATION_ID = 1;
+function useTabWorking(client: SessionClient | null): boolean {
+	const subscribe = useCallback(
+		(onStoreChange: () => void) => (client ? client.subscribe(onStoreChange) : () => {}),
+		[client],
+	);
+	const get = useCallback(() => client?.getSnapshot().working === true, [client]);
+	return useSyncExternalStore(subscribe, get, () => false);
+}
 
 function useMobileNotifications(client: SessionClient | null, link: string | null): void {
+	// Register the connect link as the fallback tap target for notes the
+	// notify.ts dispatcher posts without a session of their own.
+	useEffect(() => {
+		setNotificationLink(link);
+	}, [link]);
 	const lastNotifiedRef = useRef(0);
 	// Android 13+ requires an explicit POST_NOTIFICATIONS grant before
 	// schedule() does anything; without it the call silently no-ops. Request
@@ -635,7 +667,7 @@ function useMobileNotifications(client: SessionClient | null, link: string | nul
 								// "MusePi session update" cards that all had to be
 								// dismissed one by one. The newest state is the only
 								// useful one; the transcript is where history lives.
-								id: MOBILE_SESSION_NOTIFICATION_ID,
+								id: MOBILE_NOTIFICATION_ID,
 								title: t("settings.musepiSessionUpdate"),
 								body: text.slice(0, 140) || t("settings.sessionUpdate"),
 								smallIcon: "ic_stat_musepi",
