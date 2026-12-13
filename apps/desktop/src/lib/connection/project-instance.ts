@@ -26,6 +26,9 @@ export interface ProjectDaemonChoice {
 	environment: string;
 	/** `user@host` (ssh), a container name, or a distro name — by environment. */
 	host: string;
+	/** Remote-container transport: the ssh destination that reaches the named
+	 *  container. Disambiguates same-named containers on different hosts. */
+	transportHost?: string;
 }
 
 export type ProjectDaemonResolution =
@@ -66,7 +69,10 @@ export function projectDaemonChoice(
 	if (kind === undefined || (choice.location === "remote" && choice.environment === "wsl")) {
 		return { kind: "unreachable", host, environment: choice.environment };
 	}
-	const target = targets.find(row => row.kind === kind && hostOf(row) === host);
+	const target = targets.find(
+		row =>
+			row.kind === kind && hostOf(row) === host && (!choice.transportHost || row.sshHost === choice.transportHost),
+	);
 	if (!target) return { kind: "unreachable", host, environment: choice.environment };
 	if (target.id === activeTargetId) return { kind: "current" };
 	return { kind: "switch", target };

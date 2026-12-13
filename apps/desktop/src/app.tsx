@@ -3640,6 +3640,106 @@ function AppInner(): ReactNode {
 			return next;
 		});
 	}, []);
+	/** Inline new-ssh-connection form (project dialog): store the target the
+	 *  same way the connection manager does, and hand the row back so the
+	 *  dialog can select it without a round trip through rendering. */
+	const createSshTargetForProject = useCallback(
+		async (input: {
+			label: string;
+			sshHost: string;
+			sshPort?: number;
+			remotePort?: number;
+			keyPath?: string;
+			proxyJump?: string;
+		}) => {
+			const target = createTarget({
+				id: `target-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+				label: input.label,
+				url: localTargetUrl(DEFAULT_PORT),
+				kind: "ssh",
+				sshHost: input.sshHost,
+				sshPort: input.sshPort,
+				remotePort: input.remotePort ?? DEFAULT_PORT,
+				keyPath: input.keyPath,
+				proxyJump: input.proxyJump,
+			});
+			addTarget(target);
+			return {
+				id: target.id,
+				label: target.label,
+				kind: target.kind,
+				host: target.sshHost ?? input.sshHost,
+				sshPort: target.sshPort,
+				remotePort: target.remotePort,
+				keyPath: target.keyPath,
+				proxyJump: target.proxyJump,
+			};
+		},
+		[addTarget],
+	);
+
+	/** Remote container discovery through the managed ssh exec (the same
+	 *  bridge the connection manager probes with). Structured transport in,
+	 *  parsed rows out — no shell string ever leaves this function. */
+	const listRemoteContainersForProject = useCallback(
+		async (transport: { destination: string; sshPort?: number; keyPath?: string; proxyJump?: string }) => {
+			const bridge = shellBridge();
+			if (!bridge?.dockerContainers) return { ok: false as const, reason: "no-bridge" };
+			const listed = await bridge.dockerContainers({ daemonPort: DEFAULT_PORT, transport });
+			if (!listed.ok) return { ok: false as const, reason: listed.reason, error: listed.error };
+			const rows = listed.all ?? listed.containers ?? [];
+			return {
+				ok: true as const,
+				containers: rows.map(row => ({ name: row.name, image: row.image, status: row.status })),
+			};
+		},
+		[],
+	);
+
+	/** Claim a discovered container as a stored docker instance over its ssh
+	 *  host (reusing an identical existing row when one is already stored). */
+	const adoptContainerForProject = useCallback(
+		async (input: {
+			destination: string;
+			sshPort?: number;
+			keyPath?: string;
+			proxyJump?: string;
+			container: string;
+			image?: string;
+			status?: string;
+		}) => {
+			const existing = connTargetsRef.current.find(
+				row => row.kind === "docker" && row.container === input.container && row.sshHost === input.destination,
+			);
+			const target =
+				existing ??
+				createTarget({
+					id: `target-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+					label: input.container,
+					url: localTargetUrl(DEFAULT_PORT),
+					kind: "docker",
+					container: input.container,
+					sshHost: input.destination,
+					sshPort: input.sshPort,
+					remotePort: DEFAULT_PORT,
+					keyPath: input.keyPath,
+					proxyJump: input.proxyJump,
+				});
+			if (!existing) addTarget(target);
+			return {
+				id: target.id,
+				label: target.label,
+				kind: target.kind,
+				host: target.container ?? input.container,
+				sshPort: target.sshPort,
+				remotePort: target.remotePort,
+				keyPath: target.keyPath,
+				proxyJump: target.proxyJump,
+			};
+		},
+		[addTarget],
+	);
+
 	const removeConnTarget = useCallback((id: string): void => {
 		// A removed row must not leave a live process behind with nothing on
 		// screen naming it. The supervisor stops only its own record, so a
@@ -4588,6 +4688,7 @@ function AppInner(): ReactNode {
 					location: projectLocation.location,
 					environment: projectLocation.environment,
 					host: projectLocation.host,
+					transportHost: projectLocation.transportHost,
 				},
 				connTargetsRef.current,
 				chosenTargetIdRef.current,
@@ -7803,12 +7904,24 @@ function AppInner(): ReactNode {
 								: row.kind === "wsl"
 									? row.distro
 									: undefined;
-					return fact ? [{ id: row.id, label: row.label, kind: row.kind, host: fact }] : [];
+					return fact
+						? [
+								{
+									id: row.id,
+									label: row.label,
+									kind: row.kind,
+									host: fact,
+									sshPort: row.sshPort,
+									remotePort: row.remotePort,
+									keyPath: row.keyPath,
+									proxyJump: row.proxyJump,
+								},
+							]
+						: [];
 				})}
-				onAddConnection={() => {
-					setProjectDialog(null);
-					setConnectOpen(true);
-				}}
+				onCreateSshTarget={createSshTargetForProject}
+				onListRemoteContainers={listRemoteContainersForProject}
+				onAdoptContainer={adoptContainerForProject}
 				onClose={() => setProjectDialog(null)}
 				onSaved={applyCreatedProject}
 			/>

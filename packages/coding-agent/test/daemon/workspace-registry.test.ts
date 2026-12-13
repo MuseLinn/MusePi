@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import {
@@ -19,7 +19,7 @@ function tempRoot(): string {
 }
 
 function registryAt(root: string, now?: () => number): WorkspaceRegistry {
-	return new WorkspaceRegistry({ filePath: join(root, "projects.json"), now });
+	return new WorkspaceRegistry({ filePath: join(root, "projects.json"), now, homeDir: root });
 }
 
 function makeDirectories(root: string, count: number): string[] {
@@ -299,6 +299,37 @@ describe("WorkspaceRegistry", () => {
 			normalizeWorkspaceDirectory(validA),
 			normalizeWorkspaceDirectory(validB),
 		]);
+	});
+
+	it("auto-creates ~/Projects/<name> when no root is chosen, and reuses it on a second create", async () => {
+		const root = tempRoot();
+		const registry = registryAt(root, () => 1_000);
+		const created = await registry.create({ root: "", name: "Alpha" });
+		const expected = normalizeWorkspaceDirectory(join(root, "Projects", "Alpha"));
+		expect(created.workspace.root).toBe(expected);
+		expect(existsSync(join(root, "Projects", "Alpha"))).toBe(true);
+
+		const again = await registry.create({ root: "", name: "Alpha" });
+		expect(again.workspace.id).toBe(created.workspace.id);
+		expect(await registry.list()).toHaveLength(1);
+	});
+
+	it("rejects auto-create names with separators or dot segments", async () => {
+		const root = tempRoot();
+		const registry = registryAt(root);
+		for (const name of ["../evil", "a/b", "a\\b", "..", "."]) {
+			await expect(registry.create({ root: "", name })).rejects.toThrow(/path separator|\.\.|single name/i);
+		}
+		expect(existsSync(join(root, "evil"))).toBe(false);
+		expect(existsSync(join(root, "Projects"))).toBe(false);
+	});
+
+	it("refuses auto-create when the target path is an existing file", async () => {
+		const root = tempRoot();
+		mkdirSync(join(root, "Projects"), { recursive: true });
+		writeFileSync(join(root, "Projects", "Gamma"), "not a dir");
+		const registry = registryAt(root);
+		await expect(registry.create({ root: "", name: "Gamma" })).rejects.toThrow(/not a directory/i);
 	});
 
 	it("resolveInheritedProjectDirectories reads from the given registry and returns empty on failure", async () => {

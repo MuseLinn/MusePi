@@ -163,6 +163,32 @@ describe("project daemon", () => {
 		).toEqual({ kind: "unreachable", host: "Ubuntu-26.04", environment: "wsl" });
 	});
 
+	test("remote × container disambiguates same-named containers by ssh host", () => {
+		const onA = buildTarget({
+			id: "t-docker-a",
+			label: "dev on a",
+			url: "ws://127.0.0.1:9501",
+			kind: "docker",
+			sshHost: "me@a",
+			container: "musepi-dev",
+		});
+		const onB = buildTarget({
+			id: "t-docker-b",
+			label: "dev on b",
+			url: "ws://127.0.0.1:9502",
+			kind: "docker",
+			sshHost: "me@b",
+			container: "musepi-dev",
+		});
+		const resolution = projectDaemonChoice(
+			{ location: "remote", environment: "container", host: "musepi-dev", transportHost: "me@b" },
+			[LOCAL, onA, onB],
+			"local",
+		);
+		expect(resolution.kind).toBe("switch");
+		expect(resolution.kind === "switch" && resolution.target.id).toBe("t-docker-b");
+	});
+
 	test("an unknown environment fails named rather than falling back to local", () => {
 		const choice = { location: "remote", environment: "plan9", host: "x" } as unknown as Parameters<
 			typeof projectDaemonChoice
