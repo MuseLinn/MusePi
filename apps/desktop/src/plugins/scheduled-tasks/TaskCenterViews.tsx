@@ -361,6 +361,27 @@ export interface TaskRunLite {
 	error?: string;
 	sessionId?: string;
 	summary?: string;
+	/** Which trigger fired this run: `schedule:<kind>` or `watch:<subkind>`. */
+	trigger?: string;
+	/** Watch runs: what was observed to change. */
+	note?: string;
+}
+
+/** Human label for a run's recorded trigger source. Mirrors the detail
+ *  panel's copy (same locale keys) — kept local because the page component
+ *  imports this module, not the other way round. */
+function runSourceLabel(trigger: string | undefined): string | null {
+	if (!trigger) return null;
+	if (trigger === "manual") return t("settings.scheduledRunManual");
+	if (trigger.startsWith("watch:")) {
+		const sub = trigger.slice("watch:".length);
+		if (sub === "files") return t("settings.scheduledWatchFiles");
+		if (sub === "command") return t("settings.scheduledWatchCommand");
+		if (sub === "http") return t("settings.scheduledWatchHttp");
+		return trigger;
+	}
+	if (trigger.startsWith("schedule")) return t("settings.scheduledTriggerBySchedule");
+	return trigger;
 }
 
 /**
@@ -406,10 +427,14 @@ export function TaskRunsView({
 							<span className={`gui-cron-status gui-cron-status--${run.status}`}>
 								{t(`scheduled status ${run.status}` as never)}
 							</span>
+							{runSourceLabel(run.trigger) && (
+								<span className="gui-scheduled-run-source">{runSourceLabel(run.trigger)}</span>
+							)}
 							<span className="gui-scheduled-run-when">
 								{fmtNextRunAt(run.startedAt)}
 								{duration ? ` · ${duration}` : ""}
 							</span>
+							{run.note && <span className="gui-scheduled-run-note">{run.note}</span>}
 							{(run.summary || run.error) && (
 								<span className="gui-scheduled-run-said">{run.summary || run.error}</span>
 							)}

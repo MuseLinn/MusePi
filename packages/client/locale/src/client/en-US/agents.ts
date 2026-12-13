@@ -383,6 +383,7 @@ export const agents = {
 	"agents.groupRoutines": "Routines",
 	"agents.botRoutinesEmpty": "This bot has no routines yet.",
 	"agents.groupRoutinesEmpty": "None of this room's bots has a routine yet.",
+	"agents.botRoutinesNew": "New routine",
 	"agents.groupRoutinesPaused": "Paused",
 	"agents.groupRoutinesHint": "Pause or run a routine here; edit it in the task center.",
 	"agents.groupRoutinesRunNow": "Run now",

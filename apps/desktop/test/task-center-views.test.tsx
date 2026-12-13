@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ScheduledTasksPage } from "../src/plugins/scheduled-tasks/ScheduledTasksPage";
+import { CronEditor, ScheduledTasksPage } from "../src/plugins/scheduled-tasks/ScheduledTasksPage";
 import { TaskCalendarView } from "../src/plugins/scheduled-tasks/TaskCenterViews";
 
 const today = new Date();
@@ -165,5 +165,117 @@ describe("the task editor", () => {
 		const labels = Array.from(document.querySelectorAll(".gui-cron-enabled span")).map(node => node.textContent);
 		expect(labels).toContain("Silent");
 		expect(labels).toContain("Enabled");
+	});
+
+	test("round-trips endsAt and the destination bot through save", async () => {
+		// happy-dom does not surface native input events to React's delegated
+		// listener; drive onChange through React props (bot-lane test pattern).
+		async function setInputValue(input: HTMLInputElement, value: string): Promise<void> {
+			const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"));
+			if (!propsKey) throw new Error("input has no React props");
+			const props = (input as unknown as Record<string, { onChange?: (e: { target: Element }) => void }>)[propsKey];
+			if (!props?.onChange) throw new Error("input has no React onChange");
+			Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(input, value);
+			await act(async () => props.onChange!({ target: input }));
+			await act(async () => {
+				for (let index = 0; index < 4; index++) await Bun.sleep(10);
+			});
+		}
+
+		const endsAt = new Date(2030, 11, 31, 9, 30).getTime();
+		let saved: Record<string, unknown> | null = null;
+		mount(
+			createElement(CronEditor, {
+				open: true,
+				task: {
+					...task("t1", "Bounded"),
+					endsAt,
+					create: { botId: "b1" },
+					target: { kind: "new_once" },
+				},
+				botNames: { b1: "Hagen", b2: "Trillian" },
+				busy: false,
+				onCancel: () => {},
+				onSave: (next: unknown) => {
+					saved = next as Record<string, unknown>;
+				},
+			}),
+		);
+		await act(async () => {
+			for (let index = 0; index < 6; index++) await Bun.sleep(10);
+		});
+
+		// The destination-bot tier echoes: target select reads "A bot", the bot
+		// select under it names the stored bot (not its id).
+		const selectTriggers = [...document.querySelectorAll<HTMLElement>(".gui-cron-dialog .gui-select-trigger")].map(
+			node => node.textContent?.trim() ?? "",
+		);
+		expect(selectTriggers).toContain("A bot");
+		// Two destination bots → the shared two-option select renders as a
+		// segmented toggle (GuiSelect's binary shape), names as segments.
+		const segLabels = [...document.querySelectorAll<HTMLElement>(".gui-cron-dialog .gui-seg-item")].map(
+			node => node.textContent?.trim() ?? "",
+		);
+		expect(segLabels).toContain("Hagen");
+
+		const timeInput = document.querySelector<HTMLInputElement>('input[type="time"][aria-label="Ends at"]');
+		expect(timeInput !== null).toBe(true);
+		expect(timeInput!.value).toBe("09:30");
+		await setInputValue(timeInput!, "10:45");
+
+		const save = [...document.querySelectorAll<HTMLElement>(".gui-cron-form-actions button")].find(b =>
+			b.classList.contains("gui-scheduled-new"),
+		)!;
+		await act(async () => save.click());
+		await act(async () => {
+			for (let index = 0; index < 6; index++) await Bun.sleep(10);
+		});
+		expect(saved !== null).toBe(true);
+		expect((saved as unknown as { endsAt?: number }).endsAt).toBe(new Date(2030, 11, 31, 10, 45).getTime());
+		expect((saved as unknown as { create?: { botId?: string } }).create?.botId).toBe("b1");
+	});
+});
+
+describe("ended tasks and run sources", () => {
+	test("detail shows the ended mark, the task id, and run source + note", async () => {
+		const ended = {
+			...task("t9", "Old routine"),
+			endsAt: Date.now() - 60_000,
+		};
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "cron.list") return { tasks: [ended], runs: [] };
+				if (method === "cron.runs")
+					return {
+						runs: [
+							{
+								id: "r1",
+								taskId: "t9",
+								startedAt: Date.now() - 3_600_000,
+								finishedAt: Date.now() - 3_590_000,
+								status: "success",
+								trigger: "watch:files",
+								note: "files changed: /repo/CHANGELOG.md",
+								summary: "noted the change",
+							},
+						],
+					};
+				return {};
+			},
+		};
+		mount(createElement(ScheduledTasksPage, { rpc: rpc as never, onBack: () => {}, initialTaskId: "t9" }));
+		await act(async () => {
+			for (let index = 0; index < 6; index++) await Bun.sleep(10);
+		});
+		expect(document.querySelector(".gui-scheduled-detail-id")?.textContent).toBe("t9");
+		expect(document.querySelector(".gui-scheduled-detail-ended")?.textContent).toBe("Ended");
+
+		const summary = document.querySelector<HTMLElement>(".gui-scheduled-runs-summary")!;
+		await act(async () => summary.click());
+		await act(async () => {
+			for (let index = 0; index < 6; index++) await Bun.sleep(10);
+		});
+		expect(document.querySelector(".gui-scheduled-run-source")?.textContent).toBe("Files change");
+		expect(document.querySelector(".gui-scheduled-run-note")?.textContent).toBe("files changed: /repo/CHANGELOG.md");
 	});
 });

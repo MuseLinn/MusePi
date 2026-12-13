@@ -25,6 +25,7 @@ import {
 	tintFromText,
 } from "@musepi/client-core/src/lib/bot-tints";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { openScheduledTaskNewForBot } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
 import {
 	type BotThinkingSuffix,
@@ -1196,6 +1197,7 @@ export function BotSettingsDialog({
 									routines={routines}
 									emptyHint={routinesFailed ? t("agents.botsLoadFailed") : t("agents.botRoutinesEmpty")}
 									busy={routineBusy}
+									onNew={bot ? () => openScheduledTaskNewForBot(bot.id) : undefined}
 									onToggle={(routine, enabled) => {
 										if (!rpc || !bot) return;
 										setRoutineBusy(true);

@@ -426,6 +426,8 @@ export interface BoardPageNavigation {
 export interface ScheduledTasksPageNavigation {
 	onBack(): void;
 	initialTaskId?: string | null;
+	/** Open a fresh editor prefilled for this bot (bot-panel jump). */
+	newForBot?: { botId: string; nonce: number } | null;
 	onOpenSession?(id: string): void;
 }
 /** Keyed `main` PR-board destination: back only (the board keeps its own

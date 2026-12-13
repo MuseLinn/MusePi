@@ -1684,6 +1684,15 @@ html.gui-vt-bot-pin .gui-bot-list {
 	opacity: 0.6;
 }
 
+/* Ended rows in the task panel: the word, not another glyph — an ended task
+ * is distinguishable from a paused one at a glance, at hint weight. */
+.gui-side-panel-row-ended {
+	flex-shrink: 0;
+	font-size: 11px;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+
 /* ── Empty state: one compact hint at the top of the list region.
  *    The content column owns the illustrated empty state; duplicating it
  *    here produced two identical stacked cards. ── */
@@ -3934,6 +3943,17 @@ html.gui-vt-bot-pin .gui-bot-list {
 	display: flex;
 	flex-direction: column;
 	gap: 1px;
+}
+
+/* The create jump sits at the list head's end; in the empty state it docks
+ * under the hint with the field gap, so the empty line stays readable. */
+.gui-room-settings-routines-head {
+	display: flex;
+	justify-content: flex-end;
+	margin-bottom: var(--space-2);
+}
+.gui-room-settings-routine-new {
+	margin-top: var(--space-2);
 }
 
 .gui-room-settings-routine {
