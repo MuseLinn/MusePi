@@ -122,6 +122,11 @@ export function tokenizeCommand(line: string): string[] {
 	return argv;
 }
 
+/** Isolated install prefix every managed CLI connector shares (bin + packages). */
+export function cliConnectorPrefix(agentDir: string = getAgentDir()): string {
+	return path.join(agentDir, "cli-connectors", "packages");
+}
+
 function cliPaths(): { root: string; prefix: string; cache: string; pathDirs: string[] } {
 	const root = path.join(getAgentDir(), "cli-connectors");
 	const prefix = path.join(root, "packages");
@@ -135,6 +140,11 @@ function ensureAgentDir(): string {
 	const dir = getAgentDir();
 	fs.mkdirSync(dir, { recursive: true });
 	return dir;
+}
+
+/** Process env with the managed-CLI prefix/bin first on PATH (account ops reuse it). */
+export function cliEnvWithPath(extra: Record<string, string> = {}): Record<string, string> {
+	return envWithPath(extra);
 }
 
 function envWithPath(extra: Record<string, string> = {}): Record<string, string> {
