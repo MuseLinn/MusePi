@@ -188,8 +188,6 @@ export function BotAppearancePicker({
 							</button>
 						);
 					})}
-				</div>
-				<div className="gui-bot-colors-tools">
 					<button
 						type="button"
 						className="gui-bot-color gui-bot-color-tool"
@@ -223,7 +221,9 @@ export function BotAppearancePicker({
 							style={{ "--bot-palette-tint": color } as CSSProperties}
 						/>
 					</button>
-					{onPickPhoto ? (
+				</div>
+				{onPickPhoto ? (
+					<div className="gui-bot-colors-tools">
 						<button
 							type="button"
 							className="gui-btn gui-btn--small"
@@ -232,8 +232,6 @@ export function BotAppearancePicker({
 						>
 							{t("agents.botsPhotoUpload")}
 						</button>
-					) : null}
-					{onPickPhoto ? (
 						<input
 							ref={photoInputRef}
 							type="file"
@@ -249,8 +247,8 @@ export function BotAppearancePicker({
 								});
 							}}
 						/>
-					) : null}
-				</div>
+					</div>
+				) : null}
 				{renderPalette(
 					<ColorPickerPanel
 						value={color}

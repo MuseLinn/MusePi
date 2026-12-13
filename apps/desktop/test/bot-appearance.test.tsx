@@ -151,7 +151,7 @@ describe("BotAppearancePicker", () => {
 		expect(ringHue).toBeLessThan(300);
 	});
 
-	it("places circular Random and palette controls to the right of the colour dots", async () => {
+	it("places Random and the palette as cells 13/14 of the colour grid", async () => {
 		const container = await mount(
 			<BotAppearancePicker
 				preset="orbs"
@@ -167,8 +167,11 @@ describe("BotAppearancePicker", () => {
 		const tools = container.querySelector(".gui-bot-colors-tools");
 		expect(random).toBeTruthy();
 		expect(palette).toBeTruthy();
-		expect(tools?.contains(random)).toBe(true);
-		expect(tools?.contains(palette)).toBe(true);
+		// One grid: random and custom sit IN the dots grid as its last two
+		// cells; with no photo upload the tools row does not render at all.
+		expect(random?.closest(".gui-bot-colors-dots")).toBeTruthy();
+		expect(palette?.closest(".gui-bot-colors-dots")).toBeTruthy();
+		expect(tools).toBeNull();
 		expect(random?.closest(".gui-bot-look-actions") === null).toBe(true);
 		expect(container.querySelector(".gui-bot-look-actions") === null).toBe(true);
 		expect(random?.classList.contains("gui-bot-color-tool")).toBe(true);
@@ -219,7 +222,7 @@ describe("BotAppearancePicker", () => {
 		expect(actions?.querySelector("[data-bot-look-random]") === null).toBe(true);
 		expect(actions?.querySelector("[data-bot-look-reset]")).toBeTruthy();
 		expect(actions?.querySelector("[data-bot-look-done]")).toBeTruthy();
-		expect(container.querySelector(".gui-bot-colors-tools [data-bot-look-random]")).toBeTruthy();
+		expect(container.querySelector(".gui-bot-colors-dots [data-bot-look-random]")).toBeTruthy();
 	});
 
 	it("opens the reused accent ColorPickerPanel and applies a custom hex as the live tint", async () => {
