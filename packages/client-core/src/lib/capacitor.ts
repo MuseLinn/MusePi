@@ -492,12 +492,11 @@ export async function setupNotificationTapHandler(): Promise<void> {
 }
 
 /**
- * The one notification id the mobile shells ever post. Reusing it makes a
- * later note REPLACE the card rather than stack one per turn — the shade
- * should answer "is there something new right now", and history lives in
- * the transcript. Shared by the settled-reply watcher in app.tsx and the
- * notify.ts dispatcher (approval/error/completion) so both surfaces post
- * to the same card.
+ * The settled-reply watcher's notification id (app.tsx). Reusing it makes
+ * a later turn REPLACE that card rather than stack one per turn. The
+ * notify.ts dispatcher posts under its own per-event ids
+ * (NATIVE_NOTIFICATION_IDS there) so an approval card is never overwritten
+ * by a completion card — same-source replaces, different sources coexist.
  */
 export const MOBILE_NOTIFICATION_ID = 1;
 

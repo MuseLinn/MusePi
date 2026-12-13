@@ -11,7 +11,7 @@
 
 import { type ActionToastKind, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { inQuietHours, type SfxEvent, sfxFor, soundEnabled } from "@musepi/client-core/src/lib/sfx";
-import { incrementBadge, isNativeShell, MOBILE_NOTIFICATION_ID, notificationLink } from "./capacitor";
+import { incrementBadge, isNativeShell, notificationLink } from "./capacitor";
 import type { ScheduledRunNote } from "./scheduled-note";
 
 /**
@@ -421,11 +421,12 @@ function deliverDesktopNotification(
 	// does not surface on Android WebViews — without this branch every
 	// approval/error/completion note silently vanished on mobile while the
 	// permission prompt (MobileSettings) and tap routing (capacitor.ts)
-	// implied otherwise. The settled-reply watcher in app.tsx schedules its
-	// own card; both post under MOBILE_NOTIFICATION_ID so the shade keeps
-	// exactly one live MusePi card.
+	// implied otherwise. Native ids are per-event (see
+	// NATIVE_NOTIFICATION_IDS), mirroring the desktop tag `omp-${event}`:
+	// same source replaces, different sources coexist — a completion must
+	// never overwrite a still-waiting approval card.
 	if (isNativeShell()) {
-		void deliverCapacitorNotification(built, sessionId);
+		void deliverCapacitorNotification(built, event, sessionId);
 		return;
 	}
 	const notifier = electronNotifier();
@@ -453,6 +454,21 @@ function deliverDesktopNotification(
 }
 
 /**
+ * Stable native notification id per dispatcher event — the Android
+ * counterpart of the desktop Web Notification tag (`omp-${event}`) and the
+ * toast dedupe key (`notify:${event}`): re-posting the same event replaces
+ * its card, different events coexist. Id 1 belongs to the settled-reply
+ * watcher in app.tsx (MOBILE_NOTIFICATION_ID), so the map starts at 2.
+ */
+const NATIVE_NOTIFICATION_IDS: Record<NotifyEvent, number> = {
+	completion: 2,
+	subtask: 3,
+	error: 4,
+	question: 5,
+	cron: 6,
+};
+
+/**
  * Post one note through the Capacitor shell (Android/iOS WebView). The
  * plugin module is imported lazily so desktop/web bundles never pull it.
  * The tap payload routes through the same DEEP_LINK_EVENT as musepi://
@@ -462,6 +478,7 @@ function deliverDesktopNotification(
  */
 async function deliverCapacitorNotification(
 	content: { title: string; body: string },
+	event: NotifyEvent,
 	sessionId?: string,
 ): Promise<void> {
 	try {
@@ -470,7 +487,7 @@ async function deliverCapacitorNotification(
 		await LocalNotifications.schedule({
 			notifications: [
 				{
-					id: MOBILE_NOTIFICATION_ID,
+					id: NATIVE_NOTIFICATION_IDS[event],
 					title: content.title,
 					body: content.body,
 					smallIcon: "ic_stat_musepi",
