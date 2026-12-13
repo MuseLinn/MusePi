@@ -20,7 +20,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { springEasing } from "@musepi/client-core";
 
-const source = readFileSync(resolve(import.meta.dir, "../src/components/ChatView.tsx"), "utf8");
+const source = readFileSync(
+	resolve(import.meta.dir, "../../../packages/client/ui-conversation/src/client/ChatView.tsx"),
+	"utf8",
+);
 
 describe("focus-mode composer morph", () => {
 	it("samples its easing from the shared spring resource, not a hand-tuned bezier", () => {

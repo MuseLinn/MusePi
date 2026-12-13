@@ -15,7 +15,9 @@ import { isSettingShown, SchemaSettings } from "@musepi/client-ui-settings-form/
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SETTINGS_SCHEMA } from "../../../packages/coding-agent/src/config/settings-schema";
-import "../src/i18n/voice"; // registers the zh/en voice translation overlay.
+
+// The voice overlay keys now live in the host dictionaries (locale tools.ts),
+// so no side-effect registration import is needed.
 
 type SchemaItem = Parameters<typeof SchemaSettings>[0]["items"][number];
 
@@ -83,8 +85,8 @@ describe("tts.inputMode enum labels", () => {
 	it("renders Chinese labels in the trigger and the open list", () => {
 		const scope = mount("zh-CN");
 		const { trigger, options } = dropdownTexts(scope);
-		expect(trigger).toBe("净化（去代码/Markdown）");
-		expect(options).toEqual(["原文", "净化（去代码/Markdown）", "精简（前两句）"]);
+		expect(trigger).toBe("净化后（不含代码与 Markdown）");
+		expect(options).toEqual(["原始文本", "净化后（不含代码与 Markdown）", "已摘要"]);
 		for (const text of [trigger, ...options]) {
 			expect(text).not.toMatch(/^(raw|sanitize|summarize)$/);
 		}

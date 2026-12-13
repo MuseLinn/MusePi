@@ -6,7 +6,7 @@ import * as path from "node:path";
 const puppeteer = require("puppeteer-core");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
-const { StartupSplash } = require("../src/components/StartupSplash");
+const { StartupSplash } = require("@musepi/client-ui-layout/src/client/StartupSplash");
 const { ensureChromiumExecutable } = require("../../../packages/coding-agent/src/tools/browser/launch");
 const CSS = ["gui-base.css", "gui-composer.css", "gui-window-drag.css"]
 	.map(file => fs.readFileSync(path.resolve(import.meta.dir, "../src/styles", file), "utf8"))

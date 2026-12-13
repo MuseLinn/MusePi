@@ -36,7 +36,7 @@ const CASCADE = ["gui-base.css", "gui-workspace.css", "gui-chat.css"]
 
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
-const { TurnMapCanvas, TmInspector } = require("../src/components/TurnMapCanvas");
+const { TurnMapCanvas, TmInspector } = require("@musepi/client-ui-conversation/src/client/TurnMapCanvas");
 
 /** 方向是持久化偏好(`musepi.map.direction`)。几何断言要么显式钉住方向,
  *  要么对方向不敏感——这里两者都做:先清掉偏好回到纵向默认。 */

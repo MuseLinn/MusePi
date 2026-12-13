@@ -21,7 +21,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { autosize, MIN_ROWS } from "../src/components/composer-autosize";
+import { autosize, MIN_ROWS } from "@musepi/client-ui-composer/src/composer/composer-autosize";
 
 const LINE_PX = 20;
 const PAD_Y = 16;
