@@ -5514,10 +5514,12 @@ function AppInner(): ReactNode {
 							glowFetched = true;
 							void r
 								.request<Record<string, unknown>>("settings.get", {
-									keys: ["computer.glow"],
+									keys: ["computer.glow", "computer.blockAnimations"],
 								})
 								.then(v => {
-									glowEnabled = v?.["computer.glow"] !== false;
+									// computer.glow is the master switch; the plugin's
+									// blockAnimations preference vetoes it per-plugin.
+									glowEnabled = v?.["computer.glow"] !== false && v?.["computer.blockAnimations"] !== true;
 								})
 								.catch(() => {});
 						}

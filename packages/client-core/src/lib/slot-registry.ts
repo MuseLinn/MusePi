@@ -150,6 +150,8 @@ export interface ExtensionItem {
 	experimental?: boolean;
 	/** 清单声明的图标：emoji、文字字形或 http(s)/file URI。 */
 	icon?: string;
+	/** 清单声明的详情 banner 图 file:// URL（包内相对路径）；缺席即图标头行回退。 */
+	banner?: string;
 	/** 只在 Agent 预设里按会话提供（persona 包）。 */
 	presetOnly?: boolean;
 	/** Owns 包身份（package.json name + 包目录）：能力中心按它把同包模块收成包行组。 */

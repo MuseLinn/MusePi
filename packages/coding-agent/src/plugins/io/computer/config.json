@@ -15,6 +15,30 @@
 			"restart": "session",
 			"default": 3840,
 			"description": "限制电脑操作截图的最大宽度。"
+		},
+		{
+			"key": "computer.blockPreview",
+			"type": "boolean",
+			"label": "computer.blockPreview",
+			"restart": "session",
+			"default": false,
+			"description": "运行时不显示桌面预览小窗。"
+		},
+		{
+			"key": "computer.blockAnimations",
+			"type": "boolean",
+			"label": "computer.blockAnimations",
+			"restart": "session",
+			"default": false,
+			"description": "不显示全屏辉光动画（在 computer.glow 总开关之下生效）。"
+		},
+		{
+			"key": "computer.blockSystemInput",
+			"type": "boolean",
+			"label": "computer.blockSystemInput",
+			"restart": "session",
+			"default": false,
+			"description": "拒绝要求前台（系统）输入传递的操作。"
 		}
 	]
 }

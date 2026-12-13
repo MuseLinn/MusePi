@@ -27,6 +27,9 @@ export interface ComputerSessionSnapshot {
 	/** `computer.backgroundFallback`: may an action take the user's focus when
 	 *  a window refuses background input, or must it fail instead? */
 	backgroundFallback: "takeover" | "refuse";
+	/** `computer.blockSystemInput`: refuse actions requesting foreground
+	 *  (system) input delivery instead of running them. */
+	blockSystemInput?: boolean;
 	/** Host-registered application catalogue provider, when one replaced the
 	 *  worker's built-in source for this run. */
 	applicationProvider?: string | null;

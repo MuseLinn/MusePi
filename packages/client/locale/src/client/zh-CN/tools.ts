@@ -786,6 +786,16 @@ export const tools = {
 	"tools.extPluginComponentsDesc":
 		"组件仅在父插件启用时可独立启停：工具组件禁用后从 agent 工具集移除，语音引擎组件禁用后从模型目录与转写/朗读路径移除，终端后端组件禁用后从 provider 解析链移除，文件后端组件禁用后对应工具族从工具集移除、索引停止扫描。",
 	"tools.extComponentCount": "组件 ×{count}",
+	"tools.extComponentsSummary": "共 {total} 个 · {running} 运行中 · {stopped} 已停用",
+	"ext builtin computer component computer-service": "桌面工具服务",
+	"ext builtin computer component computer-service desc":
+		"工具注册与执行桌面脚本的 supervisor/worker 配对；上方插件总开关即本组件开关。",
+	"ext builtin computer component computer-backend": "原生桌面后端",
+	"ext builtin computer component computer-backend desc": "pi-natives 桌面后端（截图、后台输入、无障碍树）。",
+	"ext builtin computer component computer-preview": "桌面预览小窗",
+	"ext builtin computer component computer-preview desc": "画中画桌面预览（ComputerViewerPip 与旁路帧）。",
+	"ext builtin computer component computer-glow": "屏幕辉光提示",
+	"ext builtin computer component computer-glow desc": "全屏辉光 overlay 链（目标描边、虚拟指针、状态徽章）。",
 	"tools.extComponentDenied": "已被组件黑名单禁用",
 	"tools.extComponentParentDisabled": "父插件已停用；组件选择已保留，启用父插件后恢复。",
 	"tools.extPluginDetails": "插件详情",

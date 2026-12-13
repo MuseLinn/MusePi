@@ -87,6 +87,8 @@ export interface Extension {
 	experimental?: boolean;
 	/** 清单声明的图标：emoji、文字字形或 http(s)/file URI。 */
 	icon?: string;
+	/** 清单声明的详情 banner 图 file:// URL（包内相对路径绝对化后）。 */
+	banner?: string;
 	/** 只在 Agent 预设里按会话提供（persona 包）：不构成独立的用户启停面。 */
 	presetOnly?: boolean;
 	/** Owns 包身份（package.json name + 包目录）：GUI 按它把同包模块收进一个包行。 */

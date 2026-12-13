@@ -250,4 +250,92 @@ describe("readExtensionPluginMeta", () => {
 		expect(meta).not.toBeNull();
 		expect(meta!.fields.map(f => f.key)).toEqual(["legacy"]);
 	});
+
+	describe("component declarations", () => {
+		test("parses label/icon/packageName and absolutizes artwork icons", async () => {
+			const entry = await writeExtension({
+				"index.ts": "export default {}",
+				"package.json": JSON.stringify({
+					name: "comp-ext",
+					musepi: {
+						components: [
+							{
+								id: "svc",
+								label: "Service",
+								description: "Does things",
+								icon: "./svc.svg",
+								packageName: "musepi-svc",
+							},
+							{ id: "bare" },
+						],
+					},
+				}),
+				"svc.svg": "<svg/>",
+			});
+			const meta = await readExtensionPluginMeta(entry);
+			expect(meta?.components).toHaveLength(2);
+			const [svc, bare] = meta!.components!;
+			expect(svc).toMatchObject({
+				id: "svc",
+				label: "Service",
+				description: "Does things",
+				packageName: "musepi-svc",
+			});
+			expect(svc!.icon).toContain("svc.svg");
+			expect(svc!.icon!.startsWith("file:")).toBe(true);
+			// Declaration without the new fields keeps today's degraded shape.
+			expect(bare).toEqual({ id: "bare" });
+		});
+
+		test("drops a traversing component icon but keeps the component", async () => {
+			const entry = await writeExtension({
+				"index.ts": "export default {}",
+				"package.json": JSON.stringify({
+					name: "comp-ext",
+					musepi: { components: [{ id: "svc", icon: "../outside.svg" }] },
+				}),
+			});
+			const meta = await readExtensionPluginMeta(entry);
+			expect(meta?.components).toEqual([{ id: "svc" }]);
+		});
+	});
+
+	describe("banner declaration", () => {
+		async function withBanner(banner: unknown, files: Record<string, string> = {}): Promise<string | undefined> {
+			const entry = await writeExtension({
+				"index.ts": "export default {}",
+				"package.json": JSON.stringify({ name: "banner-ext", musepi: { banner } }),
+				...files,
+			});
+			return (await readExtensionPluginMeta(entry))?.banner;
+		}
+
+		test("resolves an in-package SVG to a file URL", async () => {
+			const banner = await withBanner("./banner.svg", { "banner.svg": "<svg/>" });
+			expect(banner).toContain("banner.svg");
+			expect(banner!.startsWith("file:")).toBe(true);
+		});
+
+		test("rejects traversal, absolute, URL, and missing banners", async () => {
+			// A real file one level above the package root: existence alone must
+			// not admit it — containment is the guard under test.
+			const outside = path.join(path.dirname(dir), `banner-outside-${process.pid}.svg`);
+			await fs.writeFile(outside, "<svg/>");
+			try {
+				expect(await withBanner(`../${path.basename(outside)}`, { "banner.svg": "<svg/>" })).toBeUndefined();
+			} finally {
+				await fs.rm(outside, { force: true });
+			}
+			expect(await withBanner("/etc/hosts.svg")).toBeUndefined();
+			expect(await withBanner("https://example.com/banner.svg")).toBeUndefined();
+			expect(await withBanner("./missing.svg")).toBeUndefined();
+			expect(await withBanner("./notes.txt", { "notes.txt": "hi" })).toBeUndefined();
+		});
+
+		test("rejects PNG banners over 200KB", async () => {
+			const big = "x".repeat(200 * 1024 + 1);
+			expect(await withBanner("./banner.png", { "banner.png": big })).toBeUndefined();
+			expect(await withBanner("./banner.png", { "banner.png": "tiny" })).toContain("banner.png");
+		});
+	});
 });
