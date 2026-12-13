@@ -1,12 +1,14 @@
 /**
- * Settings → 语音 strings contributed by the desktop shell. The core
- * translation map lives in client-core (a frozen dependency of this
- * package), so new voice-settings copy registers here at module load via
- * `registerTranslations` — the same runtime seam plugins use. Keys are the
- * English source sentences; the zh-CN overlay maps them to Chinese and the
- * en-US overlay pins the source so both locales resolve identically to the
- * core map's contract (a missing en entry would still fall back to the key,
- * the registration just makes it explicit).
+ * Voice strings the host dictionaries do not carry yet.
+ *
+ * The core translation map lives in client-core (a frozen dependency of this
+ * package); keys the host dictionaries already define resolve there, so this
+ * overlay registers ONLY the keys they lack — for zh-CN the translation, for
+ * en-US the proper English copy where the bare key would read wrong.
+ * Registration order cannot shadow host copy: lookup checks overlays before
+ * the base map, so a key present in both would freeze the overlay's value
+ * (that is how "voice plugin enable" once rendered its raw key in English
+ * while the host dictionary already said "Enable voice plugin").
  *
  * Import this file for side effects from the voice settings section.
  */
@@ -23,17 +25,12 @@ const zhVoice = {
 	"SoTA English & code narration — no Chinese": "英文/代码朗读天花板，不支持中文",
 	"Mandarin narration with mixed zh/en": "普通话朗读，中英混合",
 	Lightweight: "轻量",
-	"Multilingual · default": "多语言 · 默认",
 	"99 languages": "99 语言",
-	"SoTA · EN/EU only": "SoTA · 英文/欧语",
-	"Chinese-optimized · zh/en": "中文优化 · 中英混合",
 	"English-first": "英文优先",
 	Chinese: "中文",
 	"downloads automatically when selected": "选中后自动下载",
 	voice: "音色",
-	"voice settings": "语音",
 	"Listening… speak now": "聆听中…请说话",
-	"voice test preview": "语音测试",
 	"Test dictation and read-aloud in the simulated conversation below: press the mic in the input and speak — the transcript lands as a user message; press the read-aloud button on the reply to hear voice output.":
 		"在下方模拟会话中测试：点击输入框上的麦克风说话，转写结果会作为用户消息出现在预览里；点击回复旁的朗读按钮试听语音输出。",
 	// ── 插件详情弹层（stt / tts 包）字段与组件文案：键即
@@ -44,7 +41,6 @@ const zhVoice = {
 	"End-of-speech pause (ms)": "停顿判定（毫秒）",
 	"Submit trigger": "提交触发",
 	"Read-aloud model": "朗读模型",
-	Voice: "音色",
 	"Playback rate": "朗读速率",
 	"Content preparation": "朗读内容",
 	"Auto read new replies": "自动朗读新回复",
@@ -66,33 +62,21 @@ const zhVoice = {
 	"On release (2+ words)": "松开时（2 词以上）",
 	"On complete sentence": "完整句子后",
 	"Say “submit”": "说「submit」",
-	"Raw text": "原文",
-	"Sanitized (no code/markdown)": "净化（去代码/Markdown）",
-	Summarized: "精简（前两句）",
-	"ext builtin stt component whisper": "Whisper 引擎",
 	"Whisper tiers (Fast / Balanced / Turbo) on the transformers.js engine.":
 		"transformers.js 引擎上的 Whisper 档位（Fast / Balanced / Turbo）。",
-	"ext builtin stt component sensevoice": "SenseVoice 引擎",
 	"SenseVoiceSmall (INT8) on sherpa-onnx — the Chinese-optimized tier.":
 		"sherpa-onnx 上的 SenseVoiceSmall（INT8）——中文优化档。",
-	"ext builtin stt component parakeet": "Parakeet 引擎",
 	"NVIDIA Parakeet TDT v3 on sherpa-onnx — English/European SoTA tier.":
 		"sherpa-onnx 上的 NVIDIA Parakeet TDT v3——英文/欧语 SoTA 档。",
-	"ext builtin tts component kokoro": "Kokoro 引擎",
 	"Kokoro-82M neural TTS on kokoro-js — English-first, multi-voice.":
 		"kokoro-js 上的 Kokoro-82M 神经 TTS——英文优先、多音色。",
-	"ext builtin tts component melotts-zh": "MeloTTS 引擎",
 	"MeloTTS 中文 on sherpa-onnx — Mandarin + mixed zh/en, single speaker.":
 		"sherpa-onnx 上的 MeloTTS 中文——普通话 + 中英混合，单发音人。",
 	"voice stt plugin disabled": "语音识别由插件「语音输入」提供，当前已停用。",
 	"voice tts plugin disabled": "朗读播报由插件「语音播报」提供，当前已停用。",
-	"voice plugin disabled hint": "启用后以下配置与测试即可使用；也可以在能力中心管理全部插件。",
-	"voice plugin enable": "启用插件",
 	"Voice enrollment": "声纹录入",
 	"Voice ready": "声纹已就绪",
 	"Voice profile ready": "声纹已录制，语种识别会用它与你的声音比对。",
-	"Your voice": "我的声纹",
-	"Only your voiceprint is stored on this device.": "仅在本机保存声纹向量，不保存原始录音。",
 	"Microphone unavailable": "麦克风不可用",
 	"Try that phrase again": "请再读一遍这句话",
 	"Try the verification again": "请重新验证",
@@ -101,8 +85,6 @@ const zhVoice = {
 	Finish: "完成",
 	Start: "开始",
 	Continue: "继续",
-	"Re-enroll": "重新录入",
-	"Enroll voice": "录入声纹",
 	"Delete model": "删除模型",
 	"Delete this local model and free its disk space?": "删除这个本地模型并释放磁盘空间？",
 	"Clear ideas sound better when I say them aloud.": "清晰的思路，在说出来时会更加明朗。",
@@ -148,59 +130,12 @@ const zhVoice = {
 	"Start and stop with separate presses, or hold the shortcut while speaking (Windows).":
 		"按一次开始、再按一次结束，或按住快捷键说话并在松开时结束（Windows）。",
 	"Hold-to-talk is only supported on Windows.": "按住说话目前仅支持 Windows。",
-	"Streaming preview": "流式试听",
-	"Stop streaming preview": "停止试听",
-	"How the read-aloud settings fit together": "朗读设置如何配合",
-	"read aloud dependency hint":
-		"「自动朗读新回复」决定回复生成时是否出声；「语音朗读模式」只作用于自动朗读，手动点消息上的朗读按钮始终读那一条。「朗读内容」先决定保留、净化或精简文本；开启「增强语音速写」后会先用 @tiny 模型把文本改写成口语，模型不可用再回退到前一项的处理。「朗读模型」与「本地 TTS 声音」服务桌面朗读和本地 TTS 后端；「文字转语音提供商」只影响 tts 工具生成音频文件。",
-	"Dictation processing steps": "听写处理步骤",
-	"Runs in order on every finished dictation, top to bottom.": "每次听写定稿后自上而下执行。",
-	"Clean up fillers": "清理口头语",
-	"Remove fillers (嗯/呃/um), immediate repeats, and simple self-corrections (不对…).":
-		"移除填充词（嗯/呃/um）、紧邻重复与简单自我纠正（不对……）。",
-	"Word replacements": "替换词",
-	"One per line: heard text => replacement text. Applied after cleanup.":
-		"每行一条：听写文本 => 替换文本。在清理之后应用。",
-	"Auto-enhance dictation": "自动增强听写",
-	"Rewrite the result with the session model. Numbers, code, and very short text skip; failures keep the original.":
-		"用会话模型改写结果。纯数字、代码与极短文本跳过，失败保留原文。",
-	"Try it": "试一试",
-	"Type a sample sentence to preview steps 1–2. Auto-enhance runs in the composer with the session model, so it is not previewed here.":
-		"输入一句样例预览第 1–2 步。自动增强在输入框里用会话模型执行，这里不预览。",
-	"Um, put it on Tuesday, no, Wednesday": "嗯，放到周二，不对，周三",
 	Result: "结果",
-	Cleaned: "已清理",
-	Enhanced: "已增强",
-	"replacements applied": "处替换",
 	"Copy raw text": "复制原文",
-	Copied: "已复制",
-	"Dictation history": "听写历史",
-	"Search history": "搜索历史",
-	"No dictations yet": "还没有听写记录",
-	"No matches": "没有匹配的记录",
-	"just now": "刚刚",
-	"1 day": "1 天",
-	"7 days": "7 天",
-	"30 days": "30 天",
-	Forever: "永久",
-	"History retention (days)": "历史保留（天）",
-	"History is off — finished dictations are not kept.": "听写历史已关闭，定稿不会被保留。",
-	"Speech model": "语音模型",
-	"Processing time": "处理耗时",
-	"Audio length": "音频时长",
-	Pipeline: "后处理",
-	Source: "来源",
-	Copy: "复制",
-	Delete: "删除",
-	"Clear history": "清空历史",
-	"Clear all history?": "清空全部历史？",
 	"Correction suggestion": "修改建议",
 	"Add as replacement": "加入替换表",
 	Dismiss: "忽略",
 	"Confirm delete": "确认删除",
-	"Add pair": "添加替换",
-	"Replacement (empty deletes)": "替换为（留空则删除）",
-	"Heard text": "听写文本",
 	"Hold the shortcut while speaking; release to transcribe and paste.": "按住快捷键说话，松开即转写并粘贴。",
 	"Press the shortcut once to start, press it again to finish.": "按一次快捷键开始，再按一次结束。",
 	Tap: "点按",
@@ -222,222 +157,31 @@ const zhVoice = {
 
 registerTranslations("zh-CN", zhVoice);
 
-// en-US overlay: identity map — the t() fallback already returns the key, this
-// just makes the registration symmetrical with the zh-CN overlay above.
-// `satisfies` pins key parity: a zh key without an en entry (or vice versa)
-// is a compile error, same contract the peer-client domain files enforce.
+// en-US overlay: only the proper English copy the host dictionary lacks.
+// Identity entries are pointless here — t() falls back to the key itself —
+// and harmful where the host has since gained real copy ("voice plugin
+// enable" rendered its raw key while the host said "Enable voice plugin").
 registerTranslations("en-US", {
-	"speech recognition model": "speech recognition model",
-	"speech synthesis model": "speech synthesis model",
-	"Lightweight and fast — best for quick English notes": "Lightweight and fast — best for quick English notes",
-	"Balanced default — multilingual, Chinese included": "Balanced default — multilingual, Chinese included",
-	"Widest language coverage — larger download, slower": "Widest language coverage — larger download, slower",
-	"Top accuracy for English & European speech — no Chinese": "Top accuracy for English & European speech — no Chinese",
-	"Chinese-optimized — Mandarin, Cantonese & mixed zh/en": "Chinese-optimized — Mandarin, Cantonese & mixed zh/en",
-	"SoTA English & code narration — no Chinese": "SoTA English & code narration — no Chinese",
-	"Mandarin narration with mixed zh/en": "Mandarin narration with mixed zh/en",
-	Lightweight: "Lightweight",
-	"Multilingual · default": "Multilingual · default",
-	"99 languages": "99 languages",
-	"SoTA · EN/EU only": "SoTA · EN/EU only",
-	"Chinese-optimized · zh/en": "Chinese-optimized · zh/en",
-	"English-first": "English-first",
-	Chinese: "Chinese",
-	"downloads automatically when selected": "downloads automatically when selected",
 	voice: "Voice",
-	"voice settings": "Voice Settings",
-	"Listening… speak now": "Listening… speak now",
-	"voice test preview": "voice test preview",
-	"Test dictation and read-aloud in the simulated conversation below: press the mic in the input and speak — the transcript lands as a user message; press the read-aloud button on the reply to hear voice output.":
-		"Test dictation and read-aloud in the simulated conversation below: press the mic in the input and speak — the transcript lands as a user message; press the read-aloud button on the reply to hear voice output.",
-	"Recognition model": "Recognition model",
-	"Recognition language hint": "Recognition language hint",
-	"End-of-speech pause (ms)": "End-of-speech pause (ms)",
-	"Submit trigger": "Submit trigger",
-	"Read-aloud model": "Read-aloud model",
-	Voice: "Voice",
-	"Playback rate": "Playback rate",
-	"Content preparation": "Content preparation",
-	"Auto read new replies": "Auto read new replies",
-	"Recognition language hint; empty = auto-detect (recommended for mixed zh/en).":
-		"Recognition language hint; empty = auto-detect (recommended for mixed zh/en).",
-	"How long of a pause counts as the end of dictation (milliseconds).":
-		"How long of a pause counts as the end of dictation (milliseconds).",
-	"When dictation auto-submits: never / on release (2+ words) / release with complete sentence / say-submit.":
-		"When dictation auto-submits: never / on release (2+ words) / release with complete sentence / say-submit.",
-	"On-device speech model: Whisper small (default, multilingual, Chinese-ready), SenseVoiceSmall (zh/yue-optimized, INT8), Parakeet v3 (English/European top tier, no Chinese).":
-		"On-device speech model: Whisper small (default, multilingual, Chinese-ready), SenseVoiceSmall (zh/yue-optimized, INT8), Parakeet v3 (English/European top tier, no Chinese).",
-	"Playback rate for local TTS — 0.8x is common for reading aloud.":
-		"Playback rate for local TTS — 0.8x is common for reading aloud.",
-	"How the reply is prepared before synthesis: raw / sanitized (strip code & markdown) / summarized.":
-		"How the reply is prepared before synthesis: raw / sanitized (strip code & markdown) / summarized.",
-	"Automatically read aloud new assistant replies.": "Automatically read aloud new assistant replies.",
-	"Local neural TTS model: Kokoro-82M (English-first, multi-voice) or MeloTTS-zh (Mandarin / mixed zh-en).":
-		"Local neural TTS model: Kokoro-82M (English-first, multi-voice) or MeloTTS-zh (Mandarin / mixed zh-en).",
-	"Voice id for the local TTS backend (per-model voice list).":
-		"Voice id for the local TTS backend (per-model voice list).",
-	"Submit manually": "Submit manually",
-	"On release (2+ words)": "On release (2+ words)",
-	"On complete sentence": "On complete sentence",
-	"Say “submit”": "Say “submit”",
-	"Raw text": "Raw text",
-	"Sanitized (no code/markdown)": "Sanitized (no code/markdown)",
-	Summarized: "Condensed (first two sentences)",
-	"ext builtin stt component whisper": "ext builtin stt component whisper",
-	"Whisper tiers (Fast / Balanced / Turbo) on the transformers.js engine.":
-		"Whisper tiers (Fast / Balanced / Turbo) on the transformers.js engine.",
-	"ext builtin stt component sensevoice": "ext builtin stt component sensevoice",
-	"SenseVoiceSmall (INT8) on sherpa-onnx — the Chinese-optimized tier.":
-		"SenseVoiceSmall (INT8) on sherpa-onnx — the Chinese-optimized tier.",
-	"ext builtin stt component parakeet": "ext builtin stt component parakeet",
-	"NVIDIA Parakeet TDT v3 on sherpa-onnx — English/European SoTA tier.":
-		"NVIDIA Parakeet TDT v3 on sherpa-onnx — English/European SoTA tier.",
-	"ext builtin tts component kokoro": "ext builtin tts component kokoro",
-	"Kokoro-82M neural TTS on kokoro-js — English-first, multi-voice.":
-		"Kokoro-82M neural TTS on kokoro-js — English-first, multi-voice.",
-	"ext builtin tts component melotts-zh": "ext builtin tts component melotts-zh",
-	"MeloTTS 中文 on sherpa-onnx — Mandarin + mixed zh/en, single speaker.":
-		"MeloTTS 中文 on sherpa-onnx — Mandarin + mixed zh/en, single speaker.",
-	"voice stt plugin disabled": "voice stt plugin disabled",
-	"voice tts plugin disabled": "voice tts plugin disabled",
-	"voice plugin disabled hint": "voice plugin disabled hint",
-	"voice plugin enable": "voice plugin enable",
-	"Voice enrollment": "Voice enrollment",
-	"Voice ready": "Voice ready",
 	"Voice profile ready": "Voiceprint enrolled — language detection compares it against your voice.",
-	"Your voice": "Your voice",
-	"Only your voiceprint is stored on this device.": "Only your voiceprint is stored on this device.",
-	"Microphone unavailable": "Microphone unavailable",
-	"Try that phrase again": "Try that phrase again",
-	"Try the verification again": "Try the verification again",
-	"Delete voiceprint": "Delete voiceprint",
-	Cancel: "Cancel",
-	Finish: "Finish",
-	Start: "Start",
-	Continue: "Continue",
-	"Re-enroll": "Re-enroll",
-	"Enroll voice": "Enroll voice",
-	"Delete model": "Delete model",
-	"Delete this local model and free its disk space?": "Delete this local model and free its disk space?",
-	"Clear ideas sound better when I say them aloud.": "Clear ideas sound better when I say them aloud.",
-	"The quiet morning light moves across my desk.": "The quiet morning light moves across my desk.",
-	"Every small improvement makes the tool more useful.": "Every small improvement makes the tool more useful.",
-	"I can speak naturally without rushing my words.": "I can speak naturally without rushing my words.",
-	"This last sentence confirms that my voice is ready.": "This last sentence confirms that my voice is ready.",
-	Microphone: "Microphone",
-	"Check microphone": "Check microphone",
-	"Checking microphone…": "Checking microphone…",
 	"Microphone permission not checked": "Permission not checked yet; the check asks for microphone access once.",
 	"Microphone permission granted": "Microphone permission granted.",
 	"Microphone ready": "Microphone ready; permission confirmed.",
 	"Microphone permission denied": "Microphone permission denied. Allow access in system settings, then retry.",
 	"No microphone available": "No microphone available. Check the device connection.",
-	"Microphone level": "Microphone level",
-	Recheck: "Recheck",
-	Recommended: "Recommended",
 	"Recommended for Chinese interface":
 		"Recommended for Chinese interfaces: optimized for Mandarin, Cantonese, and mixed Chinese-English speech.",
 	"Recommended for multilingual input":
 		"Recommended for multilingual input: balances accuracy, download size, and speed.",
-	"Checking recognition model…": "Checking recognition model…",
 	"Recognition model required": "First-time voice input needs {model}; recognition works offline afterwards.",
 	"Speech model ready": "Speech model ready: {model}.",
-	"Download recognition model": "Download recognition model",
 	"Downloading recognition model": "Downloading recognition model: {model}",
 	"Recognition model download failed": "Recognition model download failed. Check your network and retry.",
 	"Recognition model status unavailable": "Recognition model status is unavailable right now.",
 	"Voice setup can be finished later": "You can skip this step and finish later under Settings → Voice.",
-	"Preparing microphone…": "Preparing microphone…",
-	"Listening — read at your natural pace": "Listening — read at your natural pace",
-	"Processing this clip…": "Processing this clip…",
-	"Clip accepted": "Clip accepted",
-	"Voice enrolled": "Voice enrolled",
-	"Read one new phrase to verify your voice": "Read one new phrase to verify your voice",
 	"Read this phrase aloud": "Read this phrase at your natural pace",
-	"Ready when you are": "Ready when you are",
-	"Try again": "Try again",
 	"all speech engines disabled hint":
 		"All engines for this unit are disabled in the plugin's component settings — no model to pick; re-enable the component in the capability center.",
-	"Trigger mode": "Trigger mode",
-	"Press twice": "Press twice",
-	"Hold to talk": "Hold to talk",
-	"Start and stop with separate presses, or hold the shortcut while speaking (Windows).":
-		"Start and stop with separate presses, or hold the shortcut while speaking (Windows).",
-	"Hold-to-talk is only supported on Windows.": "Hold-to-talk is only supported on Windows.",
-	"Streaming preview": "Streaming preview",
-	"Stop streaming preview": "Stop streaming preview",
-	"How the read-aloud settings fit together": "How the read-aloud settings fit together",
-	"read aloud dependency hint":
-		"Auto-read decides whether replies are spoken as they are generated; read-aloud scope only applies to auto-read — clicking the read-aloud button on a message always speaks that message. Read content decides whether text is kept, cleaned or condensed; with Enhanced Speech Rewriting on, the @tiny model first rewrites the text into spoken prose and falls back to that cleaning when the model is unavailable. The local model and local TTS voice serve desktop read-aloud and the local TTS backend; Text-to-Speech Provider only affects audio files produced by the tts tool.",
-	"Dictation processing steps": "Dictation processing steps",
-	"Runs in order on every finished dictation, top to bottom.":
-		"Runs in order on every finished dictation, top to bottom.",
-	"Clean up fillers": "Clean up fillers",
-	"Remove fillers (嗯/呃/um), immediate repeats, and simple self-corrections (不对…).":
-		"Remove fillers (嗯/呃/um), immediate repeats, and simple self-corrections (不对…).",
-	"Word replacements": "Word replacements",
-	"One per line: heard text => replacement text. Applied after cleanup.":
-		"One per line: heard text => replacement text. Applied after cleanup.",
-	"Auto-enhance dictation": "Auto-enhance dictation",
-	"Rewrite the result with the session model. Numbers, code, and very short text skip; failures keep the original.":
-		"Rewrite the result with the session model. Numbers, code, and very short text skip; failures keep the original.",
-	"Try it": "Try it",
-	"Type a sample sentence to preview steps 1–2. Auto-enhance runs in the composer with the session model, so it is not previewed here.":
-		"Type a sample sentence to preview steps 1–2. Auto-enhance runs in the composer with the session model, so it is not previewed here.",
-	"Um, put it on Tuesday, no, Wednesday": "Um, put it on Tuesday, no, Wednesday",
-	Result: "Result",
-	Cleaned: "Cleaned",
-	Enhanced: "Enhanced",
-	"replacements applied": "replacements applied",
-	"Copy raw text": "Copy raw text",
-	Copied: "Copied",
-	"Dictation history": "Dictation history",
-	"Search history": "Search history",
-	"No dictations yet": "No dictations yet",
-	"No matches": "No matches",
-	"just now": "just now",
-	"1 day": "1 day",
-	"7 days": "7 days",
-	"30 days": "30 days",
-	Forever: "Forever",
-	"History retention (days)": "History retention (days)",
-	"History is off — finished dictations are not kept.": "History is off — finished dictations are not kept.",
-	"Speech model": "Speech model",
-	"Processing time": "Processing time",
-	"Audio length": "Audio length",
-	Pipeline: "Pipeline",
-	Source: "Source",
-	Copy: "Copy",
-	Delete: "Delete",
-	"Clear history": "Clear history",
-	"Clear all history?": "Clear all history?",
-	"Correction suggestion": "Correction suggestion",
-	"Add as replacement": "Add as replacement",
-	Dismiss: "Dismiss",
-	"Confirm delete": "Confirm delete",
-	"Add pair": "Add pair",
-	"Replacement (empty deletes)": "Replacement (empty deletes)",
-	"Heard text": "Heard text",
-	"Hold the shortcut while speaking; release to transcribe and paste.":
-		"Hold the shortcut while speaking; release to transcribe and paste.",
-	"Press the shortcut once to start, press it again to finish.":
-		"Press the shortcut once to start, press it again to finish.",
-	Tap: "Tap",
-	Hold: "Hold",
-	"Double-tap": "Double-tap",
-	"Hold or double-tap": "Hold or double-tap",
-	"Double-tap the shortcut to start hands-free, tap again to finish.":
-		"Double-tap the shortcut to start hands-free, tap again to finish.",
-	"Hold to talk, or double-tap to talk hands-free; tap again to finish.":
-		"Hold to talk, or double-tap to talk hands-free; tap again to finish.",
-	"Hold and double-tap triggers are only supported on Windows.":
-		"Hold and double-tap triggers are only supported on Windows.",
-	"Hold and double-tap triggers need Windows, macOS, or Linux (X11).":
-		"Hold and double-tap triggers need Windows, macOS, or Linux (X11).",
-	"macOS needs Input Monitoring permission for hold triggers (System Settings → Privacy & Security).":
-		"macOS needs Input Monitoring permission for hold triggers (System Settings → Privacy & Security).",
-	"Hold triggers need an X11 session; on Wayland the shortcut falls back to tap.":
-		"Hold triggers need an X11 session; on Wayland the shortcut falls back to tap.",
 	"dictation-start": "Dictation start",
 	"dictation-stop": "Dictation stop",
-} as const satisfies Record<keyof typeof zhVoice, string>);
+});

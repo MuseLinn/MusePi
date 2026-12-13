@@ -1,6 +1,6 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, describe, expect, test } from "bun:test";
-import { setLocale } from "@musepi/client-core";
+import { setLocale, t, tLoose } from "@musepi/client-core";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { GlobalDictationSettings } from "../src/plugins/settings-voice/global-dictation";
@@ -373,13 +373,27 @@ describe("voice settings schema", () => {
 		expect(host.textContent).not.toContain("Vocalization");
 		expect(host.textContent).not.toContain("语音转文字");
 		const enableButtons = [...host.querySelectorAll<HTMLButtonElement>("button")].filter(button =>
-			button.textContent?.includes("启用插件"),
+			button.textContent?.includes("启用语音插件"),
 		);
 		expect(enableButtons).toHaveLength(2);
 		act(() => enableButtons[0]?.click());
 		expect(fake.calls("extensions.setEnabled")).toEqual([{ id: "stt", enabled: true }]);
 		act(() => root.unmount());
 		host.remove();
+	});
+
+	test("host dictionary copy wins where the voice overlay used to shadow it", () => {
+		try {
+			setLocale("en-US");
+			expect(t("voice plugin enable")).toBe("Enable voice plugin");
+			setLocale("zh-CN");
+			expect(t("voice plugin enable")).toBe("启用语音插件");
+			// Keys the host dictionary lacks still resolve from the retained
+			// overlay (this file imports i18n-voice at module load).
+			expect(tLoose("speech recognition model")).toBe("语音识别模型");
+		} finally {
+			setLocale("zh-CN");
+		}
 	});
 });
 
@@ -437,7 +451,7 @@ describe("streaming read-aloud preview", () => {
 			),
 		);
 		const button = host.querySelector<HTMLButtonElement>("button")!;
-		expect(button.getAttribute("aria-label")).toBe("流式试听");
+		expect(button.getAttribute("aria-label")).toBe("流式预览");
 		act(() => button.click());
 		await act(async () => {
 			await new Promise(resolve => setTimeout(resolve, 120));
