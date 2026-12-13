@@ -70,131 +70,154 @@ let slotOwnerSeq = 0;
 
 /** Built-in views, one module per action family. They register exactly like
  *  extension views — the import list above is the built-in contribution set. */
-const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
-	agnes_video_gen: agnesVideoGenRenderer,
-	ask: askRenderer,
-	ast_edit: astEditRenderer,
-	ast_grep: astGrepRenderer,
-	bash: bashRenderer,
-	board: boardRenderer,
-	browser: browserRenderer,
-	puppeteer: browserRenderer,
-	computer: computerRenderer,
-	debug: debugRenderer,
-	edit: editRenderer,
-	apply_patch: editRenderer,
-	eval: evalRenderer,
-	js: evalRenderer,
-	python: evalRenderer,
-	notebook: evalRenderer,
-	cordis_define: pluginsRenderer,
-	cordis_inspect: pluginsRenderer,
-	cordis_inspect_list: pluginsRenderer,
-	cordis_inspect_query: pluginsRenderer,
-	cordis_inspect_self: pluginsRenderer,
-	cordis_run: pluginsRenderer,
-	cordis_stop: pluginsRenderer,
-	cordis_undefine: pluginsRenderer,
-	ext_define: pluginsRenderer,
-	ext_inspect: pluginsRenderer,
-	ext_run: pluginsRenderer,
-	ext_stop: pluginsRenderer,
-	ext_undefine: pluginsRenderer,
-	extension_load: pluginsRenderer,
-	extension_reload: pluginsRenderer,
-	extension_rollback: pluginsRenderer,
-	extension_status: pluginsRenderer,
-	extension_validate: pluginsRenderer,
-	extensions_list: pluginsRenderer,
-	fetch: fetchRenderer,
-	glob: globRenderer,
-	find: globRenderer,
-	generate_image: generateImageRenderer,
-	github: githubRenderer,
-	goal: goalRenderer,
-	inspect_image: inspectImageRenderer,
-	// The peer tools, one verb each; `peerToolRenderer` maps the name back to the
-	// `op` the messaging card reads.
-	send_message: peerToolRenderer,
-	list_agents: peerToolRenderer,
-	check_inbox: peerToolRenderer,
-	// Hub-era name: transcripts recorded before the peer split carry
-	// `irc` with an explicit `op`; the messaging renderer reads that shape.
-	irc: ircRenderer,
-	// The bot team's verbs, one card: discovery, creation, group posting and
-	// the private message/profile pair that predates them.
-	manage_bot_profile: botTeamRenderer,
-	message_bot: botTeamRenderer,
-	list_bots: botTeamRenderer,
-	create_bot: botTeamRenderer,
-	create_group: botTeamRenderer,
-	update_group: botTeamRenderer,
-	group_todo: botTeamRenderer,
-	group_task: botTeamRenderer,
-	read_group_chat: botTeamRenderer,
-	delete_bot: botTeamRenderer,
-	archive_bot: botTeamRenderer,
-	delete_group: botTeamRenderer,
-	leave_group: botTeamRenderer,
-	list_bot_templates: botTeamRenderer,
-	post_to_group: botTeamRenderer,
-	list_bot_models: botTeamRenderer,
-	update_bot: botTeamRenderer,
-	delegate_bot: botTeamRenderer,
-	check_work: botTeamRenderer,
-	cancel_work: botTeamRenderer,
-	ask_delegator: botTeamRenderer,
-	answer_work: botTeamRenderer,
-	abandon_work: botTeamRenderer,
-	resume_work: botTeamRenderer,
-	stop_bot: botTeamRenderer,
-	// The job tools, one verb each; same card.
-	job_list: jobRenderer,
-	job_kill: jobRenderer,
-	job_output: jobRenderer,
-	// Hub-era names (job.tsx aliases): recorded calls carry `op`/`poll`/
-	// `cancel` arg shapes the renderer still reads.
-	job: jobRenderer,
-	await: jobRenderer,
-	poll: jobRenderer,
-	cancel_job: jobRenderer,
-	// Process supervision is generic by design: its details are launch-shaped, not
-	// messaging-shaped.
-	process: genericRenderer,
-	lsp: lspRenderer,
-	learn: learnRenderer,
-	recall: recallRenderer,
-	reflect: reflectRenderer,
-	retain: retainRenderer,
-	read: readRenderer,
-	report_tool_issue: reportToolIssueRenderer,
-	schedule_task: scheduleTaskRenderer,
-	resolve: resolveRenderer,
-	reject: resolveRenderer,
-	propose: resolveRenderer,
-	grep: grepRenderer,
-	search: grepRenderer,
-	select_tools: selectToolsRenderer,
-	task: taskRenderer,
-	knowledge: knowledgeRenderer,
-	notify_user: notifyUserRenderer,
-	plugin_manager: pluginManagerRenderer,
-	plugin_market: pluginManagerRenderer,
-	present: presentRenderer,
-	todo: todoRenderer,
-	vibe_spawn: vibeRenderer,
-	vibe_send: vibeRenderer,
-	vibe_wait: vibeRenderer,
-	vibe_kill: vibeRenderer,
-	vibe_list: vibeRenderer,
-	web_search: webSearchRenderer,
-	write: writeRenderer,
-	widget: widgetRenderer,
-	yield: yieldRenderer,
-};
+function makeBuiltinToolViews(): Readonly<Record<string, ToolRenderer>> {
+	return {
+		agnes_video_gen: agnesVideoGenRenderer,
+		ask: askRenderer,
+		ast_edit: astEditRenderer,
+		ast_grep: astGrepRenderer,
+		bash: bashRenderer,
+		board: boardRenderer,
+		browser: browserRenderer,
+		puppeteer: browserRenderer,
+		computer: computerRenderer,
+		debug: debugRenderer,
+		edit: editRenderer,
+		apply_patch: editRenderer,
+		eval: evalRenderer,
+		js: evalRenderer,
+		python: evalRenderer,
+		notebook: evalRenderer,
+		cordis_define: pluginsRenderer,
+		cordis_inspect: pluginsRenderer,
+		cordis_inspect_list: pluginsRenderer,
+		cordis_inspect_query: pluginsRenderer,
+		cordis_inspect_self: pluginsRenderer,
+		cordis_run: pluginsRenderer,
+		cordis_stop: pluginsRenderer,
+		cordis_undefine: pluginsRenderer,
+		ext_define: pluginsRenderer,
+		ext_inspect: pluginsRenderer,
+		ext_run: pluginsRenderer,
+		ext_stop: pluginsRenderer,
+		ext_undefine: pluginsRenderer,
+		extension_load: pluginsRenderer,
+		extension_reload: pluginsRenderer,
+		extension_rollback: pluginsRenderer,
+		extension_status: pluginsRenderer,
+		extension_validate: pluginsRenderer,
+		extensions_list: pluginsRenderer,
+		fetch: fetchRenderer,
+		glob: globRenderer,
+		find: globRenderer,
+		generate_image: generateImageRenderer,
+		github: githubRenderer,
+		goal: goalRenderer,
+		inspect_image: inspectImageRenderer,
+		// The peer tools, one verb each; `peerToolRenderer` maps the name back to the
+		// `op` the messaging card reads.
+		send_message: peerToolRenderer,
+		list_agents: peerToolRenderer,
+		check_inbox: peerToolRenderer,
+		// Hub-era name: transcripts recorded before the peer split carry
+		// `irc` with an explicit `op`; the messaging renderer reads that shape.
+		irc: ircRenderer,
+		// The bot team's verbs, one card: discovery, creation, group posting and
+		// the private message/profile pair that predates them.
+		manage_bot_profile: botTeamRenderer,
+		message_bot: botTeamRenderer,
+		list_bots: botTeamRenderer,
+		create_bot: botTeamRenderer,
+		create_group: botTeamRenderer,
+		update_group: botTeamRenderer,
+		group_todo: botTeamRenderer,
+		group_task: botTeamRenderer,
+		read_group_chat: botTeamRenderer,
+		delete_bot: botTeamRenderer,
+		archive_bot: botTeamRenderer,
+		delete_group: botTeamRenderer,
+		leave_group: botTeamRenderer,
+		list_bot_templates: botTeamRenderer,
+		post_to_group: botTeamRenderer,
+		list_bot_models: botTeamRenderer,
+		update_bot: botTeamRenderer,
+		delegate_bot: botTeamRenderer,
+		check_work: botTeamRenderer,
+		cancel_work: botTeamRenderer,
+		ask_delegator: botTeamRenderer,
+		answer_work: botTeamRenderer,
+		abandon_work: botTeamRenderer,
+		resume_work: botTeamRenderer,
+		stop_bot: botTeamRenderer,
+		// The job tools, one verb each; same card.
+		job_list: jobRenderer,
+		job_kill: jobRenderer,
+		job_output: jobRenderer,
+		// Hub-era names (job.tsx aliases): recorded calls carry `op`/`poll`/
+		// `cancel` arg shapes the renderer still reads.
+		job: jobRenderer,
+		await: jobRenderer,
+		poll: jobRenderer,
+		cancel_job: jobRenderer,
+		// Process supervision is generic by design: its details are launch-shaped, not
+		// messaging-shaped.
+		process: genericRenderer,
+		lsp: lspRenderer,
+		learn: learnRenderer,
+		recall: recallRenderer,
+		reflect: reflectRenderer,
+		retain: retainRenderer,
+		read: readRenderer,
+		report_tool_issue: reportToolIssueRenderer,
+		schedule_task: scheduleTaskRenderer,
+		resolve: resolveRenderer,
+		reject: resolveRenderer,
+		propose: resolveRenderer,
+		grep: grepRenderer,
+		search: grepRenderer,
+		select_tools: selectToolsRenderer,
+		task: taskRenderer,
+		knowledge: knowledgeRenderer,
+		notify_user: notifyUserRenderer,
+		plugin_manager: pluginManagerRenderer,
+		plugin_market: pluginManagerRenderer,
+		present: presentRenderer,
+		todo: todoRenderer,
+		vibe_spawn: vibeRenderer,
+		vibe_send: vibeRenderer,
+		vibe_wait: vibeRenderer,
+		vibe_kill: vibeRenderer,
+		vibe_list: vibeRenderer,
+		web_search: webSearchRenderer,
+		write: writeRenderer,
+		widget: widgetRenderer,
+		yield: yieldRenderer,
+	};
+}
 
-for (const [key, renderer] of Object.entries(BUILTIN_TOOL_VIEWS)) {
-	toolViewSlots.set(key, { renderer, owner: 0 });
+/**
+ * Built-in slots install lazily, on first dispatch, not at module
+ * evaluation. The eager `Object.entries(BUILTIN_TOOL_VIEWS)` loop read every
+ * renderer binding while this module could still be mid-initialization:
+ * several tool modules reach the registry through the client-core barrel
+ * (primitives' Disclosure → DialogFrame → barrel → here), so an entry that
+ * imported a tool module first evaluated this body against a
+ * `browserRenderer` still in TDZ and crashed the whole chunk. Building the
+ * map on first use — when every import has settled — removes the
+ * evaluation-order dependency entirely.
+ */
+let builtinsInstalled = false;
+let builtinToolViewsCache: Readonly<Record<string, ToolRenderer>> | null = null;
+function builtinToolViews(): Readonly<Record<string, ToolRenderer>> {
+	builtinToolViewsCache ??= makeBuiltinToolViews();
+	return builtinToolViewsCache;
+}
+function ensureBuiltins(): void {
+	if (builtinsInstalled) return;
+	builtinsInstalled = true;
+	for (const [key, renderer] of Object.entries(builtinToolViews())) {
+		if (!toolViewSlots.has(key)) toolViewSlots.set(key, { renderer, owner: 0 });
+	}
 }
 
 function settleSlot(key: string): void {
@@ -204,7 +227,7 @@ function settleSlot(key: string): void {
 		toolViewSlots.set(key, top);
 		return;
 	}
-	const builtin = BUILTIN_TOOL_VIEWS[key];
+	const builtin = builtinToolViews()[key];
 	if (builtin !== undefined) toolViewSlots.set(key, { renderer: builtin, owner: 0 });
 	else toolViewSlots.delete(key);
 }
@@ -215,6 +238,7 @@ function settleSlot(key: string): void {
  * view), so a reloaded extension set never leaves a stale card behind.
  */
 export function registerToolViewSlot(key: string, renderer: ToolRenderer): () => void {
+	ensureBuiltins();
 	const entry = { renderer, owner: ++slotOwnerSeq };
 	const stack = toolViewStacks.get(key) ?? [];
 	stack.push(entry);
@@ -231,6 +255,7 @@ export function registerToolViewSlot(key: string, renderer: ToolRenderer): () =>
 }
 
 export function resolveToolRenderer(name: string): ToolRenderer {
+	ensureBuiltins();
 	return toolViewSlots.get(name)?.renderer ?? genericRenderer;
 }
 
@@ -293,7 +318,8 @@ export function readableToolName(name: string): string {
  *  set). The canonical sorted inventory lives in `card-tools.ts`; the registry
  *  test guards the two against drift. */
 export function builtinRendererToolNames(): string[] {
-	return Object.keys(BUILTIN_TOOL_VIEWS);
+	ensureBuiltins();
+	return Object.keys(builtinToolViews());
 }
 
 /** One restore per currently registered extension view. */
