@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
-import { AgentInfoPane } from "@musepi/client-core/src/lib/surfaces/agent-info-pane";
+import { AgentInfoPane } from "@musepi/client-ui-agents/src/client/agent-info-pane";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { RpcClient } from "../src/lib/rpc";

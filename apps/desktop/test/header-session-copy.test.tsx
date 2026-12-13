@@ -130,7 +130,7 @@ function menuItem(label: string): HTMLButtonElement {
 	const item = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-view-opt")).find(
 		button => button.textContent === label,
 	);
-	expect(item, `missing menu item ${label}` === undefined).toBe(false);
+	expect(item === undefined, `missing menu item ${label}`).toBe(false);
 	return item!;
 }
 

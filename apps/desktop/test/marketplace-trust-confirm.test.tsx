@@ -53,6 +53,9 @@ function makeRpc(entries: MarketplaceCardEntry[]): { rpc: RpcClient; requestSpy:
 			if (method === "marketplace.upgrade") return { ok: true, upgraded: [] };
 			throw new Error(`unexpected rpc: ${method} ${JSON.stringify(params)}`);
 		},
+		// The view subtree reaches the extension registry, which subscribes to
+		// the broadcast stream at mount; a stub without it crashes on mount.
+		addEventListener: () => () => {},
 	};
 	const requestSpy = spyOn(impl, "request");
 	return { rpc: impl as unknown as RpcClient, requestSpy };

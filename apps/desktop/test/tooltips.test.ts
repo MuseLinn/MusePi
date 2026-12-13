@@ -1,6 +1,7 @@
 import "./happy-dom-shim";
 import { afterEach, beforeAll, describe, expect, setSystemTime, test, vi } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { SURFACE_HIDDEN_KEY } from "@musepi/client-core/src/lib/surfaces/registry";
 import { initTooltips } from "@musepi/client-core/src/lib/tooltips";
 import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import { act, createElement } from "react";
@@ -86,6 +87,7 @@ function tooltipSize(width: number, height: number): void {
 }
 
 function renderRail(): { host: HTMLDivElement; buttons: NodeListOf<HTMLButtonElement> } {
+	localStorage.removeItem(SURFACE_HIDDEN_KEY);
 	const host = document.createElement("div");
 	host.id = "root";
 	document.body.appendChild(host);
@@ -95,9 +97,27 @@ function renderRail(): { host: HTMLDivElement; buttons: NodeListOf<HTMLButtonEle
 		root.render(
 			createElement(RightRail, {
 				rpc: null,
+				sessionId: "session-1",
+				cwd: "C:\\proj",
 				rightPanelOpen: true,
 				terminalOpen: false,
 				onSelect: () => {},
+				// Since the split, files/git/notes/trajectory/artifacts/jobs/review
+				// are plugin panel tabs: the rail only offers a surface while its
+				// contribution is available (selectPanelTabComponent gate in
+				// RightRail), and session-scoped surfaces need a sessionId. Without
+				// these the rail renders only `browser`, so the fixture never got
+				// the two anchors the tooltip contract needs. Same stub shape as
+				// right-rail-session-gating.test.tsx.
+				extTabs: [
+					{ slot: "panel.tab.files", extensionId: "fixture", code: "" },
+					{ slot: "panel.tab.git", extensionId: "fixture", code: "" },
+					{ slot: "panel.tab.notes", extensionId: "fixture", code: "" },
+					{ slot: "panel.tab.trajectory", extensionId: "fixture", code: "" },
+					{ slot: "panel.tab.artifacts", extensionId: "fixture", code: "" },
+					{ slot: "panel.tab.jobs", extensionId: "fixture", code: "" },
+					{ slot: "panel.tab.review", extensionId: "fixture", code: "" },
+				],
 			}),
 		),
 	);

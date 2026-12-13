@@ -113,7 +113,7 @@ describe("getting-started panel", () => {
 		expect(src).toContain("gui-getting-started-panel gui-liquid-glass gui-pane-thick");
 		// One face only: the capsule opts the shared shell out of its own
 		// material (`material={false}`), so no CSS override fights the base.
-		const capsule = read("apps/desktop/src/components/GettingStartedCapsule.tsx");
+		const capsule = read("packages/client/ui-conversation/src/client/GettingStartedCapsule.tsx");
 		expect(capsule).toContain("material={false}");
 		expect(read(PANEL_CSS)).not.toContain(".gui-menu-popup.gui-getting-started-popover");
 	});

@@ -27,6 +27,10 @@ interface RpcBehaviors {
 
 interface RpcStub {
 	request: RpcClient["request"];
+	// The dialog subtree reaches the extension registry, which subscribes to
+	// the broadcast stream at mount. A stub without it crashes on mount, so
+	// the stub carries the same no-op unsubscribe the other suites use.
+	addEventListener: RpcClient["addEventListener"];
 	calls: { method: string; params: unknown }[];
 }
 
@@ -84,7 +88,8 @@ function rpcStub(behaviors: RpcBehaviors = {}): RpcStub {
 				throw new Error(`unexpected rpc: ${method}`);
 		}
 	}) as RpcClient["request"];
-	return { request, calls };
+	const addEventListener = (() => () => {}) as RpcClient["addEventListener"];
+	return { request, addEventListener, calls };
 }
 
 async function flush(): Promise<void> {
@@ -107,7 +112,7 @@ async function renderDialog(
 	await act(async () => {
 		root.render(
 			createElement(RemoteAccessDialog, {
-				rpc: { request: stub.request } as RpcClient,
+				rpc: { request: stub.request, addEventListener: stub.addEventListener } as RpcClient,
 				sessionId: props.sessionId === undefined ? "session-1" : props.sessionId,
 				sessionTitle: props.sessionTitle === undefined ? "Demo" : props.sessionTitle,
 				initialScope: props.initialScope,

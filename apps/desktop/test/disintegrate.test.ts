@@ -28,7 +28,7 @@ if (!executablePath) throw new Error("No Chromium executable resolved");
 
 const bundlePath = path.resolve(import.meta.dir, "..", ".tmp", "disintegrate.bundle.js");
 await fs.promises.mkdir(path.dirname(bundlePath), { recursive: true });
-await $`bun build ${path.resolve(import.meta.dir, "../src/lib/disintegrate.ts")} --outfile ${bundlePath} --format=esm --target=browser`.quiet();
+await $`bun build ${path.resolve(import.meta.dir, "../../../packages/client-core/src/lib/disintegrate.ts")} --outfile ${bundlePath} --format=esm --target=browser`.quiet();
 const SOURCE = fs.readFileSync(bundlePath, "utf8");
 
 const browser: Browser = await puppeteer.launch({ executablePath, headless: true });

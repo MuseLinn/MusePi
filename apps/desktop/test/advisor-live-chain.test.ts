@@ -138,8 +138,11 @@ describe("顾问卡 live 父链修复(会话 01a1a5a1)", () => {
 
 		const advisor = turns.flatMap(t => t.events).find(e => e.kind === "advisor");
 		expect(advisor?.branch).toBeUndefined();
-		// 两问 + 一条顾问笔记 = 3 轮:顾问笔记按设计开启一轮(isTurnStartEntry)。
-		expect(stats.turns).toBe(3);
+		// Advisor grouping (advisorTurnStartDecision): a note landing mid-turn
+		// steers the CURRENT user turn instead of opening its own — the two
+		// user turns are the only rounds, and the note rides the second one.
+		expect(stats.turns).toBe(2);
+		expect(advisor?.turn).toBe(2);
 	});
 
 	test("map nodes and the round count agree (no phantom re-answer lane)", () => {
@@ -163,9 +166,11 @@ describe("顾问卡 live 父链修复(会话 01a1a5a1)", () => {
 		).not.toContain("custom:8000");
 
 		const { turns, stats } = buildTrajectoryTree(entries, undefined, new Set(walk.path.map(n => n.id)));
+		// The unrepaired splice still marks the note as a branch EVENT inside
+		// the current turn (the pre-grouping failure mode this control pins);
+		// the map no longer stamps a phantom node for it, so nodes == turns.
 		expect(turns.flatMap(t => t.events).find(e => e.kind === "advisor")?.branch).toBe(true);
-		// 卡片被判成分支 → 轮数少一轮,而地图照样为它画节点:标题与画布不一致。
 		expect(stats.turns).toBe(2);
-		expect(layoutTurnMap(turns).nodes).toHaveLength(3);
+		expect(layoutTurnMap(turns).nodes).toHaveLength(2);
 	});
 });

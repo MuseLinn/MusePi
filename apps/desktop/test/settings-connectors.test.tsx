@@ -1,6 +1,6 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { dismissActionToast, getToasts, setLocale } from "@musepi/client-core";
+import { dismissActionToast, getToasts, setLocale, t } from "@musepi/client-core";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { RpcClient, StreamEvent } from "../src/lib/rpc";
@@ -164,6 +164,14 @@ async function flush(frames = 6): Promise<void> {
 	});
 }
 
+function searchInput(host: HTMLElement): HTMLInputElement {
+	const found = [...host.querySelectorAll<HTMLInputElement>("input")].find(
+		input => input.placeholder === t("settings.connectorsSearch"),
+	);
+	if (!found) throw new Error("catalog search input not found");
+	return found;
+}
+
 function button(host: HTMLElement, label: string): HTMLButtonElement {
 	const found = [...host.querySelectorAll("button")].find(candidate => candidate.textContent?.trim() === label);
 	if (!found) throw new Error(`button not found: ${label}`);
@@ -221,7 +229,7 @@ describe("connector settings", () => {
 		expect(rowFor(host, "Beta Docs").textContent).toContain("管理");
 		expect(rowFor(host, "Alpha Meetings").textContent).toContain("连接");
 
-		const input = host.querySelector("input") as HTMLInputElement;
+		const input = searchInput(host);
 		await act(async () => typeInto(input, "beta"));
 		await flush(2);
 		expect(host.textContent).toContain("Beta Docs");
@@ -277,7 +285,7 @@ describe("connector settings", () => {
 		fake.handlers.set("mcp.oauth.status", () => ({ flowId: "flow-1", server: "connector:alpha", status: "success" }));
 
 		const host = await mount(fake);
-		const connect = button(host, "连接");
+		const connect = button(rowFor(host, "Alpha Meetings"), "连接");
 		await act(async () => connect.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 		await flush(4);
 
@@ -347,7 +355,7 @@ describe("connector settings", () => {
 			needsAuth: false,
 			status: "connected",
 		}));
-		const connect = button(host, "连接");
+		const connect = button(rowFor(host, "Alpha Meetings"), "连接");
 		await act(async () => connect.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 		await flush(4);
 		expect(fake.calls("mcp.oauth.start")).toEqual([]);

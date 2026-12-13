@@ -74,6 +74,8 @@ async function openView(detail: Record<string, unknown>): Promise<Harness> {
 			if (method === "marketplace.upgrade") return { ok: true, upgraded: [] };
 			throw new Error(`unexpected rpc: ${method}`);
 		},
+		// Same registry-stream subscription as the trust-confirm suite.
+		addEventListener: () => () => {},
 	};
 	const requestSpy = spyOn(impl, "request");
 	const rpc = impl as unknown as RpcClient;

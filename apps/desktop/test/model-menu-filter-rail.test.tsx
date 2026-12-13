@@ -18,12 +18,12 @@ import type { RpcClient } from "../src/lib/rpc";
  */
 
 const MODELS = [
-	{ id: "a1", name: "Alpha One", provider: "alpha" },
-	{ id: "a2", name: "Alpha Two", provider: "alpha" },
-	{ id: "a3", name: "Alpha Three", provider: "alpha" },
-	{ id: "b1", name: "Beta One", provider: "beta" },
-	{ id: "b2", name: "Beta Two", provider: "beta" },
-	{ id: "g1", name: "Gamma One", provider: "gamma" },
+	{ id: "a1", name: "Alpha One", provider: "anthropic" },
+	{ id: "a2", name: "Alpha Two", provider: "anthropic" },
+	{ id: "a3", name: "Alpha Three", provider: "anthropic" },
+	{ id: "b1", name: "Beta One", provider: "openai" },
+	{ id: "b2", name: "Beta Two", provider: "openai" },
+	{ id: "g1", name: "Gamma One", provider: "google" },
 ];
 
 const rpc = {
@@ -58,13 +58,13 @@ function rowsFor(provider: string): number {
 }
 
 async function openMenu(): Promise<HTMLElement> {
-	localStorage.setItem("musepi-gui-fav-models", JSON.stringify(["alpha/a1"]));
+	localStorage.setItem("musepi-gui-fav-models", JSON.stringify(["anthropic/a1"]));
 	const container = document.createElement("div");
 	document.body.appendChild(container);
 	const root = createRoot(container);
 	roots.add(root);
 	await act(async () =>
-		root.render(<ModelSelector rpc={rpc} sessionId={null} presetId="alpha/a1" onSelect={() => {}} />),
+		root.render(<ModelSelector rpc={rpc} sessionId={null} presetId="anthropic/a1" onSelect={() => {}} />),
 	);
 	await flush();
 	await act(async () => container.querySelector<HTMLElement>(".gui-model-btn")?.click());
@@ -92,7 +92,7 @@ describe("model menu filter rail", () => {
 		// 6 models + the pinned a1 also listed under alpha = 7 rows; the pin does
 		// not disappear from the provider that serves it.
 		expect(document.body.querySelectorAll(".gui-model-opt")).toHaveLength(7);
-		expect(rowsFor("alpha")).toBe(4);
+		expect(rowsFor("anthropic")).toBe(4);
 	});
 
 	it("opens every row with its provider mark, on one line", async () => {
@@ -107,11 +107,11 @@ describe("model menu filter rail", () => {
 	it("filters to one provider, then to favorites, and folds the favorites header", async () => {
 		await openMenu();
 
-		await act(async () => document.body.querySelector<HTMLElement>('[data-rail-key="beta"]')?.click());
+		await act(async () => document.body.querySelector<HTMLElement>('[data-rail-key="openai"]')?.click());
 		await flush();
 		expect(document.body.querySelectorAll(".gui-model-opt")).toHaveLength(2);
-		expect(rowsFor("beta")).toBe(2);
-		expect(document.body.querySelector(".gui-model-rail-item--on")?.getAttribute("data-rail-key")).toBe("beta");
+		expect(rowsFor("openai")).toBe(2);
+		expect(document.body.querySelector(".gui-model-rail-item--on")?.getAttribute("data-rail-key")).toBe("openai");
 
 		await act(async () => document.body.querySelector<HTMLElement>('[data-rail-key="fav"]')?.click());
 		await flush();
@@ -131,7 +131,7 @@ describe("model menu filter rail", () => {
 		await openMenu();
 		// Recents belong to the all-models view only: a provider filter is a
 		// single-provider answer, so no cross-provider section rides along.
-		await act(async () => document.body.querySelector<HTMLElement>('[data-rail-key="gamma"]')?.click());
+		await act(async () => document.body.querySelector<HTMLElement>('[data-rail-key="google"]')?.click());
 		await flush();
 		expect(document.body.querySelectorAll(".gui-model-opt")).toHaveLength(1);
 		expect(document.body.querySelectorAll(".gui-model-sec-head")).toHaveLength(0);

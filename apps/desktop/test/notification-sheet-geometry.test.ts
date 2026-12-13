@@ -141,7 +141,7 @@ describe("notification sheet geometry", () => {
 			};
 		});
 		for (const [name, box] of Object.entries(report)) {
-			expect(box, `${name} is missing` === null).toBe(false);
+			expect(box === null, `${name} is missing`).toBe(false);
 			// A scroll container whose content is wider than its box renders a bar.
 			expect(box!.scroll, `${name} scrolls sideways`).toBeLessThanOrEqual(box!.client);
 		}
@@ -247,7 +247,7 @@ describe("notification sheet geometry", () => {
 		// A matrix translateX past the panel's own width: the exit is real motion,
 		// not an unmount of a panel already at rest.
 		const parked = transforms.parked.match(/matrix\(1, 0, 0, 1, ([\d.]+), 0\)/);
-		expect(parked, `unexpected transform ${transforms.parked}` === null).toBe(false);
+		expect(parked === null, `unexpected transform ${transforms.parked}`).toBe(false);
 		expect(Number(parked![1])).toBeGreaterThan(100);
 	});
 });

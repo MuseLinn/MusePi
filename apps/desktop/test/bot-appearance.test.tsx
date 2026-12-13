@@ -2,8 +2,8 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { BotAppearancePicker } from "@musepi/client-core/src/lib/appearance";
 import { BOT_TINTS } from "@musepi/client-core/src/lib/bot-tints";
+import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
 import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 

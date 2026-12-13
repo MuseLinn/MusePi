@@ -187,6 +187,6 @@ describe("tray menu design", () => {
 		expect(src).toContain("usageRows.length > 0");
 		// Rows can exist while the totals snapshot is still zero — the
 		// totals line itself stays hidden until either total is nonzero.
-		expect(src).toContain("(usage.totalTokens > 0 || usage.totalCost > 0)");
+		expect(src).toContain("((usage.totalTokens ?? 0) > 0 || (usage.totalCost ?? 0) > 0)");
 	});
 });

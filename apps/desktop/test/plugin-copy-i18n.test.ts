@@ -106,7 +106,13 @@ describe("plugin copy i18n", () => {
 	const enAll = new Set([...en, ...registeredKeys("en-US")]);
 
 	it("finds the loose keys (a broken scan would make the checks below vacuous)", () => {
-		expect(loose.length).toBeGreaterThan(0);
+		// The scan's coverage is the guard now: every literal loose read has
+		// been converted to a checked `t`, so a zero count is the healthy end
+		// state — what must never silently pass is a scan that read nothing
+		// (wrong root, empty dictionaries) and vacuously approved anything.
+		expect(walk(PLUGINS).length).toBeGreaterThan(0);
+		expect(zh.size).toBeGreaterThan(0);
+		expect(en.size).toBeGreaterThan(0);
 	});
 
 	it("never reads a host-dictionary key loosely", () => {

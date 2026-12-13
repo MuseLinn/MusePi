@@ -51,6 +51,7 @@ const PLUGIN_DIR = path.resolve(import.meta.dir, "../src/plugins/bot-lane");
 /** The shared components a plugin file may import (a host component must not
  *  reach into a plugin, so the pane lives here and the plugin re-exports it). */
 const APP_SRC = path.resolve(import.meta.dir, "../src");
+const REPO_ROOT = path.resolve(import.meta.dir, "../../..");
 const INDEX_SOURCE = fs.readFileSync(path.join(PLUGIN_DIR, "index.ts"), "utf8");
 
 /**
@@ -199,21 +200,23 @@ describe("bot-lane plugin", () => {
 			await fs.mkdirSync(pluginRoot, { recursive: true });
 			// The pane and its routines list live with the host components now (the
 			// chat opens the same pane), so the fixture carries them at the path the
-			// re-exporting files resolve to: <root>/components/.
+			// re-exporting files resolve to: <root>/components/. Since the split
+			// their sources are the owning packages (ui-agents / ui-composer).
 			await fs.mkdirSync(path.join(root, "components"), { recursive: true });
-			for (const shared of [
-				"RoomSettingsPane.tsx",
-				"Routines.tsx",
-				"ColorPicker.tsx",
+			const SHARED_SOURCES: Record<string, string> = {
+				"RoomSettingsPane.tsx": "packages/client/ui-agents/src/client/RoomSettingsPane.tsx",
+				"Routines.tsx": "packages/client/ui-agents/src/client/Routines.tsx",
+				"ColorPicker.tsx": "packages/client/ui-composer/src/composer/ColorPicker.tsx",
 				// The model picker's thinking ladder is the host's section, so the
 				// fixture needs the file the app renders it from. It is bundled
 				// (not a host-table entry): a missing one fails the compile exactly
 				// as it would in the real build. The ladder itself now lives in
 				// `@musepi/client-ui-settings-form`, which the fixture reaches
 				// through the workspace's node_modules link below.
-				"ThinkingSelector.tsx",
-			]) {
-				await fs.copyFileSync(path.join(APP_SRC, "components", shared), path.join(root, "components", shared));
+				"ThinkingSelector.tsx": "packages/client/ui-composer/src/composer/ThinkingSelector.tsx",
+			};
+			for (const [shared, rel] of Object.entries(SHARED_SOURCES)) {
+				await fs.copyFileSync(path.join(REPO_ROOT, rel), path.join(root, "components", shared));
 			}
 			// `settings` imports the settings-form package and the panel imports the
 			// shared primitives, and the fixture lives outside the repo. Mirror the
@@ -236,20 +239,26 @@ describe("bot-lane plugin", () => {
 			// compile exactly as it would in the real build.
 			await fs.mkdirSync(path.join(root, "lib"), { recursive: true });
 			await fs.copyFileSync(
-				path.join(APP_SRC, "lib", "fuzzy-model-match.ts"),
+				path.join(REPO_ROOT, "packages/client-core/src/lib/fuzzy-model-match.ts"),
 				path.join(root, "lib", "fuzzy-model-match.ts"),
 			);
-			await fs.copyFileSync(path.join(APP_SRC, "lib", "bot-tints.ts"), path.join(root, "lib", "bot-tints.ts"));
-			await fs.copyFileSync(path.join(APP_SRC, "lib", "aora-bodies.ts"), path.join(root, "lib", "aora-bodies.ts"));
-			await fs.copyFileSync(path.join(APP_SRC, "lib", "pet-bodies.ts"), path.join(root, "lib", "pet-bodies.ts"));
+			await fs.copyFileSync(
+				path.join(REPO_ROOT, "packages/client-core/src/lib/bot-tints.ts"),
+				path.join(root, "lib", "bot-tints.ts"),
+			);
+			await fs.copyFileSync(
+				path.join(REPO_ROOT, "packages/client-core/src/lib/aora-bodies.ts"),
+				path.join(root, "lib", "aora-bodies.ts"),
+			);
+			await fs.copyFileSync(
+				path.join(REPO_ROOT, "packages/client-core/src/lib/pet-bodies.ts"),
+				path.join(root, "lib", "pet-bodies.ts"),
+			);
 			for (const file of [
 				"index.ts",
 				"panel.tsx",
 				"settings.tsx",
-				"appearance.tsx",
-				"model-picker.tsx",
-				"bot-model-level.ts",
-				"use-model-ladder.ts",
+				"BotLaneFirstRun.tsx",
 				"room-settings.tsx",
 				"routines.tsx",
 				"create-room.tsx",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { parseHexRgb } from "../src/vendor/thinking-orbs/engine/tint";
+import { parseHexRgb } from "@musepi/client-core/src/vendor/thinking-orbs/engine/tint";
 
 describe("orb ink tint", () => {
 	it("parses three- and six-digit hex inks", () => {

@@ -12,9 +12,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const src = (rel: string): string => readFileSync(join(import.meta.dir, "..", "src", rel), "utf8");
+const pkgSrc = (rel: string): string =>
+	readFileSync(join(import.meta.dir, "..", "..", "..", "packages/client/ui-connection/src/client", rel), "utf8");
 
 const appSource = src("app.tsx");
-const gateSource = src("components/ConnectionGate.tsx");
+const gateSource = pkgSrc("ConnectionGate.tsx");
 
 /**
  * Every `<Component …>` opening tag in one file.

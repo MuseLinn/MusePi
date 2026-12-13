@@ -16,7 +16,7 @@ import * as path from "node:path";
 const REPO_ROOT = path.resolve(import.meta.dir, "../../..");
 const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
 
-const HEADER = "apps/desktop/src/components/GuiHeader.tsx";
+const HEADER = "packages/client/ui-layout/src/client/GuiHeader.tsx";
 const CHAT_CSS = "apps/desktop/src/styles/gui-chat.css";
 
 describe("header layout contract", () => {
