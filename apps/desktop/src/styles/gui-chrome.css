@@ -3631,6 +3631,38 @@
 	overflow: hidden;
 }
 
+/* The morph wrapper is block-level by default, which silently defeats the
+ * body's flex:1 — tall content (the add form open) then clips at max-height
+ * with no way to scroll to it (dialogs.md height-chain rule; same fix as
+ * the turn-trace dialog below). Specificity must beat the settings sheet's
+ * later `.gui-dialog > .gui-dialog-morph { display:block }`. */
+.gui-dialog.gui-dialog--instance-manager > .gui-dialog-morph {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+	flex: 1 1 auto;
+}
+
+/* Inside this dialog the add form is a section, not a card: no chrome of
+ * its own, so its fields start on the same inset as the instance rows
+ * instead of floating in a right-shifted box. The manager root carries the
+ * standalone page's padding/centering/scroll — all three belong to that
+ * surface, and here they only indent the form and nest a second scroller
+ * inside the dialog body's own (the height-chain fix above). */
+.gui-dialog--instance-manager .gui-conn {
+	margin: 0;
+	padding: 0;
+	max-width: none;
+	overflow: visible;
+}
+.gui-dialog--instance-manager .gui-conn-form {
+	border: 0;
+	padding: 0;
+	background: none;
+	border-radius: 0;
+}
+
 /* The one axis in one sentence: what this dialog decides, read before the
  * list. It stayed after the second axis left because the sentence, not the
  * layout, is what makes the row list mean something. */
@@ -3680,7 +3712,8 @@
 	gap: 3px;
 }
 
-.gui-loc-section-title {
+.gui-loc-section-title,
+.gui-loc-form-title {
 	margin: 0;
 	font-size: var(--ui-font-size-sm);
 	font-weight: 600;

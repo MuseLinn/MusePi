@@ -1219,6 +1219,15 @@ export const settings = {
 	"settings.scheduledWatchCommandPlaceholder": "git status --porcelain",
 	"settings.scheduledWatchUrl": "URL (https only, no credentials)",
 	"settings.scheduledWatchUrlPlaceholder": "https://example.com/health",
+	"Block Desktop Preview": "Block Desktop Preview",
+	"Computer-use plugin preference: never show the picture-in-picture desktop preview while the tool runs":
+		"Computer-use plugin preference: never show the picture-in-picture desktop preview while the tool runs",
+	"Block Glow Animations": "Block Glow Animations",
+	"Computer-use plugin preference: suppress the full-screen glow overlay. This sits under the Screen Glow Indicator master switch — either one off keeps the overlay hidden":
+		"Computer-use plugin preference: suppress the full-screen glow overlay. This sits under the Screen Glow Indicator master switch — either one off keeps the overlay hidden",
+	"Block System Input": "Block System Input",
+	"Computer-use plugin preference: refuse actions that request foreground (system) input delivery instead of running them in the background":
+		"Computer-use plugin preference: refuse actions that request foreground (system) input delivery instead of running them in the background",
 	"settings.scheduledEveryMinutes": "Check every (minutes)",
 	"settings.scheduledWatchChecksEvery": "checks every {minutes} min",
 	"settings.scheduledTriggerRemove": "Remove trigger",
@@ -2413,8 +2422,8 @@ export const settings = {
 	"settings.onboardingTitle1": "Choose your language",
 	"settings.onboardingTitle2": "Appearance & theme",
 	"settings.onboardingTitle3": "Multiple sessions",
-	"settings.onboardingTitle4": "Start chatting",
-	"settings.onboardingTitle5": "Settings",
+	"settings.onboardingTitle4": "Core workflows",
+	"settings.onboardingTitle5": "Connections & extensions",
 	"settings.onboardingTitle6": "Connect your models",
 	"settings.onboardingTitle7": "Personalize",
 	"settings.onboardingTitle8": "Import sessions",
@@ -2433,20 +2442,19 @@ export const settings = {
 	"settings.onboardingFeatS5":
 		"Click a tab to switch sessions or drag tabs to reorder; closing a tab never deletes its session",
 	"settings.onboardingStep4": "Type in the composer at the bottom to get started:",
-	"settings.onboardingFeatC1": "Markdown, syntax highlighting and LaTeX formulas",
+	"settings.onboardingFeatC1": "Routines: schedule and watch triggers that run automatically",
 	"settings.onboardingFeatC2": "Boards and interactive widgets (weather, calculator, clue map…)",
-	"settings.onboardingFeatC3": "Paste images, attach files and share links",
+	"settings.onboardingFeatC3": "Bot teamwork: private chats, groups and delegation",
 	"settings.onboardingFeatC4": "Type / for commands or @ to add context",
 	"settings.onboardingFeatC5":
 		"Click the microphone to start and again to finish; text enters an editable draft by default",
-	"settings.onboardingFeatC6":
-		"First use requires microphone permission and may download a recognition model; press Esc to cancel",
+	"settings.onboardingFeatC6": "Code mode: switch between direct, hybrid, script and code-only tiers",
 	"settings.onboardingStep5": "Settings (gear icon, bottom left) configures everything:",
 	"settings.onboardingFeatT1": "Models and providers: built-in authorization or OpenAI-compatible endpoints",
 	"settings.onboardingFeatT2": "Theme, fonts, density and glass effects",
 	"settings.onboardingFeatT3": "Companion pet and skill extensions",
 	"settings.onboardingFeatT4": "Routines, shortcuts and notifications",
-	"settings.onboardingFeatT5": "Manage recognition and speech models, voices, and auto-submit behavior under Voice",
+	"settings.onboardingFeatT5": "Remote instances: SSH, Docker and WSL connections in one place",
 	"settings.onboardingStep6":
 		"Connect your model providers: one-click authorize built-in providers, or add any OpenAI-compatible endpoint. Once configured, start chatting.",
 	"settings.accentTheme": "Follow theme",
