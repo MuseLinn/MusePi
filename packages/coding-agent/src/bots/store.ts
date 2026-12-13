@@ -67,6 +67,17 @@ export interface BotIdentity {
 	 * {@link parseBotCodeMode}）。
 	 */
 	codeMode?: BotCodeMode;
+	/**
+	 * Per-bot desktop-control tier (dsbot `bot.computer.level`, five tiers):
+	 * off （电脑工具拒绝）/ view （只观察）/ background （后台操作）/ foreground
+	 * （前台类）/ full （完全类）。缺席 = background（dsbot 缺省口径）。
+	 *
+	 * 与全局开关的叠加：全局 `computer.enabled` 关闭时本档完全无效（工具不
+	 * 出现），显式 pin 在任何 tier 也绕不过全局开关。档位只在 bot 自己的
+	 * 会话生效（经 lane-policy 折算成会话设置 `computer.level`，会话创建时
+	 * 定档），workbench 与群会话从不读它。
+	 */
+	computer?: { level?: BotComputerLevel };
 	/** 面板把置顶的 bot 排在最前。缺席 = 未置顶。 */
 	pinned?: boolean;
 	/** 主 bot：面板默认进入的那一个，也自动排在置顶之上。全库至多一个。
@@ -145,6 +156,32 @@ const BOT_CODE_MODE_SET: ReadonlySet<string> = new Set(BOT_CODE_MODES);
  * `true` → "hybrid", `false` → "off"; exact enum strings pass; anything
  * else is undefined (absent/invalid reads as "not pinned").
  */
+/** 电脑操控五档（dsbot `bot.computer.level`）：off/view/background/foreground/full。 */
+export type BotComputerLevel = "off" | "view" | "background" | "foreground" | "full";
+
+export const BOT_COMPUTER_LEVELS: readonly BotComputerLevel[] = ["off", "view", "background", "foreground", "full"];
+
+const BOT_COMPUTER_LEVEL_SET: ReadonlySet<string> = new Set(BOT_COMPUTER_LEVELS);
+
+export { BOT_COMPUTER_LEVEL_SET };
+
+/**
+ * Parse a stored/supplied `computer.level` value. Exact enum strings pass;
+ * anything else is undefined ("not pinned"). The effective tier then reads
+ * as background ({@link effectiveBotComputerLevel}) — dsbot's missing-value
+ * rule — but only inside a bot's own session: workbench sessions never
+ * consult this field at all.
+ */
+export function parseBotComputerLevel(value: unknown): BotComputerLevel | undefined {
+	if (typeof value === "string" && BOT_COMPUTER_LEVEL_SET.has(value)) return value as BotComputerLevel;
+	return undefined;
+}
+
+/** The effective tier for a bot identity: its pin, or background when unset. */
+export function effectiveBotComputerLevel(identity: Pick<BotIdentity, "computer">): BotComputerLevel {
+	return parseBotComputerLevel(identity.computer?.level) ?? "background";
+}
+
 export function parseBotCodeMode(value: unknown): BotCodeMode | undefined {
 	if (value === true) return "hybrid";
 	if (value === false) return "off";
@@ -230,6 +267,12 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	// （true→hybrid、false→off），读回永远是新枚举。
 	const codeMode = parseBotCodeMode(identity.codeMode);
 	if (codeMode !== undefined) picked.codeMode = codeMode;
+	// `computer.level`: like permission, an illegal tier must never silently
+	// rest at the background default — the write paths refuse outright
+	// (bot-service `toUpsertIdentity`), and anything illegal that still
+	// lands here (hand-edited file) reads back as unset.
+	const computerLevel = parseBotComputerLevel(identity.computer?.level);
+	if (computerLevel !== undefined) picked.computer = { level: computerLevel };
 	// Booleans are written as-is; only a real `true` is stored, so an old file
 	// and an unpinned bot read the same.
 	if (identity.pinned === true) picked.pinned = true;
@@ -277,6 +320,12 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (permission !== undefined && BOT_PERMISSIONS.has(permission)) identity.permission = permission as BotPermission;
 	const storedCodeMode = parseBotCodeMode(value.codeMode);
 	if (storedCodeMode !== undefined) identity.codeMode = storedCodeMode;
+	const storedComputerLevel = parseBotComputerLevel(
+		typeof value.computer === "object" && value.computer !== null
+			? (value.computer as { level?: unknown }).level
+			: undefined,
+	);
+	if (storedComputerLevel !== undefined) identity.computer = { level: storedComputerLevel };
 	if (value.pinned === true) identity.pinned = true;
 	if (value.main === true) identity.main = true;
 	if (value.hidden === true) identity.hidden = true;

@@ -148,6 +148,15 @@ export class ComputerTool implements AgentTool<ComputerSchema, ComputerToolDetai
 	): Promise<AgentToolResult<ComputerToolDetails>> {
 		throwIfAborted(signal);
 		if (this.#closed) throw new ToolError("Computer session is closed");
+		// Per-bot tier `off`: refuse before any script runs (the worker's
+		// per-action guard covers the other tiers). The global
+		// `computer.enabled` switch already short-circuited tool appearance
+		// upstream — this pin only ever narrows further.
+		if (this.session.settings.get("computer.level") === "off") {
+			throw new ToolError(
+				'computer is turned off for this bot (computer level "off"); do not retry desktop actions in this session',
+			);
+		}
 
 		const timeoutSeconds = clampTimeout("computer", params.timeout, this.session.settings.get("tools.maxTimeout"));
 		const coordinateSafe = usesCoordinateSafeImageSizing(this.session.getActiveModel?.());
@@ -177,6 +186,7 @@ export class ComputerTool implements AgentTool<ComputerSchema, ComputerToolDetai
 			readOnly: !!params.read_only,
 			backgroundFallback: this.session.settings.get("computer.backgroundFallback") ?? "takeover",
 			blockSystemInput: this.session.settings.get("computer.blockSystemInput") === true,
+			computerLevel: this.session.settings.get("computer.level"),
 			applicationProvider: applicationProviders.providerName,
 			viewer: viewerEnabled,
 		};

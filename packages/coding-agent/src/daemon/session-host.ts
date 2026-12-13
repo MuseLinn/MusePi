@@ -45,6 +45,7 @@ import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
 import { buildPartHandoff, PART_HANDOFF_CUSTOM_TYPE, type PartSwitchReason } from "../bots/handoff";
 import {
+	botComputerLevelSettings,
 	botLaneSettings,
 	botPermissionSettings,
 	canBotReachBot,
@@ -3425,6 +3426,7 @@ export class DaemonSessionHost {
 							sessionSettingsOverrides: [
 								...botLaneSettings(discovery.settings, resolveBotCodeMode(bot, discovery.settings)),
 								...botPermissionSettings(bot.permission),
+								...botComputerLevelSettings(bot),
 							],
 						}
 					: group
@@ -4326,6 +4328,14 @@ export class DaemonSessionHost {
 									// the one that happened to be created after the change.
 									...botPermissionSettings(
 										resumedBotId ? readBot(resumedBotId, this.agentDir())?.permission : undefined,
+									),
+									// Computer tier re-read on resume like permission:
+									// a tightened level applies to the next
+									// conversation, not only to new creations.
+									...botComputerLevelSettings(
+										resumedBotId
+											? (readBot(resumedBotId, this.agentDir()) ?? { computer: undefined })
+											: { computer: undefined },
 									),
 								],
 							}

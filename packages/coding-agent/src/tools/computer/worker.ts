@@ -207,6 +207,71 @@ const BACKGROUND_UNAVAILABLE = "BackgroundUnavailable: ";
 const BACKGROUND_ROUTE = "Window input and screenshots reach a covered window, so no foreground call is needed.";
 
 /**
+ * Per-bot computer tier (`computer.level`, dsbot five-tier parity), by action
+ * kind: observe < background < foreground < full. A tier admits every kind
+ * at or below it; `off` admits nothing (the tool refuses before any run).
+ *
+ * - observe: screenshots, window/app/display queries, AX reads, menu reads,
+ *   clipboard reads — nothing that changes the desktop or leaves a trace.
+ * - background: window-targeted input that never takes the user's focus or
+ *   pointer (click/type/press/drag/scroll/move through the native session,
+ *   AX perform/setValue), plus clipboard writes and background launches.
+ * - foreground: the calls that by construction take focus or the pointer —
+ *   explicit `delivery:"foreground"` requests, AX focus, `raise()`, and
+ *   app launches with `activate:true`.
+ * - full: everything above (the workbench default when no tier is set).
+ *
+ * An absent tier (workbench/group sessions) admits every kind: for those
+ * sessions `backgroundFallback`/`blockSystemInput` remain the only policies,
+ * exactly as before this gate existed.
+ */
+export type ComputerActionKind = "observe" | "background" | "foreground" | "full";
+
+export type ComputerLevel = "off" | "view" | "background" | "foreground" | "full";
+
+const LEVEL_ORDER: Readonly<Record<ComputerLevel, number>> = {
+	off: 0,
+	view: 1,
+	background: 2,
+	foreground: 3,
+	full: 4,
+};
+
+const KIND_ORDER: Readonly<Record<ComputerActionKind, number>> = {
+	observe: 1,
+	background: 2,
+	foreground: 3,
+	full: 4,
+};
+
+/** Whether `level` admits `kind`. Absent level (unscoped session) admits all. */
+export function levelAllows(level: ComputerLevel | undefined, kind: ComputerActionKind): boolean {
+	if (level === undefined) return true;
+	return LEVEL_ORDER[level] >= KIND_ORDER[kind];
+}
+
+const LEVEL_GUIDANCE: Readonly<Record<ComputerLevel, string>> = {
+	off: "the computer tool is turned off for this bot; do not retry desktop actions in this session",
+	view: "this bot may only observe the desktop; input, clipboard writes and focus-taking calls are refused",
+	background:
+		"this bot may act only in the background; foreground delivery, window raising, AX focus and activate launches are refused",
+	foreground: "this bot may use the foreground but not full-trust actions; nothing more is refused at this tier",
+	full: "",
+};
+
+/** The tier refusal sentence, naming the tier and what it does allow. */
+export function levelRefusal(level: ComputerLevel, call: string, kind: ComputerActionKind): string {
+	return `${call} needs the "${kind}" tier, but this bot's computer level is "${level}" (${LEVEL_GUIDANCE[level]}); nothing was sent.`;
+}
+
+/** Refuse `call` when the run's tier does not admit `kind` (absent tier admits). */
+export function guardComputerLevel(context: ComputerRunContext, call: string, kind: ComputerActionKind): void {
+	const level = context.snapshot.computerLevel;
+	if (level === undefined || levelAllows(level, kind)) return;
+	throw new ToolError(levelRefusal(level, call, kind));
+}
+
+/**
  * `computer.backgroundFallback: "refuse"` keeps the agent in the background:
  * a call that would take the user's focus or pointer fails before anything is
  * sent, and a native background refusal is not retried in the foreground.
@@ -255,6 +320,7 @@ async function sendWindowInput<T>(
 		);
 	}
 	if (options?.delivery === "foreground") {
+		guardComputerLevel(context, `${call} with delivery:"foreground"`, "foreground");
 		refuseForeground(context, `${call} with delivery:"foreground"`, effect, BACKGROUND_ROUTE, target);
 	}
 	try {
@@ -403,6 +469,7 @@ class El {
 	async setValue(value: string): Promise<void> {
 		const context = this.#getContext();
 		guardRun(context, "setValue");
+		guardComputerLevel(context, "setValue", "background");
 		await this.#emit("setValue");
 		await nativeCall(context.signal, () => this.#session.axSetValue(this.ref, value));
 	}
@@ -428,6 +495,7 @@ class El {
 	async perform(action: string): Promise<void> {
 		const context = this.#getContext();
 		guardRun(context, "perform");
+		guardComputerLevel(context, "perform", "background");
 		await this.#emit("perform");
 		await nativeCall(context.signal, () => this.#session.axPerform(this.ref, action));
 	}
@@ -435,6 +503,7 @@ class El {
 	async press(): Promise<void> {
 		const context = this.#getContext();
 		guardRun(context, "press");
+		guardComputerLevel(context, "press", "background");
 		await this.#emit("press");
 		await nativeCall(context.signal, () => this.#session.axPerform(this.ref, "press"));
 	}
@@ -442,6 +511,7 @@ class El {
 	async click(options?: DeliveryOptions): Promise<void> {
 		const context = this.#getContext();
 		guardRun(context, "click");
+		guardComputerLevel(context, "click", "background");
 		await this.#emit("click");
 		await nativeCall(context.signal, () => this.#session.axClick(this.ref, pointerOptions(options)));
 	}
@@ -449,6 +519,7 @@ class El {
 	async focus(): Promise<void> {
 		const context = this.#getContext();
 		guardRun(context, "focus");
+		guardComputerLevel(context, "focus", "foreground");
 		await this.#emit("focus");
 		refuseForeground(
 			context,
@@ -548,6 +619,7 @@ class Win {
 
 	async click(x: number, y: number, options?: ClickOptions): Promise<void> {
 		const context = this.#getContext();
+		guardComputerLevel(context, "click", "background");
 		guardRun(context, "click");
 		this.#emit("click", this.#screenPoint(x, y));
 		await sendWindowInput(
@@ -562,6 +634,7 @@ class Win {
 
 	async doubleClick(x: number, y: number, options?: Omit<ClickOptions, "count">): Promise<void> {
 		const context = this.#getContext();
+		guardComputerLevel(context, "doubleClick", "background");
 		guardRun(context, "doubleClick");
 		this.#emit("doubleClick", this.#screenPoint(x, y));
 		await sendWindowInput(
@@ -579,6 +652,7 @@ class Win {
 
 	async move(x: number, y: number): Promise<void> {
 		const context = this.#getContext();
+		guardComputerLevel(context, "move", "background");
 		guardRun(context, "move");
 		this.#emit("move", this.#screenPoint(x, y));
 		await sendWindowInput(
@@ -593,6 +667,7 @@ class Win {
 
 	async drag(points: Array<[number, number]>, options?: DragOptions): Promise<void> {
 		const context = this.#getContext();
+		guardComputerLevel(context, "drag", "background");
 		guardRun(context, "drag");
 		this.#emit("drag");
 		await sendWindowInput(
@@ -614,6 +689,7 @@ class Win {
 
 	async scroll(x: number, y: number, options: ScrollOptions = {}): Promise<void> {
 		const context = this.#getContext();
+		guardComputerLevel(context, "scroll", "background");
 		guardRun(context, "scroll");
 		this.#emit("scroll", this.#screenPoint(x, y));
 		await sendWindowInput(
@@ -631,6 +707,7 @@ class Win {
 
 	async type(text: string, options?: DeliveryOptions): Promise<void> {
 		const context = this.#getContext();
+		guardComputerLevel(context, "type", "background");
 		guardRun(context, "type");
 		this.#emit("type");
 		await sendWindowInput(
@@ -645,6 +722,7 @@ class Win {
 
 	async press(chord: string | string[], options?: DeliveryOptions): Promise<void> {
 		const context = this.#getContext();
+		guardComputerLevel(context, "press", "background");
 		guardRun(context, "press");
 		this.#emit("press");
 		await sendWindowInput(
@@ -663,6 +741,7 @@ class Win {
 	/** Press `button` at a screenshot point for `durationMs`, then release it. */
 	async holdPointer(x: number, y: number, options: ClickOptions & { durationMs?: number } = {}): Promise<void> {
 		const context = this.#getContext();
+		guardComputerLevel(context, "holdPointer", "background");
 		guardRun(context, "holdPointer");
 		if (!this.#session.holdPointer) {
 			throw new ToolError("This native addon has no pointer-hold support; use drag instead.");
@@ -689,6 +768,7 @@ class Win {
 	 *  Bounded so a hold can never strand the user's keyboard. */
 	async holdKeys(chord: string | string[], options: DeliveryOptions & { durationMs?: number } = {}): Promise<void> {
 		const context = this.#getContext();
+		guardComputerLevel(context, "holdKeys", "background");
 		guardRun(context, "holdKeys");
 		if (!this.#session.holdKeys) {
 			throw new ToolError("This native addon has no hold support; use press or drag instead.");
@@ -715,6 +795,7 @@ class Win {
 
 	async raise(): Promise<void> {
 		const context = this.#getContext();
+		guardComputerLevel(context, "raise", "foreground");
 		guardRun(context, "raise");
 		this.#emit("raise");
 		refuseForeground(
@@ -1358,8 +1439,10 @@ export class ComputerWorkerCore {
 			): Promise<{ pid?: number; path: string }> => {
 				const context = getContext();
 				guardRun(context, "desktop.launch");
+				guardComputerLevel(context, "desktop.launch", "background");
 				const activate = options?.activate === true;
 				if (activate) {
+					guardComputerLevel(context, "desktop.launch with activate: true", "foreground");
 					refuseForeground(
 						context,
 						"desktop.launch with activate: true",
@@ -1408,6 +1491,7 @@ export class ComputerWorkerCore {
 				write: async (text: string): Promise<void> => {
 					const context = getContext();
 					guardRun(context, "clipboard.write");
+					guardComputerLevel(context, "clipboard.write", "background");
 					await copyToClipboard(text);
 					throwIfAborted(context.signal);
 				},

@@ -38,7 +38,14 @@
 
 import type { Settings } from "../config/settings";
 import type { SettingPath } from "../config/settings-schema";
-import { type BotCodeMode, type BotIdentity, type BotPermission, parseBotCodeMode } from "./store";
+import {
+	type BotCodeMode,
+	type BotComputerLevel,
+	type BotIdentity,
+	type BotPermission,
+	effectiveBotComputerLevel,
+	parseBotCodeMode,
+} from "./store";
 
 /**
  * Built-in tools a bot session never offers.
@@ -149,6 +156,20 @@ export function laneMemorySettings(): Array<[SettingPath, unknown]> {
  */
 export function botPermissionSettings(permission: BotPermission | undefined): Array<[SettingPath, unknown]> {
 	return [["tools.approvalMode", permission ?? "review"]];
+}
+
+/**
+ * 一个 bot 的电脑操控档位折算成会话设置，口径同 {@link botPermissionSettings}：
+ * 会话创建时定档，执行层（computer worker）只读设置、从不查身份库。
+ *
+ * 缺席按 background（dsbot 缺省）——这条只在 bot 自己的会话里被调用：
+ * workbench 与群会话从不 append 本折算，`computer.level` 设置在普通会话里
+ * 恒缺席，执行层按"未设 = 不设限"处理。全局 `computer.enabled` 关闭时工具
+ * 根本不出现，本档在最外层短路、任何 pin 都绕不过去。
+ */
+export function botComputerLevelSettings(identity: Pick<BotIdentity, "computer">): Array<[SettingPath, unknown]> {
+	const level: BotComputerLevel = effectiveBotComputerLevel(identity);
+	return [["computer.level", level]];
 }
 
 /**
