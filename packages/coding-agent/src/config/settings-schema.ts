@@ -204,8 +204,8 @@ export const TAB_METADATA: Record<SettingTab, { label: string; icon: `tab.${stri
  * Ungrouped settings render first, before any section heading.
  */
 export const TAB_GROUPS: Record<SettingTab, readonly string[]> = {
-	appearance: ["Theme", "Messages", "Composer", "Status Line", "Display", "Images", "Terminal"],
-	model: ["Thinking", "Sampling", "Prompt", "Retry & Fallback", "Advisor", "Prewalk", "Vision", "Groups"],
+	appearance: ["Theme", "Messages", "Composer", "Status Line", "Display", "Images", "Terminal", "Goal Display"],
+	model: ["Thinking", "Sampling", "Prompt", "Retry & Fallback", "Advisor", "Prewalk", "Vision", "Groups", "Bots"],
 	interaction: [
 		"Input",
 		"Approvals",
@@ -216,6 +216,7 @@ export const TAB_GROUPS: Record<SettingTab, readonly string[]> = {
 		"Agent",
 		"Language",
 		"Git",
+		"Privacy",
 	],
 	voice: ["Speech"],
 	context: [

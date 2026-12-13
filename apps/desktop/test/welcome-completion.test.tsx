@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { EditorView } from "@codemirror/view";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 
 const roots = new Set<Root>();
@@ -67,7 +67,7 @@ describe("empty-state completion through the shared controller", () => {
 		await flush();
 
 		const ta = container.querySelector(".cm-content");
-		expect(ta).not.toBeNull();
+		expect(ta === null).toBe(false);
 		await act(async () => {
 			type(ta!, "@");
 		});

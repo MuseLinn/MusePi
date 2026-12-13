@@ -46,6 +46,6 @@ describe("computer control states", () => {
 	test("idle offers nothing to click", () => {
 		// A disabled-looking button is still a button; not rendering one is the
 		// honest answer when there is nothing to do.
-		expect(controlAction("idle")).toBeNull();
+		expect(controlAction("idle") === null).toBe(true);
 	});
 });

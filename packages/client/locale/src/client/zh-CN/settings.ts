@@ -1,8 +1,107 @@
 export const settings = {
+	// ── 补齐条目（schema 标签，PR #58 CI fix）──
+	"Bot code mode (default)": "机器人代码模式（默认）",
+	"Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.":
+		"未固定自身代码模式的机器人的默认值：机器人运行完整的编码工具集（子代理、工作流、顾问），不受机器人车道禁止名单限制。",
+	"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows, macOS, or Linux/X11)":
+		"全局快捷键如何触发听写：点按切换、长按说话、双击免提，或长按并双击锁定（长按模式需 Windows、macOS 或 Linux/X11）",
+	"Word replacements": "词语替换",
+	"One replacement per line, heard text => replacement text (e.g. 扣子聘 => Cordis). Applied to finished dictation after cleanup, before it lands in the editor.":
+		"每行一条替换，原文 => 替换文（如 扣子聘 => Cordis）。定稿清理后、进编辑器前应用。",
+	"Clean up fillers": "清理口头禅",
+	"Remove spoken fillers, immediate repeats, and simple self-corrections from finished dictation.":
+		"从定稿中移除口头禅、紧邻重复与简单的自我纠正。",
+	"Auto-enhance dictation": "听写自动增强",
+	"Rewrite finished dictation with the session model automatically (numbers, code, and very short text skip; failures keep the original). The manual Enhance button still works.":
+		"自动用会话模型重写定稿（纯数字、代码与极短文本跳过；失败保留原文）。手动增强按钮仍可用。",
+	"Dictation history": "听写历史",
+	"Keep finished dictations (raw and final text) so they can be searched and reused. Audio is never stored.":
+		"保留定稿（原文与成品），便于搜索与复用。绝不存储音频。",
+	"History retention (days)": "历史保留天数",
+	"Days to keep dictation history entries. 0 keeps them until cleared manually.":
+		"听写历史条目的保留天数。0 表示保留到手动清除。",
+	"voice settings": "语音设置",
+	"Search history": "搜索历史",
+	"No dictations yet": "暂无听写记录",
+	"No matches": "没有匹配项",
+	"Clear history": "清空历史",
+	"Clear all history?": "清空全部历史？",
+	"History is off — finished dictations are not kept.": "历史已关闭——完成的听写不会保留。",
+	"Speech model": "语音模型",
+	"Processing time": "处理时长",
+	"Audio length": "音频时长",
+	Pipeline: "处理管线",
+	Source: "来源",
+	Copied: "已复制",
+	Copy: "复制",
+	Delete: "删除",
+	"Dictation processing steps": "听写处理步骤",
+	"Runs in order on every finished dictation, top to bottom.": "每段听写完成时从上到下依次运行。",
+	"Remove fillers (嗯/呃/um), immediate repeats, and simple self-corrections (不对…).":
+		"移除语气词（嗯/呃/um）、紧邻重复与简单的自我更正（不对…）。",
+	"One per line: heard text => replacement text. Applied after cleanup.":
+		"每行一对：听到文本 => 替换文本。在清理之后应用。",
+	"Heard text": "听到文本",
+	"Replacement (empty deletes)": "替换文本（留空删除）",
+	"Add pair": "添加一对",
+	"Rewrite the result with the session model. Numbers, code, and very short text skip; failures keep the original.":
+		"用会话模型重写结果。数字、代码与超短文本跳过；失败时保留原文。",
+	"Try it": "试试",
+	"Type a sample sentence to preview steps 1–2. Auto-enhance runs in the composer with the session model, so it is not previewed here.":
+		"输入一个示例句预览步骤 1–2。自动增强在输入框用会话模型运行，故不在此预览。",
+	"Um, put it on Tuesday, no, Wednesday": "嗯，改到周二，不，周三",
+	"Stop streaming preview": "停止流式预览",
+	"Streaming preview": "流式预览",
+	"voice plugin disabled hint": "语音插件未启用时显示的提示",
+	"voice plugin enable": "启用语音插件",
+	"How the read-aloud settings fit together": "朗读设置的配合方式",
+	"read aloud dependency hint": "朗读依赖提示",
+	"Your voice": "你的声音",
+	"Only your voiceprint is stored on this device.": "声纹只保存在本机。",
+	"Re-enroll": "重新录入",
+	"Enroll voice": "录入声音",
+	"voice test preview": "语音测试预览",
+	"voice test preview description": "用测试句预览；播放使用当前朗读声音。",
+	"settings.petStyle": "宠物样式",
+	"settings.petStyleDescription": "矢量宠物用线条绘制；精灵宠物使用图片素材。",
+	"settings.petStyleSprite": "精灵",
+	"settings.petStyleVector": "矢量",
+	"terminal behavior": "终端行为",
+	"Affects the terminal (TUI) interface only; desktop settings live above": "仅影响终端（TUI）界面；桌面设置见上方",
+	Cleaned: "已清理",
+	"replacements applied": "次替换已应用",
+	Enhanced: "已增强",
+	"1 day": "1 天",
+	"7 days": "7 天",
+	"30 days": "30 天",
+	Forever: "永久",
+
+	"Off, MuseMem summaries, Mnemopi SQLite, Hindsight remote memory, or Sharpshooter. Bot and room sessions always use MuseMem — their identity memory is the file store regardless of this setting.":
+		"关闭、MuseMem 摘要、Mnemopi SQLite、Hindsight 远程记忆或 Sharpshooter。机器人与房间会话始终使用 MuseMem——其身份记忆是文件存储，与此设置无关。",
+	"Sandbox Mode": "沙箱模式",
+	"Process confinement independent of approval level. 'Auto' derives it from the approval level (review confines to workspace-write; other levels run unconfined). 'Read-only' confines processes read-only and refuses file-tool writes everywhere. 'Workspace-write' confines writes to the workspace. 'Danger-full-access' disables confinement.":
+		"独立于审批等级的进程隔离。'自动' 由审批等级推导（审查级限制为工作区写入，其余等级不隔离）。'只读' 进程只读隔离，文件工具拒绝一切写入。'工作区写入' 写入限于工作区。'完全访问' 关闭隔离。",
+	"Auto (from approval)": "自动（跟随审批）",
+	"Derive confinement from the approval level.": "隔离方式由审批等级推导。",
+	"Read only": "只读",
+	"Processes cannot write anywhere; file tools refuse all writes.": "进程不能写入任何位置；文件工具拒绝所有写入。",
 	// ── Memory + Files & LSP settings (schema-driven; keys = schema ui labels) ──
 	"settings.memory.general.backend": "记忆后端",
 	// schema 里以原文作标签的选项，字典按原文翻译
 	"MuseMem (recommended)": "MuseMem（推荐）",
+	"Workspace write": "工作区写入",
+	"Processes may write only inside the workspace (and private temp).": "进程只能在工作区（及私有临时目录）内写入。",
+	"Full access": "完全访问",
+	"No process confinement.": "不做进程隔离。",
+	Bots: "机器人",
+	"Goal Display": "目标显示",
+	"Goal Surface": "目标位置",
+	"Where an active workbench goal is managed: the composer goal card, or a pod on the agent island (the composer chip and card then hide)":
+		"当前工作台目标的管理位置：输入框的目标卡，或智能体岛上的目标舱（此时输入框的芯片与卡片隐藏）",
+	"Composer card": "输入框卡片",
+	"Goal chip and detail card in the composer, as today": "输入框中的目标芯片与详情卡（保持现状）",
+	"Agent island": "智能体岛",
+	"Goal pod on the island; the composer chip and card hide": "岛上的目标舱；输入框芯片与卡片隐藏",
 	"Recommended: project summaries plus optional cross-project lessons, on this machine":
 		"推荐：本机生成的项目摘要，外加可选的跨项目经验",
 	"MuseMem Global Scope": "MuseMem 全局作用域",

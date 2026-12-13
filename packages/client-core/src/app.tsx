@@ -57,7 +57,7 @@ import {
 	mirrorLiveActivity,
 	mirrorTurnFinished,
 } from "./lib/shell-bridge";
-import { loadSlotSnapshot } from "./lib/slot-snapshot";
+import { loadSlotSnapshot, resetSlotSnapshot } from "./lib/slot-snapshot";
 import { isMobileSurface, setReportedDesktopCapability } from "./lib/surface";
 import { useTts } from "./lib/tts";
 import { hashLink, storedName as storedNameFrom, useConnection } from "./lib/use-connection";
@@ -1165,6 +1165,7 @@ function Session({
 					height?: string;
 					fold?: string;
 					rail?: number;
+					crease?: { vertical?: boolean } | null;
 					desktopMode?: boolean;
 					pointer?: string;
 					hasHardwareKeyboard?: boolean;
@@ -1172,6 +1173,14 @@ function Session({
 				root.dataset.harmonyWindow = form.width ?? "";
 				root.dataset.harmonyHeight = form.height ?? "";
 				root.dataset.harmonyFold = form.fold ?? "";
+				// Crease orientation is a shell fact (`fold` alone cannot tell a
+				// laptop half-fold from a book half-fold). The shell reports the
+				// hinge band with its shape; the page only records the axis —
+				// fold-posture.css keys its vertical-split skeleton off it.
+				// No crease reported (null/absent) deletes the attribute;
+				// Android/web never send the field and stay unaffected.
+				if (form.crease) root.dataset.harmonyCrease = form.crease.vertical === true ? "vertical" : "horizontal";
+				else delete root.dataset.harmonyCrease;
 				// The rail gutter travels with the form because it depends on the
 				// breakpoint (72/84/96vp) plus any landscape cutout on the left.
 				if (root.dataset.harmonyChrome === "rail" && form.rail && form.rail > 0) {
@@ -1450,6 +1459,10 @@ function Session({
 	useEffect(() => {
 		let alive = true;
 		void (async () => {
+			// A new client is a new host (or a fresh socket to the same one):
+			// seats cached from the previous connection belong to it, and a
+			// failed read must not pin empty seats across the switch.
+			resetSlotSnapshot();
 			await loadSlotSnapshot(client);
 			if (!alive) return;
 			await mountHostExtensions((method, params) =>

@@ -13,8 +13,8 @@ function progress(overrides: Partial<UpdateRestartProgress> = {}): UpdateRestart
 
 describe("restartHint", () => {
 	it("shows nothing while no handoff is armed", () => {
-		expect(restartHint(undefined)).toBeNull();
-		expect(restartHint(progress({ status: "idle", auto: false }))).toBeNull();
+		expect(restartHint(undefined) === null).toBe(true);
+		expect(restartHint(progress({ status: "idle", auto: false })) === null).toBe(true);
 	});
 
 	it("counts the requests still running", () => {
@@ -62,6 +62,6 @@ describe("restartHint", () => {
 	});
 
 	it("stays quiet for a manual install with nothing to announce", () => {
-		expect(restartHint(progress({ auto: false }))).toBeNull();
+		expect(restartHint(progress({ auto: false })) === null).toBe(true);
 	});
 });

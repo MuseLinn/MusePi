@@ -13,12 +13,12 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { t, tLoose } from "@musepi/client-core";
+import { t } from "@musepi/client-core";
+import { applyDictationPostprocess, parseWordReplacements } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { X as CloseIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { applyDictationPostprocess, parseWordReplacements } from "@musepi/client-core/src/lib/dictation-postprocess";
 
 interface PairRow {
 	id: number;
@@ -152,18 +152,18 @@ export function DictationPipelineSettings({ rpc }: { rpc: RpcClient | null }): R
 
 	return (
 		<div className="gui-settings-section">
-			<div className="gui-settings-section-title">{tLoose("Dictation processing steps")}</div>
+			<div className="gui-settings-section-title">{t("Dictation processing steps")}</div>
 			<div className="gui-settings-section-desc">
-				{tLoose("Runs in order on every finished dictation, top to bottom.")}
+				{t("Runs in order on every finished dictation, top to bottom.")}
 			</div>
 			<div className="gui-dictation-steps">
 				<Step
 					num={1}
-					title={tLoose("Clean up fillers")}
-					desc={tLoose("Remove fillers (嗯/呃/um), immediate repeats, and simple self-corrections (不对…).")}
+					title={t("Clean up fillers")}
+					desc={t("Remove fillers (嗯/呃/um), immediate repeats, and simple self-corrections (不对…).")}
 					control={
 						<PipelineSwitch
-							label={tLoose("Clean up fillers")}
+							label={t("Clean up fillers")}
 							checked={cleanup}
 							onChange={next => {
 								setCleanup(next);
@@ -174,8 +174,8 @@ export function DictationPipelineSettings({ rpc }: { rpc: RpcClient | null }): R
 				/>
 				<Step
 					num={2}
-					title={tLoose("Word replacements")}
-					desc={tLoose("One per line: heard text => replacement text. Applied after cleanup.")}
+					title={t("Word replacements")}
+					desc={t("One per line: heard text => replacement text. Applied after cleanup.")}
 					control={<span className="gui-dictation-step-count">{rows.filter(row => row.from.trim()).length}</span>}
 				>
 					<div className="gui-dictation-pairs">
@@ -185,8 +185,8 @@ export function DictationPipelineSettings({ rpc }: { rpc: RpcClient | null }): R
 									type="text"
 									className="gui-dictation-pair-input"
 									value={row.from}
-									placeholder={tLoose("Heard text")}
-									aria-label={tLoose("Heard text")}
+									placeholder={t("Heard text")}
+									aria-label={t("Heard text")}
 									spellCheck={false}
 									onChange={e => updateRow(row.id, "from", e.target.value)}
 								/>
@@ -197,15 +197,15 @@ export function DictationPipelineSettings({ rpc }: { rpc: RpcClient | null }): R
 									type="text"
 									className="gui-dictation-pair-input"
 									value={row.to}
-									placeholder={tLoose("Replacement (empty deletes)")}
-									aria-label={tLoose("Replacement (empty deletes)")}
+									placeholder={t("Replacement (empty deletes)")}
+									aria-label={t("Replacement (empty deletes)")}
 									spellCheck={false}
 									onChange={e => updateRow(row.id, "to", e.target.value)}
 								/>
 								<button
 									type="button"
 									className="gui-icon-btn"
-									aria-label={tLoose("Delete")}
+									aria-label={t("Delete")}
 									onClick={() => deleteRow(row.id)}
 								>
 									<MorphIcon icon={CloseIconData} size={14} />
@@ -214,18 +214,18 @@ export function DictationPipelineSettings({ rpc }: { rpc: RpcClient | null }): R
 						))}
 					</div>
 					<button type="button" className="gui-dictation-pair-add" onClick={addRow}>
-						+ {tLoose("Add pair")}
+						+ {t("Add pair")}
 					</button>
 				</Step>
 				<Step
 					num={3}
-					title={tLoose("Auto-enhance dictation")}
-					desc={tLoose(
+					title={t("Auto-enhance dictation")}
+					desc={t(
 						"Rewrite the result with the session model. Numbers, code, and very short text skip; failures keep the original.",
 					)}
 					control={
 						<PipelineSwitch
-							label={tLoose("Auto-enhance dictation")}
+							label={t("Auto-enhance dictation")}
 							checked={autoEnhance}
 							onChange={next => {
 								setAutoEnhance(next);
@@ -237,9 +237,9 @@ export function DictationPipelineSettings({ rpc }: { rpc: RpcClient | null }): R
 			</div>
 			<div className="gui-dictation-try">
 				<div className="gui-dictation-try-head">
-					<span className="gui-settings-row-label">{tLoose("Try it")}</span>
+					<span className="gui-settings-row-label">{t("Try it")}</span>
 					<span className="gui-settings-row-desc">
-						{tLoose(
+						{t(
 							"Type a sample sentence to preview steps 1–2. Auto-enhance runs in the composer with the session model, so it is not previewed here.",
 						)}
 					</span>
@@ -249,8 +249,8 @@ export function DictationPipelineSettings({ rpc }: { rpc: RpcClient | null }): R
 						type="text"
 						className="gui-dictation-try-input"
 						value={tryText}
-						placeholder={tLoose("Um, put it on Tuesday, no, Wednesday")}
-						aria-label={tLoose("Try it")}
+						placeholder={t("Um, put it on Tuesday, no, Wednesday")}
+						aria-label={t("Try it")}
 						onChange={e => setTryText(e.target.value)}
 					/>
 					<span className="gui-dictation-try-arrow" aria-hidden>

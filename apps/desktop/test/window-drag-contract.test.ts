@@ -282,10 +282,18 @@ export function jsxTags(source: string, file: string): { text: string; line: num
 	return tags;
 }
 
-/** Relative import specifiers in a module, both static and dynamic. */
+/** Relative and workspace-package import specifiers in a module, both static
+ *  and dynamic, plus slot `moduleUrl`s: plugin entries name their page module
+ *  by URL and the host loads it dynamically, so the static import graph alone
+ *  never reaches those files. The reachability walk crosses package
+ *  boundaries through `@musepi/...` specifiers; bare third-party imports
+ *  stay out. */
 function relativeImports(source: string): string[] {
 	const specifiers: string[] = [];
-	for (const match of source.matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g)) {
+	for (const match of source.matchAll(/(?:from|import)\s*\(?\s*"((?:\.{1,2}\/|@musepi\/)[^"]+)"/g)) {
+		specifiers.push(match[1]);
+	}
+	for (const match of source.matchAll(/moduleUrl:\s*"(\.\/[^"]+)"/g)) {
 		specifiers.push(match[1]);
 	}
 	return specifiers;
@@ -573,7 +581,13 @@ describe("window drag — one owner for the property", () => {
 		// the band AND that module is reachable through the real import graph
 		// from an HTML entry point — one hop is not enough, because a two-file
 		// orphan also has an importer.
-		const sources = new Map(walkSources(SRC, ".tsx").map(file => [file, fs.readFileSync(file, "utf8")]));
+		const REPO = path.resolve(SRC, "..", "..", "..");
+		const sources = new Map(
+			[SRC, path.join(REPO, "packages/client"), path.join(REPO, "packages/client-core/src")]
+				// .ts included: plugin index files (the BFS roots) carry no JSX.
+				.flatMap(rootDir => [...walkSources(rootDir, ".tsx"), ...walkSources(rootDir, ".ts")])
+				.map(file => [file.replaceAll("\\", "/"), fs.readFileSync(file, "utf8")] as const),
+		);
 		const entryFiles = new Set<string>();
 		const appDir = path.resolve(SRC, "..");
 		for (const name of fs.readdirSync(appDir).filter(entry => entry.endsWith(".html"))) {
@@ -584,18 +598,56 @@ describe("window drag — one owner for the property", () => {
 		}
 		expect(entryFiles.size).toBeGreaterThan(0);
 
-		/** Resolve a relative specifier against the importing file, trying the
-		 *  extensions a bundler would. */
+		/** Resolve a specifier against the importing file, trying the extensions
+		 *  a bundler would. A `@musepi/<pkg>/...` specifier resolves through the
+		 *  workspace package manifests (name → directory), the same layout the
+		 *  node_modules links mirror. */
+		const PACKAGE_ROOTS: Array<{ name: string; dir: string }> = [];
+		for (const rootDir of [path.join(REPO, "packages"), path.join(REPO, "packages/client")]) {
+			for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+				if (!entry.isDirectory()) continue;
+				const dir = path.join(rootDir, entry.name);
+				const manifest = path.join(dir, "package.json");
+				if (!fs.existsSync(manifest)) continue;
+				try {
+					const named = (JSON.parse(fs.readFileSync(manifest, "utf8")) as { name?: string }).name;
+					if (named?.startsWith("@musepi/")) PACKAGE_ROOTS.push({ name: named, dir: dir.replaceAll("\\", "/") });
+				} catch {
+					// An unparsable manifest contributes no mapping; the walk
+					// below simply won't cross into that package.
+				}
+			}
+		}
 		const resolve = (from: string, specifier: string): string | null => {
-			const base = path.resolve(path.dirname(from), specifier).replaceAll("\\", "/");
-			for (const candidate of [base, `${base}.tsx`, `${base}.ts`, `${base}/index.tsx`, `${base}/index.ts`]) {
-				if (sources.has(candidate)) return candidate;
+			let bases: string[];
+			if (specifier.startsWith("@musepi/")) {
+				const rest = specifier.slice("@musepi/".length);
+				const slash = rest.indexOf("/");
+				const pkg = slash === -1 ? specifier : `@musepi/${rest.slice(0, slash)}`;
+				const sub = slash === -1 ? "" : rest.slice(slash + 1);
+				const owner = PACKAGE_ROOTS.find(entry => entry.name === pkg);
+				if (!owner) return null;
+				bases = [`${owner.dir}${sub ? `/${sub}` : ""}`];
+			} else {
+				bases = [path.resolve(path.dirname(from), specifier).replaceAll("\\", "/")];
+			}
+			for (const base of bases) {
+				for (const candidate of [base, `${base}.tsx`, `${base}.ts`, `${base}/index.tsx`, `${base}/index.ts`]) {
+					if (sources.has(candidate)) return candidate;
+				}
 			}
 			return null;
 		};
 
 		// Breadth-first over the import graph, starting at the entry points.
-		const reachable = new Set<string>([...entryFiles].filter(file => sources.has(file)));
+		// Built-in plugins are discovered from the filesystem (build-plugins
+		// scans pluginsDir), not through an import edge, so their index files
+		// are roots too — a page module only a slot `moduleUrl` names is
+		// reachable by construction.
+		const pluginRoots = walkSources(path.join(SRC, "plugins"), ".ts").filter(file => file.endsWith("/index.ts"));
+		const reachable = new Set<string>(
+			[...entryFiles, ...pluginRoots].filter(file => sources.has(file.replaceAll("\\", "/"))),
+		);
 		const queue = [...reachable];
 		while (queue.length > 0) {
 			const file = queue.shift()!;
@@ -659,10 +711,13 @@ describe("window drag — one owner for the property", () => {
 		// Regression cases taken from shipped files, not inline fixtures: the
 		// previous scanner lost 121 of GuiHeader.tsx's 123 tags to a regex
 		// literal, and an inline fixture could never show that.
-		const guiHeader = path.join(SRC, "components/GuiHeader.tsx");
+		const guiHeader = path.join(
+			path.resolve(SRC, "..", "..", ".."),
+			"packages/client/ui-layout/src/client/GuiHeader.tsx",
+		);
 		const headerTags = jsxTags(fs.readFileSync(guiHeader, "utf8"), "GuiHeader.tsx");
 		const header = headerTags.find(tag => tag.text.includes('"gui-header'));
-		expect(header).toBeDefined();
+		expect(header === undefined).toBe(false);
 		// The regex at line 399 used to swallow everything after it.
 		expect(headerTags.length).toBeGreaterThan(100);
 		expect(headerTags.some(tag => tag.text.includes('"gui-header-spacer"'))).toBe(true);

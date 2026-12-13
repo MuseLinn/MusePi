@@ -1,10 +1,10 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { JOB_OUTPUT_TAIL_LIMIT, JobsPane, mergeJobOutput } from "@musepi/client-ui-panel/src/client/JobsPane";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { RpcClient } from "../src/lib/rpc";
-import { JOB_OUTPUT_TAIL_LIMIT, JobsPane, mergeJobOutput } from "../src/plugins/panel-jobs/JobsPane";
 
 // 任务面板契约:列表每秒刷新一次(面板可见时才挂载),「运行中/全部」筛选默认运行中,
 // 选中任务后输出尾部实时累积,后台提问任务显示问题数与等待回答状态,取消仍然可用。
@@ -172,7 +172,7 @@ describe("JobsPane 输出尾部", () => {
 		const host = await mount(rpc);
 
 		const row = host.querySelector<HTMLButtonElement>('button[aria-pressed="false"]');
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		await act(async () => {
 			row!.click();
 		});
@@ -200,7 +200,7 @@ describe("JobsPane 输出尾部", () => {
 		const cancel = [...host.querySelectorAll("button")].find(button =>
 			button.getAttribute("aria-label")?.startsWith("Cancel:"),
 		);
-		expect(cancel).not.toBeUndefined();
+		expect(cancel === undefined).toBe(false);
 		const before = jobCalls(calls, "session.jobs").length;
 		await act(async () => {
 			cancel!.click();

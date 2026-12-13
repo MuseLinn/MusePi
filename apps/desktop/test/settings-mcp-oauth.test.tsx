@@ -133,7 +133,7 @@ describe("MCP settings", () => {
 			button => button.textContent?.trim() === t("settings.login"),
 		);
 		expect(loginButtons).toHaveLength(1);
-		expect(host.querySelector("input")).toBeNull();
+		expect(host.querySelector("input") === null).toBe(true);
 	});
 
 	test("login starts the daemon flow, waits, polls status, and reports success", async () => {

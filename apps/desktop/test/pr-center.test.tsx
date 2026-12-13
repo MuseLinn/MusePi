@@ -169,12 +169,12 @@ describe("PrCenter issue workspace", () => {
 		const { rpc } = rpcWithDetails([]);
 		await render(rpc);
 		const toolbar = host.querySelector(".gui-pr-toolbar");
-		expect(toolbar).not.toBeNull();
-		expect(toolbar?.querySelector(".gui-pane-subtabs")).not.toBeNull();
+		expect(toolbar === null).toBe(false);
+		expect(toolbar?.querySelector(".gui-pane-subtabs") === null).toBe(false);
 		// Search moved into the list column (the reference board's layout):
 		// it scopes to the list it filters instead of floating in the page bar.
-		expect(toolbar?.querySelector(".gui-pr-search")).toBeNull();
-		expect(host.querySelector(".gui-pr-list .gui-pr-search")).not.toBeNull();
+		expect(toolbar?.querySelector(".gui-pr-search") === null).toBe(true);
+		expect(host.querySelector(".gui-pr-list .gui-pr-search") === null).toBe(false);
 	});
 
 	test("keeps the workspace in a constrained flex column for independent scrolling", async () => {
@@ -191,7 +191,7 @@ describe("PrCenter issue workspace", () => {
 		const { rpc } = rpcWithDetails([]);
 		await render(rpc);
 		expect(host.querySelector(".gui-pr-detail")?.textContent).toContain("Issue 1");
-		expect(host.querySelector(".gui-pr-detail-title")).not.toBeNull();
+		expect(host.querySelector(".gui-pr-detail-title") === null).toBe(false);
 		expect(host.querySelector(".gui-pr-detail-body strong")?.textContent).toBe("Bold body");
 		expect(host.querySelector(".gui-pr-filter-row .gui-group-label") === null).toBe(true);
 	});
@@ -363,7 +363,7 @@ describe("PrCenter issue workspace", () => {
 			return Promise.resolve({});
 		};
 		await render({ request } as unknown as RpcClient);
-		expect(host.querySelector(".gui-pr-list-branches")).not.toBeNull();
+		expect(host.querySelector(".gui-pr-list-branches") === null).toBe(false);
 		expect(host.querySelector(".gui-pr-filter-row .gui-group-label") === null).toBe(true);
 		expect(host.querySelector(".gui-pr-list > .gui-group-label") === null).toBe(true);
 	});
@@ -701,8 +701,8 @@ describe("PrCenter issue workspace", () => {
 		// The old detail rendered the rollup flat under a collapsed toggle
 		// (two check lists, one capped at 20). Now there is one list.
 		expect(pane.querySelectorAll(".gui-pr-check-item").length).toBe(0);
-		expect(pane.querySelector(".gui-pr-checks-toggle")).not.toBeNull();
-		expect(pane.querySelector(".gui-pr-meta-rail")).not.toBeNull();
+		expect(pane.querySelector(".gui-pr-checks-toggle") === null).toBe(false);
+		expect(pane.querySelector(".gui-pr-meta-rail") === null).toBe(false);
 		expect(pane.querySelector(".gui-pr-meta-rail")?.textContent).toContain("v1.0");
 	});
 
@@ -746,7 +746,7 @@ describe("PrCenter issue workspace", () => {
 		};
 		await render({ request } as unknown as RpcClient);
 		const actions = host.querySelector(".gui-pr-detail-actions");
-		expect(actions).not.toBeNull();
+		expect(actions === null).toBe(false);
 		// No Close/Reopen state button at all; the outward actions remain.
 		expect(actions?.textContent).not.toContain("Reopen");
 		expect(actions?.textContent).not.toContain("Close");
@@ -837,7 +837,7 @@ describe("PrCenter issue workspace", () => {
 		const item = [...host.querySelectorAll<HTMLButtonElement>(".gui-pr-repo-picker-item")].find(
 			el => el.title === "/other",
 		)!;
-		expect(item).not.toBeUndefined();
+		expect(item === undefined).toBe(false);
 		await act(async () => item.click());
 		expect(switched).toBe("/other");
 	});

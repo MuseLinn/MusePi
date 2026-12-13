@@ -120,7 +120,7 @@ describe("notify focus gate (issue #14 gap 1)", () => {
 	it("buildNotification renders a real payload in the visible-unfocused case", () => {
 		useLastMessageTemplate();
 		const built = buildNotification("completion", { lastMessage: "rsme 0.96" }, VISIBLE_UNFOCUSED);
-		expect(built).not.toBeNull();
+		expect(built === null).toBe(false);
 		expect(built?.body).toContain("rsme 0.96");
 	});
 });
@@ -208,7 +208,7 @@ describe("approval and completion notes carry the identity a surface needs", () 
 		const s = new GuiSessionStore("sess-a", { entries: [], cursor: 0 }, "/tmp/proj");
 		s.apply(approvalEvent("r1"));
 		const entry = listNotificationHistory().find(row => row.source === "approval:sess-a:r1");
-		expect(entry).toBeDefined();
+		expect(entry === undefined).toBe(false);
 		expect(entry?.sessionId).toBe("sess-a");
 		expect(entry?.meta?.approvalRequestId).toBe("r1");
 		expect(entry?.meta?.approvalTool).toBe("bash");

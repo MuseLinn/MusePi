@@ -206,7 +206,7 @@ describe("TurnNavigator active turn", () => {
 		});
 		const marks = host.querySelectorAll<HTMLElement>(".gui-turn-mark");
 		expect(marks[2]!.getAttribute("aria-current")).toBe("true");
-		expect(marks[0]!.getAttribute("aria-current")).toBeNull();
+		expect(marks[0]!.getAttribute("aria-current") === null).toBe(true);
 	});
 
 	test("away from the bottom the first turn is the default when no row is above the reading line", async () => {

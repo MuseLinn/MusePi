@@ -119,7 +119,7 @@ function clickMenuItem(host: HTMLElement, label: string): void {
 	const item = Array.from(host.querySelectorAll<HTMLButtonElement>("[role=menuitem]")).find(
 		button => button.textContent === label,
 	);
-	expect(item, `missing menu item ${label}`).toBeDefined();
+	expect(item === undefined, `missing menu item ${label}`).toBe(false);
 	act(() => item!.click());
 }
 
@@ -137,11 +137,11 @@ describe("SessionTabsStrip preview", () => {
 		const rows = Array.from(host.querySelectorAll<HTMLElement>(".gui-session-tab"));
 		expect(rows).toHaveLength(2);
 		for (const row of rows) {
-			expect(row.querySelector(".gui-session-tab-main .gui-session-tab-label")).not.toBeNull();
-			expect(row.querySelector(".gui-session-tab-current")).toBeNull();
+			expect(row.querySelector(".gui-session-tab-main .gui-session-tab-label") === null).toBe(false);
+			expect(row.querySelector(".gui-session-tab-current") === null).toBe(true);
 		}
-		expect(rows[1]!.querySelector(".gui-session-tab-label--preview")).not.toBeNull();
-		expect(rows[0]!.querySelector(".gui-session-tab-label--preview")).toBeNull();
+		expect(rows[1]!.querySelector(".gui-session-tab-label--preview") === null).toBe(false);
+		expect(rows[0]!.querySelector(".gui-session-tab-label--preview") === null).toBe(true);
 	});
 
 	testInEnglish("clicking an open preview pins it before activating by id", () => {
@@ -175,7 +175,7 @@ describe("SessionTabsStrip preview", () => {
 		const rows = Array.from(host.querySelectorAll<HTMLElement>('[role="tab"]'));
 		expect(rows.map(row => row.tabIndex)).toEqual([0, -1]);
 		expect(rows[0]?.getAttribute("aria-controls")).toBe("session-panel-a");
-		expect(host.querySelector(".gui-session-tab-slot")?.getAttribute("role")).toBeNull();
+		expect(host.querySelector(".gui-session-tab-slot")?.getAttribute("role") === null).toBe(true);
 
 		act(() =>
 			rows[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })),
@@ -251,12 +251,12 @@ describe("GuiHeader tab navigation", () => {
 	testInEnglish("keeps new-session and recent-session navigation available with tabs", async () => {
 		const { host, selected, newSessions } = await renderHeader();
 		const switcher = host.querySelector<HTMLButtonElement>("button[aria-label='Recent sessions']");
-		expect(switcher).not.toBeNull();
+		expect(switcher === null).toBe(false);
 		act(() => switcher!.click());
 		const newSession = Array.from(host.querySelectorAll<HTMLButtonElement>(".gui-header-session-row")).find(
 			button => button.textContent === "New session",
 		);
-		expect(newSession).toBeDefined();
+		expect(newSession === undefined).toBe(false);
 		act(() => newSession!.click());
 		expect(newSessions()).toBe(1);
 
@@ -264,7 +264,7 @@ describe("GuiHeader tab navigation", () => {
 		const recent = Array.from(host.querySelectorAll<HTMLButtonElement>(".gui-header-session-row")).find(button =>
 			button.textContent?.includes("Recent session"),
 		);
-		expect(recent).toBeDefined();
+		expect(recent === undefined).toBe(false);
 		act(() => recent!.click());
 		expect(selected).toEqual(["recent"]);
 	});

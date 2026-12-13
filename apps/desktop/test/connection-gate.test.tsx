@@ -66,8 +66,8 @@ const text = (host: HTMLElement): string => host.textContent ?? "";
 describe("connection gate", () => {
 	test("a deliberate disconnect chooses the manager, not the failure page", () => {
 		const host = render({ facts: facts({ disconnectedByUser: true }) });
-		expect(host.querySelector('[data-connection-state="disconnected-by-user"]')).not.toBeNull();
-		expect(host.querySelector(".gui-conn")).not.toBeNull();
+		expect(host.querySelector('[data-connection-state="disconnected-by-user"]') === null).toBe(false);
+		expect(host.querySelector(".gui-conn") === null).toBe(false);
 		expect(text(host)).toContain(t("settings.connectionDisconnected"));
 		expect(text(host)).not.toContain(t("settings.cannotReachLocalDaemon"));
 		expect(text(host)).not.toContain(t("general.bootExportDiagnostics"));
@@ -76,7 +76,7 @@ describe("connection gate", () => {
 
 	test("a deliberate disconnect wins over a stale failure from an earlier attempt", () => {
 		const host = render({ facts: facts({ disconnectedByUser: true, lastAttemptFailed: true }) });
-		expect(host.querySelector('[data-connection-state="disconnected-by-user"]')).not.toBeNull();
+		expect(host.querySelector('[data-connection-state="disconnected-by-user"]') === null).toBe(false);
 		expect(text(host)).not.toContain(t("settings.cannotReachLocalDaemon"));
 	});
 
@@ -85,7 +85,7 @@ describe("connection gate", () => {
 			facts: facts({ lastAttemptFailed: true }),
 			connectError: "ECONNREFUSED 127.0.0.1:8300",
 		});
-		expect(host.querySelector('[data-connection-state="unreachable"]')).not.toBeNull();
+		expect(host.querySelector('[data-connection-state="unreachable"]') === null).toBe(false);
 		expect(text(host)).toContain(t("settings.cannotReachLocalDaemon"));
 		expect(text(host)).toContain("ECONNREFUSED 127.0.0.1:8300");
 		expect(text(host)).toContain(t("general.bootExportDiagnostics"));
@@ -95,7 +95,7 @@ describe("connection gate", () => {
 
 	test("a first launch is its own calm state, never an error", () => {
 		const host = render({ facts: facts({ hasTargets: false }) });
-		expect(host.querySelector('[data-connection-state="unconfigured"]')).not.toBeNull();
+		expect(host.querySelector('[data-connection-state="unconfigured"]') === null).toBe(false);
 		expect(text(host)).toContain(t("settings.connectionUnconfigured"));
 		expect(text(host)).not.toContain(t("settings.cannotReachLocalDaemon"));
 		expect(text(host)).not.toContain(t("general.bootExportDiagnostics"));
@@ -103,15 +103,15 @@ describe("connection gate", () => {
 
 	test("an attempt in flight names its row and keeps the failure actions away", () => {
 		const host = render({ facts: facts({ attempting: true }), busyId: "local" });
-		expect(host.querySelector('[data-connection-state="starting"]')).not.toBeNull();
-		expect(host.querySelector('.gui-conn-row[data-status="connecting"]')).not.toBeNull();
+		expect(host.querySelector('[data-connection-state="starting"]') === null).toBe(false);
+		expect(host.querySelector('.gui-conn-row[data-status="connecting"]') === null).toBe(false);
 		expect(text(host)).not.toContain(t("settings.cannotReachLocalDaemon"));
 	});
 
 	test("a live client keeps the manager and marks the current row", () => {
 		const host = render({ facts: facts({ connected: true }) });
-		expect(host.querySelector('[data-connection-state="connected"]')).not.toBeNull();
-		expect(host.querySelector('.gui-conn-status[data-status="connected"]')).not.toBeNull();
+		expect(host.querySelector('[data-connection-state="connected"]') === null).toBe(false);
+		expect(host.querySelector('.gui-conn-status[data-status="connected"]') === null).toBe(false);
 		expect(text(host)).not.toContain(t("settings.cannotReachLocalDaemon"));
 	});
 
@@ -129,11 +129,11 @@ describe("connection gate", () => {
 			connectError: "Invalid URL",
 			statuses: { bad: { lastAttemptAt: 1_700_000_000_000, lastError: "Invalid URL" } },
 		});
-		expect(host.querySelector('[data-connection-state="unreachable"]')).not.toBeNull();
+		expect(host.querySelector('[data-connection-state="unreachable"]') === null).toBe(false);
 		expect(text(host)).toContain(t("settings.cannotReachLocalDaemon"));
 		expect(text(host)).toContain("Invalid URL");
 		expect(text(host)).toContain(t("general.bootExportDiagnostics"));
 		// The attempted row carries its own error instead of claiming 尚未尝试.
-		expect(host.querySelector('.gui-conn-row[data-status="failed"]')).not.toBeNull();
+		expect(host.querySelector('.gui-conn-row[data-status="failed"]') === null).toBe(false);
 	});
 });

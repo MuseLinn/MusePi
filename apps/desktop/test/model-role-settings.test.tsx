@@ -70,7 +70,7 @@ describe("role model thinking and fallback editors", () => {
 		const autoOption = [...document.body.querySelectorAll<HTMLButtonElement>("[role=option]")].find(
 			option => option.textContent === t("general.auto"),
 		);
-		expect(autoOption).toBeDefined();
+		expect(autoOption === undefined).toBe(false);
 		await act(async () => autoOption?.click());
 		const fallbackWrite = writes.findLast(write => write.key === "retry.fallbackChains");
 		expect(fallbackWrite?.value).toEqual({ default: ["provider/b:auto", "provider/c:auto"] });
@@ -80,7 +80,7 @@ describe("role model thinking and fallback editors", () => {
 		const lowOption = [...document.body.querySelectorAll<HTMLButtonElement>("[role=option]")].find(
 			option => option.textContent === t("thinking low" as TranslationKey),
 		);
-		expect(lowOption).toBeDefined();
+		expect(lowOption === undefined).toBe(false);
 		await act(async () => lowOption?.click());
 		expect(writes.findLast(write => write.key === "retry.fallbackChains")?.value).toEqual({
 			default: ["provider/b:auto", "provider/c:low"],

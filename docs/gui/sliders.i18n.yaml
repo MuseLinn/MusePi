@@ -1,5 +1,5 @@
 # Consistency record for sliders.md / sliders.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/sliders
-sliders.md: c3dd4d70ac0444d7d520c9650db4704d26a7a647
-sliders.zh-CN.md: e5b6d40ab942e57007bcee3d771c65bf0e426d60
+sliders.md: 6414c63260e953d8a8e18719088fe125cff1b372
+sliders.zh-CN.md: da9609b422c1ad02923595ef0336ae8ad20f06ad

@@ -38,8 +38,9 @@ const CASCADE = ["gui-base.css", "gui-settings.css", "gui-chat.css"]
 
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
-const { SliderTrack, LadderSlider } = require("../src/components/LadderSlider");
-const { SettingsLadderSlider: SettingsLadder } = require("@musepi/client-ui-settings-form");
+const { SliderTrack } = require("@musepi/client-ui-settings-form/src/client/LadderSliderBase");
+const { ThinkingLadderSlider: LadderSlider, SettingsLadderSlider: SettingsLadder } =
+	require("@musepi/client-ui-settings-form");
 
 /** A drag state as the hook would hand it to the track at rung `value`. */
 const slider = (value: number, dragging = false) => ({
@@ -353,7 +354,7 @@ describe("thinking ladder geometry", () => {
 		expect(detent.knob!.width).toBe(thinking.knob!.width);
 		// It differs by its head only: no section label to sit beside, so the value
 		// takes the row above the track, and the row keeps its 210px width.
-		expect(detent.labelText).toBeNull();
+		expect(detent.labelText === null).toBe(true);
 		expect(detent.valueText).toBe("0.7");
 		expect(detent.slider!.width).toBeLessThanOrEqual(211);
 	});

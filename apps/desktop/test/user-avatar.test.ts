@@ -99,7 +99,7 @@ describe("readUserAvatarPrefs", () => {
 
 	it("treats an empty stored url as absent (bubble falls back, not to a blank img)", () => {
 		store.set(USER_AVATAR_URL_KEY, "");
-		expect(readUserAvatarPrefs().url).toBeNull();
+		expect(readUserAvatarPrefs().url === null).toBe(true);
 	});
 });
 

@@ -45,7 +45,7 @@ describe("GuiSessionStore history paging (P0-3)", () => {
 	it("keeps hasMore false when the tail says the window is complete", () => {
 		const store = storeWithTail([msg("a")], false);
 		expect(store.hasMore).toBe(false);
-		expect(store.historyBeforeId).toBeNull();
+		expect(store.historyBeforeId === null).toBe(true);
 	});
 
 	it("advances the cursor to the fresh oldest entry on a normal page", () => {
@@ -144,7 +144,7 @@ describe("GuiSessionStore history paging (P0-3)", () => {
 		it("reports no reason while paging is still possible", () => {
 			const store = storeWithTail([msg("a")]);
 			expect(store.historyBlocked).toBe(false);
-			expect(store.historyBlockedReason).toBeNull();
+			expect(store.historyBlockedReason === null).toBe(true);
 		});
 
 		it("is set when a page advances nothing while history remains", () => {

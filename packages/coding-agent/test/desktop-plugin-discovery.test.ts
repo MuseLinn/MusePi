@@ -13,9 +13,12 @@ describe("desktop plugin discovery", () => {
 		const entries = await discoverBundledPluginPaths({ scope: "all" });
 		const desktop = entries.filter(entry => /[\\/]apps[\\/]desktop[\\/]src[\\/]plugins[\\/]/.test(entry));
 		const byPackage = new Set(desktop.map(entry => entry.split(/[\\/]/).at(-2)));
-		for (const name of ["chat-view", "capability-center", "panel", "ui-theme"]) {
+		for (const name of ["chat-view", "capability-center", "panel"]) {
 			expect(byPackage).toContain(name);
 		}
+		// ui-theme was promoted to packages/client in the split; it is
+		// discovered from there, not the desktop plugins tree.
+		expect(entries.some(entry => /[\\/]packages[\\/]client[\\/]ui-theme[\\/]/.test(entry))).toBe(true);
 	});
 
 	it("keeps the chat view's manifest entry resolvable", async () => {

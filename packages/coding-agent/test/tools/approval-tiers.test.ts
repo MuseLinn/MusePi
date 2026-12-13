@@ -4,8 +4,8 @@ import {
 	approvalLevelOf,
 	approvalWidens,
 	availableLevels,
-	stricterThan,
 	levelWithin,
+	stricterThan,
 } from "../../src/tools/approval-tiers";
 
 /**

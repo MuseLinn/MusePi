@@ -7,7 +7,10 @@
  * because a scrollbar for sub-pixel overflow is a control that cannot scroll.
  */
 import { describe, expect, it } from "bun:test";
-import { getComposerHeightLimit, isComposerContentCapped } from "../src/components/composer-height-limit";
+import {
+	getComposerHeightLimit,
+	isComposerContentCapped,
+} from "@musepi/client-ui-composer/src/composer/composer-height-limit";
 
 describe("composer height limit", () => {
 	it("uses the line cap when nothing bounds it", () => {

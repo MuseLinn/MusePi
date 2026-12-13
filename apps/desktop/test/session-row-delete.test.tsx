@@ -118,7 +118,7 @@ describe("session row menu delete", () => {
 		try {
 			await openMenu();
 			const del = menuButtons().find(b => b.textContent?.includes("删除会话"));
-			expect(del).toBeDefined();
+			expect(del === undefined).toBe(false);
 			await act(async () => {
 				del!.click();
 			});
@@ -151,7 +151,7 @@ describe("session row menu export / AI rename", () => {
 		try {
 			await openMenu();
 			const exp = menuButtons().find(b => b.textContent?.includes("导出 Markdown"));
-			expect(exp).toBeDefined();
+			expect(exp === undefined).toBe(false);
 			await act(async () => {
 				exp!.click();
 			});
@@ -176,7 +176,7 @@ describe("session row menu export / AI rename", () => {
 		try {
 			await openMenu();
 			const ai = menuButtons().find(b => b.textContent?.includes("AI 重命名"));
-			expect(ai).toBeDefined();
+			expect(ai === undefined).toBe(false);
 			expect((ai as HTMLButtonElement).disabled).toBe(false);
 			await act(async () => {
 				ai!.click();

@@ -118,7 +118,7 @@ describe("provider setup actions", () => {
 		const login = [...document.body.querySelectorAll<HTMLButtonElement>(".gui-creds-menu button")].find(button =>
 			button.textContent?.includes(t("settings.login")),
 		);
-		expect(login).toBeDefined();
+		expect(login === undefined).toBe(false);
 		await act(async () => login?.click());
 		// Selecting an action closes the menu; its exit animation timer updates
 		// MenuPopup after CLOSE_MS, so let it land inside act before leaving.
@@ -136,7 +136,7 @@ describe("provider setup actions", () => {
 		// while the import dialog opens.
 		await flush(30);
 		const input = document.body.querySelector<HTMLInputElement>(".gui-provider-flow-dialog input");
-		expect(input).not.toBeNull();
+		expect(input === null).toBe(false);
 		await act(async () => {
 			Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(input, "sk-test");
 			const propsKey = Object.keys(input!).find(key => key.startsWith("__reactProps$"));

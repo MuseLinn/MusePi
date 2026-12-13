@@ -42,14 +42,14 @@ describe("trajectory history-window state", () => {
 	it("keeps the same turn collapsed after older history is prepended", async () => {
 		const { container, root } = await mount(<TrajectoryView entries={tail} />);
 		await act(async () => container.querySelector<HTMLButtonElement>(".traj-turn-head")?.click());
-		expect(container.querySelector(".traj-turn-events")).toBeNull();
+		expect(container.querySelector(".traj-turn-events") === null).toBe(true);
 
 		await act(async () => root.render(<TrajectoryView entries={tail} fullEntries={[...older, ...tail]} />));
 		const groups = [...container.querySelectorAll<HTMLElement>(".traj-turn-group")];
 		expect(groups[0]?.textContent).toContain("first");
-		expect(groups[0]?.querySelector(".traj-turn-events")).not.toBeNull();
+		expect(groups[0]?.querySelector(".traj-turn-events") === null).toBe(false);
 		expect(groups[1]?.textContent).toContain("second");
-		expect(groups[1]?.querySelector(".traj-turn-events")).toBeNull();
+		expect(groups[1]?.querySelector(".traj-turn-events") === null).toBe(true);
 	});
 
 	it("selects an event with the keyboard and shows its inspector", async () => {

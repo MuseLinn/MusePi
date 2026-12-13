@@ -25,7 +25,7 @@ async function read(relative: string): Promise<string> {
 describe("bundled skill inventory", () => {
 	it("keeps the capability center mirror equal to the daemon list", async () => {
 		const daemon = namesIn(await read("packages/coding-agent/src/bundled-skills/index.ts"));
-		const gui = namesIn(await read("apps/desktop/src/components/CapabilityCenter.tsx"));
+		const gui = namesIn(await read("packages/client/ui-plugin-market/src/client/CapabilityCenter.tsx"));
 		expect(gui).toEqual(daemon);
 	});
 

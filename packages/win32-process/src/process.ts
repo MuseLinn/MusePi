@@ -36,12 +36,12 @@ export function quoteArg(argument: string): string {
 		if (index === argument.length) {
 			quoted += "\\".repeat(backslashes * 2);
 		} else if (argument.charAt(index) === '"') {
-			quoted += "\\".repeat(backslashes * 2 + 1) + '"';
+			quoted += `${"\\".repeat(backslashes * 2 + 1)}"`;
 		} else {
 			quoted += "\\".repeat(backslashes) + argument.charAt(index);
 		}
 	}
-	return quoted + '"';
+	return `${quoted}"`;
 }
 
 /**

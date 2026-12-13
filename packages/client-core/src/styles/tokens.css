@@ -85,6 +85,10 @@
 	--radius-lg: 8px;
 	--radius-xl: 12px;
 	--radius-2xl: 16px;
+	/* Settings-list step: the HarmonyOS shell's list cards settled at 22vp
+	 * on device, and the phone settings list mirrors it instead of the
+	 * generic 16px card step (settings-tile-contract guards the parity). */
+	--radius-3xl: 22px;
 	--radius-full: 9999px;
 
 	/* spacing — 4px grid steps (docs/gui/dialogs.md). Form-dialog padding/gap

@@ -117,7 +117,7 @@ describe("composer input redirect", () => {
 	it("finds no composer when the session editor is off screen", () => {
 		const host = document.querySelector<HTMLElement>(".gui-composer-editor")!;
 		host.getClientRects = () => [] as unknown as DOMRectList;
-		expect(findComposerEditor()).toBeNull();
+		expect(findComposerEditor() === null).toBe(true);
 	});
 
 	it("reports a redirect target only when the event is still preventable", () => {

@@ -12,20 +12,21 @@ use std::{
 };
 
 use anyhow::{Error, Result};
-
 use brush_core::extensions::ShellExtensionsImpl;
 
 use crate::behavior::ShellBehavior;
 
-/// The shell this crate drives: brush's `Shell` with our launch-behavior extension.
+/// The shell this crate drives: brush's `Shell` with our launch-behavior
+/// extension.
 ///
-/// The extension is where a host rewrites how external commands start — the seam a process
-/// boundary needs. A type alias keeps the rest of this file unchanged.
+/// The extension is where a host rewrites how external commands start — the
+/// seam a process boundary needs. A type alias keeps the rest of this file
+/// unchanged.
 pub type BrushShell = brush_core::Shell<ShellExtensionsImpl<crate::behavior::ShellBehavior>>;
 use brush_core::{
 	ExecutionControlFlow, ExecutionExitCode, ExecutionParameters, ExecutionResult,
-	ProcessGroupPolicy, ProfileLoadBehavior, RcLoadBehavior, ShellValue,
-	ShellVariable, SourceInfo, SpawnObserver,
+	ProcessGroupPolicy, ProfileLoadBehavior, RcLoadBehavior, ShellValue, ShellVariable, SourceInfo,
+	SpawnObserver,
 	env::EnvironmentScope,
 	openfiles::{self, OpenFile, OpenFiles},
 };
@@ -92,15 +93,14 @@ fn set_shell_working_dir_if_changed(shell: &mut BrushShell, cwd: &str) -> Result
 		.map_err(|err| Error::msg(format!("Failed to set cwd: {err}")))
 }
 
-#[derive(Clone)]
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct ShellConfig {
 	session_env:   Option<HashMap<String, String>>,
 	snapshot_path: Option<String>,
 	minimizer:     Option<minimizer::MinimizerConfig>,
-	/// The confinement runner in force right now. Shared with every session this shell
-	/// creates, and read on every spawn, so a level change takes effect on the next command
-	/// without rebuilding anything.
+	/// The confinement runner in force right now. Shared with every session this
+	/// shell creates, and read on every spawn, so a level change takes effect
+	/// on the next command without rebuilding anything.
 	launch_prefix: Arc<std::sync::RwLock<Vec<String>>>,
 }
 
@@ -166,9 +166,10 @@ pub struct Shell {
 impl Shell {
 	/// Replace the confinement runner for subsequent commands.
 	///
-	/// Read at spawn time, so this takes effect on the very next command: no rebuild, no lost
-	/// `cwd`, no killed background jobs. A permission level change in a long-lived session is
-	/// the normal case for this, and every reference host applies it live.
+	/// Read at spawn time, so this takes effect on the very next command: no
+	/// rebuild, no lost `cwd`, no killed background jobs. A permission level
+	/// change in a long-lived session is the normal case for this, and every
+	/// reference host applies it live.
 	pub fn set_launch_prefix(&self, prefix: Vec<String>) {
 		if let Ok(mut guard) = self.config.launch_prefix.write() {
 			*guard = prefix;
@@ -190,7 +191,7 @@ impl Shell {
 					.as_ref()
 					.map(minimizer::MinimizerConfig::from_options);
 				ShellConfig {
-					session_env:   opt.session_env,
+					session_env: opt.session_env,
 					snapshot_path: opt.snapshot_path,
 					minimizer,
 					launch_prefix: Arc::new(std::sync::RwLock::new(Vec::new())),
@@ -1994,7 +1995,12 @@ mod tests {
 
 	#[cfg(unix)]
 	async fn kill_test_context() -> (ShellSessionCore, ExecutionParameters) {
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let session = create_session(&config).await.expect("create_session");
 		let mut params = session.shell.default_exec_params();
 		params.set_fd(OpenFiles::STDIN_FD, null_file().expect("null stdin"));
@@ -3066,7 +3072,12 @@ mod tests {
 		std::fs::write(root.join("b"), b"same").expect("write b");
 		std::fs::write(root.join("c"), b"different").expect("write c");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session
 			.shell
@@ -3102,7 +3113,12 @@ mod tests {
 		let dir = tempfile::tempdir().expect("temp dir");
 		let root = std::fs::canonicalize(dir.path()).expect("canonical temp dir");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session
 			.shell
@@ -3178,7 +3194,12 @@ mod tests {
 		}
 		std::fs::write(tmp.join("in.txt"), &input).expect("write input");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session
 			.shell
@@ -3241,7 +3262,12 @@ mod tests {
 		std::fs::create_dir_all(&tmp).expect("temp dir");
 		let tmp_str = tmp.to_str().expect("utf8 temp path");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("set cwd");
 
@@ -3289,7 +3315,12 @@ mod tests {
 		let _ = std::fs::remove_dir_all(&tmp);
 		std::fs::create_dir_all(&tmp).expect("temp dir");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session
 			.shell
@@ -3416,7 +3447,12 @@ mod tests {
 		let _ = std::fs::remove_dir_all(&tmp);
 		std::fs::create_dir_all(&tmp).expect("temp dir");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session
 			.shell
@@ -3488,8 +3524,12 @@ mod tests {
 
 		let mut env = HashMap::new();
 		env.insert("HOME".to_string(), home.to_string_lossy().to_string());
-		let config =
-			ShellConfig { session_env: Some(env), snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: Some(env),
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(cwd_str).expect("set cwd");
 
@@ -3528,7 +3568,12 @@ mod tests {
 		std::fs::create_dir_all(&tmp).expect("temp dir");
 		let tmp_str = tmp.to_str().expect("utf8 temp path");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("set cwd");
 
@@ -3571,7 +3616,12 @@ mod tests {
 		std::fs::write(tmp.join("data.txt"), "l1\nl2\nl3\nl4\nl5\n").expect("write data");
 		let tmp_str = tmp.to_str().expect("utf8 temp path");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("set cwd");
 
@@ -3622,7 +3672,12 @@ mod tests {
 		std::fs::create_dir_all(&tmp).expect("temp dir");
 		let tmp_str = tmp.to_str().expect("utf8 temp path");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("set cwd");
 
@@ -3668,7 +3723,12 @@ mod tests {
 		std::fs::write(tmp.join("sub/nested.txt"), "deep\n").expect("nested");
 		let tmp_str = tmp.to_str().expect("utf8");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("cwd");
 		let mut params = session.shell.default_exec_params();
@@ -3768,7 +3828,12 @@ mod tests {
 		std::fs::write(tmp.join("binary.bin"), b"needle\0hidden\n").expect("binary");
 		let tmp_str = tmp.to_str().expect("utf8");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("cwd");
 		let mut params = session.shell.default_exec_params();
@@ -3841,7 +3906,12 @@ mod tests {
 		std::fs::write(tmp.join(".fdignore"), "fdignored-needle.tmp\n").expect("fdignore");
 		let tmp_str = tmp.to_str().expect("utf8");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("cwd");
 		let mut params = session.shell.default_exec_params();
@@ -3948,7 +4018,12 @@ mod tests {
 		std::fs::write(tmp.join("data.txt"), "from-cwd\nfrom-pattern\n").expect("data");
 		let tmp_str = tmp.to_str().expect("utf8");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("cwd");
 		let mut params = session.shell.default_exec_params();
@@ -4002,7 +4077,12 @@ mod tests {
 		std::fs::write(tmp.join("data.txt"), "foo\nbar\nbaz\n").expect("data");
 		let tmp_str = tmp.to_str().expect("utf8");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("cwd");
 		let mut params = session.shell.default_exec_params();
@@ -4061,7 +4141,12 @@ mod tests {
 		std::fs::write(tmp.join("tree/inner/leaf.txt"), "x").expect("leaf");
 		let tmp_str = tmp.to_str().expect("utf8");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("cwd");
 		let mut params = session.shell.default_exec_params();
@@ -4105,7 +4190,12 @@ mod tests {
 		std::fs::create_dir_all(&tmp).expect("temp dir");
 		let tmp_str = tmp.to_str().expect("utf8");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("cwd");
 		let mut params = session.shell.default_exec_params();
@@ -4140,7 +4230,12 @@ mod tests {
 		std::fs::write(tmp.join("sub/drop.tmp"), "d").expect("drop");
 		let tmp_str = tmp.to_str().expect("utf8");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("cwd");
 		let mut params = session.shell.default_exec_params();
@@ -4226,7 +4321,12 @@ mod tests {
 		std::fs::write(tmp.join("conf.txt"), "x=1\n").expect("conf");
 		let tmp_str = tmp.to_str().expect("utf8");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("cwd");
 		let mut params = session.shell.default_exec_params();
@@ -4266,7 +4366,12 @@ mod tests {
 		std::fs::create_dir_all(&tmp).expect("temp dir");
 		let tmp_str = tmp.to_str().expect("utf8");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("cwd");
 		let mut params = session.shell.default_exec_params();
@@ -4316,7 +4421,12 @@ mod tests {
 		std::fs::write(tmp.join("in.json"), "{\"name\":\"pi\"}\n").expect("in.json");
 		let tmp_str = tmp.to_str().expect("utf8");
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 		session.shell.set_working_dir(tmp_str).expect("cwd");
 		let mut params = session.shell.default_exec_params();
@@ -4358,7 +4468,12 @@ mod tests {
 	#[cfg(unix)]
 	#[tokio::test(flavor = "multi_thread")]
 	async fn uutils_head_stdin_read_is_cancellable() {
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 
 		// Hold the pipe's write end open with no data so `head` blocks reading.
@@ -4407,13 +4522,18 @@ mod tests {
 				.iter()
 				.map(|(k, v)| ((*k).to_string(), (*v).to_string()))
 				.collect();
-			ShellConfig { session_env: Some(map), snapshot_path: None, minimizer: None, ..Default::default() }
+			ShellConfig {
+				session_env: Some(map),
+				snapshot_path: None,
+				minimizer: None,
+				..Default::default()
+			}
 		};
 
 		let mut default = create_session(&ShellConfig {
-			session_env:   None,
+			session_env: None,
 			snapshot_path: None,
-			minimizer:     None,
+			minimizer: None,
 			..Default::default()
 		})
 		.await
@@ -4937,7 +5057,12 @@ replace = [{ pattern = "^.+$", replacement = "PWD" }]
 		assert!(host_sid >= 0, "getsid(0) failed: {}", std::io::Error::last_os_error());
 
 		// Build the same kind of session pi-natives uses in production.
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 
 		// Output pipe shared between the brush child and a concurrent reader. The
@@ -5249,7 +5374,12 @@ replace = [{ pattern = "^.+$", replacement = "PWD" }]
 		let host_sid = unsafe { libc::getsid(0) };
 		assert!(host_sid >= 0, "getsid(0) failed: {}", std::io::Error::last_os_error());
 
-		let config = ShellConfig { session_env: None, snapshot_path: None, minimizer: None, ..Default::default() };
+		let config = ShellConfig {
+			session_env: None,
+			snapshot_path: None,
+			minimizer: None,
+			..Default::default()
+		};
 		let mut session = create_session(&config).await.expect("create_session");
 
 		let (mut reader, writer) = pipe_to_files("e2e-pipe").expect("pipe");

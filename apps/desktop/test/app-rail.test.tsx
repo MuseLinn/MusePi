@@ -101,7 +101,7 @@ describe("AppRail", () => {
 		const rail = renderRail();
 		expect(rail.toggleCount()).toBe(0);
 		const top = rail.nav.querySelector(".gui-rail-top");
-		expect(top).not.toBeNull();
+		expect(top === null).toBe(false);
 		expect(top?.querySelectorAll("button").length).toBe(0);
 		expect(top?.getAttribute("aria-hidden")).toBe("true");
 		rail.unmount();
@@ -136,7 +136,7 @@ describe("AppRail", () => {
 	test("the top band keeps destinations below the window header", () => {
 		const rail = renderRail();
 		const top = rail.nav.querySelector(".gui-rail-top");
-		expect(top).not.toBeNull();
+		expect(top === null).toBe(false);
 		const scroll = rail.nav.querySelector(".gui-rail-scroll");
 		expect(scroll?.contains(rail.button("home"))).toBe(true);
 		expect(top?.contains(rail.button("home"))).toBe(false);
@@ -161,7 +161,7 @@ describe("AppRail", () => {
 			footerActions: createElement("button", { type: "button", "data-rail-footer": "instance" }, "实例"),
 		});
 		const footer = rail.nav.querySelector('[data-rail-footer="instance"]');
-		expect(footer).not.toBeNull();
+		expect(footer === null).toBe(false);
 		const group = rail.nav.querySelector(".gui-rail-group");
 		expect(group?.contains(footer as Element)).toBe(true);
 		expect(rail.nav.querySelector(".gui-rail-scroll")?.contains(footer as Element)).toBe(false);
@@ -171,10 +171,10 @@ describe("AppRail", () => {
 	test("unread dot is decorative, not part of the accessible name", () => {
 		const rail = renderRail({ unreadId: "home" });
 		const dot = rail.button("home").querySelector(".gui-rail-dot");
-		expect(dot).not.toBeNull();
+		expect(dot === null).toBe(false);
 		expect(dot?.getAttribute("aria-hidden")).toBe("true");
 		expect(rail.button("home").getAttribute("aria-label")).toBe("会话");
-		expect(rail.button("board").querySelector(".gui-rail-dot")).toBeNull();
+		expect(rail.button("board").querySelector(".gui-rail-dot") === null).toBe(true);
 		rail.unmount();
 	});
 });

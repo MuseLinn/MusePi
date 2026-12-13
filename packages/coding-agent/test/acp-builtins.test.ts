@@ -842,6 +842,8 @@ describe("wave 3 commands", () => {
 
 	it("/memory stats: tells the user memory is off instead of naming a nonexistent 'off backend'", async () => {
 		const { output, runtime } = createRuntime();
+		// musemem is the schema default now; the off state is explicit.
+		runtime.settings.set("memory.backend" as never, "off" as never);
 		const result = await executeAcpBuiltinSlashCommand("/memory stats", runtime);
 		expect(result).toEqual({ consumed: true });
 		expect(output[0]).toBe("Memory backend is off — there is nothing to show.");
@@ -849,6 +851,7 @@ describe("wave 3 commands", () => {
 
 	it("/memory diagnose: tells the user memory is off instead of naming a nonexistent 'off backend'", async () => {
 		const { output, runtime } = createRuntime();
+		runtime.settings.set("memory.backend" as never, "off" as never);
 		const result = await executeAcpBuiltinSlashCommand("/memory diagnose", runtime);
 		expect(result).toEqual({ consumed: true });
 		expect(output[0]).toBe("Memory backend is off — there is nothing to show.");

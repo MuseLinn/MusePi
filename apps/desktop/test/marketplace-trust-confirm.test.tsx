@@ -53,6 +53,9 @@ function makeRpc(entries: MarketplaceCardEntry[]): { rpc: RpcClient; requestSpy:
 			if (method === "marketplace.upgrade") return { ok: true, upgraded: [] };
 			throw new Error(`unexpected rpc: ${method} ${JSON.stringify(params)}`);
 		},
+		// The view subtree reaches the extension registry, which subscribes to
+		// the broadcast stream at mount; a stub without it crashes on mount.
+		addEventListener: () => () => {},
 	};
 	const requestSpy = spyOn(impl, "request");
 	return { rpc: impl as unknown as RpcClient, requestSpy };
@@ -97,7 +100,7 @@ function card(name: string): HTMLElement {
 	const found = [...document.querySelectorAll<HTMLElement>(".mp-card")].find(
 		c => c.querySelector(".mp-card-name")?.textContent === name,
 	);
-	expect(found).toBeDefined();
+	expect(found === undefined).toBe(false);
 	return found!;
 }
 
@@ -105,19 +108,19 @@ function cardButton(name: string, label: string): HTMLButtonElement {
 	const found = [...card(name).querySelectorAll<HTMLButtonElement>(".mp-card-actions button")].find(
 		b => b.textContent === label,
 	);
-	expect(found).toBeDefined();
+	expect(found === undefined).toBe(false);
 	return found!;
 }
 
 function dialogTitle(): string {
 	const title = document.querySelector<HTMLElement>(".gui-dialog-backdrop .gui-dialog h3");
-	expect(title).not.toBeNull();
+	expect(title === null).toBe(false);
 	return title!.textContent ?? "";
 }
 
 async function clickOk(): Promise<void> {
 	const ok = document.querySelector<HTMLElement>(".gui-dialog-backdrop .gui-btn-primary");
-	expect(ok).not.toBeNull();
+	expect(ok === null).toBe(false);
 	await act(async () => {
 		ok!.click();
 	});
@@ -141,7 +144,7 @@ describe("市场安装信任确认", () => {
 		);
 
 		const cancel = document.querySelector<HTMLElement>(".gui-dialog-backdrop .gui-btn:not(.gui-btn-primary)");
-		expect(cancel).not.toBeNull();
+		expect(cancel === null).toBe(false);
 		await act(async () => {
 			cancel!.click();
 		});
@@ -210,7 +213,7 @@ describe("市场全部升级确认", () => {
 		const upgradeAll = [...document.querySelectorAll<HTMLButtonElement>(".mp-grid-toolbar button")].find(
 			b => b.textContent === t("peer.pluginUpgradeAll"),
 		);
-		expect(upgradeAll).toBeDefined();
+		expect(upgradeAll === undefined).toBe(false);
 		await act(async () => {
 			upgradeAll!.click();
 		});

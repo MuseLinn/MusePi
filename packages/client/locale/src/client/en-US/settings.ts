@@ -1,6 +1,109 @@
 import type { SettingsKey } from "../zh-CN/settings.js";
 
 export const settings = {
+	// ── Schema-label entries (mirrors of the zh-CN additions) ──
+	"Bot code mode (default)": "Bot code mode (default)",
+	"Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.":
+		"Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.",
+	"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows, macOS, or Linux/X11)":
+		"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows, macOS, or Linux/X11)",
+	"Word replacements": "Word replacements",
+	"One replacement per line, heard text => replacement text (e.g. 扣子聘 => Cordis). Applied to finished dictation after cleanup, before it lands in the editor.":
+		"One replacement per line, heard text => replacement text (e.g. 扣子聘 => Cordis). Applied to finished dictation after cleanup, before it lands in the editor.",
+	"Clean up fillers": "Clean up fillers",
+	"Remove spoken fillers, immediate repeats, and simple self-corrections from finished dictation.":
+		"Remove spoken fillers, immediate repeats, and simple self-corrections from finished dictation.",
+	"Auto-enhance dictation": "Auto-enhance dictation",
+	"Rewrite finished dictation with the session model automatically (numbers, code, and very short text skip; failures keep the original). The manual Enhance button still works.":
+		"Rewrite finished dictation with the session model automatically (numbers, code, and very short text skip; failures keep the original). The manual Enhance button still works.",
+	"Dictation history": "Dictation history",
+	"Keep finished dictations (raw and final text) so they can be searched and reused. Audio is never stored.":
+		"Keep finished dictations (raw and final text) so they can be searched and reused. Audio is never stored.",
+	"History retention (days)": "History retention (days)",
+	"Days to keep dictation history entries. 0 keeps them until cleared manually.":
+		"Days to keep dictation history entries. 0 keeps them until cleared manually.",
+	"voice settings": "Voice settings",
+	"Search history": "Search history",
+	"No dictations yet": "No dictations yet",
+	"No matches": "No matches",
+	"Clear history": "Clear history",
+	"Clear all history?": "Clear all history?",
+	"History is off — finished dictations are not kept.": "History is off — finished dictations are not kept.",
+	"Speech model": "Speech model",
+	"Processing time": "Processing time",
+	"Audio length": "Audio length",
+	Pipeline: "Pipeline",
+	Source: "Source",
+	Copied: "Copied",
+	Copy: "Copy",
+	Delete: "Delete",
+	"Dictation processing steps": "Dictation processing steps",
+	"Runs in order on every finished dictation, top to bottom.":
+		"Runs in order on every finished dictation, top to bottom.",
+	"Remove fillers (嗯/呃/um), immediate repeats, and simple self-corrections (不对…).":
+		"Remove fillers (嗯/呃/um), immediate repeats, and simple self-corrections (不对…).",
+	"One per line: heard text => replacement text. Applied after cleanup.":
+		"One per line: heard text => replacement text. Applied after cleanup.",
+	"Heard text": "Heard text",
+	"Replacement (empty deletes)": "Replacement (empty deletes)",
+	"Add pair": "Add pair",
+	"Rewrite the result with the session model. Numbers, code, and very short text skip; failures keep the original.":
+		"Rewrite the result with the session model. Numbers, code, and very short text skip; failures keep the original.",
+	"Try it": "Try it",
+	"Type a sample sentence to preview steps 1–2. Auto-enhance runs in the composer with the session model, so it is not previewed here.":
+		"Type a sample sentence to preview steps 1–2. Auto-enhance runs in the composer with the session model, so it is not previewed here.",
+	"Um, put it on Tuesday, no, Wednesday": "Um, put it on Tuesday, no, Wednesday",
+	"Stop streaming preview": "Stop streaming preview",
+	"Streaming preview": "Streaming preview",
+	"voice plugin disabled hint": "voice plugin disabled hint",
+	"voice plugin enable": "Enable voice plugin",
+	"How the read-aloud settings fit together": "How the read-aloud settings fit together",
+	"read aloud dependency hint": "read aloud dependency hint",
+	"Your voice": "Your voice",
+	"Only your voiceprint is stored on this device.": "Only your voiceprint is stored on this device.",
+	"Re-enroll": "Re-enroll",
+	"Enroll voice": "Enroll voice",
+	"voice test preview": "Voice test preview",
+	"voice test preview description": "Preview with a test sentence; playback uses the current read-aloud voice.",
+	"settings.petStyle": "Pet style",
+	"settings.petStyleDescription": "Vector pets draw with lines; sprite pets use image assets.",
+	"settings.petStyleSprite": "Sprites",
+	"settings.petStyleVector": "Vector",
+	"terminal behavior": "Terminal behavior",
+	"Affects the terminal (TUI) interface only; desktop settings live above":
+		"Affects the terminal (TUI) interface only; desktop settings live above",
+	Cleaned: "Cleaned",
+	"replacements applied": "replacements applied",
+	Enhanced: "Enhanced",
+	"1 day": "1 day",
+	"7 days": "7 days",
+	"30 days": "30 days",
+	Forever: "Forever",
+
+	"Off, MuseMem summaries, Mnemopi SQLite, Hindsight remote memory, or Sharpshooter. Bot and room sessions always use MuseMem — their identity memory is the file store regardless of this setting.":
+		"Off, MuseMem summaries, Mnemopi SQLite, Hindsight remote memory, or Sharpshooter. Bot and room sessions always use MuseMem — their identity memory is the file store regardless of this setting.",
+	"Sandbox Mode": "Sandbox Mode",
+	"Process confinement independent of approval level. 'Auto' derives it from the approval level (review confines to workspace-write; other levels run unconfined). 'Read-only' confines processes read-only and refuses file-tool writes everywhere. 'Workspace-write' confines writes to the workspace. 'Danger-full-access' disables confinement.":
+		"Process confinement independent of approval level. 'Auto' derives it from the approval level (review confines to workspace-write; other levels run unconfined). 'Read-only' confines processes read-only and refuses file-tool writes everywhere. 'Workspace-write' confines writes to the workspace. 'Danger-full-access' disables confinement.",
+	"Auto (from approval)": "Auto (from approval)",
+	"Derive confinement from the approval level.": "Derive confinement from the approval level.",
+	"Read only": "Read only",
+	"Processes cannot write anywhere; file tools refuse all writes.":
+		"Processes cannot write anywhere; file tools refuse all writes.",
+	"Workspace write": "Workspace write",
+	"Processes may write only inside the workspace (and private temp).":
+		"Processes may write only inside the workspace (and private temp).",
+	"Full access": "Full access",
+	"No process confinement.": "No process confinement.",
+	Bots: "Bots",
+	"Goal Display": "Goal Display",
+	"Goal Surface": "Goal Surface",
+	"Where an active workbench goal is managed: the composer goal card, or a pod on the agent island (the composer chip and card then hide)":
+		"Where an active workbench goal is managed: the composer goal card, or a pod on the agent island (the composer chip and card then hide)",
+	"Composer card": "Composer card",
+	"Goal chip and detail card in the composer, as today": "Goal chip and detail card in the composer, as today",
+	"Agent island": "Agent island",
+	"Goal pod on the island; the composer chip and card hide": "Goal pod on the island; the composer chip and card hide",
 	// ── Memory + Files & LSP settings (schema-driven; keys = schema ui labels) ──
 	"settings.memory.general.backend": "Memory Backend",
 	// Schema options whose label is literal text rather than a key.

@@ -167,7 +167,7 @@ describe("SelectionToolbar DOM selections", () => {
 				text.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 				await Bun.sleep(30);
 			});
-			expect(document.querySelector(".gui-select-pop")).not.toBeNull();
+			expect(document.querySelector(".gui-select-pop") === null).toBe(false);
 		} finally {
 			window.getSelection = originalSelection;
 		}
@@ -216,7 +216,7 @@ describe("SelectionToolbar DOM selections", () => {
 				await Bun.sleep(30);
 			});
 			const pop = document.querySelector<HTMLElement>(".gui-select-pop");
-			expect(pop).not.toBeNull();
+			expect(pop === null).toBe(false);
 			expect(Math.round(Number.parseFloat(pop!.style.top))).toBe(298);
 			// The chip is centred on the pointer (plus the 8px viewport clamp
 			// in happy-dom, where the unlaid-out rect reports x=0).
@@ -273,7 +273,7 @@ describe("SelectionToolbar DOM selections", () => {
 				text.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 				await Bun.sleep(30);
 			});
-			expect(document.querySelector(".gui-select-pop")).toBeNull();
+			expect(document.querySelector(".gui-select-pop") === null).toBe(true);
 
 			await act(async () => {
 				keeper.style.display = "block";
@@ -282,13 +282,13 @@ describe("SelectionToolbar DOM selections", () => {
 				text.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 				await Bun.sleep(30);
 			});
-			expect(document.querySelector(".gui-select-pop")).not.toBeNull();
+			expect(document.querySelector(".gui-select-pop") === null).toBe(false);
 
 			await act(async () => {
 				keeper.style.display = "none";
 				await Bun.sleep(0);
 			});
-			expect(document.querySelector(".gui-select-pop--closing")).not.toBeNull();
+			expect(document.querySelector(".gui-select-pop--closing") === null).toBe(false);
 		} finally {
 			window.getSelection = originalSelection;
 		}
@@ -378,19 +378,19 @@ describe("SelectionToolbar Escape ownership", () => {
 	it("closes the visible toolbar on the first Escape without interrupting the turn", async () => {
 		const { rootElement, text } = await mountToolbar();
 		await selectAndShow(text);
-		expect(rootElement.querySelector(".gui-select-pop")).not.toBeNull();
+		expect(rootElement.querySelector(".gui-select-pop") === null).toBe(false);
 
 		const event = await pressEscape();
 		expect(event.defaultPrevented).toBe(true);
 		expect(interrupted).toBe(0);
-		expect(rootElement.querySelector(".gui-select-pop--closing")).not.toBeNull();
+		expect(rootElement.querySelector(".gui-select-pop--closing") === null).toBe(false);
 
 		// The chip keeps the key only while it is painted: once it is gone the
 		// next Escape is a bare Escape again.
 		await act(async () => {
 			await Bun.sleep(MENU_ANIM_MS + 40);
 		});
-		expect(rootElement.querySelector(".gui-select-pop")).toBeNull();
+		expect(rootElement.querySelector(".gui-select-pop") === null).toBe(true);
 		await pressEscape();
 		expect(interrupted).toBe(1);
 	});
@@ -494,8 +494,8 @@ describe("SelectionToolbar comment editor", () => {
 		});
 
 		expect(quotes).toEqual([["selected\nsource", "why does this fail?"]]);
-		expect(rootElement.querySelector(".gui-select-pop-comment")).toBeNull();
-		expect(rootElement.querySelector(".gui-select-pop")).not.toBeNull();
+		expect(rootElement.querySelector(".gui-select-pop-comment") === null).toBe(true);
+		expect(rootElement.querySelector(".gui-select-pop") === null).toBe(false);
 	});
 
 	it("discards a draft on Cancel and leaves the toolbar up", async () => {
@@ -507,8 +507,8 @@ describe("SelectionToolbar comment editor", () => {
 		await act(async () => cancel?.click());
 
 		expect(quotes).toEqual([]);
-		expect(rootElement.querySelector(".gui-select-pop-comment")).toBeNull();
-		expect(rootElement.querySelector(".gui-select-pop--closing")).toBeNull();
+		expect(rootElement.querySelector(".gui-select-pop-comment") === null).toBe(true);
+		expect(rootElement.querySelector(".gui-select-pop--closing") === null).toBe(true);
 	});
 
 	it("closes only the comment editor on Escape", async () => {
@@ -519,13 +519,13 @@ describe("SelectionToolbar comment editor", () => {
 		await act(async () => {
 			input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		});
-		expect(rootElement.querySelector(".gui-select-pop-comment")).toBeNull();
-		expect(rootElement.querySelector(".gui-select-pop--closing")).toBeNull();
+		expect(rootElement.querySelector(".gui-select-pop-comment") === null).toBe(true);
+		expect(rootElement.querySelector(".gui-select-pop--closing") === null).toBe(true);
 
 		await act(async () => {
 			document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		});
-		expect(rootElement.querySelector(".gui-select-pop--closing")).not.toBeNull();
+		expect(rootElement.querySelector(".gui-select-pop--closing") === null).toBe(false);
 	});
 
 	it("closes the comment editor on an outside click before dismissing the toolbar", async () => {
@@ -535,13 +535,13 @@ describe("SelectionToolbar comment editor", () => {
 		await act(async () => {
 			document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
 		});
-		expect(rootElement.querySelector(".gui-select-pop-comment")).toBeNull();
-		expect(rootElement.querySelector(".gui-select-pop--closing")).toBeNull();
+		expect(rootElement.querySelector(".gui-select-pop-comment") === null).toBe(true);
+		expect(rootElement.querySelector(".gui-select-pop--closing") === null).toBe(true);
 
 		await act(async () => {
 			document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
 		});
-		expect(rootElement.querySelector(".gui-select-pop--closing")).not.toBeNull();
+		expect(rootElement.querySelector(".gui-select-pop--closing") === null).toBe(false);
 	});
 
 	it("forwards the editor anchor with the submitted comment", async () => {

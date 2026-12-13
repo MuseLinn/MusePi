@@ -371,6 +371,7 @@ describe("prompt host extension lifecycle", () => {
 		const entry = tempDir.join("hmr-host-ext.ts");
 		const source = (text: string): string => `
 export const name = "hmr-host-ext";
+export const inject = ["systemPrompt"] as const;
 export function apply(pi) {
 	pi.on("session_start", () => {
 		if (!pi.systemPrompt.host) return;
@@ -406,6 +407,7 @@ export function apply(pi) {
 			entry,
 			`
 export const name = "host-toggle-ext";
+export const inject = ["systemPrompt"] as const;
 export function apply(pi) {
 	pi.on("session_start", () => {
 		if (!pi.systemPrompt.host) return;

@@ -125,7 +125,17 @@ function parseArgs(raw: string[]): ParsedArgs {
 	const argv = raw.slice(index);
 	const command = argv[0];
 	if (command === undefined) fail("missing command after --");
-	return { workspace, extraRoots, extraSids, temp, mode, writeSid, tempWriteSid: parsedTempWriteSid, command, args: argv.slice(1) };
+	return {
+		workspace,
+		extraRoots,
+		extraSids,
+		temp,
+		mode,
+		writeSid,
+		tempWriteSid: parsedTempWriteSid,
+		command,
+		args: argv.slice(1),
+	};
 }
 
 function requireDirectory(label: string, path: string): void {

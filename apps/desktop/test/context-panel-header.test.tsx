@@ -123,8 +123,8 @@ describe("ContextPanel header row", () => {
 		const heads = host.querySelectorAll(".gui-pane-head");
 		expect(heads).toHaveLength(1);
 		const head = heads[0]!;
-		expect(head.querySelector(".gui-pane-head-strip .gui-surface-tabs")).not.toBeNull();
-		expect(head.querySelector(".gui-pane-head-tools .gui-pane-tool")).not.toBeNull();
+		expect(head.querySelector(".gui-pane-head-strip .gui-surface-tabs") === null).toBe(false);
+		expect(head.querySelector(".gui-pane-head-tools .gui-pane-tool") === null).toBe(false);
 		// The chips box must come before the controls, never the reverse.
 		const strip = head.querySelector(".gui-pane-head-strip")!;
 		const tools = head.querySelector(".gui-pane-head-tools")!;
@@ -136,8 +136,8 @@ describe("ContextPanel header row", () => {
 		const heads = host.querySelectorAll(".gui-pane-head");
 		expect(heads).toHaveLength(2);
 		for (const head of heads) {
-			expect(head.querySelector(".gui-pane-head-strip .gui-surface-tabs")).not.toBeNull();
-			expect(head.querySelector(".gui-pane-head-tools .gui-pane-tool")).not.toBeNull();
+			expect(head.querySelector(".gui-pane-head-strip .gui-surface-tabs") === null).toBe(false);
+			expect(head.querySelector(".gui-pane-head-tools .gui-pane-tool") === null).toBe(false);
 		}
 	});
 
@@ -157,9 +157,9 @@ describe("ContextPanel header row", () => {
 
 	it("keeps the old split-only header classes out of the DOM", () => {
 		const { host } = mountPanel([tab("agents::", 0), tab("agents::two", 1)], true);
-		expect(host.querySelector(".gui-pane-col-head")).toBeNull();
-		expect(host.querySelector(".gui-pane-col-strip")).toBeNull();
-		expect(host.querySelector(".gui-pane-col-tools")).toBeNull();
+		expect(host.querySelector(".gui-pane-col-head") === null).toBe(true);
+		expect(host.querySelector(".gui-pane-col-strip") === null).toBe(true);
+		expect(host.querySelector(".gui-pane-col-tools") === null).toBe(true);
 	});
 });
 
@@ -170,7 +170,7 @@ describe("ContextPanel split divider", () => {
 	it("sits between the two split columns and is absent while unsplit", () => {
 		const split = mountPanel([tab("agents::", 0), tab("agents::two", 1)], true);
 		const handle = divider(split.host)!;
-		expect(handle).not.toBeNull();
+		expect(handle === null).toBe(false);
 		expect(handle.getAttribute("role")).toBe("separator");
 		expect(handle.getAttribute("aria-orientation")).toBe("vertical");
 		expect(handle.getAttribute("tabindex")).toBe("0");
@@ -179,7 +179,7 @@ describe("ContextPanel split divider", () => {
 		expect(columns[0]!.compareDocumentPosition(handle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(handle.compareDocumentPosition(columns[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-		expect(divider(mountPanel([tab("agents::")], false).host)).toBeNull();
+		expect(divider(mountPanel([tab("agents::")], false).host) === null).toBe(true);
 	});
 
 	it("recentres on double click", () => {

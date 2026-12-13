@@ -252,8 +252,8 @@ describe("updateInFlightCount", () => {
 	});
 
 	test("answers null when the daemon did not report a summary", () => {
-		expect(updateInFlightCount("unknown")).toBeNull();
-		expect(updateInFlightCount(null)).toBeNull();
+		expect(updateInFlightCount("unknown") === null).toBe(true);
+		expect(updateInFlightCount(null) === null).toBe(true);
 	});
 });
 

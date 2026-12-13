@@ -147,9 +147,9 @@ function dockOffered(host: HTMLElement): boolean {
 
 function withdrawButton(host: HTMLElement, id: string): HTMLButtonElement {
 	const row = host.querySelector<HTMLElement>(`[data-entry-id="${id}"]`);
-	expect(row).not.toBeNull();
+	expect(row === null).toBe(false);
 	const button = row!.querySelector<HTMLButtonElement>(`button[aria-label="${t("general.revertMessage")}"]`);
-	expect(button).not.toBeNull();
+	expect(button === null).toBe(false);
 	return button!;
 }
 
@@ -178,7 +178,7 @@ describe("ChatView withdraw", () => {
 		expect(transcriptText(host)).not.toContain("second answer");
 		// The dock names the target of the move and offers the single undo.
 		expect(dockOffered(host)).toBe(true);
-		expect(host.querySelector(`.gui-revert-dock [title="${t("general.undoJump")}"]`)).not.toBeNull();
+		expect(host.querySelector(`.gui-revert-dock [title="${t("general.undoJump")}"]`) === null).toBe(false);
 	}, 20000);
 
 	it("holds the guarantee when the local chain is cut (live sessions omit parentId)", async () => {
@@ -263,9 +263,9 @@ describe("ChatView withdraw", () => {
 		// The user writes again and sends (same onChange → Enter path a
 		// keystroke takes — see test/composer-input-history.test.tsx).
 		const editor = host.querySelector<HTMLElement>("[data-composer-input] .cm-content");
-		expect(editor).not.toBeNull();
+		expect(editor === null).toBe(false);
 		const view = EditorView.findFromDOM(editor!);
-		expect(view).not.toBeNull();
+		expect(view === null).toBe(false);
 		await act(async () => {
 			view!.dispatch({ changes: { from: 0, to: view!.state.doc.length, insert: "third question" } });
 		});
@@ -373,13 +373,13 @@ describe("ChatView withdraw", () => {
 		await act(async () => Bun.sleep(90));
 
 		const dialog = document.querySelector<HTMLElement>(".gui-dialog--confirm");
-		expect(dialog).not.toBeNull();
+		expect(dialog === null).toBe(false);
 		// Names the consequence, not a generic "are you sure".
 		expect(dialog!.textContent).toContain(t("general.withdrawConfirm"));
 		expect(calls.some(c => c.method === "session.branchAt")).toBe(false);
 
 		const cancel = dialog!.querySelector<HTMLElement>(".gui-btn:not(.gui-btn-primary)");
-		expect(cancel).not.toBeNull();
+		expect(cancel === null).toBe(false);
 		await act(async () => cancel!.click());
 		await act(async () => Bun.sleep(240));
 
@@ -399,7 +399,7 @@ describe("ChatView withdraw", () => {
 		await act(async () => Bun.sleep(90));
 
 		const dialog = document.querySelector<HTMLElement>(".gui-dialog--confirm");
-		expect(dialog).not.toBeNull();
+		expect(dialog === null).toBe(false);
 		const text = dialog!.textContent ?? "";
 		// The turn is named and the prompt is quoted, not described generically.
 		expect(text).toContain("second question");
@@ -477,7 +477,7 @@ describe("ChatView withdraw", () => {
 		const mapToggle = [...host.querySelectorAll<HTMLButtonElement>("button[role='tab']")].find(
 			tab => tab.textContent?.trim() === t("transcript.surfaceCanvas"),
 		);
-		expect(mapToggle).toBeDefined();
+		expect(mapToggle === undefined).toBe(false);
 		await act(async () => {
 			mapToggle!.click();
 			await Bun.sleep(150);
@@ -486,7 +486,7 @@ describe("ChatView withdraw", () => {
 		const turnCard = [...document.querySelectorAll<HTMLElement>(".tm-node")].find(node =>
 			node.textContent?.includes("second question"),
 		);
-		expect(turnCard).toBeDefined();
+		expect(turnCard === undefined).toBe(false);
 		await act(async () =>
 			turnCard!.dispatchEvent(
 				new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }),
@@ -501,12 +501,12 @@ describe("ChatView withdraw", () => {
 			[...document.querySelectorAll<HTMLElement>("button")].find(row =>
 				row.textContent?.trim().startsWith(t("transcript.branchReAnswerHere")),
 			);
-		expect(findReanswer()).toBeDefined();
+		expect(findReanswer() === undefined).toBe(false);
 
 		await act(async () => findReanswer()!.click());
 		await act(async () => Bun.sleep(90));
 		const dialog = document.querySelector<HTMLElement>(".gui-dialog--confirm");
-		expect(dialog).not.toBeNull();
+		expect(dialog === null).toBe(false);
 		expect(dialog!.textContent).toContain("second question");
 		expect(dialog!.textContent).toContain(t("general.withdrawConfirm"));
 		expect(calls.some(c => c.method === "session.branchAt")).toBe(false);
@@ -537,7 +537,7 @@ describe("ChatView withdraw", () => {
 		const host = await mount(rpc, store);
 
 		const toggle = host.querySelector<HTMLButtonElement>(".gui-mtree-toggle");
-		expect(toggle).not.toBeNull();
+		expect(toggle === null).toBe(false);
 		await act(async () => toggle!.click());
 		await act(async () => Bun.sleep(60));
 
@@ -545,14 +545,14 @@ describe("ChatView withdraw", () => {
 		// user-row action button carries the re-answer label.
 		const rows = [...document.querySelectorAll<HTMLElement>("[data-trajectory-entry]")];
 		const row = rows.find(button => button.textContent?.includes("second question"));
-		expect(row).toBeDefined();
+		expect(row === undefined).toBe(false);
 		const revert = row!.querySelector<HTMLButtonElement>(`button[aria-label="${t("general.revertMessage")}"]`);
-		expect(revert).not.toBeNull();
+		expect(revert === null).toBe(false);
 
 		await act(async () => revert!.click());
 		await act(async () => Bun.sleep(90));
 		const dialog = document.querySelector<HTMLElement>(".gui-dialog--confirm");
-		expect(dialog).not.toBeNull();
+		expect(dialog === null).toBe(false);
 		expect(dialog!.textContent).toContain("second question");
 		expect(calls.some(c => c.method === "session.branchAt")).toBe(false);
 
@@ -574,9 +574,9 @@ describe("ChatView withdraw", () => {
 		const host = await mount(rpc, store);
 
 		const cmEl = host.querySelector<HTMLElement>("[data-composer-input] .cm-content");
-		expect(cmEl).not.toBeNull();
+		expect(cmEl === null).toBe(false);
 		const view = EditorView.findFromDOM(cmEl!);
-		expect(view).not.toBeNull();
+		expect(view === null).toBe(false);
 		await act(async () => {
 			view!.dispatch({ changes: { from: 0, to: view!.state.doc.length, insert: "my unrelated draft" } });
 		});
@@ -603,18 +603,18 @@ describe("ChatView withdraw", () => {
 		const host = await mount(rpc, store);
 
 		const cmEl = host.querySelector<HTMLElement>("[data-composer-input] .cm-content");
-		expect(cmEl).not.toBeNull();
+		expect(cmEl === null).toBe(false);
 		const view = EditorView.findFromDOM(cmEl!);
-		expect(view).not.toBeNull();
+		expect(view === null).toBe(false);
 		await act(async () => {
 			view!.dispatch({ changes: { from: 0, to: view!.state.doc.length, insert: "my unrelated draft" } });
 		});
 		await act(async () => Bun.sleep(120));
 
 		const row = host.querySelector<HTMLElement>(`[data-entry-id="u2"]`);
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		const editBtn = row!.querySelector<HTMLButtonElement>(`button[aria-label="${t("settings.editResend")}"]`);
-		expect(editBtn).not.toBeNull();
+		expect(editBtn === null).toBe(false);
 		await act(async () => editBtn!.click());
 		await act(async () => Bun.sleep(90));
 		await act(async () => document.querySelector<HTMLElement>(".gui-dialog--confirm .gui-btn-primary")!.click());
@@ -657,7 +657,7 @@ describe("ChatView withdraw", () => {
 			const mapToggle = [...host.querySelectorAll<HTMLButtonElement>("button[role='tab']")].find(
 				tab => tab.textContent?.trim() === t("transcript.surfaceCanvas"),
 			);
-			expect(mapToggle).toBeDefined();
+			expect(mapToggle === undefined).toBe(false);
 			await act(async () => {
 				mapToggle!.click();
 				await Bun.sleep(200);
@@ -665,11 +665,11 @@ describe("ChatView withdraw", () => {
 			const card = [...document.querySelectorAll<HTMLElement>(".tm-node")].find(node =>
 				node.textContent?.includes("first question"),
 			);
-			expect(card).toBeDefined();
+			expect(card === undefined).toBe(false);
 			const switchBtn = card!.querySelector<HTMLButtonElement>(
 				`button[aria-label="${t("transcript.mapSwitchBranch")}"]`,
 			);
-			expect(switchBtn).not.toBeNull();
+			expect(switchBtn === null).toBe(false);
 			await act(async () => switchBtn!.click());
 			await act(async () => Bun.sleep(300));
 
@@ -717,11 +717,11 @@ describe("ChatView withdraw", () => {
 			const host = await mount(rpc, store);
 
 			const row = host.querySelector<HTMLElement>(`[data-entry-id="u2"]`);
-			expect(row).not.toBeNull();
+			expect(row === null).toBe(false);
 			const forkBtn = row!.querySelector<HTMLButtonElement>(
 				`button[aria-label="${t("general.forkSessionMessage")}"]`,
 			);
-			expect(forkBtn).not.toBeNull();
+			expect(forkBtn === null).toBe(false);
 			await act(async () => forkBtn!.click());
 			await act(async () => Bun.sleep(300));
 
@@ -769,9 +769,9 @@ describe("ChatView withdraw", () => {
 		await act(async () => settle());
 
 		const row = host.querySelector<HTMLElement>(`[data-entry-id="u2"]`);
-		expect(row).not.toBeNull();
-		expect(row!.querySelector(`button[aria-label="${t("general.revertMessage")}"]`)).toBeNull();
-		expect(row!.querySelector(`button[aria-label="${t("settings.editResend")}"]`)).toBeNull();
-		expect(row!.querySelector(`button[aria-label="${t("general.forkSessionMessage")}"]`)).toBeNull();
+		expect(row === null).toBe(false);
+		expect(row!.querySelector(`button[aria-label="${t("general.revertMessage")}"]`) === null).toBe(true);
+		expect(row!.querySelector(`button[aria-label="${t("settings.editResend")}"]`) === null).toBe(true);
+		expect(row!.querySelector(`button[aria-label="${t("general.forkSessionMessage")}"]`) === null).toBe(true);
 	}, 20000);
 });

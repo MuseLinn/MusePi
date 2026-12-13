@@ -60,8 +60,8 @@ describe("ChatView composer host", () => {
 		await act(async () => root.render(view(null)));
 		const composerHost = host.querySelector<HTMLElement>(".gui-composer-host");
 		const wrapBefore = host.querySelector<HTMLElement>(".gui-composer-wrap");
-		expect(composerHost).not.toBeNull();
-		expect(wrapBefore).not.toBeNull();
+		expect(composerHost === null).toBe(false);
+		expect(wrapBefore === null).toBe(false);
 		expect(host.querySelectorAll(".gui-composer-host")).toHaveLength(1);
 
 		const store = new GuiSessionStore("session-1", { entries: [], cursor: 0 }, "C:/workspace");

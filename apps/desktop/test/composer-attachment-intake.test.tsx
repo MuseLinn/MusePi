@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import type { RpcClient } from "../src/lib/rpc";
 
 const roots: Root[] = [];
@@ -58,6 +58,6 @@ describe("useAttachments intake modes", () => {
 		await act(async () => {
 			await api.current!.addFiles([NOTES]);
 		});
-		expect(api.current!.attachments[0]!.staged).toBeDefined();
+		expect(api.current!.attachments[0]!.staged === undefined).toBe(false);
 	});
 });

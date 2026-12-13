@@ -64,7 +64,7 @@ describe.skipIf(!onWindows)("AclSandbox on Windows", () => {
 			() =>
 				new AclSandbox({
 					mode: "read-only",
-					writableDirs: ["C:/definitely-not-here-" + Date.now()],
+					writableDirs: [`C:/definitely-not-here-${Date.now()}`],
 				}),
 		).toThrow(/does not exist or is not a directory/);
 	});
@@ -134,8 +134,8 @@ describe.skipIf(!onWindows)("AclSandbox on Windows", () => {
 
 	test("grant residue cleanup drops entries whose path no longer exists", () => {
 		const journal = join(tmpdir(), `acl-journal-${Date.now()}.jsonl`);
-		const previous = process.env["MUSPEI_GRANT_JOURNAL_PATH"];
-		process.env["MUSPEI_GRANT_JOURNAL_PATH"] = journal;
+		const previous = process.env.MUSPEI_GRANT_JOURNAL_PATH;
+		process.env.MUSPEI_GRANT_JOURNAL_PATH = journal;
 		try {
 			writeFileSync(
 				journal,
@@ -144,16 +144,16 @@ describe.skipIf(!onWindows)("AclSandbox on Windows", () => {
 			expect(cleanupGrantResidue()).toEqual({ revoked: 1, retained: 0 });
 			expect(cleanupGrantResidue()).toEqual({ revoked: 0, retained: 0 });
 		} finally {
-			if (previous === undefined) delete process.env["MUSPEI_GRANT_JOURNAL_PATH"];
-			else process.env["MUSPEI_GRANT_JOURNAL_PATH"] = previous;
+			if (previous === undefined) delete process.env.MUSPEI_GRANT_JOURNAL_PATH;
+			else process.env.MUSPEI_GRANT_JOURNAL_PATH = previous;
 			rmSync(journal, { force: true });
 		}
 	});
 
 	test("grant residue cleanup retains entries whose holder is still alive", () => {
 		const journal = join(tmpdir(), `acl-journal-alive-${Date.now()}.jsonl`);
-		const previous = process.env["MUSPEI_GRANT_JOURNAL_PATH"];
-		process.env["MUSPEI_GRANT_JOURNAL_PATH"] = journal;
+		const previous = process.env.MUSPEI_GRANT_JOURNAL_PATH;
+		process.env.MUSPEI_GRANT_JOURNAL_PATH = journal;
 		try {
 			writeFileSync(
 				journal,
@@ -161,8 +161,8 @@ describe.skipIf(!onWindows)("AclSandbox on Windows", () => {
 			);
 			expect(cleanupGrantResidue()).toEqual({ revoked: 0, retained: 1 });
 		} finally {
-			if (previous === undefined) delete process.env["MUSPEI_GRANT_JOURNAL_PATH"];
-			else process.env["MUSPEI_GRANT_JOURNAL_PATH"] = previous;
+			if (previous === undefined) delete process.env.MUSPEI_GRANT_JOURNAL_PATH;
+			else process.env.MUSPEI_GRANT_JOURNAL_PATH = previous;
 			rmSync(journal, { force: true });
 		}
 	});

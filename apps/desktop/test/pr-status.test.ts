@@ -11,9 +11,9 @@ import {
 
 describe("rollupCheckState", () => {
 	it("returns null for missing or empty rollups", () => {
-		expect(rollupCheckState(undefined)).toBeNull();
-		expect(rollupCheckState(null)).toBeNull();
-		expect(rollupCheckState([])).toBeNull();
+		expect(rollupCheckState(undefined) === null).toBe(true);
+		expect(rollupCheckState(null) === null).toBe(true);
+		expect(rollupCheckState([]) === null).toBe(true);
 	});
 
 	it("folds all-success check runs into success", () => {

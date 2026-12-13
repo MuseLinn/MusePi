@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
+import { SourceGlyph } from "@musepi/client-core/src/components/source-glyph";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SourceGlyph } from "@musepi/client-core/src/components/source-glyph";
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, "localStorage", {

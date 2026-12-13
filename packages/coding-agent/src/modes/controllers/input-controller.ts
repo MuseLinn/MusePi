@@ -248,7 +248,8 @@ export class InputController {
 	 * input listeners: `undefined` leaves the key for whatever handles it next.
 	 */
 	#handleFullscreenSessionScroll(data: string): { consume: boolean } | undefined {
-		if (!this.ctx.ui.getFullscreenSession()) return undefined;
+		if (typeof this.ctx.ui.getFullscreenSession !== "function" || !this.ctx.ui.getFullscreenSession())
+			return undefined;
 		if (this.ctx.ui.hasOverlay()) return undefined;
 
 		if (data.startsWith("\x1b[<")) {

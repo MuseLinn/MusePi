@@ -76,6 +76,6 @@ describe("settings search results", () => {
 
 	it("shows no setting results when nothing matches", () => {
 		const scope = mount("zzzz-no-such-setting", () => {});
-		expect(scope.querySelector(".gui-settings-nav--setting")).toBeNull();
+		expect(scope.querySelector(".gui-settings-nav--setting") === null).toBe(true);
 	});
 });

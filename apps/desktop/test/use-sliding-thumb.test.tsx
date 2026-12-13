@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
+import { SessionList, type SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SessionList, type SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
-import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 
 /**
  * Wiring contract for the shared sliding thumb. Geometry (offsets) is 0

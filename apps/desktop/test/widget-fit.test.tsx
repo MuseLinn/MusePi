@@ -36,8 +36,8 @@ it("fits both dimensions and remeasures when widget content changes", async () =
 	);
 	const outer = host.querySelector<HTMLElement>(".gui-widget-fit");
 	const inner = host.querySelector<HTMLElement>(".gui-widget-fit-inner");
-	expect(outer).not.toBeNull();
-	expect(inner).not.toBeNull();
+	expect(outer === null).toBe(false);
+	expect(inner === null).toBe(false);
 	for (const [key, value] of Object.entries({ clientWidth: 100, clientHeight: 100 })) {
 		Object.defineProperty(outer!, key, { value, configurable: true });
 	}

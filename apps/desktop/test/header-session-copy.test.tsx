@@ -130,13 +130,13 @@ function menuItem(label: string): HTMLButtonElement {
 	const item = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-view-opt")).find(
 		button => button.textContent === label,
 	);
-	expect(item, `missing menu item ${label}`).toBeDefined();
+	expect(item === undefined, `missing menu item ${label}`).toBe(false);
 	return item!;
 }
 
 async function openSessionMenu(host: HTMLElement): Promise<void> {
 	const trigger = host.querySelector<HTMLButtonElement>('[data-header-trigger="titleMenu"]');
-	expect(trigger).not.toBeNull();
+	expect(trigger === null).toBe(false);
 	await act(async () => trigger!.click());
 }
 

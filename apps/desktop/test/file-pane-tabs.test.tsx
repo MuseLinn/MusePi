@@ -1,7 +1,5 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import {
 	discardFilePreviewBuffer,
 	filePreviewBuffers,
@@ -10,6 +8,8 @@ import {
 	restoreFilePreviewBuffer,
 	stashFilePreviewBuffer,
 } from "@musepi/client-core/src/lib/file-workspace";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import * as monacoLsp from "../src/lib/monaco-lsp";
 import type { RpcClient } from "../src/lib/rpc";
 import { buildTree, FilePane, type WorkspaceEntry } from "../src/plugins/file-workspace/FilePane";
@@ -324,8 +324,8 @@ describe("FilePane panel tab opening", () => {
 			root.render(<FilePane bufferStore={filePreviewBuffers} rpc={rpc} cwd="/workspace" activeFile="a.txt" />),
 		);
 		await waitFor(() => container.querySelector(".gui-filepane-editor") !== null);
-		expect(container.querySelector(".gui-filepane-preview-text")).toBeNull();
-		expect(container.querySelector(".gui-filepane-editor-bar")).toBeNull();
+		expect(container.querySelector(".gui-filepane-preview-text") === null).toBe(true);
+		expect(container.querySelector(".gui-filepane-editor-bar") === null).toBe(true);
 	});
 
 	it("reveals an external line request once after the editor buffer is ready", async () => {
@@ -448,8 +448,8 @@ describe("FilePane panel tab opening", () => {
 			container.querySelector<HTMLButtonElement>('.gui-filepane-path-part[title="docs"]')?.click(),
 		);
 		await waitFor(() => document.querySelector(".gui-filepane-directory-entry")?.textContent === "b.txt");
-		expect(document.querySelector(".gui-dialog-backdrop")).toBeNull();
-		expect(document.querySelector(".gui-filepane-directory-menu input[type='search']")).not.toBeNull();
+		expect(document.querySelector(".gui-dialog-backdrop") === null).toBe(true);
+		expect(document.querySelector(".gui-filepane-directory-menu input[type='search']") === null).toBe(false);
 		await act(async () => document.querySelector<HTMLButtonElement>(".gui-filepane-directory-entry")?.click());
 		// Opening a file dismisses the menu; its exit animation unmounts it
 		// CLOSE_MS later, which must land inside act before the test ends.
@@ -563,7 +563,7 @@ describe("FilePane panel tab opening", () => {
 
 		discardFilePreviewBuffer("/workspace", "closed.txt");
 		stashFilePreviewBuffer("/workspace/closed.txt", buffer);
-		expect(restoreFilePreviewBuffer("/workspace/closed.txt")).toBeNull();
+		expect(restoreFilePreviewBuffer("/workspace/closed.txt") === null).toBe(true);
 	});
 
 	it("restores one dirty buffer across Windows path spelling differences", () => {
@@ -573,6 +573,6 @@ describe("FilePane panel tab opening", () => {
 
 		discardFilePreviewBuffer("D:/workspace", "src/a.ts");
 		stashFilePreviewBuffer("d:\\workspace\\src\\a.ts", buffer);
-		expect(restoreFilePreviewBuffer("D:/workspace/src/a.ts")).toBeNull();
+		expect(restoreFilePreviewBuffer("D:/workspace/src/a.ts") === null).toBe(true);
 	});
 });

@@ -124,8 +124,8 @@ describe("session-info-plugins Cordis 插件", () => {
 			}),
 		});
 		const { host, unmount } = await mount(createElement(SessionInfoCard, { ...CARD_PROPS, rpc }));
-		expect(host.querySelector(".gui-slot-error")).toBeNull();
-		expect(host.querySelector(".gui-session-info-plugins")).toBeNull();
+		expect(host.querySelector(".gui-slot-error") === null).toBe(true);
+		expect(host.querySelector(".gui-session-info-plugins") === null).toBe(true);
 		await unmount();
 	});
 

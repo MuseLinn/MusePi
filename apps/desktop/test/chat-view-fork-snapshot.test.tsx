@@ -104,7 +104,7 @@ describe("ChatView running fork", () => {
 		const fork = host.querySelector<HTMLButtonElement>(
 			`.tr-row--assistant button[aria-label="${t("general.forkSessionMessage")}"]`,
 		);
-		expect(fork).not.toBeNull();
+		expect(fork === null).toBe(false);
 		await act(async () => fork!.click());
 		await act(async () => Bun.sleep(90));
 
@@ -112,11 +112,11 @@ describe("ChatView running fork", () => {
 		expect(stops).toBe(0);
 		expect(forkCalls).toHaveLength(0);
 		const dialog = document.querySelector<HTMLElement>(".gui-dialog--confirm");
-		expect(dialog).not.toBeNull();
+		expect(dialog === null).toBe(false);
 		expect(dialog!.textContent).toContain(t("general.forkSnapshotHint"));
 
 		const confirm = dialog!.querySelector<HTMLElement>(".gui-btn-primary");
-		expect(confirm).not.toBeNull();
+		expect(confirm === null).toBe(false);
 		expect(confirm!.textContent).toBe(t("general.continuePointNewSession"));
 		await act(async () => confirm!.click());
 		await act(async () => Bun.sleep(240));

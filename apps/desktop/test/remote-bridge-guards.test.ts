@@ -29,9 +29,9 @@ const cliName: (value: unknown, max?: number) => string | null = (() => {
 describe("docker argv name guard", () => {
 	test("a name beginning with a dash is refused, like a destination or a distro", () => {
 		// `docker exec -v ...` would be read as an option, not a container.
-		expect(cliName("-v")).toBeNull();
-		expect(cliName("--privileged")).toBeNull();
-		expect(cliName("  -it  ")).toBeNull();
+		expect(cliName("-v") === null).toBe(true);
+		expect(cliName("--privileged") === null).toBe(true);
+		expect(cliName("  -it  ") === null).toBe(true);
 	});
 
 	test("an ordinary name passes", () => {
@@ -40,11 +40,11 @@ describe("docker argv name guard", () => {
 	});
 
 	test("an empty or non-string value is refused, and an overlong one too", () => {
-		expect(cliName("")).toBeNull();
-		expect(cliName("   ")).toBeNull();
-		expect(cliName(undefined)).toBeNull();
-		expect(cliName(42)).toBeNull();
-		expect(cliName("a".repeat(257))).toBeNull();
+		expect(cliName("") === null).toBe(true);
+		expect(cliName("   ") === null).toBe(true);
+		expect(cliName(undefined) === null).toBe(true);
+		expect(cliName(42) === null).toBe(true);
+		expect(cliName("a".repeat(257)) === null).toBe(true);
 		expect(cliName("a".repeat(256))).toBe("a".repeat(256));
 	});
 

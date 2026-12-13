@@ -74,6 +74,8 @@ async function openView(detail: Record<string, unknown>): Promise<Harness> {
 			if (method === "marketplace.upgrade") return { ok: true, upgraded: [] };
 			throw new Error(`unexpected rpc: ${method}`);
 		},
+		// Same registry-stream subscription as the trust-confirm suite.
+		addEventListener: () => () => {},
 	};
 	const requestSpy = spyOn(impl, "request");
 	const rpc = impl as unknown as RpcClient;
@@ -89,11 +91,11 @@ async function openView(detail: Record<string, unknown>): Promise<Harness> {
 
 	// Card → 详情. The detail dialog re-reads marketplace.detail once it opens.
 	const card = document.querySelector<HTMLElement>("[data-marketplace-card='hello-plugin']");
-	expect(card).not.toBeNull();
+	expect(card === null).toBe(false);
 	const details = [...card!.querySelectorAll<HTMLButtonElement>(".mp-card-actions button")].find(
 		button => button.textContent === t("peer.pluginDetails"),
 	);
-	expect(details).toBeDefined();
+	expect(details === undefined).toBe(false);
 	await act(async () => {
 		details!.click();
 	});
@@ -127,7 +129,7 @@ function confirmTitle(): string | undefined {
 
 async function clickOk(): Promise<void> {
 	const ok = document.querySelector<HTMLElement>(".gui-dialog--confirm .gui-btn-primary");
-	expect(ok).not.toBeNull();
+	expect(ok === null).toBe(false);
 	await act(async () => {
 		ok!.click();
 	});

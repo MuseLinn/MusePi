@@ -920,7 +920,9 @@ export class DaemonServer {
 		this.#services.register(schedule);
 		// Bot deletion disables the bot's routines through the schedule
 		// service that owns the in-memory task list (the host cannot reach it).
-		this.#host.setBotRoutineDisabler(botId => schedule.disableForBot(botId));
+		// Optional on the host seam: test stubs (and any host that cannot
+		// delete bots) omit it; the real session host always implements it.
+		this.#host.setBotRoutineDisabler?.(botId => schedule.disableForBot(botId));
 		this.#services.register(
 			new ExtensionService({
 				settings: () => this.#host.settings(),
@@ -3874,7 +3876,7 @@ export class DaemonServer {
 				// oauth/api/custom union above missed the last three and told
 				// users with a working model that none was connected. The
 				// detail fields stay as the diagnostic breakdown.
-				const model: "ready" | "none" = registry !== null && registry.hasAnyAvailableModel() ? "ready" : "none";
+				const model: "ready" | "none" = registry?.hasAnyAvailableModel() ? "ready" : "none";
 				const { listModeIds, ensureModeTemplates } = await import("../presets/resolve");
 				const modesDir = this.#modesDir();
 				ensureModeTemplates(modesDir);
@@ -5330,6 +5332,21 @@ export class DaemonServer {
 							const service = this.#services.get<ScheduleService>("schedule");
 							if (!service) throw new Error("cron.runNow: schedule service unavailable");
 							return service.runNow({ id: taskId });
+						},
+						// Host extension distribution for hybrid-mode peers: the same
+						// ExtensionService.List/Slots the daemon RPC serves, so a peer
+						// mounts exactly what the desktop renders. Read-only — the
+						// mutating extensions.* routes are deliberately not forwarded
+						// onto the peer lane (see CollabHost.#rpcDispatch).
+						listExtensions: async (params: Record<string, unknown>) => {
+							const service = this.#services.get<ExtensionService>("extensions");
+							if (!service) throw new Error("extensions.list: extension service unavailable");
+							return service.list(params);
+						},
+						extensionSlots: async () => {
+							const service = this.#services.get<ExtensionService>("extensions");
+							if (!service) throw new Error("extensions.slots: extension service unavailable");
+							return service.slotSnapshots();
 						},
 					},
 				};

@@ -1,5 +1,5 @@
 # Consistency record for session-operations-export-share-fork-resume.md / session-operations-export-share-fork-resume.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/session-operations-export-share-fork-resume
-session-operations-export-share-fork-resume.md: 8012dea808f5bfe4966e5c2e3e5b19d2c7e561d2
-session-operations-export-share-fork-resume.zh-CN.md: f5b3900c62a347e4a8d355c93d737107eb1bc28e
+session-operations-export-share-fork-resume.md: d73896fd6efe6b64bceb637d8538e16a0c8a90d7
+session-operations-export-share-fork-resume.zh-CN.md: 8f67fd438337388e2e71bb26d2aa3bee0af7fbcc

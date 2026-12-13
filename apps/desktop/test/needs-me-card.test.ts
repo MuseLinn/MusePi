@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import type { SessionSummary } from "@musepi/pi-wire";
 import {
 	collectNeedsMe,
 	needsMeView,
@@ -7,6 +6,7 @@ import {
 	recapSentence,
 	splitApprovalPrompt,
 } from "@musepi/client-ui-sidebar/src/client/needs-me-card";
+import type { SessionSummary } from "@musepi/pi-wire";
 
 /**
  * 悬浮卡「需要你」区块的数据规则。
@@ -128,8 +128,8 @@ describe("recapSentence", () => {
 	});
 
 	it("has no recap before the assistant has said anything", () => {
-		expect(recapSentence([message("user", "hi")])).toBeNull();
-		expect(recapSentence(undefined)).toBeNull();
+		expect(recapSentence([message("user", "hi")]) === null).toBe(true);
+		expect(recapSentence(undefined) === null).toBe(true);
 	});
 
 	it("caps a wall of text so the string itself cannot grow without bound", () => {
@@ -194,7 +194,7 @@ describe("recap source priority", () => {
 	});
 
 	it("has no recap when every intent was abandoned", () => {
-		expect(recapFromSummary({ intents: [intent({ status: "abandoned" })], constraints: [] })).toBeNull();
+		expect(recapFromSummary({ intents: [intent({ status: "abandoned" })], constraints: [] }) === null).toBe(true);
 	});
 
 	it("does not stitch a summary and a reply together", () => {

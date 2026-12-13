@@ -97,7 +97,7 @@ describe("/collab slash command QR code rendering", () => {
 		expect(component.render(120).join("\n")).toMatch(/\x1b\[(?:47|40)m/);
 	});
 
-	it("starts hosting and prints a one-shot read-only QR", async () => {
+	it("starts hosting in view mode and prints the one link form QR", async () => {
 		const startSpy = mockStartedHostLinks();
 		const harness = createRuntimeHarness();
 
@@ -106,14 +106,16 @@ describe("/collab slash command QR code rendering", () => {
 		expect(handled).toBe(true);
 		expect(startSpy).toHaveBeenCalledWith("wss://relay.example.com", "");
 		expect(harness.ctx.collabHost).toBeInstanceOf(CollabHost);
+		// Read-only links were retired: view mode prints the same single
+		// link form as start mode, in both status text and QR.
 		const statusText = harness.showStatus.mock.calls[0]?.[0] as string;
-		expect(statusText).toContain("my.omp.sh/#started-view");
-		expect(statusText).not.toContain("my.omp.sh/#started-full");
+		expect(statusText).toContain("my.omp.sh/#started-full");
+		expect(statusText).not.toContain("my.omp.sh/#started-view");
 		const presented = harness.present.mock.calls[0]?.[0] as readonly unknown[];
 		expect(presented[0]).toBeInstanceOf(Spacer);
 		expect(presented[1]).toBeInstanceOf(CollabQrCodeComponent);
 		const component = presented[1] as CollabQrCodeComponent;
-		expect(component.url).toBe("https://my.omp.sh/#started-view");
+		expect(component.url).toBe("https://my.omp.sh/#started-full");
 	});
 
 	it("prints the active full-control browser QR when hosting", async () => {
@@ -131,7 +133,7 @@ describe("/collab slash command QR code rendering", () => {
 		expect(component.render(120).join("\n")).toMatch(/\x1b\[(?:47|40)m/);
 	});
 
-	it("prints a one-shot read-only browser QR when hosting", async () => {
+	it("prints the browser QR in view mode when hosting", async () => {
 		const webLink = "https://my.omp.sh/#full-control";
 		const webViewLink = "https://my.omp.sh/#read-only";
 		const harness = createRuntimeHarness({ collabHost: fakeHost({ webLink, webViewLink }) });
@@ -140,13 +142,13 @@ describe("/collab slash command QR code rendering", () => {
 
 		expect(handled).toBe(true);
 		const statusText = harness.showStatus.mock.calls[0]?.[0] as string;
-		expect(statusText).toContain(webViewLink);
-		expect(statusText).not.toContain(webLink);
+		expect(statusText).toContain(webLink);
+		expect(statusText).not.toContain(webViewLink);
 		const presented = harness.present.mock.calls[0]?.[0] as readonly unknown[];
 		expect(presented[0]).toBeInstanceOf(Spacer);
 		expect(presented[1]).toBeInstanceOf(CollabQrCodeComponent);
 		const component = presented[1] as CollabQrCodeComponent;
-		expect(component.url).toBe(webViewLink);
+		expect(component.url).toBe(webLink);
 		expect(component.render(10).join("\n")).toContain("QR code hidden");
 	});
 });

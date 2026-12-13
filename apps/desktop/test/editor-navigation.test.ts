@@ -51,7 +51,7 @@ describe("editor navigation history", () => {
 		const next = pushEditorHistory(back!.history, location(b.path, 10), d);
 
 		expect(next.entries).toEqual([a, location(b.path, 10), d]);
-		expect(moveEditorHistory(next, "forward")).toBeNull();
+		expect(moveEditorHistory(next, "forward") === null).toBe(true);
 	});
 
 	it("records same-file definition jumps without duplicating an identical position", () => {
@@ -64,13 +64,13 @@ describe("editor navigation history", () => {
 	});
 
 	it("returns null at empty and terminal boundaries", () => {
-		expect(moveEditorHistory(EMPTY_EDITOR_HISTORY, "back")).toBeNull();
-		expect(moveEditorHistory(EMPTY_EDITOR_HISTORY, "forward")).toBeNull();
+		expect(moveEditorHistory(EMPTY_EDITOR_HISTORY, "back") === null).toBe(true);
+		expect(moveEditorHistory(EMPTY_EDITOR_HISTORY, "forward") === null).toBe(true);
 		const only = pushEditorHistory(
 			EMPTY_EDITOR_HISTORY,
 			location("/workspace/a.ts", 1),
 			location("/workspace/b.ts", 2),
 		);
-		expect(moveEditorHistory(only, "forward")).toBeNull();
+		expect(moveEditorHistory(only, "forward") === null).toBe(true);
 	});
 });

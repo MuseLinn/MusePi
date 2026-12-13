@@ -68,7 +68,7 @@ describe("buildSheetModels", () => {
 		// sheets. That degenerate result must read as "nothing to preview"
 		// so the file falls through to the system default app, not an empty
 		// table pretending to be the document.
-		expect(buildSheetModels(new Uint8Array(0))).toBeNull();
-		expect(buildSheetModels(new TextEncoder().encode("<b>not a spreadsheet</b>"))).toBeNull();
+		expect(buildSheetModels(new Uint8Array(0)) === null).toBe(true);
+		expect(buildSheetModels(new TextEncoder().encode("<b>not a spreadsheet</b>")) === null).toBe(true);
 	});
 });

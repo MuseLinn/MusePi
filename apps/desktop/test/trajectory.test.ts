@@ -162,7 +162,7 @@ describe("buildTrajectory", () => {
 		];
 		const { events, stats } = buildTrajectory(entries);
 		const advisorEv = events.find(e => e.kind === "advisor");
-		expect(advisorEv).toBeDefined();
+		expect(advisorEv === undefined).toBe(false);
 		expect(advisorEv?.turn).toBe(1);
 		expect(advisorEv?.pathTurnLabel).toBe("1");
 		const { turns } = buildTrajectoryTree(entries);

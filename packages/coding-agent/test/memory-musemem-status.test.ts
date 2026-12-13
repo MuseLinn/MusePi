@@ -96,6 +96,7 @@ describe("backend capabilities follow the implemented hooks", () => {
 			diagnose: true,
 			queue: false,
 			clearGlobal: true,
+			entries: true,
 		});
 	});
 
@@ -105,6 +106,7 @@ describe("backend capabilities follow the implemented hooks", () => {
 			diagnose: false,
 			queue: false,
 			clearGlobal: false,
+			entries: false,
 		});
 	});
 

@@ -57,7 +57,7 @@ describe("composer slot capacity", () => {
 	it("every declared exact slot carries a capacity", () => {
 		// A seat with no capacity is a seat whose collision behaviour is undefined.
 		for (const name of EXTENSION_SLOT_NAMES) {
-			expect(slotKindOf(name), name).toBeDefined();
+			expect(slotKindOf(name) === undefined, name).toBe(false);
 		}
 		expect(Object.keys(EXTENSION_SLOT_DECLARATION.exact).length).toBe(EXTENSION_SLOT_NAMES.length);
 	});
@@ -82,7 +82,7 @@ describe("composer slot capacity", () => {
 		expect(slotScopeOf("sidebar.panel.scheduled")).toBe("root");
 		expect(slotScopeOf("composer.nope")).toBeUndefined();
 		for (const name of EXTENSION_SLOT_NAMES) {
-			expect(slotScopeOf(name), name).toBeDefined();
+			expect(slotScopeOf(name) === undefined, name).toBe(false);
 		}
 	});
 

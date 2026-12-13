@@ -10,6 +10,9 @@ import type { ActiveTool } from "../src/lib/client";
 
 const TOOL_CALL_ID = "call-running-tool";
 const TOOL_NAME = "probe_tool";
+/** The card head shows the readable title, not the wire name
+ *  (toolCallTitle/readableToolName in tool-render/registry.ts). */
+const TOOL_TITLE = "Probe tool";
 
 const RAW_ASSISTANT_TARGET = "stale-raw-assistant-target";
 const ACTIVE_TOOL_TARGET = "effective-active-tool-target";
@@ -229,7 +232,7 @@ describe("Transcript live tool rendering", () => {
 
 		expect(countOccurrences(html, 'class="tv-card"')).toBe(1);
 		expect(countOccurrences(html, 'aria-label="Running"')).toBe(1);
-		expect(countOccurrences(html, TOOL_NAME)).toBe(1);
+		expect(countOccurrences(html, TOOL_TITLE)).toBe(1);
 		expect(html).not.toContain("thinking…");
 		expect(html).toContain(ACTIVE_TOOL_TARGET);
 		expect(html).not.toContain(RAW_ASSISTANT_TARGET);
@@ -938,8 +941,8 @@ describe("Transcript lane policy (bot lane hides its own tool activity)", () => 
 		// Same entries, same preference, one difference: the lane. The workbench
 		// keeps the card, so the bot case proves the lane and not the setting.
 		const props = { entries: [committedAssistantToolCall()], working: false, hideToolActivity: false };
-		expect(renderTranscript({ ...props, lane: "workbench" })).toContain(TOOL_NAME);
-		expect(renderTranscript({ ...props, lane: "bot" })).not.toContain(TOOL_NAME);
+		expect(renderTranscript({ ...props, lane: "workbench" })).toContain(TOOL_TITLE);
+		expect(renderTranscript({ ...props, lane: "bot" })).not.toContain(TOOL_TITLE);
 	});
 
 	it("keeps a failed tool card in the bot lane", () => {
@@ -949,7 +952,7 @@ describe("Transcript lane policy (bot lane hides its own tool activity)", () => 
 			hideToolActivity: false,
 			lane: "bot",
 		});
-		expect(html).toContain(TOOL_NAME);
+		expect(html).toContain(TOOL_TITLE);
 	});
 });
 

@@ -84,7 +84,7 @@ describe("target axes", () => {
 		// so the pair resolves to the same kind with host facts attached.
 		expect(kindForAxes("remote", "container")).toBe("docker");
 		// WSL is a local Windows feature, not something reachable through ssh.
-		expect(kindForAxes("remote", "wsl")).toBeNull();
+		expect(kindForAxes("remote", "wsl") === null).toBe(true);
 	});
 });
 

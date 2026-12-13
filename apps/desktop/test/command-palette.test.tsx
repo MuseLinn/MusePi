@@ -68,7 +68,7 @@ describe("CommandPalette keyboard contract", () => {
 
 	test("initializes focus when a persistently mounted palette opens", () => {
 		const { root } = mount(false);
-		expect(document.querySelector('[role="combobox"]')).toBeNull();
+		expect(document.querySelector('[role="combobox"]') === null).toBe(true);
 
 		act(() => root.render(<CommandPalette {...props(true)} />));
 		const input = document.querySelector<HTMLInputElement>('[role="combobox"]')!;
@@ -133,7 +133,7 @@ describe("CommandPalette settings search", () => {
 		const row = [...document.querySelectorAll<HTMLButtonElement>("[data-palette-row]")].find(button =>
 			button.textContent?.includes("Accent color"),
 		);
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		// The page label rides the row's hint so the target page is named.
 		expect(row!.textContent).toContain(t("settings.appearance"));
 		act(() => row!.click());

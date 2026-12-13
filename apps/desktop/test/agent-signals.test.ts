@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import type { SessionEntry } from "@musepi/pi-wire";
 import {
 	activityVerbForTool,
 	agentSignalsFromSnapshot,
@@ -8,6 +7,7 @@ import {
 	orbStateFromSignals,
 } from "@musepi/client-core/src/lib/agent-signals";
 import { companionStateFromSignals } from "@musepi/client-core/src/lib/companion";
+import type { SessionEntry } from "@musepi/pi-wire";
 
 describe("activityVerbForTool", () => {
 	test("maps the tool families Aora knows", () => {

@@ -1,9 +1,9 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { MemorySetup } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { MemorySetup } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import type { RpcClient } from "../src/lib/rpc";
 
 /**

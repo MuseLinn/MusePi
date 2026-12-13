@@ -35,7 +35,12 @@ export const ESSENTIAL_BUILTIN_TOOL_NAMES: Record<string, true> = {
 	computer: true,
 	eval: true,
 	task: true,
-	hub: true,
+	// The hub tool split into process + the peer verbs; all four classes
+	// declare loadMode "essential".
+	process: true,
+	send_message: true,
+	list_agents: true,
+	check_inbox: true,
 	learn: true,
 	manage_skill: true,
 	present: true,

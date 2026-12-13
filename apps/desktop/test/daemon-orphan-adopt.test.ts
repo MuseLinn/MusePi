@@ -130,7 +130,7 @@ describe("findOrphanedDaemon", () => {
 		seedOrphan({ pid: child.pid, ownerPid: DEAD_OWNER, port });
 
 		const entry = await daemon.findOrphanedDaemon();
-		expect(entry).not.toBeNull();
+		expect(entry === null).toBe(false);
 		// A query, not a kill: the daemon keeps serving while the renderer
 		// decides between restart (idle) and adopt (mid-turn).
 		expect(daemon.pidAlive(child.pid ?? 0)).toBe(true);
@@ -142,7 +142,7 @@ describe("findOrphanedDaemon", () => {
 		writeWsPort(port);
 		seedOrphan({ pid: child.pid, ownerPid: LIVE_PID, port });
 
-		expect(await daemon.findOrphanedDaemon()).toBeNull();
+		expect((await daemon.findOrphanedDaemon()) === null).toBe(true);
 	}, 30_000);
 
 	it("never reports a foreign listener with no registry record", async () => {
@@ -150,11 +150,11 @@ describe("findOrphanedDaemon", () => {
 		await startFakeDaemon(port);
 		writeWsPort(port);
 
-		expect(await daemon.findOrphanedDaemon()).toBeNull();
+		expect((await daemon.findOrphanedDaemon()) === null).toBe(true);
 	}, 30_000);
 
 	it("returns null when no ws.port is written", async () => {
-		expect(await daemon.findOrphanedDaemon()).toBeNull();
+		expect((await daemon.findOrphanedDaemon()) === null).toBe(true);
 	}, 30_000);
 });
 

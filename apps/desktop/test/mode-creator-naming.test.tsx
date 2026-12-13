@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { getLocaleSnapshot, setLocale, t } from "@musepi/client-core";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 
 /**
@@ -66,7 +66,7 @@ describe("creator mode naming", () => {
 	it("the empty-state chip renders 创造模式, the same word the preset uses", async () => {
 		const container = await mountCreator();
 		const chip = container.querySelector(".gui-project-chip");
-		expect(chip).not.toBeNull();
+		expect(chip === null).toBe(false);
 		const texts = [...container.querySelectorAll(".gui-project-chip")].map(node => node.textContent ?? "");
 		expect(texts.some(text => text.includes("创造模式"))).toBe(true);
 		expect(texts.some(text => text.includes("创作模式"))).toBe(false);

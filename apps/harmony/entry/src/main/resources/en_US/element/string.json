@@ -173,6 +173,18 @@
       "value": "Open settings"
     },
     {
+      "name": "disconnected_title",
+      "value": "Not connected"
+    },
+    {
+      "name": "disconnected_sub",
+      "value": "Connect a computer to view sessions"
+    },
+    {
+      "name": "disconnected_reconnect",
+      "value": "Reconnect"
+    },
+    {
       "name": "a11y_selected",
       "value": "Selected"
     },

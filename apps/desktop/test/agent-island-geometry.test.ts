@@ -605,8 +605,8 @@ describe("agent island geometry", () => {
 		const boxes = await readBoxes();
 		const collapsed = boxes.assistantBodies.find(row => row.gutterEmpty);
 		const reserved = boxes.assistantBodies.find(row => !row.gutterEmpty);
-		expect(collapsed).toBeDefined();
-		expect(reserved).toBeDefined();
+		expect(collapsed === undefined).toBe(false);
+		expect(reserved === undefined).toBe(false);
 		if (!collapsed || !reserved) return;
 		// No 64px orb column, no 12px gap: the body starts at the row edge.
 		expect(collapsed.body.left).toBe(collapsed.row.left);

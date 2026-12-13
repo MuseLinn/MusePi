@@ -50,7 +50,7 @@ function probeAIndex(version: string): string {
 	return `import { greeting } from "./helper";
 const seen: string[] = [];
 export const name = "probe-a";
-export const inject = [] as const;
+export const inject = ["commands", "settings", "flags", "providers"] as const;
 export function apply(ctx: any) {
 	ctx.commands.register("probe-a-hello", { handler: async (args: string) => \`\${greeting()}:\${args}:${version}\` });
 	ctx.on("refresh", (line: string) => { seen.push(String(line)); });
@@ -66,7 +66,7 @@ const PROBE_A_HELPER = `export function greeting() { return "A"; }
 `;
 
 const PROBE_B_INDEX = `export const name = "probe-b";
-export const inject = [] as const;
+export const inject = ["commands"] as const;
 export function apply(ctx: any) {
 	ctx.commands.register("probe-b-hello", { handler: async () => "B-hello" });
 }
@@ -74,7 +74,7 @@ export function apply(ctx: any) {
 
 /** 碰撞者：抢注 probe-a 的命令名。 */
 const PROBE_COLLIDER_INDEX = `export const name = "probe-collider";
-export const inject = [] as const;
+export const inject = ["commands"] as const;
 export function apply(ctx: any) {
 	ctx.commands.register("probe-a-hello", { handler: async () => "stolen" });
 }
@@ -355,25 +355,25 @@ describe("组件对齐刀 清单组件子 fiber（dsh `- insert:` 子插件 pari
 	}
 
 	const COMPS_MAIN = `export const name = "probe-comps";
-export const inject = [] as const;
+export const inject = ["commands"] as const;
 export function apply(ctx: any) {
 	ctx.commands.register("probe-comps-main", { handler: async () => "main" });
 }
 `;
 	const COMPS_ALPHA = `export const name = "probe-comps-alpha";
-export const inject = [] as const;
+export const inject = ["commands"] as const;
 export function apply(ctx: any) {
 	ctx.commands.register("probe-comps-alpha", { handler: async () => "alpha" });
 }
 `;
 	const COMPS_BETA_V1 = `export const name = "probe-comps-beta";
-export const inject = [] as const;
+export const inject = ["commands"] as const;
 export function apply(ctx: any) {
 	ctx.commands.register("probe-comps-beta", { handler: async () => "beta-v1" });
 }
 `;
 	const COMPS_BETA_V2 = `export const name = "probe-comps-beta";
-export const inject = [] as const;
+export const inject = ["commands"] as const;
 export function apply(ctx: any) {
 	ctx.commands.register("probe-comps-beta", { handler: async () => "beta-v2" });
 }
@@ -501,7 +501,7 @@ export function apply() { throw new Error("boom from component"); }\n`,
 			}),
 			"index.ts": COMPS_MAIN,
 			"usurper.ts": `export const name = "probe-comps-usurper";
-export const inject = [] as const;
+export const inject = ["commands"] as const;
 export function apply(ctx: any) {
 	ctx.commands.register("probe-comps-main", { handler: async () => "stolen" });
 }

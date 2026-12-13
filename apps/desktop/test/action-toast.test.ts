@@ -174,7 +174,7 @@ describe("ActionToastStack", () => {
 		expect(stack.getAttribute("data-deck")).toBe("true");
 		const face = rows()[0]!.querySelector<HTMLButtonElement>(".gui-notification-face--live")!;
 		act(() => face.focus());
-		expect(stack.getAttribute("data-deck")).toBeNull();
+		expect(stack.getAttribute("data-deck") === null).toBe(true);
 		const firstId = Number(rows()[0]!.dataset.toastId);
 		act(() => dismissActionToast(firstId));
 		expect(stack.getAttribute("data-deck")).toBe("true");
@@ -624,7 +624,7 @@ describe("the glass pane is never the animated element", () => {
 		expect(wrappers.length).toBeGreaterThan(0);
 		for (const wrapper of wrappers) {
 			expect(wrapper.classList.contains("gui-liquid-glass")).toBe(false);
-			expect(wrapper.querySelector(".gui-action-toast-pane.gui-liquid-glass")).not.toBeNull();
+			expect(wrapper.querySelector(".gui-action-toast-pane.gui-liquid-glass") === null).toBe(false);
 		}
 	});
 });

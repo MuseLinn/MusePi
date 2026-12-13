@@ -306,6 +306,10 @@ if (!(globalThis as { MusePiCompatHost?: unknown }).MusePiCompatHost) {
 				list = [];
 				bySlot.set(slot, list);
 			}
+			// Replace, never append: remounting the same extension (every
+			// reconnect re-runs the mount) must not double the slot.
+			const existing = list.findIndex(entry => entry.extensionId === extensionId);
+			if (existing >= 0) list.splice(existing, 1);
 			list.push({ entryKinds, Component, extensionId });
 		},
 		getForSlot(slot: string): unknown[] {
@@ -320,6 +324,9 @@ if (!(globalThis as { MusePiCompatHost?: unknown }).MusePiCompatHost) {
 				item => item.entryKinds.includes(kind) || item.entryKinds.length === 0,
 			);
 			return hit ? { Component: hit.Component, extensionId: hit.extensionId } : undefined;
+		},
+		reset(): void {
+			bySlot.clear();
 		},
 	};
 }

@@ -27,12 +27,13 @@ interface Registered {
 	extensionId: string;
 }
 
-function fakeHost(): { host: MusePiCompatHost; registered: Registered[] } {
+function fakeHost(): { host: MusePiCompatHost; registered: Registered[]; resetCount: () => number } {
 	const registered: Registered[] = [];
 	const bySlot = new Map<
 		string,
 		Array<{ Component: ComponentType<Record<string, unknown>>; extensionId: string; entryKinds: string[] }>
 	>();
+	let resets = 0;
 	const host: MusePiCompatHost = {
 		register(slot, entryKinds, Component, extensionId) {
 			registered.push({ slot, entryKinds, extensionId });
@@ -46,8 +47,13 @@ function fakeHost(): { host: MusePiCompatHost; registered: Registered[] } {
 		get(slot, kind) {
 			return (bySlot.get(slot) ?? []).find(entry => entry.entryKinds.includes(kind));
 		},
+		reset() {
+			resets++;
+			bySlot.clear();
+			registered.length = 0;
+		},
 	};
-	return { host, registered };
+	return { host, registered, resetCount: () => resets };
 }
 
 const created: string[] = [];
@@ -159,6 +165,31 @@ describe("peer mounts host extensions", () => {
 			console.error = original;
 		}
 		expect(errors.some(line => line.includes("compat host missing"))).toBe(true);
+	});
+
+	test("a full mount resets the registry first; a subset mount does not", async () => {
+		const { host, resetCount } = fakeHost();
+		await mountHostExtensions(
+			fakeRpc(() => ({ components: [] })),
+			{ host },
+		);
+		expect(resetCount()).toBe(1);
+		await mountHostExtensions(
+			fakeRpc(() => ({ components: [] })),
+			{ host, slots: ["main.conversation"] },
+		);
+		expect(resetCount()).toBe(1);
+	});
+
+	test("an unreachable host does not reset the registry", async () => {
+		const { host, resetCount } = fakeHost();
+		await mountHostExtensions(
+			(async () => {
+				throw new Error("host unreachable");
+			}) as ArtifactRpc,
+			{ host },
+		);
+		expect(resetCount()).toBe(0);
 	});
 
 	test("a failed mount leaves a log line naming the plugin", async () => {

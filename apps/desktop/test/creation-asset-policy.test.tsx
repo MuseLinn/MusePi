@@ -5,10 +5,13 @@ import "./happy-dom-shim"; // MUST be first: component module graphs define HTML
 import "@lobehub/icons";
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import {
+	type CreationMessage,
+	resetCreationDraftCacheForTest,
+} from "@musepi/client-ui-composer/src/composer/CreationModeRow";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { type CreationMessage, resetCreationDraftCacheForTest } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
-import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 import { setComposerDoc } from "./composer-test-utils";
 
@@ -134,13 +137,13 @@ function chipButton(label: string): HTMLButtonElement {
 	const btn = [...document.body.querySelectorAll<HTMLButtonElement>(".gui-creation-chip")].find(
 		b => b.textContent === label,
 	);
-	expect(btn).toBeDefined();
+	expect(btn === undefined).toBe(false);
 	return btn!;
 }
 
 function advancedToggle(): HTMLButtonElement {
 	const btn = document.body.querySelector<HTMLButtonElement>(".gui-creation-advanced-toggle");
-	expect(btn).not.toBeNull();
+	expect(btn === null).toBe(false);
 	return btn!;
 }
 
@@ -160,7 +163,7 @@ async function typeAndSend(text: string): Promise<void> {
 		setComposerDoc(text);
 	});
 	const sendBtn = document.body.querySelector<HTMLButtonElement>(".gui-send-btn");
-	expect(sendBtn).not.toBeNull();
+	expect(sendBtn === null).toBe(false);
 	await act(async () => {
 		sendBtn!.click();
 	});
@@ -176,7 +179,7 @@ describe("M3.7c 素材策略行 + 高级折叠", () => {
 		await settle();
 		// 行存在,默认选中 AI 生图（radio 契约）。
 		const row = document.body.querySelector("[data-testid='gui-creation-assetrow']")!;
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		const aiRadio = row.querySelector<HTMLButtonElement>("[data-asset-policy='ai-image']")!;
 		expect(aiRadio.getAttribute("aria-checked")).toBe("true");
 		expect(
@@ -277,8 +280,8 @@ describe("M3.7c 素材策略行 + 高级折叠", () => {
 		await ensureAdvancedOpen();
 		const agnes = document.body.querySelector<HTMLButtonElement>("[data-media-provider='agnes']");
 		const agnesGlobal = document.body.querySelector<HTMLButtonElement>("[data-media-provider='agnes-global']");
-		expect(agnes).not.toBeNull();
-		expect(agnesGlobal).not.toBeNull();
+		expect(agnes === null).toBe(false);
+		expect(agnesGlobal === null).toBe(false);
 		// 未配置 provider 禁用（M3.2 同款置灰语义）。
 		expect(agnesGlobal!.disabled).toBe(true);
 		expect(agnes!.disabled).toBe(false);
@@ -304,12 +307,12 @@ describe("M3.7c 素材策略行 + 高级折叠", () => {
 			chipButton(t("creation.creationTabTemplate")).click();
 		});
 		await settle();
-		expect(document.body.querySelector("[data-testid='gui-creation-assetrow']")).toBeNull();
+		expect(document.body.querySelector("[data-testid='gui-creation-assetrow']") === null).toBe(true);
 		// 切回非 template chip,行恢复（portal 随 chip 派生）。
 		await act(async () => {
 			chipButton(t("creation.creationTabPrototype")).click();
 		});
-		expect(document.body.querySelector("[data-testid='gui-creation-assetrow']")).not.toBeNull();
+		expect(document.body.querySelector("[data-testid='gui-creation-assetrow']") === null).toBe(false);
 		await unmount(root);
 	});
 });

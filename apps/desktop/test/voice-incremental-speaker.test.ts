@@ -38,8 +38,8 @@ class StubAudioContext {
 }
 (globalThis as unknown as { AudioContext: unknown }).AudioContext = StubAudioContext;
 
-import type { RpcClient } from "../src/lib/rpc";
 import { createIncrementalSpeaker, type IncrementalSpeaker } from "@musepi/client-core/src/lib/voice";
+import type { RpcClient } from "../src/lib/rpc";
 
 setLocale("zh-CN");
 

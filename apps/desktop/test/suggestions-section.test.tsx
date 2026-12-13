@@ -7,9 +7,9 @@
 import "./happy-dom-shim"; // MUST be first: installs the DOM globals.
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { loadUserSuggestions, SUGGESTIONS_STORAGE_KEY } from "@musepi/client-core/src/lib/suggestions";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { loadUserSuggestions, SUGGESTIONS_STORAGE_KEY } from "@musepi/client-core/src/lib/suggestions";
 import { PromptsSection } from "../src/plugins/settings-session-memory/PromptsSection";
 
 let root: Root | null = null;
@@ -63,7 +63,7 @@ describe("starter prompts settings", () => {
 		const scope = mount();
 		act(() => scope.querySelector<HTMLButtonElement>(".gui-suggest-action")?.click());
 		const editor = scope.querySelector(".gui-suggest-editor");
-		expect(editor).not.toBeNull();
+		expect(editor === null).toBe(false);
 		const label = editor?.querySelector<HTMLInputElement>("input");
 		if (!label) throw new Error("no label input");
 		setValue(label, "My prompt");
@@ -75,7 +75,7 @@ describe("starter prompts settings", () => {
 		expect(saved.prompt.length).toBeGreaterThan(0);
 		// The edited row is custom now — no built-in tag.
 		const firstRow = scope.querySelector(".gui-suggest-row");
-		expect(firstRow?.querySelector(".gui-suggest-badge")).toBeNull();
+		expect(firstRow?.querySelector(".gui-suggest-badge") === null).toBe(true);
 		expect(firstRow?.querySelector(".gui-suggest-row-label")?.textContent).toBe("My prompt");
 	});
 
@@ -96,7 +96,7 @@ describe("starter prompts settings", () => {
 		expect(saved).toEqual({ label: "Fresh", prompt: "Do the fresh thing" });
 
 		act(() => scope.querySelector<HTMLButtonElement>(".gui-suggest-reset")?.click());
-		expect(localStorage.getItem(SUGGESTIONS_STORAGE_KEY)).toBeNull();
+		expect(localStorage.getItem(SUGGESTIONS_STORAGE_KEY) === null).toBe(true);
 		expect(scope.querySelectorAll(".gui-suggest-row").length).toBe(total);
 	});
 });

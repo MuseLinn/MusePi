@@ -431,7 +431,7 @@ describe("分支会话的渲染:旁支读作旁支", () => {
 		);
 		expect(container.querySelectorAll(".tm-junction")).toHaveLength(1);
 		const label = container.querySelector<HTMLElement>(".tm-split-label");
-		expect(label).not.toBeNull();
+		expect(label === null).toBe(false);
 		// 只有被撤回的那一轮是分支(新分支在活跃路径上,是主线),所以标签是单数。
 		expect(label!.textContent).toContain(tLoose("transcript.turnMapSplitOne", { turn: "1" }));
 		// 旧的车道头(每条车道重复一次「自 Turn N」)已下线。
@@ -458,11 +458,11 @@ describe("分支会话的渲染:旁支读作旁支", () => {
 describe("交互:单击选中、Enter/双击跳转、键盘遍历", () => {
 	it("单击卡片选中并打开检视器", async () => {
 		const container = await mount(<TurnMapCanvas entries={windowEntries(1, 3)} />);
-		expect(container.querySelector(".tm-inspector")).toBeNull();
+		expect(container.querySelector(".tm-inspector") === null).toBe(true);
 		const card = container.querySelector<HTMLElement>(".tm-node")!;
 		await act(async () => card.click());
 		expect(card.className).toContain("tm-node--selected");
-		expect(container.querySelector(".tm-inspector")).not.toBeNull();
+		expect(container.querySelector(".tm-inspector") === null).toBe(false);
 		// 检视器显示的就是这一轮。
 		expect(container.querySelector(".tm-inspector")!.textContent).toContain("Turn 1");
 	});
@@ -507,7 +507,7 @@ describe("交互:单击选中、Enter/双击跳转、键盘遍历", () => {
 		);
 		expect(selectedTurn()).toBe("1");
 		// 选中轮一定在渲染出来的卡里(视口裁剪后仍在 DOM 中)。
-		expect(container.querySelector('.tm-node--selected[data-turn="1"]')).not.toBeNull();
+		expect(container.querySelector('.tm-node--selected[data-turn="1"]') === null).toBe(false);
 	});
 
 	it("End 跳到最后一轮,Escape 收起检视器", async () => {
@@ -520,19 +520,19 @@ describe("交互:单击选中、Enter/双击跳转、键盘遍历", () => {
 		await act(async () =>
 			wrap.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })),
 		);
-		expect(container.querySelector(".tm-inspector")).toBeNull();
+		expect(container.querySelector(".tm-inspector") === null).toBe(true);
 	});
 
 	it("空白处按下清掉选中(检视器随之收起)", async () => {
 		const container = await mount(<TurnMapCanvas entries={windowEntries(1, 3)} />);
 		await act(async () => container.querySelector<HTMLElement>(".tm-node")!.click());
-		expect(container.querySelector(".tm-inspector")).not.toBeNull();
+		expect(container.querySelector(".tm-inspector") === null).toBe(false);
 		const wrap = container.querySelector<HTMLElement>(".tm-wrap")!;
 		await act(async () => {
 			wrap.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 500, clientY: 500 }));
 			wrap.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, clientX: 500, clientY: 500 }));
 		});
-		expect(container.querySelector(".tm-inspector")).toBeNull();
+		expect(container.querySelector(".tm-inspector") === null).toBe(true);
 	});
 });
 
@@ -654,7 +654,7 @@ describe("history-window map interaction", () => {
 
 		// 选中仍然落在同一轮(轮身份 = 轮起始 entry id,历史前插不改它)。
 		const selected = container.querySelector<HTMLElement>(".tm-node--selected");
-		expect(selected).not.toBeNull();
+		expect(selected === null).toBe(false);
 		expect(selected!.textContent).toContain("user 2");
 		expect(container.querySelector<HTMLElement>(".tm-world")?.style.transform).toBe(before);
 	});

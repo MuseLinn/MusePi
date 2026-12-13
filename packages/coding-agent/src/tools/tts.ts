@@ -9,14 +9,14 @@ import { type ApiKey, withAuth } from "@musepi/pi-ai";
 import { ProviderHttpError } from "@musepi/pi-ai/error";
 import { USER_AGENT } from "@musepi/pi-utils";
 import { settings } from "../config/settings";
-import { resolveApprovalMode } from "./approval-mode";
-import { assertWritableUnder, sandboxModeForSettings } from "./execution/workspace-boundary";
 import type { CustomTool, CustomToolContext } from "../extensibility/custom-tools/types";
 import { resolveXAIHttpCredentials } from "../lib/xai-http";
 import { formatPathRelativeToCwd, resolveToCwd } from "../render/path-utils";
 import { DEFAULT_TTS_LOCAL_MODEL_KEY, DEFAULT_TTS_VOICE, isTtsLocalModelKey, KOKORO_VOICES } from "../tts/models";
 import { ttsClient } from "../tts/tts-client";
 import { encodeWav } from "../tts/wav";
+import { resolveApprovalMode } from "./approval-mode";
+import { assertWritableUnder, sandboxModeForSettings } from "./execution/workspace-boundary";
 
 // Hermes tts_tool.py L167-171
 const DEFAULT_XAI_VOICE_ID = "eve" as const;

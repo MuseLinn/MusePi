@@ -106,7 +106,7 @@ function segmentButton(id: "installed" | "catalog" | "sources"): HTMLButtonEleme
 	const found = [...document.querySelectorAll<HTMLButtonElement>(".mp-segment")].find(b =>
 		b.textContent?.startsWith(label),
 	);
-	expect(found).toBeDefined();
+	expect(found === undefined).toBe(false);
 	return found!;
 }
 
@@ -128,7 +128,7 @@ describe("市场网格分段", () => {
 		expect(cardNames()).toEqual(["hello-plugin"]);
 
 		const badge = document.querySelector<HTMLElement>(".mp-card-badge--update");
-		expect(badge).not.toBeNull();
+		expect(badge === null).toBe(false);
 		expect(badge!.textContent).toContain(t("peer.pluginUpdateBadge"));
 		expect(document.querySelector<HTMLElement>(".mp-card-version")?.textContent).toBe("v1.0.0 → v2.0.0");
 		expect(document.querySelector<HTMLElement>(".mp-card-badge")?.textContent).toContain(
@@ -179,7 +179,7 @@ describe("市场自定义源管理", () => {
 		await flush();
 		expect(calls.filter(c => c.method === "marketplace.sources.list")).toHaveLength(1);
 		const row = document.querySelector<HTMLElement>(".mp-source-row");
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		expect(row!.textContent).toContain("my-source");
 		expect(row!.textContent).toContain("git");
 		expect(row!.textContent).toContain(SOURCE.sourceUri);
@@ -189,7 +189,7 @@ describe("市场自定义源管理", () => {
 		// 存在与禁用态；add 的持久化契约由 daemon 服务测试覆盖。
 		const form = document.querySelector<HTMLFormElement>(".mp-source-add")!;
 		const submit = form.querySelector<HTMLButtonElement>("button[type='submit']")!;
-		expect(form.querySelector("input")).not.toBeNull();
+		expect(form.querySelector("input") === null).toBe(false);
 		expect(submit.disabled).toBe(true);
 
 		// 源段头部的刷新按钮 = 刷新全部源。
@@ -209,7 +209,7 @@ describe("市场自定义源管理", () => {
 		const remove = [...document.querySelectorAll<HTMLButtonElement>(".mp-source-row button")].find(
 			b => b.textContent === t("peer.pluginRemove"),
 		);
-		expect(remove).toBeDefined();
+		expect(remove === undefined).toBe(false);
 		await act(async () => {
 			remove!.click();
 		});

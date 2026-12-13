@@ -104,7 +104,12 @@ import { createPersistedSubagentReviverFactory } from "./task/persisted-revive";
 import { createTelemetryExportConfig, initTelemetryExport, isTelemetryExportEnabled } from "./telemetry-export";
 import { concreteThinkingLevel, parseConfiguredThinkingLevel } from "./thinking";
 import type { LspStartupServerInfo } from "./tools";
-import { getChangelogPath, resolveStartupChangelogForDisplay, type StartupChangelogSelection } from "./utils/changelog";
+import {
+	getChangelogPath,
+	persistFirstRunChangelogMarkerSync,
+	resolveStartupChangelogForDisplay,
+	type StartupChangelogSelection,
+} from "./utils/changelog";
 import { EventBus } from "./utils/event-bus";
 
 type RunAcpMode = (createSession: AcpSessionFactory) => Promise<never>;
@@ -1352,6 +1357,14 @@ export async function runRootCommand(
 	// tree; declare it so headless subagent optimizations (e.g. skipping replan
 	// title refresh) can tell a focusable process from a print/RPC/eval one.
 	setInteractiveHost(isInteractive);
+	// First-install marker, written synchronously before the heavyweight
+	// init phases (registry, discovery, session creation) can saturate the
+	// event loop: the async display resolver kicked off after settings then
+	// observes a valid marker and correctly resolves to no display. Resume /
+	// foreign-import launches keep today's no-write behavior.
+	if (isInteractive && !parsedArgs.continue && !parsedArgs.resume && !isForeignSessionImport(parsedArgs)) {
+		persistFirstRunChangelogMarkerSync(process.env.MUSEPI_VERSION ?? VERSION);
+	}
 	// Create AuthStorage and ModelRegistry upfront. A configured-but-unreachable
 	// auth broker throws here; convert it to an actionable stderr message + clean
 	// exit instead of a raw uncaught stack trace (issue #8096).
@@ -1385,6 +1398,18 @@ export async function runRootCommand(
 	} else if (parsedArgs.mode === "acp") {
 		applyAcpDefaultSettingOverrides(settingsInstance);
 	}
+	// Startup changelog is only consumed by interactive mode below; kick its
+	// resolution off as soon as settings exist so the parse (and the
+	// first-install marker write) overlaps discovery and session creation
+	// instead of serializing after them.
+	const startupChangelogPromise = isInteractive
+		? logger.time(
+				"main:getChangelogForDisplay",
+				getChangelogForDisplay,
+				parsedArgs,
+				settingsInstance.get("startup.changelogMode"),
+			)
+		: undefined;
 	if (parsedArgs.noPty || parsedArgs.mode === "rpc-ui") {
 		Bun.env.PI_NO_PTY = "1";
 	}
@@ -1814,17 +1839,8 @@ export async function runRootCommand(
 			stdoutIsTTY: process.stdout.isTTY,
 		});
 
-		// Startup changelog is only consumed by interactive mode below; kick the
-		// changelog parse off now so it overlaps session creation instead of
-		// serializing after it.
-		const startupChangelogPromise = isInteractive
-			? logger.time(
-					"main:getChangelogForDisplay",
-					getChangelogForDisplay,
-					parsedArgs,
-					settingsInstance.get("startup.changelogMode"),
-				)
-			: undefined;
+		// startupChangelogPromise was kicked off right after settings loaded
+		// (see above) so it overlaps discovery and session creation.
 
 		const { session, setToolUIContext, modelFallbackMessage, lspServers, mcpManager } = await createSession({
 			...sessionOptions,

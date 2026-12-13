@@ -105,11 +105,11 @@ function getSharedDb(): Database {
 	return db;
 }
 
-function withModelCacheDb<T>(dbPath: string | undefined, useDb: (db: Database) => T): T {
-	if (!dbPath) return useDb(getSharedDb());
+function withModelCacheDb<T>(dbPath: string | undefined, withDb: (db: Database) => T): T {
+	if (!dbPath) return withDb(getSharedDb());
 	const db = openDb(dbPath);
 	try {
-		return useDb(db);
+		return withDb(db);
 	} finally {
 		db.close();
 	}

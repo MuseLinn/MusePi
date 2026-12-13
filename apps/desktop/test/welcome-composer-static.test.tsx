@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, expect, it, vi } from "bun:test";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 
 const roots = new Set<Root>();
@@ -80,7 +80,7 @@ it("lets the welcome textarea claim OS file drags on its own", async () => {
 	roots.add(root);
 	await act(async () => root.render(<HeroComposer onSubmit={() => {}} rpc={rpc} />));
 	const editor = container.querySelector(".cm-content");
-	expect(editor).not.toBeNull();
+	expect(editor === null).toBe(false);
 
 	const over = new Event("dragover", { bubbles: true, cancelable: true });
 	Object.defineProperty(over, "dataTransfer", {

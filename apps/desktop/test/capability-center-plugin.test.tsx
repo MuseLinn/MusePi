@@ -212,7 +212,7 @@ describe("capability-center Cordis plugin", () => {
 		const manageButton = [...host.querySelectorAll<HTMLButtonElement>(".gui-capability-subtab")].find(b =>
 			b.textContent?.includes(t("tools.pluginsModeManage")),
 		);
-		expect(manageButton).toBeDefined();
+		expect(manageButton === undefined).toBe(false);
 		await act(async () => manageButton!.click());
 		expect(modes).toEqual(["manage"]);
 		await act(async () => root.unmount());

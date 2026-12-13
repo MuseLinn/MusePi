@@ -1,5 +1,5 @@
 # Consistency record for documentation.md / documentation.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/documentation
-documentation.md: 8e73b50bd70b9cfba069f81d24add669fb527d33
-documentation.zh-CN.md: 8ff0dc675cef69971d30f5c5acc6d228ece78427
+documentation.md: 9be95bfc31780434246b3d36ac52dfa1565dd40f
+documentation.zh-CN.md: 84f9c61e3bf8998e12575a01283b4247961c5fb3

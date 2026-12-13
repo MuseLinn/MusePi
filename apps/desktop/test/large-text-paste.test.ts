@@ -37,7 +37,7 @@ describe("large paste gesture", () => {
 		const gesture = new LargeTextPasteGesture();
 		const candidate = gesture.beginPaste(BIG, snapshot("", 0));
 		// Nothing to act on yet: the paste is the user's to read.
-		expect(candidate).toBeNull();
+		expect(candidate === null).toBe(true);
 	});
 
 	it("converts on a second identical paste inside the window", () => {
@@ -47,7 +47,7 @@ describe("large paste gesture", () => {
 		gesture.change(snapshot(BIG, BIG.length));
 		// Second identical paste: this is the signal.
 		const candidate = gesture.beginPaste(BIG, snapshot(BIG, BIG.length), Date.now() + 100);
-		expect(candidate).not.toBeNull();
+		expect(candidate === null).toBe(false);
 		expect(candidate?.clipboardText).toBe(BIG);
 	});
 
@@ -56,7 +56,7 @@ describe("large paste gesture", () => {
 		gesture.beginPaste(BIG, snapshot("", 0));
 		gesture.change(snapshot(BIG, BIG.length));
 		const other = "y".repeat(3000);
-		expect(gesture.beginPaste(other, snapshot(BIG, BIG.length), Date.now() + 100)).toBeNull();
+		expect(gesture.beginPaste(other, snapshot(BIG, BIG.length), Date.now() + 100) === null).toBe(true);
 	});
 
 	it("ignores a second paste after the window closed", () => {
@@ -65,7 +65,7 @@ describe("large paste gesture", () => {
 		gesture.change(snapshot(BIG, BIG.length));
 		// Two seconds later: a fresh intent, not a second paste of one intent.
 		const candidate = gesture.beginPaste(BIG, snapshot(BIG, BIG.length), Date.now() + 2000);
-		expect(candidate).toBeNull();
+		expect(candidate === null).toBe(true);
 	});
 
 	it("forgets the gesture when the user edits the text instead", () => {
@@ -74,7 +74,7 @@ describe("large paste gesture", () => {
 		// The caret moved and something else was inserted: the paste gesture is
 		// over, and a later identical paste starts fresh.
 		gesture.change(snapshot("something else entirely", 19));
-		expect(gesture.beginPaste(BIG, snapshot("something else entirely", 19), Date.now() + 100)).toBeNull();
+		expect(gesture.beginPaste(BIG, snapshot("something else entirely", 19), Date.now() + 100) === null).toBe(true);
 	});
 
 	it("replaces the inline text with a citation once the attachment is ready", async () => {

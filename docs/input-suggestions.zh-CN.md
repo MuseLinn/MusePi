@@ -64,7 +64,7 @@ scope:
 
 ## 5. 呈现
 
-两个输入框（桌面壳 `apps/desktop/src/components/Composer.tsx`，游客/移动壳 `packages/client-core/src/components/shell/Composer.tsx`）读同一个 store，并遵守同一份契约：
+两个输入框（桌面壳 `apps/desktop/src/components/Composer.tsx`，对等端/移动壳 `packages/client-core/src/components/shell/Composer.tsx`）读同一个 store，并遵守同一份契约：
 
 - 仅在草稿为空、输入框可写、没有 ask 对话框占用输入、语音采集空闲时显示；
 - 渲染为占位槽里的一行省略文本，与 textarea 自身的文字度量对齐，末尾跟一个 `Tab` 键帽；

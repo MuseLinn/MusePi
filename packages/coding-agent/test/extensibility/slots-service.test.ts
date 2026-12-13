@@ -37,11 +37,9 @@ describe("the slots service", () => {
 		const app = new Context();
 		new SlotsService(app);
 		const plugin = pluginRecord("slots-one");
-		await mountAs(app, plugin, ctx =>
-			ctx.slots.register({ slot: "main.conversation", moduleUrl: "./panel.js" } as never),
-		);
+		await mountAs(app, plugin, ctx => ctx.slots.register({ slot: "main", moduleUrl: "./panel.js" } as never));
 		expect(plugin.components).toHaveLength(1);
-		expect((plugin.components[0] as { slot: string }).slot).toBe("main.conversation");
+		expect((plugin.components[0] as { slot: string }).slot).toBe("main");
 	});
 
 	test("two plugins keep their own components", async () => {
@@ -49,8 +47,8 @@ describe("the slots service", () => {
 		new SlotsService(app);
 		const one = pluginRecord("slots-a");
 		const two = pluginRecord("slots-b");
-		await mountAs(app, one, ctx => ctx.slots.register({ slot: "main.conversation", moduleUrl: "./a.js" } as never));
-		await mountAs(app, two, ctx => ctx.slots.register({ slot: "main.conversation", moduleUrl: "./b.js" } as never));
+		await mountAs(app, one, ctx => ctx.slots.register({ slot: "main", moduleUrl: "./a.js" } as never));
+		await mountAs(app, two, ctx => ctx.slots.register({ slot: "main", moduleUrl: "./b.js" } as never));
 		expect(one.components).toHaveLength(1);
 		expect(two.components).toHaveLength(1);
 		expect((two.components[0] as { moduleUrl: string }).moduleUrl).toBe("./b.js");

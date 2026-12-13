@@ -1,10 +1,10 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { agentColor, agentFace, agentShape } from "@aora-bot/react";
+import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
+import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
-import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
 
 const roots = new Set<Root>();
 
@@ -60,7 +60,7 @@ describe("AoraAvatar", () => {
 		const wrapper = container.querySelector<HTMLElement>("[data-aora-state]");
 		expect(wrapper?.style.width).toBe("48px");
 		expect(wrapper?.style.height).toBe("48px");
-		expect(container.querySelector(".aora-mark")).not.toBeNull();
+		expect(container.querySelector(".aora-mark") === null).toBe(false);
 	});
 });
 
@@ -71,7 +71,7 @@ describe("AgentAvatar gestures", () => {
 			const { AgentAvatar } = await import("@musepi/client-ui-composer/src/composer/AgentAvatar");
 			const container = await mount(<AgentAvatar size={32} />);
 			const avatar = container.querySelector(".gui-agent-avatar");
-			expect(avatar).not.toBeNull();
+			expect(avatar === null).toBe(false);
 			await act(async () => {
 				avatar?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 			});

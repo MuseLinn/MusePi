@@ -74,7 +74,7 @@ describe("host module state guard", () => {
 	it("publishes a bound instance for every known state-bearing module", () => {
 		exposeHostModules();
 		const published = (window as unknown as { MusePiHostModules?: Record<string, unknown> }).MusePiHostModules;
-		expect(published).toBeDefined();
+		expect(published === undefined).toBe(false);
 
 		const unpublished: string[] = [];
 		for (const name of HOST_STATE_MODULES) {

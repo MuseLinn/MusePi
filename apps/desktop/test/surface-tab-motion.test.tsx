@@ -50,12 +50,12 @@ describe("SurfaceTabStrip motion accessibility", () => {
 		render(false);
 		render(true);
 		const closing = host.querySelector("[data-motion='closing']");
-		expect(closing).not.toBeNull();
+		expect(closing === null).toBe(false);
 		expect(closing?.getAttribute("aria-hidden")).toBe("true");
 		expect(closing?.hasAttribute("inert")).toBe(true);
 		expect(closing?.getAttribute("role")).not.toBe("tab");
 		expect(closing?.getAttribute("tabindex")).not.toBe("0");
 		await act(async () => Bun.sleep(180));
-		expect(host.querySelector("[data-motion='closing']")).toBeNull();
+		expect(host.querySelector("[data-motion='closing']") === null).toBe(true);
 	});
 });

@@ -8,11 +8,11 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { Segmented, tLoose } from "@musepi/client-core";
+import { Segmented, t } from "@musepi/client-core";
+import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { SttHistoryEntry, SttHistoryListResponse } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
 
 const RETENTION_OPTIONS = [
 	{ value: "1", label: "1 day" },
@@ -23,7 +23,7 @@ const RETENTION_OPTIONS = [
 
 function relativeTime(ts: number): string {
 	const seconds = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-	if (seconds < 60) return tLoose("just now");
+	if (seconds < 60) return t("just now");
 	const minutes = Math.floor(seconds / 60);
 	if (minutes < 60) return `${minutes}m`;
 	const hours = Math.floor(minutes / 60);
@@ -130,13 +130,13 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 		<div className="gui-settings-section">
 			<div className="gui-dictation-history-head">
 				<div className="min-w-0 flex-1">
-					<div className="gui-settings-section-title">{tLoose("Dictation history")}</div>
+					<div className="gui-settings-section-title">{t("Dictation history")}</div>
 				</div>
 				{enabled && (
 					<Segmented
-						ariaLabel={tLoose("History retention (days)")}
+						ariaLabel={t("History retention (days)")}
 						value={String(retentionDays)}
-						options={RETENTION_OPTIONS.map(option => ({ value: option.value, label: tLoose(option.label) }))}
+						options={RETENTION_OPTIONS.map(option => ({ value: option.value, label: t(option.label) }))}
 						onChange={next => {
 							const days = Number(next);
 							setRetentionDays(days);
@@ -146,7 +146,7 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 				)}
 				<Switch
 					checked={enabled}
-					ariaLabel={tLoose("Dictation history")}
+					ariaLabel={t("Dictation history")}
 					onChange={next => {
 						setEnabled(next);
 						commit("stt.historyEnabled", next);
@@ -155,7 +155,7 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 				/>
 			</div>
 			{!enabled ? (
-				<div className="gui-settings-row-desc">{tLoose("History is off — finished dictations are not kept.")}</div>
+				<div className="gui-settings-row-desc">{t("History is off — finished dictations are not kept.")}</div>
 			) : (
 				<div className="gui-dictation-history-body">
 					<div className="gui-dictation-history-list">
@@ -163,13 +163,13 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 							type="search"
 							className="gui-dictation-history-search"
 							value={query}
-							placeholder={tLoose("Search history")}
-							aria-label={tLoose("Search history")}
+							placeholder={t("Search history")}
+							aria-label={t("Search history")}
 							onChange={e => setQuery(e.target.value)}
 						/>
 						{filtered.length === 0 ? (
 							<div className="gui-dictation-history-empty">
-								{entries.length === 0 ? tLoose("No dictations yet") : tLoose("No matches")}
+								{entries.length === 0 ? t("No dictations yet") : t("No matches")}
 							</div>
 						) : (
 							filtered.map(entry => (
@@ -190,7 +190,7 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 						)}
 						{entries.length > 0 && (
 							<button type="button" className="gui-dictation-history-clear" onClick={clearAll}>
-								{confirmClear ? tLoose("Clear all history?") : tLoose("Clear history")}
+								{confirmClear ? t("Clear all history?") : t("Clear history")}
 							</button>
 						)}
 					</div>
@@ -200,38 +200,38 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 								<p className="gui-dictation-history-final">{selected.finalText}</p>
 								{selected.rawText && selected.rawText !== selected.finalText && (
 									<>
-										<div className="gui-dictation-history-raw-label">{tLoose("Raw text")}</div>
+										<div className="gui-dictation-history-raw-label">{t("Raw text")}</div>
 										<p className="gui-dictation-history-raw">{selected.rawText}</p>
 									</>
 								)}
-								<Fact label={tLoose("Speech model")} value={selected.modelKey || "—"} />
+								<Fact label={t("Speech model")} value={selected.modelKey || "—"} />
 								<Fact
-									label={tLoose("Processing time")}
+									label={t("Processing time")}
 									value={selected.processingMs ? `${selected.processingMs} ms` : "—"}
 								/>
 								<Fact
-									label={tLoose("Audio length")}
+									label={t("Audio length")}
 									value={selected.audioSeconds ? `${Math.round(selected.audioSeconds)}s` : "—"}
 								/>
-								{formatDictationRunMeta(selected, key => tLoose(key as never)) && (
+								{formatDictationRunMeta(selected, key => t(key as never)) && (
 									<Fact
-										label={tLoose("Pipeline")}
-										value={formatDictationRunMeta(selected, key => tLoose(key as never))}
+										label={t("Pipeline")}
+										value={formatDictationRunMeta(selected, key => t(key as never))}
 									/>
 								)}
-								<Fact label={tLoose("Source")} value={selected.source || "—"} />
+								<Fact label={t("Source")} value={selected.source || "—"} />
 								<div className="gui-dictation-history-actions">
 									<button type="button" className="gui-btn" onClick={() => copyText(selected.finalText)}>
-										{copied ? tLoose("Copied") : tLoose("Copy")}
+										{copied ? t("Copied") : t("Copy")}
 									</button>
 									<button type="button" className="gui-btn" onClick={removeSelected}>
-										{tLoose("Delete")}
+										{t("Delete")}
 									</button>
 								</div>
 							</>
 						) : (
 							<div className="gui-dictation-history-empty">
-								{entries.length === 0 ? tLoose("No dictations yet") : tLoose("No matches")}
+								{entries.length === 0 ? t("No dictations yet") : t("No matches")}
 							</div>
 						)}
 					</div>

@@ -55,8 +55,8 @@ it("moves the glow without rerendering the card children", async () => {
 	);
 	const card = host.querySelector<HTMLElement>(".gui-spotlight");
 	const glow = host.querySelector<HTMLElement>(".gui-spotlight-glow");
-	expect(card).not.toBeNull();
-	expect(glow).not.toBeNull();
+	expect(card === null).toBe(false);
+	expect(glow === null).toBe(false);
 	expect(childRenders).toBe(1);
 	card!.getBoundingClientRect = () => ({ left: 10, top: 20, width: 300, height: 100 }) as DOMRect;
 

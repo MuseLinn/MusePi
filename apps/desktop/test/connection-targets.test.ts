@@ -112,8 +112,8 @@ describe("connection targets", () => {
 
 	test("a manual ws endpoint carries no command — the user already has one", () => {
 		const target = createTarget({ id: "m1", label: "Home", url: "wss://daemon.example.com", kind: "manual" });
-		expect(targetCommand(target)).toBeNull();
-		expect(targetCommand(localTarget())).toBeNull();
+		expect(targetCommand(target) === null).toBe(true);
+		expect(targetCommand(localTarget()) === null).toBe(true);
 	});
 
 	test("a typed localhost row uses the daemon port, not 80, in its command", () => {
@@ -167,8 +167,12 @@ describe("connection targets", () => {
 	});
 
 	test("a command is never invented when its parameter is missing", () => {
-		expect(targetCommand(createTarget({ id: "w", label: "w", url: "ws://127.0.0.1:8300", kind: "wsl" }))).toBeNull();
-		expect(targetCommand(createTarget({ id: "s", label: "s", url: "ws://127.0.0.1:8300", kind: "ssh" }))).toBeNull();
+		expect(
+			targetCommand(createTarget({ id: "w", label: "w", url: "ws://127.0.0.1:8300", kind: "wsl" })) === null,
+		).toBe(true);
+		expect(
+			targetCommand(createTarget({ id: "s", label: "s", url: "ws://127.0.0.1:8300", kind: "ssh" })) === null,
+		).toBe(true);
 		expect(
 			targetCommand(createTarget({ id: "d", label: "d", url: "ws://127.0.0.1:8300", kind: "docker" })),
 		).toBeNull();
@@ -185,8 +189,8 @@ describe("connection targets", () => {
 	test("a legacy row without a kind reads back as manual", () => {
 		const legacy = { id: "old", label: "Old host", url: "wss://old.example.com" };
 		expect(asTarget(legacy)?.kind).toBe("manual");
-		expect(asTarget({ id: "", label: "", url: "" })).toBeNull();
-		expect(asTarget("nope")).toBeNull();
+		expect(asTarget({ id: "", label: "", url: "" }) === null).toBe(true);
+		expect(asTarget("nope") === null).toBe(true);
 	});
 
 	test("boot resolves the chosen target, falling back to the first row", () => {
@@ -287,11 +291,11 @@ describe("target persistence", () => {
 	});
 
 	test("the chosen target survives a reload and can be cleared", () => {
-		expect(loadChosenTargetId()).toBeNull();
+		expect(loadChosenTargetId() === null).toBe(true);
 		saveChosenTargetId("w1");
 		expect(loadChosenTargetId()).toBe("w1");
 		saveChosenTargetId(null);
-		expect(loadChosenTargetId()).toBeNull();
+		expect(loadChosenTargetId() === null).toBe(true);
 	});
 
 	test("a failed target stays listed with its error instead of replacing the list", () => {

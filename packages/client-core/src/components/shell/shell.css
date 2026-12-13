@@ -790,6 +790,274 @@
 	flex: none;
 }
 
+/* Mobile agent island (MobileAgentIsland.tsx): the phone seat of the desktop
+ * gui-agent-island. Same class names and state lines; the capsule lives in
+ * the header row (flexing with the left cluster, ellipsis before squeeze),
+ * and its pod deck opens as a fixed panel under the header — full-width
+ * between viewport edges, so no narrow-screen overflow and no crease
+ * straddle. The notice replaces the state line in place: the capsule grows
+ * sideways, never taller. */
+.sh-mobile-island {
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+}
+
+.sh-mobile-island .gui-agent-island {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	flex: 1 1 auto;
+	min-width: 0;
+	max-width: 100%;
+	min-height: 44px;
+	padding: 5px 12px 5px 6px;
+	border-radius: 999px;
+	border: 1px solid color-mix(in oklab, var(--fg) 10%, transparent);
+	background: color-mix(in oklab, var(--bg-raised) 62%, transparent);
+	backdrop-filter: blur(var(--blur-xl)) saturate(160%);
+	-webkit-backdrop-filter: blur(var(--blur-xl)) saturate(160%);
+	color: var(--fg);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.sh-mobile-island .gui-agent-island-avatar {
+	flex: none;
+	width: 32px;
+	height: 32px;
+	display: grid;
+	place-items: center;
+	border-radius: 50%;
+	overflow: hidden;
+}
+
+.sh-mobile-island .gui-agent-island-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.sh-mobile-island .gui-agent-island-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.sh-mobile-island .gui-agent-island-name {
+	font-size: 13.5px;
+	font-weight: 600;
+	line-height: 1.25;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sh-mobile-island .gui-agent-role-tag {
+	flex: none;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+	font-size: 9.5px;
+	font-weight: 600;
+	line-height: 1.4;
+	white-space: nowrap;
+}
+
+.sh-mobile-island .gui-agent-island-meta {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: 11px;
+	line-height: 1.35;
+	color: var(--fg-muted);
+}
+
+.sh-mobile-island .gui-agent-island-dot {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--fg-faint);
+}
+
+.sh-mobile-island .gui-agent-island[data-agent-status="working"] .gui-agent-island-dot {
+	background: var(--color-accent);
+	animation: sh-island-pulse 1.6s ease-in-out infinite;
+}
+
+.sh-mobile-island .gui-agent-island[data-agent-status="waiting"] .gui-agent-island-dot {
+	background: var(--err);
+}
+
+@keyframes sh-island-pulse {
+	50% {
+		opacity: 0.4;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-mobile-island .gui-agent-island[data-agent-status="working"] .gui-agent-island-dot {
+		animation: none;
+	}
+}
+
+.sh-mobile-island .gui-agent-island-notice {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	color: var(--fg);
+}
+
+.sh-mobile-island .gui-agent-island-notice-icon {
+	flex: none;
+	display: inline-flex;
+}
+
+.sh-mobile-island .gui-agent-island-notice-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sh-mobile-island .gui-agent-island-status {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sh-mobile-island .gui-agent-island-badge {
+	flex: none;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: 999px;
+	display: grid;
+	place-items: center;
+	background: var(--color-accent);
+	color: var(--accent-fg);
+	font-size: 10.5px;
+	font-weight: 700;
+}
+
+.sh-mobile-island-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 69;
+	background: transparent;
+	border: 0;
+}
+
+.sh-mobile-island-deckwrap {
+	position: fixed;
+	left: 12px;
+	right: 12px;
+	top: calc(var(--safe-top, 0px) + 66px);
+	z-index: 70;
+	max-height: calc(100dvh - var(--safe-top, 0px) - 150px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 6px;
+	border-radius: var(--radius-xl);
+	border: 1px solid var(--glass-border);
+	background: var(--glass-bg-strong);
+	backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
+	-webkit-backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
+	box-shadow: var(--glass-shadow);
+}
+
+/* Pod rows (IslandDeck subset for the mobile sheet). */
+.sh-mobile-island-deckwrap .gui-island-pod {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 44px;
+	padding: 8px 10px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	font-size: 13px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.sh-mobile-island-deckwrap .gui-island-pod:active {
+	background: color-mix(in oklab, var(--fg) 8%, transparent);
+}
+
+.sh-mobile-island-deckwrap .gui-island-pod-dot {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--fg-faint);
+}
+
+.sh-mobile-island-deckwrap .gui-island-pod-dot[data-tone="accent"] {
+	background: var(--color-accent);
+}
+
+.sh-mobile-island-deckwrap .gui-island-pod-dot[data-tone="warn"] {
+	background: var(--err);
+}
+
+.sh-mobile-island-deckwrap .gui-island-pod-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sh-mobile-island-deckwrap .gui-island-pod-meta {
+	flex: none;
+	color: var(--fg-faint);
+	font-size: 11.5px;
+}
+
+.sh-mobile-island-deckwrap .gui-island-pod-count {
+	flex: none;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 6px;
+	border-radius: 999px;
+	display: grid;
+	place-items: center;
+	background: color-mix(in oklab, var(--fg) 10%, transparent);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.sh-mobile-island-deckwrap .gui-island-pod-chev {
+	flex: none;
+	display: inline-flex;
+	color: var(--fg-faint);
+}
+
+.sh-mobile-island-deckwrap .gui-island-pod[data-tone="warn"] {
+	color: var(--fg);
+}
+
+.sh-mobile-island-pod-panel {
+	padding: 2px 10px 10px 30px;
+	color: var(--fg-muted);
+	font-size: 12.5px;
+	line-height: 1.55;
+	overflow-wrap: anywhere;
+}
+
 /* Collapsed panels menu (≤520px): the menu button wraps the popover, so the
  * popover's absolute positioning anchors here. */
 .sh-header-nav {
@@ -7099,9 +7367,10 @@
 	/* 22px, not the 16px card radius: this is the settings-list radius the
 	 * HarmonyOS shell settled on after its own device round (`borderRadius(22)`
 	 * on its list cards), and the two phones are the same product — a 16px list
-	 * beside a 22px one reads as two different apps. `--radius-2xl` stays the
-	 * generic card step elsewhere. */
-	border-radius: var(--radius-2xl);
+	 * beside a 22px one reads as two different apps. `--radius-3xl` is that
+	 * 22px settings-list step; `--radius-2xl` stays the generic card step
+	 * elsewhere. */
+	border-radius: var(--radius-3xl);
 	background: var(--gui-card-surface, var(--bg-raised));
 	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 7%, transparent);
 }
@@ -7167,7 +7436,7 @@
 	place-items: center;
 	width: 20px;
 	height: 20px;
-	border-radius: var(--radius-2xl);
+	border-radius: 50%;
 	background: var(--tile-color, var(--color-accent));
 	color: #fff;
 }
@@ -10626,7 +10895,8 @@ button.bm-row:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.bm-computer-live-dot {
+	.bm-computer-live-dot,
+	.bm-computer-status[data-computer-status="live"] .bm-computer-status-dot {
 		animation: none;
 	}
 }

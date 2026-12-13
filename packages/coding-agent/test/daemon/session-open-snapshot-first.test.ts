@@ -14,6 +14,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { type DaemonConnection, DaemonServer, type DaemonSessionHost } from "../../src/daemon/server";
+import { applyTailWindow } from "../../src/daemon/session-host";
 
 function captureConn(id: string): DaemonConnection {
 	return {
@@ -33,7 +34,8 @@ function makeHost(opts: { live?: Record<string, Record<string, unknown>> }): Hos
 	const calls: HostRecorder["calls"] = { activate: [], subscribe: [], sends: [] };
 	const host = {
 		cwd: () => "/tmp",
-		snapshot: async (sessionId: string) => ({ entries: [{ id: `e-${sessionId}` }], cursor: 7 }),
+		snapshot: async (sessionId: string, opts?: { tailEntries?: number }) =>
+			applyTailWindow({ entries: [{ id: `e-${sessionId}` }], cursor: 7 }, opts?.tailEntries ?? 1),
 		get: (sessionId: string) => liveById.get(sessionId),
 		activate: async (sessionId: string) => {
 			calls.activate.push(sessionId);
@@ -60,7 +62,7 @@ function makeHost(opts: { live?: Record<string, Record<string, unknown>> }): Hos
 }
 
 describe("snapshot-first session open (P0-6)", () => {
-	test("resume on a history session activates it once and attaches after the response", async () => {
+	test("resume on a history session serves snapshot-only without activating", async () => {
 		const { host, calls } = makeHost({});
 		const server = new DaemonServer(host);
 		const conn = captureConn("conn-view");
@@ -70,15 +72,15 @@ describe("snapshot-first session open (P0-6)", () => {
 			snapshot: Record<string, unknown>;
 		};
 
-		// Snapshot served (with tail-window parity from tailSnapshot)…
-		expect(res.stream).toBe("conn-view");
+		// Pure-read open: snapshot served, no stream credential, no activation
+		// (activation is deferred to first send/subscribe — see SessionService.resume).
+		expect(res.stream).toBeNull();
 		expect(res.snapshot.entries).toEqual([{ id: "e-sess-hist" }]);
 		expect(res.snapshot.tail).toEqual({ hasMore: false, beforeId: null });
-		// …activation happens exactly once, and the stream attaches after the response.
-		expect(calls.activate).toEqual(["sess-hist"]);
+		expect(calls.activate).toEqual([]);
 		await server.catchupIfNeeded("session.resume", { sessionId: "sess-hist" }, conn);
-		expect(calls.subscribe).toEqual([["sess-hist", "conn-view"]]);
-		// A freshly activated session has no stream-only visuals to hydrate yet.
+		expect(calls.subscribe).toEqual([]);
+		// A snapshot-only open has no stream-only visuals to hydrate yet.
 		expect("activeTools" in res.snapshot).toBe(false);
 		expect("agentsProgress" in res.snapshot).toBe(false);
 	});

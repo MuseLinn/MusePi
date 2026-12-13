@@ -43,7 +43,7 @@ const ROUTE_SOURCES = [
 export const CLIENT_ROOTS = ["apps/desktop/src", "packages/client-core/src", "packages/coding-agent/src/plugins"];
 /** Route-name arrays a client relies on without sending them inline. */
 export const ROUTE_LISTS = [
-	{ file: "apps/desktop/src/lib/daemon-version.ts", exported: "REQUIRED_DAEMON_METHODS" },
+	{ file: "packages/client-core/src/lib/daemon-version.ts", exported: "REQUIRED_DAEMON_METHODS" },
 ] as const;
 /** The calls that carry a route name on these clients. */
 const RPC_CALL = /\.(?:request|rpc)\s*(?:<[^;()]*?>)?\s*\(/g;

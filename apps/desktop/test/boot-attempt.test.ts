@@ -79,6 +79,6 @@ describe("boot attempt settles exactly once", () => {
 			throw new Error("cleanup failed");
 		}, fallback);
 		expect(outcome.ok).toBe(true);
-		expect(outcome.reason).toBeNull();
+		expect(outcome.reason === null).toBe(true);
 	});
 });

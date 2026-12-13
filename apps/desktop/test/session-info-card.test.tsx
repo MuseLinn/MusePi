@@ -1,5 +1,5 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
-import { afterAll, afterEach, describe, expect, it, vi } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { setLocale, t } from "@musepi/client-core";
@@ -21,12 +21,48 @@ import type { SessionEntry, SubagentProgressPayload } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { collectSlotComponents } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
 import type { RpcClient } from "../src/lib/rpc";
+import { SESSION_INFO_SLOT } from "../src/lib/slot-host";
 
 setLocale("zh-CN");
 afterAll(() => {
 	setLocale("en-US");
 });
+
+/**
+ * The plugins section is a Cordis contribution (`chat.session-info.plugins`),
+ * not a card built-in (see session-info-plugins.test.tsx for the section's
+ * own suite). These card-level cases therefore inject the section's REAL
+ * compiled code through `extensions.list`'s components — the same payload
+ * the daemon serves — instead of expecting a built-in fallback that no
+ * longer exists. Compiled once here and shared by the five cases.
+ */
+let pluginSectionComponent: { slot: string; extensionId: string; code: string } | null = null;
+beforeAll(async () => {
+	const components = await collectSlotComponents(
+		[
+			{
+				kind: "plugin-module",
+				state: "active",
+				path: path.resolve(import.meta.dir, "..", "..", "..", "packages/client/session-info/plugins/entry.ts"),
+			},
+		],
+		path.resolve(import.meta.dir, "..", "..", "..", "packages/client/session-info"),
+	);
+	const compiled = components.find(component => component.slot === SESSION_INFO_SLOT && !component.error);
+	if (!compiled) throw new Error("plugins section did not compile for injection");
+	pluginSectionComponent = {
+		slot: SESSION_INFO_SLOT,
+		extensionId: "/plugins/session-info/plugins/entry.ts",
+		code: compiled.code,
+	};
+}, 60_000);
+
+function withPluginSection<T extends { extensions: unknown[] }>(payload: T): T & { components: unknown[] } {
+	if (!pluginSectionComponent) throw new Error("plugin section not compiled (beforeAll)");
+	return { ...payload, components: [pluginSectionComponent] };
+}
 
 interface RpcCall {
 	method: string;
@@ -195,8 +231,8 @@ describe("SessionInfoCard 数据契约", () => {
 		const { host, unmount } = await mount(<SessionInfoCard {...CARD_PROPS} rpc={rpc} />);
 		const blocks = [...host.querySelectorAll<HTMLElement>(".gui-session-info-dir-block")];
 		expect(blocks).toHaveLength(2);
-		expect(blocks[0]!.querySelector(".gui-session-info-dir-badge")).not.toBeNull();
-		expect(blocks[1]!.querySelector(".gui-session-info-dir-badge")).toBeNull();
+		expect(blocks[0]!.querySelector(".gui-session-info-dir-badge") === null).toBe(false);
+		expect(blocks[1]!.querySelector(".gui-session-info-dir-badge") === null).toBe(true);
 		// The primary opens by default; an added root starts folded.
 		expect(blocks[0]!.querySelector(".gui-collapse")?.getAttribute("aria-hidden")).toBe("false");
 		expect(blocks[1]!.querySelector(".gui-collapse")?.getAttribute("aria-hidden")).toBe("true");
@@ -217,7 +253,7 @@ describe("SessionInfoCard 数据契约", () => {
 		});
 		const { host, unmount } = await mount(<SessionInfoCard {...CARD_PROPS} rpc={rpc} />);
 		const row = host.querySelector(".gui-session-info-pr");
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		expect(row!.textContent).toContain("PR #12");
 		expect(row!.textContent).toContain(t("general.prStateOpen"));
 		await unmount();
@@ -234,7 +270,7 @@ describe("SessionInfoCard 数据契约", () => {
 		expect(block.getAttribute("data-state")).toBe("non-git");
 		expect(block.textContent).toContain(t("general.notGitDirectory"));
 		expect(block.textContent).not.toContain("not a git repository");
-		expect(block.querySelector(".gui-session-info-chev")).toBeNull();
+		expect(block.querySelector(".gui-session-info-chev") === null).toBe(true);
 		await unmount();
 	});
 
@@ -292,7 +328,7 @@ describe("SessionInfoCard 标签与可打开表面", () => {
 			/>,
 		);
 		expect(host.querySelectorAll(".gui-session-info-item")).toHaveLength(8);
-		expect(host.querySelector(".gui-session-info-fold")).toBeNull();
+		expect(host.querySelector(".gui-session-info-fold") === null).toBe(true);
 		expect(host.querySelectorAll('[aria-current="true"]')).toHaveLength(1);
 		await act(async () => {
 			host.querySelectorAll<HTMLButtonElement>(".gui-session-info-item")[3]!.click();
@@ -344,8 +380,8 @@ describe("SessionInfoCard 连接器与插件", () => {
 		const rows = [...host.querySelectorAll(".gui-session-info-connectors .gui-connector-row")];
 		expect(rows).toHaveLength(2);
 		expect(rows.map(row => row.querySelector(".gui-connector-row-name")?.textContent)).toEqual(["fs", "web"]);
-		expect(host.querySelector(".gui-connector-dot--connected")).not.toBeNull();
-		expect(host.querySelector(".gui-connector-dot--disconnected")).not.toBeNull();
+		expect(host.querySelector(".gui-connector-dot--connected") === null).toBe(false);
+		expect(host.querySelector(".gui-connector-dot--disconnected") === null).toBe(false);
 		// The dot's tooltip names the real health, not the configured state.
 		expect(host.querySelector(".gui-connector-dot--connected")?.getAttribute("title")).toBe(
 			t(CONNECTOR_STATUS_KEY.connected),
@@ -375,11 +411,11 @@ describe("SessionInfoCard 连接器与插件", () => {
 
 		// One connector surface: the settings entry rides the panel header instead
 		// of a second "MCP servers" row under the list.
-		expect(host.querySelector(".gui-session-info-manage-connectors")).toBeNull();
+		expect(host.querySelector(".gui-session-info-manage-connectors") === null).toBe(true);
 		const manage = [
 			...host.querySelectorAll<HTMLButtonElement>(".gui-connector-panel-head .gui-connector-link"),
 		].find(button => button.textContent === t("tools.connectorsManage"));
-		expect(manage).not.toBeUndefined();
+		expect(manage === undefined).toBe(false);
 		await act(async () => manage!.click());
 		// The connector page owns enablement and auth; MCP servers are a kind in
 		// it, so the manage entry lands there rather than on a retired page.
@@ -389,14 +425,15 @@ describe("SessionInfoCard 连接器与插件", () => {
 
 	it("插件 section 显示运行数，展开后列出运行/禁用状态", async () => {
 		const rpc = makeRpc({
-			"extensions.list": () => ({
-				extensions: [
-					{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" },
-					{ id: "beta", kind: "plugin-module", name: "beta", displayName: "", state: "disabled" },
-					{ id: "gamma", kind: "extension-module", name: "gamma", displayName: "", state: "active" },
-					{ id: "theme", kind: "theme-pack", name: "theme", displayName: "", state: "active" },
-				],
-			}),
+			"extensions.list": () =>
+				withPluginSection({
+					extensions: [
+						{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" },
+						{ id: "beta", kind: "plugin-module", name: "beta", displayName: "", state: "disabled" },
+						{ id: "gamma", kind: "extension-module", name: "gamma", displayName: "", state: "active" },
+						{ id: "theme", kind: "theme-pack", name: "theme", displayName: "", state: "active" },
+					],
+				}),
 		});
 		const { host, unmount } = await mount(<SessionInfoCard {...CARD_PROPS} rpc={rpc} />);
 		const head = host.querySelector<HTMLButtonElement>(".gui-session-info-plugins-head")!;
@@ -419,32 +456,34 @@ describe("SessionInfoCard 连接器与插件", () => {
 
 	it("插件只有一个入口：分区头展开列表，不再有重复的状态条与浮层", async () => {
 		const rpc = makeRpc({
-			"extensions.list": () => ({
-				extensions: [
-					{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" },
-					{ id: "beta", kind: "plugin-module", name: "beta", displayName: "", state: "disabled" },
-				],
-			}),
+			"extensions.list": () =>
+				withPluginSection({
+					extensions: [
+						{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" },
+						{ id: "beta", kind: "plugin-module", name: "beta", displayName: "", state: "disabled" },
+					],
+				}),
 		});
 		const { host, unmount } = await mount(<SessionInfoCard {...CARD_PROPS} rpc={rpc} />);
-		expect(host.querySelector(".gui-session-info-plugin-status")).toBeNull();
+		expect(host.querySelector(".gui-session-info-plugin-status") === null).toBe(true);
 		const head = host.querySelector<HTMLButtonElement>(".gui-session-info-plugins-head")!;
-		expect(head).not.toBeNull();
+		expect(head === null).toBe(false);
 		await act(async () => head.click());
 		// The disclosure renders in place; nothing portals a second roster.
-		expect(document.querySelector(".gui-ext-status-menu")).toBeNull();
+		expect(document.querySelector(".gui-ext-status-menu") === null).toBe(true);
 		expect(host.querySelectorAll(".gui-session-info-plugin")).toHaveLength(2);
 		await unmount();
 	});
 
 	it("全部插件停用时分区仍保留禁用读数", async () => {
 		const rpc = makeRpc({
-			"extensions.list": () => ({
-				extensions: [{ id: "beta", kind: "plugin-module", name: "beta", displayName: "", state: "disabled" }],
-			}),
+			"extensions.list": () =>
+				withPluginSection({
+					extensions: [{ id: "beta", kind: "plugin-module", name: "beta", displayName: "", state: "disabled" }],
+				}),
 		});
 		const { host, unmount } = await mount(<SessionInfoCard {...CARD_PROPS} rpc={rpc} />);
-		expect(host.querySelector(".gui-session-info-plugin-status")).toBeNull();
+		expect(host.querySelector(".gui-session-info-plugin-status") === null).toBe(true);
 		expect(host.querySelector(".gui-session-info-plugins-head")?.textContent).toContain("0/1");
 		expect(host.querySelector(".gui-session-info-plugin-state")?.textContent).toBe(
 			t("settings.extensionsStateDisabled"),
@@ -452,11 +491,13 @@ describe("SessionInfoCard 连接器与插件", () => {
 		await unmount();
 	});
 
-	it("没有任何插件时分区不渲染", async () => {
-		const rpc = makeRpc({ "extensions.list": () => ({ extensions: [] }) });
+	it("没有任何插件时分区不渲染（无贡献组件时）", async () => {
+		const rpc = makeRpc({
+			"extensions.list": () => withPluginSection({ extensions: [] as Array<Record<string, unknown>> }),
+		});
 		const { host, unmount } = await mount(<SessionInfoCard {...CARD_PROPS} rpc={rpc} />);
-		expect(host.querySelector(".gui-session-info-plugins-head")).toBeNull();
-		expect(host.querySelector(".gui-session-info-plugin-status")).toBeNull();
+		expect(host.querySelector(".gui-session-info-plugins-head") === null).toBe(true);
+		expect(host.querySelector(".gui-session-info-plugin-status") === null).toBe(true);
 		await unmount();
 	});
 
@@ -467,7 +508,11 @@ describe("SessionInfoCard 连接器与插件", () => {
 		const listeners: Array<(event: { payload?: unknown }) => void> = [];
 		const rpc = {
 			request: async (method: string): Promise<unknown> =>
-				method === "extensions.list" ? { extensions } : method.startsWith("models.list") ? [] : {},
+				method === "extensions.list"
+					? withPluginSection({ extensions })
+					: method.startsWith("models.list")
+						? []
+						: {},
 			addEventListener: (listener: (event: { payload?: unknown }) => void) => {
 				listeners.push(listener);
 				return () => {};
@@ -481,7 +526,7 @@ describe("SessionInfoCard 连接器与插件", () => {
 		await flush();
 		await flush();
 		expect(host.querySelector(".gui-session-info-plugins-head")?.textContent).toContain("0/1");
-		expect(host.querySelector(".gui-session-info-plugin-status")).toBeNull();
+		expect(host.querySelector(".gui-session-info-plugin-status") === null).toBe(true);
 		await unmount();
 	});
 });
@@ -527,7 +572,7 @@ describe("SessionInfoCard 子代理与待办", () => {
 			<SessionInfoCard {...CARD_PROPS} rpc={makeRpc()} progress={progress} onOpenSurface={id => opened.push(id)} />,
 		);
 		const agents = host.querySelector<HTMLElement>(".gui-session-info-agents")!;
-		expect(agents).not.toBeNull();
+		expect(agents === null).toBe(false);
 		expect(agents.textContent).toContain("explorer");
 		expect(agents.textContent).toContain("审查文件");
 		// The bar carries the shared progress fraction (2 tools → 2/4) and
@@ -577,11 +622,11 @@ describe("SessionInfoCard 子代理与待办", () => {
 		expect(rows[0]!.textContent).toContain(t("sessionInfo.awaitingApproval"));
 		expect(rows[0]!.querySelector("use")?.getAttribute("href")).toBe("#oc-alert");
 		// A parked agent has nothing to plot: the state text takes the track's place.
-		expect(rows[0]!.querySelector(".gui-session-info-bar")).toBeNull();
+		expect(rows[0]!.querySelector(".gui-session-info-bar") === null).toBe(true);
 		// The running row keeps the spinning loader and its bar.
 		expect(rows[2]!.classList.contains("gui-session-info-agent--blocked")).toBe(false);
 		expect(rows[2]!.querySelector("use")?.getAttribute("href")).toBe("#oc-loader-4");
-		expect(rows[2]!.querySelector(".gui-session-info-bar")).not.toBeNull();
+		expect(rows[2]!.querySelector(".gui-session-info-bar") === null).toBe(false);
 		await unmount();
 	});
 
@@ -642,7 +687,7 @@ describe("SessionInfoCard 子代理与待办", () => {
 		await view.rerender(
 			<SessionInfoCard {...CARD_PROPS} rpc={makeRpc()} entries={entries("completed")} working={true} />,
 		);
-		expect(view.host.querySelector(".gui-session-info-section")).toBeNull();
+		expect(view.host.querySelector(".gui-session-info-section") === null).toBe(true);
 		await view.unmount();
 	});
 });
@@ -947,13 +992,13 @@ describe("ChatView 会话信息卡座位", () => {
 		const view = await mount(renderChat({ sessionInfoOpen: true, rightPanelOpen: false }));
 		const column = view.host.querySelector<HTMLElement>(".gui-chat-column")!;
 		const card = view.host.querySelector<HTMLElement>(".gui-session-info--dock");
-		expect(card).not.toBeNull();
+		expect(card === null).toBe(false);
 		// Outside the chat column: a dock must never overlay the transcript.
-		expect(card!.closest(".gui-chat-column")).toBeNull();
+		expect(card!.closest(".gui-chat-column") === null).toBe(true);
 		expect(column.compareDocumentPosition(card!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
 		const rail = view.host.querySelector<HTMLElement>(".gui-right-rail")!;
 		expect(card!.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-		expect(view.host.querySelector(".gui-session-info--float")).toBeNull();
+		expect(view.host.querySelector(".gui-session-info--float") === null).toBe(true);
 		await view.unmount();
 	});
 
@@ -1003,15 +1048,15 @@ describe("ChatView 会话信息卡座位", () => {
 		// asks for it — auto-showing there would cover the transcript the card
 		// summarizes.
 		await waitFor(() => view.host.querySelector(".gui-session-info--dock") === null);
-		expect(view.host.querySelector(".gui-session-info--float")).toBeNull();
+		expect(view.host.querySelector(".gui-session-info--float") === null).toBe(true);
 		const toggle = view.host.querySelector<HTMLButtonElement>(".gui-chat-info-toggle")!;
 		expect(toggle.getAttribute("aria-pressed")).toBe("false");
 		expect(toggle.getAttribute("title")).toBe(t("general.sessionInfoShow"));
 
 		await act(async () => toggle.click());
 		const float = view.host.querySelector<HTMLElement>(".gui-session-info--float");
-		expect(float).not.toBeNull();
-		expect(float!.closest(".gui-chat-column")).not.toBeNull();
+		expect(float === null).toBe(false);
+		expect(float!.closest(".gui-chat-column") === null).toBe(false);
 		expect(toggle.getAttribute("aria-pressed")).toBe("true");
 		// The first click only reveals the suppressed seat; no preference write.
 		expect(toggles).toBe(0);
@@ -1077,10 +1122,10 @@ describe("ChatView 会话信息卡座位", () => {
 			renderChat({ sessionInfoOpen: true, rightPanelOpen: false, onToggleSessionInfo: () => toggles++ }),
 		);
 		const button = shown.host.querySelector<HTMLButtonElement>(".gui-chat-info-toggle")!;
-		expect(button).not.toBeNull();
+		expect(button === null).toBe(false);
 		expect(button.getAttribute("aria-pressed")).toBe("true");
 		expect(button.getAttribute("title")).toBe(t("general.sessionInfoHide"));
-		expect(shown.host.querySelector(".gui-session-info")).not.toBeNull();
+		expect(shown.host.querySelector(".gui-session-info") === null).toBe(false);
 		await act(async () => button.click());
 		expect(toggles).toBe(1);
 		await shown.unmount();
@@ -1088,7 +1133,7 @@ describe("ChatView 会话信息卡座位", () => {
 		const hidden = await mount(
 			renderChat({ sessionInfoOpen: false, rightPanelOpen: false, onToggleSessionInfo: () => {} }),
 		);
-		expect(hidden.host.querySelector(".gui-session-info")).toBeNull();
+		expect(hidden.host.querySelector(".gui-session-info") === null).toBe(true);
 		expect(hidden.host.querySelector(".gui-chat-info-toggle")?.getAttribute("aria-pressed")).toBe("false");
 		expect(hidden.host.querySelector(".gui-chat-info-toggle")?.getAttribute("title")).toBe(
 			t("general.sessionInfoShow"),
@@ -1104,25 +1149,28 @@ describe("ChatView 会话信息卡座位", () => {
 				servers: [{ name: "fs", transport: "stdio", status: "connected" }],
 				selected: null,
 			}),
-			"extensions.list": () => ({
-				extensions: [{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" }],
-			}),
+			"extensions.list": () =>
+				withPluginSection({
+					extensions: [
+						{ id: "alpha", kind: "plugin-module", name: "alpha", displayName: "Alpha", state: "active" },
+					],
+				}),
 		});
 		const view = await mount(renderChat({ sessionInfoOpen: true, rightPanelOpen: false, rpc }));
 		const card = view.host.querySelector<HTMLElement>(".gui-session-info--dock")!;
-		expect(card.querySelector(".gui-connector-panel")).not.toBeNull();
-		expect(card.querySelector(".gui-session-info-plugins")).not.toBeNull();
+		expect(card.querySelector(".gui-connector-panel") === null).toBe(false);
+		expect(card.querySelector(".gui-session-info-plugins") === null).toBe(false);
 		// One picker in the whole scene: the composer's chip and the retired
 		// status-card stack are gone.
 		expect(view.host.querySelectorAll(".gui-connector-panel")).toHaveLength(1);
-		expect(view.host.querySelector(".gui-connector-chip")).toBeNull();
+		expect(view.host.querySelector(".gui-connector-chip") === null).toBe(true);
 		// Each concern has exactly one entry: the connector settings link lives in
 		// the picker header, and plugins are the section's own disclosure — no
 		// second status strip, popup menu, or "MCP servers" row.
-		expect(view.host.querySelector(".gui-session-info-manage-connectors")).toBeNull();
-		expect(view.host.querySelector(".gui-session-info-plugin-status")).toBeNull();
-		expect(view.host.querySelector(".gui-ext-status-menu")).toBeNull();
-		expect(view.host.querySelector(".gui-status-cards")).toBeNull();
+		expect(view.host.querySelector(".gui-session-info-manage-connectors") === null).toBe(true);
+		expect(view.host.querySelector(".gui-session-info-plugin-status") === null).toBe(true);
+		expect(view.host.querySelector(".gui-ext-status-menu") === null).toBe(true);
+		expect(view.host.querySelector(".gui-status-cards") === null).toBe(true);
 		await view.unmount();
 	});
 });

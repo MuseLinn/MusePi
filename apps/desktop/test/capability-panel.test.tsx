@@ -96,15 +96,15 @@ describe("CapabilitySidePanel in the rail's sidebar slot", () => {
 		const container = await mount(<CapabilitySidePanel width={256} collapsed={false} />);
 
 		const slot = container.querySelector<HTMLElement>(".gui-capability-slot");
-		expect(slot).not.toBeNull();
+		expect(slot === null).toBe(false);
 		expect(slot?.classList.contains("gui-pane-side")).toBe(true);
 		expect(slot?.classList.contains("gui-side-panel")).toBe(true);
 		expect(slot?.style.width).toBe("256px");
-		expect(container.querySelector(".gui-pane-drag")).not.toBeNull();
-		expect(container.querySelector(".gui-side-panel-head")).not.toBeNull();
-		expect(container.querySelector(".gui-side-panel-primary")).not.toBeNull();
-		expect(container.querySelector(".gui-side-panel-search input")).not.toBeNull();
-		expect(container.querySelector(".gui-side-panel-section")).not.toBeNull();
+		expect(container.querySelector(".gui-pane-drag") === null).toBe(false);
+		expect(container.querySelector(".gui-side-panel-head") === null).toBe(false);
+		expect(container.querySelector(".gui-side-panel-primary") === null).toBe(false);
+		expect(container.querySelector(".gui-side-panel-search input") === null).toBe(false);
+		expect(container.querySelector(".gui-side-panel-section") === null).toBe(false);
 		expect(rows(container).map(row => row.dataset.capabilityTab)).toEqual(["skills", "plugins", "marketplace"]);
 		// One accent for selection, no second heading that repeats the page.
 		expect(container.querySelector(".gui-side-panel-section-title")?.textContent).not.toContain(
@@ -118,9 +118,9 @@ describe("CapabilitySidePanel in the rail's sidebar slot", () => {
 		const slot = container.querySelector<HTMLElement>(".gui-capability-slot");
 		expect(slot?.classList.contains("gui-pane-side--collapsed")).toBe(true);
 		expect(slot?.style.width).toBe("var(--gui-side-capsule-w)");
-		expect(container.querySelector(".gui-side-capsule")).not.toBeNull();
+		expect(container.querySelector(".gui-side-capsule") === null).toBe(false);
 		expect(container.querySelectorAll(".gui-side-capsule-btn")).toHaveLength(4);
-		expect(container.querySelector(".gui-side-panel-scroll")).toBeNull();
+		expect(container.querySelector(".gui-side-panel-scroll") === null).toBe(true);
 	});
 
 	it("follows the page's published tab and count projection", async () => {
@@ -150,7 +150,7 @@ describe("CapabilitySidePanel in the rail's sidebar slot", () => {
 		const container = await mount(<CapabilitySidePanel width={256} collapsed={false} />);
 		await typeSearch(container, t("peer.marketplace"));
 		expect(rows(container).map(row => row.dataset.capabilityTab)).toEqual(["marketplace"]);
-		expect(container.querySelector(".gui-side-panel-empty")).toBeNull();
+		expect(container.querySelector(".gui-side-panel-empty") === null).toBe(true);
 
 		await typeSearch(container, "no-such-capability-zzz");
 		expect(rows(container)).toHaveLength(0);

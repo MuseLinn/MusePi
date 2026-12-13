@@ -70,7 +70,7 @@ describe("Office editor surface", () => {
 			),
 		);
 		const cell = container.querySelector<HTMLElement>('[data-sheet="Data"][data-cell="B2"]');
-		expect(cell).not.toBeNull();
+		expect(cell === null).toBe(false);
 		expect(container.querySelector(".gui-seg-btn--active")?.textContent).toBe("Data");
 		expect(window.getSelection()?.toString()).toBe("42");
 	});

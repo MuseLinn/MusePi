@@ -157,6 +157,5 @@ export interface PanelShellProps {
 	/** Desktop composer renderer forwarded to side-session surfaces. Typed
 	 *  loosely on purpose: the concrete props type lives in ui-composer,
 	 *  which client-core cannot depend on (cycle). */
-	// biome-ignore lint/suspicious/noExplicitAny: forwarded composer props (see above)
 	renderComposer?(props: any): ReactNode;
 }

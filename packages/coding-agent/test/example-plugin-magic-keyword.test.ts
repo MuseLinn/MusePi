@@ -21,6 +21,7 @@ import * as path from "node:path";
 import { validateExtensionComponents } from "../src/daemon/extension-artifact-compiler";
 import { ExtensionRuntime, loadExtensionFromFactory } from "../src/extensibility/extensions/loader";
 import type { ExtensionFactory } from "../src/extensibility/extensions/types";
+import { hostScope } from "../src/extensibility/plugins/runtime/host-root";
 import {
 	containsMagicKeyword,
 	listMagicKeywordHighlighters,
@@ -29,15 +30,18 @@ import {
 	resetMagicKeywordRegistry,
 	unregisterMagicKeyword,
 } from "../src/modes/magic-keyword-registry";
-import { EventBus } from "../src/utils/event-bus";
 
 const entry = path.join(import.meta.dirname, "..", "examples", "plugin-magic-keyword", "index.ts");
 
 /** Load the example package's entry as a host would. */
 async function load() {
-	const mod = (await import(entry)) as { default: ExtensionFactory };
+	// The entry is a named Cordis triple (name/inject/apply) with no
+	// default export; loadExtensionFromFactory takes a bare factory, so
+	// hand it the module's apply through its facade the way mountPlugin
+	// resolves a triple.
+	const mod = (await import(entry)) as { apply: ExtensionFactory };
 	const runtime = new ExtensionRuntime();
-	const extension = await loadExtensionFromFactory(mod.default, process.cwd(), new EventBus(), runtime, entry);
+	const extension = await loadExtensionFromFactory(mod.apply, process.cwd(), hostScope() as never, runtime, entry);
 	return { extension, runtime };
 }
 

@@ -75,9 +75,9 @@ describe("session view with a pending thinking ladder", () => {
 
 		await act(async () => root.render(view(store, rpc)));
 
-		expect(host.querySelector(".gui-chat-body")).not.toBeNull();
+		expect(host.querySelector(".gui-chat-body") === null).toBe(false);
 		// The composer no longer waits on the ladder for a chip of its own.
-		expect(host.querySelector(".gui-composer .gui-model-capsule")).toBeNull();
+		expect(host.querySelector(".gui-composer .gui-model-capsule") === null).toBe(true);
 
 		await act(async () => root.unmount());
 		host.remove();

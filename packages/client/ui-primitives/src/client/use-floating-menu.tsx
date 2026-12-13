@@ -428,8 +428,20 @@ export function useFloatingMenu(
 
 	// Two-phase enter: paint at opacity 0, then start the fade next frame so
 	// the frosted backdrop is ready before it becomes visible.
+	//
+	// Keyed on `open`/`entered`/pos-PRESENCE — not on the `pos` object. This
+	// effect used to depend on `pos`, so every scroll-driven reposition
+	// (which mints a new pos object whenever any measured edge moves by a
+	// sub-pixel) cancelled the pending enter rAFs; the fade then started
+	// late, mid-scroll, and the menu visibly scaled from its anchor while
+	// the reader was already scrolling the list (the branch-list jitter
+	// report). The boolean presence flips once when the first placement
+	// lands (the effect may run before positionMenu's setPos commits), so
+	// the enter still retries that once — and never again on placement
+	// changes, which happen around it.
+	const hasPos = pos !== null;
 	useLayoutEffect(() => {
-		if (!open || !pos) return;
+		if (!open || entered || !hasPos) return;
 		let inner = 0;
 		const outer = requestAnimationFrame(() => {
 			inner = requestAnimationFrame(() => setEntered(true));
@@ -438,7 +450,7 @@ export function useFloatingMenu(
 			cancelAnimationFrame(outer);
 			if (inner !== 0) cancelAnimationFrame(inner);
 		};
-	}, [open, pos]);
+	}, [open, entered, hasPos]);
 
 	// Animated exit: when open flips false, mark closing, unmount after the
 	// fade-out duration (re-entering while closing aborts the timer).

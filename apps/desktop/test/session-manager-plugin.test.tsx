@@ -8,13 +8,13 @@ import {
 	setLocale,
 	t,
 } from "@musepi/client-core";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { apply } from "../src/plugins/session-manager/index";
 import SessionManagerPage from "../src/plugins/session-manager/page";
 import type { SessionListRow, SessionMessage } from "../src/plugins/session-manager/types";
+import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
 
 type RpcRequest = (method: string, params?: unknown) => Promise<unknown>;
 
@@ -418,7 +418,7 @@ describe("session-manager Cordis plugin", () => {
 		// The archived row has no bulk bar until selected; restore from its row.
 		const rows = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")];
 		const archivedRow = rows.find(row => (row.textContent ?? "").includes(t("settings.archived")));
-		expect(archivedRow).toBeDefined();
+		expect(archivedRow === undefined).toBe(false);
 		const restore = archivedRow?.querySelector<HTMLButtonElement>(`button[aria-label="${t("settings.unarchive")}"]`);
 		if (!restore) throw new Error("restore button did not render");
 		await clickButton(restore);
@@ -455,7 +455,7 @@ describe("session-manager Cordis plugin", () => {
 		expect(container.querySelector("[role=alert]")?.textContent).toContain("daemon unavailable");
 		await clickButton(buttonByText(container, t("settings.sessionManager.retry")));
 		await act(async () => Bun.sleep(20));
-		expect(container.querySelector("[role=alert]")).toBeNull();
+		expect(container.querySelector("[role=alert]") === null).toBe(true);
 		expect(container.textContent).toContain("Session s1");
 	});
 });

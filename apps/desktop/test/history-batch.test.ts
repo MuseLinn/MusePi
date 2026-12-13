@@ -103,7 +103,7 @@ describe("loadAlignedHistoryBatch", () => {
 		expect(batch.entries[0]?.id).toBe(turnStart.id);
 		expect(batch.entries).toHaveLength(4);
 		// The daemon cursor from the OLDEST page is authoritative, not c1's.
-		expect(batch.nextBeforeId).toBeNull();
+		expect(batch.nextBeforeId === null).toBe(true);
 		expect(batch.remaining).toBe(0);
 	});
 

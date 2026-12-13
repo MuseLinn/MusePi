@@ -2,10 +2,10 @@ import "./happy-dom-shim"; // MUST be first: component module graphs define HTML
 import "@lobehub/icons";
 import { afterAll, describe, expect, test } from "bun:test";
 import { hasDesignSystemContent, MarketplaceCard, setLocale, t } from "@musepi/client-core";
-import { act, createElement, type ReactNode } from "react";
-import { createRoot } from "react-dom/client";
 import { DesignSystemRail, OPEN_CAPABILITY_EVENT } from "@musepi/client-ui-composer/src/composer/design-system-rail";
 import { type DesignSystemEntry, useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
+import { act, createElement, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 import type { RpcClient } from "../src/lib/rpc";
 import { CapabilityCenterPage } from "../src/plugins/capability-center/page";
 
@@ -78,7 +78,7 @@ async function unmount(root: ReturnType<typeof createRoot>): Promise<void> {
 
 function marketCard(): HTMLButtonElement {
 	const card = document.body.querySelector<HTMLButtonElement>("[data-testid='gui-ds-market-card']");
-	expect(card).not.toBeNull();
+	expect(card === null).toBe(false);
 	return card!;
 }
 
@@ -86,7 +86,7 @@ describe("M3.7d ＋市场卡（rail 排尾 + 跳能力中心市场 tab）", () =
 	test("市场卡在 rail 行内 DOM 顺序恒为最后，且不进 radiogroup", async () => {
 		const root = await renderRail();
 		const row = document.body.querySelector<HTMLElement>(".gui-ds-rail-row")!;
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		// 行内最后子元素 = ＋市场卡（在体系卡组之后）。
 		expect(row.lastElementChild).toBe(marketCard());
 		// 结构从属卡片排：同基类（几何/入场 stagger），视觉从属：dashed 修饰。
@@ -94,7 +94,7 @@ describe("M3.7d ＋市场卡（rail 排尾 + 跳能力中心市场 tab）", () =
 		expect(marketCard().classList.contains("gui-ds-market-card")).toBe(true);
 		// 单选语义：radiogroup 只含体系卡（role=radio），市场卡在外层。
 		const group = row.querySelector<HTMLElement>("[role='radiogroup']")!;
-		expect(group).not.toBeNull();
+		expect(group === null).toBe(false);
 		expect(group.querySelectorAll("[role='radio']")).toHaveLength(SYSTEMS.length);
 		expect(group.contains(marketCard())).toBe(false);
 		// 文案 + aria。
@@ -199,9 +199,9 @@ describe("M3.7d 设计体系内容标识（能力中心市场卡徽章）", () =
 		const cards = document.body.querySelectorAll<HTMLElement>(".mp-card");
 		expect(cards).toHaveLength(2);
 		const dsBadge = cards[0]!.querySelector(".mp-card-badge--ds");
-		expect(dsBadge).not.toBeNull();
+		expect(dsBadge === null).toBe(false);
 		expect(dsBadge!.textContent).toContain(t("peer.mpBadgeDesignSystem"));
-		expect(cards[1]!.querySelector(".mp-card-badge--ds")).toBeNull();
+		expect(cards[1]!.querySelector(".mp-card-badge--ds") === null).toBe(true);
 		await unmount(root);
 	});
 });

@@ -11,6 +11,17 @@
  *   零尺寸返回空图 —— agent 截图会挂死或拿到空帧。
  * - 元素以 `src` 定值创建;后台标签的 imperative 导航不可靠,创建后一律走 `loadURL()`。
  */
+import type {
+	ElectronAPI,
+	ManagedBrowserActivity,
+	ManagedBrowserConfirmRequest,
+	ManagedBrowserUploadRequest,
+} from "./electron";
+
+/** The desktop bridge, or null in a plain browser (peer web never has one). */
+function electronApi(): ElectronAPI | undefined {
+	return (window as unknown as { electronAPI?: ElectronAPI }).electronAPI;
+}
 
 // ── Guest-unmount race guard(启动时装配,一次)───────────────────────────
 //
@@ -360,7 +371,9 @@ export function attachElement(tabId: string, el: HostWebview | null): void {
 		if (had) {
 			queueMicrotask(() => {
 				if (!elements.has(tabId)) {
-					void window.electronAPI?.managedBrowserGuestGone(tabId).catch(() => {});
+					void electronApi()
+						?.managedBrowserGuestGone?.(tabId)
+						.catch(() => {});
 				}
 			});
 		}
@@ -439,7 +452,9 @@ export function attachElement(tabId: string, el: HostWebview | null): void {
 		// Lifecycle reports are fire-and-forget: a main process that has not
 		// registered the handler yet (boot) must not surface an unhandled
 		// rejection in the renderer.
-		void window.electronAPI?.managedBrowserGuestGone(tabId).catch(() => {});
+		void electronApi()
+			?.managedBrowserGuestGone?.(tabId)
+			.catch(() => {});
 	};
 	const onDestroyed = (): void => onGone();
 	const onContextMenu = (raw: Event): void => {
@@ -490,7 +505,9 @@ function reportGuestReady(tabId: string): void {
 		return;
 	}
 	reportedGuests.add(tabId);
-	void window.electronAPI?.managedBrowserGuestReady({ tabId, webContentsId }).catch(() => {});
+	void electronApi()
+		?.managedBrowserGuestReady?.({ tabId, webContentsId })
+		.catch(() => {});
 	const started = pendingCreates.get(tabId);
 	if (started) {
 		pendingCreates.delete(tabId);
@@ -610,7 +627,9 @@ export function closeTab(tabId: string, options?: { notifyMain?: boolean }): voi
 	if (elementNeverMounted && options?.notifyMain !== false) {
 		// Never mounted ⇒ no ref will ever detach: main must hear the demise
 		// from here (its dispose-then has no element to race).
-		void window.electronAPI?.managedBrowserGuestGone(tabId).catch(() => {});
+		void electronApi()
+			?.managedBrowserGuestGone?.(tabId)
+			.catch(() => {});
 	}
 	if (activeId) reportActive(activeId);
 	// React unmounts the element on the next render, which destroys the guest —
@@ -629,7 +648,9 @@ export function selectTab(tabId: string): void {
 }
 
 function reportActive(tabId: string): void {
-	void window.electronAPI?.managedBrowserActiveTab(tabId).catch(() => {});
+	void electronApi()
+		?.managedBrowserActiveTab?.(tabId)
+		.catch(() => {});
 }
 
 export function activeTab(): ManagedTab | null {
@@ -641,7 +662,9 @@ export function setPaneRect(rect: HostRect | null): void {
 	if (rect === null) {
 		if (state.rect === null && !state.paneVisible) return;
 		set({ rect: null, paneVisible: false });
-		void window.electronAPI?.managedBrowserVisibility(false).catch(() => {});
+		void electronApi()
+			?.managedBrowserVisibility?.(false)
+			.catch(() => {});
 		return;
 	}
 	// A folded panel keeps the pane mounted and animates its width to 0, so the
@@ -653,7 +676,9 @@ export function setPaneRect(rect: HostRect | null): void {
 	if (rect.width < 1 || rect.height < 1) {
 		if (!state.paneVisible) return;
 		set({ paneVisible: false });
-		void window.electronAPI?.managedBrowserVisibility(false).catch(() => {});
+		void electronApi()
+			?.managedBrowserVisibility?.(false)
+			.catch(() => {});
 		return;
 	}
 	// The pane re-measures on an interval; an unchanged rect must not re-render
@@ -678,14 +703,16 @@ export function setPaneRect(rect: HostRect | null): void {
 	// The first blank tab is usually created before the slot reports a visible
 	// rect. Re-report selection now so main can navigate that initial tab.
 	if (state.activeId) reportActive(state.activeId);
-	void window.electronAPI?.managedBrowserVisibility(true).catch(() => {});
+	void electronApi()
+		?.managedBrowserVisibility?.(true)
+		.catch(() => {});
 }
 
 /** Navigate the active tab through main (URL normalization + risk policy live there). */
 export async function navigate(url: string): Promise<boolean> {
 	const tab = activeTab();
 	if (!tab) return false;
-	const res = await window.electronAPI?.managedBrowserNavigate({ url });
+	const res = await electronApi()?.managedBrowserNavigate?.({ url });
 	if (res && res.ok === false) {
 		set({ error: res.error ?? null });
 		return false;
@@ -776,7 +803,9 @@ const RESIDENCY_LIMIT = 16;
 const RESIDENCY_IDLE_MS = 30_000;
 
 async function setLifecycle(tabId: string, lifecycle: "frozen" | "active"): Promise<boolean> {
-	const res = await window.electronAPI?.managedBrowserSetLifecycle({ tabId, state: lifecycle }).catch(() => null);
+	const res = await electronApi()
+		?.managedBrowserSetLifecycle?.({ tabId, state: lifecycle })
+		.catch(() => null);
 	return res?.ok === true;
 }
 
@@ -827,16 +856,16 @@ export function enforceResidency(): void {
 }
 
 export async function stopAgentOp(tabId?: string): Promise<void> {
-	await window.electronAPI?.managedBrowserStop(tabId);
+	await electronApi()?.managedBrowserStop?.(tabId);
 }
 
 export async function takeoverAgentOp(tabId?: string): Promise<void> {
-	await window.electronAPI?.managedBrowserTakeover(tabId);
+	await electronApi()?.managedBrowserTakeover?.(tabId);
 }
 
 /** Give an agent-controlled tab back to the agent (explicit user action). */
 export async function handBackAgentTab(tabId: string): Promise<void> {
-	await window.electronAPI?.managedBrowserHandBack(tabId);
+	await electronApi()?.managedBrowserHandBack?.(tabId);
 }
 
 async function requireBrowserActionOk(
@@ -874,7 +903,7 @@ export function stopFindInActivePage(): void {
 export async function printActivePage(): Promise<void> {
 	const tab = activeTab();
 	if (!tab) throw new Error("No active browser page");
-	await requireBrowserActionOk(window.electronAPI?.managedBrowserPrint({ tabId: tab.id }), "Print unavailable");
+	await requireBrowserActionOk(electronApi()?.managedBrowserPrint?.({ tabId: tab.id }), "Print unavailable");
 }
 
 export async function captureActivePage(): Promise<{ mime: string; base64: string; width: number; height: number }> {
@@ -882,7 +911,7 @@ export async function captureActivePage(): Promise<{ mime: string; base64: strin
 	const webview = tab ? elements.get(tab.id) : null;
 	if (!webview) throw new Error("No active browser page");
 	const webContentsId = webview.getWebContentsId();
-	const capture = await window.electronAPI?.managedBrowserCapturePage({ webContentsId });
+	const capture = await electronApi()?.managedBrowserCapturePage?.({ webContentsId });
 	if (!capture) throw new Error("Screenshot unavailable");
 	return capture;
 }
@@ -895,7 +924,7 @@ export async function saveActivePageScreenshot(): Promise<{
 }> {
 	const tab = activeTab();
 	if (!tab) throw new Error("No active browser page");
-	const result = await window.electronAPI?.managedBrowserSaveScreenshot({ tabId: tab.id });
+	const result = await electronApi()?.managedBrowserSaveScreenshot?.({ tabId: tab.id });
 	if (!result) throw new Error("Screenshot unavailable");
 	if (result.canceled) return result;
 	if (!result.ok) throw new Error(result.error || "Screenshot unavailable");
@@ -903,42 +932,42 @@ export async function saveActivePageScreenshot(): Promise<{
 }
 
 export async function showDownloads(): Promise<void> {
-	await requireBrowserActionOk(window.electronAPI?.managedBrowserShowDownloads(), "Downloads unavailable");
+	await requireBrowserActionOk(electronApi()?.managedBrowserShowDownloads?.(), "Downloads unavailable");
 }
 
 export async function clearData(mode: "cookies" | "all"): Promise<void> {
-	await requireBrowserActionOk(window.electronAPI?.managedBrowserClearData(mode), "Clear data unavailable");
+	await requireBrowserActionOk(electronApi()?.managedBrowserClearData?.(mode), "Clear data unavailable");
 }
 
 export async function answerConfirm(requestId: string, allow: boolean): Promise<void> {
 	set({ confirm: null });
-	await window.electronAPI?.managedBrowserConfirmResult({ requestId, allow });
+	await electronApi()?.managedBrowserConfirmResult?.({ requestId, allow });
 }
 
 /** Cancel the upload card; main cancels the intercepted chooser. */
 export async function cancelUpload(requestId: string): Promise<void> {
 	set({ upload: null });
-	await window.electronAPI?.managedBrowserUploadResult({ requestId, accepted: false, reason: "canceled" });
+	await electronApi()?.managedBrowserUploadResult?.({ requestId, accepted: false, reason: "canceled" });
 }
 
 /** Open the OS picker for the card, then accept with the chosen paths. The
  *  card stays open when the picker is canceled so the user can retry. */
 export async function chooseUploadFiles(request: ManagedBrowserUploadRequest): Promise<void> {
-	const api = window.electronAPI;
+	const api = electronApi();
 	if (!api?.managedBrowserPickUploadFiles) return;
 	const picked = await api
 		.managedBrowserPickUploadFiles({ accept: request.accept, multiple: request.multiple })
 		.catch(() => ({ paths: [] as string[] }));
 	if (!picked.paths || picked.paths.length === 0) return;
 	set({ upload: null });
-	await api.managedBrowserUploadResult({ requestId: request.requestId, accepted: true, paths: picked.paths });
+	await api.managedBrowserUploadResult?.({ requestId: request.requestId, accepted: true, paths: picked.paths });
 }
 
 /** Agent-initiated card: files are already chosen by the agent; accept sends
  *  the decision, main reuses the worker's validated paths. */
 export async function allowAgentUpload(requestId: string): Promise<void> {
 	set({ upload: null });
-	await window.electronAPI?.managedBrowserUploadResult({ requestId, accepted: true });
+	await electronApi()?.managedBrowserUploadResult?.({ requestId, accepted: true });
 }
 
 /**
@@ -966,7 +995,7 @@ let residencyTimer: number | null = null;
 /** Bind main-process pushes once (idempotent; called by the host component). */
 export function wireHost(): void {
 	if (wired) return;
-	const api = window.electronAPI;
+	const api = electronApi();
 	if (!api) return;
 	wired = true;
 	wireDisposers = [
@@ -1000,7 +1029,7 @@ export function wireHost(): void {
 				agentId: push.agentId ?? null,
 				agentName: push.agentName ?? null,
 			}).catch(() => {
-				void api.managedBrowserGuestGone(push.tabId).catch(() => {});
+				void api.managedBrowserGuestGone?.(push.tabId)?.catch(() => {});
 			});
 		}),
 		api.onManagedBrowserSelectTab(input => selectTab(input.tabId)),
@@ -1018,7 +1047,7 @@ export function wireHost(): void {
 	// Long-lived sets can exceed the cap without any new tab (restored tabs
 	// all arrive at once); re-check periodically rather than only on create.
 	residencyTimer = window.setInterval(enforceResidency, 30_000);
-	void api.managedBrowserHostReady().catch(() => {});
+	void api.managedBrowserHostReady?.().catch(() => {});
 }
 
 /**

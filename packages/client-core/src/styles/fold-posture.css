@@ -72,10 +72,10 @@
 
 /* Vertical hinge (book mode): left reads, right writes — a compare layout
  * instead of stacked panes. The crease ORIENTATION is a shell fact: the
- * native side publishes it as `data-harmony-crease` (pending the W42 shell
- * field); the page only consumes it and never guesses. Until the shell
- * sends it this block matches nothing and the horizontal split above is
- * the whole half-mode story. Skeleton geometry, to be device-tuned in W42. */
+ * native side publishes the hinge band in the window form, and app.tsx
+ * records its axis as `data-harmony-crease` ("vertical" | "horizontal",
+ * absent when no crease is reported); the page only consumes it and never
+ * guesses. Skeleton geometry, to be device-tuned on the foldable. */
 .sh-app[data-harmony-fold="half"][data-harmony-crease="vertical"] {
 	flex-direction: row;
 }

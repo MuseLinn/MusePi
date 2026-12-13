@@ -41,7 +41,7 @@ afterEach(() => {
 
 function button(name: string): HTMLButtonElement {
 	const match = Array.from(host.querySelectorAll("button")).find(candidate => candidate.textContent === name);
-	expect(match).toBeDefined();
+	expect(match === undefined).toBe(false);
 	return match!;
 }
 

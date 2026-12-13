@@ -43,7 +43,7 @@ describe("resolveModeView · 线性链合并（resolveMode §4.1 语义对照）
 
 	test("拓扑序：父先子后，根最后", () => {
 		expect(view.sources).toEqual(["base", "mid", "top"]);
-		expect(view.cycle).toBeNull();
+		expect(view.cycle === null).toBe(true);
 		expect(view.missing).toEqual([]);
 		expect(view.truncated).toBe(false);
 	});

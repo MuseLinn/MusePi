@@ -91,9 +91,9 @@ describe("gallery harness", () => {
 
 	it("renders curated failed states as failures", async () => {
 		const cases = [
-			["hub_inbox", "IRC inbox failed: message store unavailable.", "IRC inbox empty"],
-			["hub_list", "IRC list failed: agent hub is unavailable.", "no other agents"],
-			["hub_jobs", "Subagent exited 1: Redis connection string is missing.", "cancelled"],
+			["check_inbox", "IRC inbox failed: message store unavailable.", "IRC inbox empty"],
+			["list_agents", "IRC list failed: agent hub is unavailable.", "no other agents"],
+			["job_list", "Subagent exited 1: Redis connection string is missing.", "cancelled"],
 		] as const;
 
 		for (const [name, expected, forbidden] of cases) {

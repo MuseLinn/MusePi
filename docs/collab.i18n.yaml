@@ -1,5 +1,5 @@
 # Consistency record for collab.md / collab.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/collab
-collab.md: cf910ed6532a404dbd659712cf19523492865540
-collab.zh-CN.md: 22313d72f19a86aabb7f25d562a5427e1d0dc937
+collab.md: 9fc3e1ae8e5ddfe54dc41ce3b43a2e97518c3172
+collab.zh-CN.md: db7d933395ba98e9af105308421741c7b33c62ac

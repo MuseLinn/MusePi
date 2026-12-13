@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
+import { PromptProvider, useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { PromptProvider, useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 
 const roots: Root[] = [];
 
@@ -114,7 +114,7 @@ describe("Promise prompt and confirm", () => {
 		await press("Enter");
 		expect(results).toEqual([]);
 		// Still closing, not settled: the promise waits for the exit animation.
-		expect(document.querySelector(".gui-dialog")).not.toBeNull();
+		expect(document.querySelector(".gui-dialog") === null).toBe(false);
 		await settleExit();
 
 		expect(results).toEqual(["normal:true"]);
@@ -122,7 +122,7 @@ describe("Promise prompt and confirm", () => {
 		// the state mid-exit races the runner's clock, so assert the elapsed time
 		// to the settle instead.
 		expect(settledAt[0]! - pressedAt).toBeGreaterThanOrEqual(180);
-		expect(document.querySelector(".gui-dialog")).toBeNull();
+		expect(document.querySelector(".gui-dialog") === null).toBe(true);
 	});
 
 	test("a confirm exposes its message as the accessible dialog name", async () => {
@@ -174,7 +174,7 @@ describe("Promise prompt and confirm", () => {
 		await settleExit();
 
 		expect(results).toEqual([]);
-		expect(document.querySelector(".gui-dialog")).not.toBeNull();
+		expect(document.querySelector(".gui-dialog") === null).toBe(false);
 		await clickDialogButton("cancel");
 		await settleExit();
 		expect(results).toEqual(["destructive:false"]);

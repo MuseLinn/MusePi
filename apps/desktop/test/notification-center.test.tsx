@@ -114,8 +114,8 @@ describe("NotificationCenter", () => {
 		const deny = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-approval-btn")].find(node =>
 			node.textContent?.includes("Deny tool"),
 		);
-		expect(approve).toBeDefined();
-		expect(deny).toBeDefined();
+		expect(approve === undefined).toBe(false);
+		expect(deny === undefined).toBe(false);
 		await act(async () => approve!.click());
 		await settle();
 		expect(calls.filter(call => call.method.startsWith("tool."))).toEqual([
@@ -144,7 +144,7 @@ describe("NotificationCenter", () => {
 	test("without a daemon bridge an approval row offers no decision it cannot send", async () => {
 		await act(async () => approvalRecord(1));
 		await openPopover();
-		expect(document.querySelector(".gui-notification-approval-btn")).toBeNull();
+		expect(document.querySelector(".gui-notification-approval-btn") === null).toBe(true);
 	});
 
 	test("the detail decides too, on the same row identity", async () => {
@@ -162,7 +162,7 @@ describe("NotificationCenter", () => {
 		const deny = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-approval-btn")].find(node =>
 			node.textContent?.includes("Deny tool"),
 		);
-		expect(deny).toBeDefined();
+		expect(deny === undefined).toBe(false);
 		await act(async () => deny!.click());
 		await settle();
 		expect(calls.filter(call => call.method.startsWith("tool."))).toEqual([
@@ -181,7 +181,7 @@ describe("NotificationCenter", () => {
 		await act(async () => record(1, { message: "from a bot", meta: { member: "bot-1", memberLabel: "砥柱" } }));
 		await openPopover();
 		const row = document.querySelector(".gui-notification-row-open")!;
-		expect(row.querySelector(".gui-notification-avatar")).not.toBeNull();
+		expect(row.querySelector(".gui-notification-avatar") === null).toBe(false);
 		expect(row.querySelector(".gui-notification-sender-label")?.textContent).toBe("砥柱");
 	});
 
@@ -192,8 +192,8 @@ describe("NotificationCenter", () => {
 		await act(async () => record(1, { message: "from a stranger", meta: { member: "ghost", memberLabel: "Ghost" } }));
 		await openPopover();
 		const row = document.querySelector(".gui-notification-row-open")!;
-		expect(row.querySelector(".gui-notification-avatar")).toBeNull();
-		expect(row.querySelector(".gui-notification-kind")).not.toBeNull();
+		expect(row.querySelector(".gui-notification-avatar") === null).toBe(true);
+		expect(row.querySelector(".gui-notification-kind") === null).toBe(false);
 	});
 
 	test("the roster index keeps only rows that name a bot", () => {
@@ -610,7 +610,7 @@ describe("NotificationCenter", () => {
 		const disclosure = [...document.querySelectorAll<HTMLButtonElement>("button")].find(node =>
 			node.textContent?.includes("Show muted"),
 		)!;
-		expect(disclosure).toBeDefined();
+		expect(disclosure === undefined).toBe(false);
 		await act(async () => disclosure.click());
 		await settle();
 		expect(document.querySelectorAll(".gui-notification-row-open")).toHaveLength(2);
@@ -625,7 +625,7 @@ describe("NotificationCenter", () => {
 		const clearButtons = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-day-clear")];
 		expect(clearButtons.length).toBeGreaterThan(0);
 		const yesterdayClear = clearButtons.find(button => button.getAttribute("aria-label")?.includes("Yesterday"))!;
-		expect(yesterdayClear).toBeDefined();
+		expect(yesterdayClear === undefined).toBe(false);
 		await act(async () => yesterdayClear.click());
 		await settle();
 		// First press only arms: nothing deleted yet. (The dust exit runs on
@@ -704,7 +704,7 @@ describe("NotificationCenter", () => {
 			const jump = [...actionsRow.querySelectorAll<HTMLButtonElement>("button")].find(node =>
 				node.textContent?.includes("Go to chat"),
 			)!;
-			expect(jump).toBeDefined();
+			expect(jump === undefined).toBe(false);
 			await act(async () => jump.click());
 		} finally {
 			window.removeEventListener(OPEN_NOTIFICATION_SESSION_EVENT, listener);

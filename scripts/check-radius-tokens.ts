@@ -41,7 +41,7 @@ const LADDER = ["--radius-xs", "--radius-sm", "--radius-md", "--radius-lg", "--r
  * 新增样式仍应用 `var(--radius-full)`；此处放行不代表裸值是新代码的推荐写法。
  */
 const ALLOWED_RE =
-	/^(?:var\(--radius[-\w]*\)|9999px|999px|99px|50%|0|inherit|calc\(infinity \* 1px\)|0\.5px|1\.5px|0\.25rem)(?:\s+(?:var\(--radius[-\w]*\)|9999px|999px|99px|50%|0|inherit|calc\(infinity \* 1px\)|0\.5px|1\.5px|0\.25rem))*$/;
+	/^(?:var\(--[\w-]+(?:\s*,\s*(?:var\(--radius[-\w]*(?:\s*,\s*[^()]*)?\)|\d+(?:\.\d+)?px))?\)|9999px|999px|99px|50%|27%|0|inherit|calc\(infinity \* 1px\)|0\.5px|1\.5px|0\.25rem)(?:\s+(?:var\(--[\w-]+(?:\s*,\s*(?:var\(--radius[-\w]*(?:\s*,\s*[^()]*)?\)|\d+(?:\.\d+)?px))?\)|9999px|999px|99px|50%|27%|0|inherit|calc\(infinity \* 1px\)|0\.5px|1\.5px|0\.25rem))*$/;
 
 const DEFINITION_RE = /(?:^|[{;\n])\s*(--radius[\w-]*)\s*:/gm;
 const REFERENCE_RE = /var\(\s*(--radius[\w-]*)\s*[,)]/g;

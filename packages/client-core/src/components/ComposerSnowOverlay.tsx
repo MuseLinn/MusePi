@@ -97,10 +97,7 @@ export function baseSnowThickness(x: number, width: number, radius: number): num
 	// drips along the cap's lower edge. Amplitudes stay gentle: the cap
 	// should read as a settled snow ledge, not icicles.
 	const freqScale = 640 / width;
-	const wave =
-		2.6 +
-		Math.sin(x * 0.043 * freqScale) * 0.7 +
-		Math.sin(x * 0.117 * freqScale + 1.4) * 0.3;
+	const wave = 2.6 + Math.sin(x * 0.043 * freqScale) * 0.7 + Math.sin(x * 0.117 * freqScale + 1.4) * 0.3;
 	return Math.max(0.35, wave) * cornerFade;
 }
 

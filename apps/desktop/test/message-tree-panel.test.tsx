@@ -63,7 +63,7 @@ describe("floating message tree (shared tree projection)", () => {
 		expect(container.querySelectorAll(".traj-tree-gutter").length).toBe(6);
 
 		const input = container.querySelector<HTMLInputElement>(".gui-mtree-search input");
-		expect(input).not.toBeNull();
+		expect(input === null).toBe(false);
 		// Filter modes ride the same row-filter pipeline as the text search
 		// (the DOM input-drive pattern itself is broken repo-wide in this
 		// env — bot-intro/command-palette controlled-input tests fail the
@@ -71,7 +71,7 @@ describe("floating message tree (shared tree projection)", () => {
 		const userOnlyBtn = [...container.querySelectorAll<HTMLButtonElement>(".gui-mtree-filter")].find(
 			b => b.textContent === "user-only",
 		);
-		expect(userOnlyBtn).toBeDefined();
+		expect(userOnlyBtn === undefined).toBe(false);
 		await act(async () => userOnlyBtn!.click());
 		await act(async () => Bun.sleep(60));
 		expect(rowIds()).toEqual(["u1", "u2", "u2b"]);

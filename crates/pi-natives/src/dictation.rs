@@ -3,7 +3,7 @@ use napi::{
 	threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode, UnknownReturnValue},
 };
 use napi_derive::napi;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use parking_lot::Mutex;
 
 type DictationCallback = ThreadsafeFunction<String, UnknownReturnValue>;
@@ -394,7 +394,8 @@ mod windows_hook {
 #[cfg(target_os = "macos")]
 mod macos_hook {
 	use std::{
-		ffi::{NonNull, c_void},
+		ffi::c_void,
+		ptr::NonNull,
 		sync::{
 			Arc, Mutex,
 			atomic::{AtomicBool, Ordering},
@@ -403,7 +404,7 @@ mod macos_hook {
 	};
 
 	use napi::bindgen_prelude::Result;
-	use objc2_core_foundation::{CFMachPort, CFRetained, CFRunLoop, CFRunLoopMode};
+	use objc2_core_foundation::{CFMachPort, CFRetained, CFRunLoop, kCFRunLoopCommonModes};
 	use objc2_core_graphics::{
 		CGEvent, CGEventField, CGEventFlags, CGEventTapCallBack, CGEventTapLocation,
 		CGEventTapOptions, CGEventTapPlacement, CGEventTapProxy, CGEventType,
@@ -583,7 +584,15 @@ mod macos_hook {
 
 	pub(super) struct MacDictationMonitor {
 		thread:  Option<JoinHandle<()>>,
-		runloop: Arc<Mutex<Option<CFRetained<CFRunLoop>>>>,
+		// The monitor thread's run loop as a raw pointer integer
+		// (`CFRunLoopRef as usize`). The type itself is neither Send nor
+		// Sync (objc2 models the opaque handle over a raw pointer), and an
+		// `unsafe impl` on it would be an orphan rule — so only the integer
+		// crosses threads, mirroring `context`. The retained handle stays
+		// on the monitor thread; Drop reconstructs a reference to call
+		// stop/wake_up (CFRunLoopStop is documented thread-safe), and the
+		// thread is joined before the context is freed.
+		runloop: Arc<Mutex<Option<usize>>>,
 		context: usize,
 	}
 
@@ -635,9 +644,16 @@ mod macos_hook {
 						let _ = ready.send(None);
 						return;
 					};
-					runloop.add_source(Some(&source), CFRunLoopMode::kCFRunLoopCommonModes);
+					// SAFETY: `kCFRunLoopCommonModes` is a CoreFoundation
+					// constant mode array; reading it only borrows the
+					// well-known common-modes set for this registration.
+					runloop.add_source(Some(&source), unsafe { kCFRunLoopCommonModes });
 					if let Ok(mut slot) = thread_slot.lock() {
-						*slot = Some(runloop.clone());
+						// SAFETY: `runloop` is the current thread's loop (just
+						// retained by `CFRunLoop::current()`); its address is
+						// stable for the loop's lifetime, and only `stop` /
+						// `wake_up` are ever called through it, from Drop.
+						*slot = Some((&*runloop as *const CFRunLoop) as usize);
 					}
 					CGEvent::tap_enable(&tap, true);
 					let _ = ready.send(Some(()));
@@ -649,15 +665,14 @@ mod macos_hook {
 				.map_err(|error| {
 					napi::Error::from_reason(format!("cannot start dictation keyboard monitor: {error}"))
 				})?;
-			let ready_ok = receive.recv().ok().flatten().is_some();
-			if !ready_ok {
+			let Some(()) = receive.recv().ok().flatten() else {
 				let _ = worker.join();
 				// SAFETY: the failed thread never ran the callback past creation.
 				unsafe { drop(Box::from_raw(context_ptr as *mut MacMonitorContext)) };
 				return Err(napi::Error::from_reason(
 					"cannot install the macOS dictation event tap (Input Monitoring permission?)",
 				));
-			}
+			};
 			Ok(Self { thread: Some(worker), runloop: runloop_slot, context: context_ptr })
 		}
 	}
@@ -665,15 +680,20 @@ mod macos_hook {
 	impl Drop for MacDictationMonitor {
 		fn drop(&mut self) {
 			if let Ok(mut slot) = self.runloop.lock() {
-				if let Some(runloop) = slot.take() {
+				if let Some(ptr) = slot.take() {
+					// SAFETY: the slot only ever holds the monitor thread's
+					// retained run loop (stored before `CFRunLoop::run()`),
+					// and the loop outlives this reference until the thread
+					// exits below; stop/wake_up are safe from any thread.
+					let runloop = unsafe { &*(ptr as *const CFRunLoop) };
 					runloop.stop();
 					runloop.wake_up();
 				}
 			}
-			if let Some(worker) = self.thread.take() {
-				if worker.thread().id() != thread::current().id() {
-					let _ = worker.join();
-				}
+			if let Some(worker) = self.thread.take()
+				&& worker.thread().id() != thread::current().id()
+			{
+				let _ = worker.join();
 			}
 			// SAFETY: the tap's run loop has stopped and its thread joined,
 			// so no callback can touch the context anymore.
@@ -683,10 +703,10 @@ mod macos_hook {
 }
 
 /// Linux X11 polling monitor: samples the X server keymap from a thread
-/// (physical state only — synthetic XSendEvent does not move the keymap)
+/// (physical state only — synthetic `XSendEvent` does not move the keymap)
 /// and emits press/release edges for the chord. Wayland sessions have no
-/// global keymap to read (XWayland only sees its own clients), so a
-/// WAYLAND_DISPLAY environment fails startup and the caller falls back
+/// global keymap to read (`XWayland` only sees its own clients), so a
+/// `WAYLAND_DISPLAY` environment fails startup and the caller falls back
 /// to the toggle shortcut.
 #[cfg(target_os = "linux")]
 mod linux_hook {
@@ -771,13 +791,16 @@ mod linux_hook {
 		let (min_keycode, max_keycode) = (setup.min_keycode, setup.max_keycode);
 		// Keyboard mapping in chunks of at most 255 keycodes.
 		let mut level0: Vec<Keysym> = Vec::new();
-		let mut per_keycode: usize = 1;
+		// Assigned from every reply before any read (see below); no reader
+		// ever sees an uninitialized stride.
+		let mut per_keycode: usize;
 		let mut first = min_keycode;
 		loop {
 			let remaining = max_keycode - first + 1;
-			let count = remaining.min(255);
+			let count = remaining.clamp(0, 255);
 			let reply = get_keyboard_mapping(conn, first, count)
-				.and_then(|cookie| cookie.reply())
+				.map_err(|err| err.to_string())
+				.and_then(|cookie| cookie.reply().map_err(|err| err.to_string()))
 				.map_err(|err| format!("cannot read X11 keyboard mapping: {err}"))?;
 			per_keycode = reply.keysyms_per_keycode as usize;
 			if first == min_keycode {
@@ -806,7 +829,7 @@ mod linux_hook {
 		};
 
 		let mut modifier_keycodes: Vec<Keycode> = Vec::new();
-		let mut main_keysym: Option<Keysym> = None;
+		let mut main_key: Option<Keysym> = None;
 		for token in accelerator.split('+').map(str::trim) {
 			if let Some(symbols) = keysyms_for(token) {
 				let codes = keycodes_for(&symbols);
@@ -815,17 +838,17 @@ mod linux_hook {
 				}
 				modifier_keycodes.extend(codes);
 			} else {
-				if main_keysym.is_some() {
+				if main_key.is_some() {
 					return Err(format!("multiple main keys in {accelerator}"));
 				}
-				main_keysym = Some(main_keysym(token)?);
+				main_key = Some(main_keysym(token)?);
 			}
 		}
 		if modifier_keycodes.is_empty() {
 			return Err("hold chord requires a modifier".into());
 		}
-		let main_keysym = main_keysym.ok_or_else(|| "hold chord requires a main key".to_string())?;
-		let main_codes = keycodes_for(&[main_keysym]);
+		let main_key = main_key.ok_or_else(|| "hold chord requires a main key".to_string())?;
+		let main_codes = keycodes_for(&[main_key]);
 		let main_keycode = *main_codes
 			.first()
 			.ok_or_else(|| format!("dictation key not found on this keyboard: {accelerator}"))?;
@@ -846,7 +869,7 @@ mod linux_hook {
 				));
 			}
 			let (ready, receive) = flume::bounded(1);
-			let stop = Arc::new(AtomicBool::new(false));
+			let stop: Arc<AtomicBool> = Arc::default();
 			let thread_stop = Arc::clone(&stop);
 			let accelerator = accelerator.to_string();
 			let worker = thread::Builder::new()
@@ -856,20 +879,18 @@ mod linux_hook {
 						let _ = ready.send(None);
 						return;
 					};
-					let chord = match parse_chord(&conn, &accelerator) {
-						Ok(chord) => chord,
-						Err(_) => {
-							let _ = ready.send(None);
-							return;
-						},
+					let Ok(chord) = parse_chord(&conn, &accelerator) else {
+						let _ = ready.send(None);
+						return;
 					};
 					let is_down = |keys: &[u8; 32], keycode: Keycode| -> bool {
 						let index = keycode as usize;
 						keys[index / 8] & (1 << (index % 8)) != 0
 					};
 					if query_keymap(&conn)
-						.and_then(|cookie| cookie.reply())
-						.is_err()
+						.ok()
+						.and_then(|cookie| cookie.reply().ok())
+						.is_none()
 					{
 						let _ = ready.send(None);
 						return;
@@ -877,7 +898,10 @@ mod linux_hook {
 					let _ = ready.send(Some(()));
 					let mut pressed = false;
 					while !thread_stop.load(Ordering::SeqCst) {
-						if let Ok(reply) = query_keymap(&conn).and_then(|cookie| cookie.reply()) {
+						if let Some(reply) = query_keymap(&conn)
+							.ok()
+							.and_then(|cookie| cookie.reply().ok())
+						{
 							let chord_down = is_down(&reply.keys, chord.main_keycode)
 								&& chord
 									.modifier_keycodes
@@ -901,13 +925,12 @@ mod linux_hook {
 				.map_err(|error| {
 					napi::Error::from_reason(format!("cannot start dictation keyboard monitor: {error}"))
 				})?;
-			let ready_ok = receive.recv().ok().flatten().is_some();
-			if !ready_ok {
+			let Some(()) = receive.recv().ok().flatten() else {
 				let _ = worker.join();
 				return Err(napi::Error::from_reason(
 					"cannot install the X11 dictation keyboard monitor",
 				));
-			}
+			};
 			Ok(Self { thread: Some(worker), stop })
 		}
 	}
@@ -915,10 +938,10 @@ mod linux_hook {
 	impl Drop for LinuxDictationMonitor {
 		fn drop(&mut self) {
 			self.stop.store(true, Ordering::SeqCst);
-			if let Some(worker) = self.thread.take() {
-				if worker.thread().id() != thread::current().id() {
-					let _ = worker.join();
-				}
+			if let Some(worker) = self.thread.take()
+				&& worker.thread().id() != thread::current().id()
+			{
+				let _ = worker.join();
 			}
 		}
 	}

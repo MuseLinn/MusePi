@@ -32,7 +32,7 @@ describe("composer pet geometry", () => {
 		const petRule = rules.find(
 			rule => rule instanceof CSSStyleRule && rule.selectorText === ".gui-composer-pet" && rule.style.width,
 		) as CSSStyleRule | undefined;
-		expect(petRule).toBeDefined();
+		expect(petRule === undefined).toBe(false);
 		const { min, max } = clampEndpoints(petRule!.style.width);
 		expect(min).toBeGreaterThanOrEqual(48);
 		expect(max).toBeGreaterThanOrEqual(64);
@@ -47,14 +47,14 @@ describe("composer pet geometry", () => {
 		const narrow = rules.find(
 			rule => rule instanceof CSSContainerRule && rule.conditionText === "(max-width: 380px)",
 		) as CSSContainerRule | undefined;
-		expect(narrow).toBeDefined();
+		expect(narrow === undefined).toBe(false);
 		const petRule = Array.from(narrow!.cssRules).find(
 			rule => rule instanceof CSSStyleRule && rule.selectorText === ".gui-composer-pet",
 		);
-		expect(petRule).toBeDefined();
+		expect(petRule === undefined).toBe(false);
 		const width = (petRule as CSSStyleRule).style.width;
 		const narrowFloor = width.match(/var\([^,]+,\s*(\d+(?:\.\d+)?)px\)/);
-		expect(narrowFloor).not.toBeNull();
+		expect(narrowFloor === null).toBe(false);
 		expect(Number(narrowFloor![1])).toBeGreaterThanOrEqual(46);
 	});
 

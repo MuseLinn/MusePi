@@ -66,17 +66,20 @@ describe("extensions.list host plugin runtime rows", () => {
 
 	test("shows the host row's live fiber state and effect count", () => {
 		const hmr = listed.extensions.find(entry => entry.name === "hmr");
+		// Two effects: the `hmr` service provision itself plus the watcher
+		// disposal effect its init registers (hmr:watcher).
 		expect(hmr).toMatchObject({
 			kind: "plugin-module",
 			state: "active",
-			runtime: { fiberState: "ACTIVE", effects: 1, operational: "running" },
+			runtime: { fiberState: "ACTIVE", effects: 2, operational: "running" },
 		});
 
 		const sharpshooter = listed.extensions.find(entry => entry.name === "memory-sharpshooter");
+		// One effect: registering the memory backend provider.
 		expect(sharpshooter).toMatchObject({
 			kind: "plugin-module",
 			state: "active",
-			runtime: { fiberState: "ACTIVE", effects: 0, operational: "running" },
+			runtime: { fiberState: "ACTIVE", effects: 1, operational: "running" },
 		});
 	});
 });

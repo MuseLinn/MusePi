@@ -1,6 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import {
 	resolveSpriteAnimation,
 	type SpritePackage,
@@ -8,6 +6,8 @@ import {
 	spriteBubbleTheme,
 	spriteCustomActions,
 } from "@musepi/client-core/src/lib/companion";
+import { SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import { renderToStaticMarkup } from "react-dom/server";
 
 const atlasPackage: SpritePackage = {
 	id: "kimi-musepi",

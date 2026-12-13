@@ -30,14 +30,14 @@ import {
 	markThisOnlyResolver,
 	type PropIR,
 	parseDef,
+	registerAssignability,
 	type TupleIR,
-	useAssignability,
 } from "./ir";
 import { irToJsonSchema, type JsonSchemaOptions } from "./json-schema";
 import { keywordIR, patternIR } from "./keywords";
 
 // `Extract`/`Exclude` in the string DSL need assignability, which is defined here.
-useAssignability(isSubtype);
+registerAssignability(isSubtype);
 
 export interface NarrowErrorInput {
 	readonly expected: string;

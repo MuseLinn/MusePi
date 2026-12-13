@@ -22,8 +22,8 @@ const TOKENS = "packages/client-core/src/styles/tokens.css";
 const SETTINGS = "apps/desktop/src/styles/gui-settings.css";
 const CHAT = "apps/desktop/src/styles/gui-chat.css";
 const SIDE_SEAM = "apps/desktop/src/app.tsx";
-const PANEL_SEAM = "apps/desktop/src/components/ContextPanel.tsx";
-const DOCK_SEAM = "apps/desktop/src/components/ChatView.tsx";
+const PANEL_SEAM = "packages/client/ui-panel/src/client/ContextPanel.tsx";
+const DOCK_SEAM = "packages/client/ui-conversation/src/client/ChatView.tsx";
 
 const SEAM_BANDS = [".gui-resize-x--side", ".gui-pane-resize-x", ".gui-dock-handle"] as const;
 
@@ -85,7 +85,7 @@ describe("splitter grip primitive", () => {
 	test("gui-settings.css defines the vertical pill and the horizontal variant", () => {
 		const css = read(SETTINGS);
 		const grip = rule(css, ".gui-split-grip {");
-		expect(grip, ".gui-split-grip rule missing").not.toBeNull();
+		expect(grip === null, ".gui-split-grip rule missing").toBe(false);
 		// Centred inside its hit band; the band owns the seam coordinate.
 		expect(grip).toContain("position: absolute;");
 		expect(grip).toContain("top: 50%;");
@@ -94,13 +94,16 @@ describe("splitter grip primitive", () => {
 		expect(grip).toContain("width: var(--gui-grip-thickness);");
 		expect(grip).toContain("height: var(--gui-grip-length);");
 		expect(grip).toContain("border-radius: var(--radius-full);");
-		expect(grip).toContain("background: var(--gui-grip-rest);");
+		// The pill is a liquid-glass capsule whose tint still comes from the
+		// grip-rest token (a translucent color-mix over it, not the flat fill).
+		expect(grip).toContain("background:");
+		expect(grip).toContain("var(--gui-grip-rest)");
 		// Decoration only: the band receives the gesture.
 		expect(grip).toContain("pointer-events: none;");
 		expect(grip).toContain("transition:");
 
 		const row = rule(css, ".gui-split-grip--row {");
-		expect(row, ".gui-split-grip--row rule missing").not.toBeNull();
+		expect(row === null, ".gui-split-grip--row rule missing").toBe(false);
 		expect(row).toContain("width: var(--gui-grip-length);");
 		expect(row).toContain("height: var(--gui-grip-thickness);");
 	});
@@ -133,11 +136,11 @@ describe("splitter grip primitive", () => {
 	test("the horizontal grip promotes the length axis, not the thickness axis", () => {
 		const css = read(SETTINGS);
 		const row = rule(css, ".gui-split-grip--row {");
-		expect(row, "row grip base rule missing").not.toBeNull();
+		expect(row === null, "row grip base rule missing").toBe(false);
 		expect(row).toContain("width: var(--gui-grip-length);");
 		expect(row).toContain("height: var(--gui-grip-thickness);");
 		const rowHot = rule(css, ".gui-split-grip--row[data-hot] {");
-		expect(rowHot, "row hover state missing").not.toBeNull();
+		expect(rowHot === null, "row hover state missing").toBe(false);
 		expect(rowHot).toContain("width: var(--gui-grip-length-active);");
 		expect(rowHot).toContain("height: var(--gui-grip-thickness-active);");
 	});
@@ -149,13 +152,13 @@ describe("splitter grip primitive", () => {
 		// it lit every seam at once.
 		expect(css.includes("body.gui-resizing .gui-split-grip"), "drag state is still global").toBe(false);
 		const drag = rule(css, ".gui-split-grip[data-resizing] {");
-		expect(drag, "per-seam drag state missing").not.toBeNull();
+		expect(drag === null, "per-seam drag state missing").toBe(false);
 		expect(drag).toContain("background: var(--gui-grip-drag);");
 		expect(drag).toContain("width: var(--gui-grip-thickness-active);");
 		expect(drag).toContain("height: var(--gui-grip-length-active);");
 
 		const dragRow = rule(css, ".gui-split-grip--row[data-resizing] {");
-		expect(dragRow, "row drag state missing").not.toBeNull();
+		expect(dragRow === null, "row drag state missing").toBe(false);
 		expect(dragRow).toContain("width: var(--gui-grip-length-active);");
 		expect(dragRow).toContain("height: var(--gui-grip-thickness-active);");
 	});
@@ -170,7 +173,7 @@ describe("splitter grip primitive", () => {
 describe("sidebar seam geometry", () => {
 	test("the hit band centres on the gap BETWEEN the two cards", () => {
 		const band = rule(read(SETTINGS), ".gui-resize-x--side {");
-		expect(band, ".gui-resize-x--side rule missing").not.toBeNull();
+		expect(band === null, ".gui-resize-x--side rule missing").toBe(false);
 
 		// The keeper's right edge is the panel card's right edge. The chat card is
 		// TWO gutters away — the surface's window gutter plus the column's card
@@ -186,7 +189,7 @@ describe("sidebar seam geometry", () => {
 		// on the column. If either is folded away, the grip would be off-centre
 		// again — so the chain is asserted here, not just assumed.
 		expect(read(CHAT)).toMatch(/\.gui-chat-column,[^{]*\{[^}]*margin:\s*var\(--gui-card-gutter\)/);
-		expect(read("apps/desktop/src/components/ChatView.tsx")).toMatch(
+		expect(read("packages/client/ui-conversation/src/client/ChatView.tsx")).toMatch(
 			/className="gui-chat-surface[^"]*"[\s\S]{0,400}?margin:\s*"var\(--gui-card-gutter\)"/,
 		);
 	});
@@ -202,7 +205,7 @@ describe("sidebar seam geometry", () => {
 		const start = chatCss.search(/\n\.gui-pane-resize-x \{\n/);
 		expect(start, "right-panel band missing").toBeGreaterThan(-1);
 		const band = chatCss.slice(chatCss.indexOf("{", start), chatCss.indexOf("}", start) + 1);
-		expect(band, "right-panel band missing").not.toBeNull();
+		expect(band === null, "right-panel band missing").toBe(false);
 		expect(band).toContain("position: fixed;");
 		expect(band).toContain("left: var(--gui-pane-resize-seam");
 		expect(band).toContain("top: var(--gui-pane-resize-seam-y");
@@ -275,7 +278,7 @@ describe("the old per-seam affordances are gone", () => {
 		// The horizontal seam is the one variant, and it is requested by prop.
 		expect(read(DOCK_SEAM)).toContain('orientation="horizontal"');
 		// Exactly one place defines the markup.
-		const component = read("apps/desktop/src/components/SplitterGrip.tsx");
+		const component = read("packages/client/ui-primitives/src/client/SplitterGrip.tsx");
 		expect(component).toContain("gui-split-grip");
 		expect(component).toContain("gui-split-grip--row");
 	});

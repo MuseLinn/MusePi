@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
+import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
 import type { RpcClient } from "../src/lib/rpc";
 
 // A scanned row describes the workspace the copy lands in. Some sources record
@@ -112,7 +112,7 @@ describe("import session reference roots", () => {
 	test("leaves a single-directory session without the hint", async () => {
 		await mountAllSessions();
 
-		expect(rootsHint(sessionRow("Single-root session"))).toBeNull();
+		expect(rootsHint(sessionRow("Single-root session")) === null).toBe(true);
 		expect(sessionRow("Single-root session").textContent).not.toContain("directory(s)");
 	});
 });

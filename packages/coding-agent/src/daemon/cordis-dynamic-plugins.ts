@@ -947,6 +947,7 @@ export class CordisDynamicPluginRuntime {
 						await this.#sharedRuntime(),
 						{
 							wrapApi: (api, extension) => this.#ledgerApi(record.key, api, extension, ctx),
+							serviceRegistry: this.#serviceRegistry(),
 						},
 					);
 					if (!bound.extension) {
@@ -1083,17 +1084,44 @@ export class CordisDynamicPluginRuntime {
 		const fiber = ctx.plugin({
 			name: `dynamic-extension-component:${owner}`,
 			apply: async cctx => {
-				// Components mount through Track A's pipeline too: they are part of
-				// the same plugin, so identity, dependency gating and config all
-				// follow the entry's rules rather than the legacy extension's.
-				const { mountPlugin } = await import("../extensibility/plugins/runtime/mount");
+				// The entry's shape decides the track, exactly like the plugin
+				// entry above: a foreign `export default function (pi)`
+				// component goes through Track B's adapter inside this fiber
+				// (so its effects/registrations ledger to the component),
+				// a Cordis triple/class through Track A's mount.
+				const { importPluginEntry, mountPlugin } = await import("../extensibility/plugins/runtime/mount");
+				const entryModule = module !== undefined ? module : await importPluginEntry(entryAbs, fresh);
+				const entry = resolvePluginEntry(entryModule as never);
+				if (typeof entry === "function" && !isConstructorPlugin(entry)) {
+					const { bindExtensionEntry } = await import("../extensibility/extensions/loader");
+					const bound = await bindExtensionEntry(
+						entryAbs,
+						entryModule,
+						record.cwd,
+						this.#eventBus,
+						await this.#sharedRuntime(),
+						{
+							wrapApi: (api, extension) => this.#ledgerApi(owner, api, extension, cctx),
+							serviceRegistry: this.#serviceRegistry(),
+						},
+					);
+					if (!bound.extension) {
+						throw new DynamicExtensionLoadError(
+							bound.code ?? "factory-threw",
+							bound.error ?? `extension failed to bind: ${entryAbs}`,
+						);
+					}
+					component.extension = bound.extension;
+					component.module = entryModule;
+					return;
+				}
 				const mounted = await mountPlugin({
 					entryPath: entryAbs,
 					cwd: record.cwd,
 					eventBus: this.#eventBus,
 					runtime: await this.#sharedRuntime(),
 					fresh,
-					...(module !== undefined ? { module } : {}),
+					module: entryModule,
 					serviceRegistry: this.#serviceRegistry(),
 					wrapApi: (api, extension) => this.#ledgerApi(owner, api, extension, cctx),
 					readConfig: async entryPath => {

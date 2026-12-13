@@ -179,7 +179,7 @@ describe("NotificationInbox", () => {
 		const chip = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-filter-chip[data-member]")].find(
 			node => node.textContent?.includes("砥柱"),
 		);
-		expect(chip).toBeDefined();
+		expect(chip === undefined).toBe(false);
 		await act(async () => chip!.click());
 		await settle();
 		const rows = [...document.querySelectorAll(".gui-notification-row-open")];
@@ -205,7 +205,7 @@ describe("NotificationInbox", () => {
 		const tab = [...document.querySelectorAll<HTMLButtonElement>(".gui-notification-tab")].find(node =>
 			node.textContent?.includes("Waiting for you"),
 		);
-		expect(tab).toBeDefined();
+		expect(tab === undefined).toBe(false);
 		expect(tab?.textContent).toContain("1");
 		await act(async () => tab!.click());
 		await settle();

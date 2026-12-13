@@ -199,9 +199,9 @@ describe("collectTurnFiles", () => {
 	test("lists the turn's files with per-file line counts", () => {
 		const files = collectTurnFiles(blocks, id => results[id]);
 		expect(files).toEqual([
-			{ path: "src/a.ts", added: 2, removed: 1, hasDiff: true },
+			{ path: "src/a.ts", added: 2, removed: 1, hasDiff: true, diffs: ["+one\n+two\n-old\n"] },
 			{ path: "docs/new.md", added: 0, removed: 0, hasDiff: false },
-			{ path: "src/b.ts", added: 1, removed: 0, hasDiff: true },
+			{ path: "src/b.ts", added: 1, removed: 0, hasDiff: true, diffs: ["+three\n"] },
 		]);
 		expect(turnFileTotals(files)).toEqual({ added: 3, removed: 1 });
 	});
@@ -219,7 +219,13 @@ describe("collectTurnFiles", () => {
 		};
 		const files = collectTurnFiles(twice, id => cumulative[id]);
 		expect(files.map(file => file.path)).toEqual(["src/a.ts", "src/z.ts"]);
-		expect(files[0]).toEqual({ path: "src/a.ts", added: 2, removed: 1, hasDiff: true });
+		expect(files[0]).toEqual({
+			path: "src/a.ts",
+			added: 2,
+			removed: 1,
+			hasDiff: true,
+			diffs: ["+one\n", "+two\n-three\n"],
+		});
 	});
 
 	test("a write without diff details reports no diff instead of zero lines", () => {

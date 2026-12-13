@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import type { RpcClient } from "../src/lib/rpc";
 
 const mounted = new Set<Root>();
@@ -64,7 +64,7 @@ describe("model selector catalog pull", () => {
 		expect(listCalls()).toBe(1);
 
 		const trigger = container.querySelector<HTMLButtonElement>(".gui-model-btn");
-		expect(trigger).not.toBeNull();
+		expect(trigger === null).toBe(false);
 		await act(async () => trigger?.click());
 		await flush();
 
@@ -111,7 +111,7 @@ describe("model selector switch failure", () => {
 		const rowB = [...document.querySelectorAll<HTMLElement>(".gui-model-opt")].find(el =>
 			(el.textContent ?? "").includes("Model B"),
 		);
-		expect(rowB).not.toBeUndefined();
+		expect(rowB === undefined).toBe(false);
 		await act(async () => rowB?.click());
 		await flush();
 		expect(label()).toBe("Model B");

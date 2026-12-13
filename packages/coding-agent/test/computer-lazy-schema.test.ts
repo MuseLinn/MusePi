@@ -27,7 +27,11 @@ test("computer schema is constructed once on first parameters access", async () 
 			afterSecondToolParametersAccess: 1,
 			afterValidation: 1,
 		},
-		disabledToolCount: 1,
+		// createTools(["computer"]) under isolated settings returns the
+		// computer tool plus the autolearn pair force-included alongside any
+		// explicit slate (autolearn.enabled defaults true; musemem supports
+		// learn): computer + manage_skill + learn.
+		disabledToolCount: 3,
 		schema: {
 			callable: true,
 			repeatedIdentity: true,

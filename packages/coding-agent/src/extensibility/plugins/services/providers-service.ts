@@ -21,20 +21,20 @@ export class ProvidersService extends Service {
 		super(ctx, "providers");
 	}
 
-	/** Contribute one model provider; the loader drains the queue after mounting. */
+	/**
+	 * Contribute one model provider. Goes through the runtime's
+	 * registerProvider — the queue-push default before initialization, the
+	 * runner's direct modelRegistry apply after it — never the pending array
+	 * directly, or post-init registrations would queue forever unapplied.
+	 */
 	register(name: string, config: ProviderConfig): void {
 		const plugin = pluginOf(this.ctx, "providers");
-		pluginRuntimeOf(this.ctx, "providers").pendingProviderRegistrations.push({
-			name,
-			config,
-			sourceId: plugin.path,
-		});
+		pluginRuntimeOf(this.ctx, "providers").registerProvider(name, config, plugin.path);
 	}
 
-	/** Drop a provider by name. */
+	/** Drop a provider by name (pending queue pre-init; applied registry after). */
 	unregister(name: string): void {
-		const pending = pluginRuntimeOf(this.ctx, "providers").pendingProviderRegistrations;
-		const remaining = pending.filter(registration => registration.name !== name);
-		pending.splice(0, pending.length, ...remaining);
+		const plugin = pluginOf(this.ctx, "providers");
+		pluginRuntimeOf(this.ctx, "providers").unregisterProvider(name, plugin.path);
 	}
 }

@@ -35,6 +35,10 @@ const EMPTY: SlotSnapshot = { seats: [], version: "" };
 /** In-flight read, shared so two surfaces mounting together do not double-fetch. */
 let inFlight: Promise<SlotSnapshot> | null = null;
 let cached: SlotSnapshot | null = null;
+/** Host-switch epoch: resetSlotSnapshot bumps it, and a read that started in
+ *  an older epoch discards its result instead of caching the previous host's
+ *  seats (or clearing the new host's in-flight read) when it lands late. */
+let generation = 0;
 const listeners = new Set<(snapshot: SlotSnapshot) => void>();
 
 /** Last snapshot this page received. Empty before the first successful read. */
@@ -57,16 +61,23 @@ export function hasSlotSeats(slot: string): boolean {
  *
  * The daemon route compiles the extension graph on a cold call (measured ~7s in
  * the service test), so this must never be called per render and the result
- * must survive a component remount. Failure is silent by design: a peer whose
- * host predates the route simply has no plugin seats, which is the correct
- * rendering rather than an error banner over a working conversation.
+ * must survive a component remount. A SUCCESSFUL empty reply is cached (an
+ * older host with no seats must not re-pay the cold compile per mount); a
+ * FAILED read is not cached and logs — transient link/route failures retry
+ * on the next load instead of pinning an empty snapshot for the page's
+ * lifetime, and an empty snapshot is never mistaken for "host has no
+ * plugins" without a log line saying which of the two it was.
  */
 export async function loadSlotSnapshot(client: SessionClient): Promise<SlotSnapshot> {
 	if (cached !== null) return cached;
 	if (inFlight !== null) return inFlight;
+	const gen = generation;
 	inFlight = (async (): Promise<SlotSnapshot> => {
 		try {
 			const reply = await client.rpc<{ slots?: unknown; version?: unknown }>("extensions.slots", {});
+			// Host switched while this read was in flight: the reply belongs
+			// to the previous host — discard it (no cache write, no notify).
+			if (gen !== generation) return EMPTY;
 			const seats = normalizeSeats(reply?.slots);
 			const version = typeof reply?.version === "string" ? reply.version : "";
 			// A host that answers with nothing (route missing, older build) is
@@ -75,6 +86,9 @@ export async function loadSlotSnapshot(client: SessionClient): Promise<SlotSnaps
 			for (const listener of [...listeners]) listener(cached);
 			return cached;
 		} catch (error) {
+			// Stale failure from the previous host: equally discarded — logging
+			// (or clearing) for a host we already switched away from is noise.
+			if (gen !== generation) return EMPTY;
 			// An empty snapshot from a SUCCESSFUL reply (above) is a host with
 			// no plugin seats — correct rendering. A thrown RPC is different:
 			// the route or link failed, and that must leave a log line so an
@@ -82,11 +96,14 @@ export async function loadSlotSnapshot(client: SessionClient): Promise<SlotSnaps
 			console.warn(
 				`[musepi] slot snapshot fetch failed, treating as no plugin seats: ${error instanceof Error ? error.message : String(error)}`,
 			);
-			cached = EMPTY;
-			for (const listener of [...listeners]) listener(cached);
-			return cached;
+			// NOT cached: the next loadSlotSnapshot retries. Listeners still
+			// hear EMPTY now so any mounted seat clears for this round.
+			for (const listener of [...listeners]) listener(EMPTY);
+			return EMPTY;
 		} finally {
-			inFlight = null;
+			// Only the read that owns the current epoch may clear inFlight —
+			// a stale read landing late must not cancel the new host's read.
+			if (gen === generation) inFlight = null;
 		}
 	})();
 	return inFlight;
@@ -100,10 +117,17 @@ export function subscribeSlotSnapshot(listener: (snapshot: SlotSnapshot) => void
 	};
 }
 
-/** Drop the cache — for a host switch, where seats belong to the other machine. */
+/** Drop the cache — for a host switch, where seats belong to the other machine.
+ *  Listeners hear EMPTY so the previous host's seats unmount immediately
+ *  instead of lingering until the new host's read lands. */
 export function resetSlotSnapshot(): void {
+	const hadSnapshot = cached !== null || inFlight !== null;
+	generation++;
 	cached = null;
 	inFlight = null;
+	if (hadSnapshot) {
+		for (const listener of [...listeners]) listener(EMPTY);
+	}
 }
 
 /**

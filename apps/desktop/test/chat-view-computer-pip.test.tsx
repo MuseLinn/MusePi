@@ -125,7 +125,7 @@ describe("ChatView computer preview geometry", () => {
 			await act(async () => root.render(view(store)));
 
 			const pipHost = host.querySelector<HTMLElement>(".gui-pip-host")!;
-			expect(pipHost).not.toBeNull();
+			expect(pipHost === null).toBe(false);
 			// The host is a composer-inset reader: the floating composer's
 			// measured height lands on it as the custom property the card uses.
 			expect(pipHost.style.getPropertyValue("--chat-composer-inset")).toBe(`${COMPOSER.height}px`);
@@ -158,11 +158,11 @@ describe("ChatView computer preview geometry", () => {
 	// not rest on the shell's default offset.
 	it("lifts the card with the composer inset in the desktop stylesheet", () => {
 		const base = rule(read("packages/client-core/src/components/shell/shell.css"), ".cvp {");
-		expect(base, "shell .cvp base rule missing").not.toBeNull();
+		expect(base === null, "shell .cvp base rule missing").toBe(false);
 		expect(base).toContain("bottom: 12px");
 
 		const lifted = rule(read("apps/desktop/src/styles/gui-chat.css"), ".gui-pip-host .cvp {");
-		expect(lifted, "desktop .gui-pip-host .cvp rule missing").not.toBeNull();
+		expect(lifted === null, "desktop .gui-pip-host .cvp rule missing").toBe(false);
 		expect(lifted).toContain("calc(var(--chat-composer-inset");
 		expect(lifted).toContain("+ 12px");
 	});

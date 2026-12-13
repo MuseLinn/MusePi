@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
+import { SpeakerEnrollment } from "@musepi/client-ui-composer/src/composer/speaker-enrollment";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { SpeakerEnrollment } from "@musepi/client-ui-composer/src/composer/speaker-enrollment";
 import type { RpcClient } from "../src/lib/rpc";
 
 class FakeRpc {
@@ -90,7 +90,7 @@ describe("speaker enrollment", () => {
 		const root = mounted.at(-1)!.root;
 		act(() => root.render(createElement(SpeakerEnrollment, { open: false, onClose: () => {}, rpc: null })));
 		act(() => root.render(createElement(SpeakerEnrollment, { open: true, onClose: () => {}, rpc: null })));
-		expect(host.querySelector(".gui-voice-enroll-primary")).not.toBeNull();
+		expect(host.querySelector(".gui-voice-enroll-primary") === null).toBe(false);
 		expect(host.querySelector(".gui-voice-enroll-progress")?.getAttribute("aria-valuenow")).toBe("0");
 	});
 
@@ -123,11 +123,11 @@ describe("speaker enrollment", () => {
 		const { host, finish } = harness();
 		document.documentElement.classList.add("gui-motion-off");
 		const progress = host.querySelector(".gui-voice-enroll-progress");
-		expect(progress).not.toBeNull();
+		expect(progress === null).toBe(false);
 		expect(progress?.getAttribute("role")).toBe("progressbar");
 		await record(host, finish);
 		expect(progress?.getAttribute("aria-valuenow")).toBe("1");
-		expect(host.querySelector(".gui-voice-enroll-prompt")).not.toBeNull();
+		expect(host.querySelector(".gui-voice-enroll-prompt") === null).toBe(false);
 		document.documentElement.classList.remove("gui-motion-off");
 	});
 });

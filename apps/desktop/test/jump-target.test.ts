@@ -31,7 +31,7 @@ describe("resolveJumpEntryId", () => {
 
 	test("id-keyed target outside the loaded window returns null (keep paging)", () => {
 		const entries = [msg("a", "2026-10-02T10:00:00.000Z", "first")];
-		expect(resolveJumpEntryId(entries, { entryId: "older" })).toBeNull();
+		expect(resolveJumpEntryId(entries, { entryId: "older" }) === null).toBe(true);
 	});
 
 	test("a daemon hit resolves against the entry's ISO stamp", () => {
@@ -119,9 +119,9 @@ describe("resolveJumpEntryId", () => {
 	});
 
 	test("missing entries / unknown timestamp return null rather than throwing", () => {
-		expect(resolveJumpEntryId(null, { entryId: "a" })).toBeNull();
-		expect(resolveJumpEntryId([], { timestampMs: 1, snippet: "s" })).toBeNull();
-		expect(resolveJumpEntryId(undefined, { entryId: "a" })).toBeNull();
+		expect(resolveJumpEntryId(null, { entryId: "a" }) === null).toBe(true);
+		expect(resolveJumpEntryId([], { timestampMs: 1, snippet: "s" }) === null).toBe(true);
+		expect(resolveJumpEntryId(undefined, { entryId: "a" }) === null).toBe(true);
 	});
 
 	test("an unparseable entry stamp is skipped, not matched", () => {

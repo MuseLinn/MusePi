@@ -6,9 +6,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { SettingsView } from "../src/plugins/settings-shell/SettingsView";
 
 /**
- * The 会话 section is host-owned until a `settings.section` entry with id `sessions` is
- * actually loadable: the built-in page (and its retention controls) must stay
- * reachable, and a broken contribution must not blank the section.
+ * The 会话与记忆 section is plugin-owned since the settings shell dropped
+ * every built-in content branch: the host keeps only the nav-row template,
+ * and the row exists only while a `settings.section` contribution claiming
+ * `session-memory` is loadable. No (or broken) contribution → the row is
+ * gated off and the pane lands on the default section instead of a blank
+ * or a stale built-in copy.
  */
 
 const roots = new Set<Root>();
@@ -99,41 +102,43 @@ const PLUGIN_PAGE_CODE = [
 ].join("\n");
 
 describe("SettingsView sessions section", () => {
-	it("keeps the built-in retention page when no sessions entry exists", async () => {
+	it("hides the session-memory row and lands on the default section when no contribution claims it", async () => {
 		const container = await mountSessions([]);
-		expect(container.textContent).toContain(t("general.sessionRetention"));
-		expect(container.textContent).toContain(t("general.sessionDefaults"));
-		expect(container.textContent).not.toContain(t("settings.sessionManager.title"));
+		// No contribution: the plugin-owned row is gated off, so the request
+		// falls back to the default section — never a blank pane.
+		expect(container.textContent).not.toContain(t("general.sessionRetention"));
+		expect(container.textContent).not.toContain("SESSION_MANAGER_PLUGIN");
+		expect(container.textContent).not.toContain(t("settings.sessionMemory"));
 	});
 
 	it("renders the plugin page for the sessions section when the tab compiles", async () => {
 		const container = await mountSessions([
 			{
 				slot: "settings.section",
-				id: "sessions",
+				id: "session-memory",
 				extensionId: "/plugins/session-manager/index.ts",
-				label: "会话",
+				label: "会话与记忆",
 				code: PLUGIN_PAGE_CODE,
 				availability: "always",
 			},
 		]);
 		expect(container.textContent).toContain("SESSION_MANAGER_PLUGIN");
-		expect(container.textContent).not.toContain(t("general.sessionRetention"));
+		expect(container.textContent).toContain(t("settings.sessionMemory"));
 	});
 
-	it("falls back to the built-in page when the contributed tab failed to compile", async () => {
+	it("gates the row off when the contributed tab failed to compile (no blank pane, no stale copy)", async () => {
 		const container = await mountSessions([
 			{
 				slot: "settings.section",
-				id: "sessions",
+				id: "session-memory",
 				extensionId: "/plugins/session-manager/index.ts",
-				label: "会话",
+				label: "会话与记忆",
 				code: "",
 				error: "compile failed",
 			},
 		]);
-		expect(container.textContent).toContain(t("general.sessionRetention"));
-		expect(container.textContent).not.toContain(t("settings.sessionManager.title"));
+		expect(container.textContent).not.toContain(t("settings.sessionMemory"));
+		expect(container.textContent).not.toContain("SESSION_MANAGER_PLUGIN");
 	});
 });
 

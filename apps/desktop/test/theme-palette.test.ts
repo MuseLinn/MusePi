@@ -55,7 +55,7 @@ describe("every color theme supplies its own accent", () => {
 		expect(ids.size).toBeGreaterThanOrEqual(18);
 		for (const id of ids) {
 			const body = rule(registry, `[data-ui-theme="${id}"]`);
-			expect(body, `missing accent hue for theme ${id}`).not.toBeNull();
+			expect(body === null, `missing accent hue for theme ${id}`).toBe(false);
 			expect(body).toContain("--theme-hue:");
 		}
 	});
@@ -63,7 +63,7 @@ describe("every color theme supplies its own accent", () => {
 	test("the follow-theme accent resolves the whole --accent family from theme vars", () => {
 		const css = read(TOKENS);
 		const body = rule(css, '[data-accent="theme"]');
-		expect(body, 'no [data-accent="theme"] block').not.toBeNull();
+		expect(body === null, 'no [data-accent="theme"] block').toBe(false);
 		for (const token of ["--accent", "--accent-fg", "--accent-muted", "--accent-hover", "--accent-bd"]) {
 			expect(body, `${token} is not theme-derived`).toContain(token);
 		}
@@ -92,8 +92,9 @@ describe("every color theme supplies its own accent", () => {
 		expect(ts).toContain("function normalizeColorToken(");
 		expect(ts).toContain("applyUiTheme();");
 		const applyUi = rule(ts, "function applyUiTheme(): void {");
-		expect(applyUi, "theme flips must re-materialize the inline accent").toContain("applyAccent()");
-		const pet = read("apps/desktop/src/lib/companion-palette.ts");
+		expect(applyUi === null, "theme flips must re-materialize the inline accent").toBe(false);
+		expect(applyUi).toContain("applyAccent()");
+		const pet = read("packages/client-core/src/lib/companion-palette.ts");
 		expect(pet.toLowerCase()).toContain("normalize");
 		expect(pet).toContain("chroma-js cannot parse those");
 	});

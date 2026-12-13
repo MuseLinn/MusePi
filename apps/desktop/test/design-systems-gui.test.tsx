@@ -5,11 +5,11 @@ import "./happy-dom-shim"; // MUST be first: component module graphs define HTML
 import "@lobehub/icons";
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { useSessionDesignSystem } from "@musepi/client-ui-composer/src/composer/use-session-design-system";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
-import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 import { setComposerDoc } from "./composer-test-utils";
 
@@ -131,7 +131,7 @@ function railCards(): HTMLButtonElement[] {
 
 function railCard(id: string): HTMLButtonElement {
 	const card = railCards().find(c => c.dataset.designSystem === id);
-	expect(card).toBeDefined();
+	expect(card === undefined).toBe(false);
 	return card!;
 }
 
@@ -142,7 +142,7 @@ function chipButton(label: string): HTMLButtonElement {
 	const btn = [...document.body.querySelectorAll<HTMLButtonElement>(".gui-creation-chip")].find(
 		b => b.textContent === label,
 	);
-	expect(btn).toBeDefined();
+	expect(btn === undefined).toBe(false);
 	return btn!;
 }
 
@@ -152,7 +152,7 @@ async function typeAndSend(text: string): Promise<void> {
 		setComposerDoc(text);
 	});
 	const sendBtn = document.body.querySelector<HTMLButtonElement>(".gui-send-btn");
-	expect(sendBtn).not.toBeNull();
+	expect(sendBtn === null).toBe(false);
 	act(() => {
 		sendBtn!.click();
 	});
@@ -166,7 +166,7 @@ describe("M3.7b 预览 rail（欢迎页 design armed）", () => {
 		const calls: RpcCall[] = [];
 		const root = await renderWelcome(makeRpc(calls));
 		await settle();
-		expect(document.body.querySelector("[data-testid='gui-design-system-rail']")).not.toBeNull();
+		expect(document.body.querySelector("[data-testid='gui-design-system-rail']") === null).toBe(false);
 		expect(calls.some(c => c.method === "design.systems.list")).toBe(true);
 		const cards = railCards();
 		// 内置 + 扩展各一张（RPC 合并视图直渲染）。
@@ -190,7 +190,7 @@ describe("M3.7b 预览 rail（欢迎页 design armed）", () => {
 			railCard("minimal").click();
 		});
 		expect(railCard("minimal").classList.contains("gui-ds-card--on")).toBe(true);
-		expect(railCard("minimal").querySelector(".gui-ds-card-check")).not.toBeNull();
+		expect(railCard("minimal").querySelector(".gui-ds-card-check") === null).toBe(false);
 		expect(railCard("acme-brand").classList.contains("gui-ds-card--on")).toBe(false);
 		// 同源：胶囊按钮显示同一选中体系名。
 		const pill = document.body.querySelector<HTMLButtonElement>(".gui-style-select-btn");
@@ -200,7 +200,7 @@ describe("M3.7b 预览 rail（欢迎页 design armed）", () => {
 			railCard("minimal").click();
 		});
 		expect(railCard("minimal").classList.contains("gui-ds-card--on")).toBe(false);
-		expect(document.body.querySelector(".gui-ds-card--on")).toBeNull();
+		expect(document.body.querySelector(".gui-ds-card--on") === null).toBe(true);
 		await act(async () => root.unmount());
 		document.body.innerHTML = "";
 	});
@@ -216,7 +216,7 @@ describe("M3.7b 预览 rail（欢迎页 design armed）", () => {
 		// 未选中：M3.1 占位 null，buildProjectMetadata 形状不被破坏。
 		await typeAndSend("做一个落地页");
 		expect(captured).toHaveLength(1);
-		expect(captured[0]!.metadata.designSystemId).toBeNull();
+		expect(captured[0]!.metadata.designSystemId === null).toBe(true);
 		// 选中后再发送：designSystemId = 选中 id。
 		captured.length = 0;
 		act(() => {
@@ -233,7 +233,7 @@ describe("M3.7b 预览 rail（欢迎页 design armed）", () => {
 		});
 		await typeAndSend("再做一个");
 		expect(captured).toHaveLength(1);
-		expect(captured[0]!.metadata.designSystemId).toBeNull();
+		expect(captured[0]!.metadata.designSystemId === null).toBe(true);
 		await act(async () => root.unmount());
 		document.body.innerHTML = "";
 	});
@@ -262,17 +262,17 @@ describe("M3.7b 预览 rail（欢迎页 design armed）", () => {
 		});
 		await settle(30);
 		const hover = document.body.querySelector(".gui-ds-hover");
-		expect(hover).not.toBeNull();
+		expect(hover === null).toBe(false);
 		expect(hover!.textContent).toContain("Extension-registered Acme corporate design system.");
 		expect(hover!.textContent).toContain("Acme Brand");
 		// tokens 迷你 mock 出现（mini 按钮示意）。
-		expect(hover!.querySelector(".gui-ds-mock-btn")).not.toBeNull();
+		expect(hover!.querySelector(".gui-ds-mock-btn") === null).toBe(false);
 		// 移出 → 短桥接（120ms）后隐藏。
 		act(() => {
 			railCard("acme-brand").dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
 		});
 		await settle(180);
-		expect(document.body.querySelector(".gui-ds-hover")).toBeNull();
+		expect(document.body.querySelector(".gui-ds-hover") === null).toBe(true);
 		await act(async () => root.unmount());
 		document.body.innerHTML = "";
 	});
@@ -288,7 +288,7 @@ describe("M3.7b 风格胶囊菜单", () => {
 		});
 		await settle(30);
 		const menu = document.body.querySelector<HTMLElement>(".gui-style-select-menu");
-		expect(menu).not.toBeNull();
+		expect(menu === null).toBe(false);
 		const rows = [...menu!.querySelectorAll<HTMLButtonElement>(".gui-attach-opt")];
 		// 跟随既有 + 内置/扩展体系行。
 		expect(rows.length).toBe(3);
@@ -297,19 +297,19 @@ describe("M3.7b 风格胶囊菜单", () => {
 		});
 		await settle(30);
 		const hover = document.body.querySelector(".gui-ds-hover");
-		expect(hover).not.toBeNull();
+		expect(hover === null).toBe(false);
 		expect(hover!.textContent).toContain("Acme Brand");
 		act(() => {
 			rows[2]!.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
 		});
 		await settle(180);
-		expect(document.body.querySelector(".gui-ds-hover")).toBeNull();
+		expect(document.body.querySelector(".gui-ds-hover") === null).toBe(true);
 		// 键盘契约：Escape 关闭菜单（useFloatingMenu 统一处理）。
 		act(() => {
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		});
 		await settle(160);
-		expect(document.body.querySelector(".gui-style-select-menu")).toBeNull();
+		expect(document.body.querySelector(".gui-style-select-menu") === null).toBe(true);
 		await act(async () => root.unmount());
 		document.body.innerHTML = "";
 	});
@@ -337,7 +337,7 @@ describe("M3.7b 风格胶囊菜单", () => {
 		act(() => {
 			menu2.querySelector<HTMLButtonElement>(".gui-attach-opt")!.click();
 		});
-		expect(document.body.querySelector(".gui-ds-card--on")).toBeNull();
+		expect(document.body.querySelector(".gui-ds-card--on") === null).toBe(true);
 		await act(async () => root.unmount());
 		document.body.innerHTML = "";
 	});

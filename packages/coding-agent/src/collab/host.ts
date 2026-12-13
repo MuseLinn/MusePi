@@ -195,6 +195,14 @@ export interface CollabWorkspaceContext {
 	setBotFlags?(params: Record<string, unknown>): Promise<unknown>;
 	/** Run one cron task now (the manage sheet's routines page). */
 	runCronNow?(taskId: string): Promise<unknown>;
+	/**
+	 * The host's extension registry (`extensions.list`), forwarded from the
+	 * same service the daemon RPC serves, so a peer and the desktop read one
+	 * inventory. Read-only; absent on hosts with no extension service.
+	 */
+	listExtensions?(params: Record<string, unknown>): Promise<unknown>;
+	/** Read-only slot seat snapshot (`extensions.slots`): placement only, no code. */
+	extensionSlots?(): Promise<unknown>;
 }
 
 export type CollabHostMode = "session" | "workspace";
@@ -1454,6 +1462,35 @@ export class CollabHost {
 						to,
 					),
 				};
+			}
+			// Host extension distribution, read-only. A hybrid-mode peer mounts the
+			// host's slot components from its own registry, which needs the same
+			// answers the daemon RPC serves (`extensions.list` carries the compiled
+			// components the peer imports; `extensions.slots` is the declaration-only
+			// snapshot). Both forward to the host's extension service — the peer
+			// never gets a second implementation to disagree with.
+			//
+			// Security boundary: dispatch is only reached from #handleRpcRequest
+			// for a peer admitted by hello (present in #peers, i.e. holding the
+			// room key the relay sealed the session with); a frame from anyone
+			// else is dropped before it gets here. These two methods are reads,
+			// so a read-only (no write token) peer may call them like board.list,
+			// but no mutating extensions.* method (setEnabled, remove, …) is
+			// forwarded — those stay daemon-RPC-only and fall through to the
+			// unknown-method error below. This adds no file or code-execution
+			// surface beyond the compiled components the host already serves its
+			// own renderer through extensions.list.
+			case "extensions.list": {
+				if (!this.#ctx.workspace?.listExtensions) {
+					throw new Error("extensions.list: workspace mode required");
+				}
+				return this.#ctx.workspace.listExtensions(p);
+			}
+			case "extensions.slots": {
+				if (!this.#ctx.workspace?.extensionSlots) {
+					throw new Error("extensions.slots: workspace mode required");
+				}
+				return this.#ctx.workspace.extensionSlots();
 			}
 			default:
 				throw new Error(`unknown rpc method "${method}"`);

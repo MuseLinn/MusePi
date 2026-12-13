@@ -51,7 +51,7 @@ describe("session subtree collapse", () => {
 		const container = await mount(<SessionList nodes={[parent("p1", "c1")]} selectedId={null} onSelect={() => {}} />);
 		const parentRow = container.querySelector<HTMLElement>(".gui-session-row");
 		expect(parentRow?.textContent).toContain("Parent p1");
-		expect(container.querySelector("button button")).toBeNull();
+		expect(container.querySelector("button button") === null).toBe(true);
 		await act(async () => container.querySelector<HTMLButtonElement>(".gui-tree-fold")?.click());
 		const parentItem = parentRow?.closest("li") as HTMLElement | null;
 		expect(parentItem?.style.height).not.toBe("0px");
@@ -70,7 +70,7 @@ describe("session subtree collapse", () => {
 		// The row is a container now: the click and the focus ring belong to one
 		// real button, so the fold control is not interactive content inside a
 		// role="button" wrapper.
-		expect(row?.getAttribute("role")).toBeNull();
+		expect(row?.getAttribute("role") === null).toBe(true);
 		const main = row?.querySelector<HTMLElement>(".gui-session-row-main");
 		expect(main?.tagName).toBe("BUTTON");
 		// Boolean forms on purpose: a failing toBeNull(<node>) makes Bun's

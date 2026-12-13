@@ -75,7 +75,7 @@ describe("ChatDropAnchor", () => {
 		act(() => {
 			window.dispatchEvent(dragEvent("dragover", 200, 200, files));
 		});
-		expect(panel()).not.toBeNull();
+		expect(panel() === null).toBe(false);
 
 		const drop = dragEvent("drop", 200, 200, files);
 		act(() => {
@@ -84,7 +84,7 @@ describe("ChatDropAnchor", () => {
 		expect(onFiles).toHaveBeenCalledTimes(1);
 		expect(onFiles.mock.calls[0]?.[0]).toEqual(files);
 		expect(drop.defaultPrevented).toBe(true);
-		expect(panel()).toBeNull();
+		expect(panel() === null).toBe(true);
 	});
 
 	it("claims the drag outside the card without staging anything", () => {
@@ -98,7 +98,7 @@ describe("ChatDropAnchor", () => {
 		});
 		expect(over.defaultPrevented).toBe(true);
 		expect((over as unknown as { dataTransfer: { dropEffect: string } }).dataTransfer.dropEffect).toBe("none");
-		expect(panel()).toBeNull();
+		expect(panel() === null).toBe(true);
 
 		act(() => {
 			window.dispatchEvent(dragEvent("drop", 900, 700, files));
@@ -112,7 +112,7 @@ describe("ChatDropAnchor", () => {
 		act(() => {
 			window.dispatchEvent(dragEvent("dragover", 200, 200, [], ["text/plain"]));
 		});
-		expect(panel()).toBeNull();
+		expect(panel() === null).toBe(true);
 		act(() => {
 			window.dispatchEvent(dragEvent("drop", 200, 200, [], ["text/plain"]));
 		});
@@ -137,7 +137,7 @@ describe("ChatDropAnchor", () => {
 			inner.dispatchEvent(drop);
 		});
 		expect(onFiles).not.toHaveBeenCalled();
-		expect(panel()).toBeNull();
+		expect(panel() === null).toBe(true);
 	});
 
 	it("hides the invitation when the drag leaves or Escape is pressed", () => {
@@ -146,20 +146,20 @@ describe("ChatDropAnchor", () => {
 		act(() => {
 			window.dispatchEvent(dragEvent("dragover", 200, 200, files));
 		});
-		expect(panel()).not.toBeNull();
+		expect(panel() === null).toBe(false);
 		act(() => {
 			window.dispatchEvent(dragEvent("dragover", 900, 700, files));
 		});
-		expect(panel()).toBeNull();
+		expect(panel() === null).toBe(true);
 
 		act(() => {
 			window.dispatchEvent(dragEvent("dragover", 200, 200, files));
 		});
-		expect(panel()).not.toBeNull();
+		expect(panel() === null).toBe(false);
 		act(() => {
 			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 		});
-		expect(panel()).toBeNull();
+		expect(panel() === null).toBe(true);
 	});
 
 	it("keeps a claimed dragover's dropEffect", () => {
@@ -179,7 +179,7 @@ describe("ChatDropAnchor", () => {
 		expect(over.defaultPrevented).toBe(true);
 		expect(transfer.dropEffect).toBe("move");
 		// The textarea is inside the card, so the invitation still shows.
-		expect(panel()).not.toBeNull();
+		expect(panel() === null).toBe(false);
 	});
 
 	it("yields a modal surface without staging or navigating", () => {
@@ -198,7 +198,7 @@ describe("ChatDropAnchor", () => {
 		act(() => {
 			dialog.dispatchEvent(over);
 		});
-		expect(panel()).toBeNull();
+		expect(panel() === null).toBe(true);
 		expect(over.defaultPrevented).toBe(true);
 
 		const drop = dragEvent("drop", 200, 200, files);
@@ -230,7 +230,7 @@ describe("ChatDropAnchor", () => {
 		act(() => {
 			window.dispatchEvent(dragEvent("dragover", 110, 200, files));
 		});
-		expect(panel()).toBeNull();
+		expect(panel() === null).toBe(true);
 	});
 
 	it("claims Escape only while the invitation is up", () => {
@@ -250,7 +250,7 @@ describe("ChatDropAnchor", () => {
 			window.dispatchEvent(active);
 		});
 		expect(active.defaultPrevented).toBe(true);
-		expect(panel()).toBeNull();
+		expect(panel() === null).toBe(true);
 	});
 
 	it("withdraws the invitation on dragend", () => {
@@ -259,10 +259,10 @@ describe("ChatDropAnchor", () => {
 		act(() => {
 			window.dispatchEvent(dragEvent("dragover", 200, 200, files));
 		});
-		expect(panel()).not.toBeNull();
+		expect(panel() === null).toBe(false);
 		act(() => {
 			window.dispatchEvent(new Event("dragend", { bubbles: true }));
 		});
-		expect(panel()).toBeNull();
+		expect(panel() === null).toBe(true);
 	});
 });

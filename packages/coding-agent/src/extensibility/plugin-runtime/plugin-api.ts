@@ -27,7 +27,7 @@ import type { CustomMessagePayload } from "../../session/messages";
 import type { FileDeleteFallbackHandler, FileWriteFallbackHandler } from "../../tools/file-write-fallback";
 import type { EventBus } from "../../utils/event-bus";
 import type { SearchProviderDescriptor } from "../../web/search/registry";
-import { handlerTimeoutForEvent } from "../extensions/handler-timeout";
+import { EXECUTOR_WRAPPED_HOOK, handlerTimeoutForEvent } from "../extensions/handler-timeout";
 import { currentSessionScope, PRESET_SCOPE_TAG, tagRuntimeScope } from "../extensions/session-dispatch";
 import { sessionStopContinues } from "../extensions/session-stop-result";
 import { applyToolResultPatch } from "../extensions/tool-result-patch";
@@ -382,6 +382,14 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	readonly files: ExtensionAPI["files"];
 	readonly services: ExtensionAPI["services"];
 	readonly modes: ExtensionAPI["modes"];
+	/**
+	 * `pi.effect(...)` for bare factories: the tagged fiber scope defines
+	 * this so apply-time cleanups belong to the plugin's fiber (or the live
+	 * session's, when called from a handler). The façade copies named
+	 * services in its constructor but never copied this one, so a legacy
+	 * factory calling pi.effect threw "pi.effect is not a function".
+	 */
+	readonly effect: (execute: () => void | (() => void)) => () => void;
 	readonly designSystems: ExtensionAPI["designSystems"];
 	readonly mediaProviders: ExtensionAPI["mediaProviders"];
 	readonly agent: ExtensionAPI["agent"];
@@ -478,6 +486,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		this.files = serviceOf(services, "files");
 		this.services = serviceOf(services, "services");
 		this.modes = serviceOf(services, "modes");
+		this.effect = execute => (services as unknown as { effect: (e: typeof execute) => () => void }).effect(execute);
 		this.designSystems = serviceOf(services, "designSystems");
 		this.mediaProviders = serviceOf(services, "mediaProviders");
 		this.agent = serviceOf(services, "agent");
@@ -738,6 +747,9 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 					});
 			}
 		};
+		// Marked so the runner's dispatcher routes raw Cordis registrations
+		// through the executor without double-wrapping this one.
+		(wrapped as unknown as Record<symbol, unknown>)[EXECUTOR_WRAPPED_HOOK] = true;
 		const off = bus.on(event, wrapped, options);
 		const counts = this.runtime.eventHandlerCounts;
 		counts?.set(event, (counts.get(event) ?? 0) + 1);
@@ -1295,6 +1307,15 @@ export async function loadPluginFromFactory(
 		// An inline factory is Track A: the same real context a file entry receives.
 		ownContext => ownContext as unknown as PluginAPI,
 		config,
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		// Inline factories declare no inject list; like the Track B path they
+		// receive every host service (the file-entry path passes its declared
+		// names instead). Without this the fiber injected nothing and any
+		// ctx.<service> read threw "without inject".
+		PLUGIN_SERVICE_NAMES,
 	);
 	if (capture) capture.published = published;
 	return extension;

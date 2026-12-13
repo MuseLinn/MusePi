@@ -9,10 +9,10 @@
  */
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import { orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 
 const roots = new Set<Root>();
 

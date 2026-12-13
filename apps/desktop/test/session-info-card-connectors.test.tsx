@@ -72,7 +72,7 @@ describe("SessionInfoCard connectors", () => {
 		expect(container.textContent).toContain(t("settings.connectors"));
 		expect(container.textContent).not.toContain(t("settings.mcpSettings"));
 		const manage = container.querySelector<HTMLButtonElement>(".gui-session-info-manage-connectors");
-		expect(manage).not.toBeNull();
+		expect(manage === null).toBe(false);
 
 		// The one settings page that owns connector enablement and auth — MCP
 		// servers are a kind inside it, not a page of their own.
@@ -88,11 +88,11 @@ describe("SessionInfoCard connectors", () => {
 
 		expect(container.textContent).toContain("linear");
 		expect(container.textContent).not.toContain(t("settings.mcpSettings"));
-		expect(container.querySelector(".gui-session-info-manage-connectors")).toBeNull();
+		expect(container.querySelector(".gui-session-info-manage-connectors") === null).toBe(true);
 		const manage = [
 			...container.querySelectorAll<HTMLButtonElement>(".gui-connector-panel-head .gui-connector-link"),
 		].find(button => button.textContent === t("tools.connectorsManage"));
-		expect(manage).not.toBeUndefined();
+		expect(manage === undefined).toBe(false);
 
 		await act(async () => manage?.click());
 		expect(opened).toEqual(["connectors"]);

@@ -161,7 +161,7 @@ describe("navigateHistory", () => {
 		expect(navigateHistory(ring, null, "older", "draft")).toEqual({ index: 0, text: "latest" });
 		expect(navigateHistory(ring, 0, "older", "draft")).toEqual({ index: 1, text: "second" });
 		expect(navigateHistory(ring, 1, "older", "draft")).toEqual({ index: 2, text: "first" });
-		expect(navigateHistory(ring, 2, "older", "draft")).toBeNull();
+		expect(navigateHistory(ring, 2, "older", "draft") === null).toBe(true);
 	});
 
 	it("walks back toward the present and then to the saved draft", () => {
@@ -171,8 +171,8 @@ describe("navigateHistory", () => {
 	});
 
 	it("cannot browse without a ring or while not browsing", () => {
-		expect(navigateHistory([], null, "older", "draft")).toBeNull();
-		expect(navigateHistory(ring, null, "newer", "draft")).toBeNull();
+		expect(navigateHistory([], null, "older", "draft") === null).toBe(true);
+		expect(navigateHistory(ring, null, "newer", "draft") === null).toBe(true);
 	});
 });
 
@@ -188,13 +188,13 @@ describe("useInputHistory", () => {
 		expect(api.current!.historyIndex()).toBe(0);
 		expect(step(api, "older")).toBe("second");
 		expect(step(api, "older")).toBe("first");
-		expect(step(api, "older")).toBeNull();
+		expect(step(api, "older") === null).toBe(true);
 
 		expect(step(api, "newer")).toBe("second");
 		expect(step(api, "newer")).toBe("latest");
 		expect(step(api, "newer")).toBe("half-written draft");
-		expect(api.current!.historyIndex()).toBeNull();
-		expect(step(api, "newer")).toBeNull();
+		expect(api.current!.historyIndex() === null).toBe(true);
+		expect(step(api, "newer") === null).toBe(true);
 	});
 
 	it("restores an empty box when browsing started empty, and re-snapshots next time", () => {
@@ -204,7 +204,7 @@ describe("useInputHistory", () => {
 
 		expect(step(api, "older")).toBe("sent");
 		expect(step(api, "newer")).toBe("");
-		expect(api.current!.historyIndex()).toBeNull();
+		expect(api.current!.historyIndex() === null).toBe(true);
 
 		type(api, "second draft");
 		expect(step(api, "older")).toBe("sent");
@@ -224,7 +224,7 @@ describe("useInputHistory", () => {
 		expect(api.current!.history()).toEqual(["second", "first"]);
 		expect(step(api, "older")).toBe("first");
 		expect(step(api, "older")).toBe("second");
-		expect(step(api, "older")).toBeNull();
+		expect(step(api, "older") === null).toBe(true);
 	});
 
 	it("does not leak history across project dirs", () => {
@@ -234,7 +234,7 @@ describe("useInputHistory", () => {
 
 		act(() => root.render(<Probe cwd="C:/ws-beta" api={api} />));
 		expect(api.current!.history()).toEqual([]);
-		expect(step(api, "older")).toBeNull();
+		expect(step(api, "older") === null).toBe(true);
 		push(api, "beta prompt");
 		expect(step(api, "older")).toBe("beta prompt");
 

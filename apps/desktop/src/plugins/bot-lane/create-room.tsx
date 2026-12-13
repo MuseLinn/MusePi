@@ -11,9 +11,9 @@
  * room is adjusted afterwards, and it already carries the same tick list.
  */
 import { t } from "@musepi/client-core";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 
 /** One bot that could join. */
 interface RoomCandidate {

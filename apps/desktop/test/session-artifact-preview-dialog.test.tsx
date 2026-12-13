@@ -54,7 +54,7 @@ describe("SessionArtifactPreviewDialog", () => {
 		const close = [...document.querySelectorAll<HTMLButtonElement>("button")].find(button =>
 			button.textContent?.includes("Close"),
 		);
-		expect(close).toBeDefined();
+		expect(close === undefined).toBe(false);
 		act(() => close!.click());
 		expect(closed).toEqual(["close"]);
 		act(() => root.unmount());

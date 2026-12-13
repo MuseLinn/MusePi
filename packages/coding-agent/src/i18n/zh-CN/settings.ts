@@ -1,4 +1,17 @@
 export const settings = {
+	// ── 补齐条目（schema 标签，PR #58 CI fix）──
+	"Bot code mode (default)": "机器人代码模式（默认）",
+	"Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.":
+		"未固定自身代码模式的机器人的默认值：机器人运行完整的编码工具集（子代理、工作流、顾问），不受机器人车道禁止名单限制。",
+	"Off, MuseMem summaries, Mnemopi SQLite, Hindsight remote memory, or Sharpshooter. Bot and room sessions always use MuseMem — their identity memory is the file store regardless of this setting.":
+		"关闭、MuseMem 摘要、Mnemopi SQLite、Hindsight 远程记忆或 Sharpshooter。机器人与房间会话始终使用 MuseMem——其身份记忆是文件存储，与此设置无关。",
+	"Sandbox Mode": "沙箱模式",
+	"Process confinement independent of approval level. 'Auto' derives it from the approval level (review confines to workspace-write; other levels run unconfined). 'Read-only' confines processes read-only and refuses file-tool writes everywhere. 'Workspace-write' confines writes to the workspace. 'Danger-full-access' disables confinement.":
+		"独立于审批等级的进程隔离。'自动' 由审批等级推导（审查级限制为工作区写入，其余等级不隔离）。'只读' 进程只读隔离，文件工具拒绝一切写入。'工作区写入' 写入限于工作区。'完全访问' 关闭隔离。",
+	"Auto (from approval)": "自动（跟随审批）",
+	"Derive confinement from the approval level.": "隔离方式由审批等级推导。",
+	"Read only": "只读",
+	"Processes cannot write anywhere; file tools refuse all writes.": "进程不能写入任何位置；文件工具拒绝所有写入。",
 	// ── Settings — sections ──────────────────────────────────
 	"settings.general": "通用",
 	"settings.memory": "记忆",
@@ -12,6 +25,20 @@ export const settings = {
 	"settings.interface": "界面",
 
 	// ── Settings — labels ────────────────────────────────────
+	// schema 原文标签的中文译文（与 client-locale 词典保持同一批条目）
+	"Workspace write": "工作区写入",
+	"Processes may write only inside the workspace (and private temp).": "进程只能在工作区（及私有临时目录）内写入。",
+	"Full access": "完全访问",
+	"No process confinement.": "不做进程隔离。",
+	Bots: "机器人",
+	"Goal Display": "目标显示",
+	"Goal Surface": "目标位置",
+	"Where an active workbench goal is managed: the composer goal card, or a pod on the agent island (the composer chip and card then hide)":
+		"当前工作台目标的管理位置：输入框的目标卡，或智能体岛上的目标舱（此时输入框的芯片与卡片隐藏）",
+	"Composer card": "输入框卡片",
+	"Goal chip and detail card in the composer, as today": "输入框中的目标芯片与详情卡（保持现状）",
+	"Agent island": "智能体岛",
+	"Goal pod on the island; the composer chip and card hide": "岛上的目标舱；输入框芯片与卡片隐藏",
 	"settings.language": "语言",
 	"settings.enabled": "启用",
 	"settings.projectCap": "项目上限",

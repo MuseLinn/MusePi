@@ -444,7 +444,7 @@ export interface SlotComponentBaseProps {
 	 *  untouched. Absent on additive slots. */
 	children?: ReactNode;
 	/** Chain slots only: the value this entry's `select(owner)` returned to
-	 *  win the election (dsh `matched`). Absent on every other kind. */
+	 *  win the election (the `matched` value). Absent on every other kind. */
 	matched?: unknown;
 	/** Daemon RPC bridge (models.list / session.setModel / …). */
 	rpc?: RpcClient | null;
@@ -730,9 +730,11 @@ function SlotEntryGuard({
  *
  *  `overlay` 是给「fallback 里持有状态」的槽位用的(输入卡草稿、DOM 状态):
  *  它让 fallback **永久挂载**,有贡献时把它包进一个隐藏容器而不是卸载,所以
- *  插件接管时草稿不会丢。与参考实现 `conversation.composer` chain 的接管规则
- *  一致:默认实现只隐藏、不卸载(bar 本身是 single 席位,默认占据者是注册进该
- *  席位的默认条目)。 */
+ *  插件接管时草稿不会丢。这里借的是参考实现 `conversation.composer`
+ *  **chain** 的 fallback 语义(`renderSlotChain` 的 overlay:fallback 只隐藏、
+ *  不卸载——该实现的 bar 本身就是默认输入卡);MusePi 的 bar 席位
+ *  本身并不相同:它是 single 席位,默认占据者是注册进该席位的 chat-view
+ *  插件条目,宿主内建 Composer 只是另一份并存的 fallback 副本。 */
 export function SlotComponentHost({
 	rpc,
 	slot,
@@ -848,7 +850,10 @@ export function SlotComponentHost({
 			 *  `display: none` hides it when a contribution wins. Rendering it
 			 *  conditionally (or unmounting it) would destroy the state it holds:
 			 *  the composer slot's fallback IS the real Composer, so its draft lives
-			 *  here. Same technique as the reference's chain overlay. */}
+			 *  here. Same technique as the reference's chain overlay — the
+			 *  `conversation.composer` chain fallback borrowed for the bar seat
+			 *  (a `single` here, with the built-in Composer as a separate
+			 *  fallback copy). */}
 			{fallback !== undefined && overlay ? (
 				<div data-slot-overlay-fallback={slot} style={{ display: renderable.length === 0 ? "contents" : "none" }}>
 					{fallback}
@@ -882,7 +887,7 @@ export function SlotComponentHost({
 /** Materialized slot components by artifact identity (revisioned URL or
  *  exact inline source): a remount after the first load renders
  *  synchronously instead of flashing blank through another async import —
- *  dsh's memoized materialization (`loadCache`), adapted to this host. The
+ *  memoized materialization (`loadCache`), adapted to this host. The
  *  identity is safe because delivery URLs are revisioned by content
  *  (extension-service publishArtifacts) and inline code is its own key.
  *  `apply()` still runs per mount below; only the evaluated module and its
@@ -1050,7 +1055,7 @@ export function SlotComponentMount({
 	// no namespace simply gets `null`, which is what "no form" means.
 	const ownConfigForm = useConfigForm(rpc ?? null, item.extensionId);
 	const resolvedConfigForm = configForm !== undefined ? configForm : ownConfigForm;
-	// Scope binding generation (dsh session/session-maybe semantics): the
+	// Scope binding generation (session/session-maybe semantics): the
 	// mounted component remounts when its session binding changes — for
 	// `session-maybe` the FIRST binding is adopted without remounting (a
 	// blank entry mounting pre-session keeps its state), later changes
@@ -1154,7 +1159,7 @@ export function SlotComponentMount({
 			moduleTeardown.current?.();
 			moduleTeardown.current = null;
 		};
-		// Synchronous path (dsh materialization parity): a previously
+		// Synchronous path (materialization parity): a previously
 		// materialized revision renders this same frame, and apply() runs
 		// in this layout effect — before paint, exactly as the async path
 		// awaited it before first render.

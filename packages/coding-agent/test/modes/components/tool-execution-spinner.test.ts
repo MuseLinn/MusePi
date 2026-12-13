@@ -186,9 +186,9 @@ describe("ToolExecutionComponent live preview spinners", () => {
 		}
 	});
 
-	it("pins the displaceable hub waiting poll and releases it once jobs settle", () => {
+	it("pins the displaceable job_output waiting poll and releases it once jobs settle", () => {
 		const component = new ToolExecutionComponent(
-			"hub",
+			"job_output",
 			{ op: "wait" },
 			{},
 			undefined,

@@ -4,6 +4,16 @@
  * events. Keeping the state here (instead of in runner.ts) lets the loader
  * import it without a cycle back into the runner.
  */
+/**
+ * Marks a listener callback the façade already wrapped with the handler
+ * executor (see `#registerListener`). The runner's dispatcher routes every
+ * unmarked callback through the executor itself, so raw Cordis registrations
+ * (Track A / inline factories holding the real context) get the same
+ * timeout, registration drain, and error reporting the façade path has;
+ * marked callbacks would otherwise be wrapped twice.
+ */
+export const EXECUTOR_WRAPPED_HOOK = Symbol("musepi.executorWrappedHook");
+
 export const EXTENSION_HANDLER_TIMEOUT_MS = 30_000;
 let extensionHandlerTimeoutMs = EXTENSION_HANDLER_TIMEOUT_MS;
 

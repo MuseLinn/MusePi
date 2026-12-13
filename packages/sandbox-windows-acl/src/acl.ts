@@ -415,7 +415,7 @@ function hasForeignGrant(oldAcl: NativePtr, sidPtr: NativePtr): boolean {
  * @param path - the directory about to be granted.
  */
 export function assertGrantableRoot(path: string): void {
-	const segments = path.split(/[\\/]+/).filter((segment) => segment.length > 0 && !/^[a-z]:$/i.test(segment));
+	const segments = path.split(/[\\/]+/).filter(segment => segment.length > 0 && !/^[a-z]:$/i.test(segment));
 	if (segments.length < 3) {
 		throw new Error(
 			`grantWrite refuses overly broad root "${path}": sandbox grants require a workspace or temp directory at least three levels below the drive root`,
@@ -439,7 +439,7 @@ export interface GrantJournalEntry {
  * @returns the journal file path.
  */
 export function grantJournalPath(): string {
-	const override = process.env["MUSPEI_GRANT_JOURNAL_PATH"];
+	const override = process.env.MUSPEI_GRANT_JOURNAL_PATH;
 	if (override !== undefined && override.length > 0) return override;
 	return join(homedir(), ".local", "state", "musepi", "sandbox-grants.jsonl");
 }
@@ -476,7 +476,7 @@ export function cleanupGrantResidue(): { revoked: number; retained: number } {
 	try {
 		lines = readFileSync(file, "utf8")
 			.split(/\r?\n/)
-			.filter((line) => line.trim().length > 0);
+			.filter(line => line.trim().length > 0);
 	} catch {
 		return { revoked: 0, retained: 0 };
 	}
@@ -489,7 +489,7 @@ export function cleanupGrantResidue(): { revoked: number; retained: number } {
 			// Malformed line: skip it; the rewrite below drops it.
 		}
 	}
-	const pending = [...latest.values()].filter((entry) => entry.event === "grant");
+	const pending = [...latest.values()].filter(entry => entry.event === "grant");
 	if (pending.length === 0) return { revoked: 0, retained: 0 };
 	const api = win32Sync();
 	const worldSid = allocBytes(abi.SECURITY_MAX_SID_SIZE);
@@ -638,12 +638,7 @@ export function grantWrite(
  *   with the last capability grant; omit only for callers that never granted it.
  * @returns whether an ACE removal was attempted (false when the directory carries no DACL at all).
  */
-export function revokeWrite(
-	api: Win32Bindings,
-	path: string,
-	sidPtr: NativePtr,
-	worldSidPtr?: NativePtr,
-): boolean {
+export function revokeWrite(api: Win32Bindings, path: string, sidPtr: NativePtr, worldSidPtr?: NativePtr): boolean {
 	return withPathLock(api, path, () => {
 		const { oldAcl, descriptor } = readCurrentSecurity(api, path);
 		if (oldAcl === null) {

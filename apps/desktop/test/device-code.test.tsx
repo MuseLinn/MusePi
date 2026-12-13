@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import { t } from "@musepi/client-core";
+import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
 
 const roots: Root[] = [];
 let writes: string[] = [];

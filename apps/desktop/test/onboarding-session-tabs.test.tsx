@@ -1,11 +1,11 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import { DONE_KEY } from "@musepi/client-core/src/lib/onboarding";
 import { SESSION_TABS_CHANGED_EVENT, SESSION_TABS_ENABLED_KEY } from "@musepi/client-core/src/lib/session-tabs";
+import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 let root: Root;
 let host: HTMLDivElement;
@@ -58,7 +58,7 @@ describe("onboarding session tabs preference", () => {
 		showSessionTabsStep();
 
 		expect(host.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
-		expect(host.querySelector(".gui-obo-session-tabs")).not.toBeNull();
+		expect(host.querySelector(".gui-obo-session-tabs") === null).toBe(false);
 		closeOnboarding();
 
 		expect(localStorage.getItem(SESSION_TABS_ENABLED_KEY)).toBe("1");
@@ -92,7 +92,7 @@ describe("onboarding session tabs preference", () => {
 			expect(localStorage.getItem(SESSION_TABS_ENABLED_KEY)).toBe("0");
 			expect(changes).toBe(1);
 			expect(host.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
-			expect(host.querySelector(".gui-obo-session-tabs")).toBeNull();
+			expect(host.querySelector(".gui-obo-session-tabs") === null).toBe(true);
 			closeOnboarding();
 
 			act(() => {

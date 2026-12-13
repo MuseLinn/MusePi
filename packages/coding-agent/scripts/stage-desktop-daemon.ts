@@ -237,6 +237,7 @@ export async function stageDaemon(options: StageDaemonOptions): Promise<void> {
 		},
 	];
 	await fs.mkdir(options.outputDir, { recursive: true });
+	const clearedDestinations = new Set<string>();
 	await fs.copyFile(options.binaryPath, path.join(options.outputDir, path.basename(options.binaryPath)));
 	for (const tree of pluginTrees) {
 		// Staged trees are flat (`<destination>/<package>`): the runtime discovers
@@ -245,7 +246,12 @@ export async function stageDaemon(options: StageDaemonOptions): Promise<void> {
 		// source-layout concern, which is where they carry meaning.
 		const packages = pluginPackageDirs(tree.source);
 		if (packages.length === 0) throw new Error(`No bundled plugin packages found in ${tree.source}`);
-		await fs.rm(tree.destination, { recursive: true, force: true });
+		// Two source trees stage into `desktop-plugins`; clearing per tree
+		// would wipe the previous tree's packages. Clear each destination once.
+		if (!clearedDestinations.has(tree.destination)) {
+			await fs.rm(tree.destination, { recursive: true, force: true });
+			clearedDestinations.add(tree.destination);
+		}
 		for (const entry of packages) {
 			await stagePlugin(entry.dir, path.join(tree.destination, entry.name));
 		}

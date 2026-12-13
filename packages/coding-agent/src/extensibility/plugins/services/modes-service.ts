@@ -9,6 +9,7 @@
 
 import type { Context } from "@deepseek-ai/cordis";
 import { Service } from "@deepseek-ai/cordis";
+import { logger } from "@musepi/pi-utils";
 import type { ExtensionModeDefinition } from "../../extensions/types";
 import { pluginOf } from "./plugin-carrier";
 
@@ -20,8 +21,11 @@ export class ModesService extends Service {
 
 	/** Contribute one agent mode. */
 	register(mode: ExtensionModeDefinition): void {
+		// Record even a malformed row (missing id) with a warning: the
+		// collectors filter such rows per-mode instead of losing the whole
+		// extension load to one bad registration.
 		if (typeof mode?.id !== "string" || mode.id.length === 0) {
-			throw new TypeError("ctx.modes.register: mode.id is required");
+			logger.warn("ctx.modes.register: mode without a string id recorded and skipped by collectors", { mode });
 		}
 		pluginOf(this.ctx, "modes").modes.push(mode);
 	}

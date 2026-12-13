@@ -105,7 +105,7 @@ describe("interface follows the conversation", () => {
 
 	it("hands a coder chat back to the workbench", () => {
 		const base = { kind: "coder" as const, destinationId: "bot", laneRegistered: true, blocked: false };
-		expect(destinationForSelectedSession(base)).toBeNull();
+		expect(destinationForSelectedSession(base) === null).toBe(true);
 		expect(destinationForSelectedSession({ ...base, destinationId: null })).toBeUndefined();
 	});
 
@@ -197,16 +197,16 @@ describe("laneNameOf", () => {
 
 	it("trims and rejects a blank name", () => {
 		expect(laneNameOf({ agentRole: { id: "bot", name: "  Hagen  " } })).toBe("Hagen");
-		expect(laneNameOf({ agentRole: { id: "bot", name: "   " } })).toBeNull();
-		expect(laneNameOf({ agentRole: { id: "bot" } })).toBeNull();
+		expect(laneNameOf({ agentRole: { id: "bot", name: "   " } }) === null).toBe(true);
+		expect(laneNameOf({ agentRole: { id: "bot" } }) === null).toBe(true);
 	});
 
 	it("never names a non-bot row from its role", () => {
 		// A coder / subagent / advisor row's label is the session title, not the
 		// lane's agent name; inventing one here would rename real sessions.
-		expect(laneNameOf({ agentRole: { id: "coder", name: "助手" } })).toBeNull();
-		expect(laneNameOf({ agentRole: { id: "subagent", name: "sonic" } })).toBeNull();
-		expect(laneNameOf({})).toBeNull();
-		expect(laneNameOf(undefined)).toBeNull();
+		expect(laneNameOf({ agentRole: { id: "coder", name: "助手" } }) === null).toBe(true);
+		expect(laneNameOf({ agentRole: { id: "subagent", name: "sonic" } }) === null).toBe(true);
+		expect(laneNameOf({}) === null).toBe(true);
+		expect(laneNameOf(undefined) === null).toBe(true);
 	});
 });

@@ -12,9 +12,15 @@ import type { Context, Fiber } from "@deepseek-ai/cordis";
 import type { PresetPluginRow } from "../../presets/resolve";
 import type { EventBus } from "../../utils/event-bus";
 import type { Extension } from "../extensions/types";
-import { HOST_SERVICES, providedServices, type ServiceRegistry } from "./runtime/cordis-entry";
+import {
+	HOST_SERVICES,
+	isConstructorPlugin,
+	providedServices,
+	resolvePluginEntry,
+	type ServiceRegistry,
+} from "./runtime/cordis-entry";
 import { disposePluginPrimitives } from "./runtime/cordis-primitives";
-import { type MountContext, mountPlugin } from "./runtime/mount";
+import { importPluginEntry, type MountContext, mountPlugin } from "./runtime/mount";
 
 export interface MountedPresetPlugin {
 	fiber: Fiber;
@@ -113,6 +119,35 @@ export class CordisPresetRuntime {
 			const fiber = scope.plugin({
 				name: row.id ?? row.name,
 				apply: async ctx => {
+					// Import once so the entry's shape decides the track, like the
+					// dynamic runtime: a foreign `export default function (pi)`
+					// goes through Track B's adapter, a Cordis triple/class
+					// through Track A's mount. mountPlugin alone refuses bare
+					// factories, which silently emptied preset records.
+					const module = await importPluginEntry(entryPath, false);
+					const entry = resolvePluginEntry(module as never);
+					if (typeof entry === "function" && !isConstructorPlugin(entry)) {
+						const { bindExtensionEntry } = await import("../extensions/loader");
+						const bound = await bindExtensionEntry(
+							entryPath,
+							module,
+							this.#options.cwd,
+							this.#options.eventBus,
+							this.#options.runtime,
+							{ serviceRegistry: services(scope) },
+						);
+						if (!bound.extension) {
+							throw new Error(`${bound.code ?? "factory-threw"}: ${bound.error ?? "extension failed to bind"}`);
+						}
+						// Same lifetime as the Track A branch: disposing this row's
+						// fiber runs the bound extension's primitive cleanups.
+						const boundExtension = bound.extension;
+						ctx.effect(() => async () => {
+							await disposePluginPrimitives(boundExtension);
+						});
+						mountedRecord = { fiber, extension: boundExtension, row };
+						return;
+					}
 					const ownConfig = row.group !== true && !Array.isArray(row.config) ? row.config : undefined;
 					const mounted = await mountPlugin({
 						entryPath,
@@ -123,6 +158,7 @@ export class CordisPresetRuntime {
 						additionalInject: row.inject,
 						scopeTag: this.key,
 						mountContext: scope,
+						module,
 						readConfig: async path => {
 							const base = await this.#options.readConfig(path);
 							return { ...base, values: { ...base.values, ...(ownConfig ?? {}) } };

@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { filePreviewBuffers, type WorkspaceEntry } from "@musepi/client-core/src/lib/file-workspace";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { filePreviewBuffers, type WorkspaceEntry } from "@musepi/client-core/src/lib/file-workspace";
 import type { RpcClient } from "../src/lib/rpc";
 import { FilePane } from "../src/plugins/file-workspace/FilePane";
 
@@ -97,7 +97,7 @@ describe("FilePane symlinked directory rows", () => {
 		const dirRow = Array.from(
 			container.querySelectorAll<HTMLButtonElement>(".gui-filepane-dir .gui-filepane-row"),
 		).find(button => button.textContent?.includes("link-dir"));
-		expect(dirRow).toBeDefined();
+		expect(dirRow === undefined).toBe(false);
 		await act(async () => dirRow?.click());
 		await waitFor(() => container.textContent?.includes("child.md") === true);
 	});
@@ -108,7 +108,7 @@ describe("FilePane symlinked directory rows", () => {
 			button.textContent?.includes("link-out"),
 		);
 
-		expect(fileRow).toBeDefined();
+		expect(fileRow === undefined).toBe(false);
 		expect(fileRow?.closest("li")?.classList.contains("gui-filepane-dir")).toBe(false);
 		await act(async () => fileRow?.click());
 		expect(opens).toEqual(["link-out"]);

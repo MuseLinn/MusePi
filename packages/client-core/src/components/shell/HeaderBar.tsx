@@ -9,6 +9,7 @@ import {
 	LayoutDashboard,
 	LogOut,
 	MessageSquare,
+	MessagesSquare,
 	MoreHorizontal,
 	Package,
 	Palette,
@@ -38,6 +39,7 @@ import { BotManageSheet } from "../bot-manage/BotManageSheet";
 import { AccentToggle } from "./AccentToggle";
 import { HostManager } from "./HostManager";
 import { LanguageToggle } from "./LanguageToggle";
+import { MobileAgentIsland } from "./MobileAgentIsland";
 import { phaseLabel } from "./phase-label";
 import { type LaneIdentity, SessionsSheet } from "./SessionsSheet";
 import { laneOf } from "./session-lane";
@@ -425,7 +427,35 @@ export function HeaderBar({
 						</button>
 					)
 				)}
-				{canSwitch ? (
+				{/* Mobile seat of the agent island (same identity/notice/deck as
+				 * the desktop ChatView island — see MobileAgentIsland): the
+				 * capsule carries avatar + session title + live state, so the
+				 * plain title and cwd chip give way to it on a phone. The
+				 * capsule click only toggles its deck, so the session list
+				 * keeps its own button beside it (the desktop title button's
+				 * mobile seat, same canSwitch gate); the title morph targets
+				 * simply have no element on this surface. */}
+				{mobile ? (
+					<>
+						<MobileAgentIsland
+							client={client}
+							sessionId={focusedSessionId}
+							sessionTitle={title}
+							readOnly={readOnly}
+						/>
+						{canSwitch && (
+							<button
+								type="button"
+								className={iconClass(sheetOpen || nativeSheetOpen)}
+								onClick={openSessionList}
+								title={t("general.sessions")}
+								aria-label={t("general.sessions")}
+							>
+								<MessagesSquare size={14} />
+							</button>
+						)}
+					</>
+				) : canSwitch ? (
 					<button
 						type="button"
 						ref={titleBtnMorphRef}
@@ -446,7 +476,7 @@ export function HeaderBar({
 						{title}
 					</span>
 				)}
-				{state?.cwd && (
+				{!mobile && state?.cwd && (
 					<span className="sh-cwd" title={state.cwd}>
 						{shortenPath(state.cwd)}
 					</span>
@@ -458,8 +488,10 @@ export function HeaderBar({
 						{t("shell.readOnly")}
 					</span>
 				)}
-				{state?.model && <span className="sh-chip sh-chip-meta">{state.model.name}</span>}
-				{thinkingText && <span className="sh-chip sh-chip-meta">{thinkingText}</span>}
+				{/* Model/thinking chips yield their width to the island capsule on
+				 * a phone; both facts stay live in the composer/session info. */}
+				{!mobile && state?.model && <span className="sh-chip sh-chip-meta">{state.model.name}</span>}
+				{!mobile && thinkingText && <span className="sh-chip sh-chip-meta">{thinkingText}</span>}
 				{pct != null && (
 					<span
 						className={pct > 80 ? "sh-gauge sh-gauge-warn" : "sh-gauge"}
@@ -471,7 +503,9 @@ export function HeaderBar({
 						<span className="sh-gauge-pct">{fmtPercent(pct)}</span>
 					</span>
 				)}
-				{state && state.participants.length > 0 && (
+				{/* The island avatar is the identity on a phone; the participant
+				 * stack would duplicate it at the width the capsule needs. */}
+				{!mobile && state && state.participants.length > 0 && (
 					<span className="sh-avatars">
 						{state.participants.map((p, i) => (
 							<span

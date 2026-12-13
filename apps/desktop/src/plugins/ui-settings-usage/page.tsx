@@ -1,12 +1,12 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t } from "@musepi/client-core";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
 import { BarChart, LineChart } from "@musepi/client-ui-charts/client";
 import { LoaderCircle as LoaderCircleIconData, RefreshCw as RefreshCwIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
-import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

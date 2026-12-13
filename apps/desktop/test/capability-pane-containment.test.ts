@@ -36,7 +36,7 @@ describe("capability pane entrance and fixed containing blocks", () => {
 
 	test("the pane entrance carries no fill mode", () => {
 		const body = ruleBody(css, ".gui-capability-pane--on");
-		expect(body).toBeDefined();
+		expect(body === undefined).toBe(false);
 		expect(body).toContain("animation: gui-capability-pane-in");
 		expect(body).not.toContain("both");
 		expect(body).not.toContain("forwards");

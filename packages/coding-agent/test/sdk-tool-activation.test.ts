@@ -1273,6 +1273,15 @@ describe("createAgentSession defaultInactive tool activation", () => {
 			...baseOptions(tempDir),
 			extensions: [registrationExtension],
 		});
+		// Bind the runtime actions (like every sibling case below): without
+		// initializeExtensions the action stubs stay live and unrelated
+		// session_start handlers (e.g. autoresearch's getActiveTools) throw
+		// not-initialized into the same error sink this test budget-restores on.
+		await initializeExtensions(session, {
+			reportSendError: vi.fn(),
+			reportRuntimeError: vi.fn(),
+			emitSessionStart: false,
+		});
 
 		try {
 			const originalSetPresentation = session.setActiveToolPresentation.bind(session);

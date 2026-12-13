@@ -1,9 +1,9 @@
 import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

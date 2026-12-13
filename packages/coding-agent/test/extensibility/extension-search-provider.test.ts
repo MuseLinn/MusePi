@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { Context } from "@deepseek-ai/cordis";
 import { loadExtensionFromFactory } from "@musepi/pi-coding-agent/extensibility/extensions/loader";
 import type { ExtensionRuntime, PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
+import { hostScope } from "@musepi/pi-coding-agent/extensibility/plugins/runtime/host-root";
 import { resolveProviderCandidates } from "@musepi/pi-coding-agent/web/search/provider";
 import type { SearchProvider } from "@musepi/pi-coding-agent/web/search/providers/base";
 import { getRegisteredSearchProvider, releaseSearchProviders } from "@musepi/pi-coding-agent/web/search/registry";
@@ -25,7 +25,10 @@ function stubProvider(): SearchProvider {
 }
 
 async function loadPlugin(factory: (pi: PluginAPI) => void, name = EXTENSION) {
-	const eventBus = new Context() as never;
+	// The bus must hang under the process root (hostScope), like the real
+	// runtime's default: root services are installed there, so a bare
+	// `new Context()` tree cannot inject any of them.
+	const eventBus = hostScope() as never;
 	const runtime = {
 		eventBus,
 		pendingProviderRegistrations: [],

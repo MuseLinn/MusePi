@@ -7,9 +7,9 @@ import "./happy-dom-shim";
  * header itself rather than once per card.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { FoldHead } from "@musepi/client-core/src/components/DockFold";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { FoldHead } from "@musepi/client-core/src/components/DockFold";
 
 const mounted = new Set<Root>();
 
@@ -73,7 +73,7 @@ describe("FoldHead", () => {
 
 	test("without a callback the header is not a control", async () => {
 		const head = await renderHead();
-		expect(head.getAttribute("role")).toBeNull();
+		expect(head.getAttribute("role") === null).toBe(true);
 		expect(head.hasAttribute("tabindex")).toBe(false);
 		expect(head.hasAttribute("aria-expanded")).toBe(false);
 		expect(head.classList.contains("gui-ask-card-head--toggle")).toBe(false);

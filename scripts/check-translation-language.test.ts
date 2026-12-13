@@ -19,7 +19,7 @@ describe("translation language sanity", () => {
 	});
 
 	test("a copied Chinese body is caught", () => {
-		const body = "# 命名\n\n这份文档说明命名约定。\n" + "每个控件只能有一个名字。\n".repeat(50);
+		const body = `# 命名\n\n这份文档说明命名约定。\n${"每个控件只能有一个名字。\n".repeat(50)}`;
 		expect(cjkRatio(body)).toBeGreaterThan(0.05);
 	});
 

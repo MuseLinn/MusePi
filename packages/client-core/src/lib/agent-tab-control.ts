@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { ManagedBrowserActivity } from "./electron";
 
 /** How long a tab stays marked as agent-controlled after its last operation.
  *  Between tool calls the agent is still holding the page — the pill must not

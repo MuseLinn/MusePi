@@ -36,7 +36,7 @@ const CASCADE = ["gui-base.css", "gui-workspace.css", "gui-chat.css"]
 
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
-const { TurnMapCanvas, TmInspector } = require("../src/components/TurnMapCanvas");
+const { TurnMapCanvas, TmInspector } = require("@musepi/client-ui-conversation/src/client/TurnMapCanvas");
 
 /** 方向是持久化偏好(`musepi.map.direction`)。几何断言要么显式钉住方向,
  *  要么对方向不敏感——这里两者都做:先清掉偏好回到纵向默认。 */
@@ -321,7 +321,7 @@ describe("连线表达方向(真实级联)", () => {
 		// 每条主线边一个箭头,且尖端朝下(指向子轮)。
 		expect(m.arrowGroups.length).toBe(mains.length);
 		for (const group of m.arrowGroups) {
-			expect(group.tip).not.toBeNull();
+			expect(group.tip === null).toBe(false);
 		}
 	});
 
@@ -391,8 +391,8 @@ describe("离路径的轮在页面上真的后退(真实级联)", () => {
 		);
 		const offCard = m.cards.find(c => c.off);
 		const liveCard = m.cards.find(c => !c.off);
-		expect(offCard).toBeDefined();
-		expect(liveCard).toBeDefined();
+		expect(offCard === undefined).toBe(false);
+		expect(liveCard === undefined).toBe(false);
 		// 淡显施加在卡的**内容**上,不是卡本身:卡面用更弱的底色与描边后退,
 		// 内容降到 0.42。卡自身的 opacity 保持 1,因为 opacity 会建立组,
 		// 组内的「旁支」标记就无法再以 1 显示(评审实测 1.45:1)。
@@ -408,8 +408,8 @@ describe("离路径的轮在页面上真的后退(真实级联)", () => {
 					: null,
 			};
 		});
-		expect(offContent.offPreview).not.toBeNull();
-		expect(offContent.livePreview).not.toBeNull();
+		expect(offContent.offPreview === null).toBe(false);
+		expect(offContent.livePreview === null).toBe(false);
 		expect(offContent.offPreview!).toBeLessThan(offContent.livePreview!);
 		// 「旁支」标记不跟着淡:它是这条规则存在的理由。
 		expect(offContent.offTag).toBe(1);
@@ -419,8 +419,8 @@ describe("离路径的轮在页面上真的后退(真实级联)", () => {
 
 		const offEdge = m.arrowGroups.find(g => g.off);
 		const liveEdge = m.arrowGroups.find(g => !g.off);
-		expect(offEdge).toBeDefined();
-		expect(liveEdge).toBeDefined();
+		expect(offEdge === undefined).toBe(false);
+		expect(liveEdge === undefined).toBe(false);
 		expect(offEdge!.opacity).toBeLessThan(liveEdge!.opacity);
 	});
 });
@@ -494,7 +494,7 @@ describe("没有嵌套滚动条(M80 溢出契约)", () => {
 			{ seatHeight: 240 },
 		);
 		const rows = m.inspectorRows!;
-		expect(rows).not.toBeNull();
+		expect(rows === null).toBe(false);
 		expect(rows.overflowY).toBe("auto");
 		expect(rows.overflowX).toBe("clip");
 		// 真的溢出了(所以纵向滚动有意义),且没有横向溢出。

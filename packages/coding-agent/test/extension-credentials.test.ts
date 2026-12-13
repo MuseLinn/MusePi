@@ -32,7 +32,7 @@ async function writeFixture(root: string, name: string, body: string): Promise<s
 	await Bun.write(
 		path.join(dir, "index.ts"),
 		`export const name = ${JSON.stringify(name)};
-export const inject = [] as const;
+export const inject = ["credentials"] as const;
 
 export async function apply(ctx: any): Promise<void> {
 	const record = async (fn: () => Promise<unknown>): Promise<void> => {
@@ -190,7 +190,7 @@ describe("ctx.credentials 扩展密文槽位", () => {
 		await Bun.write(
 			path.join(movedDir, "index.ts"),
 			`export const name = "cred-portable";
-export const inject = [] as const;
+export const inject = ["credentials"] as const;
 
 export async function apply(ctx: any): Promise<void> {
 	await Bun.write(process.env.PROBE_OUT!, JSON.stringify({ ok: await ctx.credentials.get("upstream") }));

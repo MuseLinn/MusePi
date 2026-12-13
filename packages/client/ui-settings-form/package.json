@@ -17,8 +17,6 @@
 		"@musepi/client-ui-composer": "workspace:*",
 		"@musepi/client-ui-conversation": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*",
-		"lucide": "^1.29.0",
-		"morphicons": "^1.7.1",
 		"@musepi/pi-wire": "workspace:*",
 		"react": "catalog:"
 	}

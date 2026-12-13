@@ -302,8 +302,10 @@ describe("ContextPanel managed browser integration", () => {
 			},
 			["managed-a"],
 		);
-		expect(document.querySelector('.gui-surface-tab img[src="https://example.test/favicon.png"]')).not.toBeNull();
-		expect(document.querySelector(".gui-surface-tab-agent")).not.toBeNull();
+		expect(document.querySelector('.gui-surface-tab img[src="https://example.test/favicon.png"]') === null).toBe(
+			false,
+		);
+		expect(document.querySelector(".gui-surface-tab-agent") === null).toBe(false);
 
 		act(() => void createTab("https://second.test", { tabId: "managed-b" }).catch(() => {}));
 		act(() => selectTab("managed-a"));
@@ -408,7 +410,7 @@ describe("ContextPanel managed browser integration", () => {
 	it("resolves openRequest to a managed browser tab instead of a placeholder", () => {
 		const { latest } = mountPanel({ browserOpenRequest: { url: "https://example.test", nonce: 1 } });
 		const managed = getHostState().tabs[0]!;
-		expect(managed).toBeDefined();
+		expect(managed === undefined).toBe(false);
 		expect(latest.current?.activeId).toBe(`browser::${managed.id}`);
 		expect(latest.current?.tabs[0]?.target).toBe(managed.id);
 	});
@@ -490,7 +492,7 @@ describe("ContextPanel browser projection regressions", () => {
 		for (let attempt = 0; attempt < 50 && !host.querySelector(".gui-pane-right"); attempt++) {
 			await act(async () => Bun.sleep(10));
 		}
-		expect(host.querySelector(".gui-pane-right")).not.toBeNull();
+		expect(host.querySelector(".gui-pane-right") === null).toBe(false);
 		click(host.querySelector(`.gui-pane-tool[aria-label="${t("settings.splitPanel")}"]`)!);
 		openAddMenu(0);
 		click(menuItem(t("project knowledge")));
@@ -499,7 +501,7 @@ describe("ContextPanel browser projection regressions", () => {
 		const managed = getHostState().tabs[0]!;
 		click(panelTabByText("notes"));
 		const browserRail = host.querySelector<HTMLButtonElement>(`.gui-right-rail-btn[aria-label="${t("browser")}"]`);
-		expect(browserRail).not.toBeNull();
+		expect(browserRail === null).toBe(false);
 		await act(async () => browserRail!.click());
 		const persisted = JSON.parse(localStorage.getItem(storageKey)!) as {
 			activeId: string | null;
@@ -649,7 +651,7 @@ describe("ContextPanel 子代理会话标签页", () => {
 		const { latest } = mountPanel({ agents: [scout] });
 		act(() => latest.current?.open({ surface: "agents", label: t("agents") }));
 		const row = panel().querySelector<HTMLButtonElement>(".ag-row");
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 
 		click(row!);
 		const opened = latest.current?.tabs.find(tab => tab.surface === "agent");
@@ -666,8 +668,8 @@ describe("ContextPanel 子代理会话标签页", () => {
 		expect(panel().textContent).toContain("OpenMausBotArtifacts");
 		// 类型是旁边的一枚标签，不是标题。
 		expect(panel().textContent).toContain("scout");
-		expect(panel().querySelector(".ag-drawer-body")).not.toBeNull();
-		expect(panel().querySelector(".ag-chat-input")).not.toBeNull();
+		expect(panel().querySelector(".ag-drawer-body") === null).toBe(false);
+		expect(panel().querySelector(".ag-chat-input") === null).toBe(false);
 		const fetchCall = calls.find(call => call.method === "agents.transcript");
 		expect(fetchCall?.params).toMatchObject({ agentId: "a1", fromByte: 0 });
 	});
@@ -702,7 +704,7 @@ describe("ContextPanel 子代理会话标签页", () => {
 		await flush();
 		act(() => latest.current?.open({ surface: "agents", label: t("agents") }));
 		const row = panel().querySelector<HTMLButtonElement>(".ag-row");
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		// 实例是行名与标签页标题；agent 定义名（sonic）只做类型标签。
 		expect(row?.textContent).toContain("ListExtensionDirs");
 		expect(row?.textContent).toContain("sonic");
@@ -727,7 +729,7 @@ describe("ContextPanel 子代理会话标签页", () => {
 		await flush();
 		// 名册行消失（daemon 重启 / 子代理已结束）不再等于空白：
 		// 标签页自带 agent id + 子会话 id，转录视图照常渲染。
-		expect(panel().querySelector(".ag-drawer-body")).not.toBeNull();
+		expect(panel().querySelector(".ag-drawer-body") === null).toBe(false);
 		expect(panel().textContent).toContain("gone-agent");
 		const fetchCall = calls.find(call => call.method === "agents.transcript");
 		expect(fetchCall?.params).toMatchObject({ agentId: "gone", fromByte: 0 });
@@ -735,7 +737,7 @@ describe("ContextPanel 子代理会话标签页", () => {
 		const openButton = [...panel().querySelectorAll<HTMLButtonElement>("button[aria-label]")].find(
 			button => button.getAttribute("aria-label") === t("general.openSubagentSession"),
 		);
-		expect(openButton).toBeDefined();
+		expect(openButton === undefined).toBe(false);
 
 		click(openButton!);
 		expect(opened).toEqual(["child-9"]);

@@ -64,8 +64,8 @@ describe("ChatView welcome scene right column", () => {
 		// rail are siblings, so the rail survives the welcome ⇄ chat swap.
 		const rail = host.querySelector(".gui-right-rail");
 		const scenes = host.querySelector(".gui-scenes");
-		expect(rail).not.toBeNull();
-		expect(scenes).not.toBeNull();
+		expect(rail === null).toBe(false);
+		expect(scenes === null).toBe(false);
 		expect(rail?.parentElement).toBe(scenes?.parentElement);
 
 		// Session-scoped launchers are not offered before a session exists.

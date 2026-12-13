@@ -538,7 +538,7 @@
 
 .gui-voice-call-bars i {
 	width: 3px;
-	border-radius: 2px;
+	border-radius: var(--radius-xs);
 	background: var(--color-accent);
 	height: 5px;
 }
@@ -875,6 +875,7 @@
 	min-height: 180px;
 	max-height: 340px;
 	overflow-y: auto;
+	overflow-x: clip;
 }
 
 .gui-dictation-history-search {

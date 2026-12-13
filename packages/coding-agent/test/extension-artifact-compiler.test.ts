@@ -34,7 +34,7 @@ describe("extension slot components", () => {
 		const entry = path.join(dir, "index.ts");
 		await writeFile(
 			entry,
-			`export default function (pi: any): void { pi.registerComponent({ slot: "main.capability", moduleUrl: "./page.tsx" }); }`,
+			`export default function (pi: any): void { pi.registerComponent({ slot: "main", moduleUrl: "./page.tsx" }); }`,
 		);
 		await writeFile(
 			path.join(dir, "page.tsx"),
@@ -83,7 +83,7 @@ describe("extension slot components", () => {
 		const entry = path.join(dir, "index.ts");
 		await writeFile(
 			entry,
-			`export default function (pi: any): void { pi.registerComponent({ slot: "main.capability", moduleUrl: "./page.tsx" }); }`,
+			`export default function (pi: any): void { pi.registerComponent({ slot: "main", moduleUrl: "./page.tsx" }); }`,
 		);
 		await writeFile(
 			path.join(dir, "page.tsx"),

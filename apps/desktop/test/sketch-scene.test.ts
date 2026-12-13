@@ -41,7 +41,7 @@ describe("serializeScene", () => {
 			strokes: [{ id: 7, tool: "text", color: "#000", size: 4, points: [20, 30], text: "hi" }],
 		};
 		const back = parseSketchScene(legacy);
-		expect(back).not.toBeNull();
+		expect(back === null).toBe(false);
 		expect(back?.strokes).toHaveLength(1);
 		expect(back?.strokes[0].points).toHaveLength(4);
 		expect(back?.strokes[0].points[0]).toBe(20);
@@ -80,7 +80,7 @@ describe("serializeScene", () => {
 describe("parseSketchScene", () => {
 	test("rejects junk instead of throwing", () => {
 		for (const bad of [null, undefined, 0, "scene", [], {}, { v: 2, w: 1, h: 1, strokes: [] }]) {
-			expect(parseSketchScene(bad)).toBeNull();
+			expect(parseSketchScene(bad) === null).toBe(true);
 		}
 	});
 

@@ -74,14 +74,14 @@ describe("ProjectDialog", () => {
 		// The create flow opens the dialog first; the primary folder is picked
 		// inside it and fills the empty name.
 		const primary = document.querySelector<HTMLButtonElement>(".gui-new-project-path");
-		expect(primary).not.toBeNull();
+		expect(primary === null).toBe(false);
 		await act(async () => primary?.click());
 		await flush();
 		const nameInput = document.querySelector<HTMLInputElement>(".gui-project-dialog input.gui-input");
 		expect(nameInput?.value).toBe("new");
 
 		const add = document.querySelector<HTMLButtonElement>(".gui-directory-editor-footer button");
-		expect(add).not.toBeNull();
+		expect(add === null).toBe(false);
 		await act(async () => add?.click());
 		await flush();
 		expect(document.body.textContent).toContain("/work/shared");
@@ -95,7 +95,7 @@ describe("ProjectDialog", () => {
 			method: "workspace.create",
 			params: { root: "/work/new", name: "new", additionalDirs: ["/work/shared"] },
 		});
-		expect(saved).not.toBeNull();
+		expect(saved === null).toBe(false);
 	});
 
 	it("stages a primary swap and saves it before the directory update", async () => {
@@ -130,7 +130,7 @@ describe("ProjectDialog", () => {
 		);
 
 		const promote = document.querySelector<HTMLButtonElement>(".gui-directory-row-actions button");
-		expect(promote).not.toBeNull();
+		expect(promote === null).toBe(false);
 		await act(async () => promote?.click());
 		await flush(2);
 
@@ -174,7 +174,7 @@ describe("ProjectDialog", () => {
 		await flush();
 
 		const input = document.querySelector<HTMLInputElement>(".gui-project-dialog input.gui-input");
-		expect(input).not.toBeNull();
+		expect(input === null).toBe(false);
 		await act(async () => {
 			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "renamed");
 			const propsKey = Object.keys(input!).find(key => key.startsWith("__reactProps$"));
@@ -186,7 +186,7 @@ describe("ProjectDialog", () => {
 		});
 		await flush(2);
 
-		expect(document.querySelector(".gui-directory-row--missing")).not.toBeNull();
+		expect(document.querySelector(".gui-directory-row--missing") === null).toBe(false);
 		const save = document.querySelector<HTMLButtonElement>(".gui-project-dialog .gui-btn-primary");
 		expect(save?.disabled).toBe(true);
 	});

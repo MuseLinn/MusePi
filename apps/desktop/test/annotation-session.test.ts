@@ -105,14 +105,14 @@ describe("annotation session", () => {
 				return null;
 			},
 		});
-		expect(await runAnnotationSession({ host, theme, labels })).toBeNull();
+		expect((await runAnnotationSession({ host, theme, labels })) === null).toBe(true);
 		expect(captures).toBe(0);
 	});
 
 	test("半合法 payload 被丢弃并拆除 overlay", async () => {
 		const { host, calls } = createHost({ overlayResult: { id: "x", elements: "not-an-array" } });
 		const result = await runAnnotationSession({ host, theme, labels });
-		expect(result).toBeNull();
+		expect(result === null).toBe(true);
 		expect(calls.some(call => call.code.includes("data-musepi-annotation"))).toBe(true);
 	});
 
@@ -129,7 +129,7 @@ describe("annotation session", () => {
 			expect(result?.payload.elements).toHaveLength(1);
 			expect(result?.payload.regions).toHaveLength(1);
 			expect(result?.payload.strokes).toHaveLength(1);
-			expect(result?.screenshot).toBeNull();
+			expect(result?.screenshot === null).toBe(true);
 		} finally {
 			getContext?.mockRestore();
 		}
@@ -144,14 +144,14 @@ describe("annotation session", () => {
 		});
 		const result = await runAnnotationSession({ host, theme, labels });
 		expect(result?.payload.id).toBe("annotation-1");
-		expect(result?.screenshot).toBeNull();
+		expect(result?.screenshot === null).toBe(true);
 	});
 
 	test("捕获返回空时标注幸存,截图为 null", async () => {
 		const { host } = createHost({ overlayResult: validPayload, capturePage: async () => null });
 		const result = await runAnnotationSession({ host, theme, labels });
 		expect(result?.payload.id).toBe("annotation-1");
-		expect(result?.screenshot).toBeNull();
+		expect(result?.screenshot === null).toBe(true);
 	});
 
 	test("跳过截图时不触发页面捕获", async () => {
@@ -161,7 +161,7 @@ describe("annotation session", () => {
 			capturePage,
 		});
 		const result = await runAnnotationSession({ host, theme, labels });
-		expect(result?.screenshot).toBeNull();
+		expect(result?.screenshot === null).toBe(true);
 		expect(capturePage).not.toHaveBeenCalled();
 	});
 

@@ -33,6 +33,9 @@ async function fixture(): Promise<{ repoRoot: string; outputDir: string; binaryP
 	for (const [root, name] of [
 		["packages/coding-agent/src/plugins", "daemon-plugin"],
 		["apps/desktop/src/plugins", "desktop-plugin"],
+		// The promoted client packages stage from packages/client as a third
+		// tree; the fixture needs a member or staging refuses the empty tree.
+		["packages/client", "client-plugin"],
 	] as const) {
 		const pluginDir = path.join(repoRoot, root, name);
 		await Bun.write(

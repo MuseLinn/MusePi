@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
+import { type AskAnswer, AskCard, type AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { type AskAnswer, AskCard, type AskRequest } from "@musepi/client-core/src/components/AskCard";
 
 /**
  * Ask-card parity gaps vs the TUI selector/dialog: caller helpText renders

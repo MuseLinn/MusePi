@@ -98,7 +98,7 @@ describe("holdOrDoubleTap mode", () => {
 		expect(machine.handle("release", 120)).toBe("pending");
 		expect(machine.handleTimeout(300)).toBeNull(); // gap not yet elapsed
 		expect(machine.handleTimeout(500)).toBe("stop");
-		expect(machine.handle("release", 600)).toBeNull();
+		expect(machine.handle("release", 600) === null).toBe(true);
 	});
 
 	test("second press held long stops on its release instead of locking", () => {

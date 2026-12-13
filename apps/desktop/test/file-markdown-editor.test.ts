@@ -14,9 +14,9 @@ describe("Markdown visual editor image resolution", () => {
 	});
 
 	it("keeps remote data out of the filesystem bridge and rejects transient blobs", () => {
-		expect(markdownImagePath("/workspace/guide.md", "https://example.com/cover.png")).toBeNull();
-		expect(markdownImagePath("/workspace/guide.md", "data:image/png;base64,AA==")).toBeNull();
-		expect(markdownImagePath("/workspace/guide.md", "blob:local-draft")).toBeNull();
+		expect(markdownImagePath("/workspace/guide.md", "https://example.com/cover.png") === null).toBe(true);
+		expect(markdownImagePath("/workspace/guide.md", "data:image/png;base64,AA==") === null).toBe(true);
+		expect(markdownImagePath("/workspace/guide.md", "blob:local-draft") === null).toBe(true);
 	});
 });
 

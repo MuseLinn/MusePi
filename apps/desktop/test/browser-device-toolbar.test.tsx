@@ -63,7 +63,7 @@ function option(label: string): HTMLButtonElement {
 describe("BrowserDeviceToolbar compact state", () => {
 	it("renders nothing at all while hidden", () => {
 		renderToolbar(false, [], false);
-		expect(host.querySelector(".gui-browser-toolbar")).toBeNull();
+		expect(host.querySelector(".gui-browser-toolbar") === null).toBe(true);
 		expect(host.textContent?.trim()).toBe("");
 	});
 
@@ -71,7 +71,7 @@ describe("BrowserDeviceToolbar compact state", () => {
 		renderToolbar();
 		expect(trigger("gui-browser-toolbar-preset").textContent).toContain(t("tools.browserViewportPhone"));
 		expect(trigger("gui-browser-toolbar-background").textContent).toContain(t("tools.browserBackgroundAuto"));
-		expect(host.querySelector(".gui-browser-toolbar-toggle")).toBeNull();
+		expect(host.querySelector(".gui-browser-toolbar-toggle") === null).toBe(true);
 	});
 });
 
@@ -93,7 +93,7 @@ describe("BrowserDeviceToolbar disabled state", () => {
 		const preset = trigger("gui-browser-toolbar-preset");
 		act(() => preset.click());
 		press(preset, "Enter");
-		expect(document.querySelector(".gui-select-menu")).toBeNull();
+		expect(document.querySelector(".gui-select-menu") === null).toBe(true);
 		expect(calls).toEqual([]);
 	});
 
@@ -102,7 +102,7 @@ describe("BrowserDeviceToolbar disabled state", () => {
 		const scale = trigger("gui-browser-toolbar-scale");
 		act(() => scale.click());
 		const selected = option("50%");
-		expect(selected).not.toBeNull();
+		expect(selected === null).toBe(false);
 		renderToolbar(true, calls);
 		act(() => selected!.click());
 		expect(calls).toEqual([]);
@@ -114,7 +114,7 @@ describe("BrowserDeviceToolbar disabled state", () => {
 		const calls = renderToolbar();
 		const scale = trigger("gui-browser-toolbar-scale");
 		act(() => scale.click());
-		expect(document.querySelector(".gui-select-menu")).not.toBeNull();
+		expect(document.querySelector(".gui-select-menu") === null).toBe(false);
 		press(scale, "ArrowDown");
 		renderToolbar(true, calls);
 		press(scale, "Enter");

@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { setLocale } from "@musepi/client-core";
 import type { BunPlugin } from "bun";
-import puppeteer, { type Browser, type Page } from "puppeteer-core";
+import puppeteer, { type Browser, type CDPSession, type Page } from "puppeteer-core";
 import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/tools/browser/launch";
 
 setLocale("zh-CN");
@@ -82,10 +82,20 @@ const ROOT_STYLE = `:root{
 
 let browser: Browser;
 let page: Page;
+let mediaSession: CDPSession | undefined;
 let pageErrors: string[] = [];
 
 beforeAll(async () => {
-	browser = await puppeteer.launch({ executablePath, headless: true });
+	// Headed whenever a display exists (CI wraps this job in xvfb-run):
+	// Linux headless Chrome has no pointer device, so it reports
+	// (hover: none) and no CDP pin in open() flips that — `setEmulatedMedia`
+	// has no hover feature (measured on Linux Chrome: the call applies
+	// prefers-* features and silently drops hover/pointer) and
+	// touch-emulation-off only helps where a fallback device exists.
+	// Headed Chrome under Xvfb sees a real X pointer and reports
+	// (hover: hover) natively (measured). No DISPLAY (Windows/macOS dev,
+	// local runs) keeps the usual headless launch.
+	browser = await puppeteer.launch({ executablePath, headless: !process.env.DISPLAY });
 }, 60_000);
 
 afterAll(async () => {
@@ -99,6 +109,39 @@ async function open(shape: "linear" | "nested", turns = 3): Promise<void> {
 	if (page) await page.close().catch(() => {});
 	page = await browser.newPage();
 	await page.setViewport({ width: 1100, height: 800, deviceScaleFactor: 1 });
+	// Pin a desktop pointer environment. Headless Chrome's default media
+	// varies by host: with no pointing device attached (CI runners) it
+	// reports `(hover: none)` / `(pointer: coarse)`, and the touch block in
+	// gui-workspace.css then rightly keeps the action strip visible and
+	// clickable — the P1-4 hidden-state assertions read opacity "1" and a
+	// button hit there. That contract is a MOUSE contract (hover reveals,
+	// resting state intercepts nothing), so the fixture pins the desktop
+	// media instead of inheriting whatever the runner defaults to.
+	//
+	// The pins below flip the media only where Chrome has a fallback pointer
+	// device (Windows headless does — measured from a touch preset); on
+	// Linux the headed launch in beforeAll is what provides the device.
+	// Detaching the media session discards the `setEmulatedMedia` override —
+	// the hover-card-geometry fixture keeps its session attached for the
+	// same reason — so this session lives until the page is closed. The
+	// P1-4 cases assert the pinned values before measuring, so a future
+	// runner where the pin silently stops working fails on the environment
+	// line instead of the opacity line.
+	await page.emulate({
+		viewport: { width: 1100, height: 800, deviceScaleFactor: 1, isMobile: false, hasTouch: false },
+		userAgent:
+			"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+	});
+	mediaSession = await page.createCDPSession();
+	await mediaSession.send("Emulation.setTouchEmulationEnabled", { enabled: false }).catch(() => {});
+	await mediaSession
+		.send("Emulation.setEmulatedMedia", {
+			features: [
+				{ name: "hover", value: "hover" },
+				{ name: "pointer", value: "fine" },
+			],
+		})
+		.catch(() => {});
 	pageErrors = [];
 	page.on("pageerror", (error: unknown) => pageErrors.push(String(error)));
 	await page.setContent(
@@ -339,7 +382,7 @@ describe("P1-2 — keyboard traversal is reachable and works", () => {
 			}
 			return null;
 		});
-		expect(blank).not.toBeNull();
+		expect(blank === null).toBe(false);
 		// Drag DOWNWARD: the world moves down, so the tail leaves the viewport
 		// through the bottom edge. (Dragging up moves the tail further into view.)
 		await page.mouse.move(blank!.x, blank!.y);
@@ -389,7 +432,7 @@ describe("P1-2 — keyboard traversal is reachable and works", () => {
 				},
 			};
 		});
-		expect(fit).not.toBeNull();
+		expect(fit === null).toBe(false);
 		expect(fit!.turn).toBe("30");
 		expect(fit!.inside).toBe(true);
 	});
@@ -398,6 +441,15 @@ describe("P1-2 — keyboard traversal is reachable and works", () => {
 describe("P1-4 — hidden actions do not intercept clicks", () => {
 	test("with the pointer away, a point over the actions area resolves to the card", async () => {
 		await open("linear");
+		// Environment self-check: the desktop pin in open() must actually hold
+		// on this runner; if the media flipped back to touch values the
+		// assertions below would blame the CSS for the harness's doing.
+		const media = await page.evaluate(() => ({
+			hoverHover: matchMedia("(hover: hover)").matches,
+			pointerFine: matchMedia("(pointer: fine)").matches,
+		}));
+		expect(media.hoverHover).toBe(true);
+		expect(media.pointerFine).toBe(true);
 		const probe = await page.evaluate(() => {
 			const card = document.querySelector<HTMLElement>(".tm-node")!;
 			const actions = card.querySelector<HTMLElement>(".tm-card-actions")!;
@@ -421,6 +473,12 @@ describe("P1-4 — hidden actions do not intercept clicks", () => {
 
 	test("a pointer press on a hidden action's centre reaches the card, not the button", async () => {
 		await open("linear");
+		const media = await page.evaluate(() => ({
+			hoverHover: matchMedia("(hover: hover)").matches,
+			pointerFine: matchMedia("(pointer: fine)").matches,
+		}));
+		expect(media.hoverHover).toBe(true);
+		expect(media.pointerFine).toBe(true);
 		// Aim at a SPECIFIC button's centre. The strip's own centre is the 2px gap
 		// between buttons, so a click there resolves to the strip and lands on the
 		// card whether or not the buttons intercept — a guard that cannot fail.
@@ -502,7 +560,7 @@ describe("P2-1 — the off-path tag is legible", () => {
 			const rect = tag.getBoundingClientRect();
 			return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 		});
-		expect(box).not.toBeNull();
+		expect(box === null).toBe(false);
 		const px = await pixels();
 		// Text is the darkest cluster inside the pill; the pill surface is the
 		// lighter cluster. Sample both from the real pixels.

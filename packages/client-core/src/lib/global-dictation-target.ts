@@ -1,3 +1,10 @@
+import type { ElectronAPI } from "./electron";
+
+/** The desktop bridge, or null in a plain browser (peer web never has one). */
+function electronApi(): ElectronAPI | undefined {
+	return (window as unknown as { electronAPI?: ElectronAPI }).electronAPI;
+}
+
 interface DictationTarget {
 	dom: HTMLElement;
 	toggle: () => void;
@@ -12,7 +19,7 @@ function isFocused(target: DictationTarget): boolean {
 }
 
 function syncState(): void {
-	const api = window.electronAPI?.dictationTarget;
+	const api = electronApi()?.dictationTarget;
 	if (!api) return;
 	const state = {
 		focused: [...targets].some(isFocused),
@@ -29,7 +36,7 @@ function stopListening(): void {
 
 function ensureListening(): void {
 	if (unsubscribe || targets.size === 0) return;
-	const api = window.electronAPI?.dictationTarget;
+	const api = electronApi()?.dictationTarget;
 	if (!api) return;
 	unsubscribe = api.onToggle(() => {
 		const target = [...targets].find(entry => entry.isActive()) ?? [...targets].find(isFocused);
@@ -43,7 +50,7 @@ export function registerGlobalDictationTarget(
 	toggle: () => void,
 	isActive: () => boolean,
 ): () => void {
-	if (!window.electronAPI?.dictationTarget) return () => {};
+	if (!electronApi()?.dictationTarget) return () => {};
 	const target = { dom, toggle, isActive };
 	targets.add(target);
 	ensureListening();

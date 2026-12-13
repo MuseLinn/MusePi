@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
+import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
 import type { RpcClient } from "../src/lib/rpc";
 
 // Source marks: Kimi Code and Codex are real product brands, so the picker
@@ -131,7 +131,7 @@ describe("import source marks", () => {
 		const unknown = pickerGlyph("mystery").querySelector("svg");
 		expect(unknown?.getAttribute("fill")).toBe("none");
 		expect(unknown?.getAttribute("stroke")).toBe("currentColor");
-		expect(unknown?.querySelector("path")?.getAttribute("d")).not.toBeNull();
+		expect(unknown?.querySelector("path")?.getAttribute("d") === null).toBe(false);
 	});
 
 	test("uses the same brand marks in the scanned result group headers", async () => {

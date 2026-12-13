@@ -5,16 +5,11 @@ import {
 	SpotlightCard,
 	type TranslationKey,
 	t,
-	tLoose,
 } from "@musepi/client-core";
+import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
 import "@musepi/client-ui-composer/src/i18n-companion-style";
-import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
-import { Switch } from "@musepi/client-ui-settings-form";
-import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
-import { BuiltinCompanionArt, SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import {
 	artFormatForPackage,
 	BUILTIN_AORA_ART_ID,
@@ -46,12 +41,16 @@ import {
 // The card previews (BuiltinCompanionArt's gloss/accessory) still read the
 // decor record; the EDITING controls moved to general.tsx CompanionDecorSection.
 import { type CompanionDecor, companionDecor } from "@musepi/client-core/src/lib/companion-decor";
+import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
+import { BuiltinCompanionArt, SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
 
 /** Style picker: the mode gate that decides which creation paths the
  *  appearance section offers. */
 const COMPANION_STYLE_SEGMENTS: SegmentedOption<CompanionArtFormat>[] = [
-	{ value: "vector", label: tLoose("settings.petStyleVector") },
-	{ value: "sprite", label: tLoose("settings.petStyleSprite") },
+	{ value: "vector", label: t("settings.petStyleVector") },
+	{ value: "sprite", label: t("settings.petStyleSprite") },
 ];
 
 /** Agent companion (伙伴): master switch + display mode
@@ -772,11 +771,11 @@ export default function PetSettingsPage(): ReactNode {
 					<>
 						<div className="gui-settings-row">
 							<div>
-								<div className="gui-settings-row-label">{tLoose("settings.petStyle")}</div>
-								<div className="gui-settings-row-desc">{tLoose("settings.petStyleDescription")}</div>
+								<div className="gui-settings-row-label">{t("settings.petStyle")}</div>
+								<div className="gui-settings-row-desc">{t("settings.petStyleDescription")}</div>
 							</div>
 							<Segmented
-								ariaLabel={tLoose("settings.petStyle")}
+								ariaLabel={t("settings.petStyle")}
 								value={style}
 								options={COMPANION_STYLE_SEGMENTS}
 								onChange={mode => pickStyle(mode)}

@@ -1,5 +1,10 @@
 import { HookEditorComponent, HookInputComponent, HookSelectorComponent } from "./modes/components";
 
+// Cordis Context augmentations (plugin services + domain events): types-only
+// modules, pulled in here so any consumer importing the package root sees
+// `ctx.tools` / `ctx.on('session_start', …)` typed on the real Context.
+import "./extensibility/plugins/services/context-services";
+
 // Core session management
 
 export * as zod from "@musepi/musepi-type/zod";

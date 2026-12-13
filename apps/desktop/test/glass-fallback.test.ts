@@ -40,14 +40,14 @@ describe("dialog cards wear the shared pane material, not hand-rolled blur", () 
 	// mounts the shared `.gui-liquid-glass` material and keeps only its
 	// own layout in its rule.
 	const jsxSurfaces: Array<[string, string]> = [
-		["apps/desktop/src/components/TaskModal.tsx", "gui-task-modal-card gui-liquid-glass"],
+		["apps/desktop/src/plugins/board-page/TaskModal.tsx", "gui-task-modal-card gui-liquid-glass"],
 		["apps/desktop/src/plugins/board-page/BoardPage.tsx", "gui-board-focus-card gui-liquid-glass"],
-		["apps/desktop/src/components/OnboardingOverlay.tsx", "gui-onboarding-card gui-liquid-glass"],
-		["apps/desktop/src/components/AnnouncementOverlay.tsx", "gui-onboarding-card gui-liquid-glass"],
-		["apps/desktop/src/components/UpdateToast.tsx", "gui-update-toast-pane gui-liquid-glass"],
-		["apps/desktop/src/components/AskCard.tsx", "gui-ask-card gui-liquid-glass"],
-		["apps/desktop/src/components/ApprovalCard.tsx", "gui-ask-card gui-liquid-glass"],
-		["apps/desktop/src/components/SecretCard.tsx", "gui-ask-card gui-liquid-glass"],
+		["packages/client/ui-composer/src/composer/OnboardingOverlay.tsx", "gui-onboarding-card gui-liquid-glass"],
+		["packages/client/ui-layout/src/client/AnnouncementOverlay.tsx", "gui-onboarding-card gui-liquid-glass"],
+		["packages/client/ui-layout/src/client/UpdateToast.tsx", "gui-update-toast-pane gui-liquid-glass"],
+		["packages/client-core/src/components/AskCard.tsx", "gui-ask-card gui-liquid-glass"],
+		["packages/client-core/src/components/ApprovalCard.tsx", "gui-ask-card gui-liquid-glass"],
+		["packages/client-core/src/components/SecretCard.tsx", "gui-ask-card gui-liquid-glass"],
 	];
 
 	test("each migrated surface mounts the shared material class", () => {
@@ -121,7 +121,7 @@ describe("no-backdrop-filter fallback", () => {
 		// while pending; an animated beam around the card was our divergent
 		// mechanism (and animated paint on the pane's wrapper). The glow is
 		// now a shadow-token swap on the approval marker class.
-		const card = read("apps/desktop/src/components/ApprovalCard.tsx");
+		const card = read("packages/client-core/src/components/ApprovalCard.tsx");
 		expect(card).not.toContain("BorderBeam");
 		const composerCss = read("apps/desktop/src/styles/gui-composer.css");
 		const at = composerCss.indexOf(".gui-approval-card {");

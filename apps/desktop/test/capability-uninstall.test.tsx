@@ -119,22 +119,22 @@ describe("能力中心卸载确认弹窗 — 层级与类名契约", () => {
 
 		// 点开卡片 → 详情抽屉（body 级 portal）。
 		const card = document.querySelector<HTMLElement>(".gui-cap-card");
-		expect(card).not.toBeNull();
+		expect(card === null).toBe(false);
 		await act(async () => {
 			card!.click();
 		});
 		const drawerRoot = document.querySelector<HTMLElement>(".gui-cap-drawer-root");
-		expect(drawerRoot).not.toBeNull();
+		expect(drawerRoot === null).toBe(false);
 
 		// 抽屉里点「卸载」→ 确认框出现。
 		const deleteBtn = document.querySelector<HTMLElement>(".gui-cap-drawer-delete");
-		expect(deleteBtn).not.toBeNull();
+		expect(deleteBtn === null).toBe(false);
 		await act(async () => {
 			deleteBtn!.click();
 		});
 
 		const backdrop = document.querySelector<HTMLElement>(".gui-dialog-backdrop");
-		expect(backdrop).not.toBeNull();
+		expect(backdrop === null).toBe(false);
 		// 层级契约：确认框直接挂 document.body（与 DialogFrame/抽屉同一
 		// 层），同 z-3000 时由 DOM 序决定先后 —— 后打开的确认框必须排在
 		// 先打开的抽屉之后，才能画在抽屉上面、收到点击。
@@ -161,14 +161,14 @@ describe("能力中心卸载确认弹窗 — 层级与类名契约", () => {
 		});
 
 		const cancelBtn = document.querySelector<HTMLElement>(".gui-dialog-backdrop .gui-btn:not(.gui-btn-primary)");
-		expect(cancelBtn).not.toBeNull();
+		expect(cancelBtn === null).toBe(false);
 		await act(async () => {
 			cancelBtn!.click();
 		});
 		await sleep(250); // 确认框 180ms 退出动画后才解析 promise
 
 		expect(callsOf(requestSpy, "skills.delete")).toHaveLength(0);
-		expect(document.querySelector(".gui-cap-drawer-root")).not.toBeNull();
+		expect(document.querySelector(".gui-cap-drawer-root") === null).toBe(false);
 
 		await unmount();
 		document.querySelector(".gui-dialog-backdrop")?.remove();
@@ -189,8 +189,8 @@ describe("能力中心卸载确认弹窗 — 层级与类名契约", () => {
 		});
 		await sleep(250);
 
-		expect(document.querySelector(".gui-dialog-backdrop")).toBeNull();
-		expect(document.querySelector(".gui-cap-drawer-root")).not.toBeNull();
+		expect(document.querySelector(".gui-dialog-backdrop") === null).toBe(true);
+		expect(document.querySelector(".gui-cap-drawer-root") === null).toBe(false);
 		await unmount();
 	});
 });
@@ -207,7 +207,7 @@ describe("能力中心卸载 — 确认回调真实触发卸载 RPC 并刷新列
 		});
 
 		const okBtn = document.querySelector<HTMLElement>(".gui-dialog-backdrop .gui-btn-primary");
-		expect(okBtn).not.toBeNull();
+		expect(okBtn === null).toBe(false);
 		await act(async () => {
 			okBtn!.click();
 		});
@@ -220,7 +220,7 @@ describe("能力中心卸载 — 确认回调真实触发卸载 RPC 并刷新列
 		// 列表刷新契约：卸载成功后重拉 skills.list（挂载时 1 次 + 刷新 1 次）。
 		expect(callsOf(requestSpy, "skills.list").length).toBeGreaterThanOrEqual(2);
 		// 抽屉随卸载成功关闭。
-		expect(document.querySelector(".gui-cap-drawer-root")).toBeNull();
+		expect(document.querySelector(".gui-cap-drawer-root") === null).toBe(true);
 
 		await unmount();
 	});
@@ -265,7 +265,7 @@ describe("prompt-dialog — prompt 与 confirm 的样式分化契约", () => {
 			document.querySelector<HTMLElement>(".probe-prompt")!.click();
 		});
 		const dialog = document.querySelector<HTMLElement>(".gui-dialog");
-		expect(dialog).not.toBeNull();
+		expect(dialog === null).toBe(false);
 		expect(dialog!.classList.contains("gui-dialog--prompt")).toBe(true);
 		expect(dialog!.closest(".gui-dialog-backdrop")?.parentElement).toBe(document.body);
 
@@ -274,7 +274,7 @@ describe("prompt-dialog — prompt 与 confirm 的样式分化契约", () => {
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		});
 		await sleep(250);
-		expect(result).toBeNull();
+		expect(result === null).toBe(true);
 
 		await act(async () => {
 			root.unmount();

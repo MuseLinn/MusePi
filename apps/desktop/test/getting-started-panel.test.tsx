@@ -141,7 +141,7 @@ describe("GettingStartedPanel", () => {
 		// the panel subtree.
 		const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
 		expect(items).toHaveLength(2);
-		expect(items[0]?.closest(".gui-getting-started-panel")).toBeNull();
+		expect(items[0]?.closest(".gui-getting-started-panel") === null).toBe(true);
 		await act(async () => items[0]?.click());
 		expect(readGettingStarted().done).toEqual([]);
 		expect(readGettingStarted().doneAt).toEqual({});
@@ -196,7 +196,7 @@ describe("GettingStartedPanel", () => {
 			probed: [],
 		});
 		const host = await mount(panel());
-		expect(host.querySelector(".gui-getting-started-hero-try")).toBeNull();
+		expect(host.querySelector(".gui-getting-started-hero-try") === null).toBe(true);
 		expect(host.querySelector(".gui-getting-started-hero-blurb")?.textContent?.trim()).not.toBe("");
 		expect(pendingGettingStartedCount(readGettingStarted())).toBe(0);
 	});

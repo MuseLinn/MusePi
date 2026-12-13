@@ -107,15 +107,15 @@ describe("keyboard and containment", () => {
 		expect(sections).toHaveLength(1);
 		for (const section of sections) {
 			const id = section.getAttribute("aria-labelledby");
-			expect(id).not.toBeNull();
-			expect(document.getElementById(id as string)).not.toBeNull();
+			expect(id === null).toBe(false);
+			expect(document.getElementById(id as string) === null).toBe(false);
 		}
 	});
 
 	test("the remove control is keyboard reachable, not hover-only", async () => {
 		await render();
 		const remove = document.body.querySelector<HTMLButtonElement>(".gui-loc-remove");
-		expect(remove).not.toBeNull();
+		expect(remove === null).toBe(false);
 		// Hover reveal without `:focus-visible` is the defect M86 named; the
 		// class is styled by both, and the element must be a real button.
 		expect(remove?.tagName).toBe("BUTTON");
@@ -136,7 +136,7 @@ describe("no nested scroller", () => {
 	test("the dialog body is the one scroller and it declares both axes", async () => {
 		await render();
 		const body = document.body.querySelector(".gui-instance-manager-body");
-		expect(body).not.toBeNull();
+		expect(body === null).toBe(false);
 		const css = await Bun.file(new URL("../src/styles/gui-chrome.css", import.meta.url)).text();
 		const rule = css.slice(css.indexOf(".gui-instance-manager-body {"));
 		const block = rule.slice(0, rule.indexOf("}"));

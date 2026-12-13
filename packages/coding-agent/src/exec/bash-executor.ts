@@ -6,12 +6,12 @@
 import { ExponentialYield } from "@musepi/pi-agent-core/utils/yield";
 import { type MinimizerOptions, Shell, type ShellRunResult } from "@musepi/pi-natives";
 import { isCmdShell, isExecutable, type ShellConfig } from "@musepi/pi-utils/procmgr";
+import type { SandboxMode, SandboxPolicy } from "@musepi/sandbox";
 import { Settings, type ShellMinimizerSettings } from "../config/settings";
 import { recordShellMinimization } from "../session/shell-minimizer-stats";
 import { OutputSink } from "../session/streaming-output";
 import { resolveApprovalMode } from "../tools/approval-mode";
 import { ConfinementRequiredError, needsConfinement, resolveSandboxMode } from "../tools/execution/confine";
-import type { SandboxMode, SandboxPolicy } from "@musepi/sandbox";
 import { type ConfinementHost, confineArgv } from "../tools/execution/sandbox-provider";
 import { resolveOutputMaxColumns, resolveOutputSinkHeadBytes } from "../tools/output-meta";
 import { getOrCreateSnapshot } from "../utils/shell-snapshot";

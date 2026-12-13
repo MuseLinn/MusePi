@@ -65,14 +65,9 @@ describe("getting-started plugin", () => {
 		const pluginRoot = path.join(root, "plugins", "getting-started");
 		try {
 			await fs.mkdirSync(pluginRoot, { recursive: true });
-			// The panel implementation lives with the host components (the slot
-			// re-exports it), so the fixture carries it — and the shared popup it
-			// renders its overflow menu through — at the path the re-export
-			// resolves to: <root>/components/.
-			await fs.mkdirSync(path.join(root, "components"), { recursive: true });
-			for (const shared of ["GettingStartedPanel.tsx", "MenuPopup.tsx"]) {
-				await fs.copyFileSync(path.join(APP_SRC, "components", shared), path.join(root, "components", shared));
-			}
+			// The panel re-exports from `@musepi/client-ui-conversation` now, which
+			// the fixture reaches through the workspace links below — no host
+			// component copies needed.
 			// Mirror the desktop's isolated workspace links so bare @musepi
 			// imports resolve the same modules the real build sees.
 			const workspaceModules = path.resolve(APP_SRC, "..", "node_modules", "@musepi");

@@ -141,7 +141,7 @@ describe("the add form is the instance form", () => {
 		// and reopen the dialog.
 		const host = await render();
 		const daemon = await openAddForm(host);
-		expect(daemon.querySelector(".gui-conn-form")).not.toBeNull();
+		expect(daemon.querySelector(".gui-conn-form") === null).toBe(false);
 		const cancel = Array.from(daemon.querySelectorAll<HTMLButtonElement>(".gui-conn-form-actions button")).find(
 			button => (button.textContent ?? "").trim() === t("settings.cancel"),
 		);
@@ -149,11 +149,11 @@ describe("the add form is the instance form", () => {
 			cancel?.click();
 			await Bun.sleep(20);
 		});
-		expect(daemon.querySelector(".gui-conn-form")).toBeNull();
+		expect(daemon.querySelector(".gui-conn-form") === null).toBe(true);
 		const add = Array.from(daemon.querySelectorAll<HTMLButtonElement>("button")).find(button =>
 			(button.textContent ?? "").includes(t("settings.addInstance")),
 		);
-		expect(add).toBeDefined();
+		expect(add === undefined).toBe(false);
 	});
 });
 
@@ -181,7 +181,7 @@ describe("empty, loading and error states", () => {
 			sshConfig: async () => ({ ok: true, documents: [], musepi: [] }),
 		};
 		const host = await render();
-		expect(document.body.querySelector('[role="alert"]')).toBeNull();
+		expect(document.body.querySelector('[role="alert"]') === null).toBe(true);
 		expect(text(host)).not.toContain(t("settings.instanceConnectionFailed"));
 	});
 

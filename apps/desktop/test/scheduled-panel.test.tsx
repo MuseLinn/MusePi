@@ -80,12 +80,12 @@ describe("ScheduledTasksPanel in the sidebar slot", () => {
 		const container = await mount(<ScheduledTasksPanel width={256} collapsed={false} />);
 
 		const slot = container.querySelector<HTMLElement>(".gui-scheduled-slot");
-		expect(slot).not.toBeNull();
+		expect(slot === null).toBe(false);
 		expect(slot?.classList.contains("gui-pane-side")).toBe(true);
 		expect(slot?.style.width).toBe("256px");
-		expect(container.querySelector(".gui-side-panel-head")).not.toBeNull();
-		expect(container.querySelector(".gui-side-panel-search input")).not.toBeNull();
-		expect(container.querySelector(".gui-side-panel-filter")).not.toBeNull();
+		expect(container.querySelector(".gui-side-panel-head") === null).toBe(false);
+		expect(container.querySelector(".gui-side-panel-search input") === null).toBe(false);
+		expect(container.querySelector(".gui-side-panel-filter") === null).toBe(false);
 		// The old page column was gated on tasks.length > 0; the slot is not.
 		expect(container.querySelector(".gui-side-panel-empty")?.textContent).toBeTruthy();
 		expect(container.querySelectorAll(".gui-side-panel-row")).toHaveLength(0);
@@ -100,8 +100,8 @@ describe("ScheduledTasksPanel in the sidebar slot", () => {
 		expect(slot?.style.width).toBe("var(--gui-side-capsule-w)");
 		// The capsule replaces the scroll list (glyph per task); the expanded
 		// list is not rendered while folded.
-		expect(container.querySelector(".gui-side-capsule")).not.toBeNull();
-		expect(container.querySelector(".gui-side-panel-scroll")).toBeNull();
+		expect(container.querySelector(".gui-side-capsule") === null).toBe(false);
+		expect(container.querySelector(".gui-side-panel-scroll") === null).toBe(true);
 	});
 
 	it("filters by name and status from the page's published projection", async () => {
@@ -228,14 +228,14 @@ describe("page <-> panel bridge", () => {
 		await act(async () => newBtn!.click());
 		await flush();
 		// CronEditor portals to document.body (DialogFrame).
-		expect(document.body.querySelector(".gui-cron-dialog")).not.toBeNull();
+		expect(document.body.querySelector(".gui-cron-dialog") === null).toBe(false);
 	});
 
 	it("keeps the page to one column — no inner workspace list", async () => {
 		const rpc = taskRpc([task("a", "Alpha"), task("b", "Beta")]);
 		const container = await mount(<ScheduledTasksPage rpc={rpc as never} onBack={() => {}} />);
-		expect(container.querySelector(".gui-scheduled-body")).not.toBeNull();
-		expect(container.querySelector(".gui-scheduled-detail")).not.toBeNull();
+		expect(container.querySelector(".gui-scheduled-body") === null).toBe(false);
+		expect(container.querySelector(".gui-scheduled-detail") === null).toBe(false);
 		expect(container.querySelectorAll(".gui-scheduled-ws-head")).toHaveLength(0);
 		expect(container.querySelectorAll(".gui-side-panel-row")).toHaveLength(0);
 		expect(container.querySelectorAll(".gui-side-panel-head")).toHaveLength(0);
@@ -257,6 +257,6 @@ describe("page <-> panel bridge", () => {
 		mounted.delete(pageRoot);
 		await flush();
 		expect(panelHost.querySelectorAll(".gui-side-panel-row")).toHaveLength(0);
-		expect(panelHost.querySelector(".gui-side-panel-empty")).not.toBeNull();
+		expect(panelHost.querySelector(".gui-side-panel-empty") === null).toBe(false);
 	});
 });

@@ -1,10 +1,10 @@
 import type { RpcClient } from "@musepi/client-core";
 import { SpotlightCard, t } from "@musepi/client-core";
+import { resolveModeLabel } from "@musepi/client-core/src/lib/mode-label";
 import { DialogFrame } from "@musepi/client-ui-primitives";
+import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { FadeScroll } from "@musepi/client-ui-primitives/client";
-import { resolveModeLabel } from "@musepi/client-core/src/lib/mode-label";
 import {
 	collectChainIds,
 	MAX_MODE_CHAIN_DEPTH,

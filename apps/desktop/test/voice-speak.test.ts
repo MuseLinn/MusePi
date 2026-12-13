@@ -1,8 +1,8 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
-import type { RpcClient, StreamEvent } from "../src/lib/rpc";
 import { sanitizeForSpeech, speak, splitSpeakableSentences } from "@musepi/client-core/src/lib/voice";
+import type { RpcClient, StreamEvent } from "../src/lib/rpc";
 
 /**
  * Read-aloud contracts (2026-09-28, MeloTTS latency/pause pass):
@@ -179,7 +179,7 @@ describe("speak() daemon path", () => {
 		await new Promise(resolve => setTimeout(resolve, 20));
 		stop();
 		const error = activities.find(a => a.phase === "error");
-		expect(error).toBeDefined();
+		expect(error === undefined).toBe(false);
 		// The worker text names the real failure (missing model file) — the
 		// user must see WHY, not a generic "synthesis failed".
 		expect(error!.message).toBe("Failed to download model.onnx: HTTP 404");
@@ -195,7 +195,7 @@ describe("speak() daemon path", () => {
 		stop();
 		expect(fake.calls("tts.synthesize")).toEqual([]);
 		const error = activities.find(a => a.phase === "error");
-		expect(error).toBeDefined();
+		expect(error === undefined).toBe(false);
 		expect(error!.message).toBe("这段内容没有可朗读的文字");
 	});
 

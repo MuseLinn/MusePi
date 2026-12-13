@@ -21,7 +21,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { autosize, MIN_ROWS } from "../src/components/composer-autosize";
+import { autosize, MIN_ROWS } from "@musepi/client-ui-composer/src/composer/composer-autosize";
 
 const LINE_PX = 20;
 const PAD_Y = 16;
@@ -89,7 +89,7 @@ describe("composer auto-size", () => {
 	it("uses a critically damped curve — the height must never bounce", () => {
 		const css = fs.readFileSync(path.join(import.meta.dir, "../src/styles/gui-composer.css"), "utf8");
 		const match = css.match(/transition:\s*height\s+180ms\s+linear\(([^)]*)\)/);
-		expect(match).not.toBeNull();
+		expect(match === null).toBe(false);
 		const stops = (match?.[1] ?? "")
 			.split(",")
 			.map(stop => Number.parseFloat(stop.trim().split(/\s+/)[0] ?? ""))

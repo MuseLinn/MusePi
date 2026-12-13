@@ -416,6 +416,20 @@ struct Index {
 	@Local connectSkipped: boolean = false;
 	@Local connectOffline: boolean = false;
 	@Local connectError: string = '';
+	/**
+	 * This device has bound a computer at least once (the `everBound`
+	 * preference, mirrored reactively so the disconnected overlay can follow
+	 * it). Seeded in `aboutToAppear` and set wherever the preference is
+	 * written (`setHosts` / `setComposerState`); never cleared.
+	 */
+	@Local everBound: boolean = false;
+	/**
+	 * The page has had its boot beat (load + restore + welcome handshake).
+	 * Armed 1.2s after every page load; until it settles the shell must not
+	 * call a still-connecting device disconnected — the page's own
+	 * "connecting" empty state covers that beat.
+	 */
+	@Local connectSettled: boolean = false;
 	/** Pair resolution in flight — the button shows its disabled state and a
 	 *  second tap cannot open a second socket. */
 	@Local pairBusy: boolean = false;
@@ -471,7 +485,8 @@ struct Index {
 			// Connect, and the page's mirror push arrives a beat later, which
 			// flashed the whole wizard on every cold start of a bound device.
 			// A pending deep link names its own destination the same way.
-			if (PrefsStore.get('everBound', '0') === '1' || this.window.pendingDeepLink !== '') {
+			this.everBound = PrefsStore.get('everBound', '0') === '1';
+			if (this.everBound || this.window.pendingDeepLink !== '') {
 				this.activeTab = 1;
 				this.webTab = 1;
 			}
@@ -1283,6 +1298,42 @@ struct Index {
 	 *  page happens to hold from a previous connection. */
 	private connectLive(): boolean {
 		return !this.connectSkipped && !this.connectOffline && this.connectError === '';
+	}
+
+	/**
+	 * Whether the native disconnected layer owns the Chat destination.
+	 *
+	 * App-level state is the shell's: on a bound device the Chat tab's
+	 * disconnected moment is painted here, full-window, instead of leaving
+	 * the page's `.sh-not-connected` block floating in the middle of the
+	 * WebView rectangle (the wide-window defect this replaces). The page
+	 * block stays as the fallback for every case this predicate excludes —
+	 * never-bound devices (the first-run guide owns them), the Connect and
+	 * Settings destinations, and the boot beat before `connectSettled`.
+	 * While this layer is up it covers that block, so the two never show
+	 * together.
+	 *
+	 * Liveness is `cLive` — the `setComposerState` half of the existing
+	 * chain: the page pushes it true only with a focused or welcome session
+	 * to type into. `connectLive()` alone cannot gate this: it mirrors the
+	 * connect guide (skip / offline / error) and simply stays true while
+	 * the page sits on the Chat empty state, which would hide the layer
+	 * exactly when it is needed.
+	 */
+	private disconnectedOverlayVisible(): boolean {
+		return this.everBound && this.connectSettled && this.activeTab === 1 &&
+			!this.settingsOpen && this.tabBarVisible && !this.cLive;
+	}
+
+	/**
+	 * The layer's reconnect entry: reload the page so its boot restore runs
+	 * again against the last saved computer. The direct saved-host intent
+	 * (`__musepiConnectHost`) is registered by the connect screen, which is
+	 * not mounted on the Chat destination — reloading is the path that
+	 * works from here; managing computers stays one tab away.
+	 */
+	private reconnectFromOverlay(): void {
+		this.reloadPage();
 	}
 
 	/** Root area change — the only signal fold, rotation, split and resize share. */
@@ -2114,6 +2165,7 @@ struct Index {
 			// that never recorded it via the hosts list.
 			if (this.cLive && PrefsStore.get('everBound', '0') !== '1') {
 				PrefsStore.set('everBound', '1');
+				this.everBound = true;
 			}
 			this.cDraft = typeof s.draft === 'string' ? s.draft as string : this.cDraft;
 			this.cPlaceholder = typeof s.placeholder === 'string' ? s.placeholder as string : this.cPlaceholder;
@@ -2471,6 +2523,7 @@ struct Index {
 			// how to connect, and the guide remains one tap away on its tab.
 			if (this.connectHosts.length > 0 && PrefsStore.get('everBound', '0') !== '1') {
 				PrefsStore.set('everBound', '1');
+				this.everBound = true;
 			}
 			this.publishCard();
 		} catch (e) {
@@ -3191,6 +3244,123 @@ struct Index {
 		.zIndex(5)
 	}
 
+	/**
+	 * Native disconnected layer — the Chat destination on a bound device
+	 * with no live session.
+	 *
+	 * Full-window (it paints over the session column and the WebView alike,
+	 * where the page's own block could only ever fill its rectangle), in the
+	 * connect page's flat language: centred copy, one full-width accent
+	 * action, then hairline rows — no card container. The bottom tab bar
+	 * keeps floating above it (this layer's zIndex stays under the bar's),
+	 * so leaving for Connect or Settings never needs the layer's leave.
+	 *
+	 * While this layer is up it IS the disconnected screen; the page's
+	 * `.sh-not-connected` block behind it is the fallback for the cases
+	 * `disconnectedOverlayVisible()` excludes, not a second copy to
+	 * reconcile.
+	 */
+	@Builder
+	disconnectedRow() {
+		Column({ space: 18 }) {
+			Column({ space: 10 }) {
+				Image($r('app.media.tab_connect'))
+					.width(36)
+					.height(36)
+					.fillColor(this.accentTint(this.window.themeDark ? 0.55 : 0.45))
+				Text($r('app.string.disconnected_title'))
+					.fontSize(22)
+					.fontWeight(FontWeight.Bold)
+					.fontColor(this.primaryTextColor())
+					.textAlign(TextAlign.Center)
+				Text($r('app.string.disconnected_sub'))
+					.fontSize(14)
+					.fontColor(this.secondaryTextColor())
+					.textAlign(TextAlign.Center)
+				if (this.connectHosts.length > 0) {
+					Text(this.connectHosts[0]!.label)
+						.fontSize(13)
+						.fontColor(this.secondaryTextColor())
+						.maxLines(1)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
+				}
+			}
+			.width('100%')
+			.alignItems(HorizontalAlign.Center)
+
+			Column({ space: 0 }) {
+				Button($r('app.string.disconnected_reconnect'))
+					.width('100%')
+					.height(50)
+					.type(ButtonType.Normal)
+					.borderRadius(12)
+					.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
+					.systemMaterial(this.accentMaterialStrong())
+					.fontColor(this.sheetActionFg())
+					.fontSize(16)
+					.fontWeight(FontWeight.Medium)
+					.stateStyles({
+						pressed: {
+							.scale({ x: 0.97, y: 0.97 })
+							.opacity(0.9)
+						},
+					})
+					.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
+					.onClick(() => {
+						this.reconnectFromOverlay();
+					})
+				if (this.connectHosts.length > 0) {
+					Divider().color(this.hairline())
+					Row({ space: 12 }) {
+						Column({ space: 2 }) {
+							Text($r('app.string.sessions_hosts'))
+								.fontSize(16)
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.primaryTextColor())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+						Text('›')
+							.fontSize(18)
+							.fontColor(this.secondaryTextColor())
+					}
+					.width('100%')
+					.constraintSize({ minHeight: 56 })
+					.padding({ left: 4, right: 4 })
+					.alignItems(VerticalAlign.Center)
+					.stateStyles({
+						pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.16)) },
+					})
+					.onClick(() => {
+						this.activateTab(0);
+					})
+					.accessibilityText($r('app.string.sessions_hosts'))
+				}
+				if (this.connectError !== '') {
+					Text(this.connectError)
+						.fontSize(13)
+						.fontColor(this.errorColor())
+						.width('100%')
+						.padding({ top: 12 })
+				} else if (this.connectOffline) {
+					Text($r('app.string.connect_offline'))
+						.fontSize(13)
+						.fontColor(this.secondaryTextColor())
+						.width('100%')
+						.padding({ top: 12 })
+				}
+			}
+			.width('100%')
+		}
+		.width(Math.min(460, Math.max(300, this.metrics.widthVp - 40)))
+		.alignItems(HorizontalAlign.Center)
+		.justifyContent(FlexAlign.Center)
+		.height('100%')
+		.padding({ left: 20, right: 20, top: this.insets().top, bottom: this.bottomChromeHeight() })
+		.linearGradient({ angle: 180, colors: this.pageBgGradient() })
+		.zIndex(4)
+	}
+
 	/** Saved-computer section of the connect page: full-width list rows. */
 	@Builder
 	connectComputers() {
@@ -3675,6 +3845,15 @@ struct Index {
 					})
 					.onPageEnd(() => {
 						this.webReady = true;
+						// Arm the disconnected layer's settle beat: boot restore
+						// and the welcome handshake get this long before the
+						// shell may call the device disconnected (the page's
+						// own connecting state covers the beat). Re-armed on
+						// every load, including the layer's own reload.
+						this.connectSettled = false;
+						setTimeout(() => {
+							this.connectSettled = true;
+						}, 1200);
 						// Cold-start link stashed before the page mounted its handler.
 						// Drained through `consumeDeepLink()` rather than re-read: the
 						// page has normally taken it while mounting, so only a link
@@ -3760,6 +3939,15 @@ struct Index {
 			// false in a condition.
 			if (this.activeTab === 0 && !this.settingsOpen && this.tabBarVisible) {
 				this.connectRow()
+			}
+
+			// Bound device, Chat destination, no live session: the native
+			// disconnected layer owns the window (see
+			// `disconnectedOverlayVisible()`). It sits under the tab bar
+			// (zIndex 4 < the bar's 5) and mutually exclusive with the
+			// connect guide above (different tab).
+			if (this.disconnectedOverlayVisible()) {
+				this.disconnectedRow()
 			}
 
 			// The native composer shares the bottom with the tab bar. `cLive` is

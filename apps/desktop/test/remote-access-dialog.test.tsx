@@ -27,6 +27,10 @@ interface RpcBehaviors {
 
 interface RpcStub {
 	request: RpcClient["request"];
+	// The dialog subtree reaches the extension registry, which subscribes to
+	// the broadcast stream at mount. A stub without it crashes on mount, so
+	// the stub carries the same no-op unsubscribe the other suites use.
+	addEventListener: RpcClient["addEventListener"];
 	calls: { method: string; params: unknown }[];
 }
 
@@ -84,7 +88,8 @@ function rpcStub(behaviors: RpcBehaviors = {}): RpcStub {
 				throw new Error(`unexpected rpc: ${method}`);
 		}
 	}) as RpcClient["request"];
-	return { request, calls };
+	const addEventListener = (() => () => {}) as RpcClient["addEventListener"];
+	return { request, addEventListener, calls };
 }
 
 async function flush(): Promise<void> {
@@ -107,7 +112,7 @@ async function renderDialog(
 	await act(async () => {
 		root.render(
 			createElement(RemoteAccessDialog, {
-				rpc: { request: stub.request } as RpcClient,
+				rpc: { request: stub.request, addEventListener: stub.addEventListener } as RpcClient,
 				sessionId: props.sessionId === undefined ? "session-1" : props.sessionId,
 				sessionTitle: props.sessionTitle === undefined ? "Demo" : props.sessionTitle,
 				initialScope: props.initialScope,
@@ -211,7 +216,7 @@ describe("RemoteAccessDialog sharing surface", () => {
 			);
 
 			clickRadio(dialog, "网络方式", "Cloudflare Tunnel");
-			expect(dialog.querySelector('.gui-collab-share [role="alert"]')).toBeNull();
+			expect(dialog.querySelector('.gui-collab-share [role="alert"]') === null).toBe(true);
 		} finally {
 			await harness.unmount();
 		}
@@ -225,7 +230,7 @@ describe("RemoteAccessDialog sharing surface", () => {
 		});
 		try {
 			const dialog = harness.dialog();
-			expect(radioGroup(dialog, "共享范围")).toBeNull();
+			expect(radioGroup(dialog, "共享范围") === null).toBe(true);
 			expect(dialog.textContent).not.toContain("Secret Demo");
 			expect(dialog.textContent).toContain("共享整个工作台");
 			// The model line is the dialog's, not this entrance's: it must not
@@ -251,7 +256,7 @@ describe("RemoteAccessDialog sharing surface", () => {
 		});
 		try {
 			const dialog = harness.dialog();
-			expect(radioGroup(dialog, "共享范围")).toBeNull();
+			expect(radioGroup(dialog, "共享范围") === null).toBe(true);
 			expect(dialog.textContent).toContain("访客只能看到「Release notes」这个会话。");
 
 			clickButton(dialog, "开始共享");
@@ -268,7 +273,7 @@ describe("RemoteAccessDialog sharing surface", () => {
 		const harness = await renderDialog(stub, { sessionId: null, sessionTitle: null });
 		try {
 			const dialog = harness.dialog();
-			expect(radioGroup(dialog, "共享范围")).toBeNull();
+			expect(radioGroup(dialog, "共享范围") === null).toBe(true);
 			expect(dialog.textContent).toContain("共享整个工作台");
 
 			clickButton(dialog, "开始共享");
@@ -390,7 +395,7 @@ describe("RemoteAccessDialog sharing surface", () => {
 			clickButton(dialog, "开始共享");
 			await flush();
 			expect(dialog.textContent).not.toContain("分享已结束");
-			expect(dialog.querySelector("canvas")).not.toBeNull();
+			expect(dialog.querySelector("canvas") === null).toBe(false);
 		} finally {
 			await harness.unmount();
 		}
@@ -410,7 +415,7 @@ describe("RemoteAccessDialog sharing surface", () => {
 		);
 		try {
 			const dialog = harness.dialog();
-			expect(dialog.querySelector("canvas")).toBeNull();
+			expect(dialog.querySelector("canvas") === null).toBe(true);
 			expect(dialog.textContent).not.toContain(link);
 			expect(dialog.textContent).not.toContain("复制链接");
 			expect(dialog.textContent).not.toContain("获取配对码");
@@ -711,7 +716,7 @@ describe("RemoteAccessDialog channels", () => {
 			if (!(configure instanceof HTMLButtonElement)) throw new Error("channel-specific configure action missing");
 			act(() => configure.click());
 			expect(configure.getAttribute("aria-expanded")).toBe("true");
-			expect(dialog.querySelector('input[aria-label="Bot 令牌"]')).not.toBeNull();
+			expect(dialog.querySelector('input[aria-label="Bot 令牌"]') === null).toBe(false);
 		} finally {
 			await harness.unmount();
 		}

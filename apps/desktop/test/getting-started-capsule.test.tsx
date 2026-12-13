@@ -45,7 +45,7 @@ describe("GettingStartedCapsule", () => {
 	it("renders ring count and the pending dot while shut", async () => {
 		const host = await mount(capsule());
 		const button = host.querySelector<HTMLButtonElement>(".gui-getting-started-capsule")!;
-		expect(button).not.toBeNull();
+		expect(button === null).toBe(false);
 		expect(button.className).not.toContain("--wide");
 		expect(host.querySelector(".gui-getting-started-capsule-count")?.textContent).toBe("3/8");
 		expect(host.querySelectorAll(".gui-getting-started-capsule-dot")).toHaveLength(1);

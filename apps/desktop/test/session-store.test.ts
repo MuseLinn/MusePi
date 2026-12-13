@@ -78,7 +78,7 @@ describe("GuiSessionStore subagent transcript availability", () => {
 
 		const snap = store.getSnapshot();
 		const row = snap.agents.find(a => a.id === "A");
-		expect(row).toBeDefined();
+		expect(row === undefined).toBe(false);
 		expect(row?.hasSessionFile).toBe(true);
 	});
 });
