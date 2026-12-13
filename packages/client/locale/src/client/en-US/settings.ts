@@ -8052,6 +8052,7 @@ export const settings = {
 	"settings.connectionEditTarget": "Edit endpoint",
 	"settings.connectionAddTarget": "Add",
 	"settings.connectionSshHostPlaceholder": "user@host",
+	"settings.projectAddConnection": "Add a connection…",
 	"settings.connectionStartManaged": "Start with MusePi",
 	"settings.connectionStopManaged": "Stop",
 	"settings.connectionManagedStarting": "Starting…",

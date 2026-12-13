@@ -20,6 +20,7 @@ import {
 	mirrorProjects,
 	removeSessionDirectory,
 	updateProject,
+	visibleSidebarProjects,
 	type WorkspaceMutationResult,
 } from "@musepi/client-core/src/lib/workspace-projects";
 import {
@@ -790,9 +791,7 @@ export function SessionSidebar({
 				// Remote-session mirrors (~/.musepi/remote/…) belong to 远程连接,
 				// not the local workspace list: keep them out of the implicit
 				// blocks the daemon backfills from every session cwd.
-				const visible = rows.filter(
-					row => row.kind !== "implicit" || !/(^|[\\/])\.musepi[\\/]remote[\\/]/.test(row.root),
-				);
+				const visible = visibleSidebarProjects(rows);
 				setProjects(visible);
 				setProjectsError(null);
 				mirrorProjects(localStorage, visible);

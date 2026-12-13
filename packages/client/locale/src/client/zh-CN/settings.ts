@@ -7692,6 +7692,7 @@ export const settings = {
 	"settings.connectionEditTarget": "编辑端点",
 	"settings.connectionAddTarget": "添加",
 	"settings.connectionSshHostPlaceholder": "user@host",
+	"settings.projectAddConnection": "添加连接…",
 	"settings.connectionStartManaged": "由 MusePi 启动",
 	"settings.connectionStopManaged": "停止",
 	"settings.connectionManagedStarting": "正在启动…",
