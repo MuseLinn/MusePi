@@ -6023,6 +6023,7 @@ export function ChatView({
 																	 * (`agentRole`, read by `useAgentIdentity`): a bot
 																	 * session hides its own tool activity. */
 																	lane={toolLaneOf(agentRole)}
+																	botChat={toolLaneOf(agentRole) === "bot"}
 																	messageLayout={messageLayout}
 																	messageWidth={messageLayout === "bubble" ? bubbleWidth : flatWidth}
 																	showThinking={showThinking}

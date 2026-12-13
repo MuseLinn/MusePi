@@ -5440,10 +5440,20 @@ a.tr-tool-search-title:hover {
 	}
 }
 
-/* Bot-chat rows (mobile shell sets botChat): emoji reactions beside the
- * bubble and a "more" menu for the secondary actions. The reaction buttons
- * ride .tr-action, so the coarse-pointer 44px targets above govern them;
- * the menu opens upward from the action row, over the message just read. */
+/* Bot-chat rows (ChatView sets botChat on the bot/room lane): emoji
+ * reactions beside the bubble and a "more" menu for the secondary actions.
+ * The reaction buttons ride .tr-action, so the coarse-pointer 44px targets
+ * above govern them; the menu opens upward from the action row, over the
+ * message just read. The timestamp sits OUTSIDE the hover-only action row
+ * so bot/room chronology is always readable. */
+.tr-bot-time {
+	display: block;
+	margin-top: 2px;
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	line-height: 18px;
+	color: var(--fg-faint);
+}
 .tr-bot-reactors {
 	display: inline-flex;
 	align-items: center;
