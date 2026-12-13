@@ -224,7 +224,7 @@ import {
 } from "@musepi/pi-wire";
 import { Info as InfoIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import {
 	startTransition,
 	useCallback,
@@ -4819,6 +4819,41 @@ export function ChatView({
 			off?.();
 		};
 	}, [sessionBotId, rpc]);
+
+	/** Per-bot chat background （产品自选、无参考实现）. The identity above
+	 *  already reloads on `bots.changed`, so a settings change repaints this
+	 *  session with no remount. Only a `bot` role one-to-one chat ever sets
+	 *  `sessionBotId` — workbench, group and DM surfaces read no background. */
+	const chatBackground = sessionBotId && sessionBot?.id === sessionBotId ? sessionBot.background : undefined;
+	const [botBackgroundImageUrl, setBotBackgroundImageUrl] = useState<string | null>(null);
+	useEffect(() => {
+		setBotBackgroundImageUrl(null);
+		if (!sessionBotId || !rpc || chatBackground?.kind !== "image") return;
+		let alive = true;
+		void rpc
+			.request<{ dataUrl: string | null }>("bot.avatarRead", { id: sessionBotId, slot: "background" })
+			.then(read => {
+				if (alive) setBotBackgroundImageUrl(read?.dataUrl ?? null);
+			})
+			.catch(() => {
+				if (alive) setBotBackgroundImageUrl(null);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [sessionBotId, rpc, chatBackground?.kind, chatBackground?.value]);
+	const botBackgroundStyle: CSSProperties | undefined =
+		chatBackground?.kind === "color" && chatBackground.value
+			? { backgroundColor: chatBackground.value }
+			: chatBackground?.kind === "gradient" && chatBackground.value
+				? { backgroundImage: chatBackground.value }
+				: chatBackground?.kind === "image" && botBackgroundImageUrl
+					? {
+							backgroundImage: `url(${botBackgroundImageUrl})`,
+							backgroundSize: "cover",
+							backgroundPosition: "center",
+						}
+					: undefined;
 	/** The bot's configured face for the island and the tail presence — not
 	 *  the session id as a seed, which made every bot look like the app-wide
 	 *  preset no matter what its identity said. */
@@ -5344,7 +5379,20 @@ export function ChatView({
 											chatColumnRef.current = el;
 										}}
 										className="gui-chat-column gui-float-card flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--color-surface)]"
+										style={{ position: "relative", zIndex: 0 }}
 									>
+										{/* Per-bot chat background layer （产品自选、无参考实现）:
+										 *  painted above the card surface, below every
+										 *  content row, and never pointer-active — scroll
+										 *  and input stay with the column underneath. */}
+										{botBackgroundStyle ? (
+											<div
+												className="gui-bot-chat-background"
+												data-bot-chat-background=""
+												style={botBackgroundStyle}
+												aria-hidden="true"
+											/>
+										) : null}
 										{/* Maximize anchor (docs §3.3.2): the floated panel and
 										 * its backdrop measure THIS column — the old target
 										 * (.gui-chat-surface) also contains the panel and the

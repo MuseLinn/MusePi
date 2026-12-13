@@ -1670,12 +1670,15 @@ describe("BotSettingsDialog", () => {
 		const labels = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-label")].map(l => l.textContent);
 		expect(labels).toEqual([
 			t("agents.botsFieldDescription"),
+			t("agents.botsChatBackground"),
 			t("agents.botsFieldModel"),
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
 			// Code mode is the lane-policy exception, shown to existing bots
 			// only (creation asks identity, not restrictions).
 			t("agents.botCodeModeSection"),
+			// Desktop-control tier, same existing-bots-only rules as code mode.
+			t("agents.botControlSection"),
 			t("agents.botsPersona"),
 			// What the bot remembers: the reference's Memory panel, read-only
 			// because the bot is the writer.
@@ -1701,8 +1704,41 @@ describe("BotSettingsDialog", () => {
 		// the identity's stored value, which is the whole point — a bot's model is
 		// a catalog identity, so the field must not accept a typed spelling.
 		const pickers = [...container.ownerDocument.querySelectorAll<HTMLElement>("[data-bot-picker]")];
-		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset", "codeMode"]);
-		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", ""]);
+		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset", "codeMode", "computerLevel"]);
+		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", "", ""]);
+	});
+
+	it("writes a chat background color through Confirm", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return fullIdentity({ id: "marvin" });
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
+			</PromptProvider>,
+		);
+		const kinds = [...document.querySelectorAll<HTMLElement>("[data-bot-background-kind]")].map(
+			node => node.dataset.botBackgroundKind,
+		);
+		expect(kinds).toEqual(["none", "color", "gradient", "image"]);
+		await click(document.querySelector<HTMLElement>("[data-bot-background-kind='color']")!);
+		await flush(2);
+		const input = document.querySelector<HTMLInputElement>("[data-bot-background-color]")!;
+		await typeInto(input, "#112233");
+		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+			button => button.textContent?.trim() === t("settings.confirm"),
+		)!;
+		await click(save);
+		await flush(4);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect((upsert?.params as { background?: unknown })?.background).toEqual({ kind: "color", value: "#112233" });
 	});
 
 	it("keeps look editing off the settings form and uses the shared field language", async () => {
@@ -1902,7 +1938,12 @@ describe("BotSettingsDialog", () => {
 		// open), then the model/preset it runs on. Role label, description and
 		// persona are settings copy — the bot's first conversation asks what
 		// it is for, and no reference asks all of it up front.
-		expect(labels).toEqual([t("agents.botsLookEdit"), t("agents.botsFieldModel"), t("agents.botsFieldPreset")]);
+		expect(labels).toEqual([
+			t("agents.botsLookEdit"),
+			t("agents.botsChatBackground"),
+			t("agents.botsFieldModel"),
+			t("agents.botsFieldPreset"),
+		]);
 		expect(document.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
 		expect(document.querySelector(".gui-bot-settings-name") === null).toBe(true);
 		expect(document.querySelector("input[type='color']") === null).toBe(true);

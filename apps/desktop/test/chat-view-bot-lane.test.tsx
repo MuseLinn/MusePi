@@ -66,7 +66,12 @@ function entriesWith(resultIsError: boolean): SessionEntry[] {
 async function render(
 	role: { id: string; name?: string; ownerId?: string },
 	resultIsError = false,
-	opts: { withMessages?: boolean; avatar?: string; opening?: { ok: true; started: boolean } | "throw" } = {},
+	opts: {
+		withMessages?: boolean;
+		avatar?: string;
+		background?: { kind: string; value?: string };
+		opening?: { ok: true; started: boolean } | "throw";
+	} = {},
 ): Promise<{ html: string; openingCalls: Array<Record<string, unknown>> }> {
 	const openingCalls: Array<Record<string, unknown>> = [];
 	const rpc = {
@@ -86,7 +91,9 @@ async function render(
 					name: role.name ?? "Kimi",
 					avatar: opts.avatar ?? "punk:notes",
 					color: "#4f7cff",
+					background: opts.background,
 				};
+			if (method === "bot.avatarRead") return { dataUrl: "data:image/png;base64,iVBORw0KGgo=" };
 			if (method === "bot.opening") {
 				openingCalls.push(params ?? {});
 				if (opts.opening === "throw") throw new Error("no model");
@@ -207,5 +214,43 @@ describe("a bot chat's identity chrome", () => {
 	it("does not put the bot intro on a workbench session", async () => {
 		const coder = await render({ id: "coder" }, false, { withMessages: false });
 		expect(coder.html).not.toContain("data-bot-intro");
+	});
+});
+
+describe("a bot chat's configured background", () => {
+	it("paints a color background layer in the bot's own chat only", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, {
+			background: { kind: "color", value: "#112233" },
+		});
+		expect(bot.html).toContain("data-bot-chat-background");
+		expect(bot.html).toContain("112233");
+
+		// Same identity, workbench lane: the surface never reads a bot background.
+		const coder = await render({ id: "coder" }, false, {
+			background: { kind: "color", value: "#112233" },
+		});
+		expect(coder.html).not.toContain("data-bot-chat-background");
+
+		// A group room is not a one-to-one bot chat.
+		const group = await render({ id: "group", name: "Room", ownerId: "room-1" }, false, {
+			background: { kind: "color", value: "#112233" },
+		});
+		expect(group.html).not.toContain("data-bot-chat-background");
+	});
+
+	it("paints a gradient background in the bot's own chat", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, {
+			background: { kind: "gradient", value: "linear-gradient(135deg, #111111, #222222)" },
+		});
+		expect(bot.html).toContain("data-bot-chat-background");
+		expect(bot.html).toContain("linear-gradient");
+	});
+
+	it("paints an image background from the bot's background asset", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, {
+			background: { kind: "image", value: "background.png" },
+		});
+		expect(bot.html).toContain("data-bot-chat-background");
+		expect(bot.html).toContain("data:image/png");
 	});
 });

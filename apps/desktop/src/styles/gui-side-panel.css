@@ -2750,6 +2750,46 @@ html.gui-vt-bot-pin .gui-bot-list {
 	gap: 6px;
 }
 
+/* Chat background choice （产品自选、无参考实现）: a 2×2 grid of kind options
+ * with a live swatch / thumbnail beside the value input. */
+.gui-bot-background-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 6px;
+}
+
+.gui-bot-background-option {
+	padding: 7px 10px;
+	border: 0.5px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-bot-background-option--active {
+	border-color: var(--color-accent);
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+
+.gui-bot-background-swatch {
+	flex-shrink: 0;
+	width: 28px;
+	height: 28px;
+	border: 0.5px solid var(--color-border);
+	border-radius: var(--radius-md);
+}
+
+.gui-bot-background-thumb {
+	width: 44px;
+	height: 28px;
+	object-fit: cover;
+	border: 0.5px solid var(--color-border);
+	border-radius: var(--radius-md);
+}
+
 /* A switch row is label-left, control-right: the copy is the sentence and the
  * toggle is the answer, so they read as one line rather than two stacked
  * blocks like the form's other fields. */

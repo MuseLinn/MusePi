@@ -38,7 +38,7 @@ import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { Switch, thinkingLabel } from "@musepi/client-ui-settings-form";
-import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
+import type { BotChatBackground, BotChatBackgroundKind, BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { BotTemplate } from "@musepi/pi-coding-agent/bots/templates";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { writeBotFlags } from "./flags";
@@ -290,6 +290,14 @@ export function BotSettingsDialog({
 	 *  part of the save, so Cancel cannot leave a new picture behind a bot
 	 *  that kept its old face. The preview shows it immediately. */
 	const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
+	/** Chat background （产品自选、无参考实现）: kind + its value in one state pair,
+	 *  seeded from the identity like the other fields and written only by
+	 *  Confirm. An image pick is held as a pending data URL until save, the
+	 *  same hold-then-upload shape as the face photo. */
+	const [backgroundKind, setBackgroundKind] = useState<BotChatBackgroundKind>(bot?.background?.kind ?? "none");
+	const [backgroundValue, setBackgroundValue] = useState(bot?.background?.value ?? "");
+	const [pendingBackgroundPhoto, setPendingBackgroundPhoto] = useState<string | null>(null);
+	const [backgroundImageUrl, setBackgroundImageUrl] = useState<string | null>(null);
 	const fetchedPhoto = useBotPhoto(rpc, bot?.id ?? null, face.preset === "photo" && pendingPhoto === null);
 	const previewPhoto = pendingPhoto ?? fetchedPhoto;
 	/** The routines that belong to this bot. Editing stays in the task center;
@@ -348,9 +356,32 @@ export function BotSettingsDialog({
 		setPinned(bot?.pinned === true);
 		setMainState(bot?.main === true);
 		setPendingPhoto(null);
+		setBackgroundKind(bot?.background?.kind ?? "none");
+		setBackgroundValue(bot?.background?.value ?? "");
+		setPendingBackgroundPhoto(null);
+		setBackgroundImageUrl(null);
 		setTemplateId("");
 		setAppliedTemplate(null);
 	}, [bot]);
+
+	// The existing background asset's preview, fetched on demand like the
+	// face photo: list polls never carry image bytes, so an image kind reads
+	// its file here. A pending pick already previews itself.
+	useEffect(() => {
+		if (!rpc || !bot || backgroundKind !== "image" || pendingBackgroundPhoto !== null) return;
+		let alive = true;
+		void rpc
+			.request<{ dataUrl: string | null }>("bot.avatarRead", { id: bot.id, slot: "background" })
+			.then(read => {
+				if (alive) setBackgroundImageUrl(read?.dataUrl ?? null);
+			})
+			.catch(() => {
+				if (alive) setBackgroundImageUrl(null);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, bot, backgroundKind, pendingBackgroundPhoto]);
 
 	// The template catalog is global, read once per open (drafts only — a
 	// template is a starting point, and an existing bot has its own answers).
@@ -567,6 +598,12 @@ export function BotSettingsDialog({
 		face.style,
 	);
 
+	const backgroundDirty =
+		backgroundKind !== (bot?.background?.kind ?? "none") ||
+		pendingBackgroundPhoto !== null ||
+		((backgroundKind === "color" || backgroundKind === "gradient") &&
+			backgroundValue.trim() !== (bot?.background?.value ?? ""));
+
 	const dirty = useMemo(() => {
 		if (!bot) return false;
 		// A draft has nothing to be "different from", so the diff below is empty
@@ -584,6 +621,7 @@ export function BotSettingsDialog({
 			computerLevel !== computerLevelPinOf(bot.computer?.level) ||
 			(nextAvatar || "") !== (bot.avatar ?? "") ||
 			(resolvedColor || "") !== (bot.color ?? "") ||
+			backgroundDirty ||
 			persona.identity !== personaBase.identity ||
 			persona.soul !== personaBase.soul ||
 			persona.user !== personaBase.user
@@ -600,6 +638,7 @@ export function BotSettingsDialog({
 		codeMode,
 		nextAvatar,
 		resolvedColor,
+		backgroundDirty,
 		persona,
 		personaBase,
 	]);
@@ -645,6 +684,25 @@ export function BotSettingsDialog({
 		}
 		setBusy(true);
 		try {
+			// Chat background validation mirrors the daemon's (store
+			// validateBotBackground); refusing here keeps a bad value from
+			// leaving an uploaded asset behind an unchanged identity.
+			const backgroundTrimmed = backgroundValue.trim();
+			const backgroundInvalid =
+				(backgroundKind === "color" &&
+					!/^(#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|rgba?\([\d\s.,%/-]+\)|hsla?\([\d\s.,%/-]+\)|[a-z]{1,24})$/i.test(
+						backgroundTrimmed,
+					)) ||
+				(backgroundKind === "gradient" &&
+					(backgroundTrimmed.length > 512 ||
+						!/^((repeating-)?(linear|radial|conic)-gradient\()/i.test(backgroundTrimmed) ||
+						!backgroundTrimmed.endsWith(")") ||
+						/url\(|;|{|}/i.test(backgroundTrimmed))) ||
+				(backgroundKind === "image" && !pendingBackgroundPhoto && !backgroundTrimmed);
+			if (backgroundInvalid) {
+				pushActionToast({ kind: "error", message: t("agents.botsBackgroundInvalid") });
+				return;
+			}
 			// The photo file must exist before the upsert names it: the daemon
 			// refuses a `photo` token with no image on disk.
 			let uploadedPhoto: string | null = null;
@@ -655,6 +713,23 @@ export function BotSettingsDialog({
 				});
 				uploadedPhoto = written.dataUrl;
 			}
+			// The background asset lands before the upsert names it, through
+			// the avatar upload surface's background slot (existing channel).
+			let uploadedBackground: string | null = null;
+			if (pendingBackgroundPhoto) {
+				const written = await rpc.request<{ token: string }>("bot.avatarWrite", {
+					id: bot.id,
+					dataUrl: pendingBackgroundPhoto,
+					slot: "background",
+				});
+				uploadedBackground = written.token;
+			}
+			const nextBackground: BotChatBackground =
+				backgroundKind === "image"
+					? { kind: "image", value: uploadedBackground ?? backgroundTrimmed }
+					: backgroundKind === "none"
+						? { kind: "none" }
+						: { kind: backgroundKind, value: backgroundTrimmed };
 			const next = await saveIdentity(
 				rpc,
 				bot.id,
@@ -683,6 +758,7 @@ export function BotSettingsDialog({
 							: { level: computerLevel as NonNullable<NonNullable<BotIdentity["computer"]>["level"]> },
 					avatar: nextAvatar || undefined,
 					color: resolvedColor || undefined,
+					background: nextBackground,
 				},
 				isDraft,
 			);
@@ -695,6 +771,7 @@ export function BotSettingsDialog({
 			}
 			if (uploadedPhoto) setCachedBotPhoto(bot.id, uploadedPhoto);
 			setPendingPhoto(null);
+			setPendingBackgroundPhoto(null);
 			onSaved?.(next);
 			onClose();
 		} catch (error) {
@@ -720,6 +797,9 @@ export function BotSettingsDialog({
 		persona,
 		personaBase,
 		pendingPhoto,
+		backgroundKind,
+		backgroundValue,
+		pendingBackgroundPhoto,
 		onSaved,
 		onClose,
 	]);
@@ -948,6 +1028,100 @@ export function BotSettingsDialog({
 							/>
 						</div>
 					) : null}
+
+					{/* Chat background （产品自选、无参考实现）: a 2×2 choice of none /
+					    color / gradient / image, its value written only by Confirm
+					    like the other identity fields. */}
+					<div className="gui-field gui-bot-settings-row">
+						<span className="gui-field-label gui-bot-settings-label">{t("agents.botsChatBackground")}</span>
+						<div
+							className="gui-bot-background-grid"
+							role="radiogroup"
+							aria-label={t("agents.botsChatBackground")}
+						>
+							{(
+								[
+									["none", t("agents.botsBackgroundNone")],
+									["color", t("agents.botsBackgroundColor")],
+									["gradient", t("agents.botsBackgroundGradient")],
+									["image", t("agents.botsBackgroundImage")],
+								] as Array<[BotChatBackgroundKind, string]>
+							).map(([kind, label]) => (
+								<button
+									key={kind}
+									type="button"
+									role="radio"
+									aria-checked={backgroundKind === kind}
+									className={`gui-bot-background-option${backgroundKind === kind ? " gui-bot-background-option--active" : ""}`}
+									data-bot-background-kind={kind}
+									onClick={() => setBackgroundKind(kind)}
+								>
+									{label}
+								</button>
+							))}
+						</div>
+						{backgroundKind === "color" ? (
+							<div className="gui-bot-settings-inline">
+								<input
+									className="gui-input"
+									data-bot-background-color=""
+									value={backgroundValue}
+									placeholder={t("agents.botsBackgroundColorPlaceholder")}
+									onChange={event => setBackgroundValue(event.target.value)}
+								/>
+								<span
+									className="gui-bot-background-swatch"
+									style={{ backgroundColor: backgroundValue.trim() || "transparent" }}
+									aria-hidden="true"
+								/>
+							</div>
+						) : backgroundKind === "gradient" ? (
+							<div className="gui-bot-settings-inline">
+								<input
+									className="gui-input"
+									data-bot-background-gradient=""
+									value={backgroundValue}
+									placeholder={t("agents.botsBackgroundGradientPlaceholder")}
+									onChange={event => setBackgroundValue(event.target.value)}
+								/>
+								<span
+									className="gui-bot-background-swatch"
+									style={{ backgroundImage: backgroundValue.trim() || undefined }}
+									aria-hidden="true"
+								/>
+							</div>
+						) : backgroundKind === "image" ? (
+							<div className="gui-bot-settings-inline">
+								<label className="gui-btn gui-btn--small">
+									{t("agents.botsBackgroundPickImage")}
+									<input
+										type="file"
+										accept="image/png,image/jpeg,image/webp,image/gif"
+										hidden
+										data-bot-background-file=""
+										onChange={event => {
+											const file = event.target.files?.[0];
+											event.target.value = "";
+											if (!file) return;
+											const reader = new FileReader();
+											reader.onload = () => {
+												if (typeof reader.result === "string") {
+													setPendingBackgroundPhoto(reader.result);
+													setBackgroundImageUrl(reader.result);
+												}
+											};
+											reader.readAsDataURL(file);
+										}}
+									/>
+								</label>
+								{backgroundImageUrl ? (
+									<img className="gui-bot-background-thumb" src={backgroundImageUrl} alt="" />
+								) : backgroundValue ? (
+									<span className="gui-field-hint gui-bot-settings-hint">{backgroundValue}</span>
+								) : null}
+							</div>
+						) : null}
+					</div>
 
 					<div className="gui-field gui-bot-settings-row">
 						<span className="gui-field-label gui-bot-settings-label">{t("agents.botsFieldModel")}</span>
