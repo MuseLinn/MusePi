@@ -111,7 +111,7 @@ const SURFACES: readonly Surface[] = [
 	},
 	{
 		file: "apps/desktop/src/styles/gui-workspace.css",
-		selector: ".gui-prboard-picker-menu",
+		selector: ".gui-pr-repo-picker-menu",
 		kind: "menu",
 		portal: false,
 	},

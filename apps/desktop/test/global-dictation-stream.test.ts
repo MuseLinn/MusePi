@@ -199,6 +199,13 @@ function triggerHarness(options: TriggerHarnessOptions = {}) {
 			return monitor;
 		},
 	});
+	// Same HUD seam as the streaming harness: applyTriggerAction shows the
+	// HUD, and the fake BrowserWindow is a statics-only stub — presenting is
+	// not what the trigger-mode contract is about.
+	dictation.show = (state: Record<string, unknown>) => {
+		dictation.phase = state.phase;
+	};
+	dictation.hideHud = () => {};
 	return { dictation, registrations, monitors };
 }
 

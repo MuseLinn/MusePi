@@ -10895,7 +10895,8 @@ button.bm-row:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.bm-computer-live-dot {
+	.bm-computer-live-dot,
+	.bm-computer-status[data-computer-status="live"] .bm-computer-status-dot {
 		animation: none;
 	}
 }
