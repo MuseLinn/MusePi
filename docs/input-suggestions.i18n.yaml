@@ -1,5 +1,5 @@
 # Consistency record for input-suggestions.md / input-suggestions.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/input-suggestions
-input-suggestions.md: 558ac5fece9a91796e18d77d316fbcb6c519d092
-input-suggestions.zh-CN.md: 1e476d4eba56079e88b6dbbc2459a6d2ce4c0ceb
+input-suggestions.md: fe851296b64cd5edc5ef61ff09cdb7e1accd978d
+input-suggestions.zh-CN.md: 67d84647fbd811e74ec77d5c3cd66823b0673c42

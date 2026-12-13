@@ -1,5 +1,5 @@
 # Consistency record for tui.md / tui.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/tui
-tui.md: 68bfb1fd8b4bf2fb0d179caf68ae382d6e244e8a
-tui.zh-CN.md: 5a81bcfed4af3ea486efced3afa12ee41d9b5bdb
+tui.md: 57aa486092a8c3f0c62be84abf189f4ced2cd7fc
+tui.zh-CN.md: 4f33b6daee0c6c0fc813368e5ae87d25d712d401
