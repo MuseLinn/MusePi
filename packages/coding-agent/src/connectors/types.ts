@@ -130,7 +130,7 @@ export interface ConnectorCliSpec {
 	authUrlDomain?: string;
 	/**
 	 * Account lifecycle for a managed vendor CLI whose login is an app-link
-	 * plus device flow (dsh `ctx.cliAccounts` parity): prepare installs the
+	 * plus device flow (the `ctx.cliAccounts` lifecycle): prepare installs the
 	 * pinned binary, link claims the setup URL, signIn runs the device grant,
 	 * check reads the four-state account status. Absent for device-code-only
 	 * CLI rows, which keep the older auth/status flow.
@@ -278,8 +278,8 @@ export interface ConnectorStateEntry {
 	 */
 	readOnly?: boolean;
 	/**
-	 * Bot ids this connector is switched OFF for (per-bot opt-out, DS Bot
-	 * `offFor` parity): absent/empty = available to every bot session.
+	 * Bot ids this connector is switched OFF for (per-bot opt-out):
+	 * absent/empty = available to every bot session.
 	 * Global enablement still gates mounting at all; this only narrows
 	 * which bot conversations see the connector's tools by default.
 	 */

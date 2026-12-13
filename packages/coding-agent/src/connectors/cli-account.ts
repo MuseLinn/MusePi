@@ -1,7 +1,7 @@
 /**
  * Managed CLI account service.
  *
- * One implementation of the account lifecycle dsh exposes as `ctx.cliAccounts`
+ * One implementation of the managed account lifecycle exposed as `ctx.cliAccounts`
  * (check / link / sign-in / sign-out, strictly serial per connector): a pinned
  * vendor CLI is installed into the isolated prefix, its own install script
  * fetches the platform binary (GitHub first, npm mirror fallback, SHA-256

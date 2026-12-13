@@ -2,7 +2,7 @@
  * 插件/扩展声明式配置契约(设计稿 `docs/review/0.5.0-m2-cordis-builtin-capabilities-design.md`
  * §1/§4):manifest `config` 字段的字段描述,驱动扩展中心管理页的 schema 驱动
  * 配置表单。daemon 与 GUI 共用本契约,schema 方言是「TS interface + 常量表」,
- * 不引入 schemastery(dsh 的价值在渲染器契约,与 schema 方言解耦)。
+ * 不引入 schemastery:渲染器契约与 schema 方言解耦,schema 方言由本契约承担。
  *
  * 校验哲学(回退保护①):manifest 是用户可写的 JSON——逐字段 fail-soft,
  * 坏字段丢弃并给结构化原因,绝不让一个坏字段拖垮整个扩展的登记。
@@ -29,7 +29,7 @@ export interface ConfigFieldDesc {
 	restart?: "none" | "session" | "daemon";
 }
 
-/** 资源需求卡(manifest `resources`,dsh 五段式第 3 段)。全部为可选展示项。 */
+/** 资源需求卡(manifest `resources`)。全部为可选展示项。 */
 export interface PluginResources {
 	disk?: string;
 	memory?: string;
@@ -97,15 +97,14 @@ export function localizedPluginText(
 }
 
 /**
- * 插件清单声明的「包含的组件」(manifest `components`,dsh bundle 插件
- * `cordis.patch.yml` 的 `- insert:` 子插件 parity):每个组件是**独立装载
+ * 插件清单声明的「包含的组件」(manifest `components`):每个组件是**独立装载
  * 单元**——清单给出 `entry`(相对清单目录的模块路径)时,宿主装载把它挂为
  * 插件 fiber 下的独立子 fiber(独立效果账本/启停/reload);无 `entry` 的
  * 组件是纯展示声明(只读行,不渲染开关,不发明启停语义)。
  */
 export interface PluginComponentDecl {
 	id: string;
-	/** 展示标题(dsh 组件行标题);缺席回退 id。清单原文单语,由 GUI 的
+	/** 展示标题;缺席回退 id。清单原文单语,由 GUI 的
 	 *  builtin 覆盖表按 `ext builtin <pkg> component <id>` 键提供本地化。 */
 	label?: string;
 	description?: string;
@@ -119,7 +118,7 @@ export interface PluginComponentDecl {
 }
 
 /**
- * 插件「包含的组件」描述(dsh 插件详情页「包含的组件 · 每组件独立开关」
+ * 插件「包含的组件」描述(详情页「包含的组件 · 每组件独立开关」
  * 段;daemon 下发状态,GUI 渲染开关行)。组件 = 该插件单元暴露给 agent 的
  * 真实工具(tools/index.ts 的 isToolAllowed 谓词消费同一份 tools.disabled
  * 黑名单),canToggle=false 的组件只读展示(尚无独立启停语义,不发明)。
@@ -156,7 +155,7 @@ export type ConfigFieldErrorCode =
 	| "field-bad-select";
 
 /**
- * 插件兼容性预检结果（回退保护②，dsh plugin-compatibility.ts parity）：
+ * 插件兼容性预检结果（回退保护②）：
  * 在不 import 插件代码的前提下读 package.json `peerDependencies`，对
  * MusePi 命名空间 peer（`@musepi/*`，平台单版本线——全部对照宿主运行时
  * 版本判定）做 semver 区间校验。compatible = 本类型实例不存在（undefined）；

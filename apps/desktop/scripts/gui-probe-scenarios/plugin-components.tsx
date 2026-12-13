@@ -1,5 +1,5 @@
 /**
- * Plugin detail components section (dsh row shape): icon tile left, title +
+ * Plugin detail components section (row shape): icon tile left, title +
  * description + mono id/@package meta right, status dot and switch kept at
  * the right edge, count header in 共N个·运行中·已停用口径. Mounts the REAL
  * PluginDetailDialog with a computer-shaped item so the probe measures the
