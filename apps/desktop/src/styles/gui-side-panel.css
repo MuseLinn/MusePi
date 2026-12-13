@@ -1561,6 +1561,7 @@ html.gui-vt-bot-pin .gui-bot-list {
  * the name still reads first, and it never truncates — a clipped "已归档" would
  * be worse than none. */
 .gui-bot-row-archived,
+.gui-bot-row-main,
 .gui-bot-row-private {
 	flex-shrink: 0;
 	padding: 0 6px;

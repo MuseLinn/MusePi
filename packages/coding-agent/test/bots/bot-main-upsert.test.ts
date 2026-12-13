@@ -30,8 +30,12 @@ describe("bot.upsert main-bot invariant", () => {
 		const service = new BotService(agentDir);
 		service.upsert({ id: "alpha", name: "Alpha" });
 		expect(readBot("alpha", agentDir)?.main).toBe(true);
+		// Main and pin are independent facts, but the first bot starts with
+		// both: it is the bot the lane opens on, so it starts in the tile row.
+		expect(readBot("alpha", agentDir)?.pinned).toBe(true);
 		service.upsert({ id: "beta", name: "Beta" });
 		expect(readBot("beta", agentDir)?.main).toBeUndefined();
+		expect(readBot("beta", agentDir)?.pinned).toBeUndefined();
 		expect(mains(agentDir)).toEqual(["alpha"]);
 	});
 
@@ -41,6 +45,8 @@ describe("bot.upsert main-bot invariant", () => {
 		service.upsert({ id: "alpha", name: "Alpha" });
 		service.upsert({ id: "beta", name: "Beta", main: true });
 		expect(mains(agentDir)).toEqual(["beta"]);
+		// An explicit mark does not pin: only the auto-main first bot starts tiled.
+		expect(readBot("beta", agentDir)?.pinned).toBeUndefined();
 	});
 
 	test("a deliberate unset needs another main first, and edits never re-main", () => {
@@ -81,8 +87,10 @@ describe("main floor and delete guard", () => {
 		writeBot({ id: "tool-two", name: "Tool Two" }, agentDir);
 		writeBot({ id: "tool-one", name: "Tool One" }, agentDir);
 		const promoted = ensureMainBot(agentDir);
-		// Id order — the same order the lane lists in.
+		// Id order — the same order the lane lists in. Promotion pins too:
+		// the default entry starts in the tile row.
 		expect(promoted?.id).toBe("tool-one");
+		expect(promoted?.pinned).toBe(true);
 		expect(mains(agentDir)).toEqual(["tool-one"]);
 		// Already has a main: untouched, and reports so.
 		expect(ensureMainBot(agentDir)).toBeNull();

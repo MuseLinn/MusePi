@@ -399,12 +399,11 @@ export type BotDropZone = "tiles" | "list";
  *
  * Pinning is a toggle the zone owns, not a reorder: this panel keeps no saved
  * order of its own (the daemon lists by id), so the only distinction a drag can
- * make is "reach for this one" versus "leave it in the list". The main bot is
- * excluded in both directions — it is drawn as a tile whether or not it is
- * pinned, so a drop on it could only look like it did nothing.
+ * make is "reach for this one" versus "leave it in the list". The main mark is
+ * independent of the pin: the main bot drags like any other bot, and a drop
+ * only ever changes the pin — never who the lane opens on.
  */
 export function dropPinChange(zone: BotDropZone, bot: Pick<BotRow, "pinned" | "main">): boolean | null {
-	if (bot.main === true) return null;
 	const pinned = bot.pinned === true;
 	if (zone === "tiles") return pinned ? null : true;
 	return pinned ? false : null;
@@ -498,14 +497,15 @@ export function pinFirst(bots: readonly BotRow[]): BotRow[] {
 }
 
 /**
- * The bots that get a tile: the main one and every pinned one.
+ * The bots that get a tile: every pinned one.
  *
- * The reference client's `withPrimaryTile` lifts the chief out of whatever list
- * it was in and draws it as the first tile; a bot that is both main and pinned
- * therefore appears once, as the main tile, not twice.
+ * The main mark is independent of the pin — an unpinned main bot sits in the
+ * list like any other row (still the lane's default entry, badged there).
+ * When the main bot IS pinned it leads the tile row via pinFirst's ordering
+ * and appears once, as the main tile, not twice.
  */
 export function tiledBots(ordered: readonly BotRow[]): BotRow[] {
-	return ordered.filter(bot => bot.main === true || bot.pinned === true);
+	return ordered.filter(bot => bot.pinned === true);
 }
 
 export default function BotLanePanel({
@@ -1216,7 +1216,7 @@ export default function BotLanePanel({
 	 */
 	const dragProps = useCallback(
 		(bot: BotRow): Record<string, unknown> => {
-			const movable = rpc !== null && rpc !== undefined && !busy && bot.main !== true;
+			const movable = rpc !== null && rpc !== undefined && !busy;
 			if (!movable) return {};
 			return {
 				draggable: true,
@@ -2010,6 +2010,9 @@ export default function BotLanePanel({
 												) : null}
 												{bot.private === true ? (
 													<span className="gui-bot-row-private">{t("agents.botsPrivate")}</span>
+												) : null}
+												{bot.main === true ? (
+													<span className="gui-bot-row-main">{t("agents.botsMain")}</span>
 												) : null}
 											</span>
 											{/* What it last did, one line, truncated: the reference's

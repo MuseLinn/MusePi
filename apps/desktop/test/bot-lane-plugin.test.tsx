@@ -568,9 +568,11 @@ describe("main bot", () => {
 		expect(pinFirst(withWorking).map(bot => bot.id)).toEqual(["w", "wm", "m", "b", "a", "c"]);
 	});
 
-	it("draws the main bot as a tile without a pin, and never twice", () => {
+	it("tiles only pinned bots: an unpinned main bot stays a row, a pinned one appears once", () => {
 		const ordered = pinFirst([...rows, { id: "mp", name: "MP", main: true, pinned: true }]);
-		expect(tiledBots(ordered).map(bot => bot.id)).toEqual(["m", "mp", "b"]);
+		// `m` is main but unpinned — main and pin are independent facts, so it
+		// holds no tile. `mp` is both and appears once, as the main tile.
+		expect(tiledBots(ordered).map(bot => bot.id)).toEqual(["mp", "b"]);
 	});
 
 	it("sends only the id and the flag, like the pin", async () => {
@@ -974,11 +976,9 @@ describe("drag drops", () => {
 		expect(dropPinChange("list", { pinned: false }) === null).toBe(true);
 	});
 
-	it("refuses both directions for the main bot", () => {
-		// It is drawn as a tile whether or not it is pinned, so a drop on it
-		// could only look like it silently failed.
-		expect(dropPinChange("tiles", { main: true, pinned: false }) === null).toBe(true);
-		expect(dropPinChange("list", { main: true, pinned: true }) === null).toBe(true);
+	it("drags the main bot between partitions like any bot (pin only, never the mark)", () => {
+		expect(dropPinChange("tiles", { main: true, pinned: false })).toBe(true);
+		expect(dropPinChange("list", { main: true, pinned: true })).toBe(false);
 	});
 });
 
@@ -989,7 +989,10 @@ describe("BotLanePanel main bot landing", () => {
 			request: async (method: string, params: unknown) => {
 				calls.push({ method, params });
 				if (method === "bot.list")
-					return [fullIdentity({ id: "solo" }), fullIdentity({ id: "chief", name: "Chief", main: true })];
+					return [
+						fullIdentity({ id: "solo" }),
+						fullIdentity({ id: "chief", name: "Chief", main: true, pinned: true }),
+					];
 				if (method === "session.create") return { sessionId: "session-1" };
 				return { ok: true };
 			},
@@ -1005,16 +1008,19 @@ describe("BotLanePanel main bot landing", () => {
 		expect(calls.filter(call => call.method === "session.create")).toEqual([]);
 	});
 
-	it("shows the main bot as a tile even when nothing is pinned", async () => {
+	it("shows an unpinned main bot as a row, not a tile", async () => {
 		const rpc = {
 			request: async (method: string) =>
-				method === "bot.list" ? [fullIdentity({ id: "chief", main: true })] : { ok: true },
+				method === "bot.list" ? [fullIdentity({ id: "chief", main: true, pinned: undefined })] : { ok: true },
 		};
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
 		const tiles = [...container.querySelectorAll<HTMLElement>("[data-bot-zone='tiles'] [data-bot-id]")];
-		expect(tiles.map(tile => tile.dataset.botId)).toEqual(["chief"]);
-		// The row list is what is left; a main bot must not also be a row.
-		expect(container.querySelector(".gui-side-panel-section [data-bot-id='chief']") === null).toBe(true);
+		expect(tiles.map(tile => tile.dataset.botId)).toEqual([]);
+		// The row list carries it instead, badged as main: unpinning must not
+		// cost the lane its default entry or hide that it still is one.
+		const row = container.querySelector<HTMLElement>(".gui-side-panel-section [data-bot-id='chief']");
+		expect(row !== null).toBe(true);
+		expect(row?.querySelector(".gui-bot-row-main") !== null).toBe(true);
 	});
 });
 
@@ -1096,13 +1102,13 @@ describe("BotLanePanel drag", () => {
 		});
 	});
 
-	it("the main bot's tile is not draggable (it always sits in the tile row)", async () => {
+	it("the main bot drags between partitions like any bot, keeping its main mark", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
 				calls.push({ method, params });
 				return method === "bot.list"
-					? [fullIdentity({ id: "chief", main: true }), fullIdentity({ id: "a" })]
+					? [fullIdentity({ id: "chief", main: true, pinned: true }), fullIdentity({ id: "a" })]
 					: { ok: true };
 			},
 		};
@@ -1110,20 +1116,25 @@ describe("BotLanePanel drag", () => {
 		const tiles = container.querySelector<HTMLElement>("[data-bot-zone='tiles']")!;
 		const listZone = container.querySelector<HTMLElement>("[data-bot-zone='list']")!;
 		const chiefTile = tiles.querySelector<HTMLElement>("[data-bot-id='chief']")!;
-		// dragProps withholds `draggable` from the main bot: pinning is
-		// meaningless for a bot the tile row always carries, so no drag can
-		// start from its tile (dropPinChange refuses it in both zones too).
-		expect(chiefTile.draggable).not.toBe(true);
-		expect(chiefTile.getAttribute("draggable")).toBeNull();
+		// Main and pin are independent: the tile drags like any other bot's,
+		// and the drop writes only the pin — the main mark never travels.
+		expect(chiefTile.getAttribute("draggable")).toBe("true");
 		const out = transfer();
 		await act(async () => chiefTile.dispatchEvent(drag("dragstart", out)));
 		await flush(2);
 		await act(async () => listZone.dispatchEvent(drag("drop", out)));
 		await flush(4);
-		expect(calls.filter(call => call.method === "bot.flags")).toEqual([]);
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
+			{ method: "bot.flags", params: { id: "chief", pinned: false } },
+		]);
+		const row = listZone.querySelector<HTMLElement>("[data-bot-id='chief']");
+		expect(row !== null).toBe(true);
+		expect(row?.querySelector(".gui-bot-row-main") !== null).toBe(true);
 	});
 
 	it("keeps the ghost preview until the pin write lands, so the row never re-centres twice", async () => {
+		// Tiles are the pinned set only (main is unpinned here, so it stays a
+		// row): the column count the ghost holds is 1, not main-plus-one.
 		// The drop clears the drag at once, but the daemon answers later. If the
 		// preview died with the drag, `--tile-cols` collapsed for the length of
 		// the RPC (the main tile jumped right) and the committed tile jumped it
@@ -1147,21 +1158,21 @@ describe("BotLanePanel drag", () => {
 		await act(async () => tiles.dispatchEvent(drag("dragover", into)));
 		await flush(2);
 		expect(container.querySelector<HTMLElement>("[data-bot-ghost]")?.dataset.botGhost).toBe("a");
-		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("2");
+		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("1");
 
 		await act(async () => tiles.dispatchEvent(drag("drop", into)));
 		await flush(2);
 		// The write is still in flight: the ghost holds the column the drop will
 		// take, and no tile exists yet.
 		expect(container.querySelector<HTMLElement>("[data-bot-ghost]")?.dataset.botGhost).toBe("a");
-		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("2");
+		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("1");
 		expect(container.querySelector("[data-bot-tile='pinned'][data-bot-id='a']") !== null).toBe(false);
 
 		flags.resolve({ ok: true });
 		await flush(4);
 		expect(container.querySelector("[data-bot-tile='pinned'][data-bot-id='a']") !== null).toBe(true);
 		expect(container.querySelector("[data-bot-ghost]") !== null).toBe(false);
-		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("2");
+		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("1");
 	});
 
 	it("refuses a foreign payload, so a text drag never pins anything", async () => {
@@ -1327,8 +1338,10 @@ describe("BotLanePanel delete and first run", () => {
 				method === "bot.list" ? [fullIdentity({ id: "chief", main: true })] : { ok: true },
 		};
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
-		// It is drawn as a tile, so there is no row verb list to read at all.
-		expect(container.querySelector("[data-bot-id='chief'] [data-bot-action='more']") === null).toBe(true);
+		// An unpinned main bot is a row now; its verb list reads beside it, and
+		// opening that menu must still offer no delete.
+		expect(container.querySelector("[data-bot-id='chief'] [data-bot-action='more']") !== null).toBe(true);
+		expect(container.querySelector(".gui-bot-row-main") !== null).toBe(true);
 	});
 
 	it("points at the column's first run when the lane has no bots", async () => {
