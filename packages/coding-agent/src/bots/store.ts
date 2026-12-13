@@ -763,22 +763,43 @@ function botModelStillServed(model: string | undefined): boolean {
  * 两个 bot 同时改同一个目录正是要避免的事，所以副本回到自己的默认目录。
  *
  * 私密 bot 拒绝复制（参考实现同一口径）：隐私是这个身份的立场，复制成一个
- * 公开副本等于未经同意把它介绍给了所有人。preset 原样带走：MusePi 的 preset
- * 解析面是多源的（文件/profile/扩展代码层，见 presets-service），store 这一层
- * 看不到全集，坏 preset 留到副本会话启动时像源 bot 一样报错，不在这里猜测。
+ * 公开副本等于未经同意把它介绍给了所有人。preset：源 bot 显式 pin 了 preset
+ * 时默认原样带走（多源解析面是 daemon 的事，见 presets-service）；调用方
+ * 注入 {@link DuplicateBotOptions.presetUsable} 谓词时按它硬检——不可用即抛
+ * 可见错误、副本不落盘（dsbot `checkedPreset` 口径）。preset 缺席保持不用。
  *
  * 三份人格在同一个调用里写完，因为「有身份、没人格」的中间态一旦被别的窗口
  * 读到，就是一个刚建好就失忆的 bot。
  */
+/** Optional hard-checks for {@link duplicateBot}, injected by the service
+ *  layer (the store stays a pure file layer and never imports daemon
+ *  enumeration). */
+export interface DuplicateBotOptions {
+	/** Whether the source's pinned preset is in the authoritative usable
+	 *  set. Absent = no check (current default). */
+	presetUsable?: (presetId: string) => boolean;
+}
+
 export function duplicateBot(
 	sourceId: string,
 	newId: string,
 	newName: string,
 	agentDir: string = getAgentDir(),
+	options: DuplicateBotOptions = {},
 ): BotIdentity & { photoDropped?: boolean } {
 	const source = readBot(sourceId, agentDir);
 	if (!source) throw new Error(`unknown bot "${sourceId}"`);
 	if (source.private === true) throw new Error(`bot ${sourceId} is private and cannot be copied`);
+	// Preset hard-check (dsbot checkedPreset parity): an explicit pin that
+	// does not resolve must refuse HERE, visibly — never silently mint a
+	// copy that runs on a different preset than the source. Checked before
+	// any write, so a refusal leaves no half-minted bot behind.
+	const pinnedPreset = source.preset?.trim();
+	if (pinnedPreset && options.presetUsable && !options.presetUsable(pinnedPreset)) {
+		throw new Error(
+			`bot ${sourceId} is pinned to preset "${pinnedPreset}", which is not available; refusing to copy`,
+		);
+	}
 	if (!isValidBotId(newId)) throw new Error(invalidBotIdMessage(newId));
 	if (readBot(newId, agentDir)) throw new Error(`bot "${newId}" already exists`);
 	const copy: BotIdentity = {

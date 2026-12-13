@@ -834,6 +834,18 @@ export class DaemonServer {
 				resumeBotWork: workId => this.#host.resumeWorkById(workId),
 				abandonBotWork: workId => this.#host.abandonWorkById(workId),
 				nudgeBotWork: (workId, text) => this.#host.nudgeWorkById(workId, text),
+				// Preset hard-check for bot.duplicate: the authoritative
+				// enumeration is the presets service's; the store stays pure.
+				presetUsable: async presetId => {
+					const { listAllPresets, presetUsableIn } = await import("./services/presets-service");
+					const rows = await listAllPresets({
+						modesDir: () => this.#modesDir(),
+						homeDir: () => process.env.MUSEPI_HOME ?? os.homedir(),
+						cwd: () => this.#host.cwd(),
+						knownExtensions: async () => this.#services.get<ExtensionService>("extensions").getExtensions(),
+					});
+					return presetUsableIn(rows, presetId);
+				},
 			}),
 		);
 		// LocalAgentsService：本机 coding CLI 的检测面（版本/登录态）+

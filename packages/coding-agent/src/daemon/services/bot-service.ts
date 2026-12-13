@@ -120,6 +120,11 @@ export interface BotServiceDeps {
 	/** Fired after a successful identity, flag or persona write, so a listener
 	 *  can refresh surfaces that still poll `bot.list` as a fallback. */
 	onChanged?(): void;
+	/** Preset hard-check for `bot.duplicate` (dsbot checkedPreset parity):
+	 *  whether a pinned preset id is in the authoritative usable set.
+	 *  Injected by the host (presets enumeration); absent = no check, the
+	 *  pre-enumeration behaviour. */
+	presetUsable?(presetId: string): Promise<boolean>;
 	/**
 	 * Start (or resume) the bot's one conversation. Required for
 	 * {@link BotService.opening}; identity-only hosts leave it unset.
@@ -576,11 +581,23 @@ export class BotService implements DaemonService {
 	 * avoid. It also inherits no marks — a copy that arrived pinned or hidden
 	 * would be a bot the person did not place.
 	 */
-	duplicate(params: { id?: unknown; name?: unknown } = {}): BotIdentity & { photoDropped?: boolean } {
+	async duplicate(params: { id?: unknown; name?: unknown } = {}): Promise<BotIdentity & { photoDropped?: boolean }> {
 		const botId = assertBotId("bot.duplicate", params.id);
 		const agentDir = this.#dir();
 		const source = readBot(botId, agentDir);
 		if (!source) throw new Error(`bot.duplicate: unknown bot "${botId}"`);
+		// Preset hard-check (checkedPreset parity): an explicit pin that is
+		// not in the usable set refuses here, visibly, before anything is
+		// minted — never a silent fall-back to the default preset, and
+		// never a half-written copy. The predicate is injected by the host;
+		// the store re-checks synchronously with the same verdict shape.
+		const pinnedPreset = source.preset?.trim();
+		const checkPreset = this.#deps.presetUsable;
+		if (pinnedPreset && checkPreset && !(await checkPreset(pinnedPreset))) {
+			throw new Error(
+				`bot.duplicate: bot ${botId} is pinned to preset "${pinnedPreset}", which is not available; refusing to copy`,
+			);
+		}
 		const requested =
 			typeof params.name === "string" && params.name.trim() ? params.name.trim() : `${source.name} copy`;
 		// A taken name increments ("… copy", "… copy 2", …) instead of failing:
@@ -600,7 +617,12 @@ export class BotService implements DaemonService {
 		let newId = base;
 		for (let suffix = 2; readBot(newId, agentDir); suffix += 1) newId = `${base}-${suffix}`;
 		try {
-			const copy = duplicateBot(botId, newId, name, agentDir);
+			const copy = duplicateBot(botId, newId, name, agentDir, {
+				// The async verdict was computed above; the store re-checks it
+				// synchronously so a zero-write refusal holds even if a future
+				// caller reaches duplicateBot directly.
+				presetUsable: pinnedPreset && checkPreset ? () => true : undefined,
+			});
 			this.#notifyChanged();
 			return copy;
 		} catch (error) {
