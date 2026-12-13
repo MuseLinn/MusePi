@@ -2361,7 +2361,7 @@ export default function BotLanePanel({
 				<RoomSettingsPane
 					rpc={rpc ?? null}
 					room={roomSettingsFor}
-					bots={(bots ?? []).map(bot => ({ id: bot.id, name: bot.name }))}
+					bots={(bots ?? []).map(bot => ({ id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color }))}
 					onClose={() => setRoomSettingsFor(null)}
 					onSaved={next => {
 						// The list is polled; apply the room's own write here so the row

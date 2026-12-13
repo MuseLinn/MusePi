@@ -4631,10 +4631,11 @@ export function ChatView({
 					setRoom(found ?? null);
 					setRoomMembers(found?.members ?? []);
 					setRoomIsDirect(found?.dm === true);
-					if (found?.dm === true) {
-						// The capsule's faces ride the same bot.list the picker
-						// reads — fetched with the room so the head can draw
-						// both bots (avatar + tint) without a second surface.
+					if (found) {
+						// Every room's faces ride the same bot.list the picker
+						// reads — fetched with the room so the head can draw each
+						// member's chosen face + tint (DM capsule and group stack
+						// alike) without a second surface.
 						void rpc
 							.request<Array<{ id: string; name: string; avatar?: string; color?: string }>>("bot.list", {})
 							.then(bots => {
@@ -4716,33 +4717,40 @@ export function ChatView({
 		},
 		[rpc, roomId],
 	);
-	const roomGoalPods: IslandPodModel[] = [
-		groupGoalIslandPod({
-			goal: roomGoal && roomGoal.status !== "done" ? roomGoal : undefined,
-			goalRun: room?.goalRun,
-			onSetStatus: setRoomGoalStatus,
-		}),
-		groupHoldIslandPod({
-			held: room?.hold === true,
-			onResume: () => setRoomHold(false),
-		}),
-	].filter((pod): pod is IslandPodModel => pod !== null);
+	// A direct room is two people talking, not a group workspace: no goal or
+	// hold pods (and no goal objective taking the name line) — the capsule
+	// beside the island is its identity surface.
+	const roomGoalPods: IslandPodModel[] = roomIsDirect
+		? []
+		: [
+				groupGoalIslandPod({
+					goal: roomGoal && roomGoal.status !== "done" ? roomGoal : undefined,
+					goalRun: room?.goalRun,
+					onSetStatus: setRoomGoalStatus,
+				}),
+				groupHoldIslandPod({
+					held: room?.hold === true,
+					onResume: () => setRoomHold(false),
+				}),
+			].filter((pod): pod is IslandPodModel => pod !== null);
 	// A room's delegations: works handed out or received by any member.
 	const groupWorks = roomId
 		? botWorks.filter(work => roomMembers.some(member => member.id === work.fromBotId || member.id === work.toBotId))
 		: [];
-	const groupWorksPods: IslandPodModel[] = [
-		worksIslandPod({
-			works: groupWorks,
-			nudges: workNudges,
-			onNudgeChange: (workId, text) => setWorkNudges(prev => ({ ...prev, [workId]: text })),
-			onCancel: workId => actOnBotWork("bot.workCancel", workId),
-			onResume: workId => actOnBotWork("bot.workResume", workId),
-			onAbandon: workId => actOnBotWork("bot.workAbandon", workId),
-			onNudge: nudgeBotWork,
-			onOpenBotChat: botId => void openBotChat(botId),
-		}),
-	].filter((pod): pod is IslandPodModel => pod !== null);
+	const groupWorksPods: IslandPodModel[] = roomIsDirect
+		? []
+		: [
+				worksIslandPod({
+					works: groupWorks,
+					nudges: workNudges,
+					onNudgeChange: (workId, text) => setWorkNudges(prev => ({ ...prev, [workId]: text })),
+					onCancel: workId => actOnBotWork("bot.workCancel", workId),
+					onResume: workId => actOnBotWork("bot.workResume", workId),
+					onAbandon: workId => actOnBotWork("bot.workAbandon", workId),
+					onNudge: nudgeBotWork,
+					onOpenBotChat: botId => void openBotChat(botId),
+				}),
+			].filter((pod): pod is IslandPodModel => pod !== null);
 	// The full pod list and the resting-hidden deck decision live here,
 	// after BOTH pod sources exist (session pods above, room goal here).
 	const allIslandPods = [...roomGoalPods, ...groupWorksPods, ...islandPods];
@@ -5447,7 +5455,12 @@ export function ChatView({
 																	// that where a single avatar would claim the
 																	// room is one identity.
 																	<RoomFaceStack
-																		members={roomMembers}
+																		members={roomMembers.map(member => ({
+																			id: member.id,
+																			name: dmBots[member.id]?.name ?? member.name,
+																			avatar: dmBots[member.id]?.avatar,
+																			color: dmBots[member.id]?.color,
+																		}))}
 																		direct={roomIsDirect}
 																		onOpenBot={botId => void openBotChat(botId)}
 																	/>
@@ -5499,18 +5512,21 @@ export function ChatView({
 																<span
 																	className="gui-agent-island-name"
 																	title={
-																		roomGoal && roomGoal.status !== "done"
+																		roomGoal && roomGoal.status !== "done" && !roomIsDirect
 																			? agentIdentity.displayName
 																			: undefined
 																	}
 																>
-																	{roomGoal && roomGoal.status !== "done"
+																	{roomGoal && roomGoal.status !== "done" && !roomIsDirect
 																		? roomGoal.objective
 																		: agentIdentity.displayName}
 																</span>
-																{agentIdentity.roleLabel !== agentIdentity.displayName && (
-																	<span className="gui-agent-role-tag">{agentIdentity.roleLabel}</span>
-																)}
+																{!roomIsDirect &&
+																	agentIdentity.roleLabel !== agentIdentity.displayName && (
+																		<span className="gui-agent-role-tag">
+																			{agentIdentity.roleLabel}
+																		</span>
+																	)}
 															</span>
 															<span className="gui-agent-island-meta">
 																{/* A notice REPLACES the state line rather than joining it.

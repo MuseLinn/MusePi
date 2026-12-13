@@ -29,10 +29,13 @@ export type { RoomSettingsValue, RoomTodo } from "@musepi/client-core/src/lib/ro
 // contract depends on them); re-exported here for existing importers.
 export { roomAdmins, withRoomChange } from "@musepi/client-core/src/lib/room-settings";
 
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import type { SlotComponentBaseProps } from "@musepi/client-core/src/lib/slot-host-engine";
 import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 import { RoutineList, type RoutineView, routinesFor } from "@musepi/client-ui-agents/src/client/Routines";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
@@ -42,6 +45,27 @@ type ResponderKind = Responder["kind"];
 
 function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
+}
+
+let botFaceIdsCache: readonly string[] | undefined;
+
+/** Derived on first use, not at module init (the composer-barrel import
+ *  cycle can reach this module before avatar-presets initializes). */
+function botFaceIds(): readonly string[] {
+	botFaceIdsCache ??= AVATAR_PRESETS.map(preset => preset.id);
+	return botFaceIdsCache;
+}
+
+/** The BotDmCapsule face path: a bot's chosen preset (or its seeded orb when
+ *  it never picked one), tinted by its colour or its name. */
+function faceFor(bot: { id: string; name: string; avatar?: string; color?: string }): {
+	preset?: string;
+	seed: string;
+	style?: string;
+	tint: string;
+} {
+	const face = botFace({ id: bot.id, avatar: bot.avatar }, botFaceIds());
+	return { ...face, tint: bot.color ?? tintFromText(bot.name) };
 }
 
 /**
@@ -112,7 +136,7 @@ export function RoomSettingsPane({
 	/** Every bot that could join, for the member list. A bot that is already a
 	 *  member stays listed even if it is no longer in this roster — a room must
 	 *  never hold a member the person cannot remove. */
-	bots?: ReadonlyArray<{ id: string; name: string }>;
+	bots?: ReadonlyArray<{ id: string; name: string; avatar?: string; color?: string }>;
 	onClose(): void;
 	onSaved?(next: RoomSettingsValue): void;
 	/** Open a member's own conversation, the reference's member-row action. */
@@ -170,9 +194,16 @@ export function RoomSettingsPane({
 	 * renamed after the room was written reads correctly here.
 	 */
 	const candidates = useMemo(() => {
-		const byId = new Map<string, { id: string; name: string }>();
-		for (const member of room?.members ?? []) byId.set(member.id, member);
-		for (const bot of bots) if (!byId.has(bot.id)) byId.set(bot.id, bot);
+		// Full roster identity first (avatar/tint ride along for the faces),
+		// then the room's own resolved names win over it — a bot renamed
+		// after the room was written reads correctly, and a member missing
+		// from the roster still appears (seeded face, removable row).
+		const byId = new Map<string, { id: string; name: string; avatar?: string; color?: string }>();
+		for (const bot of bots) byId.set(bot.id, bot);
+		for (const member of room?.members ?? []) {
+			const known = byId.get(member.id);
+			byId.set(member.id, known ? { ...known, name: member.name } : member);
+		}
 		return [...byId.values()];
 	}, [bots, room]);
 	const members = useMemo(() => candidates.filter(candidate => picked.has(candidate.id)), [candidates, picked]);
@@ -436,15 +467,21 @@ export function RoomSettingsPane({
 				 *  the name, the reference's shape. */}
 				<div className="gui-room-settings-hero">
 					<span className="gui-room-settings-faces" aria-hidden="true">
-						{members.slice(0, 3).map(member => (
-							<span key={member.id} className="gui-room-settings-face">
-								<AgentAvatar
-									state={room?.busyBotId === member.id ? "working" : "listening"}
-									size={32}
-									seed={member.id}
-								/>
-							</span>
-						))}
+						{members.slice(0, 3).map(member => {
+							const face = faceFor(member);
+							return (
+								<span key={member.id} className="gui-room-settings-face">
+									<AgentAvatar
+										state={room?.busyBotId === member.id ? "working" : "listening"}
+										size={32}
+										preset={face.preset}
+										seed={face.seed}
+										style={face.style}
+										tint={face.tint}
+									/>
+								</span>
+							);
+						})}
 					</span>
 					<span className="gui-room-settings-name">{name || room?.name || t("agents.groupsSettings")}</span>
 					<span className="gui-room-settings-sub">
@@ -462,6 +499,7 @@ export function RoomSettingsPane({
 							// A member that no longer exists in the roster can be removed
 							// but not opened: there is no conversation to open.
 							const known = bots.some(bot => bot.id === candidate.id);
+							const face = faceFor(candidate);
 							return (
 								<div key={candidate.id} className="gui-room-settings-member-row">
 									<button
@@ -477,7 +515,10 @@ export function RoomSettingsPane({
 											<AgentAvatar
 												state={room?.busyBotId === candidate.id ? "working" : "listening"}
 												size={20}
-												seed={candidate.id}
+												preset={face.preset}
+												seed={face.seed}
+												style={face.style}
+												tint={face.tint}
 											/>
 										</span>
 										<span className="gui-room-settings-member-name">{candidate.name}</span>
