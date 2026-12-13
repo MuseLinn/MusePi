@@ -82,6 +82,20 @@ describe("virtual pointer press morph and stay durations", () => {
 	});
 });
 
+describe("outline follows the operated window", () => {
+	test("glow.html moves only the frame on follow events", () => {
+		const html = compact(read(GLOW_HTML));
+		expect(html).toContain('if (ev.kind === "follow")');
+		expect(html).toContain('frame.classList.remove("is-live")');
+	});
+
+	test("main broadcasts a rect-less follow so a gone window drops its frame", () => {
+		const main = compact(read(MAIN));
+		expect(main).toContain('if (input.kind === "follow")');
+		expect(main).toContain('w.webContents.send("glow:target", { kind: "follow", windowId: input.windowId })');
+	});
+});
+
 describe("main routes pointer-only events to the overlay", () => {
 	test("glow-target falls back to the action point when there is no rect", () => {
 		const main = read(MAIN);

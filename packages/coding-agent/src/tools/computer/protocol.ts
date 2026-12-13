@@ -77,7 +77,12 @@ export interface ComputerInputEvent {
 		| "raise"
 		| "setValue"
 		| "perform"
-		| "focus";
+		| "focus"
+		/** Glow-only: the framed window moved; `rect` is its current frame. */
+		| "follow";
+	/** Backend window id the action targets, when the target is a window.
+	 *  Stable while the window lives; lets the glow outline follow it. */
+	windowId?: string;
 	/** Target app name when the action targets a specific window. */
 	app?: string;
 	/** Target window title when the action targets a specific window. */

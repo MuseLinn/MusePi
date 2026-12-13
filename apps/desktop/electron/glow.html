@@ -395,6 +395,23 @@
 					clearTimeout(frameHideTimer);
 				});
 				bridge.onTarget(ev => {
+					// Window moved: only the frame follows — pointer, label and
+					// badge stay where the action happened. No rect = window gone.
+					if (ev.kind === "follow") {
+						if (ev.rect && ev.rect.width > 0 && ev.rect.height > 0) {
+							frame.style.left = `${ev.rect.x}px`;
+							frame.style.top = `${ev.rect.y}px`;
+							frame.style.width = `${ev.rect.width}px`;
+							frame.style.height = `${ev.rect.height}px`;
+							frame.classList.add("is-live");
+							clearTimeout(frameHideTimer);
+							frameHideTimer = setTimeout(() => frame.classList.remove("is-live"), FRAME_STAY_MS);
+						} else {
+							clearTimeout(frameHideTimer);
+							frame.classList.remove("is-live");
+						}
+						return;
+					}
 					const kind = KIND_LABELS[ev.kind] ?? ev.kind;
 					showDetail(ev, kind);
 					if (ev.rect && ev.rect.width > 0 && ev.rect.height > 0) {

@@ -2760,7 +2760,17 @@ ipcMain.handle("glow-target", (_event, input) => {
 		: input.point && typeof input.point.x === "number"
 			? input.point
 			: null;
-	if (!anchor) return { ok: true };
+	if (!anchor) {
+		// A `follow` event without a rect means the framed window is gone:
+		// broadcast so every overlay drops its frame (only the showing one
+		// reacts), instead of leaving it stranded until the hide timer.
+		if (input.kind === "follow") {
+			for (const w of glowWindows) {
+				if (!w.isDestroyed()) w.webContents.send("glow:target", { kind: "follow", windowId: input.windowId });
+			}
+		}
+		return { ok: true };
+	}
 	for (const w of glowWindows) {
 		const b = w.getBounds();
 		if (anchor.x < b.x || anchor.x >= b.x + b.width || anchor.y < b.y || anchor.y >= b.y + b.height) continue;
