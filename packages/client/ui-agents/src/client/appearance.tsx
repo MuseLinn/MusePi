@@ -97,66 +97,64 @@ export function BotAppearancePicker({
 	};
 	return (
 		<div className="gui-bot-look" data-bot-look="">
-			{/* One flat grid of every look, five across: a style-less family is a
-			    single tile; pet/aora expand inline instead of asking for a second
-			    step after the family pick. */}
-			<div className="gui-bot-look-flat" role="radiogroup" aria-label={t("agents.botsAvatar")}>
-				{flatTiles.map(tile => {
-					const option = AVATAR_PRESETS.find(entry => entry.id === tile.preset)!;
-					const selected = tileSelected(tile.preset, tile.style);
-					return (
-						<button
-							key={`${tile.preset}/${tile.style ?? ""}`}
-							type="button"
-							role="radio"
-							aria-checked={selected}
-							aria-label={tile.style ? tile.style : tLoose(option.labelKey)}
-							title={tile.style ? tile.style : tLoose(option.labelKey)}
-							{...(tile.preset === "aora" && tile.style
-								? { "data-bot-aora-shape": tile.style }
-								: tile.preset === "pet" && tile.style
-									? { "data-bot-pet-body": tile.style }
-									: { "data-bot-face-id": tile.preset })}
-							className={`gui-bot-look-family${selected ? " gui-bot-look-family--active" : ""}`}
-							onClick={() => pickTile(tile.preset, tile.style)}
-						>
-							<span className="gui-bot-look-family-stage" aria-hidden="true">
-								{option.render("listening", 28, seed, {
-									...(color ? { tint: color } : {}),
-									...(tile.style ? { style: tile.style } : {}),
+			{/* Every look in one fixed-height scroll view, grouped under its
+			    family caption: all 82 faces stay reachable by scrolling (no
+			    second-level family pick), and the dialog keeps its height. */}
+			<div className="gui-bot-look-flat-scroll">
+				{AVATAR_PRESETS.map(option => (
+					<section key={option.id} className="gui-bot-look-section" aria-label={tLoose(option.labelKey)}>
+						<span className="gui-bot-look-caption">{tLoose(option.labelKey)}</span>
+						<div className="gui-bot-look-flat" role="radiogroup" aria-label={tLoose(option.labelKey)}>
+							{flatTiles
+								.filter(tile => tile.preset === option.id)
+								.map(tile => {
+									const selected = tileSelected(tile.preset, tile.style);
+									return (
+										<button
+											key={`${tile.preset}/${tile.style ?? ""}`}
+											type="button"
+											role="radio"
+											aria-checked={selected}
+											aria-label={tile.style ? tile.style : tLoose(option.labelKey)}
+											title={tile.style ? tile.style : tLoose(option.labelKey)}
+											{...(tile.preset === "aora" && tile.style
+												? { "data-bot-aora-shape": tile.style }
+												: tile.preset === "pet" && tile.style
+													? { "data-bot-pet-body": tile.style }
+													: { "data-bot-face-id": tile.preset })}
+											className={`gui-bot-look-family${selected ? " gui-bot-look-family--active" : ""}`}
+											onClick={() => pickTile(tile.preset, tile.style)}
+										>
+											<span className="gui-bot-look-family-stage" aria-hidden="true">
+												{option.render("listening", 28, seed, {
+													...(color ? { tint: color } : {}),
+													...(tile.style ? { style: tile.style } : {}),
+												})}
+											</span>
+										</button>
+									);
 								})}
-							</span>
-						</button>
-					);
-				})}
+						</div>
+					</section>
+				))}
 			</div>
-			{onPickPhoto ? (
+			{photoSrc ? (
 				<div className="gui-bot-look-photo">
 					<span className="gui-bot-look-caption">{t("agents.botsPhoto")}</span>
 					<div className="gui-bot-look-photo-row">
-						{photoSrc ? (
-							<button
-								type="button"
-								role="radio"
-								aria-checked={preset === "photo"}
-								aria-label={t("agents.botsPhoto")}
-								title={t("agents.botsPhoto")}
-								data-bot-photo-current=""
-								className={`gui-bot-look-photo-thumb${preset === "photo" ? " gui-bot-look-photo-thumb--active" : ""}`}
-								onClick={() => onPickPreset("photo")}
-							>
-								<img src={photoSrc} alt="" draggable={false} />
-							</button>
-						) : null}
 						<button
 							type="button"
-							className="gui-btn gui-btn--small"
-							data-bot-photo-upload=""
-							onClick={() => photoInputRef.current?.click()}
+							role="radio"
+							aria-checked={preset === "photo"}
+							aria-label={t("agents.botsPhoto")}
+							title={t("agents.botsPhoto")}
+							data-bot-photo-current=""
+							className={`gui-bot-look-photo-thumb${preset === "photo" ? " gui-bot-look-photo-thumb--active" : ""}`}
+							onClick={() => onPickPreset("photo")}
 						>
-							{t("agents.botsPhotoUpload")}
+							<img src={photoSrc} alt="" draggable={false} />
 						</button>
-						{photoSrc && onRemovePhoto ? (
+						{onRemovePhoto ? (
 							<button
 								type="button"
 								className="gui-btn gui-btn--small"
@@ -166,21 +164,6 @@ export function BotAppearancePicker({
 								{t("agents.botsPhotoRemove")}
 							</button>
 						) : null}
-						<input
-							ref={photoInputRef}
-							type="file"
-							accept="image/png,image/jpeg,image/webp,image/gif"
-							data-bot-photo-input=""
-							hidden
-							onChange={event => {
-								const file = event.target.files?.[0];
-								event.target.value = "";
-								if (!file) return;
-								void readPhotoFile(file).then(dataUrl => {
-									if (dataUrl) onPickPhoto(dataUrl);
-								});
-							}}
-						/>
 					</div>
 				</div>
 			) : null}
@@ -240,6 +223,33 @@ export function BotAppearancePicker({
 							style={{ "--bot-palette-tint": color } as CSSProperties}
 						/>
 					</button>
+					{onPickPhoto ? (
+						<button
+							type="button"
+							className="gui-btn gui-btn--small"
+							data-bot-photo-upload=""
+							onClick={() => photoInputRef.current?.click()}
+						>
+							{t("agents.botsPhotoUpload")}
+						</button>
+					) : null}
+					{onPickPhoto ? (
+						<input
+							ref={photoInputRef}
+							type="file"
+							accept="image/png,image/jpeg,image/webp,image/gif"
+							data-bot-photo-input=""
+							hidden
+							onChange={event => {
+								const file = event.target.files?.[0];
+								event.target.value = "";
+								if (!file) return;
+								void readPhotoFile(file).then(dataUrl => {
+									if (dataUrl) onPickPhoto(dataUrl);
+								});
+							}}
+						/>
+					) : null}
 				</div>
 				{renderPalette(
 					<ColorPickerPanel

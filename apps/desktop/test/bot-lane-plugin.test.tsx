@@ -1717,6 +1717,27 @@ describe("BotSettingsDialog", () => {
 		expect(cancel?.classList.contains("gui-btn-primary")).toBe(false);
 	});
 
+	it("a new bot opens on a random look and colour, with the name hint showing", async () => {
+		const { rpc } = settingsRpc();
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "draft-bot", name: "", avatar: "", color: "" })}
+					draft
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		// Random default (dsbot parity): exactly one flat tile is checked and
+		// one palette dot is checked, before anything is picked by hand.
+		expect(document.querySelectorAll(".gui-bot-look-flat [aria-checked='true']").length).toBe(1);
+		expect(document.querySelectorAll("[data-bot-tint][aria-checked='true']").length).toBe(1);
+		// The name is required at creation and the hint says so in place.
+		expect(document.body.textContent).toContain(t("agents.botsNameRequired"));
+	});
+
 	it("code mode echoes an absent pin as Follow (global default)", async () => {
 		const rpc = {
 			request: async (method: string) => {
