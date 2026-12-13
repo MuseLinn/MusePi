@@ -288,8 +288,10 @@ export function surfaceRequiresSession(s: SurfaceDescriptor): boolean {
  * branch of its own, so those panes would open onto an empty page that says
  * nothing. Listing them here hides them from the rail in that lane, and the
  * list is explicit rather than "everything except these" so a new surface
- * shows up by default instead of disappearing. */
-const WORKBENCH_ONLY_SURFACES: ReadonlySet<SurfaceId> = new Set(["git", "pr", "diff", "trajectory"]);
+ * shows up by default instead of disappearing. `review` belongs here for
+ * the same reason `trajectory` does: both read a coding session's turn
+ * entries, and a bot lane's turns are conversation, not workbench edits. */
+const WORKBENCH_ONLY_SURFACES: ReadonlySet<SurfaceId> = new Set(["git", "pr", "diff", "trajectory", "review"]);
 
 export function surfaceVisible(s: SurfaceDescriptor, ctx: SurfaceProps): boolean {
 	if (surfaceRequiresSession(s) && !ctx.sessionId) return false;
@@ -299,6 +301,13 @@ export function surfaceVisible(s: SurfaceDescriptor, ctx: SurfaceProps): boolean
 	if (s.availability === "always") return true;
 	if (s.hasContent) return s.hasContent(ctx);
 	return ctx.openSurfaces?.has(s.id) ?? false;
+}
+
+/** Whether the surface is lane-hidden (workbench-only in a bot lane) — the
+ *  restore menu's filter: a surface this lane cannot show must not be
+ *  offered back, while session-gating stays the rail's own concern. */
+export function surfaceLaneHidden(s: SurfaceDescriptor, lane: SurfaceProps["lane"]): boolean {
+	return lane === "bot" && WORKBENCH_ONLY_SURFACES.has(s.id);
 }
 
 /* ── 持久化 ───────────────────────────────────────────────────── */

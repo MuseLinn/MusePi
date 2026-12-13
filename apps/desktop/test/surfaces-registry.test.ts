@@ -121,7 +121,7 @@ describe("surfaceVisible in the bot lane", () => {
 		// nothing that could be read.
 		// `pr` and `diff` were folded into the one git pane, so the registry only
 		// carries those ids as sub-tabs now.
-		for (const id of ["git", "trajectory"]) {
+		for (const id of ["git", "trajectory", "review"]) {
 			expect(surfaceVisible(find(id), { rpc: null, sessionId: "s", lane: "bot" })).toBe(false);
 		}
 	});
