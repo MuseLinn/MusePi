@@ -1,0 +1,124 @@
+import "./happy-dom-shim";
+import { afterEach, describe, expect, it } from "bun:test";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import type { RpcClient } from "../src/lib/rpc";
+import { LocalAgentsPane } from "../src/plugins/ui-settings-models/local-agents";
+
+/**
+ * The Local agents settings pane: detected rows render name/version/sign-in
+ * state; the custom form saves through localAgents.customUpsert and the
+ * row then shows the merged detection. All RPC is faked.
+ */
+
+const mounted = new Set<Root>();
+
+afterEach(async () => {
+	for (const root of mounted) await act(async () => root.unmount());
+	mounted.clear();
+	document.body.innerHTML = "";
+});
+
+function fakeRpc() {
+	const detected = [
+		{ id: "claude", name: "Claude Code", kind: "claude", command: "/bin/claude", version: "2.1.340", signedIn: true },
+		{ id: "codex", name: "Codex", kind: "codex", signedIn: false },
+		{ id: "agy", name: "Antigravity", kind: "acp", signedIn: null },
+	];
+	let custom: unknown[] = [];
+	const calls: string[] = [];
+	const rpc = {
+		request: async (method: string, params: Record<string, unknown> = {}) => {
+			calls.push(method);
+			if (method === "localAgents.list" || method === "localAgents.refresh") {
+				return custom.length > 0
+					? [
+							...detected,
+							{
+								id: (custom[0] as { id: string }).id,
+								name: (custom[0] as { name: string }).name,
+								kind: "acp",
+								command: "/bin/mine",
+								version: "3.2.1",
+								signedIn: null,
+								custom: true,
+							},
+						]
+					: detected;
+			}
+			if (method === "localAgents.customList") return custom;
+			if (method === "localAgents.customUpsert") {
+				const entry = params.entry as Record<string, unknown>;
+				const saved = { id: "custom-mine", ...entry };
+				custom = [saved];
+				return { entry: saved, list: custom };
+			}
+			if (method === "localAgents.customRemove") {
+				custom = custom.filter(e => (e as { id: string }).id !== params.id);
+				return { list: custom };
+			}
+			return {};
+		},
+		addEventListener: () => () => {},
+	} as unknown as RpcClient;
+	return { rpc, calls };
+}
+
+async function mount(rpc: RpcClient): Promise<HTMLElement> {
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const root = createRoot(container);
+	mounted.add(root);
+	await act(async () => {
+		root.render(<LocalAgentsPane rpc={rpc} />);
+	});
+	await act(async () => {});
+	return container;
+}
+
+function setInput(input: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+	const setter = Object.getOwnPropertyDescriptor(
+		input.constructor === HTMLTextAreaElement
+			? window.HTMLTextAreaElement.prototype
+			: window.HTMLInputElement.prototype,
+		"value",
+	)?.set;
+	setter?.call(input, value);
+	input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+describe("LocalAgentsPane", () => {
+	it("renders detected rows with version and sign-in state", async () => {
+		const { rpc } = fakeRpc();
+		const host = await mount(rpc);
+		const rows = host.querySelectorAll("[data-local-agent-row]");
+		expect([...rows].map(row => row.getAttribute("data-local-agent-row"))).toEqual(["claude", "codex", "agy"]);
+		const text = host.textContent ?? "";
+		expect(text).toContain("2.1.340");
+		expect(text).toContain("Claude Code");
+		expect(host.querySelector("[data-local-agent-refresh]") !== null).toBe(true);
+	});
+
+	it("saves a custom agent and shows its detected row", async () => {
+		const { rpc, calls } = fakeRpc();
+		const host = await mount(rpc);
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>("[data-local-agent-add]")?.click();
+		});
+		const nameInput = host.querySelector<HTMLInputElement>("[data-local-agent-form-name]")!;
+		const commandInput = host.querySelector<HTMLInputElement>("[data-local-agent-form-command]")!;
+		const argsInput = host.querySelector<HTMLTextAreaElement>("[data-local-agent-form-args]")!;
+		await act(async () => {
+			setInput(nameInput, "Mine");
+			setInput(commandInput, "mycli");
+			setInput(argsInput, "--flag\n--other");
+		});
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>("[data-local-agent-form-save]")?.click();
+		});
+		expect(calls).toContain("localAgents.customUpsert");
+		const mine = host.querySelector('[data-local-agent-row="custom-mine"]');
+		expect(mine !== null).toBe(true);
+		expect(mine?.textContent ?? "").toContain("3.2.1");
+	});
+});

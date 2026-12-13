@@ -29,6 +29,7 @@ import { useProviderCatalog, useProviderEvents } from "@musepi/client-core/src/l
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { Icon } from "@musepi/client-ui-primitives";
 import { CustomProviderPane } from "./custom-provider";
+import { LocalAgentsPane } from "./local-agents";
 
 /**
  * Sectioned appearance settings: 本地化
@@ -666,6 +667,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 		{ id: "behavior", label: t("general.modelBehavior") },
 		{ id: "providers", label: t("settings.providers") },
 		{ id: "custom", label: t("settings.customProviders") },
+		{ id: "local", label: t("agents.localAgentsTab") },
 	] as const;
 
 	// Shared thinking-level ladder for a role's own model and each fallback
@@ -2032,6 +2034,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 							initialAddOpen={openAddProvider}
 						/>
 					)}
+					{activeTab === "local" && <LocalAgentsPane rpc={rpc ?? null} />}
 				</HeightMorph>
 				{/* Pinned cycle strip (TUI parity: the track is the pane's last
 				 * line, never scrolled away): lives OUTSIDE the pane scroller so
