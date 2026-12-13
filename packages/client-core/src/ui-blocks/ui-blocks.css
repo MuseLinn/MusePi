@@ -1,16 +1,56 @@
 /* Declarative UI blocks inside an assistant reply.
  *
- * A block sits on the reply's own surface: no outer card, no frame, no banner
- * title — the same rule the widget page follows. Structure comes from type,
- * spacing and tone so five boxes in one reply do not read as stripes.
- * Everything here draws from the app's semantic tokens; nothing re-declares a
- * palette, so light/dark and accent changes carry through. */
+ * The block root IS the frame: `.tr-ui` carries the border, radius and inset
+ * surface (the same inset semantics as the widget tool card `.tv-widget`) so
+ * the whole fence reads as one card against the reply text, in both the
+ * bubble and flat transcript styles. Framed components directly under the
+ * root (card/stat/code-block/table) drop their own border and background —
+ * inside the frame, the frame is shared; nested cards keep theirs. On the
+ * board the card surface already frames the block, so `.board-block`
+ * suppresses the root frame there instead of double-framing. Everything here
+ * draws from the app's semantic tokens; nothing re-declares a palette, so
+ * light/dark and accent changes carry through. */
 
 .tr-ui {
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
 	margin: 10px 0 14px;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--bg-inset);
+	overflow: hidden;
+}
+
+/* On the board the card surface (.gui-board-card-inner) already frames the
+ * block; a framed root inside it would double-frame. */
+.board-block .tr-ui {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	padding: 0;
+	overflow: visible;
+}
+
+/* Direct framed children share the root frame: no border/background/padding
+ * of their own. The fence root is usually a Stack, so the path from .tr-ui
+ * to the component may pass through stack layers only — a card/stat/code
+ * reached through anything else (a card, a row, a grid) is nested and keeps
+ * its frame. Two stack layers cover the shapes the language actually emits. */
+.tr-ui > .tr-ui-card,
+.tr-ui > .tr-ui-stack > .tr-ui-card,
+.tr-ui > .tr-ui-stack > .tr-ui-stack > .tr-ui-card,
+.tr-ui > .tr-ui-stat,
+.tr-ui > .tr-ui-stack > .tr-ui-stat,
+.tr-ui > .tr-ui-stack > .tr-ui-stack > .tr-ui-stat,
+.tr-ui > .tr-ui-code-block,
+.tr-ui > .tr-ui-stack > .tr-ui-code-block,
+.tr-ui > .tr-ui-stack > .tr-ui-stack > .tr-ui-code-block {
+	border: 0;
+	border-radius: 0;
+	background: none;
+	padding: 0;
 }
 
 .tr-ui-stack {
@@ -1180,7 +1220,13 @@ div.tr-ui-divider::after {
  * Both were tried and measured: the 1px frame stayed on a card's table. */
 .tr-ui-card .tr-table,
 .tr-ui-card .tr-table-scroll,
-.tr-ui-card .tr-table-scroll > table {
+.tr-ui-card .tr-table-scroll > table,
+.tr-ui > .tr-table,
+.tr-ui > .tr-table-scroll,
+.tr-ui > .tr-table-scroll > table,
+.tr-ui > .tr-ui-stack > .tr-table,
+.tr-ui > .tr-ui-stack > .tr-table-scroll,
+.tr-ui > .tr-ui-stack > .tr-table-scroll > table {
 	border: 0;
 	border-radius: 0;
 	background: none;
@@ -1188,14 +1234,19 @@ div.tr-ui-divider::after {
 
 /* Bleed to the card's padding edge so the row dividers run the full width and
  * the last column is not clipped short of the card's right edge. The card pads
- * 12px inline, so the negative margin has to match it exactly. */
-.tr-ui-card .tr-table {
+ * 12px inline, so the negative margin has to match it exactly. A table
+ * directly under the block root bleeds to the root frame the same way. */
+.tr-ui-card .tr-table,
+.tr-ui > .tr-table,
+.tr-ui > .tr-ui-stack > .tr-table {
 	margin-inline: -12px;
 }
 
 /* A card's table width is the card's, so the chat's "widen" control has nothing
- * to act on there; copy stays, because copying the rows is still useful. */
-.tr-ui-card .tr-table-wide {
+ * to act on there; copy stays, because copying the rows is still useful. The
+ * same holds for a table bleeding to the block root's frame. */
+.tr-ui-card .tr-table-wide,
+.tr-ui > .tr-table .tr-table-wide {
 	display: none;
 }
 
@@ -1208,22 +1259,36 @@ div.tr-ui-divider::after {
  * relying on any single side's cascade: the card's own frame is the only edge
  * this table should have, and only the row dividers stay. */
 .tr-ui-card .tr-table-scroll > table th,
-.tr-ui-card .tr-table-scroll > table td {
+.tr-ui-card .tr-table-scroll > table td,
+.tr-ui > .tr-table .tr-table-scroll > table th,
+.tr-ui > .tr-table .tr-table-scroll > table td,
+.tr-ui > .tr-ui-stack > .tr-table .tr-table-scroll > table th,
+.tr-ui > .tr-ui-stack > .tr-table .tr-table-scroll > table td {
 	border: 0;
 	border-bottom: 1px solid var(--border);
 	padding-inline: 12px;
 }
 
-.tr-ui-card .tr-table-scroll > table tr:last-child td {
+.tr-ui-card .tr-table-scroll > table tr:last-child td,
+.tr-ui > .tr-table .tr-table-scroll > table tr:last-child td,
+.tr-ui > .tr-ui-stack > .tr-table .tr-table-scroll > table tr:last-child td {
 	border-bottom: 0;
 }
 
 .tr-ui-card .tr-table-scroll > table th:first-child,
-.tr-ui-card .tr-table-scroll > table td:first-child {
+.tr-ui-card .tr-table-scroll > table td:first-child,
+.tr-ui > .tr-table .tr-table-scroll > table th:first-child,
+.tr-ui > .tr-table .tr-table-scroll > table td:first-child,
+.tr-ui > .tr-ui-stack > .tr-table .tr-table-scroll > table th:first-child,
+.tr-ui > .tr-ui-stack > .tr-table .tr-table-scroll > table td:first-child {
 	padding-inline-start: 12px;
 }
 
 .tr-ui-card .tr-table-scroll > table th:last-child,
-.tr-ui-card .tr-table-scroll > table td:last-child {
+.tr-ui-card .tr-table-scroll > table td:last-child,
+.tr-ui > .tr-table .tr-table-scroll > table th:last-child,
+.tr-ui > .tr-table .tr-table-scroll > table td:last-child,
+.tr-ui > .tr-ui-stack > .tr-table .tr-table-scroll > table th:last-child,
+.tr-ui > .tr-ui-stack > .tr-table .tr-table-scroll > table td:last-child {
 	padding-inline-end: 12px;
 }
