@@ -99,17 +99,29 @@ export function reportDictationSnapshot(kind: DictationSurfaceKind, snapshot: Di
 	if (activeDictationSurfaceKind() === kind) emitCurrent();
 }
 
+/** Outcome of one external dictate dispatch. `focusMain` is decided here,
+ *  at the single dispatch point: the caller raises the main window only
+ *  when this click STARTS a dictation (pre-toggle phase idle and no setup
+ *  dialog already in flight), so stop/cancel clicks — and repeat clicks
+ *  during first-use setup — never yank the user out of the app they are
+ *  working in. */
+export interface DictateDispatchResult {
+	dispatched: boolean;
+	focusMain: boolean;
+}
+
 /**
  * Route one external dictate request (the pet quick bar) to the active
  * surface's toggle — the exact same gate+dance the composer's own mic
- * button runs. Returns false when no surface is mounted, so the caller can
- * surface the failure instead of pretending the click landed.
+ * button runs. `dispatched:false` when no surface is mounted, so the caller
+ * can surface the failure instead of pretending the click landed.
  */
-export function dispatchDictateToggle(): boolean {
+export function dispatchDictateToggle(): DictateDispatchResult {
 	const kind = activeDictationSurfaceKind();
-	if (!kind) return false;
+	if (!kind) return { dispatched: false, focusMain: false };
+	const before = surfaces.get(kind)?.last ?? IDLE_SNAPSHOT;
 	surfaces.get(kind)?.toggle();
-	return true;
+	return { dispatched: true, focusMain: before.phase === "idle" && !before.starting };
 }
 
 /** Subscribe to active-surface snapshots. Fires immediately with the

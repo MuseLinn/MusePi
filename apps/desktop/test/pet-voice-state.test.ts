@@ -5,8 +5,9 @@ import { type PetVoiceSnapshot, petVoiceState } from "../src/pet-voice-state";
  * The pet mic button used to render a locally-timed busy pulse that knew
  * nothing about the real dictation phase. It now derives from the main
  * window's pushed snapshot; this pins the derivation table, including the
- * two precedence calls: a live phase beats a stale error string (the
- * hook's error auto-dismisses on its own timer), an error beats starting.
+ * precedence calls: a live phase beats a stale error string (the hook's
+ * error auto-dismisses on its own timer), and an authoritative starting
+ * snapshot beats the error channels.
  */
 
 const snap = (partial: Partial<PetVoiceSnapshot>): PetVoiceSnapshot => ({
@@ -40,10 +41,16 @@ describe("petVoiceState", () => {
 		expect(petVoiceState(snap({ phase: "recording", error: "stale failure" }), false, false)).toBe("recording");
 	});
 
-	test("an error beats starting, from either channel", () => {
+	test("a snapshot error beats the local pending window, from either channel", () => {
 		expect(petVoiceState(snap({ error: "microphone unavailable" }), true, false)).toBe("error");
-		expect(petVoiceState(snap({ starting: true, error: "request timeout" }), false, false)).toBe("error");
 		expect(petVoiceState(null, true, true)).toBe("error");
 		expect(petVoiceState(snap({}), false, true)).toBe("error");
+	});
+
+	test("an in-flight setup (snapshot starting) beats error channels — repeat clicks during first-use setup stay starting", () => {
+		expect(petVoiceState(snap({ starting: true, error: "stale failure" }), false, false)).toBe("starting");
+		// The safety timer of a repeat click fires localError while the dialog
+		// is legitimately still downloading: the snapshot is authoritative.
+		expect(petVoiceState(snap({ starting: true }), true, true)).toBe("starting");
 	});
 });

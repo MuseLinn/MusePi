@@ -17,10 +17,12 @@
  *                  answer, or the request never produced a snapshot)
  *
  * Phase wins over a stale error string (the hook's error auto-dismisses on
- * its own timer and can still be set while a fresh recording runs), and an
- * error wins over starting (a failed first-use/download surfaces as soon as
- * the hook reports it). The pet buttons carry this value as
- * `data-voice-state`; the painter's highlight work hooks the same enum.
+ * its own timer and can still be set while a fresh recording runs). An
+ * in-flight snapshot `starting` (first-use setup dialog open in the main
+ * window) wins over both error channels: a repeat click's local safety
+ * timer must never paint a legitimately still-downloading setup as failed.
+ * The pet buttons carry this value as `data-voice-state`; the painter's
+ * highlight work hooks the same enum.
  */
 export interface PetVoiceSnapshot {
 	phase: "idle" | "recording" | "transcribing";
@@ -36,7 +38,8 @@ export function petVoiceState(
 	localError: boolean,
 ): PetVoiceState {
 	if (snapshot && snapshot.phase !== "idle") return snapshot.phase;
+	if (snapshot?.starting) return "starting";
 	if (snapshot?.error || localError) return "error";
-	if (snapshot?.starting || pendingStart) return "starting";
+	if (pendingStart) return "starting";
 	return "idle";
 }

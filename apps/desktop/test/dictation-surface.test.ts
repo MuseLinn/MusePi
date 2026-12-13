@@ -30,7 +30,7 @@ function track<T extends () => void>(fn: T): T {
 
 describe("dictation surface registry", () => {
 	test("no surface mounted: dispatch declines and subscribers start idle", () => {
-		expect(dispatchDictateToggle()).toBe(false);
+		expect(dispatchDictateToggle()).toEqual({ dispatched: false, focusMain: false });
 		const seen: DictationSnapshotUpdate[] = [];
 		track(subscribeDictationSnapshots(u => seen.push(u)));
 		expect(seen).toEqual([{ phase: "idle", error: null, starting: false, surface: null }]);
@@ -51,7 +51,7 @@ describe("dictation surface registry", () => {
 			}),
 		);
 
-		expect(dispatchDictateToggle()).toBe(true);
+		expect(dispatchDictateToggle()).toEqual({ dispatched: true, focusMain: true });
 		expect(sessionToggles).toBe(1);
 		expect(sideToggles).toBe(0);
 	});
@@ -63,7 +63,7 @@ describe("dictation surface registry", () => {
 				heroToggles++;
 			}),
 		);
-		expect(dispatchDictateToggle()).toBe(true);
+		expect(dispatchDictateToggle()).toEqual({ dispatched: true, focusMain: true });
 		expect(heroToggles).toBe(1);
 	});
 
@@ -108,6 +108,54 @@ describe("dictation surface registry", () => {
 
 		unregister();
 		expect(seen[seen.length - 1]).toEqual({ phase: "idle", error: null, starting: false, surface: null });
-		expect(dispatchDictateToggle()).toBe(false);
+		expect(dispatchDictateToggle()).toEqual({ dispatched: false, focusMain: false });
+	});
+
+	test("focus follows the pre-toggle phase: idle (incl. error) starts raise, recording/transcribing stops do not", () => {
+		let toggles = 0;
+		track(
+			registerDictationSurface("session", () => {
+				toggles++;
+			}),
+		);
+
+		reportDictationSnapshot("session", { phase: "idle", error: "microphone unavailable", starting: false });
+		expect(dispatchDictateToggle()).toEqual({ dispatched: true, focusMain: true });
+
+		reportDictationSnapshot("session", { phase: "recording", error: null, starting: false });
+		expect(dispatchDictateToggle()).toEqual({ dispatched: true, focusMain: false });
+
+		reportDictationSnapshot("session", { phase: "transcribing", error: null, starting: false });
+		expect(dispatchDictateToggle()).toEqual({ dispatched: true, focusMain: false });
+		expect(toggles).toBe(3);
+	});
+
+	test("repeat clicks while first-use setup is in flight focus only once", () => {
+		let toggles = 0;
+		track(
+			registerDictationSurface("session", () => {
+				toggles++;
+			}),
+		);
+		let focusRequests = 0;
+		const count = (r: { focusMain: boolean }): void => {
+			if (r.focusMain) focusRequests++;
+		};
+
+		// First click from idle: starts (the gate may open its dialog) → focus.
+		const first = dispatchDictateToggle();
+		count(first);
+		// The gate dialog is now open in the main window (snapshot starting).
+		reportDictationSnapshot("session", { phase: "idle", error: null, starting: true });
+		const second = dispatchDictateToggle();
+		count(second);
+		const third = dispatchDictateToggle();
+		count(third);
+
+		expect(first).toEqual({ dispatched: true, focusMain: true });
+		expect(second.focusMain).toBe(false);
+		expect(third.focusMain).toBe(false);
+		expect(focusRequests).toBe(1);
+		expect(toggles).toBe(3);
 	});
 });

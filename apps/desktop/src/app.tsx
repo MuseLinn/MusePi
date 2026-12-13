@@ -5328,6 +5328,7 @@ function AppInner(): ReactNode {
 					): () => void;
 					computerGlow?(on: boolean): Promise<unknown>;
 					glowTarget?(input: unknown): Promise<unknown>;
+					focusMainWindow?(): Promise<unknown>;
 				};
 			}
 		).electronAPI;
@@ -5799,10 +5800,18 @@ function AppInner(): ReactNode {
 				// duplicating the flow here. No surface mounted (the main
 				// window is on a page without a composer): report the failure
 				// to the pet instead of letting its button fake-acknowledge.
-				if (!dispatchDictateToggle()) {
+				const dispatch = dispatchDictateToggle();
+				if (!dispatch.dispatched) {
 					void electronAPI?.petActivity?.({
 						dictation: { phase: "idle", error: DICTATE_NO_SURFACE_ERROR, starting: false },
 					});
+				} else if (dispatch.focusMain) {
+					// Only a click that starts dictation raises the main window
+					// (the user watches the transcript land); stop/cancel clicks
+					// and repeat clicks during first-use setup stay put. The
+					// decision rides the registry dispatch above — main.cjs no
+					// longer focuses on every dictate command.
+					void electronAPI?.focusMainWindow?.();
 				}
 			} else if (cmd.type === "mark-read" && typeof cmd.sessionId === "string") {
 				// Pet bubble ✓: the user acknowledged that notification — clear
