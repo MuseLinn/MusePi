@@ -4101,6 +4101,97 @@ html.gui-vt-bot-pin .gui-bot-list {
 	color: var(--color-danger);
 }
 
+/* ── Group detail pane ───────────────────────────────────────────────────
+ * The read-first surface: facts only, no form chrome of its own. It reuses
+ * the settings pane's row/card/todo vocabulary above and adds only what
+ * reading needs: the notice block, quiet entry rows into settings, member
+ * rows as links, and the admin/goal badges. */
+.gui-group-detail-head-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.gui-group-detail-notice {
+	margin: 0;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.55;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.gui-group-detail-entry {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	padding: 7px 10px;
+	border: 1px dashed var(--border);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		border-color 120ms ease-out,
+		color 120ms ease-out,
+		background 120ms ease-out;
+}
+
+.gui-group-detail-entry:hover {
+	border-color: var(--color-accent-bd);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	color: var(--color-text);
+}
+
+.gui-group-detail-member {
+	width: 100%;
+	text-align: left;
+}
+
+button.gui-group-detail-member:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+}
+
+.gui-group-detail-badge {
+	flex-shrink: 0;
+	margin-left: auto;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	line-height: 16px;
+	white-space: nowrap;
+}
+
+.gui-group-detail-badge--goal {
+	margin-left: 0;
+}
+
+.gui-group-detail-role {
+	flex-shrink: 0;
+	margin-left: auto;
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+	white-space: nowrap;
+}
+
+.gui-group-detail-goal-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-group-detail-todo-mark {
+	cursor: default;
+}
+
 /* ── The room's routines ───────────────────────────────────────────────
  * A read-only list: the task center owns editing, so these rows carry no
  * control at all — a row that looks clickable and does nothing is worse than
