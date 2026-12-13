@@ -1,6 +1,6 @@
 /**
  * 设置 → 外观 → Agent 头像样式: the avatar style belongs to the appearance page,
- * and the ball's own detail (球面光泽 / 配饰) only exists on the 桌宠小球
+ * and the ball's own detail (球面光泽 / 配饰) only exists on the MusePi
  * preset — no other preset has those layers, so the rows must not follow them
  * around.
  */
