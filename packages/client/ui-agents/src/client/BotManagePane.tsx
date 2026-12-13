@@ -24,13 +24,7 @@ import {
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { setCachedBotPhoto, useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
-import {
-	encodeBotAvatar,
-	randomPreset,
-	randomStyleFor,
-	randomTint,
-	tintFromText,
-} from "@musepi/client-core/src/lib/bot-tints";
+import { encodeBotAvatar, randomPreset, randomStyleFor, tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
 import type { ComputerPlace } from "@musepi/client-core/src/lib/computer-place";
 import { currentFrame, findComputerTool } from "@musepi/client-core/src/lib/computer-viewer";
@@ -494,12 +488,12 @@ export function BotManagePane({
 	};
 
 	const shuffle = (): void => {
+		// Random picks a new LOOK only — the colour the person chose stays.
 		const nextPreset = randomPreset(FACE_IDS, face.preset);
-		const nextColor = randomTint(tintColor);
 		const nextStyle = randomStyleFor(nextPreset, nextPreset === face.preset ? face.style : undefined);
 		void writeLook({
 			avatar: encodeBotAvatar(nextPreset, face.seed, bot.id, nextStyle),
-			color: nextColor,
+			color: tintColor,
 		});
 	};
 
@@ -725,6 +719,9 @@ export function BotManagePane({
 					onPickPhoto={dataUrl => void uploadPhoto(dataUrl)}
 					onRemovePhoto={() => void removePhoto()}
 					onPickPreset={pickPreset}
+					onPickLook={(presetId, styleId) =>
+						void writeLook({ avatar: encodeBotAvatar(presetId, face.seed, bot.id, styleId), color: tintColor })
+					}
 					onPickStyle={id =>
 						void writeLook({ avatar: encodeBotAvatar(face.preset, face.seed, bot.id, id), color: tintColor })
 					}

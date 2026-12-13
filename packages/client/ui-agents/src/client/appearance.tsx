@@ -1,7 +1,7 @@
 /**
- * The shared look picker: a flat row of family faces, then the selected
- * family's styles as one flat grid under a section caption, then colour
- * dots. No inner scrollbox — the host surface scrolls.
+ * The shared look picker: every face the catalog ships as ONE flat grid
+ * (each family's styles expanded, rendered in the current tint), then
+ * colour dots. No inner scrollbox — the host surface scrolls.
  * circular Random and palette controls stacked on the right. Reset and Done,
  * when present, stay as a small action row; they are not colour actions.
  *
@@ -33,6 +33,7 @@ export function BotAppearancePicker({
 	color,
 	photoSrc,
 	onPickPreset,
+	onPickLook,
 	onPickStyle,
 	onPickColor,
 	onPickPhoto,
@@ -51,6 +52,8 @@ export function BotAppearancePicker({
 	 *  the seventh face cell; without one there is nothing to select. */
 	photoSrc?: string;
 	onPickPreset(id: string): void;
+	/** One-write look pick (preset + optional style) when the host can save both at once. */
+	onPickLook?(preset: string, style?: string): void;
 	onPickStyle?(id: string): void;
 	onPickColor(hex: string): void;
 	/** A picked image, already face-sized. Absent hides the photo row. */
@@ -61,40 +64,67 @@ export function BotAppearancePicker({
 	onDone?(): void;
 }): ReactNode {
 	const photoInputRef = useRef<HTMLInputElement | null>(null);
-	const familyStyles = stylesForFamily(preset);
+	// Every shipped look as one flat tile list: style-less families contribute
+	// their single face; pet/aora expand to their concrete styles. Each tile
+	// renders in the CURRENT tint, so colour and shape read together.
+	const flatTiles = AVATAR_PRESETS.flatMap(option => {
+		const styles = stylesForFamily(option.id);
+		return styles
+			? styles.map(tileStyle => ({ preset: option.id, style: tileStyle as string | undefined }))
+			: [{ preset: option.id, style: undefined as string | undefined }];
+	});
 	const customSelected = matchingTint(color) === undefined;
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const { anchorRef: paletteRef, renderMenu: renderPalette } = useFloatingMenu(pickerOpen, setPickerOpen, {
 		flip: false,
 	});
-	// Only the selected family should receive the concrete style: an Aora
-	// "heart" must not be handed to the pet tile, and a pet "capsule" must
-	// not be handed to Aora.
-	const familyLook = (id: string) => ({
-		...(color ? { tint: color } : {}),
-		...(id === preset && style ? { style } : {}),
-	});
+	const pickTile = (tilePreset: string, tileStyle?: string): void => {
+		if (onPickLook) {
+			onPickLook(tilePreset, tileStyle);
+			return;
+		}
+		if (tileStyle) {
+			if (tilePreset !== preset) onPickPreset(tilePreset);
+			onPickStyle?.(tileStyle);
+		} else {
+			onPickPreset(tilePreset);
+		}
+	};
+	const tileSelected = (tilePreset: string, tileStyle?: string): boolean => {
+		if (preset !== tilePreset) return false;
+		if (!tileStyle) return true;
+		return (style ?? (tilePreset === "pet" ? "sphere" : "")) === tileStyle;
+	};
 	return (
 		<div className="gui-bot-look" data-bot-look="">
-			{/* Level 1: the families as a flat row of faces — a glyph cell with
-			 * a ring, its name in the tooltip and aria-label. */}
-			<div className="gui-bot-look-families" role="radiogroup" aria-label={t("agents.botsAvatar")}>
-				{AVATAR_PRESETS.map(option => {
-					const selected = preset === option.id;
+			{/* One flat grid of every look, five across: a style-less family is a
+			    single tile; pet/aora expand inline instead of asking for a second
+			    step after the family pick. */}
+			<div className="gui-bot-look-flat" role="radiogroup" aria-label={t("agents.botsAvatar")}>
+				{flatTiles.map(tile => {
+					const option = AVATAR_PRESETS.find(entry => entry.id === tile.preset)!;
+					const selected = tileSelected(tile.preset, tile.style);
 					return (
 						<button
-							key={option.id}
+							key={`${tile.preset}/${tile.style ?? ""}`}
 							type="button"
 							role="radio"
 							aria-checked={selected}
-							aria-label={tLoose(option.labelKey)}
-							title={tLoose(option.labelKey)}
-							data-bot-face-id={option.id}
+							aria-label={tile.style ? tile.style : tLoose(option.labelKey)}
+							title={tile.style ? tile.style : tLoose(option.labelKey)}
+							{...(tile.preset === "aora" && tile.style
+								? { "data-bot-aora-shape": tile.style }
+								: tile.preset === "pet" && tile.style
+									? { "data-bot-pet-body": tile.style }
+									: { "data-bot-face-id": tile.preset })}
 							className={`gui-bot-look-family${selected ? " gui-bot-look-family--active" : ""}`}
-							onClick={() => onPickPreset(option.id)}
+							onClick={() => pickTile(tile.preset, tile.style)}
 						>
 							<span className="gui-bot-look-family-stage" aria-hidden="true">
-								{option.render("listening", 28, seed, familyLook(option.id))}
+								{option.render("listening", 28, seed, {
+									...(color ? { tint: color } : {}),
+									...(tile.style ? { style: tile.style } : {}),
+								})}
 							</span>
 						</button>
 					);
@@ -151,42 +181,6 @@ export function BotAppearancePicker({
 								});
 							}}
 						/>
-					</div>
-				</div>
-			) : null}
-			{familyStyles && onPickStyle ? (
-				<div className="gui-bot-look-styles-wrap">
-					{/* The section caption names whose styles these are. */}
-					<span className="gui-bot-look-caption">
-						{tLoose(AVATAR_PRESETS.find(option => option.id === preset)?.labelKey ?? "avatar aora")}
-					</span>
-					<div
-						className="gui-bot-look-styles"
-						role="radiogroup"
-						aria-label={preset === "pet" ? t("avatar pet") : t("avatar aora")}
-					>
-						{familyStyles.map(shape => {
-							const selected = (style ?? (preset === "pet" ? "sphere" : "")) === shape;
-							return (
-								<button
-									key={shape}
-									type="button"
-									role="radio"
-									aria-checked={selected}
-									aria-label={shape}
-									{...(preset === "aora" ? { "data-bot-aora-shape": shape } : { "data-bot-pet-body": shape })}
-									className={`gui-bot-look-style${selected ? " gui-bot-look-style--active" : ""}`}
-									onClick={() => onPickStyle(shape)}
-								>
-									<span className="gui-bot-look-style-stage" aria-hidden="true">
-										{AVATAR_PRESETS.find(option => option.id === preset)?.render("listening", 28, seed, {
-											tint: color,
-											style: shape,
-										})}
-									</span>
-								</button>
-							);
-						})}
 					</div>
 				</div>
 			) : null}

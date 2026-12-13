@@ -4373,11 +4373,12 @@ html.gui-vt-bot-pin .gui-bot-list {
 	padding: var(--gui-space-1) 0;
 }
 
-/* Level 1: the families as a flat grid of glyph cells — equal cells across
- * the width, ring on the selected glyph. */
-.gui-bot-look-families {
+/* Every shipped look as one flat grid — five across, cells sized by the
+ * column, so the dialog width decides the rhythm and nothing overflows.
+ * Tiles themselves reuse the family-cell look below. */
+.gui-bot-look-flat {
 	display: grid;
-	grid-template-columns: repeat(6, 1fr);
+	grid-template-columns: repeat(5, 1fr);
 	gap: var(--gui-space-2);
 	width: 100%;
 }
@@ -4481,46 +4482,6 @@ html.gui-vt-bot-pin .gui-bot-list {
 .gui-bot-look-caption--colors {
 	border-top: 1px solid var(--border);
 	padding-top: var(--gui-space-3);
-}
-
-/* Level 2: the selected family's styles as one flat grid under its caption,
- * on the host surface's scroll — no nested scrollbox fighting the dialog. */
-.gui-bot-look-styles-wrap {
-	display: flex;
-	flex-direction: column;
-	gap: var(--gui-space-2);
-}
-
-.gui-bot-look-styles {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, 40px);
-	justify-content: start;
-	gap: var(--gui-space-2);
-	padding: 2px;
-}
-
-.gui-bot-look-style {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 40px;
-	height: 40px;
-	padding: 0;
-	border: 0;
-	border-radius: 9999px;
-	background: transparent;
-	cursor: pointer;
-}
-
-.gui-bot-look-style--active,
-.gui-bot-look-style[aria-checked="true"] {
-	box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--color-text) 45%, transparent);
-	background: transparent;
-}
-
-.gui-bot-look-style-stage {
-	display: flex;
-	pointer-events: none;
 }
 
 /* Colour is a quiet third property of the current face, not a competing section.
