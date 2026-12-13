@@ -22,6 +22,7 @@ import {
 	type SurfaceDescriptor,
 	type SurfaceProps,
 	surfaceById,
+	surfaceLaneHidden,
 	surfaceVisible,
 	writeHiddenSurfaces,
 	writeSurfaceOrder,
@@ -178,6 +179,9 @@ export function RightRail({
 			const s = surfaceById(id);
 			if (
 				s &&
+				// A surface this lane cannot show must not be offered back here:
+				// restoring it would unhide an icon that still cannot open.
+				!surfaceLaneHidden(s, ctx.lane) &&
 				(id !== FILE_WORKSPACE_SURFACE || fileWorkspaceAvailable) &&
 				(id !== "notes" || notesAvailable) &&
 				(id !== "artifacts" || artifactsAvailable) &&
@@ -191,6 +195,7 @@ export function RightRail({
 		return out;
 	}, [
 		hidden,
+		ctx,
 		fileWorkspaceAvailable,
 		notesAvailable,
 		artifactsAvailable,

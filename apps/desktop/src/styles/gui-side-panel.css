@@ -4481,7 +4481,13 @@ html.gui-vt-bot-pin .gui-bot-list {
 	flex-direction: column;
 	align-items: stretch;
 	gap: var(--gui-space-3);
-	padding: var(--gui-space-1) 0;
+	padding: var(--gui-space-3);
+	/* The look area is one card (dsbot create-form parity): border + soft
+	 * fill + padding, so the grid and colours read as one surface instead
+	 * of rows floating on the dialog. */
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
 }
 
 /* Every shipped look in one fixed-height scroll view, grouped under its
@@ -4502,7 +4508,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 .gui-bot-look-flat {
 	display: grid;
 	grid-template-columns: repeat(5, 1fr);
-	gap: var(--gui-space-2);
+	gap: var(--gui-space-1);
 	width: 100%;
 	margin-top: var(--gui-space-2);
 }
@@ -4627,9 +4633,10 @@ html.gui-vt-bot-pin .gui-bot-list {
 
 .gui-bot-colors-dots {
 	display: grid;
-	grid-template-columns: repeat(6, 20px);
+	grid-template-columns: repeat(6, 1fr);
 	justify-items: center;
 	gap: var(--gui-space-2);
+	width: 100%;
 }
 
 .gui-bot-colors-tools {
@@ -4708,6 +4715,40 @@ html.gui-vt-bot-pin .gui-bot-list {
 	flex-wrap: wrap;
 	justify-content: center;
 	gap: 8px;
+}
+
+/* The edit-side look popover (BotManagePane): the picker wears the shared
+ * floating-menu shell; this only bounds it to the pane width and lets its
+ * own column scroll on short windows. */
+.gui-menu-popup.gui-bot-look-pop {
+	width: min(380px, 92vw);
+	max-height: min(82vh, 620px);
+	overflow-y: auto;
+	padding: var(--gui-space-3);
+	/* Solid card surface over the shared glass shell: the pane behind must
+	 * not show through the tile grid (the frosted menu material alone read
+	 * transparent over form fields). */
+	background: var(--bg-overlay);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	box-shadow: var(--glass-card-shadow);
+}
+
+.gui-bot-look-pop-tabs {
+	margin-bottom: var(--gui-space-2);
+}
+
+.gui-bot-look-pop-upload {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--gui-space-2);
+}
+
+.gui-bot-look-pop-foot {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: var(--gui-space-3);
 }
 
 .gui-bot-manage {
