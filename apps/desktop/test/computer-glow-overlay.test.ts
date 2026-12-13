@@ -101,7 +101,7 @@ describe("main routes pointer-only events to the overlay", () => {
 		const main = read(MAIN);
 		const handler = main.slice(main.indexOf('ipcMain.handle("glow-target"'));
 		// The anchor falls back to input.point instead of dropping the event.
-		expect(compact(handler)).toContain(": input.point && typeof input.point.x === \"number\"");
+		expect(compact(handler)).toContain(': input.point && typeof input.point.x === "number"');
 		expect(handler).not.toContain('if (!rect || typeof rect.x !== "number") return { ok: true };');
 	});
 });

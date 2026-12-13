@@ -139,7 +139,17 @@ export async function readExtensionPluginMeta(entryPath: string): Promise<Extens
 	}
 	const { fields, errors } = parseConfigFields(configSource);
 	const resources = parsePluginResources(raw.resources);
-	const { components } = parsePluginComponents(raw.components);
+	const { components: parsedComponents } = parsePluginComponents(raw.components);
+	const components: PluginComponentDecl[] = [];
+	for (const decl of parsedComponents) {
+		if (!decl.icon) {
+			components.push(decl);
+			continue;
+		}
+		const icon = await absolutizeArtworkIcon(decl.icon, manifest.root);
+		const { icon: _raw, ...rest } = decl;
+		components.push(icon ? { ...rest, icon } : rest);
+	}
 	const experimental = parsePluginExperimental(raw.experimental);
 	const host = parseHostBinding(raw.host);
 	const label = typeof raw.label === "string" && raw.label.trim() ? raw.label.trim() : undefined;
@@ -324,6 +334,20 @@ async function readLocaleText(root: string): Promise<LocaleText> {
 /** 一个可选的本地化文本字段:非空字符串才算声明。 */
 function textField(value: unknown): string | undefined {
 	return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+/**
+ * Artwork icons declared with a relative path resolve inside the package
+ * (same口径 as the package icon): file URL when the file exists, verbatim
+ * otherwise. Identifier-like names (`lucide:wrench`) and URIs pass through.
+ * Paths escaping the package root are refused (banner's containment rule).
+ */
+async function absolutizeArtworkIcon(icon: string, root: string): Promise<string | undefined> {
+	if (/^(?:https?:\/\/|file:\/\/)/.test(icon) || /^[a-z0-9][a-z0-9:-]*$/i.test(icon)) return icon;
+	const candidate = path.resolve(root, icon);
+	const relative = path.relative(root, candidate);
+	if (relative.startsWith("..") || path.isAbsolute(relative)) return undefined;
+	return (await Bun.file(candidate).exists()) ? pathToFileURL(candidate).href : icon;
 }
 
 const BANNER_MAX_PNG_BYTES = 200 * 1024;

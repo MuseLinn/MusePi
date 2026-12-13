@@ -251,6 +251,55 @@ describe("readExtensionPluginMeta", () => {
 		expect(meta!.fields.map(f => f.key)).toEqual(["legacy"]);
 	});
 
+	describe("component declarations", () => {
+		test("parses label/icon/packageName and absolutizes artwork icons", async () => {
+			const entry = await writeExtension({
+				"index.ts": "export default {}",
+				"package.json": JSON.stringify({
+					name: "comp-ext",
+					musepi: {
+						components: [
+							{
+								id: "svc",
+								label: "Service",
+								description: "Does things",
+								icon: "./svc.svg",
+								packageName: "musepi-svc",
+							},
+							{ id: "bare" },
+						],
+					},
+				}),
+				"svc.svg": "<svg/>",
+			});
+			const meta = await readExtensionPluginMeta(entry);
+			expect(meta?.components).toHaveLength(2);
+			const [svc, bare] = meta!.components!;
+			expect(svc).toMatchObject({
+				id: "svc",
+				label: "Service",
+				description: "Does things",
+				packageName: "musepi-svc",
+			});
+			expect(svc!.icon).toContain("svc.svg");
+			expect(svc!.icon!.startsWith("file:")).toBe(true);
+			// Declaration without the new fields keeps today's degraded shape.
+			expect(bare).toEqual({ id: "bare" });
+		});
+
+		test("drops a traversing component icon but keeps the component", async () => {
+			const entry = await writeExtension({
+				"index.ts": "export default {}",
+				"package.json": JSON.stringify({
+					name: "comp-ext",
+					musepi: { components: [{ id: "svc", icon: "../outside.svg" }] },
+				}),
+			});
+			const meta = await readExtensionPluginMeta(entry);
+			expect(meta?.components).toEqual([{ id: "svc" }]);
+		});
+	});
+
 	describe("banner declaration", () => {
 		async function withBanner(banner: unknown, files: Record<string, string> = {}): Promise<string | undefined> {
 			const entry = await writeExtension({

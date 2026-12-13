@@ -247,19 +247,24 @@ function ComponentsSection({
 				{item.components.map(c => {
 					// 组件名/描述同 builtin 覆盖模式：daemon 英文原文,GUI 按
 					// `ext builtin <name> component <id>[ desc]` 键查译文。
-					const name = (item.builtin ? builtinText(`ext builtin ${item.name} component ${c.id}`) : null) ?? c.name;
+					const title =
+						(item.builtin ? builtinText(`ext builtin ${item.name} component ${c.id}`) : null) ??
+						c.label ??
+						c.name;
 					const description =
 						(item.builtin ? builtinText(`ext builtin ${item.name} component ${c.id} desc`) : null) ??
 						c.description;
 					const effective = parentActive && c.enabled;
 					return (
 						<div key={c.id} className="gui-plugin-component-row">
+							<PluginIcon name={title} icon={c.icon ?? kindGlyph(item.kind)} size={30} />
 							<div className="min-w-0 flex-1">
-								<div className="gui-plugin-component-name">
-									<span className={`gui-ext-dot${effective ? "" : " gui-ext-dot--off"}`} />
-									{name}
-								</div>
+								<div className="gui-plugin-component-name">{title}</div>
 								{description ? <div className="gui-plugin-component-desc">{description}</div> : null}
+								<div className="gui-plugin-component-meta">
+									<code>{c.id}</code>
+									{c.packageName ? <span>@{c.packageName}</span> : null}
+								</div>
 								{!parentActive && c.enabled ? (
 									<div className="gui-plugin-component-denied">{t("tools.extComponentParentDisabled")}</div>
 								) : !c.enabled && c.disabledReason ? (
@@ -272,10 +277,11 @@ function ComponentsSection({
 									</div>
 								) : null}
 							</div>
+							<span className={`gui-ext-dot${effective ? "" : " gui-ext-dot--off"}`} />
 							{c.canToggle && (
 								<Switch
 									checked={effective}
-									ariaLabel={`${t("tools.pluginEnable")} ${name}`}
+									ariaLabel={`${t("tools.pluginEnable")} ${title}`}
 									size="sm"
 									disabled={busy === c.id || !parentActive}
 									onChange={next => toggle(c.id, next)}

@@ -821,6 +821,18 @@ export const tools = {
 		"Components can be toggled independently only while their parent plugin is active: tool components leave the agent tool set; voice-engine components leave the model catalog and the dictation/readback paths; terminal-backend components leave the provider resolution chain; file-backend components remove their tool families from the tool set and stop the index scan.",
 	"tools.extComponentCount": "components ×{count}",
 	"tools.extComponentsSummary": "{total} total · {running} running · {stopped} stopped",
+	"ext builtin computer component computer-service": "Computer service",
+	"ext builtin computer component computer-service desc":
+		"Tool registration plus the supervisor/worker pair that executes desktop scripts. The package switch above is this component's switch.",
+	"ext builtin computer component computer-backend": "Native desktop backend",
+	"ext builtin computer component computer-backend desc":
+		"pi-natives desktop backend (screenshots, background input, accessibility).",
+	"ext builtin computer component computer-preview": "Desktop preview",
+	"ext builtin computer component computer-preview desc":
+		"Picture-in-picture desktop preview (ComputerViewerPip and its bypass frames).",
+	"ext builtin computer component computer-glow": "Screen glow overlay",
+	"ext builtin computer component computer-glow desc":
+		"Full-screen glow overlay chain (target outline, virtual pointer, status badge).",
 	"tools.extComponentDenied": "Disabled via component denylist",
 	"tools.extComponentParentDisabled":
 		"Parent plugin is off; the component selection is preserved and resumes when the parent is enabled.",

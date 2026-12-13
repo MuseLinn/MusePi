@@ -105,7 +105,15 @@ export function localizedPluginText(
  */
 export interface PluginComponentDecl {
 	id: string;
+	/** 展示标题(dsh 组件行标题);缺席回退 id。清单原文单语,由 GUI 的
+	 *  builtin 覆盖表按 `ext builtin <pkg> component <id>` 键提供本地化。 */
+	label?: string;
 	description?: string;
+	/** 组件图标:字形/emoji、http(s)/file URI,或清单相对 artwork 路径
+	 *  (daemon 按插件 icon 口径绝对化为 file://)。 */
+	icon?: string;
+	/** 组件的真实模块标识(@包名/导出名/文件路径),详情行 mono 元信息行展示。 */
+	packageName?: string;
 	/** 组件入口模块路径(相对清单所在目录);缺席 = 只读展示组件。 */
 	entry?: string;
 }
@@ -119,9 +127,15 @@ export interface PluginComponentDecl {
 export interface PluginComponentDesc {
 	/** 组件 id:对工具组件即 wire 工具名(setComponentEnabled 的 component 参数)。 */
 	id: string;
-	/** 显示名(GUI i18n 键或原文)。 */
+	/** 显示名(GUI i18n 键或原文);声明带 label 时即 label,缺席回退 id。 */
 	name: string;
+	/** 声明原文标题(与 name 同值于 label 声明时);GUI 本地化覆盖优先于它。 */
+	label?: string;
 	description?: string;
+	/** 组件图标(字形或 file/http URI);缺席由 GUI 按父条目 kind 兜底。 */
+	icon?: string;
+	/** 组件的真实模块标识,详情行 mono 元信息行展示。 */
+	packageName?: string;
 	/** 当前是否可用(不在 tools.disabled 黑名单内)。 */
 	enabled: boolean;
 	/** false = 只读展示,不渲染开关。 */
@@ -274,7 +288,11 @@ export function parsePluginComponents(raw: unknown): { components: PluginCompone
 			continue;
 		}
 		const decl: PluginComponentDecl = { id };
+		if (typeof item.label === "string" && item.label.trim() !== "") decl.label = item.label.trim().slice(0, 128);
 		if (typeof item.description === "string") decl.description = item.description;
+		if (typeof item.icon === "string" && item.icon.trim() !== "") decl.icon = item.icon.trim().slice(0, 512);
+		if (typeof item.packageName === "string" && item.packageName.trim() !== "")
+			decl.packageName = item.packageName.trim().slice(0, 256);
 		if (typeof item.entry === "string" && item.entry.trim() !== "") decl.entry = item.entry;
 		components.push(decl);
 	}

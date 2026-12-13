@@ -106,8 +106,11 @@ function spreadPluginMeta(
 	if (meta.components?.length) {
 		out.components = meta.components.map(component => ({
 			id: component.id,
-			name: component.id,
+			name: component.label ?? component.id,
+			...(component.label ? { label: component.label } : {}),
 			description: component.description,
+			...(component.icon ? { icon: component.icon } : {}),
+			...(component.packageName ? { packageName: component.packageName } : {}),
 			enabled: true,
 			canToggle: Boolean(component.entry),
 		}));

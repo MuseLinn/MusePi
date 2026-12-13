@@ -2889,6 +2889,22 @@
 	line-height: 1.5;
 	color: var(--color-text-muted);
 	margin-top: 2px;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+.gui-plugin-component-meta {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 3px;
+	font-size: 11px;
+	color: var(--color-text-faint);
+	font-family: var(--font-mono, ui-monospace, monospace);
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 .gui-plugin-component-denied {
 	font-size: 11px;
