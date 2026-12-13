@@ -1,10 +1,10 @@
 import { t } from "@musepi/client-core";
 import { orderedWeekdayKeys, weekStartIndex } from "@musepi/client-core/src/lib/appearance";
-import { Icon } from "@musepi/client-ui-primitives";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useState } from "react";
 
