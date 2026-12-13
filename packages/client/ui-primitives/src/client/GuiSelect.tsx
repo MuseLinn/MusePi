@@ -19,6 +19,10 @@ export interface SelectOption<T extends string> {
 	label: string;
 	/** Optional leading visual (color dot, icon); repeated in the trigger. */
 	leading?: ReactNode;
+	/** Section header rendered above the first row of each run of options
+	 *  sharing this group (catalog pickers group by provider). Headers are
+	 *  not options: keyboard navigation still walks options only. */
+	group?: string;
 }
 
 export function GuiSelect<T extends string>({
@@ -148,35 +152,44 @@ export function GuiSelect<T extends string>({
 					aria-disabled={disabled || undefined}
 					style={{ minWidth: `${Math.max(btnRef.current?.getBoundingClientRect().width ?? 190, 190)}px` }}
 				>
-					{options.map((opt, i) => (
-						<button
-							type="button"
-							key={opt.value}
-							role="option"
-							aria-selected={opt.value === value}
-							disabled={disabled}
-							className={`gui-select-opt${opt.value === value ? " gui-select-opt--sel" : ""}${i === highlight ? " gui-select-opt--hl" : ""}`}
-							onMouseEnter={() => {
-								if (!disabled) setHighlight(i);
-							}}
-							onClick={() => commit(opt)}
-						>
-							{opt.leading ? <span className="gui-select-leading">{opt.leading}</span> : null}
-							<span className="min-w-0 flex-1 truncate">{opt.label}</span>
-							{opt.value === value && (
-								<svg viewBox="0 0 16 16" className="gui-select-check" aria-hidden="true">
-									<path
-										d="m3.5 8.5 3 3 6-7"
-										fill="none"
-										stroke="currentColor"
-										strokeWidth="1.8"
-										strokeLinecap="round"
-										strokeLinejoin="round"
-									/>
-								</svg>
-							)}
-						</button>
-					))}
+					{options.flatMap((opt, i) => {
+						const header =
+							opt.group !== undefined && opt.group !== options[i - 1]?.group ? (
+								<div key={`group:${i}:${opt.group}`} className="gui-select-group-header" aria-hidden="true">
+									{opt.group}
+								</div>
+							) : null;
+						return [
+							header,
+							<button
+								type="button"
+								key={opt.value}
+								role="option"
+								aria-selected={opt.value === value}
+								disabled={disabled}
+								className={`gui-select-opt${opt.value === value ? " gui-select-opt--sel" : ""}${i === highlight ? " gui-select-opt--hl" : ""}`}
+								onMouseEnter={() => {
+									if (!disabled) setHighlight(i);
+								}}
+								onClick={() => commit(opt)}
+							>
+								{opt.leading ? <span className="gui-select-leading">{opt.leading}</span> : null}
+								<span className="min-w-0 flex-1 truncate">{opt.label}</span>
+								{opt.value === value && (
+									<svg viewBox="0 0 16 16" className="gui-select-check" aria-hidden="true">
+										<path
+											d="m3.5 8.5 3 3 6-7"
+											fill="none"
+											stroke="currentColor"
+											strokeWidth="1.8"
+											strokeLinecap="round"
+											strokeLinejoin="round"
+										/>
+									</svg>
+								)}
+							</button>,
+						];
+					})}
 				</div>,
 			)}
 		</>

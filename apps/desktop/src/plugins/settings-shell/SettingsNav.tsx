@@ -333,6 +333,21 @@ const SECTION_SEARCH_TERMS: Record<string, string[]> = {
 	modes: ["预设", "模式", "mode", "preset", "profile", "角色", "role", "work", "design"],
 	indexes: ["索引", "index", "库", "代码库", "搜索", "search", "扫描", "scan", "cwd", "工作区"],
 	usage: ["统计", "usage", "用量", "成本", "cost", "token", "模型", "model", "月度", "monthly"],
+	about: [
+		"关于",
+		"about",
+		"版本",
+		"version",
+		"更新",
+		"update",
+		"检查",
+		"仓库",
+		"repository",
+		"反馈",
+		"feedback",
+		"问题",
+		"issue",
+	],
 };
 
 /** Nav ids whose page body ships as a plugin contribution only. The host keeps
@@ -367,6 +382,7 @@ const PLUGIN_OWNED_SECTIONS: ReadonlySet<string> = new Set([
 	"modes",
 	"skills",
 	"media",
+	"about",
 ]);
 
 /** ZCode-style grouped navigation: 基础设置 / 智能体 / 数据与统计. The
@@ -411,6 +427,7 @@ export function navGroups(
 				{ id: "tools", icon: "plug-2", label: t("settings.tools"), enabled: true },
 				{ id: "media", icon: "image-download", label: t("settings.imageVideoGeneration"), enabled: true },
 				{ id: "files", icon: "file-text", label: t("general.filesLsp"), enabled: true },
+				{ id: "about", icon: "information", label: t("settings.about"), enabled: true },
 			],
 		},
 		{

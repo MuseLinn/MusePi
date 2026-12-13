@@ -1,0 +1,15 @@
+{
+	"name": "musepi-ui-settings-about",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Cordis-owned About settings page: product version, update status, repository and configuration links.",
+	"type": "module",
+	"musepi": {
+		"icon": "ℹ",
+		"label": "MusePi About Settings",
+		"description": "About MusePi: version, updates, release notes, repository and config directory.",
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

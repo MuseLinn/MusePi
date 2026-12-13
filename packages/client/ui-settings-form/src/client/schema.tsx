@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
+import { ApprovalModelPicker } from "./approval-model-picker";
 import { CompactionThresholdRowEditor } from "./compaction-threshold-editor";
 import { type SchemaItem, SchemaSettings } from "./SchemaSettings";
 import { TaskCardStylePreview } from "./task-card-style-preview";
@@ -122,7 +123,18 @@ export function SchemaTabSection({
 			error={error}
 			conditions={conditions}
 			renderExtra={(key, value, commit) =>
-				key === "display.taskCardStyle" ? (
+				key === "approval.model" ? (
+					<ApprovalModelPicker
+						value={typeof value === "string" ? value : ""}
+						modelRoles={
+							values.modelRoles && typeof values.modelRoles === "object"
+								? (values.modelRoles as Record<string, string>)
+								: undefined
+						}
+						rpc={rpc}
+						onPick={next => commit("approval.model", next)}
+					/>
+				) : key === "display.taskCardStyle" ? (
 					<TaskCardStylePreview value={value} onPick={style => commit("display.taskCardStyle", style)} />
 				) : key === "compaction.modelThresholds" ? (
 					<CompactionThresholdRowEditor
