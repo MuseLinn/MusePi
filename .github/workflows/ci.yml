@@ -645,10 +645,16 @@ jobs:
            run: |
               chrome="$(command -v google-chrome)"
               echo "PUPPETEER_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
+         - name: Install Xvfb for headed browser tests
+           run: |
+              sudo apt-get update
+              sudo apt-get install -y xvfb
          - name: Test GUI client packages (TS)
            env:
               MUSEPI_TEST_CONCURRENCY: "4"
-           run: bun run ci:test:ts:client
+           # Headed Chrome under Xvfb: Linux headless reports (hover: none)
+           # (no pointer device), which breaks hover-media assertions.
+           run: xvfb-run -a bun run ci:test:ts:client
 
    test_coding_agent_singleton:
       name: Test coding-agent singleton/global-state (TS)

@@ -86,7 +86,16 @@ let mediaSession: CDPSession | undefined;
 let pageErrors: string[] = [];
 
 beforeAll(async () => {
-	browser = await puppeteer.launch({ executablePath, headless: true });
+	// Headed whenever a display exists (CI wraps this job in xvfb-run):
+	// Linux headless Chrome has no pointer device, so it reports
+	// (hover: none) and no CDP pin in open() flips that — `setEmulatedMedia`
+	// has no hover feature (measured on Linux Chrome: the call applies
+	// prefers-* features and silently drops hover/pointer) and
+	// touch-emulation-off only helps where a fallback device exists.
+	// Headed Chrome under Xvfb sees a real X pointer and reports
+	// (hover: hover) natively (measured). No DISPLAY (Windows/macOS dev,
+	// local runs) keeps the usual headless launch.
+	browser = await puppeteer.launch({ executablePath, headless: !process.env.DISPLAY });
 }, 60_000);
 
 afterAll(async () => {
@@ -109,15 +118,9 @@ async function open(shape: "linear" | "nested", turns = 3): Promise<void> {
 	// resting state intercepts nothing), so the fixture pins the desktop
 	// media instead of inheriting whatever the runner defaults to.
 	//
-	// `page.emulate({isMobile:false})` alone does NOT flip the media on CI's
-	// headless Chrome (measured: matchMedia still reports hover:none after
-	// it — device-metrics emulation only). Two flips are therefore sent on
-	// one CDP session, because which one takes effect depends on the host:
-	// `Emulation.setTouchEmulationEnabled(false)` flips where Chrome has a
-	// fallback pointer device to fall back to (Windows headless does —
-	// measured locally from a touch preset), while `setEmulatedMedia` is the
-	// override that remains where it does not (CI's Linux headless reports
-	// hover:none with touch emulation off and no device behind it).
+	// The pins below flip the media only where Chrome has a fallback pointer
+	// device (Windows headless does — measured from a touch preset); on
+	// Linux the headed launch in beforeAll is what provides the device.
 	// Detaching the media session discards the `setEmulatedMedia` override —
 	// the hover-card-geometry fixture keeps its session attached for the
 	// same reason — so this session lives until the page is closed. The
