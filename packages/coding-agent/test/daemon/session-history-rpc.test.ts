@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type DaemonConnection, DaemonServer, type DaemonSessionHost } from "../../src/daemon/server";
+import { applyTailWindow } from "../../src/daemon/session-host";
 
 /**
  * session.history paging contract (P0-3):
@@ -25,7 +26,10 @@ function entry(id: string): { id: string } {
 function serverWith(entries: { id: string }[]): { server: DaemonServer; conn: DaemonConnection } {
 	const host = {
 		cwd: () => "/tmp",
-		snapshot: () => Promise.resolve({ entries }),
+		// Honor the tail window like the real host: resume passes
+		// tailEntries and expects the host to cut the tail itself.
+		snapshot: (_id: string, opts?: { tailEntries?: number }) =>
+			Promise.resolve(applyTailWindow({ entries }, opts?.tailEntries ?? entries.length)),
 		checkpointSeq: () => Promise.resolve(0),
 		get: () => undefined,
 		setCollabToolProvider: () => {},

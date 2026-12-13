@@ -35,7 +35,7 @@ const HOST_ENTRY_SOURCE = `
 	import { fixtureTone } from "./lib/helper";
 
 	export const name = "fixture-host";
-	export const inject = [];
+	export const inject = ["memory"];
 
 	export function apply(ctx, config) {
 		globalThis.${APPLY_COUNT} = (globalThis.${APPLY_COUNT} ?? 0) + 1;
@@ -286,7 +286,7 @@ describe("host plugin mount contract", () => {
 		await Bun.write(
 			hostEntry,
 			`export const name = "fixture-host";
-			export const inject = [];
+			export const inject = ["memory"];
 			export const provide = ["fixture"];
 			export function apply(ctx) {
 				globalThis.${APPLY_COUNT} = (globalThis.${APPLY_COUNT} ?? 0) + 1;

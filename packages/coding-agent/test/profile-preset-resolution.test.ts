@@ -38,7 +38,7 @@ beforeEach(async () => {
 	);
 	await Bun.write(
 		path.join(activeDir, "index.js"),
-		`export function apply(pi) { pi.tools.register({ name: "profile_preset_tool", description: "profile preset", parameters: {}, execute: async () => ({ content: [] }) }); pi.effect(() => { globalThis.__profilePresetDisposed = true; }); }`,
+		`export const inject = ["tools"];\nexport function apply(pi) { pi.tools.register({ name: "profile_preset_tool", description: "profile preset", parameters: {}, execute: async () => ({ content: [] }) }); pi.effect(() => { globalThis.__profilePresetDisposed = true; }); }`,
 	);
 	await Bun.write(
 		path.join(home, ".musepi", "plugins", "musepi-plugins.lock.json"),
@@ -54,7 +54,7 @@ beforeEach(async () => {
 	);
 	await Bun.write(
 		path.join(bundleDir, "cordis.patch.yml"),
-		`- insert:\n    - id: preset-review\n      name: '@musepi/agent-preset'\n      config:\n        id: review\n        plugins:\n          - id: persona\n            name: '@musepi/persona'\n            config:\n              prefix: Profile reviewer\n          - id: active-tool\n            name: '@demo/active'\n`,
+		`- insert:\n    - id: preset-review\n      name: '@musepi/agent-preset'\n      config:\n        id: review\n        plugins:\n          - id: persona\n            name: 'musepi-preset-chat'\n          - id: active-tool\n            name: '@demo/active'\n`,
 	);
 });
 
@@ -95,7 +95,9 @@ describe("profile Agent preset resolution", () => {
 			.map(call => String(call[0]))
 			.filter(message => !message.startsWith("MCP tool load failed"));
 		expect(presetErrors).toEqual([]);
-		expect(session.agent.state.systemPrompt.join("\n")).toContain("Profile reviewer");
+		// The bundled preset-chat package owns the persona section now (there
+		// is no generic @musepi/persona package; see 18864a8db).
+		expect(session.agent.state.systemPrompt.join("\n")).toContain("你是一名简洁的对话助手");
 		expect(session.getAllToolNames()).toContain("profile_preset_tool");
 	});
 
@@ -120,6 +122,6 @@ describe("profile Agent preset resolution", () => {
 		const session = await createWithMode("review");
 
 		expect(session.agent.state.systemPrompt.join("\n")).toContain("File reviewer");
-		expect(session.agent.state.systemPrompt.join("\n")).not.toContain("Profile reviewer");
+		expect(session.agent.state.systemPrompt.join("\n")).not.toContain("你是一名简洁的对话助手");
 	});
 });

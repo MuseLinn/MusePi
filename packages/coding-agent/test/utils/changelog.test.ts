@@ -35,6 +35,11 @@ const CURRENT_VERSION = "2.0.0";
 const repoRoot = path.resolve(import.meta.dir, "..", "..", "..", "..");
 const cliEntry = path.join(repoRoot, "packages", "coding-agent", "src", "cli.ts");
 const packageDir = path.join(repoRoot, "packages", "coding-agent");
+// Resolve the running bun to an absolute path: `script` spawns a fresh shell
+// that does not inherit this process's PATH edits (e.g. a ~/.bun/bin install
+// that is not on the login shell's PATH), so a bare `bun` would fail to start
+// at all and the smoke would assert on a shell error instead of the CLI.
+const bunExecutable = process.execPath;
 const hasPtyHarness =
 	process.platform === "linux" &&
 	(await Bun.file("/usr/bin/script").exists()) &&
@@ -373,14 +378,20 @@ describe.skipIf(!hasPtyHarness)("interactive startup changelog PTY smoke", () =>
 				await fs.mkdir(path.join(root, "xdg-data"), { recursive: true });
 				await Bun.write(path.join(agentDir, "config.yml"), "setupVersion: 1\ncollapseChangelog: false\n");
 
+				// Cold-start module loading (the whole CLI graph from a cold
+				// cache) routinely exceeds 6s on shared CI filesystems; the
+				// startup phases put the marker write right after settings
+				// init, well inside 20s. Assertions are unchanged — only the
+				// kill window grows to cover cold import latency.
 				const proc = Bun.spawn(
-					["timeout", "6s", "script", "-q", "-c", `bun ${JSON.stringify(cliEntry)}`, "/dev/null"],
+					["timeout", "20s", "script", "-q", "-c", `${JSON.stringify(bunExecutable)} ${JSON.stringify(cliEntry)}`, "/dev/null"],
 					{
 						cwd: repoRoot,
 						stdout: "pipe",
 						stderr: "pipe",
 						env: {
 							...process.env,
+							PATH: `${path.dirname(bunExecutable)}:${process.env.PATH ?? ""}`,
 							HOME: root,
 							XDG_CONFIG_HOME: path.join(root, "xdg-config"),
 							XDG_STATE_HOME: path.join(root, "xdg-state"),
@@ -411,5 +422,5 @@ describe.skipIf(!hasPtyHarness)("interactive startup changelog PTY smoke", () =>
 				await removeWithRetries(root);
 			}
 		});
-	}, 15_000);
+	}, 30_000);
 });

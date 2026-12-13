@@ -21,11 +21,18 @@ declare global {
 
 let cwd: string;
 let runtime: ExtensionRuntime;
+/**
+ * Per-test disposal marker. The chunk runs many files in one process, and a
+ * previous file's generation disposing late would flip a shared global after
+ * this file's beforeEach reset it — the marker must be unique per test.
+ */
+let disposedFlag = "__presetPoolDisposed";
 
 beforeEach(() => {
 	cwd = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-preset-pool-"));
 	runtime = new ExtensionRuntime();
-	globalThis.__presetPoolDisposed = false;
+	disposedFlag = `__presetPoolDisposed_${Math.random().toString(36).slice(2)}`;
+	(globalThis as Record<string, unknown>)[disposedFlag] = false;
 });
 
 afterEach(() => {
@@ -34,7 +41,7 @@ afterEach(() => {
 
 function optionsWith(source: string): PresetLeaseOptions {
 	const file = path.join(cwd, "pkg.js");
-	fs.writeFileSync(file, source.replaceAll("__MARK__", "globalThis.__presetPoolDisposed = true"), "utf8");
+	fs.writeFileSync(file, source.replaceAll("__MARK__", `globalThis.${disposedFlag} = true`), "utf8");
 	return {
 		cwd,
 		eventBus: new EventBus(),
@@ -48,7 +55,7 @@ const ROWS: PresetPluginRow[] = [{ name: "pkg" }];
 
 describe("preset pool", () => {
 	test("shares one generation across sessions and keeps it while a user remains", async () => {
-		const options = optionsWith("export default function (pi) { pi.effect(() => { __MARK__; }); }");
+		const options = optionsWith("export default function (pi) { pi.effect(() => () => { __MARK__; }); }");
 		const first = await acquirePreset(runtime, "preset", ROWS, options);
 		const second = await acquirePreset(runtime, "preset", ROWS, options);
 
@@ -57,7 +64,7 @@ describe("preset pool", () => {
 
 		first.release();
 		await new Promise(resolve => setTimeout(resolve, 0));
-		expect(globalThis.__presetPoolDisposed).toBe(false);
+		expect((globalThis as Record<string, unknown>)[disposedFlag]).toBe(false);
 
 		second.release();
 		// Not retired: the generation stays mounted for the next session.
@@ -67,7 +74,7 @@ describe("preset pool", () => {
 	});
 
 	test("retires a changed definition and disposes it after the last release", async () => {
-		const options = optionsWith("export default function (pi) { pi.effect(() => { __MARK__; }); }");
+		const options = optionsWith("export default function (pi) { pi.effect(() => () => { __MARK__; }); }");
 		const first = await acquirePreset(runtime, "preset", ROWS, options);
 		first.release();
 
@@ -75,7 +82,7 @@ describe("preset pool", () => {
 		const second = await acquirePreset(runtime, "preset", changed, options);
 		expect(second.records[0]?.extension).not.toBe(first.records[0]?.extension);
 		await new Promise(resolve => setTimeout(resolve, 0));
-		expect(globalThis.__presetPoolDisposed).toBe(true);
+		expect((globalThis as Record<string, unknown>)[disposedFlag]).toBe(true);
 		second.release();
 	});
 });

@@ -44,7 +44,7 @@ describe("ctx.session", () => {
 		fs.writeFileSync(
 			entry,
 			`export const name = "session-scope-${sequence}";
-export const inject = [] as const;
+export const inject = ["session"] as const;
 
 export function apply(ctx) {
 ${body}

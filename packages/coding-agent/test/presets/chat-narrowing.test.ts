@@ -81,7 +81,11 @@ describe("chat preset tool narrowing", () => {
 		expect(rev14).toBeDefined();
 		expect(rev14?.settings?.["tools.disabled"]).not.toContain("web_search");
 		expect(rev14?.settings?.["tools.disabled"]).not.toContain("terminal_open");
-		expect(BUILTIN_TEMPLATE_REVISION).toBe(15);
+		const rev15 = LEGACY_TEMPLATES[15]?.chat;
+		expect(rev15).toBeDefined();
+		expect(rev15?.settings?.["tools.disabled"]).toContain("terminal_open");
+		expect(rev15?.settings?.["tools.disabled"]).not.toContain("computer_handoff");
+		expect(BUILTIN_TEMPLATE_REVISION).toBe(16);
 	});
 
 	it("upgrades an unedited revision-14 chat file and denies the terminal tools", () => {
