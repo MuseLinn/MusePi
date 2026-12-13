@@ -105,16 +105,9 @@ class FakeAgent implements Agent {
 	async setSessionMode() {
 		return {};
 	}
-	async setSessionConfigOption() {
-		return {};
-	}
 	async unstable_forkSession() {
 		return { sessionId: this.#sessionId };
 	}
-	extMethod() {
-		throw new Error("unsupported");
-	}
-	extNotification() {}
 }
 
 const agent = new FakeAgent();
