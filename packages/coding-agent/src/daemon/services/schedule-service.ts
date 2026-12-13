@@ -150,9 +150,8 @@ export class ScheduleService implements DaemonService {
 	}
 
 	/** Scheduled-task scanner: fire every enabled task whose nextRunAt is
-	 *  due (or missing — first enable after a manual edit recomputes it on
-	 *  the next tick). Runs are fire-and-forget; the per-session agent
-	 *  subscription updates state when the turn finishes. */
+	 *  due (or missing before its first run). Runs are fire-and-forget; the
+	 *  per-session agent subscription updates state when the turn finishes. */
 	#cronScan(): void {
 		const now = Date.now();
 		for (const task of this.#cronTasks) {
@@ -168,7 +167,13 @@ export class ScheduleService implements DaemonService {
 				}
 				continue;
 			}
-			if (task.state.nextRunAt === undefined || task.state.nextRunAt <= now) {
+			if (task.state.nextRunAt === undefined) {
+				// Missing nextRunAt reads as due only until the first run (a
+				// just-enabled task whose time has not been computed yet). After
+				// a once task runs, computeNextRun stays null — its time is past
+				// — so an ungated missing check would refire it every tick.
+				if (task.state.lastRunAt === undefined) void this.#cronRun(task, { label: "schedule" });
+			} else if (task.state.nextRunAt <= now) {
 				void this.#cronRun(task, { label: "schedule" });
 			}
 		}
