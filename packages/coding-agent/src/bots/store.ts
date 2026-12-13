@@ -50,6 +50,15 @@ export interface BotIdentity {
 	preset?: string;
 	/** `provider/id:effort`；与预设同一套模型标识约定。 */
 	model?: string;
+	/**
+	 * Local-agent binding (`local:<engineId>`): when present, this bot's
+	 * sessions are driven by that local ACP agent instead of a built-in
+	 * model. Deliberately NOT a `model` value — `model` keeps its
+	 * provider/id grammar untouched (zero migration for existing bots);
+	 * the session host synthesizes the pseudo-provider model at create
+	 * time (local-agents/provider.ts). Absent = built-in engine.
+	 */
+	engine?: string;
 	/** 绝对路径；缺席 = `<botWorkspaceRoot>/<id>`。 */
 	workspace?: string;
 	/**
@@ -260,6 +269,7 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	if (identity.color !== undefined) picked.color = identity.color;
 	if (identity.preset !== undefined) picked.preset = identity.preset;
 	if (identity.model !== undefined) picked.model = identity.model;
+	if (identity.engine !== undefined) picked.engine = identity.engine;
 	if (identity.workspace !== undefined) picked.workspace = identity.workspace;
 	// `permission` 是枚举而不是自由字符串：一个拼错的档位若原样落盘，
 	// 它读回来时会被当成"没有设置"，于是悄悄退回全局默认——而用户的
@@ -304,7 +314,7 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (typeof id !== "string" || typeof name !== "string") return null;
 	const identity: BotIdentity = { id, name };
 	const text = (
-		key: "avatar" | "color" | "preset" | "model" | "workspace" | "title" | "description",
+		key: "avatar" | "color" | "preset" | "model" | "engine" | "workspace" | "title" | "description",
 	): string | undefined => (typeof value[key] === "string" ? (value[key] as string) : undefined);
 	const title = text("title");
 	if (title !== undefined) identity.title = title;
@@ -318,6 +328,8 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (preset !== undefined) identity.preset = preset;
 	const model = text("model");
 	if (model !== undefined) identity.model = model;
+	const engine = text("engine");
+	if (engine !== undefined) identity.engine = engine;
 	const workspace = text("workspace");
 	if (workspace !== undefined) identity.workspace = workspace;
 	// 盘上可能留着旧版本或手改写入的无效档位：读不出来的当"没有设置"，

@@ -45,6 +45,9 @@
  * daemon always supplies one, so that mode exists for tests and for a future
  * surface that only edits `bot.json`.
  */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
 import type { SessionPresencePhase } from "@musepi/pi-wire";
 import { writeManagedSkill } from "../../autolearn/managed-skills";
@@ -87,6 +90,8 @@ import {
 } from "../../bots/store";
 import { type BotTemplate, listBotTemplates } from "../../bots/templates";
 import { type BotWork, isValidWorkId, listBotWorks } from "../../bots/work";
+import { bindableEngines, validateEngineBinding } from "../../local-agents/binding";
+import { sanitizeCustomLocalAgents } from "../../local-agents/custom";
 import type { DaemonService } from "./types";
 
 /** The host surface delete needs; structural so the service stays unit-testable. */
@@ -203,6 +208,20 @@ function assertBotId(route: string, id: unknown): string {
 	return id;
 }
 
+/** Custom local agents as stored in settings.json (validation input for
+ *  engine bindings). The settings file is the same one
+ *  {@link LocalAgentsService} writes through the Settings surface, so the
+ *  two never disagree. */
+function readCustomAgents(agentDir: string) {
+	try {
+		const file = join(agentDir, "settings.json");
+		const parsed = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+		return sanitizeCustomLocalAgents(parsed["localAgents.custom"]);
+	} catch {
+		return [];
+	}
+}
+
 /** Shape an upsert into a `BotIdentity`, refusing anything the store would
  *  silently drop on the next read. A `preset: 42` written as-is reappears as
  *  "no preset", which is a lost field the caller never hears about. */
@@ -233,6 +252,19 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 	if (preset !== undefined) identity.preset = preset;
 	const model = text("model");
 	if (model !== undefined) identity.model = model;
+	// `engine` binding (`local:<engineId>`): refused, never silently dropped
+	// or fallen back — an unknown, undetected or not-yet-drivable engine
+	// must not mint a bot that quietly runs on a built-in model. Absent =
+	// unbind (the upsert replace semantics clear it, like other fields).
+	const engine = text("engine");
+	if (engine !== undefined) {
+		try {
+			validateEngineBinding(engine, bindableEngines({ customEntries: readCustomAgents(agentDir) }));
+		} catch (error) {
+			throw new Error(`${route}: ${error instanceof Error ? error.message : String(error)}`);
+		}
+		identity.engine = engine;
+	}
 	const workspace = text("workspace");
 	if (workspace !== undefined) identity.workspace = workspace;
 	// `permission` 只能是四个档位之一。拒绝而不是丢弃：一个被静默丢掉的
