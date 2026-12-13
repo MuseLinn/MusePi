@@ -65,6 +65,7 @@ import {
 	deleteBot,
 	ensureMainBot,
 	listBots,
+	parseBotCodeMode,
 	readBot,
 	readBotPersona,
 	resolveBotWorkspace,
@@ -94,6 +95,7 @@ import { parseModelPattern } from "../config/model-resolver";
 import type { PromptTemplate } from "../config/prompt-templates";
 import type { Settings } from "../config/settings";
 import type { CustomTool } from "../extensibility/custom-tools/types";
+import { collectProfilePresetDefinitions } from "../extensibility/plugins/profile/profile-presets";
 import type { Skill } from "../extensibility/skills";
 import type { FileSlashCommand } from "../extensibility/slash-commands";
 import { FileIndexService } from "../file-index";
@@ -124,6 +126,8 @@ import type { MCPManager, MCPServerConfig } from "../mcp";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
 import { initializeExtensions } from "../modes/runtime-init";
 import { computeContextBreakdown } from "../modes/utils/context-usage";
+import { presetsDir } from "../presets/locations";
+import { createModeResolver } from "../presets/resolve";
 import { previewLine, TRUNCATE_LENGTHS } from "../render/render-utils";
 import type { AuthStorage } from "../session/auth-storage";
 import type { SessionMemoryMode } from "../session/memory-mode";
@@ -1652,6 +1656,29 @@ export class DaemonSessionHost {
 	 * the cached values and pass them via createAgentSession options (the
 	 * sdk short-circuits each discovery when the option is present).
 	 */
+	/**
+	 * The session preset template's resolved settings fragment, for the
+	 * code-mode assembly bridge. Resolved through the same
+	 * `createModeResolver` createAgentSession uses (file layer first,
+	 * profile declarations as extraModes); a mode that does not resolve
+	 * here returns undefined and the SDK's own resolve reports it as
+	 * before. Extension-code-layer templates are not reachable from the
+	 * host (their modes arrive with the loaded extensions inside
+	 * createAgentSession), so their settings never steer code mode.
+	 */
+	async #presetSettingsFor(modeId: string, cwd: string): Promise<Record<string, unknown> | undefined> {
+		try {
+			const profileModes = await collectProfilePresetDefinitions(cwd, os.homedir());
+			const byId = new Map(profileModes.map(def => [def.id, def]));
+			const resolved = createModeResolver(presetsDir(), {
+				extraModes: id => byId.get(id),
+			}).resolve(modeId);
+			return resolved.settings;
+		} catch {
+			return undefined;
+		}
+	}
+
 	async #discoveryFor(
 		cwd: string,
 		agentDir: string,
@@ -3378,6 +3405,18 @@ export class DaemonSessionHost {
 			group ? groupSkillRoots(group, getAgentDir(), cwd) : [],
 		);
 		const mcpManager = await this.#ensureMcpManager(cwd, discovery);
+		// Code-mode assembly bridge: identity pin > session preset template's
+		// `bots.codeMode` setting > global default. The template fragment is
+		// the already-resolved ModeDefinition's settings (the same resolve
+		// createAgentSession performs) — read once here because run_code
+		// assembly is decided by the codeMode option at construction.
+		// Workbench/group sessions take ONLY the template tier (the global
+		// bot default never reaches them, as before this bridge); no preset
+		// means behaviour is exactly as before.
+		const presetSettings = agentPreset ? await this.#presetSettingsFor(agentPreset, cwd) : undefined;
+		const sessionCodeMode: BotCodeMode = bot
+			? resolveBotCodeMode(bot, discovery.settings, presetSettings)
+			: (parseBotCodeMode(presetSettings?.["bots.codeMode"]) ?? "off");
 		// Owned subagent frames must be tagged with this session's id so the
 		// per-session stream fan-out routes them here only. session.create
 		// mints the id inside createAgentSession, so bind it after adoption.
@@ -3431,12 +3470,7 @@ export class DaemonSessionHost {
 						});
 					}
 				},
-				...(await botSessionPromptInputs(
-					cwd,
-					params.botId,
-					this.agentDir(),
-					bot ? resolveBotCodeMode(bot, discovery.settings) : "off",
-				)),
+				...(await botSessionPromptInputs(cwd, params.botId, this.agentDir(), sessionCodeMode)),
 				// M3 §3: designSystemId 随创建进 SDK——rebuildSystemPrompt 每次
 				// 重解析注册表注入设计体系简报（composer source=design-system）。
 				...(projectMetadata ? { projectMetadata } : {}),
@@ -3455,7 +3489,7 @@ export class DaemonSessionHost {
 				...(bot
 					? {
 							sessionSettingsOverrides: [
-								...botLaneSettings(discovery.settings, resolveBotCodeMode(bot, discovery.settings)),
+								...botLaneSettings(discovery.settings, sessionCodeMode),
 								...botPermissionSettings(bot.permission),
 								...botComputerLevelSettings(bot),
 							],
@@ -3465,12 +3499,14 @@ export class DaemonSessionHost {
 						: {}),
 				...(bot
 					? {
-							advisorLockedOff: resolveBotCodeMode(bot, discovery.settings) === "off",
+							advisorLockedOff: sessionCodeMode === "off",
 							botLane: true,
 							botId: bot.id,
-							codeMode: resolveBotCodeMode(bot, discovery.settings),
+							codeMode: sessionCodeMode,
 						}
-					: {}),
+					: sessionCodeMode !== "off"
+						? { codeMode: sessionCodeMode }
+						: {}),
 			}),
 		);
 		const live = await this.#adoptAgentSession(
@@ -4374,9 +4410,12 @@ export class DaemonSessionHost {
 		const resumedBot = persistedOwner?.kind === "bot";
 		const resumedBotId = persistedOwner?.kind === "bot" ? persistedOwner.id : undefined;
 		const resumedBotIdentity = resumedBotId ? readBot(resumedBotId, this.agentDir()) : undefined;
+		// The template bridge applies on resume too: a resumed ptc session
+		// keeps code-only assembly instead of falling back to identity/global.
+		const resumePresetSettings = resumeModeId ? await this.#presetSettingsFor(resumeModeId, resumeCwd) : undefined;
 		const resumedCodeModeOn: BotCodeMode = resumedBotIdentity
-			? resolveBotCodeMode(resumedBotIdentity, discovery.settings)
-			: "off";
+			? resolveBotCodeMode(resumedBotIdentity, discovery.settings, resumePresetSettings)
+			: (parseBotCodeMode(resumePresetSettings?.["bots.codeMode"]) ?? "off");
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd: resumeCwd,
@@ -4464,7 +4503,9 @@ export class DaemonSessionHost {
 							botId: resumedBotId,
 							codeMode: resumedCodeModeOn,
 						}
-					: {}),
+					: resumedCodeModeOn !== "off"
+						? { codeMode: resumedCodeModeOn }
+						: {}),
 			}),
 		);
 		// The resumed manager adopts the transcript's header id; a mismatch

@@ -93,20 +93,32 @@ export const BOT_DENIED_TOOL_NAMES: readonly string[] = [
  *   false` still wins over the idle arm (its own gate checks both).
  */
 /**
- * Whether a bot session runs in code mode (DS-Bot parity): the identity's own
- * pin wins; absent, the global `bots.codeMode` default decides ("off" when
- * unset). Returns the mode tier, not a boolean: every non-off tier (hybrid /
- * script / code-only) lifts exactly the lane restrictions this module exists
- * to impose — the denied coding tools and the advisor lock — and nothing
+ * Whether a bot session runs in code mode (DS-Bot parity). Priority:
+ * identity pin > the session preset template's `bots.codeMode` setting >
+ * the global `bots.codeMode` default ("off" when unset everywhere).
+ * `presetSettings` is the already-resolved ModeDefinition's settings
+ * fragment (the same object createAgentSession merges into the session
+ * settings), so a template like `ptc` can pin code-only for every session
+ * it mounts without touching the identity or the global default. Returns
+ * the mode tier, not a boolean: every non-off tier (hybrid / script /
+ * code-only) lifts exactly the lane restrictions this module exists to
+ * impose — the denied coding tools and the advisor lock — and nothing
  * else: memory still resolves to the identity-scoped store. Legacy boolean
- * values (identity files or settings written before the enum) parse through
- * the same migration rule as the store (`true` → hybrid, `false` → off).
+ * values (identity files, settings or template fragments written before
+ * the enum) parse through the same migration rule as the store
+ * (`true` → hybrid, `false` → off).
  */
 export function resolveBotCodeMode(
 	identity: Pick<BotIdentity, "codeMode">,
 	inherited: Pick<Settings, "get">,
+	presetSettings?: Readonly<Record<string, unknown>>,
 ): BotCodeMode {
-	return parseBotCodeMode(identity.codeMode) ?? parseBotCodeMode(inherited.get("bots.codeMode")) ?? "off";
+	return (
+		parseBotCodeMode(identity.codeMode) ??
+		parseBotCodeMode(presetSettings?.["bots.codeMode"]) ??
+		parseBotCodeMode(inherited.get("bots.codeMode")) ??
+		"off"
+	);
 }
 
 export function botLaneSettings(
