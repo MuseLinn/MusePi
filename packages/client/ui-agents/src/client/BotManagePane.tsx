@@ -32,6 +32,7 @@ import { BotLibraryPane } from "@musepi/client-ui-agents/src/client/BotLibraryPa
 import { type ComputerTabId, ComputerWindow } from "@musepi/client-ui-agents/src/client/ComputerWindow";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { MemoryDialog } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
@@ -655,6 +656,24 @@ export function BotManagePane({
 					onCommit: level => void writeField({ model: joinBotModel(modelState.model, level) || undefined }),
 				}}
 			/>
+			{/* The thinking ladder also sits INLINE under the picker: the
+			    picker popup closes on commit, and the level was otherwise
+			    invisible in the panel (only a `:level` suffix chip inside
+			    the trigger). Same shared slider, same write surface. */}
+			{modelLadder ? (
+				<div className="bm-thinking-row" data-bot-manage-thinking="">
+					<span className="bm-thinking-label">{t("general.agentInfoThinking")}</span>
+					<span className="bm-thinking-value" data-bot-manage-thinking-value="">
+						{thinkingLabel(modelState.level ?? null)}
+					</span>
+					<ThinkingSection
+						value={modelState.level}
+						efforts={modelLadder.efforts}
+						ceiling={modelLadder.ceiling}
+						onCommit={level => void writeField({ model: joinBotModel(modelState.model, level) || undefined })}
+					/>
+				</div>
+			) : null}
 		</div>
 	);
 

@@ -10020,6 +10020,33 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	width: 100%;
 }
 
+/* Inline thinking ladder under the model picker (DS pane parity): label
+   left, current rung beside it, slider filling the rest of the row. */
+.bm-thinking-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.bm-thinking-label {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+	white-space: nowrap;
+}
+
+.bm-thinking-value {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.bm-thinking-row .gui-model-think {
+	flex: 1;
+	min-width: 0;
+}
+
 /* Permission dropdown tone: the loose tier reads dangerous at a glance. */
 [data-bot-permission-picker][data-tone="loose"] [data-bot-picker="permission"] {
 	color: var(--color-danger);
