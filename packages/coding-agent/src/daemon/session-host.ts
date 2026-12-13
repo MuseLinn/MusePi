@@ -62,6 +62,7 @@ import {
 	botNameForListing,
 	botWorkspaceDir,
 	deleteBot,
+	ensureMainBot,
 	listBots,
 	readBot,
 	readBotPersona,
@@ -2157,6 +2158,9 @@ export class DaemonSessionHost {
 				const workspace = resolveBotWorkspace(identity, dir);
 				if ("error" in workspace) return { error: workspace.error };
 				writeBot(identity, dir);
+				// Same first-main rule as bot.upsert: a tool-created first bot
+				// becomes the lane's default entry instead of leaving it main-less.
+				ensureMainBot(dir);
 				// Persona writes are per part; a failure mid-loop must not report
 				// the whole creation failed (the bot exists, and a retry would
 				// collide on its name) — collect them into a warning instead.

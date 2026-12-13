@@ -412,6 +412,21 @@ export function writeBot(identity: BotIdentity, agentDir: string = getAgentDir()
 	forgetBotName(identity.id, agentDir);
 }
 
+/**
+ * Give a main-less lane its default entry: promote the first bot (id order,
+ * the same order the lane lists in) when bots exist and none is main.
+ * Creation doors call this after writing a new bot (the upsert route keeps
+ * its own sweep for an explicit mark); a lane that already has a main, or
+ * no bots at all, is left untouched. Returns the promoted identity.
+ */
+export function ensureMainBot(agentDir: string = getAgentDir()): BotIdentity | null {
+	const bots = listBots(agentDir);
+	if (bots.length === 0 || bots.some(bot => bot.main === true)) return null;
+	const first = bots[0]!;
+	setBotFlags(first.id, { main: true }, agentDir);
+	return readBot(first.id, agentDir);
+}
+
 /** 删掉一个 bot 的身份目录（`bot.json` 与人格 markdown）。
  *
  *  只动身份目录：工作目录可能指向用户自己的项目（{@link resolveBotWorkspace}
@@ -419,6 +434,9 @@ export function writeBot(identity: BotIdentity, agentDir: string = getAgentDir()
  *  Windows 删除助手——刚关掉的句柄在 Windows 上会让 `unlink` 撞到
  *  `EPERM`/`EBUSY`，裸 `rmSync` 会把"删掉了"报成失败。 */
 export function deleteBot(id: string, agentDir: string = getAgentDir()): void {
+	// The store itself refuses: callers above this layer also check, but a
+	// direct delete must never strand the lane without its main bot.
+	if (readBot(id, agentDir)?.main === true) throw new Error(`bot ${id} is the main bot and cannot be deleted`);
 	removeSyncWithRetries(botDir(id, agentDir));
 	forgetBotName(id, agentDir);
 }
@@ -456,6 +474,16 @@ export function setBotFlags(id: string, flags: BotFlags, agentDir: string = getA
 	}
 	if (flags.private === true && (flags.main === true || (flags.main === undefined && target.main === true))) {
 		throw new Error(`bot ${id} is the main bot and cannot be private`);
+	}
+	// The floor: the lane always keeps at least one main bot. Clearing the
+	// mark hands it over by promoting another bot first (setBotFlags with
+	// main:true on that bot), never by leaving none.
+	if (
+		flags.main === false &&
+		target.main === true &&
+		!listBots(agentDir).some(bot => bot.id !== id && bot.main === true)
+	) {
+		throw new Error(`bot ${id} is the only main bot; the lane needs at least one main bot`);
 	}
 	const next: BotIdentity = { ...target };
 	if (flags.pinned !== undefined) next.pinned = flags.pinned;
