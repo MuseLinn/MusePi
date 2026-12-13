@@ -1,8 +1,14 @@
 import { t } from "@musepi/client-core";
 import { orderedWeekdayKeys, weekStartIndex } from "@musepi/client-core/src/lib/appearance";
 import { Icon } from "@musepi/client-ui-primitives";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { ReactNode } from "react";
 import { useState } from "react";
+
+const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 
 /**
  * Task-center views (proma automation-calendar absorption): a calendar
@@ -28,6 +34,8 @@ export interface TaskCenterTask {
 	enabled: boolean;
 	/** Owning bot when the routine runs as one; absent = plain cwd task. */
 	botId?: string;
+	/** Values a `new`/`new_once` target uses when it creates a conversation. */
+	create?: { botId?: string };
 	triggers: Array<
 		| { kind: "schedule"; schedule: TaskScheduleShape }
 		| { kind: "watch"; watch: { kind: string }; everyMinutes: number; suppressNote?: boolean }
@@ -395,12 +403,15 @@ export function TaskRunsView({
 	tasks,
 	runs,
 	botNames,
+	botIdentities,
 	onSelectTask,
 	onOpenSession,
 }: {
 	tasks: TaskCenterTask[];
 	runs: TaskRunLite[];
 	botNames?: Record<string, string>;
+	/** Bot face facts (avatar/tint) for the owner chip; absent = text only. */
+	botIdentities?: Readonly<Record<string, { name: string; avatar?: string; color?: string }>>;
 	onSelectTask?(id: string): void;
 	onOpenSession?(id: string): void;
 }): ReactNode {
@@ -421,9 +432,29 @@ export function TaskRunsView({
 					<div key={run.id} className="gui-scheduled-run" role="listitem">
 						<button type="button" className="gui-scheduled-run-main" onClick={() => onSelectTask?.(run.taskId)}>
 							<strong>{task?.name || t("settings.scheduledUntitled")}</strong>
-							{task?.botId && (
-								<span className="gui-scheduled-run-bot">{botNames?.[task.botId] ?? task.botId}</span>
-							)}
+							{(() => {
+								const destBotId = task?.create?.botId ?? task?.botId;
+								const botInfo = destBotId ? botIdentities?.[destBotId] : undefined;
+								if (!destBotId) return null;
+								if (!botInfo) {
+									return <span className="gui-scheduled-run-bot">{botNames?.[destBotId] ?? destBotId}</span>;
+								}
+								const face = botFace({ id: destBotId, avatar: botInfo.avatar }, BOT_FACE_IDS);
+								const tint = botInfo.color ?? tintFromText(botInfo.name);
+								return (
+									<span className="gui-scheduled-run-bot">
+										<AgentAvatar
+											state="listening"
+											size={16}
+											preset={face.preset}
+											seed={face.seed}
+											style={face.style}
+											tint={tint}
+										/>
+										<span style={{ color: tint }}>{botNames?.[destBotId] ?? botInfo.name}</span>
+									</span>
+								);
+							})()}
 							<span className={`gui-cron-status gui-cron-status--${run.status}`}>
 								{t(`scheduled status ${run.status}` as never)}
 							</span>

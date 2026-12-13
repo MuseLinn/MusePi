@@ -930,8 +930,12 @@
 }
 
 .gui-scheduled-run-bot {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
 	color: var(--color-text-muted);
 	font-size: 11.5px;
+	min-width: 0;
 }
 
 .gui-scheduled-run-open {

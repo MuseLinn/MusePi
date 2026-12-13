@@ -358,7 +358,7 @@
 	line-height: 1.45;
 }
 
-/* ── Scheduled tasks (定时任务) — kimi cron parity ─────────────── */
+/* ── Scheduled tasks (例行任务) — kimi cron parity ─────────────── */
 .gui-scheduled {
 	display: flex;
 	flex-direction: column;
@@ -702,6 +702,18 @@
 	color: var(--color-warning);
 	font-size: var(--ui-font-size-xs);
 	font-weight: 600;
+}
+/* Destination bot in the detail head: the lane's own face beside the name
+ * in the bot's tint — the identity, at status-line weight. */
+.gui-scheduled-detail-bot {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+.gui-scheduled-detail-bot-name {
+	font-weight: 600;
+	white-space: nowrap;
 }
 .gui-scheduled-detail-status {
 	display: flex;

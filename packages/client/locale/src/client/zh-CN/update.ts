@@ -30,7 +30,7 @@ export const update = {
 	"update.restartWaiting": "有任务正在进行，结束后自动重启完成更新",
 	"update.restartWaitingUnavailable": "暂时无法确认运行状态，恢复后自动重启",
 	"update.restartImminent": "请求已结束，正在重启完成更新…",
-	"update.restartBlockedScheduled": "{count} 个定时任务待触发，已暂停自动重启",
+	"update.restartBlockedScheduled": "{count} 个例行任务待触发，已暂停自动重启",
 	"update.restartBlockedBusy": "有会话刚刚开始运行，已暂停自动重启",
 	"update.restartBlockedUnavailable": "无法确认运行状态，已暂停自动重启",
 	"update.restartBlockedFailed": "上次重启未完成，可稍后重试",

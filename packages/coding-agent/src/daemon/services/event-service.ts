@@ -96,7 +96,7 @@ export class EventService implements DaemonService {
 		this.broadcast({ type: "modes.changed", at });
 	}
 
-	/** 广播 crons.changed（定时任务列表/运行状态变更后调用）：任务中心页
+	/** 广播 crons.changed（例行任务列表/运行状态变更后调用）：任务中心页
 	 *  与 app 级完成通知监听此事件即时刷新，否则要等下一个 30s 轮询周期。
 	 *  payload 只带时间戳，客户端重拉 cron.list（任务/运行数据量小，重拉
 	 *  比广播全量更省心）。 */

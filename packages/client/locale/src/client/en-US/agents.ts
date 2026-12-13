@@ -213,7 +213,7 @@ export const agents = {
 	"agents.botLibrarySkillsEmpty": "Nothing learned yet. Skills it writes queue here for your approval first.",
 	"agents.botLibrarySkillsPending": "Waiting for your approval on the island or in the notification centre",
 	"agents.botRoutinePaused": "Paused",
-	"agents.botRoutinesSection": "Scheduled tasks",
+	"agents.botRoutinesSection": "Routines",
 	"agents.botManageTabs": "Bot panel",
 	"agents.botManageTabDetails": "Details",
 	"agents.botManageTabLibrary": "Library",

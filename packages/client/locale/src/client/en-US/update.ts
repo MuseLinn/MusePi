@@ -28,7 +28,7 @@ export const update = {
 	"update.restartWaiting": "Work is still running — restarting when it completes",
 	"update.restartWaitingUnavailable": "Temporarily unable to confirm the app is idle — restarting once it can",
 	"update.restartImminent": "No work left — restarting to finish the update…",
-	"update.restartBlockedScheduled": "{count} scheduled reminder(s) armed — automatic restart paused",
+	"update.restartBlockedScheduled": "{count} routine(s) armed — automatic restart paused",
 	"update.restartBlockedBusy": "A session started running again — automatic restart paused",
 	"update.restartBlockedUnavailable": "Could not confirm the app is idle — automatic restart paused",
 	"update.restartBlockedFailed": "The last restart did not complete — try again",

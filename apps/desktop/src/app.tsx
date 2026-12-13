@@ -1729,7 +1729,7 @@ function AppInner(): ReactNode {
 	const [notificationsOpen, setNotificationsOpen] = useState(false);
 	// Cron-run notifications: poll cron.list while the app is up; a run that
 	// settles leaves a note in the notification center and a pet bubble, and the
-	// sidebar 定时任务 button glows for a while (visible without any notification
+	// sidebar 例行任务 button glows for a while (visible without any notification
 	// permission).
 	const [cronGlow, setCronGlow] = useState(false);
 	const cronSeenAtRef = useRef<number | undefined>(readCronSeenAt());
@@ -1796,7 +1796,7 @@ function AppInner(): ReactNode {
 							dispatchCompanionActivity("completed", `${t("tools.scheduledTasksCompleted")}: ${taskName}`);
 						}
 					}
-					// Glow the sidebar 定时任务 button for 20s.
+					// Glow the sidebar 例行任务 button for 20s.
 					setCronGlow(true);
 					if (cronGlowTimerRef.current) clearTimeout(cronGlowTimerRef.current);
 					cronGlowTimerRef.current = setTimeout(() => alive && setCronGlow(false), 20_000);

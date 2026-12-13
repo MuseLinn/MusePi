@@ -53,7 +53,7 @@ function assistantText(message: unknown): string {
 }
 
 /**
- * ScheduleService — 定时任务（cron）管理面（L2 宿主服务，P1 第十刀抽取）。
+ * ScheduleService — 例行任务（cron）管理面（L2 宿主服务，P1 第十刀抽取）。
  *
  * 能力缝声明（M2-2.4）：
  * - 输入：RPC `cron.list` / `cron.upsert` / `cron.runs` / `cron.nextRuns` /
@@ -74,7 +74,7 @@ function assistantText(message: unknown): string {
  * 纯搬移不改行为，docs/review/0.5.0-m2-daemon-host-layering.md §5）。
  */
 
-/** 活跃会话的定时任务相关切面（结构类型，避免 import DaemonSessionHost）。 */
+/** 活跃会话的例行任务相关切面（结构类型，避免 import DaemonSessionHost）。 */
 export interface ScheduleLiveSession {
 	agentSession: {
 		subscribe: (listener: (e: AgentSessionEvent) => void) => () => void;
@@ -471,7 +471,7 @@ export class ScheduleService implements DaemonService {
 		return { tasks: this.#cronTasks, runs: this.#cronRuns.slice(-20) };
 	}
 
-	/** RPC cron.upsert：校验并创建/合并一个定时任务。 */
+	/** RPC cron.upsert：校验并创建/合并一个例行任务。 */
 	upsert(params: unknown): { tasks: CronTask[]; task: CronTask } {
 		const { task } = (params ?? {}) as { task?: unknown };
 		const check = validateCronTask(task);

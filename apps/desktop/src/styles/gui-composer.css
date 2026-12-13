@@ -2827,7 +2827,7 @@ textarea.gui-input,
 	color: var(--color-text);
 }
 
-/* Scheduled-task completion glow (cron finish → 定时任务 button pulses
+/* Scheduled-task completion glow (cron finish → 例行任务 button pulses
  * for 20s — a visible cue without any notification permission). */
 .gui-menu-item--glow {
 	box-shadow:

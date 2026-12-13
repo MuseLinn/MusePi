@@ -50,7 +50,7 @@ const sessionPane = (
  *  reports it (`item.error` set, no code). */
 const failedScheduled = {
 	slot: "sidebar.panel.scheduled",
-	label: "定时任务",
+	label: "例行任务",
 	error: "Could not resolve: @musepi/client-ui-settings-form",
 	code: "",
 } as never;
