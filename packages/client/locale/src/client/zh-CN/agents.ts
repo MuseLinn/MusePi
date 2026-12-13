@@ -203,7 +203,7 @@ export const agents = {
 	"agents.botLibrarySkillsEmpty": "还没有学会什么。它写的技能会先在这里排队等你批准。",
 	"agents.botLibrarySkillsPending": "等你在岛上或通知中心批准",
 	"agents.botRoutinePaused": "已暂停",
-	"agents.botRoutinesSection": "定时任务",
+	"agents.botRoutinesSection": "例行任务",
 	"agents.botManageTabs": "Bot 面板",
 	"agents.botManageTabDetails": "详情",
 	"agents.botManageTabLibrary": "资料库",

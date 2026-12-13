@@ -7,12 +7,12 @@
  *
  *  1. **start 侧（回归风险最高的那一侧）**：从盘加载。去掉手写 `start()` 而
  *     没把服务翻到 cordis 生命周期，`#cronTasks` 会停在字段初始值 `[]`，
- *     于是用户重启后定时任务**静默消失**——不报错、不加载，`list()` 只是空的。
+ *     于是用户重启后例行任务**静默消失**——不报错、不加载，`list()` 只是空的。
  *     用例把一个任务先落盘，再断言 settle 之后 `list()` 能读回它。
  *  2. **stop 侧（本次新增的行为）**：daemon 关闭时真的让运行时清掉扫描器
  *     定时器。此前手写 start 没有对称的 stop，重启即漏一个 30s 定时器。
  *
- * 失败模式的共同形状都是"安静"：定时任务不跑，没有任何错误指向原因。
+ * 失败模式的共同形状都是"安静"：例行任务不跑，没有任何错误指向原因。
  */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { type CronTask, saveCronTasks } from "../../src/daemon/crons";
@@ -76,7 +76,7 @@ describe("收编第二刀 — schedule 生命周期归 cordis effect 账本", ()
 		await restoreAgentDirForTest(isolatedDir);
 	}, 30000);
 
-	test("settle 后定时任务从盘加载（start 由 apply 代调，非手写调用）", async () => {
+	test("settle 后例行任务从盘加载（start 由 apply 代调，非手写调用）", async () => {
 		saveCronTasks([SEEDED_TASK]);
 		const server = makeServer();
 		await server.settleHostServices();

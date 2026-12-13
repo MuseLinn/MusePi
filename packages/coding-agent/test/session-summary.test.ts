@@ -131,7 +131,7 @@ describe("summaryGate", () => {
 	});
 
 	it("reports why it declined, not just that it did", () => {
-		// 一个悄悄不跑的定时任务和一个坏掉的任务在日志里长得一样。
+		// 一个悄悄不跑的例行任务和一个坏掉的任务在日志里长得一样。
 		expect(summaryGate({ ...base, enabled: false })).toBe("disabled");
 		expect(summaryGate({ ...base, inFlight: true })).toBe("in-flight");
 		expect(summaryGate({ ...base, running: true })).toBe("running");

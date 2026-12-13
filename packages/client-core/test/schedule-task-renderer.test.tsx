@@ -78,7 +78,7 @@ describe("schedule_task renderer", () => {
 		expect(html).toContain("周五");
 	});
 
-	it("says 暂无定时任务 when the list is empty", () => {
+	it("says 暂无例行任务 when the list is empty", () => {
 		const html = renderToStaticMarkup(
 			Body({ args: { action: "list" }, result: { content: [], details: { action: "list", tasks: [] } } } as never),
 		);

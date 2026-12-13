@@ -1,8 +1,13 @@
-import { archiveSession, Segmented, t } from "@musepi/client-core";
+import { archiveSession, type RpcClient, Segmented, t } from "@musepi/client-core";
 import { orderedWeekdayKeys, WEEKDAY_KEYS, weekStartIndex } from "@musepi/client-core/src/lib/appearance";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
+import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { pathBaseName, projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import type { TaskCenterView } from "@musepi/client-core/src/lib/scheduled-task-types";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { DialogFrame, Disclosure, GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
@@ -17,7 +22,7 @@ import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../.
 import { TaskBoardView, TaskCalendarView, TaskRunsView } from "./TaskCenterViews";
 
 /**
- * Scheduled tasks (定时任务) — openchamber scheduled-task parity.
+ * Scheduled tasks (例行任务) — openchamber scheduled-task parity.
  * Tasks persist on the daemon (~/.musepi/crons.json); the daemon scans
  * every 30s and runs each due task's prompt in a fresh session bound to
  * its cwd. Layout mirrors openchamber: workspaces (by cwd) on the left,
@@ -184,6 +189,54 @@ function watchTriggerLabel(w: WatchSpec): string {
 	}
 }
 
+/** The bot facts the destination display needs: face + tint + name. */
+export interface DestBotInfo {
+	name: string;
+	avatar?: string;
+	color?: string;
+}
+
+const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
+
+/** The destination bot as the lane draws it: the same AgentAvatar face
+ *  (preset/seed from the identity's avatar field, photo fetched the same
+ *  way the bot settings preview does) beside the name in the bot's own
+ *  tint — its chosen color, or the name-derived palette entry the tint
+ *  shuffle starts from. */
+function DestBotFace({
+	botId,
+	bot,
+	rpc,
+}: {
+	botId: string;
+	bot: DestBotInfo;
+	rpc?: { request(method: string, params?: Record<string, unknown>): Promise<unknown> };
+}): ReactNode {
+	const face = botFace({ id: botId, avatar: bot.avatar }, BOT_FACE_IDS);
+	const photoSrc = useBotPhoto(
+		(rpc ?? null) as unknown as RpcClient | null,
+		face.preset === "photo" ? botId : null,
+		face.preset === "photo",
+	);
+	const tint = bot.color ?? tintFromText(bot.name);
+	return (
+		<span className="gui-scheduled-detail-bot">
+			<AgentAvatar
+				state="listening"
+				size={20}
+				preset={face.preset}
+				seed={face.seed}
+				style={face.style}
+				tint={tint}
+				photoSrc={photoSrc}
+			/>
+			<span className="gui-scheduled-detail-bot-name" style={{ color: tint }}>
+				{bot.name}
+			</span>
+		</span>
+	);
+}
+
 function triggersLabel(task: CronTask): string {
 	return task.triggers
 		.map(trigger =>
@@ -305,6 +358,7 @@ export function ScheduledTasksPage({
 	/** Bot id → name, for the panel's owner headings. Read here because this is
 	 *  where the RPC lives; the panel is a projection of this page. */
 	const [botNames, setBotNames] = useState<Record<string, string>>({});
+	const [botIdentities, setBotIdentities] = useState<Record<string, DestBotInfo>>({});
 	const aliveRef = useRef(true);
 	// DialogFrame keeps the dialog mounted through its exit animation —
 	// hold the last non-null task so the closing frame still has content
@@ -338,11 +392,36 @@ export function ScheduledTasksPage({
 			.request("bot.list", {})
 			.then(raw => {
 				if (!alive) return;
-				const list = (Array.isArray(raw) ? raw : []) as Array<{ id?: unknown; name?: unknown }>;
+				const list = (Array.isArray(raw) ? raw : []) as Array<{
+					id?: unknown;
+					name?: unknown;
+					avatar?: unknown;
+					color?: unknown;
+				}>;
 				setBotNames(
 					Object.fromEntries(
 						list.flatMap(bot =>
 							typeof bot.id === "string" && typeof bot.name === "string" ? [[bot.id, bot.name]] : [],
+						),
+					),
+				);
+				// The same fetch also carries each bot's face + tint for the
+				// destination display — one bot.list read, two projections.
+				setBotIdentities(
+					Object.fromEntries(
+						list.flatMap(bot =>
+							typeof bot.id === "string" && typeof bot.name === "string"
+								? [
+										[
+											bot.id,
+											{
+												name: bot.name,
+												...(typeof bot.avatar === "string" ? { avatar: bot.avatar } : {}),
+												...(typeof bot.color === "string" ? { color: bot.color } : {}),
+											},
+										],
+									]
+								: [],
 						),
 					),
 				);
@@ -603,6 +682,7 @@ export function ScheduledTasksPage({
 						tasks={tasks}
 						runs={runs}
 						botNames={botNames}
+						botIdentities={botIdentities}
 						onSelectTask={openTask}
 						onOpenSession={onOpenSession}
 					/>
@@ -718,9 +798,17 @@ export function ScheduledTasksPage({
 										<span className="gui-scheduled-detail-status-key">
 											{t("settings.scheduledBotTarget")}
 										</span>
-										<span className="gui-scheduled-detail-status-val">
-											{botNames[taskDestBotId(selected)!] ?? taskDestBotId(selected)}
-										</span>
+										{botIdentities[taskDestBotId(selected)!] ? (
+											<DestBotFace
+												botId={taskDestBotId(selected)!}
+												bot={botIdentities[taskDestBotId(selected)!]!}
+												rpc={rpc}
+											/>
+										) : (
+											<span className="gui-scheduled-detail-status-val">
+												{botNames[taskDestBotId(selected)!] ?? taskDestBotId(selected)}
+											</span>
+										)}
 									</div>
 								)}
 								{/* What the routine said last, so the answer is readable here

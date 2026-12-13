@@ -1,7 +1,7 @@
 import type { PeerKey } from "../zh-CN/peer.js";
 
 export const peer = {
-	// ── Peer panels (board / scheduled tasks / files) ───────────────────────
+	// ── Peer panels (board / routines / files) ───────────────────────
 	"peer.backChat": "Back to chat",
 	"peer.loadFailedWithError": "Load failed: {error}",
 	"peer.noBoardsYet": "No boards yet",
@@ -19,7 +19,7 @@ export const peer = {
 	"peer.disableTask": "Disable task",
 	"peer.deleteTask": "Delete task",
 	"peer.runHistory": "Run history",
-	"peer.noTasksYet": "No scheduled tasks yet",
+	"peer.noTasksYet": "No routines yet",
 	"peer.noRunsYet": "No runs yet",
 	"peer.marketplace": "Marketplace",
 	"peer.noPluginsYet": "No plugins yet",
@@ -82,7 +82,7 @@ export const peer = {
 	"peer.deleteFileWithName.info": "Delete file {name}?",
 	"peer.newFileName": "New file name",
 	"peer.createFile": "Create file",
-	"peer.confirmDeleteTask": "Delete this scheduled task?",
+	"peer.confirmDeleteTask": "Delete this routine?",
 	"peer.taskPromptRequired": "Please enter a task prompt",
 	"peer.fileNameRequired": "Please enter a file name",
 	"peer.sun": "Sun",

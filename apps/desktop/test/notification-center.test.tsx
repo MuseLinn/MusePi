@@ -807,6 +807,6 @@ describe("a routine's runs in the feed", () => {
 		// The header names the sender: for a routine that is its origin, not the
 		// run id hiding in the source's tail.
 		const head = document.querySelector(".gui-notification-stack-head");
-		expect(head?.querySelector(".gui-notification-stack-label")?.textContent).toBe("Scheduled task");
+		expect(head?.querySelector(".gui-notification-stack-label")?.textContent).toBe("Routine");
 	});
 });
