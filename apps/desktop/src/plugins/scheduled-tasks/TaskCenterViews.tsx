@@ -1,7 +1,14 @@
 import { t } from "@musepi/client-core";
 import { orderedWeekdayKeys, weekStartIndex } from "@musepi/client-core/src/lib/appearance";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useState } from "react";
+
+const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 
 /**
  * Task-center views (proma automation-calendar absorption): a calendar
@@ -10,22 +17,29 @@ import { useState } from "react";
  * view shows — no extra data path.
  */
 
+export interface TaskScheduleShape {
+	kind: "once" | "daily" | "weekly" | "monthly" | "cron";
+	time?: string;
+	times?: string[];
+	date?: string;
+	weekdays?: number[];
+	dayOfMonth?: number;
+	cron?: string;
+	idleWindow?: { start: string; end: string };
+}
+
 export interface TaskCenterTask {
 	id: string;
 	name: string;
 	enabled: boolean;
 	/** Owning bot when the routine runs as one; absent = plain cwd task. */
 	botId?: string;
-	schedule: {
-		kind: "once" | "daily" | "weekly" | "monthly" | "cron";
-		time?: string;
-		times?: string[];
-		date?: string;
-		weekdays?: number[];
-		dayOfMonth?: number;
-		cron?: string;
-		idleWindow?: { start: string; end: string };
-	};
+	/** Values a `new`/`new_once` target uses when it creates a conversation. */
+	create?: { botId?: string };
+	triggers: Array<
+		| { kind: "schedule"; schedule: TaskScheduleShape }
+		| { kind: "watch"; watch: { kind: string }; everyMinutes: number; suppressNote?: boolean }
+	>;
 	state: {
 		lastStatus?: "idle" | "running" | "success" | "error";
 		lastError?: string;
@@ -34,7 +48,7 @@ export interface TaskCenterTask {
 }
 
 /** Human schedule label (list/detail/board share one source). */
-export function taskScheduleLabel(s: TaskCenterTask["schedule"]): string {
+export function taskScheduleLabel(s: TaskScheduleShape): string {
 	switch (s.kind) {
 		case "once":
 			return `${s.date ?? "?"} ${s.time ?? ""}`.trim();
@@ -61,6 +75,17 @@ export function taskScheduleLabel(s: TaskCenterTask["schedule"]): string {
 	}
 }
 
+/** Label across all of a task's triggers (calendar/board share one source). */
+export function taskTriggersLabel(task: TaskCenterTask): string {
+	return task.triggers
+		.map(trigger =>
+			trigger.kind === "schedule"
+				? taskScheduleLabel(trigger.schedule)
+				: `watch:${trigger.watch.kind} · ${trigger.everyMinutes}m`,
+		)
+		.join(" · ");
+}
+
 /** "M月D日 HH:mm" (zh) via the word list — never a hardcoded locale. */
 function fmtNextRunAt(epoch: number): string {
 	const d = new Date(epoch);
@@ -71,9 +96,18 @@ function fmtNextRunAt(epoch: number): string {
 	});
 }
 
-/** Days of a month (1-based) a task is scheduled to run on. */
+/** Days of a month (1-based) a task is scheduled to run on: the union over
+ *  its schedule triggers (watch triggers mark no calendar days). */
 function monthRunDays(task: TaskCenterTask, year: number, month: number): number[] {
-	const s = task.schedule;
+	const days = new Set<number>();
+	for (const trigger of task.triggers) {
+		if (trigger.kind !== "schedule") continue;
+		for (const day of scheduleRunDays(trigger.schedule, year, month)) days.add(day);
+	}
+	return [...days].sort((a, b) => a - b);
+}
+
+function scheduleRunDays(s: TaskScheduleShape, year: number, month: number): number[] {
 	const daysInMonth = new Date(year, month + 1, 0).getDate();
 	switch (s.kind) {
 		case "daily":
@@ -98,14 +132,14 @@ function monthRunDays(task: TaskCenterTask, year: number, month: number): number
 		case "cron":
 			// 5-field cron on a month grid: mark days whose dow matches the
 			// cron's dow field when it is a plain list (best effort).
-			return cronDowDays(task, year, month);
+			return cronDowDays(s.cron ?? "", year, month);
 		default:
 			return [];
 	}
 }
 
-function cronDowDays(task: TaskCenterTask, year: number, month: number): number[] {
-	const expr = (task.schedule.cron ?? "").trim().split(/\s+/);
+function cronDowDays(exprText: string, year: number, month: number): number[] {
+	const expr = exprText.trim().split(/\s+/);
 	if (expr.length !== 5) return [];
 	const dow = expr[4]!;
 	if (dow === "*") return Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => i + 1);
@@ -201,7 +235,7 @@ export function TaskCalendarView({
 					onClick={() => setCursor(new Date(year, month - 1, 1))}
 					aria-label={t("settings.previousMonth")}
 				>
-					‹
+					<Icon name="arrow-left-s" className="h-4 w-4" />
 				</button>
 				<span className="gui-taskcal-title">{t("settings.taskCalendarMonth", { year, month: month + 1 })}</span>
 				<button
@@ -210,7 +244,7 @@ export function TaskCalendarView({
 					onClick={() => setCursor(new Date(year, month + 1, 1))}
 					aria-label={t("settings.nextMonth")}
 				>
-					›
+					<Icon name="arrow-right-s" className="h-4 w-4" />
 				</button>
 			</div>
 			{tasks.length === 0 && <p className="gui-taskcal-empty">{t("settings.taskCalendarEmpty")}</p>}
@@ -232,7 +266,7 @@ export function TaskCalendarView({
 							onClick={() => onSelectTask?.(task.id)}
 						>
 							<strong>{task.name || t("settings.scheduledUntitled")}</strong>
-							<span>{taskScheduleLabel(task.schedule)}</span>
+							<span>{taskTriggersLabel(task)}</span>
 						</button>
 					))}
 				</div>
@@ -283,7 +317,7 @@ export function TaskBoardView({
 										<span className="gui-taskboard-card-name">
 											{task.name || t("settings.scheduledUntitled")}
 										</span>
-										<span className="gui-taskboard-card-sched">{taskScheduleLabel(task.schedule)}</span>
+										<span className="gui-taskboard-card-sched">{taskTriggersLabel(task)}</span>
 										{task.state.nextRunAt && task.enabled && (
 											<span className="gui-taskboard-card-next">
 												{t("settings.scheduledNext")} {fmtNextRunAt(task.state.nextRunAt)}
@@ -300,7 +334,11 @@ export function TaskBoardView({
 											title={task.enabled ? t("settings.boardPause") : t("settings.boardResume")}
 											aria-label={task.enabled ? t("settings.boardPause") : t("settings.boardResume")}
 										>
-											{task.enabled ? "⏸" : "▶"}
+											{task.enabled ? (
+												<Icon name="pause" className="h-3.5 w-3.5" />
+											) : (
+												<Icon name="play" className="h-3.5 w-3.5" />
+											)}
 										</button>
 										<button
 											type="button"
@@ -308,7 +346,7 @@ export function TaskBoardView({
 											title={t("settings.boardDelete")}
 											aria-label={t("settings.boardDelete")}
 										>
-											🗑
+											<Icon name="delete-bin" className="h-3.5 w-3.5" />
 										</button>
 									</div>
 								</div>
@@ -331,6 +369,27 @@ export interface TaskRunLite {
 	error?: string;
 	sessionId?: string;
 	summary?: string;
+	/** Which trigger fired this run: `schedule:<kind>` or `watch:<subkind>`. */
+	trigger?: string;
+	/** Watch runs: what was observed to change. */
+	note?: string;
+}
+
+/** Human label for a run's recorded trigger source. Mirrors the detail
+ *  panel's copy (same locale keys) — kept local because the page component
+ *  imports this module, not the other way round. */
+function runSourceLabel(trigger: string | undefined): string | null {
+	if (!trigger) return null;
+	if (trigger === "manual") return t("settings.scheduledRunManual");
+	if (trigger.startsWith("watch:")) {
+		const sub = trigger.slice("watch:".length);
+		if (sub === "files") return t("settings.scheduledWatchFiles");
+		if (sub === "command") return t("settings.scheduledWatchCommand");
+		if (sub === "http") return t("settings.scheduledWatchHttp");
+		return trigger;
+	}
+	if (trigger.startsWith("schedule")) return t("settings.scheduledTriggerBySchedule");
+	return trigger;
 }
 
 /**
@@ -344,12 +403,15 @@ export function TaskRunsView({
 	tasks,
 	runs,
 	botNames,
+	botIdentities,
 	onSelectTask,
 	onOpenSession,
 }: {
 	tasks: TaskCenterTask[];
 	runs: TaskRunLite[];
 	botNames?: Record<string, string>;
+	/** Bot face facts (avatar/tint) for the owner chip; absent = text only. */
+	botIdentities?: Readonly<Record<string, { name: string; avatar?: string; color?: string }>>;
 	onSelectTask?(id: string): void;
 	onOpenSession?(id: string): void;
 }): ReactNode {
@@ -370,16 +432,40 @@ export function TaskRunsView({
 					<div key={run.id} className="gui-scheduled-run" role="listitem">
 						<button type="button" className="gui-scheduled-run-main" onClick={() => onSelectTask?.(run.taskId)}>
 							<strong>{task?.name || t("settings.scheduledUntitled")}</strong>
-							{task?.botId && (
-								<span className="gui-scheduled-run-bot">{botNames?.[task.botId] ?? task.botId}</span>
-							)}
+							{(() => {
+								const destBotId = task?.create?.botId ?? task?.botId;
+								const botInfo = destBotId ? botIdentities?.[destBotId] : undefined;
+								if (!destBotId) return null;
+								if (!botInfo) {
+									return <span className="gui-scheduled-run-bot">{botNames?.[destBotId] ?? destBotId}</span>;
+								}
+								const face = botFace({ id: destBotId, avatar: botInfo.avatar }, BOT_FACE_IDS);
+								const tint = botInfo.color ?? tintFromText(botInfo.name);
+								return (
+									<span className="gui-scheduled-run-bot">
+										<AgentAvatar
+											state="listening"
+											size={16}
+											preset={face.preset}
+											seed={face.seed}
+											style={face.style}
+											tint={tint}
+										/>
+										<span style={{ color: tint }}>{botNames?.[destBotId] ?? botInfo.name}</span>
+									</span>
+								);
+							})()}
 							<span className={`gui-cron-status gui-cron-status--${run.status}`}>
 								{t(`scheduled status ${run.status}` as never)}
 							</span>
+							{runSourceLabel(run.trigger) && (
+								<span className="gui-scheduled-run-source">{runSourceLabel(run.trigger)}</span>
+							)}
 							<span className="gui-scheduled-run-when">
 								{fmtNextRunAt(run.startedAt)}
 								{duration ? ` · ${duration}` : ""}
 							</span>
+							{run.note && <span className="gui-scheduled-run-note">{run.note}</span>}
 							{(run.summary || run.error) && (
 								<span className="gui-scheduled-run-said">{run.summary || run.error}</span>
 							)}
@@ -391,7 +477,7 @@ export function TaskRunsView({
 								title={t("settings.scheduledOpenSession")}
 								onClick={() => onOpenSession(run.sessionId!)}
 							>
-								↗
+								<Icon name="external-link" className="h-4 w-4" />
 							</button>
 						)}
 					</div>

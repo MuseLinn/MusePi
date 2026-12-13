@@ -28,8 +28,12 @@ import {
 	clearGhToken,
 	friendlyNetworkError,
 	ghPath,
+	parseRepoList,
+	type RepoListRow,
 	readGhToken,
+	remoteOriginFor,
 	runGh,
+	validRepoSlug,
 	writeGhToken,
 } from "../github-cli";
 import { commentOnGithub, normalizeGithubReviewers, reviewOnGithub } from "../github-mutations";
@@ -83,6 +87,18 @@ export function buildGithubSummaryPrompt(
 	return lines.join("\n");
 }
 
+/** gh `--repo` flag for a caller-supplied slug; empty when absent/invalid
+ *  (cwd resolution then decides, exactly as before). */
+export function ghRepoFlag(params: { repo?: unknown }): string[] {
+	const slug = validRepoSlug(params.repo);
+	return slug ? ["--repo", slug] : [];
+}
+
+export { validRepoSlug } from "../github-cli";
+
+/** `repoList` cache lifetime (see GitHubService.#repoListCache). */
+const REPO_LIST_TTL_MS = 5 * 60_000;
+
 export class GitHubService implements DaemonService {
 	readonly key = "github";
 	readonly routes = {
@@ -108,6 +124,8 @@ export class GitHubService implements DaemonService {
 		"github.patConnect": "patConnect",
 		"github.accountRemove": "accountRemove",
 		"github.authLogout": "authLogout",
+		"github.repoInfo": "repoInfo",
+		"github.repoList": "repoList",
 	} as const;
 
 	constructor(
@@ -116,6 +134,12 @@ export class GitHubService implements DaemonService {
 		// the route-coverage fake (cwd only) compiling.
 		private readonly host: Pick<DaemonSessionHost, "cwd"> & Partial<Pick<DaemonSessionHost, "registry" | "settings">>,
 	) {}
+
+	/** `repoList` process cache (keyed by limit): the picker remounts often
+	 *  and `gh repo list` is a network call; the list itself changes rarely.
+	 *  TTL mirrors the origin-probe cache's "session truth" grain but expires
+	 *  so a newly pushed repo still shows up. Failures are never cached. */
+	readonly #repoListCache = new Map<number, { at: number; repos: RepoListRow[] }>();
 
 	async prs(params: unknown): Promise<unknown> {
 		// Pull-request list for the right-pane PR center. Uses the
@@ -129,7 +153,7 @@ export class GitHubService implements DaemonService {
 		// the limit is the one-fetch ceiling for every scope at once —
 		// 100 keeps recently merged PRs from crowding open ones out of
 		// a 50-row window.
-		const p = (params ?? {}) as { cwd?: string; state?: unknown };
+		const p = (params ?? {}) as { cwd?: string; state?: unknown; repo?: unknown };
 		// Session cwd when the caller passes it (GUI PR pane) — the
 		// host cwd is the daemon launch dir, which may be a different
 		// repo (git RPC cwd-isolation parity).
@@ -145,6 +169,7 @@ export class GitHubService implements DaemonService {
 			"100",
 			"--json",
 			"number,title,author,isDraft,state,headRefName,baseRefName,createdAt,updatedAt,url,comments,statusCheckRollup,mergeable,mergeStateStatus,reviewDecision,additions,deletions,changedFiles,reviewRequests,assignees,labels",
+			...ghRepoFlag(p),
 		]);
 		if (res.exitCode === null) return { error: "gh CLI not installed" };
 		if (res.exitCode !== 0) {
@@ -155,6 +180,51 @@ export class GitHubService implements DaemonService {
 			return { prs: JSON.parse(res.stdout) };
 		} catch {
 			return { error: "invalid gh output" };
+		}
+	}
+
+	/** Origin slug for the board's repo picker: `owner/repo` parsed from the
+	 *  cwd's origin remote (same probe `runGh` uses for token host selection).
+	 *  Fail-soft: no origin / unparseable URL → slug null, never an error —
+	 *  the picker falls back to the directory name. */
+	async repoInfo(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { cwd?: string };
+		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
+		const origin = await remoteOriginFor(cwd);
+		return { slug: origin.slug, host: origin.host };
+	}
+
+	/** The authenticated user's remote repositories (`gh repo list`), newest
+	 *  first — the board picker's remote group and the all-repos aggregate's
+	 *  repo set. Read-only; fail-soft to an empty list + error note so the
+	 *  picker degrades to local projects when gh is missing/unauthed.
+	 *  `gh repo list --json nameWithOwner,updatedAt,url` needs no repo
+	 *  context, so it runs from the daemon's own cwd. */
+	async repoList(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { limit?: unknown };
+		const limitRaw = Number(p.limit);
+		const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : 100;
+		const cached = this.#repoListCache.get(limit);
+		if (cached && Date.now() - cached.at < REPO_LIST_TTL_MS) return { repos: cached.repos };
+		const res = await runGh(this.host.cwd(), [
+			"repo",
+			"list",
+			"--limit",
+			String(limit),
+			"--json",
+			"nameWithOwner,updatedAt,url",
+		]);
+		if (res.exitCode === null) return { repos: [], error: "gh CLI not installed" };
+		if (res.exitCode !== 0) {
+			const err = res.stderr.trim();
+			return { repos: [], error: err.includes("not found") ? "gh CLI not installed" : err || "gh unavailable" };
+		}
+		try {
+			const repos = parseRepoList(res.stdout);
+			this.#repoListCache.set(limit, { at: Date.now(), repos });
+			return { repos };
+		} catch {
+			return { repos: [], error: "invalid gh output" };
 		}
 	}
 
@@ -187,7 +257,7 @@ export class GitHubService implements DaemonService {
 		// Issue list for the right-pane Issues subtab. `state` passes
 		// through to gh (open|closed|all, default open); label and
 		// author filters arrive from the pane's filter row.
-		const p = (params ?? {}) as { cwd?: string; state?: unknown; label?: unknown; author?: unknown };
+		const p = (params ?? {}) as { cwd?: string; state?: unknown; label?: unknown; author?: unknown; repo?: unknown };
 		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
 		const stateRaw = typeof p.state === "string" ? p.state : "open";
 		const state = ["open", "closed", "all"].includes(stateRaw) ? stateRaw : "open";
@@ -203,6 +273,7 @@ export class GitHubService implements DaemonService {
 		];
 		if (typeof p.label === "string" && p.label.trim() !== "") args.push("--label", p.label.trim());
 		if (typeof p.author === "string" && p.author.trim() !== "") args.push("--author", p.author.trim());
+		args.push(...ghRepoFlag(p));
 		const res = await runGh(cwd, args);
 		if (res.exitCode === null) return { error: "gh CLI not installed" };
 		if (res.exitCode !== 0) {
@@ -249,7 +320,7 @@ export class GitHubService implements DaemonService {
 		// Single-PR detail for the board's preview pane: body, comments,
 		// reviews, labels, reviewers/assignees — everything the list
 		// row doesn't carry. `no pull requests found` → { pr: null }.
-		const p = (params ?? {}) as { cwd?: string; number?: unknown };
+		const p = (params ?? {}) as { cwd?: string; number?: unknown; repo?: unknown };
 		const num = Number(p.number);
 		if (!Number.isInteger(num) || num <= 0) return { error: "number required" };
 		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
@@ -260,8 +331,9 @@ export class GitHubService implements DaemonService {
 				String(num),
 				"--json",
 				"number,title,body,author,state,isDraft,url,labels,reviewRequests,assignees,milestone,comments,reviews,statusCheckRollup,mergeable,mergeStateStatus,reviewDecision,headRefName,baseRefName,createdAt,updatedAt,closedAt,additions,deletions,changedFiles",
+				...ghRepoFlag(p),
 			]),
-			readGithubPrReviewComments(cwd, num, runGh),
+			readGithubPrReviewComments(cwd, num, runGh, validRepoSlug(p.repo) ?? undefined),
 		]);
 		if (res.exitCode === null) return { error: "gh CLI not installed" };
 		if (res.exitCode !== 0) {
@@ -296,7 +368,7 @@ export class GitHubService implements DaemonService {
 		// Exit code 8 means "some checks pending", not failure: `gh` exits
 		// non-zero for that case, so the parsed body is what decides, never the
 		// exit code alone.
-		const p = (params ?? {}) as { cwd?: string; number?: unknown };
+		const p = (params ?? {}) as { cwd?: string; number?: unknown; repo?: unknown };
 		const num = Number(p.number);
 		if (!Number.isInteger(num) || num <= 0) return { error: "number required" };
 		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
@@ -306,6 +378,7 @@ export class GitHubService implements DaemonService {
 			String(num),
 			"--json",
 			"name,state,bucket,link,description,startedAt,completedAt",
+			...ghRepoFlag(p),
 		]);
 		if (res.exitCode === null) return { error: "gh CLI not installed" };
 		// 8 = pending, which still carries a usable body; anything above that
@@ -324,23 +397,30 @@ export class GitHubService implements DaemonService {
 	}
 
 	async prReview(params: unknown): Promise<unknown> {
-		const p = (params ?? {}) as { cwd?: string; number?: unknown; event?: unknown; body?: unknown };
+		const p = (params ?? {}) as { cwd?: string; number?: unknown; event?: unknown; body?: unknown; repo?: unknown };
 		if (p.event !== "approve" && p.event !== "request-changes") return { error: "review event required" };
 		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
-		return reviewOnGithub(cwd, Number(p.number), p.event, typeof p.body === "string" ? p.body : "", runGh);
+		return reviewOnGithub(
+			cwd,
+			Number(p.number),
+			p.event,
+			typeof p.body === "string" ? p.body : "",
+			runGh,
+			ghRepoFlag(p),
+		);
 	}
 
 	async prMerge(params: unknown): Promise<unknown> {
 		// Merge a PR from the board preview (method picker → confirm).
 		// 30s cap: gh may push the merge commit and delete nothing (the
 		// branch is kept — deletion surprises users mid-work).
-		const p = (params ?? {}) as { cwd?: string; number?: unknown; method?: unknown };
+		const p = (params ?? {}) as { cwd?: string; number?: unknown; method?: unknown; repo?: unknown };
 		const num = Number(p.number);
 		if (!Number.isInteger(num) || num <= 0) return { error: "number required" };
 		const methodRaw = typeof p.method === "string" ? p.method : "merge";
 		const method = ["merge", "squash", "rebase"].includes(methodRaw) ? methodRaw : "merge";
 		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
-		const res = await runGh(cwd, ["pr", "merge", String(num), `--${method}`], 30_000);
+		const res = await runGh(cwd, ["pr", "merge", String(num), `--${method}`, ...ghRepoFlag(p)], 30_000);
 		if (res.exitCode === null) return { error: "gh CLI not installed" };
 		if (res.exitCode !== 0) {
 			return { error: res.stderr.trim() || "gh pr merge failed" };
@@ -350,12 +430,12 @@ export class GitHubService implements DaemonService {
 
 	async prState(params: unknown): Promise<unknown> {
 		// Close or reopen a PR from the board preview.
-		const p = (params ?? {}) as { cwd?: string; number?: unknown; state?: unknown };
+		const p = (params ?? {}) as { cwd?: string; number?: unknown; state?: unknown; repo?: unknown };
 		const num = Number(p.number);
 		if (!Number.isInteger(num) || num <= 0) return { error: "number required" };
 		const state = p.state === "open" ? "reopen" : "close";
 		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
-		const res = await runGh(cwd, ["pr", state, String(num)]);
+		const res = await runGh(cwd, ["pr", state, String(num), ...ghRepoFlag(p)]);
 		if (res.exitCode === null) return { error: "gh CLI not installed" };
 		if (res.exitCode !== 0) {
 			return { error: res.stderr.trim() || `gh pr ${state} failed` };
@@ -369,6 +449,7 @@ export class GitHubService implements DaemonService {
 		const p = (params ?? {}) as {
 			cwd?: string;
 			number?: unknown;
+			repo?: unknown;
 			addLabels?: unknown;
 			removeLabels?: unknown;
 			addReviewers?: unknown;
@@ -391,6 +472,7 @@ export class GitHubService implements DaemonService {
 		for (const l of removeLabels) args.push("--remove-label", l);
 		for (const r of addReviewers) args.push("--add-reviewer", r);
 		for (const r of removeReviewers) args.push("--remove-reviewer", r);
+		args.push(...ghRepoFlag(p));
 		const res = await runGh(cwd, args);
 		if (res.exitCode === null) return { error: "gh CLI not installed" };
 		if (res.exitCode !== 0) {
@@ -402,7 +484,7 @@ export class GitHubService implements DaemonService {
 	async issueView(params: unknown): Promise<unknown> {
 		// Single-issue detail for the issues tab preview: body, labels,
 		// assignees, comments. `no issues found` → { issue: null }.
-		const p = (params ?? {}) as { cwd?: string; number?: unknown };
+		const p = (params ?? {}) as { cwd?: string; number?: unknown; repo?: unknown };
 		const num = Number(p.number);
 		if (!Number.isInteger(num) || num <= 0) return { error: "number required" };
 		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
@@ -412,6 +494,7 @@ export class GitHubService implements DaemonService {
 			String(num),
 			"--json",
 			"number,title,body,state,author,labels,assignees,milestone,comments,url,createdAt,updatedAt,closedAt",
+			...ghRepoFlag(p),
 		]);
 		if (res.exitCode === null) return { error: "gh CLI not installed" };
 		if (res.exitCode !== 0) {
@@ -428,12 +511,12 @@ export class GitHubService implements DaemonService {
 
 	async issueState(params: unknown): Promise<unknown> {
 		// Close or reopen an issue from the issues tab preview.
-		const p = (params ?? {}) as { cwd?: string; number?: unknown; state?: unknown };
+		const p = (params ?? {}) as { cwd?: string; number?: unknown; state?: unknown; repo?: unknown };
 		const num = Number(p.number);
 		if (!Number.isInteger(num) || num <= 0) return { error: "number required" };
 		const state = p.state === "open" ? "reopen" : "close";
 		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
-		const res = await runGh(cwd, ["issue", state, String(num)]);
+		const res = await runGh(cwd, ["issue", state, String(num), ...ghRepoFlag(p)]);
 		if (res.exitCode === null) return { error: "gh CLI not installed" };
 		if (res.exitCode !== 0) {
 			return { error: res.stderr.trim() || `gh issue ${state} failed` };
@@ -450,9 +533,16 @@ export class GitHubService implements DaemonService {
 	}
 
 	async #comment(kind: "issue" | "pr", params: unknown): Promise<unknown> {
-		const p = (params ?? {}) as { cwd?: string; number?: unknown; body?: unknown };
+		const p = (params ?? {}) as { cwd?: string; number?: unknown; body?: unknown; repo?: unknown };
 		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
-		return commentOnGithub(cwd, kind, Number(p.number), typeof p.body === "string" ? p.body : "", runGh);
+		return commentOnGithub(
+			cwd,
+			kind,
+			Number(p.number),
+			typeof p.body === "string" ? p.body : "",
+			runGh,
+			ghRepoFlag(p),
+		);
 	}
 
 	/**
@@ -467,7 +557,7 @@ export class GitHubService implements DaemonService {
 	 * returned, not stored — the client caches it per item+updatedAt.
 	 */
 	async summary(params: unknown): Promise<unknown> {
-		const p = (params ?? {}) as { cwd?: unknown; kind?: unknown; number?: unknown };
+		const p = (params ?? {}) as { cwd?: unknown; kind?: unknown; number?: unknown; repo?: unknown };
 		const kind = p.kind === "issue" ? "issue" : p.kind === "pr" ? "pr" : null;
 		if (!kind) return { error: "kind required" };
 		const num = Number(p.number);
@@ -495,8 +585,8 @@ export class GitHubService implements DaemonService {
 
 		const detailRes = (
 			kind === "pr"
-				? await this.prView({ cwd: p.cwd, number: num })
-				: await this.issueView({ cwd: p.cwd, number: num })
+				? await this.prView({ cwd: p.cwd, number: num, repo: p.repo })
+				: await this.issueView({ cwd: p.cwd, number: num, repo: p.repo })
 		) as { pr?: Record<string, unknown> | null; issue?: Record<string, unknown> | null; error?: string };
 		const item = detailRes.pr ?? detailRes.issue;
 		if (!item) return { error: detailRes.error ?? "not found" };

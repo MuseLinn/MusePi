@@ -9,6 +9,14 @@
 				/* Overridden at runtime with the app's accent; the fallback keeps
 				 * the overlay legible when the theme is unavailable. */
 				--glow-accent: oklch(0.62 0.16 162);
+				/* Target outline values follow dsh cua-animations (rc1): cobalt
+				 * stroke rgb(42 102 217) at 3px, glow in mid rgb(64 130 237) /
+				 * accent rgb(107 169 250) (BorderColor.h base/mid/accent; the
+				 * stroke covers the outer 3px). Fade 1000ms = dsh Presence FadeMs. */
+				--target-stroke: rgb(42 102 217);
+				--target-mid: rgb(64 130 237);
+				--target-accent: rgb(107 169 250);
+				--glow-fade-ms: 1000ms;
 			}
 			/* Computer-use glow overlay: pure visual layer. The window is
 			 * click-through (setIgnoreMouseEvents forward) so this never
@@ -105,28 +113,35 @@
 					transform: scale(1.15);
 				}
 			}
-			/* Computer-input target: window/element frame highlight. */
+			/* Computer-input target: window/element frame highlight. One
+			 * persistent frame repositioned per action (dsh lights the operated
+			 * window's border and keeps it while the owner holds it): showing is
+			 * quick, leaving `.is-live` fades out over --glow-fade-ms. */
 			.target {
 				position: fixed;
-				border: 2px solid color-mix(in oklch, var(--glow-accent) 90%, transparent);
+				border: 3px solid var(--target-stroke);
 				border-radius: 6px;
 				box-shadow:
-					0 0 0 3px color-mix(in oklch, var(--glow-accent) 25%, transparent),
-					0 0 28px color-mix(in oklch, var(--glow-accent) 55%, transparent),
-					inset 0 0 22px color-mix(in oklch, var(--glow-accent) 18%, transparent);
+					0 0 0 3px color-mix(in oklch, var(--target-mid) 27%, transparent),
+					0 0 28px color-mix(in oklch, var(--target-mid) 55%, transparent),
+					inset 0 0 22px color-mix(in oklch, var(--target-mid) 18%, transparent);
 				pointer-events: none;
 				z-index: 10;
-				animation:
-					target-pop 220ms ease-out,
-					target-fade 1.1s ease-in 750ms forwards;
+				opacity: 0;
+				transition: opacity var(--glow-fade-ms) ease-out;
+			}
+			.target.is-live {
+				opacity: 1;
+				transition-duration: 220ms;
+				animation: target-pop 220ms ease-out;
 			}
 			.target-label {
 				position: absolute;
 				left: 50%;
 				transform: translateX(-50%);
-				background: color-mix(in oklch, var(--glow-accent) 20%, oklch(0.16 0.01 160 / 0.94));
+				background: color-mix(in oklch, var(--target-mid) 20%, oklch(0.16 0.01 160 / 0.94));
 				color: #fff;
-				border: 1px solid color-mix(in oklch, var(--glow-accent) 60%, transparent);
+				border: 1px solid color-mix(in oklch, var(--target-mid) 60%, transparent);
 				border-radius: 999px;
 				padding: 4px 10px;
 				font: 500 11px/1 -apple-system, "PingFang SC", sans-serif;
@@ -146,10 +161,11 @@
 				opacity: 0;
 				pointer-events: none;
 				z-index: 12;
-				transition: transform 140ms ease-out, opacity 220ms ease;
+				transition: transform 140ms ease-out, opacity var(--glow-fade-ms) ease-out;
 			}
 			.agent-cursor.is-live {
 				opacity: 1;
+				transition-duration: 140ms, 220ms;
 			}
 			.agent-cursor::before {
 				content: "";
@@ -161,6 +177,13 @@
 				background: var(--glow-accent);
 				clip-path: polygon(0 0, 0 100%, 26% 76%, 44% 100%, 62% 92%, 44% 68%, 100% 62%);
 				filter: drop-shadow(0 1px 2px oklch(0 0 0 / 0.45)) drop-shadow(0 0 10px color-mix(in oklch, var(--glow-accent) 55%, transparent));
+				transition: transform 200ms ease-out, filter 200ms ease-out;
+			}
+			/* Click morph, dsh static-press values: shrink to .89 and brighten
+			 * (×1.18) for 200ms while the press lands. */
+			.agent-cursor.is-pressed::before {
+				transform: scale(0.89);
+				filter: brightness(1.18) drop-shadow(0 1px 2px oklch(0 0 0 / 0.45)) drop-shadow(0 0 14px color-mix(in oklch, var(--target-accent) 70%, transparent));
 			}
 			.agent-cursor::after {
 				content: "";
@@ -205,11 +228,6 @@
 				from {
 					opacity: 0;
 					transform: scale(0.985);
-				}
-			}
-			@keyframes target-fade {
-				to {
-					opacity: 0;
 				}
 			}
 			@keyframes ring-pulse {
@@ -285,28 +303,68 @@
 			// The sandboxed preload bridge can land after this classic
 			// script runs — poll until it appears (the overlay window lives
 			// as long as the glow is active, so this terminates with it).
-			// One persistent pointer element, reused across events. Hidden after
-			// a short idle so a finished run leaves no artifact behind.
+			// One persistent pointer and one persistent target frame, reused
+			// across events (dsh holds each window's border/pointer under its
+			// owner and fades them when the owner releases). Stay durations
+			// follow dsh: border 60s, pointer ~30s; leaving `.is-live` plays
+			// the 1000ms fade from --glow-fade-ms. Sequence end arrives as
+			// `glow:ending` from main; a re-enable inside the fade window
+			// arrives as `glow:restart` and cancels it.
+			const FRAME_STAY_MS = 60000;
+			const POINTER_STAY_MS = 30000;
+			const PRESS_HOLD_MS = 200;
 			const cursor = document.createElement("div");
 			cursor.className = "agent-cursor";
 			const cursorLabel = document.createElement("span");
 			cursorLabel.className = "agent-cursor-label";
 			cursor.appendChild(cursorLabel);
 			document.body.appendChild(cursor);
+			const frame = document.createElement("div");
+			frame.className = "target";
+			const frameLabel = document.createElement("span");
+			frameLabel.className = "target-label";
+			frame.appendChild(frameLabel);
+			document.body.appendChild(frame);
 			let cursorHideTimer = 0;
+			let frameHideTimer = 0;
+			let pressTimer = 0;
+			function endOverlays() {
+				clearTimeout(cursorHideTimer);
+				clearTimeout(frameHideTimer);
+				frame.classList.remove("is-live");
+				cursor.classList.remove("is-live");
+			}
+			function showTargetFrame(ev, kind) {
+				frame.style.left = `${ev.rect.x}px`;
+				frame.style.top = `${ev.rect.y}px`;
+				frame.style.width = `${ev.rect.width}px`;
+				frame.style.height = `${ev.rect.height}px`;
+				const title = ev.title && ev.title.length > 24 ? `${ev.title.slice(0, 24)}…` : ev.title;
+				frameLabel.textContent = title ? `${kind} · ${title}` : kind;
+				// Keep the label inside the viewport when the frame hugs the top edge.
+				frameLabel.style.top = ev.rect.y < 32 ? "8px" : "-30px";
+				frame.classList.add("is-live");
+				clearTimeout(frameHideTimer);
+				frameHideTimer = setTimeout(() => frame.classList.remove("is-live"), FRAME_STAY_MS);
+			}
 			function followAgentCursor(ev) {
 				if (!ev.point) return;
 				cursor.style.transform = `translate(${ev.point.x}px, ${ev.point.y}px)`;
 				cursorLabel.textContent = KIND_LABELS[ev.kind] ?? ev.kind;
-				cursor.dataset.press = String(ev.kind === "click" || ev.kind === "doubleClick");
+				const pressed = ev.kind === "click" || ev.kind === "doubleClick";
+				cursor.dataset.press = String(pressed);
 				cursor.classList.add("is-live");
-				if (cursor.dataset.press === "true") {
+				if (pressed) {
 					cursor.removeAttribute("data-press");
 					void cursor.offsetWidth;
 					cursor.dataset.press = "true";
+					// Click morph: shrink + brighten for PRESS_HOLD_MS (dsh values).
+					cursor.classList.add("is-pressed");
+					clearTimeout(pressTimer);
+					pressTimer = setTimeout(() => cursor.classList.remove("is-pressed"), PRESS_HOLD_MS);
 				}
 				clearTimeout(cursorHideTimer);
-				cursorHideTimer = setTimeout(() => cursor.classList.remove("is-live"), 2600);
+				cursorHideTimer = setTimeout(() => cursor.classList.remove("is-live"), POINTER_STAY_MS);
 			}
 			const detail = document.getElementById("detail");
 			let detailTimer = 0;
@@ -331,27 +389,33 @@
 						document.documentElement.style.setProperty("--glow-accent", accent.trim());
 					}
 				});
+				bridge.onEnding?.(() => endOverlays());
+				bridge.onRestart?.(() => {
+					clearTimeout(cursorHideTimer);
+					clearTimeout(frameHideTimer);
+				});
 				bridge.onTarget(ev => {
+					// Window moved: only the frame follows — pointer, label and
+					// badge stay where the action happened. No rect = window gone.
+					if (ev.kind === "follow") {
+						if (ev.rect && ev.rect.width > 0 && ev.rect.height > 0) {
+							frame.style.left = `${ev.rect.x}px`;
+							frame.style.top = `${ev.rect.y}px`;
+							frame.style.width = `${ev.rect.width}px`;
+							frame.style.height = `${ev.rect.height}px`;
+							frame.classList.add("is-live");
+							clearTimeout(frameHideTimer);
+							frameHideTimer = setTimeout(() => frame.classList.remove("is-live"), FRAME_STAY_MS);
+						} else {
+							clearTimeout(frameHideTimer);
+							frame.classList.remove("is-live");
+						}
+						return;
+					}
 					const kind = KIND_LABELS[ev.kind] ?? ev.kind;
 					showDetail(ev, kind);
 					if (ev.rect && ev.rect.width > 0 && ev.rect.height > 0) {
-						const border = document.createElement("div");
-						border.className = "target";
-						border.style.left = `${ev.rect.x}px`;
-						border.style.top = `${ev.rect.y}px`;
-						border.style.width = `${ev.rect.width}px`;
-						border.style.height = `${ev.rect.height}px`;
-						const label = document.createElement("span");
-						label.className = "target-label";
-						const title =
-							ev.title && ev.title.length > 24 ? `${ev.title.slice(0, 24)}…` : ev.title;
-						label.textContent = title ? `${kind} · ${title}` : kind;
-						// Keep the label inside the viewport when the frame
-						// hugs the top edge.
-						label.style.top = ev.rect.y < 32 ? "8px" : "-30px";
-						border.appendChild(label);
-						document.body.appendChild(border);
-						setTimeout(() => border.remove(), 1900);
+						showTargetFrame(ev, kind);
 					}
 					// Virtual pointer: follow the action point so a watcher can
 					// see where the agent aims without the OS cursor moving.

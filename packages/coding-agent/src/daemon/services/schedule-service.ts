@@ -7,8 +7,11 @@ import {
 	type CronSchedule,
 	type CronStatus,
 	type CronTask,
+	checkWatchTrigger,
 	computeNextRun,
 	createSpecOf,
+	defaultWatchDeps,
+	isCronTaskEnded,
 	loadCronRuns,
 	loadCronTasks,
 	mergeCronTask,
@@ -19,6 +22,7 @@ import {
 	targetOf,
 	validateCronSchedule,
 	validateCronTask,
+	watchKey,
 } from "../crons";
 import type { DaemonService } from "./types";
 
@@ -49,7 +53,7 @@ function assistantText(message: unknown): string {
 }
 
 /**
- * ScheduleService — 定时任务（cron）管理面（L2 宿主服务，P1 第十刀抽取）。
+ * ScheduleService — 例行任务（cron）管理面（L2 宿主服务，P1 第十刀抽取）。
  *
  * 能力缝声明（M2-2.4）：
  * - 输入：RPC `cron.list` / `cron.upsert` / `cron.runs` / `cron.nextRuns` /
@@ -70,7 +74,7 @@ function assistantText(message: unknown): string {
  * 纯搬移不改行为，docs/review/0.5.0-m2-daemon-host-layering.md §5）。
  */
 
-/** 活跃会话的定时任务相关切面（结构类型，避免 import DaemonSessionHost）。 */
+/** 活跃会话的例行任务相关切面（结构类型，避免 import DaemonSessionHost）。 */
 export interface ScheduleLiveSession {
 	agentSession: {
 		subscribe: (listener: (e: AgentSessionEvent) => void) => () => void;
@@ -113,6 +117,7 @@ export class ScheduleService implements DaemonService {
 	#cronRuns: CronRun[] = [];
 	#cronTimer: ReturnType<typeof setInterval> | null = null;
 	#cronStarting = new Set<string>();
+	#cronWatchChecking = new Set<string>();
 
 	constructor(deps: ScheduleServiceDeps) {
 		this.#deps = deps;
@@ -145,16 +150,81 @@ export class ScheduleService implements DaemonService {
 	}
 
 	/** Scheduled-task scanner: fire every enabled task whose nextRunAt is
-	 *  due (or missing — first enable after a manual edit recomputes it on
-	 *  the next tick). Runs are fire-and-forget; the per-session agent
-	 *  subscription updates state when the turn finishes. */
+	 *  due (or missing before its first run). Runs are fire-and-forget; the
+	 *  per-session agent subscription updates state when the turn finishes. */
 	#cronScan(): void {
 		const now = Date.now();
 		for (const task of this.#cronTasks) {
 			if (!task.enabled) continue;
 			if (this.#cronStarting.has(task.id)) continue;
-			if (task.state.nextRunAt === undefined || task.state.nextRunAt <= now) {
-				void this.#cronRun(task);
+			// Ended tasks never fire again (and their stale nextRunAt clears
+			// once, so the list stops promising a run that will not happen).
+			if (isCronTaskEnded(task, now)) {
+				if (task.state.nextRunAt !== undefined) {
+					task.state.nextRunAt = undefined;
+					saveCronTasks(this.#cronTasks);
+					this.#deps.onCronsChanged();
+				}
+				continue;
+			}
+			if (task.state.nextRunAt === undefined) {
+				// Missing nextRunAt reads as due only until the first run (a
+				// just-enabled task whose time has not been computed yet). After
+				// a once task runs, computeNextRun stays null — its time is past
+				// — so an ungated missing check would refire it every tick.
+				if (task.state.lastRunAt === undefined) void this.#cronRun(task, { label: "schedule" });
+			} else if (task.state.nextRunAt <= now) {
+				void this.#cronRun(task, { label: "schedule" });
+			}
+		}
+		void this.#cronWatchScan();
+	}
+
+	/**
+	 * Watch triggers share the 30s scan surface: each watch trigger checks
+	 * on its own everyMinutes cadence (throttled via persisted
+	 * lastCheckedAt), and a fingerprint change fires the task through the
+	 * same occurrence path as a due schedule (OR semantics). Check failures
+	 * record on the watch state and never fire.
+	 */
+	async #cronWatchScan(): Promise<void> {
+		const now = Date.now();
+		let dirty = false;
+		for (const task of this.#cronTasks) {
+			if (!task.enabled || this.#cronStarting.has(task.id) || this.#cronWatchChecking.has(task.id)) continue;
+			if (isCronTaskEnded(task, now)) continue;
+			const watches = task.triggers.filter(t => t.kind === "watch");
+			if (watches.length === 0) continue;
+			this.#cronWatchChecking.add(task.id);
+			try {
+				task.state.watch ??= {};
+				let fire: { label: string; note?: string } | null = null;
+				for (const trigger of watches) {
+					if (trigger.kind !== "watch") continue;
+					const key = watchKey(trigger.watch);
+					const prev = task.state.watch[key];
+					if (prev?.lastCheckedAt !== undefined && now - prev.lastCheckedAt < trigger.everyMinutes * 60_000) {
+						continue;
+					}
+					const outcome = await checkWatchTrigger(trigger.watch, prev, defaultWatchDeps, task.cwd);
+					const next = { ...outcome.state, lastCheckedAt: now };
+					if (!outcome.error) delete next.lastError;
+					task.state.watch[key] = next;
+					dirty = true;
+					if (outcome.changed && !fire) {
+						fire = {
+							label: `watch:${trigger.watch.kind}`,
+							...(trigger.suppressNote === true ? {} : outcome.note ? { note: outcome.note } : {}),
+						};
+					}
+				}
+				if (dirty) saveCronTasks(this.#cronTasks);
+				if (fire) {
+					this.#deps.onCronsChanged();
+					void this.#cronRun(task, fire);
+				}
+			} finally {
+				this.#cronWatchChecking.delete(task.id);
 			}
 		}
 	}
@@ -210,8 +280,9 @@ export class ScheduleService implements DaemonService {
 		return await create();
 	}
 
-	/** Execute one scheduled task in a fresh session bound to its cwd. */
-	async #cronRun(task: CronTask): Promise<void> {
+	/** Execute one scheduled task in a fresh session bound to its cwd.
+	 *  `origin` stamps the firing trigger onto the run record. */
+	async #cronRun(task: CronTask, origin?: { label: string; note?: string }): Promise<void> {
 		if (this.#cronStarting.has(task.id)) return;
 		this.#cronStarting.add(task.id);
 		const startedAt = Date.now();
@@ -220,6 +291,8 @@ export class ScheduleService implements DaemonService {
 			taskId: task.id,
 			startedAt,
 			status: "running",
+			trigger: origin?.label,
+			note: origin?.note,
 		};
 		this.#cronRuns.push(run);
 		saveCronRuns(this.#cronRuns);
@@ -345,7 +418,8 @@ export class ScheduleService implements DaemonService {
 					id: input.id ?? "",
 					name: input.name,
 					enabled: true,
-					schedule: input.schedule,
+					...(input.triggers ? { triggers: input.triggers } : { schedule: input.schedule }),
+					...(input.endsAt !== undefined ? { endsAt: input.endsAt } : {}),
 					prompt: input.prompt,
 					cwd: resolveCwd(input.cwd),
 					// A task created from a bot's conversation is that bot's
@@ -353,6 +427,13 @@ export class ScheduleService implements DaemonService {
 					// session, which is the thing this attribution exists to avoid.
 					...(botId ? { botId } : {}),
 					...(target ? { target } : {}),
+					// A caller-named destination bot (tool `botId` param) decides
+					// where a CREATED conversation belongs. With `this_chat` it
+					// is ignored by design: this_chat already pins the calling
+					// conversation, so a botId beside it would be a second,
+					// competing destination declaration — the explicit target
+					// choice wins and the botId never silently overrides it.
+					...(input.botId && choice !== "this_chat" ? { create: { botId: input.botId } } : {}),
 					...(input.model ? { model: input.model } : {}),
 					...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
 					state: { createdAt: Date.now() },
@@ -364,8 +445,30 @@ export class ScheduleService implements DaemonService {
 				return this.#upsertCronTask(candidate as CronTask);
 			},
 			list: async () => this.#cronTasks,
+			toggle: async (id, enabled) => {
+				const task = this.#cronTasks.find(t => t.id === id);
+				if (!task) throw new Error(`unknown task "${id}"`);
+				return this.#setTaskEnabled(task, enabled ?? !task.enabled);
+			},
+			runNow: async id => {
+				const task = this.#cronTasks.find(t => t.id === id);
+				if (!task) throw new Error(`unknown task "${id}"`);
+				void this.#cronRun(task, { label: "manual" });
+				return task;
+			},
 			defaultCwd: () => fallbackCwd,
 		};
+	}
+
+	/** Enable/disable one task in place (RPC + tool handle share this one
+	 *  path): recomputes nextRunAt from the same computeNextRun the scanner
+	 *  uses, so an ended task toggled back on stays ended. */
+	#setTaskEnabled(task: CronTask, enabled: boolean): CronTask {
+		task.enabled = enabled;
+		task.state.nextRunAt = enabled ? (computeNextRun(task, Date.now()) ?? undefined) : undefined;
+		saveCronTasks(this.#cronTasks);
+		this.#deps.onCronsChanged();
+		return task;
 	}
 
 	/** RPC cron.list：任务全量 + 全局最近 20 条运行记录。 */
@@ -373,7 +476,7 @@ export class ScheduleService implements DaemonService {
 		return { tasks: this.#cronTasks, runs: this.#cronRuns.slice(-20) };
 	}
 
-	/** RPC cron.upsert：校验并创建/合并一个定时任务。 */
+	/** RPC cron.upsert：校验并创建/合并一个例行任务。 */
 	upsert(params: unknown): { tasks: CronTask[]; task: CronTask } {
 		const { task } = (params ?? {}) as { task?: unknown };
 		const check = validateCronTask(task);
@@ -437,10 +540,7 @@ export class ScheduleService implements DaemonService {
 		const { id, enabled } = (params ?? {}) as { id?: string; enabled?: boolean };
 		const task = this.#cronTasks.find(t => t.id === id);
 		if (!task) throw new Error(`cron.toggle: unknown task "${id}"`);
-		task.enabled = enabled !== false;
-		task.state.nextRunAt = task.enabled ? (computeNextRun(task, Date.now()) ?? undefined) : undefined;
-		saveCronTasks(this.#cronTasks);
-		this.#deps.onCronsChanged();
+		this.#setTaskEnabled(task, enabled !== false);
 		return { tasks: this.#cronTasks };
 	}
 
@@ -474,7 +574,7 @@ export class ScheduleService implements DaemonService {
 		const { id } = (params ?? {}) as { id?: string };
 		const task = this.#cronTasks.find(t => t.id === id);
 		if (!task) throw new Error(`cron.runNow: unknown task "${id}"`);
-		void this.#cronRun(task);
+		void this.#cronRun(task, { label: "manual" });
 		this.#deps.onCronsChanged();
 		return { ok: true, tasks: this.#cronTasks };
 	}

@@ -371,7 +371,7 @@ describe("a scheduled run in the inbox", () => {
 			});
 		});
 		await render();
-		expect(statLabels()).toContain("Scheduled task");
+		expect(statLabels()).toContain("Routine");
 		const rows = document.querySelectorAll(".gui-notification-row-open");
 		expect(rows[0]?.textContent).toContain("Morning queue check");
 		expect(rows[0]?.textContent).toContain("queue is empty");

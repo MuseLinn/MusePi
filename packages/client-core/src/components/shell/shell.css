@@ -8706,6 +8706,64 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	opacity: 0.38;
 }
 
+/* Side rail (lg tier, ≥840px — the same threshold the HarmonyOS shell's
+ * metricsOf assigns lg): the bottom pill stands up on the left edge —
+ * icon over label per destination, the active one carrying a light
+ * accent capsule (the reference shape: soft filled pill, accent glyph).
+ * app.tsx zeroes --sh-tabbar-space while `.sh-side-rail` is on, so the
+ * bottom reserves collapse and the app column takes the rail's width
+ * plus its margin as left padding instead. HarmonyOS never reaches
+ * here (MobileTabBar renders null; its bar is native). */
+.sh-side-rail .sh-app {
+	/* Rail footprint (8px margin + 91px capsule) plus an 8px breathing gap,
+	 * then the safe-area inset. 92px here left the capsule overlapping the
+	 * first content column by 7px on device. */
+	padding-left: calc(107px + var(--safe-left, 0px));
+}
+
+/* The disconnected branch never mounts .sh-app (the tab scene replaces
+ * it), so its two full-height surfaces carry the same reserve themselves:
+ * measured on device, the connect card slid under the capsule without
+ * this (card x=73 vs rail right edge 148). */
+.sh-side-rail .sh-connect,
+.sh-side-rail .sh-tab-page {
+	padding-left: calc(107px + var(--safe-left, 0px));
+}
+
+.sh-side-rail .sh-tabbar {
+	left: calc(8px + var(--safe-left, 0px));
+	right: auto;
+	top: 50%;
+	bottom: auto;
+	transform: translateY(-50%);
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 8px;
+	border-radius: var(--radius-full);
+}
+
+.sh-side-rail .sh-tabbar-item {
+	min-width: 68px;
+	min-height: 56px;
+	border-radius: var(--radius-xl);
+}
+
+.sh-side-rail .sh-tabbar-indicator {
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+}
+
+.sh-side-rail .sh-tabbar-item--active {
+	color: var(--color-accent);
+}
+
+/* Half-fold: anchor the rail to the top pane so the vertical column never
+ * straddles the crease (a centred column would cross a horizontal hinge). */
+[data-harmony-fold="half"] .sh-side-rail .sh-tabbar {
+	top: calc(var(--safe-top, 0px) + 64px);
+	transform: none;
+}
+
 .sh-has-tabbar .sh-connect {
 	padding-bottom: calc(
 		16px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px) + var(--sh-tabbar-space)

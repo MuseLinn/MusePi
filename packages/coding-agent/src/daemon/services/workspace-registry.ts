@@ -10,6 +10,7 @@ import {
 	MAX_WORKSPACE_DIRECTORIES,
 	normalizeWorkspaceDirectory,
 } from "../../session/session-workspace";
+import { remoteOriginFor } from "../github-cli";
 import type { DaemonService } from "./types";
 
 /**
@@ -733,10 +734,19 @@ export class WorkspaceService implements DaemonService {
 		this.#deps = deps;
 	}
 
-	/** RPC workspace.list：持久化项目 + 会话 cwd 回填的隐式项目。 */
+	/** RPC workspace.list：持久化项目 + 会话 cwd 回填的隐式项目。`gitRemote`
+	 *  （origin slug）在此派生填充——同一 origin 探测（带进程内缓存）供
+	 *  GitHub token 选主机与 PR 看板选择器共用，不落盘项目的其余字段。 */
 	async listWorkspaces(): Promise<{ workspaces: WorkspaceProject[] }> {
 		const cwds = await this.#deps.knownSessionCwds();
-		return { workspaces: await this.#deps.registry.list(cwds) };
+		const projects = await this.#deps.registry.list(cwds);
+		const workspaces = await Promise.all(
+			projects.map(async project => ({
+				...project,
+				gitRemote: project.root ? (await remoteOriginFor(project.root)).slug : null,
+			})),
+		);
+		return { workspaces };
 	}
 
 	/** Project directories a new session rooted at `root` inherits. */

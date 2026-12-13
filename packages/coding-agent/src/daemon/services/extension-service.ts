@@ -650,8 +650,11 @@ export class ExtensionService implements DaemonService {
 				const rt = runtimeComponents?.get(decl.id);
 				return {
 					id: decl.id,
-					name: decl.id,
+					name: decl.label ?? decl.id,
+					...(decl.label ? { label: decl.label } : {}),
 					description: decl.description,
+					...(decl.icon ? { icon: decl.icon } : {}),
+					...(decl.packageName ? { packageName: decl.packageName } : {}),
 					enabled: !denied,
 					canToggle: Boolean(decl.entry),
 					...(denied ? { disabledReason: "component-disabled" as const } : {}),

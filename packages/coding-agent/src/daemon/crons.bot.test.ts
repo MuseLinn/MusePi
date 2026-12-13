@@ -35,7 +35,7 @@ const task = (overrides: Partial<CronTask> = {}): CronTask => ({
 	id: "cron-1",
 	name: "Morning sweep",
 	enabled: true,
-	schedule: { kind: "daily", time: "09:00" },
+	triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }],
 	prompt: "check the queue",
 	cwd: "/tmp/elsewhere",
 	state: { createdAt: 1 },

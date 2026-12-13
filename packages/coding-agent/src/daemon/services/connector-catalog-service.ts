@@ -36,6 +36,7 @@ import {
 	runCliStatus,
 	startCliAuth,
 } from "../../connectors/cli";
+import { CliAccountService } from "../../connectors/cli-account";
 import { collectImportCandidates, importConnectors, readCustomEntries } from "../../connectors/import";
 import {
 	connectorKeyLocked,
@@ -49,6 +50,7 @@ import {
 	CONNECTOR_ID_PATTERN,
 	type ConnectorAuthMode,
 	type ConnectorCatalogEntry,
+	type ConnectorCliAccountState,
 	type ConnectorCliSpec,
 	type ConnectorTokenSchema,
 	connectorCliFingerprint,
@@ -85,6 +87,8 @@ export interface ConnectorCatalogItem {
 	kind: "mcp" | "cli";
 	/** Managed CLI entries whose spec declares an authorization step. */
 	cliAuth: boolean;
+	/** Managed CLI account state for entries declaring an account contract. */
+	cliAccount?: ConnectorCliAccountState;
 	server?: { transport: "http" | "sse" | "stdio"; url?: string; command?: string };
 	authMode: ConnectorAuthMode;
 	/**
@@ -202,6 +206,7 @@ async function toItem(
 	enabled: boolean,
 	status: ConnectorCatalogItem["status"],
 	readOnly = false,
+	cliAccount?: ConnectorCliAccountState,
 ): Promise<ConnectorCatalogItem> {
 	const locked = await connectorKeyLocked();
 	const item: ConnectorCatalogItem = {
@@ -240,6 +245,9 @@ async function toItem(
 	if (entry.examplesZh) item.examplesZh = entry.examplesZh;
 	if (entry.version) item.version = entry.version;
 	if (entry.tokenSchema) item.tokenSchema = entry.tokenSchema;
+	// Account observation only; credentials stay in the vendor CLI's config.
+	// An untouched account still reports, so the UI can offer Prepare.
+	if (entry.cli?.account) item.cliAccount = cliAccount ?? { state: "unprepared" };
 	return item;
 }
 
@@ -270,12 +278,19 @@ export class ConnectorCatalogService implements DaemonService {
 		"connectors.token.save": "saveToken",
 		"connectors.cli.status": "cliStatus",
 		"connectors.cli.cancel": "cliCancel",
+		"connectors.cliAccount.prepare": "cliAccountPrepare",
+		"connectors.cliAccount.link": "cliAccountLink",
+		"connectors.cliAccount.signIn": "cliAccountSignIn",
+		"connectors.cliAccount.signOut": "cliAccountSignOut",
+		"connectors.cliAccount.check": "cliAccountCheck",
 		"connectors.import.scan": "importScan",
 		"connectors.import.apply": "importApply",
 	} as const;
 
 	readonly #deps: ConnectorCatalogServiceDeps;
 	readonly #cliFlows = new Map<string, CliAuthFlow>();
+	/** Serial managed-CLI account operations (prepare/link/sign-in/check). */
+	readonly #cliAccounts = new CliAccountService();
 
 	constructor(deps: ConnectorCatalogServiceDeps) {
 		this.#deps = deps;
@@ -326,6 +341,7 @@ export class ConnectorCatalogService implements DaemonService {
 					enabled,
 					enabled ? this.statusOf(entry.id, statuses) : "disconnected",
 					entryState?.readOnly === true,
+					entryState?.cliAccount,
 				),
 			);
 		}
@@ -353,6 +369,7 @@ export class ConnectorCatalogService implements DaemonService {
 				enabled,
 				enabled ? this.statusOf(id, statuses) : "disconnected",
 				entryState?.readOnly === true,
+				entryState?.cliAccount,
 			),
 			...(entry.oauth ? { oauth: entry.oauth } : {}),
 		};
@@ -653,6 +670,48 @@ export class ConnectorCatalogService implements DaemonService {
 			return { flowId, connectorId: flow.connectorId, status: "error", error: "CLI authorization timed out" };
 		}
 		return { flowId, connectorId: flow.connectorId, status: "pending", raw: status.raw };
+	}
+
+	/** Resolve one catalog entry declaring a managed CLI account. */
+	async #cliAccountEntry(id: string): Promise<ConnectorCatalogEntry> {
+		const catalog = await loadConnectorCatalog();
+		const entry = catalog.entries.find(candidate => candidate.id === id);
+		if (!entry) throw new Error(`unknown connector: ${id}`);
+		if (!entry.cli?.account) throw new Error(`connector ${id} declares no CLI account`);
+		return entry;
+	}
+
+	/** Install the pinned CLI binary (vendor script verifies its digest). */
+	async cliAccountPrepare(params: { id?: unknown }): Promise<{ account: ConnectorCliAccountState }> {
+		const entry = await this.#cliAccountEntry(requireId(params));
+		const { account } = await this.#cliAccounts.prepare(entry);
+		return { account };
+	}
+
+	/** Claim the setup URL (`config init --new`), then require a configured app. */
+	async cliAccountLink(params: { id?: unknown }): Promise<{ account: ConnectorCliAccountState; linkUrl?: string }> {
+		const entry = await this.#cliAccountEntry(requireId(params));
+		return this.#cliAccounts.link(entry);
+	}
+
+	/** Device-grant sign-in; exit 3 with missing scopes still verifies. */
+	async cliAccountSignIn(params: { id?: unknown }): Promise<{ account: ConnectorCliAccountState; linkUrl?: string }> {
+		const entry = await this.#cliAccountEntry(requireId(params));
+		return this.#cliAccounts.signIn(entry);
+	}
+
+	/** Sign out and publish the state that remains. */
+	async cliAccountSignOut(params: { id?: unknown }): Promise<{ account: ConnectorCliAccountState }> {
+		const entry = await this.#cliAccountEntry(requireId(params));
+		const { account } = await this.#cliAccounts.signOut(entry);
+		return { account };
+	}
+
+	/** Four-state account check (connected / signed-out / unconfigured / unverified). */
+	async cliAccountCheck(params: { id?: unknown }): Promise<{ account: ConnectorCliAccountState }> {
+		const entry = await this.#cliAccountEntry(requireId(params));
+		const { account } = await this.#cliAccounts.check(entry);
+		return { account };
 	}
 
 	/**

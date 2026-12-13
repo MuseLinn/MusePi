@@ -51,7 +51,7 @@ describe("issue #25 — daemon handles survive the custom-tool adapter", () => {
 						{
 							id: "t1",
 							name: "Daily digest",
-							schedule: { kind: "daily", hour: 9, minute: 0 },
+							triggers: [{ kind: "schedule", schedule: { kind: "daily", hour: 9, minute: 0 } }],
 							state: { nextRunAt: "2026-09-19T09:00:00Z" },
 						},
 					];

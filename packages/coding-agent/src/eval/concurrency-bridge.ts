@@ -9,7 +9,7 @@ import type { ToolSession } from "../tools";
 import type { JsStatusEvent } from "./js/shared/types";
 
 /** Synthetic bridge name reserved for the parallel-pool ceiling across both runtimes. */
-export const EVAL_CONCURRENCY_BRIDGE_NAME = "__concurrency__";
+export { EVAL_CONCURRENCY_BRIDGE_NAME } from "./bridge-names";
 
 export interface EvalConcurrencyBridgeOptions {
 	session: ToolSession;

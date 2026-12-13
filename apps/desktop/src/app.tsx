@@ -20,6 +20,7 @@ import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/A
 import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
 import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import { type ActionToastInput, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { peekAgentRoleSeed } from "@musepi/client-core/src/lib/agent-role";
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAgentEvent } from "@musepi/client-core/src/lib/agent-transcripts";
 import { applyAppearancePrefs } from "@musepi/client-core/src/lib/appearance";
@@ -229,7 +230,6 @@ import type {
 // threw during the first render and took the whole shell down.
 import {
 	CalendarClock,
-	GitPullRequest,
 	House as HouseNode,
 	HousePlus,
 	LayoutDashboard,
@@ -1632,6 +1632,7 @@ function AppInner(): ReactNode {
 	const [boardJumpId, setBoardJumpId] = useState<string | null>(null);
 	/** 任务中心跳转目标任务 id（会话内 schedule_task 卡片 → 任务中心）。 */
 	const [scheduledJumpId, setScheduledJumpId] = useState<string | null>(null);
+	const [scheduledNewBot, setScheduledNewBot] = useState<{ botId: string; nonce: number } | null>(null);
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [boardOpen, setBoardOpen] = useState(false);
 	const [scheduledOpen, setScheduledOpen] = useState(false);
@@ -1729,7 +1730,7 @@ function AppInner(): ReactNode {
 	const [notificationsOpen, setNotificationsOpen] = useState(false);
 	// Cron-run notifications: poll cron.list while the app is up; a run that
 	// settles leaves a note in the notification center and a pet bubble, and the
-	// sidebar 定时任务 button glows for a while (visible without any notification
+	// sidebar 例行任务 button glows for a while (visible without any notification
 	// permission).
 	const [cronGlow, setCronGlow] = useState(false);
 	const cronSeenAtRef = useRef<number | undefined>(readCronSeenAt());
@@ -1796,7 +1797,7 @@ function AppInner(): ReactNode {
 							dispatchCompanionActivity("completed", `${t("tools.scheduledTasksCompleted")}: ${taskName}`);
 						}
 					}
-					// Glow the sidebar 定时任务 button for 20s.
+					// Glow the sidebar 例行任务 button for 20s.
 					setCronGlow(true);
 					if (cronGlowTimerRef.current) clearTimeout(cronGlowTimerRef.current);
 					cronGlowTimerRef.current = setTimeout(() => alive && setCronGlow(false), 20_000);
@@ -1887,9 +1888,15 @@ function AppInner(): ReactNode {
 		window.addEventListener("musepi-open-board", onOpenBoard);
 		// 会话内 schedule_task 卡片（issue #11）：跳到任务中心并选中该任务。
 		const onOpenScheduledTask = (e: Event) => {
-			const id = (e as CustomEvent<{ id?: string }>).detail?.id;
-			if (!id) return;
-			setScheduledJumpId(id);
+			const detail = (e as CustomEvent<{ id?: string; newBotId?: string; nonce?: number }>).detail;
+			if (detail?.newBotId) {
+				setScheduledNewBot({ botId: detail.newBotId, nonce: detail.nonce ?? Date.now() });
+				setScheduledJumpId(null);
+			} else if (detail?.id) {
+				setScheduledJumpId(detail.id);
+			} else {
+				return;
+			}
 			viewSwapRef.current("scheduled");
 		};
 		window.addEventListener("musepi-open-scheduled-task", onOpenScheduledTask);
@@ -2200,6 +2207,7 @@ function AppInner(): ReactNode {
 		selectedId,
 		roleId: selectedSessionMeta?.agentRole?.id,
 		metaKnown: selectedSessionMeta !== undefined,
+		seedRoleId: peekAgentRoleSeed(selectedId)?.id,
 	});
 	useEffect(() => {
 		const next = destinationForSelectedSession({
@@ -4265,6 +4273,7 @@ function AppInner(): ReactNode {
 			selectedId,
 			roleId: selectedId ? sessionMetaRef.current.get(selectedId)?.agentRole?.id : undefined,
 			metaKnown: selectedId !== null && sessionMetaRef.current.has(selectedId),
+			seedRoleId: peekAgentRoleSeed(selectedId)?.id,
 		});
 		// A lane chat already open (restore/sync landed here) or a fresh pick
 		// whose row has not published yet: the landing must not steal it.
@@ -5514,10 +5523,12 @@ function AppInner(): ReactNode {
 							glowFetched = true;
 							void r
 								.request<Record<string, unknown>>("settings.get", {
-									keys: ["computer.glow"],
+									keys: ["computer.glow", "computer.blockAnimations"],
 								})
 								.then(v => {
-									glowEnabled = v?.["computer.glow"] !== false;
+									// computer.glow is the master switch; the plugin's
+									// blockAnimations preference vetoes it per-plugin.
+									glowEnabled = v?.["computer.glow"] !== false && v?.["computer.blockAnimations"] !== true;
 								})
 								.catch(() => {});
 						}
@@ -6655,6 +6666,19 @@ function AppInner(): ReactNode {
 	// "the plugin destination is current" true for every predicate below.
 	const selectContributedDestination = (id: string): void => {
 		dismissPeek();
+		// The pr-board destination is plugin-registered but owns the whole
+		// column (its keyed main page), not a second-tier panel: selecting it
+		// swaps through the same viewSwap the deleted built-in decoration
+		// used, then latches the contributed id so the rail item (which now
+		// resolves active/onSelect from the contributed fallback decoration)
+		// reads current. viewSwap clears the latch for built-in pages, hence
+		// the set AFTER the swap call.
+		if (id === MAIN_PRBOARD_KEY) {
+			viewSwapRef.current("prboard");
+			setContributedDestinationId(id);
+			revealSidePanel();
+			return;
+		}
 		closeSettings();
 		viewSwapRef.current("chat");
 		setContributedDestinationId(id);
@@ -6678,7 +6702,9 @@ function AppInner(): ReactNode {
 				]
 			: []),
 		...(boardAvailable ? [{ id: "board", label: "settings.board", icon: "layout-column", order: 20 }] : []),
-		...(prBoardAvailable ? [{ id: "prboard", label: "settings.prBoard", icon: "git-pull-request", order: 30 }] : []),
+		// prboard is plugin-registered (destinations.register in its own
+		// package, order 30): the rail item arrives with the contributed
+		// merge and disappears with the plugin — no host row to gate here.
 		// Artifacts library page (left rail 产物): the workspace scan at page
 		// width, twin of the right panel's artifacts surface — one scan, one
 		// viewer, two widths. Ordered with the other content pages.
@@ -6744,11 +6770,6 @@ function AppInner(): ReactNode {
 			morphIcon: { idle: LayoutDashboard, current: LayoutPanelTop },
 			active: boardOpen,
 			onSelect: () => viewSwapRef.current("board"),
-		},
-		prboard: {
-			morphIcon: { idle: GitPullRequest, current: GitPullRequest },
-			active: prBoardOpen,
-			onSelect: () => viewSwapRef.current("prboard"),
 		},
 		artifacts: {
 			active: artifactsOpen,
@@ -7504,6 +7525,7 @@ function AppInner(): ReactNode {
 														page={{
 															onBack: () => viewSwapRef.current("chat"),
 															initialTaskId: scheduledJumpId,
+															newForBot: scheduledNewBot,
 															onOpenSession: id => void openSession(id),
 														}}
 													/>
@@ -7518,6 +7540,7 @@ function AppInner(): ReactNode {
 														page={{
 															onBack: () => viewSwapRef.current("chat"),
 															initialTaskId: scheduledJumpId,
+															newForBot: scheduledNewBot,
 															onOpenSession: id => void openSession(id),
 														}}
 													/>

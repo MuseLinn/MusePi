@@ -1684,6 +1684,15 @@ html.gui-vt-bot-pin .gui-bot-list {
 	opacity: 0.6;
 }
 
+/* Ended rows in the task panel: the word, not another glyph — an ended task
+ * is distinguishable from a paused one at a glance, at hint weight. */
+.gui-side-panel-row-ended {
+	flex-shrink: 0;
+	font-size: 11px;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+
 /* ── Empty state: one compact hint at the top of the list region.
  *    The content column owns the illustrated empty state; duplicating it
  *    here produced two identical stacked cards. ── */
@@ -2798,6 +2807,20 @@ html.gui-vt-bot-pin .gui-bot-list {
 	opacity: 0.6;
 }
 
+/* The picker's own opaque surface (material off at the hook): description
+ * rows sit over dense form text, where the shared glass fill read through
+ * and stacked labels ghosted over the fields behind the menu. Same edge /
+ * rim / lift tokens as the L1 cards, solid fill underneath. */
+.gui-bot-picker-panel {
+	border: 1px solid var(--glass-hairline);
+	border-radius: var(--radius-xl);
+	background-color: var(--glass-card-bg);
+	box-shadow:
+		inset 0 1px 0 var(--glass-rim-hi),
+		inset 0 -1px 0 var(--glass-rim-lo),
+		var(--glass-card-shadow);
+}
+
 .gui-bot-picker-body {
 	display: flex;
 	flex-direction: column;
@@ -2843,7 +2866,11 @@ html.gui-vt-bot-pin .gui-bot-list {
 .gui-bot-picker-list {
 	display: flex;
 	flex-direction: column;
-	max-height: 260px;
+	/* Sized for the tallest fixed set: five two-line description rows
+	 * (~335px) must fit whole — the previous 260px (single-line catalogs)
+	 * clipped the last description row mid-line. Longer catalogs scroll;
+	 * the half-visible boundary row is the scroll hint. */
+	max-height: 340px;
 	padding: 0 4px 4px;
 	overflow-y: auto;
 	/* Rows truncate their own label, so nothing in this list may widen it. */
@@ -2889,12 +2916,28 @@ html.gui-vt-bot-pin .gui-bot-list {
 	background: var(--glass-active);
 }
 
+.gui-bot-picker-copy {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
 .gui-bot-picker-label {
 	min-width: 0;
-	flex: 1;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* One-line consequence under a fixed-enum row's label (permission/code-mode
+ * pickers). Wraps within the 280px panel; the check stays at the row's end. */
+.gui-bot-picker-desc {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+	text-align: left;
 }
 
 .gui-bot-picker-check {
@@ -3175,6 +3218,60 @@ html.gui-vt-bot-pin .gui-bot-list {
 .gui-dm-face img {
 	width: 100%;
 	height: 100%;
+}
+
+/* The DM head capsule: both bots' faces and tinted names — the morph
+ * destination of the message marker (named only under the gesture class,
+ * see gui-chat.css). Reads as one pill at the head's height. */
+.gui-bot-dm-capsule {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	padding: 3px 6px 3px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+	font-size: var(--ui-font-size-sm);
+}
+.gui-bot-dm-capsule-bot {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+}
+.gui-bot-dm-capsule-name {
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 9em;
+}
+.gui-bot-dm-capsule-swap {
+	color: var(--color-text-faint);
+	margin: 0 2px;
+}
+.gui-bot-dm-capsule-close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 22px;
+	height: 22px;
+	margin-left: 2px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-faint);
+	cursor: pointer;
+}
+.gui-bot-dm-capsule-close:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+.gui-bot-dm-capsule-close:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 1px;
 }
 
 /* ── A room's island faces ───────────────────────────────────────────────
@@ -3900,6 +3997,17 @@ html.gui-vt-bot-pin .gui-bot-list {
 	display: flex;
 	flex-direction: column;
 	gap: 1px;
+}
+
+/* The create jump sits at the list head's end; in the empty state it docks
+ * under the hint with the field gap, so the empty line stays readable. */
+.gui-room-settings-routines-head {
+	display: flex;
+	justify-content: flex-end;
+	margin-bottom: var(--space-2);
+}
+.gui-room-settings-routine-new {
+	margin-top: var(--space-2);
 }
 
 .gui-room-settings-routine {

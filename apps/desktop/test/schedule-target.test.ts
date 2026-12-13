@@ -49,8 +49,25 @@ describe("schedule target editing", () => {
 	});
 
 	test("every choice has a label key", () => {
-		for (const choice of ["this_chat", "new_once", "new"] as const) {
+		for (const choice of ["this_chat", "new_once", "new", "bot"] as const) {
 			expect(targetLabelKey(choice)).toStartWith("settings.scheduledTarget");
 		}
+	});
+
+	test("a create.botId reads as the bot choice, under a pinned session it does not", () => {
+		// The destination bot is a create-spec fact, not a target kind: the
+		// conversation is still created fresh, and a pinned session wins over
+		// it (the daemon ignores botId beside this_chat).
+		expect(targetChoiceOf({ kind: "new_once" }, "bot-1")).toBe("bot");
+		expect(targetChoiceOf(undefined, "bot-1")).toBe("bot");
+		expect(targetChoiceOf({ kind: "session", sessionId: "s1" }, "bot-1")).toBe("this_chat");
+		expect(targetChoiceOf({ kind: "new_once" })).toBe("new_once");
+	});
+
+	test("the bot choice resolves like new_once and never to a pinned session", () => {
+		const opened = { kind: "new_once" as const, createdSessionId: "s9" };
+		expect(targetForChoice("bot", opened)).toEqual(opened);
+		expect(targetForChoice("bot", undefined)).toEqual({ kind: "new_once" });
+		expect(targetForChoice("bot", { kind: "session", sessionId: "s1" })).toEqual({ kind: "new_once" });
 	});
 });

@@ -97,7 +97,7 @@ function GroupedSessionListInner({
 	);
 	if (ordered.length === 0) {
 		// An active search already states its own result (count / no-match copy),
-		// and its matches may sit in other sections (pinned, 定时任务) — the
+		// and its matches may sit in other sections (pinned, 例行任务) — the
 		// empty-workspace fallback would contradict that.
 		if (searchQuery?.trim()) return null;
 		return <p className="px-2 py-4 text-[13px] text-[var(--color-text-faint)]">{t("transcript.noSessionsYet")}</p>;

@@ -1,8 +1,13 @@
-import { archiveSession, Segmented, t } from "@musepi/client-core";
+import { archiveSession, type RpcClient, Segmented, t } from "@musepi/client-core";
 import { orderedWeekdayKeys, WEEKDAY_KEYS, weekStartIndex } from "@musepi/client-core/src/lib/appearance";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
+import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { pathBaseName, projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import type { TaskCenterView } from "@musepi/client-core/src/lib/scheduled-task-types";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { DialogFrame, Disclosure, GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
@@ -17,7 +22,7 @@ import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../.
 import { TaskBoardView, TaskCalendarView, TaskRunsView } from "./TaskCenterViews";
 
 /**
- * Scheduled tasks (定时任务) — openchamber scheduled-task parity.
+ * Scheduled tasks (例行任务) — openchamber scheduled-task parity.
  * Tasks persist on the daemon (~/.musepi/crons.json); the daemon scans
  * every 30s and runs each due task's prompt in a fresh session bound to
  * its cwd. Layout mirrors openchamber: workspaces (by cwd) on the left,
@@ -46,11 +51,24 @@ interface CronSchedule {
 	timezone?: string;
 }
 
+/** Mirrors the wire WatchSpec (daemon/crons.ts is the authority). */
+type WatchSpec =
+	| { kind: "files"; paths: string[] }
+	| { kind: "command"; command: string; cwd?: string }
+	| { kind: "http"; url: string };
+
+/** Mirrors the wire ScheduleTrigger. */
+type ScheduleTrigger =
+	| { kind: "schedule"; schedule: CronSchedule }
+	| { kind: "watch"; watch: WatchSpec; everyMinutes: number; suppressNote?: boolean };
+
 interface CronTask {
 	id: string;
 	name: string;
 	enabled: boolean;
-	schedule: CronSchedule;
+	triggers: ScheduleTrigger[];
+	/** Epoch ms after which the task stops firing (ended state). */
+	endsAt?: number;
 	prompt: string;
 	cwd: string;
 	/** The bot this routine belongs to; absent = a plain cwd-bound task. */
@@ -59,6 +77,8 @@ interface CronTask {
 	silent?: boolean;
 	/** Where each run lands. Absent on an older record, which means `new`. */
 	target?: { kind: "session"; sessionId: string } | { kind: "new_once"; createdSessionId?: string } | { kind: "new" };
+	/** Values a `new`/`new_once` target uses when it creates a conversation. */
+	create?: { cwd?: string; model?: string; thinkingLevel?: "default" | "low" | "medium" | "high"; botId?: string };
 	model?: string;
 	thinkingLevel?: "default" | "low" | "medium" | "high";
 	state: {
@@ -81,11 +101,33 @@ const EMPTY_TASK: CronTask = {
 	id: "",
 	name: "",
 	enabled: true,
-	schedule: { kind: "cron", cron: "" },
+	triggers: [{ kind: "schedule", schedule: { kind: "cron", cron: "" } }],
 	prompt: "",
 	cwd: "",
 	state: { createdAt: 0 },
 };
+
+/** An editable copy of a task for the editor. Triggers are normalized (a
+ *  task without any gets one default schedule trigger) and their arrays
+ *  cloned, so typing in the form never writes through to the source — the
+ *  starter templates are module constants, and a shared `times`/`weekdays`
+ *  array would leak one open into the next. */
+function seedTask(task: CronTask): CronTask {
+	const source = task.triggers?.length
+		? task.triggers
+		: [{ kind: "schedule" as const, schedule: { kind: "daily" as const, times: ["09:00"] } }];
+	const triggers = source.map(t => {
+		if (t.kind === "schedule") {
+			const schedule: CronSchedule = { ...t.schedule };
+			if (schedule.times) schedule.times = [...schedule.times];
+			if (schedule.weekdays) schedule.weekdays = [...schedule.weekdays];
+			return { ...t, schedule };
+		}
+		if (t.watch.kind === "files") return { ...t, watch: { ...t.watch, paths: [...t.watch.paths] } };
+		return { ...t, watch: { ...t.watch } };
+	});
+	return { ...task, triggers };
+}
 
 interface CronRun {
 	id: string;
@@ -97,6 +139,10 @@ interface CronRun {
 	sessionId?: string;
 	/** What the run last said, recorded by the daemon. */
 	summary?: string;
+	/** Which trigger fired this run: `schedule:<kind>` or `watch:<subkind>`. */
+	trigger?: string;
+	/** Watch runs: what was observed to change. */
+	note?: string;
 }
 
 /** Starter templates for the empty state (KiroCrew 日程 parity): one click
@@ -154,6 +200,118 @@ function scheduleLabel(s: CronSchedule): string {
 	}
 }
 
+function watchTriggerLabel(w: WatchSpec): string {
+	switch (w.kind) {
+		case "files":
+			return `${t("settings.scheduledWatchFiles")}: ${w.paths.join(", ")}`;
+		case "command":
+			return `${t("settings.scheduledWatchCommand")}: ${w.command}`;
+		case "http":
+			return `${t("settings.scheduledWatchHttp")}: ${w.url}`;
+	}
+}
+
+/** The bot facts the destination display needs: face + tint + name. */
+export interface DestBotInfo {
+	name: string;
+	avatar?: string;
+	color?: string;
+}
+
+const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
+
+/** The destination bot as the lane draws it: the same AgentAvatar face
+ *  (preset/seed from the identity's avatar field, photo fetched the same
+ *  way the bot settings preview does) beside the name in the bot's own
+ *  tint — its chosen color, or the name-derived palette entry the tint
+ *  shuffle starts from. */
+function DestBotFace({
+	botId,
+	bot,
+	rpc,
+}: {
+	botId: string;
+	bot: DestBotInfo;
+	rpc?: { request(method: string, params?: Record<string, unknown>): Promise<unknown> };
+}): ReactNode {
+	const face = botFace({ id: botId, avatar: bot.avatar }, BOT_FACE_IDS);
+	const photoSrc = useBotPhoto(
+		(rpc ?? null) as unknown as RpcClient | null,
+		face.preset === "photo" ? botId : null,
+		face.preset === "photo",
+	);
+	const tint = bot.color ?? tintFromText(bot.name);
+	return (
+		<span className="gui-scheduled-detail-bot">
+			<AgentAvatar
+				state="listening"
+				size={20}
+				preset={face.preset}
+				seed={face.seed}
+				style={face.style}
+				tint={tint}
+				photoSrc={photoSrc}
+			/>
+			<span className="gui-scheduled-detail-bot-name" style={{ color: tint }}>
+				{bot.name}
+			</span>
+		</span>
+	);
+}
+
+function triggersLabel(task: CronTask): string {
+	const base = task.triggers
+		.map(trigger =>
+			trigger.kind === "schedule"
+				? scheduleLabel(trigger.schedule)
+				: `${watchTriggerLabel(trigger.watch)} · ${t("settings.scheduledEveryMinutes")} ${trigger.everyMinutes}`,
+		)
+		.join(" · ");
+	return task.endsAt !== undefined && Date.now() > task.endsAt ? `${base} · ${t("settings.scheduledEnded")}` : base;
+}
+
+/** Ended = the end bound has passed. Distinct from disabled (paused): an
+ *  ended task stays ended even when re-enabled, until endsAt is cleared. */
+function taskEnded(task: Pick<CronTask, "endsAt">): boolean {
+	return task.endsAt !== undefined && Date.now() > task.endsAt;
+}
+
+/** The bot a task's created conversations belong to (create.botId wins over
+ *  the legacy owner field, matching the daemon's resolution order). */
+function taskDestBotId(task: Pick<CronTask, "botId" | "create">): string | undefined {
+	return task.create?.botId ?? task.botId;
+}
+
+/** Human label for a run's recorded trigger source (`schedule:<kind>` /
+ *  `watch:<subkind>` / `manual`); unknown values read as themselves. */
+export function runSourceLabel(trigger: string | undefined): string | null {
+	if (!trigger) return null;
+	if (trigger === "manual") return t("settings.scheduledRunManual");
+	if (trigger.startsWith("watch:")) {
+		const sub = trigger.slice("watch:".length);
+		if (sub === "files") return t("settings.scheduledWatchFiles");
+		if (sub === "command") return t("settings.scheduledWatchCommand");
+		if (sub === "http") return t("settings.scheduledWatchHttp");
+		return trigger;
+	}
+	if (trigger.startsWith("schedule")) return t("settings.scheduledTriggerBySchedule");
+	return trigger;
+}
+
+/** Local-calendar `yyyy-mm-dd` for an epoch-ms instant (never UTC-shifted). */
+function localDateOf(ms: number): string {
+	const d = new Date(ms);
+	const pad = (n: number): string => String(n).padStart(2, "0");
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Local `HH:mm` for an epoch-ms instant. */
+function localTimeOf(ms: number): string {
+	const d = new Date(ms);
+	const pad = (n: number): string => String(n).padStart(2, "0");
+	return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function fmtTime(ms?: number): string {
 	if (!ms) return "—";
 	const d = new Date(ms);
@@ -192,6 +350,7 @@ export function ScheduledTasksPage({
 	onBack,
 	onOpenSession,
 	initialTaskId = null,
+	newForBot = null,
 }: {
 	rpc?: {
 		request(method: string, params?: Record<string, unknown>): Promise<unknown>;
@@ -207,6 +366,10 @@ export function ScheduledTasksPage({
 	 *  card jumps here (issue #11), so the editor is already on the task the
 	 *  agent just created instead of the top of the list. */
 	initialTaskId?: string | null;
+	/** Open a fresh editor prefilled for this bot — set when a bot's own
+	 *  surface (its settings routines) jumps here to create a routine. The
+	 *  nonce makes a repeat click on the same bot reopen the editor. */
+	newForBot?: { botId: string; nonce: number } | null;
 }): ReactNode {
 	const [view, setView] = useState<TaskCenterView>("tasks");
 	const [tasks, setTasks] = useState<CronTask[]>([]);
@@ -218,6 +381,7 @@ export function ScheduledTasksPage({
 	/** Bot id → name, for the panel's owner headings. Read here because this is
 	 *  where the RPC lives; the panel is a projection of this page. */
 	const [botNames, setBotNames] = useState<Record<string, string>>({});
+	const [botIdentities, setBotIdentities] = useState<Record<string, DestBotInfo>>({});
 	const aliveRef = useRef(true);
 	// DialogFrame keeps the dialog mounted through its exit animation —
 	// hold the last non-null task so the closing frame still has content
@@ -251,11 +415,36 @@ export function ScheduledTasksPage({
 			.request("bot.list", {})
 			.then(raw => {
 				if (!alive) return;
-				const list = (Array.isArray(raw) ? raw : []) as Array<{ id?: unknown; name?: unknown }>;
+				const list = (Array.isArray(raw) ? raw : []) as Array<{
+					id?: unknown;
+					name?: unknown;
+					avatar?: unknown;
+					color?: unknown;
+				}>;
 				setBotNames(
 					Object.fromEntries(
 						list.flatMap(bot =>
 							typeof bot.id === "string" && typeof bot.name === "string" ? [[bot.id, bot.name]] : [],
+						),
+					),
+				);
+				// The same fetch also carries each bot's face + tint for the
+				// destination display — one bot.list read, two projections.
+				setBotIdentities(
+					Object.fromEntries(
+						list.flatMap(bot =>
+							typeof bot.id === "string" && typeof bot.name === "string"
+								? [
+										[
+											bot.id,
+											{
+												name: bot.name,
+												...(typeof bot.avatar === "string" ? { avatar: bot.avatar } : {}),
+												...(typeof bot.color === "string" ? { color: bot.color } : {}),
+											},
+										],
+									]
+								: [],
 						),
 					),
 				);
@@ -333,24 +522,44 @@ export function ScheduledTasksPage({
 	};
 
 	/** One new-task draft for the empty state and the left panel. A template
-	 *  supplies name/schedule/prompt; everything else defaults as before. */
-	const openNew = useCallback((template?: { name: string; schedule: CronSchedule; prompt: string }): void => {
-		setDraft({
-			id: "",
-			name: template?.name ?? "",
-			enabled: true,
-			schedule: template?.schedule ?? { kind: "daily", times: ["09:00"] },
-			prompt: template?.prompt ?? "",
-			cwd: "",
-			thinkingLevel: "default",
-			// A routine should build up somewhere rather than scatter across
-			// anonymous sessions nobody opens twice. The model-facing tool makes the
-			// same choice (it pins to the calling chat); the editor cannot know that
-			// chat, so it starts the task's own one.
-			target: { kind: "new_once" },
-			state: { createdAt: Date.now() },
-		});
-	}, []);
+	 *  supplies name/schedule/prompt; everything else defaults as before.
+	 *  `botId` (the bot panel's 新建 jump) pins the destination bot via
+	 *  `create.botId` — the conversation the task creates belongs to it. */
+	const openNew = useCallback(
+		(template?: { name: string; schedule: CronSchedule; prompt: string }, botId?: string): void => {
+			setDraft({
+				id: "",
+				name: template?.name ?? "",
+				enabled: true,
+				triggers: [
+					{
+						kind: "schedule",
+						schedule: template?.schedule ?? { kind: "daily", times: ["09:00"] },
+					},
+				],
+				prompt: template?.prompt ?? "",
+				cwd: "",
+				thinkingLevel: "default",
+				// A routine should build up somewhere rather than scatter across
+				// anonymous sessions nobody opens twice. The model-facing tool makes the
+				// same choice (it pins to the calling chat); the editor cannot know that
+				// chat, so it starts the task's own one.
+				target: { kind: "new_once" },
+				...(botId ? { create: { botId } } : {}),
+				state: { createdAt: Date.now() },
+			});
+		},
+		[],
+	);
+
+	// A bot surface asked for a fresh routine owned by that bot: open the
+	// editor once per jump nonce (a repeat click on the same bot reopens).
+	const newForBotHandledRef = useRef(0);
+	useEffect(() => {
+		if (!newForBot || newForBot.nonce === newForBotHandledRef.current) return;
+		newForBotHandledRef.current = newForBot.nonce;
+		openNew(undefined, newForBot.botId);
+	}, [newForBot, openNew]);
 
 	// Two-tier shell: the destination's left panel lives in the app's sidebar
 	// slot, not inside this page. Publish one projection of the page state and
@@ -363,7 +572,8 @@ export function ScheduledTasksPage({
 				enabled: task.enabled,
 				cwd: task.cwd,
 				lastStatus: task.state?.lastStatus,
-				...(task.botId ? { botId: task.botId } : {}),
+				...((task.create?.botId ?? task.botId) ? { botId: task.create?.botId ?? task.botId } : {}),
+				...(task.endsAt !== undefined ? { endsAt: task.endsAt } : {}),
 			})),
 			botNames,
 			selectedId,
@@ -495,6 +705,7 @@ export function ScheduledTasksPage({
 						tasks={tasks}
 						runs={runs}
 						botNames={botNames}
+						botIdentities={botIdentities}
 						onSelectTask={openTask}
 						onOpenSession={onOpenSession}
 					/>
@@ -516,14 +727,16 @@ export function ScheduledTasksPage({
 				</div>
 			) : tasks.length === 0 ? (
 				<div className="gui-scheduled-empty">
-					<div className="gui-scheduled-empty-icon">⏰</div>
+					<div className="gui-scheduled-empty-icon" aria-hidden="true">
+						<Icon name="timer" className="h-4 w-4" />
+					</div>
 					<div className="gui-scheduled-empty-title">{t("settings.scheduledEmptyTitle")}</div>
 					<div className="gui-scheduled-empty-desc">{t("settings.scheduledEmptyDesc")}</div>
-					<button type="button" className="gui-btn gui-scheduled-new" onClick={() => openNew()}>
+					<button type="button" className="gui-btn gui-btn--primary gui-scheduled-new" onClick={() => openNew()}>
 						<Icon name="add" className="h-4 w-4" />
 						<span>{t("settings.scheduledNew")}</span>
 					</button>
-					<p className="gui-scheduled-empty-desc">{t("settings.scheduledEmptyChatHint")}</p>
+					<p className="gui-scheduled-empty-hint">{t("settings.scheduledEmptyChatHint")}</p>
 					<div className="gui-task-templates" role="group" aria-label={t("settings.taskTemplatesTitle")}>
 						{TASK_TEMPLATES.map(template => (
 							<button
@@ -539,14 +752,28 @@ export function ScheduledTasksPage({
 									})
 								}
 							>
-								<span className="gui-task-template-name">
-									{t(`settings.taskTemplate${capitalize(template.key)}Name` as never)}
+								<span className="gui-task-template-icon" aria-hidden="true">
+									<Icon
+										name={
+											template.key === "errors"
+												? "notification-3"
+												: template.key === "standup"
+													? "chat-history"
+													: "timer"
+										}
+										className="h-4 w-4"
+									/>
 								</span>
-								<span className="gui-task-template-desc">
-									{t(`settings.taskTemplate${capitalize(template.key)}Desc` as never)}
-								</span>
-								<span className="gui-task-template-sched">
-									{scheduleLabel({ ...template.schedule, timezone: undefined })}
+								<span className="gui-task-template-body">
+									<span className="gui-task-template-name">
+										{t(`settings.taskTemplate${capitalize(template.key)}Name` as never)}
+									</span>
+									<span className="gui-task-template-desc">
+										{t(`settings.taskTemplate${capitalize(template.key)}Desc` as never)}
+									</span>
+									<span className="gui-task-template-sched">
+										{scheduleLabel({ ...template.schedule, timezone: undefined })}
+									</span>
 								</span>
 							</button>
 						))}
@@ -561,7 +788,15 @@ export function ScheduledTasksPage({
 								<h3 className="gui-scheduled-detail-title">
 									{selected.name || t("settings.scheduledUntitled")}
 								</h3>
-								<div className="gui-scheduled-detail-sched">{scheduleLabel(selected.schedule)}</div>
+								<div className="gui-scheduled-detail-sched">{triggersLabel(selected)}</div>
+								<div className="gui-scheduled-detail-sub">
+									<span className="gui-scheduled-detail-id" title={selected.id}>
+										{selected.id}
+									</span>
+									{taskEnded(selected) && (
+										<span className="gui-scheduled-detail-ended">{t("settings.scheduledEnded")}</span>
+									)}
+								</div>
 								<div className="gui-scheduled-detail-status">
 									<span className="gui-scheduled-detail-status-item">
 										<Icon name="time" className="h-3.5 w-3.5" />
@@ -597,14 +832,22 @@ export function ScheduledTasksPage({
 										<p className="gui-scheduled-detail-error-text">{selected.state.lastError}</p>
 									</div>
 								)}
-								{selected.botId && (
+								{taskDestBotId(selected) && (
 									<div className="gui-scheduled-detail-status-item">
 										<span className="gui-scheduled-detail-status-key">
 											{t("settings.scheduledBotTarget")}
 										</span>
-										<span className="gui-scheduled-detail-status-val">
-											{botNames[selected.botId] ?? selected.botId}
-										</span>
+										{botIdentities[taskDestBotId(selected)!] ? (
+											<DestBotFace
+												botId={taskDestBotId(selected)!}
+												bot={botIdentities[taskDestBotId(selected)!]!}
+												rpc={rpc}
+											/>
+										) : (
+											<span className="gui-scheduled-detail-status-val">
+												{botNames[taskDestBotId(selected)!] ?? taskDestBotId(selected)}
+											</span>
+										)}
 									</div>
 								)}
 								{/* What the routine said last, so the answer is readable here
@@ -640,6 +883,11 @@ export function ScheduledTasksPage({
 										<ul className="gui-scheduled-runs-list">
 											{history.map(run => (
 												<li key={run.id} className="gui-scheduled-run">
+													{runSourceLabel(run.trigger) && (
+														<span className="gui-scheduled-run-source">
+															{runSourceLabel(run.trigger)}
+														</span>
+													)}
 													<span className={`gui-cron-status ${STATUS_CLASS[run.status] ?? ""}`}>
 														{t(`scheduled status ${run.status}` as never)}
 													</span>
@@ -648,6 +896,8 @@ export function ScheduledTasksPage({
 														{run.finishedAt ? ` · ${fmtDuration(run.finishedAt - run.startedAt)}` : ""}
 													</span>
 													{run.error && <span className="gui-scheduled-run-err">{run.error}</span>}
+													{/* What changed (watch runs), ahead of what the run said. */}
+													{run.note && <span className="gui-scheduled-run-note">{run.note}</span>}
 													{/* One line of what the run said, so the history reads as a
 													 *  log of answers rather than a list of timestamps. */}
 													{run.summary && <span className="gui-scheduled-run-said">{run.summary}</span>}
@@ -690,7 +940,9 @@ export function ScheduledTasksPage({
 									<button
 										type="button"
 										className="gui-btn"
-										onClick={() => setDraft({ ...selected, schedule: { ...selected.schedule } })}
+										onClick={() =>
+											setDraft({ ...selected, triggers: selected.triggers.map(t => ({ ...t })) })
+										}
 									>
 										<Icon name="pencil" className="h-4 w-4" />
 										<span>{t("settings.boardEdit")}</span>
@@ -721,7 +973,9 @@ export function ScheduledTasksPage({
 							</>
 						) : (
 							<div className="gui-scheduled-empty gui-scheduled-detail-empty">
-								<div className="gui-scheduled-empty-icon">⏰</div>
+								<div className="gui-scheduled-empty-icon" aria-hidden="true">
+									<Icon name="timer" className="h-4 w-4" />
+								</div>
 								<div className="gui-scheduled-empty-title">{t("settings.scheduledDetailEmpty")}</div>
 							</div>
 						)}
@@ -737,6 +991,7 @@ export function ScheduledTasksPage({
 				rpc={rpc}
 				task={editorTask ?? EMPTY_TASK}
 				busy={busy}
+				botNames={botNames}
 				onCancel={() => setDraft(null)}
 				onSave={save}
 			/>
@@ -942,11 +1197,57 @@ function CalendarPicker({ value, onChange }: { value?: string; onChange(date: st
 
 /* ── Editor dialog (openchamber two-column parity) ───────────────── */
 
-function CronEditor({
+/** Client-side mirror of the daemon's per-trigger validation (kept small on
+ *  purpose: the daemon re-validates everything on upsert; this only drives
+ *  the Save button and inline hints). */
+function scheduleTriggerValid(s: CronSchedule): boolean {
+	switch (s.kind) {
+		case "once":
+			return typeof s.date === "string" && s.date.trim() !== "";
+		case "daily":
+			return (s.times?.length ? s.times : s.time ? [s.time] : []).every(x => /^\d{1,2}:\d{2}$/.test(x));
+		case "weekly":
+			return Array.isArray(s.weekdays) && s.weekdays.length > 0 && typeof s.time === "string" && s.time !== "";
+		case "monthly":
+			return typeof s.dayOfMonth === "number" && typeof s.time === "string" && s.time !== "";
+		case "cron":
+			return typeof s.cron === "string" && s.cron.trim() !== "";
+	}
+}
+
+function watchTriggerValid(t: ScheduleTrigger): boolean {
+	if (t.kind !== "watch") return true;
+	switch (t.watch.kind) {
+		case "files":
+			return t.watch.paths.length > 0;
+		case "command":
+			return t.watch.command.trim() !== "";
+		case "http": {
+			try {
+				const url = new URL(t.watch.url);
+				return url.protocol === "https:" && !url.username && !url.password;
+			} catch {
+				return false;
+			}
+		}
+	}
+}
+
+function triggersValid(triggers: readonly ScheduleTrigger[]): boolean {
+	if (triggers.length === 0) return false;
+	const schedules = triggers.filter(t => t.kind === "schedule");
+	// once rule (daemon-enforced too): a one-off may not sit beside a second
+	// schedule trigger.
+	if (schedules.length > 1 && schedules.some(t => t.schedule.kind === "once")) return false;
+	return triggers.every(t => (t.kind === "schedule" ? scheduleTriggerValid(t.schedule) : watchTriggerValid(t)));
+}
+
+export function CronEditor({
 	open,
 	rpc,
 	task,
 	busy,
+	botNames = {},
 	onCancel,
 	onSave,
 }: {
@@ -954,24 +1255,67 @@ function CronEditor({
 	rpc?: { request(method: string, params?: Record<string, unknown>): Promise<unknown> };
 	task: CronTask;
 	busy: boolean;
+	/** Bot id → name for the destination-bot choice; absent hides that tier. */
+	botNames?: Readonly<Record<string, string>>;
 	onCancel(): void;
 	onSave(task: CronTask): void;
 }): ReactNode {
-	const [draft, setDraft] = useState<CronTask>(() => ({
-		...task,
-		schedule: { ...task.schedule, times: task.schedule.times ? [...task.schedule.times] : undefined },
-	}));
+	const [draft, setDraft] = useState<CronTask>(() => seedTask(task));
+	const [selIdx, setSelIdx] = useState(0);
+	const [addOpen, setAddOpen] = useState(false);
+	const addAnchorRef = useRef<HTMLButtonElement | null>(null);
+	const [watchKind, setWatchKind] = useState<WatchSpec["kind"]>("files");
+	const [watchPathsText, setWatchPathsText] = useState("");
+	const [watchCommand, setWatchCommand] = useState("");
+	const [watchUrl, setWatchUrl] = useState("");
+	const [watchEvery, setWatchEvery] = useState("15");
+	const [watchLoud, setWatchLoud] = useState(true);
 	const [models, setModels] = useState<Array<{ id: string; provider: string; name?: string }>>([]);
+	// DialogFrame stays mounted so it can play its exit animation, so this
+	// editor outlives a close and its `useState` seed only runs once. Every
+	// open hands in a NEW task object (a template, a fresh draft, an edit
+	// copy); without re-seeding, the second open — and the very first template
+	// card — shows whatever the form held before. That is the "clicking a
+	// template opens unrelated content" report. Seed whenever a new identity
+	// arrives while open; a re-render of the SAME object (poll, list update)
+	// keeps the reader's in-progress typing.
+	const seededTask = useRef<CronTask | null>(null);
+	useEffect(() => {
+		if (!open || seededTask.current === task) return;
+		seededTask.current = task;
+		setDraft(seedTask(task));
+	}, [open, task]);
 	const [cronPreview, setCronPreview] = useState<string[]>([]);
 	const patch = (p: Partial<CronTask>): void => setDraft(prev => ({ ...prev, ...p }));
-	const patchSchedule = (p: Partial<CronSchedule>): void =>
-		setDraft(prev => ({ ...prev, schedule: { ...prev.schedule, ...p } }));
-	const kind = draft.schedule.kind;
-	const times = draft.schedule.times?.length
-		? draft.schedule.times
-		: draft.schedule.time
-			? [draft.schedule.time]
-			: ["09:00"];
+	const triggers = draft.triggers;
+	const sel = triggers[Math.min(selIdx, Math.max(0, triggers.length - 1))];
+	const selSchedule: CronSchedule | undefined = sel?.kind === "schedule" ? sel.schedule : undefined;
+	// Read fallback for the schedule-variant field blocks (they render only
+	// when a schedule trigger is selected, so this only satisfies types).
+	const schedule: CronSchedule = selSchedule ?? { kind: "daily" };
+	const patchTriggerAt = (index: number, next: ScheduleTrigger): void =>
+		setDraft(prev => ({ ...prev, triggers: prev.triggers.map((t, j) => (j === index ? next : t)) }));
+	const patchSelSchedule = (p: Partial<CronSchedule>): void => {
+		if (sel?.kind !== "schedule") return;
+		patchTriggerAt(triggers.indexOf(sel), { kind: "schedule", schedule: { ...sel.schedule, ...p } });
+	};
+	const removeTrigger = (index: number): void => {
+		setDraft(prev => ({ ...prev, triggers: prev.triggers.filter((_, j) => j !== index) }));
+		setSelIdx(s => Math.max(0, Math.min(s, triggers.length - 2)));
+	};
+	const addTrigger = (trigger: ScheduleTrigger): void => {
+		setDraft(prev => ({ ...prev, triggers: [...prev.triggers, trigger] }));
+		setSelIdx(triggers.length);
+		setAddOpen(false);
+	};
+	const kind = selSchedule?.kind;
+	const times = selSchedule
+		? selSchedule.times?.length
+			? selSchedule.times
+			: selSchedule.time
+				? [selSchedule.time]
+				: ["09:00"]
+		: ["09:00"];
 
 	// Model list (models.listAvailable — welcome-composer parity).
 	useEffect(() => {
@@ -995,8 +1339,8 @@ function CronEditor({
 	// expression must not spam RPCs; epochs render as wall time in the
 	// picked timezone.
 	useEffect(() => {
-		const expr = (draft.schedule.cron ?? "").trim();
-		if (kind !== "cron" || !expr) {
+		const expr = (selSchedule?.cron ?? "").trim();
+		if (kind !== "cron" || !expr || !selSchedule) {
 			setCronPreview([]);
 			return;
 		}
@@ -1004,11 +1348,11 @@ function CronEditor({
 		if (!rpc) return;
 		const timer = setTimeout(() => {
 			void rpc
-				.request("cron.nextRuns", { schedule: { ...draft.schedule, cron: expr }, count: 4 })
+				.request("cron.nextRuns", { schedule: { ...selSchedule, cron: expr }, count: 4 })
 				.then(res => {
 					if (!alive) return;
 					const runs = (res as { runs?: number[] } | null)?.runs ?? [];
-					setCronPreview(runs.map(at => formatRunAt(at, draft.schedule.timezone)));
+					setCronPreview(runs.map(at => formatRunAt(at, selSchedule.timezone)));
 				})
 				.catch(() => {
 					if (alive) setCronPreview([]);
@@ -1018,10 +1362,27 @@ function CronEditor({
 			alive = false;
 			clearTimeout(timer);
 		};
-	}, [kind, draft.schedule, rpc]);
+	}, [kind, selSchedule, rpc]);
 
 	const setTimes = (next: string[]): void => {
-		patchSchedule({ times: next, time: next[0] });
+		patchSelSchedule({ times: next, time: next[0] });
+	};
+
+	/** Destination-bot choices for the target field's fourth tier, name-sorted
+	 *  so the list is stable regardless of daemon ordering. */
+	const botOptions = Object.entries(botNames)
+		.map(([value, label]) => ({ value, label }))
+		.sort((a, b) => a.label.localeCompare(b.label));
+
+	/** End bound from its date/time halves; an empty date clears the bound
+	 *  (the task then never ends). Local wall time, like the once trigger. */
+	const setEndsAt = (date: string, time: string): void => {
+		if (!date) {
+			patch({ endsAt: undefined });
+			return;
+		}
+		const ms = new Date(`${date}T${time || "00:00"}`).getTime();
+		patch({ endsAt: Number.isFinite(ms) ? ms : undefined });
 	};
 
 	return (
@@ -1083,8 +1444,8 @@ function CronEditor({
 									<input
 										className="gui-task-input"
 										type="time"
-										value={draft.schedule.time ?? ""}
-										onChange={e => patchSchedule({ time: e.target.value })}
+										value={selSchedule?.time ?? ""}
+										onChange={e => patchSelSchedule({ time: e.target.value })}
 									/>
 								</div>
 							)}
@@ -1094,8 +1455,8 @@ function CronEditor({
 									<input
 										className="gui-task-input"
 										type="time"
-										value={draft.schedule.time ?? ""}
-										onChange={e => patchSchedule({ time: e.target.value })}
+										value={selSchedule?.time ?? ""}
+										onChange={e => patchSelSchedule({ time: e.target.value })}
 									/>
 								</div>
 							)}
@@ -1123,25 +1484,341 @@ function CronEditor({
 							</div>
 						</div>
 						<div className="gui-cron-form-col">
+							{/* Trigger list: every firing source is one row (type + summary +
+							    delete); the selected row's edit surface follows below. */}
 							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.scheduledType")}</span>
-								<GuiSelect
-									className="gui-settings-select"
-									value={kind}
-									onChange={v => patchSchedule({ kind: v as CronSchedule["kind"] })}
-									options={[
-										{ value: "once", label: t("settings.scheduledTypeOnce") },
-										{ value: "daily", label: t("settings.scheduledTypeDaily") },
-										{ value: "weekly", label: t("settings.scheduledTypeWeekly") },
-										{ value: "monthly", label: t("settings.scheduledTypeMonthly") },
-										{ value: "cron", label: t("settings.scheduledTypeCron") },
-									]}
-								/>
+								<span className="gui-widget-editor-label">{t("settings.scheduledTriggers")}</span>
+								<div className="gui-cron-trigger-list">
+									{triggers.map((trigger, i) => (
+										<div
+											key={i}
+											className={`gui-cron-trigger-row${i === selIdx ? " gui-cron-trigger-row--on" : ""}`}
+										>
+											<button type="button" className="gui-cron-trigger-main" onClick={() => setSelIdx(i)}>
+												<span className="gui-cron-trigger-kind">
+													{trigger.kind === "schedule"
+														? t("settings.scheduledTriggerBySchedule")
+														: t("settings.scheduledTriggerByWatch")}
+												</span>
+												<span className="gui-cron-trigger-summary">
+													{trigger.kind === "schedule"
+														? scheduleLabel(trigger.schedule)
+														: `${watchTriggerLabel(trigger.watch)} · ${t("settings.scheduledWatchChecksEvery", { minutes: String(trigger.everyMinutes) })}`}
+												</span>
+											</button>
+											<button
+												type="button"
+												className="gui-tool-btn"
+												disabled={triggers.length <= 1}
+												onClick={() => removeTrigger(i)}
+												title={t("settings.scheduledTriggerRemove")}
+												aria-label={t("settings.scheduledTriggerRemove")}
+											>
+												<Icon name="delete-bin" className="h-3.5 w-3.5" />
+											</button>
+										</div>
+									))}
+								</div>
+								{!triggersValid(triggers) && (
+									<span className="gui-field-hint gui-cron-trigger-error">
+										{t("settings.scheduledTriggersInvalid")}
+									</span>
+								)}
+								<button
+									ref={addAnchorRef}
+									type="button"
+									className="gui-cron-add-time"
+									data-cron-trigger-add=""
+									aria-expanded={addOpen}
+									onClick={() => setAddOpen(o => !o)}
+								>
+									<Icon name="add" className="h-3.5 w-3.5" />
+									<span>{t("settings.scheduledTriggerAdd")}</span>
+									<Icon name="arrow-down-s" className="h-3.5 w-3.5" />
+								</button>
+								<MenuPopup
+									open={addOpen}
+									className="gui-cron-trigger-menu"
+									material={false}
+									flipMode="overflow"
+									portal
+									anchor={addAnchorRef.current}
+									align="left"
+									onOpenChange={setAddOpen}
+								>
+									<div className="gui-cron-trigger-menu-group">{t("settings.scheduledTriggerBySchedule")}</div>
+									<div className="gui-cron-trigger-presets">
+										{(
+											[
+												{
+													label: t("settings.scheduledTriggerHourly"),
+													schedule: { kind: "cron", cron: "0 * * * *" },
+												},
+												{
+													label: t("settings.scheduledTriggerDaily"),
+													schedule: { kind: "daily", time: "09:00" },
+												},
+												{
+													label: t("settings.scheduledTriggerWeekdays"),
+													schedule: { kind: "weekly", weekdays: [1, 2, 3, 4, 5], time: "09:00" },
+												},
+												{
+													label: t("settings.scheduledTriggerWeekly"),
+													schedule: { kind: "weekly", weekdays: [1], time: "09:00" },
+												},
+												{
+													label: t("settings.scheduledTriggerMonthly"),
+													schedule: { kind: "monthly", dayOfMonth: 1, time: "09:00" },
+												},
+												{
+													label: t("settings.scheduledTriggerInterval"),
+													schedule: { kind: "cron", cron: "*/30 * * * *" },
+												},
+											] as Array<{ label: string; schedule: CronSchedule }>
+										).map(preset => (
+											<button
+												key={preset.label}
+												type="button"
+												className="gui-cron-trigger-preset"
+												onClick={() => addTrigger({ kind: "schedule", schedule: preset.schedule })}
+											>
+												{preset.label}
+											</button>
+										))}
+									</div>
+									<div className="gui-cron-trigger-menu-group">{t("settings.scheduledTriggerByWatch")}</div>
+									<Segmented<WatchSpec["kind"]>
+										className="gui-seg--compact"
+										value={watchKind}
+										onChange={setWatchKind}
+										ariaLabel={t("settings.scheduledTriggerByWatch")}
+										options={[
+											{ value: "files", label: t("settings.scheduledWatchFiles") },
+											{ value: "command", label: t("settings.scheduledWatchCommand") },
+											{ value: "http", label: t("settings.scheduledWatchHttp") },
+										]}
+									/>
+									{watchKind === "files" && (
+										<textarea
+											className="gui-task-input gui-widget-editor-textarea"
+											rows={3}
+											value={watchPathsText}
+											onChange={e => setWatchPathsText(e.target.value)}
+											placeholder={t("settings.scheduledWatchPathsPlaceholder")}
+										/>
+									)}
+									{watchKind === "command" && (
+										<input
+											className="gui-task-input"
+											value={watchCommand}
+											onChange={e => setWatchCommand(e.target.value)}
+											placeholder={t("settings.scheduledWatchCommandPlaceholder")}
+										/>
+									)}
+									{watchKind === "http" && (
+										<input
+											className="gui-task-input"
+											value={watchUrl}
+											onChange={e => setWatchUrl(e.target.value)}
+											placeholder={t("settings.scheduledWatchUrlPlaceholder")}
+										/>
+									)}
+									<div className="gui-cron-trigger-watch-row">
+										<label>
+											<span>{t("settings.scheduledEveryMinutes")}</span>
+											<input
+												className="gui-task-input"
+												type="number"
+												min={5}
+												max={1440}
+												value={watchEvery}
+												onChange={e => setWatchEvery(e.target.value)}
+											/>
+										</label>
+										<label className="gui-cron-enabled" title={t("settings.scheduledWatchSuppressHint")}>
+											<input
+												type="checkbox"
+												checked={watchLoud}
+												onChange={e => setWatchLoud(e.target.checked)}
+											/>
+											<span>{t("settings.scheduledWatchLoud")}</span>
+										</label>
+									</div>
+									<button
+										type="button"
+										className="gui-btn gui-scheduled-new"
+										disabled={
+											watchKind === "files"
+												? watchPathsText.trim() === ""
+												: watchKind === "command"
+													? watchCommand.trim() === ""
+													: watchUrl.trim() === ""
+										}
+										onClick={() => {
+											const everyMinutes = Number(watchEvery) || 15;
+											const watch: WatchSpec =
+												watchKind === "files"
+													? {
+															kind: "files",
+															paths: watchPathsText
+																.split("\n")
+																.map(p => p.trim())
+																.filter(Boolean)
+																.slice(0, 20),
+														}
+													: watchKind === "command"
+														? { kind: "command", command: watchCommand.trim() }
+														: { kind: "http", url: watchUrl.trim() };
+											addTrigger({
+												kind: "watch",
+												watch,
+												everyMinutes,
+												...(watchLoud ? {} : { suppressNote: true }),
+											});
+										}}
+									>
+										{t("settings.scheduledTriggerAdd")}
+									</button>
+								</MenuPopup>
 							</div>
+							{/* List above, selected trigger's edit surface below: the
+							    divider is the group boundary the flat field stack lacked. */}
+							<div className="gui-cron-trigger-divider" aria-hidden="true" />
+							{sel?.kind === "watch" && (
+								<>
+									<div className="gui-widget-editor-field">
+										<span className="gui-widget-editor-label">{t("settings.scheduledTriggerByWatch")}</span>
+										<Segmented<WatchSpec["kind"]>
+											className="gui-seg--compact"
+											value={sel.watch.kind}
+											onChange={v => {
+												const nextKind = v;
+												const nextWatch: WatchSpec =
+													nextKind === "files"
+														? { kind: "files", paths: [] }
+														: nextKind === "command"
+															? { kind: "command", command: "" }
+															: { kind: "http", url: "" };
+												patchTriggerAt(triggers.indexOf(sel), { ...sel, watch: nextWatch });
+											}}
+											ariaLabel={t("settings.scheduledTriggerByWatch")}
+											options={[
+												{ value: "files", label: t("settings.scheduledWatchFiles") },
+												{ value: "command", label: t("settings.scheduledWatchCommand") },
+												{ value: "http", label: t("settings.scheduledWatchHttp") },
+											]}
+										/>
+									</div>
+									{sel.watch.kind === "files" && (
+										<div className="gui-widget-editor-field">
+											<span className="gui-widget-editor-label">{t("settings.scheduledWatchPaths")}</span>
+											<textarea
+												className="gui-task-input gui-widget-editor-textarea"
+												rows={3}
+												value={sel.watch.paths.join("\n")}
+												onChange={e =>
+													patchTriggerAt(triggers.indexOf(sel), {
+														...sel,
+														watch: {
+															kind: "files",
+															paths: e.target.value
+																.split("\n")
+																.map(p => p.trim())
+																.filter(Boolean),
+														},
+													})
+												}
+											/>
+										</div>
+									)}
+									{sel.watch.kind === "command" && (
+										<div className="gui-widget-editor-field">
+											<span className="gui-widget-editor-label">
+												{t("settings.scheduledWatchCommandLabel")}
+											</span>
+											<input
+												className="gui-task-input"
+												value={sel.watch.command}
+												onChange={e =>
+													patchTriggerAt(triggers.indexOf(sel), {
+														...sel,
+														watch: {
+															kind: "command",
+															command: e.target.value,
+															cwd: sel.watch.kind === "command" ? sel.watch.cwd : undefined,
+														},
+													})
+												}
+											/>
+										</div>
+									)}
+									{sel.watch.kind === "http" && (
+										<div className="gui-widget-editor-field">
+											<span className="gui-widget-editor-label">{t("settings.scheduledWatchUrl")}</span>
+											<input
+												className="gui-task-input"
+												value={sel.watch.url}
+												onChange={e =>
+													patchTriggerAt(triggers.indexOf(sel), {
+														...sel,
+														watch: { kind: "http", url: e.target.value },
+													})
+												}
+											/>
+										</div>
+									)}
+									<div className="gui-widget-editor-field">
+										<span className="gui-widget-editor-label">{t("settings.scheduledEveryMinutes")}</span>
+										<input
+											className="gui-task-input"
+											type="number"
+											min={5}
+											max={1440}
+											value={sel.everyMinutes}
+											onChange={e =>
+												patchTriggerAt(triggers.indexOf(sel), {
+													...sel,
+													everyMinutes: Number(e.target.value) || 15,
+												})
+											}
+										/>
+										<label className="gui-cron-enabled" title={t("settings.scheduledWatchSuppressHint")}>
+											<input
+												type="checkbox"
+												checked={sel.suppressNote !== true}
+												onChange={e =>
+													patchTriggerAt(triggers.indexOf(sel), {
+														...sel,
+														suppressNote: e.target.checked ? undefined : true,
+													})
+												}
+											/>
+											<span>{t("settings.scheduledWatchLoud")}</span>
+										</label>
+									</div>
+								</>
+							)}
+							{selSchedule && (
+								<div className="gui-widget-editor-field">
+									<span className="gui-widget-editor-label">{t("settings.scheduledType")}</span>
+									<GuiSelect
+										className="gui-settings-select"
+										value={kind ?? "daily"}
+										onChange={v => patchSelSchedule({ kind: v as CronSchedule["kind"] })}
+										options={[
+											{ value: "once", label: t("settings.scheduledTypeOnce") },
+											{ value: "daily", label: t("settings.scheduledTypeDaily") },
+											{ value: "weekly", label: t("settings.scheduledTypeWeekly") },
+											{ value: "monthly", label: t("settings.scheduledTypeMonthly") },
+											{ value: "cron", label: t("settings.scheduledTypeCron") },
+										]}
+									/>
+								</div>
+							)}
 							{kind === "once" && (
 								<div className="gui-widget-editor-field">
 									<span className="gui-widget-editor-label">{t("settings.scheduledDate")}</span>
-									<CalendarPicker value={draft.schedule.date} onChange={date => patchSchedule({ date })} />
+									<CalendarPicker value={schedule.date} onChange={date => patchSelSchedule({ date })} />
 								</div>
 							)}
 							{kind === "weekly" && (
@@ -1154,12 +1831,12 @@ function CronEditor({
 												<button
 													key={key}
 													type="button"
-													className={`gui-cron-weekday${(draft.schedule.weekdays ?? []).includes(day) ? " gui-cron-weekday--on" : ""}`}
+													className={`gui-cron-weekday${(schedule.weekdays ?? []).includes(day) ? " gui-cron-weekday--on" : ""}`}
 													onClick={() => {
-														const cur = new Set(draft.schedule.weekdays ?? []);
+														const cur = new Set(schedule.weekdays ?? []);
 														if (cur.has(day)) cur.delete(day);
 														else cur.add(day);
-														patchSchedule({ weekdays: [...cur].sort() });
+														patchSelSchedule({ weekdays: [...cur].sort() });
 													}}
 												>
 													{t(key as never)}
@@ -1177,68 +1854,70 @@ function CronEditor({
 										type="number"
 										min={1}
 										max={31}
-										value={draft.schedule.dayOfMonth ?? 1}
-										onChange={e => patchSchedule({ dayOfMonth: Number(e.target.value) })}
+										value={schedule.dayOfMonth ?? 1}
+										onChange={e => patchSelSchedule({ dayOfMonth: Number(e.target.value) })}
 									/>
 								</div>
 							)}
 							{/* Idle-run window (闲时任务, proma activeWindow parity): the
 							 * task only executes inside HH:mm–HH:mm (crosses midnight
 							 * allowed) — heavy jobs wait for a quiet machine. */}
-							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.idleWindow")}</span>
-								<div className="gui-cron-time-row">
-									<input
-										className="gui-task-input"
-										type="time"
-										value={draft.schedule.idleWindow?.start ?? ""}
-										onChange={e =>
-											patchSchedule({
-												idleWindow: {
-													start: e.target.value,
-													end: draft.schedule.idleWindow?.end ?? "08:00",
-												},
-											})
-										}
-										aria-label={t("settings.idleWindowStart")}
-									/>
-									<span className="gui-cron-idle-sep">–</span>
-									<input
-										className="gui-task-input"
-										type="time"
-										value={draft.schedule.idleWindow?.end ?? ""}
-										onChange={e =>
-											patchSchedule({
-												idleWindow: {
-													start: draft.schedule.idleWindow?.start ?? "22:00",
-													end: e.target.value,
-												},
-											})
-										}
-										aria-label={t("settings.idleWindowEnd")}
-									/>
-									{draft.schedule.idleWindow && (
-										<button
-											type="button"
-											className="gui-tool-btn"
-											onClick={() => patchSchedule({ idleWindow: undefined })}
-											title={t("settings.idleWindowClear")}
-											aria-label={t("settings.idleWindowClear")}
-										>
-											<Icon name="delete-bin" className="h-3.5 w-3.5" />
-										</button>
-									)}
+							{selSchedule && (
+								<div className="gui-widget-editor-field">
+									<span className="gui-widget-editor-label">{t("settings.idleWindow")}</span>
+									<div className="gui-cron-time-row">
+										<input
+											className="gui-task-input"
+											type="time"
+											value={schedule.idleWindow?.start ?? ""}
+											onChange={e =>
+												patchSelSchedule({
+													idleWindow: {
+														start: e.target.value,
+														end: schedule.idleWindow?.end ?? "08:00",
+													},
+												})
+											}
+											aria-label={t("settings.idleWindowStart")}
+										/>
+										<span className="gui-cron-idle-sep">–</span>
+										<input
+											className="gui-task-input"
+											type="time"
+											value={schedule.idleWindow?.end ?? ""}
+											onChange={e =>
+												patchSelSchedule({
+													idleWindow: {
+														start: schedule.idleWindow?.start ?? "22:00",
+														end: e.target.value,
+													},
+												})
+											}
+											aria-label={t("settings.idleWindowEnd")}
+										/>
+										{schedule.idleWindow && (
+											<button
+												type="button"
+												className="gui-tool-btn"
+												onClick={() => patchSelSchedule({ idleWindow: undefined })}
+												title={t("settings.idleWindowClear")}
+												aria-label={t("settings.idleWindowClear")}
+											>
+												<Icon name="delete-bin" className="h-3.5 w-3.5" />
+											</button>
+										)}
+									</div>
+									<div className="gui-cron-idle-hint">{t("settings.idleWindowHint")}</div>
 								</div>
-								<div className="gui-cron-idle-hint">{t("settings.idleWindowHint")}</div>
-							</div>
+							)}
 							{kind === "cron" && (
 								<>
 									<div className="gui-widget-editor-field">
 										<span className="gui-widget-editor-label">{t("settings.scheduledCron")} *</span>
 										<input
 											className="gui-task-input gui-cron-expr"
-											value={draft.schedule.cron ?? ""}
-											onChange={e => patchSchedule({ cron: e.target.value })}
+											value={schedule.cron ?? ""}
+											onChange={e => patchSelSchedule({ cron: e.target.value })}
 											placeholder="*/5 * * * *"
 										/>
 										{cronPreview.length > 0 && (
@@ -1260,7 +1939,7 @@ function CronEditor({
 													key={ex.expr}
 													type="button"
 													className="gui-cron-example"
-													onClick={() => patchSchedule({ cron: ex.expr })}
+													onClick={() => patchSelSchedule({ cron: ex.expr })}
 												>
 													<code>{ex.expr}</code>
 													<span>{t(ex.label as never)}</span>
@@ -1270,18 +1949,20 @@ function CronEditor({
 									</div>
 								</>
 							)}
-							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.scheduledTimezone")}</span>
-								<GuiSelect
-									className="gui-settings-select"
-									value={draft.schedule.timezone ?? ""}
-									onChange={v => patchSchedule({ timezone: v || undefined })}
-									options={[
-										{ value: "", label: t("settings.scheduledTzLocal") },
-										...TIMEZONES.map(tz => ({ value: tz, label: tz })),
-									]}
-								/>
-							</div>
+							{selSchedule && (
+								<div className="gui-widget-editor-field">
+									<span className="gui-widget-editor-label">{t("settings.scheduledTimezone")}</span>
+									<GuiSelect
+										className="gui-settings-select"
+										value={schedule.timezone ?? ""}
+										onChange={v => patchSelSchedule({ timezone: v || undefined })}
+										options={[
+											{ value: "", label: t("settings.scheduledTzLocal") },
+											...TIMEZONES.map(tz => ({ value: tz, label: tz })),
+										]}
+									/>
+								</div>
+							)}
 							<div className="gui-widget-editor-field">
 								<span className="gui-widget-editor-label">{t("settings.scheduledThinking")}</span>
 								<GuiSelect
@@ -1303,20 +1984,33 @@ function CronEditor({
 							{/* Where each run lands is a separate decision from when it runs.
 							 * A task pinned to one conversation accumulates there and the
 							 * reader can scroll back through it; `new` is for work with no
-							 * continuity. The bot case is not listed: it is a `session`
-							 * target the host resolves, not a fourth option. */}
+							 * continuity. The fourth tier names a DESTINATION BOT: the
+							 * conversation is still created fresh, but it belongs to that
+							 * bot (`create.botId`) — beside `this_chat` it would be a
+							 * second competing destination, so it never resolves there. */}
 							<div className="gui-widget-editor-field">
 								<span className="gui-widget-editor-label">{t("settings.scheduledTarget")}</span>
 								<GuiSelect
 									className="gui-settings-select"
-									value={targetChoiceOf(draft.target)}
+									value={targetChoiceOf(draft.target, draft.create?.botId)}
 									onChange={choice => {
-										const next = targetForChoice(choice as ScheduleTargetChoice, draft.target);
+										const picked = choice as ScheduleTargetChoice;
+										const next = targetForChoice(picked, draft.target);
 										// `this_chat` with nothing to pin to is refused rather than
 										// written: a target that resolves to nothing would run
 										// somewhere the editor never showed.
 										if (!next) return;
-										patch({ target: next });
+										if (picked === "bot") {
+											patch({
+												target: next,
+												create: { ...draft.create, botId: draft.create?.botId ?? botOptions[0]?.value },
+											});
+										} else {
+											patch({
+												target: next,
+												create: draft.create ? { ...draft.create, botId: undefined } : undefined,
+											});
+										}
 									}}
 									options={[
 										{ value: "new_once", label: t("settings.scheduledTargetOnce") },
@@ -1324,8 +2018,45 @@ function CronEditor({
 										...(draft.target?.kind === "session"
 											? [{ value: "this_chat", label: t("settings.scheduledTargetSession") }]
 											: []),
+										...(botOptions.length > 0
+											? [{ value: "bot", label: t("settings.scheduledTargetBot") }]
+											: []),
 									]}
 								/>
+								{targetChoiceOf(draft.target, draft.create?.botId) === "bot" && (
+									<>
+										<GuiSelect
+											className="gui-settings-select"
+											value={draft.create?.botId ?? ""}
+											onChange={v => patch({ create: { ...draft.create, botId: v || undefined } })}
+											options={botOptions}
+											ariaLabel={t("settings.scheduledTargetBot")}
+										/>
+										<span className="gui-widget-editor-hint">{t("settings.scheduledTargetBotHint")}</span>
+									</>
+								)}
+							</div>
+							<div className="gui-widget-editor-field">
+								<span className="gui-widget-editor-label">{t("settings.scheduledEndsAt")}</span>
+								<div className="gui-cron-time-row">
+									<CalendarPicker
+										value={draft.endsAt !== undefined ? localDateOf(draft.endsAt) : ""}
+										onChange={date =>
+											setEndsAt(date, draft.endsAt !== undefined ? localTimeOf(draft.endsAt) : "")
+										}
+									/>
+									<input
+										className="gui-task-input"
+										type="time"
+										value={draft.endsAt !== undefined ? localTimeOf(draft.endsAt) : ""}
+										disabled={draft.endsAt === undefined}
+										onChange={e =>
+											setEndsAt(draft.endsAt !== undefined ? localDateOf(draft.endsAt) : "", e.target.value)
+										}
+										aria-label={t("settings.scheduledEndsAt")}
+									/>
+								</div>
+								<span className="gui-widget-editor-hint">{t("settings.scheduledEndsHint")}</span>
 							</div>
 						</div>
 					</div>
@@ -1356,15 +2087,19 @@ function CronEditor({
 					</button>
 					<button
 						type="button"
-						className="gui-btn gui-scheduled-new"
-						disabled={
-							busy || !draft.name.trim() || !draft.prompt.trim() || (kind === "once" && !draft.schedule.date)
-						}
+						className="gui-btn gui-btn--primary gui-scheduled-new"
+						disabled={busy || !draft.name.trim() || !draft.prompt.trim() || !triggersValid(triggers)}
 						onClick={() => {
-							const iw = draft.schedule.idleWindow;
-							const clean =
-								iw?.start.trim() && iw.end.trim() ? { start: iw.start.trim(), end: iw.end.trim() } : undefined;
-							onSave({ ...draft, schedule: { ...draft.schedule, idleWindow: clean } });
+							const cleaned = triggers.map(trigger => {
+								if (trigger.kind !== "schedule") return trigger;
+								const iw = trigger.schedule.idleWindow;
+								const clean =
+									iw?.start.trim() && iw.end.trim()
+										? { start: iw.start.trim(), end: iw.end.trim() }
+										: undefined;
+								return { ...trigger, schedule: { ...trigger.schedule, idleWindow: clean } };
+							});
+							onSave({ ...draft, triggers: cleaned });
 						}}
 					>
 						{t("general.save")}

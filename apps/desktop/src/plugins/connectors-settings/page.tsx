@@ -51,6 +51,14 @@ interface CatalogConnector {
 	examplesZh?: string[];
 	kind: "mcp" | "cli";
 	cliAuth: boolean;
+	/** Managed CLI account state (prepare/link/sign-in), when the row declares one. */
+	cliAccount?: {
+		state: "unprepared" | "prepared" | "unconfigured" | "signed-out" | "unverified" | "connected";
+		binaryPath?: string;
+		appId?: string;
+		userName?: string;
+		checkedAt?: number;
+	};
 	server?: { transport: "http" | "sse" | "stdio"; url?: string; command?: string };
 	authMode: "oauth" | "none" | "token";
 	/** The device grant is this row's sign-in path (pinned client id, no secret). */
@@ -242,6 +250,8 @@ export default function ConnectorsSettingsPage({ rpc, onApplyPrompt }: SlotProps
 	const [cliFlow, setCliFlow] = useState<{ connectorId: string; flowId: string; url?: string; code?: string } | null>(
 		null,
 	);
+	/** Setup/login URL claimed by the last account link/sign-in, shown until dismissed. */
+	const [accountLink, setAccountLink] = useState<{ connectorId: string; url: string } | null>(null);
 	const [probes, setProbes] = useState<Record<string, ProbeOutcome>>({});
 	const [warnings, setWarnings] = useState<string[]>([]);
 	const [category, setCategory] = useState<string | null>(null);
@@ -585,6 +595,40 @@ ${connector.category ?? ""}`.toLowerCase();
 			}
 		},
 		[load, login, openDetail, rpc],
+	);
+
+	/**
+	 * One managed-CLI account operation (prepare/link/sign-in/sign-out/check).
+	 * Link and sign-in run to completion daemon-side; a claimed URL comes back
+	 * with the result and stays on screen below until dismissed.
+	 */
+	const cliAccountOp = useCallback(
+		async (connector: CatalogConnector, op: "prepare" | "link" | "signIn" | "signOut" | "check"): Promise<void> => {
+			if (!rpc) return;
+			tapFeedback();
+			setError(null);
+			setPending(connector.id);
+			try {
+				const result = await rpc.request<{ linkUrl?: string }>(`connectors.cliAccount.${op}`, {
+					id: connector.id,
+				});
+				if (result.linkUrl) setAccountLink({ connectorId: connector.id, url: result.linkUrl });
+				await load();
+			} catch (opError) {
+				reportOutcome(
+					{
+						kind: "error",
+						message: t("settings.connectorsConnectFailed", {
+							error: connectorError(errorMessage(opError)).text,
+						}),
+					},
+					connector.id,
+				);
+			} finally {
+				setPending(null);
+			}
+		},
+		[load, rpc],
 	);
 
 	const saveToken = useCallback(
@@ -967,6 +1011,97 @@ ${connector.category ?? ""}`.toLowerCase();
 								<button type="button" className="gui-btn" onClick={() => void cancelCli()}>
 									{t("settings.cancel")}
 								</button>
+							</div>
+						</div>
+					)}
+					{connector.cliAccount && (
+						<div className="gui-connector-detail-block">
+							<div className="text-[12px] font-medium">{t("settings.connectorsCliAccountTitle")}</div>
+							<div className="text-[11.5px] text-[var(--color-text-muted)]">
+								{t(
+									(
+										{
+											unprepared: "settings.connectorsCliAccountUnprepared",
+											prepared: "settings.connectorsCliAccountPrepared",
+											unconfigured: "settings.connectorsCliAccountUnconfigured",
+											"signed-out": "settings.connectorsCliAccountSignedOut",
+											unverified: "settings.connectorsCliAccountUnverified",
+											connected: "settings.connectorsCliAccountConnected",
+										} as const
+									)[connector.cliAccount.state],
+								)}
+								{connector.cliAccount.state === "connected" && connector.cliAccount.userName
+									? ` · ${t("settings.connectorsCliAccountUser", { name: connector.cliAccount.userName })}`
+									: ""}
+							</div>
+							{accountLink?.connectorId === connector.id && (
+								<div className="flex flex-wrap items-center gap-2">
+									<button
+										type="button"
+										className="gui-btn"
+										onClick={() => void openExternalUrl(accountLink.url).catch(() => {})}
+									>
+										{t("settings.mcpOpenAuthorization")}
+									</button>
+									<code className="break-all text-[11px] text-[var(--color-text-muted)]">
+										{accountLink.url}
+									</code>
+									<button type="button" className="gui-btn" onClick={() => setAccountLink(null)}>
+										{t("settings.cancel")}
+									</button>
+								</div>
+							)}
+							<div className="flex flex-wrap items-center gap-1.5">
+								{connector.cliAccount.state === "unprepared" && (
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary"
+										disabled={isPending}
+										onClick={() => void cliAccountOp(connector, "prepare")}
+									>
+										{t("settings.connectorsCliAccountPrepare")}
+									</button>
+								)}
+								{connector.cliAccount.state !== "unprepared" && connector.cliAccount.state !== "connected" && (
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary"
+										disabled={isPending}
+										onClick={() => void cliAccountOp(connector, "signIn")}
+									>
+										{t("settings.connectorsCliAccountSignIn")}
+									</button>
+								)}
+								{connector.cliAccount.state !== "unprepared" && (
+									<button
+										type="button"
+										className="gui-btn"
+										disabled={isPending}
+										onClick={() => void cliAccountOp(connector, "link")}
+									>
+										{t("settings.connectorsCliAccountLink")}
+									</button>
+								)}
+								{connector.cliAccount.state !== "unprepared" && (
+									<button
+										type="button"
+										className="gui-btn"
+										disabled={isPending}
+										onClick={() => void cliAccountOp(connector, "check")}
+									>
+										{t("settings.connectorsCliAccountCheck")}
+									</button>
+								)}
+								{connector.cliAccount.state === "connected" && (
+									<button
+										type="button"
+										className="gui-btn"
+										disabled={isPending}
+										onClick={() => void cliAccountOp(connector, "signOut")}
+									>
+										{t("settings.connectorsCliAccountSignOut")}
+									</button>
+								)}
 							</div>
 						</div>
 					)}

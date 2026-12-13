@@ -146,6 +146,8 @@ interface ComputerRunContext {
 	 *  (the computer-use glow overlay). No-op in run contexts without a
 	 *  transport (tests). */
 	emitInput: (event: ComputerInputEvent) => void;
+	/** Note the window the glow outline should follow (latest action wins). */
+	followTarget?: (windowId: string) => void;
 	/** Size of the most recent screenshot PER TARGET ("desktop" or a
 	 *  window id) — click coords are pixels in the target's own last
 	 *  screenshot, so the scaling baseline must follow the target, not
@@ -244,6 +246,14 @@ async function sendWindowInput<T>(
 	options?: { delivery?: string },
 	target?: string,
 ): Promise<T> {
+	// Plugin preference: foreground delivery is the system-input route; when
+	// blocked, refuse before anything is sent (the background route default
+	// still applies to delivery-less calls).
+	if (options?.delivery === "foreground" && context.snapshot.blockSystemInput === true) {
+		throw new ToolError(
+			`${call} requested foreground (system) input delivery, but the computer.blockSystemInput preference refuses it; nothing was sent${target === undefined ? "" : ` to ${target}`}. Use the default background delivery instead.`,
+		);
+	}
 	if (options?.delivery === "foreground") {
 		refuseForeground(context, `${call} with delivery:"foreground"`, effect, BACKGROUND_ROUTE, target);
 	}
@@ -351,10 +361,14 @@ class El {
 	readonly childCount: number;
 	readonly #session: NativeDesktopSession;
 	readonly #getContext: RunContextAccessor;
+	/** Owning window id when known (element actions frame the element but
+	 *  follow the window); absent for scope-level elements. */
+	readonly windowId?: string;
 
-	constructor(session: NativeDesktopSession, getContext: RunContextAccessor, node: AxNode) {
+	constructor(session: NativeDesktopSession, getContext: RunContextAccessor, node: AxNode, windowId?: string) {
 		this.#session = session;
 		this.#getContext = getContext;
+		this.windowId = windowId;
 		this.ref = node.ref;
 		this.role = node.role;
 		this.nativeRole = node.nativeRole;
@@ -375,7 +389,12 @@ class El {
 		try {
 			const context = this.#getContext();
 			const bounds = await this.bounds();
-			context.emitInput({ kind, ...(bounds ? { rect: bounds } : {}) });
+			context.emitInput({
+				kind,
+				...(this.windowId ? { windowId: this.windowId } : {}),
+				...(bounds ? { rect: bounds } : {}),
+			});
+			if (this.windowId) context.followTarget?.(this.windowId);
 		} catch {
 			// Input reporting is best-effort — never fail the action on it.
 		}
@@ -444,13 +463,13 @@ class El {
 	async parent(): Promise<El | null> {
 		const { signal } = this.#getContext();
 		const node = await nativeCall(signal, () => this.#session.axParent(this.ref));
-		return node ? new El(this.#session, this.#getContext, node) : null;
+		return node ? new El(this.#session, this.#getContext, node, this.windowId) : null;
 	}
 
 	async children(): Promise<El[]> {
 		const { signal } = this.#getContext();
 		return (await nativeCall(signal, () => this.#session.axChildren(this.ref))).map(
-			node => new El(this.#session, this.#getContext, node),
+			node => new El(this.#session, this.#getContext, node, this.windowId),
 		);
 	}
 }
@@ -493,13 +512,17 @@ class Win {
 			this.bounds.width > 0 && this.bounds.height > 0
 				? { x: this.bounds.x, y: this.bounds.y, width: this.bounds.width, height: this.bounds.height }
 				: undefined;
-		this.#getContext().emitInput({
+		const context = this.#getContext();
+		context.emitInput({
 			kind,
+			windowId: this.id,
 			...(this.app ? { app: this.app } : {}),
 			...(this.title ? { title: this.title } : {}),
 			...(rect ? { rect } : {}),
 			...(point ? { point } : {}),
 		});
+		// The glow outline follows this window while the run holds it.
+		context.followTarget?.(this.id);
 	}
 
 	screenshot(options?: ScreenshotOptions): Promise<{ path: string; width: number; height: number }> {
@@ -734,13 +757,99 @@ class Win {
 	async find(query: AxQuery): Promise<El[]> {
 		const { signal } = this.#getContext();
 		return (await nativeCall(signal, () => this.#session.axQuery(this.id, query))).map(
-			node => new El(this.#session, this.#getContext, node),
+			node => new El(this.#session, this.#getContext, node, this.id),
 		);
 	}
 
 	async ref(ref: string): Promise<El> {
 		const { signal } = this.#getContext();
-		return new El(this.#session, this.#getContext, await nativeCall(signal, () => this.#session.axNode(ref)));
+		return new El(
+			this.#session,
+			this.#getContext,
+			await nativeCall(signal, () => this.#session.axNode(ref)),
+			this.id,
+		);
+	}
+}
+
+/**
+ * Keeps the glow outline glued to the window the run last acted on.
+ *
+ * While a run is alive and a target window is noted, polls `listWindows` at
+ * 20 Hz and streams a `follow` input event whenever the frame changes; the
+ * poller stops the moment the window vanishes (one last event without a
+ * rect) or the run ends. No target noted = no timer at all, so an idle or
+ * input-free run pays nothing. The pointer never follows — only the frame.
+ */
+class FollowController {
+	static readonly INTERVAL_MS = 50;
+	readonly #session: NativeDesktopSession;
+	readonly #signal: AbortSignal;
+	readonly #emit: (event: ComputerInputEvent) => void;
+	#windowId: string | undefined;
+	#timer: Timer | undefined;
+	#inFlight = false;
+	#lastKey = "";
+
+	constructor(session: NativeDesktopSession, signal: AbortSignal, emit: (event: ComputerInputEvent) => void) {
+		this.#session = session;
+		this.#signal = signal;
+		this.#emit = emit;
+	}
+
+	/** Latest action wins: retarget (or forget) between polls. */
+	note(windowId: string): void {
+		if (this.#windowId === windowId) return;
+		this.#windowId = windowId;
+		this.#lastKey = "";
+		this.#ensureTimer();
+	}
+
+	stop(): void {
+		if (this.#timer) clearInterval(this.#timer);
+		this.#timer = undefined;
+		this.#windowId = undefined;
+	}
+
+	#ensureTimer(): void {
+		if (this.#timer || !this.#windowId) return;
+		this.#timer = setInterval(() => void this.#tick(), FollowController.INTERVAL_MS);
+		this.#timer.unref?.();
+	}
+
+	async #tick(): Promise<void> {
+		if (this.#inFlight || !this.#windowId || this.#signal.aborted) return;
+		this.#inFlight = true;
+		try {
+			const windowId = this.#windowId;
+			const windows = await nativeCall(this.#signal, () => this.#session.listWindows());
+			if (this.#windowId !== windowId) return; // retargeted mid-poll
+			const current = windows.find(candidate => candidate.id === windowId);
+			if (!current) {
+				this.#emit({ kind: "follow", windowId });
+				this.stop();
+				return;
+			}
+			const rect = { x: current.x, y: current.y, width: current.width, height: current.height };
+			const key = `${rect.x},${rect.y},${rect.width},${rect.height}`;
+			if (key !== this.#lastKey) {
+				this.#lastKey = key;
+				this.#emit({
+					kind: "follow",
+					windowId,
+					...(current.app ? { app: current.app } : {}),
+					...(current.title ? { title: current.title } : {}),
+					rect,
+				});
+			}
+		} catch {
+			// A transient listing failure keeps the poller: the window may
+			// still be there next tick, and the run's own calls surface real
+			// desktop errors. The run signal aborting stops us for good.
+			if (this.#signal.aborted) this.stop();
+		} finally {
+			this.#inFlight = false;
+		}
 	}
 }
 
@@ -893,6 +1002,7 @@ export class ComputerWorkerCore {
 			},
 		};
 		let stopViewer: (() => void) | undefined;
+		let follow: FollowController | undefined;
 		let returnValue: unknown;
 		let failure: { error: unknown } | undefined;
 		let completed = false;
@@ -908,6 +1018,10 @@ export class ComputerWorkerCore {
 			if (message.session.viewer) {
 				stopViewer = this.#startViewer(message.id, message.session, runContext, signal);
 			}
+			// Glow follow: starts polling only once an action notes a target
+			// window, and stops with the run (see FollowController).
+			follow = new FollowController(session, signal, runContext.emitInput);
+			runContext.followTarget = (windowId: string): void => follow?.note(windowId);
 			const desktop = this.#createDesktopScope(session);
 			runtime.setRunScope({
 				desktop: bindRunFacade(desktop, signal),
@@ -965,6 +1079,7 @@ export class ComputerWorkerCore {
 		} finally {
 			runAc.abort(postmortem.markExpectedCleanupError(new ToolAbortError("Computer run ended")));
 			stopViewer?.();
+			follow?.stop();
 			if (this.#active?.id === message.id) this.#active = null;
 		}
 		if (failure !== undefined) {

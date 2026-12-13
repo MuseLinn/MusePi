@@ -128,6 +128,51 @@ export interface ConnectorCliSpec {
 	statusMatch?: string;
 	/** Preferred host when the auth output contains multiple URLs. */
 	authUrlDomain?: string;
+	/**
+	 * Account lifecycle for a managed vendor CLI whose login is an app-link
+	 * plus device flow (the `ctx.cliAccounts` lifecycle): prepare installs the
+	 * pinned binary, link claims the setup URL, signIn runs the device grant,
+	 * check reads the four-state account status. Absent for device-code-only
+	 * CLI rows, which keep the older auth/status flow.
+	 */
+	account?: ConnectorCliAccountSpec;
+}
+
+/**
+ * One managed-CLI account contract. Every operation is an argv tail run
+ * after the account's absolute binary path; the service (`cli-account.ts`)
+ * owns serialization, output parsing, and the state machine.
+ */
+export interface ConnectorCliAccountSpec {
+	/** npm package installed into the isolated prefix, e.g. `@larksuite/cli`. */
+	packageName: string;
+	/** Pinned package version; install never floats to latest. */
+	version: string;
+	/** Install script inside the package that fetches the platform binary
+	 *  (vendor-pinned SHA-256 inside the script), relative to the package root. */
+	installScript?: string;
+	/** Executable file name inside the package `bin/` directory. */
+	binaryName?: string;
+	/** `config init --new` equivalent: claim the setup URL from stderr. */
+	link?: string[];
+	/** `auth login --json` equivalent: device grant over JSON progress lines. */
+	signIn?: string[];
+	/** `auth logout --json` equivalent. */
+	signOut?: string[];
+	/** `auth status --verify --json` equivalent: the four-state check. */
+	check?: string[];
+	/** Hosts a claimed setup/login URL may point at (exact or subdomain). */
+	allowedLinkHosts?: string[];
+}
+
+/** Persisted state of one managed CLI account (see ConnectorStateEntry). */
+export interface ConnectorCliAccountState {
+	state: "unprepared" | "prepared" | "unconfigured" | "signed-out" | "unverified" | "connected";
+	/** Absolute path of the pinned binary; injected into the runtime context. */
+	binaryPath?: string;
+	appId?: string;
+	userName?: string;
+	checkedAt?: number;
 }
 
 /** Stable identity for the exact CLI spec the user approved. */
@@ -220,6 +265,8 @@ export interface ConnectorStateEntry {
 	approvedCommand?: string;
 	/** Exact CLI spec fingerprint the user approved. */
 	approvedCli?: string;
+	/** Managed CLI account state (prepare/link/sign-in/check), when the entry declares one. */
+	cliAccount?: ConnectorCliAccountState;
 	/**
 	 * Mount only the tools the server marks `readOnlyHint`.
 	 *
@@ -231,8 +278,8 @@ export interface ConnectorStateEntry {
 	 */
 	readOnly?: boolean;
 	/**
-	 * Bot ids this connector is switched OFF for (per-bot opt-out, DS Bot
-	 * `offFor` parity): absent/empty = available to every bot session.
+	 * Bot ids this connector is switched OFF for (per-bot opt-out):
+	 * absent/empty = available to every bot session.
 	 * Global enablement still gates mounting at all; this only narrows
 	 * which bot conversations see the connector's tools by default.
 	 */

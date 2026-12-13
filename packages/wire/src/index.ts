@@ -1319,8 +1319,21 @@ export interface CronSchedule {
 	dayOfMonth?: number;
 	/** cron expression (5 fields) — kind=cron */
 	cron?: string;
+	/** Idle-run window HH:mm–HH:mm; due runs outside defer to its start. */
+	idleWindow?: { start: string; end: string };
 	timezone?: string;
 }
+
+/** What a watch trigger watches (see ScheduleTrigger). */
+export type WatchSpec =
+	| { kind: "files"; paths: string[] }
+	| { kind: "command"; command: string; cwd?: string }
+	| { kind: "http"; url: string };
+
+/** One way a scheduled task can fire; a task carries at least one. */
+export type ScheduleTrigger =
+	| { kind: "schedule"; schedule: CronSchedule }
+	| { kind: "watch"; watch: WatchSpec; everyMinutes: number; suppressNote?: boolean };
 
 export type CronStatus = "idle" | "running" | "success" | "error";
 
@@ -1328,7 +1341,9 @@ export interface CronTask {
 	id: string;
 	name: string;
 	enabled: boolean;
-	schedule: CronSchedule;
+	triggers: ScheduleTrigger[];
+	/** Epoch ms after which the task stops firing (ended state). */
+	endsAt?: number;
 	prompt: string;
 	cwd: string;
 	/** Task-level model id; unset → session default. */
@@ -1382,6 +1397,9 @@ export interface WorkspaceProject {
 	additionalDirs: string[];
 	createdAt: number;
 	lastOpenedAt: number;
+	/** Origin remote slug (`owner/repo`) derived daemon-side at list time;
+	 *  null when the root has no parseable origin. Not persisted. */
+	gitRemote?: string | null;
 }
 
 /** A caller-supplied directory that was already part of a workspace. */

@@ -77,12 +77,13 @@ export async function readGithubPrReviewComments(
 	cwd: string,
 	number: number,
 	run: GhRunner,
+	repoSlug?: string,
 ): Promise<{ comments: GithubPrReviewComment[]; error?: string }> {
 	const res = await run(cwd, [
 		"api",
 		"--paginate",
 		"--slurp",
-		`repos/{owner}/{repo}/pulls/${number}/comments?per_page=100`,
+		`repos/${repoSlug ?? "{owner}/{repo}"}/pulls/${number}/comments?per_page=100`,
 	]);
 	if (res.exitCode === null) return { comments: [], error: "gh CLI not installed" };
 	if (res.exitCode !== 0) {

@@ -22,6 +22,7 @@ import { usesCodexTaskPrompt } from "../task/prompt-policy";
 import { isMCPToolName, normalizeToolNames } from "../tools/builtin-names";
 import { computerExposureMode } from "../tools/computer/exposure";
 import { wrapToolWithMetaNotice } from "../tools/output-meta";
+import { directToolNamesForMode } from "../tools/run-code";
 import { supportsExternalThinking } from "../tools/think";
 import { ToolAbortError, ToolError } from "../tools/tool-errors";
 import { isMountableUnderXdev, listXdevTools, type XdevState, xdevDocsFor, xdevEntries } from "../tools/xdev";
@@ -103,6 +104,9 @@ interface SessionToolsOptions {
 	skillWarnings?: SkillWarning[];
 	skillsSettings?: SkillsSettings;
 	skillsReloadable?: boolean;
+	/** Resolved code-mode tier (bot sessions): script/code-only tier the
+	 *  direct tool set at assembly (see tools/run-code.ts). */
+	codeMode?: import("../bots/store").BotCodeMode;
 }
 
 export interface MountedMCPToolRouteSource {
@@ -288,6 +292,7 @@ export class SessionTools {
 	#skillWarnings: SkillWarning[];
 	#skillsSettings: SkillsSettings | undefined;
 	#skillsReloadable: boolean;
+	#codeMode?: import("../bots/store").BotCodeMode;
 	#acpPermissionDecisions = new Map<string, "allow_always" | "reject_always">();
 
 	constructor(host: SessionToolsHost, options: SessionToolsOptions) {
@@ -327,6 +332,7 @@ export class SessionTools {
 		this.#skillWarnings = options.skillWarnings ?? [];
 		this.#skillsSettings = options.skillsSettings;
 		this.#skillsReloadable = options.skillsReloadable ?? true;
+		this.#codeMode = options.codeMode;
 		this.#promptModelKey = this.#currentPromptModelKey();
 	}
 
@@ -871,10 +877,25 @@ export class SessionTools {
 			builtInWriteAvailable = writeRegistration ? (await untilAborted(signal, writeRegistration)) === true : false;
 			if (builtInWriteAvailable) this.#builtInToolNames.add("write");
 		}
-		const selectedTools = toolNames.flatMap(name => {
+		const selectedToolsAll = toolNames.flatMap(name => {
 			const tool = this.#toolRegistry.get(name);
 			return tool ? [{ name, tool }] : [];
 		});
+		// Code-mode tier assembly (single source in tools/run-code.ts):
+		// script removes the program tools from the direct set (they stay
+		// callable inside run_code), code-only leaves run_code alone.
+		// Filtering here covers every later refresh through this method.
+		const directAllowed = this.#codeMode
+			? new Set(
+					directToolNamesForMode(
+						selectedToolsAll.map(selected => selected.name),
+						this.#codeMode,
+					),
+				)
+			: undefined;
+		const selectedTools = directAllowed
+			? selectedToolsAll.filter(selected => directAllowed.has(selected.name))
+			: selectedToolsAll;
 		const xdevReadAvailable = this.#builtInToolNames.has("read") && selectedTools.some(({ name }) => name === "read");
 		const xdevWriteAvailable = builtInWriteAvailable && selectedTools.some(({ name }) => name === "write");
 		const isPresentationPinned = (name: string): boolean =>

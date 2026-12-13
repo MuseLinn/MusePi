@@ -80,6 +80,12 @@ export interface ExtensionPluginMeta {
 	descriptionText?: LocalizedPluginText;
 	/** 清单声明的图标：emoji、文字字形或 http(s)/file URI（插件列表与详情共用）。 */
 	icon?: string;
+	/**
+	 * 清单声明的详情 banner 图（`musepi.banner` 包内相对路径，绝对化为
+	 * file://）。只接受包目录内的 .svg/.png（PNG ≤200KB）；越界、缺失或
+	 * 超限的声明按未声明处理（fail-soft，界面回退图标头行）。
+	 */
+	banner?: string;
 	/** 只在 Agent 预设里按会话提供的 persona 包：没有独立的用户启停面。 */
 	presetOnly?: boolean;
 	experimental?: boolean;
@@ -133,7 +139,17 @@ export async function readExtensionPluginMeta(entryPath: string): Promise<Extens
 	}
 	const { fields, errors } = parseConfigFields(configSource);
 	const resources = parsePluginResources(raw.resources);
-	const { components } = parsePluginComponents(raw.components);
+	const { components: parsedComponents } = parsePluginComponents(raw.components);
+	const components: PluginComponentDecl[] = [];
+	for (const decl of parsedComponents) {
+		if (!decl.icon) {
+			components.push(decl);
+			continue;
+		}
+		const icon = await absolutizeArtworkIcon(decl.icon, manifest.root);
+		const { icon: _raw, ...rest } = decl;
+		components.push(icon ? { ...rest, icon } : rest);
+	}
 	const experimental = parsePluginExperimental(raw.experimental);
 	const host = parseHostBinding(raw.host);
 	const label = typeof raw.label === "string" && raw.label.trim() ? raw.label.trim() : undefined;
@@ -147,6 +163,7 @@ export async function readExtensionPluginMeta(entryPath: string): Promise<Extens
 		const candidate = path.resolve(manifest.root, icon);
 		if (await Bun.file(candidate).exists()) icon = pathToFileURL(candidate).href;
 	}
+	const banner = await parseBannerPath(raw.banner, manifest.root);
 	const presetOnly = raw.presetOnly === true;
 	const listedByDefault = raw.listedByDefault === false ? false : undefined;
 	const packageName =
@@ -166,6 +183,7 @@ export async function readExtensionPluginMeta(entryPath: string): Promise<Extens
 		!label &&
 		!description &&
 		!icon &&
+		!banner &&
 		!presetOnly &&
 		!experimental &&
 		!packageName &&
@@ -183,6 +201,7 @@ export async function readExtensionPluginMeta(entryPath: string): Promise<Extens
 		...(labelText ? { labelText } : {}),
 		...(descriptionText ? { descriptionText } : {}),
 		...(icon ? { icon } : {}),
+		...(banner ? { banner } : {}),
 		...(presetOnly ? { presetOnly } : {}),
 		...(experimental ? { experimental } : {}),
 		...(host ? { host } : {}),
@@ -199,6 +218,7 @@ interface ManifestBlock {
 	label?: unknown;
 	description?: unknown;
 	icon?: unknown;
+	banner?: unknown;
 	presetOnly?: unknown;
 	experimental?: unknown;
 	host?: unknown;
@@ -314,4 +334,41 @@ async function readLocaleText(root: string): Promise<LocaleText> {
 /** 一个可选的本地化文本字段:非空字符串才算声明。 */
 function textField(value: unknown): string | undefined {
 	return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+/**
+ * Artwork icons declared with a relative path resolve inside the package
+ * (same口径 as the package icon): file URL when the file exists, verbatim
+ * otherwise. Identifier-like names (`lucide:wrench`) and URIs pass through.
+ * Paths escaping the package root are refused (banner's containment rule).
+ */
+async function absolutizeArtworkIcon(icon: string, root: string): Promise<string | undefined> {
+	if (/^(?:https?:\/\/|file:\/\/)/.test(icon) || /^[a-z0-9][a-z0-9:-]*$/i.test(icon)) return icon;
+	const candidate = path.resolve(root, icon);
+	const relative = path.relative(root, candidate);
+	if (relative.startsWith("..") || path.isAbsolute(relative)) return undefined;
+	return (await Bun.file(candidate).exists()) ? pathToFileURL(candidate).href : icon;
+}
+
+const BANNER_MAX_PNG_BYTES = 200 * 1024;
+
+/**
+ * 清单 banner 声明(`musepi.banner`,与 icon 并列约束在包内)。
+ *
+ * 只接受相对路径、解析后仍在清单根内、且是 .svg/.png 的文件;PNG 超过
+ * 200KB 按未声明处理。绝对路径、URL 与越界路径一律拒绝——banner 是
+ * 随包分发的静态资产,不是远程引用面。文件不存在同样按未声明处理。
+ */
+async function parseBannerPath(raw: unknown, root: string): Promise<string | undefined> {
+	const declared = textField(raw);
+	if (!declared || path.isAbsolute(declared) || /^[a-z][a-z0-9+.-]*:/i.test(declared)) return undefined;
+	const candidate = path.resolve(root, declared);
+	const relative = path.relative(root, candidate);
+	if (relative.startsWith("..") || path.isAbsolute(relative)) return undefined;
+	const ext = path.extname(candidate).toLowerCase();
+	if (ext !== ".svg" && ext !== ".png") return undefined;
+	const file = Bun.file(candidate);
+	if (!(await file.exists())) return undefined;
+	if (ext === ".png" && file.size > BANNER_MAX_PNG_BYTES) return undefined;
+	return pathToFileURL(candidate).href;
 }

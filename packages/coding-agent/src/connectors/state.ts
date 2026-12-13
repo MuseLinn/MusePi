@@ -15,7 +15,13 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { getAgentDir, isEnoent, logger } from "@musepi/pi-utils";
 import { writeFileAtomically } from "../utils/atomic-file";
-import { CONNECTOR_DIR_NAME, CONNECTOR_STATE_FILE, type ConnectorStateEntry, type ConnectorStateFile } from "./types";
+import {
+	CONNECTOR_DIR_NAME,
+	CONNECTOR_STATE_FILE,
+	type ConnectorCliAccountState,
+	type ConnectorStateEntry,
+	type ConnectorStateFile,
+} from "./types";
 
 /** Serialize read-modify-write cycles per state file. */
 const stateLocks = new Map<string, Promise<unknown>>();
@@ -53,6 +59,25 @@ function parseState(raw: unknown, filePath: string): ConnectorStateFile {
 		}
 		if (typeof value.approvedCli === "string" && value.approvedCli.length > 0) {
 			entry.approvedCli = value.approvedCli;
+		}
+		if (isRecord(value.cliAccount) && typeof value.cliAccount.state === "string") {
+			const account = value.cliAccount;
+			const states = ["unprepared", "prepared", "unconfigured", "signed-out", "unverified", "connected"] as const;
+			if ((states as readonly string[]).includes(account.state as string)) {
+				entry.cliAccount = {
+					state: account.state as (typeof states)[number],
+					...(typeof account.binaryPath === "string" && account.binaryPath.length > 0
+						? { binaryPath: account.binaryPath }
+						: {}),
+					...(typeof account.appId === "string" && account.appId.length > 0 ? { appId: account.appId } : {}),
+					...(typeof account.userName === "string" && account.userName.length > 0
+						? { userName: account.userName }
+						: {}),
+					...(typeof account.checkedAt === "number" && Number.isFinite(account.checkedAt)
+						? { checkedAt: account.checkedAt }
+						: {}),
+				};
+			}
 		}
 		if (value.readOnly === true) {
 			entry.readOnly = true;
@@ -151,6 +176,10 @@ export async function setConnectorEnabled(
 			// re-enabling a connector must not quietly hand it back to a bot
 			// the person switched it off for.
 			...(previous?.offFor && previous.offFor.length > 0 ? { offFor: [...previous.offFor] } : {}),
+			// The managed CLI's account (binary, app, sign-in) is a fact about the
+			// install, not the enablement switch: toggling the row must not
+			// forget where its binary lives.
+			...(previous?.cliAccount ? { cliAccount: previous.cliAccount } : {}),
 		};
 		await writeConnectorState(state, agentDir);
 		return state;
@@ -205,6 +234,27 @@ export async function setConnectorBotOff(
 		if (offFor.size > 0) next.offFor = [...offFor];
 		else delete next.offFor;
 		state.connectors[id] = next;
+		await writeConnectorState(state, agentDir);
+		return state;
+	});
+}
+
+/**
+ * Record one managed CLI account observation.
+ *
+ * Creates the entry when absent (disabled) so prepare/link results survive a
+ * later enable; enablement itself stays the caller's decision.
+ */
+export async function setConnectorCliAccount(
+	id: string,
+	cliAccount: ConnectorCliAccountState,
+	agentDir: string = getAgentDir(),
+): Promise<ConnectorStateFile> {
+	const filePath = connectorStatePath(agentDir);
+	return withStateLock(filePath, async () => {
+		const state = await readConnectorState(agentDir);
+		const previous = state.connectors[id] ?? { enabled: false };
+		state.connectors[id] = { ...previous, cliAccount };
 		await writeConnectorState(state, agentDir);
 		return state;
 	});

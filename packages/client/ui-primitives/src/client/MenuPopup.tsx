@@ -34,6 +34,7 @@ export function MenuPopup({
 	onOpenChange,
 	portal = true,
 	align = "left",
+	flipMode,
 	material = true,
 }: {
 	open: boolean;
@@ -47,9 +48,12 @@ export function MenuPopup({
 	portal?: boolean;
 	/** Which edge of the anchor the menu aligns to. */
 	align?: "left" | "right";
+	/** Vertical flip policy (see useFloatingMenu): "overflow" hangs below
+	 *  the anchor and flips up only on bottom overflow — the select shape. */
+	flipMode?: "roomy" | "overflow";
 	/** Wear the shared liquid-glass material on the shell (default). False
 	 *  only when the content is its own glass pane (getting-started). */
 	material?: boolean;
 }): ReactNode {
-	return useFloatingMenu(open, onOpenChange, { className, align, anchor, material }).renderMenu(children);
+	return useFloatingMenu(open, onOpenChange, { className, align, anchor, flipMode, material }).renderMenu(children);
 }

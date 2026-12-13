@@ -48,3 +48,46 @@ describe("the native session mirror is not gated on the sheet", () => {
 		expect(block).toContain("focusedSessionId");
 	});
 });
+
+/**
+ * Contract: `cLive` cannot outlive its session.
+ *
+ * The shell's disconnected layer and native composer row both read the
+ * composer's `live` mirror. That mirror used to be write-only on the way
+ * up: the push effect had no unmount path, so after `leave()` (or the
+ * Connect destination unmounting Session) the shell kept `cLive === true`
+ * forever and the disconnected layer never appeared. A page reload is
+ * the same shape from the shell side — the old document dies without
+ * cleanup — so `onPageEnd` clears it until the new page's first push.
+ * The settle timer carries a generation for the same reason: a reload
+ * inside the beat must not inherit the previous load's timer.
+ */
+const COMPOSER = readFileSync(join(import.meta.dir, "../src/components/shell/Composer.tsx"), "utf8");
+const HARMONY = join(import.meta.dir, "../../../apps/harmony");
+const INDEX = readFileSync(join(HARMONY, "entry/src/main/ets/pages/Index.ets"), "utf8");
+
+describe("the composer live mirror ends with the session", () => {
+	test("composer unmount pushes live:false to the shell", () => {
+		const at = COMPOSER.indexOf("harmonyComposerBridge()?.setComposerState?.(");
+		expect(at).toBeGreaterThan(-1);
+		// The cleanup is its own effect, after the push effect: it must
+		// carry the not-live payload in a returned teardown, not in the
+		// per-keystroke effect above (whose cleanup would fire constantly).
+		// The brace pins the search to the payload literal, not the prose.
+		const cleanup = COMPOSER.indexOf("{ live: false", at);
+		expect(cleanup).toBeGreaterThan(at);
+		const between = COMPOSER.slice(at, cleanup);
+		expect(between).toContain("return () =>");
+		expect(between).toContain("setComposerState");
+	});
+
+	test("a page load clears cLive and generation-guards the settle timer", () => {
+		const at = INDEX.indexOf(".onPageEnd(");
+		expect(at).toBeGreaterThan(-1);
+		const block = INDEX.slice(at, at + 1600);
+		expect(block).toContain("++this.connectSettleGen");
+		expect(block).toContain("settleGen === this.connectSettleGen");
+		expect(block).toContain("this.cLive = false");
+		expect(block).toContain("this.connectSettled = false");
+	});
+});

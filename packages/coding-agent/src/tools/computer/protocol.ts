@@ -27,6 +27,9 @@ export interface ComputerSessionSnapshot {
 	/** `computer.backgroundFallback`: may an action take the user's focus when
 	 *  a window refuses background input, or must it fail instead? */
 	backgroundFallback: "takeover" | "refuse";
+	/** `computer.blockSystemInput`: refuse actions requesting foreground
+	 *  (system) input delivery instead of running them. */
+	blockSystemInput?: boolean;
 	/** Host-registered application catalogue provider, when one replaced the
 	 *  worker's built-in source for this run. */
 	applicationProvider?: string | null;
@@ -77,7 +80,12 @@ export interface ComputerInputEvent {
 		| "raise"
 		| "setValue"
 		| "perform"
-		| "focus";
+		| "focus"
+		/** Glow-only: the framed window moved; `rect` is its current frame. */
+		| "follow";
+	/** Backend window id the action targets, when the target is a window.
+	 *  Stable while the window lives; lets the glow outline follow it. */
+	windowId?: string;
 	/** Target app name when the action targets a specific window. */
 	app?: string;
 	/** Target window title when the action targets a specific window. */

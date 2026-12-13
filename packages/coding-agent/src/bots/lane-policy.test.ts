@@ -65,10 +65,14 @@ describe("botLaneSettings", () => {
 	});
 
 	test("code mode lifts the denylist and the advisor lock, keeps the memory lane", () => {
-		const applied = new Map(botLaneSettings(inherited(undefined), true) as Array<[string, unknown]>);
-		expect(applied.has("tools.disabled")).toBe(false);
-		expect(applied.has("advisor.enabled")).toBe(false);
-		expect(applied.get("memory.backend")).toBe("musemem");
+		for (const mode of ["hybrid", "script", "code-only"] as const) {
+			const applied = new Map(botLaneSettings(inherited(undefined), mode) as Array<[string, unknown]>);
+			expect(applied.has("tools.disabled")).toBe(false);
+			expect(applied.has("advisor.enabled")).toBe(false);
+			expect(applied.get("memory.backend")).toBe("musemem");
+		}
+		const off = new Map(botLaneSettings(inherited(undefined), "off") as Array<[string, unknown]>);
+		expect(off.has("tools.disabled")).toBe(true);
 	});
 
 	test("resolveBotCodeMode: identity pin wins, global default otherwise, off when unset", () => {
@@ -76,10 +80,15 @@ describe("botLaneSettings", () => {
 			({
 				get: ((key: string) => (key === "bots.codeMode" ? value : undefined)) as never,
 			}) as Pick<Settings, "get">;
-		expect(resolveBotCodeMode({}, global(true))).toBe(true);
-		expect(resolveBotCodeMode({}, global(undefined))).toBe(false);
-		expect(resolveBotCodeMode({ codeMode: true }, global(false))).toBe(true);
-		expect(resolveBotCodeMode({ codeMode: false }, global(true))).toBe(false);
+		// Legacy boolean global migrates (true -> hybrid).
+		expect(resolveBotCodeMode({}, global(true))).toBe("hybrid");
+		expect(resolveBotCodeMode({}, global(undefined))).toBe("off");
+		expect(resolveBotCodeMode({}, global("code-only"))).toBe("code-only");
+		expect(resolveBotCodeMode({ codeMode: "script" }, global("off"))).toBe("script");
+		expect(resolveBotCodeMode({ codeMode: "off" }, global("hybrid"))).toBe("off");
+		// Legacy boolean identity values parse through the same migration.
+		expect(resolveBotCodeMode({ codeMode: true as never }, global("off"))).toBe("hybrid");
+		expect(resolveBotCodeMode({ codeMode: false as never }, global("script"))).toBe("off");
 	});
 });
 

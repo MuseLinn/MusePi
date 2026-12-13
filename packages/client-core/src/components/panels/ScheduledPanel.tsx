@@ -155,7 +155,7 @@ function TaskForm({
 			id: crypto.randomUUID(),
 			name: nameFromPrompt(text),
 			enabled: true,
-			schedule,
+			triggers: [{ kind: "schedule", schedule }],
 			prompt: text,
 			cwd: cwd ?? "",
 			state: { createdAt: Date.now() },
@@ -240,7 +240,7 @@ function TaskRow({
 	onDelete(id: string): void;
 }): ReactNode {
 	const [confirming, setConfirming] = useState(false);
-	const scheduleLabel = useMemo(() => describeSchedule(task.schedule), [task.schedule]);
+	const scheduleLabel = useMemo(() => describeTriggers(task.triggers), [task.triggers]);
 	return (
 		<li className="sh-task-row" data-disabled={task.enabled ? undefined : "true"}>
 			<div className="sh-task-main">
@@ -310,4 +310,21 @@ function describeSchedule(s: CronSchedule): string {
 	}
 	if (s.kind === "monthly") return `${t("peer.monthly")} ${s.time ?? ""}`.trim();
 	return s.cron ?? s.kind;
+}
+
+/** Panel summary across triggers (the panel editor stays single-schedule;
+ *  watch triggers from the desktop editor render as their watch label). */
+function describeTriggers(triggers: CronTask["triggers"]): string {
+	return triggers
+		.map(trigger => {
+			if (trigger.kind === "schedule") return describeSchedule(trigger.schedule);
+			const spec =
+				trigger.watch.kind === "files"
+					? trigger.watch.paths.join(", ")
+					: trigger.watch.kind === "command"
+						? trigger.watch.command
+						: trigger.watch.url;
+			return `${spec} · ${trigger.everyMinutes}m`;
+		})
+		.join(" · ");
 }

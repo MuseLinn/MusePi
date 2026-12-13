@@ -358,7 +358,7 @@
 	line-height: 1.45;
 }
 
-/* ── Scheduled tasks (定时任务) — kimi cron parity ─────────────── */
+/* ── Scheduled tasks (例行任务) — kimi cron parity ─────────────── */
 .gui-scheduled {
 	display: flex;
 	flex-direction: column;
@@ -372,45 +372,12 @@
 	overflow-y: auto;
 	overflow-x: hidden;
 }
-.gui-scheduled-head {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	position: relative;
-}
-.gui-scheduled-title {
-	font-size: 20px;
-	font-weight: 700;
-	margin: 0;
-}
-.gui-scheduled-desc {
-	font-size: var(--ui-font-size-xs);
-	opacity: 0.55;
-	margin: 0;
-}
-.gui-scheduled-actions {
-	display: flex;
-	gap: 8px;
-	margin-top: 8px;
-}
 .gui-scheduled-new {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	background: var(--color-accent);
-	color: #0b0d12;
+	/* Accent fill comes from .gui-btn--primary (both call sites carry it now);
+	 * this class remains because the empty-state CTA and the editor's save
+	 * button share it, and it owns the one thing the modifier does not: the
+	 * semibold weight. */
 	font-weight: 600;
-	border: none;
-	border-radius: var(--radius-lg);
-	padding: 6px 12px;
-	cursor: pointer;
-	/* Same hover family as the other accent buttons: the generic
-	 * .gui-btn:hover would otherwise snap this button to surface-raised
-	 * (gray) — losing the accent on hover. */
-	transition: background 140ms ease-out;
-}
-.gui-scheduled-new:hover:not(:disabled) {
-	background: var(--color-accent-hover);
 }
 .gui-scheduled-new:disabled {
 	opacity: 0.5;
@@ -421,15 +388,21 @@
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: 8px;
+	gap: 12px;
 	flex: 1;
-	min-height: 260px;
 	text-align: center;
 	padding: 0 var(--gui-page-inset);
 }
 .gui-scheduled-empty-icon {
-	font-size: 34px;
-	opacity: 0.5;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text-muted);
+	margin-bottom: 2px;
 }
 .gui-scheduled-empty-title {
 	font-size: 15px;
@@ -437,62 +410,16 @@
 }
 .gui-scheduled-empty-desc {
 	font-size: var(--ui-font-size-xs);
-	opacity: 0.55;
+	color: var(--color-text-muted);
 	max-width: 340px;
 	line-height: 1.6;
 }
-.gui-scheduled-list {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-}
-.gui-scheduled-item {
-	display: flex;
-	align-items: center;
-	gap: 14px;
-	padding: 12px 14px;
-	border: 1px solid rgba(128, 128, 128, 0.22);
-	border-radius: var(--radius-xl);
-	background: rgba(128, 128, 128, 0.05);
-}
-.gui-scheduled-item--off {
-	opacity: 0.55;
-}
-.gui-scheduled-item-main {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 3px;
-}
-.gui-scheduled-item-name {
-	font-size: var(--ui-font-size);
-	font-weight: 600;
-}
-.gui-scheduled-item-schedule {
+.gui-scheduled-empty-hint {
+	margin: 0;
 	font-size: var(--ui-font-size-xs);
-	opacity: 0.7;
-	display: flex;
-	gap: 6px;
-	flex-wrap: wrap;
-}
-.gui-scheduled-item-next {
-	opacity: 0.8;
-}
-.gui-scheduled-item-prompt {
-	font-size: 11px;
-	opacity: 0.5;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	max-width: 560px;
-}
-.gui-scheduled-item-state {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-end;
-	gap: 3px;
-	min-width: 110px;
+	color: var(--color-text-faint);
+	max-width: 34ch;
+	line-height: 1.5;
 }
 .gui-cron-status {
 	font-size: 11px;
@@ -501,33 +428,16 @@
 	background: rgba(128, 128, 128, 0.18);
 }
 .gui-cron-status--ok {
-	background: rgba(76, 190, 120, 0.18);
-	color: #4cbe78;
+	background: color-mix(in oklab, var(--color-ok) 18%, transparent);
+	color: var(--color-ok);
 }
 .gui-cron-status--err {
-	background: rgba(232, 90, 90, 0.18);
-	color: #e85a5a;
+	background: color-mix(in oklab, var(--color-danger) 18%, transparent);
+	color: var(--color-danger);
 }
 .gui-cron-status--run {
 	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
 	color: var(--color-accent);
-}
-.gui-scheduled-item-last {
-	font-size: 11px;
-	opacity: 0.55;
-}
-.gui-scheduled-item-err {
-	font-size: 11px;
-	color: #e85a5a;
-	max-width: 200px;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.gui-scheduled-item-ops {
-	display: flex;
-	align-items: center;
-	gap: 6px;
 }
 .gui-cron-toggle {
 	position: relative;
@@ -595,6 +505,135 @@
 	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
 	color: var(--color-accent);
 }
+/* CronEditor trigger list + add menu (multi-trigger editor). Rows carry the
+ * template-card surface (1px var(--border) + radius-lg + raised fill) so the
+ * list reads as the same card language as the empty-state templates; the
+ * selected row alone takes the accent edge, never louder than the field. */
+.gui-cron-trigger-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.gui-cron-trigger-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+	padding: 8px 8px 8px 12px;
+}
+.gui-cron-trigger-row--on {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+}
+.gui-cron-trigger-main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+	background: none;
+	border: 0;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+	padding: 2px 0;
+}
+.gui-cron-trigger-kind {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	color: var(--color-text-faint);
+}
+.gui-cron-trigger-summary {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-sm);
+	font-variant-numeric: tabular-nums;
+}
+/* Delete rests faint; row hover lifts it one step, its own focus one more —
+ * present without competing with the row's summary. */
+.gui-cron-trigger-row .gui-tool-btn {
+	color: var(--color-text-faint);
+}
+.gui-cron-trigger-row:hover .gui-tool-btn {
+	color: var(--color-text-muted);
+}
+.gui-cron-trigger-row .gui-tool-btn:focus-visible {
+	color: var(--color-text);
+}
+/* Group boundary between the trigger list and the selected trigger's edit
+ * surface: one hairline at the field gap's rhythm, not a card inside a card. */
+.gui-cron-trigger-divider {
+	height: 1px;
+	background: var(--border);
+	margin: 4px 0;
+}
+/* Validation speaks in danger ink; ordinary hints stay muted. */
+.gui-cron-trigger-error {
+	color: var(--color-danger);
+}
+/* Solid panel (material off at the hook, W91 picker口径): the menu carries a
+ * form of its own, so the shared glass read straight through to the fields
+ * behind it. Same edge/rim/lift tokens as the picker panel. */
+.gui-cron-trigger-menu {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-width: 260px;
+	max-width: 340px;
+	padding: 12px;
+	border: 1px solid var(--glass-hairline);
+	border-radius: var(--radius-xl);
+	background-color: var(--glass-card-bg);
+	box-shadow:
+		inset 0 1px 0 var(--glass-rim-hi),
+		inset 0 -1px 0 var(--glass-rim-lo),
+		var(--glass-card-shadow);
+}
+.gui-cron-trigger-menu-group {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--color-text-faint);
+}
+.gui-cron-trigger-presets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+.gui-cron-trigger-preset {
+	padding: var(--space-1) var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+.gui-cron-trigger-preset:hover {
+	border-color: var(--color-accent);
+	color: var(--color-accent);
+}
+.gui-cron-trigger-watch-row {
+	display: flex;
+	align-items: flex-end;
+	gap: 12px;
+}
+.gui-cron-trigger-watch-row label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+}
+.gui-cron-trigger-watch-row input[type="number"] {
+	width: 76px;
+}
 .gui-cron-expr {
 	font-family: var(--gui-font-mono, ui-monospace, monospace);
 }
@@ -625,19 +664,56 @@
 	flex-direction: column;
 	gap: 14px;
 	padding: 16px 20px;
-	border: 1px solid rgba(128, 128, 128, 0.18);
-	border-radius: var(--radius-xl);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
 	overflow-y: auto;
 	overflow-x: hidden;
 }
 .gui-scheduled-detail-title {
-	font-size: 22px;
-	font-weight: 700;
+	font-size: 16px;
+	font-weight: 600;
 	margin: 0;
 }
 .gui-scheduled-detail-sched {
 	font-size: var(--ui-font-size-sm);
 	opacity: 0.7;
+}
+/* Sub-head line: the task id at hint weight (never competing with the
+ * schedule line above it) plus the ended mark when the bound has passed. */
+.gui-scheduled-detail-sub {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.gui-scheduled-detail-id {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-scheduled-detail-ended {
+	flex-shrink: 0;
+	padding: 1px 8px;
+	border-radius: var(--radius-full);
+	background: var(--color-warning-soft);
+	color: var(--color-warning);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+}
+/* Destination bot in the detail head: the lane's own face beside the name
+ * in the bot's tint — the identity, at status-line weight. */
+.gui-scheduled-detail-bot {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+.gui-scheduled-detail-bot-name {
+	font-weight: 600;
+	white-space: nowrap;
 }
 .gui-scheduled-detail-status {
 	display: flex;
@@ -685,7 +761,7 @@
 	margin: 0;
 	font-size: var(--ui-font-size-sm);
 	line-height: 1.5;
-	color: #e85a5a;
+	color: var(--color-danger);
 	opacity: 0.9;
 	word-break: break-word;
 }
@@ -737,7 +813,7 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	color: #e85a5a;
+	color: var(--color-danger);
 	opacity: 0.85;
 }
 .gui-scheduled-run-said {
@@ -748,6 +824,22 @@
 	white-space: nowrap;
 	font-size: 12px;
 	opacity: 0.62;
+}
+/* Which trigger fired the run: a quiet source word before the status pill. */
+.gui-scheduled-run-source {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+/* What changed, on watch runs — cause first, then what the run said. */
+.gui-scheduled-run-note {
+	min-width: 0;
+	flex: 1 1 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--color-text-muted);
 }
 .gui-scheduled-detail-actions {
 	display: flex;
@@ -768,14 +860,14 @@
 	border-color: color-mix(in oklab, var(--color-accent) 55%, transparent);
 }
 .gui-scheduled-del {
-	background: rgba(232, 90, 90, 0.12);
-	color: #e85a5a;
-	border: 1px solid rgba(232, 90, 90, 0.3);
+	background: var(--color-danger-soft);
+	color: var(--color-danger);
+	border: 1px solid var(--color-danger-bd);
 	transition: background 140ms ease-out, border-color 140ms ease-out;
 }
 .gui-scheduled-del:hover:not(:disabled) {
-	background: rgba(232, 90, 90, 0.22);
-	border-color: rgba(232, 90, 90, 0.5);
+	background: color-mix(in oklab, var(--color-danger) 22%, transparent);
+	border-color: color-mix(in oklab, var(--color-danger) 50%, transparent);
 }
 .gui-scheduled-detail-empty {
 	min-height: 100%;
@@ -786,7 +878,21 @@
 	display: flex;
 	flex-direction: column;
 }
+/* DialogFrame wraps children in `.gui-dialog-morph`, which is a block by
+ * default. A block wrapper voids the form scroller's `flex: 1 1 auto`, so the
+ * form grew past the dialog's height and the dialog clipped it: the footer
+ * (Save and the two switches) sat below the edge with no scrollbar and no
+ * wheel target — unreachable, not merely off-screen. Continue the dialog's
+ * flex column here and let the form, not the footer, absorb the overflow.
+ * Same contract as `.gui-collab-dialog`. */
+.gui-dialog.gui-cron-dialog > .gui-dialog-morph {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
 .gui-cron-form-scroll {
+	flex: 1 1 auto;
 	overflow-y: auto;
 	overflow-x: hidden;
 	min-height: 0;
@@ -847,12 +953,12 @@
 .gui-cron-add-time {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--space-1);
 	background: none;
-	border: 1px dashed rgba(128, 128, 128, 0.4);
-	border-radius: var(--radius-md);
-	padding: 4px 9px;
-	font-size: 12.5px;
+	border: 1px dashed var(--border-strong);
+	border-radius: var(--radius-lg);
+	padding: 6px 12px;
+	font-size: var(--ui-font-size-xs);
 	color: var(--color-accent);
 	cursor: pointer;
 }

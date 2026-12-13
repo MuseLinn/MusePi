@@ -18,4 +18,16 @@ contextBridge.exposeInMainWorld("glowBridge", {
 		ipcRenderer.on("glow:theme", listener);
 		return () => ipcRenderer.removeListener("glow:theme", listener);
 	},
+	/** The operation sequence ended: fade the outline and pointer out (1000ms). */
+	onEnding(callback) {
+		const listener = () => callback();
+		ipcRenderer.on("glow:ending", listener);
+		return () => ipcRenderer.removeListener("glow:ending", listener);
+	},
+	/** Re-enabled inside the fade window: cancel the ending timers. */
+	onRestart(callback) {
+		const listener = () => callback();
+		ipcRenderer.on("glow:restart", listener);
+		return () => ipcRenderer.removeListener("glow:restart", listener);
+	},
 });

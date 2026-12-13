@@ -2,10 +2,16 @@ import type { AgentTool, AgentToolContext, AgentToolResult } from "@musepi/pi-ag
 import { INTENT_FIELD } from "@musepi/pi-wire";
 import type { ToolSession } from "../../tools";
 import { ToolError } from "../../tools/tool-errors";
-import { EVAL_AGENT_BRIDGE_NAME, runEvalAgent } from "../agent-bridge";
-import { EVAL_BUDGET_BRIDGE_NAME, type EvalBudgetResult, runEvalBudget } from "../budget-bridge";
-import { EVAL_COMPLETION_BRIDGE_NAME, runEvalCompletion } from "../completion-bridge";
-import { EVAL_CONCURRENCY_BRIDGE_NAME, type EvalConcurrencyResult, runEvalConcurrency } from "../concurrency-bridge";
+import { runEvalAgent } from "../agent-bridge";
+import {
+	EVAL_AGENT_BRIDGE_NAME,
+	EVAL_BUDGET_BRIDGE_NAME,
+	EVAL_COMPLETION_BRIDGE_NAME,
+	EVAL_CONCURRENCY_BRIDGE_NAME,
+} from "../bridge-names";
+import { type EvalBudgetResult, runEvalBudget } from "../budget-bridge";
+import { runEvalCompletion } from "../completion-bridge";
+import { type EvalConcurrencyResult, runEvalConcurrency } from "../concurrency-bridge";
 import type { JsStatusEvent } from "./shared/types";
 
 export type { JsStatusEvent } from "./shared/types";
@@ -18,6 +24,17 @@ interface ToolBridgeOptions {
 	 * never had one (the approval gate then keeps its own default).
 	 */
 	context?: AgentToolContext;
+	/**
+	 * Nested-dispatch allowlist (`run_code` channel): names outside the set
+	 * are refused before lookup — `mcp__*` always passes. Internal bridges
+	 * (`__agent__` etc.) are NOT exempt here; the channel decides.
+	 */
+	toolAllowlist?: ReadonlySet<string>;
+	/**
+	 * Code-only channel: every registered session tool passes; the internal
+	 * bridges still refuse (they are eval machinery, not session tools).
+	 */
+	toolAllowAll?: boolean;
 	signal?: AbortSignal;
 	emitStatus?: (event: JsStatusEvent) => void;
 }
@@ -129,7 +146,28 @@ function summarizeToolResult(
 	}
 }
 
+/** Eval-internal bridge names: script machinery, never session tools. The
+ *  code-only channel still refuses these (a session tool they spawn, like
+ *  `task`, is reachable by its real name). */
+export const EVAL_INTERNAL_BRIDGE_NAMES: ReadonlySet<string> = new Set([
+	EVAL_COMPLETION_BRIDGE_NAME,
+	EVAL_AGENT_BRIDGE_NAME,
+	EVAL_BUDGET_BRIDGE_NAME,
+	EVAL_CONCURRENCY_BRIDGE_NAME,
+]);
+
 export async function callSessionTool(name: string, args: unknown, options: ToolBridgeOptions): Promise<ToolValue> {
+	if (options.toolAllowAll) {
+		if (EVAL_INTERNAL_BRIDGE_NAMES.has(name)) {
+			throw new ToolError(
+				`tool "${name}" is eval-internal machinery and is not callable inside run_code. Call the underlying session tool directly instead.`,
+			);
+		}
+	} else if (options.toolAllowlist && !options.toolAllowlist.has(name) && !name.startsWith("mcp__")) {
+		throw new ToolError(
+			`tool "${name}" is not callable inside run_code. Callable from scripts: ${[...options.toolAllowlist].join(", ")}, plus mcp__* tools. Call it directly instead.`,
+		);
+	}
 	if (name === EVAL_COMPLETION_BRIDGE_NAME) {
 		return await runEvalCompletion(args, options);
 	}

@@ -202,7 +202,9 @@ export function InstanceManagerDialog({
 				<section className="gui-loc-section" aria-labelledby="gui-loc-instances">
 					{/* The dialog head already names the surface, so the section title
 					 * is read by assistive tech and painted for nobody: a landmark
-					 * that points at nothing is the a11y regression this replaces. */}
+					 * that points at nothing is the a11y regression this replaces.
+					 * The add form below carries its own visible group title — that,
+					 * not a restated list heading, is what separates the segments. */}
 					<h2 className="sr-only" id="gui-loc-instances">
 						{t("settings.instanceAxisTitle")}
 					</h2>
@@ -227,20 +229,23 @@ export function InstanceManagerDialog({
 							{t("settings.addInstance")}
 						</button>
 					) : (
-						<ConnectionManager
-							formOnly
-							embedded
-							state={connected ? "connected" : "disconnected-by-user"}
-							catalog={catalog}
-							onConnect={() => {}}
-							onAdd={target => {
-								onAddTarget(target);
-								setFormOpen(false);
-							}}
-							onFormClosed={() => setFormOpen(false)}
-							onRemove={() => {}}
-							onCopy={() => {}}
-						/>
+						<>
+							<h3 className="gui-loc-form-title">{t("settings.addInstance")}</h3>
+							<ConnectionManager
+								formOnly
+								embedded
+								state={connected ? "connected" : "disconnected-by-user"}
+								catalog={catalog}
+								onConnect={() => {}}
+								onAdd={target => {
+									onAddTarget(target);
+									setFormOpen(false);
+								}}
+								onFormClosed={() => setFormOpen(false)}
+								onRemove={() => {}}
+								onCopy={() => {}}
+							/>
+						</>
 					)}
 				</section>
 			</div>

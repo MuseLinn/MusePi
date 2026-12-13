@@ -7306,7 +7306,12 @@ button.traj-error-note:hover {
 
 .gui-pr-workspace {
 	display: grid;
-	grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.35fr);
+	/* The single row is bounded by the workspace box, never by the tallest
+	 * column's content: each column scrolls inside its own frame, so the
+	 * frames stay pinned to the viewport height instead of the whole page
+	 * scrolling under them. */
+	grid-template-rows: minmax(0, 1fr);
+	grid-template-columns: minmax(clamp(300px, 26vw, 400px), 0.85fr) minmax(0, 1.35fr);
 	gap: 12px;
 	flex: 1;
 	min-height: 0;
@@ -7319,13 +7324,27 @@ button.traj-error-note:hover {
 
 /* Three columns when the scope tree is present: filters, list, detail. The tree
  * is a fixed 208px — it carries state scopes, people scopes and label chips,
- * and growing it further would steal width from the list the reader scans. */
+ * and growing it further would steal width from the list the reader scans.
+ * The list column carries a readable floor: clamp(300px, 26vw, 400px) — 300px
+ * keeps the title line and the diff/checks meta row legible, 26vw scales the
+ * floor with the window, 400px caps it so an ultra-wide window feeds the
+ * detail pane instead of the list. Below a 960px pane the narrow layout
+ * takes over (list moves into its popup, detail goes full width), so the
+ * wide grid's minimum sum (208 + 300 + gaps) always fits its breakpoint. */
 .gui-pr-workspace--scope {
-	grid-template-columns: 208px minmax(260px, 0.85fr) minmax(0, 1.4fr);
+	grid-template-columns: 208px minmax(clamp(300px, 26vw, 400px), 0.85fr) minmax(0, 1.4fr);
 }
 
 .gui-pr-scope-tree {
 	min-width: 0;
+	/* The rail is its own scroll container (same recipe as the list/detail
+	 * panes below): without it a long rail — many label chips — stretches
+	 * the grid row and the whole page scrolls instead. */
+	min-height: 0;
+	overflow-y: auto;
+	overflow-x: clip;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
 }
 
 /* ── CI checks in the PR detail ────────────────────────────────────────
@@ -7605,14 +7624,8 @@ button.traj-error-note:hover {
 	min-width: 0;
 }
 
-.gui-pr-list-title {
-	display: block;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: var(--ui-font-size-xs);
-}
+/* Row title: one truncated line; the full text rides the `title` attribute
+ * the row markup sets, so hovering reads what the column width cut off. */
 
 /* Everything that describes the PR, in one line that ellipsizes as a unit. The
  * branch name is the last item and the first to give way: it is identification,
@@ -7639,9 +7652,7 @@ button.traj-error-note:hover {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	display: -webkit-box;
-	-webkit-line-clamp: 2;
-	-webkit-box-orient: vertical;
+	white-space: nowrap;
 	font-size: 12.5px;
 	font-weight: 500;
 	line-height: 1.4;
@@ -7712,6 +7723,9 @@ button.traj-error-note:hover {
 .gui-prboard-body {
 	width: 100%;
 	container-type: inline-size;
+	/* The page root never scrolls: the three columns own their scrolls. */
+	min-height: 0;
+	overflow: hidden;
 	/* The header owns the page inset; the body matches it instead of adding the
 	 * old `px-4` on top of a header that was already inset. */
 	padding: 0 var(--gui-page-inset) var(--gui-page-inset);
@@ -7799,6 +7813,54 @@ button.traj-error-note:hover {
 
 .gui-pr-repo-picker-item--active {
 	color: var(--color-accent);
+}
+
+/* Menu group heading (same recipe as the rail scope headings). */
+.gui-pr-repo-picker-group {
+	padding: 6px 8px 3px;
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--color-text-faint);
+}
+
+/* All-repositories aggregate: per-repo failure trace + cap note above the
+ * merged rows. Quiet single lines — the rows stay the content. */
+.gui-pr-aggregate-notes {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0 2px 6px;
+	padding: 6px 8px;
+	border: 1px solid color-mix(in oklab, var(--color-warning, #f87171) 35%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-warning, #f87171) 8%, transparent);
+	font-size: 11px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+}
+
+.gui-pr-aggregate-note {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Source-repo tag on an aggregate row's meta line. */
+.gui-pr-row-repo {
+	flex: none;
+	max-width: 150px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 0 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+	font-weight: 600;
+	line-height: 16px;
 }
 
 /* 独立阅读列：正文、评论、检查项与操作区。 */
@@ -8169,6 +8231,7 @@ button.traj-error-note:hover {
 
 .gui-pr-row-checks {
 	display: inline-flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 7px;
 	font-variant-numeric: tabular-nums;

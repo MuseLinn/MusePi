@@ -120,6 +120,44 @@ function readAgentRole(value: unknown): AgentRole | null {
 }
 
 /**
+ * Synchronous role seeds, keyed by session id.
+ *
+ * A surface that opens a bot conversation already knows the lane before the
+ * daemon's `session.list` row can answer (the bot id is in hand at
+ * `session.create` time). Seeding that one fact — exact session id, short
+ * TTL — lets the first frame render the bot lane instead of flashing the
+ * workbench (`coder`) chrome: default bubble layout, visible thinking,
+ * compaction marks, the Canvas switcher, the session-info toggle and the
+ * tool cards all key off this role. The row still wins when it lands; an
+ * unseeded or expired seed falls back exactly as before. Ordinary workbench
+ * sessions are never seeded, so their coder fallback is correct by
+ * construction, and a seed can only match the session it was minted for.
+ */
+const ROLE_SEED_TTL_MS = 30_000;
+const roleSeeds = new Map<string, { role: AgentRole; seededAt: number }>();
+
+/** Seed the role one session will read before its row lands. */
+export function seedAgentRole(sessionId: string, role: AgentRole): void {
+	const now = Date.now();
+	for (const [id, seed] of roleSeeds) {
+		if (now - seed.seededAt > ROLE_SEED_TTL_MS) roleSeeds.delete(id);
+	}
+	roleSeeds.set(sessionId, { role, seededAt: now });
+}
+
+/** The fresh seed for `sessionId`, if any (expired seeds are dropped). */
+export function peekAgentRoleSeed(sessionId: string | null | undefined): AgentRole | undefined {
+	if (!sessionId) return undefined;
+	const seed = roleSeeds.get(sessionId);
+	if (!seed) return undefined;
+	if (Date.now() - seed.seededAt > ROLE_SEED_TTL_MS) {
+		roleSeeds.delete(sessionId);
+		return undefined;
+	}
+	return seed.role;
+}
+
+/**
  * The session's role, read once per session from its `session.list` row.
  *
  * Scoping the list to one id keeps this to a single small row instead of the
@@ -137,14 +175,22 @@ export function useAgentRole(
 	sessionId: string | null | undefined,
 	fallback: AgentRole = DEFAULT_AGENT_ROLE,
 ): AgentRole {
-	const [read, setRead] = useState<{ key: string | null; role: AgentRole }>({ key: null, role: fallback });
 	const fallbackId = fallback.id;
 	const fallbackName = fallback.name;
+	// The synchronous answer for a session: its seed when one was minted for
+	// the bot-open path, else the caller's fallback. Seeds are keyed by exact
+	// session id and expire, so this can never lend one session's lane to
+	// another.
+	const syncRole = (id: string | null | undefined): AgentRole =>
+		peekAgentRoleSeed(id) ?? { id: fallbackId, ...(fallbackName ? { name: fallbackName } : {}) };
+	const [read, setRead] = useState<{ key: string | null; role: AgentRole }>(() => ({
+		key: sessionId ?? null,
+		role: syncRole(sessionId),
+	}));
 	useEffect(() => {
-		const answer: AgentRole = { id: fallbackId, ...(fallbackName ? { name: fallbackName } : {}) };
 		// Session switch (or a different fallback): show the synchronous answer
 		// until the row lands, never the previous session's role.
-		setRead({ key: sessionId ?? null, role: answer });
+		setRead({ key: sessionId ?? null, role: syncRole(sessionId) });
 		if (!rpc || !sessionId) return;
 		let cancelled = false;
 		void rpc
@@ -164,6 +210,5 @@ export function useAgentRole(
 	}, [rpc, sessionId, fallbackId, fallbackName]);
 	// A role read for another session is not this session's answer — not even
 	// for the render that discovers the switch.
-	const fallbackRole: AgentRole = { id: fallbackId, ...(fallbackName ? { name: fallbackName } : {}) };
-	return read.key === (sessionId ?? null) ? read.role : fallbackRole;
+	return read.key === (sessionId ?? null) ? read.role : syncRole(sessionId);
 }

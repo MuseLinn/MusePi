@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import {
 	type AgentSignals,
 	agentSignalsFromPresence,
@@ -271,6 +272,9 @@ function errorText(error: unknown): string {
  */
 export async function startBotChat(rpc: BotRpc, botId: string): Promise<string> {
 	const result = await rpc.request<{ sessionId: string }>("session.create", { botId });
+	// Seed before the shell switches: the row read lands a tick later, and
+	// the first frame must already be the bot lane (see seedAgentRole).
+	seedAgentRole(result.sessionId, { id: "bot", ownerId: botId });
 	return result.sessionId;
 }
 
@@ -463,6 +467,8 @@ async function createGroupBot(
 /** A room's one shared conversation. Idempotent, like a bot's. */
 async function startGroupChat(rcp: BotRpc, groupId: string): Promise<string> {
 	const result = await rcp.request<{ sessionId: string }>("session.create", { groupId });
+	// Same seed as startBotChat: a room's timeline is its own lane.
+	seedAgentRole(result.sessionId, { id: "group", ownerId: groupId });
 	return result.sessionId;
 }
 

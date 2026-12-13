@@ -13,6 +13,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import { freeBotId, identityFromImport } from "@musepi/client-core/src/lib/bot-identity";
 import { pickFile } from "@musepi/client-core/src/lib/electron";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
@@ -96,6 +97,8 @@ export function BotLaneFirstRun({
 			);
 			await rpc.request("bot.upsert", { id, ...identity });
 			const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId: id });
+			// Seed before the shell switches: first frame must be the bot lane.
+			seedAgentRole(sessionId, { id: "bot", ownerId: id });
 			onCreated(sessionId);
 		} catch (error) {
 			pushActionToast({
@@ -160,7 +163,10 @@ export function BotLaneFirstRun({
 					if (!client) return;
 					void client
 						.request<{ sessionId: string }>("session.create", { botId: identity.id })
-						.then(result => onCreated(result.sessionId))
+						.then(result => {
+							seedAgentRole(result.sessionId, { id: "bot", ownerId: identity.id });
+							onCreated(result.sessionId);
+						})
 						.catch(error => {
 							pushActionToast({
 								kind: "error",

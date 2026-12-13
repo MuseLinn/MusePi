@@ -51,6 +51,7 @@ function task(id: string, name: string, enabled = true, lastStatus = "success") 
 		name,
 		enabled,
 		schedule: { kind: "daily", times: ["09:00"] },
+		triggers: [{ kind: "schedule", schedule: { kind: "daily", times: ["09:00"] } }],
 		prompt: `Run ${name}`,
 		cwd: `D:\\work\\${name.toLowerCase()}`,
 		state: { createdAt: 1, lastStatus, nextRunAt: Date.now() + 60_000 },

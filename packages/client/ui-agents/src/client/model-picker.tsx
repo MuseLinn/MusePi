@@ -31,6 +31,8 @@ export interface BotChoiceOption {
 	/** Exactly what choosing this row writes into the identity. */
 	value: string;
 	label: string;
+	/** One-line consequence under the label (fixed-enum pickers only). */
+	description?: string;
 	/** Section header above the row, e.g. a provider's display name. */
 	group?: string;
 }
@@ -42,13 +44,15 @@ export interface BotChoicePickerProps {
 	onChange(value: string): void;
 	/** Label of the row that clears the field. */
 	inheritLabel: string;
+	/** One-line consequence under the inherit row's label. */
+	inheritDescription?: string;
 	/** Trigger text when the field is empty and there is no row for it. */
 	placeholder: string;
 	searchPlaceholder: string;
 	emptyLabel: string;
 	ariaLabel: string;
 	/** Stable hook for the probe and the tests: which catalog this picker lists. */
-	field: "model" | "preset" | "template" | "permission";
+	field: "model" | "preset" | "template" | "permission" | "codeMode";
 	disabled?: boolean;
 	/** Marks rendered after the trigger's text — the model field's level
 	 *  readout, so the closed trigger says what the bot will run at. */
@@ -72,6 +76,7 @@ interface VisibleRow {
 	kind: "inherit" | "current" | "option";
 	value: string;
 	label: string;
+	description?: string;
 	group?: string;
 	selected: boolean;
 }
@@ -111,6 +116,7 @@ export function BotChoicePicker({
 	options,
 	onChange,
 	inheritLabel,
+	inheritDescription,
 	placeholder,
 	searchPlaceholder,
 	emptyLabel,
@@ -128,6 +134,13 @@ export function BotChoicePicker({
 	const listRef = useRef<HTMLDivElement | null>(null);
 	const { anchorRef, renderMenu } = useFloatingMenu(open, setOpen, {
 		className: "gui-bot-picker-panel",
+		// A picker is a select, not a context menu: hang below the trigger and
+		// flip up only on bottom overflow (mid-dialog fields must not cover the
+		// rows above), on our own opaque surface (material off — the panel
+		// class below paints the solid fill, since description rows over dense
+		// form text read straight through the shared glass).
+		flipMode: "overflow",
+		material: false,
 	});
 
 	const attachTrigger = (node: HTMLButtonElement | null): void => {
@@ -148,6 +161,7 @@ export function BotChoicePicker({
 				kind: "inherit",
 				value: "",
 				label: inheritLabel,
+				description: inheritDescription,
 				selected: value === "",
 			});
 		}
@@ -163,12 +177,13 @@ export function BotChoicePicker({
 				kind: "option",
 				value: option.value,
 				label: option.label,
+				description: option.description,
 				group: option.group,
 				selected: option.value === value,
 			});
 		}
 		return visible;
-	}, [options, query, value, inheritLabel]);
+	}, [options, query, value, inheritLabel, inheritDescription]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -248,7 +263,10 @@ export function BotChoicePicker({
 					onMouseEnter={() => setHighlight(index)}
 					onClick={() => commit(row.value)}
 				>
-					<span className="gui-bot-picker-label">{row.label}</span>
+					<span className="gui-bot-picker-copy">
+						<span className="gui-bot-picker-label">{row.label}</span>
+						{row.description ? <span className="gui-bot-picker-desc">{row.description}</span> : null}
+					</span>
 					{row.selected ? <Check /> : null}
 				</button>
 			</div>

@@ -5,6 +5,7 @@ import { t } from "../../i18n/index.js";
 import { messageText } from "../../lib/format";
 import { collapseStyle, useCollapseHeight } from "../../lib/use-collapse.js";
 import { ToolView } from "../../tool-render/ToolView";
+import { BotMessageMarker, messageBotPeer } from "../../tool-render/tools/bot-marker";
 import type { ToolRenderHost, ToolResultImage } from "../../tool-render/types";
 import { detailsRecord } from "../../tool-render/util";
 import { ImageCardStack } from "./image-card-stack";
@@ -35,6 +36,31 @@ export function hoistToolMedia(
 			...(details !== null && Array.isArray(details.images) ? { details: { ...details, images: [] } } : {}),
 		},
 	};
+}
+
+/** The centered message_bot marker, or null when the call names no peer
+ *  (a refusal or an unparsed result keeps the structured card). The peer
+ *  resolves from args first: the marker is readable while the call runs,
+ *  not only once the reply lands. */
+function messageBotMarker(args: unknown, result: ToolResultMessage | undefined, host?: ToolRenderHost): ReactNode {
+	const text = result ? messageText(result).trim() : "";
+	let parsed: Record<string, unknown> | null = null;
+	if (text.startsWith("{")) {
+		try {
+			const value: unknown = JSON.parse(text);
+			if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+				parsed = value as Record<string, unknown>;
+			}
+		} catch {
+			parsed = null;
+		}
+	}
+	// A refusal names no destination: the marker would point nowhere, and
+	// the failure belongs in the readable card (bot-team Body shows it).
+	if (parsed && typeof parsed.error === "string") return null;
+	const peer = messageBotPeer(args, parsed);
+	if (!peer) return null;
+	return <BotMessageMarker peerId={peer.id} peerName={peer.name} host={host} />;
 }
 
 /** `request_secret` settles into one permanent transcript line. While the card is
@@ -253,6 +279,15 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 	// A progress update is prose, not a tool card; no fold, no "using" chrome.
 	if (name === "notify_user" && !mediaOnly) {
 		return <ProgressUpdate args={args} running={running} timestamp={timestamp} />;
+	}
+	// A bot message is a transcript EVENT, not process: the centered marker
+	// renders in the flow itself (never folded into a round), and the
+	// artifact-row exemption in round-collapse keeps its row visible beside
+	// it. A missing peer (refused call) keeps the old card so the refusal
+	// stays readable.
+	if (name === "message_bot" && !mediaOnly) {
+		const marker = messageBotMarker(args, result, host);
+		if (marker) return marker;
 	}
 	// A secret request keeps one settled line; the typing surface is the card
 	// above the composer, not a transcript row.

@@ -230,7 +230,7 @@ interface SubtreeSnapshot {
 }
 
 /** 子树折叠共享存储：折叠态原本是每个 SessionList 实例各自的 useState，
- *  侧栏头部「全部展开/收起」按钮需要同时驱动所有实例（定时任务区、各项目
+ *  侧栏头部「全部展开/收起」按钮需要同时驱动所有实例（例行任务区、各项目
  *  块、未分组区各自渲染一份 SessionList），且持久化键本来也只有一份 ——
  *  提升为模块级存储（useSyncExternalStore 订阅），localStorage 持久化逻辑
  *  不变。 */
@@ -939,7 +939,7 @@ function SessionListComponent({
 		[nodes, sort],
 	);
 	// 折叠态：模块级共享存储（定义在文件上方 store 区），跨 SessionList
-	// 实例同步 —— 侧栏头部的「全部展开/收起」按钮要同时驱动定时任务区/
+	// 实例同步 —— 侧栏头部的「全部展开/收起」按钮要同时驱动例行任务区/
 	// 各项目块/未分组区的所有子树。leaving 相位的子树尚未剪除（行高补间
 	// 到 0 后才提交），因此剪枝仍只认 collapsedIds，渲染树在动画全程稳定。
 	const { collapsed: collapsedIds, phases } = useSyncExternalStore(

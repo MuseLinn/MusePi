@@ -35,6 +35,37 @@
 		"label": "Computer Use",
 		"description": "Operate the host desktop through screenshots, input and the accessibility tree.",
 		"icon": "🖱️",
+		"banner": "./banner.svg",
+		"components": [
+			{
+				"id": "computer-service",
+				"label": "Computer service",
+				"description": "Tool registration plus the supervisor/worker pair that executes desktop scripts. The package switch above is this component's switch.",
+				"icon": "💻",
+				"packageName": "musepi-computer"
+			},
+			{
+				"id": "computer-backend",
+				"label": "Native desktop backend",
+				"description": "pi-natives desktop backend (screenshots, background input, accessibility).",
+				"icon": "⚙️",
+				"packageName": "@musepi/pi-natives"
+			},
+			{
+				"id": "computer-preview",
+				"label": "Desktop preview",
+				"description": "Picture-in-picture desktop preview (ComputerViewerPip and its bypass frames).",
+				"icon": "🖼",
+				"packageName": "ComputerViewerPip"
+			},
+			{
+				"id": "computer-glow",
+				"label": "Screen glow overlay",
+				"description": "Full-screen glow overlay chain (target outline, virtual pointer, status badge).",
+				"icon": "✨",
+				"packageName": "electron/glow.html"
+			}
+		],
 		"extensions": [
 			"./index.ts"
 		],

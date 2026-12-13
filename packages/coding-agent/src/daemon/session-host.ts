@@ -56,6 +56,7 @@ import { renderBotPersona } from "../bots/persona";
 import { pickBotSessions, pickGroupSessions } from "../bots/session-lookup";
 import { judgeBotPartAction } from "../bots/steward";
 import {
+	type BotCodeMode,
 	type BotIdentity,
 	botHasAvatarPhoto,
 	botNameForListing,
@@ -286,7 +287,7 @@ async function botSessionPromptInputs(
 	cwd: string,
 	botId: string | undefined,
 	agentDir: string,
-	codeModeOn = false,
+	codeMode: BotCodeMode = "off",
 ): Promise<{ customSystemPrompt?: string; appendSystemPrompt?: string }> {
 	const base = await desktopSessionPromptInputs(cwd);
 	if (!botId) return base;
@@ -303,7 +304,7 @@ async function botSessionPromptInputs(
 		if (bot) {
 			team = renderBotTeamSection({
 				bot: { id: bot.id, name: bot.name, main: bot.main },
-				codeMode: codeModeOn,
+				codeMode,
 				bots: listBots(agentDir),
 				groups: listGroups(agentDir),
 			});
@@ -3398,7 +3399,7 @@ export class DaemonSessionHost {
 					cwd,
 					params.botId,
 					this.agentDir(),
-					bot ? resolveBotCodeMode(bot, discovery.settings) : false,
+					bot ? resolveBotCodeMode(bot, discovery.settings) : "off",
 				)),
 				// M3 §3: designSystemId 随创建进 SDK——rebuildSystemPrompt 每次
 				// 重解析注册表注入设计体系简报（composer source=design-system）。
@@ -3427,9 +3428,10 @@ export class DaemonSessionHost {
 						: {}),
 				...(bot
 					? {
-							advisorLockedOff: !resolveBotCodeMode(bot, discovery.settings),
+							advisorLockedOff: resolveBotCodeMode(bot, discovery.settings) === "off",
 							botLane: true,
 							botId: bot.id,
+							codeMode: resolveBotCodeMode(bot, discovery.settings),
 						}
 					: {}),
 			}),
@@ -4249,7 +4251,9 @@ export class DaemonSessionHost {
 		const resumedBot = persistedOwner?.kind === "bot";
 		const resumedBotId = persistedOwner?.kind === "bot" ? persistedOwner.id : undefined;
 		const resumedBotIdentity = resumedBotId ? readBot(resumedBotId, this.agentDir()) : undefined;
-		const resumedCodeModeOn = resumedBotIdentity ? resolveBotCodeMode(resumedBotIdentity, discovery.settings) : false;
+		const resumedCodeModeOn: BotCodeMode = resumedBotIdentity
+			? resolveBotCodeMode(resumedBotIdentity, discovery.settings)
+			: "off";
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd: resumeCwd,
@@ -4322,7 +4326,14 @@ export class DaemonSessionHost {
 								],
 							}
 						: {}),
-				...(resumedBot ? { advisorLockedOff: !resumedCodeModeOn, botLane: true, botId: resumedBotId } : {}),
+				...(resumedBot
+					? {
+							advisorLockedOff: resumedCodeModeOn === "off",
+							botLane: true,
+							botId: resumedBotId,
+							codeMode: resumedCodeModeOn,
+						}
+					: {}),
 			}),
 		);
 		// The resumed manager adopts the transcript's header id; a mismatch

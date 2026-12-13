@@ -79,12 +79,28 @@ export function formatNextRun(ms: number | undefined): string {
 	return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** The new-routine jump every surface that knows its owner draws the same
+ *  way: text button, full label (no icon font dependency in shared code). */
+function NewRoutineButton({ onNew }: { onNew(): void }): ReactNode {
+	return (
+		<button
+			type="button"
+			className="gui-btn gui-btn--small gui-room-settings-routine-new"
+			data-routine-new=""
+			onClick={onNew}
+		>
+			+ {t("agents.botRoutinesNew")}
+		</button>
+	);
+}
+
 /** The list, with its own empty line. No heading: the caller owns the label. */
 export function RoutineList({
 	routines,
 	emptyHint,
 	onToggle,
 	onRunNow,
+	onNew,
 	busy = false,
 }: {
 	routines: readonly RoutineView[];
@@ -93,65 +109,86 @@ export function RoutineList({
 	onToggle?(routine: RoutineView, enabled: boolean): void;
 	/** Run one routine now. Omitted → no run action is drawn. */
 	onRunNow?(routine: RoutineView): void;
+	/** Jump to the task centre's editor to create one. Omitted → no entry —
+	 *  surfaces that do not know their owner (a room) draw none. */
+	onNew?(): void;
 	/** A write is in flight: disable the controls rather than dropping clicks. */
 	busy?: boolean;
 }): ReactNode {
-	if (routines.length === 0) return <span className="gui-room-settings-hint">{emptyHint}</span>;
+	if (routines.length === 0) {
+		return (
+			<>
+				<span className="gui-room-settings-hint">{emptyHint}</span>
+				{onNew ? (
+					<div className="gui-room-settings-routines-head">
+						<NewRoutineButton onNew={onNew} />
+					</div>
+				) : null}
+			</>
+		);
+	}
 	return (
-		<div className="gui-room-settings-routines" role="list">
-			{routines.map(routine => (
-				<div key={routine.id} role="listitem" className="gui-room-settings-routine" data-routine-id={routine.id}>
-					<span className="gui-room-settings-routine-name" data-enabled={routine.enabled ? "true" : "false"}>
-						{routine.name}
-					</span>
-					<span className="gui-room-settings-routine-when">
-						{routine.enabled ? formatNextRun(routine.nextRunAt) : t("agents.groupRoutinesPaused")}
-					</span>
-					{/* The actions are siblings of the text, not a trailing column:
-					 *  the name must keep the full width it had when this list was
-					 *  read-only, or a long task name starts truncating the moment
-					 *  the controls appear. */}
-					{onToggle || onRunNow ? (
-						<span className="gui-room-settings-routine-actions">
-							{onRunNow ? (
-								<button
-									type="button"
-									className="gui-room-settings-routine-action"
-									data-routine-action="run"
-									disabled={busy}
-									title={t("agents.groupRoutinesRunNow")}
-									aria-label={t("agents.groupRoutinesRunNow")}
-									onClick={() => onRunNow(routine)}
-								>
-									{/* A play triangle, inlined: a compiled plugin cannot render
-									 *  the host's icon components. */}
-									<svg viewBox="0 0 24 24" aria-hidden="true">
-										<path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z" />
-									</svg>
-								</button>
-							) : null}
-							{onToggle ? (
-								<button
-									type="button"
-									role="switch"
-									className="gui-room-settings-routine-action"
-									data-routine-action="toggle"
-									data-enabled={routine.enabled ? "true" : "false"}
-									aria-checked={routine.enabled}
-									disabled={busy}
-									title={routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")}
-									aria-label={
-										routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")
-									}
-									onClick={() => onToggle(routine, !routine.enabled)}
-								>
-									<span className="gui-room-settings-routine-knob" aria-hidden="true" />
-								</button>
-							) : null}
-						</span>
-					) : null}
+		<div>
+			{onNew ? (
+				<div className="gui-room-settings-routines-head">
+					<NewRoutineButton onNew={onNew} />
 				</div>
-			))}
+			) : null}
+			<div className="gui-room-settings-routines" role="list">
+				{routines.map(routine => (
+					<div key={routine.id} role="listitem" className="gui-room-settings-routine" data-routine-id={routine.id}>
+						<span className="gui-room-settings-routine-name" data-enabled={routine.enabled ? "true" : "false"}>
+							{routine.name}
+						</span>
+						<span className="gui-room-settings-routine-when">
+							{routine.enabled ? formatNextRun(routine.nextRunAt) : t("agents.groupRoutinesPaused")}
+						</span>
+						{/* The actions are siblings of the text, not a trailing column:
+						 *  the name must keep the full width it had when this list was
+						 *  read-only, or a long task name starts truncating the moment
+						 *  the controls appear. */}
+						{onToggle || onRunNow ? (
+							<span className="gui-room-settings-routine-actions">
+								{onRunNow ? (
+									<button
+										type="button"
+										className="gui-room-settings-routine-action"
+										data-routine-action="run"
+										disabled={busy}
+										title={t("agents.groupRoutinesRunNow")}
+										aria-label={t("agents.groupRoutinesRunNow")}
+										onClick={() => onRunNow(routine)}
+									>
+										{/* A play triangle, inlined: a compiled plugin cannot render
+										 *  the host's icon components. */}
+										<svg viewBox="0 0 24 24" aria-hidden="true">
+											<path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z" />
+										</svg>
+									</button>
+								) : null}
+								{onToggle ? (
+									<button
+										type="button"
+										role="switch"
+										className="gui-room-settings-routine-action"
+										data-routine-action="toggle"
+										data-enabled={routine.enabled ? "true" : "false"}
+										aria-checked={routine.enabled}
+										disabled={busy}
+										title={routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")}
+										aria-label={
+											routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")
+										}
+										onClick={() => onToggle(routine, !routine.enabled)}
+									>
+										<span className="gui-room-settings-routine-knob" aria-hidden="true" />
+									</button>
+								) : null}
+							</span>
+						) : null}
+					</div>
+				))}
+			</div>
 		</div>
 	);
 }

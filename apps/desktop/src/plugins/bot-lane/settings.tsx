@@ -25,6 +25,7 @@ import {
 	tintFromText,
 } from "@musepi/client-core/src/lib/bot-tints";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { openScheduledTaskNewForBot } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
 import {
 	type BotThinkingSuffix,
@@ -151,6 +152,19 @@ function presetChoices(presets: readonly PresetRow[]): BotChoiceOption[] {
  * the create flow (`allowMissing`) may merge over a null: the draft does not
  * exist yet and this write is what brings it into being.
  */
+/** The bot's five code-mode tiers, in picker order. `""` (no tier) is the
+ *  picker's inherit row: the pin stays absent and the global decides. */
+const CODE_MODE_TIERS = ["off", "hybrid", "script", "code-only"] as const;
+
+/** Stored pin → picker value. Legacy booleans migrate with the store's rule
+ *  (true → hybrid, false → off) so a pre-enum record echoes its tier instead
+ *  of collapsing to on/off; anything unrecognized reads as following. */
+function codeModePinOf(value: unknown): string {
+	if (value === true) return "hybrid";
+	if (value === false) return "off";
+	return (CODE_MODE_TIERS as readonly string[]).includes(value as string) ? (value as string) : "";
+}
+
 async function saveIdentity(
 	rpc: BotRpc,
 	botId: string,
@@ -160,6 +174,16 @@ async function saveIdentity(
 	const current = await rpc.request<BotIdentity | null>("bot.get", { id: botId });
 	if (current === null && !allowMissing) throw new Error(`bot "${botId}" no longer exists`);
 	const next = { ...(current ?? {}), ...patch, id: botId } as BotIdentity;
+	// An explicit `undefined` in the patch DELETES the field: spreading it
+	// leaves the key present with value undefined, and the store drops
+	// undefined on write — but the merged object must not carry it either,
+	// or a patch that means "unset" (title, model, codeMode pin) would
+	// resurrect the stored value's key. Deleting here is what makes
+	// "follow the global" a real absence, not a stale pin.
+	for (const key of Object.keys(patch)) {
+		if ((patch as Record<string, unknown>)[key] === undefined)
+			delete (next as unknown as Record<string, unknown>)[key];
+	}
 	await rpc.request("bot.upsert", next);
 	return next;
 }
@@ -199,6 +223,13 @@ export function BotSettingsDialog({
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
+	/** The identity's code-mode pin as a picker value: `""` = follow the
+	 *  global (field absent — absent ≠ off, off is its own tier), otherwise
+	 *  one of {@link CODE_MODE_TIERS}. Seeded from the stored pin (legacy
+	 *  booleans migrated) and written only by Confirm, like the other
+	 *  identity fields; the placement switches below are the immediate-commit
+	 *  exception, and this is not one of them — it rides `bot.upsert`. */
+	const [codeMode, setCodeMode] = useState<string>(() => codeModePinOf(bot?.codeMode));
 	/** The identity's face: a preset id, optionally followed by `:seed`.
 	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
@@ -510,6 +541,7 @@ export function BotSettingsDialog({
 			(model.trim() || "") !== (bot.model ?? "") ||
 			(preset.trim() || "") !== (bot.preset ?? "") ||
 			(workspace.trim() || "") !== (bot.workspace ?? "") ||
+			codeMode !== codeModePinOf(bot.codeMode) ||
 			(nextAvatar || "") !== (bot.avatar ?? "") ||
 			(resolvedColor || "") !== (bot.color ?? "") ||
 			persona.identity !== personaBase.identity ||
@@ -525,6 +557,7 @@ export function BotSettingsDialog({
 		model,
 		preset,
 		workspace,
+		codeMode,
 		nextAvatar,
 		resolvedColor,
 		persona,
@@ -597,6 +630,11 @@ export function BotSettingsDialog({
 					model: model.trim() || undefined,
 					preset: preset.trim() || undefined,
 					workspace: workspace.trim() || undefined,
+					// Five tiers, same "empty means unset" rule: following the
+					// global sends no pin (saveIdentity deletes the key), every
+					// tier sends its explicit enum value — `off` included, as a
+					// deliberate pin against a global non-off default.
+					codeMode: codeMode === "" ? undefined : (codeMode as NonNullable<BotIdentity["codeMode"]>),
 					avatar: nextAvatar || undefined,
 					color: resolvedColor || undefined,
 				},
@@ -629,6 +667,7 @@ export function BotSettingsDialog({
 		model,
 		preset,
 		workspace,
+		codeMode,
 		nextAvatar,
 		resolvedColor,
 		persona,
@@ -927,6 +966,51 @@ export function BotSettingsDialog({
 								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsWorkspaceHint")}</span>
 							</div>
 
+							{/* Code mode's tiers, DS parity: one dropdown, each tier
+							 *  carrying its one-line consequence in the menu itself —
+							 *  the label alone ("code mode") says nothing about what
+							 *  opens. The inherit row is the follow-global stop; the
+							 *  hint underneath carries the lane-policy half (every
+							 *  non-off tier also lifts the denylist). */}
+							<div className="gui-field gui-bot-settings-row">
+								<span className="gui-field-label gui-bot-settings-label">{t("agents.botCodeModeSection")}</span>
+								<BotChoicePicker
+									field="codeMode"
+									value={codeMode}
+									options={[
+										{
+											value: "off",
+											label: t("agents.botCodeModeOff"),
+											description: t("agents.botCodeModeOffDesc"),
+										},
+										{
+											value: "hybrid",
+											label: t("agents.botCodeModeHybrid"),
+											description: t("agents.botCodeModeHybridDesc"),
+										},
+										{
+											value: "script",
+											label: t("agents.botCodeModeScript"),
+											description: t("agents.botCodeModeScriptDesc"),
+										},
+										{
+											value: "code-only",
+											label: t("agents.botCodeModeCodeOnly"),
+											description: t("agents.botCodeModeCodeOnlyDesc"),
+										},
+									]}
+									onChange={setCodeMode}
+									inheritLabel={t("agents.botCodeModeDefault")}
+									inheritDescription={t("agents.botCodeModeDefaultDesc")}
+									placeholder={t("agents.botCodeModeDefault")}
+									searchPlaceholder={t("agents.botCodeModeSection")}
+									emptyLabel={t("agents.botCodeModeSection")}
+									ariaLabel={t("agents.botCodeModeSection")}
+									disabled={busy}
+								/>
+								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botCodeModeDesc")}</span>
+							</div>
+
 							{/* The persona is the bot's own voice, and it had no editor at all:
 							 *  the three markdown files were read by the prompt and writable
 							 *  by nothing. One textarea with a part switch keeps the dialog
@@ -1113,6 +1197,7 @@ export function BotSettingsDialog({
 									routines={routines}
 									emptyHint={routinesFailed ? t("agents.botsLoadFailed") : t("agents.botRoutinesEmpty")}
 									busy={routineBusy}
+									onNew={bot ? () => openScheduledTaskNewForBot(bot.id) : undefined}
 									onToggle={(routine, enabled) => {
 										if (!rpc || !bot) return;
 										setRoutineBusy(true);

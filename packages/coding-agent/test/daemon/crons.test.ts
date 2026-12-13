@@ -1,21 +1,26 @@
 import { describe, expect, test } from "bun:test";
 import {
+	type CronSchedule,
 	type CronTask,
+	checkWatchTrigger,
 	computeNextRun,
 	createSpecOf,
 	mergeCronTask,
 	nextCronScheduleRuns,
+	parseCronTriggers,
 	targetOf,
 	validateCronSchedule,
 	validateCronTask,
+	type WatchCheckDeps,
+	type WatchSpec,
 } from "../../src/daemon/crons";
 
-function task(partial: Partial<CronTask["schedule"]> & { kind: CronTask["schedule"]["kind"] }): CronTask {
+function task(partial: Partial<CronSchedule> & { kind: CronSchedule["kind"] }): CronTask {
 	return {
 		id: "t1",
 		name: "t",
 		enabled: true,
-		schedule: partial,
+		triggers: [{ kind: "schedule", schedule: partial }],
 		prompt: "do the thing",
 		cwd: "/tmp",
 		state: { createdAt: 0 },
@@ -174,7 +179,7 @@ describe("mergeCronTask", () => {
 			id: "",
 			name: "n",
 			enabled: true,
-			schedule: { kind: "daily", time: "09:00" },
+			triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }],
 			prompt: "p",
 			cwd: "",
 			model: "deepseek-v4",
@@ -195,7 +200,7 @@ describe("mergeCronTask", () => {
 			id: "",
 			name: "n",
 			enabled: true,
-			schedule: { kind: "daily", time: "09:00" },
+			triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }],
 			prompt: "p",
 			cwd: "",
 			state: { createdAt: 0 },
@@ -211,7 +216,7 @@ describe("mergeCronTask", () => {
 			id: "t1",
 			name: "old",
 			enabled: true,
-			schedule: { kind: "daily", time: "09:00" },
+			triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }],
 			prompt: "p",
 			cwd: "/x",
 			state: { createdAt: 1, lastStatus: "success" },
@@ -232,7 +237,7 @@ describe("mergeCronTask", () => {
 			id: "cron_za3ejcxj",
 			name: "n",
 			enabled: true,
-			schedule: { kind: "cron", cron: "0 * * * *" },
+			triggers: [{ kind: "schedule", schedule: { kind: "cron", cron: "0 * * * *" } }],
 			prompt: "p",
 			cwd: "",
 			state: { createdAt: 0 },
@@ -245,7 +250,7 @@ describe("mergeCronTask", () => {
 			id: "bad id/../x",
 			name: "n",
 			enabled: true,
-			schedule: { kind: "daily", time: "09:00" },
+			triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }],
 			prompt: "p",
 			cwd: "",
 			state: { createdAt: 0 },
@@ -363,5 +368,238 @@ describe("schedule target", () => {
 			"/w",
 		);
 		expect(merged.target).toEqual({ kind: "session", sessionId: "s1" });
+		// The legacy bare schedule normalized into one schedule trigger.
+		expect(merged.triggers).toEqual([{ kind: "schedule", schedule: { kind: "daily", time: "22:00" } }]);
+		expect((merged as unknown as Record<string, unknown>).schedule).toBeUndefined();
+	});
+});
+
+describe("parseCronTriggers", () => {
+	test("legacy bare schedule wraps into one schedule trigger", () => {
+		expect(parseCronTriggers(undefined, { kind: "daily", time: "09:00" })).toEqual({
+			triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }],
+		});
+	});
+
+	test("explicit triggers win over a legacy schedule", () => {
+		const parsed = parseCronTriggers([{ kind: "watch", watch: { kind: "command", command: "ls" } }], {
+			kind: "daily",
+			time: "09:00",
+		});
+		expect(parsed).toEqual({
+			triggers: [{ kind: "watch", watch: { kind: "command", command: "ls" }, everyMinutes: 15 }],
+		});
+	});
+
+	test("unknown trigger kind is rejected whole (no partial list)", () => {
+		const parsed = parseCronTriggers([
+			{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } },
+			{ kind: "webhook", url: "https://x.test/hook" },
+		]);
+		expect(parsed).toEqual({ error: expect.stringContaining("unknown trigger kind") });
+	});
+
+	test("once cannot sit beside a second schedule trigger; watch may coexist", () => {
+		const mixed = parseCronTriggers([
+			{ kind: "schedule", schedule: { kind: "once", date: "2026-09-01", time: "09:00" } },
+			{ kind: "schedule", schedule: { kind: "daily", time: "10:00" } },
+		]);
+		expect(mixed).toEqual({ error: expect.stringContaining("once") });
+		const withWatch = parseCronTriggers([
+			{ kind: "schedule", schedule: { kind: "once", date: "2026-09-01", time: "09:00" } },
+			{ kind: "watch", watch: { kind: "http", url: "https://example.com/health" } },
+		]);
+		expect("triggers" in withWatch).toBe(true);
+	});
+
+	test("watch validation: paths capped, command/http rules, everyMinutes clamped", () => {
+		const manyPaths = Array.from({ length: 25 }, (_, i) => `/f${i}`);
+		const files = parseCronTriggers([{ kind: "watch", watch: { kind: "files", paths: manyPaths } }]);
+		expect("triggers" in files && files.triggers[0]?.kind === "watch" ? files.triggers[0].watch : null).toMatchObject(
+			{
+				kind: "files",
+			},
+		);
+		if ("triggers" in files && files.triggers[0]?.kind === "watch") {
+			expect(files.triggers[0].watch.kind === "files" ? files.triggers[0].watch.paths.length : -1).toBe(20);
+		}
+		expect(parseCronTriggers([{ kind: "watch", watch: { kind: "files", paths: [] } }])).toHaveProperty("error");
+		expect(parseCronTriggers([{ kind: "watch", watch: { kind: "command", command: "  " } }])).toHaveProperty("error");
+		expect(parseCronTriggers([{ kind: "watch", watch: { kind: "http", url: "http://x.test/a" } }])).toHaveProperty(
+			"error",
+		);
+		expect(
+			parseCronTriggers([{ kind: "watch", watch: { kind: "http", url: "https://user:pass@x.test/a" } }]),
+		).toHaveProperty("error");
+		const clamped = parseCronTriggers([
+			{ kind: "watch", watch: { kind: "command", command: "ls" }, everyMinutes: 99999 },
+		]);
+		expect(
+			"triggers" in clamped && clamped.triggers[0]?.kind === "watch" ? clamped.triggers[0].everyMinutes : null,
+		).toBe(1440);
+	});
+
+	test("validateCronTask accepts legacy schedule and triggers, rejects empty", () => {
+		expect(validateCronTask({ name: "x", prompt: "p", schedule: { kind: "daily", time: "09:00" } }).ok).toBe(true);
+		expect(
+			validateCronTask({
+				name: "x",
+				prompt: "p",
+				triggers: [{ kind: "watch", watch: { kind: "files", paths: ["/a"] } }],
+			}).ok,
+		).toBe(true);
+		expect(validateCronTask({ name: "x", prompt: "p" }).ok).toBe(false);
+		expect(validateCronTask({ name: "x", prompt: "p", triggers: [] }).ok).toBe(false);
+	});
+
+	test("watch loud compat: loud:false maps to suppressNote:true, loud:true/absent drops the flag", () => {
+		const quiet = parseCronTriggers([{ kind: "watch", watch: { kind: "command", command: "ls" }, loud: false }]);
+		expect("triggers" in quiet && quiet.triggers[0]?.kind === "watch" ? quiet.triggers[0].suppressNote : null).toBe(
+			true,
+		);
+		const loud = parseCronTriggers([{ kind: "watch", watch: { kind: "command", command: "ls" }, loud: true }]);
+		expect(
+			"triggers" in loud && loud.triggers[0]?.kind === "watch" ? loud.triggers[0].suppressNote : "x",
+		).toBeUndefined();
+		const explicit = parseCronTriggers([
+			{ kind: "watch", watch: { kind: "command", command: "ls" }, suppressNote: true },
+		]);
+		expect(
+			"triggers" in explicit && explicit.triggers[0]?.kind === "watch" ? explicit.triggers[0].suppressNote : null,
+		).toBe(true);
+	});
+
+	test("endsAt: invalid values rejected, valid carried through merge", () => {
+		expect(
+			validateCronTask({
+				name: "x",
+				prompt: "p",
+				triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } }],
+				endsAt: -5,
+			}).ok,
+		).toBe(false);
+		const merged = mergeCronTask(
+			undefined,
+			{
+				...task({ kind: "daily", time: "09:00" }),
+				endsAt: FROM + 86_400_000,
+			} as CronTask,
+			FROM,
+			"/def",
+		);
+		expect(merged.endsAt).toBe(FROM + 86_400_000);
+	});
+
+	test("computeNextRun is null once the next fire would land past endsAt", () => {
+		const bounded: CronTask = {
+			...task({ kind: "daily", time: "18:00" }),
+			endsAt: new Date(2026, 7, 8, 12, 0, 0).getTime(),
+		};
+		// 18:00 today is past the 12:00 end bound; tomorrow's is too.
+		expect(computeNextRun(bounded, FROM)).toBeNull();
+		const within: CronTask = {
+			...bounded,
+			endsAt: new Date(2026, 7, 8, 19, 0, 0).getTime(),
+		};
+		expect(computeNextRun(within, FROM)).toBe(new Date(2026, 7, 8, 18, 0, 0).getTime());
+	});
+});
+
+describe("computeNextRun across triggers", () => {
+	test("takes the nearest of multiple schedule triggers", () => {
+		const multi: CronTask = {
+			...task({ kind: "daily", time: "18:00" }),
+			triggers: [
+				{ kind: "schedule", schedule: { kind: "daily", time: "18:00" } },
+				{ kind: "schedule", schedule: { kind: "daily", time: "12:00" } },
+				{ kind: "watch", watch: { kind: "command", command: "ls" }, everyMinutes: 15 },
+			],
+		};
+		expect(computeNextRun(multi, FROM)).toBe(new Date(2026, 7, 8, 12, 0, 0).getTime());
+	});
+
+	test("watch-only task never computes a next run", () => {
+		const watchOnly: CronTask = {
+			...task({ kind: "daily", time: "18:00" }),
+			triggers: [{ kind: "watch", watch: { kind: "command", command: "ls" }, everyMinutes: 15 }],
+		};
+		expect(computeNextRun(watchOnly, FROM)).toBeNull();
+	});
+});
+
+describe("checkWatchTrigger", () => {
+	function deps(over: Partial<WatchCheckDeps> = {}): WatchCheckDeps {
+		return {
+			statFile: () => null,
+			runCommand: async () => ({ exitCode: 0, stdout: "same", stderr: "" }),
+			fetchHttp: async () => ({ status: 200, body: "ok" }),
+			...over,
+		};
+	}
+
+	test("files: first look seeds, change fires, steady state does not", async () => {
+		const spec: WatchSpec = { kind: "files", paths: ["/repo/a.txt"] };
+		let stat: { size: number; mtimeMs: number } | null = { size: 3, mtimeMs: 100 };
+		const d = deps({ statFile: () => stat });
+		const seed = await checkWatchTrigger(spec, undefined, d, "/repo");
+		expect(seed).toMatchObject({ changed: false, seeded: true });
+		const steady = await checkWatchTrigger(spec, seed.state, d, "/repo");
+		expect(steady).toMatchObject({ changed: false, seeded: false });
+		stat = { size: 4, mtimeMs: 200 };
+		const fired = await checkWatchTrigger(spec, steady.state, d, "/repo");
+		expect(fired.changed).toBe(true);
+		expect(fired.note).toContain("/repo/a.txt");
+	});
+
+	test("command: nonzero exit is a check failure, never a fire", async () => {
+		const spec: WatchSpec = { kind: "command", command: "make check" };
+		const seeded = await checkWatchTrigger(
+			spec,
+			undefined,
+			deps({ runCommand: async () => ({ exitCode: 0, stdout: "v1", stderr: "" }) }),
+			"/repo",
+		);
+		const failed = await checkWatchTrigger(
+			spec,
+			seeded.state,
+			deps({ runCommand: async () => ({ exitCode: 2, stdout: "v2", stderr: "boom" }) }),
+			"/repo",
+		);
+		expect(failed.changed).toBe(false);
+		expect(failed.error).toContain("boom");
+		expect(failed.state.fingerprint).toBe(seeded.state.fingerprint);
+		const changed = await checkWatchTrigger(
+			spec,
+			seeded.state,
+			deps({ runCommand: async () => ({ exitCode: 0, stdout: "v2", stderr: "" }) }),
+			"/repo",
+		);
+		expect(changed.changed).toBe(true);
+	});
+
+	test("http: status or body change fires; fetch failure does not", async () => {
+		const spec: WatchSpec = { kind: "http", url: "https://example.com/health" };
+		const seeded = await checkWatchTrigger(spec, undefined, deps(), "/repo");
+		const steady = await checkWatchTrigger(spec, seeded.state, deps(), "/repo");
+		expect(steady.changed).toBe(false);
+		const moved = await checkWatchTrigger(
+			spec,
+			seeded.state,
+			deps({ fetchHttp: async () => ({ status: 500, body: "ok" }) }),
+			"/repo",
+		);
+		expect(moved.changed).toBe(true);
+		const failed = await checkWatchTrigger(
+			spec,
+			seeded.state,
+			deps({
+				fetchHttp: async () => {
+					throw new Error("ECONNREFUSED");
+				},
+			}),
+			"/repo",
+		);
+		expect(failed.changed).toBe(false);
+		expect(failed.error).toContain("ECONNREFUSED");
 	});
 });

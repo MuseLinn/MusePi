@@ -20,9 +20,10 @@ import sys
 
 # Job → the surface whose flag decides whether skipping it is legitimate.
 SURFACE = {
-    "rust_validate": "rust",
     "rust_platform_check": "rust",
-    "native_addons_x64": "native",
+    # Merged validate+addon job: legitimately skipped only when none of its
+    # surfaces changed.
+    "native_addons_x64": ("native", "engine", "gui", "tui", "rust"),
     "native_addons_arm": "native",
     "native_addons_musl": "native",
     "native_addons_win": "native",

@@ -5,6 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { t } from "@musepi/client-core";
 import { dismissActionToast, getToasts } from "@musepi/client-core/src/lib/action-toast";
+import { peekAgentRoleSeed } from "@musepi/client-core/src/lib/agent-role";
 import { identityFromImport } from "@musepi/client-core/src/lib/bot-identity";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { type BotChoiceOption, BotChoicePicker } from "@musepi/client-ui-agents/src/client/model-picker";
@@ -35,6 +36,7 @@ import BotLanePanel, {
 	tiledBots,
 } from "../src/plugins/bot-lane/panel";
 import { pinRoom } from "../src/plugins/bot-lane/room-flags";
+import { RoutineList } from "../src/plugins/bot-lane/routines";
 import { BotSettingsDialog } from "../src/plugins/bot-lane/settings";
 
 /**
@@ -1016,6 +1018,18 @@ describe("BotLanePanel main bot landing", () => {
 	});
 });
 
+describe("bot chat role seeding", () => {
+	it("startBotChat seeds the bot lane before the shell switches sessions", async () => {
+		// The panel's open/create doors mint the session themselves; without
+		// the seed the first frame reads the coder fallback (workbench
+		// chrome) until the session.list row lands.
+		const rpc = { request: async () => ({ sessionId: "s-seed-1" }) };
+		const sessionId = await startBotChat(rpc as never, "bot-1");
+		expect(sessionId).toBe("s-seed-1");
+		expect(peekAgentRoleSeed("s-seed-1")).toEqual({ id: "bot", ownerId: "bot-1" });
+	});
+});
+
 describe("BotLanePanel drag", () => {
 	/** A `DataTransfer` stand-in: the panel reads `types`, calls `setData` on the
 	 *  source and the zone reads the id back. happy-dom's `DragEvent` drops the
@@ -1080,6 +1094,33 @@ describe("BotLanePanel drag", () => {
 			method: "bot.flags",
 			params: { id: "b", pinned: false },
 		});
+	});
+
+	it("the main bot's tile is not draggable (it always sits in the tile row)", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return method === "bot.list"
+					? [fullIdentity({ id: "chief", main: true }), fullIdentity({ id: "a" })]
+					: { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const tiles = container.querySelector<HTMLElement>("[data-bot-zone='tiles']")!;
+		const listZone = container.querySelector<HTMLElement>("[data-bot-zone='list']")!;
+		const chiefTile = tiles.querySelector<HTMLElement>("[data-bot-id='chief']")!;
+		// dragProps withholds `draggable` from the main bot: pinning is
+		// meaningless for a bot the tile row always carries, so no drag can
+		// start from its tile (dropPinChange refuses it in both zones too).
+		expect(chiefTile.draggable).not.toBe(true);
+		expect(chiefTile.getAttribute("draggable")).toBeNull();
+		const out = transfer();
+		await act(async () => chiefTile.dispatchEvent(drag("dragstart", out)));
+		await flush(2);
+		await act(async () => listZone.dispatchEvent(drag("drop", out)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([]);
 	});
 
 	it("keeps the ghost preview until the pin write lands, so the row never re-centres twice", async () => {
@@ -1406,6 +1447,9 @@ describe("BotSettingsDialog", () => {
 			t("agents.botsFieldModel"),
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
+			// Code mode is the lane-policy exception, shown to existing bots
+			// only (creation asks identity, not restrictions).
+			t("agents.botCodeModeSection"),
 			t("agents.botsPersona"),
 			// What the bot remembers: the reference's Memory panel, read-only
 			// because the bot is the writer.
@@ -1431,8 +1475,8 @@ describe("BotSettingsDialog", () => {
 		// the identity's stored value, which is the whole point — a bot's model is
 		// a catalog identity, so the field must not accept a typed spelling.
 		const pickers = [...container.ownerDocument.querySelectorAll<HTMLElement>("[data-bot-picker]")];
-		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset"]);
-		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset"]);
+		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset", "codeMode"]);
+		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", ""]);
 	});
 
 	it("keeps look editing off the settings form and uses the shared field language", async () => {
@@ -1591,6 +1635,178 @@ describe("BotSettingsDialog", () => {
 		);
 		expect(cancel?.classList.contains("gui-btn")).toBe(true);
 		expect(cancel?.classList.contains("gui-btn-primary")).toBe(false);
+	});
+
+	it("code mode echoes an absent pin as Follow (global default)", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return fullIdentity({ id: "marvin" });
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
+			</PromptProvider>,
+		);
+		const trigger = document.querySelector<HTMLElement>("[data-bot-picker='codeMode']")!;
+		expect(trigger !== null).toBe(true);
+		// value "" 是 picker 的 inherit 语义：字段缺席、跟随全局。
+		expect(trigger.dataset.botPickerValue).toBe("");
+		expect(trigger.textContent).toContain(t("agents.botCodeModeDefault"));
+	});
+
+	it("code mode echoes a legacy true pin as Hybrid", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return fullIdentity({ id: "marvin" });
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={
+						{ ...fullIdentity({ id: "marvin" }), codeMode: true as unknown as BotIdentity["codeMode"] } as never
+					}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		const trigger = document.querySelector<HTMLElement>("[data-bot-picker='codeMode']")!;
+		// store 迁移规则 true→hybrid：旧盘面布尔回显混合，不是笼统的「开」。
+		expect(trigger.dataset.botPickerValue).toBe("hybrid");
+		expect(trigger.textContent).toContain(t("agents.botCodeModeHybrid"));
+	});
+
+	for (const tier of ["off", "hybrid", "script", "code-only"] as const) {
+		it(`code mode writes the "${tier}" tier verbatim`, async () => {
+			const calls: Array<{ method: string; params: unknown }> = [];
+			const rpc = {
+				request: async (method: string, params: unknown) => {
+					calls.push({ method, params });
+					if (method === "bot.get") return fullIdentity({ id: "marvin" });
+					if (method === "models.listAvailable") return [];
+					if (method === "presets.list") return { modes: [] };
+					return { ok: true };
+				},
+			};
+			await mount(
+				<PromptProvider>
+					<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
+				</PromptProvider>,
+			);
+			await click(document.querySelector<HTMLElement>("[data-bot-picker='codeMode']")!);
+			await flush(4);
+			const row = document.querySelector<HTMLElement>(`[data-bot-picker-row][data-bot-picker-value='${tier}']`);
+			expect(row !== null).toBe(true);
+			await click(row!);
+			await flush(4);
+			const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+				button => button.textContent?.trim() === t("settings.confirm"),
+			)!;
+			expect((save as HTMLButtonElement).disabled).toBe(false);
+			await click(save);
+			await flush(6);
+			const upsert = calls.find(call => call.method === "bot.upsert");
+			expect(upsert).toBeTruthy();
+			// 显式档位（含 off）原样落盘：off 是对冲全局的 pin，不是删字段。
+			expect((upsert!.params as Record<string, unknown>).codeMode).toBe(tier);
+		});
+	}
+
+	it("code mode back to following the global clears the pin", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return fullIdentity({ id: "marvin", codeMode: "script" });
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "marvin", codeMode: "script" })}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		await click(document.querySelector<HTMLElement>("[data-bot-picker='codeMode']")!);
+		await flush(4);
+		const inheritRow = document.querySelector<HTMLElement>("[data-bot-picker-kind='inherit']")!;
+		expect(inheritRow !== null).toBe(true);
+		await click(inheritRow);
+		await flush(4);
+		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+			button => button.textContent?.trim() === t("settings.confirm"),
+		)!;
+		await click(save);
+		await flush(6);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert).toBeTruthy();
+		// 跟随=删 pin：upsert 的 params 里没有 codeMode（store 读回即 undefined）。
+		expect(Object.hasOwn(upsert!.params, "codeMode")).toBe(false);
+	});
+
+	it("code mode menu lists all five tiers with descriptions, last row included", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return fullIdentity({ id: "marvin" });
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
+			</PromptProvider>,
+		);
+		await click(document.querySelector<HTMLElement>("[data-bot-picker='codeMode']")!);
+		await flush(4);
+		const rows = [...document.querySelectorAll<HTMLElement>("[data-bot-picker-row]")];
+		// 继承行（跟随全局）+ 四档：五项全在，描述行不被渲染层吞掉。
+		expect(rows.map(r => r.dataset.botPickerValue)).toEqual(["", "off", "hybrid", "script", "code-only"]);
+		const descs = rows.map(r => r.querySelector(".gui-bot-picker-desc")?.textContent);
+		expect(descs).toEqual([
+			t("agents.botCodeModeDefaultDesc"),
+			t("agents.botCodeModeOffDesc"),
+			t("agents.botCodeModeHybridDesc"),
+			t("agents.botCodeModeScriptDesc"),
+			t("agents.botCodeModeCodeOnlyDesc"),
+		]);
+		// 面板走实底：不挂共享玻璃材质（透字来源），表面类在面板自身上。
+		const panel = document.querySelector<HTMLElement>(".gui-bot-picker-panel")!;
+		expect(panel !== null).toBe(true);
+		expect(panel.classList.contains("gui-liquid-glass")).toBe(false);
+	});
+});
+
+describe("bot routines new entry", () => {
+	it("draws the create jump only when the caller knows the owner", async () => {
+		let clicks = 0;
+		await mount(<RoutineList routines={[]} emptyHint="none yet" onNew={() => clicks++} />);
+		const button = document.querySelector<HTMLElement>("[data-routine-new]")!;
+		expect(button !== null).toBe(true);
+		expect(button.textContent).toContain(t("agents.botRoutinesNew"));
+		await click(button);
+		expect(clicks).toBe(1);
+	});
+
+	it("stays read-only without onNew (the room pane passes none)", async () => {
+		await mount(<RoutineList routines={[]} emptyHint="none yet" />);
+		expect(document.querySelector("[data-routine-new]") === null).toBe(true);
 	});
 });
 

@@ -909,12 +909,12 @@ export function SessionSidebar({
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
 	}, [collapsed]);
-	// Scheduled-task sessions get their own section (定时任务) instead of
+	// Scheduled-task sessions get their own section (例行任务) instead of
 	// cluttering the regular session flow. Pinned wins (pinned section
 	// owns them while pinned).
 	const cronNodes = searchedNodes.filter(n => n.entry.source === "cron" && !pinned.includes(n.entry.id));
 	const regularNodes = searchedNodes.filter(n => n.entry.source !== "cron" && !pinned.includes(n.entry.id));
-	/** Shared 定时任务 section block (used by groups + projects tabs). */
+	/** Shared 例行任务 section block (used by groups + projects tabs). */
 	const cronSection = (
 		<div className="mb-1.5">
 			<div className="gui-group-label flex items-center gap-1 px-2 pb-1 pt-2.5">

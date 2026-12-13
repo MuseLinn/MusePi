@@ -517,7 +517,7 @@ export const tools = {
 	"tools.publicInternetOnly": "Public internet only",
 	"tools.publicInternetOnlyDescription":
 		"Restrict browser navigation to public http/https: block localhost, private networks, and URLs with credentials, and re-check DNS before navigating (against DNS rebinding). Off by default — accessing local dev servers is a core feature.",
-	"tools.scheduledTasksCompleted": "Scheduled tasks completed",
+	"tools.scheduledTasksCompleted": "Routines completed",
 	"tools.extensionsSettings":
 		"Manage skills, rules, MCP servers, context files, and other capabilities in one place (consistent with TUI /extensions)",
 	"tools.subagentsSettings": "Currently running subagents",
@@ -820,6 +820,19 @@ export const tools = {
 	"tools.extPluginComponentsDesc":
 		"Components can be toggled independently only while their parent plugin is active: tool components leave the agent tool set; voice-engine components leave the model catalog and the dictation/readback paths; terminal-backend components leave the provider resolution chain; file-backend components remove their tool families from the tool set and stop the index scan.",
 	"tools.extComponentCount": "components ×{count}",
+	"tools.extComponentsSummary": "{total} total · {running} running · {stopped} stopped",
+	"ext builtin computer component computer-service": "Computer service",
+	"ext builtin computer component computer-service desc":
+		"Tool registration plus the supervisor/worker pair that executes desktop scripts. The package switch above is this component's switch.",
+	"ext builtin computer component computer-backend": "Native desktop backend",
+	"ext builtin computer component computer-backend desc":
+		"pi-natives desktop backend (screenshots, background input, accessibility).",
+	"ext builtin computer component computer-preview": "Desktop preview",
+	"ext builtin computer component computer-preview desc":
+		"Picture-in-picture desktop preview (ComputerViewerPip and its bypass frames).",
+	"ext builtin computer component computer-glow": "Screen glow overlay",
+	"ext builtin computer component computer-glow desc":
+		"Full-screen glow overlay chain (target outline, virtual pointer, status badge).",
 	"tools.extComponentDenied": "Disabled via component denylist",
 	"tools.extComponentParentDisabled":
 		"Parent plugin is off; the component selection is preserved and resumes when the parent is enabled.",
@@ -1463,7 +1476,7 @@ export const tools = {
 	"browser local only hint": "browser local only hint",
 	"public internet only": "public internet only",
 	"public internet only description": "public internet only description",
-	"scheduled tasks completed": "scheduled tasks completed",
+	"scheduled tasks completed": "routines completed",
 	"extensions settings": "extensions settings",
 	"subagents settings": "subagents settings",
 	"no plugins loaded": "no plugins loaded",
@@ -2202,6 +2215,9 @@ export const tools = {
 	"tools.botPostingToNamed": "Posting to {name}",
 	"tools.botMessaging": "Messaging a bot",
 	"tools.botMessagingNamed": "To {name}",
+	"tools.botMessagedPrefix": "Messaged",
+	"tools.botReceivedPrefix": "Message from",
+	"tools.botReceivedSuffix": "",
 	"tools.botProfileReading": "Reading own profile",
 	"tools.botProfileRenamingTo": "Renaming to {name}",
 	"tools.botProfileUpdating": "Updating own profile",
@@ -2231,7 +2247,7 @@ export const tools = {
 	"tools.toolReportToolIssue": "Report tool issue",
 	"tools.toolResolve": "Resolve",
 	"tools.toolRetain": "Save memory",
-	"tools.toolScheduleTask": "Scheduled a task",
+	"tools.toolScheduleTask": "Scheduled a routine",
 	"tools.toolSearch": "Search content",
 	"tools.toolSelectTools": "Load tools",
 	"tools.toolTask": "Run subagent",

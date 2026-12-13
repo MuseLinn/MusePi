@@ -166,6 +166,9 @@ export interface AgentSessionConfig {
 	skillWarnings?: SkillWarning[];
 	/** Whether runtime reloads may rediscover disk-backed skills. */
 	skillsReloadable?: boolean;
+	/** Resolved code-mode tier (bot sessions): tiers the direct tool set
+	 *  and installs run_code. See session/session-tools.ts. */
+	codeMode?: import("../bots/store").BotCodeMode;
 	/** Custom TypeScript slash commands. */
 	customCommands?: LoadedCustomCommand[];
 	skillsSettings?: SkillsSettings;

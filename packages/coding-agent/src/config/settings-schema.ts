@@ -586,14 +586,29 @@ export const SETTINGS_SCHEMA = {
 		},
 	},
 	"bots.codeMode": {
-		type: "boolean",
-		default: false,
+		type: "enum",
+		values: ["off", "hybrid", "script", "code-only"] as const,
+		default: "off",
 		ui: {
 			tab: "model",
 			group: "Bots",
 			label: "Bot code mode (default)",
 			description:
-				"Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.",
+				"Default code-mode tier for bots that do not pin their own: off = bot-lane denylist applies; hybrid = full coding toolset plus the run_code script channel; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. Legacy boolean values migrate true→hybrid, false→off.",
+			options: [
+				{ value: "off", label: "Off", description: "Call tools directly, one by one" },
+				{
+					value: "hybrid",
+					label: "Hybrid",
+					description: "Direct calls alongside run_code; MCP tools run inside scripts",
+				},
+				{
+					value: "script",
+					label: "Script",
+					description: "Orchestrate tools via run_code; interactive tools stay direct",
+				},
+				{ value: "code-only", label: "Code only", description: "Every visible tool runs inside run_code" },
+			],
 		},
 	},
 	"advisor.enabled": {
@@ -4949,6 +4964,45 @@ export const SETTINGS_SCHEMA = {
 			label: "Screen Glow Indicator",
 			description:
 				"While the computer tool operates the host desktop, show a full-screen glow edge, status badge, and per-action target highlight on your displays so you always see what the agent is doing",
+		},
+	},
+
+	"computer.blockPreview": {
+		type: "boolean",
+		default: false,
+		ui: {
+			tab: "tools",
+			group: "Computer",
+			label: "Block Desktop Preview",
+			description:
+				"Computer-use plugin preference: never show the picture-in-picture desktop preview while the tool runs",
+			condition: "computerPluginEnabled",
+		},
+	},
+
+	"computer.blockAnimations": {
+		type: "boolean",
+		default: false,
+		ui: {
+			tab: "tools",
+			group: "Computer",
+			label: "Block Glow Animations",
+			description:
+				"Computer-use plugin preference: suppress the full-screen glow overlay. This sits under the Screen Glow Indicator master switch — either one off keeps the overlay hidden",
+			condition: "computerPluginEnabled",
+		},
+	},
+
+	"computer.blockSystemInput": {
+		type: "boolean",
+		default: false,
+		ui: {
+			tab: "tools",
+			group: "Computer",
+			label: "Block System Input",
+			description:
+				"Computer-use plugin preference: refuse actions that request foreground (system) input delivery instead of running them in the background",
+			condition: "computerPluginEnabled",
 		},
 	},
 

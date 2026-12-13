@@ -1952,7 +1952,8 @@
 	width: 210px;
 	height: 96px;
 	border-radius: var(--radius-lg);
-	border: 1px solid color-mix(in oklab, var(--color-accent) 60%, transparent);
+	/* Target outline parity with the live overlay (dsh cobalt 3px stroke). */
+	border: 3px solid rgb(42 102 217 / 0.9);
 	background: color-mix(in oklab, var(--color-surface) 88%, var(--color-surface-raised));
 	box-shadow: 0 6px 20px color-mix(in oklab, var(--color-accent) 22%, transparent), 0 0 0 3px color-mix(in oklab, var(--color-accent) 14%, transparent);
 	overflow: hidden;

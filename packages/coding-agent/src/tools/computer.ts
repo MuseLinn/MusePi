@@ -156,11 +156,14 @@ export class ComputerTool implements AgentTool<ComputerSchema, ComputerToolDetai
 		// A GUI update callback is the only viewer subscriber; without one (CLI
 		// runs) the worker never issues a preview capture. `computer.glow` and
 		// `computer.viewer` are independent: glow paints the host desktop,
-		// viewer paints the chat's picture-in-picture.
+		// viewer paints the chat's picture-in-picture. The plugin's
+		// `computer.blockPreview` preference vetoes the preview on top of the
+		// viewer setting.
 		const viewerEnabled =
 			this.session.viewerSurface === true &&
 			_onUpdate !== undefined &&
-			this.session.settings.get("computer.viewer") !== false;
+			this.session.settings.get("computer.viewer") !== false &&
+			this.session.settings.get("computer.blockPreview") !== true;
 		const snapshot: ComputerSessionSnapshot = {
 			cwd: this.session.cwd,
 			sessionId: this.session.getEvalSessionId?.() ?? this.session.getSessionId?.() ?? "computer",
@@ -173,6 +176,7 @@ export class ComputerTool implements AgentTool<ComputerSchema, ComputerToolDetai
 			display: this.session.settings.get("computer.display") ?? "all",
 			readOnly: !!params.read_only,
 			backgroundFallback: this.session.settings.get("computer.backgroundFallback") ?? "takeover",
+			blockSystemInput: this.session.settings.get("computer.blockSystemInput") === true,
 			applicationProvider: applicationProviders.providerName,
 			viewer: viewerEnabled,
 		};

@@ -474,57 +474,71 @@ function ModulePluginCard({
 	const name = builtinDisplayName(e);
 	const configCount = e.config?.length ?? 0;
 	const componentCount = e.components?.length ?? 0;
+	const [bannerFailed, setBannerFailed] = useState(false);
 	return (
-		<PluginHorizontalCard
-			name={name}
-			description={builtinDescription(e)}
-			icon={
-				<PluginIcon
-					name={name}
-					icon={e.icon ?? kindGlyph(e.kind)}
-					size={26}
-					status={
-						e.loadError ? "error" : e.state === "active" ? "active" : e.state === "shadowed" ? "shadowed" : "off"
-					}
-				/>
-			}
-			tags={
-				<>
-					{e.experimental && (
-						<span className="gui-ext-item-tag gui-ext-item-tag--experimental">{t("tools.extExperimental")}</span>
-					)}
-					{detail && e.presetOnly && <span className="gui-ext-item-tag">{t("tools.extPresetOnlyTag")}</span>}
-					{detail && e.readonly && <span className="gui-ext-item-tag">{t("tools.extReadonlyTag")}</span>}
-					{e.enabledInPresets && e.enabledInPresets.length > 0 && (
-						<span className="gui-ext-item-tag gui-ext-item-tag--preset">{t("tools.extPresetTag")}</span>
-					)}
-					<span className={`gui-ext-item-tag${e.loadError ? " gui-ext-item-tag--err" : ""}`}>
-						{pluginStateLabel(e)}
-					</span>
-					{detail && <span className="gui-ext-item-tag">{e.id}</span>}
-					{e.version && <span className="gui-ext-item-tag">{`v${e.version}`}</span>}
-					{detail && configCount > 0 && (
-						<span className="gui-ext-item-tag">{t("tools.extConfigCount", { count: configCount })}</span>
-					)}
-					{detail && componentCount > 0 && (
-						<span className="gui-ext-item-tag">{t("tools.extComponentCount", { count: componentCount })}</span>
-					)}
-				</>
-			}
-			actions={
-				!e.readonly && !readOnly ? (
-					<Switch
-						checked={e.state === "active"}
-						ariaLabel={`${e.state === "active" ? t("tools.disableSkill") : t("tools.enableSkill")} ${e.name}`}
-						size="sm"
-						disabled={!rpc || busy}
-						stopPropagation
-						onChange={() => onToggle(e)}
+		<>
+			{e.banner && !bannerFailed && (
+				<img className="gui-plugin-card-banner" src={e.banner} alt="" onError={() => setBannerFailed(true)} />
+			)}
+			<PluginHorizontalCard
+				name={name}
+				description={builtinDescription(e)}
+				icon={
+					<PluginIcon
+						name={name}
+						icon={e.icon ?? kindGlyph(e.kind)}
+						size={26}
+						status={
+							e.loadError
+								? "error"
+								: e.state === "active"
+									? "active"
+									: e.state === "shadowed"
+										? "shadowed"
+										: "off"
+						}
 					/>
-				) : undefined
-			}
-			onOpen={() => onOpen(e)}
-		/>
+				}
+				tags={
+					<>
+						{e.experimental && (
+							<span className="gui-ext-item-tag gui-ext-item-tag--experimental">
+								{t("tools.extExperimental")}
+							</span>
+						)}
+						{detail && e.presetOnly && <span className="gui-ext-item-tag">{t("tools.extPresetOnlyTag")}</span>}
+						{detail && e.readonly && <span className="gui-ext-item-tag">{t("tools.extReadonlyTag")}</span>}
+						{e.enabledInPresets && e.enabledInPresets.length > 0 && (
+							<span className="gui-ext-item-tag gui-ext-item-tag--preset">{t("tools.extPresetTag")}</span>
+						)}
+						<span className={`gui-ext-item-tag${e.loadError ? " gui-ext-item-tag--err" : ""}`}>
+							{pluginStateLabel(e)}
+						</span>
+						{detail && <span className="gui-ext-item-tag">{e.id}</span>}
+						{e.version && <span className="gui-ext-item-tag">{`v${e.version}`}</span>}
+						{detail && configCount > 0 && (
+							<span className="gui-ext-item-tag">{t("tools.extConfigCount", { count: configCount })}</span>
+						)}
+						{detail && componentCount > 0 && (
+							<span className="gui-ext-item-tag">{t("tools.extComponentCount", { count: componentCount })}</span>
+						)}
+					</>
+				}
+				actions={
+					!e.readonly && !readOnly ? (
+						<Switch
+							checked={e.state === "active"}
+							ariaLabel={`${e.state === "active" ? t("tools.disableSkill") : t("tools.enableSkill")} ${e.name}`}
+							size="sm"
+							disabled={!rpc || busy}
+							stopPropagation
+							onChange={() => onToggle(e)}
+						/>
+					) : undefined
+				}
+				onOpen={() => onOpen(e)}
+			/>
+		</>
 	);
 }
 

@@ -1106,6 +1106,13 @@
         "@musepi/pi-utils": "workspace:*",
       },
     },
+    "packages/coding-agent/src/plugins/web/feishu-cli": {
+      "name": "musepi-feishu-cli",
+      "version": "0.8.0",
+      "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
+      },
+    },
     "packages/coding-agent/src/plugins/web/mcp-client": {
       "name": "musepi-mcp-client",
       "version": "0.8.0",
@@ -3981,6 +3988,8 @@
     "musepi-design-guidance": ["musepi-design-guidance@workspace:packages/coding-agent/src/plugins/prompt/design-guidance"],
 
     "musepi-desktop-shell": ["musepi-desktop-shell@workspace:packages/coding-agent/src/plugins/host/desktop-shell"],
+
+    "musepi-feishu-cli": ["musepi-feishu-cli@workspace:packages/coding-agent/src/plugins/web/feishu-cli"],
 
     "musepi-file-tools": ["musepi-file-tools@workspace:packages/coding-agent/src/plugins/fs/file-tools"],
 

@@ -19,7 +19,7 @@ function task(over: Partial<CronTask> = {}): CronTask {
 		id: "cron-1",
 		name: "nightly tests",
 		enabled: true,
-		schedule: { kind: "daily", time: "22:00" },
+		triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "22:00" } }],
 		prompt: "run the test suite",
 		cwd: "/proj",
 		state: { createdAt: Date.now(), nextRunAt: Date.now() + 3600_000 },
@@ -35,9 +35,15 @@ function fakeHandle(over: Partial<ScheduledTaskHandle> = {}): {
 	const handle: ScheduledTaskHandle = {
 		upsert: async input => {
 			calls.push(input as unknown as Record<string, unknown>);
-			return task({ name: input.name, schedule: input.schedule });
+			return task({
+				name: input.name,
+				...(input.triggers ? { triggers: input.triggers } : {}),
+				...(input.schedule ? { triggers: [{ kind: "schedule" as const, schedule: input.schedule }] } : {}),
+			});
 		},
 		list: async () => [task()],
+		toggle: async (id, enabled) => task({ id, enabled: enabled ?? false }),
+		runNow: async id => task({ id }),
 		defaultCwd: () => "/proj",
 		...over,
 	};
@@ -162,7 +168,9 @@ describe("schedule_task tool", () => {
 			ctxWith(handle) as never,
 		);
 		expect((result as { isError?: boolean }).isError).toBe(true);
-		expect(textOf(result as never)).toContain("daily schedule needs a time");
+		// The tool layer parses triggers before the handle is consulted, so
+		// the rejection surfaces with the daemon validator's own wording.
+		expect(textOf(result as never)).toContain("daily schedule needs time(s)");
 	});
 
 	test("lists existing tasks", async () => {
@@ -188,6 +196,82 @@ describe("schedule_task tool", () => {
 		const approval = scheduleTaskTool.approval as unknown as (args: unknown) => { tier?: string } | undefined;
 		expect(approval({ action: "list" })).toMatchObject({ tier: "read" });
 		expect(approval({ action: "create" })).toMatchObject({ tier: "write" });
+		// toggle/runNow arm unattended execution exactly like create.
+		expect(approval({ action: "toggle" })).toMatchObject({ tier: "write" });
+		expect(approval({ action: "runNow" })).toMatchObject({ tier: "write" });
+	});
+
+	test("toggle flips state through the handle", async () => {
+		const { handle, calls } = fakeHandle();
+		const toggled: string[] = [];
+		handle.toggle = async (id, enabled) => {
+			toggled.push(`${id}:${String(enabled)}`);
+			return task({ id, enabled: enabled ?? false });
+		};
+		const result = await scheduleTaskTool.execute(
+			"t7",
+			{ action: "toggle", id: "cron-1" } as never,
+			undefined,
+			ctxWith(handle) as never,
+		);
+		expect(toggled).toEqual(["cron-1:undefined"]);
+		expect(textOf(result as never)).toContain("disabled");
+		expect(calls.length).toBe(0);
+	});
+
+	test("runNow triggers through the handle", async () => {
+		const { handle } = fakeHandle();
+		const ran: string[] = [];
+		handle.runNow = async id => {
+			ran.push(id);
+			return task({ id });
+		};
+		const result = await scheduleTaskTool.execute(
+			"t8",
+			{ action: "runNow", id: "cron-1" } as never,
+			undefined,
+			ctxWith(handle) as never,
+		);
+		expect(ran).toEqual(["cron-1"]);
+		expect(textOf(result as never)).toContain("triggered now");
+	});
+
+	test("endsAt ISO string is converted and botId passes through", async () => {
+		const { handle, calls } = fakeHandle();
+		await scheduleTaskTool.execute(
+			"t9",
+			{
+				action: "create",
+				name: "Bounded",
+				prompt: "run",
+				schedule: { kind: "daily", time: "22:00" },
+				endsAt: "2026-12-31T23:59:59+08:00",
+				botId: "target-bot",
+				target: "new",
+			} as never,
+			undefined,
+			ctxWith(handle) as never,
+		);
+		expect(calls[0]?.endsAt).toBe(Date.parse("2026-12-31T23:59:59+08:00"));
+		expect(calls[0]?.botId).toBe("target-bot");
+	});
+
+	test("invalid endsAt is rejected before the handle", async () => {
+		const { handle, calls } = fakeHandle();
+		const result = await scheduleTaskTool.execute(
+			"t10",
+			{
+				action: "create",
+				name: "Bounded",
+				prompt: "run",
+				schedule: { kind: "daily", time: "22:00" },
+				endsAt: "not-a-date",
+			} as never,
+			undefined,
+			ctxWith(handle) as never,
+		);
+		expect((result as { isError?: boolean }).isError).toBe(true);
+		expect(calls.length).toBe(0);
 	});
 });
 

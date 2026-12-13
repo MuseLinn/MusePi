@@ -51,6 +51,7 @@ import { PresentTool } from "./present";
 import { ReadTool } from "./read";
 import { RequestLoginTool } from "./request-login";
 import { RequestSecretTool } from "./request-secret";
+import { RunCodeTool } from "./run-code";
 import { SecurityScanTool } from "./security-scan";
 import { SettingsTool } from "./settings";
 import {
@@ -109,6 +110,7 @@ export * from "./report-tool-issue";
 export * from "./request-secret";
 export * from "./resolve";
 export * from "./review";
+export * from "./run-code";
 export * from "./security-scan";
 export * from "./think";
 export * from "./todo";
@@ -134,6 +136,10 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	ask: AskTool.createIf,
 	debug: DebugTool.createIf,
 	eval: s => new EvalTool(s),
+	// Code-mode channel: only bot sessions whose resolved code mode is
+	// non-off carry the tier (threaded by the daemon host); every other
+	// session gets no run_code offer at all. See tools/run-code.ts.
+	run_code: s => (s.codeMode && s.codeMode !== "off" ? new RunCodeTool(s) : null),
 	github: GithubTool.createIf,
 	glob: s => new GlobTool(s, { rootPathAlias: true }),
 	grep: s => new GrepTool(s),

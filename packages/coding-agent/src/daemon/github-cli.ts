@@ -65,29 +65,97 @@ export function readGhToken(): { token: string; login?: string; email?: string; 
 }
 
 /**
- * cwd → remote host (bare, lowercase), cached per process. The default is
- * github.com — a repo with no origin (or a non-URL remote) behaves exactly
- * as before the host-aware token existed.
+ * cwd → origin { host, slug }: one `git remote get-url origin` probe, cached
+ * per process. The default host is github.com and slug is null — a repo with
+ * no origin (or a non-URL remote) behaves exactly as before the host-aware
+ * token existed, and the board picker falls back to the directory name.
  */
-const REMOTE_HOST_CACHE = new Map<string, string>();
-async function remoteHostFor(cwd: string): Promise<string> {
+export interface RemoteOrigin {
+	host: string;
+	/** `owner/repo` from the origin URL, or null when unparseable. */
+	slug: string | null;
+}
+
+/** Parse an origin URL into host + `owner/repo` slug (pure; unit-tested). */
+export function parseRemoteOrigin(url: string): RemoteOrigin {
+	const trimmed = url.trim();
+	const m =
+		/^https?:\/\/(?:[^@/]+@)?([^/]+)\/(.+)$/.exec(trimmed) ??
+		/^ssh:\/\/(?:[^@/]+@)?([^/]+)\/(.+)$/.exec(trimmed) ??
+		/^git@([^:]+):(.+)$/.exec(trimmed);
+	if (!m) return { host: "github.com", slug: null };
+	const host = normalizeGitHost(m[1] as string) || "github.com";
+	const segments = (m[2] as string)
+		.split("/")
+		.map(s => s.trim())
+		.filter(s => s !== "");
+	const owner = segments[0];
+	const repo = segments[1]?.replace(/\.git$/, "");
+	return { host, slug: owner && repo ? `${owner}/${repo}` : null };
+}
+
+const REMOTE_ORIGIN_CACHE = new Map<string, RemoteOrigin>();
+export async function remoteOriginFor(cwd: string): Promise<RemoteOrigin> {
 	const key = path.resolve(cwd);
-	const cached = REMOTE_HOST_CACHE.get(key);
+	const cached = REMOTE_ORIGIN_CACHE.get(key);
 	if (cached) return cached;
-	let host = "github.com";
+	let origin: RemoteOrigin = { host: "github.com", slug: null };
 	try {
 		const res = await runGit(key, ["remote", "get-url", "origin"], 5000);
-		if (res.exitCode === 0) {
-			const url = res.stdout.trim();
-			// https://host/owner/repo(.git) or git@host:owner/repo(.git)
-			const m = /^https?:\/\/([^/]+)\//.exec(url) ?? /^git@([^:]+):/.exec(url);
-			if (m) host = normalizeGitHost(m[1]) || "github.com";
-		}
+		if (res.exitCode === 0) origin = parseRemoteOrigin(res.stdout);
 	} catch {
 		// keep the github.com default — a detection failure must not break RPCs
 	}
-	REMOTE_HOST_CACHE.set(key, host);
-	return host;
+	REMOTE_ORIGIN_CACHE.set(key, origin);
+	return origin;
+}
+
+/** cwd → remote host (bare, lowercase). Kept for the token selection below. */
+async function remoteHostFor(cwd: string): Promise<string> {
+	return (await remoteOriginFor(cwd)).host;
+}
+
+/** `owner/repo` slug validation for the board's remote/aggregate modes:
+ *  a caller may name a repo that has no local checkout, and every gh call
+ *  then carries `--repo <slug>` instead of resolving from cwd. Anything
+ *  that is not exactly one `owner/repo` pair is ignored. */
+export function validRepoSlug(value: unknown): string | null {
+	if (typeof value !== "string") return null;
+	const slug = value.trim();
+	// GitHub login charset for the owner; repo names may carry dots/underscores
+	// but "." and ".." alone are path segments, never repo names.
+	const m = /^([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9._-]+)$/.exec(slug);
+	if (!m) return null;
+	if (m[2] === "." || m[2] === "..") return null;
+	return slug;
+}
+
+export interface RepoListRow {
+	slug: string;
+	updatedAt: string;
+	url: string;
+}
+
+/** Parse `gh repo list --json nameWithOwner,updatedAt,url` output (pure;
+ *  unit-tested). Rows whose nameWithOwner is not a valid slug drop out;
+ *  non-array payloads parse to an empty list; invalid JSON throws so the
+ *  caller can fail-soft with a readable error. */
+export function parseRepoList(stdout: string): RepoListRow[] {
+	const parsed: unknown = JSON.parse(stdout);
+	if (!Array.isArray(parsed)) return [];
+	const rows: RepoListRow[] = [];
+	for (const row of parsed) {
+		if (typeof row !== "object" || row === null) continue;
+		const record = row as { nameWithOwner?: unknown; updatedAt?: unknown; url?: unknown };
+		const slug = validRepoSlug(record.nameWithOwner);
+		if (!slug) continue;
+		rows.push({
+			slug,
+			updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : "",
+			url: typeof record.url === "string" ? record.url : "",
+		});
+	}
+	return rows;
 }
 
 /** Spawn `gh` with the account token chosen for the repo's remote host.

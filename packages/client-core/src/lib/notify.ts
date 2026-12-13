@@ -373,7 +373,7 @@ export function dispatchNotification(
  * read as "app". The note built by `scheduled-note.ts` carries the task's name,
  * what the run said, and the conversation it landed in, and groups by task.
  *
- * It has its own switch (Settings → 通知与音效 → 定时任务) because a routine
+ * It has its own switch (Settings → 通知与音效 → 例行任务) because a routine
  * firing every hour is a different promise from a chat turn finishing. The
  * switch gates the note; the sound follows the outcome.
  */

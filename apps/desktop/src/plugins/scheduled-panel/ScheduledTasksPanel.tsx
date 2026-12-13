@@ -208,7 +208,11 @@ export function ScheduledTasksPanel({
 									<span className="gui-side-panel-row-label">
 										{task.name || t("settings.scheduledUntitled")}
 									</span>
-									{!task.enabled && <Icon name="pause" className="gui-side-panel-row-meta h-3 w-3 shrink-0" />}
+									{task.endsAt !== undefined && Date.now() > task.endsAt ? (
+										<span className="gui-side-panel-row-ended">{t("settings.scheduledEnded")}</span>
+									) : !task.enabled ? (
+										<Icon name="pause" className="gui-side-panel-row-meta h-3 w-3 shrink-0" />
+									) : null}
 								</button>
 							))}
 						</div>

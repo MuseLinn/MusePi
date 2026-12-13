@@ -280,13 +280,20 @@ describe("connector catalog", () => {
 		expect(bundled.length).toBeGreaterThan(0);
 		expect(warnings).toEqual([]);
 		for (const entry of bundled) {
-			// A bundled row is a remote endpoint or a pinned local command; a CLI
-			// package arrives through a package or the user's index instead.
-			// A missing server would otherwise slide through `toContain` as undefined.
+			// A bundled row is a remote endpoint, a pinned local command, or a
+			// managed CLI account row (feishu-cli: pinned package + account ops,
+			// no MCP server behind it). A row with neither server nor CLI spec
+			// would otherwise slide through `toContain` as undefined.
 			const serverType = entry.server?.type;
-			expect(serverType === "http" || serverType === "stdio").toBe(true);
+			expect(serverType === "http" || serverType === "stdio" || entry.cli !== undefined).toBe(true);
 			expect(entry.description.length).toBeGreaterThan(0);
 			if (entry.auth.mode === "token") expect(entry.tokenSchema).toBeDefined();
+			// An account row installs a pinned binary: its package version must
+			// be named, never resolved to latest at prepare time.
+			if (entry.cli?.account) {
+				expect(entry.cli.account.packageName.length).toBeGreaterThan(0);
+				expect(entry.cli.account.version).not.toContain("latest");
+			}
 		}
 		expect(bundled.filter(entry => entry.featured === true).length).toBeGreaterThan(0);
 	});

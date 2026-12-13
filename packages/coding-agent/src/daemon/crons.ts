@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve as resolvePath } from "node:path";
 import { getConfigRootDir } from "@musepi/pi-utils";
 
 /**
@@ -46,6 +47,36 @@ export interface CronSchedule {
 }
 
 export type CronStatus = "idle" | "running" | "success" | "error";
+
+/**
+ * What a watch trigger watches. `files` fingerprints name+size+mtime per
+ * path; `command` fingerprints stdout of a shell_command run in the task
+ * cwd; `http` fingerprints status+body hash of a credential-free HTTPS GET.
+ */
+export type WatchSpec =
+	| { kind: "files"; paths: string[] }
+	| { kind: "command"; command: string; cwd?: string }
+	| { kind: "http"; url: string };
+
+/**
+ * One way a task can fire. A task carries at least one trigger; schedule and
+ * watch triggers combine with OR semantics (any firing runs the task once).
+ * The chat/git/webhook sources are a later batch — no variants are reserved
+ * for them here, so the UI cannot advertise a source that cannot fire.
+ */
+export type ScheduleTrigger =
+	| { kind: "schedule"; schedule: CronSchedule }
+	| {
+			kind: "watch";
+			watch: WatchSpec;
+			/** Check interval in minutes (clamped 5..1440, default 15). */
+			everyMinutes: number;
+			/** True = watch-fired runs record NO change description in the run
+			 *  note (the run still happens). Default/recorded when absent.
+			 *  Renamed from the first-batch `loud` (loud:false meant the same);
+			 *  the parse layer still maps a stored `loud:false`. */
+			suppressNote?: boolean;
+	  };
 
 /**
  * The destination a task resolves to, reading an older record through the
@@ -124,7 +155,14 @@ export interface CronTask {
 	id: string;
 	name: string;
 	enabled: boolean;
-	schedule: CronSchedule;
+	/** At least one trigger (required). Replaces the legacy single
+	 *  `schedule` field, which migration wraps as one schedule trigger and
+	 *  writes back only in this form. */
+	triggers: ScheduleTrigger[];
+	/** Stop firing after this epoch-ms instant. Once the clock passes it the
+	 *  task is ended: nextRunAt clears and summaries mark it 已结束, distinct
+	 *  from disabled (已暂停). */
+	endsAt?: number;
 	prompt: string;
 	cwd: string;
 	/** Task-level model id; unset → session default. */
@@ -157,8 +195,23 @@ export interface CronTask {
 		/** The headline of the most recent run, so the task list can show what a
 		 *  routine last said without opening its conversation. */
 		lastResult?: string;
+		/** Next run across all schedule-type triggers (watch triggers have no
+		 * computable next time — they check on their own interval). */
 		nextRunAt?: number;
+		/** Per-watch-trigger check state, keyed by `watchKey(spec)`. */
+		watch?: Record<string, WatchCheckState>;
 	};
+}
+
+/** Persisted check state for one watch trigger. */
+export interface WatchCheckState {
+	/** Opaque fingerprint of the last observed value (command stdout hash
+	 *  or http status+body hash); absent for files fingerprints. */
+	fingerprint?: string;
+	/** files watch: per-path size+mtime as last observed. */
+	files?: Record<string, { size: number; mtimeMs: number }>;
+	lastCheckedAt?: number;
+	lastError?: string;
 }
 
 export interface CronRun {
@@ -172,9 +225,139 @@ export interface CronRun {
 	/** What the run last said, capped. The note's body is this; the conversation
 	 *  keeps the whole turn. Absent when the turn ended on a tool call. */
 	summary?: string;
+	/** Which trigger fired this run: `schedule:<kind>` or `watch:<subkind>`. */
+	trigger?: string;
+	/** Watch runs: what was observed to change. */
+	note?: string;
 }
 
 const MAX_PROMPT = 20_000;
+
+/** Watch check floor/ceiling in minutes (spec clamp); default cadence. */
+export const WATCH_EVERY_MIN = 5;
+export const WATCH_EVERY_MAX = 1440;
+export const WATCH_EVERY_DEFAULT = 15;
+/** Watch files paths cap (spec): more paths than this do not survive sanitize. */
+export const WATCH_MAX_PATHS = 20;
+
+export function clampWatchEveryMinutes(value: unknown): number {
+	const n = typeof value === "number" && Number.isFinite(value) ? Math.round(value) : WATCH_EVERY_DEFAULT;
+	return Math.min(WATCH_EVERY_MAX, Math.max(WATCH_EVERY_MIN, n));
+}
+
+/** Stable identity of one watch spec — the state-map key. Sanitized specs
+ *  are built in a fixed field order, so JSON is canonical here. */
+export function watchKey(spec: WatchSpec): string {
+	return JSON.stringify(spec);
+}
+
+type TriggerParse = { triggers: ScheduleTrigger[] } | { error: string };
+
+function sanitizeScheduleFields(schedule: Record<string, unknown>): CronSchedule {
+	const idle = schedule.idleWindow as Record<string, unknown> | undefined;
+	return {
+		kind: schedule.kind as CronSchedule["kind"],
+		time: typeof schedule.time === "string" ? schedule.time : undefined,
+		times: Array.isArray(schedule.times)
+			? schedule.times.filter((x): x is string => typeof x === "string")
+			: undefined,
+		date: typeof schedule.date === "string" ? schedule.date : undefined,
+		weekdays: Array.isArray(schedule.weekdays)
+			? schedule.weekdays.filter((d): d is number => typeof d === "number")
+			: undefined,
+		dayOfMonth: typeof schedule.dayOfMonth === "number" ? schedule.dayOfMonth : undefined,
+		cron: typeof schedule.cron === "string" ? schedule.cron : undefined,
+		idleWindow:
+			idle && typeof idle.start === "string" && typeof idle.end === "string"
+				? { start: idle.start, end: idle.end }
+				: undefined,
+		timezone: typeof schedule.timezone === "string" ? schedule.timezone : undefined,
+	};
+}
+
+function parseWatchSpec(raw: unknown): { spec: WatchSpec } | { error: string } {
+	if (!raw || typeof raw !== "object") return { error: "watch trigger needs a watch object" };
+	const w = raw as Record<string, unknown>;
+	if (w.kind === "files") {
+		const paths = Array.isArray(w.paths)
+			? w.paths.filter((p): p is string => typeof p === "string" && p.trim() !== "").slice(0, WATCH_MAX_PATHS)
+			: [];
+		if (paths.length === 0) return { error: "files watch needs at least one path" };
+		return { spec: { kind: "files", paths } };
+	}
+	if (w.kind === "command") {
+		if (typeof w.command !== "string" || !w.command.trim())
+			return { error: "command watch needs a non-empty command" };
+		return {
+			spec: {
+				kind: "command",
+				command: w.command,
+				...(typeof w.cwd === "string" && w.cwd.trim() ? { cwd: w.cwd } : {}),
+			},
+		};
+	}
+	if (w.kind === "http") {
+		if (typeof w.url !== "string") return { error: "http watch needs a url" };
+		let url: URL;
+		try {
+			url = new URL(w.url);
+		} catch {
+			return { error: `http watch url is not a URL: ${w.url}` };
+		}
+		if (url.protocol !== "https:") return { error: "http watch requires an https URL" };
+		if (url.username || url.password) return { error: "http watch URL must not carry credentials" };
+		return { spec: { kind: "http", url: url.toString() } };
+	}
+	return { error: `unknown watch kind "${String(w.kind)}" (expected files | command | http)` };
+}
+
+/**
+ * Parse + validate a trigger list from any caller shape. Legacy records
+ * carry a bare `schedule`; those wrap into one schedule trigger. Anything
+ * malformed fails the whole list with a readable error — sanitize drops the
+ * task, upsert rejects the write; a partially-valid task never persists.
+ */
+export function parseCronTriggers(rawTriggers: unknown, legacySchedule?: unknown): TriggerParse {
+	const list: unknown[] | null = Array.isArray(rawTriggers)
+		? rawTriggers
+		: legacySchedule !== undefined && legacySchedule !== null
+			? [{ kind: "schedule", schedule: legacySchedule }]
+			: null;
+	if (!list || list.length === 0) return { error: "at least one trigger is required" };
+	const triggers: ScheduleTrigger[] = [];
+	for (const item of list) {
+		if (!item || typeof item !== "object") return { error: "each trigger must be an object" };
+		const t = item as Record<string, unknown>;
+		if (t.kind === "schedule") {
+			const rawSchedule = (t.schedule ?? {}) as Record<string, unknown>;
+			const check = validateCronSchedule(rawSchedule);
+			if (!check.ok) return { error: check.error ?? "invalid schedule trigger" };
+			triggers.push({ kind: "schedule", schedule: sanitizeScheduleFields(rawSchedule) });
+			continue;
+		}
+		if (t.kind === "watch") {
+			const parsed = parseWatchSpec(t.watch);
+			if ("error" in parsed) return { error: parsed.error };
+			triggers.push({
+				kind: "watch",
+				watch: parsed.spec,
+				everyMinutes: clampWatchEveryMinutes(t.everyMinutes),
+				// Compat: first-batch `loud:false` meant "don't note" — the
+				// same fact the renamed suppressNote:true now states.
+				...(t.suppressNote === true || t.loud === false ? { suppressNote: true as const } : {}),
+			});
+			continue;
+		}
+		return { error: `unknown trigger kind "${String(t.kind)}" (expected schedule | watch)` };
+	}
+	// once rule: a one-off schedule trigger may not sit beside a second
+	// schedule-type trigger (watch triggers may still coexist).
+	const scheduleTriggers = triggers.filter(t => t.kind === "schedule");
+	if (scheduleTriggers.length > 1 && scheduleTriggers.some(t => t.schedule.kind === "once")) {
+		return { error: "a once schedule cannot be combined with another schedule trigger" };
+	}
+	return { triggers };
+}
 
 /** Config-root subdir for one cron file, resolved on every call so a
  *  relocated data root (PI_CONFIG_DIR, XDG, test isolation) is honored. */
@@ -200,7 +383,13 @@ export function loadCronTasks(): CronTask[] {
 }
 
 export function saveCronTasks(tasks: CronTask[]): void {
-	writeFileSync(cronStoragePath(), JSON.stringify({ tasks }, null, 2), "utf8");
+	// Write-back convergence: only `triggers` persists; a stray legacy
+	// `schedule` key on an in-memory object never reaches disk again.
+	const persistable = tasks.map(task => {
+		const { schedule: _legacy, ...rest } = task as CronTask & { schedule?: unknown };
+		return rest;
+	});
+	writeFileSync(cronStoragePath(), JSON.stringify({ tasks: persistable }, null, 2), "utf8");
 }
 
 /** Persist run history (bounded): crons.runs.json, newest 100 runs. */
@@ -224,27 +413,32 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 	if (!t || typeof t !== "object") return null;
 	const o = t as Record<string, unknown>;
 	if (typeof o.id !== "string" || typeof o.name !== "string" || typeof o.prompt !== "string") return null;
-	const schedule = (o.schedule ?? {}) as Record<string, unknown>;
-	const kind = schedule.kind;
-	if (typeof kind !== "string" || !["once", "daily", "weekly", "monthly", "cron"].includes(kind)) return null;
+	// Triggers are the persisted shape; a legacy bare `schedule` wraps into
+	// one schedule trigger on read and is never written back. Unknown
+	// trigger kinds drop the whole task (with a warning) rather than
+	// silently re-arming a different task than the record describes.
+	const parsed = parseCronTriggers(o.triggers, o.schedule);
+	if ("error" in parsed) {
+		console.warn(`[crons] dropping task ${o.id}: ${parsed.error}`);
+		return null;
+	}
+	// endsAt present-but-invalid drops the whole task (same rule as a bad
+	// trigger list): a silently ignored end bound would resurrect a routine
+	// the record meant to stop.
+	let endsAt: number | undefined;
+	if (o.endsAt !== undefined) {
+		if (typeof o.endsAt !== "number" || !Number.isFinite(o.endsAt) || o.endsAt <= 0) {
+			console.warn(`[crons] dropping task ${o.id}: invalid endsAt`);
+			return null;
+		}
+		endsAt = o.endsAt;
+	}
 	return {
 		id: o.id,
 		name: o.name,
 		enabled: o.enabled !== false,
-		schedule: {
-			kind: kind as CronSchedule["kind"],
-			time: typeof schedule.time === "string" ? schedule.time : undefined,
-			times: Array.isArray(schedule.times)
-				? schedule.times.filter((x): x is string => typeof x === "string")
-				: undefined,
-			date: typeof schedule.date === "string" ? schedule.date : undefined,
-			weekdays: Array.isArray(schedule.weekdays)
-				? schedule.weekdays.filter((d): d is number => typeof d === "number")
-				: undefined,
-			dayOfMonth: typeof schedule.dayOfMonth === "number" ? schedule.dayOfMonth : undefined,
-			cron: typeof schedule.cron === "string" ? schedule.cron : undefined,
-			timezone: typeof schedule.timezone === "string" ? schedule.timezone : undefined,
-		},
+		triggers: parsed.triggers,
+		...(endsAt !== undefined ? { endsAt } : {}),
 		prompt: o.prompt,
 		cwd: typeof o.cwd === "string" ? o.cwd : process.cwd(),
 		model: typeof o.model === "string" && o.model ? o.model : undefined,
@@ -266,9 +460,36 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 				lastSessionId: typeof st.lastSessionId === "string" ? (st.lastSessionId as string) : undefined,
 				lastResult: typeof st.lastResult === "string" ? (st.lastResult as string) : undefined,
 				nextRunAt: typeof st.nextRunAt === "number" ? (st.nextRunAt as number) : undefined,
+				watch: sanitizeWatchState(st.watch),
 			};
 		})(),
 	};
+}
+
+function sanitizeWatchState(raw: unknown): Record<string, WatchCheckState> | undefined {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+	const out: Record<string, WatchCheckState> = {};
+	for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+		if (!value || typeof value !== "object") continue;
+		const w = value as Record<string, unknown>;
+		const entry: WatchCheckState = {};
+		if (typeof w.fingerprint === "string") entry.fingerprint = w.fingerprint;
+		if (typeof w.lastCheckedAt === "number") entry.lastCheckedAt = w.lastCheckedAt;
+		if (typeof w.lastError === "string") entry.lastError = w.lastError;
+		if (w.files && typeof w.files === "object" && !Array.isArray(w.files)) {
+			const files: Record<string, { size: number; mtimeMs: number }> = {};
+			for (const [path, fv] of Object.entries(w.files as Record<string, unknown>)) {
+				if (!fv || typeof fv !== "object") continue;
+				const f = fv as Record<string, unknown>;
+				if (typeof f.size === "number" && typeof f.mtimeMs === "number") {
+					files[path] = { size: f.size, mtimeMs: f.mtimeMs };
+				}
+			}
+			if (Object.keys(files).length > 0) entry.files = files;
+		}
+		out[key] = entry;
+	}
+	return Object.keys(out).length > 0 ? out : undefined;
 }
 
 export function validateCronSchedule(s: unknown): { ok: boolean; error?: string } {
@@ -329,7 +550,15 @@ export function validateCronTask(t: unknown): { ok: boolean; error?: string } {
 			return { ok: false, error: "target.createdSessionId must be a string" };
 		}
 	}
-	return validateCronSchedule(o.schedule);
+	// Triggers are the persisted shape; a caller still sending the legacy
+	// bare `schedule` is accepted and normalized at merge time (same
+	// migration as the read path), so older clients keep working.
+	const parsed = parseCronTriggers(o.triggers, o.schedule);
+	if ("error" in parsed) return { ok: false, error: parsed.error };
+	if (o.endsAt !== undefined && (typeof o.endsAt !== "number" || !Number.isFinite(o.endsAt) || o.endsAt <= 0)) {
+		return { ok: false, error: "endsAt must be a positive epoch-ms timestamp" };
+	}
+	return { ok: true };
 }
 
 /**
@@ -340,6 +569,13 @@ export function validateCronTask(t: unknown): { ok: boolean; error?: string } {
  * recomputed from `now` (cleared when disabled).
  */
 export function mergeCronTask(existing: CronTask | undefined, t: CronTask, now: number, defaultCwd: string): CronTask {
+	// Normalize the incoming trigger list (legacy bare `schedule` wraps into
+	// one schedule trigger; invalid input was already rejected by
+	// validateCronTask upstream, so a parse failure here keeps the stored
+	// triggers rather than arming an empty task).
+	const incoming = t as CronTask & { schedule?: unknown };
+	const parsedIncoming = parseCronTriggers(incoming.triggers, incoming.schedule);
+	const incomingTriggers = "triggers" in parsedIncoming ? parsedIncoming.triggers : undefined;
 	const merged: CronTask = existing
 		? { ...existing, ...t, state: { ...existing.state, ...t.state } }
 		: {
@@ -349,7 +585,8 @@ export function mergeCronTask(existing: CronTask | undefined, t: CronTask, now: 
 				id: t.id && /^[a-z0-9_-]+$/i.test(t.id) ? t.id : `cron-${now.toString(36)}`,
 				name: t.name,
 				enabled: t.enabled !== false,
-				schedule: t.schedule,
+				triggers: incomingTriggers ?? [],
+				endsAt: t.endsAt,
 				prompt: t.prompt,
 				cwd: t.cwd || defaultCwd,
 				model: t.model,
@@ -367,6 +604,11 @@ export function mergeCronTask(existing: CronTask | undefined, t: CronTask, now: 
 				silent: t.silent === true ? true : undefined,
 				state: { ...t.state, createdAt: now },
 			};
+	if (incomingTriggers) merged.triggers = incomingTriggers;
+	else if (existing) merged.triggers = existing.triggers;
+	// Write-back convergence: a legacy `schedule` key carried in by the
+	// spread above never survives a merge.
+	delete (merged as { schedule?: unknown }).schedule;
 	merged.state.nextRunAt = merged.enabled ? (computeNextRun(merged, now) ?? undefined) : undefined;
 	return merged;
 }
@@ -487,13 +729,26 @@ function calendarDay(anchor: CalendarDay, i: number): CalendarDay {
 
 /* ── Next-run computation ───────────────────────────────────────────── */
 
-/** Next run (epoch ms) after `from`; null when the schedule never fires again. */
-export function computeNextRun(task: Pick<CronTask, "schedule">, from: number): number | null {
-	// Defer a raw due run into the task's idle window (闲时任务) — the
-	// constraint applies to every schedule kind uniformly.
-	const raw = computeNextRunRaw(task.schedule, from);
-	if (raw === null) return null;
-	return constrainToIdleWindow(raw, task.schedule.idleWindow, from, task.schedule.timezone);
+/** Next run (epoch ms) after `from` across every schedule-type trigger;
+ *  null when none of them ever fires again. Watch triggers carry no
+ *  computable next time and never contribute. */
+export function computeNextRun(task: Pick<CronTask, "triggers" | "endsAt">, from: number): number | null {
+	let best: number | null = null;
+	for (const trigger of task.triggers ?? []) {
+		if (trigger.kind !== "schedule") continue;
+		const raw = computeNextRunRaw(trigger.schedule, from);
+		if (raw === null) continue;
+		const at = constrainToIdleWindow(raw, trigger.schedule.idleWindow, from, trigger.schedule.timezone);
+		if (best === null || at < best) best = at;
+	}
+	// Ended tasks never fire again: a next time past endsAt is no next time.
+	if (best !== null && task.endsAt !== undefined && best > task.endsAt) return null;
+	return best;
+}
+
+/** Whether the task's end bound has passed (distinct from disabled). */
+export function isCronTaskEnded(task: Pick<CronTask, "endsAt">, now: number): boolean {
+	return task.endsAt !== undefined && now > task.endsAt;
 }
 
 function computeNextRunRaw(s: CronSchedule, from: number): number | null {
@@ -652,7 +907,7 @@ export function constrainToIdleWindow(
 export function nextCronScheduleRuns(schedule: CronSchedule, from: number, count: number): number[] {
 	const out: number[] = [];
 	let cursor = from;
-	const probe = { schedule };
+	const probe: Pick<CronTask, "triggers"> = { triggers: [{ kind: "schedule", schedule }] };
 	for (let i = 0; i < 2000 && out.length < count; i++) {
 		const next = computeNextRun(probe, cursor);
 		if (next === null) break;
@@ -661,3 +916,171 @@ export function nextCronScheduleRuns(schedule: CronSchedule, from: number, count
 	}
 	return out;
 }
+
+/* ── Watch checks ─────────────────────────────────────────────────────── */
+
+/** Command-watch execution bound (spec: the exec default; a watch check
+ *  must never pin the scanner). */
+export const WATCH_COMMAND_TIMEOUT_MS = 30_000;
+const WATCH_HTTP_TIMEOUT_MS = 10_000;
+const WATCH_HASH_INPUT_CAP = 1_000_000;
+
+export function hashWatchText(text: string): string {
+	return createHash("sha256").update(text.slice(0, WATCH_HASH_INPUT_CAP)).digest("hex").slice(0, 16);
+}
+
+export interface WatchCheckDeps {
+	statFile: (absolutePath: string) => { size: number; mtimeMs: number } | null;
+	runCommand: (command: string, cwd: string) => Promise<{ exitCode: number | null; stdout: string; stderr: string }>;
+	fetchHttp: (url: string) => Promise<{ status: number; body: string }>;
+}
+
+export interface WatchCheckOutcome {
+	state: WatchCheckState;
+	/** Fingerprint differs from the baseline (never true on the seeding check). */
+	changed: boolean;
+	/** This check only established the baseline. */
+	seeded: boolean;
+	note?: string;
+	error?: string;
+}
+
+/**
+ * Observe one watch spec against its previous check state. The first
+ * observation seeds the baseline and never fires — a watch answers
+ * "changed since last look", not "exists". Command/http check FAILURES
+ * (nonzero exit, fetch throw) keep the old fingerprint and report error,
+ * so a transient failure cannot masquerade as a change (or a reset).
+ */
+export async function checkWatchTrigger(
+	spec: WatchSpec,
+	prev: WatchCheckState | undefined,
+	deps: WatchCheckDeps,
+	taskCwd: string,
+): Promise<WatchCheckOutcome> {
+	if (spec.kind === "files") {
+		const files: Record<string, { size: number; mtimeMs: number }> = {};
+		const missing: string[] = [];
+		for (const p of spec.paths) {
+			const absolute = resolvePath(taskCwd, p);
+			const stat = deps.statFile(absolute);
+			if (stat) files[p] = stat;
+			else missing.push(p);
+		}
+		if (!prev?.files) {
+			return { state: { ...prev, files }, changed: false, seeded: true };
+		}
+		const changedPaths: string[] = [];
+		for (const p of spec.paths) {
+			const before = prev.files[p];
+			const now = files[p];
+			if (!before && !now) continue;
+			if (!before || !now || before.size !== now.size || before.mtimeMs !== now.mtimeMs) changedPaths.push(p);
+		}
+		if (changedPaths.length === 0) return { state: { ...prev, files }, changed: false, seeded: false };
+		const shown = changedPaths.slice(0, 5).join(", ");
+		const more = changedPaths.length > 5 ? ` (+${changedPaths.length - 5} more)` : "";
+		return {
+			state: { ...prev, files },
+			changed: true,
+			seeded: false,
+			note: `files changed: ${shown}${more}`,
+		};
+	}
+
+	if (spec.kind === "command") {
+		const cwd = spec.cwd ? resolvePath(taskCwd, spec.cwd) : taskCwd;
+		try {
+			const res = await deps.runCommand(spec.command, cwd);
+			if (res.exitCode !== 0) {
+				const detail = (res.stderr.trim() || `exit ${res.exitCode}`).slice(0, 300);
+				return {
+					state: { ...prev, lastError: detail },
+					changed: false,
+					seeded: false,
+					error: detail,
+				};
+			}
+			const fingerprint = hashWatchText(res.stdout);
+			if (!prev?.fingerprint) {
+				return { state: { ...prev, fingerprint, lastError: undefined }, changed: false, seeded: true };
+			}
+			const changed = prev.fingerprint !== fingerprint;
+			return {
+				state: { ...prev, fingerprint },
+				changed,
+				seeded: false,
+				...(changed ? { note: "command output changed" } : {}),
+			};
+		} catch (err) {
+			const detail = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+			return { state: { ...prev, lastError: detail }, changed: false, seeded: false, error: detail };
+		}
+	}
+
+	// http
+	try {
+		const res = await deps.fetchHttp(spec.url);
+		const fingerprint = `${res.status}:${hashWatchText(res.body)}`;
+		if (!prev?.fingerprint) {
+			return { state: { ...prev, fingerprint, lastError: undefined }, changed: false, seeded: true };
+		}
+		const changed = prev.fingerprint !== fingerprint;
+		return {
+			state: { ...prev, fingerprint },
+			changed,
+			seeded: false,
+			...(changed ? { note: `http changed (status ${res.status})` } : {}),
+		};
+	} catch (err) {
+		const detail = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+		return { state: { ...prev, lastError: detail }, changed: false, seeded: false, error: detail };
+	}
+}
+
+/** Production watch deps: fs stat, shell spawn (the daemon's exec surface),
+ *  and a credential-free manual-redirect HTTPS GET. */
+export const defaultWatchDeps: WatchCheckDeps = {
+	statFile: absolutePath => {
+		try {
+			const s = statSync(absolutePath);
+			return { size: s.size, mtimeMs: s.mtimeMs };
+		} catch {
+			return null;
+		}
+	},
+	runCommand: async (command, cwd) => {
+		const proc = Bun.spawn({
+			cmd: process.platform === "win32" ? ["pwsh", "-NoProfile", "-Command", command] : ["sh", "-c", command],
+			cwd,
+			stdout: "pipe",
+			stderr: "pipe",
+			windowsHide: true,
+		});
+		const guard = setTimeout(() => {
+			try {
+				proc.kill();
+			} catch {
+				// already exited
+			}
+		}, WATCH_COMMAND_TIMEOUT_MS);
+		try {
+			const [exitCode, stdout, stderr] = await Promise.all([
+				proc.exited.catch(() => null),
+				new Response(proc.stdout).text(),
+				new Response(proc.stderr).text(),
+			]);
+			return { exitCode, stdout, stderr };
+		} finally {
+			clearTimeout(guard);
+		}
+	},
+	fetchHttp: async url => {
+		const res = await fetch(url, {
+			redirect: "manual",
+			signal: AbortSignal.timeout(WATCH_HTTP_TIMEOUT_MS),
+			headers: { accept: "*/*" },
+		});
+		return { status: res.status, body: await res.text() };
+	},
+};
