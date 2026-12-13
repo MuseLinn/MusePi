@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseRemoteOrigin } from "./github-cli";
+import { parseRemoteOrigin, parseRepoList } from "./github-cli";
 
 describe("parseRemoteOrigin", () => {
 	test("https URL with .git suffix", () => {
@@ -39,5 +39,38 @@ describe("parseRemoteOrigin", () => {
 
 	test("single-segment path has no slug", () => {
 		expect(parseRemoteOrigin("https://github.com/owneronly")).toEqual({ host: "github.com", slug: null });
+	});
+});
+
+describe("parseRepoList", () => {
+	test("maps nameWithOwner rows and drops invalid slugs", () => {
+		const stdout = JSON.stringify([
+			{
+				nameWithOwner: "MuseLinn/MusePi",
+				updatedAt: "2026-12-13T00:00:00Z",
+				url: "https://github.com/MuseLinn/MusePi",
+			},
+			{ nameWithOwner: "not a slug", updatedAt: "2026-12-01T00:00:00Z", url: "" },
+			{ nameWithOwner: "owner/repo", updatedAt: 42, url: null },
+			"junk",
+			null,
+		]);
+		expect(parseRepoList(stdout)).toEqual([
+			{
+				slug: "MuseLinn/MusePi",
+				updatedAt: "2026-12-13T00:00:00Z",
+				url: "https://github.com/MuseLinn/MusePi",
+			},
+			{ slug: "owner/repo", updatedAt: "", url: "" },
+		]);
+	});
+
+	test("non-array payload parses to an empty list", () => {
+		expect(parseRepoList("{}")).toEqual([]);
+		expect(parseRepoList("[]")).toEqual([]);
+	});
+
+	test("invalid JSON throws so the caller fail-softs with a readable error", () => {
+		expect(() => parseRepoList("not json")).toThrow();
 	});
 });

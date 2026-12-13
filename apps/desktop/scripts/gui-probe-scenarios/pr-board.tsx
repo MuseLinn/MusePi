@@ -312,6 +312,9 @@ const scenarios = {
 				if (root.querySelector(".gui-pr-aggregate-notes")) break;
 				await new Promise(r => setTimeout(r, 50));
 			}
+			// Open the picker: the screenshot must show all three groups
+			// （全部仓库 with count, 仓库， 本地） over the merged list.
+			root.querySelector<HTMLElement>(".gui-pr-repo-picker summary")?.click();
 			await new Promise(r => setTimeout(r, 300));
 		},
 		async measure(body: ParentNode) {
@@ -324,6 +327,8 @@ const scenarios = {
 				notesMentionGhost: body.querySelector(".gui-pr-aggregate-notes")?.textContent.includes("ghost/repo") ? 1 : 0,
 				pickerShowsAll:
 					summary?.textContent.includes("全部仓库") || summary?.textContent.includes("All repositories") ? 1 : 0,
+				pickerGroupCount: countAll(body, ".gui-pr-repo-picker-group"),
+				allRowHasCount: body.querySelector(".gui-pr-repo-picker-menu")?.textContent.includes("· 3") ? 1 : 0,
 			};
 		},
 		expect: {
@@ -333,6 +338,8 @@ const scenarios = {
 			failureNotes: 1,
 			notesMentionGhost: 1,
 			pickerShowsAll: 1,
+			pickerGroupCount: 2,
+			allRowHasCount: 1,
 		},
 	},
 	/** Narrow pane (<960px): the list folds into its popup and the detail
