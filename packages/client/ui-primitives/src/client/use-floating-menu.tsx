@@ -194,6 +194,13 @@ export function useFloatingMenu(
 		 *  there is more room above. Height still clamps to the remaining
 		 *  viewport so the popup can scroll instead of covering a hero above. */
 		flip?: boolean;
+		/** Vertical flip policy for `side: "bottom"`. `"roomy"` (default) opens
+		 *  toward whichever side has more room — the menu/context shape.
+		 *  `"overflow"` is the select shape: hang below the trigger and flip
+		 *  above ONLY when the menu would overflow the bottom edge, so an
+		 *  anchored picker mid-page covers what is below the field, not the
+		 *  rows above it. Height still clamps on the opening side. */
+		flipMode?: "roomy" | "overflow";
 		/** Wear the shared liquid-glass material on the wrapper (default
 		 *  true). The shell owns the surface for every menu by default;
 		 *  set false only when the CONTENT is its own glass pane (the
@@ -214,6 +221,7 @@ export function useFloatingMenu(
 		blockPage = true,
 		nested = false,
 		flip = true,
+		flipMode = "roomy",
 		material = true,
 	} = options ?? {};
 	const anchorRef = useRef<HTMLElement | null>(null);
@@ -349,11 +357,13 @@ export function useFloatingMenu(
 		// Flip up when the menu would overflow the bottom edge (top + height >
 		// edge) as well as when there is simply more room above — a tall menu
 		// near the bottom must not clip (Base-UI flip parity for the vertical
-		// axis).
+		// axis). In "overflow" (select) mode the roomier-side preference is
+		// dropped: the menu hangs below its trigger unless it truly does not
+		// fit there, so a mid-page picker never covers the rows above the field.
 		const flipUpForBottomOverflow = r.bottom + gap + menuH > bottomEdge;
 		const roomAbove = r.top;
 		const roomBelow = bottomEdge - r.bottom;
-		const up = flip && (flipUpForBottomOverflow || roomAbove > roomBelow);
+		const up = flip && (flipUpForBottomOverflow || (flipMode !== "overflow" && roomAbove > roomBelow));
 		// Height clamp: never extend past the edge on the opening side (a tall
 		// attach menu anchored near the top opened upward and clipped at the
 		// viewport top). The wrapper scrolls (inline overflowY) when its content
@@ -386,7 +396,7 @@ export function useFloatingMenu(
 			return;
 		}
 		positionMenu(true);
-	}, [open, align, side, flip]);
+	}, [open, align, side, flip, flipMode]);
 
 	// A placement change can re-clamp the popup and change which descendant
 	// scrolls, so the cached owner is dropped whenever `pos` becomes a new
@@ -414,7 +424,7 @@ export function useFloatingMenu(
 			document.removeEventListener("scroll", onScroll, true);
 			window.removeEventListener("resize", onScroll);
 		};
-	}, [open, align, side, flip, anchorOption]);
+	}, [open, align, side, flip, flipMode, anchorOption]);
 
 	// One-shot re-measure: first positioning ran before the portal existed
 	// (estimated width) — after mount, snap left/right to the real menu
