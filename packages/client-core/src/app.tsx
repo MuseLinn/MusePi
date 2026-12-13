@@ -46,6 +46,7 @@ import { useConnectionHealth } from "./lib/connection-health";
 import { electronBridge } from "./lib/electron-bridge";
 import { HostClient } from "./lib/host-client";
 import { loadHosts, loadResolvedHosts } from "./lib/hosts";
+import { SHELL_MEDIUM_MAX_PX } from "./lib/layout-metrics";
 import { enableNativeGlass } from "./lib/native-glass";
 import { mountHostExtensions } from "./lib/peer-artifacts";
 import { useShellLayout } from "./lib/responsive-shell";
@@ -312,9 +313,27 @@ export function App(): ReactNode {
 		// floating bar is. The page only applies them.
 		const profile = chromeProfile();
 		root.classList.toggle("sh-native-chrome", profile.nativeChrome);
-		root.style.setProperty("--sh-tabbar-space", root.dataset.harmonyChrome === "rail" ? "0px" : profile.tabBarSpace);
+		// lg tier (≥840px, the same threshold the HarmonyOS shell's metricsOf
+		// uses): the bottom pill becomes a left side rail, so the bottom
+		// reserve collapses and the app column takes the rail's width as
+		// left padding instead (shell.css `.sh-side-rail`). HarmonyOS never
+		// gets here — its native bar owns navigation and this bar renders
+		// null there — so this only ever serves Android / mobile PWA.
+		const railQuery = window.matchMedia(`(min-width: ${SHELL_MEDIUM_MAX_PX + 1}px)`);
+		const applyRail = (): void => {
+			const rail = showTabBar && railQuery.matches;
+			root.classList.toggle("sh-side-rail", rail);
+			root.style.setProperty(
+				"--sh-tabbar-space",
+				rail || root.dataset.harmonyChrome === "rail" ? "0px" : profile.tabBarSpace,
+			);
+		};
+		applyRail();
+		railQuery.addEventListener("change", applyRail);
 		return () => {
+			railQuery.removeEventListener("change", applyRail);
 			root.classList.remove("sh-has-tabbar");
+			root.classList.remove("sh-side-rail");
 			root.classList.remove("sh-native-chrome");
 			root.style.removeProperty("--sh-tabbar-space");
 		};

@@ -38,20 +38,28 @@ export function MobileTabBar({
 	// Animations call, so the duplicate did not visibly break the flight, which
 	// is exactly why it survived: it only added a way for the two to disagree.
 	useLayoutEffect(() => {
-		const nav = navRef.current;
-		const indicator = indicatorRef.current;
-		if (!nav || !indicator) return;
-		const slot = nav.querySelector<HTMLElement>(`[data-tab-slot="${active}"]`);
-		if (!slot) return;
-		const n = nav.getBoundingClientRect();
-		const s = slot.getBoundingClientRect();
-		// Slots are the same size in a fixed bar, but a disabled item still
-		// shares the layout; placing from the measured box keeps this honest if
-		// a future item differs.
-		indicator.style.width = `${s.width}px`;
-		indicator.style.height = `${s.height}px`;
-		indicator.style.transform = `translate(${s.left - n.left}px, ${s.top - n.top}px)`;
-		flyElement(indicator, takeMorphRect(tabMorphId(active)));
+		const place = (fly: boolean): void => {
+			const nav = navRef.current;
+			const indicator = indicatorRef.current;
+			if (!nav || !indicator) return;
+			const slot = nav.querySelector<HTMLElement>(`[data-tab-slot="${active}"]`);
+			if (!slot) return;
+			const n = nav.getBoundingClientRect();
+			const s = slot.getBoundingClientRect();
+			// Slots are the same size in a fixed bar, but a disabled item still
+			// shares the layout; placing from the measured box keeps this honest if
+			// a future item differs.
+			indicator.style.width = `${s.width}px`;
+			indicator.style.height = `${s.height}px`;
+			indicator.style.transform = `translate(${s.left - n.left}px, ${s.top - n.top}px)`;
+			if (fly) flyElement(indicator, takeMorphRect(tabMorphId(active)));
+		};
+		place(true);
+		// Crossing the lg breakpoint rotates the bar into the side rail; the
+		// tile must re-seat on the new geometry without re-flying.
+		const onResize = (): void => place(false);
+		window.addEventListener("resize", onResize);
+		return () => window.removeEventListener("resize", onResize);
 	}, [active]);
 
 	// HarmonyOS draws the bar natively (ArkUI Tabs + the system immersive

@@ -1,6 +1,8 @@
 /* Fold posture rules for the HarmonyOS shell.
  *
- * `app.tsx` already publishes the posture as `data-harmony-fold`
+ * `app.tsx` already publishes the posture as `data-harmony-fold` on the
+ * document element; selectors below hang off that ancestor (attribute on
+ * `.sh-app` itself never matched — dead rules until 2026-12-13).
  * (`folded` / `expanded` / `half` / `dual`) from the native side, but nothing
  * consumed it: the layout branched on width alone, so a half-folded device —
  * held like a small laptop — got the same arrangement as an unfolded one and
@@ -32,12 +34,12 @@
 
 /* The transcript owns the upper pane. `min-height: 0` is what lets a flex
  * child actually scroll instead of growing past the fold. */
-.sh-app[data-harmony-fold="half"] {
+[data-harmony-fold="half"] .sh-app {
 	display: flex;
 	flex-direction: column;
 }
 
-.sh-app[data-harmony-fold="half"] .sh-main {
+[data-harmony-fold="half"] .sh-app .sh-main {
 	min-height: 0;
 	/* The viewing pane ends at the crease (~58% leaves the lower pane its
 	 * working room); the transcript scrolls inside it (see .tr-root below)
@@ -52,7 +54,7 @@
  * no vertical padding of its own (the row padding lives on `.tr-root`), so a
  * rule here is the only one that reaches the message without stacking a second
  * inset on top of the transcript's own. */
-.sh-app[data-harmony-fold="half"] .tr-root {
+[data-harmony-fold="half"] .sh-app .tr-root {
 	padding-bottom: 40px;
 }
 
@@ -62,7 +64,7 @@
  * lower pane's bottom edge (margin-top:auto in the column flex above) with
  * a hairline at the crease, so the shelf reads as the hands-side surface —
  * the running-tools/board entries dock into this same pane beside it. */
-.sh-app[data-harmony-fold="half"] .sh-composer {
+[data-harmony-fold="half"] .sh-app .sh-composer {
 	border-radius: 0;
 	margin-inline: 0;
 	margin-top: auto;
@@ -76,16 +78,25 @@
  * records its axis as `data-harmony-crease` ("vertical" | "horizontal",
  * absent when no crease is reported); the page only consumes it and never
  * guesses. Skeleton geometry, to be device-tuned on the foldable. */
-.sh-app[data-harmony-fold="half"][data-harmony-crease="vertical"] {
+[data-harmony-fold="half"][data-harmony-crease="vertical"] .sh-app {
+	/* The app shell is a grid everywhere else; the compare layout needs the
+	 * flex row, with the header wrapping onto its own full-width first row
+	 * so main (left) and composer (right) split below it. */
+	display: flex;
 	flex-direction: row;
+	flex-wrap: wrap;
 }
 
-.sh-app[data-harmony-fold="half"][data-harmony-crease="vertical"] .sh-main {
+[data-harmony-fold="half"][data-harmony-crease="vertical"] .sh-app .sh-header {
+	flex: 1 0 100%;
+}
+
+[data-harmony-fold="half"][data-harmony-crease="vertical"] .sh-app .sh-main {
 	flex: 1 1 58%;
 	min-width: 0;
 }
 
-.sh-app[data-harmony-fold="half"][data-harmony-crease="vertical"] .sh-composer {
+[data-harmony-fold="half"][data-harmony-crease="vertical"] .sh-app .sh-composer {
 	flex: 0 0 42%;
 	margin-top: 0;
 	border-top: 0;
@@ -98,14 +109,14 @@
  * puts half of every line on each side of the hinge, which is the one thing
  * that is always wrong. Left-aligned full-bleed keeps each pane readable on
  * its own, whichever way the app is held. */
-.sh-app[data-harmony-fold="dual"] .sh-transcript {
+[data-harmony-fold="dual"] .sh-app .sh-transcript {
 	max-width: none;
 	margin: 0;
 }
 
 /* The tab bar and rail stay on one pane rather than centred across both: a
  * floating bar centred on a dual-screen device sits on the hinge. */
-.sh-app[data-harmony-fold="dual"] .sh-tabbar {
+[data-harmony-fold="dual"] .sh-app .sh-tabbar {
 	inset-inline-start: 12px;
 	transform: none;
 }
@@ -115,6 +126,6 @@
 /* An unfolded inner screen is wide enough that a phone-width transcript
  * becomes a narrow ribbon down the middle. Widen the reading measure, but not
  * to full bleed — a 90-character line is still worse than 70. */
-.sh-app[data-harmony-fold="expanded"] .sh-transcript {
+[data-harmony-fold="expanded"] .sh-app .sh-transcript {
 	max-width: 56rem;
 }
