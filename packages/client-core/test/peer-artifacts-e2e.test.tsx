@@ -106,6 +106,10 @@ function installRegistry(): Registered[] {
 			);
 			return hit ? { Component: hit.Component, extensionId: hit.extensionId } : undefined;
 		},
+		reset(): void {
+			bySlot.clear();
+			registered.length = 0;
+		},
 	};
 	(globalThis as Record<string, unknown>).MusePiCompatHost = host;
 	return registered;
@@ -207,5 +211,25 @@ describe("a peer mounts what its host publishes", () => {
 			await unmount();
 		}
 		expect(registered.length).toBeGreaterThanOrEqual(1);
+	});
+
+	it("a new host's mount replaces the previous host's components", async () => {
+		installRegistry();
+		await mountHostExtensions((async () => ({
+			components: [{ extensionId: "host-a", slot: "main.conversation", code: MODULE_SOURCE }],
+		})) as never);
+		await mountHostExtensions((async () => ({
+			components: [{ extensionId: "host-b", slot: "main.conversation", code: MODULE_SOURCE }],
+		})) as never);
+		// The previous host's contribution is gone — not rendered beside the
+		// new host's, and not merely shadowed by a same-id replace.
+		const { container, unmount } = await renderSlot("main.conversation");
+		try {
+			expect(container.querySelectorAll("[data-compat-extension]").length).toBe(1);
+			expect(container.querySelector("[data-compat-extension='host-b']")).not.toBeNull();
+			expect(container.querySelector("[data-compat-extension='host-a']")).toBeNull();
+		} finally {
+			await unmount();
+		}
 	});
 });
