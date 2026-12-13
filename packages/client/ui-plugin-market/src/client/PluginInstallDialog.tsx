@@ -1,5 +1,6 @@
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
+import type { ElectronAPI } from "@musepi/client-core/src/lib/electron";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { DragEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -210,7 +211,9 @@ export function PluginInstallDialog({
 			// `getAsFile` rather than `files`: Electron needs the File object itself
 			// to read a filesystem path off it, and the path is not on the transfer.
 			const dropped = item?.getAsFile();
-			const path = dropped ? (window.electronAPI?.getDroppedFilePath(dropped) ?? "") : "";
+			const path = dropped
+				? ((window as unknown as { electronAPI?: ElectronAPI }).electronAPI?.getDroppedFilePath?.(dropped) ?? "")
+				: "";
 			if (path === "") {
 				setError(t("settings.pluginInstallDropUnreadable"));
 				return;

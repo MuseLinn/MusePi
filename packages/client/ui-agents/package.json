@@ -13,6 +13,7 @@
 	"dependencies": {
 		"@musepi/client-core": "workspace:*",
 		"@musepi/client-ui-composer": "workspace:*",
+		"@musepi/client-ui-conversation": "workspace:*",
 		"@musepi/client-ui-settings-form": "workspace:*",
 		"@musepi/pi-coding-agent": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*",

@@ -31,7 +31,7 @@ describe("parseContradictionVerdict", () => {
 	it("validates indexes, dedupes, and caps drops at 20% oldest-first", () => {
 		expect(parseContradictionVerdict('{"drop":[3,1,1,99,-2]}', 10)).toEqual([3, 1]);
 		expect(parseContradictionVerdict('{"drop":[0,1,2,3,4,5,6,7,8,9]}', 10)).toEqual([9, 8]);
-		expect(parseContradictionVerdict("no json here")).toEqual([]);
+		expect(parseContradictionVerdict("no json here", 10)).toEqual([]);
 		expect(parseContradictionVerdict('{"drop":"x"}', 5)).toEqual([]);
 	});
 });

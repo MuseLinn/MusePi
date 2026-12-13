@@ -102,7 +102,7 @@ function applyUpdate(
 			changed = true;
 		} else if (/\.(png|jpe?g|webp|gif)$/i.test(avatar)) {
 			const workspace = resolveBotWorkspace(bot, agentDir);
-			if ("error" in workspace) return workspace;
+			if ("error" in workspace) return { ok: false, error: workspace.error };
 			const stored = writeBotAvatarPhotoFromFile(bot.id, avatar, workspace.path, agentDir);
 			if (!stored.ok) return stored;
 			next.avatar = "photo";

@@ -113,6 +113,97 @@ export interface ElectronAPI {
 		paths?: string[];
 		reason?: string;
 	}): Promise<{ ok: boolean }>;
+	/** Renderer listeners are registered; main may send create-tab now. */
+	managedBrowserHostReady?(): Promise<unknown>;
+	/** Peer lifecycle → main: the CDP bridge binds `webContents.fromId`. */
+	managedBrowserGuestReady?(input: { tabId: string; webContentsId: number }): Promise<unknown>;
+	managedBrowserGuestGone?(tabId: string): Promise<unknown>;
+	managedBrowserActiveTab?(tabId: string): Promise<unknown>;
+	managedBrowserVisibility?(visible: boolean): Promise<unknown>;
+	/** Whole visible page capture (null when unsynthesized/destroyed). */
+	managedBrowserCapturePage?(input: {
+		webContentsId: number;
+	}): Promise<{ mime: string; base64: string; width: number; height: number } | null>;
+	managedBrowserSetLifecycle?(input: {
+		tabId: string;
+		state: "frozen" | "active";
+	}): Promise<{ ok: boolean; error?: string }>;
+	managedBrowserConfirmResult?(input: { requestId: string; allow: boolean }): Promise<{ ok: boolean }>;
+	managedBrowserNavigate?(input: { url: string }): Promise<{ ok: boolean; url?: string; error?: string }>;
+	managedBrowserClearData?(mode: "cookies" | "all"): Promise<{ ok: boolean; error?: string }>;
+	managedBrowserPrint?(input: { tabId: string }): Promise<{ ok: boolean; error?: string }>;
+	managedBrowserShowDownloads?(): Promise<{ ok: boolean; error?: string }>;
+	managedBrowserSaveScreenshot?(input: {
+		tabId: string;
+	}): Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>;
+	/** Interrupt the agent's in-flight operation on a tab (optional tabId). */
+	managedBrowserStop?(tabId?: string): Promise<unknown>;
+	/** Stop automation without closing the agent tab or changing its page. */
+	managedBrowserTakeover?(tabId?: string): Promise<unknown>;
+	/** Give an agent-controlled tab back (the user had taken it over). */
+	managedBrowserHandBack?(tabId: string): Promise<unknown>;
+	managedBrowserGetState(): Promise<ManagedBrowserState>;
+	onManagedBrowserState(cb: (state: ManagedBrowserState) => void): () => void;
+	onManagedBrowserConfirm(cb: (input: ManagedBrowserConfirmRequest) => void): () => void;
+	/** Site opened a picker, or the agent called tab.uploadFile. */
+	onManagedBrowserUploadRequest?(cb: (input: ManagedBrowserUploadRequest) => void): () => void;
+	/** The shell's 60s decision window elapsed; close the card. */
+	onManagedBrowserUploadDismiss?(cb: (input: { requestId: string }) => void): () => void;
+	/** Agent-created tab (CDP `Target.createTarget`): mount a `<webview>`. */
+	onManagedBrowserCreateTab(
+		cb: (input: { tabId: string; url: string; agentId?: string; agentName?: string }) => void,
+	): () => void;
+	onManagedBrowserSelectTab(cb: (input: { tabId: string }) => void): () => void;
+	onManagedBrowserCloseTab(cb: (input: { tabId: string }) => void): () => void;
+	/** Absolute path of a dropped `File` ("" when it has none — synthetic/pasted). */
+	getDroppedFilePath?(file: File): string;
+	/** Global-dictation target reporting for the shell's toggle shortcut. */
+	dictationTarget?: {
+		setState(state: { focused: boolean; active: boolean }): Promise<void>;
+		onToggle(cb: () => void): () => void;
+	};
+}
+
+/** One agent activity ledger entry (main-owned), as pushed to the renderer. */
+export interface ManagedBrowserActivity {
+	id: string;
+	action: string;
+	summary: string;
+	domain: string | null;
+	status: string;
+	tabId: string;
+	at: number;
+	/** Operator of the tab, when the create request named one. */
+	agentId?: string;
+	agentName?: string;
+}
+
+/** One in-app download/upload confirmation request from main. */
+export interface ManagedBrowserConfirmRequest {
+	requestId: string;
+	url: string;
+}
+
+/** One in-app upload confirmation request from main. */
+export interface ManagedBrowserUploadRequest {
+	requestId: string;
+	mode: "site" | "agent";
+	site: { host: string; url: string; title?: string };
+	accept: string[];
+	multiple: boolean;
+	/** File names (agent mode) — the card never receives full paths. */
+	names: string[];
+}
+
+/** Everything main still owns about the panel: the CDP port, the running agent
+ *  operation, and whether that operation should surface the panel. */
+export interface ManagedBrowserState {
+	port: number | null;
+	activity: ManagedBrowserActivity | null;
+	busyTabIds: string[];
+	/** Tabs the user took over; the agent's commands on them are refused. */
+	userOwnedTabIds?: string[];
+	agentActivity?: boolean;
 }
 
 /** Managed-browser runtime preferences (设置 → 浏览器). Every field is

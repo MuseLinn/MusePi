@@ -5,6 +5,20 @@
 		"jsx": "react-jsx",
 		"lib": ["ES2024", "DOM", "DOM.Iterable"],
 		"noEmit": true,
-		"types": ["bun", "react", "react-dom", "assets"]
+		"types": ["bun", "react", "react-dom", "assets"],
+		"paths": {
+			"@musepi/client-core/src/*": ["./src/*"],
+			"@musepi/client-ui-agents/src/*": ["../client/ui-agents/src/*"],
+			"@musepi/client-ui-composer/src/*": ["../client/ui-composer/src/*"],
+			"@musepi/client-ui-connection/src/*": ["../client/ui-connection/src/*"],
+			"@musepi/client-ui-conversation/src/*": ["../client/ui-conversation/src/*"],
+			"@musepi/client-ui-layout/src/*": ["../client/ui-layout/src/*"],
+			"@musepi/client-ui-panel/src/*": ["../client/ui-panel/src/*"],
+			"@musepi/client-ui-plugin-market/src/*": ["../client/ui-plugin-market/src/*"],
+			"@musepi/client-ui-primitives/src/*": ["../client/ui-primitives/src/*"],
+			"@musepi/client-ui-settings-form/src/*": ["../client/ui-settings-form/src/*"],
+			"@musepi/client-ui-sidebar/src/*": ["../client/ui-sidebar/src/*"],
+			"@musepi/client-ui-slots/src/*": ["../client/ui-slots/src/*"]
+		}
 	}
 }

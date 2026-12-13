@@ -14,6 +14,7 @@ export const BUILTIN_TOOL_NAMES = [
 	"inspect_image",
 	"browser",
 	"computer",
+	"computer_handoff",
 	"checkpoint",
 	"rewind",
 	"security_scan",
@@ -54,6 +55,12 @@ export const BUILTIN_TOOL_NAMES = [
 	"reflect",
 	"learn",
 	"manage_skill",
+	"mail_list",
+	"mail_search",
+	"mail_read",
+	"mail_draft",
+	"mail_send",
+	"mail_connect",
 ] as const;
 
 export type BuiltinToolName = (typeof BUILTIN_TOOL_NAMES)[number];
