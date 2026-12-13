@@ -15,11 +15,11 @@ use std::{
 
 use anyhow::{Error, Result};
 use brush_core::{ShellValue, ShellVariable};
-
-use crate::shell::BrushShell;
 #[cfg(windows)]
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 use winreg::{RegKey, enums::HKEY_LOCAL_MACHINE};
+
+use crate::shell::BrushShell;
 
 pub fn configure_windows_path(shell: &mut BrushShell) -> Result<()> {
 	let install_roots = find_git_install_roots();
