@@ -246,6 +246,14 @@ async function sendWindowInput<T>(
 	options?: { delivery?: string },
 	target?: string,
 ): Promise<T> {
+	// Plugin preference: foreground delivery is the system-input route; when
+	// blocked, refuse before anything is sent (the background route default
+	// still applies to delivery-less calls).
+	if (options?.delivery === "foreground" && context.snapshot.blockSystemInput === true) {
+		throw new ToolError(
+			`${call} requested foreground (system) input delivery, but the computer.blockSystemInput preference refuses it; nothing was sent${target === undefined ? "" : ` to ${target}`}. Use the default background delivery instead.`,
+		);
+	}
 	if (options?.delivery === "foreground") {
 		refuseForeground(context, `${call} with delivery:"foreground"`, effect, BACKGROUND_ROUTE, target);
 	}

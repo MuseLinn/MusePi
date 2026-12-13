@@ -68,6 +68,7 @@ function spreadPluginMeta(
 	| "components"
 	| "experimental"
 	| "icon"
+	| "banner"
 	| "presetOnly"
 	| "packageName"
 	| "packagePath"
@@ -84,6 +85,7 @@ function spreadPluginMeta(
 		| "components"
 		| "experimental"
 		| "icon"
+		| "banner"
 		| "presetOnly"
 		| "packageName"
 		| "packagePath"
@@ -91,6 +93,7 @@ function spreadPluginMeta(
 	> = {};
 	if (meta.experimental) out.experimental = true;
 	if (meta.icon) out.icon = meta.icon;
+	if (meta.banner) out.banner = meta.banner;
 	if (meta.presetOnly) out.presetOnly = true;
 	if (meta.packageName) out.packageName = meta.packageName;
 	if (meta.packagePath) out.packagePath = meta.packagePath;

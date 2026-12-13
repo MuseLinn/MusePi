@@ -820,6 +820,7 @@ export const tools = {
 	"tools.extPluginComponentsDesc":
 		"Components can be toggled independently only while their parent plugin is active: tool components leave the agent tool set; voice-engine components leave the model catalog and the dictation/readback paths; terminal-backend components leave the provider resolution chain; file-backend components remove their tool families from the tool set and stop the index scan.",
 	"tools.extComponentCount": "components ×{count}",
+	"tools.extComponentsSummary": "{total} total · {running} running · {stopped} stopped",
 	"tools.extComponentDenied": "Disabled via component denylist",
 	"tools.extComponentParentDisabled":
 		"Parent plugin is off; the component selection is preserved and resumes when the parent is enabled.",

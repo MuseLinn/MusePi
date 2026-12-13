@@ -35,6 +35,25 @@
 		"label": "Computer Use",
 		"description": "Operate the host desktop through screenshots, input and the accessibility tree.",
 		"icon": "🖱️",
+		"banner": "./banner.svg",
+		"components": [
+			{
+				"id": "computer-service",
+				"description": "Tool registration plus the supervisor/worker pair that executes desktop scripts. The package switch above is this component's switch."
+			},
+			{
+				"id": "computer-backend",
+				"description": "pi-natives desktop backend (screenshots, background input, accessibility)."
+			},
+			{
+				"id": "computer-preview",
+				"description": "Picture-in-picture desktop preview (ComputerViewerPip and its bypass frames)."
+			},
+			{
+				"id": "computer-glow",
+				"description": "Full-screen glow overlay chain (target outline, virtual pointer, status badge)."
+			}
+		],
 		"extensions": [
 			"./index.ts"
 		],

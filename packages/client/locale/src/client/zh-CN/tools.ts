@@ -786,6 +786,7 @@ export const tools = {
 	"tools.extPluginComponentsDesc":
 		"组件仅在父插件启用时可独立启停：工具组件禁用后从 agent 工具集移除，语音引擎组件禁用后从模型目录与转写/朗读路径移除，终端后端组件禁用后从 provider 解析链移除，文件后端组件禁用后对应工具族从工具集移除、索引停止扫描。",
 	"tools.extComponentCount": "组件 ×{count}",
+	"tools.extComponentsSummary": "共 {total} 个 · {running} 运行中 · {stopped} 已停用",
 	"tools.extComponentDenied": "已被组件黑名单禁用",
 	"tools.extComponentParentDisabled": "父插件已停用；组件选择已保留，启用父插件后恢复。",
 	"tools.extPluginDetails": "插件详情",

@@ -201,6 +201,15 @@ function CompatibilitySection({
 	);
 }
 
+/** Component counts for the section header: 运行中 = parent live and enabled. */
+export function componentCounts(
+	components: readonly { enabled: boolean }[],
+	parentActive: boolean,
+): { total: number; running: number; stopped: number } {
+	const running = components.filter(c => parentActive && c.enabled).length;
+	return { total: components.length, running, stopped: components.length - running };
+}
+
 function ComponentsSection({
 	item,
 	rpc,
@@ -227,10 +236,12 @@ function ComponentsSection({
 		// daemon 广播 extensions.changed → registry 单例重拉，不本地乐观更新。
 	};
 
+	const counts = componentCounts(item.components, parentActive);
 	return (
 		<div className="gui-ext-detail-section">
 			<div className="gui-ext-detail-label">
-				{t("tools.extPluginComponents")} · {item.components.length}
+				{t("tools.extPluginComponents")} ·{" "}
+				{t("tools.extComponentsSummary", { total: counts.total, running: counts.running, stopped: counts.stopped })}
 			</div>
 			<div className="gui-plugin-components">
 				{item.components.map(c => {
@@ -307,6 +318,8 @@ export function PluginDetailDialog({
 	// 只读条目（主题包/渲染器包：禁用不改变运行时）不渲染死开关——与卡片
 	// 行同一判据，一个条目在列表和详情里的可管性必须一致。
 	const canToggle = item?.readonly !== true && onToggle !== undefined;
+	// Banner load failure falls back to the icon head row (no empty frame).
+	const [bannerFailedFor, setBannerFailedFor] = useState<string | null>(null);
 	return (
 		<DialogFrame open={open} onClose={onClose} label={t("tools.extPluginDetails")} className="gui-plugin-dialog">
 			{item && filteredItem && (
@@ -349,6 +362,14 @@ export function PluginDetailDialog({
 						</button>
 					</div>
 					<div className="gui-plugin-dialog-body">
+						{item.banner && bannerFailedFor !== item.id && (
+							<img
+								className="gui-plugin-banner"
+								src={item.banner}
+								alt=""
+								onError={() => setBannerFailedFor(item.id)}
+							/>
+						)}
 						<div className="gui-ext-detail-section">
 							<div
 								className={`gui-ext-detail-status${item.state === "active" && !item.loadError ? " gui-ext-detail-status--active" : item.state === "shadowed" ? " gui-ext-detail-status--shadowed" : ""}`}

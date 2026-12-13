@@ -4951,6 +4951,45 @@ export const SETTINGS_SCHEMA = {
 		},
 	},
 
+	"computer.blockPreview": {
+		type: "boolean",
+		default: false,
+		ui: {
+			tab: "tools",
+			group: "Computer",
+			label: "Block Desktop Preview",
+			description:
+				"Computer-use plugin preference: never show the picture-in-picture desktop preview while the tool runs",
+			condition: "computerPluginEnabled",
+		},
+	},
+
+	"computer.blockAnimations": {
+		type: "boolean",
+		default: false,
+		ui: {
+			tab: "tools",
+			group: "Computer",
+			label: "Block Glow Animations",
+			description:
+				"Computer-use plugin preference: suppress the full-screen glow overlay. This sits under the Screen Glow Indicator master switch — either one off keeps the overlay hidden",
+			condition: "computerPluginEnabled",
+		},
+	},
+
+	"computer.blockSystemInput": {
+		type: "boolean",
+		default: false,
+		ui: {
+			tab: "tools",
+			group: "Computer",
+			label: "Block System Input",
+			description:
+				"Computer-use plugin preference: refuse actions that request foreground (system) input delivery instead of running them in the background",
+			condition: "computerPluginEnabled",
+		},
+	},
+
 	"computer.viewer": {
 		type: "boolean",
 		default: true,

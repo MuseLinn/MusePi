@@ -20,7 +20,7 @@ const WINDOW: Record<string, { x: number; y: number; width: number; height: numb
 };
 let listWindowsCalls = 0;
 
-function makeHarness(code: string) {
+function makeHarness(code: string, sessionExtra: Record<string, unknown> = {}) {
 	const sent: ComputerWorkerOutbound[] = [];
 	const nativeCalls: string[] = [];
 	// Every native method returns a resolved no-op; capture() and
@@ -94,6 +94,7 @@ function makeHarness(code: string) {
 	const core = new ComputerWorkerCore(transport, factory);
 	const inputs = () =>
 		sent.filter((m): m is Extract<ComputerWorkerOutbound, { type: "input" }> => m.type === "input").map(m => m.event);
+	const results = () => sent.filter(m => m.type === "result");
 	const run = async (): Promise<void> => {
 		const message: Extract<ComputerWorkerInbound, { type: "run" }> = {
 			type: "run",
@@ -108,6 +109,7 @@ function makeHarness(code: string) {
 				display: "all",
 				backgroundFallback: "takeover",
 				readOnly: false,
+				...sessionExtra,
 			},
 		};
 		core.handle(message);
@@ -120,6 +122,7 @@ function makeHarness(code: string) {
 	return {
 		run,
 		inputs,
+		results,
 		nativeCalls,
 		/** Simulate the user dragging a window mid-run. */
 		moveWindow: (id: string, rect: { x: number; y: number; width: number; height: number }): void => {
@@ -237,6 +240,19 @@ test("ax element actions emit element bounds", async () => {
 	expect(events[0]!.kind).toBe("click");
 	// element bounds from the mock axNode (global coords)
 	expect(events[0]!.rect).toEqual({ x: 300, y: 400, width: 60, height: 24 });
+});
+
+test("blockSystemInput refuses foreground delivery before anything is sent", async () => {
+	WINDOW["win-1"] = { x: 100, y: 200, width: 800, height: 600 };
+	const h = await makeHarness(`const w = await desktop.window("win-1"); w.click(10, 10, {delivery: "foreground"});`, {
+		blockSystemInput: true,
+	});
+	await h.run();
+	// The refusal text rides the run result error; the native click never ran.
+	expect(h.nativeCalls.filter(c => c.startsWith("click("))).toEqual([]);
+	const result = h.results().at(-1) as { ok: boolean; error?: { message: string } } | undefined;
+	expect(result?.ok).toBe(false);
+	expect(result?.error?.message).toContain("blockSystemInput");
 });
 
 test("read_only runs emit no input events", async () => {
