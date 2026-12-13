@@ -17,15 +17,31 @@ import * as path from "node:path";
  */
 
 const APP = fs.readFileSync(path.resolve(import.meta.dir, "../src/app.tsx"), "utf8");
+const CAPACITOR = fs.readFileSync(path.resolve(import.meta.dir, "../src/lib/capacitor.ts"), "utf8");
+const NOTIFY = fs.readFileSync(path.resolve(import.meta.dir, "../src/lib/notify.ts"), "utf8");
 
 describe("the background notification replaces rather than stacks", () => {
 	test("the id is a constant, not derived from the turn", () => {
 		// The lookup that carried the bug.
 		expect(APP).not.toMatch(/id:\s*ts\s*%/);
 		expect(APP).not.toMatch(/id:\s*lastAssistant\.timestamp/);
-		// And the constant it must use instead.
-		expect(APP).toMatch(/const MOBILE_SESSION_NOTIFICATION_ID = \d+/);
-		expect(APP).toMatch(/id:\s*MOBILE_SESSION_NOTIFICATION_ID/);
+		// And the constant it must use instead. It lives in capacitor.ts now
+		// (shared with the notify.ts dispatcher since W145), under the
+		// shell-wide name; the settled-reply watcher still posts under it.
+		expect(CAPACITOR).toMatch(/export const MOBILE_NOTIFICATION_ID = \d+/);
+		expect(APP).toMatch(/id:\s*MOBILE_NOTIFICATION_ID/);
+	});
+
+	test("dispatcher events replace per source, never across sources", () => {
+		// Desktop semantics: Web Notification tag `omp-${event}` and toast
+		// dedupe `notify:${event}` — same event replaces, different events
+		// coexist. The native ladder mirrors it with stable per-event ids
+		// instead of one shared id (which let a completion overwrite a
+		// still-waiting approval card).
+		expect(NOTIFY).toMatch(/tag: `omp-\$\{event\}`/);
+		expect(NOTIFY).toMatch(/NATIVE_NOTIFICATION_IDS/);
+		expect(NOTIFY).toMatch(/id:\s*NATIVE_NOTIFICATION_IDS\[event\]/);
+		expect(NOTIFY).not.toMatch(/id:\s*MOBILE_NOTIFICATION_ID/);
 	});
 
 	test("it still notifies only while the app is away", () => {

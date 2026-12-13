@@ -24,7 +24,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { pickFile, saveText } from "../../lib/electron";
+import { copyToClipboard, openMiniChat, pickFile, saveText } from "../../lib/electron";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -232,6 +232,20 @@ export function hasUnreadRoom(
 	return hasUnread(room, store, ROOM_SEEN_PREFIX);
 }
 
+/** Forget the read mark: the bot reads unread again until opened. Local only —
+ *  the seen store is this client's, so no RPC and no other client sees it. */
+function markUnreadSeen(
+	ownerId: string,
+	store: Pick<Storage, "removeItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
+	prefix: string = BOT_SEEN_PREFIX,
+): void {
+	try {
+		store?.removeItem(`${prefix}${ownerId}`);
+	} catch {
+		// Same trade as markSeen: a blocked store just keeps the old mark.
+	}
+}
+
 /** Record that this client has now read the bot. Not exported: the only callers
  *  are this panel's own open paths, and knip reads an unused `export` as a
  *  symbol promised to somebody who never imports it. */
@@ -246,6 +260,40 @@ function markSeen(
 		// A full or blocked store is not worth failing an open over: the dot
 		// simply stays until the next successful write.
 	}
+}
+
+/**
+ * The delete confirm's consequence lines, built from what deleting THIS bot
+ * actually removes (the daemon's whole-footprint teardown): identity, every
+ * owned conversation, memory and routines, the avatar asset when it has a
+ * photo face, and its workspace — kept files named when the folder is the
+ * person's own explicit path, removed when it is the daemon-assigned one.
+ * A private bot's conversations are deleted too: privacy here is a
+ * reachability flag, not a retention promise, so nothing is archived.
+ * `sessionCount` is the exact owned-session count when the caller read it;
+ * null (or 0) lists the surface by name rather than inventing a number.
+ */
+export function deleteConsequenceLines(
+	bot: Pick<BotRow, "workspace" | "private">,
+	sessionCount: number | null,
+	hasPhoto: boolean,
+): string[] {
+	const lines = [
+		t("agents.botsDeleteConsequenceIdentity"),
+		sessionCount !== null && sessionCount > 0
+			? t("agents.botsDeleteConsequenceSessionsCount", { count: String(sessionCount) })
+			: t("agents.botsDeleteConsequenceSessions"),
+	];
+	if (bot.private === true) lines.push(t("agents.botsDeleteConsequencePrivate"));
+	lines.push(t("agents.botsDeleteConsequenceMemoryRoutines"));
+	if (hasPhoto) lines.push(t("agents.botsDeleteConsequenceAvatar"));
+	const workspace = bot.workspace?.trim();
+	lines.push(
+		workspace
+			? t("agents.botsDeleteConsequenceWorkspaceKept", { path: workspace })
+			: t("agents.botsDeleteConsequenceWorkspace"),
+	);
+	return lines;
 }
 
 /** The row's second line: what it is doing, else what it is for, else nothing
@@ -391,23 +439,38 @@ async function deleteBot(rpc: BotRpc, botId: string): Promise<void> {
  *  mistaken for a bot, and `text/plain` carries no bot id anyway. */
 const BOT_DRAG_TYPE = "application/x-musepi-bot";
 
-/** The two zones a bot can be dropped into. `tiles` pins; `list` unpins. */
-export type BotDropZone = "tiles" | "list";
+/** The three zones a bot can be dropped into. `tiles` pins; `list` unpins;
+ *  `hidden` puts the bot away from the plain list. */
+export type BotDropZone = "tiles" | "list" | "hidden";
 
 /**
  * What dropping a bot into `zone` changes, or `null` when it changes nothing.
  *
  * Pinning is a toggle the zone owns, not a reorder: this panel keeps no saved
  * order of its own (the daemon lists by id), so the only distinction a drag can
- * make is "reach for this one" versus "leave it in the list". The main bot is
- * excluded in both directions — it is drawn as a tile whether or not it is
- * pinned, so a drop on it could only look like it did nothing.
+ * make is "reach for this one" versus "leave it in the list". The main mark is
+ * independent of the pin: the main bot drags like any other bot, and a drop
+ * only ever changes the pin — never who the lane opens on.
  */
-export function dropPinChange(zone: BotDropZone, bot: Pick<BotRow, "pinned" | "main">): boolean | null {
-	if (bot.main === true) return null;
+export function dropPinChange(
+	zone: Exclude<BotDropZone, "hidden">,
+	bot: Pick<BotRow, "pinned" | "main">,
+): boolean | null {
 	const pinned = bot.pinned === true;
 	if (zone === "tiles") return pinned ? null : true;
 	return pinned ? false : null;
+}
+
+/**
+ * Whether dropping a bot on the hidden zone changes anything. Same
+ * eligibility as the menu's Hide verb: the main bot cannot be hidden (it is
+ * how the lane opens), and an already-hidden bot is already there. Dragging
+ * changes nothing about the active-session filtering — hiding stays a list
+ * preference the search still finds, exactly as the menu verb leaves it.
+ */
+export function dropHiddenChange(bot: Pick<BotRow, "hidden" | "main">): boolean | null {
+	if (bot.main === true || bot.hidden === true) return null;
+	return true;
 }
 
 /** 一个群聊房间，按 `group.list` 的形状。 */
@@ -498,14 +561,15 @@ export function pinFirst(bots: readonly BotRow[]): BotRow[] {
 }
 
 /**
- * The bots that get a tile: the main one and every pinned one.
+ * The bots that get a tile: every pinned one.
  *
- * The reference client's `withPrimaryTile` lifts the chief out of whatever list
- * it was in and draws it as the first tile; a bot that is both main and pinned
- * therefore appears once, as the main tile, not twice.
+ * The main mark is independent of the pin — an unpinned main bot sits in the
+ * list like any other row (still the lane's default entry, badged there).
+ * When the main bot IS pinned it leads the tile row via pinFirst's ordering
+ * and appears once, as the main tile, not twice.
  */
 export function tiledBots(ordered: readonly BotRow[]): BotRow[] {
-	return ordered.filter(bot => bot.main === true || bot.pinned === true);
+	return ordered.filter(bot => bot.pinned === true);
 }
 
 export default function BotLanePanel({
@@ -589,6 +653,19 @@ export default function BotLanePanel({
 	/** The last element entered inside the painted zone. `dragleave` fires on
 	 *  every crossing, so a zone that cleared itself on each one flickered. */
 	const zoneDepthRef = useRef(0);
+	/** Pinned-tile hover preview: the tile a settled hover (350ms) has chosen,
+	 *  or null. The timer lives in a ref so leaving or starting a drag can
+	 *  cancel a pending card before it ever paints. */
+	const [hoverPreviewId, setHoverPreviewId] = useState<string | null>(null);
+	const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const clearHoverPreview = useCallback((): void => {
+		if (hoverTimerRef.current !== undefined) {
+			clearTimeout(hoverTimerRef.current);
+			hoverTimerRef.current = undefined;
+		}
+		setHoverPreviewId(null);
+	}, []);
+	useEffect(() => clearHoverPreview, [clearHoverPreview]);
 	/** The open action menu, one at a time for the whole lane: a row's "…" anchors
 	 *  it, a right-click supplies a point. */
 	const [menu, setMenu] = useState<
@@ -806,6 +883,21 @@ export default function BotLanePanel({
 		},
 		[rpc, busy, onOpenSession],
 	);
+
+	/** Mark one bot read without opening it (the menu's self-read verb). The
+	 *  seen store is localStorage, so this is a write plus a tick, nothing on
+	 *  the wire — every other client keeps its own mark. */
+	const markBotRead = useCallback((target: BotRow): void => {
+		markSeen(target.id);
+		setSeenTick(tick => tick + 1);
+	}, []);
+
+	/** Mark one bot unread again: forget this client's read mark. Opening the
+	 *  bot clears it through the usual markSeen path, so the pair is symmetric. */
+	const markBotUnread = useCallback((target: BotRow): void => {
+		markUnreadSeen(target.id);
+		setSeenTick(tick => tick + 1);
+	}, []);
 
 	const rename = useCallback(
 		async (target: BotRow): Promise<void> => {
@@ -1106,9 +1198,18 @@ export default function BotLanePanel({
 	const duplicate = useCallback(
 		async (target: BotRow): Promise<void> => {
 			if (!rpc || busy) return;
+			// Private bots refuse at every door: the menu greys the verb, and
+			// this guard refuses a programmatic call the same way the store does.
+			if (target.private === true) {
+				pushActionToast({ kind: "error", message: t("agents.botsDuplicatePrivate") });
+				return;
+			}
 			setBusy(true);
 			try {
 				const copy = await duplicateBot(rpc, target.id);
+				if ((copy as BotIdentity & { photoDropped?: boolean }).photoDropped === true) {
+					pushActionToast({ kind: "warning", message: t("agents.botsDuplicatePhotoDropped") });
+				}
 				setReloadToken(token => token + 1);
 				setSelectedId(copy.id);
 				const sessionId = await startBotChat(rpc, copy.id);
@@ -1126,10 +1227,12 @@ export default function BotLanePanel({
 	/**
 	 * Delete a bot, after asking.
 	 *
-	 * The confirm names what survives: the workspace is left alone, because a bot
-	 * may work in one of the person's own folders and deleting it is not a
-	 * "remove the files" verb. The main bot is refused here rather than only in
-	 * the menu that hides the action, so the rule holds for any caller.
+	 * The confirm lists what this bot's delete actually removes (see
+	 * {@link deleteConsequenceLines}): an explicit workspace folder — possibly
+	 * the person's own project — is kept and named as kept, while the
+	 * daemon-assigned one goes with the bot. The main bot is refused here
+	 * rather than only in the menu that hides the action, so the rule holds
+	 * for any caller.
 	 *
 	 * A refused delete (the host will not tear down a streaming session) leaves
 	 * the row in place and reports why; the row is removed only once the daemon
@@ -1142,30 +1245,52 @@ export default function BotLanePanel({
 				pushActionToast({ kind: "error", message: t("agents.botsDeleteMain") });
 				return;
 			}
+			// Read the bot's sessions before the confirm: the count makes the
+			// consequence list exact, and the rows still name the chat tab to
+			// close after teardown (bot.delete removes them daemon-side).
+			// A list failure must not block delete; the list then names the
+			// surface without a count.
+			let sessionRows: Array<{
+				id: string;
+				owner?: { kind?: string; id?: string };
+				agentRole?: { id?: string; ownerId?: string };
+			}> = [];
+			let sessionCount: number | null = null;
+			try {
+				const rows = await rpc.request<typeof sessionRows>("session.list");
+				sessionRows = Array.isArray(rows) ? rows : [];
+				sessionCount = sessionRows.filter(
+					row =>
+						(row.agentRole?.id === "bot" && row.agentRole.ownerId === target.id) ||
+						(row.owner?.kind === "bot" && row.owner.id === target.id),
+				).length;
+			} catch {
+				sessionRows = [];
+			}
+			const hasPhoto = target.avatar?.trim().split(":")[0] === "photo" || botPhotos[target.id] !== undefined;
+			const body = `${t("agents.botsDeleteConsequenceIntro")}\n${deleteConsequenceLines(
+				target,
+				sessionCount,
+				hasPhoto,
+			)
+				.map(line => `• ${line}`)
+				.join("\n")}`;
 			const ok = await confirm(t("agents.botsDeleteConfirm", { name: target.name }), t("agents.botsDelete"), {
 				destructive: true,
-				body: t("agents.botsDeleteBody"),
+				body,
 			});
 			if (!ok) return;
 			setBusy(true);
 			try {
-				// Capture the chat tab before teardown: bot.delete removes the
-				// session on the daemon, and session.list will no longer name it.
 				let sessionId: string | null = null;
-				try {
-					const rows =
-						await rpc.request<Array<{ id: string; agentRole?: { id?: string; ownerId?: string } }>>(
-							"session.list",
-						);
-					for (const row of Array.isArray(rows) ? rows : []) {
-						if (row.agentRole?.id === "bot" && row.agentRole.ownerId === target.id) {
-							sessionId = row.id;
-							break;
-						}
+				for (const row of sessionRows) {
+					if (
+						(row.agentRole?.id === "bot" && row.agentRole.ownerId === target.id) ||
+						(row.owner?.kind === "bot" && row.owner.id === target.id)
+					) {
+						sessionId = row.id;
+						break;
 					}
-				} catch {
-					// A list failure must not block delete; the tab may linger until
-					// the next refresh.
 				}
 				await deleteBot(rpc, target.id);
 				setBots(previous => previous?.filter(bot => bot.id !== target.id) ?? null);
@@ -1177,7 +1302,7 @@ export default function BotLanePanel({
 				setBusy(false);
 			}
 		},
-		[rpc, busy, confirm, selectedId, onCloseSession],
+		[rpc, busy, confirm, selectedId, onCloseSession, botPhotos],
 	);
 
 	/**
@@ -1216,11 +1341,14 @@ export default function BotLanePanel({
 	 */
 	const dragProps = useCallback(
 		(bot: BotRow): Record<string, unknown> => {
-			const movable = rpc !== null && rpc !== undefined && !busy && bot.main !== true;
+			const movable = rpc !== null && rpc !== undefined && !busy;
 			if (!movable) return {};
 			return {
 				draggable: true,
 				onDragStart: (event: DragEvent<HTMLElement>) => {
+					// A drag never carries a hover card: starting one dismisses any
+					// settled preview and cancels a pending timer.
+					clearHoverPreview();
 					event.dataTransfer.effectAllowed = "move";
 					event.dataTransfer.setData(BOT_DRAG_TYPE, bot.id);
 					// The cursor carries the FACE, not the whole row: the row's own
@@ -1246,7 +1374,7 @@ export default function BotLanePanel({
 				},
 			};
 		},
-		[rpc, busy],
+		[rpc, busy, clearHoverPreview],
 	);
 
 	const zoneProps = useCallback(
@@ -1260,7 +1388,8 @@ export default function BotLanePanel({
 				if (id === null) return null;
 				if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return null;
 				const bot = (bots ?? []).find(candidate => candidate.id === id);
-				if (!bot || dropPinChange(zone, bot) === null) return null;
+				if (!bot) return null;
+				if (zone === "hidden" ? dropHiddenChange(bot) === null : dropPinChange(zone, bot) === null) return null;
 				return bot;
 			};
 			return {
@@ -1308,6 +1437,12 @@ export default function BotLanePanel({
 					setDraggingId(null);
 					if (!bot) return;
 					event.preventDefault();
+					if (zone === "hidden") {
+						// The menu's Hide verb, same write: the bot leaves the plain
+						// list at once and stays findable through search.
+						void hide(bot, true);
+						return;
+					}
 					const pinned = dropPinChange(zone, bot);
 					if (pinned === null) return;
 					// Keep the preview alive past `dragend` until the write commits
@@ -1318,7 +1453,7 @@ export default function BotLanePanel({
 				},
 			};
 		},
-		[bots, dropZone, setPinned],
+		[bots, dropZone, setPinned, hide],
 	);
 
 	/**
@@ -1374,12 +1509,26 @@ export default function BotLanePanel({
 			await rpc.request("bot.upsert", { id, ...identity });
 			setReloadToken(token => token + 1);
 			setSelectedId(id);
+			// Import lands the same way every other creation door does: the
+			// new bot's conversation opens (the first-run import already did;
+			// this door left the person on whatever was open before).
+			try {
+				const sessionId = await startBotChat(rpc, id);
+				if (onOpenSession) onOpenSession(sessionId);
+				else setStartedId({ kind: "bot", id });
+			} catch (error) {
+				pushActionToast({
+					kind: "error",
+					message: t("agents.botsStartFailed"),
+					details: errorText(error),
+				});
+			}
 		} catch (error) {
 			pushActionToast({ kind: "error", message: t("agents.botsImportFailed"), details: errorText(error) });
 		} finally {
 			setBusy(false);
 		}
-	}, [rpc, bots, busy]);
+	}, [rpc, bots, busy, onOpenSession]);
 
 	/** Take this bot back out as a file — the mirror of {@link importBot}.
 	 *
@@ -1636,6 +1785,7 @@ export default function BotLanePanel({
 		const drag = dragId === null ? null : ((bots ?? []).find(bot => bot.id === dragId) ?? null);
 		const canPin = drag !== null && dropPinChange("tiles", drag) !== null;
 		const canUnpin = drag !== null && dropPinChange("list", drag) !== null;
+		const canHide = drag !== null && dropHiddenChange(drag) !== null;
 		// Rows the tile grid occupies, the ghost included. This is the
 		// HeightMorph key below: counted WITH the ghost, a drop does not change
 		// it (the ghost becomes the tile in the same cell), so the morph runs
@@ -1689,6 +1839,14 @@ export default function BotLanePanel({
 								aria-label={bot.main === true ? `${bot.name} · ${t("agents.botsMain")}` : bot.name}
 								aria-current={bot.id === selectedId ? "true" : undefined}
 								{...dragProps(bot)}
+								onMouseEnter={() => {
+									// Settled-hover preview: 350ms of stillness earns the
+									// card; moving off or starting a drag cancels it.
+									if (draggingRef.current !== null) return;
+									if (hoverTimerRef.current !== undefined) clearTimeout(hoverTimerRef.current);
+									hoverTimerRef.current = setTimeout(() => setHoverPreviewId(bot.id), 350);
+								}}
+								onMouseLeave={() => clearHoverPreview()}
 								onClick={() => {
 									setSelectedId(bot.id);
 									void openBot(bot);
@@ -1752,6 +1910,27 @@ export default function BotLanePanel({
 								 *  pin star uses. */}
 								{unread.has(bot.id) ? (
 									<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
+								) : null}
+								{/* Settled-hover preview: name plus the latest activity
+								 *  text the row already carries (no extra read), falling
+								 *  back to a status word when the bot has not spoken. */}
+								{hoverPreviewId === bot.id ? (
+									<span className="gui-bot-tile-preview" data-bot-tile-preview="" role="tooltip">
+										<span className="gui-bot-tile-preview-name">{bot.name}</span>
+										{bot.activity?.text?.trim() ? (
+											<span className="gui-bot-tile-preview-text">{bot.activity.text}</span>
+										) : (
+											<span className="gui-bot-tile-preview-status">
+												{bot.activity?.working === true
+													? t("agents.botsWorking")
+													: unread.has(bot.id)
+														? t("agents.botsUnread")
+														: bot.main === true
+															? t("agents.botsMain")
+															: (bot.title?.trim() ?? "")}
+											</span>
+										)}
+									</span>
 								) : null}
 							</button>
 						))}
@@ -1997,6 +2176,9 @@ export default function BotLanePanel({
 												{bot.private === true ? (
 													<span className="gui-bot-row-private">{t("agents.botsPrivate")}</span>
 												) : null}
+												{bot.main === true ? (
+													<span className="gui-bot-row-main">{t("agents.botsMain")}</span>
+												) : null}
 											</span>
 											{/* What it last did, one line, truncated: the reference's
 											 *  rows answer "which bot do I want" before opening one.
@@ -2054,6 +2236,16 @@ export default function BotLanePanel({
 									</div>
 								))(item.bot),
 					)}
+				</div>
+				{/* The hide zone: always mounted (a drop target appearing mid-gesture
+				 *  would move under the pointer), visible only while a hideable bot
+				 *  is in flight — the main bot never arms it. */}
+				<div
+					className={`gui-bot-drop-hidden${canHide ? " gui-bot-drop-hidden--armed" : ""}${dropZone === "hidden" ? " gui-bot-drop-hidden--over" : ""}`}
+					data-bot-zone="hidden"
+					{...zoneProps("hidden")}
+				>
+					{canHide ? t("agents.botsDropToHide") : null}
 				</div>
 			</>
 		);
@@ -2344,7 +2536,7 @@ export default function BotLanePanel({
 				<RoomSettingsPane
 					rpc={rpc ?? null}
 					room={roomSettingsFor}
-					bots={(bots ?? []).map(bot => ({ id: bot.id, name: bot.name }))}
+					bots={(bots ?? []).map(bot => ({ id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color }))}
 					onClose={() => setRoomSettingsFor(null)}
 					onSaved={next => {
 						// The list is polled; apply the room's own write here so the row
@@ -2361,7 +2553,7 @@ export default function BotLanePanel({
 			) : null}
 			<CreateRoomDialog
 				open={creatingGroup}
-				candidates={(bots ?? []).map(bot => ({ id: bot.id, name: bot.name }))}
+				candidates={(bots ?? []).map(bot => ({ id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color }))}
 				busy={busy}
 				onClose={() => setCreatingGroup(false)}
 				onCreate={input => void createGroup(input)}
@@ -2372,6 +2564,7 @@ export default function BotLanePanel({
 				// A bot that is not in the list has not been written yet: this dialog
 				// is the create step, and its commit button must be live.
 				draft={settingsFor !== null && !(bots ?? []).some(bot => bot.id === settingsFor.id)}
+				mainCount={(bots ?? []).filter(bot => bot.main === true).length}
 				open={settingsFor !== null}
 				onClose={() => setSettingsFor(null)}
 				onSaved={identity => {
@@ -2467,18 +2660,115 @@ export default function BotLanePanel({
 								>
 									{menuBot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
 								</button>
-								<button
-									type="button"
-									className="gui-menu-item"
-									data-bot-action="menu-main"
-									onClick={() => {
-										const target = menuBot;
-										setMenu(null);
-										void setMain(target, target.main !== true);
-									}}
-								>
-									{menuBot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
-								</button>
+								{menuBot.main === true ? (
+									/* Replace, not unset: the floor keeps one main bot, so the
+									 *  current main hands the mark to a chosen other bot in one
+									 *  promotion (the store sweeps this one off; pin states on
+									 *  both sides are untouched — main and pin are independent). */
+									(bots ?? []).filter(bot => bot.id !== menuBot.id).length > 0 ? (
+										<>
+											<div className="gui-bot-menu-sep" />
+											{(bots ?? [])
+												.filter(bot => bot.id !== menuBot.id)
+												.map(candidate => (
+													<button
+														key={candidate.id}
+														type="button"
+														className="gui-menu-item"
+														data-bot-action="menu-replace-main"
+														data-bot-replace-target={candidate.id}
+														onClick={() => {
+															setMenu(null);
+															void setMain(candidate, true);
+														}}
+													>
+														{t("agents.botsReplaceMainWith", { name: candidate.name })}
+													</button>
+												))}
+										</>
+									) : null
+								) : (
+									<button
+										type="button"
+										className="gui-menu-item"
+										data-bot-action="menu-main"
+										onClick={() => {
+											const target = menuBot;
+											setMenu(null);
+											void setMain(target, true);
+										}}
+									>
+										{t("agents.botsSetMain")}
+									</button>
+								)}
+								{unread.has(menuBot.id) ? (
+									<button
+										type="button"
+										className="gui-menu-item"
+										data-bot-action="menu-read"
+										onClick={() => {
+											const target = menuBot;
+											setMenu(null);
+											markBotRead(target);
+										}}
+									>
+										{t("agents.botsMarkRead")}
+									</button>
+								) : (
+									<button
+										type="button"
+										className="gui-menu-item"
+										data-bot-action="menu-unread"
+										onClick={() => {
+											const target = menuBot;
+											setMenu(null);
+											markBotUnread(target);
+										}}
+									>
+										{t("agents.botsMarkUnread")}
+									</button>
+								)}
+								{menuBot.currentSessionId ? (
+									<>
+										<button
+											type="button"
+											className="gui-menu-item"
+											data-bot-action="menu-mini"
+											onClick={() => {
+												const target = menuBot;
+												setMenu(null);
+												const sessionId = target.currentSessionId;
+												if (!sessionId) return;
+												void openMiniChat(sessionId).then(ok => {
+													if (!ok) void openBot(target);
+												});
+											}}
+										>
+											{t("general.openMiniChat")}
+										</button>
+										<button
+											type="button"
+											className="gui-menu-item"
+											data-bot-action="menu-copy-session"
+											onClick={() => {
+												const target = menuBot;
+												setMenu(null);
+												const sessionId = target.currentSessionId;
+												if (!sessionId) return;
+												void copyToClipboard(sessionId).then(ok => {
+													pushActionToast({
+														kind: ok ? "success" : "error",
+														message: ok
+															? t("agents.botsConversationIdCopied")
+															: t("agents.botsCopyConversationIdFailed"),
+													});
+												});
+											}}
+										>
+											{t("agents.botsCopyConversationId")}
+										</button>
+									</>
+								) : null}
 								{/* Placement actions stay together — the same pair the settings
 								 *  dialog groups under "In the list". The main bot offers no
 								 *  hide: it is how the lane opens. */}
@@ -2576,7 +2866,12 @@ export default function BotLanePanel({
 									type="button"
 									className="gui-menu-item"
 									data-bot-action="menu-duplicate"
-									title={t("agents.botsDuplicateHint")}
+									disabled={menuBot.private === true}
+									title={
+										menuBot.private === true
+											? t("agents.botsDuplicatePrivate")
+											: t("agents.botsDuplicateHint")
+									}
 									onClick={() => {
 										const target = menuBot;
 										setMenu(null);

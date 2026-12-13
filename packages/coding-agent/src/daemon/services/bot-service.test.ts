@@ -7,6 +7,7 @@ import { renderBotPersona } from "../../bots/persona";
 import {
 	botHasAvatarPhoto,
 	botsDir,
+	duplicateBot,
 	readBot,
 	readBotAvatarPhoto,
 	readBotPersona,
@@ -145,11 +146,15 @@ describe("BotService", () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin", preset: "chat", workspace: tmpdir() });
+		// The first created bot also becomes the main bot, pinned by default
+		// (bot.upsert invariant; main and pin stay independent facts after).
 		expect(readBot("marvin", agentDir)).toEqual({
 			id: "marvin",
 			name: "Marvin",
 			preset: "chat",
 			workspace: tmpdir(),
+			main: true,
+			pinned: true,
 		});
 	});
 
@@ -197,10 +202,14 @@ describe("BotService", () => {
 			preset: "chat",
 			model: "mock/mock-model",
 			workspace: tmpdir(),
+			main: true,
+			pinned: true,
 		});
 
 		service.upsert({ id: "marvin", name: "Marvin Prime" });
-		expect(readBot("marvin", agentDir)).toEqual({ id: "marvin", name: "Marvin Prime" });
+		// The main mark is carried over like the other flags, never cleared by
+		// an identity write that does not mention it.
+		expect(readBot("marvin", agentDir)).toEqual({ id: "marvin", name: "Marvin Prime", main: true, pinned: true });
 	});
 
 	it("refuses an optional field that is not a string instead of dropping it on read", () => {
@@ -243,8 +252,12 @@ describe("BotService", () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
+		// The first created bot is the main bot and cannot be deleted; hand
+		// the mark to a second bot so marvin is deletable.
+		service.upsert({ id: "chief", name: "Chief" });
+		service.flags({ id: "chief", main: true });
 		expect(await service.delete({ id: "marvin" })).toEqual({ ok: true });
-		expect(service.list()).toEqual([]);
+		expect(service.list().map(bot => bot.id)).toEqual(["chief"]);
 		expect(existsSync(join(botsDir(agentDir), "marvin"))).toBe(false);
 	});
 
@@ -286,6 +299,7 @@ describe("BotService", () => {
 				scrubbed.push(botId);
 			},
 		});
+		service.upsert({ id: "chief", name: "Chief" });
 		service.upsert({ id: "marvin", name: "Marvin" });
 		expect(await service.delete({ id: "marvin" })).toEqual({ ok: true });
 		expect(scrubbed).toEqual(["marvin"]);
@@ -308,7 +322,8 @@ describe("BotService flags", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin", preset: "chat" });
-		expect(service.flags({ id: "marvin", pinned: true })).toMatchObject({ ok: true, pinned: true, main: false });
+		// Sole created bot: auto-main, and pinning does not move that mark.
+		expect(service.flags({ id: "marvin", pinned: true })).toMatchObject({ ok: true, pinned: true, main: true });
 		const pinned = service.get({ id: "marvin" });
 		expect(pinned?.pinned).toBe(true);
 		// The rename gesture must not silently unpin: the flag survives a write
@@ -322,6 +337,7 @@ describe("BotService flags", () => {
 	it("keeps a put-away bot out of the list across an identity write", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief" });
 		service.upsert({ id: "shy", name: "Shy", preset: "chat" });
 		service.flags({ id: "shy", hidden: true });
 
@@ -341,6 +357,7 @@ describe("BotService flags", () => {
 	it("marks a bot private, refuses it for the main bot, and carries it across upserts", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief" });
 		service.upsert({ id: "vault", name: "Vault", preset: "chat" });
 		expect(service.flags({ id: "vault", private: true })).toMatchObject({ private: true });
 		// A whole-identity write that never mentions privacy must not quietly
@@ -366,6 +383,7 @@ describe("BotService hidden flag", () => {
 	it("hides and unhides without touching the rest of the identity", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief" });
 		service.upsert({ id: "marvin", name: "Marvin", preset: "chat" });
 		expect(service.flags({ id: "marvin", hidden: true })).toMatchObject({ ok: true, hidden: true });
 		// Hidden is not deleted: the list keeps returning it, which is what lets
@@ -379,8 +397,10 @@ describe("BotService hidden flag", () => {
 	it("refuses to hide the main bot, and unhides a bot it promotes", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
-		service.upsert({ id: "marvin", name: "Marvin" });
+		// Trillian is created first, so she is the auto-main; marvin is the
+		// hideable one.
 		service.upsert({ id: "trillian", name: "Trillian" });
+		service.upsert({ id: "marvin", name: "Marvin" });
 		service.flags({ id: "marvin", hidden: true });
 		// Hiding the one the lane opens on would leave it opening on nothing.
 		expect(() => service.flags({ id: "trillian", main: true, hidden: true })).toThrow(/cannot be hidden/);
@@ -396,6 +416,7 @@ describe("BotService hidden flag", () => {
 	it("writes one mark without clearing the others", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief" });
 		service.upsert({ id: "marvin", name: "Marvin" });
 		service.flags({ id: "marvin", pinned: true });
 		service.flags({ id: "marvin", hidden: true });
@@ -427,11 +448,15 @@ describe("BotService main bot", () => {
 		service.flags({ id: "marvin", pinned: true });
 		service.flags({ id: "marvin", main: true });
 		// Two independent facts: the main bot may also be pinned, and clearing
-		// one must not silently clear the other.
+		// one must not silently clear the other. The mark moves by promotion
+		// first — the only main bot cannot be unset outright.
 		expect(readBot("marvin", agentDir)).toMatchObject({ main: true, pinned: true });
+		service.upsert({ id: "trillian", name: "Trillian" });
+		service.flags({ id: "trillian", main: true });
 		service.flags({ id: "marvin", main: false });
 		expect(readBot("marvin", agentDir)?.main).toBeUndefined();
 		expect(readBot("marvin", agentDir)?.pinned).toBe(true);
+		expect(readBot("trillian", agentDir)?.main).toBe(true);
 	});
 
 	it("keeps both flags across an upsert that only renames", () => {
@@ -493,8 +518,28 @@ describe("BotService persona", () => {
 	});
 });
 
+describe("BotService model write notification", () => {
+	it("notifies only when the stored model actually changes", () => {
+		const notified: string[] = [];
+		const service = new BotService(tempAgentDir(), {
+			...fakeHost().deps,
+			onBotModelWritten: botId => {
+				notified.push(botId);
+			},
+		});
+		service.upsert({ id: "marvin", name: "Marvin", model: "mock/one" });
+		expect(notified).toEqual(["marvin"]);
+		// Same model resent by a rename-shaped upsert: no notification.
+		service.upsert({ id: "marvin", name: "Marvin II", model: "mock/one" });
+		expect(notified).toEqual(["marvin"]);
+		// Level-only change is a model change.
+		service.upsert({ id: "marvin", name: "Marvin II", model: "mock/one:high" });
+		expect(notified).toEqual(["marvin", "marvin"]);
+	});
+});
+
 describe("BotService duplicate", () => {
-	it("copies the identity and persona but no marks and no workspace", () => {
+	it("copies the identity and persona but no marks and no workspace", async () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin", preset: "chat", model: "mock/one" });
@@ -505,7 +550,7 @@ describe("BotService duplicate", () => {
 		// bots editing one folder is the contention the lane exists to avoid.
 		writeBot({ ...readBot("marvin", agentDir)!, workspace: "/tmp/project" }, agentDir);
 
-		const copy = service.duplicate({ id: "marvin" });
+		const copy = await service.duplicate({ id: "marvin" });
 		expect(copy.id).not.toBe("marvin");
 		expect(copy.name).toBe("Marvin copy");
 		expect(copy.preset).toBe("chat");
@@ -525,12 +570,12 @@ describe("BotService duplicate", () => {
 		expect(readBot("marvin", agentDir)).toMatchObject({ pinned: true, workspace: "/tmp/project" });
 	});
 
-	it("gives the copy a free id instead of overwriting", () => {
+	it("gives the copy a free id instead of overwriting", async () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
-		const first = service.duplicate({ id: "marvin" });
-		const second = service.duplicate({ id: "marvin" });
+		const first = await service.duplicate({ id: "marvin" });
+		const second = await service.duplicate({ id: "marvin" });
 		expect(new Set([first.id, second.id]).size).toBe(2);
 		// Three bots, and the original still there.
 		expect(
@@ -541,9 +586,49 @@ describe("BotService duplicate", () => {
 		).toEqual([first.id, "marvin", second.id].sort());
 	});
 
-	it("refuses an unknown source", () => {
+	it("refuses an unknown source", async () => {
 		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
-		expect(() => service.duplicate({ id: "nobody" })).toThrow(/unknown bot/);
+		await expect(service.duplicate({ id: "nobody" })).rejects.toThrow(/unknown bot/);
+	});
+
+	it("refuses to copy a private bot at the service and the store", async () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief" });
+		service.upsert({ id: "vault", name: "Vault" });
+		service.flags({ id: "vault", private: true });
+		await expect(service.duplicate({ id: "vault" })).rejects.toThrow(/private.*cannot be copied/);
+		expect(() => duplicateBot("vault", "vault-copy", "Vault copy", agentDir)).toThrow(/private.*cannot be copied/);
+		// No partial copy is left behind by either refusal.
+		expect(service.list().map(bot => bot.id)).toEqual(["chief", "vault"]);
+	});
+
+	it("freshens the copy name on collision instead of failing", async () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect((await service.duplicate({ id: "marvin" })).name).toBe("Marvin copy");
+		expect((await service.duplicate({ id: "marvin" })).name).toBe("Marvin copy 2");
+		// A caller-supplied colliding name increments the same way.
+		expect((await service.duplicate({ id: "marvin", name: "Marvin copy" })).name).toBe("Marvin copy 3");
+	});
+
+	it("falls back from a stale served model, keeps served and custom models", async () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "stale", name: "Stale", model: "deepseek/deepseek-v9-ultra:high" });
+		const staleCopy = await service.duplicate({ id: "stale" });
+		// Not in the current catalog: cleared (the session resolves the
+		// default at start), effort suffix dropped with it.
+		expect(staleCopy.model).toBeUndefined();
+
+		service.upsert({ id: "fresh", name: "Fresh", model: "deepseek/deepseek-v4-pro:high" });
+		expect((await service.duplicate({ id: "fresh" })).model).toBe("deepseek/deepseek-v4-pro:high");
+
+		// A provider the bundled catalog does not know (custom gateway) is
+		// left untouched — the bundle cannot judge it.
+		service.upsert({ id: "custom", name: "Custom", model: "mock/one" });
+		expect((await service.duplicate({ id: "custom" })).model).toBe("mock/one");
 	});
 
 	it("notifies after a successful identity write", () => {
@@ -613,14 +698,93 @@ describe("BotService avatar photo", () => {
 		expect(service.avatarRead({ id: "marvin" }).dataUrl).toBeNull();
 	});
 
-	it("duplicate carries the photo to the copy", () => {
+	it("duplicate carries the photo to the copy", async () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
 		service.avatarWrite({ id: "marvin", dataUrl: pngUrl });
 		service.upsert({ id: "marvin", name: "Marvin", avatar: "photo" });
-		const copy = service.duplicate({ id: "marvin" });
+		const copy = await service.duplicate({ id: "marvin" });
 		expect(service.avatarRead({ id: copy.id }).dataUrl).toBe(pngUrl);
+		expect(copy.photoDropped).toBeUndefined();
+	});
+
+	it("a photo that cannot be copied drops the token observably instead of dangling", async () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.avatarWrite({ id: "marvin", dataUrl: pngUrl });
+		service.upsert({ id: "marvin", name: "Marvin", avatar: "photo" });
+		// The copy's photo path is blocked by a directory where the file goes.
+		mkdirSync(join(botsDir(agentDir), "marvin-copy", "avatar.png"), { recursive: true });
+		const copy = await service.duplicate({ id: "marvin" });
+		expect(copy.photoDropped).toBe(true);
+		expect(readBot(copy.id, agentDir)?.avatar).toBeUndefined();
+	});
+});
+
+describe("BotService chat background", () => {
+	const pngUrl = `data:image/png;base64,${Buffer.from("fake png bytes").toString("base64")}`;
+
+	it("round-trips a color and a gradient background, and none clears it", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", background: { kind: "color", value: "#112233" } });
+		expect(readBot("marvin", agentDir)?.background).toEqual({ kind: "color", value: "#112233" });
+		service.upsert({
+			id: "marvin",
+			name: "Marvin",
+			background: { kind: "gradient", value: "linear-gradient(135deg, #111111, #222222)" },
+		});
+		expect(readBot("marvin", agentDir)?.background).toEqual({
+			kind: "gradient",
+			value: "linear-gradient(135deg, #111111, #222222)",
+		});
+		service.upsert({ id: "marvin", name: "Marvin", background: { kind: "none" } });
+		expect(readBot("marvin", agentDir)?.background).toEqual({ kind: "none" });
+	});
+
+	it("refuses malformed color and gradient values instead of dropping them", () => {
+		const service = new BotService(tempAgentDir());
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(() =>
+			service.upsert({ id: "marvin", name: "Marvin", background: { kind: "color", value: "not a color!!" } }),
+		).toThrow(/background/);
+		expect(() =>
+			service.upsert({ id: "marvin", name: "Marvin", background: { kind: "gradient", value: "red" } }),
+		).toThrow(/background/);
+		expect(() =>
+			service.upsert({
+				id: "marvin",
+				name: "Marvin",
+				background: { kind: "gradient", value: `linear-gradient(${"x".repeat(600)})` },
+			}),
+		).toThrow(/background/);
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", background: { kind: "photo", value: "x" } })).toThrow(
+			/background/,
+		);
+	});
+
+	it("refuses an image background naming a missing asset, accepts the uploaded one", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(() =>
+			service.upsert({ id: "marvin", name: "Marvin", background: { kind: "image", value: "background.png" } }),
+		).toThrow(/background/);
+		// The avatar upload surface with the background slot: same validation,
+		// separate asset — the face slot stays empty.
+		const written = service.avatarWrite({ id: "marvin", dataUrl: pngUrl, slot: "background" });
+		expect(written.token).toBe("background.png");
+		expect(service.avatarRead({ id: "marvin", slot: "background" }).dataUrl).toBe(pngUrl);
+		expect(service.avatarRead({ id: "marvin" }).dataUrl).toBeNull();
+		service.upsert({ id: "marvin", name: "Marvin", background: { kind: "image", value: written.token } });
+		expect(readBot("marvin", agentDir)?.background).toEqual({ kind: "image", value: "background.png" });
+		// An asset id for another bot's file does not satisfy this bot.
+		service.upsert({ id: "other", name: "Other" });
+		expect(() =>
+			service.upsert({ id: "other", name: "Other", background: { kind: "image", value: "background.png" } }),
+		).toThrow(/background/);
 	});
 });
 

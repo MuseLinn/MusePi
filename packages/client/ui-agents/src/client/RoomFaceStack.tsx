@@ -15,14 +15,42 @@
  * In a private chat every face is also a way IN to that bot's own
  * conversation; in a group the faces are decoration, because a group is not a
  * shortcut to any one member.
+ *
+ * Faces render through the same `botFace` preset path as the DM capsule
+ * (BotDmCapsule): a bot that picked a face shows that face here too, instead
+ * of every room member collapsing to a seeded generic orb.
  */
 import { t } from "@musepi/client-core";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { type CSSProperties, type ReactNode, useCallback } from "react";
 
 export interface RoomFace {
 	id: string;
 	name: string;
+	/** The bot's chosen face (`preset` / `preset:seed` / `family/style`), when
+	 *  the caller has the full identity — absent keeps the seeded orb. */
+	avatar?: string;
+	/** The bot's tint colour, when known; the name-derived tint is the fallback. */
+	color?: string;
+}
+
+let botFaceIdsCache: readonly string[] | undefined;
+
+/** Derived on first use, not at module init: this module sits in an import
+ *  cycle through the composer barrels, and reading AVATAR_PRESETS at init
+ *  time throws a TDZ ReferenceError from entry orders that reach here before
+ *  avatar-presets has initialized (the bot-marker failure mode). */
+function botFaceIds(): readonly string[] {
+	botFaceIdsCache ??= AVATAR_PRESETS.map(preset => preset.id);
+	return botFaceIdsCache;
+}
+
+export function faceForRoomMember(member: RoomFace): { preset?: string; seed: string; style?: string; tint: string } {
+	const face = botFace({ id: member.id, avatar: member.avatar }, botFaceIds());
+	return { ...face, tint: member.color ?? tintFromText(member.name) };
 }
 
 /** How many faces the island draws, and whether the rest are counted. */
@@ -78,8 +106,19 @@ export function RoomFaceStack({
 
 	return (
 		<span className={`gui-room-faces gui-room-faces--${layout.kind}`} aria-hidden={direct ? undefined : "true"}>
-			{shown.map((member, index) =>
-				direct ? (
+			{shown.map((member, index) => {
+				const face = faceForRoomMember(member);
+				const avatar = (
+					<AgentAvatar
+						state="listening"
+						size={size}
+						preset={face.preset}
+						seed={face.seed}
+						style={face.style}
+						tint={face.tint}
+					/>
+				);
+				return direct ? (
 					<button
 						key={member.id}
 						type="button"
@@ -98,7 +137,7 @@ export function RoomFaceStack({
 							open(member.id);
 						}}
 					>
-						<AgentAvatar state="listening" size={size} seed={member.id} />
+						{avatar}
 					</button>
 				) : (
 					<span
@@ -107,10 +146,10 @@ export function RoomFaceStack({
 						style={faceOffset(index, shown.length, fan)}
 						title={member.name}
 					>
-						<AgentAvatar state="listening" size={size} seed={member.id} />
+						{avatar}
 					</span>
-				),
-			)}
+				);
+			})}
 			{/* The count, not a fourth six-pixel face: at this size a face carries
 			 *  no identity, and "+5" is information where a sliver is noise. */}
 			{layout.kind === "overflow" ? (

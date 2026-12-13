@@ -45,6 +45,7 @@ import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
 import { buildPartHandoff, PART_HANDOFF_CUSTOM_TYPE, type PartSwitchReason } from "../bots/handoff";
 import {
+	botComputerLevelSettings,
 	botLaneSettings,
 	botPermissionSettings,
 	canBotReachBot,
@@ -62,7 +63,9 @@ import {
 	botNameForListing,
 	botWorkspaceDir,
 	deleteBot,
+	ensureMainBot,
 	listBots,
+	parseBotCodeMode,
 	readBot,
 	readBotPersona,
 	resolveBotWorkspace,
@@ -88,9 +91,11 @@ import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
 import type { ModelRegistry } from "../config/model-registry";
+import { parseModelPattern } from "../config/model-resolver";
 import type { PromptTemplate } from "../config/prompt-templates";
 import type { Settings } from "../config/settings";
 import type { CustomTool } from "../extensibility/custom-tools/types";
+import { collectProfilePresetDefinitions } from "../extensibility/plugins/profile/profile-presets";
 import type { Skill } from "../extensibility/skills";
 import type { FileSlashCommand } from "../extensibility/slash-commands";
 import { FileIndexService } from "../file-index";
@@ -113,10 +118,16 @@ import {
 	setGroupCurrentPart,
 	writeGroup,
 } from "../groups/store";
+import { sanitizeCustomLocalAgents } from "../local-agents/custom";
+import { findExecutable } from "../local-agents/detect";
+import { localAgentModel, localEngineIdOf, registerLocalAcpDriver } from "../local-agents/provider";
+import { builtinLocalAgent } from "../local-agents/registry";
 import type { MCPManager, MCPServerConfig } from "../mcp";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
 import { initializeExtensions } from "../modes/runtime-init";
 import { computeContextBreakdown } from "../modes/utils/context-usage";
+import { presetsDir } from "../presets/locations";
+import { createModeResolver } from "../presets/resolve";
 import { previewLine, TRUNCATE_LENGTHS } from "../render/render-utils";
 import type { AuthStorage } from "../session/auth-storage";
 import type { SessionMemoryMode } from "../session/memory-mode";
@@ -1645,6 +1656,29 @@ export class DaemonSessionHost {
 	 * the cached values and pass them via createAgentSession options (the
 	 * sdk short-circuits each discovery when the option is present).
 	 */
+	/**
+	 * The session preset template's resolved settings fragment, for the
+	 * code-mode assembly bridge. Resolved through the same
+	 * `createModeResolver` createAgentSession uses (file layer first,
+	 * profile declarations as extraModes); a mode that does not resolve
+	 * here returns undefined and the SDK's own resolve reports it as
+	 * before. Extension-code-layer templates are not reachable from the
+	 * host (their modes arrive with the loaded extensions inside
+	 * createAgentSession), so their settings never steer code mode.
+	 */
+	async #presetSettingsFor(modeId: string, cwd: string): Promise<Record<string, unknown> | undefined> {
+		try {
+			const profileModes = await collectProfilePresetDefinitions(cwd, os.homedir());
+			const byId = new Map(profileModes.map(def => [def.id, def]));
+			const resolved = createModeResolver(presetsDir(), {
+				extraModes: id => byId.get(id),
+			}).resolve(modeId);
+			return resolved.settings;
+		} catch {
+			return undefined;
+		}
+	}
+
 	async #discoveryFor(
 		cwd: string,
 		agentDir: string,
@@ -2157,6 +2191,9 @@ export class DaemonSessionHost {
 				const workspace = resolveBotWorkspace(identity, dir);
 				if ("error" in workspace) return { error: workspace.error };
 				writeBot(identity, dir);
+				// Same first-main rule as bot.upsert: a tool-created first bot
+				// becomes the lane's default entry instead of leaving it main-less.
+				ensureMainBot(dir);
 				// Persona writes are per part; a failure mid-loop must not report
 				// the whole creation failed (the bot exists, and a retry would
 				// collide on its name) — collect them into a warning instead.
@@ -3231,6 +3268,10 @@ export class DaemonSessionHost {
 		const existing = this.findBotSession(bot.id);
 		if (existing) {
 			this.#adoptCurrentPart("bot", bot.id, existing);
+			// Reuse must not resurrect the create-time model pin: the identity
+			// may have been re-pointed since (panel switch, tool write, daemon
+			// restart), and reopening the chat is where that becomes visible.
+			await this.refreshBotSessionModel(bot.id);
 			return { sessionId: existing };
 		}
 		// The discoverable row lands only after adopt, the store upsert, and the
@@ -3315,6 +3356,28 @@ export class DaemonSessionHost {
 		// (see the persist below), so a re-activated session keeps that model
 		// instead of falling back to the app default.
 		const modelPattern = bot ? bot.model?.trim() || params.modelPattern : params.modelPattern;
+		// Local-agent binding: a bound bot drives through its ACP engine, not
+		// a built-in model. Unknown/undetected engines refuse HERE, visibly —
+		// never a silent fall-back to the built-in model (dsbot 口径）.
+		const boundEngineId = bot ? localEngineIdOf(bot.engine) : undefined;
+		let boundLocalModel = undefined as ReturnType<typeof localAgentModel> | undefined;
+		if (bot && boundEngineId) {
+			const custom = sanitizeCustomLocalAgents(this.settings()?.get("localAgents.custom"));
+			const builtin = builtinLocalAgent(boundEngineId);
+			const entry = custom.find(candidate => candidate.id === boundEngineId);
+			const specCommand = entry?.command ?? builtin?.command;
+			if (!specCommand) {
+				throw new Error(
+					`bot "${bot.id}" is bound to unknown local agent "${boundEngineId}"; register it in Settings → Local agents or unbind the bot`,
+				);
+			}
+			if (!findExecutable(specCommand)) {
+				throw new Error(
+					`bot "${bot.id}" is bound to local agent "${boundEngineId}" ("${specCommand}"), which is not detected on this machine; install it or sign in, then retry`,
+				);
+			}
+			boundLocalModel = localAgentModel(boundEngineId, entry?.name ?? builtin?.name);
+		}
 		/**
 		 * What this session's memory belongs to.
 		 *
@@ -3342,6 +3405,18 @@ export class DaemonSessionHost {
 			group ? groupSkillRoots(group, getAgentDir(), cwd) : [],
 		);
 		const mcpManager = await this.#ensureMcpManager(cwd, discovery);
+		// Code-mode assembly bridge: identity pin > session preset template's
+		// `bots.codeMode` setting > global default. The template fragment is
+		// the already-resolved ModeDefinition's settings (the same resolve
+		// createAgentSession performs) — read once here because run_code
+		// assembly is decided by the codeMode option at construction.
+		// Workbench/group sessions take ONLY the template tier (the global
+		// bot default never reaches them, as before this bridge); no preset
+		// means behaviour is exactly as before.
+		const presetSettings = agentPreset ? await this.#presetSettingsFor(agentPreset, cwd) : undefined;
+		const sessionCodeMode: BotCodeMode = bot
+			? resolveBotCodeMode(bot, discovery.settings, presetSettings)
+			: (parseBotCodeMode(presetSettings?.["bots.codeMode"]) ?? "off");
 		// Owned subagent frames must be tagged with this session's id so the
 		// per-session stream fan-out routes them here only. session.create
 		// mints the id inside createAgentSession, so bind it after adoption.
@@ -3395,16 +3470,11 @@ export class DaemonSessionHost {
 						});
 					}
 				},
-				...(await botSessionPromptInputs(
-					cwd,
-					params.botId,
-					this.agentDir(),
-					bot ? resolveBotCodeMode(bot, discovery.settings) : "off",
-				)),
+				...(await botSessionPromptInputs(cwd, params.botId, this.agentDir(), sessionCodeMode)),
 				// M3 §3: designSystemId 随创建进 SDK——rebuildSystemPrompt 每次
 				// 重解析注册表注入设计体系简报（composer source=design-system）。
 				...(projectMetadata ? { projectMetadata } : {}),
-				...(modelPattern ? { modelPattern } : {}),
+				...(boundLocalModel ? { model: boundLocalModel } : modelPattern ? { modelPattern } : {}),
 				...(memoryScope ? { memoryScope } : {}),
 				...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
 				...(agentPreset ? { modeId: agentPreset } : {}),
@@ -3419,8 +3489,9 @@ export class DaemonSessionHost {
 				...(bot
 					? {
 							sessionSettingsOverrides: [
-								...botLaneSettings(discovery.settings, resolveBotCodeMode(bot, discovery.settings)),
+								...botLaneSettings(discovery.settings, sessionCodeMode),
 								...botPermissionSettings(bot.permission),
+								...botComputerLevelSettings(bot),
 							],
 						}
 					: group
@@ -3428,12 +3499,14 @@ export class DaemonSessionHost {
 						: {}),
 				...(bot
 					? {
-							advisorLockedOff: resolveBotCodeMode(bot, discovery.settings) === "off",
+							advisorLockedOff: sessionCodeMode === "off",
 							botLane: true,
 							botId: bot.id,
-							codeMode: resolveBotCodeMode(bot, discovery.settings),
+							codeMode: sessionCodeMode,
 						}
-					: {}),
+					: sessionCodeMode !== "off"
+						? { codeMode: sessionCodeMode }
+						: {}),
 			}),
 		);
 		const live = await this.#adoptAgentSession(
@@ -3446,6 +3519,32 @@ export class DaemonSessionHost {
 		);
 		liveRef.current = live;
 		sessionBus.setSessionId(live.sessionId);
+		// Bound local agent: arm the pseudo-provider driver for this session.
+		// Registration is process-global by api id, so the latest bound
+		// session's deps win — live drivers are keyed by session id inside.
+		if (bot && boundEngineId && boundLocalModel) {
+			const custom = sanitizeCustomLocalAgents(discovery.settings.get("localAgents.custom"));
+			const builtin = builtinLocalAgent(boundEngineId);
+			const entry = custom.find(candidate => candidate.id === boundEngineId);
+			registerLocalAcpDriver({
+				resolveSpec: id => {
+					const customEntry = custom.find(candidate => candidate.id === id);
+					if (customEntry) {
+						return {
+							id: customEntry.id,
+							command: customEntry.command,
+							args: customEntry.args,
+							env: customEntry.env,
+							cwd,
+						};
+					}
+					const engine = builtinLocalAgent(id);
+					return engine ? { id: engine.id, command: engine.command, args: engine.versionArgs, cwd } : undefined;
+				},
+				session: live.agentSession as never,
+				permissionBridge: live.agentSession.clientBridge,
+			});
+		}
 		if (bot) void this.#applyBotConnectorDefaults(live, bot.id);
 		// Extension-contributed settings (registerSetting): merge every loaded
 		// extension's settings into the host-level cache AND the live session
@@ -3593,6 +3692,66 @@ export class DaemonSessionHost {
 	 *  lookup above deliberately answers "the conversation to open". */
 	findBotSessions(botId: string): string[] {
 		return pickBotSessions(this.#sessionOwners(), botId);
+	}
+
+	/**
+	 * Re-apply the bot identity's model to its already-open conversation.
+	 * The identity model is otherwise resolved only at session creation and
+	 * pinned on the header, so changing it in the panel had no effect on the
+	 * open chat (it kept calling the create-time model). Compare-and-apply:
+	 * a no-op when the live session already runs the identity's model+level.
+	 * Never throws — an unresolvable pattern keeps the current model.
+	 */
+	async refreshBotSessionModel(botId: string): Promise<void> {
+		try {
+			const bot = readBot(botId, this.agentDir());
+			if (bot) await this.#applyBotIdentityModel(bot);
+		} catch (error) {
+			logger.warn("bot model refresh failed", { botId, error: String(error) });
+		}
+	}
+
+	/** Send-time variant: resolve the bot from the session header's owner. */
+	async refreshBotModelForSession(sessionId: string): Promise<void> {
+		try {
+			const header = this.#store.load(sessionId)?.header as { owner?: { kind?: unknown; id?: unknown } } | undefined;
+			const botId =
+				header?.owner?.kind === "bot" && typeof header.owner.id === "string" ? header.owner.id : undefined;
+			if (botId) await this.refreshBotSessionModel(botId);
+		} catch (error) {
+			logger.warn("bot model refresh failed", { sessionId, error: String(error) });
+		}
+	}
+
+	async #applyBotIdentityModel(bot: BotIdentity): Promise<void> {
+		// A bound local agent drives through its synthetic engine model; the
+		// identity's built-in model pattern must not displace it.
+		if (localEngineIdOf(bot.engine)) return;
+		const sessionId = this.findBotSession(bot.id);
+		if (!sessionId) return;
+		const pattern = bot.model?.trim();
+		const live = this.get(sessionId);
+		if (!live) {
+			// Not live: keep the persisted header in step so reactivation
+			// resolves the current identity model, not the create-time pin.
+			if (pattern) this.persistHeaderPatch(sessionId, { model: pattern });
+			return;
+		}
+		const defaultPattern = (this.settings()?.get("modelRoles") as { default?: unknown } | undefined)?.default;
+		const effective = pattern || (typeof defaultPattern === "string" ? defaultPattern.trim() : "");
+		if (!effective) return;
+		const parsed = parseModelPattern(effective, live.agentSession.getAvailableModels());
+		if (!parsed.model) {
+			logger.warn("bot model not resolvable, keeping session model", { bot: bot.id, pattern: effective });
+			return;
+		}
+		const current = live.agentSession.model;
+		const sameModel = current?.provider === parsed.model.provider && current?.id === parsed.model.id;
+		const sameLevel = parsed.thinkingLevel === undefined || live.agentSession.thinkingLevel === parsed.thinkingLevel;
+		if (!sameModel || !sameLevel) {
+			await live.agentSession.setModelTemporary(parsed.model, parsed.thinkingLevel);
+		}
+		if (pattern) this.persistHeaderPatch(sessionId, { model: pattern });
 	}
 
 	/** 一个房间只有一条共享时间线：返回这条会话的 id，`null` 表示还没有。
@@ -4251,9 +4410,12 @@ export class DaemonSessionHost {
 		const resumedBot = persistedOwner?.kind === "bot";
 		const resumedBotId = persistedOwner?.kind === "bot" ? persistedOwner.id : undefined;
 		const resumedBotIdentity = resumedBotId ? readBot(resumedBotId, this.agentDir()) : undefined;
+		// The template bridge applies on resume too: a resumed ptc session
+		// keeps code-only assembly instead of falling back to identity/global.
+		const resumePresetSettings = resumeModeId ? await this.#presetSettingsFor(resumeModeId, resumeCwd) : undefined;
 		const resumedCodeModeOn: BotCodeMode = resumedBotIdentity
-			? resolveBotCodeMode(resumedBotIdentity, discovery.settings)
-			: "off";
+			? resolveBotCodeMode(resumedBotIdentity, discovery.settings, resumePresetSettings)
+			: (parseBotCodeMode(resumePresetSettings?.["bots.codeMode"]) ?? "off");
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd: resumeCwd,
@@ -4323,6 +4485,14 @@ export class DaemonSessionHost {
 									...botPermissionSettings(
 										resumedBotId ? readBot(resumedBotId, this.agentDir())?.permission : undefined,
 									),
+									// Computer tier re-read on resume like permission:
+									// a tightened level applies to the next
+									// conversation, not only to new creations.
+									...botComputerLevelSettings(
+										resumedBotId
+											? (readBot(resumedBotId, this.agentDir()) ?? { computer: undefined })
+											: { computer: undefined },
+									),
 								],
 							}
 						: {}),
@@ -4333,7 +4503,9 @@ export class DaemonSessionHost {
 							botId: resumedBotId,
 							codeMode: resumedCodeModeOn,
 						}
-					: {}),
+					: resumedCodeModeOn !== "off"
+						? { codeMode: resumedCodeModeOn }
+						: {}),
 			}),
 		);
 		// The resumed manager adopts the transcript's header id; a mismatch

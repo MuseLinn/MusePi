@@ -38,7 +38,7 @@ import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { Switch, thinkingLabel } from "@musepi/client-ui-settings-form";
-import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
+import type { BotChatBackground, BotChatBackgroundKind, BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { BotTemplate } from "@musepi/pi-coding-agent/bots/templates";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { writeBotFlags } from "./flags";
@@ -159,6 +159,14 @@ const CODE_MODE_TIERS = ["off", "hybrid", "script", "code-only"] as const;
 /** Stored pin → picker value. Legacy booleans migrate with the store's rule
  *  (true → hybrid, false → off) so a pre-enum record echoes its tier instead
  *  of collapsing to on/off; anything unrecognized reads as following. */
+/** Computer-control tiers, in picker order (`""` = unset; the effective tier
+ *  then reads as background — see the picker's default row). */
+const COMPUTER_LEVELS = ["off", "view", "background", "foreground", "full"] as const;
+
+function computerLevelPinOf(value: unknown): string {
+	return (COMPUTER_LEVELS as readonly string[]).includes(value as string) ? (value as string) : "";
+}
+
 function codeModePinOf(value: unknown): string {
 	if (value === true) return "hybrid";
 	if (value === false) return "off";
@@ -196,6 +204,11 @@ export interface BotSettingsDialogProps {
 	 *  shape — inferring it from a missing field would break on the first
 	 *  optional field the store starts omitting. */
 	draft?: boolean;
+	/** Bots currently carrying the main mark, so the dialog can show the
+	 *  only-main state (its switch disabled — the daemon floor refuses the
+	 *  unset anyway). Absent = unknown: the switch stays live and a refusal
+	 *  surfaces as a toast. */
+	mainCount?: number;
 	open: boolean;
 	onClose(): void;
 	/** The identity as written, so the list can show the change without a poll. */
@@ -206,6 +219,7 @@ export function BotSettingsDialog({
 	rpc,
 	bot,
 	draft = false,
+	mainCount,
 	open,
 	onClose,
 	onSaved,
@@ -230,14 +244,57 @@ export function BotSettingsDialog({
 	 *  identity fields; the placement switches below are the immediate-commit
 	 *  exception, and this is not one of them — it rides `bot.upsert`. */
 	const [codeMode, setCodeMode] = useState<string>(() => codeModePinOf(bot?.codeMode));
+	/** The identity's computer-control pin as a picker value: `""` = unset
+	 *  (effective tier background), otherwise one of {@link COMPUTER_LEVELS}.
+	 *  Written only by Confirm via `bot.upsert`, like the code-mode pin. */
+	const [computerLevel, setComputerLevel] = useState<string>(() => computerLevelPinOf(bot?.computer?.level));
+	/** Engine binding (creation + rebind share this dialog): "" = built-in
+	 *  model (the model picker below), `local:<id>` = the local ACP agent
+	 *  with that engine id. Seeded from the stored pin; written only by
+	 *  Confirm via `bot.upsert` (the daemon refuses unknown/undetected
+	 *  engines — no silent fall-back to the built-in model). */
+	const [engineRoute, setEngineRoute] = useState<string>(() => (bot?.engine ? String(bot.engine) : ""));
+	const [localEngineChoices, setLocalEngineChoices] = useState<Array<{ id: string; name: string; detected: boolean }>>(
+		[],
+	);
+	useEffect(() => {
+		if (!rpc || !open) return;
+		let alive = true;
+		void rpc
+			.request<Array<{ id: string; name: string; kind: string; command?: string }>>("localAgents.list", {})
+			.then(rows => {
+				if (!alive || !Array.isArray(rows)) return;
+				setLocalEngineChoices(
+					rows
+						.filter(row => row.kind === "acp" && row.command !== undefined)
+						.map(row => ({ id: row.id, name: row.name, detected: row.command !== undefined })),
+				);
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, open]);
 	/** The identity's face: a preset id, optionally followed by `:seed`.
 	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
-	const [avatar, setAvatar] = useState(bot?.avatar ?? (draft ? (AVATAR_PRESETS[0]?.id ?? "") : ""));
-	const [color, setColor] = useState(bot?.color ?? "");
+	const [avatar, setAvatar] = useState(() => {
+		// A new bot opens on a random look (shape + colour), like the reference
+		// create form: the fixed first preset read as an unchosen default and
+		// every created bot wore the same orb until changed by hand.
+		if (bot?.avatar) return bot.avatar;
+		if (!draft) return "";
+		const presetId = randomPreset(AVATAR_PRESETS.map(option => option.id));
+		return encodeBotAvatar(presetId, "", "bot", randomStyleFor(presetId));
+	});
+	const [color, setColor] = useState(() => {
+		if (bot?.color) return bot.color;
+		return draft ? randomTint() : "";
+	});
 	/** Once the person picks a tint (or shuffles), the colour no longer
-	 *  follows the name. A stored colour starts already touched. */
-	const [colorTouched, setColorTouched] = useState(() => Boolean(bot?.color?.trim()));
+	 *  follows the name. A stored colour starts already touched; a draft's
+	 *  random opening colour counts as picked (it is on screen as chosen). */
+	const [colorTouched, setColorTouched] = useState(() => Boolean(bot?.color?.trim()) || draft);
 	/** The face the grid highlights and the seed field edits. Derived, not
 	 *  stored: `avatar` is the one value written, and a second copy would drift
 	 *  from it the moment either is cleared. */
@@ -260,6 +317,14 @@ export function BotSettingsDialog({
 	 *  part of the save, so Cancel cannot leave a new picture behind a bot
 	 *  that kept its old face. The preview shows it immediately. */
 	const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
+	/** Chat background （产品自选、无参考实现）: kind + its value in one state pair,
+	 *  seeded from the identity like the other fields and written only by
+	 *  Confirm. An image pick is held as a pending data URL until save, the
+	 *  same hold-then-upload shape as the face photo. */
+	const [backgroundKind, setBackgroundKind] = useState<BotChatBackgroundKind>(bot?.background?.kind ?? "none");
+	const [backgroundValue, setBackgroundValue] = useState(bot?.background?.value ?? "");
+	const [pendingBackgroundPhoto, setPendingBackgroundPhoto] = useState<string | null>(null);
+	const [backgroundImageUrl, setBackgroundImageUrl] = useState<string | null>(null);
 	const fetchedPhoto = useBotPhoto(rpc, bot?.id ?? null, face.preset === "photo" && pendingPhoto === null);
 	const previewPhoto = pendingPhoto ?? fetchedPhoto;
 	/** The routines that belong to this bot. Editing stays in the task center;
@@ -278,6 +343,7 @@ export function BotSettingsDialog({
 	const [hidden, setHidden] = useState(bot?.hidden === true);
 	const [isPrivate, setPrivate] = useState(bot?.private === true);
 	const [pinned, setPinned] = useState(bot?.pinned === true);
+	const [main, setMainState] = useState(bot?.main === true);
 	const [persona, setPersona] = useState<BotPersona>({ identity: "", soul: "", user: "" });
 	/** What the persona held when loaded: save writes only parts that differ,
 	 *  so an untouched note is never resent (and a cleared one still writes). */
@@ -302,16 +368,47 @@ export function BotSettingsDialog({
 		setModel(bot?.model ?? "");
 		setPreset(bot?.preset ?? "");
 		setWorkspace(bot?.workspace ?? "");
-		setAvatar(bot?.avatar ?? (isDraft ? (AVATAR_PRESETS[0]?.id ?? "") : ""));
-		setColor(bot?.color ?? "");
-		setColorTouched(Boolean(bot?.color?.trim()));
+		setAvatar(bot?.avatar ?? "");
+		if (isDraft && !bot?.avatar) {
+			const presetId = randomPreset(AVATAR_PRESETS.map(option => option.id));
+			setAvatar(encodeBotAvatar(presetId, "", "bot", randomStyleFor(presetId)));
+			setColor(randomTint());
+			setColorTouched(true);
+		} else {
+			setColor(bot?.color ?? "");
+			setColorTouched(Boolean(bot?.color?.trim()));
+		}
 		setHidden(bot?.hidden === true);
 		setPrivate(bot?.private === true);
 		setPinned(bot?.pinned === true);
+		setMainState(bot?.main === true);
 		setPendingPhoto(null);
+		setBackgroundKind(bot?.background?.kind ?? "none");
+		setBackgroundValue(bot?.background?.value ?? "");
+		setPendingBackgroundPhoto(null);
+		setBackgroundImageUrl(null);
 		setTemplateId("");
 		setAppliedTemplate(null);
 	}, [bot]);
+
+	// The existing background asset's preview, fetched on demand like the
+	// face photo: list polls never carry image bytes, so an image kind reads
+	// its file here. A pending pick already previews itself.
+	useEffect(() => {
+		if (!rpc || !bot || backgroundKind !== "image" || pendingBackgroundPhoto !== null) return;
+		let alive = true;
+		void rpc
+			.request<{ dataUrl: string | null }>("bot.avatarRead", { id: bot.id, slot: "background" })
+			.then(read => {
+				if (alive) setBackgroundImageUrl(read?.dataUrl ?? null);
+			})
+			.catch(() => {
+				if (alive) setBackgroundImageUrl(null);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, bot, backgroundKind, pendingBackgroundPhoto]);
 
 	// The template catalog is global, read once per open (drafts only — a
 	// template is a starting point, and an existing bot has its own answers).
@@ -528,6 +625,12 @@ export function BotSettingsDialog({
 		face.style,
 	);
 
+	const backgroundDirty =
+		backgroundKind !== (bot?.background?.kind ?? "none") ||
+		pendingBackgroundPhoto !== null ||
+		((backgroundKind === "color" || backgroundKind === "gradient") &&
+			backgroundValue.trim() !== (bot?.background?.value ?? ""));
+
 	const dirty = useMemo(() => {
 		if (!bot) return false;
 		// A draft has nothing to be "different from", so the diff below is empty
@@ -542,8 +645,11 @@ export function BotSettingsDialog({
 			(preset.trim() || "") !== (bot.preset ?? "") ||
 			(workspace.trim() || "") !== (bot.workspace ?? "") ||
 			codeMode !== codeModePinOf(bot.codeMode) ||
+			computerLevel !== computerLevelPinOf(bot.computer?.level) ||
+			engineRoute !== (bot.engine ?? "") ||
 			(nextAvatar || "") !== (bot.avatar ?? "") ||
 			(resolvedColor || "") !== (bot.color ?? "") ||
+			backgroundDirty ||
 			persona.identity !== personaBase.identity ||
 			persona.soul !== personaBase.soul ||
 			persona.user !== personaBase.user
@@ -558,8 +664,11 @@ export function BotSettingsDialog({
 		preset,
 		workspace,
 		codeMode,
+		computerLevel,
+		engineRoute,
 		nextAvatar,
 		resolvedColor,
+		backgroundDirty,
 		persona,
 		personaBase,
 	]);
@@ -605,6 +714,25 @@ export function BotSettingsDialog({
 		}
 		setBusy(true);
 		try {
+			// Chat background validation mirrors the daemon's (store
+			// validateBotBackground); refusing here keeps a bad value from
+			// leaving an uploaded asset behind an unchanged identity.
+			const backgroundTrimmed = backgroundValue.trim();
+			const backgroundInvalid =
+				(backgroundKind === "color" &&
+					!/^(#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|rgba?\([\d\s.,%/-]+\)|hsla?\([\d\s.,%/-]+\)|[a-z]{1,24})$/i.test(
+						backgroundTrimmed,
+					)) ||
+				(backgroundKind === "gradient" &&
+					(backgroundTrimmed.length > 512 ||
+						!/^((repeating-)?(linear|radial|conic)-gradient\()/i.test(backgroundTrimmed) ||
+						!backgroundTrimmed.endsWith(")") ||
+						/url\(|;|{|}/i.test(backgroundTrimmed))) ||
+				(backgroundKind === "image" && !pendingBackgroundPhoto && !backgroundTrimmed);
+			if (backgroundInvalid) {
+				pushActionToast({ kind: "error", message: t("agents.botsBackgroundInvalid") });
+				return;
+			}
 			// The photo file must exist before the upsert names it: the daemon
 			// refuses a `photo` token with no image on disk.
 			let uploadedPhoto: string | null = null;
@@ -615,6 +743,23 @@ export function BotSettingsDialog({
 				});
 				uploadedPhoto = written.dataUrl;
 			}
+			// The background asset lands before the upsert names it, through
+			// the avatar upload surface's background slot (existing channel).
+			let uploadedBackground: string | null = null;
+			if (pendingBackgroundPhoto) {
+				const written = await rpc.request<{ token: string }>("bot.avatarWrite", {
+					id: bot.id,
+					dataUrl: pendingBackgroundPhoto,
+					slot: "background",
+				});
+				uploadedBackground = written.token;
+			}
+			const nextBackground: BotChatBackground =
+				backgroundKind === "image"
+					? { kind: "image", value: uploadedBackground ?? backgroundTrimmed }
+					: backgroundKind === "none"
+						? { kind: "none" }
+						: { kind: backgroundKind, value: backgroundTrimmed };
 			const next = await saveIdentity(
 				rpc,
 				bot.id,
@@ -635,8 +780,19 @@ export function BotSettingsDialog({
 					// tier sends its explicit enum value — `off` included, as a
 					// deliberate pin against a global non-off default.
 					codeMode: codeMode === "" ? undefined : (codeMode as NonNullable<BotIdentity["codeMode"]>),
+					// Same unset rule: no pin sends no computer object (the
+					// background default applies); every tier sends its pin.
+					computer:
+						computerLevel === ""
+							? undefined
+							: { level: computerLevel as NonNullable<NonNullable<BotIdentity["computer"]>["level"]> },
+					// Engine binding: "" unbinds (built-in model); a local route
+					// sends its pin — the daemon refuses unknown/undetected
+					// engines instead of silently grounding out on built-in.
+					engine: engineRoute || undefined,
 					avatar: nextAvatar || undefined,
 					color: resolvedColor || undefined,
+					background: nextBackground,
 				},
 				isDraft,
 			);
@@ -649,6 +805,7 @@ export function BotSettingsDialog({
 			}
 			if (uploadedPhoto) setCachedBotPhoto(bot.id, uploadedPhoto);
 			setPendingPhoto(null);
+			setPendingBackgroundPhoto(null);
 			onSaved?.(next);
 			onClose();
 		} catch (error) {
@@ -668,11 +825,16 @@ export function BotSettingsDialog({
 		preset,
 		workspace,
 		codeMode,
+		computerLevel,
+		engineRoute,
 		nextAvatar,
 		resolvedColor,
 		persona,
 		personaBase,
 		pendingPhoto,
+		backgroundKind,
+		backgroundValue,
+		pendingBackgroundPhoto,
 		onSaved,
 		onClose,
 	]);
@@ -686,13 +848,14 @@ export function BotSettingsDialog({
 	 * rather than being pre-empted here.
 	 */
 	const toggleFlag = useCallback(
-		async (flag: "pinned" | "hidden" | "private", next: boolean): Promise<void> => {
+		async (flag: "pinned" | "hidden" | "private" | "main", next: boolean): Promise<void> => {
 			if (!rpc || !bot || busy) return;
 			setBusy(true);
 			try {
 				await writeBotFlags(rpc, bot.id, { [flag]: next });
 				if (flag === "hidden") setHidden(next);
 				else if (flag === "private") setPrivate(next);
+				else if (flag === "main") setMainState(next);
 				else setPinned(next);
 				onSaved?.({ ...bot, [flag]: next });
 			} catch (error) {
@@ -715,6 +878,9 @@ export function BotSettingsDialog({
 
 	const heroTint = resolvedColor ? ({ "--bot-tint": resolvedColor } as CSSProperties) : undefined;
 	const faceIds = AVATAR_PRESETS.map(option => option.id);
+	/** The lane's only main bot: its switch rests (the daemon floor refuses
+	 *  the unset regardless), and the hint says how to hand the role over. */
+	const onlyMain = main && mainCount === 1;
 
 	return (
 		<DialogFrame
@@ -760,6 +926,7 @@ export function BotSettingsDialog({
 							maxLength={40}
 							placeholder={t("agents.botsNamePlaceholder")}
 							aria-label={t("agents.botsFieldName")}
+							aria-required={isDraft || undefined}
 							autoFocus={isDraft}
 							onKeyDown={event => {
 								if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -768,6 +935,9 @@ export function BotSettingsDialog({
 								}
 							}}
 						/>
+						{isDraft && !name.trim() ? (
+							<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsNameRequired")}</span>
+						) : null}
 						{/* The role label is settings copy, not creation copy: the
 						 * lane row reads fine from the name until it is set. */}
 						{!isDraft ? (
@@ -894,6 +1064,100 @@ export function BotSettingsDialog({
 						</div>
 					) : null}
 
+					{/* Chat background （产品自选、无参考实现）: a 2×2 choice of none /
+					    color / gradient / image, its value written only by Confirm
+					    like the other identity fields. */}
+					<div className="gui-field gui-bot-settings-row">
+						<span className="gui-field-label gui-bot-settings-label">{t("agents.botsChatBackground")}</span>
+						<div
+							className="gui-bot-background-grid"
+							role="radiogroup"
+							aria-label={t("agents.botsChatBackground")}
+						>
+							{(
+								[
+									["none", t("agents.botsBackgroundNone")],
+									["color", t("agents.botsBackgroundColor")],
+									["gradient", t("agents.botsBackgroundGradient")],
+									["image", t("agents.botsBackgroundImage")],
+								] as Array<[BotChatBackgroundKind, string]>
+							).map(([kind, label]) => (
+								<button
+									key={kind}
+									type="button"
+									role="radio"
+									aria-checked={backgroundKind === kind}
+									className={`gui-bot-background-option${backgroundKind === kind ? " gui-bot-background-option--active" : ""}`}
+									data-bot-background-kind={kind}
+									onClick={() => setBackgroundKind(kind)}
+								>
+									{label}
+								</button>
+							))}
+						</div>
+						{backgroundKind === "color" ? (
+							<div className="gui-bot-settings-inline">
+								<input
+									className="gui-input"
+									data-bot-background-color=""
+									value={backgroundValue}
+									placeholder={t("agents.botsBackgroundColorPlaceholder")}
+									onChange={event => setBackgroundValue(event.target.value)}
+								/>
+								<span
+									className="gui-bot-background-swatch"
+									style={{ backgroundColor: backgroundValue.trim() || "transparent" }}
+									aria-hidden="true"
+								/>
+							</div>
+						) : backgroundKind === "gradient" ? (
+							<div className="gui-bot-settings-inline">
+								<input
+									className="gui-input"
+									data-bot-background-gradient=""
+									value={backgroundValue}
+									placeholder={t("agents.botsBackgroundGradientPlaceholder")}
+									onChange={event => setBackgroundValue(event.target.value)}
+								/>
+								<span
+									className="gui-bot-background-swatch"
+									style={{ backgroundImage: backgroundValue.trim() || undefined }}
+									aria-hidden="true"
+								/>
+							</div>
+						) : backgroundKind === "image" ? (
+							<div className="gui-bot-settings-inline">
+								<label className="gui-btn gui-btn--small">
+									{t("agents.botsBackgroundPickImage")}
+									<input
+										type="file"
+										accept="image/png,image/jpeg,image/webp,image/gif"
+										hidden
+										data-bot-background-file=""
+										onChange={event => {
+											const file = event.target.files?.[0];
+											event.target.value = "";
+											if (!file) return;
+											const reader = new FileReader();
+											reader.onload = () => {
+												if (typeof reader.result === "string") {
+													setPendingBackgroundPhoto(reader.result);
+													setBackgroundImageUrl(reader.result);
+												}
+											};
+											reader.readAsDataURL(file);
+										}}
+									/>
+								</label>
+								{backgroundImageUrl ? (
+									<img className="gui-bot-background-thumb" src={backgroundImageUrl} alt="" />
+								) : backgroundValue ? (
+									<span className="gui-field-hint gui-bot-settings-hint">{backgroundValue}</span>
+								) : null}
+							</div>
+						) : null}
+					</div>
+
 					<div className="gui-field gui-bot-settings-row">
 						<span className="gui-field-label gui-bot-settings-label">{t("agents.botsFieldModel")}</span>
 						{/* The catalog is the list; the trigger shows the stored value
@@ -926,6 +1190,66 @@ export function BotSettingsDialog({
 						 * follows the default" is the one decision to get right
 						 * before the first turn. */}
 						<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsModelHint")}</span>
+					</div>
+
+					{/* Engine binding: built-in model vs a detected local ACP
+					    agent. Rebinding applies to new conversations only —
+					    existing sessions keep the engine they started with
+					    (their transcript stays where it is). */}
+					<div className="gui-field gui-bot-settings-row">
+						<span className="gui-field-label gui-bot-settings-label">{t("agents.botEngineSection")}</span>
+						<BotChoicePicker
+							field="engine"
+							value={engineRoute === "" ? "builtin" : "local"}
+							options={[
+								{
+									value: "builtin",
+									label: t("agents.botEngineBuiltin"),
+									description: t("agents.botEngineBuiltinDesc"),
+								},
+								{
+									value: "local",
+									label: t("agents.botEngineLocal"),
+									description: t("agents.botEngineLocalDesc"),
+								},
+							]}
+							onChange={value => {
+								if (value === "builtin") {
+									setEngineRoute("");
+								} else {
+									const first = localEngineChoices[0];
+									setEngineRoute(first ? `local:${first.id}` : "local:");
+								}
+							}}
+							inheritLabel={t("agents.botEngineBuiltin")}
+							placeholder={t("agents.botEngineBuiltin")}
+							searchPlaceholder={t("agents.botEngineSection")}
+							emptyLabel={t("agents.botEngineSection")}
+							ariaLabel={t("agents.botEngineSection")}
+							disabled={busy}
+						/>
+						{engineRoute !== "" ? (
+							localEngineChoices.length > 0 ? (
+								<BotChoicePicker
+									field="engine"
+									value={engineRoute.replace(/^local:/, "")}
+									options={localEngineChoices.map(choice => ({
+										value: choice.id,
+										label: choice.name,
+									}))}
+									onChange={id => setEngineRoute(id ? `local:${id}` : "")}
+									inheritLabel={t("agents.botEnginePick")}
+									placeholder={t("agents.botEnginePick")}
+									searchPlaceholder={t("agents.botEnginePick")}
+									emptyLabel={t("agents.botEnginePick")}
+									ariaLabel={t("agents.botEnginePick")}
+									disabled={busy}
+								/>
+							) : (
+								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineNone")}</span>
+							)
+						) : null}
+						<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineHint")}</span>
 					</div>
 
 					<div className="gui-field gui-bot-settings-row">
@@ -1009,6 +1333,56 @@ export function BotSettingsDialog({
 									disabled={busy}
 								/>
 								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botCodeModeDesc")}</span>
+							</div>
+
+							{/* Desktop-control tiers, five steps like the runtime gate:
+							 *  the inherit row is "unset" (effective tier background —
+							 *  unlike code mode there is no global tier to pin
+							 *  against, so an explicit background pin is written just
+							 *  like any other) and the hint carries the global-switch
+							 *  relation: computer.enabled off makes every tier moot. */}
+							<div className="gui-field gui-bot-settings-row">
+								<span className="gui-field-label gui-bot-settings-label">{t("agents.botControlSection")}</span>
+								<BotChoicePicker
+									field="computerLevel"
+									value={computerLevel}
+									options={[
+										{
+											value: "off",
+											label: t("agents.botControlOff"),
+											description: t("agents.botControlOffDesc"),
+										},
+										{
+											value: "view",
+											label: t("agents.botControlView"),
+											description: t("agents.botControlViewDesc"),
+										},
+										{
+											value: "background",
+											label: t("agents.botControlBackground"),
+											description: t("agents.botControlBackgroundDesc"),
+										},
+										{
+											value: "foreground",
+											label: t("agents.botControlForeground"),
+											description: t("agents.botControlForegroundDesc"),
+										},
+										{
+											value: "full",
+											label: t("agents.botControlFull"),
+											description: t("agents.botControlFullDesc"),
+										},
+									]}
+									onChange={setComputerLevel}
+									inheritLabel={t("agents.botControlDefault")}
+									inheritDescription={t("agents.botControlDefaultDesc")}
+									placeholder={t("agents.botControlDefault")}
+									searchPlaceholder={t("agents.botControlSection")}
+									emptyLabel={t("agents.botControlSection")}
+									ariaLabel={t("agents.botControlSection")}
+									disabled={busy}
+								/>
+								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botControlDesc")}</span>
 							</div>
 
 							{/* The persona is the bot's own voice, and it had no editor at all:
@@ -1139,6 +1513,27 @@ export function BotSettingsDialog({
 							 *  main bot is still a real statement ("reach for this first"). */}
 							<div className="gui-field gui-bot-settings-row">
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsPlacement")}</span>
+								{!isDraft && (
+									<div className="gui-bot-settings-switchrow">
+										<span className="gui-bot-settings-switchcopy">
+											<span className="gui-bot-settings-switchlabel">{t("agents.botsMain")}</span>
+											<span className="gui-field-hint gui-bot-settings-hint">
+												{onlyMain
+													? t("agents.botsMainOnlyHint")
+													: isPrivate
+														? t("agents.botsMainPrivateHint")
+														: t("agents.botsMainHint")}
+											</span>
+										</span>
+										<Switch
+											checked={main}
+											ariaLabel={t("agents.botsMain")}
+											dataAttrs={{ "data-bot-main": main ? "true" : "false" }}
+											disabled={busy || onlyMain || isPrivate}
+											onChange={next => void toggleFlag("main", next)}
+										/>
+									</div>
+								)}
 								<div className="gui-bot-settings-switchrow">
 									<span className="gui-bot-settings-switchcopy">
 										<span className="gui-bot-settings-switchlabel">{t("agents.botsPin")}</span>

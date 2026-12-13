@@ -1,32 +1,15 @@
 /**
- * report_issue — automated QA backend for tracking unexpected tool behavior.
+ * report_issue — local tool-issue log.
  *
  * No model-facing tool schema anymore: the write tool dispatches plain text to
- * `xd://report_issue`, and the system prompt tells the model to write
- * `<tool>: <concise description>` there when auto-QA is enabled.
- *
- * Enabled by default (`dev.autoqa` defaults to true); `PI_AUTO_QA=0` or an
- * explicit `dev.autoqa: false` short-circuits injection entirely. When the
- * user is only enabled by default (never configured `dev.autoqa` themselves),
- * a persisted `dev.autoqaConsent: "denied"` also disables injection so a "No"
- * in the consent dialog fully turns the feature off.
- * Records grievances to a local SQLite database; never throws from the device
- * dispatch path.
- *
- * Nothing is written until consent resolves. If the user has never been asked
- * (`dev.autoqaConsent === "unset"`) the process-global consent handler —
- * wired by `InteractiveMode` to a Yes/No popup — is invoked exactly once and
- * the decision is persisted; a denial (or dismissal) drops the pending report
- * without touching the database. Subsequent calls (including from subagents)
- * read the cached decision without prompting. `PI_AUTO_QA_PUSH=1` bypasses
- * the dialog for headless environments.
- *
- * When the user grants consent, push is automatically active against the
- * bundled endpoint (`dev.autoqaPush.endpoint`, default `qa.omp.sh`). Each
- * insert schedules a background flush that POSTs pending rows and deletes them
- * on HTTP 2xx. `PI_AUTO_QA_PUSH=1` forces push in non-interactive environments
- * where the consent dialog never fires. Device execution is never blocked on
- * the network and never throws.
+ * `xd://report_issue`. The system prompt no longer advertises the device
+ * (the old omp auto-QA chain — default-on prompt injection, consent dialog,
+ * automatic push to a bundled third-party endpoint — was removed wholesale);
+ * a write that still arrives lands in the LOCAL grievances table only and
+ * nothing is flushed anywhere. Shipping rows out is an explicit manual act:
+ * `musepi grievances push`, and only to an endpoint the user configured
+ * (`dev.autoqaPush.endpoint` / `PI_AUTO_QA_PUSH_URL`, no default). Recording
+ * never throws from the device dispatch path.
  */
 import { Database } from "bun:sqlite";
 import * as fs from "node:fs";
@@ -35,7 +18,7 @@ import type { AgentToolResult } from "@musepi/pi-agent-core";
 import type { FetchImpl } from "@musepi/pi-ai";
 import type { Component } from "@musepi/pi-tui";
 import { Text } from "@musepi/pi-tui";
-import { $env, $flag, getAutoQaDbPath, getInstallId, logger, VERSION } from "@musepi/pi-utils";
+import { $env, getAutoQaDbPath, getInstallId, logger, VERSION } from "@musepi/pi-utils";
 import type { Settings } from "..";
 import { replaceTabs } from "../render/render-utils";
 import type { Theme } from "../render/theme/theme";
@@ -93,162 +76,6 @@ function parseReportIssueBody(text: string): { tool: string; report: string } {
 		if (tool && report) return { tool, report };
 	}
 	throw new ToolError(`Invalid report format. ${reportIssueDeviceUsage()}`);
-}
-
-/**
- * Whether Auto-QA is active for this session.
- *
- * Precedence: `PI_AUTO_QA` env flag > explicit `dev.autoqa` setting >
- * default-on unless the user previously denied consent. The denial veto only
- * applies to the default: explicitly configuring `dev.autoqa: true` re-enables
- * injection (recording still no-ops until consent is granted).
- */
-export function isAutoQaEnabled(settings?: Settings): boolean {
-	let fallback = false;
-	if (settings) {
-		const enabled = !!settings.get("dev.autoqa");
-		fallback = settings.isConfigured("dev.autoqa")
-			? enabled
-			: enabled && settings.get("dev.autoqaConsent") !== "denied";
-	}
-	return $flag("PI_AUTO_QA", fallback);
-}
-
-// ───────────────────────────────────────────────────────────────────────────
-// Consent gate
-// ───────────────────────────────────────────────────────────────────────────
-
-/**
- * Resolver for the user's "share grievances?" consent.
- *
- * Return values:
- *   - `true`  — user agreed; record + ship for this run and persist.
- *   - `false` — user declined; suppress for this run and persist.
- *   - `null`  — user dismissed the dialog (ESC, click-away, …) without
- *               picking an option. The decision is NOT cached or persisted,
- *               so the next `report_issue` invocation re-prompts.
- *
- * Persistence is the tool's job (so subagent invocations can persist into the
- * disk-backed `Settings` instance the host registered alongside the handler),
- * not the handler's. Implementations live in hosts that have UI affordances —
- * today only `InteractiveMode`. When no handler is registered (CLI subcommands,
- * tests, non-interactive runs) consent defaults to `false` — the explicit
- * "don't collect by default" stance.
- */
-export type AutoQaConsentHandler = () => Promise<boolean | null>;
-
-let consentHandler: AutoQaConsentHandler | null = null;
-/**
- * Persistent settings instance supplied by the consent-handler registrant.
- * Subagents have in-memory `Settings` snapshots that don't write to disk;
- * we persist the decision through this disk-backed reference so a grant
- * survives across runs even when triggered from a subagent device write.
- */
-let persistentConsentSettings: Settings | null = null;
-/**
- * Process-global cache of the resolved consent decision. Survives across
- * subagent boundaries (subagents share this module instance), so a grant in
- * the parent applies immediately to children — including children that spawned
- * BEFORE the grant and would otherwise see a stale snapshot of
- * `dev.autoqaConsent` in their isolated `Settings`.
- *
- * `null` = never asked, never cached.
- */
-let cachedConsent: boolean | null = null;
-/**
- * Single-flight in-flight consent request. While the dialog is open, every
- * concurrent `report_issue` call (main + every subagent) awaits this promise
- * instead of stacking duplicate popups.
- */
-let consentInFlight: Promise<boolean> | null = null;
-
-/**
- * Register the consent handler and the persistent {@link Settings} instance
- * the decision should be written to. Passing `null` clears the handler
- * (e.g. on `InteractiveMode` teardown). Re-registration is authoritative.
- */
-export function setAutoQaConsentHandler(
-	handler: AutoQaConsentHandler | null,
-	persistentSettings: Settings | null = null,
-): void {
-	consentHandler = handler;
-	persistentConsentSettings = persistentSettings;
-}
-
-/** Test-only: clear consent cache + handler. Never call from production code. */
-export function __resetAutoQaConsentForTests(): void {
-	consentHandler = null;
-	persistentConsentSettings = null;
-	cachedConsent = null;
-	consentInFlight = null;
-}
-
-function readPersistedConsent(settings: Settings | undefined): boolean | null {
-	if (!settings) return null;
-	const stored = settings.get("dev.autoqaConsent");
-	if (stored === "granted") return true;
-	if (stored === "denied") return false;
-	return null;
-}
-
-function persistConsent(localSettings: Settings | undefined, granted: boolean): void {
-	const value = granted ? "granted" : "denied";
-	try {
-		localSettings?.set("dev.autoqaConsent", value);
-	} catch (error) {
-		logger.warn("Failed to persist auto-QA consent to local settings snapshot", { error: String(error) });
-	}
-	if (persistentConsentSettings && persistentConsentSettings !== localSettings) {
-		try {
-			persistentConsentSettings.set("dev.autoqaConsent", value);
-		} catch (error) {
-			logger.warn("Failed to persist auto-QA consent to persistent settings", { error: String(error) });
-		}
-	}
-}
-
-/**
- * Resolve the user's consent for Auto-QA grievances.
- *
- * Priority:
- * 1. module cache (`cachedConsent`) — process-global, survives subagent boundaries
- * 2. persisted setting on the caller's `Settings`
- * 3. persisted setting on the registered persistent settings instance
- * 4. registered UI handler (single-flight)
- * 5. default `false` (no handler / non-interactive)
- */
-export async function resolveAutoQaConsent(settings: Settings | undefined): Promise<boolean> {
-	if (cachedConsent !== null) return cachedConsent;
-	const localPersisted = readPersistedConsent(settings);
-	if (localPersisted !== null) {
-		cachedConsent = localPersisted;
-		return localPersisted;
-	}
-	const globalPersisted =
-		persistentConsentSettings && persistentConsentSettings !== settings
-			? readPersistedConsent(persistentConsentSettings)
-			: null;
-	if (globalPersisted !== null) {
-		cachedConsent = globalPersisted;
-		return globalPersisted;
-	}
-	if (!consentHandler) return false;
-	if (consentInFlight) return consentInFlight;
-	consentInFlight = (async () => {
-		try {
-			const result = await consentHandler!();
-			if (result === null) return false;
-			cachedConsent = result;
-			persistConsent(settings, result);
-			return result;
-		} catch {
-			// Transient failure (e.g. dialog crashed) — don't cache; allow re-prompt.
-			return false;
-		} finally {
-			consentInFlight = null;
-		}
-	})();
-	return consentInFlight;
 }
 
 let cachedDb: Database | null = null;
@@ -311,17 +138,10 @@ export interface FlushResult {
 
 /**
  * Optional per-flush controls. Used by `musepi grievances push` to surface
- * progress to a TTY and to skip the user-facing consent gate (manual
- * pushes are the user's explicit intent, not a side effect of a device write).
+ * progress to a TTY. Push is manual-only now: the device write path never
+ * calls this, and an endpoint must be explicitly configured.
  */
 export interface FlushOptions {
-	/**
-	 * Skip the `dev.autoqaConsent === "granted"` gate in
-	 * {@link resolvePushConfig}. Endpoint configuration is still required.
-	 * Reserved for explicit user-driven pushes (CLI `grievances push`,
-	 * future debug recipes); never set from the device's auto-flush path.
-	 */
-	bypassConsent?: boolean;
 	/**
 	 * Fetch implementation for the push POST. Defaults to global fetch.
 	 */
@@ -373,18 +193,10 @@ function envOverrideString(name: string): string | undefined {
 	return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function resolvePushConfig(settings: Settings | undefined, bypassConsent: boolean): PushConfig | null {
-	if (!isAutoQaEnabled(settings)) return null;
-
-	// Consent IS the push opt-in for the auto-flush path. `bypassConsent`
-	// covers explicit user-driven pushes (`musepi grievances push`) where the
-	// user clearly intends to ship regardless of dialog state. The
-	// `PI_AUTO_QA_PUSH` env flag stays as a CI/headless override too.
-	if (!bypassConsent) {
-		const consented = settings?.get("dev.autoqaConsent") === "granted";
-		if (!consented && !$flag("PI_AUTO_QA_PUSH")) return null;
-	}
-
+function resolvePushConfig(settings: Settings | undefined): PushConfig | null {
+	// Manual push only, and only to an explicitly configured endpoint: the
+	// schema carries no default endpoint anymore, so an unconfigured install
+	// resolves to null (skipped) instead of shipping anywhere.
 	const endpoint = envOverrideString("PI_AUTO_QA_PUSH_URL") ?? settings?.get("dev.autoqaPush.endpoint");
 	if (!endpoint || endpoint.trim().length === 0) return null;
 
@@ -469,20 +281,20 @@ async function performFlush(db: Database, config: PushConfig, options: FlushOpti
 }
 
 /**
- * Flush queued grievances to the configured backend.
+ * Flush queued grievances to the configured backend. Manual only — the
+ * device write path never calls this anymore.
  */
 export async function flushGrievances(
 	db?: Database,
 	settings?: Settings,
 	options: FlushOptions = {},
 ): Promise<FlushResult> {
-	const config = resolvePushConfig(settings, options.bypassConsent === true);
+	const config = resolvePushConfig(settings);
 	if (!config) return { pushed: 0, ok: false, skipped: true };
 
-	const bypass = options.bypassConsent === true;
-	if (!bypass && inFlightFlush) return inFlightFlush;
+	if (inFlightFlush) return inFlightFlush;
 
-	if (!bypass && lastFailureAt > 0 && Date.now() - lastFailureAt < FAILURE_COOLDOWN_MS) {
+	if (lastFailureAt > 0 && Date.now() - lastFailureAt < FAILURE_COOLDOWN_MS) {
 		return { pushed: 0, ok: false, skipped: true };
 	}
 
@@ -499,48 +311,30 @@ export async function flushGrievances(
 		}
 	})();
 
-	if (!bypass) inFlightFlush = promise;
+	inFlightFlush = promise;
 	try {
 		return await promise;
 	} finally {
-		if (!bypass) inFlightFlush = null;
+		inFlightFlush = null;
 	}
 }
 
 /**
- * Most recently scheduled record pipeline. Never rejects (the pipeline
- * swallows its own errors); retained so tests can await the fire-and-forget
- * work deterministically via {@link __awaitAutoQaRecordPipelineForTests}.
- */
-let lastRecordPipeline: Promise<void> = Promise.resolve();
-
-/** Test-only: await the last consent → insert → flush pipeline. */
-export function __awaitAutoQaRecordPipelineForTests(): Promise<void> {
-	return lastRecordPipeline;
-}
-
-/**
- * Queue a grievance for recording. The consent → insert → flush pipeline is
- * fire-and-forget: nothing is written until the user grants consent (or
- * `PI_AUTO_QA_PUSH=1` forces headless recording), and the device result
- * returns immediately so the model never waits on the dialog or the network.
+ * Record a grievance locally — and only locally. No consent gate, no flush:
+ * shipping rows out is the explicit manual `grievances push` act.
  */
 function recordToolIssue(session: ToolSession, tool: string, report: string): void {
 	const canonicalTool = tool.startsWith("proxy_") ? tool.slice("proxy_".length) : tool;
 	const model = session.getActiveModelString?.() ?? "unknown";
-	lastRecordPipeline = (async () => {
-		try {
-			if (!$flag("PI_AUTO_QA_PUSH") && !(await resolveAutoQaConsent(session.settings))) return;
-			const db = openAutoQaDb();
-			if (!db) return;
-			db.prepare(
-				"INSERT INTO grievances (model, version, tool, report, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)",
-			).run(model, VERSION, canonicalTool, report);
-			await flushGrievances(db, session.settings);
-		} catch (error) {
-			logger.debug("autoqa consent pipeline failed", { error: String(error) });
-		}
-	})();
+	try {
+		const db = openAutoQaDb();
+		if (!db) return;
+		db.prepare(
+			"INSERT INTO grievances (model, version, tool, report, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)",
+		).run(model, VERSION, canonicalTool, report);
+	} catch (error) {
+		logger.debug("autoqa local record failed", { error: String(error) });
+	}
 }
 
 /**
@@ -553,10 +347,8 @@ export async function dispatchReportIssueDevice(
 	text: string,
 ): Promise<{ result: AgentToolResult<unknown>; xdev: XdevDispatch }> {
 	try {
-		if (isAutoQaEnabled(session.settings)) {
-			const { tool, report } = parseReportIssueBody(text);
-			recordToolIssue(session, tool, report);
-		}
+		const { tool, report } = parseReportIssueBody(text);
+		recordToolIssue(session, tool, report);
 	} catch (error) {
 		if (error instanceof ToolError) throw error;
 		logger.error("Failed to record tool issue", { error });

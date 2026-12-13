@@ -53,7 +53,7 @@ describe("BotAppearancePicker", () => {
 		expect(colors).toEqual([BOT_TINTS[1]]);
 	});
 
-	it("offers concrete Aora body styles once that family is selected", async () => {
+	it("offers every Aora body style in the one flat grid, tinted by the current colour", async () => {
 		const picked: string[] = [];
 		const container = await mount(
 			<BotAppearancePicker
@@ -76,7 +76,7 @@ describe("BotAppearancePicker", () => {
 		expect(picked.length).toBe(1);
 	});
 
-	it("hides the Aora style grid on a non-Aora family", async () => {
+	it("flattens every family into one grid — styled tiles are always offered", async () => {
 		const container = await mount(
 			<BotAppearancePicker
 				preset="orbs"
@@ -87,11 +87,15 @@ describe("BotAppearancePicker", () => {
 				onRandom={() => {}}
 			/>,
 		);
-		expect(container.querySelectorAll("[data-bot-aora-shape]")).toHaveLength(0);
-		expect(container.querySelectorAll("[data-bot-pet-body]")).toHaveLength(0);
+		// No second step: a non-Aora selection still shows every styled tile.
+		expect(container.querySelectorAll("[data-bot-aora-shape]").length).toBe(71);
+		expect(container.querySelectorAll("[data-bot-pet-body]").length).toBe(7);
+		// 4 style-less faces (orbs/hex/spark/punk) + 7 pet bodies + 71 aora shapes.
+		expect(container.querySelectorAll("[data-bot-face-id]").length).toBe(4);
+		expect(container.querySelectorAll(".gui-bot-look-flat [role='radio']").length).toBe(82);
 	});
 
-	it("offers the r22 companion bodies once the pet family is selected", async () => {
+	it("offers the r22 companion bodies in the flat grid", async () => {
 		const picked: string[] = [];
 		const container = await mount(
 			<BotAppearancePicker
@@ -132,7 +136,7 @@ describe("BotAppearancePicker", () => {
 				onRandom={() => {}}
 			/>,
 		);
-		const pet = container.querySelector<HTMLElement>('[data-bot-face-id="pet"] .gui-avatar-pet');
+		const pet = container.querySelector<HTMLElement>('[data-bot-pet-body="sphere"] .gui-avatar-pet');
 		expect(pet).toBeTruthy();
 		const shell = pet?.style.getPropertyValue("--gui-pet-shell-b") ?? "";
 		expect(shell).toMatch(/^oklch\(/);
@@ -147,7 +151,7 @@ describe("BotAppearancePicker", () => {
 		expect(ringHue).toBeLessThan(300);
 	});
 
-	it("places circular Random and palette controls to the right of the colour dots", async () => {
+	it("places Random and the palette as cells 13/14 of the colour grid", async () => {
 		const container = await mount(
 			<BotAppearancePicker
 				preset="orbs"
@@ -163,8 +167,11 @@ describe("BotAppearancePicker", () => {
 		const tools = container.querySelector(".gui-bot-colors-tools");
 		expect(random).toBeTruthy();
 		expect(palette).toBeTruthy();
-		expect(tools?.contains(random)).toBe(true);
-		expect(tools?.contains(palette)).toBe(true);
+		// One grid: random and custom sit IN the dots grid as its last two
+		// cells; with no photo upload the tools row does not render at all.
+		expect(random?.closest(".gui-bot-colors-dots")).toBeTruthy();
+		expect(palette?.closest(".gui-bot-colors-dots")).toBeTruthy();
+		expect(tools === null).toBe(true);
 		expect(random?.closest(".gui-bot-look-actions") === null).toBe(true);
 		expect(container.querySelector(".gui-bot-look-actions") === null).toBe(true);
 		expect(random?.classList.contains("gui-bot-color-tool")).toBe(true);
@@ -215,7 +222,7 @@ describe("BotAppearancePicker", () => {
 		expect(actions?.querySelector("[data-bot-look-random]") === null).toBe(true);
 		expect(actions?.querySelector("[data-bot-look-reset]")).toBeTruthy();
 		expect(actions?.querySelector("[data-bot-look-done]")).toBeTruthy();
-		expect(container.querySelector(".gui-bot-colors-tools [data-bot-look-random]")).toBeTruthy();
+		expect(container.querySelector(".gui-bot-colors-dots [data-bot-look-random]")).toBeTruthy();
 	});
 
 	it("opens the reused accent ColorPickerPanel and applies a custom hex as the live tint", async () => {
@@ -237,7 +244,7 @@ describe("BotAppearancePicker", () => {
 		expect(container.querySelector("[data-bot-tint].gui-bot-color--active") === null).toBe(true);
 		const shellBefore =
 			container
-				.querySelector<HTMLElement>('[data-bot-face-id="pet"] .gui-avatar-pet')
+				.querySelector<HTMLElement>('[data-bot-pet-body="sphere"] .gui-avatar-pet')
 				?.style.getPropertyValue("--gui-pet-shell-b") ?? "";
 		expect(shellBefore).toMatch(/^oklch\(/);
 		const hueBefore = Number(/([\d.]+)deg/.exec(shellBefore)?.[1]);
@@ -255,7 +262,7 @@ describe("BotAppearancePicker", () => {
 		await flush(2);
 		const shell =
 			container
-				.querySelector<HTMLElement>('[data-bot-face-id="pet"] .gui-avatar-pet')
+				.querySelector<HTMLElement>('[data-bot-pet-body="sphere"] .gui-avatar-pet')
 				?.style.getPropertyValue("--gui-pet-shell-b") ?? "";
 		const hue = Number(/([\d.]+)deg/.exec(shell)?.[1]);
 		// Jade #44b782 is green (~150°), still far from champagne gold.

@@ -45,6 +45,9 @@
  * daemon always supplies one, so that mode exists for tests and for a future
  * surface that only edits `bot.json`.
  */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
 import type { SessionPresencePhase } from "@musepi/pi-wire";
 import { writeManagedSkill } from "../../autolearn/managed-skills";
@@ -61,8 +64,11 @@ import { type BotSection, readBotSections, writeBotSections } from "../../bots/s
 import {
 	BOT_AVATAR_PHOTO_MAX_BYTES,
 	BOT_AVATAR_PHOTO_MIMES,
+	BOT_COMPUTER_LEVEL_SET,
+	BOT_COMPUTER_LEVELS,
 	BOT_PERMISSIONS,
 	type BotAvatarPhotoMime,
+	type BotComputerLevel,
 	type BotFlags,
 	type BotIdentity,
 	botHasAvatarPhoto,
@@ -74,16 +80,21 @@ import {
 	listBots,
 	readBot,
 	readBotAvatarPhoto,
+	readBotBackgroundImage,
 	readBotPersona,
 	resolveBotWorkspace,
 	setBotArchived,
 	setBotFlags,
+	validateBotBackground,
 	writeBot,
 	writeBotAvatarPhoto,
+	writeBotBackgroundImage,
 	writeBotPersonaPart,
 } from "../../bots/store";
 import { type BotTemplate, listBotTemplates } from "../../bots/templates";
 import { type BotWork, isValidWorkId, listBotWorks } from "../../bots/work";
+import { bindableEngines, validateEngineBinding } from "../../local-agents/binding";
+import { sanitizeCustomLocalAgents } from "../../local-agents/custom";
 import type { DaemonService } from "./types";
 
 /** The host surface delete needs; structural so the service stays unit-testable. */
@@ -114,6 +125,15 @@ export interface BotServiceDeps {
 	/** Fired after a successful identity, flag or persona write, so a listener
 	 *  can refresh surfaces that still poll `bot.list` as a fallback. */
 	onChanged?(): void;
+	/** Fired after an upsert that CHANGED the bot's model selector, so the
+	 *  host can re-apply it to the bot's already-open conversation (the
+	 *  identity model otherwise only binds at session creation). */
+	onBotModelWritten?(botId: string): void | Promise<void>;
+	/** Preset hard-check for `bot.duplicate` (dsbot checkedPreset parity):
+	 *  whether a pinned preset id is in the authoritative usable set.
+	 *  Injected by the host (presets enumeration); absent = no check, the
+	 *  pre-enumeration behaviour. */
+	presetUsable?(presetId: string): Promise<boolean>;
 	/**
 	 * Start (or resume) the bot's one conversation. Required for
 	 * {@link BotService.opening}; identity-only hosts leave it unset.
@@ -200,6 +220,20 @@ function assertBotId(route: string, id: unknown): string {
 	return id;
 }
 
+/** Custom local agents as stored in settings.json (validation input for
+ *  engine bindings). The settings file is the same one
+ *  {@link LocalAgentsService} writes through the Settings surface, so the
+ *  two never disagree. */
+function readCustomAgents(agentDir: string) {
+	try {
+		const file = join(agentDir, "settings.json");
+		const parsed = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+		return sanitizeCustomLocalAgents(parsed["localAgents.custom"]);
+	} catch {
+		return [];
+	}
+}
+
 /** Shape an upsert into a `BotIdentity`, refusing anything the store would
  *  silently drop on the next read. A `preset: 42` written as-is reappears as
  *  "no preset", which is a lost field the caller never hears about. */
@@ -230,6 +264,19 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 	if (preset !== undefined) identity.preset = preset;
 	const model = text("model");
 	if (model !== undefined) identity.model = model;
+	// `engine` binding (`local:<engineId>`): refused, never silently dropped
+	// or fallen back — an unknown, undetected or not-yet-drivable engine
+	// must not mint a bot that quietly runs on a built-in model. Absent =
+	// unbind (the upsert replace semantics clear it, like other fields).
+	const engine = text("engine");
+	if (engine !== undefined) {
+		try {
+			validateEngineBinding(engine, bindableEngines({ customEntries: readCustomAgents(agentDir) }));
+		} catch (error) {
+			throw new Error(`${route}: ${error instanceof Error ? error.message : String(error)}`);
+		}
+		identity.engine = engine;
+	}
 	const workspace = text("workspace");
 	if (workspace !== undefined) identity.workspace = workspace;
 	// `permission` 只能是四个档位之一。拒绝而不是丢弃：一个被静默丢掉的
@@ -240,6 +287,39 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 			throw new Error(`${route}: permission must be one of ${[...BOT_PERMISSIONS].join(", ")}`);
 		}
 		identity.permission = permission as BotIdentity["permission"];
+	}
+	// `computer.level` 五档，同 permission 的拒绝口径：写不进比静默退回
+	// background 强（后者会让收紧意图落空）。缺席 = 不设（走 background 缺省）。
+	const rawComputer = params.computer;
+	if (rawComputer !== undefined) {
+		if (typeof rawComputer !== "object" || rawComputer === null || Array.isArray(rawComputer)) {
+			throw new Error(`${route}: computer must be an object with a level`);
+		}
+		const level = (rawComputer as { level?: unknown }).level;
+		if (level !== undefined) {
+			if (typeof level !== "string" || !BOT_COMPUTER_LEVEL_SET.has(level)) {
+				throw new Error(`${route}: computer.level must be one of ${BOT_COMPUTER_LEVELS.join(", ")}`);
+			}
+			identity.computer = { level: level as BotComputerLevel };
+		}
+	}
+	// Chat background （产品自选、无参考实现）: same refuse-don't-drop rule as
+	// permission/computer. An image kind must name an asset that exists in
+	// THIS bot's directory — another bot's file does not satisfy it.
+	if (params.background !== undefined) {
+		const background = validateBotBackground(params.background);
+		if (!background.ok) throw new Error(`${route}: ${background.error}`);
+		if (background.background) {
+			if (
+				background.background.kind === "image" &&
+				readBotBackgroundImage(id, agentDir)?.assetId !== background.background.value
+			) {
+				throw new Error(
+					`${route}: background image "${background.background.value}" has not been uploaded for this bot`,
+				);
+			}
+			identity.background = background.background;
+		}
 	}
 	// Checked here so a bot the create path would refuse is never minted: the
 	// session lane resolves this path at create time and has no repair path.
@@ -346,14 +426,29 @@ export class BotService implements DaemonService {
 		if (stored?.currentSessionId !== undefined) identity.currentSessionId = stored.currentSessionId;
 		if (stored?.parts !== undefined) identity.parts = stored.parts;
 		writeBot(identity, agentDir);
+		// A model change must reach the already-open conversation on its next
+		// turn, not just the next creation: notify the host (fire-and-forget;
+		// the host compares-and-applies and never throws into the write).
+		if (stored?.model !== identity.model) {
+			try {
+				void Promise.resolve(this.#deps.onBotModelWritten?.(identity.id)).catch(() => {});
+			} catch {
+				// A synchronous throw from the dep must not fail the write.
+			}
+		}
 		// The lane keeps exactly one main bot, and a lane with none has no
 		// default entry: a bot created while no main exists becomes it,
 		// whichever door created it (the GUI re-derived this per door and
 		// missed the first-run and import ones). An explicit mark sweeps
 		// through the same setBotFlags rule instead of leaving two mains.
 		const wantMain = params.main === true || identity.main === true;
-		if (wantMain || (stored === null && !listBots(agentDir).some(bot => bot.main === true))) {
+		if (wantMain) {
 			setBotFlags(identity.id, { main: true }, agentDir);
+		} else if (stored === null && !listBots(agentDir).some(bot => bot.main === true)) {
+			// First bot of a main-less lane: main by default, and pinned by
+			// default — it is the bot the lane opens on. Unpinning it later
+			// is a free choice; the marks are independent facts.
+			setBotFlags(identity.id, { main: true, pinned: true }, agentDir);
 		}
 		this.#notifyChanged();
 		return { ok: true };
@@ -457,8 +552,15 @@ export class BotService implements DaemonService {
 	 * uploads while its draft id exists but `bot.json` does not yet, and the
 	 * upsert that follows validates the file is there (see toUpsertIdentity).
 	 */
-	avatarWrite(params: { id?: unknown; dataUrl?: unknown } = {}): { token: string; dataUrl: string } {
+	avatarWrite(params: { id?: unknown; dataUrl?: unknown; slot?: unknown } = {}): { token: string; dataUrl: string } {
 		const botId = assertBotId("bot.avatarWrite", params.id);
+		// The background slot （产品自选、无参考实现） reuses this upload surface —
+		// same validation, same per-bot landing — under its own asset file, so
+		// picking a background never clobbers the face.
+		const slot = params.slot === undefined ? "avatar" : params.slot;
+		if (slot !== "avatar" && slot !== "background") {
+			throw new Error("bot.avatarWrite: slot must be avatar or background");
+		}
 		if (typeof params.dataUrl !== "string") throw new Error("bot.avatarWrite: dataUrl must be a string");
 		const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/.exec(params.dataUrl.trim());
 		if (!match) {
@@ -472,17 +574,28 @@ export class BotService implements DaemonService {
 			throw new Error(`bot.avatarWrite: image is too large (max ${BOT_AVATAR_PHOTO_MAX_BYTES / 1024} KiB)`);
 		}
 		const agentDir = this.#dir();
-		writeBotAvatarPhoto(botId, bytes, mime, agentDir);
+		let token: string;
+		if (slot === "background") {
+			token = writeBotBackgroundImage(botId, bytes, mime, agentDir);
+		} else {
+			writeBotAvatarPhoto(botId, bytes, mime, agentDir);
+			token = "photo";
+		}
 		this.#notifyChanged();
-		return { token: "photo", dataUrl: `data:${mime};base64,${bytes.toString("base64")}` };
+		return { token, dataUrl: `data:${mime};base64,${bytes.toString("base64")}` };
 	}
 
 	/** The uploaded face as a data URL, or null when the bot has none (the
 	 *  caller falls back to its procedural face). Fetched on demand only —
 	 *  `bot.list` never carries image bytes. */
-	avatarRead(params: { id?: unknown } = {}): { dataUrl: string | null } {
+	avatarRead(params: { id?: unknown; slot?: unknown } = {}): { dataUrl: string | null } {
 		const botId = assertBotId("bot.avatarRead", params.id);
-		const photo = readBotAvatarPhoto(botId, this.#dir());
+		const slot = params.slot === undefined ? "avatar" : params.slot;
+		if (slot !== "avatar" && slot !== "background") {
+			throw new Error("bot.avatarRead: slot must be avatar or background");
+		}
+		const photo =
+			slot === "background" ? readBotBackgroundImage(botId, this.#dir()) : readBotAvatarPhoto(botId, this.#dir());
 		return { dataUrl: photo ? `data:${photo.mime};base64,${photo.bytes.toString("base64")}` : null };
 	}
 
@@ -514,12 +627,32 @@ export class BotService implements DaemonService {
 	 * avoid. It also inherits no marks — a copy that arrived pinned or hidden
 	 * would be a bot the person did not place.
 	 */
-	duplicate(params: { id?: unknown; name?: unknown } = {}): BotIdentity {
+	async duplicate(params: { id?: unknown; name?: unknown } = {}): Promise<BotIdentity & { photoDropped?: boolean }> {
 		const botId = assertBotId("bot.duplicate", params.id);
 		const agentDir = this.#dir();
 		const source = readBot(botId, agentDir);
 		if (!source) throw new Error(`bot.duplicate: unknown bot "${botId}"`);
-		const name = typeof params.name === "string" && params.name.trim() ? params.name.trim() : `${source.name} copy`;
+		// Preset hard-check (checkedPreset parity): an explicit pin that is
+		// not in the usable set refuses here, visibly, before anything is
+		// minted — never a silent fall-back to the default preset, and
+		// never a half-written copy. The predicate is injected by the host;
+		// the store re-checks synchronously with the same verdict shape.
+		const pinnedPreset = source.preset?.trim();
+		const checkPreset = this.#deps.presetUsable;
+		if (pinnedPreset && checkPreset && !(await checkPreset(pinnedPreset))) {
+			throw new Error(
+				`bot.duplicate: bot ${botId} is pinned to preset "${pinnedPreset}", which is not available; refusing to copy`,
+			);
+		}
+		const requested =
+			typeof params.name === "string" && params.name.trim() ? params.name.trim() : `${source.name} copy`;
+		// A taken name increments ("… copy", "… copy 2", …) instead of failing:
+		// copying twice in a row is the normal case, not an error. The stem is
+		// capped the way the reference's freshName caps it.
+		const taken = new Set(listBots(agentDir).map(bot => bot.name.trim().toLowerCase()));
+		const stem = requested.slice(0, 34);
+		let name = stem;
+		for (let suffix = 2; taken.has(name.toLowerCase()); suffix += 1) name = `${stem} ${suffix}`;
 		// A free id derived from the new name, with a numeric suffix on collision.
 		const base =
 			name
@@ -530,7 +663,12 @@ export class BotService implements DaemonService {
 		let newId = base;
 		for (let suffix = 2; readBot(newId, agentDir); suffix += 1) newId = `${base}-${suffix}`;
 		try {
-			const copy = duplicateBot(botId, newId, name, agentDir);
+			const copy = duplicateBot(botId, newId, name, agentDir, {
+				// The async verdict was computed above; the store re-checks it
+				// synchronously so a zero-write refusal holds even if a future
+				// caller reaches duplicateBot directly.
+				presetUsable: pinnedPreset && checkPreset ? () => true : undefined,
+			});
 			this.#notifyChanged();
 			return copy;
 		} catch (error) {
@@ -794,6 +932,9 @@ export class BotService implements DaemonService {
 		// row another window already removed. Read before any teardown so an
 		// unknown id never deletes a lookalike session.
 		if (!readBot(botId, agentDir)) return { ok: false };
+		// Refused before any teardown: deleting the main bot mid-flight would
+		// strand the lane without its default entry (the store refuses too).
+		if (readBot(botId, agentDir)?.main === true) throw new Error("bot.delete: the main bot cannot be deleted");
 		if (this.#deps.deleteBotEverywhere) {
 			// The host scrubs the whole footprint (all owned sessions, routines,
 			// memory, works, group references, default workspace, identity) and

@@ -8706,6 +8706,19 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	opacity: 0.38;
 }
 
+/* Running dot on the chat tab: the connected session is working. Sits at
+ * the item's top-right corner (the button is the positioning context). */
+.sh-tabbar-dot {
+	position: absolute;
+	top: 5px;
+	right: 8px;
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+	background: var(--accent);
+	pointer-events: none;
+}
+
 /* Side rail (lg tier, ≥840px — the same threshold the HarmonyOS shell's
  * metricsOf assigns lg): the bottom pill stands up on the left edge —
  * icon over label per destination, the active one carrying a light
@@ -10005,6 +10018,33 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 /* Full-width picker block inside a labeled section. */
 .bm-field-block [data-bot-picker] {
 	width: 100%;
+}
+
+/* Inline thinking ladder under the model picker (DS pane parity): label
+   left, current rung beside it, slider filling the rest of the row. */
+.bm-thinking-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.bm-thinking-label {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+	white-space: nowrap;
+}
+
+.bm-thinking-value {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.bm-thinking-row .gui-model-think {
+	flex: 1;
+	min-width: 0;
 }
 
 /* Permission dropdown tone: the loose tier reads dangerous at a glance. */

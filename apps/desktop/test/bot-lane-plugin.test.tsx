@@ -21,6 +21,7 @@ import BotLanePanel, {
 	botFaceSignals,
 	botFaceState,
 	createBot,
+	dropHiddenChange,
 	dropPinChange,
 	duplicateBot,
 	exportFileName,
@@ -568,9 +569,11 @@ describe("main bot", () => {
 		expect(pinFirst(withWorking).map(bot => bot.id)).toEqual(["w", "wm", "m", "b", "a", "c"]);
 	});
 
-	it("draws the main bot as a tile without a pin, and never twice", () => {
+	it("tiles only pinned bots: an unpinned main bot stays a row, a pinned one appears once", () => {
 		const ordered = pinFirst([...rows, { id: "mp", name: "MP", main: true, pinned: true }]);
-		expect(tiledBots(ordered).map(bot => bot.id)).toEqual(["m", "mp", "b"]);
+		// `m` is main but unpinned — main and pin are independent facts, so it
+		// holds no tile. `mp` is both and appears once, as the main tile.
+		expect(tiledBots(ordered).map(bot => bot.id)).toEqual(["mp", "b"]);
 	});
 
 	it("sends only the id and the flag, like the pin", async () => {
@@ -858,6 +861,19 @@ describe("duplicating a bot", () => {
 		// The copy is opened, and only after it exists.
 		expect(openAt).toBeGreaterThan(duplicateAt);
 	});
+
+	it("greys duplicate on a private bot", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list" ? [fullIdentity({ id: "vault", private: true })] : { ok: true },
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		await click(container.querySelector<HTMLElement>("[data-bot-id='vault'] [data-bot-action='more']")!);
+		await flush(4);
+		const item = document.querySelector<HTMLButtonElement>("[data-bot-action='menu-duplicate']");
+		expect(item !== null).toBe(true);
+		expect(item?.disabled).toBe(true);
+	});
 });
 
 describe("hidden bots", () => {
@@ -974,11 +990,15 @@ describe("drag drops", () => {
 		expect(dropPinChange("list", { pinned: false }) === null).toBe(true);
 	});
 
-	it("refuses both directions for the main bot", () => {
-		// It is drawn as a tile whether or not it is pinned, so a drop on it
-		// could only look like it silently failed.
-		expect(dropPinChange("tiles", { main: true, pinned: false }) === null).toBe(true);
-		expect(dropPinChange("list", { main: true, pinned: true }) === null).toBe(true);
+	it("drags the main bot between partitions like any bot (pin only, never the mark)", () => {
+		expect(dropPinChange("tiles", { main: true, pinned: false })).toBe(true);
+		expect(dropPinChange("list", { main: true, pinned: true })).toBe(false);
+	});
+
+	it("hides on drop only for a bot that can be hidden (never the main bot)", () => {
+		expect(dropHiddenChange({})).toBe(true);
+		expect(dropHiddenChange({ main: true })).toBeNull();
+		expect(dropHiddenChange({ hidden: true })).toBeNull();
 	});
 });
 
@@ -989,7 +1009,10 @@ describe("BotLanePanel main bot landing", () => {
 			request: async (method: string, params: unknown) => {
 				calls.push({ method, params });
 				if (method === "bot.list")
-					return [fullIdentity({ id: "solo" }), fullIdentity({ id: "chief", name: "Chief", main: true })];
+					return [
+						fullIdentity({ id: "solo" }),
+						fullIdentity({ id: "chief", name: "Chief", main: true, pinned: true }),
+					];
 				if (method === "session.create") return { sessionId: "session-1" };
 				return { ok: true };
 			},
@@ -1005,16 +1028,19 @@ describe("BotLanePanel main bot landing", () => {
 		expect(calls.filter(call => call.method === "session.create")).toEqual([]);
 	});
 
-	it("shows the main bot as a tile even when nothing is pinned", async () => {
+	it("shows an unpinned main bot as a row, not a tile", async () => {
 		const rpc = {
 			request: async (method: string) =>
-				method === "bot.list" ? [fullIdentity({ id: "chief", main: true })] : { ok: true },
+				method === "bot.list" ? [fullIdentity({ id: "chief", main: true, pinned: undefined })] : { ok: true },
 		};
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
 		const tiles = [...container.querySelectorAll<HTMLElement>("[data-bot-zone='tiles'] [data-bot-id]")];
-		expect(tiles.map(tile => tile.dataset.botId)).toEqual(["chief"]);
-		// The row list is what is left; a main bot must not also be a row.
-		expect(container.querySelector(".gui-side-panel-section [data-bot-id='chief']") === null).toBe(true);
+		expect(tiles.map(tile => tile.dataset.botId)).toEqual([]);
+		// The row list carries it instead, badged as main: unpinning must not
+		// cost the lane its default entry or hide that it still is one.
+		const row = container.querySelector<HTMLElement>(".gui-side-panel-section [data-bot-id='chief']");
+		expect(row !== null).toBe(true);
+		expect(row?.querySelector(".gui-bot-row-main") !== null).toBe(true);
 	});
 });
 
@@ -1027,6 +1053,118 @@ describe("bot chat role seeding", () => {
 		const sessionId = await startBotChat(rpc as never, "bot-1");
 		expect(sessionId).toBe("s-seed-1");
 		expect(peekAgentRoleSeed("s-seed-1")).toEqual({ id: "bot", ownerId: "bot-1" });
+	});
+});
+
+describe("BotLanePanel row menu actions", () => {
+	const SEEDED_KEY = "musepi-bot-seen:marvin";
+
+	function menuRpc(rows: ReturnType<typeof fullIdentity>[]) {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.list") return rows;
+				if (method === "session.create") return { sessionId: "sess-42" };
+				if (method === "bot.get") return rows[0];
+				if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+				return { ok: true };
+			},
+		};
+		return { rpc, calls };
+	}
+
+	async function openMenu(container: HTMLElement, botId: string): Promise<void> {
+		await click(container.querySelector<HTMLElement>(`[data-bot-id='${botId}'] [data-bot-action='more']`)!);
+		await flush(4);
+	}
+
+	it("marks unread/read locally from the menu, and opening clears it", async () => {
+		localStorage.removeItem(SEEDED_KEY);
+		localStorage.setItem("musepi-bot-seen:marvin", "10000");
+		const row = fullIdentity({
+			id: "marvin",
+			currentSessionId: "sess-42",
+			activity: { text: "latest reply", working: false, updatedAt: 9_999 },
+		});
+		const { rpc } = menuRpc([row]);
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		// Read (seen past the last reply): no dot, and the menu offers unread.
+		expect(container.querySelector(".gui-bot-row-unread") === null).toBe(true);
+		await chooseMenuAction(container, "marvin", "menu-unread");
+		expect(container.querySelector(".gui-bot-row-unread") !== null).toBe(true);
+		expect(localStorage.getItem(SEEDED_KEY)).toBeNull();
+
+		// The pair: an unread row's menu offers read instead.
+		await chooseMenuAction(container, "marvin", "menu-read");
+		expect(container.querySelector(".gui-bot-row-unread") === null).toBe(true);
+		expect(Number(localStorage.getItem(SEEDED_KEY))).toBeGreaterThan(9_999);
+		localStorage.removeItem(SEEDED_KEY);
+	});
+
+	it("opens the mini window for the row's session and copies its id", async () => {
+		const opened: Array<string | undefined> = [];
+		const copied: string[] = [];
+		(window as unknown as { electronAPI?: unknown }).electronAPI = {
+			openMiniChat: async (sessionId?: string) => {
+				opened.push(sessionId);
+				return true;
+			},
+			copyText: async (text: string) => {
+				copied.push(text);
+				return true;
+			},
+		};
+		try {
+			const row = fullIdentity({ id: "marvin", currentSessionId: "sess-42" });
+			const { rpc } = menuRpc([row]);
+			const container = await mount(<BotLanePanel rpc={rpc as never} />);
+			await chooseMenuAction(container, "marvin", "menu-mini");
+			expect(opened).toEqual(["sess-42"]);
+			await chooseMenuAction(container, "marvin", "menu-copy-session");
+			expect(copied).toEqual(["sess-42"]);
+		} finally {
+			delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+		}
+	});
+
+	it("offers neither mini nor copy on a row with no session", async () => {
+		const row = fullIdentity({ id: "marvin", currentSessionId: undefined });
+		const { rpc } = menuRpc([row]);
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		await openMenu(container, "marvin");
+		expect(document.querySelector("[data-bot-action='menu-mini']") === null).toBe(true);
+		expect(document.querySelector("[data-bot-action='menu-copy-session']") === null).toBe(true);
+	});
+
+	it("the main bot's menu replaces the mark with a chosen other bot; pins untouched", async () => {
+		const chief = fullIdentity({ id: "chief", name: "Chief", main: true, pinned: true });
+		const heir = fullIdentity({ id: "heir", name: "Heir", pinned: false });
+		const { rpc, calls } = menuRpc([chief, heir]);
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		// Chief is a tile; its menu opens from the tile's context menu path via
+		// the row list entry seeded by selection — use the row verb on heir's
+		// row first to prove the non-main form, then chief's tile context menu.
+		await openMenu(container, "heir");
+		expect(document.querySelector("[data-bot-action='menu-main']") !== null).toBe(true);
+		expect(document.querySelector("[data-bot-action='menu-replace-main']") === null).toBe(true);
+		// Toggle the heir menu closed before opening the chief's.
+		await click(container.querySelector<HTMLElement>("[data-bot-id='heir'] [data-bot-action='more']")!);
+		await flush(2);
+		const chiefTile = container.querySelector<HTMLElement>("[data-bot-id='chief']")!;
+		await act(async () => {
+			chiefTile.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+		});
+		await flush(4);
+		const replace = document.querySelector<HTMLElement>("[data-bot-action='menu-replace-main']");
+		expect(replace !== null).toBe(true);
+		expect(replace?.getAttribute("data-bot-replace-target")).toBe("heir");
+		expect(document.querySelector("[data-bot-action='menu-main']") === null).toBe(true);
+		await click(replace!);
+		// Exactly one promotion write, no pin writes on either side.
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
+			{ method: "bot.flags", params: { id: "heir", main: true } },
+		]);
 	});
 });
 
@@ -1096,13 +1234,13 @@ describe("BotLanePanel drag", () => {
 		});
 	});
 
-	it("the main bot's tile is not draggable (it always sits in the tile row)", async () => {
+	it("the main bot drags between partitions like any bot, keeping its main mark", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
 				calls.push({ method, params });
 				return method === "bot.list"
-					? [fullIdentity({ id: "chief", main: true }), fullIdentity({ id: "a" })]
+					? [fullIdentity({ id: "chief", main: true, pinned: true }), fullIdentity({ id: "a" })]
 					: { ok: true };
 			},
 		};
@@ -1110,20 +1248,106 @@ describe("BotLanePanel drag", () => {
 		const tiles = container.querySelector<HTMLElement>("[data-bot-zone='tiles']")!;
 		const listZone = container.querySelector<HTMLElement>("[data-bot-zone='list']")!;
 		const chiefTile = tiles.querySelector<HTMLElement>("[data-bot-id='chief']")!;
-		// dragProps withholds `draggable` from the main bot: pinning is
-		// meaningless for a bot the tile row always carries, so no drag can
-		// start from its tile (dropPinChange refuses it in both zones too).
-		expect(chiefTile.draggable).not.toBe(true);
-		expect(chiefTile.getAttribute("draggable")).toBeNull();
+		// Main and pin are independent: the tile drags like any other bot's,
+		// and the drop writes only the pin — the main mark never travels.
+		expect(chiefTile.getAttribute("draggable")).toBe("true");
 		const out = transfer();
 		await act(async () => chiefTile.dispatchEvent(drag("dragstart", out)));
 		await flush(2);
 		await act(async () => listZone.dispatchEvent(drag("drop", out)));
 		await flush(4);
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
+			{ method: "bot.flags", params: { id: "chief", pinned: false } },
+		]);
+		const row = listZone.querySelector<HTMLElement>("[data-bot-id='chief']");
+		expect(row !== null).toBe(true);
+		expect(row?.querySelector(".gui-bot-row-main") !== null).toBe(true);
+	});
+
+	it("dropping on the hidden zone hides the bot; the main bot never arms it", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return method === "bot.list"
+					? [fullIdentity({ id: "chief", main: true, pinned: true }), fullIdentity({ id: "a", pinned: false })]
+					: { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const hiddenZone = container.querySelector<HTMLElement>("[data-bot-zone='hidden']")!;
+		expect(hiddenZone !== null).toBe(true);
+		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--armed")).toBe(false);
+
+		// Dragging the main bot: the zone stays unarmed and refuses the drop.
+		const chiefTile = container.querySelector<HTMLElement>("[data-bot-zone='tiles'] [data-bot-id='chief']")!;
+		const mainDrag = transfer();
+		await act(async () => chiefTile.dispatchEvent(drag("dragstart", mainDrag)));
+		await flush(2);
+		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--armed")).toBe(false);
+		await act(async () => hiddenZone.dispatchEvent(drag("drop", mainDrag)));
+		await flush(4);
 		expect(calls.filter(call => call.method === "bot.flags")).toEqual([]);
+
+		// Dragging a plain row: the zone arms, and the drop lands the hidden flag.
+		const row = container.querySelector<HTMLElement>("[data-bot-zone='list'] [data-bot-id='a']")!;
+		const into = transfer();
+		await act(async () => row.dispatchEvent(drag("dragstart", into)));
+		await flush(2);
+		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--armed")).toBe(true);
+		await act(async () => hiddenZone.dispatchEvent(drag("drop", into)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
+			{ method: "bot.flags", params: { id: "a", hidden: true } },
+		]);
+		// The row leaves the plain list at once (search still finds it).
+		expect(container.querySelector("[data-bot-zone='list'] [data-bot-id='a']") === null).toBe(true);
+	});
+
+	it("settled tile hover shows the preview card after 350ms, never during a drag", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list"
+					? [
+							fullIdentity({
+								id: "a",
+								pinned: true,
+								activity: { text: "latest reply text", working: false, updatedAt: 5 },
+							}),
+							fullIdentity({ id: "b", pinned: true, activity: null }),
+						]
+					: { ok: true },
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const tileA = container.querySelector<HTMLElement>("[data-bot-tile='pinned'][data-bot-id='a']")!;
+		await act(async () => {
+			tileA.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+		});
+		await flush(2);
+		expect(container.querySelector("[data-bot-tile-preview]") === null).toBe(true);
+		await flush(40);
+		const preview = container.querySelector<HTMLElement>("[data-bot-tile-preview]");
+		expect(preview !== null).toBe(true);
+		expect(preview?.textContent).toContain("latest reply text");
+
+		// Leaving clears it; re-entering and starting a drag never settles one.
+		await act(async () => {
+			tileA.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+		});
+		await flush(2);
+		expect(container.querySelector("[data-bot-tile-preview]") === null).toBe(true);
+		const into = transfer();
+		await act(async () => {
+			tileA.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			tileA.dispatchEvent(drag("dragstart", into));
+		});
+		await flush(40);
+		expect(container.querySelector("[data-bot-tile-preview]") === null).toBe(true);
 	});
 
 	it("keeps the ghost preview until the pin write lands, so the row never re-centres twice", async () => {
+		// Tiles are the pinned set only (main is unpinned here, so it stays a
+		// row): the column count the ghost holds is 1, not main-plus-one.
 		// The drop clears the drag at once, but the daemon answers later. If the
 		// preview died with the drag, `--tile-cols` collapsed for the length of
 		// the RPC (the main tile jumped right) and the committed tile jumped it
@@ -1147,21 +1371,21 @@ describe("BotLanePanel drag", () => {
 		await act(async () => tiles.dispatchEvent(drag("dragover", into)));
 		await flush(2);
 		expect(container.querySelector<HTMLElement>("[data-bot-ghost]")?.dataset.botGhost).toBe("a");
-		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("2");
+		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("1");
 
 		await act(async () => tiles.dispatchEvent(drag("drop", into)));
 		await flush(2);
 		// The write is still in flight: the ghost holds the column the drop will
 		// take, and no tile exists yet.
 		expect(container.querySelector<HTMLElement>("[data-bot-ghost]")?.dataset.botGhost).toBe("a");
-		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("2");
+		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("1");
 		expect(container.querySelector("[data-bot-tile='pinned'][data-bot-id='a']") !== null).toBe(false);
 
 		flags.resolve({ ok: true });
 		await flush(4);
 		expect(container.querySelector("[data-bot-tile='pinned'][data-bot-id='a']") !== null).toBe(true);
 		expect(container.querySelector("[data-bot-ghost]") !== null).toBe(false);
-		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("2");
+		expect(tiles.style.getPropertyValue("--tile-cols").trim()).toBe("1");
 	});
 
 	it("refuses a foreign payload, so a text drag never pins anything", async () => {
@@ -1327,8 +1551,81 @@ describe("BotLanePanel delete and first run", () => {
 				method === "bot.list" ? [fullIdentity({ id: "chief", main: true })] : { ok: true },
 		};
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
-		// It is drawn as a tile, so there is no row verb list to read at all.
-		expect(container.querySelector("[data-bot-id='chief'] [data-bot-action='more']") === null).toBe(true);
+		// An unpinned main bot is a row now; its verb list reads beside it, and
+		// opening that menu must still offer no delete.
+		expect(container.querySelector("[data-bot-id='chief'] [data-bot-action='more']") !== null).toBe(true);
+		expect(container.querySelector(".gui-bot-row-main") !== null).toBe(true);
+		await click(container.querySelector<HTMLElement>("[data-bot-id='chief'] [data-bot-action='more']")!);
+		await flush(4);
+		expect(document.querySelector("[data-bot-action='menu-delete']") === null).toBe(true);
+	});
+
+	it("lists the actual consequences in the delete confirm (photo, kept workspace, session count)", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list"
+					? [fullIdentity({ id: "b", name: "B", avatar: "photo", workspace: "/tmp/b-work" })]
+					: method === "session.list"
+						? [
+								{ id: "session-b1", agentRole: { id: "bot", ownerId: "b", name: "B" } },
+								{ id: "session-b2", agentRole: { id: "bot", ownerId: "b", name: "B" } },
+								{ id: "session-x", agentRole: { id: "bot", ownerId: "other", name: "Other" } },
+							]
+						: { ok: true },
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} />
+			</PromptProvider>,
+		);
+		await chooseMenuAction(container, "b", "menu-delete");
+		const body = document.querySelector(".gui-dialog-body")?.textContent ?? "";
+		expect(body).toContain(t("agents.botsDeleteConsequenceIdentity"));
+		expect(body).toContain(t("agents.botsDeleteConsequenceSessionsCount", { count: "2" }));
+		expect(body).toContain(t("agents.botsDeleteConsequenceMemoryRoutines"));
+		expect(body).toContain(t("agents.botsDeleteConsequenceAvatar"));
+		expect(body).toContain(t("agents.botsDeleteConsequenceWorkspaceKept", { path: "/tmp/b-work" }));
+		expect(body).not.toContain(t("agents.botsDeleteConsequencePrivate"));
+		const cancel = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button => button.textContent?.trim() === t("settings.cancel"),
+		)!;
+		await click(cancel);
+		await flush(20);
+	});
+
+	it("notes on a private bot that its conversations are deleted too, nothing archived", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list"
+					? [
+							fullIdentity({
+								id: "vault",
+								name: "Vault",
+								private: true,
+								avatar: "punk:notes",
+								workspace: undefined,
+							}),
+						]
+					: method === "session.list"
+						? [{ id: "session-v", agentRole: { id: "bot", ownerId: "vault", name: "Vault" } }]
+						: { ok: true },
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} />
+			</PromptProvider>,
+		);
+		await chooseMenuAction(container, "vault", "menu-delete");
+		const body = document.querySelector(".gui-dialog-body")?.textContent ?? "";
+		expect(body).toContain(t("agents.botsDeleteConsequencePrivate"));
+		// No photo face and no explicit workspace: neither line is claimed.
+		expect(body).not.toContain(t("agents.botsDeleteConsequenceAvatar"));
+		expect(body).toContain(t("agents.botsDeleteConsequenceWorkspace"));
+		const cancel = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button => button.textContent?.trim() === t("settings.cancel"),
+		)!;
+		await click(cancel);
+		await flush(20);
 	});
 
 	it("points at the column's first run when the lane has no bots", async () => {
@@ -1444,12 +1741,16 @@ describe("BotSettingsDialog", () => {
 		const labels = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-label")].map(l => l.textContent);
 		expect(labels).toEqual([
 			t("agents.botsFieldDescription"),
+			t("agents.botsChatBackground"),
 			t("agents.botsFieldModel"),
+			t("agents.botEngineSection"),
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
 			// Code mode is the lane-policy exception, shown to existing bots
 			// only (creation asks identity, not restrictions).
 			t("agents.botCodeModeSection"),
+			// Desktop-control tier, same existing-bots-only rules as code mode.
+			t("agents.botControlSection"),
 			t("agents.botsPersona"),
 			// What the bot remembers: the reference's Memory panel, read-only
 			// because the bot is the writer.
@@ -1475,8 +1776,53 @@ describe("BotSettingsDialog", () => {
 		// the identity's stored value, which is the whole point — a bot's model is
 		// a catalog identity, so the field must not accept a typed spelling.
 		const pickers = [...container.ownerDocument.querySelectorAll<HTMLElement>("[data-bot-picker]")];
-		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset", "codeMode"]);
-		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", ""]);
+		expect(pickers.map(node => node.dataset.botPicker)).toEqual([
+			"model",
+			"engine",
+			"preset",
+			"codeMode",
+			"computerLevel",
+		]);
+		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual([
+			"mock/old-model",
+			"builtin",
+			"value-preset",
+			"",
+			"",
+		]);
+	});
+
+	it("writes a chat background color through Confirm", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return fullIdentity({ id: "marvin" });
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
+			</PromptProvider>,
+		);
+		const kinds = [...document.querySelectorAll<HTMLElement>("[data-bot-background-kind]")].map(
+			node => node.dataset.botBackgroundKind,
+		);
+		expect(kinds).toEqual(["none", "color", "gradient", "image"]);
+		await click(document.querySelector<HTMLElement>("[data-bot-background-kind='color']")!);
+		await flush(2);
+		const input = document.querySelector<HTMLInputElement>("[data-bot-background-color]")!;
+		await typeInto(input, "#112233");
+		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+			button => button.textContent?.trim() === t("settings.confirm"),
+		)!;
+		await click(save);
+		await flush(4);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect((upsert?.params as { background?: unknown })?.background).toEqual({ kind: "color", value: "#112233" });
 	});
 
 	it("keeps look editing off the settings form and uses the shared field language", async () => {
@@ -1531,6 +1877,73 @@ describe("BotSettingsDialog", () => {
 			{ method: "bot.flags", params: { id: "marvin", pinned: true } },
 		]);
 		expect(calls.some(call => call.method === "bot.upsert")).toBe(false);
+	});
+
+	it("offers the main switch, writing bot.flags on its own", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return fullIdentity({ id: "marvin", main: undefined });
+				if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+				if (method === "models.list" || method === "presets.list") return [];
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "marvin", main: undefined })}
+					mainCount={2}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		const mainSwitch = container.ownerDocument.querySelector<HTMLButtonElement>("[data-bot-main]");
+		expect(mainSwitch !== null).toBe(true);
+		expect(mainSwitch!.getAttribute("data-bot-main")).toBe("false");
+		await click(mainSwitch!);
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
+			{ method: "bot.flags", params: { id: "marvin", main: true } },
+		]);
+	});
+
+	it("disables the main switch for the only main bot and for a private bot", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return fullIdentity({ id: "marvin" });
+				if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+				return { ok: true };
+			},
+		};
+		const sole = await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "marvin", main: true })}
+					mainCount={1}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		const soleSwitch = sole.ownerDocument.querySelector<HTMLButtonElement>("[data-bot-main]");
+		expect(soleSwitch?.disabled).toBe(true);
+		const priv = await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "marvin", main: undefined, private: true })}
+					mainCount={1}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		const privateSwitch = priv.ownerDocument.querySelector<HTMLButtonElement>("[data-bot-main]");
+		expect(privateSwitch?.disabled).toBe(true);
 	});
 
 	it("writes the WHOLE identity, so saving one field cannot drop the others", async () => {
@@ -1609,7 +2022,13 @@ describe("BotSettingsDialog", () => {
 		// open), then the model/preset it runs on. Role label, description and
 		// persona are settings copy — the bot's first conversation asks what
 		// it is for, and no reference asks all of it up front.
-		expect(labels).toEqual([t("agents.botsLookEdit"), t("agents.botsFieldModel"), t("agents.botsFieldPreset")]);
+		expect(labels).toEqual([
+			t("agents.botsLookEdit"),
+			t("agents.botsChatBackground"),
+			t("agents.botsFieldModel"),
+			t("agents.botEngineSection"),
+			t("agents.botsFieldPreset"),
+		]);
 		expect(document.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
 		expect(document.querySelector(".gui-bot-settings-name") === null).toBe(true);
 		expect(document.querySelector("input[type='color']") === null).toBe(true);
@@ -1635,6 +2054,27 @@ describe("BotSettingsDialog", () => {
 		);
 		expect(cancel?.classList.contains("gui-btn")).toBe(true);
 		expect(cancel?.classList.contains("gui-btn-primary")).toBe(false);
+	});
+
+	it("a new bot opens on a random look and colour, with the name hint showing", async () => {
+		const { rpc } = settingsRpc();
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "draft-bot", name: "", avatar: "", color: "" })}
+					draft
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		// Random default (dsbot parity): exactly one flat tile is checked and
+		// one palette dot is checked, before anything is picked by hand.
+		expect(document.querySelectorAll(".gui-bot-look-flat [aria-checked='true']").length).toBe(1);
+		expect(document.querySelectorAll("[data-bot-tint][aria-checked='true']").length).toBe(1);
+		// The name is required at creation and the hint says so in place.
+		expect(document.body.textContent).toContain(t("agents.botsNameRequired"));
 	});
 
 	it("code mode echoes an absent pin as Follow (global default)", async () => {

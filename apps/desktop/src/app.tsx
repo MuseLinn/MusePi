@@ -148,6 +148,11 @@ import { createChatQuoteContext, createFileQuoteContext } from "@musepi/client-c
 import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
 import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
+import {
+	DICTATE_NO_SURFACE_ERROR,
+	dispatchDictateToggle,
+	subscribeDictationSnapshots,
+} from "@musepi/client-ui-composer/src/composer/dictation-surface";
 import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
 import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
@@ -3635,6 +3640,106 @@ function AppInner(): ReactNode {
 			return next;
 		});
 	}, []);
+	/** Inline new-ssh-connection form (project dialog): store the target the
+	 *  same way the connection manager does, and hand the row back so the
+	 *  dialog can select it without a round trip through rendering. */
+	const createSshTargetForProject = useCallback(
+		async (input: {
+			label: string;
+			sshHost: string;
+			sshPort?: number;
+			remotePort?: number;
+			keyPath?: string;
+			proxyJump?: string;
+		}) => {
+			const target = createTarget({
+				id: `target-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+				label: input.label,
+				url: localTargetUrl(DEFAULT_PORT),
+				kind: "ssh",
+				sshHost: input.sshHost,
+				sshPort: input.sshPort,
+				remotePort: input.remotePort ?? DEFAULT_PORT,
+				keyPath: input.keyPath,
+				proxyJump: input.proxyJump,
+			});
+			addTarget(target);
+			return {
+				id: target.id,
+				label: target.label,
+				kind: target.kind,
+				host: target.sshHost ?? input.sshHost,
+				sshPort: target.sshPort,
+				remotePort: target.remotePort,
+				keyPath: target.keyPath,
+				proxyJump: target.proxyJump,
+			};
+		},
+		[addTarget],
+	);
+
+	/** Remote container discovery through the managed ssh exec (the same
+	 *  bridge the connection manager probes with). Structured transport in,
+	 *  parsed rows out — no shell string ever leaves this function. */
+	const listRemoteContainersForProject = useCallback(
+		async (transport: { destination: string; sshPort?: number; keyPath?: string; proxyJump?: string }) => {
+			const bridge = shellBridge();
+			if (!bridge?.dockerContainers) return { ok: false as const, reason: "no-bridge" };
+			const listed = await bridge.dockerContainers({ daemonPort: DEFAULT_PORT, transport });
+			if (!listed.ok) return { ok: false as const, reason: listed.reason, error: listed.error };
+			const rows = listed.all ?? listed.containers ?? [];
+			return {
+				ok: true as const,
+				containers: rows.map(row => ({ name: row.name, image: row.image, status: row.status })),
+			};
+		},
+		[],
+	);
+
+	/** Claim a discovered container as a stored docker instance over its ssh
+	 *  host (reusing an identical existing row when one is already stored). */
+	const adoptContainerForProject = useCallback(
+		async (input: {
+			destination: string;
+			sshPort?: number;
+			keyPath?: string;
+			proxyJump?: string;
+			container: string;
+			image?: string;
+			status?: string;
+		}) => {
+			const existing = connTargetsRef.current.find(
+				row => row.kind === "docker" && row.container === input.container && row.sshHost === input.destination,
+			);
+			const target =
+				existing ??
+				createTarget({
+					id: `target-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+					label: input.container,
+					url: localTargetUrl(DEFAULT_PORT),
+					kind: "docker",
+					container: input.container,
+					sshHost: input.destination,
+					sshPort: input.sshPort,
+					remotePort: DEFAULT_PORT,
+					keyPath: input.keyPath,
+					proxyJump: input.proxyJump,
+				});
+			if (!existing) addTarget(target);
+			return {
+				id: target.id,
+				label: target.label,
+				kind: target.kind,
+				host: target.container ?? input.container,
+				sshPort: target.sshPort,
+				remotePort: target.remotePort,
+				keyPath: target.keyPath,
+				proxyJump: target.proxyJump,
+			};
+		},
+		[addTarget],
+	);
+
 	const removeConnTarget = useCallback((id: string): void => {
 		// A removed row must not leave a live process behind with nothing on
 		// screen naming it. The supervisor stops only its own record, so a
@@ -4578,7 +4683,16 @@ function AppInner(): ReactNode {
 			root: string;
 			additionalDirs: readonly string[];
 		}): Promise<WorkspaceMutationResult> => {
-			const choice = projectDaemonChoice(projectLocation, connTargetsRef.current, chosenTargetIdRef.current);
+			const choice = projectDaemonChoice(
+				{
+					location: projectLocation.location,
+					environment: projectLocation.environment,
+					host: projectLocation.host,
+					transportHost: projectLocation.transportHost,
+				},
+				connTargetsRef.current,
+				chosenTargetIdRef.current,
+			);
 			if (choice.kind === "missing-host") throw new Error(t("settings.connectionHostRequired"));
 			if (choice.kind === "unreachable") {
 				throw new Error(t("settings.projectHostNoInstance"));
@@ -5279,6 +5393,23 @@ function AppInner(): ReactNode {
 		[refreshSessions],
 	);
 
+	// Pet voice button state: forward the active dictation surface's live
+	// snapshot (phase/error/starting) to the pet window so its mic button
+	// renders the engine's real state instead of a locally guessed pulse.
+	useEffect(() => {
+		const electronAPI = (
+			window as unknown as {
+				electronAPI?: { petActivity?(payload: unknown): Promise<unknown> };
+			}
+		).electronAPI;
+		if (!electronAPI?.petActivity) return;
+		return subscribeDictationSnapshots(update => {
+			void electronAPI.petActivity?.({
+				dictation: { phase: update.phase, error: update.error, starting: update.starting },
+			});
+		});
+	}, []);
+
 	// ── Agent companion pet bridge (伙伴): forward the live session mood
 	// and activity bubbles to the floating pet window over Electron IPC.
 	// Pref changes (settings page dispatches omp-pet-changed) show/hide the
@@ -5309,6 +5440,7 @@ function AppInner(): ReactNode {
 					): () => void;
 					computerGlow?(on: boolean): Promise<unknown>;
 					glowTarget?(input: unknown): Promise<unknown>;
+					focusMainWindow?(): Promise<unknown>;
 				};
 			}
 		).electronAPI;
@@ -5776,8 +5908,23 @@ function AppInner(): ReactNode {
 			} else if (cmd.type === "dictate") {
 				// Pet quick bar mic. The composer owns the dictation lifecycle
 				// and its first-use download gate, so the request goes through
-				// its event instead of duplicating the flow here.
-				window.dispatchEvent(new CustomEvent("musepi-gui-dictate-start"));
+				// the surface registry's single active surface instead of
+				// duplicating the flow here. No surface mounted (the main
+				// window is on a page without a composer): report the failure
+				// to the pet instead of letting its button fake-acknowledge.
+				const dispatch = dispatchDictateToggle();
+				if (!dispatch.dispatched) {
+					void electronAPI?.petActivity?.({
+						dictation: { phase: "idle", error: DICTATE_NO_SURFACE_ERROR, starting: false },
+					});
+				} else if (dispatch.focusMain) {
+					// Only a click that starts dictation raises the main window
+					// (the user watches the transcript land); stop/cancel clicks
+					// and repeat clicks during first-use setup stay put. The
+					// decision rides the registry dispatch above — main.cjs no
+					// longer focuses on every dictate command.
+					void electronAPI?.focusMainWindow?.();
+				}
 			} else if (cmd.type === "mark-read" && typeof cmd.sessionId === "string") {
 				// Pet bubble ✓: the user acknowledged that notification — clear
 				// the host's unread record so no poll or other client resurrects
@@ -7748,9 +7895,33 @@ function AppInner(): ReactNode {
 					setProjectDialog(current => (current ? { ...current, location: next } : current));
 				}}
 				onCreate={createProjectOnChosenInstance}
-				hosts={connTargets.flatMap(row =>
-					row.kind === "ssh" && row.sshHost ? [{ id: row.id, label: row.label, host: row.sshHost }] : [],
-				)}
+				hosts={connTargets.flatMap(row => {
+					const fact =
+						row.kind === "ssh"
+							? row.sshHost
+							: row.kind === "docker"
+								? row.container
+								: row.kind === "wsl"
+									? row.distro
+									: undefined;
+					return fact
+						? [
+								{
+									id: row.id,
+									label: row.label,
+									kind: row.kind,
+									host: fact,
+									sshPort: row.sshPort,
+									remotePort: row.remotePort,
+									keyPath: row.keyPath,
+									proxyJump: row.proxyJump,
+								},
+							]
+						: [];
+				})}
+				onCreateSshTarget={createSshTargetForProject}
+				onListRemoteContainers={listRemoteContainersForProject}
+				onAdoptContainer={adoptContainerForProject}
 				onClose={() => setProjectDialog(null)}
 				onSaved={applyCreatedProject}
 			/>

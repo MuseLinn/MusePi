@@ -10,6 +10,7 @@ import {
 	MoreHorizontal,
 	Pencil,
 	RefreshCw,
+	Smile,
 	Undo2,
 	Volume2,
 } from "lucide-react";
@@ -317,12 +318,13 @@ export interface TranscriptProps {
 	/** Which lane this transcript belongs to (default `workbench`). The host
 	 *  knows the session's kind; the transcript does not. */
 	lane?: ToolLane;
-	/** Bot-chat treatment (set by the mobile shell only): rows answer like
-	 *  messages — emoji reactions beside the bubble, quote-reply primary,
-	 *  secondary actions under a "more" menu, and no branch/edit/retry/resend
-	 *  surgery. The transcript does not decide this itself; the host owns the
-	 *  lane fact and the surface, so desktop readings keep the full workbench
-	 *  action bar. */
+	/** Bot-chat treatment: rows answer like messages — emoji reactions beside
+	 *  the bubble, quote-reply primary, secondary actions under a "more"
+	 *  menu, no branch/edit/retry/resend surgery, and a permanently visible
+	 *  timestamp. The host owns the lane fact (ChatView derives it from the
+	 *  session's agentRole lane, so every shell — desktop, mobile, harmony
+	 *  web bundle — gets the same reading); the workbench keeps the full
+	 *  flat action bar. */
 	botChat?: boolean;
 	/** How messages are drawn: `bubble` (rounded surfaces) or `flat` (edge to
 	 *  edge in the column). Defaults to the workbench's flat reading. */
@@ -507,16 +509,32 @@ function selectionTextWithin(root: HTMLElement | null): string | null {
 }
 
 /** Emoji reactions for bot-chat rows. There is no reaction channel on the
- *  wire yet (no RPC stores or syncs them), so the pick is device-local
- *  state keyed by entry id — honest within this shell, and the day a sync
- *  contract lands only the storage behind these helpers changes. */
-export const BOT_REACTION_EMOJI = ["👍", "❤️", "😂", "🎉"] as const;
+ *  wire yet (no RPC stores or syncs them), so picks are device-local state —
+ *  honest within this shell, and the day a sync contract lands only the
+ *  storage behind these helpers changes. These two helpers are the ONLY
+ *  read/write surface: callers pass a canonical key and never touch storage.
+ *
+ *  Canonical keys anchor to the immutable owning-part session id plus the
+ *  durable entry id (`${sessionId}:${entryId}` — the dsbot reaction-key
+ *  ownership rule), so a reaction survives part rollovers and reloads: with
+ *  a bare entry id the same entry under a later part would miss its pick.
+ *  Legacy v1 picks were keyed by bare entry id with a single emoji; reads
+ *  fold a mappable legacy pick in (its session is unknowable, so the bare
+ *  suffix is the only join), the next write migrates it to the canonical
+ *  key and drops the legacy entry, and legacy emojis outside the offered
+ *  set (🎉) are discarded. */
+export const BOT_REACTION_EMOJI = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 
-const BOT_REACTIONS_KEY = "musepi.botReactions.v1";
+const BOT_REACTIONS_V2_KEY = "musepi.botReactions.v2";
+const BOT_REACTIONS_V1_KEY = "musepi.botReactions.v1";
+
+/** Storage keys the reaction sync listens on (exported for the row hook). */
+export const BOT_REACTION_STORAGE_KEYS = [BOT_REACTIONS_V2_KEY, BOT_REACTIONS_V1_KEY] as const;
 
 interface ReactionStorage {
 	getItem(key: string): string | null;
 	setItem(key: string, value: string): void;
+	removeItem?(key: string): void;
 }
 
 function botReactionStorage(): ReactionStorage | null {
@@ -527,10 +545,39 @@ function botReactionStorage(): ReactionStorage | null {
 	}
 }
 
-function loadBotReactions(storage: ReactionStorage | null = botReactionStorage()): Record<string, string> {
+/** The canonical reaction key for an entry: owning session first, entry id
+ *  alone only when the owning session is unknown. */
+export function botReactionKey(sessionId: string | null | undefined, entryId: string): string {
+	const owner = sessionId?.trim();
+	return owner ? `${owner}:${entryId}` : entryId;
+}
+
+function isOfferedReaction(emoji: unknown): emoji is string {
+	return typeof emoji === "string" && (BOT_REACTION_EMOJI as readonly string[]).includes(emoji);
+}
+
+function loadReactionMap(storage: ReactionStorage | null): Record<string, string[]> {
 	if (!storage) return {};
 	try {
-		const parsed: unknown = JSON.parse(storage.getItem(BOT_REACTIONS_KEY) ?? "{}");
+		const parsed: unknown = JSON.parse(storage.getItem(BOT_REACTIONS_V2_KEY) ?? "{}");
+		if (typeof parsed !== "object" || parsed === null) return {};
+		const out: Record<string, string[]> = {};
+		for (const [key, list] of Object.entries(parsed as Record<string, unknown>)) {
+			if (Array.isArray(list)) {
+				const picked = list.filter(isOfferedReaction);
+				if (picked.length > 0) out[key] = picked;
+			}
+		}
+		return out;
+	} catch {
+		return {};
+	}
+}
+
+function loadLegacyReactions(storage: ReactionStorage | null): Record<string, string> {
+	if (!storage) return {};
+	try {
+		const parsed: unknown = JSON.parse(storage.getItem(BOT_REACTIONS_V1_KEY) ?? "{}");
 		if (typeof parsed !== "object" || parsed === null) return {};
 		const out: Record<string, string> = {};
 		for (const [entryId, emoji] of Object.entries(parsed as Record<string, unknown>)) {
@@ -542,26 +589,56 @@ function loadBotReactions(storage: ReactionStorage | null = botReactionStorage()
 	}
 }
 
-/** The reaction stored for one entry, or null. */
-export function botReactionFor(entryId: string, storage: ReactionStorage | null = botReactionStorage()): string | null {
-	return loadBotReactions(storage)[entryId] ?? null;
+/** The bare entry id a canonical key's legacy pick would have used, if any. */
+function legacyEntryIdFor(key: string): string | null {
+	const colon = key.lastIndexOf(":");
+	return colon > 0 && colon < key.length - 1 ? key.slice(colon + 1) : null;
 }
 
-/** Toggle one reaction: picking the active emoji again clears it. Returns
- *  the entry's reaction after the toggle (null when cleared). */
+/** The reactions stored for one canonical key (empty when none). A legacy
+ *  v1 pick for the same entry folds in until a write migrates it. */
+export function botReactionFor(key: string, storage: ReactionStorage | null = botReactionStorage()): string[] {
+	const own = loadReactionMap(storage)[key];
+	if (own && own.length > 0) return own;
+	const entryId = legacyEntryIdFor(key);
+	if (entryId) {
+		const legacy = loadLegacyReactions(storage)[entryId];
+		if (isOfferedReaction(legacy)) return [legacy];
+	}
+	return own ?? [];
+}
+
+/** Toggle one reaction on one entry (multi-select): picking an active emoji
+ *  again removes only it. Returns the entry's reactions after the toggle.
+ *  Emoji outside the offered set are a no-op. The write also migrates any
+ *  folded legacy pick into the canonical key and drops its v1 entry. */
 export function toggleBotReaction(
-	entryId: string,
+	key: string,
 	emoji: string,
 	storage: ReactionStorage | null = botReactionStorage(),
-): string | null {
-	const reactions = loadBotReactions(storage);
-	const next = reactions[entryId] === emoji ? null : emoji;
-	if (next === null) delete reactions[entryId];
-	else reactions[entryId] = next;
+): string[] {
+	if (!isOfferedReaction(emoji)) return botReactionFor(key, storage);
+	const current = botReactionFor(key, storage);
+	const next = current.includes(emoji) ? current.filter(e => e !== emoji) : [...current, emoji];
+	const map = loadReactionMap(storage);
+	if (next.length > 0) map[key] = next;
+	else delete map[key];
 	try {
-		storage?.setItem(BOT_REACTIONS_KEY, JSON.stringify(reactions));
+		storage?.setItem(BOT_REACTIONS_V2_KEY, JSON.stringify(map));
 	} catch {
 		// storage unavailable (private mode) — the row still toggles in memory
+	}
+	const entryId = legacyEntryIdFor(key);
+	if (entryId) {
+		const legacy = loadLegacyReactions(storage);
+		if (entryId in legacy) {
+			delete legacy[entryId];
+			try {
+				storage?.setItem(BOT_REACTIONS_V1_KEY, JSON.stringify(legacy));
+			} catch {
+				// see above
+			}
+		}
 	}
 	return next;
 }
@@ -606,6 +683,7 @@ function Row({
 	quoteText,
 	retryTarget,
 	botChat = false,
+	reactionKey,
 }: {
 	kind: "user" | "assistant" | "custom" | "marker" | "bash";
 	id?: string;
@@ -647,6 +725,9 @@ function Row({
 	 *  bubble, quote primary, secondary actions in a "more" menu, and no
 	 *  fork/edit/retry/revert. */
 	botChat?: boolean;
+	/** Canonical reaction key (owning session + entry id); absent falls back
+	 *  to the bare entry id. See {@link botReactionKey}. */
+	reactionKey?: string;
 	/** Save-as-image: hands over the rendered message body element so the
 	 *  caller rasterizes the REAL markdown DOM
 	 *  instead of re-drawing plain text. May return a promise — the row
@@ -656,9 +737,30 @@ function Row({
 	quoteText?: string;
 }): ReactNode {
 	const [copied, setCopied] = useState(false);
-	// Bot-chat affordances: the stored reaction for this entry and the
+	// Bot-chat affordances: the stored reactions for this entry and the
 	// overflow menu holding the secondary actions (copy/speak/save-image).
-	const [reaction, setReaction] = useState<string | null>(() => (botChat && id ? botReactionFor(id) : null));
+	const storageKey = reactionKey ?? (id ? botReactionKey(null, id) : null);
+	const [reactions, setReactions] = useState<string[]>(() =>
+		botChat && storageKey ? botReactionFor(storageKey) : [],
+	);
+	const [pickerOpen, setPickerOpen] = useState(false);
+	const closePicker = useCallback((): boolean => {
+		setPickerOpen(false);
+		return true;
+	}, []);
+	useBackLayer(65, botChat && pickerOpen, closePicker);
+	// Another window flips a reaction: the storage event is the sync (same
+	// window writes never fire it, other windows always do).
+	useEffect(() => {
+		if (!botChat || !storageKey || typeof window === "undefined") return;
+		const onStorage = (event: StorageEvent): void => {
+			if (event.key === null || (BOT_REACTION_STORAGE_KEYS as readonly string[]).includes(event.key)) {
+				setReactions(botReactionFor(storageKey));
+			}
+		};
+		window.addEventListener("storage", onStorage);
+		return () => window.removeEventListener("storage", onStorage);
+	}, [botChat, storageKey]);
 	const [moreOpen, setMoreOpen] = useState(false);
 	const closeMore = useCallback((): boolean => {
 		setMoreOpen(false);
@@ -770,9 +872,10 @@ function Row({
 	const hasSecondaryActions = Boolean(
 		quoteText || (onSpeak && kind === "assistant") || (onSaveImage && kind === "assistant"),
 	);
+	const timeText = title ? new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
 	return (
 		<div
-			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}`}
+			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}${botChat ? " tr-row--botchat" : ""}`}
 			data-turn-start={turnStart ? "" : undefined}
 			data-turn-start-ts={turnStart ? title : undefined}
 		>
@@ -784,11 +887,7 @@ function Row({
 			</div>
 			{(onQuote || onEdit || onRetry || onRevert || onSpeak || onSaveImage || quoteText) && kind !== "marker" && (
 				<div className="tr-actions">
-					{title && (
-						<span className="tr-action-time">
-							{new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-						</span>
-					)}
+					{!botChat && timeText && <span className="tr-action-time">{timeText}</span>}
 					{!botChat && onRevert && kind === "user" && id && (
 						<button
 							type="button"
@@ -872,28 +971,80 @@ function Row({
 					)}
 					{!botChat && speakButton(false)}
 					{!botChat && saveImageButton(false)}
-					{/* Bot chat: reactions beside the bubble, then quote (primary)
-					 * and a "more" menu for the secondary actions above. Fork /
-					 * edit / retry / revert never render here — see botChat. */}
-					{botChat && id && (
+					{/* Bot chat: reaction button opens the six-emoji picker bar
+					 * (multi-toggle, dsbot form); chosen reactions stay visible as
+					 * chips. Then quote (primary) and a "more" menu for the
+					 * secondary actions above. Fork / edit / retry / revert never
+					 * render here — see botChat. */}
+					{botChat && storageKey && (
 						<span className="tr-bot-reactors" role="group" aria-label={t("settings.botReact")}>
-							{BOT_REACTION_EMOJI.map(emoji => (
+							{reactions.map(emoji => (
 								<button
 									key={emoji}
 									type="button"
-									className={`tr-action tr-bot-react${reaction === emoji ? " tr-bot-react--on" : ""}`}
+									className="tr-action tr-bot-react tr-bot-react--on"
+									data-bot-reaction-chip={emoji}
 									title={`${t("settings.botReact")} ${emoji}`}
 									aria-label={`${t("settings.botReact")} ${emoji}`}
-									aria-pressed={reaction === emoji}
+									aria-pressed={true}
 									onClick={() => {
 										play("press");
 										hapticTap();
-										setReaction(toggleBotReaction(id, emoji));
+										setReactions(toggleBotReaction(storageKey, emoji));
 									}}
 								>
 									{emoji}
 								</button>
 							))}
+							<span className="tr-bot-react-picker-wrap">
+								<button
+									type="button"
+									className="tr-action tr-bot-react-btn"
+									data-bot-reaction-button=""
+									title={t("settings.botReact")}
+									aria-label={t("settings.botReact")}
+									aria-haspopup="true"
+									aria-expanded={pickerOpen}
+									onClick={() => setPickerOpen(open => !open)}
+								>
+									<Smile size={13} />
+								</button>
+								{pickerOpen && (
+									<>
+										<button
+											type="button"
+											className="tr-bot-more-backdrop"
+											aria-label={t("settings.botReact")}
+											onClick={() => setPickerOpen(false)}
+										/>
+										<span
+											className="tr-bot-reaction-picker"
+											data-bot-reaction-picker=""
+											role="group"
+											aria-label={t("settings.botReact")}
+										>
+											{BOT_REACTION_EMOJI.map(emoji => (
+												<button
+													key={emoji}
+													type="button"
+													className={`tr-action tr-bot-react${reactions.includes(emoji) ? " tr-bot-react--on" : ""}`}
+													data-bot-reaction-emoji={emoji}
+													title={`${t("settings.botReact")} ${emoji}`}
+													aria-label={`${t("settings.botReact")} ${emoji}`}
+													aria-pressed={reactions.includes(emoji)}
+													onClick={() => {
+														play("press");
+														hapticTap();
+														setReactions(toggleBotReaction(storageKey, emoji));
+													}}
+												>
+													{emoji}
+												</button>
+											))}
+										</span>
+									</>
+								)}
+							</span>
 						</span>
 					)}
 					{botChat && hasSecondaryActions && (
@@ -946,6 +1097,10 @@ function Row({
 					)}
 				</div>
 			)}
+			{/* Bot-chat timestamp: permanently visible below the body (outside
+			 * the hover-only action row) — a room conversation's chronology is
+			 * part of reading it, so it never waits for hover. */}
+			{botChat && timeText && <span className="tr-bot-time">{timeText}</span>}
 		</div>
 	);
 }
@@ -1021,6 +1176,8 @@ interface EntryRowProps {
 	onSaveImage?(text: string, element: HTMLElement | null): void | Promise<void>;
 	/** Bot-chat rows (see TranscriptProps.botChat). */
 	botChat?: boolean;
+	/** Canonical reaction key for this entry (see {@link botReactionKey}). */
+	reactionKey?: string;
 	/** Open the full-size image preview lightbox (transcript-level state). */
 	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
 	/** Open the full summary for a compaction entry in the host UI. */
@@ -1556,6 +1713,7 @@ const EntryRow = memo(function EntryRow({
 	onStopSpeak,
 	retryTarget,
 	botChat = false,
+	reactionKey,
 	ircContinued = false,
 	renderTranscriptNode,
 	errorAttempt,
@@ -1611,6 +1769,7 @@ const EntryRow = memo(function EntryRow({
 								onRevert={onRevert}
 								onFork={onFork}
 								botChat={botChat}
+								reactionKey={reactionKey}
 								quoteText={msgText(msg)}
 							>
 								<UserMsgContent
@@ -1641,6 +1800,7 @@ const EntryRow = memo(function EntryRow({
 								speaking={speaking}
 								onStopSpeak={onStopSpeak}
 								botChat={botChat}
+								reactionKey={reactionKey}
 								quoteText={msgText(msg)}
 								retryTarget={retryTarget}
 							>
@@ -3480,6 +3640,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							onSpeak={onSpeak}
 							onSaveImage={onSaveImage}
 							botChat={botChat}
+							reactionKey={botReactionKey(sessionKey, entry.id)}
 							onPreviewImage={openPreview}
 							onOpenCompaction={onOpenCompaction}
 							onCloseCompaction={onCloseCompaction}

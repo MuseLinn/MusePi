@@ -100,6 +100,7 @@ import {
 } from "@musepi/client-core/src/lib/surfaces/registry";
 import { type PointerDragHandlers, usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
 import { AgentInfoPane } from "@musepi/client-ui-agents/src/client/agent-info-pane";
+import { GroupDetailPanel } from "@musepi/client-ui-agents/src/client/GroupDetailPanel";
 import { RoomSettingsPane } from "@musepi/client-ui-agents/src/client/RoomSettingsPane";
 import { SubagentAvatar } from "@musepi/client-ui-agents/src/client/SubagentAvatar";
 import { SubagentPanel, SubagentSessionView } from "@musepi/client-ui-agents/src/client/SubagentPanel";
@@ -436,6 +437,8 @@ export function ContextPanel({
 	sessionTitle = null,
 	room,
 	onRoomSaved,
+	selfBotId,
+	onOpenBotChat,
 	bot,
 	onBotSaved,
 	renderBotManagePane,
@@ -446,6 +449,13 @@ export function ContextPanel({
 	// shadow the host's project cwd and leave the files surface unopenable.
 	const cwd = snap?.state?.cwd || cwdOverride || "";
 	const browserSessionId = snap?.sessionId ?? null;
+	// Room island landing: details first, settings behind its gear. Switching
+	// rooms resets to details — a fresh room must not inherit another's editor.
+	const [roomView, setRoomView] = useState<"detail" | "settings">("detail");
+	const roomId = room?.id ?? null;
+	useEffect(() => {
+		setRoomView("detail");
+	}, [roomId]);
 	const subagentRoster = useSubagentRoster(rpc, browserSessionId, open);
 	const rosterAgents = useMemo(
 		() => mergeSubagentRoster(snap?.agents ?? [], subagentRoster),
@@ -1803,16 +1813,27 @@ export function ContextPanel({
 			// would describe a single identity that a shared timeline does not have.
 			room !== undefined ? (
 				room ? (
-					<RoomSettingsPane
-						rpc={rpc}
-						room={room}
-						onClose={() => onViewChange?.(null)}
-						onSaved={next => {
-							// The chat's own room state is the source here; a pane write is
-							// already persisted, so the next group.list poll agrees.
-							onRoomSaved?.(next);
-						}}
-					/>
+					roomView === "settings" ? (
+						<RoomSettingsPane
+							rpc={rpc}
+							room={room}
+							onClose={() => setRoomView("detail")}
+							onOpenBot={onOpenBotChat}
+							onSaved={next => {
+								// The chat's own room state is the source here; a pane write is
+								// already persisted, so the next group.list poll agrees.
+								onRoomSaved?.(next);
+							}}
+						/>
+					) : (
+						<GroupDetailPanel
+							room={room}
+							viewerBotId={selfBotId}
+							onClose={() => onViewChange?.(null)}
+							onOpenSettings={() => setRoomView("settings")}
+							onOpenBot={onOpenBotChat}
+						/>
+					)
 				) : (
 					<div className="gui-pane-tab-empty">
 						<span className="gui-pane-tab-empty-icon">

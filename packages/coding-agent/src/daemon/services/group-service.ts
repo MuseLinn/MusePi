@@ -90,7 +90,7 @@ const IDENTITY_ONLY: GroupServiceDeps = {
 
 /** 面板的一行：房间身份加上它现在的状态。 */
 export interface GroupListView extends GroupIdentity {
-	members: Array<Pick<BotIdentity, "id" | "name">>;
+	members: Array<Pick<BotIdentity, "id" | "name" | "avatar" | "color">>;
 	sessionId: string | null;
 	activity: { text: string; working: boolean; updatedAt: number } | null;
 	/** 解析后的应答规则，界面上直接用它说「谁回答」，不用再算一遍。 */
@@ -247,7 +247,16 @@ export class GroupService implements DaemonService {
 			// was made shows its new name without rewriting `group.json`.
 			members: group.memberIds.flatMap(id => {
 				const bot = bots.find(candidate => candidate.id === id);
-				return bot ? [{ id: bot.id, name: bot.name }] : [];
+				return bot
+					? [
+							{
+								id: bot.id,
+								name: bot.name,
+								...(bot.avatar !== undefined ? { avatar: bot.avatar } : {}),
+								...(bot.color !== undefined ? { color: bot.color } : {}),
+							},
+						]
+					: [];
 			}),
 			responder: responderOf(group),
 			sessionId: this.#deps.groupSession(group.id),

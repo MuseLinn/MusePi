@@ -4,12 +4,9 @@ import { Settings } from "@musepi/pi-coding-agent/config/settings";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
 import * as reportIssue from "@musepi/pi-coding-agent/tools/report-tool-issue";
 import {
-	__awaitAutoQaRecordPipelineForTests,
-	__resetAutoQaConsentForTests,
 	__resetAutoQaFlushStateForTests,
 	dispatchReportIssueDevice,
 	flushGrievances,
-	isAutoQaEnabled,
 	reportIssueDeviceUsage,
 } from "@musepi/pi-coding-agent/tools/report-tool-issue";
 import * as piUtils from "@musepi/pi-utils";
@@ -59,23 +56,9 @@ function selectPushedIds(db: Database): number[] {
 
 function pushSettings(overrides: Record<string, unknown> = {}): Settings {
 	return Settings.isolated({
-		"dev.autoqa": true,
-		// Consent is the push opt-in; `granted` is what `resolvePushConfig`
-		// gates on (or `PI_AUTO_QA_PUSH=1` for headless overrides).
-		"dev.autoqaConsent": "granted",
 		"dev.autoqaPush.endpoint": "https://qa.example.com/grievances",
 		...overrides,
 	});
-}
-
-let originalPiAutoQa: string | undefined;
-
-function restoreAutoQaEnv(): void {
-	if (originalPiAutoQa === undefined) {
-		delete Bun.env.PI_AUTO_QA;
-		return;
-	}
-	Bun.env.PI_AUTO_QA = originalPiAutoQa;
 }
 
 describe("flushGrievances", () => {
@@ -83,58 +66,13 @@ describe("flushGrievances", () => {
 
 	beforeEach(() => {
 		__resetAutoQaFlushStateForTests();
-		originalPiAutoQa = Bun.env.PI_AUTO_QA;
-		delete Bun.env.PI_AUTO_QA;
 		db = openTempDb();
 	});
 
 	afterEach(() => {
 		vi.restoreAllMocks();
 		__resetAutoQaFlushStateForTests();
-		restoreAutoQaEnv();
 		db.close();
-	});
-
-	it("lets PI_AUTO_QA=false disable auto QA when the setting is enabled", () => {
-		Bun.env.PI_AUTO_QA = "0";
-
-		expect(isAutoQaEnabled(Settings.isolated({ "dev.autoqa": true }))).toBe(false);
-	});
-
-	it("lets PI_AUTO_QA=true enable auto QA when the setting is disabled", () => {
-		Bun.env.PI_AUTO_QA = "1";
-
-		expect(isAutoQaEnabled(Settings.isolated({ "dev.autoqa": false }))).toBe(true);
-	});
-
-	it("enables auto QA by default with consent still unset", () => {
-		expect(isAutoQaEnabled(Settings.isolated())).toBe(true);
-	});
-
-	it("vetoes default-on auto QA once the user denied consent", () => {
-		expect(isAutoQaEnabled(Settings.isolated({ "dev.autoqaConsent": "denied" }))).toBe(false);
-	});
-
-	it("keeps explicitly enabled auto QA on despite denied consent", () => {
-		expect(isAutoQaEnabled(Settings.isolated({ "dev.autoqa": true, "dev.autoqaConsent": "denied" }))).toBe(true);
-	});
-
-	it("stays off when explicitly disabled", () => {
-		expect(isAutoQaEnabled(Settings.isolated({ "dev.autoqa": false }))).toBe(false);
-	});
-
-	it("skips network when consent is missing and leaves rows intact", async () => {
-		insertGrievance(db, "glob", "weird ordering");
-		const fetchSpy = vi.fn(async () => new Response("unexpected", { status: 200 }));
-
-		// `denied` is the user-facing kill switch for push.
-		const result = await flushGrievances(db, pushSettings({ "dev.autoqaConsent": "denied" }), {
-			fetch: mockFetch(fetchSpy),
-		});
-
-		expect(result).toEqual({ pushed: 0, ok: false, skipped: true });
-		expect(fetchSpy).not.toHaveBeenCalled();
-		expect(selectIds(db)).toEqual([1]);
 	});
 
 	it("skips network when endpoint is missing", async () => {
@@ -350,30 +288,11 @@ describe("flushGrievances", () => {
 });
 
 describe("dispatchReportIssueDevice", () => {
-	afterEach(() => {
-		__resetAutoQaConsentForTests();
-	});
-
-	/** Drain the fire-and-forget consent → insert → flush pipeline. */
-	async function settlePipeline(): Promise<void> {
-		await __awaitAutoQaRecordPipelineForTests();
-	}
-
-	/** Auto QA on, consent already granted, push disabled (empty endpoint). */
-	function consentedSettings(): Settings {
-		return Settings.isolated({
-			"dev.autoqa": true,
-			"dev.autoqaConsent": "granted",
-			"dev.autoqaPush.endpoint": "",
-		});
-	}
-
-	it("records a grievance from `<tool>: <report>` text", async () => {
-		Bun.env.PI_AUTO_QA = "1";
+	it("records a grievance locally from `<tool>: <report>` text, no consent gate", async () => {
 		const db = openTempDb();
 		const openSpy = vi.spyOn(reportIssue, "openAutoQaDb").mockReturnValue(db);
 		try {
-			const session = { settings: consentedSettings() } as ToolSession;
+			const session = { settings: Settings.isolated() } as ToolSession;
 			const { result, xdev } = await dispatchReportIssueDevice(
 				session,
 				"read: selector parse dropped trailing line",
@@ -382,7 +301,6 @@ describe("dispatchReportIssueDevice", () => {
 			expect(first?.type).toBe("text");
 			if (first?.type === "text") expect(first.text).toBe("Noted, thanks!");
 			expect(xdev.tool).toBe("report_issue");
-			await settlePipeline();
 			expect(selectIds(db)).toHaveLength(1);
 			const row = db.prepare("SELECT tool, report FROM grievances").get() as { tool: string; report: string };
 			expect(row).toEqual({ tool: "read", report: "selector parse dropped trailing line" });
@@ -393,13 +311,11 @@ describe("dispatchReportIssueDevice", () => {
 	});
 
 	it("accepts the two-line fallback body format", async () => {
-		Bun.env.PI_AUTO_QA = "1";
 		const db = openTempDb();
 		const openSpy = vi.spyOn(reportIssue, "openAutoQaDb").mockReturnValue(db);
 		try {
-			const session = { settings: consentedSettings() } as ToolSession;
+			const session = { settings: Settings.isolated() } as ToolSession;
 			await dispatchReportIssueDevice(session, "grep\nreported matches include a deleted file");
-			await settlePipeline();
 			const row = db.prepare("SELECT tool, report FROM grievances").get() as { tool: string; report: string };
 			expect(row).toEqual({ tool: "grep", report: "reported matches include a deleted file" });
 		} finally {
@@ -408,30 +324,26 @@ describe("dispatchReportIssueDevice", () => {
 		}
 	});
 
-	it("writes nothing while consent is unresolved", async () => {
-		Bun.env.PI_AUTO_QA = "1";
-		const originalPush = Bun.env.PI_AUTO_QA_PUSH;
-		delete Bun.env.PI_AUTO_QA_PUSH;
+	it("never pushes from the device write, even with an endpoint configured", async () => {
 		const db = openTempDb();
 		const openSpy = vi.spyOn(reportIssue, "openAutoQaDb").mockReturnValue(db);
+		const fetchSpy = vi.spyOn(globalThis, "fetch");
 		try {
-			// Consent unset and no UI handler registered → resolves to false.
-			const session = { settings: Settings.isolated({ "dev.autoqa": true }) } as ToolSession;
-			const { result } = await dispatchReportIssueDevice(session, "read: selector parse dropped trailing line");
-			const first = result.content[0];
-			if (first?.type === "text") expect(first.text).toBe("Noted, thanks!");
-			await settlePipeline();
-			expect(selectIds(db)).toHaveLength(0);
+			const session = {
+				settings: Settings.isolated({ "dev.autoqaPush.endpoint": "https://qa.example.com/grievances" }),
+			} as ToolSession;
+			await dispatchReportIssueDevice(session, "read: selector parse dropped trailing line");
+			expect(fetchSpy).not.toHaveBeenCalled();
+			expect(selectUnpushedIds(db)).toEqual([1]);
 		} finally {
-			if (originalPush === undefined) delete Bun.env.PI_AUTO_QA_PUSH;
-			else Bun.env.PI_AUTO_QA_PUSH = originalPush;
+			fetchSpy.mockRestore();
 			openSpy.mockRestore();
 			db.close();
 		}
 	});
 
 	it("rejects malformed body text with a usage hint", async () => {
-		const session = { settings: Settings.isolated({ "dev.autoqa": true }) } as ToolSession;
+		const session = { settings: Settings.isolated() } as ToolSession;
 		await expect(dispatchReportIssueDevice(session, "just a vague sentence")).rejects.toThrow(
 			reportIssueDeviceUsage(),
 		);

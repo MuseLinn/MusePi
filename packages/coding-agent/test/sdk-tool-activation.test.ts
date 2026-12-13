@@ -2103,16 +2103,16 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		}
 	});
 
-	it("renders report-issue guidance only for unrestricted sessions", async () => {
+	it("never renders report-issue guidance in any session (auto-QA chain removed)", async () => {
 		const normalDir = makeTempDir();
 		const restrictedDir = makeTempDir();
 		const { session: normal } = await createAgentSession({
 			...baseOptions(normalDir),
-			settings: Settings.isolated({ "dev.autoqa": true }),
+			settings: Settings.isolated(),
 		});
 		const { session: restricted } = await createAgentSession({
 			...baseOptions(restrictedDir),
-			settings: Settings.isolated({ "dev.autoqa": true }),
+			settings: Settings.isolated(),
 			toolNames: ["read"],
 			restrictToolNames: true,
 		});
@@ -2120,7 +2120,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		await Promise.all([normal.refreshBaseSystemPrompt(), restricted.refreshBaseSystemPrompt()]);
 
 		try {
-			expect(normal.systemPrompt.join("\n")).toContain("xd://report_issue");
+			expect(normal.systemPrompt.join("\n")).not.toContain("xd://report_issue");
 			expect(restricted.systemPrompt.join("\n")).not.toContain("xd://report_issue");
 		} finally {
 			await Promise.all([normal.dispose(), restricted.dispose()]);

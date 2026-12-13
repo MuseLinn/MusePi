@@ -21,28 +21,59 @@ import type { ConnectionTarget } from "@musepi/client-core/src/lib/connection/ta
  */
 export interface ProjectDaemonChoice {
 	location: "local" | "remote";
+	/** The environment axis from the dialog, kept verbatim so an unknown
+	 *  value fails named instead of silently landing on the local daemon. */
+	environment: string;
+	/** `user@host` (ssh), a container name, or a distro name — by environment. */
 	host: string;
+	/** Remote-container transport: the ssh destination that reaches the named
+	 *  container. Disambiguates same-named containers on different hosts. */
+	transportHost?: string;
 }
 
 export type ProjectDaemonResolution =
 	| { kind: "current" }
 	| { kind: "switch"; target: ConnectionTarget }
-	| { kind: "unreachable"; host: string }
+	| { kind: "unreachable"; host: string; environment: string }
 	| { kind: "missing-host" };
+
+/** The stored-instance kind each environment names. */
+const ENVIRONMENT_KIND: Record<string, ConnectionTarget["kind"] | undefined> = {
+	system: "ssh",
+	container: "docker",
+	wsl: "wsl",
+};
+
+/** The host fact each kind matches on. */
+function hostOf(row: ConnectionTarget): string | undefined {
+	if (row.kind === "docker") return row.container;
+	if (row.kind === "wsl") return row.distro;
+	if (row.kind === "ssh") return row.sshHost;
+	return undefined;
+}
 
 export function projectDaemonChoice(
 	choice: ProjectDaemonChoice,
 	targets: readonly ConnectionTarget[],
 	activeTargetId: string | null,
 ): ProjectDaemonResolution {
-	if (choice.location === "local") return { kind: "current" };
 	const host = choice.host.trim();
+	// System-on-this-machine is the connected daemon (whatever kind it is —
+	// local, or a container/WSL row already dialled in).
+	if (choice.location === "local" && choice.environment === "system" && !host) return { kind: "current" };
 	if (!host) return { kind: "missing-host" };
-	// A container or WSL instance of that host is still that host's daemon, but
-	// the dialled endpoint differs; only an ssh row carries the destination the
-	// user named, so it is the one that can be matched without guessing.
-	const target = targets.find(row => row.kind === "ssh" && row.sshHost === host);
-	if (!target) return { kind: "unreachable", host };
+	const kind = ENVIRONMENT_KIND[choice.environment];
+	// Remote × WSL has no row kind to name (a distro is a local Windows
+	// feature), and an unknown environment names nothing at all — both fail
+	// named rather than borrowing whichever daemon happens to be connected.
+	if (kind === undefined || (choice.location === "remote" && choice.environment === "wsl")) {
+		return { kind: "unreachable", host, environment: choice.environment };
+	}
+	const target = targets.find(
+		row =>
+			row.kind === kind && hostOf(row) === host && (!choice.transportHost || row.sshHost === choice.transportHost),
+	);
+	if (!target) return { kind: "unreachable", host, environment: choice.environment };
 	if (target.id === activeTargetId) return { kind: "current" };
 	return { kind: "switch", target };
 }

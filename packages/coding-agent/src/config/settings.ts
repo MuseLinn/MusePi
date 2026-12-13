@@ -208,10 +208,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Migrate a v17 leaf rename that used to nest under a boolean parent path
- * (`dev.autoqa.consent` → `dev.autoqaConsent`, `todo.reminders.max` →
- * `todo.remindersMax`). Pre-rename configs left the leaf beneath the parent,
- * so the parent path resolved to an object and truthy checks like
- * `isAutoQaEnabled` treated a consent-only container as "enabled".
+ * (`todo.reminders.max` → `todo.remindersMax`). Pre-rename configs left the
+ * leaf beneath the parent, so the parent path resolved to an object and
+ * truthy checks on the parent treated a leaf-only container as "enabled".
  *
  * Handles nested (`{ parent: { leaf } }`) and quoted-dotted (`"parent.leaf"`)
  * legacy sources. An explicit new key always wins; a separately configured
@@ -2157,17 +2156,8 @@ export class Settings {
 			}
 		}
 
-		// v17 renames that used to nest under a boolean parent path:
-		//   dev.autoqa.consent -> dev.autoqaConsent
+		// v17 rename that used to nest under a boolean parent path:
 		//   todo.reminders.max -> todo.remindersMax
-		migrateNestedLeafRename(
-			raw,
-			"dev",
-			"autoqa",
-			"consent",
-			"autoqaConsent",
-			value => value === "unset" || value === "granted" || value === "denied",
-		);
 		migrateNestedLeafRename(
 			raw,
 			"todo",
@@ -2195,6 +2185,20 @@ export class Settings {
 		}
 		delete raw["mcp.discoveryMode"];
 		delete raw["mcp.discoveryDefaultServers"];
+
+		// Auto-QA removal: `dev.autoqa` / `dev.autoqaConsent` are gone with no
+		// replacement (the prompt-injection + consent + auto-push chain was
+		// deleted; manual `grievances push` reads only the endpoint/token
+		// keys). Dead keys are deleted so they stop lingering in config —
+		// same treatment as the BM25-discovery keys above.
+		const devObj = raw.dev as Record<string, unknown> | undefined;
+		if (devObj) {
+			delete devObj.autoqa;
+			delete devObj.autoqaConsent;
+		}
+		delete raw["dev.autoqa"];
+		delete raw["dev.autoqaConsent"];
+		delete raw["dev.autoqa.consent"];
 
 		// providers.webSearch / providers.image (single preferred provider) →
 		// providers.webSearchOrder / providers.imageOrder (priority lists). A

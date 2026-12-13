@@ -247,6 +247,20 @@ export async function migrateLegacyProjects(
  * of truth. Skipped until the migration consumed the key, so an unimported
  * list is never overwritten.
  */
+/**
+ * Which registry rows the sidebar projects tab shows.
+ *
+ * Remote-session mirrors (`~/.musepi/remote/…`) belong to 远程连接, not the
+ * local workspace list — but only the IMPLICIT backfill rows: a managed row
+ * is the registry's own entry on whichever daemon created it, and hiding it
+ * on its own instance would strand a real project. The filter is purely
+ * per-instance (the sidebar only ever reads the connected daemon's rows),
+ * so the same daemon's managed projects show wherever it is connected.
+ */
+export function visibleSidebarProjects(projects: readonly WorkspaceProject[]): WorkspaceProject[] {
+	return projects.filter(row => row.kind !== "implicit" || !/(^|[\\/])\.musepi[\\/]remote[\\/]/.test(row.root));
+}
+
 export function mirrorProjects(storage: WorkspaceStorage, projects: readonly WorkspaceProject[]): void {
 	if (storage.getItem(LEGACY_MIGRATION_KEY) !== "1") return;
 	try {

@@ -55,7 +55,7 @@ describe("BotManagePane", () => {
 		expect(container.querySelector("[data-bot-look]") === null).toBe(true);
 	});
 
-	it("opens an inline appearance editor when the avatar is clicked", async () => {
+	it("opens the appearance editor popover when the avatar is clicked", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
@@ -69,10 +69,12 @@ describe("BotManagePane", () => {
 		expect(toggle === null).toBe(false);
 		await act(async () => toggle?.click());
 		await flush();
-		expect(container.querySelector("[data-bot-look]") === null).toBe(false);
-		expect(container.querySelector("input[type='color']") === null).toBe(true);
-		expect(container.querySelectorAll("[data-bot-tint]")).toHaveLength(12);
-		const next = container.querySelector<HTMLButtonElement>(`[data-bot-tint='${BOT_TINTS[0]}']`);
+		// The editor is a popover portal (not an inline block): its surface
+		// mounts on document.body, so queries run against the document.
+		expect(document.querySelector("[data-bot-look]") === null).toBe(false);
+		expect(document.querySelector("input[type='color']") === null).toBe(true);
+		expect(document.querySelectorAll("[data-bot-tint]")).toHaveLength(12);
+		const next = document.querySelector<HTMLButtonElement>(`[data-bot-tint='${BOT_TINTS[0]}']`);
 		await act(async () => next?.click());
 		await flush(8);
 		const upsert = calls.find(call => call.method === "bot.upsert");
@@ -114,12 +116,14 @@ describe("BotManagePane", () => {
 		const memory = container.querySelector<HTMLButtonElement>("[data-bot-manage-memory]");
 		await act(async () => memory?.click());
 		await flush();
-		expect(container.querySelector(".gui-mem") === null).toBe(false);
+		// MemoryDialog renders through DialogFrame's portal on document.body.
+		expect(document.querySelector(".gui-mem") === null).toBe(false);
 		await act(async () => {
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		});
-		await flush();
-		expect(container.querySelector(".gui-mem") === null).toBe(true);
+		// DialogFrame plays a 180ms exit before unmounting.
+		await flush(30);
+		expect(document.querySelector(".gui-mem") === null).toBe(true);
 		const knowledge = container.querySelector<HTMLButtonElement>("[data-bot-manage-knowledge]");
 		await act(async () => knowledge?.click());
 		await flush();
@@ -158,6 +162,56 @@ describe("BotManagePane", () => {
 		// The pane pushes its own settings page; it does not open the centered dialog.
 		expect(document.querySelector(".gui-dialog--bot-settings") === null).toBe(true);
 		expect(container.querySelector('[data-bot-manage-page="settings"]') === null).toBe(false);
+	});
+
+	it("shows the thinking slider inline under the model picker and writes the :level suffix back", async () => {
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const rpc = {
+			request: async (method: string, params: Record<string, unknown> = {}) => {
+				calls.push({ method, params });
+				if (method === "models.listAvailable") {
+					return [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" }];
+				}
+				if (method === "models.detail") return { efforts: ["off", "low", "high", "max"] };
+				if (method === "settings.get") return { modelRoles: { default: "mock/alpha" } };
+				if (method === "bot.get") return { ...bot, model: "mock/alpha:high" };
+				if (method === "bot.upsert") return { ...bot, ...params };
+				return {};
+			},
+		};
+		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: "mock/alpha:high" }} />);
+		await flush(10);
+		const row = container.querySelector("[data-bot-manage-thinking]");
+		expect(row === null).toBe(false);
+		expect(row?.querySelector(".gui-slider") === null).toBe(false);
+		// Current rung reads back as the stored suffix.
+		expect(row?.querySelector("[data-bot-manage-thinking-value]")?.textContent).toContain("High");
+		const thumb = row?.querySelector<HTMLElement>('[role="slider"]');
+		expect(thumb === null || thumb === undefined).toBe(false);
+		await act(async () => {
+			thumb?.focus();
+			thumb?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+		});
+		await flush(10);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert?.params).toMatchObject({ id: "hagen", model: "mock/alpha:max" });
+	});
+
+	it("hides the thinking row when the model has no ladder", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "models.listAvailable") {
+					return [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" }];
+				}
+				if (method === "models.detail") return { efforts: [] };
+				if (method === "settings.get") return { modelRoles: {} };
+				if (method === "bot.get") return { ...bot };
+				return {};
+			},
+		};
+		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: "mock/alpha" }} />);
+		await flush(10);
+		expect(container.querySelector("[data-bot-manage-thinking]") === null).toBe(true);
 	});
 
 	it("opens the workspace editor as a pane page from the home row", async () => {

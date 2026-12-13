@@ -3,6 +3,7 @@
  * shell contract (PanelShellProps) and the chat surface. Extracted from
  * RoomSettingsPane so the shell contract does not depend on the pane.
  */
+import { t } from "@musepi/client-core";
 
 /** The rule the daemon understands; mirrored here for the picker. */
 export type Responder =
@@ -18,7 +19,7 @@ export interface RoomSettingsValue {
 	/** Member bots who can change this room's setup. Absent = the first member
 	 *  administers (the daemon's own resolution, mirrored for display). */
 	adminIds?: string[];
-	members?: Array<{ id: string; name: string }>;
+	members?: Array<{ id: string; name: string; avatar?: string; color?: string }>;
 	bulletin?: string;
 	goal?: { objective: string; status: "active" | "paused" | "done"; byBotId?: string; updatedAt?: number };
 	goalRun?: {
@@ -82,4 +83,34 @@ export interface RoomTodo {
  */
 export function withRoomChange(room: RoomSettingsValue, patch: Partial<RoomSettingsValue>): RoomSettingsValue {
 	return { ...room, ...patch };
+}
+
+/**
+ * A room's rendered title, computed at the render layer (the stored name is
+ * never rewritten). A direct room's stored name was written from the
+ * INITIATOR's side ("我 ↔ 对方"), so viewing the same room from the other
+ * bot's chat must flip it: with a known viewer who is one of the two
+ * members the title reads "我 ↔ other" from whichever side opened it.
+ * Without a viewer context (cold restore, search/sidebar entry with no bot
+ * lane behind it) there is no "我" to claim, so the title falls back to the
+ * neutral member-name join and never flips. An ordinary group's title is
+ * untouched: stored name, or the member join when it has none — the same
+ * rule the detail pane always used.
+ */
+export function roomDisplayName(
+	room: Pick<RoomSettingsValue, "name" | "dm" | "memberIds">,
+	members: ReadonlyArray<{ id: string; name: string }>,
+	viewerBotId?: string | null,
+): string {
+	const nameOf = (id: string): string => members.find(member => member.id === id)?.name ?? id;
+	const memberIds = room.memberIds ?? [];
+	const joined = memberIds.map(nameOf).join("、");
+	if (room.dm === true && memberIds.length === 2) {
+		if (viewerBotId && memberIds.includes(viewerBotId)) {
+			const other = memberIds.find(id => id !== viewerBotId)!;
+			return `${t("agents.directMessageSelf")} ↔ ${nameOf(other)}`;
+		}
+		return joined || (room.name ?? "").trim();
+	}
+	return (room.name ?? "").trim() || joined;
 }

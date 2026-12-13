@@ -30,6 +30,11 @@ export interface ComputerSessionSnapshot {
 	/** `computer.blockSystemInput`: refuse actions requesting foreground
 	 *  (system) input delivery instead of running them. */
 	blockSystemInput?: boolean;
+	/** Per-bot computer-control tier (`computer.level`, folded in for bot
+	 *  sessions at create time): off/view/background/foreground/full.
+	 *  Absent in workbench/group sessions, where no tier applies and every
+	 *  action follows the other snapshot policies alone. */
+	computerLevel?: "off" | "view" | "background" | "foreground" | "full";
 	/** Host-registered application catalogue provider, when one replaced the
 	 *  worker's built-in source for this run. */
 	applicationProvider?: string | null;

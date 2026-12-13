@@ -4,6 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeightMorph } from "./HeightMorph";
 
+/** Live DialogFrame count: while any modal is mounted the root carries
+ *  `data-gui-modal-open`, and shell chrome that lives outside the modal
+ *  layering (splitter grip pills, the sidebar fold toggle) hides under it
+ *  instead of painting over the backdrop. Refcounted because stacked
+ *  dialogs (a confirm over a dialog) share the one root attribute. */
+let modalOpenCount = 0;
+
 /**
  * Modal dialog shell with the same two-phase enter / closing exit the
  * floating menus use (Pop.tsx): the first frame paints at opacity 0 with no
@@ -79,6 +86,19 @@ export function DialogFrame({
 	const phaseRef = useRef(phase);
 	onCloseRef.current = onClose;
 	phaseRef.current = phase;
+
+	useEffect(() => {
+		if (!mounted) return;
+		modalOpenCount++;
+		document.documentElement.dataset.guiModalOpen = "true";
+		return () => {
+			modalOpenCount--;
+			if (modalOpenCount <= 0) {
+				modalOpenCount = 0;
+				delete document.documentElement.dataset.guiModalOpen;
+			}
+		};
+	}, [mounted]);
 
 	useEffect(() => {
 		if (!mounted) return;

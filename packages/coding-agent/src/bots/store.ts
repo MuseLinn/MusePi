@@ -18,6 +18,12 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
+import {
+	type GeneratedProvider,
+	getBundledModels,
+	getBundledModelsDevCapabilities,
+	getBundledProviders,
+} from "@musepi/pi-catalog/models";
 import { getAgentDir, isEisdir, isEnoent, isEnotdir, pathIsWithin, removeSyncWithRetries } from "@musepi/pi-utils";
 
 /** bot 的机器字段。人格与工作目录不在这里，各有所属。 */
@@ -44,6 +50,15 @@ export interface BotIdentity {
 	preset?: string;
 	/** `provider/id:effort`；与预设同一套模型标识约定。 */
 	model?: string;
+	/**
+	 * Local-agent binding (`local:<engineId>`): when present, this bot's
+	 * sessions are driven by that local ACP agent instead of a built-in
+	 * model. Deliberately NOT a `model` value — `model` keeps its
+	 * provider/id grammar untouched (zero migration for existing bots);
+	 * the session host synthesizes the pseudo-provider model at create
+	 * time (local-agents/provider.ts). Absent = built-in engine.
+	 */
+	engine?: string;
 	/** 绝对路径；缺席 = `<botWorkspaceRoot>/<id>`。 */
 	workspace?: string;
 	/**
@@ -67,6 +82,24 @@ export interface BotIdentity {
 	 * {@link parseBotCodeMode}）。
 	 */
 	codeMode?: BotCodeMode;
+	/**
+	 * Per-bot desktop-control tier (dsbot `bot.computer.level`, five tiers):
+	 * off （电脑工具拒绝）/ view （只观察）/ background （后台操作）/ foreground
+	 * （前台类）/ full （完全类）。缺席 = background（dsbot 缺省口径）。
+	 *
+	 * 与全局开关的叠加：全局 `computer.enabled` 关闭时本档完全无效（工具不
+	 * 出现），显式 pin 在任何 tier 也绕不过全局开关。档位只在 bot 自己的
+	 * 会话生效（经 lane-policy 折算成会话设置 `computer.level`，会话创建时
+	 * 定档），workbench 与群会话从不读它。
+	 */
+	computer?: { level?: BotComputerLevel };
+	/**
+	 * Per-bot chat background for this bot's one-to-one conversation.
+	 * 产品自选、无参考实现：dsbot 该版本源码无此字段与 UI，这是用户点名的自选
+	 * 设计，按自选实现。`image` 的 value 是该 bot 目录内的资产文件名
+	 * （`background.<ext>`，见 {@link writeBotBackgroundImage}）。
+	 */
+	background?: BotChatBackground;
 	/** 面板把置顶的 bot 排在最前。缺席 = 未置顶。 */
 	pinned?: boolean;
 	/** 主 bot：面板默认进入的那一个，也自动排在置顶之上。全库至多一个。
@@ -145,6 +178,96 @@ const BOT_CODE_MODE_SET: ReadonlySet<string> = new Set(BOT_CODE_MODES);
  * `true` → "hybrid", `false` → "off"; exact enum strings pass; anything
  * else is undefined (absent/invalid reads as "not pinned").
  */
+/** 电脑操控五档（dsbot `bot.computer.level`）：off/view/background/foreground/full。 */
+export type BotComputerLevel = "off" | "view" | "background" | "foreground" | "full";
+
+export const BOT_COMPUTER_LEVELS: readonly BotComputerLevel[] = ["off", "view", "background", "foreground", "full"];
+
+const BOT_COMPUTER_LEVEL_SET: ReadonlySet<string> = new Set(BOT_COMPUTER_LEVELS);
+
+export { BOT_COMPUTER_LEVEL_SET };
+
+/**
+ * Parse a stored/supplied `computer.level` value. Exact enum strings pass;
+ * anything else is undefined ("not pinned"). The effective tier then reads
+ * as background ({@link effectiveBotComputerLevel}) — dsbot's missing-value
+ * rule — but only inside a bot's own session: workbench sessions never
+ * consult this field at all.
+ */
+export function parseBotComputerLevel(value: unknown): BotComputerLevel | undefined {
+	if (typeof value === "string" && BOT_COMPUTER_LEVEL_SET.has(value)) return value as BotComputerLevel;
+	return undefined;
+}
+
+/** 产品自选、无参考实现：per-bot 聊天背景的种类（见 {@link BotIdentity.background}）。 */
+export type BotChatBackgroundKind = "none" | "color" | "gradient" | "image";
+
+export interface BotChatBackground {
+	kind: BotChatBackgroundKind;
+	/** color 色值 / gradient 渐变串 / image 资产文件名；`none` 时缺席。 */
+	value?: string;
+}
+
+/** 渐变串的长度上限：一行 CSS 里装得下的量，挡住把整段样式塞进身份文件。 */
+export const BOT_BACKGROUND_MAX_GRADIENT_LENGTH = 512;
+
+const BOT_BACKGROUND_KINDS: ReadonlySet<string> = new Set(["none", "color", "gradient", "image"]);
+const BOT_BACKGROUND_COLOR_RE =
+	/^(#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|rgba?\([\d\s.,%/-]+\)|hsla?\([\d\s.,%/-]+\)|[a-z]{1,24})$/i;
+const BOT_BACKGROUND_GRADIENT_RE = /^((repeating-)?(linear|radial|conic)-gradient\()/i;
+const BOT_BACKGROUND_IMAGE_RE = /^background\.(png|jpe?g|webp|gif)$/i;
+
+/**
+ * Validate a chat-background value. Shape/value rules only — whether an
+ * `image` asset actually exists in this bot's directory is the write
+ * boundary's check (bot-service `toUpsertIdentity`), the same split as the
+ * `photo` avatar token.
+ */
+export function validateBotBackground(
+	value: unknown,
+): { ok: true; background?: BotChatBackground } | { ok: false; error: string } {
+	if (value === undefined) return { ok: true };
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		return { ok: false, error: "background must be an object with a kind" };
+	}
+	const { kind, value: raw } = value as { kind?: unknown; value?: unknown };
+	if (typeof kind !== "string" || !BOT_BACKGROUND_KINDS.has(kind)) {
+		return { ok: false, error: "background.kind must be one of none, color, gradient, image" };
+	}
+	if (kind === "none") {
+		if (raw !== undefined && raw !== "") return { ok: false, error: "background of kind none carries no value" };
+		return { ok: true, background: { kind: "none" } };
+	}
+	if (typeof raw !== "string" || raw.trim() === "") {
+		return { ok: false, error: `background of kind ${kind} needs a value` };
+	}
+	const text = raw.trim();
+	if (kind === "color") {
+		if (text.length > 64 || !BOT_BACKGROUND_COLOR_RE.test(text)) {
+			return { ok: false, error: `background color "${text}" is not a CSS color` };
+		}
+		return { ok: true, background: { kind: "color", value: text } };
+	}
+	if (kind === "gradient") {
+		if (text.length > BOT_BACKGROUND_MAX_GRADIENT_LENGTH) {
+			return { ok: false, error: `background gradient exceeds ${BOT_BACKGROUND_MAX_GRADIENT_LENGTH} characters` };
+		}
+		if (!BOT_BACKGROUND_GRADIENT_RE.test(text) || !text.endsWith(")") || /url\(|;|{|}/i.test(text)) {
+			return { ok: false, error: "background gradient must be a linear/radial/conic-gradient(...) string" };
+		}
+		return { ok: true, background: { kind: "gradient", value: text } };
+	}
+	if (!BOT_BACKGROUND_IMAGE_RE.test(text)) {
+		return { ok: false, error: `background image "${text}" must name a background.<ext> asset` };
+	}
+	return { ok: true, background: { kind: "image", value: text } };
+}
+
+/** The effective tier for a bot identity: its pin, or background when unset. */
+export function effectiveBotComputerLevel(identity: Pick<BotIdentity, "computer">): BotComputerLevel {
+	return parseBotComputerLevel(identity.computer?.level) ?? "background";
+}
+
 export function parseBotCodeMode(value: unknown): BotCodeMode | undefined {
 	if (value === true) return "hybrid";
 	if (value === false) return "off";
@@ -217,6 +340,7 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	if (identity.color !== undefined) picked.color = identity.color;
 	if (identity.preset !== undefined) picked.preset = identity.preset;
 	if (identity.model !== undefined) picked.model = identity.model;
+	if (identity.engine !== undefined) picked.engine = identity.engine;
 	if (identity.workspace !== undefined) picked.workspace = identity.workspace;
 	// `permission` 是枚举而不是自由字符串：一个拼错的档位若原样落盘，
 	// 它读回来时会被当成"没有设置"，于是悄悄退回全局默认——而用户的
@@ -230,6 +354,18 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	// （true→hybrid、false→off），读回永远是新枚举。
 	const codeMode = parseBotCodeMode(identity.codeMode);
 	if (codeMode !== undefined) picked.codeMode = codeMode;
+	// `computer.level`: like permission, an illegal tier must never silently
+	// rest at the background default — the write paths refuse outright
+	// (bot-service `toUpsertIdentity`), and anything illegal that still
+	// lands here (hand-edited file) reads back as unset.
+	const computerLevel = parseBotComputerLevel(identity.computer?.level);
+	if (computerLevel !== undefined) picked.computer = { level: computerLevel };
+	// 产品自选背景：非法形状在这里丢弃（与 permission 同惯例——手改盘面读回当
+	// 未设置），写边界（bot.upsert）先行拒绝，两处不各写一份规则。
+	const background = validateBotBackground(identity.background);
+	if (identity.background !== undefined && background.ok && background.background) {
+		picked.background = background.background;
+	}
 	// Booleans are written as-is; only a real `true` is stored, so an old file
 	// and an unpinned bot read the same.
 	if (identity.pinned === true) picked.pinned = true;
@@ -255,7 +391,7 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (typeof id !== "string" || typeof name !== "string") return null;
 	const identity: BotIdentity = { id, name };
 	const text = (
-		key: "avatar" | "color" | "preset" | "model" | "workspace" | "title" | "description",
+		key: "avatar" | "color" | "preset" | "model" | "engine" | "workspace" | "title" | "description",
 	): string | undefined => (typeof value[key] === "string" ? (value[key] as string) : undefined);
 	const title = text("title");
 	if (title !== undefined) identity.title = title;
@@ -269,6 +405,8 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (preset !== undefined) identity.preset = preset;
 	const model = text("model");
 	if (model !== undefined) identity.model = model;
+	const engine = text("engine");
+	if (engine !== undefined) identity.engine = engine;
 	const workspace = text("workspace");
 	if (workspace !== undefined) identity.workspace = workspace;
 	// 盘上可能留着旧版本或手改写入的无效档位：读不出来的当"没有设置"，
@@ -277,6 +415,16 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (permission !== undefined && BOT_PERMISSIONS.has(permission)) identity.permission = permission as BotPermission;
 	const storedCodeMode = parseBotCodeMode(value.codeMode);
 	if (storedCodeMode !== undefined) identity.codeMode = storedCodeMode;
+	const storedComputerLevel = parseBotComputerLevel(
+		typeof value.computer === "object" && value.computer !== null
+			? (value.computer as { level?: unknown }).level
+			: undefined,
+	);
+	if (storedComputerLevel !== undefined) identity.computer = { level: storedComputerLevel };
+	const storedBackground = validateBotBackground(value.background);
+	if (value.background !== undefined && storedBackground.ok && storedBackground.background) {
+		identity.background = storedBackground.background;
+	}
 	if (value.pinned === true) identity.pinned = true;
 	if (value.main === true) identity.main = true;
 	if (value.hidden === true) identity.hidden = true;
@@ -412,6 +560,23 @@ export function writeBot(identity: BotIdentity, agentDir: string = getAgentDir()
 	forgetBotName(identity.id, agentDir);
 }
 
+/**
+ * Give a main-less lane its default entry: promote the first bot (id order,
+ * the same order the lane lists in) when bots exist and none is main.
+ * Creation doors call this after writing a new bot (the upsert route keeps
+ * its own sweep for an explicit mark); a lane that already has a main, or
+ * no bots at all, is left untouched. Returns the promoted identity.
+ */
+export function ensureMainBot(agentDir: string = getAgentDir()): BotIdentity | null {
+	const bots = listBots(agentDir);
+	if (bots.length === 0 || bots.some(bot => bot.main === true)) return null;
+	const first = bots[0]!;
+	// Promoted with its pin: the lane's default entry starts in the tile row
+	// (unpinning it later is a free choice; the marks are independent).
+	setBotFlags(first.id, { main: true, pinned: true }, agentDir);
+	return readBot(first.id, agentDir);
+}
+
 /** 删掉一个 bot 的身份目录（`bot.json` 与人格 markdown）。
  *
  *  只动身份目录：工作目录可能指向用户自己的项目（{@link resolveBotWorkspace}
@@ -419,6 +584,9 @@ export function writeBot(identity: BotIdentity, agentDir: string = getAgentDir()
  *  Windows 删除助手——刚关掉的句柄在 Windows 上会让 `unlink` 撞到
  *  `EPERM`/`EBUSY`，裸 `rmSync` 会把"删掉了"报成失败。 */
 export function deleteBot(id: string, agentDir: string = getAgentDir()): void {
+	// The store itself refuses: callers above this layer also check, but a
+	// direct delete must never strand the lane without its main bot.
+	if (readBot(id, agentDir)?.main === true) throw new Error(`bot ${id} is the main bot and cannot be deleted`);
 	removeSyncWithRetries(botDir(id, agentDir));
 	forgetBotName(id, agentDir);
 }
@@ -456,6 +624,16 @@ export function setBotFlags(id: string, flags: BotFlags, agentDir: string = getA
 	}
 	if (flags.private === true && (flags.main === true || (flags.main === undefined && target.main === true))) {
 		throw new Error(`bot ${id} is the main bot and cannot be private`);
+	}
+	// The floor: the lane always keeps at least one main bot. Clearing the
+	// mark hands it over by promoting another bot first (setBotFlags with
+	// main:true on that bot), never by leaving none.
+	if (
+		flags.main === false &&
+		target.main === true &&
+		!listBots(agentDir).some(bot => bot.id !== id && bot.main === true)
+	) {
+		throw new Error(`bot ${id} is the only main bot; the lane needs at least one main bot`);
 	}
 	const next: BotIdentity = { ...target };
 	if (flags.pinned !== undefined) next.pinned = flags.pinned;
@@ -561,6 +739,34 @@ export function setBotCurrentPart(
 	return stored;
 }
 
+/** Thinking-level suffixes the daemon's model-pattern grammar accepts after
+ *  the last colon (mirrors the client picker's BOT_THINKING_SUFFIXES). */
+const BOT_MODEL_LEVEL_SUFFIXES = ["off", "auto", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+/**
+ * Whether a stored bot model (`provider/id[:level]`) is still served by the
+ * current catalog. The bundled catalog is the synchronous authority the
+ * store can consult; a provider the bundle does not know (a custom gateway)
+ * cannot be judged here and the model is left untouched. A known provider
+ * whose id has vanished from both the bundle and the models.dev gap table
+ * reads as not served.
+ */
+function botModelStillServed(model: string | undefined): boolean {
+	if (!model) return true;
+	const colon = model.lastIndexOf(":");
+	const bare =
+		colon > 0 && (BOT_MODEL_LEVEL_SUFFIXES as readonly string[]).includes(model.slice(colon + 1))
+			? model.slice(0, colon)
+			: model;
+	const slash = bare.indexOf("/");
+	if (slash <= 0) return true;
+	const provider = bare.slice(0, slash);
+	const id = bare.slice(slash + 1);
+	if (!(getBundledProviders() as readonly string[]).includes(provider)) return true;
+	if (getBundledModels(provider as GeneratedProvider).some(entry => entry.id === id)) return true;
+	return getBundledModelsDevCapabilities().has(id);
+}
+
 /**
  * 复制一个 bot：身份字段与三份人格说明照抄，换一个 id。
  *
@@ -568,17 +774,44 @@ export function setBotCurrentPart(
  * 开始（参考实现的说法是 “fresh memory”）；工作目录若指向用户自己的项目，
  * 两个 bot 同时改同一个目录正是要避免的事，所以副本回到自己的默认目录。
  *
+ * 私密 bot 拒绝复制（参考实现同一口径）：隐私是这个身份的立场，复制成一个
+ * 公开副本等于未经同意把它介绍给了所有人。preset：源 bot 显式 pin 了 preset
+ * 时默认原样带走（多源解析面是 daemon 的事，见 presets-service）；调用方
+ * 注入 {@link DuplicateBotOptions.presetUsable} 谓词时按它硬检——不可用即抛
+ * 可见错误、副本不落盘（dsbot `checkedPreset` 口径）。preset 缺席保持不用。
+ *
  * 三份人格在同一个调用里写完，因为「有身份、没人格」的中间态一旦被别的窗口
  * 读到，就是一个刚建好就失忆的 bot。
  */
+/** Optional hard-checks for {@link duplicateBot}, injected by the service
+ *  layer (the store stays a pure file layer and never imports daemon
+ *  enumeration). */
+export interface DuplicateBotOptions {
+	/** Whether the source's pinned preset is in the authoritative usable
+	 *  set. Absent = no check (current default). */
+	presetUsable?: (presetId: string) => boolean;
+}
+
 export function duplicateBot(
 	sourceId: string,
 	newId: string,
 	newName: string,
 	agentDir: string = getAgentDir(),
-): BotIdentity {
+	options: DuplicateBotOptions = {},
+): BotIdentity & { photoDropped?: boolean } {
 	const source = readBot(sourceId, agentDir);
 	if (!source) throw new Error(`unknown bot "${sourceId}"`);
+	if (source.private === true) throw new Error(`bot ${sourceId} is private and cannot be copied`);
+	// Preset hard-check (dsbot checkedPreset parity): an explicit pin that
+	// does not resolve must refuse HERE, visibly — never silently mint a
+	// copy that runs on a different preset than the source. Checked before
+	// any write, so a refusal leaves no half-minted bot behind.
+	const pinnedPreset = source.preset?.trim();
+	if (pinnedPreset && options.presetUsable && !options.presetUsable(pinnedPreset)) {
+		throw new Error(
+			`bot ${sourceId} is pinned to preset "${pinnedPreset}", which is not available; refusing to copy`,
+		);
+	}
 	if (!isValidBotId(newId)) throw new Error(invalidBotIdMessage(newId));
 	if (readBot(newId, agentDir)) throw new Error(`bot "${newId}" already exists`);
 	const copy: BotIdentity = {
@@ -587,8 +820,6 @@ export function duplicateBot(
 		name: newName,
 		// Identity flags belong to the original: a copy is not the main bot, not
 		// pinned, and not hidden — it just appeared, so it must be findable.
-		// Nor private: privacy is a stance about the original identity, and a
-		// fresh copy nobody introduced yet starts reachable.
 		pinned: undefined,
 		main: undefined,
 		hidden: undefined,
@@ -599,16 +830,49 @@ export function duplicateBot(
 		// starts its own first part, never pointing at the source's sessions.
 		currentSessionId: undefined,
 		parts: undefined,
+		// A model the current catalog no longer serves falls back to "no model
+		// pinned" (the session resolves its default at start), effort suffix
+		// dropped with it; a served model keeps its effort exactly as stored.
+		model: botModelStillServed(source.model) ? source.model : undefined,
 	};
+	// An image background names an asset in the source's own directory: carry
+	// the file to the copy, or degrade to none rather than name a missing file.
+	if (copy.background?.kind === "image") {
+		const asset = readBotBackgroundImage(sourceId, agentDir);
+		try {
+			if (asset && asset.assetId === copy.background.value) {
+				writeBotBackgroundImage(newId, asset.bytes, asset.mime, agentDir);
+			} else {
+				copy.background = { kind: "none" };
+			}
+		} catch {
+			copy.background = { kind: "none" };
+		}
+	}
 	writeBot(copy, agentDir);
 	const persona = readBotPersona(sourceId, agentDir);
 	for (const part of ["identity", "soul", "user"] as const) {
 		const text = persona[part];
 		if (text) writeBotPersonaPart(newId, part, text, agentDir);
 	}
-	const photo = readBotAvatarPhoto(sourceId, agentDir);
-	if (photo) writeBotAvatarPhoto(newId, photo.bytes, photo.mime, agentDir);
-	return readBot(newId, agentDir) ?? copy;
+	// The photo asset travels with the copy when it can. A failed copy must
+	// not leave the `photo` token pointing at a missing file: drop the token
+	// (the face falls back to the id-seeded preset) and say so on the result.
+	const wantsPhoto = copy.avatar?.trim().split(":")[0] === "photo";
+	let photoDropped = false;
+	try {
+		const photo = readBotAvatarPhoto(sourceId, agentDir);
+		if (photo) writeBotAvatarPhoto(newId, photo.bytes, photo.mime, agentDir);
+		else if (wantsPhoto) photoDropped = true;
+	} catch {
+		photoDropped = true;
+	}
+	if (photoDropped) {
+		const stored = readBot(newId, agentDir);
+		if (stored) writeBot({ ...stored, avatar: undefined }, agentDir);
+	}
+	const stored = readBot(newId, agentDir) ?? copy;
+	return photoDropped ? { ...stored, photoDropped: true } : stored;
 }
 
 /** 读三份人格 markdown；每份独立，缺哪份哪份是空串。 */
@@ -792,6 +1056,58 @@ export function deleteBotAvatarPhoto(id: string, agentDir: string = getAgentDir(
 		}
 	}
 	return removed;
+}
+
+/**
+ * The chat-background image asset: `background.<ext>` beside the identity,
+ * landed by the same surface as the avatar photo (same mime set and size
+ * ceiling, {@link writeBotAvatarPhoto}) but a separate file — the face slot
+ * must never be clobbered by a background pick. 产品自选、无参考实现。
+ */
+export function botBackgroundImagePath(id: string, mime: BotAvatarPhotoMime, agentDir: string = getAgentDir()): string {
+	return join(botDir(id, agentDir), `background.${BOT_AVATAR_PHOTO_MIMES[mime]}`);
+}
+
+/** Write the background image, replacing any previous one (old extension removed). Returns the asset id. */
+export function writeBotBackgroundImage(
+	id: string,
+	bytes: Uint8Array,
+	mime: BotAvatarPhotoMime,
+	agentDir: string = getAgentDir(),
+): string {
+	const dir = botDir(id, agentDir);
+	mkdirSync(dir, { recursive: true });
+	for (const ext of Object.keys(PHOTO_EXT_TO_MIME)) {
+		if (ext !== BOT_AVATAR_PHOTO_MIMES[mime]) removeSyncWithRetries(join(dir, `background.${ext}`));
+	}
+	writeFileSync(botBackgroundImagePath(id, mime, agentDir), bytes);
+	return `background.${BOT_AVATAR_PHOTO_MIMES[mime]}`;
+}
+
+export function readBotBackgroundImage(
+	id: string,
+	agentDir: string = getAgentDir(),
+): { bytes: Buffer; mime: BotAvatarPhotoMime; assetId: string } | null {
+	assertBotId(id);
+	const dir = botDir(id, agentDir);
+	for (const [ext, mime] of Object.entries(PHOTO_EXT_TO_MIME)) {
+		const path = join(dir, `background.${ext}`);
+		if (!existsSync(path)) continue;
+		try {
+			return { bytes: readFileSync(path), mime, assetId: `background.${ext}` };
+		} catch {
+			return null;
+		}
+	}
+	return null;
+}
+
+export function botHasBackgroundImage(id: string, agentDir: string = getAgentDir()): boolean {
+	try {
+		return Object.keys(PHOTO_EXT_TO_MIME).some(ext => existsSync(join(botDir(id, agentDir), `background.${ext}`)));
+	} catch {
+		return false;
+	}
 }
 
 /** bot 工作目录的根：`MUSEPI_BOT_WORKSPACE` 优先（与 `MUSEPI_MODES_DIR` 同款覆盖），否则 `<agentDir>/workspace`。 */ /** bot 工作目录的根：`MUSEPI_BOT_WORKSPACE` 优先（与 `MUSEPI_MODES_DIR` 同款覆盖），否则 `<agentDir>/workspace`。 */

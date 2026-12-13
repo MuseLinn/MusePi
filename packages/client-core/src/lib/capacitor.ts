@@ -173,6 +173,19 @@ declare global {
 			 * notifications, so callers never need to probe.
 			 */
 			notify?: (title: string, text: string) => void;
+			/**
+			 * One tactile pulse, clamped shell-side. `haptics.ts` prefers
+			 * this rung on HarmonyOS: ArkWeb's `navigator.vibrate` is not
+			 * wired to the system vibrator there.
+			 */
+			vibrate?: (ms: number) => void;
+			/**
+			 * Write plain text to the system clipboard. ArkWeb's async
+			 * Clipboard API is gesture/permission-bound, so the copy path
+			 * prefers this rung when the shell offers it. Resolves instead
+			 * of rejecting.
+			 */
+			setClipboard?: (text: string) => Promise<boolean>;
 		};
 	}
 }
@@ -476,6 +489,26 @@ export async function setupNotificationTapHandler(): Promise<void> {
 			window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link } }));
 		}
 	});
+}
+
+/**
+ * The settled-reply watcher's notification id (app.tsx). Reusing it makes
+ * a later turn REPLACE that card rather than stack one per turn. The
+ * notify.ts dispatcher posts under its own per-event ids
+ * (NATIVE_NOTIFICATION_IDS there) so an approval card is never overwritten
+ * by a completion card — same-source replaces, different sources coexist.
+ */
+export const MOBILE_NOTIFICATION_ID = 1;
+
+let notificationLinkValue: string | null = null;
+
+/** The connect link notifications should carry when they name no session. */
+export function setNotificationLink(link: string | null): void {
+	notificationLinkValue = link;
+}
+
+export function notificationLink(): string | null {
+	return notificationLinkValue;
 }
 
 /**

@@ -171,7 +171,7 @@ export function BotManagePages({
 	/** The host renders the pinned hero itself (desktop); the home then shows none. */
 	hideHero?: boolean;
 	/** Memory opens the summary dialog (DS parity) instead of the file page. */
-	onOpenMemorySummary?(): void;
+	onOpenMemorySummary?(origin?: HTMLElement | null): void;
 	/** Host sections inserted into the details home: permission (DS shows it
 	 *  on the first page) after the identity card, computer entry last. */
 	permissionSection?: ReactNode;
@@ -1092,7 +1092,9 @@ export function BotManagePages({
 						type="button"
 						className="bm-row"
 						data-bot-manage-memory=""
-						onClick={() => (onOpenMemorySummary ? onOpenMemorySummary() : onNavigate({ id: "memory" }))}
+						onClick={event =>
+							onOpenMemorySummary ? onOpenMemorySummary(event.currentTarget) : onNavigate({ id: "memory" })
+						}
 					>
 						<Brain size={16} className="bm-row-icon" aria-hidden />
 						<span className="bm-row-label">{t("agents.botsMemory")}</span>

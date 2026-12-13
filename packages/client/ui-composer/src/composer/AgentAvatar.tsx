@@ -40,6 +40,7 @@ export function AgentAvatar({
 	tint,
 	style: aoraStyle,
 	photoSrc,
+	className,
 }: {
 	state?: OrbState;
 	/** Data URL of the bot's uploaded photo, threaded by surfaces that fetch
@@ -68,6 +69,8 @@ export function AgentAvatar({
 	tint?: string;
 	/** Concrete Aora body shape, when the identity picked one. */
 	style?: string;
+	/** Extra class on the root face element (e.g. the pick-pop animation). */
+	className?: string;
 }): ReactNode {
 	const [presetId, setPresetId] = useState(() => {
 		try {
@@ -202,7 +205,7 @@ export function AgentAvatar({
 		) : null;
 	return (
 		<span
-			className="gui-agent-avatar"
+			className={`gui-agent-avatar${className ? ` ${className}` : ""}`}
 			role="img"
 			aria-label={`agent ${state}`}
 			style={tintStyle}

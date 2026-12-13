@@ -48,7 +48,7 @@ interface AgentInfoPaneProps {
 	onOpenSurface?(id: string): void;
 	onOpenSettings?(section?: string): void;
 	/** Open the memory dialog for this session's agent. */
-	onOpenMemory?(): void;
+	onOpenMemory?(origin?: HTMLElement | null): void;
 	onAddProvider?(): void;
 }
 
@@ -466,7 +466,7 @@ export function AgentInfoPane({
 					<button
 						type="button"
 						className="gui-agent-info-link"
-						onClick={() => {
+						onClick={event => {
 							// The dialog, not the settings page: "what do you remember" is a
 							// question about this agent, and sending someone to a settings
 							// section to read it puts the answer two navigations away.
@@ -475,8 +475,12 @@ export function AgentInfoPane({
 							// components: `ChatView` owns the dialog, and this pane sits under
 							// `ContextPanel`, which has no way to reach it. The codebase already
 							// crosses panels this way (the toast, the quote appender).
-							if (onOpenMemory) onOpenMemory();
-							else window.dispatchEvent(new CustomEvent("musepi-gui-open-memory"));
+							// The row element rides along so the dialog morphs out of it.
+							if (onOpenMemory) onOpenMemory(event.currentTarget);
+							else
+								window.dispatchEvent(
+									new CustomEvent("musepi-gui-open-memory", { detail: { origin: event.currentTarget } }),
+								);
 						}}
 					>
 						<Icon name="brain" className="gui-agent-info-row-icon" />

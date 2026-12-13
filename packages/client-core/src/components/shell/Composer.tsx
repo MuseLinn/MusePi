@@ -1040,6 +1040,11 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	}, [taRef]);
 	// Barge-in ("口述打断"): speaking the mic command stops playback first.
 	const voiceCtl = useVoiceInput(client, onVoiceText, () => tts.stop());
+	// Latest-ref for the native-bar intent handler below: it registers on
+	// [nativeComposer, client, send], so a captured `voiceCtl` can go stale
+	// between registrations and toggle against the wrong capture state.
+	const voiceCtlRef = useRef(voiceCtl);
+	voiceCtlRef.current = voiceCtl;
 	const voice = voiceCtl.voice;
 	const voiceBusy = voice.kind === "recording" || voice.kind === "transcribing";
 	// The candidate stands in for the placeholder of an empty, writable,
@@ -1160,6 +1165,11 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 				canSend,
 				streaming: busy,
 				attachCount: pending.length + files.length,
+				// The native bar's mic button paints from this: recording
+				// (tap again to stop) vs idle. `setup`/`transcribing`/`error`
+				// disable it shell-side — those surfaces are the web
+				// composer's, which the native bar replaces on this shell.
+				voice: voice.kind,
 			}),
 		);
 	}, [
@@ -1173,6 +1183,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		focusedSessionId,
 		pending.length,
 		files.length,
+		voice.kind,
 	]);
 	// Unmount must tell the shell there is nowhere to type. Without this the
 	// shell's `cLive` mirror stays true after the session goes away (leave,
@@ -1187,7 +1198,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		if (!nativeComposer) return;
 		return () => {
 			harmonyComposerBridge()?.setComposerState?.(
-				JSON.stringify({ live: false, canSend: false, streaming: false, attachCount: 0 }),
+				JSON.stringify({ live: false, canSend: false, streaming: false, attachCount: 0, voice: "idle" }),
 			);
 		};
 	}, [nativeComposer]);
@@ -1203,6 +1214,15 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 			}
 			if (intent.type === "stop") {
 				client.sendAbort();
+				return;
+			}
+			if (intent.type === "voice") {
+				// The native bar's mic toggle. Recording stops; idle (or a
+				// dismissed error) starts. Transcribing/setup have their own
+				// web surfaces and the bar disables the button for them.
+				const ctl = voiceCtlRef.current;
+				if (ctl.voice.kind === "recording") ctl.stop();
+				else if (ctl.voice.kind === "idle" || ctl.voice.kind === "error") ctl.start();
 				return;
 			}
 			if (intent.type === "send") {

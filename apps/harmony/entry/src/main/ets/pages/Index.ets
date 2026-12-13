@@ -3,8 +3,9 @@ import { curves, display, uiMaterial, window } from '@kit.ArkUI';
 import { HdsSceneController, HdsSceneType, HdsVisualComponent } from '@kit.UIDesignKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { abilityAccessCtrl, bundleManager, common, ConfigurationConstant, Permissions } from '@kit.AbilityKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
+import { vibrator } from '@kit.SensorServiceKit';
 import { liveViewManager } from '@kit.LiveViewKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
 import BuildProfile from 'BuildProfile';
@@ -207,6 +208,8 @@ interface ComposerStatePayload {
 	streaming?: boolean;
 	attachCount?: number;
 	modelLabel?: string;
+	/** Voice capture kind: idle / recording / transcribing / setup / error. */
+	voice?: string;
 }
 
 /** One composer intent the bar reports back to the page. */
@@ -251,6 +254,19 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	 * reports a finished turn or a waiting prompt outside the app.
 	 */
 	notify: (title: string, text: string) => void;
+	/**
+	 * One tactile pulse of `ms` milliseconds (clamped shell-side). The
+	 * page's `haptic()` calls land here; shell-owned presses (tab taps,
+	 * send) use the same method directly.
+	 */
+	vibrate: (ms: number) => void;
+	/**
+	 * Write plain text to the system clipboard. ArkWeb's async Clipboard
+	 * API is gesture/permission-bound and unreliable from copy buttons, so
+	 * the page's copy path prefers this rung when the shell offers it.
+	 * Resolves false instead of rejecting, like the credential surface.
+	 */
+	setClipboard: (text: string) => Promise<boolean>;
 	/**
 	 * Credential storage, backed by the system Asset Store.
 	 *
@@ -387,6 +403,8 @@ struct Index {
 	@Local cPlaceholder: string = '';
 	@Local cAttach: number = 0;
 	@Local cModel: string = '';
+	/** Voice capture kind mirrored for the mic button ('' until first push). */
+	@Local cVoice: string = '';
 	/** Which of the two states the shared bottom row is in: false = tabs
 	 *  collapsed to a chip beside the input, true = tab bar out and the input
 	 *  collapsed to a chip. Only one of them owns the row at a time. */
@@ -991,6 +1009,42 @@ struct Index {
 			.catch((e: BusinessError) => {
 				console.warn(`[musepi] notify state unknown: ${JSON.stringify(e)}`);
 			});
+	}
+
+	/**
+	 * Page → native: one tactile pulse. Clamped to a short tap so a wild
+	 * pattern from the page can never buzz for seconds; failure is logged,
+	 * never thrown back into the page.
+	 */
+	vibrate(ms: number): void {
+		const duration = Math.min(500, Math.max(1, Math.round(ms)));
+		// `startVibration` is the current API; the duration overloads of
+		// `vibrate()` are deprecated since API 9.
+		vibrator.startVibration({ type: 'time', duration: duration }, { usage: 'touch' })
+			.catch((e: BusinessError) => {
+				console.warn(`[musepi] vibrate failed: ${JSON.stringify(e)}`);
+			});
+	}
+
+	/** The standard shell tap: tab switches, send, mic — a 12ms tick. */
+	private tapHaptic(): void {
+		this.vibrate(12);
+	}
+
+	/**
+	 * Page → native: write plain text to the system clipboard. Resolves
+	 * false on failure (the page falls through to its DOM copy path);
+	 * rejecting into the WebView would surface as an unhandled bridge error.
+	 */
+	async setClipboard(text: string): Promise<boolean> {
+		try {
+			const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+			await pasteboard.getSystemPasteboard().setData(data);
+			return true;
+		} catch (e) {
+			console.warn(`[musepi] clipboard write failed: ${JSON.stringify(e)}`);
+			return false;
+		}
 	}
 
 	/**
@@ -2194,6 +2248,21 @@ struct Index {
 			this.cStreaming = s.streaming === true;
 			this.cAttach = typeof s.attachCount === 'number' ? s.attachCount as number : 0;
 			this.cModel = typeof s.modelLabel === 'string' ? s.modelLabel as string : '';
+			const voice = typeof s.voice === 'string' ? s.voice as string : '';
+			// First-use setup lives in the web composer's voice card, which
+			// this shell replaces — a mic tap there would otherwise fail
+			// silently. Say so once, on the transition into `setup`.
+			if (voice === 'setup' && this.cVoice !== 'setup') {
+				try {
+					this.getUIContext().getPromptAction().showToast({
+						message: $r('app.string.composer_voice_setup_needed'),
+						duration: 2500,
+					});
+				} catch (e) {
+					console.warn(`[musepi] voice setup toast failed: ${JSON.stringify(e)}`);
+				}
+			}
+			this.cVoice = voice;
 		} catch (e) {
 			console.warn(`[musepi] bad composer state: ${JSON.stringify(e)}`);
 		}
@@ -2291,6 +2360,29 @@ struct Index {
 						this.cDraft = value;
 						this.composerIntent('draft', value);
 					})
+				// Voice toggle: the web composer's mic is hidden with the
+				// rest of its chrome on this shell, so without this button
+				// voice input is unreachable from the native bar. Recording
+				// paints the mic in the error colour; transcribing/setup/
+				// error disable it (their surfaces are the web composer's —
+				// the setup case announces itself with a toast on entry).
+				Button() {
+					Image($r('app.media.composer_mic'))
+						.width(20)
+						.height(20)
+						.fillColor(this.cVoice === 'recording' ? this.errorColor() : this.tabIdleColor())
+				}
+				.width(40)
+				.height(40)
+				.borderRadius(20)
+				.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
+				.enabled(this.cVoice === 'idle' || this.cVoice === 'recording')
+				.opacity(this.cVoice === 'idle' || this.cVoice === 'recording' ? 1 : 0.4)
+				.accessibilityText($r('app.string.composer_voice_a11y'))
+				.onClick(() => {
+					this.tapHaptic();
+					this.composerIntent('voice', '');
+				})
 				// Send / stop: the same affordance the web composer has, so the
 				// thumb never has to learn a second position.
 				Button() {
@@ -2307,6 +2399,7 @@ struct Index {
 				.enabled(this.cStreaming ? true : this.cCanSend)
 				.opacity(this.cStreaming ? 1 : (this.cCanSend ? 1 : 0.4))
 				.onClick(() => {
+					this.tapHaptic();
 					this.composerIntent(this.cStreaming ? 'stop' : 'send', this.cDraft);
 				})
 			}
@@ -3796,6 +3889,7 @@ struct Index {
 		}
 		// A tap on the bar goes through the same interception as the rail, so
 		// 设置 opens the native overlay from either chrome.
+		this.tapHaptic();
 		this.activateTab(index);
 	}
 
@@ -3867,6 +3961,8 @@ struct Index {
 			setHosts: (payload: string): void => this.setHosts(payload),
 			setLiveView: (active: boolean, title: string, detail: string): void => this.syncLiveView(active, title, detail),
 			notify: (title: string, text: string): void => this.notify(title, text),
+			vibrate: (ms: number): void => this.vibrate(ms),
+			setClipboard: (text: string): Promise<boolean> => this.setClipboard(text),
 			// Credentials live in the Asset Store, not in the WebView's origin
 			// storage. `javaScriptProxy` passes async results back through a
 			// Promise, which is what `secure-store.ts` awaits.
@@ -3943,7 +4039,7 @@ struct Index {
 							'setBackDepth', 'setActiveTab', 'getChromeLayout', 'getWindowForm', 'setTabBarVisible',
 							'openCameraSettings', 'getCameraDiagnostics', 'setTabBarMaterial', 'setComposerState', 'openPairSheet',
 							'openLinkSheet', 'closeConnectSheet', 'openSessionsSheet', 'setSessions', 'setConnectInfo', 'setHosts',
-							'setLiveView', 'notify',
+							'setLiveView', 'notify', 'vibrate', 'setClipboard',
 							// Async credential surface (system Asset Store).
 							'putCredential', 'getCredential', 'deleteCredential'],
 						controller: this.controller,

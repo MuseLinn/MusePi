@@ -1,7 +1,8 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
+import { t } from "@musepi/client-core";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
-import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
+import { ChatView, resolveMessageLayout } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -66,8 +67,18 @@ function entriesWith(resultIsError: boolean): SessionEntry[] {
 async function render(
 	role: { id: string; name?: string; ownerId?: string },
 	resultIsError = false,
-	opts: { withMessages?: boolean; avatar?: string; opening?: { ok: true; started: boolean } | "throw" } = {},
-): Promise<{ html: string; openingCalls: Array<Record<string, unknown>> }> {
+	opts: {
+		withMessages?: boolean;
+		avatar?: string;
+		background?: { kind: string; value?: string };
+		settings?: Record<string, unknown>;
+		opening?: { ok: true; started: boolean } | "throw";
+	} = {},
+): Promise<{
+	html: string;
+	openingCalls: Array<Record<string, unknown>>;
+	assistantActionTitles: string[];
+}> {
 	const openingCalls: Array<Record<string, unknown>> = [];
 	const rpc = {
 		request: async (method: string, params?: Record<string, unknown>) => {
@@ -86,13 +97,15 @@ async function render(
 					name: role.name ?? "Kimi",
 					avatar: opts.avatar ?? "punk:notes",
 					color: "#4f7cff",
+					background: opts.background,
 				};
+			if (method === "bot.avatarRead") return { dataUrl: "data:image/png;base64,iVBORw0KGgo=" };
 			if (method === "bot.opening") {
 				openingCalls.push(params ?? {});
 				if (opts.opening === "throw") throw new Error("no model");
 				return opts.opening ?? { ok: true, started: false };
 			}
-			if (method === "settings.get") return {};
+			if (method === "settings.get") return opts.settings ?? {};
 			return {};
 		},
 		addEventListener: () => () => {},
@@ -129,10 +142,13 @@ async function render(
 		for (let index = 0; index < 6; index++) await Bun.sleep(10);
 	});
 	const html = host.innerHTML;
+	const assistantActionTitles = [
+		...host.querySelectorAll<HTMLElement>(".tr-row--assistant .tr-action, .tr-row--assistant .tr-bot-react"),
+	].map(b => b.title || b.getAttribute("aria-label") || "");
 	await act(async () => root.unmount());
 	host.remove();
 	store.dispose();
-	return { html, openingCalls };
+	return { html, openingCalls, assistantActionTitles };
 }
 
 describe("ChatView lane", () => {
@@ -207,5 +223,248 @@ describe("a bot chat's identity chrome", () => {
 	it("does not put the bot intro on a workbench session", async () => {
 		const coder = await render({ id: "coder" }, false, { withMessages: false });
 		expect(coder.html).not.toContain("data-bot-intro");
+	});
+});
+
+describe("a bot chat's configured background", () => {
+	it("paints a color background layer in the bot's own chat only", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, {
+			background: { kind: "color", value: "#112233" },
+		});
+		expect(bot.html).toContain("data-bot-chat-background");
+		expect(bot.html).toContain("112233");
+
+		// Same identity, workbench lane: the surface never reads a bot background.
+		const coder = await render({ id: "coder" }, false, {
+			background: { kind: "color", value: "#112233" },
+		});
+		expect(coder.html).not.toContain("data-bot-chat-background");
+
+		// A group room is not a one-to-one bot chat.
+		const group = await render({ id: "group", name: "Room", ownerId: "room-1" }, false, {
+			background: { kind: "color", value: "#112233" },
+		});
+		expect(group.html).not.toContain("data-bot-chat-background");
+	});
+
+	it("paints a gradient background in the bot's own chat", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, {
+			background: { kind: "gradient", value: "linear-gradient(135deg, #111111, #222222)" },
+		});
+		expect(bot.html).toContain("data-bot-chat-background");
+		expect(bot.html).toContain("linear-gradient");
+	});
+
+	it("paints an image background from the bot's background asset", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, {
+			background: { kind: "image", value: "background.png" },
+		});
+		expect(bot.html).toContain("data-bot-chat-background");
+		expect(bot.html).toContain("data:image/png");
+	});
+});
+
+describe("message layout fallback chain", () => {
+	it("resolves bot-dedicated > global > lane default, workbench global-only", () => {
+		// Bot lane: dedicated wins over global.
+		expect(resolveMessageLayout({ botConfigured: "flat", configured: "bubble", isBotLane: true })).toBe("flat");
+		expect(resolveMessageLayout({ botConfigured: "bubble", configured: "flat", isBotLane: true })).toBe("bubble");
+		// Bot lane without a dedicated value: global, then bubble default.
+		expect(resolveMessageLayout({ configured: "flat", isBotLane: true })).toBe("flat");
+		expect(resolveMessageLayout({ isBotLane: true })).toBe("bubble");
+		expect(resolveMessageLayout({ botConfigured: undefined, configured: undefined, isBotLane: true })).toBe("bubble");
+		// Invalid stored values fall through, never win.
+		expect(resolveMessageLayout({ botConfigured: "grid", configured: "flat", isBotLane: true })).toBe("flat");
+		expect(resolveMessageLayout({ botConfigured: "grid", configured: 42, isBotLane: true })).toBe("bubble");
+		// Workbench: dedicated value is invisible; global then flat default.
+		expect(resolveMessageLayout({ botConfigured: "flat", configured: "bubble", isBotLane: false })).toBe("bubble");
+		expect(resolveMessageLayout({ botConfigured: "bubble", isBotLane: false })).toBe("flat");
+		expect(resolveMessageLayout({ isBotLane: false })).toBe("flat");
+	});
+
+	it("renders the bot-dedicated layout in a bot chat and ignores it in the workbench", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, {
+			settings: { "chat.botMessageLayout": "flat", "chat.messageLayout": "bubble" },
+		});
+		expect(bot.html).toContain('data-message-layout="flat"');
+
+		const coder = await render({ id: "coder" }, false, {
+			settings: { "chat.botMessageLayout": "flat", "chat.messageLayout": "bubble" },
+		});
+		expect(coder.html).toContain('data-message-layout="bubble"');
+
+		const botDefault = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
+		expect(botDefault.html).toContain('data-message-layout="bubble"');
+	});
+});
+
+describe("botChat wiring (all hosts share ChatView)", () => {
+	it("bot and room lanes get the reaction button, workbench does not", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
+		expect(bot.html).toContain("data-bot-reaction-button");
+
+		const group = await render({ id: "group", name: "Room", ownerId: "room-1" });
+		expect(group.html).toContain("data-bot-reaction-button");
+
+		const coder = await render({ id: "coder" });
+		expect(coder.html).not.toContain("data-bot-reaction-button");
+	});
+
+	it("bot lane hides fork/edit/retry/revert and keeps quote primary; workbench keeps them", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
+		const titles = bot.assistantActionTitles.join(" | ");
+		expect(titles).toContain(t("settings.botReact"));
+		expect(titles).toContain(t("settings.quoteReply"));
+		expect(titles).not.toContain(t("settings.retry"));
+		expect(titles).not.toContain(t("settings.editResend"));
+		expect(titles).not.toContain(t("general.forkSessionMessage"));
+		expect(titles).not.toContain(t("general.revertMessage"));
+
+		const coder = await render({ id: "coder" });
+		const coderTitles = coder.assistantActionTitles.join(" | ");
+		expect(coderTitles).toContain(t("settings.retry"));
+		expect(coderTitles).toContain(t("general.forkSessionMessage"));
+		expect(coderTitles).not.toContain(t("settings.botReact"));
+	});
+
+	it("bot rows show the timestamp outside the hover actions; workbench rows do not", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
+		expect(bot.html).toContain("tr-bot-time");
+
+		const coder = await render({ id: "coder" });
+		expect(coder.html).not.toContain("tr-bot-time");
+	});
+});
+
+describe("DM room title flips with the viewing bot", () => {
+	const dmRoom = {
+		id: "dm-hagen-leo",
+		name: "我 ↔ Leo",
+		dm: true,
+		memberIds: ["hagen", "leo"],
+		members: [
+			{ id: "hagen", name: "Hagen" },
+			{ id: "leo", name: "Leo" },
+		],
+	};
+	const peerBots = [
+		{ id: "hagen", name: "Hagen" },
+		{ id: "leo", name: "Leo" },
+	];
+
+	/** Mount ChatView on one session, then switch the store to the DM room
+	 *  session in the SAME instance (the app's session-switch shape), and
+	 *  read the island title + capsule order. `cold` mounts straight on the
+	 *  DM session — the restore/search entry with no bot context. */
+	async function islandForEntry(entry: "hagen" | "leo" | "cold"): Promise<{ title: string; capsule: string[] }> {
+		const roleFor = (sessionId: string): { id: string; name?: string; ownerId?: string } => {
+			if (sessionId === "dm-session") return { id: "group", name: dmRoom.name, ownerId: dmRoom.id };
+			const botId = sessionId === "leo-session" ? "leo" : "hagen";
+			return { id: "bot", name: botId === "leo" ? "Leo" : "Hagen", ownerId: botId };
+		};
+		const rpc = {
+			request: async (method: string, params?: Record<string, unknown>) => {
+				if (method.startsWith("models.list")) return [];
+				if (method === "session.list") {
+					const sessionId = String(params?.sessionId ?? "");
+					const role = roleFor(sessionId);
+					return [
+						{
+							id: sessionId,
+							agentRole: role,
+							owner: role.ownerId ? { kind: "group", id: role.ownerId } : undefined,
+						},
+					];
+				}
+				if (method === "group.list") return [dmRoom];
+				if (method === "bot.list") return peerBots;
+				if (method === "bot.get") {
+					const id = String(params?.id ?? "hagen");
+					return { id, name: id === "leo" ? "Leo" : "Hagen" };
+				}
+				if (method === "settings.get") return {};
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		const view = (store: GuiSessionStore) => (
+			<ChatView
+				store={store}
+				rpc={rpc}
+				onSend={() => {}}
+				onStop={() => {}}
+				onDecideApproval={() => {}}
+				busy={false}
+				project="C:/workspace"
+				onProject={() => {}}
+				onSubmitNewSession={() => {}}
+				rightPanelOpen={false}
+				terminalOpen={false}
+				focusMode={false}
+				onToggleFocus={() => {}}
+			/>
+		);
+		const settle = async (): Promise<void> => {
+			await act(async () => {
+				for (let index = 0; index < 30; index++) await Bun.sleep(10);
+			});
+		};
+		const stores: GuiSessionStore[] = [];
+		try {
+			if (entry === "cold") {
+				const dmStore = new GuiSessionStore(
+					"dm-session",
+					{ entries: entriesWith(false), cursor: 0 },
+					"C:/workspace",
+				);
+				stores.push(dmStore);
+				await act(async () => root.render(view(dmStore)));
+			} else {
+				const botStore = new GuiSessionStore(
+					entry === "leo" ? "leo-session" : "hagen-session",
+					{ entries: entriesWith(false), cursor: 0 },
+					"C:/workspace",
+				);
+				stores.push(botStore);
+				await act(async () => root.render(view(botStore)));
+				await settle();
+				const dmStore = new GuiSessionStore(
+					"dm-session",
+					{ entries: entriesWith(false), cursor: 0 },
+					"C:/workspace",
+				);
+				stores.push(dmStore);
+				await act(async () => root.render(view(dmStore)));
+			}
+			await settle();
+			return {
+				title: host.querySelector(".gui-agent-island-name")?.textContent ?? "",
+				capsule: [...host.querySelectorAll(".gui-bot-dm-capsule-name")].map(node => node.textContent ?? ""),
+			};
+		} finally {
+			await act(async () => root.unmount());
+			host.remove();
+			for (const store of stores) store.dispose();
+		}
+	}
+
+	it("from Hagen's chat the DM island reads self ↔ Leo, capsule viewer-first", async () => {
+		const seen = await islandForEntry("hagen");
+		expect(seen.title).toBe(`${t("agents.directMessageSelf")} ↔ Leo`);
+		expect(seen.capsule).toEqual(["Hagen", "Leo"]);
+	});
+
+	it("from Leo's chat the same room flips to self ↔ Hagen", async () => {
+		const seen = await islandForEntry("leo");
+		expect(seen.title).toBe(`${t("agents.directMessageSelf")} ↔ Hagen`);
+		expect(seen.capsule).toEqual(["Leo", "Hagen"]);
+	});
+
+	it("cold entry (restore/search, no bot context) joins member names without flipping", async () => {
+		const seen = await islandForEntry("cold");
+		expect(seen.title).toBe("Hagen、Leo");
 	});
 });

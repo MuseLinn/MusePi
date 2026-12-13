@@ -815,6 +815,11 @@ export class ExtensionService implements DaemonService {
 			enabled: p.enabled,
 		}));
 		mark("components");
+		// `components: false` is the renderer's 10 s poll: the light shape
+		// below carries none of the compiled payloads, so the collects must
+		// not run at all — on a cold cache they compile every component
+		// graph just to throw the output away.
+		const lightOnly = (params as { components?: unknown } | undefined)?.components === false;
 		// Renderer-side slot components (ui-slots analogue): compiled
 		// from active extension-module entries, cached 10s with the
 		// extension scan. The GUI mounts them by slot id.
@@ -827,55 +832,34 @@ export class ExtensionService implements DaemonService {
 			collectScrollbarSkins,
 			collectDestinations,
 		} = await import("../extension-artifact-compiler");
-		const components = await collectSlotComponents(
-			extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path })),
-			this.#deps.cwd(),
-		);
+		const collectRows = extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path }));
+		const components = lightOnly ? [] : await collectSlotComponents(collectRows, this.#deps.cwd());
 		mark("slots");
 		// Renderer-side per-tool views (registerToolView): the
 		// transcript dispatches by tool name, replacing the built-in renderer.
-		const toolViews = await collectToolViews(
-			extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path })),
-			this.#deps.cwd(),
-		);
+		const toolViews = lightOnly ? [] : await collectToolViews(collectRows, this.#deps.cwd());
 		mark("toolViews");
 		// Widget types (registerWidget): daemon metadata + compiled renderer
 		// module. The GUI registers them into the widget registry; the board
 		// picker and inline renderer read the same entries.
-		const widgets = await collectWidgetViews(
-			extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path })),
-			this.#deps.cwd(),
-		);
+		const widgets = lightOnly ? [] : await collectWidgetViews(collectRows, this.#deps.cwd());
 		mark("widgets");
 		// Markdown block renderers (registerMarkdownBlock): compiled modules the
 		// GUI registers into its block registry by kind.
-		const markdownBlocks = await collectMarkdownBlockViews(
-			extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path })),
-			this.#deps.cwd(),
-		);
+		const markdownBlocks = lightOnly ? [] : await collectMarkdownBlockViews(collectRows, this.#deps.cwd());
 		mark("markdownBlocks");
 		// Status-bar segments (registerStatusBarSegment): the GUI status bar
 		// merges these after its built-ins, ordered by `order`.
-		const statusBarSegments = await collectStatusBarSegments(
-			extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path })),
-			this.#deps.cwd(),
-		);
+		const statusBarSegments = lightOnly ? [] : await collectStatusBarSegments(collectRows, this.#deps.cwd());
 		mark("statusBar");
 		// Scrollbar skins (registerScrollbarSkin): the floating rail merges these
 		// over its built-in catalog by id, so a theme bundle owns the look.
-		const scrollbarSkins = await collectScrollbarSkins(
-			extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path })),
-			this.#deps.cwd(),
-		);
+		const scrollbarSkins = lightOnly ? [] : await collectScrollbarSkins(collectRows, this.#deps.cwd());
 		mark("skins");
 		// Rail destinations (registerDestination): the left column merges these
 		// over its built-in destinations by id, so a plugin can add a lane.
-		const destinations = await collectDestinations(
-			extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path })),
-			this.#deps.cwd(),
-		);
+		const destinations = lightOnly ? [] : await collectDestinations(collectRows, this.#deps.cwd());
 		mark("destinations");
-		const lightOnly = (params as { components?: unknown } | undefined)?.components === false;
 		const version = componentVersionOf(extensions);
 		if (lightOnly) {
 			return {

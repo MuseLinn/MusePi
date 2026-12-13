@@ -158,18 +158,26 @@ describe("bot delete", () => {
 });
 
 describe("bot name for listing", () => {
-	it("returns the name and holds it for the TTL, then picks up a rename", () => {
+	it("holds an out-of-band edit for the TTL, and a store write drops the cache at once", () => {
 		const agentDir = tempAgentDir();
 		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
 		expect(botNameForListing("marvin", agentDir, 1_000)).toBe("Marvin");
 
-		// A rename inside the TTL keeps the polled name: the list is not a
-		// per-row disk read.
-		writeBot({ id: "marvin", name: "Marvin Prime" }, agentDir);
+		// A hand edit of bot.json inside the TTL keeps the polled name: the
+		// list is not a per-row disk read.
+		writeFileSync(
+			join(botsDir(agentDir), "marvin", "bot.json"),
+			JSON.stringify({ id: "marvin", name: "Marvin Prime" }),
+		);
 		expect(botNameForListing("marvin", agentDir, 3_999)).toBe("Marvin");
 
 		// Past it the next poll sees the new name.
 		expect(botNameForListing("marvin", agentDir, 4_001)).toBe("Marvin Prime");
+
+		// A store write (rename through writeBot) drops the cache entry, so
+		// the new name shows on the next read rather than after the TTL.
+		writeBot({ id: "marvin", name: "Marvin III" }, agentDir);
+		expect(botNameForListing("marvin", agentDir, 4_002)).toBe("Marvin III");
 	});
 
 	it("returns null for a bot that does not exist", () => {

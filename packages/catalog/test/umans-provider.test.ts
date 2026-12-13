@@ -293,7 +293,7 @@ describe("umans provider catalog", () => {
 		const models = bundledModels.umans;
 
 		expect(models?.["umans-coder"].cost).toEqual({ input: 0.95, output: 4, cacheRead: 0.19, cacheWrite: 0 });
-		expect(models?.["umans-kimi-k3.1-pro"].cost).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+		expect(models?.["umans-kimi-k3.1-pro"].cost).toEqual({ input: 2, output: 10, cacheRead: 0.2, cacheWrite: 0 });
 		expect(models?.["umans-glm-5.3"].cost).toEqual({ input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite: 0 });
 		expect(models?.["umans-flash"].cost).toEqual({ input: 0.15, output: 1, cacheRead: 0.05, cacheWrite: 0 });
 		expect(models?.["umans-deepseek-v4.1-flash"].cost).toEqual({

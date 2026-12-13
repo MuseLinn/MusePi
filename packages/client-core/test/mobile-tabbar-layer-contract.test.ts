@@ -154,7 +154,7 @@ describe("the bar is shell chrome, mounted once", () => {
 		// `screen` is the branch result; the bar follows it. If the bar were
 		// rendered by the branch it would be per-destination again.
 		expect(APP).toMatch(/\{screen\}/);
-		expect(APP).toMatch(/\{showTabBar && <MobileTabBar/);
+		expect(APP).toMatch(/\{showTabBar && \(\s*<MobileTabBar/);
 	});
 
 	test("chat availability is derived once, from the connection", () => {
@@ -168,6 +168,29 @@ describe("the bar is shell chrome, mounted once", () => {
 		// "Always visible" has to be structural: the condition depends on the
 		// surface, not on which tab is showing.
 		expect(APP).toContain("const showTabBar = mobileSurface && !desktopSurface;");
+	});
+});
+
+describe("the chat tab carries the running state", () => {
+	test("working renders the dot on the chat tab only", () => {
+		expect(TABBAR).toContain("working = false");
+		expect(TABBAR).toMatch(/tab === "chat" && working/);
+		expect(TABBAR).toContain("sh-tabbar-dot");
+		expect(TABBAR).toContain("agents.agentStatusRunning");
+	});
+
+	test("the app feeds the live working selector into the bar", () => {
+		// App-level client is nullable, so the subscription is the local
+		// null-tolerant hook rather than Session's usePeerSelector.
+		expect(APP).toMatch(/function useTabWorking\(client: SessionClient \| null\): boolean/);
+		expect(APP).toMatch(/getSnapshot\(\)\.working === true/);
+		expect(APP).toMatch(/<MobileTabBar[^>]*working=\{tabWorking\}/);
+	});
+
+	test("the dot is styled as a corner mark in the bar's own sheet", () => {
+		const body = lastRule(".sh-tabbar-dot");
+		expect(body).toContain("position: absolute");
+		expect(body).toContain("border-radius: 999px");
 	});
 });
 

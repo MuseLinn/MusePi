@@ -43,6 +43,16 @@ export interface PanelShellProps {
 	/** Called after the room pane writes, so the chat's own copy keeps up
 	 *  without waiting for the next poll. */
 	onRoomSaved?(next: RoomSettingsValue): void;
+	/** The bot whose own chat this room was entered from, when the entry
+	 *  carries one (DM button / message marker in that bot's chat, or the
+	 *  bot lane this surface was showing). A DM room's stored name was
+	 *  written from its initiator's side, so the detail title flips to the
+	 *  viewer's side. Absent = no context (cold restore, search entry):
+	 *  the title falls back to the neutral member-name join. */
+	selfBotId?: string;
+	/** Open a bot's own conversation (room member rows in the detail pane).
+	 *  Absent = member rows stay inert. */
+	onOpenBotChat?(botId: string): void;
 	/** The bot this conversation belongs to, when it is a bot chat.
 	 *  `undefined` means this is not a bot session; a value (possibly
 	 *  null while `bot.get` is in flight) means the identity pane should

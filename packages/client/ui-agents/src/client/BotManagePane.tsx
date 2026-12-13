@@ -23,14 +23,8 @@ import {
 } from "@musepi/client-core/src/components/bot-manage/BotManagePages";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
-import { setCachedBotPhoto, useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
-import {
-	encodeBotAvatar,
-	randomPreset,
-	randomStyleFor,
-	randomTint,
-	tintFromText,
-} from "@musepi/client-core/src/lib/bot-tints";
+import { readPhotoFile, setCachedBotPhoto, useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
+import { encodeBotAvatar, randomPreset, randomStyleFor, tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
 import type { ComputerPlace } from "@musepi/client-core/src/lib/computer-place";
 import { currentFrame, findComputerTool } from "@musepi/client-core/src/lib/computer-viewer";
@@ -38,7 +32,13 @@ import { BotLibraryPane } from "@musepi/client-ui-agents/src/client/BotLibraryPa
 import { type ComputerTabId, ComputerWindow } from "@musepi/client-ui-agents/src/client/ComputerWindow";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import { MemoryDialog } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
+import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
+import {
+	closeMemorySummaryDialog,
+	MemoryDialog,
+	openMemorySummaryDialog,
+} from "@musepi/client-ui-conversation/src/client/MemoryDialog";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { ChevronLeft, ChevronRight, Settings } from "lucide-react";
@@ -193,6 +193,9 @@ export function BotManagePane({
 	onOpenKnowledge?(): void;
 }): ReactNode {
 	const [appearOpen, setAppearOpen] = useState(false);
+	const [lookTab, setLookTab] = useState<"bot" | "upload">("bot");
+	const heroRef = useRef<HTMLElement | null>(null);
+	const lookPhotoInputRef = useRef<HTMLInputElement | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [tab, setTab] = useState<BotTab>("details");
 	const [memoryFileCount, setMemoryFileCount] = useState(0);
@@ -201,6 +204,8 @@ export function BotManagePane({
 	const [computerPlace, setComputerPlace] = useState<ComputerPlace>("auto");
 	const [page, setPage] = useState<BotManagePage>({ id: "home" });
 	const [memoryDialogOpen, setMemoryDialogOpen] = useState(false);
+	/** The memory row the dialog morphed from, for the morph back on close. */
+	const memoryOriginRef = useRef<HTMLElement | null>(null);
 	/** The computer page pushed over details (OMB: entry row on page one). */
 	const [computerOpen, setComputerOpen] = useState(false);
 	const [computerWindowTab, setComputerWindowTab] = useState<ComputerTabId>("home");
@@ -415,6 +420,7 @@ export function BotManagePane({
 	const openAppear = (): void => {
 		snapshot.current = { avatar: bot.avatar ?? "", color: bot.color ?? "" };
 		setAppearOpen(true);
+		setLookTab("bot");
 		setComputerOpen(false);
 		setPage({ id: "home" });
 	};
@@ -494,17 +500,18 @@ export function BotManagePane({
 	};
 
 	const shuffle = (): void => {
+		// Random picks a new LOOK only — the colour the person chose stays.
 		const nextPreset = randomPreset(FACE_IDS, face.preset);
-		const nextColor = randomTint(tintColor);
 		const nextStyle = randomStyleFor(nextPreset, nextPreset === face.preset ? face.style : undefined);
 		void writeLook({
 			avatar: encodeBotAvatar(nextPreset, face.seed, bot.id, nextStyle),
-			color: nextColor,
+			color: tintColor,
 		});
 	};
 
 	const hero = (
 		<header
+			ref={heroRef}
 			className="gui-agent-info-head gui-bot-manage-head"
 			data-agent-role="bot"
 			data-bot-face={face.preset ?? ""}
@@ -521,7 +528,14 @@ export function BotManagePane({
 			}}
 			onKeyDown={onHeadKey}
 		>
+			{/* Remount on every look change so the preview pops on pick (the
+			 * create dialog's hero does the same); steady until then. The face
+			 * stays a DIRECT child of the head: the island morph anchors on
+			 * `.gui-agent-info-head > .gui-agent-avatar`, so no wrapper may
+			 * sit between them — the pop class rides the avatar root itself. */}
 			<AgentAvatar
+				key={`${face.preset}:${face.style ?? ""}:${tintColor}:${face.preset === "photo" ? (photoSrc ?? "") : ""}`}
+				className="gui-bot-settings-face--pop"
 				state="listening"
 				size={72}
 				seed={face.seed}
@@ -647,6 +661,24 @@ export function BotManagePane({
 					onCommit: level => void writeField({ model: joinBotModel(modelState.model, level) || undefined }),
 				}}
 			/>
+			{/* The thinking ladder also sits INLINE under the picker: the
+			    picker popup closes on commit, and the level was otherwise
+			    invisible in the panel (only a `:level` suffix chip inside
+			    the trigger). Same shared slider, same write surface. */}
+			{modelLadder ? (
+				<div className="bm-thinking-row" data-bot-manage-thinking="">
+					<span className="bm-thinking-label">{t("general.agentInfoThinking")}</span>
+					<span className="bm-thinking-value" data-bot-manage-thinking-value="">
+						{thinkingLabel(modelState.level ?? null)}
+					</span>
+					<ThinkingSection
+						value={modelState.level}
+						efforts={modelLadder.efforts}
+						ceiling={modelLadder.ceiling}
+						onCommit={level => void writeField({ model: joinBotModel(modelState.model, level) || undefined })}
+					/>
+				</div>
+			) : null}
 		</div>
 	);
 
@@ -694,6 +726,109 @@ export function BotManagePane({
 			 * the body, so changing the face does not transport the person out
 			 * of the section they were in. */}
 			{hero}
+			{/* The look editor as a floating layer off the hero (dsbot parity):
+			    the Bot tab carries the picker, Upload the photo path, and the
+			    foot resets to the derived default. No Library tab — there is no
+			    host photo library behind it to list. */}
+			<MenuPopup
+				open={appearOpen}
+				onOpenChange={setAppearOpen}
+				anchor={heroRef.current}
+				align="left"
+				flipMode="overflow"
+				material={false}
+				className="gui-bot-look-pop"
+			>
+				<Segmented<"bot" | "upload">
+					value={lookTab}
+					options={[
+						{ value: "bot", label: t("agents.botsAvatar") },
+						{ value: "upload", label: t("agents.botsPhoto") },
+					]}
+					onChange={setLookTab}
+					ariaLabel={t("agents.botsLookEdit")}
+					className="gui-bot-look-pop-tabs"
+				/>
+				{lookTab === "bot" ? (
+					<BotAppearancePicker
+						preset={face.preset}
+						style={face.style}
+						seed={face.seed}
+						color={tintColor}
+						onPickPreset={pickPreset}
+						onPickLook={(presetId, styleId) =>
+							void writeLook({
+								avatar: encodeBotAvatar(presetId, face.seed, bot.id, styleId),
+								color: tintColor,
+							})
+						}
+						onPickStyle={id =>
+							void writeLook({ avatar: encodeBotAvatar(face.preset, face.seed, bot.id, id), color: tintColor })
+						}
+						onPickColor={pickColor}
+						onRandom={shuffle}
+					/>
+				) : (
+					<div className="gui-bot-look-pop-upload">
+						{photoSrc ? (
+							<>
+								<button
+									type="button"
+									role="radio"
+									aria-checked={face.preset === "photo"}
+									aria-label={t("agents.botsPhoto")}
+									data-bot-photo-current=""
+									className={`gui-bot-look-photo-thumb${face.preset === "photo" ? " gui-bot-look-photo-thumb--active" : ""}`}
+									onClick={() => void writeLook({ avatar: "photo", color: tintColor })}
+								>
+									<img src={photoSrc} alt="" draggable={false} />
+								</button>
+								<button
+									type="button"
+									className="gui-btn gui-btn--small"
+									data-bot-photo-remove=""
+									onClick={() => void removePhoto()}
+								>
+									{t("agents.botsPhotoRemove")}
+								</button>
+							</>
+						) : null}
+						<button
+							type="button"
+							className="gui-btn gui-btn--small"
+							data-bot-photo-upload=""
+							onClick={() => lookPhotoInputRef.current?.click()}
+						>
+							{t("agents.botsPhotoUpload")}
+						</button>
+						<input
+							ref={lookPhotoInputRef}
+							type="file"
+							accept="image/png,image/jpeg,image/webp,image/gif"
+							data-bot-photo-input=""
+							hidden
+							onChange={event => {
+								const file = event.target.files?.[0];
+								event.target.value = "";
+								if (!file) return;
+								void readPhotoFile(file).then(dataUrl => {
+									if (dataUrl) void uploadPhoto(dataUrl);
+								});
+							}}
+						/>
+					</div>
+				)}
+				<div className="gui-bot-look-pop-foot">
+					<button
+						type="button"
+						className="gui-btn gui-btn--small"
+						data-bot-look-reset-default=""
+						onClick={() => void writeLook({ avatar: "", color: "" })}
+					>
+						{t("agents.botsLookReset")}
+					</button>
+				</div>
+			</MenuPopup>
 			<div className="gui-bot-manage-tabs">
 				<Segmented<BotTab>
 					value={tab}
@@ -715,25 +850,7 @@ export function BotManagePane({
 				/>
 			</div>
 
-			{appearOpen ? (
-				<BotAppearancePicker
-					preset={face.preset}
-					style={face.style}
-					seed={face.seed}
-					color={tintColor}
-					photoSrc={photoSrc}
-					onPickPhoto={dataUrl => void uploadPhoto(dataUrl)}
-					onRemovePhoto={() => void removePhoto()}
-					onPickPreset={pickPreset}
-					onPickStyle={id =>
-						void writeLook({ avatar: encodeBotAvatar(face.preset, face.seed, bot.id, id), color: tintColor })
-					}
-					onPickColor={pickColor}
-					onRandom={shuffle}
-					onReset={() => void writeLook(snapshot.current)}
-					onDone={() => setAppearOpen(false)}
-				/>
-			) : tab === "details" ? (
+			{tab === "details" ? (
 				<div className="bm-tab-body" key={computerOpen && page.id === "home" ? "computer" : `details:${page.id}`}>
 					{computerOpen && page.id === "home" ? (
 						<>
@@ -783,7 +900,10 @@ export function BotManagePane({
 								onSaved={next => onSaved?.(next as BotIdentity)}
 								onOpenKnowledge={onOpenKnowledge}
 								hideHero
-								onOpenMemorySummary={() => setMemoryDialogOpen(true)}
+								onOpenMemorySummary={origin => {
+									memoryOriginRef.current = origin ?? null;
+									openMemorySummaryDialog(origin, () => setMemoryDialogOpen(true));
+								}}
 								permissionSection={permissionSection}
 								computerSection={computerSection}
 								settingsIdentity={settingsIdentity}
@@ -866,7 +986,7 @@ export function BotManagePane({
 			 * it; the summary is derived text over the same entries. */}
 			<MemoryDialog
 				open={memoryDialogOpen}
-				onClose={() => setMemoryDialogOpen(false)}
+				onClose={() => closeMemorySummaryDialog(memoryOriginRef.current, () => setMemoryDialogOpen(false))}
 				rpc={rpc}
 				botId={bot.id}
 				sessionId={sessionId}

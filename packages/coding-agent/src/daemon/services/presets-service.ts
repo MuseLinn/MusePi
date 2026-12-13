@@ -44,6 +44,129 @@ export interface PresetsServiceDeps {
 	broadcastModesChanged(): void;
 }
 
+/**
+ * One preset row from {@link listAllPresets}. `origin` names the layer that
+ * won the id; `usable` is false only when the winning layer's definition
+ * could not be read (a file preset whose document failed to parse).
+ */
+export interface PresetSummaryRow {
+	id: string;
+	builtin: boolean;
+	label?: string;
+	description?: string;
+	extends: string[];
+	extensions?: string[];
+	hasPrompt: boolean;
+	promptComplete: boolean;
+	settingsKeys: string[];
+	plugins?: { name: string; id?: string; enabled?: boolean }[];
+	source?: "extension";
+	origin: "file" | "profile" | "extension";
+	usable: boolean;
+	unusableReason?: string;
+}
+
+export interface ListAllPresetsDeps {
+	modesDir(): string;
+	homeDir(): string;
+	cwd(): string;
+	knownExtensions(): Promise<readonly KnownExtension[]>;
+}
+
+/**
+ * The authoritative preset enumeration: every preset id visible to
+ * resolution, first-hit deduped in resolver lookup order
+ * (file > profile > extension code) — the ONE place that order lives.
+ * `presets.list` renders these rows; other surfaces (bot duplicate
+ * hard-check, catalog completeness tests) ask this same function what
+ * exists instead of re-deriving it.
+ */
+export async function listAllPresets(deps: ListAllPresetsDeps): Promise<PresetSummaryRow[]> {
+	const { listModeIds, loadModeFile, ensureModeTemplates, BUILTIN_MODE_TEMPLATES } = await import(
+		"../../presets/resolve"
+	);
+	const { t } = await import("../../i18n/index.js");
+	const dir = deps.modesDir();
+	ensureModeTemplates(dir);
+	// 读取面覆盖旧目录：升级后既有预设仍然出现，且同 id 时先读到的优先。
+	const ids = listModeIds(dir);
+	const modes: PresetSummaryRow[] = ids.map(id => {
+		// A document that fails to parse used to fail the whole list; the row
+		// now reads as unusable so one bad file cannot hide every preset.
+		let def: ReturnType<typeof loadModeFile>;
+		let unreadable = false;
+		try {
+			def = loadModeFile(dir, id);
+		} catch {
+			def = undefined;
+			unreadable = true;
+		}
+		// 内置模板(work/chat/design/creator)显示名走 i18n(BUILT_IN_PRESET_KEYS
+		// 对齐);用户自定义用文件 label。
+		const builtinName = t(`preset ${id} name` as never);
+		const builtinDesc = t(`preset ${id} description` as never);
+		const isBuiltinLabel = !builtinName.startsWith("preset ");
+		return {
+			id,
+			builtin: id in BUILTIN_MODE_TEMPLATES,
+			label: isBuiltinLabel ? builtinName : (def?.label ?? id),
+			description: isBuiltinLabel ? builtinDesc : def?.description,
+			extends: def?.extends ?? [],
+			extensions: def?.extensions,
+			hasPrompt: (def?.prompt?.length ?? 0) > 0,
+			promptComplete: def?.promptComplete === true,
+			settingsKeys: Object.keys(def?.settings ?? {}),
+			// The composition travels with the preset: which plugins it stacks,
+			// in order, with the enable switch. A preset IS a plugin composition,
+			// and a summary that carried only its prompt/settings could not answer
+			// "what does switching to this preset install?".
+			plugins: def?.plugins ?? [],
+			origin: "file",
+			usable: def !== undefined && !unreadable,
+			...(unreadable ? { unusableReason: "preset document could not be read" } : {}),
+		};
+	});
+	const seen = new Set(ids);
+	const { collectProfilePresetDefinitions } = await import("../../extensibility/plugins/profile/profile-presets");
+	for (const def of await collectProfilePresetDefinitions(deps.cwd(), deps.homeDir())) {
+		if (seen.has(def.id)) continue;
+		seen.add(def.id);
+		modes.push({
+			id: def.id,
+			builtin: false,
+			label: def.label,
+			description: def.description,
+			extends: def.extends ?? [],
+			extensions: def.extensions,
+			hasPrompt: (def.prompt?.length ?? 0) > 0,
+			promptComplete: def.promptComplete === true,
+			settingsKeys: Object.keys(def.settings ?? {}),
+			plugins: def.plugins ?? [],
+			source: "extension",
+			origin: "profile",
+			usable: true,
+		});
+	}
+	// 文件 > profile > 扩展代码层，与 createModeResolver 的查找优先级一致（单点）。
+	const { collectExtensionModes } = await import("../extension-artifact-compiler");
+	for (const em of await collectExtensionModes(await deps.knownExtensions(), deps.cwd())) {
+		if (seen.has(em.id)) continue;
+		seen.add(em.id);
+		modes.push({ ...em, origin: "extension", usable: true });
+	}
+	return modes;
+}
+
+/**
+ * Whether a preset id is in the enumerated set AND usable — the predicate
+ * duplicate-hard-checks consume (dsbot `checkedPreset` parity).
+ */
+export function presetUsableIn(rows: readonly PresetSummaryRow[], presetId: string | undefined): boolean {
+	if (!presetId) return true;
+	const row = rows.find(candidate => candidate.id === presetId);
+	return row?.usable ?? false;
+}
+
 export class PresetsService implements DaemonService {
 	readonly key = "presets";
 	readonly routes = {
@@ -98,78 +221,13 @@ export class PresetsService implements DaemonService {
 	}
 
 	async list(params: unknown): Promise<unknown> {
-		// 预设中心数据源:摘要列表,含继承链与
-		// 结构信息;扩展 id 存在性校验在 save/validate 层做。
-		const { listModeIds, loadModeFile, ensureModeTemplates, BUILTIN_MODE_TEMPLATES } = await import(
-			"../../presets/resolve"
-		);
-		const { t } = await import("../../i18n/index.js");
 		const dir = this.host.modesDir();
-		ensureModeTemplates(dir);
-		// 读取面覆盖旧目录：升级后既有预设仍然出现，且同 id 时先读到的优先。
-		const ids = listModeIds(dir);
-		const modes: Array<{
-			id: string;
-			builtin: boolean;
-			label?: string;
-			description?: string;
-			extends: string[];
-			extensions?: string[];
-			hasPrompt: boolean;
-			promptComplete: boolean;
-			settingsKeys: string[];
-			plugins?: { name: string; id?: string; enabled?: boolean }[];
-			source?: "extension";
-		}> = ids.map(id => {
-			const def = loadModeFile(dir, id);
-			// 内置模板(work/chat/design/creator)显示名走 i18n(BUILT_IN_PRESET_KEYS
-			// 对齐);用户自定义用文件 label。
-			const builtinName = t(`preset ${id} name` as never);
-			const builtinDesc = t(`preset ${id} description` as never);
-			const isBuiltinLabel = !builtinName.startsWith("preset ");
-			return {
-				id,
-				builtin: id in BUILTIN_MODE_TEMPLATES,
-				label: isBuiltinLabel ? builtinName : (def?.label ?? id),
-				description: isBuiltinLabel ? builtinDesc : def?.description,
-				extends: def?.extends ?? [],
-				extensions: def?.extensions,
-				hasPrompt: (def?.prompt?.length ?? 0) > 0,
-				promptComplete: def?.promptComplete === true,
-				settingsKeys: Object.keys(def?.settings ?? {}),
-				// The composition travels with the preset: which plugins it stacks,
-				// in order, with the enable switch. A preset IS a plugin composition,
-				// and a summary that carried only its prompt/settings could not answer
-				// "what does switching to this preset install?".
-				plugins: def?.plugins ?? [],
-			};
+		const modes = await listAllPresets({
+			modesDir: () => dir,
+			homeDir: () => this.#home(),
+			cwd: () => this.host.cwd(),
+			knownExtensions: () => this.host.knownExtensions(),
 		});
-		const fileIds = new Set(ids);
-		const { collectProfilePresetDefinitions } = await import("../../extensibility/plugins/profile/profile-presets");
-		for (const def of await collectProfilePresetDefinitions(this.host.cwd(), this.#home())) {
-			if (fileIds.has(def.id)) continue;
-			fileIds.add(def.id);
-			modes.push({
-				id: def.id,
-				builtin: false,
-				label: def.label,
-				description: def.description,
-				extends: def.extends ?? [],
-				extensions: def.extensions,
-				hasPrompt: (def.prompt?.length ?? 0) > 0,
-				promptComplete: def.promptComplete === true,
-				settingsKeys: Object.keys(def.settings ?? {}),
-				plugins: def.plugins ?? [],
-				source: "extension",
-			});
-		}
-		// 文件 > profile > 扩展代码层，与 createModeResolver 的查找优先级一致。
-		const { collectExtensionModes } = await import("../extension-artifact-compiler");
-		for (const em of await collectExtensionModes(await this.host.knownExtensions(), this.host.cwd())) {
-			if (fileIds.has(em.id)) continue;
-			fileIds.add(em.id);
-			modes.push(em);
-		}
 		return { modes, modesDir: dir };
 	}
 

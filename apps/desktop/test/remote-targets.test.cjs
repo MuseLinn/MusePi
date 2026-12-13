@@ -326,15 +326,24 @@ server.listen(${port}, "127.0.0.1", () => {
 describe("docker", () => {
 	it("parses docker ps rows and finds containers publishing the daemon port", () => {
 		const fixture = [
-			"musepi-dev\tmusepi:latest\t127.0.0.1:8300->8300/tcp",
-			"other\tnginx:latest\t0.0.0.0:8080->80/tcp",
-			"both\timg:tag\t0.0.0.0:8300->8300/tcp, 0.0.0.0:9000->9000/tcp",
+			"musepi-dev\tmusepi:latest\tUp 2 hours\t127.0.0.1:8300->8300/tcp",
+			"other\tnginx:latest\tUp 3 days\t0.0.0.0:8080->80/tcp",
+			"both\timg:tag\tCreated\t0.0.0.0:8300->8300/tcp, 0.0.0.0:9000->9000/tcp",
 		].join("\n");
 		const rows = targets.parseDockerPs(fixture);
 		expect(rows).toHaveLength(3);
 		expect(rows[0]).toEqual({
 			name: "musepi-dev",
 			image: "musepi:latest",
+			status: "Up 2 hours",
+			ports: [{ hostPort: 8300, containerPort: 8300, protocol: "tcp" }],
+		});
+		expect(rows[2]?.status).toBe("Created");
+		// The pre-status 3-column shape still parses, with an empty status.
+		expect(targets.parseDockerPs("legacy\timg:1\t127.0.0.1:8300->8300/tcp")[0]).toEqual({
+			name: "legacy",
+			image: "img:1",
+			status: "",
 			ports: [{ hostPort: 8300, containerPort: 8300, protocol: "tcp" }],
 		});
 		expect(targets.containersPublishing(rows, 8300).map(row => row.name)).toEqual(["musepi-dev", "both"]);

@@ -1,0 +1,115 @@
+/**
+ * Fake ACP agent for driver contract tests: an AgentSideConnection over
+ * stdio that plays a scripted turn —
+ *   initialize → session/new → prompt:
+ *     agent_message_chunk ×2, one permission request, one tool_call update,
+ *     then end_turn.
+ * Scenario is selected by env FAKE_ACP_SCENARIO:
+ *   "ok" (default)        full happy path
+ *   "crash"               exits mid-prompt after one chunk
+ *   "hang"                never answers initialize
+ *   "no-permission-bridge" not a server mode; the test drives the
+ *                         no-bridge path client-side, the server just
+ *                         behaves like "ok".
+ * Run directly: `bun run fake-acp-agent.ts` (ndjson on stdio).
+ */
+import * as stream from "node:stream";
+import { type Agent, AgentSideConnection, ndJsonStream, type SessionNotification } from "@musepi/pi-utils/acp";
+
+const scenario = process.env.FAKE_ACP_SCENARIO ?? "ok";
+
+class FakeAgent implements Agent {
+	#conn: AgentSideConnection | undefined;
+	#sessionId = "fake-session-1";
+
+	setConnection(connection: AgentSideConnection): void {
+		this.#conn = connection;
+	}
+
+	async initialize() {
+		if (scenario === "hang") {
+			await new Promise(() => {});
+		}
+		return {
+			protocolVersion: 1,
+			agentCapabilities: { loadSession: false },
+			agentInfo: { name: "fake-acp", version: "9.9.9" },
+		};
+	}
+
+	async newSession(_params: { cwd?: string; mcpServers?: unknown }) {
+		return { sessionId: this.#sessionId };
+	}
+
+	async prompt(params: { sessionId: string; prompt: Array<{ type: string; text?: string }> }) {
+		const conn = this.#conn!;
+		const notify = (update: SessionNotification["update"]): Promise<void> =>
+			conn.sessionUpdate({ sessionId: this.#sessionId, update } as SessionNotification);
+		const userText = params.prompt.map(part => part.text ?? "").join("");
+		await notify({
+			sessionUpdate: "agent_message_chunk",
+			content: { type: "text", text: `echo:${userText} ` },
+		} as never);
+		if (scenario === "crash") {
+			process.exit(7);
+		}
+		// Permission request: the driver must route it through the bridge.
+		const permission = await conn.requestPermission({
+			sessionId: this.#sessionId,
+			toolCall: {
+				toolCallId: "tc-1",
+				title: "run the thing",
+				kind: "execute",
+				status: "pending",
+				rawInput: { command: "ls" },
+			},
+			options: [
+				{ optionId: "allow-once", name: "Allow once", kind: "allow_once" },
+				{ optionId: "reject-once", name: "Reject", kind: "reject_once" },
+			],
+		});
+		const outcomeId = permission.outcome.outcome === "selected" ? permission.outcome.optionId : "cancelled";
+		await notify({
+			sessionUpdate: "tool_call",
+			toolCallId: "tc-1",
+			title: "run the thing",
+			status: outcomeId === "allow-once" ? "completed" : "failed",
+			rawOutput: { outcome: outcomeId },
+		} as never);
+		await notify({
+			sessionUpdate: "agent_message_chunk",
+			content: { type: "text", text: `perm:${outcomeId}` },
+		} as never);
+		return { stopReason: "end_turn" as const };
+	}
+
+	async cancel() {}
+	async authenticate() {
+		return {};
+	}
+	async loadSession() {
+		return {};
+	}
+	async listSessions() {
+		return { sessions: [] };
+	}
+	async resumeSession() {
+		return {};
+	}
+	async closeSession() {
+		return {};
+	}
+	async setSessionMode() {
+		return {};
+	}
+	async unstable_forkSession() {
+		return { sessionId: this.#sessionId };
+	}
+}
+
+const agent = new FakeAgent();
+const transport = ndJsonStream(stream.Writable.toWeb(process.stdout), stream.Readable.toWeb(process.stdin));
+new AgentSideConnection(connection => {
+	agent.setConnection(connection);
+	return agent;
+}, transport);

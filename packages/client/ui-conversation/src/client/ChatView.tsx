@@ -101,6 +101,7 @@ import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "@muse
 import { type PendingToolCallWire, pendingToolCallsNotice } from "@musepi/client-core/src/lib/pending-tool-calls";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { rasterizeToBlob } from "@musepi/client-core/src/lib/rasterize";
+import { roomDisplayName } from "@musepi/client-core/src/lib/room-settings";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
@@ -151,6 +152,7 @@ import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowl
 import {
 	BotDirectMessageButton,
 	BotDmCapsule,
+	directRoomId,
 	ensureDirectRoom,
 } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import { BotIntro } from "@musepi/client-ui-agents/src/client/BotIntro";
@@ -189,7 +191,11 @@ import { AskPopover } from "@musepi/client-ui-conversation/src/client/AskPopover
 import { BtwFloatingCard } from "@musepi/client-ui-conversation/src/client/BtwFloatingCard";
 import { ChatDropAnchor } from "@musepi/client-ui-conversation/src/client/ChatDropAnchor";
 import { ChatFind, type FindHit } from "@musepi/client-ui-conversation/src/client/ChatFind";
-import { MemoryDialog } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
+import {
+	closeMemorySummaryDialog,
+	MemoryDialog,
+	openMemorySummaryDialog,
+} from "@musepi/client-ui-conversation/src/client/MemoryDialog";
 import { MessageTreeButton } from "@musepi/client-ui-conversation/src/client/MessageTree";
 import { SaveImageDialog } from "@musepi/client-ui-conversation/src/client/SaveImageDialog";
 import { SelectionToolbar } from "@musepi/client-ui-conversation/src/client/SelectionToolbar";
@@ -224,7 +230,7 @@ import {
 } from "@musepi/pi-wire";
 import { Info as InfoIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import {
 	startTransition,
 	useCallback,
@@ -388,6 +394,26 @@ export const TRANSCRIPT_HEAD_INSET = 52;
 
 /** Module-level frozen object: two hooks compare deps by reference, and an
  *  inline object would re-attach every render. */
+
+/**
+ * Message-layout fallback chain: on bot/room lanes the bot-dedicated value
+ * wins, then the global `chat.messageLayout`, then the lane default (bubble
+ * for bot/room voices, flat for the workbench). The workbench never reads
+ * the bot-dedicated value. Invalid stored values fall through, never win.
+ */
+export function resolveMessageLayout(input: {
+	botConfigured?: unknown;
+	configured?: unknown;
+	isBotLane: boolean;
+}): "bubble" | "flat" {
+	const valid = (value: unknown): "bubble" | "flat" | undefined =>
+		value === "bubble" || value === "flat" ? value : undefined;
+	return (
+		(input.isBotLane ? valid(input.botConfigured) : undefined) ??
+		valid(input.configured) ??
+		(input.isBotLane ? "bubble" : "flat")
+	);
+}
 
 export function ChatView({
 	store,
@@ -1505,6 +1531,23 @@ export function ChatView({
 		};
 	}, [agentRole.id, agentRole.ownerId, rpc, store?.sessionId]);
 	const sessionBotId = agentRole.id === "bot" ? (agentRole.ownerId ?? recoveredBotId ?? null) : null;
+	/** Which bot's chat this surface last showed. Entering a DM room from a
+	 *  bot lane (that bot's DM button, a member jump, the lane's own room
+	 *  row) makes that bot the viewer: the room's stored "我 ↔ 对方" name was
+	 *  written from its initiator's side, so the rendered title flips to the
+	 *  viewer's side. A cold restore/search entry has no such predecessor
+	 *  in this instance and falls back to the neutral member-name join. */
+	const [lastViewedBotId, setLastViewedBotId] = useState<string | null>(null);
+	useEffect(() => {
+		if (sessionBotId) setLastViewedBotId(sessionBotId);
+	}, [sessionBotId]);
+	/** Explicit viewer for a DM room opened from inside a bot chat (DM
+	 *  button / message marker) — keyed by room id so a later cold open of
+	 *  the same room does not inherit it once the surface leaves the room. */
+	const [explicitDmViewer, setExplicitDmViewer] = useState<{ roomId: string; botId: string } | null>(null);
+	useEffect(() => {
+		if (agentRole.id !== "group") setExplicitDmViewer(null);
+	}, [agentRole.id]);
 	// The island's second line pairs the live state with how long ago the last
 	// activity landed (the reference bot island's hierarchy). The 15s clock
 	// above keeps it current without a per-frame timer.
@@ -1976,14 +2019,27 @@ export function ChatView({
 	 *  door once it has been read, not just a passing line) or by the panel's
 	 *  memory row. */
 	const [memoryDialogOpen, setMemoryDialogOpen] = useState(false);
+	/** The element the memory dialog morphed from (island notice or panel
+	 *  row), so closing can morph back into it. */
+	const memoryOriginRef = useRef<HTMLElement | null>(null);
+	const openMemoryDialog = useCallback((origin?: HTMLElement | null): void => {
+		memoryOriginRef.current = origin ?? null;
+		openMemorySummaryDialog(origin, () => setMemoryDialogOpen(true));
+	}, []);
+	const closeMemoryDialog = useCallback((): void => {
+		closeMemorySummaryDialog(memoryOriginRef.current, () => setMemoryDialogOpen(false));
+	}, []);
 	// The panel's "Memory" row opens the same dialog. It sits under ContextPanel,
 	// which cannot reach this component, so it asks over the window event the
 	// codebase already uses for cross-panel intent.
 	useEffect(() => {
-		const onOpen = (): void => setMemoryDialogOpen(true);
+		const onOpen = (event: Event): void => {
+			const origin = (event as CustomEvent<{ origin?: HTMLElement }>).detail?.origin ?? null;
+			openMemoryDialog(origin);
+		};
 		window.addEventListener("musepi-gui-open-memory", onOpen);
 		return () => window.removeEventListener("musepi-gui-open-memory", onOpen);
-	}, []);
+	}, [openMemoryDialog]);
 	/* A memory write lands as an event, not a transcript row: the island says so
 	 * for a couple of seconds and then goes back to its resting shape. Driven off
 	 * the store's monotonic seq so the same write is never announced twice, and a
@@ -2024,7 +2080,7 @@ export function ChatView({
 		// button inside the island would be invalid markup, so the island's own
 		// handler carries it.
 		if (islandNotice?.kind === "memory") {
-			setMemoryDialogOpen(true);
+			openMemoryDialog(agentIslandAvatarRef.current);
 			return;
 		}
 		const avatar = agentIslandAvatarRef.current;
@@ -3267,7 +3323,7 @@ export function ChatView({
 		agentRole.id === "bot" || agentRole.id === "group"
 			? memoryIslandPod({
 					count: memoryActivity?.count ?? 0,
-					onOpen: () => setMemoryDialogOpen(true),
+					onOpen: () => openMemoryDialog(agentIslandAvatarRef.current),
 				})
 			: null,
 		todoIslandPod({
@@ -4108,6 +4164,9 @@ export function ChatView({
 					{ id: fromBotId, name: fromName },
 					{ id: toBotId, name: toName },
 				]);
+				// The marker's sender side is the viewer: the flipped DM title
+				// reads from this bot even before the room poll lands.
+				setExplicitDmViewer({ roomId: directRoomId(fromBotId, toBotId), botId: fromBotId });
 				onOpenSession?.(sessionId);
 				return sessionId;
 			} catch {
@@ -4631,10 +4690,11 @@ export function ChatView({
 					setRoom(found ?? null);
 					setRoomMembers(found?.members ?? []);
 					setRoomIsDirect(found?.dm === true);
-					if (found?.dm === true) {
-						// The capsule's faces ride the same bot.list the picker
-						// reads — fetched with the room so the head can draw
-						// both bots (avatar + tint) without a second surface.
+					if (found) {
+						// Every room's faces ride the same bot.list the picker
+						// reads — fetched with the room so the head can draw each
+						// member's chosen face + tint (DM capsule and group stack
+						// alike) without a second surface.
 						void rpc
 							.request<Array<{ id: string; name: string; avatar?: string; color?: string }>>("bot.list", {})
 							.then(bots => {
@@ -4716,33 +4776,58 @@ export function ChatView({
 		},
 		[rpc, roomId],
 	);
-	const roomGoalPods: IslandPodModel[] = [
-		groupGoalIslandPod({
-			goal: roomGoal && roomGoal.status !== "done" ? roomGoal : undefined,
-			goalRun: room?.goalRun,
-			onSetStatus: setRoomGoalStatus,
-		}),
-		groupHoldIslandPod({
-			held: room?.hold === true,
-			onResume: () => setRoomHold(false),
-		}),
-	].filter((pod): pod is IslandPodModel => pod !== null);
+	// The viewing-side bot for a DM room opened from a bot lane: explicit
+	// entry (DM button / message marker) wins, else the last bot chat this
+	// surface showed. Undefined on a cold restore — the title then falls
+	// back to the neutral member join (see roomDisplayName).
+	const dmViewerBotId =
+		roomId && roomIsDirect
+			? explicitDmViewer?.roomId === roomId
+				? explicitDmViewer.botId
+				: (lastViewedBotId ?? undefined)
+			: undefined;
+	const dmRoomTitle =
+		room && roomIsDirect
+			? roomDisplayName(
+					room,
+					roomMembers.map(member => ({ id: member.id, name: dmBots[member.id]?.name ?? member.name })),
+					dmViewerBotId,
+				)
+			: undefined;
+	// A direct room is two people talking, not a group workspace: no goal or
+	// hold pods (and no goal objective taking the name line) — the capsule
+	// beside the island is its identity surface.
+	const roomGoalPods: IslandPodModel[] = roomIsDirect
+		? []
+		: [
+				groupGoalIslandPod({
+					goal: roomGoal && roomGoal.status !== "done" ? roomGoal : undefined,
+					goalRun: room?.goalRun,
+					onSetStatus: setRoomGoalStatus,
+				}),
+				groupHoldIslandPod({
+					held: room?.hold === true,
+					onResume: () => setRoomHold(false),
+				}),
+			].filter((pod): pod is IslandPodModel => pod !== null);
 	// A room's delegations: works handed out or received by any member.
 	const groupWorks = roomId
 		? botWorks.filter(work => roomMembers.some(member => member.id === work.fromBotId || member.id === work.toBotId))
 		: [];
-	const groupWorksPods: IslandPodModel[] = [
-		worksIslandPod({
-			works: groupWorks,
-			nudges: workNudges,
-			onNudgeChange: (workId, text) => setWorkNudges(prev => ({ ...prev, [workId]: text })),
-			onCancel: workId => actOnBotWork("bot.workCancel", workId),
-			onResume: workId => actOnBotWork("bot.workResume", workId),
-			onAbandon: workId => actOnBotWork("bot.workAbandon", workId),
-			onNudge: nudgeBotWork,
-			onOpenBotChat: botId => void openBotChat(botId),
-		}),
-	].filter((pod): pod is IslandPodModel => pod !== null);
+	const groupWorksPods: IslandPodModel[] = roomIsDirect
+		? []
+		: [
+				worksIslandPod({
+					works: groupWorks,
+					nudges: workNudges,
+					onNudgeChange: (workId, text) => setWorkNudges(prev => ({ ...prev, [workId]: text })),
+					onCancel: workId => actOnBotWork("bot.workCancel", workId),
+					onResume: workId => actOnBotWork("bot.workResume", workId),
+					onAbandon: workId => actOnBotWork("bot.workAbandon", workId),
+					onNudge: nudgeBotWork,
+					onOpenBotChat: botId => void openBotChat(botId),
+				}),
+			].filter((pod): pod is IslandPodModel => pod !== null);
 	// The full pod list and the resting-hidden deck decision live here,
 	// after BOTH pod sources exist (session pods above, room goal here).
 	const allIslandPods = [...roomGoalPods, ...groupWorksPods, ...islandPods];
@@ -4811,6 +4896,41 @@ export function ChatView({
 			off?.();
 		};
 	}, [sessionBotId, rpc]);
+
+	/** Per-bot chat background （产品自选、无参考实现）. The identity above
+	 *  already reloads on `bots.changed`, so a settings change repaints this
+	 *  session with no remount. Only a `bot` role one-to-one chat ever sets
+	 *  `sessionBotId` — workbench, group and DM surfaces read no background. */
+	const chatBackground = sessionBotId && sessionBot?.id === sessionBotId ? sessionBot.background : undefined;
+	const [botBackgroundImageUrl, setBotBackgroundImageUrl] = useState<string | null>(null);
+	useEffect(() => {
+		setBotBackgroundImageUrl(null);
+		if (!sessionBotId || !rpc || chatBackground?.kind !== "image") return;
+		let alive = true;
+		void rpc
+			.request<{ dataUrl: string | null }>("bot.avatarRead", { id: sessionBotId, slot: "background" })
+			.then(read => {
+				if (alive) setBotBackgroundImageUrl(read?.dataUrl ?? null);
+			})
+			.catch(() => {
+				if (alive) setBotBackgroundImageUrl(null);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [sessionBotId, rpc, chatBackground?.kind, chatBackground?.value]);
+	const botBackgroundStyle: CSSProperties | undefined =
+		chatBackground?.kind === "color" && chatBackground.value
+			? { backgroundColor: chatBackground.value }
+			: chatBackground?.kind === "gradient" && chatBackground.value
+				? { backgroundImage: chatBackground.value }
+				: chatBackground?.kind === "image" && botBackgroundImageUrl
+					? {
+							backgroundImage: `url(${botBackgroundImageUrl})`,
+							backgroundSize: "cover",
+							backgroundPosition: "center",
+						}
+					: undefined;
 	/** The bot's configured face for the island and the tail presence — not
 	 *  the session id as a seed, which made every bot look like the app-wide
 	 *  preset no matter what its identity said. */
@@ -4921,16 +5041,25 @@ export function ChatView({
 		let alive = true;
 		void rpc
 			.request<Record<string, unknown>>("settings.get", {
-				keys: ["chat.messageLayout", "chat.bubbleWidth", "chat.flatWidth", "chat.showThinking"],
+				keys: [
+					"chat.messageLayout",
+					"chat.botMessageLayout",
+					"chat.bubbleWidth",
+					"chat.flatWidth",
+					"chat.showThinking",
+				],
 			})
 			.then(read => {
 				if (!alive) return;
 				// `settings.get` answers with the values directly, keyed by name.
 				const values = read ?? {};
-				const configured = values["chat.messageLayout"];
 				const isBotLane = toolLaneOf(agentRole) === "bot";
 				setMessageLayout(
-					configured === "flat" || configured === "bubble" ? configured : isBotLane ? "bubble" : "flat",
+					resolveMessageLayout({
+						botConfigured: values["chat.botMessageLayout"],
+						configured: values["chat.messageLayout"],
+						isBotLane,
+					}),
 				);
 				const bubble = Number(values["chat.bubbleWidth"]);
 				if (Number.isFinite(bubble)) setBubbleWidth(Math.min(100, Math.max(40, bubble)));
@@ -5252,7 +5381,7 @@ export function ChatView({
 			 * to be open, and the panel's own memory row cannot outlive it. */}
 			<MemoryDialog
 				open={memoryDialogOpen}
-				onClose={() => setMemoryDialogOpen(false)}
+				onClose={closeMemoryDialog}
 				rpc={rpc}
 				{...(sessionBotId ? { botId: sessionBotId } : {})}
 				{...(store?.sessionId ? { sessionId: store.sessionId } : {})}
@@ -5336,7 +5465,20 @@ export function ChatView({
 											chatColumnRef.current = el;
 										}}
 										className="gui-chat-column gui-float-card flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--color-surface)]"
+										style={{ position: "relative", zIndex: 0 }}
 									>
+										{/* Per-bot chat background layer （产品自选、无参考实现）:
+										 *  painted above the card surface, below every
+										 *  content row, and never pointer-active — scroll
+										 *  and input stay with the column underneath. */}
+										{botBackgroundStyle ? (
+											<div
+												className="gui-bot-chat-background"
+												data-bot-chat-background=""
+												style={botBackgroundStyle}
+												aria-hidden="true"
+											/>
+										) : null}
 										{/* Maximize anchor (docs §3.3.2): the floated panel and
 										 * its backdrop measure THIS column — the old target
 										 * (.gui-chat-surface) also contains the panel and the
@@ -5447,7 +5589,12 @@ export function ChatView({
 																	// that where a single avatar would claim the
 																	// room is one identity.
 																	<RoomFaceStack
-																		members={roomMembers}
+																		members={roomMembers.map(member => ({
+																			id: member.id,
+																			name: dmBots[member.id]?.name ?? member.name,
+																			avatar: dmBots[member.id]?.avatar,
+																			color: dmBots[member.id]?.color,
+																		}))}
 																		direct={roomIsDirect}
 																		onOpenBot={botId => void openBotChat(botId)}
 																	/>
@@ -5499,18 +5646,21 @@ export function ChatView({
 																<span
 																	className="gui-agent-island-name"
 																	title={
-																		roomGoal && roomGoal.status !== "done"
+																		roomGoal && roomGoal.status !== "done" && !roomIsDirect
 																			? agentIdentity.displayName
 																			: undefined
 																	}
 																>
-																	{roomGoal && roomGoal.status !== "done"
+																	{roomGoal && roomGoal.status !== "done" && !roomIsDirect
 																		? roomGoal.objective
-																		: agentIdentity.displayName}
+																		: (dmRoomTitle ?? agentIdentity.displayName)}
 																</span>
-																{agentIdentity.roleLabel !== agentIdentity.displayName && (
-																	<span className="gui-agent-role-tag">{agentIdentity.roleLabel}</span>
-																)}
+																{!roomIsDirect &&
+																	agentIdentity.roleLabel !== agentIdentity.displayName && (
+																		<span className="gui-agent-role-tag">
+																			{agentIdentity.roleLabel}
+																		</span>
+																	)}
 															</span>
 															<span className="gui-agent-island-meta">
 																{/* A notice REPLACES the state line rather than joining it.
@@ -5586,12 +5736,16 @@ export function ChatView({
 											 *  while there is another bot to talk to. */}
 											{roomIsDirect && roomMembers.length === 2 ? (
 												<BotDmCapsule
-													bots={roomMembers.map(member => ({
-														id: member.id,
-														name: dmBots[member.id]?.name ?? member.name,
-														avatar: dmBots[member.id]?.avatar,
-														color: dmBots[member.id]?.color,
-													}))}
+													bots={[...roomMembers]
+														.sort((a, b) =>
+															a.id === dmViewerBotId ? -1 : b.id === dmViewerBotId ? 1 : 0,
+														)
+														.map(member => ({
+															id: member.id,
+															name: dmBots[member.id]?.name ?? member.name,
+															avatar: dmBots[member.id]?.avatar,
+															color: dmBots[member.id]?.color,
+														}))}
 													onClose={() => {
 														const prev = lastNonDmSessionRef.current;
 														if (prev && prev !== store?.sessionId) onOpenSession?.(prev);
@@ -5602,7 +5756,13 @@ export function ChatView({
 													rpc={rpc}
 													fromBotId={agentRole.ownerId}
 													others={otherBots}
-													onOpen={sessionId => onOpenSession?.(sessionId)}
+													onOpen={(sessionId, roomId) => {
+														// This bot is the viewer: the DM title flips to its side.
+														if (agentRole.ownerId) {
+															setExplicitDmViewer({ roomId, botId: agentRole.ownerId });
+														}
+														onOpenSession?.(sessionId);
+													}}
 												/>
 											) : null}
 											{/* Message-tree navigation sits in the header row, left of the
@@ -5913,6 +6073,7 @@ export function ChatView({
 																	 * (`agentRole`, read by `useAgentIdentity`): a bot
 																	 * session hides its own tool activity. */
 																	lane={toolLaneOf(agentRole)}
+																	botChat={toolLaneOf(agentRole) === "bot"}
 																	messageLayout={messageLayout}
 																	messageWidth={messageLayout === "bubble" ? bubbleWidth : flatWidth}
 																	showThinking={showThinking}
@@ -6567,7 +6728,9 @@ export function ChatView({
 								// distinction to avoid describing a shared timeline as one
 								// agent while the room list loads.
 								room: roomId ? room : undefined,
+								selfBotId: dmViewerBotId,
 								onRoomSaved: setRoom,
+								onOpenBotChat: botId => void openBotChat(botId),
 								bot: sessionBotId ? sessionBot : undefined,
 								onBotSaved: setSessionBot,
 								open: rightPanelOpen && !focusMode,

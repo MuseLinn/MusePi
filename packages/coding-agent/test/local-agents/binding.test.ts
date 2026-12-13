@@ -1,0 +1,111 @@
+import { describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import * as path from "node:path";
+import { readBot } from "../../src/bots/store";
+import { BotService } from "../../src/daemon/services/bot-service";
+import { type BindableEngine, parseEngineBinding, validateEngineBinding } from "../../src/local-agents/binding";
+
+/**
+ * Binding rules: only detected acp-kind engines bind; unknown, undetected
+ * and not-yet-drivable (codex/claude) engines are refused at the write —
+ * never silently dropped, never fallen back to a built-in model.
+ */
+
+const engines: BindableEngine[] = [
+	{ id: "opencode", name: "OpenCode", kind: "acp", detected: true },
+	{ id: "kimi", name: "Kimi Code", kind: "acp", detected: false },
+	{ id: "codex", name: "Codex", kind: "codex", detected: true },
+	{ id: "claude", name: "Claude Code", kind: "claude", detected: true },
+	{ id: "custom-mine", name: "Mine", kind: "acp", detected: true },
+];
+
+describe("validateEngineBinding", () => {
+	it("accepts a detected acp engine", () => {
+		expect(validateEngineBinding("local:opencode", engines)).toEqual({ engineId: "opencode", kind: "acp" });
+		expect(validateEngineBinding("local:custom-mine", engines).engineId).toBe("custom-mine");
+	});
+
+	it("refuses malformed bindings", () => {
+		expect(() => validateEngineBinding("opencode", engines)).toThrow(/local:<engineId>/);
+		expect(() => validateEngineBinding("local:", engines)).toThrow(/local:<engineId>/);
+		expect(() => validateEngineBinding("", engines)).toThrow(/local:<engineId>/);
+	});
+
+	it("refuses unknown engines", () => {
+		expect(() => validateEngineBinding("local:ghost", engines)).toThrow(/unknown local agent "ghost"/);
+	});
+
+	it("refuses undetected engines", () => {
+		expect(() => validateEngineBinding("local:kimi", engines)).toThrow(/not detected/);
+	});
+
+	it("refuses codex/claude kinds pending drivers", () => {
+		expect(() => validateEngineBinding("local:codex", engines)).toThrow(/no driver yet/);
+		expect(() => validateEngineBinding("local:claude", engines)).toThrow(/no driver yet/);
+	});
+});
+
+describe("parseEngineBinding", () => {
+	it("extracts the engine id from a local: route", () => {
+		expect(parseEngineBinding("local:opencode")).toBe("opencode");
+		expect(parseEngineBinding("local:custom-mine")).toBe("custom-mine");
+		expect(parseEngineBinding("openai/gpt-5")).toBeUndefined();
+		expect(parseEngineBinding(undefined)).toBeUndefined();
+		expect(parseEngineBinding("")).toBeUndefined();
+	});
+});
+
+describe("bot.upsert engine binding", () => {
+	function withService(run: (svc: BotService, dir: string, agentDir: string) => void): void {
+		const dir = mkdtempSync(path.join(tmpdir(), "musepi-bot-engine-"));
+		const agentDir = path.join(dir, "agent");
+		try {
+			run(new BotService(agentDir), dir, agentDir);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}
+
+	it("stores a valid binding and round-trips it", () => {
+		withService((svc, _dir, agentDir) => {
+			// A detected acp engine on this machine: kimi exists here only
+			// sometimes — use a custom entry whose command we control.
+			const fake = path.join(_dir, "fake-acp.ts");
+			writeFileSync(fake, "// fake\n");
+			mkdirSync(agentDir, { recursive: true });
+			writeFileSync(
+				path.join(agentDir, "settings.json"),
+				JSON.stringify({
+					"localAgents.custom": [{ id: "custom-mine", name: "Mine", command: fake, args: [], kind: "acp" }],
+				}),
+			);
+			svc.upsert({ id: "bound", name: "Bound", engine: "local:custom-mine" });
+			expect(readBot("bound", agentDir)?.engine).toBe("local:custom-mine");
+		});
+	});
+
+	it("refuses an unknown engine and mints nothing", () => {
+		withService((svc, _dir, agentDir) => {
+			expect(() => svc.upsert({ id: "ghosted", name: "Ghost", engine: "local:ghost" })).toThrow(
+				/bot\.upsert: unknown local agent "ghost"/,
+			);
+			expect(readBot("ghosted", agentDir)).toBeNull();
+		});
+	});
+
+	it("refuses a codex binding pending its driver", () => {
+		withService(svc => {
+			expect(() => svc.upsert({ id: "trycodex", name: "Try", engine: "local:codex" })).toThrow(/no driver yet/);
+		});
+	});
+
+	it("an unbound bot still upserts exactly as before (zero migration)", () => {
+		withService((svc, _dir, agentDir) => {
+			svc.upsert({ id: "plain", name: "Plain", model: "openai/gpt-5" });
+			const read = readBot("plain", agentDir);
+			expect(read?.model).toBe("openai/gpt-5");
+			expect(read?.engine).toBeUndefined();
+		});
+	});
+});

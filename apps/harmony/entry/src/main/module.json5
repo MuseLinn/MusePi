@@ -47,6 +47,14 @@
 				"name": "ohos.permission.KEEP_BACKGROUND_RUNNING",
 				"reason": "$string:perm_bg_task_reason",
 				"usedScene": { "abilities": ["EntryAbility"], "when": "always" }
+			},
+			// Tactile taps for shell-owned presses (tab switches, send) and
+			// the page's haptic() calls through the bridge. Normal-level:
+			// declaring it is enough, no runtime prompt exists for it.
+			{
+				"name": "ohos.permission.VIBRATE",
+				"reason": "$string:perm_vibrate_reason",
+				"usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
 			}
 		],
 		"abilities": [

@@ -345,6 +345,7 @@ import {
 } from "../extensibility/plugins/compat/compatibility-store";
 import { mergePluginTrackRows, uninstallIdentityOf } from "../extensibility/plugins/profile/plugin-management";
 import { setKnowledgeChangeListener } from "../knowledge/store";
+import { LocalAgentsService } from "../local-agents/service";
 import { USER_INTERRUPT_LABEL } from "../session/messages";
 import { collectTurns } from "../session/summary-transcript";
 import { dropManagedBrowserBridge } from "../tools/browser/managed-bridge";
@@ -811,6 +812,9 @@ export class DaemonServer {
 				deleteSession: sessionId => this.#host.deleteSession(sessionId),
 				botActivity: botId => this.#host.botActivity(botId),
 				onChanged: () => this.#services.get<EventService>("events").broadcastBotsChanged(),
+				onBotModelWritten: botId => {
+					void this.#host.refreshBotSessionModel?.(botId);
+				},
 				ensureBotSession: async botId => (await this.#host.createSession({ botId })).sessionId,
 				startBotPart: botId => this.#host.startNewBotPart(botId, "manual"),
 				sessionIsFresh: sessionId => {
@@ -833,6 +837,40 @@ export class DaemonServer {
 				resumeBotWork: workId => this.#host.resumeWorkById(workId),
 				abandonBotWork: workId => this.#host.abandonWorkById(workId),
 				nudgeBotWork: (workId, text) => this.#host.nudgeWorkById(workId, text),
+				// Preset hard-check for bot.duplicate: the authoritative
+				// enumeration is the presets service's; the store stays pure.
+				presetUsable: async presetId => {
+					const { listAllPresets, presetUsableIn } = await import("./services/presets-service");
+					const rows = await listAllPresets({
+						modesDir: () => this.#modesDir(),
+						homeDir: () => process.env.MUSEPI_HOME ?? os.homedir(),
+						cwd: () => this.#host.cwd(),
+						knownExtensions: async () => this.#services.get<ExtensionService>("extensions").getExtensions(),
+					});
+					return presetUsableIn(rows, presetId);
+				},
+			}),
+		);
+		// LocalAgentsService：本机 coding CLI 的检测面（版本/登录态）+
+		// 自定义 agent 的设置面存储。只检测不驱动（第二期接 ACP）。设置面走
+		// 与 SettingsService 同款懒引导：会话前先 ensureRegistry 再取实例。
+		this.#services.register(
+			new LocalAgentsService({
+				settings: {
+					get: async (key: "localAgents.custom") => {
+						if (!this.#host.settings()) await this.#host.ensureRegistry();
+						const settings = this.#host.settings();
+						if (!settings) throw new Error("settings unavailable");
+						return settings.get(key);
+					},
+					set: async (key: "localAgents.custom", value: unknown) => {
+						if (!this.#host.settings()) await this.#host.ensureRegistry();
+						const settings = this.#host.settings();
+						if (!settings) throw new Error("settings unavailable");
+						settings.set(key, value as never);
+						await settings.flush();
+					},
+				} as never,
 			}),
 		);
 		// MailDaemonService：邮箱账号（用户邮箱 + bot 公共地址），凭据走 connector vault。
@@ -4630,6 +4668,15 @@ export class DaemonServer {
 				// sends. The GUI passes the raw shortcut and the daemon is the
 				// single authority for the directive text.
 				const sendContent = p.deliverAs === "continue" ? manualContinuePrompt : content;
+				// A bot chat runs the identity's CURRENT model: re-apply only for
+				// a send that will actually dispatch — duplicate acks, conflicts
+				// and expired-attachment failures above have already returned or
+				// thrown, so the refresh can neither perturb the idempotency
+				// short-circuit nor mask a pre-dispatch failure. Optional-chained:
+				// partial session-host doubles without the bot-model surface skip
+				// it; the real host implements it and never throws (compare-and-
+				// apply, no-op for non-bot sessions and when already matching).
+				await this.#host.refreshBotModelForSession?.(p.sessionId);
 				this.#host.touch(p.sessionId);
 				// TUI parity: auto-generate the session title from the first
 				// user message (input-controller calls maybeStartTitleGeneration
@@ -7474,6 +7521,25 @@ export class DaemonServer {
 				const p = (params ?? {}) as { cwd?: string; dir?: string; entry?: string };
 				if (!p.cwd || !p.dir || !p.entry) return { error: "missing cwd/dir/entry" };
 				return readArtifactEntryText(p.cwd, p.dir, p.entry);
+			}
+			case "localAgents.list": {
+				return this.#services.get<LocalAgentsService>("localAgents").list();
+			}
+			case "localAgents.refresh": {
+				return this.#services.get<LocalAgentsService>("localAgents").refresh();
+			}
+			case "localAgents.customList": {
+				return this.#services.get<LocalAgentsService>("localAgents").customList();
+			}
+			case "localAgents.customUpsert": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.customUpsert((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.customRemove": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.customRemove((params ?? {}) as { id?: unknown });
 			}
 			case "bot.list": {
 				return this.#services.get<BotService>("bots").list();

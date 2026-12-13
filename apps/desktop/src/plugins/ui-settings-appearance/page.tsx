@@ -144,7 +144,7 @@ const TYPE_THEME_SEGMENTS: SegmentedOption<ThemePreference>[] = [
 	{ value: "dark", label: t("settings.dark"), icon: MoonIcon },
 ];
 
-/** 桌宠小球's own detail (球面光泽 / 配饰), rendered only while the pet
+/** MusePi's own detail (球面光泽 / 配饰), rendered only while the pet
  *  preset owns the conversation avatar. The decoration set lives in
  *  lib/companion-decor.ts as a flag record; mapping over
  *  COMPANION_DECOR_FLAGS keeps "add an accessory" a one-line change there plus

@@ -974,6 +974,45 @@ html.gui-vt-bot-pin .gui-bot-list {
 	background: var(--color-accent);
 }
 
+/* Settled-hover preview card: the tile is its positioning context. It drops
+ * below the tile over the list rather than growing the tile row, and never
+ * takes pointer events (the tile's own click/drag stays live underneath). */
+.gui-bot-tile-preview {
+	position: absolute;
+	top: calc(100% + 6px);
+	left: 0;
+	z-index: 30;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-width: 220px;
+	padding: 8px 10px;
+	border: 0.5px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+	pointer-events: none;
+	text-align: left;
+}
+
+.gui-bot-tile-preview-name {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	line-height: 16px;
+	color: var(--color-text);
+}
+
+.gui-bot-tile-preview-text,
+.gui-bot-tile-preview-status {
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	color: var(--color-text-muted);
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
 .gui-bot-tile-badge {
 	position: absolute;
 	top: 6px;
@@ -1129,6 +1168,30 @@ html.gui-vt-bot-pin .gui-bot-list {
 	border-radius: var(--radius-lg);
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
+}
+
+/* The hide drop zone at the panel foot: collapsed unless a hideable bot is
+ * in flight (--armed), lit while the pointer is over it (--over). */
+.gui-bot-drop-hidden {
+	display: none;
+}
+
+.gui-bot-drop-hidden--armed {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+	margin: 8px 10px 10px;
+	border: 1px dashed var(--color-border);
+	border-radius: var(--radius-xl);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+.gui-bot-drop-hidden--over {
+	border-color: var(--color-accent);
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
 }
 
 /* A hint that only says where to drop is decoration unless a drop is in
@@ -1561,6 +1624,7 @@ html.gui-vt-bot-pin .gui-bot-list {
  * the name still reads first, and it never truncates — a clipped "已归档" would
  * be worse than none. */
 .gui-bot-row-archived,
+.gui-bot-row-main,
 .gui-bot-row-private {
 	flex-shrink: 0;
 	padding: 0 6px;
@@ -2686,6 +2750,46 @@ html.gui-vt-bot-pin .gui-bot-list {
 	gap: 6px;
 }
 
+/* Chat background choice （产品自选、无参考实现）: a 2×2 grid of kind options
+ * with a live swatch / thumbnail beside the value input. */
+.gui-bot-background-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 6px;
+}
+
+.gui-bot-background-option {
+	padding: 7px 10px;
+	border: 0.5px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-bot-background-option--active {
+	border-color: var(--color-accent);
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+
+.gui-bot-background-swatch {
+	flex-shrink: 0;
+	width: 28px;
+	height: 28px;
+	border: 0.5px solid var(--color-border);
+	border-radius: var(--radius-md);
+}
+
+.gui-bot-background-thumb {
+	width: 44px;
+	height: 28px;
+	object-fit: cover;
+	border: 0.5px solid var(--color-border);
+	border-radius: var(--radius-md);
+}
+
 /* A switch row is label-left, control-right: the copy is the sentence and the
  * toggle is the answer, so they read as one line rather than two stacked
  * blocks like the form's other fields. */
@@ -3351,6 +3455,14 @@ html.gui-vt-bot-pin .gui-bot-list {
  * a pane needs beyond it: a head with its own close, a scrolling body, and a
  * foot that keeps the commit where the walk ends. */
 .gui-room-settings {
+	/* The pane is its own layout column: when a bounded slot (the right
+	 * panel) or a capped card (the bot lane) hosts it, height:100% +
+	 * min-height:0 give the body a real box to scroll in — without them the
+	 * body's flex:1 was dead and overflow:clip just cut the tail off. */
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
 	overflow: clip;
 }
 
@@ -3989,6 +4101,97 @@ html.gui-vt-bot-pin .gui-bot-list {
 	color: var(--color-danger);
 }
 
+/* ── Group detail pane ───────────────────────────────────────────────────
+ * The read-first surface: facts only, no form chrome of its own. It reuses
+ * the settings pane's row/card/todo vocabulary above and adds only what
+ * reading needs: the notice block, quiet entry rows into settings, member
+ * rows as links, and the admin/goal badges. */
+.gui-group-detail-head-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.gui-group-detail-notice {
+	margin: 0;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.55;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.gui-group-detail-entry {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	padding: 7px 10px;
+	border: 1px dashed var(--border);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		border-color 120ms ease-out,
+		color 120ms ease-out,
+		background 120ms ease-out;
+}
+
+.gui-group-detail-entry:hover {
+	border-color: var(--color-accent-bd);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	color: var(--color-text);
+}
+
+.gui-group-detail-member {
+	width: 100%;
+	text-align: left;
+}
+
+button.gui-group-detail-member:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+}
+
+.gui-group-detail-badge {
+	flex-shrink: 0;
+	margin-left: auto;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	line-height: 16px;
+	white-space: nowrap;
+}
+
+.gui-group-detail-badge--goal {
+	margin-left: 0;
+}
+
+.gui-group-detail-role {
+	flex-shrink: 0;
+	margin-left: auto;
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+	white-space: nowrap;
+}
+
+.gui-group-detail-goal-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-group-detail-todo-mark {
+	cursor: default;
+}
+
 /* ── The room's routines ───────────────────────────────────────────────
  * A read-only list: the task center owns editing, so these rows carry no
  * control at all — a row that looks clickable and does nothing is worse than
@@ -4369,16 +4572,36 @@ html.gui-vt-bot-pin .gui-bot-list {
 	flex-direction: column;
 	align-items: stretch;
 	gap: var(--gui-space-3);
-	padding: var(--gui-space-1) 0;
+	padding: var(--gui-space-3);
+	/* The look area is one card (dsbot create-form parity): border + soft
+	 * fill + padding, so the grid and colours read as one surface instead
+	 * of rows floating on the dialog. */
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
 }
 
-/* Level 1: the families as a flat grid of glyph cells — equal cells across
- * the width, ring on the selected glyph. */
-.gui-bot-look-families {
+/* Every shipped look in one fixed-height scroll view, grouped under its
+ * family caption: the dialog keeps its height, the grid scrolls inside. */
+.gui-bot-look-flat-scroll {
+	height: 264px;
+	overflow-y: auto;
+	overflow-x: clip;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	padding-right: 2px;
+}
+
+.gui-bot-look-section + .gui-bot-look-section {
+	margin-top: var(--gui-space-3);
+}
+
+.gui-bot-look-flat {
 	display: grid;
-	grid-template-columns: repeat(6, 1fr);
-	gap: var(--gui-space-2);
+	grid-template-columns: repeat(5, 1fr);
+	gap: var(--gui-space-1);
 	width: 100%;
+	margin-top: var(--gui-space-2);
 }
 
 .gui-bot-look-family {
@@ -4391,6 +4614,9 @@ html.gui-vt-bot-pin .gui-bot-list {
 	border-radius: var(--radius-lg);
 	background: transparent;
 	cursor: pointer;
+	transition:
+		box-shadow var(--duration-quick) var(--ease-appear-snappy),
+		background-color var(--duration-quick) var(--ease-appear-snappy);
 }
 
 .gui-bot-look-family:hover {
@@ -4482,69 +4708,36 @@ html.gui-vt-bot-pin .gui-bot-list {
 	padding-top: var(--gui-space-3);
 }
 
-/* Level 2: the selected family's styles as one flat grid under its caption,
- * on the host surface's scroll — no nested scrollbox fighting the dialog. */
-.gui-bot-look-styles-wrap {
-	display: flex;
-	flex-direction: column;
-	gap: var(--gui-space-2);
-}
-
-.gui-bot-look-styles {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, 40px);
-	justify-content: start;
-	gap: var(--gui-space-2);
-	padding: 2px;
-}
-
-.gui-bot-look-style {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 40px;
-	height: 40px;
-	padding: 0;
-	border: 0;
-	border-radius: 9999px;
-	background: transparent;
-	cursor: pointer;
-}
-
-.gui-bot-look-style--active,
-.gui-bot-look-style[aria-checked="true"] {
-	box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--color-text) 45%, transparent);
-	background: transparent;
-}
-
-.gui-bot-look-style-stage {
-	display: flex;
-	pointer-events: none;
-}
-
 /* Colour is a quiet third property of the current face, not a competing section.
  * Two rows of six dots, with Random and the custom palette stacked on the
  * right — one circular tool per row — so there is no extra button row. */
+/* Colour sits centred under the shape grid, the same width language: the
+ * dots form one centred block, and Random / palette / upload form a second
+ * centred row beneath them (the reference create form's look bar). */
 .gui-bot-colors {
 	display: flex;
-	justify-content: flex-start;
+	flex-direction: column;
 	align-items: center;
-	gap: var(--gui-space-3);
+	gap: var(--gui-space-2);
 	width: 100%;
 }
 
 .gui-bot-colors-dots {
 	display: grid;
-	grid-template-columns: repeat(6, 20px);
+	/* 12 named tints + random + custom as cells 13/14: seven columns put all
+	 * fourteen in two full rows at any container width. */
+	grid-template-columns: repeat(7, 1fr);
 	justify-items: center;
 	gap: var(--gui-space-2);
+	width: 100%;
 }
 
 .gui-bot-colors-tools {
-	display: grid;
-	grid-template-rows: 20px 20px;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
 	gap: var(--gui-space-2);
-	align-content: center;
 }
 
 /* Random and the palette are two more cells in the colour-dot grid — same
@@ -4615,6 +4808,41 @@ html.gui-vt-bot-pin .gui-bot-list {
 	flex-wrap: wrap;
 	justify-content: center;
 	gap: 8px;
+}
+
+/* The edit-side look popover (BotManagePane): the picker wears the shared
+ * floating-menu shell; this only bounds it to the pane width and lets its
+ * own column scroll on short windows. */
+.gui-menu-popup.gui-bot-look-pop {
+	width: min(380px, 92vw);
+	max-height: min(82vh, 620px);
+	overflow-y: auto;
+	overflow-x: clip;
+	padding: var(--gui-space-3);
+	/* Solid card surface over the shared glass shell: the pane behind must
+	 * not show through the tile grid (the frosted menu material alone read
+	 * transparent over form fields). */
+	background: var(--bg-overlay);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	box-shadow: var(--glass-card-shadow);
+}
+
+.gui-bot-look-pop-tabs {
+	margin-bottom: var(--gui-space-2);
+}
+
+.gui-bot-look-pop-upload {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--gui-space-2);
+}
+
+.gui-bot-look-pop-foot {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: var(--gui-space-3);
 }
 
 .gui-bot-manage {

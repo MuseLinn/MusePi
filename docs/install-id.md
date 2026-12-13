@@ -1,6 +1,6 @@
 # Install ID
 
-A persistent per-install UUID that identifies a single oh-my-pi installation across sessions. Used as a stable correlation key for server-side dedup of telemetry-style pushes (currently the auto-QA grievance flush from `report_tool_issue`).
+A persistent per-install UUID that identifies a single oh-my-pi installation across sessions. Used as a stable correlation key for server-side dedup of the manual `grievances push` body from `report_tool_issue` records.
 
 ## API
 
@@ -31,7 +31,7 @@ Generated IDs are lowercase RFC 4122 UUIDs. Existing persisted values are accept
 
 ## Consumers
 
-- `packages/coding-agent/src/tools/report-tool-issue.ts` — included as `installId` in the auto-QA grievance push body so the backend can deduplicate repeated reports from the same install. See `dev.autoqaPush.*` settings and `PI_AUTO_QA_PUSH_*` env vars.
+- `packages/coding-agent/src/tools/report-tool-issue.ts` — included as `installId` in the manual grievance push body (`musepi grievances push`) so the backend can deduplicate repeated reports from the same install. See the `dev.autoqaPush.*` settings and the `PI_AUTO_QA_PUSH_URL` / `PI_AUTO_QA_PUSH_TOKEN` env vars. There is no automatic push and no default endpoint.
 
 New consumers MUST treat the value as opaque and MUST NOT derive PII from it; the helper does not mix in hostname, username, or any other host-identifying entropy.
 

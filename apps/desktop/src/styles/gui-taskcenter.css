@@ -88,6 +88,15 @@
 	color: var(--color-accent);
 }
 
+.gui-select-group-header {
+	padding: 7px 10px 3px;
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	white-space: nowrap;
+}
+
 .gui-select-check {
 	width: 14px;
 	height: 14px;
