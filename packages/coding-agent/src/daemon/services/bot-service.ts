@@ -352,8 +352,13 @@ export class BotService implements DaemonService {
 		// missed the first-run and import ones). An explicit mark sweeps
 		// through the same setBotFlags rule instead of leaving two mains.
 		const wantMain = params.main === true || identity.main === true;
-		if (wantMain || (stored === null && !listBots(agentDir).some(bot => bot.main === true))) {
+		if (wantMain) {
 			setBotFlags(identity.id, { main: true }, agentDir);
+		} else if (stored === null && !listBots(agentDir).some(bot => bot.main === true)) {
+			// First bot of a main-less lane: main by default, and pinned by
+			// default — it is the bot the lane opens on. Unpinning it later
+			// is a free choice; the marks are independent facts.
+			setBotFlags(identity.id, { main: true, pinned: true }, agentDir);
 		}
 		this.#notifyChanged();
 		return { ok: true };

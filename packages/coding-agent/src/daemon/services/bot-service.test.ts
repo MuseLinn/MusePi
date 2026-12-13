@@ -145,13 +145,15 @@ describe("BotService", () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin", preset: "chat", workspace: tmpdir() });
-		// The first created bot also becomes the main bot (bot.upsert invariant).
+		// The first created bot also becomes the main bot, pinned by default
+		// (bot.upsert invariant; main and pin stay independent facts after).
 		expect(readBot("marvin", agentDir)).toEqual({
 			id: "marvin",
 			name: "Marvin",
 			preset: "chat",
 			workspace: tmpdir(),
 			main: true,
+			pinned: true,
 		});
 	});
 
@@ -200,12 +202,13 @@ describe("BotService", () => {
 			model: "mock/mock-model",
 			workspace: tmpdir(),
 			main: true,
+			pinned: true,
 		});
 
 		service.upsert({ id: "marvin", name: "Marvin Prime" });
 		// The main mark is carried over like the other flags, never cleared by
 		// an identity write that does not mention it.
-		expect(readBot("marvin", agentDir)).toEqual({ id: "marvin", name: "Marvin Prime", main: true });
+		expect(readBot("marvin", agentDir)).toEqual({ id: "marvin", name: "Marvin Prime", main: true, pinned: true });
 	});
 
 	it("refuses an optional field that is not a string instead of dropping it on read", () => {

@@ -423,7 +423,9 @@ export function ensureMainBot(agentDir: string = getAgentDir()): BotIdentity | n
 	const bots = listBots(agentDir);
 	if (bots.length === 0 || bots.some(bot => bot.main === true)) return null;
 	const first = bots[0]!;
-	setBotFlags(first.id, { main: true }, agentDir);
+	// Promoted with its pin: the lane's default entry starts in the tile row
+	// (unpinning it later is a free choice; the marks are independent).
+	setBotFlags(first.id, { main: true, pinned: true }, agentDir);
 	return readBot(first.id, agentDir);
 }
 
