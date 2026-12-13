@@ -993,6 +993,7 @@ export const settings = {
 	"settings.about": "关于",
 	"settings.aboutDesc": "关于 MusePi：版本、更新与项目链接。",
 	"settings.aboutProduct": "产品",
+	"settings.aboutProductName": "MusePi",
 	"settings.aboutLastChecked": "上次检查 {time}",
 	"settings.aboutNotChecked": "尚未检查更新",
 	"settings.aboutReleaseNotes": "发布说明",

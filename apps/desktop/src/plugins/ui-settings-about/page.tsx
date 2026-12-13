@@ -130,8 +130,10 @@ export default function AboutSettingsPage({ rpc }: SlotProps): ReactNode {
 				<div>
 					<div className="gui-settings-row-label">{t("settings.aboutProduct")}</div>
 					<div className="text-[13px] text-[var(--color-text-muted)]">
-						MusePi {versions.displayVersion ?? "—"}
-						{info?.engineVersion ? ` · ${info.engine ?? `MusePi ${info.engineVersion}`}` : ""}
+						{t("settings.aboutProductName")} {versions.displayVersion ?? "—"}
+						{info?.engineVersion
+							? ` · ${info.engine ?? `${t("settings.aboutProductName")} ${info.engineVersion}`}`
+							: ""}
 					</div>
 					{versions.daemonRefreshNeeded ? (
 						<div className="gui-settings-row-desc text-[var(--color-warning)]">

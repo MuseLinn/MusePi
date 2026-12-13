@@ -44,8 +44,8 @@ function signInLabel(row: DetectedRow): string {
 	return t("agents.localAgentsSignInUnknown");
 }
 
-function signInTone(row: DetectedRow): string {
-	return row.signedIn === true ? "var(--color-success, #3da35d)" : "var(--color-text-faint)";
+function signInToneClass(row: DetectedRow): string {
+	return row.signedIn === true ? "text-[var(--color-success)]" : "text-[var(--color-text-faint)]";
 }
 
 interface FormState {
@@ -184,9 +184,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								? (row.version ?? t("agents.localAgentsVersionUnknown"))
 								: t("agents.localAgentsNotFound")}
 						</span>
-						<span className="ml-auto" style={{ color: signInTone(row) }}>
-							{signInLabel(row)}
-						</span>
+						<span className={`ml-auto ${signInToneClass(row)}`}>{signInLabel(row)}</span>
 					</li>
 				))}
 			</ul>

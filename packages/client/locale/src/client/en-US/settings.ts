@@ -1057,6 +1057,7 @@ export const settings = {
 	"settings.about": "About",
 	"settings.aboutDesc": "About MusePi: version, updates and project links.",
 	"settings.aboutProduct": "Product",
+	"settings.aboutProductName": "MusePi",
 	"settings.aboutLastChecked": "Last checked {time}",
 	"settings.aboutNotChecked": "Not checked yet",
 	"settings.aboutReleaseNotes": "Release notes",
