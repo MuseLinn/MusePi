@@ -624,6 +624,7 @@ try {
 				radius: style?.borderTopLeftRadius ?? "",
 				more: document.querySelector(".pet-bubble__more")?.textContent ?? "",
 				backgroundImage: style?.backgroundImage ?? "",
+				backgroundColor: style?.backgroundColor ?? "",
 				borderColor: style?.borderTopColor ?? "",
 				boxShadow: style?.boxShadow ?? "",
 				cardSize: card ? { width: card.offsetWidth, height: card.offsetHeight } : null,
@@ -647,10 +648,13 @@ try {
 			stacked.cardSize && stacked.layers.every(layer => layer.width === stacked.cardSize.width && layer.height === stacked.cardSize.height),
 			{ cardSize: stacked.cardSize, layers: stacked.layers },
 		);
+		// The shared glass material is a flat translucent token fill
+		// (--glass-bg-strong, oklch alpha — tokens.css), not a gradient:
+		// assert the computed background color, hairline border and shadow.
 		check(
 			"real bubble card resolves the shared liquid-glass material",
-			stacked.backgroundImage.includes("linear-gradient") && stacked.borderColor !== "rgba(0, 0, 0, 0)" && stacked.boxShadow !== "none",
-			{ backgroundImage: stacked.backgroundImage, borderColor: stacked.borderColor, boxShadow: stacked.boxShadow },
+			stacked.backgroundColor !== "rgba(0, 0, 0, 0)" && stacked.backgroundColor !== "" && stacked.borderColor !== "rgba(0, 0, 0, 0)" && stacked.boxShadow !== "none",
+			{ backgroundColor: stacked.backgroundColor, borderColor: stacked.borderColor, boxShadow: stacked.boxShadow },
 		);
 		check("real priority card uses the 320px reference width", stacked.cardSize?.width === 320, stacked.cardSize);
 		if (process.platform === "win32") {
@@ -718,6 +722,7 @@ try {
 					radius: "",
 					svgCount: 0,
 					buttonOpacity: [],
+					buttonPointerEvents: [],
 					buttonTabIndex: [],
 					labels: [],
 					dividerOpacity: [],
@@ -744,6 +749,7 @@ try {
 				svgCount: buttons.filter(button => button.querySelector("svg")).length,
 				buttonOpacity: buttons.map(button => getComputedStyle(button).opacity),
 				buttonTabIndex: buttons.map(button => button.tabIndex),
+				buttonPointerEvents: buttons.map(button => getComputedStyle(button).pointerEvents),
 				labels: buttons.map(button => button.getAttribute("aria-label")),
 				dividerOpacity: dividers.map(divider => getComputedStyle(divider).opacity),
 			};
@@ -807,13 +813,18 @@ try {
 				origin.dpr,
 			);
 		}
-		const quickbarCollapsed = await waitForQuickbarSurface(sample => sample.expanded === false && sample.opacity === "0");
+		// Collapsed contract (pet-window.css since the discoverable-sliver
+		// change): the row rests at 0.45 opacity and the surface itself
+		// takes clicks to expand, while the buttons inside stay inert
+		// (pointer-events none, tabIndex -1).
+		const quickbarCollapsed = await waitForQuickbarSurface(sample => sample.expanded === false && sample.opacity === "0.45");
 		check(
 			"real pet quick bar starts collapsed, inert and below the sprite",
 			!quickbarCollapsed.missing &&
 				!quickbarCollapsed.expanded &&
-				quickbarCollapsed.opacity === "0" &&
-				quickbarCollapsed.pointerEvents === "none" &&
+				quickbarCollapsed.opacity === "0.45" &&
+				quickbarCollapsed.pointerEvents === "auto" &&
+				quickbarCollapsed.buttonPointerEvents.every(value => value === "none") &&
 				quickbarCollapsed.belowSprite === true &&
 				quickbarCollapsed.buttonTabIndex.every(index => index === -1),
 			quickbarCollapsed,
@@ -1019,10 +1030,10 @@ try {
 		}
 		// The leave poll flips the class and the row then fades out, so the
 		// settled state is what the assertion reads — never a fixed delay.
-		const quickbarLeft = await waitForQuickbarSurface(sample => sample.expanded === false && sample.opacity === "0");
+		const quickbarLeft = await waitForQuickbarSurface(sample => sample.expanded === false && sample.opacity === "0.45");
 		check(
 			"real pet quick bar collapses again when the cursor leaves",
-			!quickbarLeft.missing && !quickbarLeft.expanded && quickbarLeft.opacity === "0",
+			!quickbarLeft.missing && !quickbarLeft.expanded && quickbarLeft.opacity === "0.45",
 			quickbarLeft,
 		);
 		if (!quickbarExpanded.expanded) {
