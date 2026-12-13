@@ -301,9 +301,9 @@ describe("loginXAIOAuth", () => {
 				},
 			},
 		]);
-		const authEvents: Array<{ url: string; instructions?: string }> = [];
+		const authEvents: Array<{ url: string; userCode?: string; instructions?: string }> = [];
 		const progress: string[] = [];
-		const onAuth = vi.fn((info: { url: string; instructions?: string }) => {
+		const onAuth = vi.fn((info: { url: string; userCode?: string; instructions?: string }) => {
 			authEvents.push(info);
 		});
 		const onProgress = vi.fn((message: string) => {
@@ -359,6 +359,7 @@ describe("loginXAIOAuth", () => {
 		expect(authEvents).toEqual([
 			{
 				url: DEVICE_AUTHORIZATION.verification_uri_complete,
+				userCode: DEVICE_AUTHORIZATION.user_code,
 				instructions: `Enter code: ${DEVICE_AUTHORIZATION.user_code}`,
 			},
 		]);
