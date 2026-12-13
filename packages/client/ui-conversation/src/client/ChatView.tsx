@@ -6679,6 +6679,7 @@ export function ChatView({
 								// agent while the room list loads.
 								room: roomId ? room : undefined,
 								onRoomSaved: setRoom,
+								onOpenBotChat: botId => void openBotChat(botId),
 								bot: sessionBotId ? sessionBot : undefined,
 								onBotSaved: setSessionBot,
 								open: rightPanelOpen && !focusMode,

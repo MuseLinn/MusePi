@@ -43,6 +43,9 @@ export interface PanelShellProps {
 	/** Called after the room pane writes, so the chat's own copy keeps up
 	 *  without waiting for the next poll. */
 	onRoomSaved?(next: RoomSettingsValue): void;
+	/** Open a bot's own conversation (room member rows in the detail pane).
+	 *  Absent = member rows stay inert. */
+	onOpenBotChat?(botId: string): void;
 	/** The bot this conversation belongs to, when it is a bot chat.
 	 *  `undefined` means this is not a bot session; a value (possibly
 	 *  null while `bot.get` is in flight) means the identity pane should

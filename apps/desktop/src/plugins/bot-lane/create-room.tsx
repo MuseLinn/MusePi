@@ -11,14 +11,18 @@
  * room is adjusted afterwards, and it already carries the same tick list.
  */
 import { t } from "@musepi/client-core";
+import { faceForRoomMember } from "@musepi/client-ui-agents/src/client/RoomFaceStack";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
-/** One bot that could join. */
+/** One bot that could join. Avatar/color ride along so the tick list draws
+ *  the same preset faces the room stack and detail pane draw. */
 interface RoomCandidate {
 	id: string;
 	name: string;
+	avatar?: string;
+	color?: string;
 }
 
 export interface CreateRoomDialogProps {
@@ -83,6 +87,7 @@ export function CreateRoomDialog({ open, candidates, busy, onClose, onCreate }: 
 					<div className="gui-room-create-members" role="group" aria-label={t("agents.groupMembers")}>
 						{candidates.map(candidate => {
 							const on = picked.has(candidate.id);
+							const face = faceForRoomMember(candidate);
 							return (
 								<button
 									key={candidate.id}
@@ -101,7 +106,14 @@ export function CreateRoomDialog({ open, candidates, busy, onClose, onCreate }: 
 									}
 								>
 									<span className="gui-room-create-member-face" aria-hidden="true">
-										<AgentAvatar state="listening" size={20} seed={candidate.id} />
+										<AgentAvatar
+											state="listening"
+											size={20}
+											seed={face.seed}
+											preset={face.preset}
+											style={face.style}
+											tint={face.tint}
+										/>
 									</span>
 									<span className="gui-room-create-member-name">{candidate.name}</span>
 									<span className="gui-room-create-member-mark" aria-hidden="true">

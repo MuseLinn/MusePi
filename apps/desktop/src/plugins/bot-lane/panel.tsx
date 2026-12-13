@@ -2553,7 +2553,7 @@ export default function BotLanePanel({
 			) : null}
 			<CreateRoomDialog
 				open={creatingGroup}
-				candidates={(bots ?? []).map(bot => ({ id: bot.id, name: bot.name }))}
+				candidates={(bots ?? []).map(bot => ({ id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color }))}
 				busy={busy}
 				onClose={() => setCreatingGroup(false)}
 				onCreate={input => void createGroup(input)}
