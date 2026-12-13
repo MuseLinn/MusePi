@@ -21,7 +21,7 @@ import deepdiveNotice from "./prompts/deepdive-notice.md" with { type: "text" };
 const KEYWORD_NAME = "deepdive";
 
 export const name = "deepdive-keyword";
-export const inject = [] as const;
+export const inject = ["magicKeywords", "slots", "rpc"] as const;
 
 export function apply(ctx: PluginAPI): void {
 	ctx.setLabel("Deepdive Keyword");

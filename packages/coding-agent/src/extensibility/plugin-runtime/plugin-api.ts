@@ -382,6 +382,14 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	readonly files: ExtensionAPI["files"];
 	readonly services: ExtensionAPI["services"];
 	readonly modes: ExtensionAPI["modes"];
+	/**
+	 * `pi.effect(...)` for bare factories: the tagged fiber scope defines
+	 * this so apply-time cleanups belong to the plugin's fiber (or the live
+	 * session's, when called from a handler). The façade copies named
+	 * services in its constructor but never copied this one, so a legacy
+	 * factory calling pi.effect threw "pi.effect is not a function".
+	 */
+	readonly effect: (execute: () => void | (() => void)) => () => void;
 	readonly designSystems: ExtensionAPI["designSystems"];
 	readonly mediaProviders: ExtensionAPI["mediaProviders"];
 	readonly agent: ExtensionAPI["agent"];
@@ -478,6 +486,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		this.files = serviceOf(services, "files");
 		this.services = serviceOf(services, "services");
 		this.modes = serviceOf(services, "modes");
+		this.effect = execute => (services as unknown as { effect: (e: typeof execute) => () => void }).effect(execute);
 		this.designSystems = serviceOf(services, "designSystems");
 		this.mediaProviders = serviceOf(services, "mediaProviders");
 		this.agent = serviceOf(services, "agent");

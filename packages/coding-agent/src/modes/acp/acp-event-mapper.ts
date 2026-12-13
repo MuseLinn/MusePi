@@ -154,7 +154,13 @@ function xdevDispatchDevice(toolName: string, args: unknown): string | undefined
  * `process` is the mixed one: a `start`/`logs`/`stop` and a `wait` carrying a process
  * `name` are real work the user should see; only its bare `wait` is a peer wait.
  */
-const PEER_TOOLS: ReadonlySet<string> = new Set(["send_message", "list_agents", "check_inbox"]);
+/**
+ * `hub` is the pre-rename name of this same peer surface (hub → process +
+ * send_message): stored sessions from before the rename still carry `hub`
+ * tool calls, and replaying one must not leak internal coordination to the
+ * ACP client either.
+ */
+const PEER_TOOLS: ReadonlySet<string> = new Set(["send_message", "list_agents", "check_inbox", "hub"]);
 
 /** Every tool the coordination surface owns, for `xd://<tool>` device dispatch. */
 const COORDINATION_TOOLS: ReadonlySet<string> = new Set(COORDINATION_TOOL_NAMES);

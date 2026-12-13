@@ -44,7 +44,7 @@ const parameters = {
 };
 
 export const name = "modern-web-guidance";
-export const inject = [] as const;
+export const inject = ["skills", "tools"] as const;
 
 export function apply(ctx: PluginAPI): void {
 	ctx.setLabel("Modern Web Guidance");

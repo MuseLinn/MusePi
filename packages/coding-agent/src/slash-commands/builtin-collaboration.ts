@@ -96,7 +96,9 @@ function showCollabLink(
 	certHint?: string,
 ): void {
 	ctx.showStatus(collabLinkHint(host, heading, view, alt, certHint), { dim: false });
-	showCollabQrCode(ctx, qrWebLink ?? (view ? host.webViewLink : host.webLink));
+	// One link form since read-only links were retired: the QR encodes the
+	// same link the status prints (host.webViewLink is always empty now).
+	showCollabQrCode(ctx, qrWebLink ?? host.webLink);
 }
 
 interface LocalShareStart {
