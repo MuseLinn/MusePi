@@ -23,7 +23,13 @@ import type { RpcClient } from "../src/lib/rpc";
 
 interface FakeRpcOptions {
 	/** One `agentRole` payload returned by `session.list`, or a failure. */
-	role?: { id: string; name?: string } | "fail";
+	role?: { id: string; name?: string; ownerId?: string } | "fail";
+	/** One room row returned by `group.list` (the room this session belongs to). */
+	room?: Record<string, unknown>;
+	/** Rows returned by `bot.list` (the roster the room faces enrich from). */
+	bots?: unknown[];
+	/** Rows returned by `bot.works` (the delegations the works pod reads). */
+	works?: unknown[];
 }
 
 function makeRpc(options: FakeRpcOptions = {}): { rpc: RpcClient; calls: string[] } {
@@ -37,6 +43,9 @@ function makeRpc(options: FakeRpcOptions = {}): { rpc: RpcClient; calls: string[
 				if (options.role === "fail") throw new Error("daemon unreachable");
 				return [{ id: "session-1", agentRole: options.role ?? { id: "coder" } }];
 			}
+			if (method === "group.list") return options.room ? [options.room] : [];
+			if (method === "bot.list") return options.bots ?? [];
+			if (method === "bot.works") return options.works ?? [];
 			return {};
 		},
 		addEventListener: () => () => {},
@@ -271,5 +280,109 @@ describe("agent island", () => {
 		} finally {
 			localStorage.setItem("musepi-gui-avatars", "0");
 		}
+	});
+
+	it("a direct room's island carries no group tag, goal or works pods", async () => {
+		// A DM room rendered with group chrome: the 群聊 lane tag, the goal pod
+		// (even swapping the goal objective into the name line), and the works
+		// pod are group-workspace furniture. A private chat's identity surface
+		// is the DM capsule beside the island, not the group pods.
+		const room = {
+			id: "dm-hagen-leo",
+			name: "我 ↔ Leo",
+			dm: true,
+			members: [
+				{ id: "hagen", name: "Hagen" },
+				{ id: "leo", name: "Leo" },
+			],
+			goal: { objective: "ship the thing", status: "active" },
+		};
+		const { rpc } = makeRpc({
+			role: { id: "group", name: "我 ↔ Leo", ownerId: "dm-hagen-leo" },
+			room,
+			bots: [
+				{ id: "hagen", name: "Hagen" },
+				{ id: "leo", name: "Leo" },
+			],
+			works: [
+				{
+					id: "w1",
+					fromBotId: "hagen",
+					toBotId: "leo",
+					task: "draft",
+					status: "running",
+					createdAt: 1,
+					updatedAt: 1,
+				},
+			],
+		});
+		const store = new GuiSessionStore("session-1", { entries, cursor: 0 }, "C:/workspace");
+		const { host, unmount } = await mount(store, rpc);
+		await act(async () => {});
+		const island = host.querySelector<HTMLElement>(".gui-agent-island");
+		expect(island !== null).toBe(true);
+		// Expand the deck (hover + focus, as in agent-island-pods) so absent
+		// pods are absent from a rendered deck, not from a collapsed one.
+		await act(async () => {
+			host
+				.querySelector<HTMLElement>(".gui-agent-island-body")
+				?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			island?.focus();
+		});
+		expect(island?.querySelector(".gui-agent-role-tag")).toBeNull();
+		expect(host.querySelector('[data-pod="group-goal"]')).toBeNull();
+		expect(host.querySelector('[data-pod="works"]')).toBeNull();
+		expect(island?.querySelector(".gui-agent-island-name")?.textContent).toBe("我 ↔ Leo");
+		expect(host.querySelector("[data-bot-dm-capsule]") !== null).toBe(true);
+		await unmount();
+	});
+
+	it("a normal group room keeps its tag, goal pod and works pod", async () => {
+		// The control case: identical goal/works fixtures in a non-direct room
+		// keep the full group chrome, so the DM assertions above cannot pass
+		// merely because the fixtures failed to load.
+		const room = {
+			id: "room-1",
+			name: "Design room",
+			members: [
+				{ id: "hagen", name: "Hagen" },
+				{ id: "leo", name: "Leo" },
+			],
+			goal: { objective: "ship the thing", status: "active" },
+		};
+		const { rpc } = makeRpc({
+			role: { id: "group", name: "Design room", ownerId: "room-1" },
+			room,
+			bots: [
+				{ id: "hagen", name: "Hagen" },
+				{ id: "leo", name: "Leo" },
+			],
+			works: [
+				{
+					id: "w1",
+					fromBotId: "hagen",
+					toBotId: "leo",
+					task: "draft",
+					status: "running",
+					createdAt: 1,
+					updatedAt: 1,
+				},
+			],
+		});
+		const store = new GuiSessionStore("session-1", { entries, cursor: 0 }, "C:/workspace");
+		const { host, unmount } = await mount(store, rpc);
+		await act(async () => {});
+		const island = host.querySelector<HTMLElement>(".gui-agent-island");
+		await act(async () => {
+			host
+				.querySelector<HTMLElement>(".gui-agent-island-body")
+				?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			island?.focus();
+		});
+		expect(island?.querySelector(".gui-agent-role-tag") !== null).toBe(true);
+		expect(host.querySelector('[data-pod="group-goal"]') !== null).toBe(true);
+		expect(host.querySelector('[data-pod="works"]') !== null).toBe(true);
+		expect(island?.querySelector(".gui-agent-island-name")?.textContent).toBe("ship the thing");
+		await unmount();
 	});
 });

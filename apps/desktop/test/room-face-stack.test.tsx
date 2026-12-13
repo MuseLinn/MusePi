@@ -94,4 +94,27 @@ describe("faceLayoutFor", () => {
 		// instead of linking would silently drop the way into a bot.
 		expect(container.querySelectorAll("[data-dm-face]").length).toBeGreaterThan(0);
 	});
+
+	it("renders a member's chosen preset face instead of a seeded orb", async () => {
+		const withFace = [
+			{ id: "hagen", name: "Hagen", avatar: "photo:hh", color: "#123456" },
+			{ id: "leo", name: "Leo" },
+		];
+		const container = await mount(<RoomFaceStack members={withFace} direct onOpenBot={() => {}} />);
+		const faces = [...container.querySelectorAll<HTMLElement>(".gui-room-face")];
+		// The photo preset with no fetched image yet renders its letter
+		// fallback — the visible proof the preset+seed path (botFace) ran,
+		// where the old seed-only call drew a generic orb for everyone.
+		expect(faces[0]?.querySelector(".gui-agent-avatar-photo-fallback")?.textContent).toBe("H");
+		// The chosen tint rides the avatar wrapper style.
+		expect(faces[0]?.querySelector(".gui-agent-avatar")?.getAttribute("style") ?? "").toContain("--bot-tint");
+		// No chosen face: the seeded orb path, no photo fallback.
+		expect(faces[1]?.querySelector(".gui-agent-avatar-photo-fallback")).toBeNull();
+	});
+
+	it("renders preset faces in a group stack too, not only in private chat", async () => {
+		const withFace = [{ id: "hagen", name: "Hagen", avatar: "photo:hh" }];
+		const container = await mount(<RoomFaceStack members={withFace} direct={false} />);
+		expect(container.querySelector(".gui-agent-avatar-photo-fallback")?.textContent).toBe("H");
+	});
 });
