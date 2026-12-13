@@ -30,7 +30,18 @@ import { morphSurfaceFrom } from "../../lib/view-transition.js";
 import type { ToolRenderHost } from "../types";
 import { isRecord, str } from "../util";
 
-const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
+let botFaceIdsCache: readonly string[] | undefined;
+
+/**
+ * Derived on first use, not at module init: this module sits in an import
+ * cycle through the composer barrels, and reading AVATAR_PRESETS at init
+ * time throws a TDZ ReferenceError from entry orders that reach this module
+ * before avatar-presets has initialized.
+ */
+function botFaceIds(): readonly string[] {
+	botFaceIdsCache ??= AVATAR_PRESETS.map(preset => preset.id);
+	return botFaceIdsCache;
+}
 
 /** Shared-element name for the marker → DM-head morph (ChatView's scene). */
 export const BOT_MARKER_TRANSITION = "bot-marker-capsule";
@@ -52,7 +63,7 @@ export function BotMessageMarker({
 }): ReactNode {
 	const selfId = host?.selfBotId;
 	const info = host?.botFaceInfo?.(peerId);
-	const face = botFace({ id: peerId, avatar: info?.avatar }, BOT_FACE_IDS);
+	const face = botFace({ id: peerId, avatar: info?.avatar }, botFaceIds());
 	const tint = info?.color ?? tintFromText(info?.name ?? peerName);
 	const received = direction === "received";
 	const canOpen = host?.openBotDm !== undefined && selfId !== undefined && selfId.length > 0 && peerId.length > 0;

@@ -10,7 +10,7 @@ import type { ToolSession } from "../tools";
 import type { JsStatusEvent } from "./js/shared/types";
 
 /** Synthetic bridge name reserved for the `budget` helper across both runtimes. */
-export const EVAL_BUDGET_BRIDGE_NAME = "__budget__";
+export { EVAL_BUDGET_BRIDGE_NAME } from "./bridge-names";
 
 export interface EvalBudgetBridgeOptions {
 	session: ToolSession;
