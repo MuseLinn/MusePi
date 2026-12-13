@@ -4817,6 +4817,7 @@ button.gui-group-detail-member:hover {
 	width: min(380px, 92vw);
 	max-height: min(82vh, 620px);
 	overflow-y: auto;
+	overflow-x: clip;
 	padding: var(--gui-space-3);
 	/* Solid card surface over the shared glass shell: the pane behind must
 	 * not show through the tile grid (the frosted menu material alone read
