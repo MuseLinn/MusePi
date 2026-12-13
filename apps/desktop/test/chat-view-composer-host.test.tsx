@@ -135,8 +135,8 @@ describe("ChatView composer host", () => {
 		expect(host.querySelector("[data-agent-role]")?.getAttribute("data-agent-role")).toBe("bot");
 		// Workbench-only chrome must not flash: Canvas switcher and the
 		// session-info toggle have no seat in the bot lane.
-		expect(host.querySelector(".gui-surface-mode")).toBeNull();
-		expect(host.querySelector(".gui-chat-info-toggle")).toBeNull();
+		expect(host.querySelector(".gui-surface-mode") === null).toBe(true);
+		expect(host.querySelector(".gui-chat-info-toggle") === null).toBe(true);
 
 		await act(async () => root.unmount());
 		host.remove();
@@ -155,7 +155,7 @@ describe("ChatView composer host", () => {
 		// first frame is the workbench. Seeded bot opens must not regress
 		// into this state (previous test).
 		expect(host.querySelector("[data-agent-role]")?.getAttribute("data-agent-role")).toBe("coder");
-		expect(host.querySelector(".gui-surface-mode")).not.toBeNull();
+		expect(host.querySelector(".gui-surface-mode") !== null).toBe(true);
 
 		await act(async () => root.unmount());
 		host.remove();
