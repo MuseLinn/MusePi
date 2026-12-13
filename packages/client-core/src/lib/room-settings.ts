@@ -103,13 +103,14 @@ export function roomDisplayName(
 	viewerBotId?: string | null,
 ): string {
 	const nameOf = (id: string): string => members.find(member => member.id === id)?.name ?? id;
-	const joined = room.memberIds.map(nameOf).join("、");
-	if (room.dm === true && room.memberIds.length === 2) {
-		if (viewerBotId && room.memberIds.includes(viewerBotId)) {
-			const other = room.memberIds.find(id => id !== viewerBotId)!;
+	const memberIds = room.memberIds ?? [];
+	const joined = memberIds.map(nameOf).join("、");
+	if (room.dm === true && memberIds.length === 2) {
+		if (viewerBotId && memberIds.includes(viewerBotId)) {
+			const other = memberIds.find(id => id !== viewerBotId)!;
 			return `${t("agents.directMessageSelf")} ↔ ${nameOf(other)}`;
 		}
-		return joined || room.name.trim();
+		return joined || (room.name ?? "").trim();
 	}
-	return room.name.trim() || joined;
+	return (room.name ?? "").trim() || joined;
 }

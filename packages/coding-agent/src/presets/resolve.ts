@@ -368,7 +368,7 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 		runtimeContext: false,
 		plugins: [{ name: "musepi-preset-chat" }],
 		settings: {
-			// DSH chat-preset parity (web-app/presets/chat.patch.yml): a chat is
+			// Chat preset contract: a chat is
 			// defined by what it removes from the workspace slate, but it keeps
 			// the web and compaction a long conversation needs. The keep-set is
 			// the shell, the one tool a heads-down conversation can need (ask)
@@ -446,7 +446,7 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 		id: "ptc",
 		label: "PTC",
 		description: "程序化工具调用模式:全部工具只经 run_code 脚本入口调用(全量工具面)",
-		// dsh ptc parity (web-app/presets/ptc.patch.yml, order 3): the full
+		// PTC contract: the full
 		// standard slate with the tool registry root swapped for the
 		// run_code entrypoint — every tool is reached only from inside a
 		// script. MusePi's assembly bridge reads this template setting at
@@ -461,14 +461,14 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 		id: "minimal",
 		label: "Minimal",
 		description: "极简模式:一句话 persona + 只读看图 + 持久终端 + 压缩(无运行时上下文)",
-		// dsh minimal parity (web-app/presets/minimal.patch.yml, order 4): a
+		// Minimal contract: a
 		// complete one-line persona, no runtime context, tool-fs narrowed to
 		// readImage only (read/write/edit off), compaction on, and the
 		// persistent terminal group as the only shell surface. The narrowing
 		// rides the same tools.disabled denylist override chat uses, with a
 		// SMALLER keep-set: the image reader and the terminal family survive
 		// (bash included — the persistent shell's non-PTY sibling); glob/grep
-		// (fs-search) do not exist in dsh minimal and stay denied here too.
+		// (fs-search) are absent from the minimal slate and stay denied here too.
 		promptComplete: true,
 		runtimeContext: false,
 		plugins: [{ name: "musepi-preset-minimal" }],
@@ -1399,7 +1399,7 @@ export const LEGACY_TEMPLATES: Record<number, Record<string, ModeDefinition>> = 
 			runtimeContext: false,
 			plugins: [{ name: "musepi-preset-chat" }],
 			settings: {
-				// DSH chat-preset parity (web-app/presets/chat.patch.yml): a chat is
+				// Chat preset contract: a chat is
 				// defined by what it removes from the workspace slate, but it keeps
 				// the web and compaction a long conversation needs. The keep-set is
 				// the shell, the one tool a heads-down conversation can need (ask)
@@ -1477,14 +1477,14 @@ export const LEGACY_TEMPLATES: Record<number, Record<string, ModeDefinition>> = 
 			id: "minimal",
 			label: "Minimal",
 			description: "极简模式:一句话 persona + 只读看图 + 持久终端 + 压缩(无运行时上下文)",
-			// dsh minimal parity (web-app/presets/minimal.patch.yml, order 4): a
+			// Minimal contract: a
 			// complete one-line persona, no runtime context, tool-fs narrowed to
 			// readImage only (read/write/edit off), compaction on, and the
 			// persistent terminal group as the only shell surface. The narrowing
 			// rides the same tools.disabled denylist override chat uses, with a
 			// SMALLER keep-set: the image reader and the terminal family survive
 			// (bash included — the persistent shell's non-PTY sibling); glob/grep
-			// (fs-search) do not exist in dsh minimal and stay denied here too.
+			// (fs-search) are absent from the minimal slate and stay denied here too.
 			promptComplete: true,
 			runtimeContext: false,
 			plugins: [{ name: "musepi-preset-minimal" }],

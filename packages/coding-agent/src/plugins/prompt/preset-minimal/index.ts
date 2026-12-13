@@ -1,6 +1,6 @@
 /**
- * The minimal preset's persona, owned by its own plugin package (dsh
- * `minimal` preset parity: one complete persona line, no runtime context).
+ * The minimal preset's persona, owned by its own plugin package (the
+ * minimal preset contract: one complete persona line, no runtime context).
  *
  * The preset declares this package as a composition row; mounting the row
  * is what registers the section. Unmounting the preset removes it with the
