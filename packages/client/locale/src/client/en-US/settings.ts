@@ -1211,6 +1211,7 @@ export const settings = {
 	"settings.scheduledWatchUrl": "URL (https only, no credentials)",
 	"settings.scheduledWatchUrlPlaceholder": "https://example.com/health",
 	"settings.scheduledEveryMinutes": "Check every (minutes)",
+	"settings.scheduledWatchChecksEvery": "checks every {minutes} min",
 	"settings.scheduledTriggerRemove": "Remove trigger",
 	"settings.scheduledTriggersInvalid":
 		"At least one valid trigger is required: complete the schedule, or fill in the watch path, command or URL.",

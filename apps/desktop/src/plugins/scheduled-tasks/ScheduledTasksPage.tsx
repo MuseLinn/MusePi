@@ -1458,7 +1458,7 @@ export function CronEditor({
 												<span className="gui-cron-trigger-summary">
 													{trigger.kind === "schedule"
 														? scheduleLabel(trigger.schedule)
-														: `${watchTriggerLabel(trigger.watch)} · ${trigger.everyMinutes}m`}
+														: `${watchTriggerLabel(trigger.watch)} · ${t("settings.scheduledWatchChecksEvery", { minutes: String(trigger.everyMinutes) })}`}
 												</span>
 											</button>
 											<button
