@@ -145,7 +145,7 @@ cp "$natives_pkg_backup" "$ROOT_DIR/packages/natives/package.json"
 #    prepack build and tarball file list stay release-safe. Its own private
 #    sub-packages travel with it: `client-core` declares them as `workspace:*`,
 #    which a tarball install cannot resolve and npm has never published.
-for pkg in utils wire hashline catalog ai mnemopi snapcompact agent tui stats client-core musepi-type collab-proto sdk tool-select; do
+for pkg in utils wire hashline catalog ai mnemopi snapcompact agent tui stats client-core musepi-type collab-proto sdk tool-select sandbox sandbox-local sandbox-policy sandbox-windows-acl win32-process; do
    (
       cd "$ROOT_DIR/packages/$pkg"
       bun pm pack --destination "$TARBALL_DIR" --quiet >/dev/null
@@ -222,6 +222,11 @@ client_status_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-status-*.tgz)"
 client_theme_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-theme-*.tgz)"
 client_motion_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-motion-*.tgz)"
 client_session_info_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-session-info-*.tgz)"
+sandbox_tgz="$(find_tarball "$TARBALL_DIR"/musepi-sandbox-[0-9]*.tgz)"
+sandbox_local_tgz="$(find_tarball "$TARBALL_DIR"/musepi-sandbox-local-*.tgz)"
+sandbox_policy_tgz="$(find_tarball "$TARBALL_DIR"/musepi-sandbox-policy-*.tgz)"
+sandbox_windows_acl_tgz="$(find_tarball "$TARBALL_DIR"/musepi-sandbox-windows-acl-*.tgz)"
+win32_process_tgz="$(find_tarball "$TARBALL_DIR"/musepi-win32-process-*.tgz)"
 
 TARBALL_APP_DIR="$WORK_DIR/tarball-install"
 mkdir -p "$TARBALL_APP_DIR"
@@ -276,12 +281,17 @@ mkdir -p "$TARBALL_APP_DIR"
 			'@musepi/musepi-type': '$musepi_type_tgz',
 			'@musepi/collab-proto': '$collab_proto_tgz',
 			'@musepi/sdk': '$sdk_tgz',
-			'@musepi/pi-tool-select': '$tool_select_tgz'
+			'@musepi/pi-tool-select': '$tool_select_tgz',
+			'@musepi/sandbox': '$sandbox_tgz',
+			'@musepi/sandbox-local': '$sandbox_local_tgz',
+			'@musepi/sandbox-policy': '$sandbox_policy_tgz',
+			'@musepi/sandbox-windows-acl': '$sandbox_windows_acl_tgz',
+			'@musepi/win32-process': '$win32_process_tgz'
 		};
 		require('fs').writeFileSync('package.json', JSON.stringify(pkg, null, 2));
 	"
 
-   bun add "$utils_tgz" "$wire_tgz" "$natives_tgz" "$hashline_tgz" "$catalog_tgz" "$ai_tgz" "$mnemopi_tgz" "$snapcompact_tgz" "$agent_tgz" "$tui_tgz" "$stats_tgz" "$coding_agent_tgz" "$desktop_web_tgz" "$client_primitives_tgz" "$client_locale_tgz" "$client_market_tgz" "$client_markdown_tgz" "$client_agents_tgz" "$client_brand_tgz" "$client_charts_tgz" "$client_commands_tgz" "$client_composer_tgz" "$client_connection_tgz" "$client_conversation_tgz" "$client_layout_tgz" "$client_panel_tgz" "$client_seasonal_tgz" "$client_settings_tgz" "$client_settings_form_tgz" "$client_settings_migration_tgz" "$client_settings_shortcuts_tgz" "$client_shell_tgz" "$client_sidebar_tgz" "$client_slots_tgz" "$client_status_tgz" "$client_theme_tgz" "$client_motion_tgz" "$client_session_info_tgz" "$musepi_type_tgz" "$collab_proto_tgz" "$sdk_tgz" "$tool_select_tgz"
+   bun add "$utils_tgz" "$wire_tgz" "$natives_tgz" "$hashline_tgz" "$catalog_tgz" "$ai_tgz" "$mnemopi_tgz" "$snapcompact_tgz" "$agent_tgz" "$tui_tgz" "$stats_tgz" "$coding_agent_tgz" "$desktop_web_tgz" "$client_primitives_tgz" "$client_locale_tgz" "$client_market_tgz" "$client_markdown_tgz" "$client_agents_tgz" "$client_brand_tgz" "$client_charts_tgz" "$client_commands_tgz" "$client_composer_tgz" "$client_connection_tgz" "$client_conversation_tgz" "$client_layout_tgz" "$client_panel_tgz" "$client_seasonal_tgz" "$client_settings_tgz" "$client_settings_form_tgz" "$client_settings_migration_tgz" "$client_settings_shortcuts_tgz" "$client_shell_tgz" "$client_sidebar_tgz" "$client_slots_tgz" "$client_status_tgz" "$client_theme_tgz" "$client_motion_tgz" "$client_session_info_tgz" "$musepi_type_tgz" "$collab_proto_tgz" "$sdk_tgz" "$tool_select_tgz" "$sandbox_tgz" "$sandbox_local_tgz" "$sandbox_policy_tgz" "$sandbox_windows_acl_tgz" "$win32_process_tgz"
    # The platform leaf must arrive through the core's optionalDependencies +
    # override, not as a direct dependency — assert it landed before smoking so a
    # resolution regression is distinguishable from a runtime loader bug.
