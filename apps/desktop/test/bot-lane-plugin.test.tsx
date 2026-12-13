@@ -21,6 +21,7 @@ import BotLanePanel, {
 	botFaceSignals,
 	botFaceState,
 	createBot,
+	dropHiddenChange,
 	dropPinChange,
 	duplicateBot,
 	exportFileName,
@@ -980,6 +981,12 @@ describe("drag drops", () => {
 		expect(dropPinChange("tiles", { main: true, pinned: false })).toBe(true);
 		expect(dropPinChange("list", { main: true, pinned: true })).toBe(false);
 	});
+
+	it("hides on drop only for a bot that can be hidden (never the main bot)", () => {
+		expect(dropHiddenChange({})).toBe(true);
+		expect(dropHiddenChange({ main: true })).toBeNull();
+		expect(dropHiddenChange({ hidden: true })).toBeNull();
+	});
 });
 
 describe("BotLanePanel main bot landing", () => {
@@ -1033,6 +1040,118 @@ describe("bot chat role seeding", () => {
 		const sessionId = await startBotChat(rpc as never, "bot-1");
 		expect(sessionId).toBe("s-seed-1");
 		expect(peekAgentRoleSeed("s-seed-1")).toEqual({ id: "bot", ownerId: "bot-1" });
+	});
+});
+
+describe("BotLanePanel row menu actions", () => {
+	const SEEDED_KEY = "musepi-bot-seen:marvin";
+
+	function menuRpc(rows: ReturnType<typeof fullIdentity>[]) {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.list") return rows;
+				if (method === "session.create") return { sessionId: "sess-42" };
+				if (method === "bot.get") return rows[0];
+				if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+				return { ok: true };
+			},
+		};
+		return { rpc, calls };
+	}
+
+	async function openMenu(container: HTMLElement, botId: string): Promise<void> {
+		await click(container.querySelector<HTMLElement>(`[data-bot-id='${botId}'] [data-bot-action='more']`)!);
+		await flush(4);
+	}
+
+	it("marks unread/read locally from the menu, and opening clears it", async () => {
+		localStorage.removeItem(SEEDED_KEY);
+		localStorage.setItem("musepi-bot-seen:marvin", "10000");
+		const row = fullIdentity({
+			id: "marvin",
+			currentSessionId: "sess-42",
+			activity: { text: "latest reply", working: false, updatedAt: 9_999 },
+		});
+		const { rpc } = menuRpc([row]);
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		// Read (seen past the last reply): no dot, and the menu offers unread.
+		expect(container.querySelector(".gui-bot-row-unread") === null).toBe(true);
+		await chooseMenuAction(container, "marvin", "menu-unread");
+		expect(container.querySelector(".gui-bot-row-unread") !== null).toBe(true);
+		expect(localStorage.getItem(SEEDED_KEY)).toBeNull();
+
+		// The pair: an unread row's menu offers read instead.
+		await chooseMenuAction(container, "marvin", "menu-read");
+		expect(container.querySelector(".gui-bot-row-unread") === null).toBe(true);
+		expect(Number(localStorage.getItem(SEEDED_KEY))).toBeGreaterThan(9_999);
+		localStorage.removeItem(SEEDED_KEY);
+	});
+
+	it("opens the mini window for the row's session and copies its id", async () => {
+		const opened: Array<string | undefined> = [];
+		const copied: string[] = [];
+		(window as unknown as { electronAPI?: unknown }).electronAPI = {
+			openMiniChat: async (sessionId?: string) => {
+				opened.push(sessionId);
+				return true;
+			},
+			copyText: async (text: string) => {
+				copied.push(text);
+				return true;
+			},
+		};
+		try {
+			const row = fullIdentity({ id: "marvin", currentSessionId: "sess-42" });
+			const { rpc } = menuRpc([row]);
+			const container = await mount(<BotLanePanel rpc={rpc as never} />);
+			await chooseMenuAction(container, "marvin", "menu-mini");
+			expect(opened).toEqual(["sess-42"]);
+			await chooseMenuAction(container, "marvin", "menu-copy-session");
+			expect(copied).toEqual(["sess-42"]);
+		} finally {
+			delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+		}
+	});
+
+	it("offers neither mini nor copy on a row with no session", async () => {
+		const row = fullIdentity({ id: "marvin", currentSessionId: undefined });
+		const { rpc } = menuRpc([row]);
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		await openMenu(container, "marvin");
+		expect(document.querySelector("[data-bot-action='menu-mini']") === null).toBe(true);
+		expect(document.querySelector("[data-bot-action='menu-copy-session']") === null).toBe(true);
+	});
+
+	it("the main bot's menu replaces the mark with a chosen other bot; pins untouched", async () => {
+		const chief = fullIdentity({ id: "chief", name: "Chief", main: true, pinned: true });
+		const heir = fullIdentity({ id: "heir", name: "Heir", pinned: false });
+		const { rpc, calls } = menuRpc([chief, heir]);
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		// Chief is a tile; its menu opens from the tile's context menu path via
+		// the row list entry seeded by selection — use the row verb on heir's
+		// row first to prove the non-main form, then chief's tile context menu.
+		await openMenu(container, "heir");
+		expect(document.querySelector("[data-bot-action='menu-main']") !== null).toBe(true);
+		expect(document.querySelector("[data-bot-action='menu-replace-main']") === null).toBe(true);
+		// Toggle the heir menu closed before opening the chief's.
+		await click(container.querySelector<HTMLElement>("[data-bot-id='heir'] [data-bot-action='more']")!);
+		await flush(2);
+		const chiefTile = container.querySelector<HTMLElement>("[data-bot-id='chief']")!;
+		await act(async () => {
+			chiefTile.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+		});
+		await flush(4);
+		const replace = document.querySelector<HTMLElement>("[data-bot-action='menu-replace-main']");
+		expect(replace !== null).toBe(true);
+		expect(replace?.getAttribute("data-bot-replace-target")).toBe("heir");
+		expect(document.querySelector("[data-bot-action='menu-main']") === null).toBe(true);
+		await click(replace!);
+		// Exactly one promotion write, no pin writes on either side.
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
+			{ method: "bot.flags", params: { id: "heir", main: true } },
+		]);
 	});
 });
 
@@ -1130,6 +1249,87 @@ describe("BotLanePanel drag", () => {
 		const row = listZone.querySelector<HTMLElement>("[data-bot-id='chief']");
 		expect(row !== null).toBe(true);
 		expect(row?.querySelector(".gui-bot-row-main") !== null).toBe(true);
+	});
+
+	it("dropping on the hidden zone hides the bot; the main bot never arms it", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return method === "bot.list"
+					? [fullIdentity({ id: "chief", main: true, pinned: true }), fullIdentity({ id: "a", pinned: false })]
+					: { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const hiddenZone = container.querySelector<HTMLElement>("[data-bot-zone='hidden']")!;
+		expect(hiddenZone !== null).toBe(true);
+		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--armed")).toBe(false);
+
+		// Dragging the main bot: the zone stays unarmed and refuses the drop.
+		const chiefTile = container.querySelector<HTMLElement>("[data-bot-zone='tiles'] [data-bot-id='chief']")!;
+		const mainDrag = transfer();
+		await act(async () => chiefTile.dispatchEvent(drag("dragstart", mainDrag)));
+		await flush(2);
+		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--armed")).toBe(false);
+		await act(async () => hiddenZone.dispatchEvent(drag("drop", mainDrag)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([]);
+
+		// Dragging a plain row: the zone arms, and the drop lands the hidden flag.
+		const row = container.querySelector<HTMLElement>("[data-bot-zone='list'] [data-bot-id='a']")!;
+		const into = transfer();
+		await act(async () => row.dispatchEvent(drag("dragstart", into)));
+		await flush(2);
+		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--armed")).toBe(true);
+		await act(async () => hiddenZone.dispatchEvent(drag("drop", into)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
+			{ method: "bot.flags", params: { id: "a", hidden: true } },
+		]);
+		// The row leaves the plain list at once (search still finds it).
+		expect(container.querySelector("[data-bot-zone='list'] [data-bot-id='a']") === null).toBe(true);
+	});
+
+	it("settled tile hover shows the preview card after 350ms, never during a drag", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list"
+					? [
+							fullIdentity({
+								id: "a",
+								pinned: true,
+								activity: { text: "latest reply text", working: false, updatedAt: 5 },
+							}),
+							fullIdentity({ id: "b", pinned: true, activity: null }),
+						]
+					: { ok: true },
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const tileA = container.querySelector<HTMLElement>("[data-bot-tile='pinned'][data-bot-id='a']")!;
+		await act(async () => {
+			tileA.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+		});
+		await flush(2);
+		expect(container.querySelector("[data-bot-tile-preview]") === null).toBe(true);
+		await flush(40);
+		const preview = container.querySelector<HTMLElement>("[data-bot-tile-preview]");
+		expect(preview !== null).toBe(true);
+		expect(preview?.textContent).toContain("latest reply text");
+
+		// Leaving clears it; re-entering and starting a drag never settles one.
+		await act(async () => {
+			tileA.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+		});
+		await flush(2);
+		expect(container.querySelector("[data-bot-tile-preview]") === null).toBe(true);
+		const into = transfer();
+		await act(async () => {
+			tileA.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			tileA.dispatchEvent(drag("dragstart", into));
+		});
+		await flush(40);
+		expect(container.querySelector("[data-bot-tile-preview]") === null).toBe(true);
 	});
 
 	it("keeps the ghost preview until the pin write lands, so the row never re-centres twice", async () => {

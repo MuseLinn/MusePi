@@ -24,7 +24,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { pickFile, saveText } from "../../lib/electron";
+import { copyToClipboard, openMiniChat, pickFile, saveText } from "../../lib/electron";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -232,6 +232,20 @@ export function hasUnreadRoom(
 	return hasUnread(room, store, ROOM_SEEN_PREFIX);
 }
 
+/** Forget the read mark: the bot reads unread again until opened. Local only —
+ *  the seen store is this client's, so no RPC and no other client sees it. */
+function markUnreadSeen(
+	ownerId: string,
+	store: Pick<Storage, "removeItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
+	prefix: string = BOT_SEEN_PREFIX,
+): void {
+	try {
+		store?.removeItem(`${prefix}${ownerId}`);
+	} catch {
+		// Same trade as markSeen: a blocked store just keeps the old mark.
+	}
+}
+
 /** Record that this client has now read the bot. Not exported: the only callers
  *  are this panel's own open paths, and knip reads an unused `export` as a
  *  symbol promised to somebody who never imports it. */
@@ -391,8 +405,9 @@ async function deleteBot(rpc: BotRpc, botId: string): Promise<void> {
  *  mistaken for a bot, and `text/plain` carries no bot id anyway. */
 const BOT_DRAG_TYPE = "application/x-musepi-bot";
 
-/** The two zones a bot can be dropped into. `tiles` pins; `list` unpins. */
-export type BotDropZone = "tiles" | "list";
+/** The three zones a bot can be dropped into. `tiles` pins; `list` unpins;
+ *  `hidden` puts the bot away from the plain list. */
+export type BotDropZone = "tiles" | "list" | "hidden";
 
 /**
  * What dropping a bot into `zone` changes, or `null` when it changes nothing.
@@ -403,10 +418,25 @@ export type BotDropZone = "tiles" | "list";
  * independent of the pin: the main bot drags like any other bot, and a drop
  * only ever changes the pin — never who the lane opens on.
  */
-export function dropPinChange(zone: BotDropZone, bot: Pick<BotRow, "pinned" | "main">): boolean | null {
+export function dropPinChange(
+	zone: Exclude<BotDropZone, "hidden">,
+	bot: Pick<BotRow, "pinned" | "main">,
+): boolean | null {
 	const pinned = bot.pinned === true;
 	if (zone === "tiles") return pinned ? null : true;
 	return pinned ? false : null;
+}
+
+/**
+ * Whether dropping a bot on the hidden zone changes anything. Same
+ * eligibility as the menu's Hide verb: the main bot cannot be hidden (it is
+ * how the lane opens), and an already-hidden bot is already there. Dragging
+ * changes nothing about the active-session filtering — hiding stays a list
+ * preference the search still finds, exactly as the menu verb leaves it.
+ */
+export function dropHiddenChange(bot: Pick<BotRow, "hidden" | "main">): boolean | null {
+	if (bot.main === true || bot.hidden === true) return null;
+	return true;
 }
 
 /** 一个群聊房间，按 `group.list` 的形状。 */
@@ -589,6 +619,19 @@ export default function BotLanePanel({
 	/** The last element entered inside the painted zone. `dragleave` fires on
 	 *  every crossing, so a zone that cleared itself on each one flickered. */
 	const zoneDepthRef = useRef(0);
+	/** Pinned-tile hover preview: the tile a settled hover (350ms) has chosen,
+	 *  or null. The timer lives in a ref so leaving or starting a drag can
+	 *  cancel a pending card before it ever paints. */
+	const [hoverPreviewId, setHoverPreviewId] = useState<string | null>(null);
+	const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const clearHoverPreview = useCallback((): void => {
+		if (hoverTimerRef.current !== undefined) {
+			clearTimeout(hoverTimerRef.current);
+			hoverTimerRef.current = undefined;
+		}
+		setHoverPreviewId(null);
+	}, []);
+	useEffect(() => clearHoverPreview, [clearHoverPreview]);
 	/** The open action menu, one at a time for the whole lane: a row's "…" anchors
 	 *  it, a right-click supplies a point. */
 	const [menu, setMenu] = useState<
@@ -806,6 +849,21 @@ export default function BotLanePanel({
 		},
 		[rpc, busy, onOpenSession],
 	);
+
+	/** Mark one bot read without opening it (the menu's self-read verb). The
+	 *  seen store is localStorage, so this is a write plus a tick, nothing on
+	 *  the wire — every other client keeps its own mark. */
+	const markBotRead = useCallback((target: BotRow): void => {
+		markSeen(target.id);
+		setSeenTick(tick => tick + 1);
+	}, []);
+
+	/** Mark one bot unread again: forget this client's read mark. Opening the
+	 *  bot clears it through the usual markSeen path, so the pair is symmetric. */
+	const markBotUnread = useCallback((target: BotRow): void => {
+		markUnreadSeen(target.id);
+		setSeenTick(tick => tick + 1);
+	}, []);
 
 	const rename = useCallback(
 		async (target: BotRow): Promise<void> => {
@@ -1221,6 +1279,9 @@ export default function BotLanePanel({
 			return {
 				draggable: true,
 				onDragStart: (event: DragEvent<HTMLElement>) => {
+					// A drag never carries a hover card: starting one dismisses any
+					// settled preview and cancels a pending timer.
+					clearHoverPreview();
 					event.dataTransfer.effectAllowed = "move";
 					event.dataTransfer.setData(BOT_DRAG_TYPE, bot.id);
 					// The cursor carries the FACE, not the whole row: the row's own
@@ -1246,7 +1307,7 @@ export default function BotLanePanel({
 				},
 			};
 		},
-		[rpc, busy],
+		[rpc, busy, clearHoverPreview],
 	);
 
 	const zoneProps = useCallback(
@@ -1260,7 +1321,8 @@ export default function BotLanePanel({
 				if (id === null) return null;
 				if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return null;
 				const bot = (bots ?? []).find(candidate => candidate.id === id);
-				if (!bot || dropPinChange(zone, bot) === null) return null;
+				if (!bot) return null;
+				if (zone === "hidden" ? dropHiddenChange(bot) === null : dropPinChange(zone, bot) === null) return null;
 				return bot;
 			};
 			return {
@@ -1308,6 +1370,12 @@ export default function BotLanePanel({
 					setDraggingId(null);
 					if (!bot) return;
 					event.preventDefault();
+					if (zone === "hidden") {
+						// The menu's Hide verb, same write: the bot leaves the plain
+						// list at once and stays findable through search.
+						void hide(bot, true);
+						return;
+					}
 					const pinned = dropPinChange(zone, bot);
 					if (pinned === null) return;
 					// Keep the preview alive past `dragend` until the write commits
@@ -1318,7 +1386,7 @@ export default function BotLanePanel({
 				},
 			};
 		},
-		[bots, dropZone, setPinned],
+		[bots, dropZone, setPinned, hide],
 	);
 
 	/**
@@ -1650,6 +1718,7 @@ export default function BotLanePanel({
 		const drag = dragId === null ? null : ((bots ?? []).find(bot => bot.id === dragId) ?? null);
 		const canPin = drag !== null && dropPinChange("tiles", drag) !== null;
 		const canUnpin = drag !== null && dropPinChange("list", drag) !== null;
+		const canHide = drag !== null && dropHiddenChange(drag) !== null;
 		// Rows the tile grid occupies, the ghost included. This is the
 		// HeightMorph key below: counted WITH the ghost, a drop does not change
 		// it (the ghost becomes the tile in the same cell), so the morph runs
@@ -1703,6 +1772,14 @@ export default function BotLanePanel({
 								aria-label={bot.main === true ? `${bot.name} · ${t("agents.botsMain")}` : bot.name}
 								aria-current={bot.id === selectedId ? "true" : undefined}
 								{...dragProps(bot)}
+								onMouseEnter={() => {
+									// Settled-hover preview: 350ms of stillness earns the
+									// card; moving off or starting a drag cancels it.
+									if (draggingRef.current !== null) return;
+									if (hoverTimerRef.current !== undefined) clearTimeout(hoverTimerRef.current);
+									hoverTimerRef.current = setTimeout(() => setHoverPreviewId(bot.id), 350);
+								}}
+								onMouseLeave={() => clearHoverPreview()}
 								onClick={() => {
 									setSelectedId(bot.id);
 									void openBot(bot);
@@ -1766,6 +1843,27 @@ export default function BotLanePanel({
 								 *  pin star uses. */}
 								{unread.has(bot.id) ? (
 									<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
+								) : null}
+								{/* Settled-hover preview: name plus the latest activity
+								 *  text the row already carries (no extra read), falling
+								 *  back to a status word when the bot has not spoken. */}
+								{hoverPreviewId === bot.id ? (
+									<span className="gui-bot-tile-preview" data-bot-tile-preview="" role="tooltip">
+										<span className="gui-bot-tile-preview-name">{bot.name}</span>
+										{bot.activity?.text?.trim() ? (
+											<span className="gui-bot-tile-preview-text">{bot.activity.text}</span>
+										) : (
+											<span className="gui-bot-tile-preview-status">
+												{bot.activity?.working === true
+													? t("agents.botsWorking")
+													: unread.has(bot.id)
+														? t("agents.botsUnread")
+														: bot.main === true
+															? t("agents.botsMain")
+															: (bot.title?.trim() ?? "")}
+											</span>
+										)}
+									</span>
 								) : null}
 							</button>
 						))}
@@ -2071,6 +2169,16 @@ export default function BotLanePanel({
 									</div>
 								))(item.bot),
 					)}
+				</div>
+				{/* The hide zone: always mounted (a drop target appearing mid-gesture
+				 *  would move under the pointer), visible only while a hideable bot
+				 *  is in flight — the main bot never arms it. */}
+				<div
+					className={`gui-bot-drop-hidden${canHide ? " gui-bot-drop-hidden--armed" : ""}${dropZone === "hidden" ? " gui-bot-drop-hidden--over" : ""}`}
+					data-bot-zone="hidden"
+					{...zoneProps("hidden")}
+				>
+					{canHide ? t("agents.botsDropToHide") : null}
 				</div>
 			</>
 		);
@@ -2485,18 +2593,115 @@ export default function BotLanePanel({
 								>
 									{menuBot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
 								</button>
-								<button
-									type="button"
-									className="gui-menu-item"
-									data-bot-action="menu-main"
-									onClick={() => {
-										const target = menuBot;
-										setMenu(null);
-										void setMain(target, target.main !== true);
-									}}
-								>
-									{menuBot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
-								</button>
+								{menuBot.main === true ? (
+									/* Replace, not unset: the floor keeps one main bot, so the
+									 *  current main hands the mark to a chosen other bot in one
+									 *  promotion (the store sweeps this one off; pin states on
+									 *  both sides are untouched — main and pin are independent). */
+									(bots ?? []).filter(bot => bot.id !== menuBot.id).length > 0 ? (
+										<>
+											<div className="gui-bot-menu-sep" />
+											{(bots ?? [])
+												.filter(bot => bot.id !== menuBot.id)
+												.map(candidate => (
+													<button
+														key={candidate.id}
+														type="button"
+														className="gui-menu-item"
+														data-bot-action="menu-replace-main"
+														data-bot-replace-target={candidate.id}
+														onClick={() => {
+															setMenu(null);
+															void setMain(candidate, true);
+														}}
+													>
+														{t("agents.botsReplaceMainWith", { name: candidate.name })}
+													</button>
+												))}
+										</>
+									) : null
+								) : (
+									<button
+										type="button"
+										className="gui-menu-item"
+										data-bot-action="menu-main"
+										onClick={() => {
+											const target = menuBot;
+											setMenu(null);
+											void setMain(target, true);
+										}}
+									>
+										{t("agents.botsSetMain")}
+									</button>
+								)}
+								{unread.has(menuBot.id) ? (
+									<button
+										type="button"
+										className="gui-menu-item"
+										data-bot-action="menu-read"
+										onClick={() => {
+											const target = menuBot;
+											setMenu(null);
+											markBotRead(target);
+										}}
+									>
+										{t("agents.botsMarkRead")}
+									</button>
+								) : (
+									<button
+										type="button"
+										className="gui-menu-item"
+										data-bot-action="menu-unread"
+										onClick={() => {
+											const target = menuBot;
+											setMenu(null);
+											markBotUnread(target);
+										}}
+									>
+										{t("agents.botsMarkUnread")}
+									</button>
+								)}
+								{menuBot.currentSessionId ? (
+									<>
+										<button
+											type="button"
+											className="gui-menu-item"
+											data-bot-action="menu-mini"
+											onClick={() => {
+												const target = menuBot;
+												setMenu(null);
+												const sessionId = target.currentSessionId;
+												if (!sessionId) return;
+												void openMiniChat(sessionId).then(ok => {
+													if (!ok) void openBot(target);
+												});
+											}}
+										>
+											{t("general.openMiniChat")}
+										</button>
+										<button
+											type="button"
+											className="gui-menu-item"
+											data-bot-action="menu-copy-session"
+											onClick={() => {
+												const target = menuBot;
+												setMenu(null);
+												const sessionId = target.currentSessionId;
+												if (!sessionId) return;
+												void copyToClipboard(sessionId).then(ok => {
+													pushActionToast({
+														kind: ok ? "success" : "error",
+														message: ok
+															? t("agents.botsConversationIdCopied")
+															: t("agents.botsCopyConversationIdFailed"),
+													});
+												});
+											}}
+										>
+											{t("agents.botsCopyConversationId")}
+										</button>
+									</>
+								) : null}
 								{/* Placement actions stay together — the same pair the settings
 								 *  dialog groups under "In the list". The main bot offers no
 								 *  hide: it is how the lane opens. */}
