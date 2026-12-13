@@ -965,8 +965,13 @@ async function runPhase1(options: MemoryStartupOptions): Promise<void> {
 		// Availability is a synchronous side-effect-free probe here: resolving
 		// the real key refreshes OAuth tokens over the network, and startup
 		// must not pay that (or block resume on it) when no auth is configured
-		// — or when there turns out to be no claimed work below.
-		if (!modelRegistry.hasConfiguredAuth(phase1Model)) {
+		// — or when there turns out to be no claimed work below. Registries
+		// without the probe (test doubles) fall back to key resolution.
+		const hasAuth =
+			typeof modelRegistry.hasConfiguredAuth === "function"
+				? modelRegistry.hasConfiguredAuth(phase1Model)
+				: (await modelRegistry.getApiKey(phase1Model, session.sessionId)) != null;
+		if (!hasAuth) {
 			logger.debug("Phase1 skipped: no configured auth for phase1 model", {
 				provider: phase1Model.provider,
 				model: phase1Model.id,

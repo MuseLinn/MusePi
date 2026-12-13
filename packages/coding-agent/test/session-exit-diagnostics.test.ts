@@ -561,7 +561,10 @@ describe("session exit diagnostics", () => {
 
 		it("flushes subscriber intent before a synchronous side effect and emits start once", async () => {
 			const scenario = await runScenario();
-			expect(scenario.order).toEqual(["start", "flush", "execute"]);
+			// Flush lands before the emit: the daemon subscriber reuses the seq
+			// the intent append assigns; emitting first raced the flush and
+			// journaled every start twice (session-write-paths pins that).
+			expect(scenario.order).toEqual(["flush", "start", "execute"]);
 			expect(scenario.startCount).toBe(1);
 			expect(scenario.records.map(record => record.event.type)).toEqual(["tool_execution_start"]);
 			const assistantIndex = scenario.entries.findIndex(
@@ -637,7 +640,7 @@ describe("session exit diagnostics", () => {
 						return tool;
 					},
 				});
-				expect(scenario.order).toEqual(["start", "flush", "execute"]);
+				expect(scenario.order).toEqual(["flush", "start", "execute"]);
 			});
 		}
 
@@ -667,7 +670,7 @@ describe("session exit diagnostics", () => {
 
 		it("keeps the durable barrier for raw LSP requests", async () => {
 			const scenario = await lspScenario("request");
-			expect(scenario.order).toEqual(["start", "flush", "execute"]);
+			expect(scenario.order).toEqual(["flush", "start", "execute"]);
 		});
 
 		it("fails closed when the durable flush rejects", async () => {

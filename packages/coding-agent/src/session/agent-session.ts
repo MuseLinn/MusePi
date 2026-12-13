@@ -3718,12 +3718,17 @@ export class AgentSession {
 			// appending a second record. Emitting first (fire-and-forget)
 			// raced the flush and duplicated every journaled start.
 			await this.#flushDurableToolIntent?.(event);
-			void this.#emitSessionEvent(event).catch(error => {
+			// Awaited (not fire-and-forget): subscriber fan-out is async behind
+			// the extension emit + FIFO gate, so voiding it let the tool execute
+			// before any subscriber saw the start. Errors still only warn.
+			try {
+				await this.#emitSessionEvent(event);
+			} catch (error) {
 				logger.warn("Failed to emit durable tool execution start", {
 					toolCallId: ctx.toolCall.id,
 					error: String(error),
 				});
-			});
+			}
 			emissionStarted = true;
 		} catch (error) {
 			if (!emissionStarted) this.#durableToolIntentIds.delete(ctx.toolCall.id);

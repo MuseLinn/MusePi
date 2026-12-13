@@ -384,7 +384,15 @@ describe.skipIf(!hasPtyHarness)("interactive startup changelog PTY smoke", () =>
 				// init, well inside 20s. Assertions are unchanged — only the
 				// kill window grows to cover cold import latency.
 				const proc = Bun.spawn(
-					["timeout", "20s", "script", "-q", "-c", `${JSON.stringify(bunExecutable)} ${JSON.stringify(cliEntry)}`, "/dev/null"],
+					[
+						"timeout",
+						"20s",
+						"script",
+						"-q",
+						"-c",
+						`${JSON.stringify(bunExecutable)} ${JSON.stringify(cliEntry)}`,
+						"/dev/null",
+					],
 					{
 						cwd: repoRoot,
 						stdout: "pipe",
