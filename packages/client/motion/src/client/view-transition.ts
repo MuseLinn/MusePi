@@ -46,7 +46,7 @@ export function clipPathForAnchor(anchor: SurfaceClipRect, surface: SurfaceClipR
 	const top = Math.max(0, anchor.top - surface.top);
 	const right = Math.max(0, surface.right - anchor.right);
 	const bottom = Math.max(0, surface.bottom - anchor.bottom);
-	const left = Math.max(0, surface.left - anchor.left);
+	const left = Math.max(0, anchor.left - surface.left);
 	return `inset(${top}px ${right}px ${bottom}px ${left}px round ${radius}px)`;
 }
 

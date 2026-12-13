@@ -26,6 +26,7 @@ import { globRenderer } from "./tools/glob";
 import { goalRenderer } from "./tools/goal";
 import { grepRenderer } from "./tools/grep";
 import { inspectImageRenderer } from "./tools/inspect-image";
+import { ircRenderer } from "./tools/irc";
 import { jobRenderer } from "./tools/job";
 import { knowledgeRenderer } from "./tools/knowledge";
 import { lspRenderer } from "./tools/lsp";
@@ -117,6 +118,9 @@ const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
 	send_message: peerToolRenderer,
 	list_agents: peerToolRenderer,
 	check_inbox: peerToolRenderer,
+	// Hub-era name: transcripts recorded before the peer split carry
+	// `irc` with an explicit `op`; the messaging renderer reads that shape.
+	irc: ircRenderer,
 	// The bot team's verbs, one card: discovery, creation, group posting and
 	// the private message/profile pair that predates them.
 	manage_bot_profile: botTeamRenderer,
@@ -148,6 +152,12 @@ const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
 	job_list: jobRenderer,
 	job_kill: jobRenderer,
 	job_output: jobRenderer,
+	// Hub-era names (job.tsx aliases): recorded calls carry `op`/`poll`/
+	// `cancel` arg shapes the renderer still reads.
+	job: jobRenderer,
+	await: jobRenderer,
+	poll: jobRenderer,
+	cancel_job: jobRenderer,
 	// Process supervision is generic by design: its details are launch-shaped, not
 	// messaging-shaped.
 	process: genericRenderer,

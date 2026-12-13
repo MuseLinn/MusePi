@@ -1,10 +1,43 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { SessionEntry } from "@musepi/pi-wire";
-import * as reactVirtual from "@tanstack/react-virtual";
-import { renderToStaticMarkup } from "react-dom/server";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import "./transcript-dom-shim";
-import * as scrollAnchor from "../src/components/transcript/scroll-anchor";
 import { Transcript } from "../src/components/transcript/Transcript";
+
+/**
+ * Scroll-compensation wiring contract.
+ *
+ * History: row virtualization (tanstack) consulted
+ * `shouldAdjustScrollPositionOnItemSizeChange` per measured size change, and
+ * the transcript installed the scroll-anchor gate there (the identity this
+ * suite used to pin). Commit 128159469 replaced virtualization with a
+ * sliding window over the index range — rows keep natural height, nothing
+ * is measured — so the virtualizer hook and its predicate no longer exist
+ * in the transcript. Content growth is now anchored by the ResizeObserver
+ * pin in Transcript's effects: while following, tail-ward growth re-sticks
+ * to the bottom SYNCHRONOUSLY inside the RO callback (pre-paint), and while
+ * the reader has scrolled away the observer no-ops.
+ *
+ * This suite pins the live half of that replacement: mounting the real
+ * transcript must register a ResizeObserver on the content root. A
+ * regression that drops the pin effect (or blanket-disables compensation)
+ * leaves streamed growth unanchored and fails here.
+ */
+
+const RO = { constructed: 0, observed: [] as Element[] };
+
+class CountingResizeObserver {
+	constructor(readonly _cb: ResizeObserverCallback) {
+		RO.constructed++;
+	}
+	observe(target: Element) {
+		RO.observed.push(target);
+	}
+	unobserve() {}
+	disconnect() {}
+}
 
 function userEntry(timestamp: number): SessionEntry {
 	return {
@@ -33,59 +66,52 @@ function assistantEntry(timestamp: number): SessionEntry {
 	};
 }
 
-type GateFactory = typeof scrollAnchor.createShouldAdjustForItemSizeChange;
-type GateFactoryDeps = Parameters<GateFactory>[0];
-type GateFn = (item: { end: number }) => boolean;
-type Virtualizer = reactVirtual.Virtualizer<HTMLElement, Element>;
+let root: Root | null = null;
+let host: HTMLDivElement | null = null;
+
+afterEach(async () => {
+	if (root) await act(async () => root?.unmount());
+	root = null;
+	host?.remove();
+	host = null;
+	if (GlobalRegistrator.isRegistered) await GlobalRegistrator.unregister();
+});
 
 describe("transcript scroll-compensation wiring", () => {
-	test("the virtualizer's size-change predicate IS the anchor-machine gate (no blanket disable)", () => {
-		// Contract: tanstack consults `shouldAdjustScrollPositionOnItemSizeChange`
-		// per measured size change and writes the delta into scrollTop when it
-		// returns true — that is how an above-viewport fold animation keeps the
-		// reading position anchored. The transcript must install the
-		// scroll-anchor gate here; a regression to `() => false` (the old
-		// blanket disable behind the collapsed-state upscroll jitter) leaves
-		// the factory unwired and fails this identity assertion.
-		const originalUseVirtualizer = reactVirtual.useVirtualizer;
-		// Ref objects (not bare lets): the assignments happen inside spied
-		// closures, which TS control-flow analysis does not track — a bare
-		// `let` narrows to its initializer here and the property read below
-		// would type as never.
-		const installedRef: { current: Virtualizer | null } = { current: null };
-		const hookSpy = spyOn(reactVirtual, "useVirtualizer");
-		hookSpy.mockImplementation(((options: unknown) => {
-			const virtualizer = (originalUseVirtualizer as (o: unknown) => Virtualizer)(options);
-			installedRef.current = virtualizer;
-			return virtualizer;
-		}) as typeof reactVirtual.useVirtualizer);
-
-		const originalFactory = scrollAnchor.createShouldAdjustForItemSizeChange;
-		const factoryResultRef: { current: GateFn | null } = { current: null };
-		const factorySpy = spyOn(scrollAnchor, "createShouldAdjustForItemSizeChange");
-		factorySpy.mockImplementation(((deps: GateFactoryDeps) => {
-			const gate = originalFactory(deps);
-			factoryResultRef.current = gate;
-			return gate;
-		}) as GateFactory);
+	test("mounting registers the ResizeObserver pin on the content root", async () => {
+		GlobalRegistrator.register();
+		(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+		const original = globalThis.ResizeObserver;
+		(globalThis as Record<string, unknown>).ResizeObserver = CountingResizeObserver;
+		RO.constructed = 0;
+		RO.observed = [];
 
 		try {
-			renderToStaticMarkup(
-				<Transcript
-					entries={[userEntry(1), assistantEntry(2)]}
-					stream={null}
-					streamDone={true}
-					activeTools={new Map()}
-					working={false}
-				/>,
-			);
-		} finally {
-			hookSpy.mockRestore();
-			factorySpy.mockRestore();
-		}
+			host = document.createElement("div");
+			document.body.appendChild(host);
+			root = createRoot(host);
+			await act(async () => {
+				root?.render(
+					<Transcript
+						entries={[userEntry(1), assistantEntry(2)]}
+						stream={null}
+						streamDone={true}
+						activeTools={new Map()}
+						working={false}
+					/>,
+				);
+			});
+			await act(async () => {
+				await Promise.resolve();
+			});
 
-		expect(factoryResultRef.current).not.toBeNull();
-		const installedPredicate = installedRef.current?.shouldAdjustScrollPositionOnItemSizeChange;
-		expect(installedPredicate).toBe(factoryResultRef.current as GateFn | undefined);
+			// The pin observes the content box (.tr-root), not the scroller:
+			// growth anywhere in the column is what moves the bottom.
+			expect(RO.constructed).toBeGreaterThan(0);
+			const contentObserved = RO.observed.some(el => el.classList?.contains("tr-root") === true);
+			expect(contentObserved).toBe(true);
+		} finally {
+			(globalThis as Record<string, unknown>).ResizeObserver = original;
+		}
 	});
 });

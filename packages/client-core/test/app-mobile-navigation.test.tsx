@@ -67,6 +67,18 @@ async function renderWorkspace(mobile: boolean): Promise<void> {
 	if (!client) throw new Error(`connection did not start: ${document.body.textContent ?? ""}`);
 }
 
+/** Open the session sheet. On a phone surface the header title is replaced
+ *  by MobileAgentIsland (no .sh-title-btn), so the sheet is opened through
+ *  the same `musepi:open-sessions` event the native side rail dispatches —
+ *  the one open path HeaderBar listens for. */
+async function openSessionSheet(): Promise<void> {
+	await act(async () => {
+		window.dispatchEvent(new Event("musepi:open-sessions"));
+		await Bun.sleep(0);
+	});
+	expect(document.querySelector(".ss-item") === null).toBe(false);
+}
+
 describe("mobile workspace navigation", () => {
 	it("opens a draft, enters an existing session and returns without creating a session", async () => {
 		await renderWorkspace(true);
@@ -75,7 +87,7 @@ describe("mobile workspace navigation", () => {
 		expect(document.querySelector(".sh-composer")).not.toBeNull();
 		expect(document.querySelector<HTMLButtonElement>(".sh-composer-send")).not.toBeNull();
 
-		await act(async () => document.querySelector<HTMLButtonElement>(".sh-title-btn")?.click());
+		await openSessionSheet();
 		await act(async () => document.querySelector<HTMLButtonElement>(".ss-item")?.click());
 		expect(client?.focusedSessionId).toBe(SESSION.id);
 		expect(document.querySelector(".sh-workspace")).toBeNull();
@@ -117,7 +129,7 @@ describe("mobile workspace navigation", () => {
 
 	it("opens settings from the session sheet and returns through the header", async () => {
 		await renderWorkspace(true);
-		await act(async () => document.querySelector<HTMLButtonElement>(".sh-title-btn")?.click());
+		await openSessionSheet();
 		const actions = [...document.querySelectorAll<HTMLButtonElement>(".ss-footer-action")];
 		await act(async () => actions[2]?.click());
 		expect(document.querySelector(".sh-mobile-settings")).not.toBeNull();
@@ -152,7 +164,7 @@ describe("mobile workspace navigation", () => {
 			dispatchEvent: () => false,
 		}));
 		await renderWorkspace(true);
-		await act(async () => document.querySelector<HTMLButtonElement>(".sh-title-btn")?.click());
+		await openSessionSheet();
 		await act(async () => document.querySelector<HTMLButtonElement>(".ss-item")?.click());
 		await act(async () => {
 			client?.applyFrameForTest({
@@ -192,7 +204,7 @@ describe("mobile workspace navigation", () => {
 		expect(document.querySelector(".sh-welcome-hint")).not.toBeNull();
 
 		// Enter a session: while it hydrates the skeleton owns the empty area.
-		await act(async () => document.querySelector<HTMLButtonElement>(".sh-title-btn")?.click());
+		await openSessionSheet();
 		await act(async () => document.querySelector<HTMLButtonElement>(".ss-item")?.click());
 		await act(async () => {
 			client?.applyFrameForTest({
