@@ -508,6 +508,38 @@ if (n <= ${failTimes}) {
 }
 `;
 
+	// Deterministic variant: spawns 1-3 never bind their port; each waits for
+	// the test to create its release file, then exits transiently. Exiting
+	// before the port opens is the path the restart budget counts, and the
+	// test drives it by condition (spawn count + release files) — no
+	// wall-clock timer in the fake, so parallel-bucket load can neither
+	// stretch the sequence nor let a spawn slip past "open" (which resets
+	// the budget). Spawn 4+ binds and stays up (the revive).
+	const BLOCKING = (dir, port) => `
+const fs = require("node:fs");
+const net = require("node:net");
+const path = require("node:path");
+const counterFile = ${JSON.stringify(path.join(dir, "count.txt"))};
+const releaseFile = n => path.join(${JSON.stringify(dir)}, "release-" + n);
+let n = 0;
+try { n = Number(fs.readFileSync(counterFile, "utf8")) || 0; } catch {}
+n += 1;
+fs.writeFileSync(counterFile, String(n));
+if (n <= 3) {
+	process.on("SIGTERM", () => process.exit(0));
+	const poll = setInterval(() => {
+		if (fs.existsSync(releaseFile(n))) {
+			clearInterval(poll);
+			process.stderr.write("Connection reset by peer\\r\\n", () => process.exit(3));
+		}
+	}, 10);
+} else {
+	const server = net.createServer();
+	server.listen(${port}, "127.0.0.1");
+	process.on("SIGTERM", () => { server.close(); process.exit(0); });
+}
+`;
+
 	function spawnCount(dir) {
 		try {
 			return Number(fs.readFileSync(path.join(dir, "count.txt"), "utf8")) || 0;
@@ -580,24 +612,29 @@ if (n <= ${failTimes}) {
 	it("resumeDesiredTargets revives an exhausted tunnel with a fresh budget", async () => {
 		const port = await freePort();
 		const dir = tmpDir();
-		// Short fake exits (150ms, not the 600ms default): the delays are
-		// process timers in a child that shares the CI runner with the rest
-		// of the parallel bucket, and they were what stretched this test past
-		// its waitFor budget (CI run 49101099914: 9210ms timeout on the
-		// exhaustion wait below, before resumeDesiredTargets was reached).
-		// The backoff budget under test is unchanged.
-		const fakes = useFakes({ ssh: FLAKY(dir, port, 3, "Connection reset by peer\r\n", 150) }, { restartBackoffMs: [30, 60] });
-		await targets.startSshTunnel({
-			id: "resume1",
-			localPort: port,
-			remotePort: 8300,
-			destination: "me@host",
-			sshCommand: fakes.command("ssh"),
-		});
-		// 1 initial + 2 restarts, all transient failures: budget spent.
-		// 15s (not the 9s default) covers child-spawn latency when the whole
-		// bucket runs --parallel=4 on 4 cores; nominal exhaustion is ~0.6s.
-		await waitFor(() => spawnCount(dir) >= 3 && statusOf("resume1")?.status === "failed", 15_000);
+		const fakes = useFakes({ ssh: BLOCKING(dir, port) }, { restartBackoffMs: [30, 60] });
+		// Not awaited yet: the first fake waits for its release file, so the
+		// initial start only settles once the test lets it exit below.
+		const started = targets
+			.startSshTunnel({
+				id: "resume1",
+				localPort: port,
+				remotePort: 8300,
+				destination: "me@host",
+				sshCommand: fakes.command("ssh"),
+			})
+			.catch(() => {});
+		// 1 initial + 2 restarts, each released by the test only after its
+		// spawn is counted: budget spent by condition, not by timer (see
+		// BLOCKING — the timed fake stretched this to 14.8s under 1-core
+		// affinity contention locally, 15.2s to timeout in CI run 49104247571).
+		for (const n of [1, 2, 3]) {
+			await waitFor(() => spawnCount(dir) >= n);
+			fs.writeFileSync(path.join(dir, `release-${n}`), "");
+		}
+		await started;
+		await waitFor(() => spawnCount(dir) >= 3 && statusOf("resume1")?.status === "failed");
+		expect(spawnCount(dir)).toBe(3);
 		await targets.resumeDesiredTargets();
 		await waitFor(() => spawnCount(dir) >= 4 && statusOf("resume1")?.status === "running");
 		expect(statusOf("resume1").status).toBe("running");
