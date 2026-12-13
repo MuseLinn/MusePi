@@ -584,18 +584,17 @@ mod macos_hook {
 
 	pub(super) struct MacDictationMonitor {
 		thread:  Option<JoinHandle<()>>,
-		runloop: Arc<Mutex<Option<CFRetained<CFRunLoop>>>>,
+		// The monitor thread's run loop as a raw pointer integer
+		// (`CFRunLoopRef as usize`). The type itself is neither Send nor
+		// Sync (objc2 models the opaque handle over a raw pointer), and an
+		// `unsafe impl` on it would be an orphan rule — so only the integer
+		// crosses threads, mirroring `context`. The retained handle stays
+		// on the monitor thread; Drop reconstructs a reference to call
+		// stop/wake_up (CFRunLoopStop is documented thread-safe), and the
+		// thread is joined before the context is freed.
+		runloop: Arc<Mutex<Option<usize>>>,
 		context: usize,
 	}
-
-	// SAFETY: the run loop is only ever *stopped* from another thread (via
-	// CFRunLoopStop on the retained handle); it is created, run, and cloned
-	// exclusively on the monitor thread, and CFRunLoop handles are
-	// thread-safe by design. The Arc<Mutex<…>> already serializes every
-	// cross-thread touch. A bare Send impl would also drag the raw
-	// `context: usize` pointer across threads without that story, so Send
-	// stays derived (the pointer transfer is the spawn, documented there).
-	unsafe impl Sync for CFRunLoop {}
 
 	impl MacDictationMonitor {
 		pub(super) fn start(accelerator: &str, callback: DictationCallback) -> Result<Self> {
@@ -647,7 +646,11 @@ mod macos_hook {
 					};
 					runloop.add_source(Some(&source), kCFRunLoopCommonModes);
 					if let Ok(mut slot) = thread_slot.lock() {
-						*slot = Some(runloop.clone());
+						// SAFETY: `runloop` is the current thread's loop (just
+						// retained by `CFRunLoop::current()`); its address is
+						// stable for the loop's lifetime, and only `stop` /
+						// `wake_up` are ever called through it, from Drop.
+						*slot = Some((&*runloop as *const CFRunLoop) as usize);
 					}
 					CGEvent::tap_enable(&tap, true);
 					let _ = ready.send(Some(()));
@@ -674,7 +677,12 @@ mod macos_hook {
 	impl Drop for MacDictationMonitor {
 		fn drop(&mut self) {
 			if let Ok(mut slot) = self.runloop.lock() {
-				if let Some(runloop) = slot.take() {
+				if let Some(ptr) = slot.take() {
+					// SAFETY: the slot only ever holds the monitor thread's
+					// retained run loop (stored before `CFRunLoop::run()`),
+					// and the loop outlives this reference until the thread
+					// exits below; stop/wake_up are safe from any thread.
+					let runloop = unsafe { &*(ptr as *const CFRunLoop) };
 					runloop.stop();
 					runloop.wake_up();
 				}
@@ -858,7 +866,7 @@ mod linux_hook {
 				));
 			}
 			let (ready, receive) = flume::bounded(1);
-			let stop = Arc::default();
+			let stop: Arc<AtomicBool> = Arc::default();
 			let thread_stop = Arc::clone(&stop);
 			let accelerator = accelerator.to_string();
 			let worker = thread::Builder::new()
