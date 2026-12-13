@@ -13,6 +13,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
@@ -61,6 +62,9 @@ export function BotLaneLanding({
 		setBusyId(botId);
 		try {
 			const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId });
+			// First frame must be the bot lane, not the coder fallback (see
+			// seedAgentRole): seed before the shell switches sessions.
+			seedAgentRole(sessionId, { id: "bot", ownerId: botId });
 			onOpenBot(sessionId);
 		} catch (error) {
 			pushActionToast({
