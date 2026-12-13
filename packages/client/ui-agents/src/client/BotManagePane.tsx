@@ -529,22 +529,21 @@ export function BotManagePane({
 			onKeyDown={onHeadKey}
 		>
 			{/* Remount on every look change so the preview pops on pick (the
-			 * create dialog's hero does the same); steady until then. */}
-			<span
+			 * create dialog's hero does the same); steady until then. The face
+			 * stays a DIRECT child of the head: the island morph anchors on
+			 * `.gui-agent-info-head > .gui-agent-avatar`, so no wrapper may
+			 * sit between them — the pop class rides the avatar root itself. */}
+			<AgentAvatar
 				key={`${face.preset}:${face.style ?? ""}:${tintColor}:${face.preset === "photo" ? (photoSrc ?? "") : ""}`}
 				className="gui-bot-settings-face--pop"
-				style={{ display: "inline-flex" }}
-			>
-				<AgentAvatar
-					state="listening"
-					size={72}
-					seed={face.seed}
-					preset={face.preset}
-					style={face.style}
-					tint={tintColor}
-					photoSrc={photoSrc}
-				/>
-			</span>
+				state="listening"
+				size={72}
+				seed={face.seed}
+				preset={face.preset}
+				style={face.style}
+				tint={tintColor}
+				photoSrc={photoSrc}
+			/>
 			<div className="gui-agent-info-identity">
 				<span className="gui-agent-info-name" title={bot.name}>
 					{bot.name}
