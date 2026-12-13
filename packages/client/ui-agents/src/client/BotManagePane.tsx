@@ -33,7 +33,11 @@ import { type ComputerTabId, ComputerWindow } from "@musepi/client-ui-agents/src
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
-import { MemoryDialog } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
+import {
+	closeMemorySummaryDialog,
+	MemoryDialog,
+	openMemorySummaryDialog,
+} from "@musepi/client-ui-conversation/src/client/MemoryDialog";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
@@ -200,6 +204,8 @@ export function BotManagePane({
 	const [computerPlace, setComputerPlace] = useState<ComputerPlace>("auto");
 	const [page, setPage] = useState<BotManagePage>({ id: "home" });
 	const [memoryDialogOpen, setMemoryDialogOpen] = useState(false);
+	/** The memory row the dialog morphed from, for the morph back on close. */
+	const memoryOriginRef = useRef<HTMLElement | null>(null);
 	/** The computer page pushed over details (OMB: entry row on page one). */
 	const [computerOpen, setComputerOpen] = useState(false);
 	const [computerWindowTab, setComputerWindowTab] = useState<ComputerTabId>("home");
@@ -895,7 +901,10 @@ export function BotManagePane({
 								onSaved={next => onSaved?.(next as BotIdentity)}
 								onOpenKnowledge={onOpenKnowledge}
 								hideHero
-								onOpenMemorySummary={() => setMemoryDialogOpen(true)}
+								onOpenMemorySummary={origin => {
+									memoryOriginRef.current = origin ?? null;
+									openMemorySummaryDialog(origin, () => setMemoryDialogOpen(true));
+								}}
 								permissionSection={permissionSection}
 								computerSection={computerSection}
 								settingsIdentity={settingsIdentity}
@@ -978,7 +987,7 @@ export function BotManagePane({
 			 * it; the summary is derived text over the same entries. */}
 			<MemoryDialog
 				open={memoryDialogOpen}
-				onClose={() => setMemoryDialogOpen(false)}
+				onClose={() => closeMemorySummaryDialog(memoryOriginRef.current, () => setMemoryDialogOpen(false))}
 				rpc={rpc}
 				botId={bot.id}
 				sessionId={sessionId}

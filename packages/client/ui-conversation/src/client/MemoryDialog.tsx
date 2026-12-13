@@ -24,8 +24,30 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { Markdown, t } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
+import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
+import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+/** Shared-surface name pairing the trigger element with `.gui-mem`. */
+export const MEMORY_SUMMARY_VT_NAME = "memory-summary-dialog";
+
+/** Open the memory dialog morphing out of its trigger (island notice, panel
+ *  memory row); falls back to a plain open where morphs are unavailable. */
+export function openMemorySummaryDialog(origin: HTMLElement | null | undefined, open: () => void): void {
+	if (origin?.isConnected) morphSurfaceFrom(origin, MEMORY_SUMMARY_VT_NAME, open, { surfaceOnly: true });
+	else open();
+}
+
+/** Close back into the trigger the dialog morph­ed from, when it is still
+ *  on screen; otherwise a plain close. */
+export function closeMemorySummaryDialog(origin: HTMLElement | null | undefined, close: () => void): void {
+	const dialog = typeof document !== "undefined" ? document.querySelector<HTMLElement>(".gui-mem") : null;
+	if (origin?.isConnected && dialog) {
+		morphSurfaceBack(dialog, origin, MEMORY_SUMMARY_VT_NAME, close, { surfaceOnly: true });
+	} else {
+		close();
+	}
+}
 
 interface MemoryEntryView {
 	id: string;
@@ -232,17 +254,10 @@ export function MemoryDialog({ open, onClose, rpc, botId, sessionId, name }: Mem
 	// the ⋯ toggle left an empty dialog over a non-empty memory.
 	const showEntries = entriesOpen || !summary.trim();
 
-	if (!open) return null;
-
 	const label = t("agents.memoryDialogTitle", { name: name ?? "" });
 
 	return (
-		<div
-			className="gui-mem-backdrop"
-			onMouseDown={event => {
-				if (event.target === event.currentTarget) onClose();
-			}}
-		>
+		<DialogFrame open={open} onClose={onClose} label={label} className="gui-memory-dialog">
 			<div ref={dialogRef} className="gui-mem" role="dialog" aria-modal="true" aria-label={label}>
 				<header className="gui-mem-head">
 					<h2 className="gui-mem-title">{t("agents.memoryDialogHeading")}</h2>
@@ -453,6 +468,6 @@ export function MemoryDialog({ open, onClose, rpc, botId, sessionId, name }: Mem
 					</form>
 				</footer>
 			</div>
-		</div>
+		</DialogFrame>
 	);
 }

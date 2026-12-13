@@ -189,7 +189,11 @@ import { AskPopover } from "@musepi/client-ui-conversation/src/client/AskPopover
 import { BtwFloatingCard } from "@musepi/client-ui-conversation/src/client/BtwFloatingCard";
 import { ChatDropAnchor } from "@musepi/client-ui-conversation/src/client/ChatDropAnchor";
 import { ChatFind, type FindHit } from "@musepi/client-ui-conversation/src/client/ChatFind";
-import { MemoryDialog } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
+import {
+	closeMemorySummaryDialog,
+	MemoryDialog,
+	openMemorySummaryDialog,
+} from "@musepi/client-ui-conversation/src/client/MemoryDialog";
 import { MessageTreeButton } from "@musepi/client-ui-conversation/src/client/MessageTree";
 import { SaveImageDialog } from "@musepi/client-ui-conversation/src/client/SaveImageDialog";
 import { SelectionToolbar } from "@musepi/client-ui-conversation/src/client/SelectionToolbar";
@@ -1976,14 +1980,27 @@ export function ChatView({
 	 *  door once it has been read, not just a passing line) or by the panel's
 	 *  memory row. */
 	const [memoryDialogOpen, setMemoryDialogOpen] = useState(false);
+	/** The element the memory dialog morphed from (island notice or panel
+	 *  row), so closing can morph back into it. */
+	const memoryOriginRef = useRef<HTMLElement | null>(null);
+	const openMemoryDialog = useCallback((origin?: HTMLElement | null): void => {
+		memoryOriginRef.current = origin ?? null;
+		openMemorySummaryDialog(origin, () => setMemoryDialogOpen(true));
+	}, []);
+	const closeMemoryDialog = useCallback((): void => {
+		closeMemorySummaryDialog(memoryOriginRef.current, () => setMemoryDialogOpen(false));
+	}, []);
 	// The panel's "Memory" row opens the same dialog. It sits under ContextPanel,
 	// which cannot reach this component, so it asks over the window event the
 	// codebase already uses for cross-panel intent.
 	useEffect(() => {
-		const onOpen = (): void => setMemoryDialogOpen(true);
+		const onOpen = (event: Event): void => {
+			const origin = (event as CustomEvent<{ origin?: HTMLElement }>).detail?.origin ?? null;
+			openMemoryDialog(origin);
+		};
 		window.addEventListener("musepi-gui-open-memory", onOpen);
 		return () => window.removeEventListener("musepi-gui-open-memory", onOpen);
-	}, []);
+	}, [openMemoryDialog]);
 	/* A memory write lands as an event, not a transcript row: the island says so
 	 * for a couple of seconds and then goes back to its resting shape. Driven off
 	 * the store's monotonic seq so the same write is never announced twice, and a
@@ -2024,7 +2041,7 @@ export function ChatView({
 		// button inside the island would be invalid markup, so the island's own
 		// handler carries it.
 		if (islandNotice?.kind === "memory") {
-			setMemoryDialogOpen(true);
+			openMemoryDialog(agentIslandAvatarRef.current);
 			return;
 		}
 		const avatar = agentIslandAvatarRef.current;
@@ -3267,7 +3284,7 @@ export function ChatView({
 		agentRole.id === "bot" || agentRole.id === "group"
 			? memoryIslandPod({
 					count: memoryActivity?.count ?? 0,
-					onOpen: () => setMemoryDialogOpen(true),
+					onOpen: () => openMemoryDialog(agentIslandAvatarRef.current),
 				})
 			: null,
 		todoIslandPod({
@@ -5295,7 +5312,7 @@ export function ChatView({
 			 * to be open, and the panel's own memory row cannot outlive it. */}
 			<MemoryDialog
 				open={memoryDialogOpen}
-				onClose={() => setMemoryDialogOpen(false)}
+				onClose={closeMemoryDialog}
 				rpc={rpc}
 				{...(sessionBotId ? { botId: sessionBotId } : {})}
 				{...(store?.sessionId ? { sessionId: store.sessionId } : {})}
