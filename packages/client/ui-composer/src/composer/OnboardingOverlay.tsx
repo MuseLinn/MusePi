@@ -175,10 +175,12 @@ function StepDemo({
 	step,
 	companionPlacement,
 	sessionTabsEnabled,
+	demoProviders,
 }: {
 	step: number;
 	companionPlacement: "input" | "desktop";
 	sessionTabsEnabled: boolean;
+	demoProviders: DemoProviderRow[];
 }): ReactNode {
 	// Sidebar active row: steps 0-2 highlight their row, the rest use row 1.
 	const sideActive = [0, 1, 2].includes(step) ? step : 0;
@@ -204,6 +206,7 @@ function StepDemo({
 							step={step}
 							companionPlacement={companionPlacement}
 							sessionTabsEnabled={sessionTabsEnabled}
+							demoProviders={demoProviders}
 						/>
 					</div>
 				</div>
@@ -214,14 +217,25 @@ function StepDemo({
 
 type PreviewPet = CompanionArtDescriptor;
 
+/** One provider row as the demo pane draws it — the SAME merged list the
+ *  setup step renders (configured first), so the preview can never drift
+ *  from the real catalog again. */
+export interface DemoProviderRow {
+	id: string;
+	name: string;
+	kind: "configured" | "login" | "import";
+}
+
 function DemoContent({
 	step,
 	companionPlacement,
 	sessionTabsEnabled,
+	demoProviders,
 }: {
 	step: number;
 	companionPlacement: "input" | "desktop";
 	sessionTabsEnabled: boolean;
+	demoProviders: DemoProviderRow[];
 }): ReactNode {
 	// Hooks MUST run before every early return (React hook rules — the step
 	// branches below bail out early). The pet state is only rendered at
@@ -309,36 +323,40 @@ function DemoContent({
 		);
 	}
 	if (step === 5) {
-		// Provider — the same row shape the step's own list renders: brand mark,
-		// name, then either the configured badge or the login action. Skeleton
-		// bars made the preview read as a wireframe instead of MusePi's list.
-		const demoRows = [
-			{ id: "openai", name: "OpenAI", configured: true },
-			{ id: "anthropic", name: "Claude", configured: false },
-			{ id: "deepseek", name: "DeepSeek", configured: false },
-		];
+		// Provider — the FIRST THREE rows of the same merged list the step
+		// itself renders (configured first, brand mark + name + the same
+		// status/action word). The preview mirrors the real catalog instead
+		// of an invented one; until providers.list lands it shows the
+		// skeleton lines rather than claiming providers that may not exist.
+		const demoRows = demoProviders.slice(0, 3);
 		return (
 			<div className="gui-obo-morph-fill gui-obo-providers">
 				<div className="gui-obo-demo-search">
 					<Icon name="search" className="h-3 w-3" />
 					<span>{t("settings.searchProviders2")}</span>
 				</div>
-				{demoRows.map(row => (
-					<div key={row.id} className="gui-obo-provider-row">
-						<span className="gui-obo-provider-logo" aria-hidden="true">
-							<ModelBrandIcon provider={row.id} modelId="" size={13} />
-						</span>
-						<span className="gui-obo-provider-name">{row.name}</span>
-						{row.configured ? (
-							<span className="gui-obo-provider-status">
-								<Icon name="check" className="h-3 w-3" />
-								{t("settings.configured")}
+				{demoRows.length === 0 ? (
+					<div className="gui-obo-main-lines" />
+				) : (
+					demoRows.map(row => (
+						<div key={row.id} className="gui-obo-provider-row">
+							<span className="gui-obo-provider-logo" aria-hidden="true">
+								<ModelBrandIcon provider={row.id} modelId="" size={13} />
 							</span>
-						) : (
-							<span className="gui-obo-demo-login">{t("settings.login")}</span>
-						)}
-					</div>
-				))}
+							<span className="gui-obo-provider-name">{row.name}</span>
+							{row.kind === "configured" ? (
+								<span className="gui-obo-provider-status">
+									<Icon name="check" className="h-3 w-3" />
+									{t("settings.configured")}
+								</span>
+							) : row.kind === "login" ? (
+								<span className="gui-obo-demo-login">{t("settings.login")}</span>
+							) : (
+								<span className="gui-obo-demo-login">{t("general.importApiKey")}</span>
+							)}
+						</div>
+					))
+				)}
 			</div>
 		);
 	}
@@ -520,7 +538,16 @@ function SessionTabsSetup({ enabled, onChange }: { enabled: boolean; onChange(en
 
 /** Step 4 — provider setup: builtin OAuth/API-key rows + custom
  *  OpenAI-compatible form with a live connection test. */
-function ProviderSetup({ rpc }: { rpc: RpcClient | null }): ReactNode {
+function ProviderSetup({
+	rpc,
+	onDemoRows,
+}: {
+	rpc: RpcClient | null;
+	/** Publishes the merged row list (id+kind) so the demo pane mirrors the
+	 *  real catalog — the preview used to invent OpenAI/Claude/DeepSeek rows
+	 *  that had nothing to do with what the daemon actually offers. */
+	onDemoRows?(rows: DemoProviderRow[]): void;
+}): ReactNode {
 	const [tab, setTab] = useState<"builtin" | "custom">("builtin");
 	const [builtins, setBuiltins] = useState<BuiltinProviderInfo[] | null>(null);
 	const [apiProviders, setApiProviders] = useState<ApiProviderInfo[]>([]);
@@ -759,18 +786,6 @@ function ProviderSetup({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		}
 	};
 
-	if (added) {
-		return (
-			<div className="gui-obo-provider-added" role="status">
-				<div className="gui-obo-provider-added-icon">
-					<Icon name="check" className="h-5 w-5" />
-				</div>
-				<div className="gui-obo-provider-added-title">{t("settings.providerAdded")}</div>
-				<div className="gui-obo-provider-added-body">{t("settings.providerAddedBody", { name: added.name })}</div>
-			</div>
-		);
-	}
-
 	const importable = apiProviders.filter(p => !p.configured);
 	const configuredApi = apiProviders.filter(p => p.configured);
 
@@ -913,6 +928,31 @@ function ProviderSetup({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					Number(b.kind === "configured") - Number(a.kind === "configured") || a.name.localeCompare(b.name, "zh"),
 			);
 	})();
+
+	// Mirror the merged rows into the demo pane (unfiltered: the preview
+	// shows the catalog as configured-first, not the search narrowing).
+	// Keyed by a serialized signature so re-renders with identical rows do
+	// not re-notify the parent.
+	const demoRowsRef = useRef("");
+	useEffect(() => {
+		if (!onDemoRows) return;
+		const signature = oboRows.map(r => `${r.id}|${r.kind}`).join(",");
+		if (signature === demoRowsRef.current) return;
+		demoRowsRef.current = signature;
+		onDemoRows(oboRows.map(r => ({ id: r.id, name: r.name, kind: r.kind })));
+	}, [oboRows, onDemoRows]);
+
+	if (added) {
+		return (
+			<div className="gui-obo-provider-added" role="status">
+				<div className="gui-obo-provider-added-icon">
+					<Icon name="check" className="h-5 w-5" />
+				</div>
+				<div className="gui-obo-provider-added-title">{t("settings.providerAdded")}</div>
+				<div className="gui-obo-provider-added-body">{t("settings.providerAddedBody", { name: added.name })}</div>
+			</div>
+		);
+	}
 
 	return (
 		<div className="gui-obo-provider-form">
@@ -1403,6 +1443,8 @@ export function OnboardingOverlay({
 	// current values and are written on change only, so opening and closing the
 	// branch never rewrites a profile the person did not touch.
 	const [memoryBackend, setMemoryBackend] = useState("off");
+	/** The provider step's merged row list, mirrored into the demo pane. */
+	const [demoProviders, setDemoProviders] = useState<DemoProviderRow[]>([]);
 	const [memoryIdleEnqueue, setMemoryIdleEnqueue] = useState(false);
 	useEffect(() => {
 		if (!open || !rpc) return;
@@ -1589,7 +1631,7 @@ export function OnboardingOverlay({
 									<AppearanceSetup />
 								</>
 							)}
-							{step === 1 && <ProviderSetup rpc={rpc} />}
+							{step === 1 && <ProviderSetup rpc={rpc} onDemoRows={setDemoProviders} />}
 							{step === 2 && (
 								<SessionTabsSetup
 									enabled={sessionTabsEnabled}
@@ -1793,6 +1835,7 @@ export function OnboardingOverlay({
 							step={branch === "personalize" && last ? 6 : (DEMO_STEP[step] ?? 0)}
 							companionPlacement={persCompanionPlacement}
 							sessionTabsEnabled={sessionTabsEnabled}
+							demoProviders={demoProviders}
 						/>
 					</div>
 				</div>
