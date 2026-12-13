@@ -12,7 +12,7 @@
  *     last words; without them the note reads "something finished" and the
  *     reader has to open the conversation to learn what happened.
  */
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test, vi } from "bun:test";
 import type { ScheduleLiveSession, ScheduleServiceDeps } from "../../src/daemon/services/schedule-service";
 import { ScheduleService } from "../../src/daemon/services/schedule-service";
 import type { AgentSessionEvent } from "../../src/session/agent-session-events";
@@ -329,5 +329,75 @@ describe("legacy trigger migration on load", () => {
 		} finally {
 			console.warn = originalWarn;
 		}
+	});
+});
+
+describe("once tasks fire exactly once", () => {
+	/** Drain the microtask queue so a scan-triggered run settles (all fakes
+	 *  resolve immediately; fake timers never gate microtasks). */
+	async function flushMicrotasks(): Promise<void> {
+		for (let i = 0; i < 30; i++) await Promise.resolve();
+	}
+
+	/** A once trigger dated yesterday 08:00 local — already past, so
+	 *  computeNextRun is null and the persisted nextRunAt is absent. */
+	function pastOnce(): { date: string; atMs: number } {
+		const at = new Date(Date.now() - 86_400_000);
+		at.setHours(8, 0, 0, 0);
+		const date = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+		return { date, atMs: at.getTime() };
+	}
+
+	async function seedOnce(id: string, executed: boolean): Promise<void> {
+		const { saveCronTasks } = await import("../../src/daemon/crons");
+		const { date, atMs } = pastOnce();
+		saveCronTasks([
+			{
+				id,
+				name: id,
+				enabled: true,
+				triggers: [{ kind: "schedule", schedule: { kind: "once", date, time: "08:00" } }],
+				prompt: "check the queue",
+				cwd: process.cwd(),
+				state: {
+					createdAt: atMs - 3_600_000,
+					...(executed ? { lastRunAt: atMs, lastStatus: "success" as const } : {}),
+				},
+			},
+		]);
+	}
+
+	/** Start the scanner under fake timers and tick it `ticks` times. */
+	async function scanTicks(service: ScheduleService, ticks: number): Promise<void> {
+		vi.useFakeTimers();
+		try {
+			service.start();
+			for (let tick = 0; tick < ticks; tick++) {
+				vi.advanceTimersByTime(30_000);
+				await flushMicrotasks();
+			}
+		} finally {
+			service.stop();
+			vi.useRealTimers();
+		}
+	}
+
+	test("an executed once task never fires again on later scans", async () => {
+		await seedOnce("once-done", true);
+		const live = liveSession(() => assistantSaid("done"));
+		const service = new ScheduleService(depsFor(live));
+		await scanTicks(service, 3);
+		// nextRunAt is absent after the run (computeNextRun is null for a past
+		// once) — the scan must not read that absence as "due" forever.
+		expect(live.prompts).toEqual([]);
+		expect(service.runs({ id: "once-done", limit: 5 }).runs).toEqual([]);
+	});
+
+	test("a never-run past once task catches up exactly once, then stops", async () => {
+		await seedOnce("once-new", false);
+		const live = liveSession(() => assistantSaid("done"));
+		const service = new ScheduleService(depsFor(live));
+		await scanTicks(service, 3);
+		expect(live.prompts).toEqual(["check the queue"]);
 	});
 });
