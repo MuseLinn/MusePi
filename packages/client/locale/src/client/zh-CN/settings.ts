@@ -7837,15 +7837,6 @@ export const settings = {
 	"Block System Input": "禁止系统输入",
 	"Computer-use plugin preference: refuse actions that request foreground (system) input delivery instead of running them in the background":
 		"电脑操作插件偏好：拒绝要求前台（系统）输入投递的动作，而不是在后台执行它们",
-	"Default code-mode tier for bots that do not pin their own: off = bot-lane denylist applies; hybrid = full coding toolset plus the run_code script channel; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. Legacy boolean values migrate true→hybrid, false→off.":
-		"未单独设置代码模式的 bot 的默认档位：off = 适用 bot lane 禁令名单；hybrid = 完整编码工具面 + run_code 脚本通道；script = 程序工具只在 run_code 脚本内调用（其余直调）；code-only = 唯一直接工具是 run_code。旧布尔值迁移：true→hybrid，false→off。",
-	"Call tools directly, one by one": "逐个直接调用工具",
-	Hybrid: "混合",
-	"Direct calls alongside run_code; MCP tools run inside scripts": "直调与 run_code 并存；MCP 工具在脚本中运行",
-	Script: "脚本",
-	"Orchestrate tools via run_code; interactive tools stay direct": "用 run_code 编排工具；交互类工具保持直调",
-	"Code only": "仅代码",
-	"Every visible tool runs inside run_code": "所有可见工具都在 run_code 中运行",
 } as const;
 
 /** Key union for the settings domain (source of truth). */
