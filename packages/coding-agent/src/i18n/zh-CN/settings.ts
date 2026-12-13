@@ -4374,6 +4374,9 @@ export const settings = {
 	"Use larger context windows where supported; may incur premium pricing. Off keeps default or standard-pricing windows.":
 		"在支持的地方使用更大的上下文窗口；可能产生溢价。关闭时保持默认或标准计费窗口。",
 	"Message layout": "消息布局",
+	"Bot message layout": "Bot 消息布局",
+	"Bot or room conversations only: overrides the global message layout for bot/room chats. Unset follows the global layout, then the lane default (bubble).":
+		"仅 bot 或群聊对话：覆盖全局消息布局并作用于 bot/群聊。未设置时跟随全局布局，再回退到车道缺省（气泡）。",
 	"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.":
 		"气泡把每条消息放进一个圆角表面；平铺则让它在整列里横向铺开。bot 或群聊的对话默认用气泡——好几个声音同时在，需要各自的形状才分得清。",
 	"Bubble width": "气泡宽度",
