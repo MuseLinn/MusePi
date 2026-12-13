@@ -901,6 +901,13 @@
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
+    "packages/coding-agent/src/plugins/prompt/preset-minimal": {
+      "name": "musepi-preset-minimal",
+      "version": "0.8.0",
+      "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
+      },
+    },
     "packages/coding-agent/src/plugins/prompt/product-skills": {
       "name": "musepi-product-skills",
       "version": "0.8.0",
@@ -4030,6 +4037,8 @@
     "musepi-preset-creator": ["musepi-preset-creator@workspace:packages/coding-agent/src/plugins/prompt/preset-creator"],
 
     "musepi-preset-design": ["musepi-preset-design@workspace:packages/coding-agent/src/plugins/prompt/preset-design"],
+
+    "musepi-preset-minimal": ["musepi-preset-minimal@workspace:packages/coding-agent/src/plugins/prompt/preset-minimal"],
 
     "musepi-product-skills": ["musepi-product-skills@workspace:packages/coding-agent/src/plugins/prompt/product-skills"],
 
