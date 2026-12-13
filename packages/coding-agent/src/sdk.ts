@@ -289,7 +289,6 @@ import { registerExtensionMediaProvider } from "./tools/image-providers";
 import { isOfficeTool } from "./tools/office-activation";
 import { wrapToolWithMetaNotice } from "./tools/output-meta";
 import { isRegisteredToolEnabled } from "./tools/registered-tool-gate";
-import { isAutoQaEnabled } from "./tools/report-tool-issue";
 import { queueResolveHandler } from "./tools/resolve";
 import { USER_TODO_EDIT_CUSTOM_TYPE } from "./tools/todo";
 import { ttsTool } from "./tools/tts";
@@ -3807,7 +3806,6 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					options.spawns ?? "*",
 				),
 				taskIrcEnabled: !restrictToolNames && isIrcEnabled(settings, options.taskDepth ?? 0),
-				autoQaEnabled: !restrictToolNames && isAutoQaEnabled(settings),
 				secretsEnabled,
 				workspaceTree: workspaceTreePromise,
 				includeWorkspaceTree,
@@ -3842,7 +3840,6 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 								settings.get("tools.xdevInlineDevices"),
 							)
 						: "",
-					autoQaEnabled: !restrictToolNames && isAutoQaEnabled(settings),
 					eagerTasks,
 					eagerTasksAlways,
 					useCodexTaskPrompt: usesCodexTaskPrompt(getActiveModelString()),

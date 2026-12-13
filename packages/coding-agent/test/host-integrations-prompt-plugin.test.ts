@@ -79,35 +79,13 @@ describe("host-integrations plugin: xd:// devices", () => {
 	});
 });
 
-describe("host-integrations plugin: auto-QA report", () => {
-	it("registers the report section only while write is active and auto-QA is enabled", () => {
+describe("host-integrations plugin: auto-QA report (removed)", () => {
+	it("registers no report section for the write tool in any context", () => {
 		const { host } = install();
-		expect(sections(host, ["write"], { autoQaEnabled: true })[0]).toMatchObject({
-			name: "host:auto-qa",
-			order: PROMPT_ORDERS.tool,
-			owner: HOST_INTEGRATIONS_PROMPT_OWNER,
-		});
-		expect(sections(host, ["write"], { autoQaEnabled: false })).toEqual([]);
-		expect(sections(host, [], { autoQaEnabled: true })).toEqual([]);
-	});
-
-	it("renders the report_issue instruction with the active write wire name", () => {
-		const { host } = install();
-		const text = sections(host, ["apply_patch"], { autoQaEnabled: true })[0]?.text;
-		expect(text).toContain("<critical>");
-		expect(text).toContain("`apply_patch` xd://report_issue: automated QA.");
-		expect(text).toContain("write plain `<tool>: <concise description>` to `xd://report_issue`");
-	});
-
-	it("removes the report section when the registration is disposed", () => {
-		const { host, dispose } = install();
-		dispose();
-		expect(sections(host, ["write"], { autoQaEnabled: true })).toEqual([]);
-	});
-
-	it("removes the report section when the owner is released", () => {
-		const { host } = install();
-		host.removeByOwner(HOST_INTEGRATIONS_PROMPT_OWNER);
+		// The omp auto-QA prompt section was deleted wholesale: no context
+		// (enabled flag or wire name) brings `host:auto-qa` back.
+		expect(sections(host, ["write"], {})).toEqual([]);
+		expect(sections(host, ["apply_patch"], {})).toEqual([]);
 		expect(sections(host, ["write"], { autoQaEnabled: true })).toEqual([]);
 	});
 });
