@@ -19,10 +19,14 @@ const ORDER: readonly MobileTab[] = ["connect", "chat", "settings"];
 export function MobileTabBar({
 	active,
 	chatAvailable,
+	working = false,
 	onChange,
 }: {
 	active: MobileTab;
 	chatAvailable: boolean;
+	/** The connected session is working: the chat tab carries a running dot
+	 *  (the same state the session rows and the header island already show). */
+	working?: boolean;
 	onChange(tab: MobileTab): void;
 }): ReactNode {
 	const itemClass = (id: MobileTab): string => `sh-tabbar-item${active === id ? " sh-tabbar-item--active" : ""}`;
@@ -91,6 +95,9 @@ export function MobileTabBar({
 						{...pressableProps({ disabled: chatGated })}
 					>
 						<Icon size={20} aria-hidden="true" />
+						{tab === "chat" && working && (
+							<span className="sh-tabbar-dot" role="img" aria-label={t("agents.agentStatusRunning")} />
+						)}
 						<span>{t(LABELS[tab])}</span>
 					</button>
 				);

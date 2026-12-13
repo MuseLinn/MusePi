@@ -11,6 +11,7 @@
 
 import { type ActionToastKind, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { inQuietHours, type SfxEvent, sfxFor, soundEnabled } from "@musepi/client-core/src/lib/sfx";
+import { incrementBadge, isNativeShell, MOBILE_NOTIFICATION_ID, notificationLink } from "./capacitor";
 import type { ScheduledRunNote } from "./scheduled-note";
 
 /**
@@ -361,7 +362,7 @@ export function dispatchNotification(
 	const systemSound = notifySoundEnabled() && notifyEnabled() && soundEnabled() && !inQuietHours();
 	const callerSilent = options?.silent === true;
 	if (!callerSilent && !systemSound) sfxFor(NOTIFY_SFX[event]);
-	deliverDesktopNotification(event, content, callerSilent || !systemSound);
+	deliverDesktopNotification(event, content, callerSilent || !systemSound, options?.sessionId);
 }
 
 /**
@@ -403,7 +404,7 @@ export function dispatchScheduledRun(note: ScheduledRunNote): void {
 	const cue: SfxEvent = note.kind === "error" ? "error" : "complete";
 	const systemSound = notifySoundEnabled() && notifyEnabled() && soundEnabled() && !inQuietHours();
 	if (!systemSound) sfxFor(cue);
-	deliverDesktopNotification(event, content, !systemSound);
+	deliverDesktopNotification(event, content, !systemSound, note.sessionId);
 }
 
 /** The system-notification half, shared by every dispatch site above. */
@@ -411,10 +412,22 @@ function deliverDesktopNotification(
 	event: NotifyEvent,
 	content: { title: string; body: string },
 	silent: boolean,
+	sessionId?: string,
 ): void {
 	if (typeof window === "undefined") return;
 	const built = shouldNotify(event) ? content : null;
 	if (!built) return;
+	// Capacitor shells have no Electron bridge and the Web Notification API
+	// does not surface on Android WebViews — without this branch every
+	// approval/error/completion note silently vanished on mobile while the
+	// permission prompt (MobileSettings) and tap routing (capacitor.ts)
+	// implied otherwise. The settled-reply watcher in app.tsx schedules its
+	// own card; both post under MOBILE_NOTIFICATION_ID so the shade keeps
+	// exactly one live MusePi card.
+	if (isNativeShell()) {
+		void deliverCapacitorNotification(built, sessionId);
+		return;
+	}
 	const notifier = electronNotifier();
 	if (notifier?.showNotification) {
 		void notifier
@@ -436,6 +449,42 @@ function deliverDesktopNotification(
 		new Notifier(built.title, { body: built.body, tag: `omp-${event}`, silent });
 	} catch {
 		// permission revoked mid-flight
+	}
+}
+
+/**
+ * Post one note through the Capacitor shell (Android/iOS WebView). The
+ * plugin module is imported lazily so desktop/web bundles never pull it.
+ * The tap payload routes through the same DEEP_LINK_EVENT as musepi://
+ * links: a session-scoped note carries `musepi://session/<id>` (the app
+ * listener lands on the chat surface), a session-less one falls back to
+ * the connect link the shell registered.
+ */
+async function deliverCapacitorNotification(
+	content: { title: string; body: string },
+	sessionId?: string,
+): Promise<void> {
+	try {
+		const { LocalNotifications } = await import("@capacitor/local-notifications");
+		const link = sessionId ? `musepi://session/${sessionId}` : notificationLink();
+		await LocalNotifications.schedule({
+			notifications: [
+				{
+					id: MOBILE_NOTIFICATION_ID,
+					title: content.title,
+					body: content.body,
+					smallIcon: "ic_stat_musepi",
+					// Must match `SESSION_CHANNEL_ID` in the Android
+					// MainActivity (same channel the settled-reply watcher uses).
+					channelId: "musepi-session",
+					extra: link ? { link } : undefined,
+				},
+			],
+		});
+		void incrementBadge();
+	} catch {
+		// permission revoked / plugin unavailable — the in-app toast already
+		// carried this note while focused; background loss stays silent.
 	}
 }
 

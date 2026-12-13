@@ -8706,6 +8706,19 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	opacity: 0.38;
 }
 
+/* Running dot on the chat tab: the connected session is working. Sits at
+ * the item's top-right corner (the button is the positioning context). */
+.sh-tabbar-dot {
+	position: absolute;
+	top: 5px;
+	right: 8px;
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+	background: var(--accent);
+	pointer-events: none;
+}
+
 /* Side rail (lg tier, ≥840px — the same threshold the HarmonyOS shell's
  * metricsOf assigns lg): the bottom pill stands up on the left edge —
  * icon over label per destination, the active one carrying a light
