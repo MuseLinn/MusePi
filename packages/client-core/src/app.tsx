@@ -1177,9 +1177,10 @@ function Session({
 				// laptop half-fold from a book half-fold). The shell reports the
 				// hinge band with its shape; the page only records the axis —
 				// fold-posture.css keys its vertical-split skeleton off it.
-				// Absent/false keeps the horizontal reading; no foldable shell
-				// (Android/web) never sends the field and stays unaffected.
-				root.dataset.harmonyCrease = form.crease?.vertical === true ? "vertical" : "";
+				// No crease reported (null/absent) deletes the attribute;
+				// Android/web never send the field and stay unaffected.
+				if (form.crease) root.dataset.harmonyCrease = form.crease.vertical === true ? "vertical" : "horizontal";
+				else delete root.dataset.harmonyCrease;
 				// The rail gutter travels with the form because it depends on the
 				// breakpoint (72/84/96vp) plus any landscape cutout on the left.
 				if (root.dataset.harmonyChrome === "rail" && form.rail && form.rail > 0) {
