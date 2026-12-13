@@ -101,6 +101,7 @@ import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "@muse
 import { type PendingToolCallWire, pendingToolCallsNotice } from "@musepi/client-core/src/lib/pending-tool-calls";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { rasterizeToBlob } from "@musepi/client-core/src/lib/rasterize";
+import { roomDisplayName } from "@musepi/client-core/src/lib/room-settings";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
@@ -151,6 +152,7 @@ import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowl
 import {
 	BotDirectMessageButton,
 	BotDmCapsule,
+	directRoomId,
 	ensureDirectRoom,
 } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import { BotIntro } from "@musepi/client-ui-agents/src/client/BotIntro";
@@ -1529,6 +1531,23 @@ export function ChatView({
 		};
 	}, [agentRole.id, agentRole.ownerId, rpc, store?.sessionId]);
 	const sessionBotId = agentRole.id === "bot" ? (agentRole.ownerId ?? recoveredBotId ?? null) : null;
+	/** Which bot's chat this surface last showed. Entering a DM room from a
+	 *  bot lane (that bot's DM button, a member jump, the lane's own room
+	 *  row) makes that bot the viewer: the room's stored "我 ↔ 对方" name was
+	 *  written from its initiator's side, so the rendered title flips to the
+	 *  viewer's side. A cold restore/search entry has no such predecessor
+	 *  in this instance and falls back to the neutral member-name join. */
+	const [lastViewedBotId, setLastViewedBotId] = useState<string | null>(null);
+	useEffect(() => {
+		if (sessionBotId) setLastViewedBotId(sessionBotId);
+	}, [sessionBotId]);
+	/** Explicit viewer for a DM room opened from inside a bot chat (DM
+	 *  button / message marker) — keyed by room id so a later cold open of
+	 *  the same room does not inherit it once the surface leaves the room. */
+	const [explicitDmViewer, setExplicitDmViewer] = useState<{ roomId: string; botId: string } | null>(null);
+	useEffect(() => {
+		if (agentRole.id !== "group") setExplicitDmViewer(null);
+	}, [agentRole.id]);
 	// The island's second line pairs the live state with how long ago the last
 	// activity landed (the reference bot island's hierarchy). The 15s clock
 	// above keeps it current without a per-frame timer.
@@ -4145,6 +4164,9 @@ export function ChatView({
 					{ id: fromBotId, name: fromName },
 					{ id: toBotId, name: toName },
 				]);
+				// The marker's sender side is the viewer: the flipped DM title
+				// reads from this bot even before the room poll lands.
+				setExplicitDmViewer({ roomId: directRoomId(fromBotId, toBotId), botId: fromBotId });
 				onOpenSession?.(sessionId);
 				return sessionId;
 			} catch {
@@ -4754,6 +4776,24 @@ export function ChatView({
 		},
 		[rpc, roomId],
 	);
+	// The viewing-side bot for a DM room opened from a bot lane: explicit
+	// entry (DM button / message marker) wins, else the last bot chat this
+	// surface showed. Undefined on a cold restore — the title then falls
+	// back to the neutral member join (see roomDisplayName).
+	const dmViewerBotId =
+		roomId && roomIsDirect
+			? explicitDmViewer?.roomId === roomId
+				? explicitDmViewer.botId
+				: (lastViewedBotId ?? undefined)
+			: undefined;
+	const dmRoomTitle =
+		room && roomIsDirect
+			? roomDisplayName(
+					room,
+					roomMembers.map(member => ({ id: member.id, name: dmBots[member.id]?.name ?? member.name })),
+					dmViewerBotId,
+				)
+			: undefined;
 	// A direct room is two people talking, not a group workspace: no goal or
 	// hold pods (and no goal objective taking the name line) — the capsule
 	// beside the island is its identity surface.
@@ -5613,7 +5653,7 @@ export function ChatView({
 																>
 																	{roomGoal && roomGoal.status !== "done" && !roomIsDirect
 																		? roomGoal.objective
-																		: agentIdentity.displayName}
+																		: (dmRoomTitle ?? agentIdentity.displayName)}
 																</span>
 																{!roomIsDirect &&
 																	agentIdentity.roleLabel !== agentIdentity.displayName && (
@@ -5696,12 +5736,16 @@ export function ChatView({
 											 *  while there is another bot to talk to. */}
 											{roomIsDirect && roomMembers.length === 2 ? (
 												<BotDmCapsule
-													bots={roomMembers.map(member => ({
-														id: member.id,
-														name: dmBots[member.id]?.name ?? member.name,
-														avatar: dmBots[member.id]?.avatar,
-														color: dmBots[member.id]?.color,
-													}))}
+													bots={[...roomMembers]
+														.sort((a, b) =>
+															a.id === dmViewerBotId ? -1 : b.id === dmViewerBotId ? 1 : 0,
+														)
+														.map(member => ({
+															id: member.id,
+															name: dmBots[member.id]?.name ?? member.name,
+															avatar: dmBots[member.id]?.avatar,
+															color: dmBots[member.id]?.color,
+														}))}
 													onClose={() => {
 														const prev = lastNonDmSessionRef.current;
 														if (prev && prev !== store?.sessionId) onOpenSession?.(prev);
@@ -5712,7 +5756,13 @@ export function ChatView({
 													rpc={rpc}
 													fromBotId={agentRole.ownerId}
 													others={otherBots}
-													onOpen={sessionId => onOpenSession?.(sessionId)}
+													onOpen={(sessionId, roomId) => {
+														// This bot is the viewer: the DM title flips to its side.
+														if (agentRole.ownerId) {
+															setExplicitDmViewer({ roomId, botId: agentRole.ownerId });
+														}
+														onOpenSession?.(sessionId);
+													}}
 												/>
 											) : null}
 											{/* Message-tree navigation sits in the header row, left of the
@@ -6678,6 +6728,7 @@ export function ChatView({
 								// distinction to avoid describing a shared timeline as one
 								// agent while the room list loads.
 								room: roomId ? room : undefined,
+								selfBotId: dmViewerBotId,
 								onRoomSaved: setRoom,
 								onOpenBotChat: botId => void openBotChat(botId),
 								bot: sessionBotId ? sessionBot : undefined,

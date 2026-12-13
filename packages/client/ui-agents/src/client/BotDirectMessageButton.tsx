@@ -83,7 +83,7 @@ export function BotDirectMessageButton({
 	rpc: RpcClient | null;
 	fromBotId: string;
 	others: readonly PeerBot[];
-	onOpen?(sessionId: string): void;
+	onOpen?(sessionId: string, roomId: string): void;
 }): ReactNode {
 	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
@@ -126,7 +126,7 @@ export function BotDirectMessageButton({
 					Array.isArray(rooms) ? rooms : [],
 				);
 				setOpen(false);
-				onOpen?.(sessionId);
+				onOpen?.(sessionId, directRoomId(fromBotId, peer.id));
 			} catch {
 				// A failed open leaves the picker where it was; there is nothing
 				// useful to say beyond that the room did not open.

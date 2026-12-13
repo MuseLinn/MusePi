@@ -335,3 +335,136 @@ describe("botChat wiring (all hosts share ChatView)", () => {
 		expect(coder.html).not.toContain("tr-bot-time");
 	});
 });
+
+describe("DM room title flips with the viewing bot", () => {
+	const dmRoom = {
+		id: "dm-hagen-leo",
+		name: "我 ↔ Leo",
+		dm: true,
+		memberIds: ["hagen", "leo"],
+		members: [
+			{ id: "hagen", name: "Hagen" },
+			{ id: "leo", name: "Leo" },
+		],
+	};
+	const peerBots = [
+		{ id: "hagen", name: "Hagen" },
+		{ id: "leo", name: "Leo" },
+	];
+
+	/** Mount ChatView on one session, then switch the store to the DM room
+	 *  session in the SAME instance (the app's session-switch shape), and
+	 *  read the island title + capsule order. `cold` mounts straight on the
+	 *  DM session — the restore/search entry with no bot context. */
+	async function islandForEntry(entry: "hagen" | "leo" | "cold"): Promise<{ title: string; capsule: string[] }> {
+		const roleFor = (sessionId: string): { id: string; name?: string; ownerId?: string } => {
+			if (sessionId === "dm-session") return { id: "group", name: dmRoom.name, ownerId: dmRoom.id };
+			const botId = sessionId === "leo-session" ? "leo" : "hagen";
+			return { id: "bot", name: botId === "leo" ? "Leo" : "Hagen", ownerId: botId };
+		};
+		const rpc = {
+			request: async (method: string, params?: Record<string, unknown>) => {
+				if (method.startsWith("models.list")) return [];
+				if (method === "session.list") {
+					const sessionId = String(params?.sessionId ?? "");
+					const role = roleFor(sessionId);
+					return [
+						{
+							id: sessionId,
+							agentRole: role,
+							owner: role.ownerId ? { kind: "group", id: role.ownerId } : undefined,
+						},
+					];
+				}
+				if (method === "group.list") return [dmRoom];
+				if (method === "bot.list") return peerBots;
+				if (method === "bot.get") {
+					const id = String(params?.id ?? "hagen");
+					return { id, name: id === "leo" ? "Leo" : "Hagen" };
+				}
+				if (method === "settings.get") return {};
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		const view = (store: GuiSessionStore) => (
+			<ChatView
+				store={store}
+				rpc={rpc}
+				onSend={() => {}}
+				onStop={() => {}}
+				onDecideApproval={() => {}}
+				busy={false}
+				project="C:/workspace"
+				onProject={() => {}}
+				onSubmitNewSession={() => {}}
+				rightPanelOpen={false}
+				terminalOpen={false}
+				focusMode={false}
+				onToggleFocus={() => {}}
+			/>
+		);
+		const settle = async (): Promise<void> => {
+			await act(async () => {
+				for (let index = 0; index < 30; index++) await Bun.sleep(10);
+			});
+		};
+		const stores: GuiSessionStore[] = [];
+		try {
+			if (entry === "cold") {
+				const dmStore = new GuiSessionStore(
+					"dm-session",
+					{ entries: entriesWith(false), cursor: 0 },
+					"C:/workspace",
+				);
+				stores.push(dmStore);
+				await act(async () => root.render(view(dmStore)));
+			} else {
+				const botStore = new GuiSessionStore(
+					entry === "leo" ? "leo-session" : "hagen-session",
+					{ entries: entriesWith(false), cursor: 0 },
+					"C:/workspace",
+				);
+				stores.push(botStore);
+				await act(async () => root.render(view(botStore)));
+				await settle();
+				const dmStore = new GuiSessionStore(
+					"dm-session",
+					{ entries: entriesWith(false), cursor: 0 },
+					"C:/workspace",
+				);
+				stores.push(dmStore);
+				await act(async () => root.render(view(dmStore)));
+			}
+			await settle();
+			return {
+				title: host.querySelector(".gui-agent-island-name")?.textContent ?? "",
+				capsule: [...host.querySelectorAll(".gui-bot-dm-capsule-name")].map(node => node.textContent ?? ""),
+			};
+		} finally {
+			await act(async () => root.unmount());
+			host.remove();
+			for (const store of stores) store.dispose();
+		}
+	}
+
+	it("from Hagen's chat the DM island reads self ↔ Leo, capsule viewer-first", async () => {
+		const seen = await islandForEntry("hagen");
+		expect(seen.title).toBe(`${t("agents.directMessageSelf")} ↔ Leo`);
+		expect(seen.capsule).toEqual(["Hagen", "Leo"]);
+	});
+
+	it("from Leo's chat the same room flips to self ↔ Hagen", async () => {
+		const seen = await islandForEntry("leo");
+		expect(seen.title).toBe(`${t("agents.directMessageSelf")} ↔ Hagen`);
+		expect(seen.capsule).toEqual(["Leo", "Hagen"]);
+	});
+
+	it("cold entry (restore/search, no bot context) joins member names without flipping", async () => {
+		const seen = await islandForEntry("cold");
+		expect(seen.title).toBe("Hagen、Leo");
+	});
+});

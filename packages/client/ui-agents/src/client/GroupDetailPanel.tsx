@@ -17,7 +17,7 @@
  * a private chat has no group goal or board to misplace.
  */
 import { t } from "@musepi/client-core";
-import { type RoomSettingsValue, roomAdmins } from "@musepi/client-core/src/lib/room-settings";
+import { type RoomSettingsValue, roomAdmins, roomDisplayName } from "@musepi/client-core/src/lib/room-settings";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
@@ -26,11 +26,17 @@ import { faceForRoomMember } from "./RoomFaceStack";
 export function GroupDetailPanel({
 	room,
 	bots = [],
+	viewerBotId,
 	onClose,
 	onOpenSettings,
 	onOpenBot,
 }: {
 	room: RoomSettingsValue | null;
+	/** The bot whose chat this room was opened from, when the entry carries
+	 *  one: a DM room's stored name was written from its initiator's side,
+	 *  so the title flips to the viewer's side (see roomDisplayName).
+	 *  Absent = no context (cold restore), neutral member-name join. */
+	viewerBotId?: string;
 	/** Every bot that could be a member — a member still listed opens their
 	 *  conversation; one missing here renders as a plain row. */
 	bots?: ReadonlyArray<{ id: string; name: string; avatar?: string; color?: string }>;
@@ -65,7 +71,7 @@ export function GroupDetailPanel({
 	const admins = roomAdmins(room);
 	const adminNames = members.filter(member => admins.includes(member.id)).map(member => member.name);
 	const dm = room.dm === true;
-	const displayName = room.name.trim() || members.map(member => member.name).join("、");
+	const displayName = roomDisplayName(room, members, viewerBotId);
 	const todos = [...(room.todos ?? [])].sort(
 		(a, b) => Number(a.done === true) - Number(b.done === true) || a.createdAt - b.createdAt,
 	);
