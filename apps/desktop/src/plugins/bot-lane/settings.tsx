@@ -248,6 +248,33 @@ export function BotSettingsDialog({
 	 *  (effective tier background), otherwise one of {@link COMPUTER_LEVELS}.
 	 *  Written only by Confirm via `bot.upsert`, like the code-mode pin. */
 	const [computerLevel, setComputerLevel] = useState<string>(() => computerLevelPinOf(bot?.computer?.level));
+	/** Engine binding (creation + rebind share this dialog): "" = built-in
+	 *  model (the model picker below), `local:<id>` = the local ACP agent
+	 *  with that engine id. Seeded from the stored pin; written only by
+	 *  Confirm via `bot.upsert` (the daemon refuses unknown/undetected
+	 *  engines — no silent fall-back to the built-in model). */
+	const [engineRoute, setEngineRoute] = useState<string>(() => (bot?.engine ? String(bot.engine) : ""));
+	const [localEngineChoices, setLocalEngineChoices] = useState<Array<{ id: string; name: string; detected: boolean }>>(
+		[],
+	);
+	useEffect(() => {
+		if (!rpc || !open) return;
+		let alive = true;
+		void rpc
+			.request<Array<{ id: string; name: string; kind: string; command?: string }>>("localAgents.list", {})
+			.then(rows => {
+				if (!alive || !Array.isArray(rows)) return;
+				setLocalEngineChoices(
+					rows
+						.filter(row => row.kind === "acp" && row.command !== undefined)
+						.map(row => ({ id: row.id, name: row.name, detected: row.command !== undefined })),
+				);
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, open]);
 	/** The identity's face: a preset id, optionally followed by `:seed`.
 	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
@@ -582,6 +609,7 @@ export function BotSettingsDialog({
 			(workspace.trim() || "") !== (bot.workspace ?? "") ||
 			codeMode !== codeModePinOf(bot.codeMode) ||
 			computerLevel !== computerLevelPinOf(bot.computer?.level) ||
+			engineRoute !== (bot.engine ?? "") ||
 			(nextAvatar || "") !== (bot.avatar ?? "") ||
 			(resolvedColor || "") !== (bot.color ?? "") ||
 			persona.identity !== personaBase.identity ||
@@ -598,6 +626,8 @@ export function BotSettingsDialog({
 		preset,
 		workspace,
 		codeMode,
+		computerLevel,
+		engineRoute,
 		nextAvatar,
 		resolvedColor,
 		persona,
@@ -681,6 +711,10 @@ export function BotSettingsDialog({
 						computerLevel === ""
 							? undefined
 							: { level: computerLevel as NonNullable<NonNullable<BotIdentity["computer"]>["level"]> },
+					// Engine binding: "" unbinds (built-in model); a local route
+					// sends its pin — the daemon refuses unknown/undetected
+					// engines instead of silently grounding out on built-in.
+					engine: engineRoute || undefined,
 					avatar: nextAvatar || undefined,
 					color: resolvedColor || undefined,
 				},
@@ -715,6 +749,7 @@ export function BotSettingsDialog({
 		workspace,
 		codeMode,
 		computerLevel,
+		engineRoute,
 		nextAvatar,
 		resolvedColor,
 		persona,
@@ -981,6 +1016,66 @@ export function BotSettingsDialog({
 						 * follows the default" is the one decision to get right
 						 * before the first turn. */}
 						<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsModelHint")}</span>
+					</div>
+
+					{/* Engine binding: built-in model vs a detected local ACP
+					    agent. Rebinding applies to new conversations only —
+					    existing sessions keep the engine they started with
+					    (their transcript stays where it is). */}
+					<div className="gui-field gui-bot-settings-row">
+						<span className="gui-field-label gui-bot-settings-label">{t("agents.botEngineSection")}</span>
+						<BotChoicePicker
+							field="engine"
+							value={engineRoute === "" ? "builtin" : "local"}
+							options={[
+								{
+									value: "builtin",
+									label: t("agents.botEngineBuiltin"),
+									description: t("agents.botEngineBuiltinDesc"),
+								},
+								{
+									value: "local",
+									label: t("agents.botEngineLocal"),
+									description: t("agents.botEngineLocalDesc"),
+								},
+							]}
+							onChange={value => {
+								if (value === "builtin") {
+									setEngineRoute("");
+								} else {
+									const first = localEngineChoices[0];
+									setEngineRoute(first ? `local:${first.id}` : "local:");
+								}
+							}}
+							inheritLabel={t("agents.botEngineBuiltin")}
+							placeholder={t("agents.botEngineBuiltin")}
+							searchPlaceholder={t("agents.botEngineSection")}
+							emptyLabel={t("agents.botEngineSection")}
+							ariaLabel={t("agents.botEngineSection")}
+							disabled={busy}
+						/>
+						{engineRoute !== "" ? (
+							localEngineChoices.length > 0 ? (
+								<BotChoicePicker
+									field="engine"
+									value={engineRoute.replace(/^local:/, "")}
+									options={localEngineChoices.map(choice => ({
+										value: choice.id,
+										label: choice.name,
+									}))}
+									onChange={id => setEngineRoute(id ? `local:${id}` : "")}
+									inheritLabel={t("agents.botEnginePick")}
+									placeholder={t("agents.botEnginePick")}
+									searchPlaceholder={t("agents.botEnginePick")}
+									emptyLabel={t("agents.botEnginePick")}
+									ariaLabel={t("agents.botEnginePick")}
+									disabled={busy}
+								/>
+							) : (
+								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineNone")}</span>
+							)
+						) : null}
+						<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineHint")}</span>
 					</div>
 
 					<div className="gui-field gui-bot-settings-row">

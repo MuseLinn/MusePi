@@ -1671,11 +1671,13 @@ describe("BotSettingsDialog", () => {
 		expect(labels).toEqual([
 			t("agents.botsFieldDescription"),
 			t("agents.botsFieldModel"),
+			t("agents.botEngineSection"),
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
 			// Code mode is the lane-policy exception, shown to existing bots
 			// only (creation asks identity, not restrictions).
 			t("agents.botCodeModeSection"),
+			t("agents.botControlSection"),
 			t("agents.botsPersona"),
 			// What the bot remembers: the reference's Memory panel, read-only
 			// because the bot is the writer.
@@ -1701,8 +1703,20 @@ describe("BotSettingsDialog", () => {
 		// the identity's stored value, which is the whole point — a bot's model is
 		// a catalog identity, so the field must not accept a typed spelling.
 		const pickers = [...container.ownerDocument.querySelectorAll<HTMLElement>("[data-bot-picker]")];
-		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset", "codeMode"]);
-		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", ""]);
+		expect(pickers.map(node => node.dataset.botPicker)).toEqual([
+			"model",
+			"engine",
+			"preset",
+			"codeMode",
+			"computerLevel",
+		]);
+		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual([
+			"mock/old-model",
+			"builtin",
+			"value-preset",
+			"",
+			"",
+		]);
 	});
 
 	it("keeps look editing off the settings form and uses the shared field language", async () => {
@@ -1902,7 +1916,12 @@ describe("BotSettingsDialog", () => {
 		// open), then the model/preset it runs on. Role label, description and
 		// persona are settings copy — the bot's first conversation asks what
 		// it is for, and no reference asks all of it up front.
-		expect(labels).toEqual([t("agents.botsLookEdit"), t("agents.botsFieldModel"), t("agents.botsFieldPreset")]);
+		expect(labels).toEqual([
+			t("agents.botsLookEdit"),
+			t("agents.botsFieldModel"),
+			t("agents.botEngineSection"),
+			t("agents.botsFieldPreset"),
+		]);
 		expect(document.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
 		expect(document.querySelector(".gui-bot-settings-name") === null).toBe(true);
 		expect(document.querySelector("input[type='color']") === null).toBe(true);

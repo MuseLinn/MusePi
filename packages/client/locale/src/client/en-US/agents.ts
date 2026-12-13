@@ -251,6 +251,16 @@ export const agents = {
 	"agents.botControlForegroundDesc": "May also raise windows, focus elements and launch apps in front",
 	"agents.botControlFull": "Full",
 	"agents.botControlFullDesc": "Everything the computer tool can do",
+	"agents.botEngineSection": "Engine",
+	"agents.botEngineBuiltin": "Built-in model",
+	"agents.botEngineBuiltinDesc": "Runs on a MusePi model (the model picker below)",
+	"agents.botEngineLocal": "Local agent",
+	"agents.botEngineLocalDesc": "Driven by a coding CLI on this machine (ACP)",
+	"agents.botEnginePick": "Local agent",
+	"agents.botEngineNone":
+		"No local agent detected yet — install a CLI or add a custom agent in Settings → Local agents",
+	"agents.botEngineHint":
+		"Binding swaps the engine for new conversations; existing conversations stay on the engine they started with.",
 	"agents.localAgentsTab": "Local agents",
 	"agents.localAgentsDesc":
 		"Coding CLIs detected on this machine and the agents you register yourself. Detection only for now — driving them lands later.",
