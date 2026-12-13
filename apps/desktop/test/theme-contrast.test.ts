@@ -107,7 +107,7 @@ describe("dark theme text contrast", () => {
 	test("each preset keeps its signature hue and chroma", () => {
 		for (const [id, p] of darkPresets()) {
 			const row = SIGNATURES[id];
-			expect(row, `${id}: missing signature in test table` === undefined).toBe(false);
+			expect(row === undefined, `${id}: missing signature in test table`).toBe(false);
 			if (!row) continue;
 			for (const key of ["fg", "fg-muted", "fg-faint"] as const) {
 				expect(p[key][1], `${id}: ${key} chroma`).toBeCloseTo(row[key][0], 4);
