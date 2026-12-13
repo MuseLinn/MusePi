@@ -2395,8 +2395,13 @@ ipcMain.handle("pet-quick-command", (_event, command) => {
 		mainWindow.webContents.send("pet:command", { type: "new-chat" });
 		focusMainFromPet();
 	} else if (type === "dictate") {
+		// No focus here: the main-window renderer decides per dispatch
+		// whether this click STARTS dictation (raise the window so the user
+		// sees the transcript land) or stops/cancels it (stay put). The
+		// registry's pre-toggle phase is the authority — see
+		// dispatchDictateToggle in the composer dictation-surface module;
+		// its focusMainWindow() call round-trips through "pet-click".
 		mainWindow.webContents.send("pet:command", { type: "dictate" });
-		focusMainFromPet();
 	} else if (type === "open-app") {
 		focusMainFromPet();
 	} else {

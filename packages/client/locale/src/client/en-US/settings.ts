@@ -2125,6 +2125,7 @@ export const settings = {
 	"settings.petQuickbarFileUploadFailed": "Uploading the file failed, so the message was not sent",
 	"settings.petQuickbarPreparingImages": "Preparing attachments…",
 	"settings.petQuickbarVoiceFailed": "Voice is unavailable — the main window is not connected",
+	"settings.petQuickbarVoiceError": "Voice input failed",
 	"settings.dictationDisabled": "Voice input is off. Turn it on in Settings.",
 	"settings.petQuickbarOpen": "Open main window",
 	"settings.petQuickbarPlaceholder": "Ask anything…",

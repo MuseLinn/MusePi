@@ -317,6 +317,15 @@ export interface CompanionActivity {
 	 *  in the floating pet too. Carries the derived `mode`, so the pet window
 	 *  does not re-resolve the package shape. */
 	pet?: CompanionArtDescriptor;
+	/** Live dictation snapshot from the main window's active composer surface
+	 *  (phase + friendly error + first-use setup in flight). Drives the pet
+	 *  voice button's state — pushed on every phase/error change, partial
+	 *  pushes without it leave the pet's last snapshot untouched. */
+	dictation?: {
+		phase: "idle" | "recording" | "transcribing";
+		error: string | null;
+		starting?: boolean;
+	};
 }
 
 export const COMPANION_MOODS: readonly CompanionMood[] = ["rest", "working", "waiting", "analyzing", "error"];

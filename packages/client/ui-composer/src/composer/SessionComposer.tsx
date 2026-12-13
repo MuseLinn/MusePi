@@ -65,6 +65,11 @@ import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autos
 import { ContextUsageCard } from "@musepi/client-ui-composer/src/composer/context-dialog";
 import { DebugToolsPanel } from "@musepi/client-ui-composer/src/composer/DebugToolsPanel";
 import { DesignStyleSelect } from "@musepi/client-ui-composer/src/composer/design-styles";
+import {
+	type DictationSurfaceKind,
+	registerDictationSurface,
+	reportDictationSnapshot,
+} from "@musepi/client-ui-composer/src/composer/dictation-surface";
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
 import { GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
@@ -219,6 +224,13 @@ export interface SessionComposerProps {
 	 *  The thinking segment renders only when the host supplies
 	 *  {@link onSetThinking} — the side session does not. */
 	keepModelChip?: boolean;
+	/** Which dictation surface this instance registers as for external
+	 *  dictate requests (the pet quick bar). The main session composer is
+	 *  the default; the right-panel side session registers as "side" so one
+	 *  pet click can never toggle two dictations at once (the surface
+	 *  registry dispatches to the single highest-priority surface — see
+	 *  composer/dictation-surface). */
+	dictateSurfaceKind?: Extract<DictationSurfaceKind, "session" | "side">;
 	/** Chip props — read only while {@link keepModelChip} is set. */
 	thinkingLevel?: string | null;
 	/** Configured selector state (auto vs pinned) — menu highlight; the chip
@@ -361,6 +373,7 @@ export function SessionComposer({
 	onDraftChange,
 	attachmentsApi,
 	keepModelChip = true,
+	dictateSurfaceKind = "session",
 	canMentionBots = false,
 	thinkingLevel,
 	thinkingConfigLevel,
@@ -1172,14 +1185,27 @@ export function SessionComposer({
 	const voiceSetup = useVoiceSetupGate({ rpc, onProceed: dictation.toggle, enabled: sttEnabled });
 	// The desktop pet's quick bar asks for dictation through the same gate, so
 	// a first use still gets the download-then-dictate dialog instead of a
-	// bare RPC.
+	// bare RPC. Registration (not a window broadcast) is what keeps one pet
+	// click from toggling this composer AND the side-session composer at the
+	// same time: the surface registry dispatches to the single active
+	// surface, and this effect forwards the live phase to the pet button.
+	const voiceToggleRef = useRef(voiceSetup.onToggle);
+	voiceToggleRef.current = voiceSetup.onToggle;
+	useEffect(
+		() =>
+			registerDictationSurface(dictateSurfaceKind, () => {
+				void voiceToggleRef.current();
+			}),
+		[dictateSurfaceKind],
+	);
+	const voiceDialogOpen = voiceSetup.dialog !== null;
 	useEffect(() => {
-		const onDictate = (): void => {
-			void voiceSetup.onToggle();
-		};
-		window.addEventListener("musepi-gui-dictate-start", onDictate);
-		return () => window.removeEventListener("musepi-gui-dictate-start", onDictate);
-	}, [voiceSetup]);
+		reportDictationSnapshot(dictateSurfaceKind, {
+			phase: dictation.phase,
+			error: dictation.error,
+			starting: voiceDialogOpen,
+		});
+	}, [dictateSurfaceKind, dictation.phase, dictation.error, voiceDialogOpen]);
 	useEffect(() => {
 		if (!rpc) return;
 		const load = (): void => {
