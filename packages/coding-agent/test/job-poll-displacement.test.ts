@@ -67,7 +67,7 @@ function trackComponent(components: ToolExecutionComponent[], component: ToolExe
 	return component;
 }
 
-describe("hub waiting-poll block lifecycle", () => {
+describe("job_output waiting-poll block lifecycle", () => {
 	const created: ToolExecutionComponent[] = [];
 
 	beforeEach(async () => {
@@ -87,7 +87,7 @@ describe("hub waiting-poll block lifecycle", () => {
 	function makeJobComponent() {
 		return trackComponent(
 			created,
-			new ToolExecutionComponent("hub", { op: "wait", ids: ["j0", "j1"] }, {}, undefined, uiStub),
+			new ToolExecutionComponent("job_output", { op: "wait", ids: ["j0", "j1"] }, {}, undefined, uiStub),
 		);
 	}
 
@@ -190,7 +190,7 @@ describe("EventController displaces consecutive waiting polls", () => {
 		await controller.handleEvent({
 			type: "tool_execution_start",
 			toolCallId,
-			toolName: "hub",
+			toolName: "job_output",
 			args: { op: "wait", ids: ["j0"] },
 		});
 		const component = children[children.length - 1] as ToolExecutionComponent;
@@ -198,7 +198,7 @@ describe("EventController displaces consecutive waiting polls", () => {
 		await controller.handleEvent({
 			type: "tool_execution_end",
 			toolCallId,
-			toolName: "hub",
+			toolName: "job_output",
 			result: pollResult(["running", "running"]),
 			isError: false,
 		});
@@ -224,7 +224,7 @@ describe("EventController displaces consecutive waiting polls", () => {
 		return component;
 	}
 
-	it("removes the previous waiting poll when the next hub call starts", async () => {
+	it("removes the previous waiting poll when the next job_output call starts", async () => {
 		const { controller, children } = createFixture();
 
 		const first = await runPoll(controller, children, "t1");
@@ -379,14 +379,14 @@ describe("EventController displaces consecutive waiting polls", () => {
 		await controller.handleEvent({
 			type: "tool_execution_start",
 			toolCallId: "t1",
-			toolName: "hub",
+			toolName: "job_output",
 			args: { op: "wait", ids: ["j0"] },
 		});
 		const settled = trackComponent(created, children[children.length - 1] as ToolExecutionComponent);
 		await controller.handleEvent({
 			type: "tool_execution_end",
 			toolCallId: "t1",
-			toolName: "hub",
+			toolName: "job_output",
 			result: pollResult(["completed", "running"]),
 			isError: false,
 		});

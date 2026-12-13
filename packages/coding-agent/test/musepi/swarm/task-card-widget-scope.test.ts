@@ -41,6 +41,8 @@ function harness(): Harness {
 			handlers.set(event, list);
 		},
 		registerSetting: () => {},
+		// The factory registers through the namespaced settings service.
+		settings: { register: () => {} },
 	} as unknown as PluginAPI;
 	createTaskCardStyleExtension({ enabled: true })(api);
 	return {

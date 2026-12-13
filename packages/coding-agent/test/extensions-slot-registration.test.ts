@@ -43,7 +43,7 @@ describe("desktop slot registration", () => {
 		const { rpc } = makeHarness();
 		const res = (await rpc("extensions.list")) as {
 			extensions: Array<{ id: string; builtin?: boolean; kind?: string }>;
-			components: Array<{ slot: string; code?: string; extensionId: string }>;
+			components: Array<{ slot: string; key?: string; code?: string; extensionId: string }>;
 		};
 		const byId = new Map(res.extensions.map(entry => [entry.id, entry]));
 		for (const id of ["chat-view", "capability-center", "panel"]) {
@@ -55,7 +55,9 @@ describe("desktop slot registration", () => {
 		// the old main.conversation / main.capability seats no longer exist.
 		const slots = new Set(res.components.map(component => component.slot));
 		expect(slots).toContain("main");
-		const chat = res.components.find(component => component.extensionId === "chat-view");
+		// extensionId is the entry path, not the package name; the chat
+		// surface is the `main` seat's `conversation` key.
+		const chat = res.components.find(component => component.slot === "main" && component.key === "conversation");
 		expect((chat?.code?.length ?? 0) > 0).toBe(true);
 	}, 120_000);
 

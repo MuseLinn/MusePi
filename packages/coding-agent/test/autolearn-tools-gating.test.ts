@@ -33,7 +33,9 @@ function makeSession(
 
 describe("autolearn tool gating", () => {
 	it("offers neither tool by default (autolearn disabled)", async () => {
-		const names = (await createTools(makeSession())).map(t => t.name);
+		// autolearn.enabled now defaults to true; the disabled state this
+		// test pins is the explicit setting, not the schema default.
+		const names = (await createTools(makeSession({ "autolearn.enabled": false }))).map(t => t.name);
 		expect(names).not.toContain("learn");
 		expect(names).not.toContain("manage_skill");
 	});
