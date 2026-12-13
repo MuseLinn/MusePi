@@ -19,13 +19,14 @@
  * navigation inside it (ChatView owns both ends). A host that cannot morph
  * still navigates; the marker never swallows the click.
  */
-import { botFace } from "../../lib/bot-face";
-import { tintFromText } from "../../lib/bot-tints";
-import { t } from "../../i18n/index.js";
-import { morphSurfaceFrom } from "../../lib/view-transition.js";
+
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { ReactNode } from "react";
+import { t } from "../../i18n/index.js";
+import { botFace } from "../../lib/bot-face";
+import { tintFromText } from "../../lib/bot-tints";
+import { morphSurfaceFrom } from "../../lib/view-transition.js";
 import type { ToolRenderHost } from "../types";
 import { isRecord, str } from "../util";
 
