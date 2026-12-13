@@ -13,7 +13,7 @@
 //!     `ctx.sandboxPolicy` on every execution.
 //!   - ds-bot: its preset writer calls `setSandboxMode` + `setApprovalPolicy` directly on the
 //!     live session.
-//!   - OpenMausBot: `session/setApprovalMode` over the host RPC.
+//!   - `OpenMausBot`: `session/setApprovalMode` over the host RPC.
 //!
 //! None of them restarts or rebuilds the shell. Fixing the runner at construction would make
 //! a level change either silently ineffective or destructive to `cwd`, variables and

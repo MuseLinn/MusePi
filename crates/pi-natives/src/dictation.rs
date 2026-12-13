@@ -772,7 +772,9 @@ mod linux_hook {
 		let (min_keycode, max_keycode) = (setup.min_keycode, setup.max_keycode);
 		// Keyboard mapping in chunks of at most 255 keycodes.
 		let mut level0: Vec<Keysym> = Vec::new();
-		let mut per_keycode: usize = 1;
+		// Assigned from every reply before any read (see below); no reader
+		// ever sees an uninitialized stride.
+		let mut per_keycode: usize;
 		let mut first = min_keycode;
 		loop {
 			let remaining = max_keycode - first + 1;
