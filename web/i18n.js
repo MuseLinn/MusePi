@@ -13,6 +13,7 @@
     "nav.preview": "Preview",
     "nav.features": "Why",
     "nav.momentum": "Updates",
+    "nav.docs": "Docs",
     "nav.pricing": "Pricing",
     "nav.faq": "FAQ",
     "nav.cta": "Try MusePi",
@@ -110,6 +111,7 @@
     "release.plugins.p1": "Disabling a package unloads its capabilities and registered entries",
     "release.plugins.p2": "Presets compose explicit plugin rows without overwriting user edits",
     "release.plugins.p3": "Existing third-party agent extension configurations remain compatible",
+    "release.plugins.p4": "Connectors add MCP servers and local CLIs in one click, with keys kept on this machine",
     "release.agents.eyebrow": "Bring familiar CLIs into one task flow",
     "release.agents.title": "Five external subagents with unified result tracking",
     "release.agents.body":
@@ -117,6 +119,14 @@
     "release.agents.p1": "Configure each executable, model and product permission separately",
     "release.agents.p2": "Loading or toggling a plugin never starts an external process",
     "release.agents.p3": "Install and configure each CLI yourself; permissions are not bypassed by default",
+    "release.tab.codemode": "Code mode & routines",
+    "release.codemode.eyebrow": "How tools are called — and when tasks fire — is yours to decide",
+    "release.codemode.title": "Five code-mode tiers, multi-trigger routines",
+    "release.codemode.body":
+      "Code mode decides how tools are called: Off keeps direct calls under the lane denylist; Hybrid keeps everyday tools direct while MCP tools run inside scripts; Script routes program tools through run_code; Code only leaves run_code as the only direct surface — and every non-Off tier lifts the denylist. Routines pack schedule triggers and watch triggers (file, command-output and web changes) into one task, with the source and change note recorded on each run. Bot-to-bot messages land as avatar pills you can open into the pair's private chat.",
+    "release.codemode.p1": "Five tiers, set per bot or following the global default",
+    "release.codemode.p2": "Watch triggers run only when something actually changes — no polling",
+    "release.codemode.p3": "Bot message pills open the pair's private chat directly",
 
     /* 三个核心功能 */
     "feat.kicker": "Why MusePi",
@@ -144,7 +154,7 @@
       "The desktop GUI, the shared background service, the resident desktop pet, the mobile companion, the extension system and the collaboration surfaces are our own work; the whole stack is our own and ships on its own release line. What follows aren't roadmap promises — they're things already shipped in recent releases.",
     "mom.stat1": "LLM providers",
     "mom.stat2": "Shipped platforms",
-    "mom.stat3": "Extension hubs",
+    "mom.stat3": "Code-mode tiers",
     "mom.stat4": "Shared background service",
     "mom.log1.tag": "Voice",
     "mom.log1.body":

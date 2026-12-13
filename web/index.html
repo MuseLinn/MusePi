@@ -46,6 +46,7 @@
         <a href="#release" class="mp-nav-link" data-i18n="nav.release">工作台能力</a>
         <a href="#features" class="mp-nav-link" data-i18n="nav.features">为什么选</a>
         <a href="#momentum" class="mp-nav-link" data-i18n="nav.momentum">迭代进行时</a>
+        <a href="https://github.com/MuseLinn/MusePi/tree/main/docs" target="_blank" rel="noopener" class="mp-nav-link" data-i18n="nav.docs">文档</a>
         <a href="#pricing" class="mp-nav-link" data-i18n="nav.pricing">价格</a>
         <a href="#faq" class="mp-nav-link" data-i18n="nav.faq">常见问题</a>
       </nav>
@@ -220,6 +221,9 @@
             <button class="mp-release-tab" type="button" role="tab" id="release-tab-agents" aria-selected="false" aria-controls="release-panel-agents" tabindex="-1">
               <span class="mp-release-tab-index">05</span><span data-i18n="release.tab.agents">外部子智能体</span>
             </button>
+            <button class="mp-release-tab" type="button" role="tab" id="release-tab-codemode" aria-selected="false" aria-controls="release-panel-codemode" tabindex="-1">
+              <span class="mp-release-tab-index">06</span><span data-i18n="release.tab.codemode">代码模式与例行任务</span>
+            </button>
           </div>
 
           <div class="mp-release-stage">
@@ -267,6 +271,7 @@
                 <li data-i18n="release.plugins.p1">关闭包会卸载对应能力与注册入口</li>
                 <li data-i18n="release.plugins.p2">预设显式组合插件行，保留用户修改</li>
                 <li data-i18n="release.plugins.p3">继续兼容多类第三方 Agent 扩展配置</li>
+                <li data-i18n="release.plugins.p4">连接器目录一键接入 MCP 与本地 CLI，密钥留在本机</li>
               </ul>
               <p class="mp-release-proof"><span>Cordis</span><span>Presets</span><span>Skills</span><span>MCP</span></p>
             </article>
@@ -281,6 +286,18 @@
                 <li data-i18n="release.agents.p3">需自行安装并配置对应 CLI，默认不绕过权限</li>
               </ul>
               <p class="mp-release-proof"><span>Codex</span><span>Claude Code</span><span>Kimi Code</span><span>CodeBuddy</span><span>OpenCode</span></p>
+            </article>
+
+            <article class="mp-release-panel" role="tabpanel" id="release-panel-codemode" aria-labelledby="release-tab-codemode" tabindex="0" hidden>
+              <p class="mp-release-eyebrow" data-i18n="release.codemode.eyebrow">工具怎么被调用，任务何时触发，都由你定</p>
+              <h3 data-i18n="release.codemode.title">代码模式五档，例行任务多触发器</h3>
+              <p class="mp-release-body" data-i18n="release.codemode.body">代码模式决定工具怎么被调用：关时直调受 lane 名单限制；混合让常用工具直调、MCP 工具进脚本；脚本把程序工具收进 run_code 编排；仅代码只剩 run_code 一个直调面。任一非关档位同时放开名单限制。例行任务把计划触发器与监听触发器（文件、命令输出、网页变化）装进同一任务，运行记录标明来源与变化说明；Bot 之间发消息在流里收成头像胶囊，点开即达两人的私聊。</p>
+              <ul class="mp-release-points">
+                <li data-i18n="release.codemode.p1">五档按 bot 单独设置，或跟随全局默认</li>
+                <li data-i18n="release.codemode.p2">监听触发器只在真实变化时运行，不空转轮询</li>
+                <li data-i18n="release.codemode.p3">Bot 消息胶囊点开直达双人私聊，顶部双头像头</li>
+              </ul>
+              <p class="mp-release-proof"><span>run_code</span><span>Watch</span><span>Triggers</span><span>DM</span></p>
             </article>
           </div>
         </div>
@@ -339,7 +356,7 @@
         <div class="mp-stats mp-reveal">
           <div class="mp-stat"><span class="mp-stat-num mp-stat-num--accent">60+</span><span class="mp-stat-label" data-i18n="mom.stat1">LLM 提供商</span></div>
           <div class="mp-stat"><span class="mp-stat-num">4</span><span class="mp-stat-label" data-i18n="mom.stat2">已发布平台</span></div>
-          <div class="mp-stat"><span class="mp-stat-num">2</span><span class="mp-stat-label" data-i18n="mom.stat3">扩展中心</span></div>
+          <div class="mp-stat"><span class="mp-stat-num">5</span><span class="mp-stat-label" data-i18n="mom.stat3">代码模式档位</span></div>
           <div class="mp-stat"><span class="mp-stat-num">1</span><span class="mp-stat-label" data-i18n="mom.stat4">共享后台</span></div>
         </div>
 
