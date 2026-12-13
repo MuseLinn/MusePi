@@ -1,5 +1,6 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it, vi } from "bun:test";
+import { seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import { invalidateGitStatus } from "@musepi/client-core/src/lib/git-status-cache";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
@@ -77,6 +78,84 @@ describe("ChatView composer host", () => {
 		expect(host.querySelectorAll(".gui-composer-wrap")).toHaveLength(1);
 		expect(composerHostAfter?.getAttribute("data-mode")).toBe("session");
 		expect(wrapAfter?.className).toContain("gui-composer-wrap--floating");
+
+		await act(async () => root.unmount());
+		host.remove();
+		store.dispose();
+	});
+
+	/**
+	 * Bot first-open lane guard: the role row (`session.list`) lands a tick
+	 * after the switch, so without a seed the first frame renders the
+	 * workbench lane (coder fallback) — bubble layout, Canvas switcher,
+	 * session-info toggle and tool cards all take the wrong branch for one
+	 * frame. `openBotChat`/`BotLaneLanding` seed the bot role by session id
+	 * before the switch; these pin both sides of that contract. The rpc here
+	 * never answers `session.list`, so whatever renders is the synchronous
+	 * (seed-or-fallback) answer, exactly the frame in question.
+	 */
+	const pendingRowRpc = {
+		request: (method: string) => {
+			if (method === "session.list") return new Promise<never>(() => {});
+			return Promise.resolve(method.startsWith("models.list") ? [] : {});
+		},
+		addEventListener: () => () => {},
+	} as unknown as RpcClient;
+
+	function botView(store: GuiSessionStore) {
+		return (
+			<ChatView
+				store={store}
+				rpc={pendingRowRpc}
+				onSend={() => {}}
+				onStop={() => {}}
+				onDecideApproval={() => {}}
+				busy={false}
+				project="C:/workspace"
+				onProject={() => {}}
+				onSubmitNewSession={() => {}}
+				rightPanelOpen={false}
+				terminalOpen={false}
+				focusMode={false}
+				onToggleFocus={() => {}}
+				sessionInfoOpen
+				onToggleSessionInfo={() => {}}
+			/>
+		);
+	}
+
+	it("renders the bot lane on the first frame when the role is seeded", async () => {
+		seedAgentRole("bot-session-seeded", { id: "bot", ownerId: "bot-1" });
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		const store = new GuiSessionStore("bot-session-seeded", { entries: [], cursor: 0 }, "C:/workspace");
+		await act(async () => root.render(botView(store)));
+
+		expect(host.querySelector("[data-agent-role]")?.getAttribute("data-agent-role")).toBe("bot");
+		// Workbench-only chrome must not flash: Canvas switcher and the
+		// session-info toggle have no seat in the bot lane.
+		expect(host.querySelector(".gui-surface-mode")).toBeNull();
+		expect(host.querySelector(".gui-chat-info-toggle")).toBeNull();
+
+		await act(async () => root.unmount());
+		host.remove();
+		store.dispose();
+	});
+
+	it("falls back to the coder lane first frame when nothing was seeded", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		const store = new GuiSessionStore("plain-session-unseeded", { entries: [], cursor: 0 }, "C:/workspace");
+		await act(async () => root.render(botView(store)));
+
+		// This is the documented residual for unseeded entries (deep links,
+		// collab opens): the row corrects the lane when it lands, but the
+		// first frame is the workbench. Seeded bot opens must not regress
+		// into this state (previous test).
+		expect(host.querySelector("[data-agent-role]")?.getAttribute("data-agent-role")).toBe("coder");
+		expect(host.querySelector(".gui-surface-mode")).not.toBeNull();
 
 		await act(async () => root.unmount());
 		host.remove();

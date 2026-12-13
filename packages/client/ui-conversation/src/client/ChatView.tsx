@@ -49,7 +49,12 @@ import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/Tu
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "@musepi/client-core/src/lib/agent-identity";
-import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE, toolLaneOf } from "@musepi/client-core/src/lib/agent-role";
+import {
+	ADVISOR_AGENT_ROLE,
+	DEFAULT_AGENT_ROLE,
+	seedAgentRole,
+	toolLaneOf,
+} from "@musepi/client-core/src/lib/agent-role";
 import { type AgentOutcome, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { readAutoOpenGit } from "@musepi/client-core/src/lib/auto-open-git";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
@@ -3146,6 +3151,9 @@ export function ChatView({
 			if (!rpc) return;
 			try {
 				const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId });
+				// Seed the lane before the switch: the row read lands a tick
+				// later, and the first frame must already be the bot lane.
+				seedAgentRole(sessionId, { id: "bot", ownerId: botId });
 				onOpenSession?.(sessionId);
 			} catch {
 				// A bot that no longer exists simply does not open; the chat stays.
@@ -4326,6 +4334,9 @@ export function ChatView({
 	// translate FLIP on the wrap reads as the composer moving, not as a second
 	// card appearing. The pre-flip rect is captured during render (the same
 	// pattern as prevWrapTop below — the DOM still shows the old layout).
+	// Non-empty → non-empty switches (including bot-lane ⇄ workbench) do NOT
+	// flip: `mode` stays true, the bar only swaps props (lane/role) — that is
+	// settled behaviour, not a missing guard.
 	useLayoutEffect(() => {
 		const wrap = composerWrapRef.current;
 		const mode = !!store;
@@ -5009,6 +5020,12 @@ export function ChatView({
 	// receives this same props object. SlotComponentHost additionally keeps the
 	// built-in composer mounted underneath a takeover (overlay: hidden, not
 	// unmounted) so its draft/DOM state survives the swap.
+	//
+	// The welcome-only fields below (preset/model defaults, modes, memoryMode,
+	// designSubmit, reminders) exist ON PURPOSE only on the hero props: a bot
+	// conversation is resumed, never started, and the bot lane offers no mode
+	// switching or new-session surface. They are not threaded into the session
+	// composer props — do not "fix" the asymmetry by wiring them through.
 	const heroComposerProps: { mode: "hero" } & HeroComposerProps = {
 		mode: "hero",
 		busy,
