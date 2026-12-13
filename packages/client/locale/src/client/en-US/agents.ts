@@ -298,6 +298,7 @@ export const agents = {
 	"agents.groupsDeleteBody":
 		"The conversation shared in this room is deleted; the member bots and their own conversations are kept.",
 	"agents.directMessage": "Private chat with another bot",
+	"agents.directMessageClose": "Back to previous chat",
 	"agents.directMessageSelf": "Me",
 	"agents.groupsSettings": "Group settings",
 	"agents.groupsSaveFailed": "Could not save the group",

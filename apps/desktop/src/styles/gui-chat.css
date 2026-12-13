@@ -8409,6 +8409,15 @@ html.gui-vt-agent-island
 	> .gui-agent-avatar {
 	view-transition-name: agent-island-surface;
 }
+/* Message marker → DM head capsule: the marker pill (source, named by the
+ * morph helper inline) grows into the double-face capsule at the DM head.
+ * Scoped to this gesture's class for the same reason as the island above. */
+html.gui-vt-bot-marker .gui-bot-dm-capsule {
+	view-transition-name: bot-marker-capsule;
+}
+::view-transition-group(bot-marker-capsule) {
+	z-index: 2;
+}
 html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-agent-dock) {
 	transition: none;
 }

@@ -148,7 +148,11 @@ import {
 	type MessageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
 import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowledge";
-import { BotDirectMessageButton } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
+import {
+	BotDirectMessageButton,
+	BotDmCapsule,
+	ensureDirectRoom,
+} from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import { BotIntro } from "@musepi/client-ui-agents/src/client/BotIntro";
 import { IslandDeck, type IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
 import {
@@ -3530,6 +3534,12 @@ export function ChatView({
 	// sessionBot state through renders; the load effect below keeps it fresh.
 	const sessionBotRef = useRef<BotIdentity | null>(null);
 	const roomRef = useRef<RoomSettingsValue | null>(null);
+	// Mirrors for the tool-render host below (declared later in the body):
+	// the marker's face lookup and DM open must not chase later state.
+	const otherBotsRef = useRef<Array<{ id: string; name: string; avatar?: string; color?: string }>>([]);
+	const dmBotsRef = useRef<Record<string, { name: string; avatar?: string; color?: string }>>({});
+	/** Last non-DM session opened here — the DM capsule's close returns to it. */
+	const lastNonDmSessionRef = useRef<string | null>(null);
 	const stitchedPartsRef = useRef<
 		Array<{ partId: string; seamEntryId: string | null; beforeId: string | null; hasMore: boolean }>
 	>([]);
@@ -4060,6 +4070,50 @@ export function ChatView({
 			setActiveView("agents");
 			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
 		},
+		// The message_bot marker's other end is THIS conversation's bot; the
+		// peer's face comes from the same bot.list the DM picker reads.
+		selfBotId: sessionBotId ?? undefined,
+		botFaceInfo: (id: string) => {
+			if (sessionBotRef.current?.id === id) {
+				const bot = sessionBotRef.current;
+				return { name: bot.name, avatar: bot.avatar, color: bot.color };
+			}
+			const dm = dmBotsRef.current[id];
+			if (dm) return dm;
+			const peer = otherBotsRef.current.find(bot => bot.id === id);
+			return peer ? { name: peer.name, avatar: peer.avatar, color: peer.color } : undefined;
+		},
+		// Same resolution the header's DM button uses (find-or-create the
+		// pair's room, then its session) — one path, two doors.
+		openBotDm: async (fromBotId: string, toBotId: string): Promise<string | undefined> => {
+			if (!rpc) return undefined;
+			try {
+				const self = sessionBotRef.current?.id === fromBotId ? sessionBotRef.current : null;
+				const peerInfo = dmBotsRef.current[toBotId] ?? otherBotsRef.current.find(bot => bot.id === toBotId);
+				const fromName = self?.name ?? t("agents.directMessageSelf");
+				const toName = peerInfo?.name ?? toBotId;
+				const rooms = await rpc.request<Array<{ id: string; memberIds: string[]; dm?: boolean }>>("group.list", {});
+				const sessionId = await ensureDirectRoom(
+					rpc,
+					fromBotId,
+					toBotId,
+					{ from: fromName, to: toName },
+					Array.isArray(rooms) ? rooms : [],
+				);
+				// Optimistic DM room state: the capsule must exist in the same
+				// commit the session switch lands, or the marker morph has no
+				// destination to grow into. The room poll reconciles after.
+				setRoomIsDirect(true);
+				setRoomMembers([
+					{ id: fromBotId, name: fromName },
+					{ id: toBotId, name: toName },
+				]);
+				onOpenSession?.(sessionId);
+				return sessionId;
+			} catch {
+				return undefined;
+			}
+		},
 		// Task card "转后台": the daemon adopts the running foreground spawn into
 		// a background job, so the turn stops waiting but the agent keeps going.
 		// A refusal (agent finished, background jobs disabled) surfaces as an
@@ -4534,11 +4588,25 @@ export function ChatView({
 	 * uses, so the picker cannot offer a bot that no longer exists. Kept out of
 	 * the render path when this session is not a bot's own chat.
 	 */
-	const [otherBots, setOtherBots] = useState<Array<{ id: string; name: string }>>([]);
+	const [otherBots, setOtherBots] = useState<Array<{ id: string; name: string; avatar?: string; color?: string }>>([]);
+	useEffect(() => {
+		otherBotsRef.current = otherBots;
+	}, [otherBots]);
+	/** Face facts for the DM capsule's two bots, loaded with the room. */
+	const [dmBots, setDmBots] = useState<Record<string, { name: string; avatar?: string; color?: string }>>({});
+	useEffect(() => {
+		dmBotsRef.current = dmBots;
+	}, [dmBots]);
 	/** A room's members, for its island: the room IS those faces. */
 	const [roomMembers, setRoomMembers] = useState<Array<{ id: string; name: string }>>([]);
 	/** A two-member room: its faces are links to those bots' own chats. */
 	const [roomIsDirect, setRoomIsDirect] = useState(false);
+	/** Track the last non-DM session so the DM capsule's close can return
+	 *  to it (session switches are not nav-history places). */
+	useEffect(() => {
+		const current = store?.sessionId ?? null;
+		if (current && !roomIsDirect) lastNonDmSessionRef.current = current;
+	}, [store?.sessionId, roomIsDirect]);
 	/** The room itself, so its settings pane opens from this conversation rather
 	 *  than only from the lane: the panel needs the notice, the answering rule
 	 *  and the shared list, not just the faces the island draws. */
@@ -4563,6 +4631,29 @@ export function ChatView({
 					setRoom(found ?? null);
 					setRoomMembers(found?.members ?? []);
 					setRoomIsDirect(found?.dm === true);
+					if (found?.dm === true) {
+						// The capsule's faces ride the same bot.list the picker
+						// reads — fetched with the room so the head can draw
+						// both bots (avatar + tint) without a second surface.
+						void rpc
+							.request<Array<{ id: string; name: string; avatar?: string; color?: string }>>("bot.list", {})
+							.then(bots => {
+								if (!alive || !Array.isArray(bots)) return;
+								setDmBots(
+									Object.fromEntries(
+										bots.map(bot => [
+											bot.id,
+											{
+												name: bot.name,
+												...(typeof bot.avatar === "string" ? { avatar: bot.avatar } : {}),
+												...(typeof bot.color === "string" ? { color: bot.color } : {}),
+											},
+										]),
+									),
+								);
+							})
+							.catch(() => {});
+					}
 				})
 				.catch(() => {
 					if (alive) {
@@ -4896,10 +4987,19 @@ export function ChatView({
 		}
 		let alive = true;
 		void rpc
-			.request<Array<{ id: string; name: string }>>("bot.list", {})
+			.request<Array<{ id: string; name: string; avatar?: string; color?: string }>>("bot.list", {})
 			.then(list => {
 				if (!alive) return;
-				setOtherBots(Array.isArray(list) ? list.map(bot => ({ id: bot.id, name: bot.name })) : []);
+				setOtherBots(
+					Array.isArray(list)
+						? list.map(bot => ({
+								id: bot.id,
+								name: bot.name,
+								...(typeof bot.avatar === "string" ? { avatar: bot.avatar } : {}),
+								...(typeof bot.color === "string" ? { color: bot.color } : {}),
+							}))
+						: [],
+				);
 			})
 			.catch(() => {
 				// An older daemon without bot.list simply offers no peers.
@@ -5484,7 +5584,20 @@ export function ChatView({
 											 *  starts: the reference puts it here, as a chip beside
 											 *  the speaker, not as a row in the fleet list. Shown only
 											 *  while there is another bot to talk to. */}
-											{agentRole.id === "bot" && agentRole.ownerId && otherBots.length > 0 ? (
+											{roomIsDirect && roomMembers.length === 2 ? (
+												<BotDmCapsule
+													bots={roomMembers.map(member => ({
+														id: member.id,
+														name: dmBots[member.id]?.name ?? member.name,
+														avatar: dmBots[member.id]?.avatar,
+														color: dmBots[member.id]?.color,
+													}))}
+													onClose={() => {
+														const prev = lastNonDmSessionRef.current;
+														if (prev && prev !== store?.sessionId) onOpenSession?.(prev);
+													}}
+												/>
+											) : agentRole.id === "bot" && agentRole.ownerId && otherBots.length > 0 ? (
 												<BotDirectMessageButton
 													rpc={rpc}
 													fromBotId={agentRole.ownerId}
