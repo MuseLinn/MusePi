@@ -520,13 +520,26 @@ export async function openPathInFileManager(target: string): Promise<boolean> {
 	}
 }
 
-/** Clipboard write (openchamber copy-path): Electron IPC, then the async
- *  Clipboard API (web hosts and tests), then the legacy execCommand fallback. */
+/** Clipboard write (openchamber copy-path): Electron IPC, then the
+ *  HarmonyOS shell's native pasteboard (ArkWeb's Clipboard API is
+ *  gesture/permission-bound there and refuses copy buttons), then the
+ *  async Clipboard API (web hosts and tests), then the legacy
+ *  execCommand fallback. */
 export async function copyToClipboard(text: string): Promise<boolean> {
 	if (isElectron()) {
 		const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
 		try {
 			return await electronAPI.copyText(text);
+		} catch {
+			// fall through to the DOM path
+		}
+	}
+	const harmony = (window as unknown as { harmonyNative?: { setClipboard?: (t: string) => Promise<boolean> } })
+		.harmonyNative;
+	if (typeof harmony?.setClipboard === "function") {
+		try {
+			if (await harmony.setClipboard(text)) return true;
+			// false resolves (never rejects) — fall through to the DOM path
 		} catch {
 			// fall through to the DOM path
 		}

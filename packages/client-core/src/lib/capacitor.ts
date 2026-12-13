@@ -173,6 +173,19 @@ declare global {
 			 * notifications, so callers never need to probe.
 			 */
 			notify?: (title: string, text: string) => void;
+			/**
+			 * One tactile pulse, clamped shell-side. `haptics.ts` prefers
+			 * this rung on HarmonyOS: ArkWeb's `navigator.vibrate` is not
+			 * wired to the system vibrator there.
+			 */
+			vibrate?: (ms: number) => void;
+			/**
+			 * Write plain text to the system clipboard. ArkWeb's async
+			 * Clipboard API is gesture/permission-bound, so the copy path
+			 * prefers this rung when the shell offers it. Resolves instead
+			 * of rejecting.
+			 */
+			setClipboard?: (text: string) => Promise<boolean>;
 		};
 	}
 }
