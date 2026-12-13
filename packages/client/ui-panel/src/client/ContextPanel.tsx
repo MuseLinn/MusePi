@@ -437,6 +437,7 @@ export function ContextPanel({
 	sessionTitle = null,
 	room,
 	onRoomSaved,
+	selfBotId,
 	onOpenBotChat,
 	bot,
 	onBotSaved,
@@ -1827,6 +1828,7 @@ export function ContextPanel({
 					) : (
 						<GroupDetailPanel
 							room={room}
+							viewerBotId={selfBotId}
 							onClose={() => onViewChange?.(null)}
 							onOpenSettings={() => setRoomView("settings")}
 							onOpenBot={onOpenBotChat}

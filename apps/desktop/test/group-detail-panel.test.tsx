@@ -1,5 +1,6 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { t } from "@musepi/client-core";
 import type { RoomSettingsValue } from "@musepi/client-core/src/lib/room-settings";
 import { GroupDetailPanel } from "@musepi/client-ui-agents/src/client/GroupDetailPanel";
 import { act } from "react";
@@ -113,6 +114,48 @@ describe("GroupDetailPanel (group room)", () => {
 		expect(goalEntry?.textContent).toContain("Set a group goal");
 		await act(async () => noticeEntry?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 		expect(settingsOpened).toBe(1);
+	});
+});
+
+describe("GroupDetailPanel (DM room title flip)", () => {
+	const dmRoom: RoomSettingsValue = {
+		...group,
+		id: "dm-hagen-leo",
+		name: "我 ↔ Leo",
+		dm: true,
+		memberIds: ["hagen", "leo"],
+	};
+
+	function titleOf(container: HTMLElement): string {
+		return container.querySelector(".gui-room-settings-name")?.textContent ?? "";
+	}
+
+	it("reads from the viewer's side, and joins member names with no viewer", async () => {
+		const asHagen = await mount(
+			<GroupDetailPanel
+				room={dmRoom}
+				bots={bots}
+				viewerBotId="hagen"
+				onClose={() => {}}
+				onOpenSettings={() => {}}
+			/>,
+		);
+		expect(titleOf(asHagen)).toBe(`${t("agents.directMessageSelf")} ↔ Leo`);
+		const asLeo = await mount(
+			<GroupDetailPanel room={dmRoom} bots={bots} viewerBotId="leo" onClose={() => {}} onOpenSettings={() => {}} />,
+		);
+		expect(titleOf(asLeo)).toBe(`${t("agents.directMessageSelf")} ↔ Hagen`);
+		const cold = await mount(
+			<GroupDetailPanel room={dmRoom} bots={bots} onClose={() => {}} onOpenSettings={() => {}} />,
+		);
+		expect(titleOf(cold)).toBe("Hagen、Leo");
+	});
+
+	it("leaves an ordinary group's name alone even with a viewer", async () => {
+		const container = await mount(
+			<GroupDetailPanel room={group} bots={bots} viewerBotId="hagen" onClose={() => {}} onOpenSettings={() => {}} />,
+		);
+		expect(titleOf(container)).toBe("设计组");
 	});
 });
 
