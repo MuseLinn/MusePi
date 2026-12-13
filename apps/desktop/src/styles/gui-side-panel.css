@@ -2889,12 +2889,28 @@ html.gui-vt-bot-pin .gui-bot-list {
 	background: var(--glass-active);
 }
 
+.gui-bot-picker-copy {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
 .gui-bot-picker-label {
 	min-width: 0;
-	flex: 1;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* One-line consequence under a fixed-enum row's label (permission/code-mode
+ * pickers). Wraps within the 280px panel; the check stays at the row's end. */
+.gui-bot-picker-desc {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+	text-align: left;
 }
 
 .gui-bot-picker-check {

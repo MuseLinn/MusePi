@@ -30,9 +30,9 @@ export type BotManageIdentity = {
 	model?: string;
 	preset?: string;
 	workspace?: string;
-	// Legacy boolean (`true` migrated daemon-side to "hybrid") plus the
-	// code-mode tier enum; the five-tier editor is a later batch — display
-	// maps every non-off tier to "on" for now.
+	// Code-mode tiers. A legacy boolean can still arrive on an unmigrated
+	// record (true → hybrid, false → off, the store's migration rule); the
+	// editor below normalizes it for display and always writes enum values.
 	codeMode?: boolean | "off" | "hybrid" | "script" | "code-only";
 	pinned?: boolean;
 	main?: boolean;
@@ -896,24 +896,30 @@ export function BotManagePages({
 							className="bm-input bm-select"
 							data-bot-code-mode=""
 							value={
-								bot.codeMode === undefined || bot.codeMode === false || bot.codeMode === "off"
-									? bot.codeMode === undefined
-										? "default"
-										: "off"
-									: "on"
+								bot.codeMode === undefined
+									? "default"
+									: bot.codeMode === true
+										? "hybrid"
+										: bot.codeMode === false
+											? "off"
+											: bot.codeMode
 							}
 							disabled={readOnly}
 							aria-label={t("agents.botCodeModeSection")}
 							onChange={event =>
 								void writeIdentity({
 									codeMode:
-										event.target.value === "on" ? true : event.target.value === "off" ? false : undefined,
+										event.target.value === "default"
+											? undefined
+											: (event.target.value as NonNullable<BotManageIdentity["codeMode"]>),
 								})
 							}
 						>
 							<option value="default">{t("agents.botCodeModeDefault")}</option>
-							<option value="on">{t("agents.botCodeModeOn")}</option>
 							<option value="off">{t("agents.botCodeModeOff")}</option>
+							<option value="hybrid">{t("agents.botCodeModeHybrid")}</option>
+							<option value="script">{t("agents.botCodeModeScript")}</option>
+							<option value="code-only">{t("agents.botCodeModeCodeOnly")}</option>
 						</select>
 					</div>
 				</section>
