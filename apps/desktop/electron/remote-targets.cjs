@@ -465,21 +465,26 @@ function dockerCommandFor(options, extraSshArgs = []) {
 }
 
 /** `docker ps --format` fields this module asks for. */
-const DOCKER_PS_FORMAT = "{{.Names}}\t{{.Image}}\t{{.Ports}}";
+const DOCKER_PS_FORMAT = "{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}";
 
 /**
  * Parse `docker ps` rows.
  *
- * Fixture shape (`--format "{{.Names}}\t{{.Image}}\t{{.Ports}}"`):
- *   musepi-dev\tmusepi:latest\t127.0.0.1:8300->8300/tcp
+ * Fixture shape (`--format "{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"`):
+ *   musepi-dev\tmusepi:latest\tUp 2 hours\t127.0.0.1:8300->8300/tcp
+ * The pre-status 3-column shape still parses (status reads empty) so a fake or
+ * an older docker shim does not silently drop a container.
  */
 function parseDockerPs(output) {
 	const rows = [];
 	for (const line of String(output).split(/\r?\n/)) {
 		if (!line.trim()) continue;
-		const [name, image, ports] = line.split("\t");
+		const [name, image, ...rest] = line.split("\t");
 		if (!name || !name.trim()) continue;
-		rows.push({ name: name.trim(), image: (image ?? "").trim(), ports: parsePublishedPorts(ports ?? "") });
+		const withStatus = rest.length >= 2;
+		const status = withStatus ? (rest[0] ?? "").trim() : "";
+		const ports = withStatus ? rest.slice(1).join("\t") : (rest[0] ?? "");
+		rows.push({ name: name.trim(), image: (image ?? "").trim(), status, ports: parsePublishedPorts(ports) });
 	}
 	return rows;
 }

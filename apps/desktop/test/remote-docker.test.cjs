@@ -97,13 +97,15 @@ describe("remote docker goes through ssh", () => {
 	it("lists containers by execing docker on the far host", async () => {
 		const scratch = tmpDir();
 		const fakes = useFakes({
-			ssh: logArgv(scratch) + 'process.stdout.write("musepi-dev\\tmusepi:latest\\t127.0.0.1:8300->8300/tcp\\n");',
+			ssh: logArgv(scratch) +
+				'process.stdout.write("musepi-dev\\tmusepi:latest\\tUp 2 hours\\t127.0.0.1:8300->8300/tcp\\n");',
 		});
 		const list = await targets.listContainers({
 			transport: { destination: "me@build", sshPort: 2222, keyPath: "/keys/id", proxyJump: "bastion" },
 		});
 		expect(list.ok).toBe(true);
 		expect(list.containers.map(row => row.name)).toEqual(["musepi-dev"]);
+		expect(list.containers[0]).toMatchObject({ name: "musepi-dev", image: "musepi:latest", status: "Up 2 hours" });
 		const argv = readLines(scratch)[0];
 		// One ssh exec, batch mode, and the host facts verbatim: a container on a
 		// bastion-only host must reach the same way a shell does.

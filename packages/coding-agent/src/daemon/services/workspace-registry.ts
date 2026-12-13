@@ -364,6 +364,9 @@ export interface WorkspaceRegistryOptions {
 	filePath?: string;
 	/** Clock seam so tests can make ordering deterministic. */
 	now?: () => number;
+	/** Home the auto-create rule roots at (`<home>/Projects/<name>`); tests
+	 *  point it at their temp root. Defaults to the daemon process home. */
+	homeDir?: string | (() => string);
 }
 
 /**
@@ -373,12 +376,59 @@ export interface WorkspaceRegistryOptions {
 export class WorkspaceRegistry {
 	readonly #filePath: () => string;
 	readonly #now: () => number;
+	readonly #homeDir: () => string;
 	#queue: Promise<unknown> = Promise.resolve();
 
 	constructor(options: WorkspaceRegistryOptions = {}) {
 		const explicit = options.filePath;
 		this.#filePath = explicit ? () => explicit : () => path.join(getConfigRootDir(), REGISTRY_FILENAME);
 		this.#now = options.now ?? (() => Date.now());
+		const home = options.homeDir;
+		this.#homeDir = typeof home === "function" ? home : () => home ?? homedir();
+	}
+
+	/**
+	 * The directory an unnamed-root create lands in: `<home>/Projects/<name>`
+	 * on THIS daemon (its home, its filesystem — a container daemon's home
+	 * is the container's). The name must be one path segment: separators and
+	 * dot segments are refused so a typed name can never escape the folder.
+	 * An existing directory is reused as-is; an existing file refuses.
+	 */
+	async #ensureAutoProjectRoot(name: unknown): Promise<string> {
+		if (typeof name !== "string") throw new Error("Workspace name must be a string.");
+		const trimmed = name.trim();
+		if (
+			trimmed.length === 0 ||
+			trimmed.length > MAX_WORKSPACE_NAME ||
+			/[\\/]/.test(trimmed) ||
+			trimmed === "." ||
+			trimmed.includes("..")
+		) {
+			throw new Error(
+				`Auto-create project name must be a single name without path separators or ..: ${JSON.stringify(name)}`,
+			);
+		}
+		const root = path.join(this.#homeDir(), "Projects", trimmed);
+		try {
+			await fs.mkdir(root, { recursive: true });
+		} catch {
+			// Existing file (or a race): fall through to the stat check, which
+			// names the real problem instead of mkdir's EEXIST wording.
+		}
+		let stat: Stats;
+		try {
+			stat = await fs.stat(root);
+		} catch {
+			throw new WorkspaceDirectoryError("WORKSPACE_DIRECTORY_NOT_FOUND", `Directory does not exist: ${root}`, root);
+		}
+		if (!stat.isDirectory()) {
+			throw new WorkspaceDirectoryError(
+				"WORKSPACE_DIRECTORY_NOT_A_DIRECTORY",
+				`Path is not a directory: ${root}`,
+				root,
+			);
+		}
+		return root;
 	}
 
 	get filePath(): string {
@@ -495,7 +545,13 @@ export class WorkspaceRegistry {
 		name?: string;
 		additionalDirs?: readonly unknown[];
 	}): Promise<WorkspaceMutationResult> {
-		const root = normalizeWorkspaceDirectory(input.root);
+		// No root chosen: the project gets `<home>/Projects/<name>` on this
+		// daemon (created or reused). The name is the only input then, so it
+		// must be one safe segment — see #ensureAutoProjectRoot.
+		const root =
+			typeof input.root === "string" && input.root.trim().length > 0
+				? normalizeWorkspaceDirectory(input.root)
+				: await this.#ensureAutoProjectRoot(input.name);
 		await requireDirectory(root);
 		const resolved = await resolveWorkspaceDirectories(root, input.additionalDirs ?? []);
 		return this.#runExclusive(async () => {
@@ -770,8 +826,12 @@ export class WorkspaceService implements DaemonService {
 
 	/** RPC workspace.create：显式注册（同 root 幂等合并）。 */
 	async createWorkspace(params: Record<string, unknown> | undefined): Promise<WorkspaceMutationResult> {
-		const root = requiredString(params, "root");
+		// An empty root is the auto-create form (name only): the registry
+		// builds `<home>/Projects/<name>` on this daemon. With neither, there
+		// is nothing to create.
+		const root = typeof params?.root === "string" ? params.root.trim() : "";
 		const name = typeof params?.name === "string" ? params.name : undefined;
+		if (!root && !name?.trim()) throw new Error("root required");
 		const additionalDirs = params?.additionalDirs;
 		if (additionalDirs !== undefined && !Array.isArray(additionalDirs)) {
 			throw new Error("additionalDirs must be an array.");

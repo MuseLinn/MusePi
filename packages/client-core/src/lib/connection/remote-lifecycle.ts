@@ -148,7 +148,10 @@ export interface ShellBridge {
 	transport?: DockerTransport;
 	dockerContainers?(input: { daemonPort: number; transport?: DockerTransport }): Promise<{
 		ok: boolean;
-		containers?: Array<{ name: string; image: string; hostPort: number; containerPort: number }>;
+		containers?: Array<{ name: string; image: string; status?: string; hostPort: number; containerPort: number }>;
+		/** Every container the host reported (name/image/status), not only the
+		 *  ones publishing `daemonPort` — discovery picks from all of them. */
+		all?: Array<{ name: string; image: string; status?: string }>;
 		reason?: string;
 		error?: string;
 	}>;
