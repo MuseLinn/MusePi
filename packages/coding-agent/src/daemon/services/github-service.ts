@@ -28,9 +28,12 @@ import {
 	clearGhToken,
 	friendlyNetworkError,
 	ghPath,
+	parseRepoList,
+	type RepoListRow,
 	readGhToken,
 	remoteOriginFor,
 	runGh,
+	validRepoSlug,
 	writeGhToken,
 } from "../github-cli";
 import { commentOnGithub, normalizeGithubReviewers, reviewOnGithub } from "../github-mutations";
@@ -84,27 +87,17 @@ export function buildGithubSummaryPrompt(
 	return lines.join("\n");
 }
 
-/** `owner/repo` slug validation for the board's remote/aggregate modes:
- *  a caller may name a repo that has no local checkout, and every gh call
- *  then carries `--repo <slug>` instead of resolving from cwd. Anything
- *  that is not exactly one `owner/repo` pair is ignored. */
-export function validRepoSlug(value: unknown): string | null {
-	if (typeof value !== "string") return null;
-	const slug = value.trim();
-	// GitHub login charset for the owner; repo names may carry dots/underscores
-	// but "." and ".." alone are path segments, never repo names.
-	const m = /^([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9._-]+)$/.exec(slug);
-	if (!m) return null;
-	if (m[2] === "." || m[2] === "..") return null;
-	return slug;
-}
-
 /** gh `--repo` flag for a caller-supplied slug; empty when absent/invalid
  *  (cwd resolution then decides, exactly as before). */
 export function ghRepoFlag(params: { repo?: unknown }): string[] {
 	const slug = validRepoSlug(params.repo);
 	return slug ? ["--repo", slug] : [];
 }
+
+export { validRepoSlug } from "../github-cli";
+
+/** `repoList` cache lifetime (see GitHubService.#repoListCache). */
+const REPO_LIST_TTL_MS = 5 * 60_000;
 
 export class GitHubService implements DaemonService {
 	readonly key = "github";
@@ -141,6 +134,12 @@ export class GitHubService implements DaemonService {
 		// the route-coverage fake (cwd only) compiling.
 		private readonly host: Pick<DaemonSessionHost, "cwd"> & Partial<Pick<DaemonSessionHost, "registry" | "settings">>,
 	) {}
+
+	/** `repoList` process cache (keyed by limit): the picker remounts often
+	 *  and `gh repo list` is a network call; the list itself changes rarely.
+	 *  TTL mirrors the origin-probe cache's "session truth" grain but expires
+	 *  so a newly pushed repo still shows up. Failures are never cached. */
+	readonly #repoListCache = new Map<number, { at: number; repos: RepoListRow[] }>();
 
 	async prs(params: unknown): Promise<unknown> {
 		// Pull-request list for the right-pane PR center. Uses the
@@ -205,6 +204,8 @@ export class GitHubService implements DaemonService {
 		const p = (params ?? {}) as { limit?: unknown };
 		const limitRaw = Number(p.limit);
 		const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : 100;
+		const cached = this.#repoListCache.get(limit);
+		if (cached && Date.now() - cached.at < REPO_LIST_TTL_MS) return { repos: cached.repos };
 		const res = await runGh(this.host.cwd(), [
 			"repo",
 			"list",
@@ -219,14 +220,8 @@ export class GitHubService implements DaemonService {
 			return { repos: [], error: err.includes("not found") ? "gh CLI not installed" : err || "gh unavailable" };
 		}
 		try {
-			const rows = JSON.parse(res.stdout) as Array<{ nameWithOwner?: unknown; updatedAt?: unknown; url?: unknown }>;
-			const repos = (Array.isArray(rows) ? rows : [])
-				.map(row => ({
-					slug: validRepoSlug(row.nameWithOwner) ?? "",
-					updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : "",
-					url: typeof row.url === "string" ? row.url : "",
-				}))
-				.filter(row => row.slug !== "");
+			const repos = parseRepoList(res.stdout);
+			this.#repoListCache.set(limit, { at: Date.now(), repos });
 			return { repos };
 		} catch {
 			return { repos: [], error: "invalid gh output" };

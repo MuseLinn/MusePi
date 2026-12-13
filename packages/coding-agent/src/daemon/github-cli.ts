@@ -115,6 +115,49 @@ async function remoteHostFor(cwd: string): Promise<string> {
 	return (await remoteOriginFor(cwd)).host;
 }
 
+/** `owner/repo` slug validation for the board's remote/aggregate modes:
+ *  a caller may name a repo that has no local checkout, and every gh call
+ *  then carries `--repo <slug>` instead of resolving from cwd. Anything
+ *  that is not exactly one `owner/repo` pair is ignored. */
+export function validRepoSlug(value: unknown): string | null {
+	if (typeof value !== "string") return null;
+	const slug = value.trim();
+	// GitHub login charset for the owner; repo names may carry dots/underscores
+	// but "." and ".." alone are path segments, never repo names.
+	const m = /^([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9._-]+)$/.exec(slug);
+	if (!m) return null;
+	if (m[2] === "." || m[2] === "..") return null;
+	return slug;
+}
+
+export interface RepoListRow {
+	slug: string;
+	updatedAt: string;
+	url: string;
+}
+
+/** Parse `gh repo list --json nameWithOwner,updatedAt,url` output (pure;
+ *  unit-tested). Rows whose nameWithOwner is not a valid slug drop out;
+ *  non-array payloads parse to an empty list; invalid JSON throws so the
+ *  caller can fail-soft with a readable error. */
+export function parseRepoList(stdout: string): RepoListRow[] {
+	const parsed: unknown = JSON.parse(stdout);
+	if (!Array.isArray(parsed)) return [];
+	const rows: RepoListRow[] = [];
+	for (const row of parsed) {
+		if (typeof row !== "object" || row === null) continue;
+		const record = row as { nameWithOwner?: unknown; updatedAt?: unknown; url?: unknown };
+		const slug = validRepoSlug(record.nameWithOwner);
+		if (!slug) continue;
+		rows.push({
+			slug,
+			updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : "",
+			url: typeof record.url === "string" ? record.url : "",
+		});
+	}
+	return rows;
+}
+
 /** Spawn `gh` with the account token chosen for the repo's remote host.
  *  `exitCode` is null only when the CLI itself is missing. */
 export async function runGh(

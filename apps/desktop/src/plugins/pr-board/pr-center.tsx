@@ -126,7 +126,9 @@ function PrRepoPicker({ picker }: { picker?: RepoPickerModel | null }): ReactNod
 							onClick={pick(ALL_REPOS_SELECTION)}
 						>
 							<Icon name="github-fill" className="h-3.5 w-3.5 flex-none" />
-							<span className="min-w-0 flex-1 truncate">{t("pr all repositories")}</span>
+							<span className="min-w-0 flex-1 truncate">
+								{t("pr all repositories")} · {picker.repos.length}
+							</span>
 							{isAll && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
 						</button>
 						<div className="gui-pr-repo-picker-group">{t("pr repositories")}</div>
@@ -186,6 +188,22 @@ function ghParams(
  *  rows kept (newest first) before the "还有更多" note takes over. */
 const AGGREGATE_REPO_CAP = 20;
 const AGGREGATE_ITEM_CAP = 500;
+/** In-flight gh calls during the aggregate fan-out: one slow repo must not
+ *  serialize the merge, twenty repos must not stampede gh at once. */
+const AGGREGATE_CONCURRENCY = 4;
+
+async function mapAggregate<T, R>(items: readonly T[], run: (item: T) => Promise<R>): Promise<R[]> {
+	const results: R[] = new Array(items.length);
+	let next = 0;
+	const worker = async (): Promise<void> => {
+		while (next < items.length) {
+			const index = next++;
+			results[index] = await run(items[index] as T);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(AGGREGATE_CONCURRENCY, items.length) }, worker));
+	return results;
+}
 
 /** gh PR shape shared by the list and the current-branch card (the daemon
  *  passes gh's --json fields through; the check rollup stays opaque until
@@ -1899,19 +1917,17 @@ function PrPane({
 			// newest-first, and keep per-repo failures as list-area notes.
 			const slugs = aggregateRepos.slice(0, AGGREGATE_REPO_CAP);
 			void Promise.all([
-				Promise.all(
-					slugs.map(async slug => {
-						try {
-							const res = await rpc.request<{ prs?: GhPr[]; error?: string }>("github.prs", {
-								repo: slug,
-								state: "all",
-							});
-							return { slug, res };
-						} catch {
-							return { slug, res: null };
-						}
-					}),
-				),
+				mapAggregate(slugs, async slug => {
+					try {
+						const res = await rpc.request<{ prs?: GhPr[]; error?: string }>("github.prs", {
+							repo: slug,
+							state: "all",
+						});
+						return { slug, res };
+					} catch {
+						return { slug, res: null };
+					}
+				}),
 				rpc.request<{ login?: string; authenticated?: boolean }>("github.authStatus", {}).catch(() => null),
 			]).then(([results, authRes]) => {
 				if (seq !== listRequestSeq.current) return;
@@ -2768,19 +2784,17 @@ function IssuesPane({
 			// All-repositories: fan out per repo (capped), merge newest-first,
 			// per-repo failures become list-area notes (same contract as PRs).
 			const slugs = aggregateRepos.slice(0, AGGREGATE_REPO_CAP);
-			void Promise.all(
-				slugs.map(async slug => {
-					try {
-						const res = await rpc.request<{ issues?: GhIssue[]; error?: string }>("github.issues", {
-							repo: slug,
-							...filterParams,
-						});
-						return { slug, res };
-					} catch {
-						return { slug, res: null };
-					}
-				}),
-			).then(results => {
+			void mapAggregate(slugs, async slug => {
+				try {
+					const res = await rpc.request<{ issues?: GhIssue[]; error?: string }>("github.issues", {
+						repo: slug,
+						...filterParams,
+					});
+					return { slug, res };
+				} catch {
+					return { slug, res: null };
+				}
+			}).then(results => {
 				if (seq !== listRequestSeq.current) return;
 				const notes: { slug: string; error: string }[] = [];
 				const merged: GhIssue[] = [];
