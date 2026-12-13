@@ -31,7 +31,7 @@
  * events land in this tool result's `details.statusEvents`, persisted
  * with the tool-result message in the session log.
  */
-import runCodeDescription from "../prompts/tools/run_code.md" with { type: "text" };
+
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolContext, AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
 import type { BotCodeMode } from "../bots/store";
@@ -40,6 +40,7 @@ import type { ExecutorBackend, ExecutorBackendResult } from "../eval/backend";
 import { IdleTimeout } from "../eval/idle-timeout";
 import { defaultEvalSessionId } from "../eval/session-id";
 import type { EvalStatusEvent } from "../eval/types";
+import runCodeDescription from "../prompts/tools/run_code.md" with { type: "text" };
 import type { ToolSession } from "./contract";
 import { resolveEvalBackends } from "./eval-backends";
 import type { OutputMeta } from "./output-meta";
