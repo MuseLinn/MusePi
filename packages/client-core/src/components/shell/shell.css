@@ -8739,7 +8739,7 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	flex-direction: column;
 	gap: 6px;
 	padding: 10px 8px;
-	border-radius: 28px;
+	border-radius: var(--radius-full);
 }
 
 .sh-side-rail .sh-tabbar-item {
