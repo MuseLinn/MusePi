@@ -25,7 +25,7 @@ interface ManifestLike {
 
 async function pluginPackageDirs(root: string): Promise<string[]> {
 	const out: string[] = [];
-	let entries;
+	let entries: import("node:fs").Dirent[];
 	try {
 		entries = await fs.readdir(root, { withFileTypes: true });
 	} catch {
@@ -74,7 +74,8 @@ describe("desktop bundled plugin display text", () => {
 			// label would pass a naive presence check while still rendering
 			// English in a Chinese UI. Require actual Chinese text: either a
 			// zh-CN locale title, or a Chinese manifest label.
-			const titleOk = hasCjk(zh.title) || hasCjk(typeof pkg.musepi?.label === "string" ? pkg.musepi.label : undefined);
+			const titleOk =
+				hasCjk(zh.title) || hasCjk(typeof pkg.musepi?.label === "string" ? pkg.musepi.label : undefined);
 			const descriptionOk =
 				hasCjk(zh.description) ||
 				hasCjk(typeof pkg.musepi?.description === "string" ? pkg.musepi.description : undefined);
