@@ -1,7 +1,0 @@
-fix(tool-render): complete the card inventory and job labels
-
-Seven builtin renderers (abandon_work, answer_work, group_task,
-group_todo, read_group_chat, resume_work, stop_bot) were missing
-from TOOL_RENDER_CARD_TOOLS; job_kill/job_list/job_output had no
-title label. Inventory and labels completed (dictionaries already
-carried every title key).

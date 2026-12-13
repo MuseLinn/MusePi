@@ -1,1 +1,0 @@
-$ tsgo -p tsconfig.json --noEmit --incremental false

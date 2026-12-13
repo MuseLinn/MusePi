@@ -1,7 +1,0 @@
-fix(rust): clear bazel/clippy findings in pi-natives and pi-shell
-
-- dictation.rs: the stride variable is assigned from every keyboard
-  mapping reply before any read; drop the never-read initializer that
-  tripped unused_assignments under the bazel test cfg.
-- behavior.rs: backtick the OpenMausBot identifier in the module doc
-  (clippy doc_markdown).

@@ -1,5 +1,0 @@
-packages/client/locale/src/client/en-US/settings.ts
-packages/client/locale/src/client/zh-CN/settings.ts
-packages/coding-agent/src/export/html/tool-views.generated.js
-packages/coding-agent/src/i18n/zh-CN/settings.ts
-scripts/check-tool-prompts.ts

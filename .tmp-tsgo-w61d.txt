@@ -1,5 +1,0 @@
-$ tsgo -p tsconfig.json --noEmit
-src/lib/managed-browser-host.ts(945,8): error TS2722: Cannot invoke an object which is possibly 'undefined'.
-src/lib/managed-browser-host.ts(1014,10): error TS2722: Cannot invoke an object which is possibly 'undefined'.
-src/lib/managed-browser-host.ts(1032,7): error TS2722: Cannot invoke an object which is possibly 'undefined'.
-error: script "check:types" exited with code 1
