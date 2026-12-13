@@ -317,6 +317,11 @@ export interface MusePiCompatHost {
 		slot: string,
 		kind: string,
 	): { Component: ComponentType<Record<string, unknown>>; extensionId: string } | undefined;
+	/** Drop every registration. A peer mounting a new host's components calls
+	 *  this first so the previous host's entries cannot linger beside (or be
+	 *  mistaken for) the new host's. Optional: registries created by the
+	 *  daemon's injected script live one page load and never switch hosts. */
+	reset?(): void;
 }
 
 export function compatHostRenderer(kind: string): ((node: TranscriptNodeInjection) => ReactNode) | undefined {

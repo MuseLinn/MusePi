@@ -140,6 +140,20 @@ export async function mountHostExtensions(
 	const wanted = options.slots ? new Set(options.slots) : null;
 	const items = (answer?.components ?? []).filter(item => item && (wanted === null || wanted.has(item.slot)));
 
+	// Whole-host replace on a full mount: this answer describes the CURRENT
+	// host, so registrations (and their styles) from the previous host are
+	// dropped before mounting — otherwise the old host's components render
+	// beside the new host's indefinitely. A subset mount keeps other slots'
+	// entries; register()'s replace-by-extension still dedupes within it.
+	// An unreachable host never reaches here (the early return above), so
+	// its previously mounted components stay as the offline floor.
+	if (wanted === null) {
+		host.reset?.();
+		if (typeof document !== "undefined") {
+			for (const node of document.head.querySelectorAll("style[data-slot-css]")) node.remove();
+		}
+	}
+
 	const mounted: string[] = [];
 	const failed: Array<{ extensionId: string; reason: string }> = [];
 	for (const item of items) {

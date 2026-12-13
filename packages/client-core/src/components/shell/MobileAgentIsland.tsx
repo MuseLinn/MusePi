@@ -137,7 +137,6 @@ export function MobileAgentIsland({
 		setExpanded(false);
 		return true;
 	}, []);
-	useBackLayer(66, expanded, closeDeck);
 
 	const pods = useMemo<IslandPodModel[]>(() => {
 		const out: IslandPodModel[] = [];
@@ -173,6 +172,10 @@ export function MobileAgentIsland({
 
 	const displayName = sessionTitle.trim() || identity.displayName;
 	const showDeck = expanded && pods.length > 0;
+	// The back layer exists only while the deck it closes is actually on
+	// screen: registering on `expanded` alone would swallow the Android
+	// back press after an idle tap that rendered nothing.
+	useBackLayer(66, showDeck, closeDeck);
 
 	return (
 		<span className="sh-mobile-island">
