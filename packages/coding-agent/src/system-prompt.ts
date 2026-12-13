@@ -675,8 +675,6 @@ export interface BuildSystemPromptOptions {
 	xdevTools?: Array<{ name: string; summary: string; dynamic?: boolean }>;
 	/** Full docs + JSON schema for every `xd://`-mounted tool, inlined into the protocol section so no discovery `read` is needed. */
 	xdevDocs?: string;
-	/** Whether Auto-QA grievance reporting is enabled; renders the `xd://report_issue` note. */
-	autoQaEnabled?: boolean;
 	/** Interface label surfaced in the role line, e.g. "terminal (TUI)" or
 	 *  "desktop (GUI)". Omitted for an unqualified "MusePi" brand. */
 	interfaceLabel?: string;
@@ -742,7 +740,6 @@ export async function buildSystemPrompt(options: BuildSystemPromptOptions = {}):
 		renderMermaid = true,
 		xdevTools = [],
 		xdevDocs = "",
-		autoQaEnabled = false,
 		interfaceLabel,
 		activeRepoContext: providedActiveRepoContext,
 		projectContextOwnedByHost = false,
@@ -1035,7 +1032,6 @@ export async function buildSystemPrompt(options: BuildSystemPromptOptions = {}):
 		xdevTools,
 		hasDynamicXdevTools: xdevTools.some(mounted => mounted.dynamic === true),
 		xdevDocs,
-		autoQaEnabled,
 		interfaceLabel,
 	};
 	const rendered = prompt.render(resolvedCustomPrompt ? customSystemPromptTemplate : systemPromptTemplate, data);

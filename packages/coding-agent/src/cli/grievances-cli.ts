@@ -40,9 +40,7 @@ export async function listGrievances(options: ListGrievancesOptions): Promise<vo
 		if (options.json) {
 			console.log("[]");
 		} else {
-			console.log(
-				chalk.dim("No grievances database found. Auto-QA has not recorded any reports yet (or was disabled)."),
-			);
+			console.log(chalk.dim("No grievances database found. No tool issues have been recorded yet."));
 		}
 		return;
 	}
@@ -84,7 +82,7 @@ export async function listGrievances(options: ListGrievancesOptions): Promise<vo
 }
 
 /**
- * Delete grievances from the auto-QA database.
+ * Delete grievances from the local grievances database.
  *
  * Selectors are mutually exclusive in intent — exactly one of `id`, `tool`, or
  * `all` is required. Multiple selectors are rejected to prevent ambiguous deletes
@@ -109,9 +107,7 @@ export async function cleanGrievances(options: CleanGrievancesOptions): Promise<
 		if (options.json) {
 			console.log(JSON.stringify({ deleted: 0 }));
 		} else {
-			console.log(
-				chalk.dim("No grievances database found. Auto-QA has not recorded any reports yet (or was disabled)."),
-			);
+			console.log(chalk.dim("No grievances database found. No tool issues have been recorded yet."));
 		}
 		return;
 	}
@@ -191,11 +187,10 @@ function makeProgressBar(total: number, width = 30): ProgressBar {
 }
 
 /**
- * Manually drain every unpushed grievance to the configured backend,
- * ignoring the user-facing consent gate (manual push is the user's
- * explicit "yes ship these now" intent).
- *
- * Requires endpoint configuration (default `qa.omp.sh/v1/grievances`).
+ * Manually drain every unpushed grievance to the configured backend.
+ * There is no default endpoint anymore: without an explicitly configured
+ * `dev.autoqaPush.endpoint` (or `PI_AUTO_QA_PUSH_URL`) this refuses with an
+ * error instead of shipping anywhere.
  */
 export async function pushGrievances(options: PushGrievancesOptions): Promise<void> {
 	const db = openAutoQaDb();
@@ -213,7 +208,6 @@ export async function pushGrievances(options: PushGrievancesOptions): Promise<vo
 
 	try {
 		const result = await flushGrievances(db, settings, {
-			bypassConsent: true,
 			onStart: t => {
 				total = t;
 				if (!options.json) bar = makeProgressBar(t);
@@ -224,15 +218,17 @@ export async function pushGrievances(options: PushGrievancesOptions): Promise<vo
 
 		if (options.json) {
 			console.log(JSON.stringify(result));
+			if (result.skipped) process.exitCode = 1;
 			return;
 		}
 
 		if (result.skipped) {
-			console.log(
-				chalk.yellow(
-					"Push skipped — no endpoint configured. Set `dev.autoqaPush.endpoint` or `PI_AUTO_QA_PUSH_URL`.",
+			console.error(
+				chalk.red(
+					"Push failed — no endpoint configured. Set `dev.autoqaPush.endpoint` or `PI_AUTO_QA_PUSH_URL` first.",
 				),
 			);
+			process.exitCode = 1;
 			return;
 		}
 		if (total === 0) {

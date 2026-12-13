@@ -1,18 +1,16 @@
 /**
  * Host integration guidance owned by the `host-integrations` bundled plugin.
  *
- * Three distinct contributions:
+ * Two distinct contributions:
  * - `host:xd-tools` follows the injected-device context; it is not a tool
  *   section because the devices are mounted under `xd://` instead of being
  *   top-level tools.
- * - `host:auto-qa` is a write-tool section that only renders while automated
- *   QA is enabled.
  * - `host:runtime-context` composes the host runtime appendices (memory
  *   instructions, auto-learn guidance, mounted MCP routes, MCP server
  *   instructions, user append prompt) at order 250 — after the project
  *   sections, before the repo context.
  *
- * The model-visible prose lives in `xd-tools.md`, `auto-qa.md`,
+ * The model-visible prose lives in `xd-tools.md`,
  * `mcp-xdev-guidance.md` and `mcp-server-instructions.md`; this module only
  * collects the template data, keeps the gates, and renders. The runtime
  * context and the xd device docs carry user/server-controlled text whose
@@ -26,7 +24,6 @@ import { PROMPT_ORDERS } from "@musepi/pi-coding-agent/prompts/orders";
 import type { PromptContributionContext } from "@musepi/pi-coding-agent/prompts/types";
 import { wireName } from "@musepi/pi-coding-agent/tools/plugin-context";
 import { prompt } from "@musepi/pi-utils";
-import autoQaTemplate from "./auto-qa.md" with { type: "text" };
 import mcpServerInstructionsTemplate from "./mcp-server-instructions.md" with { type: "text" };
 import mcpXdevGuidanceTemplate from "./mcp-xdev-guidance.md" with { type: "text" };
 import xdToolsTemplate from "./xd-tools.md" with { type: "text" };
@@ -59,10 +56,6 @@ export function renderXdTools(context: PromptContributionContext): string | unde
 		write: wireName(context, "write"),
 		docs: typeof context.xdevDocs === "string" ? context.xdevDocs : "",
 	});
-}
-
-export function renderAutoQa(context: PromptContributionContext): string {
-	return prompt.render(autoQaTemplate, { write: wireName(context, "write") });
 }
 
 /**
@@ -116,14 +109,6 @@ export function registerHostIntegrationPrompts(host: PromptHostSurface): () => v
 			order: PROMPT_ORDERS.injection,
 			interpolate: false,
 			text: renderXdTools,
-			owner: HOST_INTEGRATIONS_PROMPT_OWNER,
-		}),
-		host.registerTool({
-			tool: "write",
-			wireNames: ["write", "apply_patch"],
-			name: "host:auto-qa",
-			order: PROMPT_ORDERS.tool,
-			text: context => (context.autoQaEnabled === true ? renderAutoQa(context) : undefined),
 			owner: HOST_INTEGRATIONS_PROMPT_OWNER,
 		}),
 		host.registerSection({

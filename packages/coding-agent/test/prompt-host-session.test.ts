@@ -154,11 +154,11 @@ describe("prompt host session assembly (main agent)", () => {
 		expect(session.systemPrompt.join("\n")).toContain("HOST-REFS[read]");
 	});
 
-	it("passes the real Auto-QA setting to the core host-integration plugin", async () => {
+	it("never injects the removed auto-QA report guidance into the prompt", async () => {
 		const session = await createHostSession({
-			settings: Settings.isolated({ "compaction.enabled": false, "dev.autoqa": true }),
+			settings: Settings.isolated({ "compaction.enabled": false }),
 		});
-		expect(session.systemPrompt.join("\n")).toContain("`write` xd://report_issue: automated QA.");
+		expect(session.systemPrompt.join("\n")).not.toContain("xd://report_issue: automated QA");
 	});
 });
 

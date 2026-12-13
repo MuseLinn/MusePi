@@ -61,7 +61,7 @@ export const gcHelp = { description: "Run storage garbage collection" } satisfie
 export const grepHelp = { description: "Test grep tool" } satisfies CommandMetadata;
 
 export const grievancesHelp = {
-	description: "View, clean, or push reported tool issues (auto-QA grievances)",
+	description: "View, clean, or push locally reported tool issues",
 } satisfies CommandMetadata;
 
 export const imagesHelp = {
