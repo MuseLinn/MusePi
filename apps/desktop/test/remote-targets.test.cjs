@@ -580,7 +580,13 @@ if (n <= ${failTimes}) {
 	it("resumeDesiredTargets revives an exhausted tunnel with a fresh budget", async () => {
 		const port = await freePort();
 		const dir = tmpDir();
-		const fakes = useFakes({ ssh: FLAKY(dir, port, 3, "Connection reset by peer\r\n") }, { restartBackoffMs: [30, 60] });
+		// Short fake exits (150ms, not the 600ms default): the delays are
+		// process timers in a child that shares the CI runner with the rest
+		// of the parallel bucket, and they were what stretched this test past
+		// its waitFor budget (CI run 49101099914: 9210ms timeout on the
+		// exhaustion wait below, before resumeDesiredTargets was reached).
+		// The backoff budget under test is unchanged.
+		const fakes = useFakes({ ssh: FLAKY(dir, port, 3, "Connection reset by peer\r\n", 150) }, { restartBackoffMs: [30, 60] });
 		await targets.startSshTunnel({
 			id: "resume1",
 			localPort: port,
@@ -589,7 +595,9 @@ if (n <= ${failTimes}) {
 			sshCommand: fakes.command("ssh"),
 		});
 		// 1 initial + 2 restarts, all transient failures: budget spent.
-		await waitFor(() => spawnCount(dir) >= 3 && statusOf("resume1")?.status === "failed");
+		// 15s (not the 9s default) covers child-spawn latency when the whole
+		// bucket runs --parallel=4 on 4 cores; nominal exhaustion is ~0.6s.
+		await waitFor(() => spawnCount(dir) >= 3 && statusOf("resume1")?.status === "failed", 15_000);
 		await targets.resumeDesiredTargets();
 		await waitFor(() => spawnCount(dir) >= 4 && statusOf("resume1")?.status === "running");
 		expect(statusOf("resume1").status).toBe("running");
