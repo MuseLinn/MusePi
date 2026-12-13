@@ -172,7 +172,7 @@ describe("JobsPane 输出尾部", () => {
 		const host = await mount(rpc);
 
 		const row = host.querySelector<HTMLButtonElement>('button[aria-pressed="false"]');
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		await act(async () => {
 			row!.click();
 		});
@@ -200,7 +200,7 @@ describe("JobsPane 输出尾部", () => {
 		const cancel = [...host.querySelectorAll("button")].find(button =>
 			button.getAttribute("aria-label")?.startsWith("Cancel:"),
 		);
-		expect(cancel).not.toBeUndefined();
+		expect(cancel === undefined).toBe(false);
 		const before = jobCalls(calls, "session.jobs").length;
 		await act(async () => {
 			cancel!.click();

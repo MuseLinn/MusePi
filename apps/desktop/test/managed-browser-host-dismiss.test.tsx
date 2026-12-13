@@ -79,6 +79,6 @@ describe("managed browser dismiss hotzone", () => {
 			zone.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
 		});
 
-		expect(host.querySelector(".gui-managed-host-dismiss")).toBeNull();
+		expect(host.querySelector(".gui-managed-host-dismiss") === null).toBe(true);
 	});
 });

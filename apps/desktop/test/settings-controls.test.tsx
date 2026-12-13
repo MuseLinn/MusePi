@@ -142,8 +142,8 @@ describe("settingsControl", () => {
 describe("numeric controls", () => {
 	it("renders a detent ladder for a preset numeric setting", () => {
 		const scope = mount([item("temperature")], { temperature: 0.7 });
-		expect(scope.querySelector(".gui-slider--detent")).not.toBeNull();
-		expect(scope.querySelector('input[type="number"]')).toBeNull();
+		expect(scope.querySelector(".gui-slider--detent") === null).toBe(false);
+		expect(scope.querySelector('input[type="number"]') === null).toBe(true);
 		// One tick per declared preset, and the active preset's label is shown.
 		const presets = (SETTINGS_SCHEMA.temperature.ui.options ?? []).length;
 		expect(scope.querySelectorAll(".gui-slider-dot").length).toBe(presets);
@@ -440,7 +440,7 @@ describe("array editors", () => {
 		const inputs = scope.querySelectorAll<HTMLInputElement>(".gui-list-input");
 		expect(inputs.length).toBe(1);
 		expect(inputs[0]?.value).toBe("a,b");
-		expect(scope.querySelector('input[placeholder="Comma separated values"]')).toBeNull();
+		expect(scope.querySelector('input[placeholder="Comma separated values"]') === null).toBe(true);
 	});
 
 	it("removes one row without touching the others", () => {
@@ -456,7 +456,7 @@ describe("array editors", () => {
 		const scope = mount([item("bash.patterns")], { "bash.patterns": value });
 		const textarea = scope.querySelector<HTMLTextAreaElement>(".gui-list-json");
 		if (!textarea) throw new Error("no JSON list");
-		expect(scope.querySelector(".gui-list-input")).toBeNull();
+		expect(scope.querySelector(".gui-list-input") === null).toBe(true);
 		expect(JSON.parse(textarea.value)).toEqual(value);
 	});
 
@@ -501,18 +501,18 @@ describe("priority editors", () => {
 describe("reset to default", () => {
 	it("shows the reset affordance only when the value differs from its default", () => {
 		const scope = mount([item("temperature")], { temperature: 0.7 });
-		expect(scope.querySelector(".gui-settings-row-reset")).not.toBeNull();
+		expect(scope.querySelector(".gui-settings-row-reset") === null).toBe(false);
 	});
 
 	it("hides the reset affordance on an untouched row", () => {
 		const scope = mount([item("temperature")], { temperature: -1 });
-		expect(scope.querySelector(".gui-settings-row-reset")).toBeNull();
+		expect(scope.querySelector(".gui-settings-row-reset") === null).toBe(true);
 	});
 
 	it("writes the schema default back and tags the row for the search jump", () => {
 		const changes: [string, unknown][] = [];
 		const scope = mount([item("temperature")], { temperature: 0.7 }, changes);
-		expect(scope.querySelector('[data-setting-key="temperature"]')).not.toBeNull();
+		expect(scope.querySelector('[data-setting-key="temperature"]') === null).toBe(false);
 		act(() => scope.querySelector<HTMLButtonElement>(".gui-settings-row-reset")?.click());
 		expect(changes.at(-1)).toEqual(["temperature", -1]);
 	});
@@ -540,7 +540,7 @@ describe("reset to default", () => {
 			[{ key: "demo.apiKey", type: "string", default: "", ui: { label: "API Key", description: "" } }],
 			{},
 		);
-		expect(scope.querySelector(".gui-settings-row-reset")).toBeNull();
+		expect(scope.querySelector(".gui-settings-row-reset") === null).toBe(true);
 	});
 
 	it("compares containers by content", () => {
@@ -573,7 +573,7 @@ describe("plugin config lists", () => {
 		const inputs = element.querySelectorAll<HTMLInputElement>(".gui-list-input");
 		expect(inputs.length).toBe(1);
 		expect(inputs[0]?.value).toBe("a,b");
-		expect(element.querySelector('input[aria-label="ignored"]')).toBeNull();
+		expect(element.querySelector('input[aria-label="ignored"]') === null).toBe(true);
 		act(() => element.querySelector<HTMLButtonElement>(".gui-list-remove")?.click());
 		expect(changes.at(-1)).toEqual(["ignored", []]);
 	});
@@ -612,7 +612,7 @@ describe("context page directories", () => {
 			root?.render(createElement(ContextSettingsPage, { rpc: rpc as never }));
 			await Bun.sleep(10);
 		});
-		expect(element.querySelector(".gui-settings-directories")).not.toBeNull();
+		expect(element.querySelector(".gui-settings-directories") === null).toBe(false);
 		expect(element.querySelector(".gui-directory-row-path")?.textContent).toBe("/tmp/one");
 		// The schema row for the same key must not render a second editor.
 		expect(element.textContent).not.toContain("Additional Workspace Dirs");

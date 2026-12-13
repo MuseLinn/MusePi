@@ -1,0 +1,50 @@
+$ tsgo -p tsconfig.json --noEmit
+src/lib/agent-tab-control.ts(14,12): error TS2304: Cannot find name 'ManagedBrowserActivity'.
+src/lib/agent-tab-control.ts(25,12): error TS2304: Cannot find name 'ManagedBrowserActivity'.
+src/lib/agent-tab-control.ts(47,12): error TS2304: Cannot find name 'ManagedBrowserActivity'.
+src/lib/disintegrate.ts(1,19): error TS7016: Could not find a declaration file for module 'animejs'. 'D:/Projects/Agents/MusePi-ci-fix/node_modules/.bun/animejs@3.2.2/node_modules/animejs/lib/anime.js' implicitly has an 'any' type.
+  Try `npm i --save-dev @types/animejs` if it exists or add a new declaration (.d.ts) file containing `declare module 'animejs';`
+src/lib/disintegrate.ts(292,12): error TS7006: Parameter 'target' implicitly has an 'any' type.
+src/lib/disintegrate.ts(292,20): error TS7006: Parameter 'index' implicitly has an 'any' type.
+src/lib/global-dictation-target.ts(15,21): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/global-dictation-target.ts(32,21): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/global-dictation-target.ts(46,14): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(140,12): error TS2304: Cannot find name 'ManagedBrowserActivity'.
+src/lib/managed-browser-host.ts(145,11): error TS2304: Cannot find name 'ManagedBrowserConfirmRequest'.
+src/lib/managed-browser-host.ts(147,10): error TS2304: Cannot find name 'ManagedBrowserUploadRequest'.
+src/lib/managed-browser-host.ts(363,18): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(442,15): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(493,14): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(613,15): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(632,14): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(644,15): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(656,15): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(681,14): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(688,27): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(779,27): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(830,15): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(834,15): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(839,15): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(877,38): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(885,31): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(898,30): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(906,38): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(910,38): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(915,15): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(921,15): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(926,50): error TS2304: Cannot find name 'ManagedBrowserUploadRequest'.
+src/lib/managed-browser-host.ts(927,21): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(941,15): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(969,21): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(973,29): error TS7006: Parameter 'push' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(982,31): error TS7006: Parameter 'input' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(983,39): error TS7006: Parameter 'input' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(984,42): error TS7031: Binding element 'requestId' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(987,33): error TS7006: Parameter 'input' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(1006,33): error TS7006: Parameter 'input' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(1007,32): error TS7006: Parameter 'input' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(1009,41): error TS7006: Parameter 'snapshot' implicitly has an 'any' type.
+../client/locale/src/client/en-US/settings.ts(8060,12): error TS2741: Property 'Bots' is missing in type '{ readonly "Bot code mode (default)": "Bot code mode (default)"; readonly "Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.": "Default for bots that do not pin their own code mode: bots run with the full codi...' but required in type 'Record<"./sprite" | "0 KB" | "0 lines" | "0 turns" | "1 KB" | "1 MB" | "1 hour" | "1 line" | "1 minute" | "1 reminder" | "1 retry" | "1 task" | "1 turn" | "10 KB" | "10 items" | "10 lines" | ... 7124 more ... | "简体中文", string>'.
+../client/locale/src/client/index.ts(191,56): error TS2536: Type 'K' cannot be used to index type '{ readonly "agents.contextWithCount": "Context {count}"; readonly "agents.transcriptUnavailableWithReason": "Transcript unavailable: {reason}"; readonly "agents.noTranscriptAvailable": "No transcript available"; ... 13032 more ...; readonly "verifying update": "verifying update"; }'.
+../client/ui-plugin-market/src/client/PluginInstallDialog.tsx(213,35): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+error: script "check:types" exited with code 1

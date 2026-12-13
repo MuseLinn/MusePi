@@ -80,7 +80,7 @@ async function openManualCard(): Promise<string> {
 	await flush();
 	await flush();
 	const dialog = document.querySelector(".gui-dialog");
-	expect(dialog, "update dialog should be mounted").not.toBeNull();
+	expect(dialog, "update dialog should be mounted" === null).toBe(false);
 	return dialog!.textContent ?? "";
 }
 
@@ -99,7 +99,7 @@ describe("manual update card", () => {
 		const notesBox = Array.from(document.querySelectorAll<HTMLDivElement>(".gui-dialog div")).find(div =>
 			div.style.maxHeight.includes("256px"),
 		);
-		expect(notesBox, "notes viewport should cap at min(256px, 44vh)").toBeDefined();
+		expect(notesBox, "notes viewport should cap at min(256px, 44vh)" === undefined).toBe(false);
 		expect(notesBox!.style.maxHeight).toContain("44vh");
 	});
 

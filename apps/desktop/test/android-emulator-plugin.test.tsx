@@ -50,7 +50,7 @@ describe("Android emulator panel", () => {
 			createElement(AndroidEmulatorPanel, { extensionCall: extensionCall(calls), sessionId: "s1", cwd: "D:/work" }),
 		);
 		const image = container.querySelector("img.android-emulator-screen") as HTMLImageElement | null;
-		expect(image).not.toBeNull();
+		expect(image === null).toBe(false);
 		Object.defineProperties(image, {
 			naturalWidth: { value: 1080 },
 			naturalHeight: { value: 2160 },
@@ -110,8 +110,8 @@ describe("Android emulator panel", () => {
 		const buttons = Array.from(container.querySelectorAll("button"));
 		const inspect = buttons.find(button => button.textContent === "读取 UI 树");
 		const logs = buttons.find(button => button.textContent === "读取日志");
-		expect(inspect).toBeDefined();
-		expect(logs).toBeDefined();
+		expect(inspect === undefined).toBe(false);
+		expect(logs === undefined).toBe(false);
 		await act(async () => inspect!.click());
 		expect(container.textContent).toContain("<hierarchy />");
 		await act(async () => logs!.click());

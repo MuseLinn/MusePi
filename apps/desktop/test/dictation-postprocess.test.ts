@@ -114,14 +114,14 @@ describe("suggestCorrection", () => {
 	});
 
 	test("identical, pure insertion, and pure deletion are not pairs", () => {
-		expect(suggestCorrection("没有改动", "没有改动")).toBeNull();
-		expect(suggestCorrection("部署到生产", "部署到生产环境")).toBeNull();
-		expect(suggestCorrection("部署到生产环境", "部署到生产")).toBeNull();
+		expect(suggestCorrection("没有改动", "没有改动") === null).toBe(true);
+		expect(suggestCorrection("部署到生产", "部署到生产环境") === null).toBe(true);
+		expect(suggestCorrection("部署到生产环境", "部署到生产") === null).toBe(true);
 	});
 
 	test("broad rewrites are not pairs", () => {
 		const long = "这是一个非常长的句子需要整体重写才能把意思完整清楚地表达出来";
-		expect(suggestCorrection(long, "完全换了一种说法来表达同样的意思")).toBeNull();
+		expect(suggestCorrection(long, "完全换了一种说法来表达同样的意思") === null).toBe(true);
 	});
 });
 

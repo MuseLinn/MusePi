@@ -106,10 +106,10 @@ describe("flyToComposer", () => {
 	test("a chip flies from the source to the composer and lands fading", () => {
 		expect(flyToComposer(source)).toBe(true);
 		const chip = document.querySelector(".gui-quote-flight");
-		expect(chip).not.toBeNull();
+		expect(chip === null).toBe(false);
 		expect(chip?.textContent).toContain("Fix with agent");
 		const flight = recorded.find(call => call.element === chip);
-		expect(flight).toBeDefined();
+		expect(flight === undefined).toBe(false);
 		const last = flight!.keyframes.at(-1);
 		// Lands centred on the composer editor (400 + 600/2 from 600 + 120/2
 		// → dx = 40, dy = 700 - 500 + (80-32)/2 = 224) and fades only at the end.
@@ -120,7 +120,7 @@ describe("flyToComposer", () => {
 	test("no mounted composer → no flight (the staged prefill still carries the hand-off)", () => {
 		target.remove();
 		expect(flyToComposer(source)).toBe(false);
-		expect(document.querySelector(".gui-quote-flight")).toBeNull();
+		expect(document.querySelector(".gui-quote-flight") === null).toBe(true);
 	});
 
 	test("reduced motion and motion-off skip the flight entirely", () => {
@@ -129,7 +129,7 @@ describe("flyToComposer", () => {
 		reducedMotion = false;
 		document.documentElement.classList.add("gui-motion-off");
 		expect(flyToComposer(source)).toBe(false);
-		expect(document.querySelector(".gui-quote-flight")).toBeNull();
+		expect(document.querySelector(".gui-quote-flight") === null).toBe(true);
 		expect(recorded).toHaveLength(0);
 	});
 });

@@ -38,7 +38,7 @@ describe("session read-state row markers", () => {
 		);
 		const row = container.querySelector<HTMLElement>(".gui-session-row");
 		expect(row?.classList.contains("gui-session-row--unread")).toBe(true);
-		expect(container.querySelector(".gui-session-failed")).toBeNull();
+		expect(container.querySelector(".gui-session-failed") === null).toBe(true);
 	});
 
 	it("an unread failed row shows the danger marker instead of the unread dot", async () => {
@@ -55,7 +55,7 @@ describe("session read-state row markers", () => {
 		// The two markers never coexist: the failure dot replaces the accent one.
 		expect(row?.classList.contains("gui-session-row--unread")).toBe(false);
 		const marker = container.querySelector<HTMLElement>(".gui-session-failed");
-		expect(marker).not.toBeNull();
+		expect(marker === null).toBe(false);
 		expect(marker?.classList.contains("gui-dot-danger")).toBe(true);
 		expect(marker?.getAttribute("role")).toBe("img");
 		expect(marker?.getAttribute("aria-label")?.trim()).not.toBe("");
@@ -71,7 +71,7 @@ describe("session read-state row markers", () => {
 				failed={new Set()}
 			/>,
 		);
-		expect(container.querySelector(".gui-session-failed")).toBeNull();
+		expect(container.querySelector(".gui-session-failed") === null).toBe(true);
 		expect(container.querySelectorAll(".gui-session-row--unread").length).toBe(0);
 	});
 });

@@ -210,10 +210,10 @@ describe("heartPoints", () => {
 
 describe("outlinePoints", () => {
 	it("returns null for the Konva primitives", () => {
-		expect(outlinePoints("rect", [0, 0, 10, 10])).toBeNull();
-		expect(outlinePoints("ellipse", [0, 0, 10, 10])).toBeNull();
-		expect(outlinePoints("line", [0, 0, 10, 10])).toBeNull();
-		expect(outlinePoints("arrow", [0, 0, 10, 10])).toBeNull();
+		expect(outlinePoints("rect", [0, 0, 10, 10]) === null).toBe(true);
+		expect(outlinePoints("ellipse", [0, 0, 10, 10]) === null).toBe(true);
+		expect(outlinePoints("line", [0, 0, 10, 10]) === null).toBe(true);
+		expect(outlinePoints("arrow", [0, 0, 10, 10]) === null).toBe(true);
 	});
 
 	it("builds a triangle from the box corners", () => {

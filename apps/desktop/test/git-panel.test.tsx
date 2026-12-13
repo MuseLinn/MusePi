@@ -151,8 +151,8 @@ describe("git panel changes view", () => {
 		expect(text).toContain("abcdef0");
 		expect(text).not.toContain("↑");
 		expect(text).not.toContain("↓");
-		expect(host.querySelector('[title="Detached HEAD"]')).not.toBeNull();
-		expect(host.querySelector('use[href="#oc-git-fork"]')).toBeNull();
+		expect(host.querySelector('[title="Detached HEAD"]') === null).toBe(false);
+		expect(host.querySelector('use[href="#oc-git-fork"]') === null).toBe(true);
 	});
 
 	test("an unavailable snapshot renders a structured error with retry", async () => {
@@ -168,7 +168,7 @@ describe("git panel changes view", () => {
 		expect(host.textContent).toContain("Timed out");
 		expect(host.textContent).toContain("git status did not finish in time");
 		const retry = host.querySelector<HTMLButtonElement>(".gui-pane-action");
-		expect(retry).not.toBeNull();
+		expect(retry === null).toBe(false);
 
 		payload = { available: false, cwd: "/repo", reason: "not-a-repository" };
 		await act(async () => retry?.click());
@@ -184,7 +184,7 @@ describe("git panel changes view", () => {
 		await render(rpc);
 
 		const row = fileRowButtons().find(button => button.textContent?.includes("src/a.ts"));
-		expect(row).toBeDefined();
+		expect(row === undefined).toBe(false);
 		await act(async () => row?.click());
 		await flush();
 

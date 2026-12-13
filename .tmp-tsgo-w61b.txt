@@ -1,0 +1,33 @@
+$ tsgo -p tsconfig.json --noEmit
+src/lib/managed-browser-host.ts(374,11): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(453,8): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(504,7): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(624,8): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(643,7): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(655,8): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(667,8): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(692,7): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(699,20): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(790,20): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(841,8): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(845,8): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(850,8): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(888,31): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(896,24): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(909,23): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(917,31): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(921,31): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(926,8): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(932,8): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(938,21): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(952,8): error TS2722: Cannot invoke an object which is possibly 'undefined'.
+src/lib/managed-browser-host.ts(980,21): error TS2339: Property 'electronAPI' does not exist on type 'Window & typeof globalThis'.
+src/lib/managed-browser-host.ts(984,29): error TS7006: Parameter 'push' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(993,31): error TS7006: Parameter 'input' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(994,39): error TS7006: Parameter 'input' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(995,42): error TS7031: Binding element 'requestId' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(998,33): error TS7006: Parameter 'input' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(1017,33): error TS7006: Parameter 'input' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(1018,32): error TS7006: Parameter 'input' implicitly has an 'any' type.
+src/lib/managed-browser-host.ts(1020,41): error TS7006: Parameter 'snapshot' implicitly has an 'any' type.
+error: script "check:types" exited with code 1

@@ -108,7 +108,7 @@ describe("external subagent config feedback", () => {
 		await flush();
 
 		expect(document.body.textContent).toMatch(/not found/i);
-		expect(document.querySelector(".gui-plugin-config-probe")).not.toBeNull();
+		expect(document.querySelector(".gui-plugin-config-probe") === null).toBe(false);
 	});
 
 	it("validates environment JSON on blur and clears the error while correcting it", async () => {

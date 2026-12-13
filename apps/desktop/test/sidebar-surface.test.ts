@@ -46,13 +46,13 @@ describe("dockedPane", () => {
 
 	test("returns null when the docked pane is not mounted", () => {
 		const root = keeper([HOME, SCHEDULED]);
-		expect(dockedPane(root, "bot")).toBeNull();
-		expect(dockedPane(root, "capability")).toBeNull();
+		expect(dockedPane(root, "bot") === null).toBe(true);
+		expect(dockedPane(root, "capability") === null).toBe(true);
 	});
 
 	test("returns null without a root", () => {
-		expect(dockedPane(null, "home")).toBeNull();
-		expect(dockedPane(undefined, "home")).toBeNull();
+		expect(dockedPane(null, "home") === null).toBe(true);
+		expect(dockedPane(undefined, "home") === null).toBe(true);
 	});
 
 	test("ignores a nested pane inside the docked one", () => {
@@ -60,7 +60,7 @@ describe("dockedPane", () => {
 		const nested = document.createElement("aside");
 		nested.className = CONTRIBUTED;
 		root.querySelector(".gui-scheduled-slot")?.append(nested);
-		expect(dockedPane(root, "bot")).toBeNull();
+		expect(dockedPane(root, "bot") === null).toBe(true);
 		expect(dockedPane(root, "scheduled")?.className).toBe(SCHEDULED);
 	});
 });

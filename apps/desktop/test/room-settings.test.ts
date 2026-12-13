@@ -144,7 +144,7 @@ describe("todoElementFor", () => {
 		host.innerHTML = `<div data-todo-id='weird"id[1]'></div><div data-todo-id="plain"></div>`;
 		expect(todoElementFor(host, 'weird"id[1]')?.dataset.todoId).toBe('weird"id[1]');
 		expect(todoElementFor(host, "plain")?.dataset.todoId).toBe("plain");
-		expect(todoElementFor(host, "missing")).toBeNull();
+		expect(todoElementFor(host, "missing") === null).toBe(true);
 	});
 });
 
@@ -234,13 +234,13 @@ describe("memberRefusal", () => {
 		// reaches by unticking a box, so it needs the pane's own refusal.
 		expect(memberRefusal(true, 1)).toBe("directNeedsTwo");
 		expect(memberRefusal(true, 3)).toBe("directNeedsTwo");
-		expect(memberRefusal(true, 2)).toBeNull();
+		expect(memberRefusal(true, 2) === null).toBe(true);
 	});
 
 	it("lets a group have any size above zero", () => {
 		// The rule is the private chat's, not the member count's: a group of one
 		// is legitimate, and so is a group of nine.
-		expect(memberRefusal(false, 1)).toBeNull();
-		expect(memberRefusal(false, 9)).toBeNull();
+		expect(memberRefusal(false, 1) === null).toBe(true);
+		expect(memberRefusal(false, 9) === null).toBe(true);
 	});
 });

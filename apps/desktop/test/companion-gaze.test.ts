@@ -15,7 +15,7 @@ describe("pet gaze — pointer sampling", () => {
 
 	test("a stationary sample becomes a centre target instead of resuming idle drift", () => {
 		expect(resolveGazeTarget({ x: 1, y: 0.5, at: 100 }, 100 + GAZE_IDLE_MS)).toEqual({ x: 0, y: 0 });
-		expect(resolveGazeTarget(null, 100 + GAZE_IDLE_MS)).toBeNull();
+		expect(resolveGazeTarget(null, 100 + GAZE_IDLE_MS) === null).toBe(true);
 	});
 
 	test("legacy samples without timestamps keep their existing non-expiring contract", () => {

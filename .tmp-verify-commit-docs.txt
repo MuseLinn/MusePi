@@ -1,0 +1,14 @@
+docs: sync drifted translation pairs, extract ADR, re-ground budgets
+
+- Re-record 28 bilingual pairs whose sides changed together but whose
+  .i18n.yaml hashes went stale (both sides edited in the same commits;
+  verified per-pair via diffstat against the record commit).
+- Port four genuine single-side edits to the Chinese side: collab
+  guest->peer terminology (guest/访客 sweep), and the one-line sheen,
+  input-suggestions, plugin-tracks and ui-blocks changes.
+- Extract extensions-dev §21 (dated decision) into
+  docs/adr/2026-12-12-host-services-absorption.md; both living docs now
+  carry a present-tense summary (doc-hygiene ratchet).
+- doc-budgets: raise nine GUI ceilings to current size + ~5% headroom
+  with the reason recorded in the rule (growth came from recorded
+  design decisions, not drift).

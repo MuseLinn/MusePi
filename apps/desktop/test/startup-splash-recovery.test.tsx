@@ -242,7 +242,7 @@ describe("StatusText", () => {
 		await act(async () => {
 			host.querySelector(".gui-status-text-leaving")?.dispatchEvent(new Event("animationend", { bubbles: true }));
 		});
-		expect(host.querySelector(".gui-status-text-leaving")).toBeNull();
+		expect(host.querySelector(".gui-status-text-leaving") === null).toBe(true);
 	});
 
 	it("swaps instantly under gui-motion-off", () => {
@@ -250,7 +250,7 @@ describe("StatusText", () => {
 		try {
 			act(() => root.render(<StatusText text="first" />));
 			act(() => root.render(<StatusText text="second" />));
-			expect(host.querySelector(".gui-status-text-leaving")).toBeNull();
+			expect(host.querySelector(".gui-status-text-leaving") === null).toBe(true);
 			expect(host.querySelector(".gui-status-text-current")?.textContent).toBe("second");
 		} finally {
 			document.documentElement.classList.remove("gui-motion-off");
@@ -260,7 +260,7 @@ describe("StatusText", () => {
 	it("clears the line when text becomes null", () => {
 		act(() => root.render(<StatusText text="notice" />));
 		act(() => root.render(<StatusText text={null} />));
-		expect(host.querySelector(".gui-status-text-current")).toBeNull();
+		expect(host.querySelector(".gui-status-text-current") === null).toBe(true);
 		expect(host.querySelector(".gui-status-text-leaving")?.textContent).toBe("notice");
 	});
 });

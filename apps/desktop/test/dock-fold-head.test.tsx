@@ -73,7 +73,7 @@ describe("FoldHead", () => {
 
 	test("without a callback the header is not a control", async () => {
 		const head = await renderHead();
-		expect(head.getAttribute("role")).toBeNull();
+		expect(head.getAttribute("role") === null).toBe(true);
 		expect(head.hasAttribute("tabindex")).toBe(false);
 		expect(head.hasAttribute("aria-expanded")).toBe(false);
 		expect(head.classList.contains("gui-ask-card-head--toggle")).toBe(false);

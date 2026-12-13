@@ -253,7 +253,7 @@ describe("callSidebar git.log adaptation", () => {
 		const { rpc } = transport({ result: { commits: [], hasMore: false } });
 		const value = await callSidebar<{ all: unknown[]; latest: unknown; total: number }>(rpc, "git.log", {});
 		expect(value.all).toEqual([]);
-		expect(value.latest).toBeNull();
+		expect(value.latest === null).toBe(true);
 		expect(value.total).toBe(0);
 	});
 });

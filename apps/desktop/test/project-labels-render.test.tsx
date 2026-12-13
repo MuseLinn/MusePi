@@ -81,7 +81,7 @@ describe("archived session rows", () => {
 		);
 
 		const archiveToggle = container.querySelector<HTMLButtonElement>(`[aria-label="${t("settings.archive")}"]`);
-		expect(archiveToggle).not.toBeNull();
+		expect(archiveToggle === null).toBe(false);
 		await act(async () => archiveToggle?.click());
 		await flush();
 

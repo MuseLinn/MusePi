@@ -7367,9 +7367,10 @@
 	/* 22px, not the 16px card radius: this is the settings-list radius the
 	 * HarmonyOS shell settled on after its own device round (`borderRadius(22)`
 	 * on its list cards), and the two phones are the same product — a 16px list
-	 * beside a 22px one reads as two different apps. `--radius-2xl` stays the
-	 * generic card step elsewhere. */
-	border-radius: var(--radius-2xl);
+	 * beside a 22px one reads as two different apps. `--radius-3xl` is that
+	 * 22px settings-list step; `--radius-2xl` stays the generic card step
+	 * elsewhere. */
+	border-radius: var(--radius-3xl);
 	background: var(--gui-card-surface, var(--bg-raised));
 	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 7%, transparent);
 }
@@ -7435,7 +7436,7 @@
 	place-items: center;
 	width: 20px;
 	height: 20px;
-	border-radius: var(--radius-2xl);
+	border-radius: 50%;
 	background: var(--tile-color, var(--color-accent));
 	color: #fff;
 }

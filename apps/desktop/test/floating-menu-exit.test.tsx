@@ -65,7 +65,7 @@ describe("useFloatingMenu exit", () => {
 		expect(document.querySelector(".gui-menu-popup")?.textContent).toContain("Beta");
 
 		await sleep(220);
-		expect(document.querySelector(".gui-menu-popup")).toBeNull();
+		expect(document.querySelector(".gui-menu-popup") === null).toBe(true);
 	});
 });
 

@@ -48,7 +48,7 @@ function render(api: NonNullable<typeof window.electronAPI>): void {
 
 function button(name: string): HTMLButtonElement {
 	const match = Array.from(host.querySelectorAll("button")).find(candidate => candidate.textContent === name);
-	expect(match).toBeDefined();
+	expect(match === undefined).toBe(false);
 	return match!;
 }
 

@@ -350,7 +350,7 @@ test("a session deleted during the restore is not restored on reconnect", async 
 	// must not re-select it: a restore never invents intent.
 	expect((await app.scheduler.restore("A")).status).toBe("cancelled");
 	expect(calls).toEqual(["A"]);
-	expect(app.selected()).toBeNull();
+	expect(app.selected() === null).toBe(true);
 	expect(app.abandons).toEqual([]);
 });
 

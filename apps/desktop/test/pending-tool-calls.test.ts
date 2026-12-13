@@ -29,7 +29,7 @@ describe("pendingToolCallsNotice", () => {
 	});
 
 	test("nothing pending means no notice", () => {
-		expect(pendingToolCallsNotice([])).toBeNull();
+		expect(pendingToolCallsNotice([]) === null).toBe(true);
 	});
 
 	test("the signature follows the content, so a new call re-opens the notice", () => {

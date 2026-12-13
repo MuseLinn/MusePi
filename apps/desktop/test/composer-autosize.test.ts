@@ -89,7 +89,7 @@ describe("composer auto-size", () => {
 	it("uses a critically damped curve — the height must never bounce", () => {
 		const css = fs.readFileSync(path.join(import.meta.dir, "../src/styles/gui-composer.css"), "utf8");
 		const match = css.match(/transition:\s*height\s+180ms\s+linear\(([^)]*)\)/);
-		expect(match).not.toBeNull();
+		expect(match === null).toBe(false);
 		const stops = (match?.[1] ?? "")
 			.split(",")
 			.map(stop => Number.parseFloat(stop.trim().split(/\s+/)[0] ?? ""))

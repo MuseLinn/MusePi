@@ -22,8 +22,8 @@ describe("nav history", () => {
 		expect(currentNavPlace(history)).toBe("home");
 		expect(canGoBack(history)).toBe(false);
 		expect(canGoForward(history)).toBe(false);
-		expect(goBack(history).place).toBeNull();
-		expect(goForward(history).place).toBeNull();
+		expect(goBack(history).place === null).toBe(true);
+		expect(goForward(history).place === null).toBe(true);
 	});
 
 	test("pushing the current place is a no-op (Back must move)", () => {
@@ -44,7 +44,7 @@ describe("nav history", () => {
 		const back2 = goBack(back1.history);
 		expect(back2.place).toBe("home");
 		expect(canGoBack(back2.history)).toBe(false);
-		expect(goBack(back2.history).place).toBeNull();
+		expect(goBack(back2.history).place === null).toBe(true);
 
 		const fwd = goForward(back2.history);
 		expect(fwd.place).toBe("board");

@@ -23,8 +23,8 @@ describe("pet interaction axis — registered data", () => {
 		// A reaction defined in only one of the two tables would render as
 		// half a reaction: a face with a frozen body, or vice versa.
 		for (const it of COMPANION_INTERACTIONS) {
-			expect(interactionDirection(it).eyes).toBeDefined();
-			expect(COMPANION_INTERACTION_MOTION[it]).toBeDefined();
+			expect(interactionDirection(it).eyes === undefined).toBe(false);
+			expect(COMPANION_INTERACTION_MOTION[it] === undefined).toBe(false);
 		}
 	});
 
@@ -93,9 +93,9 @@ describe("pet interaction axis — body motion", () => {
 		// type is one you turn off). Reactions fire on a user gesture and
 		// resolve in about a second, so they are the only entries allowed an
 		// overshoot entrance.
-		expect(COMPANION_INTERACTION_MOTION.startled?.enter).toBeDefined();
-		expect(COMPANION_INTERACTION_MOTION.delighted?.enter).toBeDefined();
-		expect(COMPANION_INTERACTION_MOTION.peek?.enter).toBeDefined();
+		expect(COMPANION_INTERACTION_MOTION.startled?.enter === undefined).toBe(false);
+		expect(COMPANION_INTERACTION_MOTION.delighted?.enter === undefined).toBe(false);
+		expect(COMPANION_INTERACTION_MOTION.peek?.enter === undefined).toBe(false);
 		// The sustained idle-ish reactions must NOT pop — curious is a held
 		// lean and dozing is a wind-down, neither is an event.
 		expect(COMPANION_INTERACTION_MOTION.curious?.enter).toBeUndefined();
@@ -109,14 +109,14 @@ describe("pet interaction axis — body motion", () => {
 	test("delighted is a bounce, not a shake (no jitter)", () => {
 		// Startle is the nervous one; pleasure should look springy. Sharing
 		// the jitter between them would collapse the two reactions into one.
-		expect(COMPANION_INTERACTION_MOTION.startled?.jitter).toBeDefined();
+		expect(COMPANION_INTERACTION_MOTION.startled?.jitter === undefined).toBe(false);
 		expect(COMPANION_INTERACTION_MOTION.delighted?.jitter).toBeUndefined();
-		expect(COMPANION_INTERACTION_MOTION.delighted?.bob).toBeDefined();
+		expect(COMPANION_INTERACTION_MOTION.delighted?.bob === undefined).toBe(false);
 	});
 
 	test("dozing is the slowest, deepest breath in the whole system", () => {
 		const dozing = COMPANION_INTERACTION_MOTION.dozing?.pulse;
-		expect(dozing).toBeDefined();
+		expect(dozing === undefined).toBe(false);
 		const [amplitude, period] = dozing!;
 		// Deeper than rest's 0.018…
 		expect(amplitude).toBeGreaterThan(COMPANION_MOOD_MOTION.rest!.pulse![0]);

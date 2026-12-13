@@ -67,7 +67,7 @@ describe("empty-state completion through the shared controller", () => {
 		await flush();
 
 		const ta = container.querySelector(".cm-content");
-		expect(ta).not.toBeNull();
+		expect(ta === null).toBe(false);
 		await act(async () => {
 			type(ta!, "@");
 		});

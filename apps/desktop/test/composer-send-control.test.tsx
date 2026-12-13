@@ -44,20 +44,20 @@ function render(props: Partial<Parameters<typeof SendOrStopButton>[0]>): {
 describe("send control while working", () => {
 	it("offers queueing beside stop when the draft has content", () => {
 		const { queue, stop } = render({});
-		expect(queue).not.toBeNull();
-		expect(stop).not.toBeNull();
+		expect(queue === null).toBe(false);
+		expect(stop === null).toBe(false);
 	});
 
 	it("hides the queue button when there is nothing to send", () => {
 		// A queue button with an empty draft would queue nothing.
 		const { queue } = render({ hasContent: false });
-		expect(queue).toBeNull();
+		expect(queue === null).toBe(true);
 	});
 
 	it("hides the queue button when the composer is idle", () => {
 		// Idle the send button is the plain one; there is nothing to queue for.
 		const { queue } = render({ working: false });
-		expect(queue).toBeNull();
+		expect(queue === null).toBe(true);
 	});
 
 	it("queues through the explicit callback", () => {

@@ -109,11 +109,11 @@ describe("right-rail overflow menu", () => {
 		openOverflow(rail);
 
 		const menu = rootHost.querySelector<HTMLElement>(".gui-right-rail-overflow");
-		expect(menu).not.toBeNull();
+		expect(menu === null).toBe(false);
 		// The whole point: the menu is NOT a descendant of the rail. Anything
 		// inside `.gui-right-rail` is subject to its `overflow: hidden`.
 		expect(rail.contains(menu!)).toBe(false);
-		expect(menu!.closest(".gui-right-rail")).toBeNull();
+		expect(menu!.closest(".gui-right-rail") === null).toBe(true);
 	});
 
 	test("the portalled menu exposes the folded/hidden surfaces", () => {
@@ -134,7 +134,7 @@ describe("right-rail overflow menu", () => {
 		const rootHost = renderRail();
 		const rail = railOf(rootHost);
 		openOverflow(rail);
-		expect(rootHost.querySelector(".gui-right-rail-overflow")).not.toBeNull();
+		expect(rootHost.querySelector(".gui-right-rail-overflow") === null).toBe(false);
 
 		// The trigger toggles; a second press is the user's other way out.
 		openOverflow(rail);
@@ -148,7 +148,7 @@ describe("right-rail overflow menu", () => {
 	test("Escape closes the menu and claims the key", () => {
 		const rootHost = renderRail();
 		openOverflow(railOf(rootHost));
-		expect(rootHost.querySelector(".gui-right-rail-overflow")).not.toBeNull();
+		expect(rootHost.querySelector(".gui-right-rail-overflow") === null).toBe(false);
 
 		// Escape is owned by useFloatingMenu; it must preventDefault so the
 		// window-level bare-Escape binding does not interrupt the running turn

@@ -47,7 +47,7 @@ it("keeps the focused pet inside the frame and lays out placeholder and glow cor
 	const pet = host.querySelector<HTMLElement>(".gui-composer-pet");
 	const stack = host.querySelector<HTMLElement>(".gui-ta-stack");
 	const textarea = host.querySelector<HTMLElement>("textarea");
-	expect(pet).not.toBeNull();
+	expect(pet === null).toBe(false);
 	expect(getComputedStyle(pet!).top).toBe("6px");
 	expect(getComputedStyle(pet!).bottom).toBe("auto");
 	expect(pet!.getBoundingClientRect().height).toBeLessThanOrEqual(64);
@@ -58,5 +58,5 @@ it("keeps the focused pet inside the frame and lays out placeholder and glow cor
 	// pet is positioned inside the 64px head band, so clipping is containment,
 	// not a pet that escapes the rounded frame.
 	expect(getComputedStyle(host.querySelector<HTMLElement>(".gui-composer-frame")!).overflow).toBe("hidden");
-	expect(host.querySelector(".gui-spotlight-glow")).not.toBeNull();
+	expect(host.querySelector(".gui-spotlight-glow") === null).toBe(false);
 });

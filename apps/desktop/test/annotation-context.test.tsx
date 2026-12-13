@@ -75,8 +75,8 @@ describe("annotation composer contexts", () => {
 		const container = await mount(<SessionComposerFixture />);
 		await act(async () => dispatchAnnotationAttach({ text: annotation.prompt, displayContext: annotation }));
 		expect(composerDoc(container)).toBe("");
-		expect(container.querySelector(".gui-quote-chip")).not.toBeNull();
-		expect(container.querySelector(".gui-quote-card")).toBeNull();
+		expect(container.querySelector(".gui-quote-chip") === null).toBe(false);
+		expect(container.querySelector(".gui-quote-card") === null).toBe(true);
 	});
 
 	it("attaches a browser annotation without writing its prompt into the welcome textarea", async () => {
@@ -84,8 +84,8 @@ describe("annotation composer contexts", () => {
 		const container = await mount(<HeroComposer onSubmit={() => {}} rpc={rpc} />);
 		await act(async () => dispatchAnnotationAttach({ text: annotation.prompt, displayContext: annotation }));
 		expect(composerDoc(container)).toBe("");
-		expect(container.querySelector(".gui-quote-chip")).not.toBeNull();
-		expect(container.querySelector(".gui-quote-card")).toBeNull();
+		expect(container.querySelector(".gui-quote-chip") === null).toBe(false);
+		expect(container.querySelector(".gui-quote-card") === null).toBe(true);
 	});
 
 	it("groups mixed sources into compact chips and keeps details in their popup", async () => {
@@ -107,7 +107,7 @@ describe("annotation composer contexts", () => {
 			/>,
 		);
 		expect(container.querySelectorAll(".gui-quote-chip")).toHaveLength(3);
-		expect(container.querySelector(".gui-quote-card")).toBeNull();
+		expect(container.querySelector(".gui-quote-card") === null).toBe(true);
 		await act(async () => container.querySelector<HTMLButtonElement>('[data-quote-kind="file-quote"]')?.click());
 		expect(document.querySelectorAll(".gui-quote-card")).toHaveLength(2);
 		expect(document.querySelector('[data-quote-kind="file-quote"] .gui-quote-chip-count')?.textContent).toBe("2");
@@ -154,20 +154,20 @@ describe("transcript display contexts", () => {
 				}}
 			/>,
 		);
-		expect(container.querySelector(".tr-display-context")).not.toBeNull();
+		expect(container.querySelector(".tr-display-context") === null).toBe(false);
 		expect(container.querySelector(".tr-display-context-source")?.textContent).not.toBe("");
-		expect(container.querySelector(".tr-display-context-quote--clamped")).not.toBeNull();
+		expect(container.querySelector(".tr-display-context-quote--clamped") === null).toBe(false);
 		expect(container.querySelector(".tr-display-context-comment")?.textContent).toBe("please fix this");
 		await act(async () => container.querySelector<HTMLButtonElement>(".tr-display-context-toggle")?.click());
-		expect(container.querySelector(".tr-display-context-quote--clamped")).toBeNull();
+		expect(container.querySelector(".tr-display-context-quote--clamped") === null).toBe(true);
 		await act(async () => container.querySelector<HTMLButtonElement>(".tr-display-context-source")?.click());
 		expect(jump).toBe("assistant-1");
 	});
 
 	it("does not mistake an ordinary markdown blockquote for a display context", async () => {
 		const container = await mount(<UserMsgContent content="> ordinary quote" plain={false} collapse={false} />);
-		expect(container.querySelector("blockquote")).not.toBeNull();
-		expect(container.querySelector(".tr-display-context")).toBeNull();
+		expect(container.querySelector("blockquote") === null).toBe(false);
+		expect(container.querySelector(".tr-display-context") === null).toBe(true);
 	});
 
 	it("keeps displayContext on the optimistic user entry", () => {

@@ -81,7 +81,7 @@ describe("Shell minimizer settings", () => {
 		const refresh = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button =>
 			button.textContent?.includes("刷新"),
 		);
-		expect(refresh).toBeDefined();
+		expect(refresh === undefined).toBe(false);
 		act(() => refresh!.click());
 		await act(async () => Bun.sleep(0));
 		expect(fake.calls("settings.shellMinimizerStats")).toHaveLength(2);

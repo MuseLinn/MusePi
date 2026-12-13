@@ -264,7 +264,7 @@ describe("needs-me card", () => {
 		});
 		// 顾问 transcript 是用户只读镜像：卡可以看元信息，但不给回复框、
 		// 不拉明细、不显示待决卡操作。
-		expect(card.querySelector(".gui-needs-reply-input")).toBeNull();
+		expect(card.querySelector(".gui-needs-reply-input") === null).toBe(true);
 		expect(calls.some(entry => entry.method === "session.snapshot")).toBe(false);
 		expect(card.textContent).toContain(t("general.advisorSession"));
 	});
@@ -276,7 +276,7 @@ describe("needs-me card", () => {
 			onQuickReply: () => {},
 		});
 		// 元信息卡还在（标题/模式在），但没有可以随手发错会话的输入框。
-		expect(card.querySelector(".gui-needs-reply-input")).toBeNull();
+		expect(card.querySelector(".gui-needs-reply-input") === null).toBe(true);
 		expect(card.textContent).toContain("并行调研与大纲会话");
 	});
 

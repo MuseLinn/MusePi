@@ -115,7 +115,7 @@ describe("rail account control", () => {
 	test("the user picture is the only bottom entry — no settings gear remains", () => {
 		const rail = renderRail();
 		expect(rail.nav.querySelectorAll(".gui-account-btn").length).toBe(1);
-		expect(rail.nav.querySelector('[data-rail-destination="settings"]')).toBeNull();
+		expect(rail.nav.querySelector('[data-rail-destination="settings"]') === null).toBe(true);
 		// The gear was an icon button; nothing in the rail may still be one.
 		const labels = [...rail.nav.querySelectorAll("button")].map(el => el.getAttribute("aria-label") ?? "");
 		expect(labels).not.toContain("设置");
@@ -151,7 +151,7 @@ describe("rail account control", () => {
 		const rail = renderRail();
 		const menu = rail.openMenu();
 		const remote = [...menu.querySelectorAll("button")].find(el => el.textContent?.includes("远程访问"));
-		expect(remote).toBeDefined();
+		expect(remote === undefined).toBe(false);
 		await act(async () => remote?.click());
 		expect(rail.calls.remoteAccess).toBe(1);
 	});
@@ -168,7 +168,7 @@ describe("rail account control", () => {
 		const rail = renderRail();
 		const menu = rail.openMenu();
 		const settings = [...menu.querySelectorAll("button")].find(el => el.textContent?.includes("设置"));
-		expect(settings).toBeDefined();
+		expect(settings === undefined).toBe(false);
 		await act(async () => settings?.click());
 		expect(rail.calls.settings).toBe(1);
 		// The popup plays its exit animation before unmounting (MENU_ANIM_MS).

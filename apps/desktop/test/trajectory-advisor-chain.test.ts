@@ -118,7 +118,7 @@ describe("trajectory advisor chain (no phantom fork)", () => {
 		}
 		// The advisor turn rides the main lane, not a branch lane.
 		const advisor = events.find(e => e.kind === "advisor");
-		expect(advisor).toBeDefined();
+		expect(advisor === undefined).toBe(false);
 		expect(advisor?.branch).toBeUndefined();
 		const user3 = heads[3];
 		expect(user3?.branch).toBeUndefined();

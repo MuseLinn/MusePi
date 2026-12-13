@@ -108,7 +108,7 @@ describe("地图与转录对「在不在路径上」给同一个答案", () => {
 		const { turns } = buildTrajectoryTree(entries, undefined, activePathIds);
 
 		const pathIds = transcriptPathIds(entries, visible);
-		expect(pathIds).not.toBeNull();
+		expect(pathIds === null).toBe(false);
 		expect(pathIds!.size).toBe(entries.length);
 		const layout = layoutTurnMap(turns, { pathIds: pathIds! });
 		expect(layout.nodes.filter(n => n.offPath)).toHaveLength(0);
@@ -175,6 +175,6 @@ describe("地图与转录对「在不在路径上」给同一个答案", () => {
 	});
 
 	it("空会话:没有路径可交(返回 null),地图不编旁支", () => {
-		expect(transcriptPathIds([], [])).toBeNull();
+		expect(transcriptPathIds([], []) === null).toBe(true);
 	});
 });

@@ -56,12 +56,12 @@ describe("session-manager view model", () => {
 		expect(byId.get("archived")?.status).toBe("archived");
 		expect(byId.get("archived")?.completedAt).toBe(new Date(NOW - DAY).toISOString());
 		expect(byId.get("running")?.status).toBe("running");
-		expect(byId.get("running")?.completedAt).toBeNull();
-		expect(byId.get("running")?.outcome).toBeNull();
+		expect(byId.get("running")?.completedAt === null).toBe(true);
+		expect(byId.get("running")?.outcome === null).toBe(true);
 		// The transcript tail's verdict survives for finished sessions only, so
 		// the table can say 已中断 instead of a blanket 已完成.
 		expect(byId.get("done")?.outcome).toBe("interrupted");
-		expect(byId.get("archived")?.outcome).toBeNull();
+		expect(byId.get("archived")?.outcome === null).toBe(true);
 		expect(byId.get("done")?.completedAt).toBe("2026-11-04T08:00:00.000Z");
 		// A unique project shows its basename; identity stays the full path.
 		expect(byId.get("done")?.project).toBe("alpha");

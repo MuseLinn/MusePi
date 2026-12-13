@@ -114,12 +114,12 @@ describe("file workspace roots", () => {
 		expect(treeRoots(calls)).toEqual(["/work/primary"]);
 
 		const trigger = container.querySelector<HTMLButtonElement>(".gui-filepane-path-root");
-		expect(trigger).not.toBeNull();
+		expect(trigger === null).toBe(false);
 		await act(async () => trigger?.click());
 		const shared = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(item =>
 			item.textContent?.includes("shared"),
 		);
-		expect(shared).toBeDefined();
+		expect(shared === undefined).toBe(false);
 		await act(async () => shared?.click());
 		await flush();
 
@@ -157,6 +157,6 @@ describe("file workspace roots", () => {
 			calls,
 		});
 		const { container } = await mount(page(rpc, "s1", "/work/only"));
-		expect(container.querySelector<HTMLButtonElement>("button.gui-filepane-path-root")).toBeNull();
+		expect(container.querySelector<HTMLButtonElement>("button.gui-filepane-path-root") === null).toBe(true);
 	});
 });

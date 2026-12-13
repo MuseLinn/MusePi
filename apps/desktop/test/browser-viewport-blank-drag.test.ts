@@ -12,7 +12,7 @@ describe("blank-page viewport drag controls", () => {
 	});
 
 	it("starts a drag only for a page", () => {
-		expect(viewport.beginViewportDrag(false, pageBox, "x", 100)).toBeNull();
+		expect(viewport.beginViewportDrag(false, pageBox, "x", 100) === null).toBe(true);
 		expect(viewport.beginViewportDrag(true, pageBox, "x", 100)).toEqual({
 			axis: "x",
 			startClient: 100,
@@ -23,7 +23,7 @@ describe("blank-page viewport drag controls", () => {
 
 	it("cancels an existing drag when the page becomes blank", () => {
 		const drag = viewport.beginViewportDrag(true, pageBox, "y", 200);
-		expect(viewport.cancelViewportDragOnBlank(drag, false)).toBeNull();
+		expect(viewport.cancelViewportDragOnBlank(drag, false) === null).toBe(true);
 		expect(viewport.cancelViewportDragOnBlank(drag, true)).toBe(drag);
 	});
 });

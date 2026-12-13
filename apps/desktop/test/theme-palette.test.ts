@@ -55,7 +55,7 @@ describe("every color theme supplies its own accent", () => {
 		expect(ids.size).toBeGreaterThanOrEqual(18);
 		for (const id of ids) {
 			const body = rule(registry, `[data-ui-theme="${id}"]`);
-			expect(body, `missing accent hue for theme ${id}`).not.toBeNull();
+			expect(body, `missing accent hue for theme ${id}` === null).toBe(false);
 			expect(body).toContain("--theme-hue:");
 		}
 	});
@@ -63,7 +63,7 @@ describe("every color theme supplies its own accent", () => {
 	test("the follow-theme accent resolves the whole --accent family from theme vars", () => {
 		const css = read(TOKENS);
 		const body = rule(css, '[data-accent="theme"]');
-		expect(body, 'no [data-accent="theme"] block').not.toBeNull();
+		expect(body, 'no [data-accent="theme"] block' === null).toBe(false);
 		for (const token of ["--accent", "--accent-fg", "--accent-muted", "--accent-hover", "--accent-bd"]) {
 			expect(body, `${token} is not theme-derived`).toContain(token);
 		}

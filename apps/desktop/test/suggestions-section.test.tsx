@@ -63,7 +63,7 @@ describe("starter prompts settings", () => {
 		const scope = mount();
 		act(() => scope.querySelector<HTMLButtonElement>(".gui-suggest-action")?.click());
 		const editor = scope.querySelector(".gui-suggest-editor");
-		expect(editor).not.toBeNull();
+		expect(editor === null).toBe(false);
 		const label = editor?.querySelector<HTMLInputElement>("input");
 		if (!label) throw new Error("no label input");
 		setValue(label, "My prompt");
@@ -75,7 +75,7 @@ describe("starter prompts settings", () => {
 		expect(saved.prompt.length).toBeGreaterThan(0);
 		// The edited row is custom now — no built-in tag.
 		const firstRow = scope.querySelector(".gui-suggest-row");
-		expect(firstRow?.querySelector(".gui-suggest-badge")).toBeNull();
+		expect(firstRow?.querySelector(".gui-suggest-badge") === null).toBe(true);
 		expect(firstRow?.querySelector(".gui-suggest-row-label")?.textContent).toBe("My prompt");
 	});
 
@@ -96,7 +96,7 @@ describe("starter prompts settings", () => {
 		expect(saved).toEqual({ label: "Fresh", prompt: "Do the fresh thing" });
 
 		act(() => scope.querySelector<HTMLButtonElement>(".gui-suggest-reset")?.click());
-		expect(localStorage.getItem(SUGGESTIONS_STORAGE_KEY)).toBeNull();
+		expect(localStorage.getItem(SUGGESTIONS_STORAGE_KEY) === null).toBe(true);
 		expect(scope.querySelectorAll(".gui-suggest-row").length).toBe(total);
 	});
 });

@@ -243,7 +243,7 @@ describe("session sidebar project registry", () => {
 			</PromptProvider>,
 		);
 		const row = container.querySelector<HTMLElement>(".gui-session-row");
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		await act(async () => {
 			row?.dispatchEvent(
 				new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 12, clientY: 12 }),
@@ -253,7 +253,7 @@ describe("session sidebar project registry", () => {
 		const addItem = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(item =>
 			item.textContent?.includes(t("settings.addWorkingDirectory")),
 		);
-		expect(addItem).toBeDefined();
+		expect(addItem === undefined).toBe(false);
 		await act(async () => addItem?.click());
 		await flush(6);
 
@@ -299,7 +299,7 @@ describe("session sidebar project registry", () => {
 		);
 		const openProjectMenu = async (): Promise<void> => {
 			const head = container.querySelector<HTMLElement>(".gui-project-head");
-			expect(head).not.toBeNull();
+			expect(head === null).toBe(false);
 			await act(async () => {
 				head?.dispatchEvent(
 					new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 8, clientY: 8 }),
@@ -312,7 +312,7 @@ describe("session sidebar project registry", () => {
 		const editItem = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(item =>
 			item.textContent?.includes(t("projectDialog.editTitle")),
 		);
-		expect(editItem).toBeDefined();
+		expect(editItem === undefined).toBe(false);
 		await act(async () => editItem?.click());
 		await flush(3);
 		await typePrompt("alpha-renamed");
@@ -326,7 +326,7 @@ describe("session sidebar project registry", () => {
 		const removeItem = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(item =>
 			item.textContent?.includes(t("general.removeProject")),
 		);
-		expect(removeItem).toBeDefined();
+		expect(removeItem === undefined).toBe(false);
 		await act(async () => removeItem?.click());
 		await flush(3);
 		await confirmDialog();
@@ -379,7 +379,7 @@ describe("session sidebar project registry", () => {
 		const revealItem = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(item =>
 			item.textContent?.includes(t("settings.openInExplorer")),
 		);
-		expect(revealItem).toBeDefined();
+		expect(revealItem === undefined).toBe(false);
 		await act(async () => revealItem?.click());
 		await flush();
 		expect(revealed).toEqual(["/work/alpha"]);

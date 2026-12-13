@@ -42,7 +42,7 @@ describe("isWaitingEntry", () => {
 			name: "s",
 			description: "d",
 		});
-		expect(pendingLearningFor("writer", "learn-1")).toBeDefined();
+		expect(pendingLearningFor("writer", "learn-1") === undefined).toBe(false);
 		expect(isWaitingEntry(entry({ botId: "writer", learningId: "learn-1" }))).toBe(true);
 		unregisterPendingLearning("writer", "learn-1");
 		expect(isWaitingEntry(entry({ botId: "writer", learningId: "learn-1" }))).toBe(false);

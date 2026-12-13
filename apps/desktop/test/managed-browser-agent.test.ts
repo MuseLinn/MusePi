@@ -29,7 +29,7 @@ describe("managed browser agent attribution", () => {
 		expect(getHostState().tabs.find(tab => tab.id === "agent-tab")?.agentName).toBe("Helper");
 
 		closeTab("agent-tab", { notifyMain: false });
-		expect(tabAgent("agent-tab")).toBeNull();
+		expect(tabAgent("agent-tab") === null).toBe(true);
 	});
 
 	test("falls back to the agent id when no display name was published", () => {
@@ -42,9 +42,9 @@ describe("managed browser agent attribution", () => {
 		void createTab("https://example.test", { tabId: "user-tab" }).catch(() => {});
 
 		const tab = getHostState().tabs.find(candidate => candidate.id === "user-tab");
-		expect(tab?.agentId).toBeNull();
-		expect(tab?.agentName).toBeNull();
-		expect(tabAgent("user-tab")).toBeNull();
-		expect(tabAgent("missing-tab")).toBeNull();
+		expect(tab?.agentId === null).toBe(true);
+		expect(tab?.agentName === null).toBe(true);
+		expect(tabAgent("user-tab") === null).toBe(true);
+		expect(tabAgent("missing-tab") === null).toBe(true);
 	});
 });

@@ -123,7 +123,7 @@ describe("transcript top band CSS", () => {
 
 		const bandSelector = '.gui-transcript[data-top-scroll="true"] ~ .gui-chat-fade--top';
 		transcript.setAttribute("data-top-scroll", "false");
-		expect(document.querySelector(bandSelector)).toBeNull();
+		expect(document.querySelector(bandSelector) === null).toBe(true);
 		transcript.setAttribute("data-top-scroll", "true");
 		expect(document.querySelector(bandSelector)).toBe(document.getElementById("band"));
 
@@ -169,7 +169,7 @@ describe("ChatView wires the inset into the transcript scroller", () => {
 		await act(async () => Bun.sleep(350));
 
 		const transcript = host.querySelector<HTMLElement>(".gui-transcript");
-		expect(transcript).not.toBeNull();
+		expect(transcript === null).toBe(false);
 		const el = transcript!;
 		Object.defineProperty(el, "clientHeight", { configurable: true, value: V.clientHeight });
 		Object.defineProperty(el, "scrollHeight", { configurable: true, value: V.scrollHeight });

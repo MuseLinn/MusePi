@@ -76,8 +76,8 @@ describe("browserPanelDescriptor", () => {
 describe("browserTarget", () => {
 	it("resolves only current browser panel tabs to managed ids", () => {
 		expect(browserTarget(panelTab("browser", "tab-3"))).toBe("tab-3");
-		expect(browserTarget(panelTab("files", "/a.md"))).toBeNull();
-		expect(browserTarget(panelTab("settings.browser", "tab-3"))).toBeNull();
+		expect(browserTarget(panelTab("files", "/a.md")) === null).toBe(true);
+		expect(browserTarget(panelTab("settings.browser", "tab-3")) === null).toBe(true);
 	});
 });
 

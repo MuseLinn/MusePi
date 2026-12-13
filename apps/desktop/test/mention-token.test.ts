@@ -186,9 +186,9 @@ describe("resolveMentionChip × ordinal tokens", () => {
 	});
 
 	test("out-of-range ordinals and unknown names stay plain text", () => {
-		expect(resolveMentionChip("图片3", chips)).toBeNull();
-		expect(resolveMentionChip("文件0", chips)).toBeNull();
-		expect(resolveMentionChip("gone.png", chips)).toBeNull();
+		expect(resolveMentionChip("图片3", chips) === null).toBe(true);
+		expect(resolveMentionChip("文件0", chips) === null).toBe(true);
+		expect(resolveMentionChip("gone.png", chips) === null).toBe(true);
 	});
 
 	test("name tokens still resolve (legacy drafts, hand-typed names)", () => {
@@ -203,7 +203,7 @@ describe("mentionTokenName", () => {
 		const chips = [oChip(1, "image", "a.png"), oChip(2, "file", "b.pdf"), oChip(3, "image", "c.png")];
 		expect(mentionTokenName(chips, 3)).toBe("image2");
 		expect(mentionTokenName(chips, 2)).toBe("file1");
-		expect(mentionTokenName(chips, 99)).toBeNull();
+		expect(mentionTokenName(chips, 99) === null).toBe(true);
 	});
 });
 

@@ -70,8 +70,8 @@ describe("long paste", () => {
 		});
 
 		expect(updated.editText).toBe("new\ntext");
-		expect(updated.file).toBeDefined();
+		expect(updated.file === undefined).toBe(false);
 		expect(await updated.file!.text()).toBe("new\ntext");
-		expect(updated.staged).toBeDefined();
+		expect(updated.staged === undefined).toBe(false);
 	});
 });

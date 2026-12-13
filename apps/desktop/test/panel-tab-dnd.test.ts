@@ -133,7 +133,7 @@ describe("resolvePanelDrop", () => {
 
 	it("returns null when the pointer is far from every target", () => {
 		const result = resolvePanelDrop(query({ pointer: { x: 2000, y: 2000 } }));
-		expect(result).toBeNull();
+		expect(result === null).toBe(true);
 	});
 
 	it("reaches a wide chip from just outside its edge", () => {
@@ -153,7 +153,7 @@ describe("resolvePanelDrop", () => {
 	it("honours a custom gap fallback distance", () => {
 		// Chip a's box ends 14px above this pointer.
 		const near = resolvePanelDrop(query({ pointer: { x: 50, y: 40 }, gapFallbackPx: 10 }));
-		expect(near).toBeNull();
+		expect(near === null).toBe(true);
 		const far = resolvePanelDrop(query({ pointer: { x: 50, y: 40 }, gapFallbackPx: 20 }));
 		expect(far).toEqual({ id: "a", kind: "tab" });
 	});

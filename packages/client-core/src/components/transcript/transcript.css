@@ -5486,7 +5486,7 @@ a.tr-tool-search-title:hover {
 	min-width: 168px;
 	padding: 6px;
 	border: 1px solid var(--border);
-	border-radius: var(--radius-xl, 12px);
+	border-radius: var(--radius-xl);
 	background: var(--bg-raised, var(--bg));
 	box-shadow: var(--gui-card-shadow, 0 12px 32px rgb(0 0 0 / 0.24));
 }
@@ -5498,7 +5498,7 @@ a.tr-tool-search-title:hover {
 	min-height: 44px;
 	padding: 6px 10px;
 	border: 0;
-	border-radius: var(--radius-lg, 8px);
+	border-radius: var(--radius-lg);
 	background: transparent;
 	color: var(--fg);
 	font: inherit;

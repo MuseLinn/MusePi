@@ -30,7 +30,7 @@ describe("host module table", () => {
 
 	it("publishes exactly the contract keys on window.MusePiHostModules", () => {
 		const exposed = hostWindow().MusePiHostModules;
-		expect(exposed).toBeDefined();
+		expect(exposed === undefined).toBe(false);
 		// One key may declare several import spellings (e.g. slot-host's
 		// desktop path plus its client-core subpaths); the published table
 		// holds each key once.
@@ -41,7 +41,7 @@ describe("host module table", () => {
 
 	it("binds an instance for every contract key", () => {
 		for (const { key } of EXTENSION_HOST_MODULES) {
-			expect(hostModule(key)).toBeDefined();
+			expect(hostModule(key) === undefined).toBe(false);
 		}
 	});
 

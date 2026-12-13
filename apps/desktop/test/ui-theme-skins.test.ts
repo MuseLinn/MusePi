@@ -25,7 +25,7 @@ describe("imported scrollbar skin validation", () => {
 				eaten: "expression(alert(1))",
 			},
 		});
-		expect(skin).not.toBeNull();
+		expect(skin === null).toBe(false);
 		expect(skin!.colors.accent).not.toContain("url(");
 		expect(skin!.colors.track).not.toContain("image");
 		expect(skin!.colors.eaten).not.toContain("expression");
@@ -41,14 +41,16 @@ describe("imported scrollbar skin validation", () => {
 				eaten: "#7a7462",
 			},
 		});
-		expect(skin).not.toBeNull();
+		expect(skin === null).toBe(false);
 		expect(skin!.colors.accent).toBe("oklch(0.7 0.2 30)");
 		expect(skin!.colors.track).toContain("color-mix");
 		expect(skin!.size).toBe(16);
 	});
 
 	test("only accepts a data-URL glyph", () => {
-		expect(validateImportedSkin({ ...BASE, pacGlyph: "https://example.invalid/a.svg" })!.pacGlyph).toBeNull();
+		expect(validateImportedSkin({ ...BASE, pacGlyph: "https://example.invalid/a.svg" })!.pacGlyph === null).toBe(
+			true,
+		);
 		expect(validateImportedSkin({ ...BASE, pacGlyph: "data:image/svg+xml;base64,AA==" })!.pacGlyph).toBe(
 			"data:image/svg+xml;base64,AA==",
 		);

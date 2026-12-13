@@ -46,8 +46,8 @@ describe("nextAgentTabControl", () => {
 	});
 
 	it("does not claim a tab from an activity that already settled", () => {
-		expect(nextAgentTabControl(null, activity({ status: "cancelled" }), ["tab-a"], 1_200)).toBeNull();
-		expect(nextAgentTabControl(null, activity({ status: "completed" }), ["tab-a"], 1_200)).toBeNull();
+		expect(nextAgentTabControl(null, activity({ status: "cancelled" }), ["tab-a"], 1_200) === null).toBe(true);
+		expect(nextAgentTabControl(null, activity({ status: "completed" }), ["tab-a"], 1_200) === null).toBe(true);
 	});
 
 	it("ignores activity for a tab the session does not own", () => {

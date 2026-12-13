@@ -67,9 +67,9 @@ describe("PluginDetailDialog component effective state", () => {
 
 	it("keeps the component list and switches without the redundant description", async () => {
 		const { cleanup } = await renderDialog("active", { experimental: true });
-		expect(document.querySelector(".gui-plugin-components")).not.toBeNull();
-		expect(document.querySelector(".gui-plugin-component-row [role='switch']")).not.toBeNull();
-		expect(document.querySelector(".gui-plugin-config-desc")).toBeNull();
+		expect(document.querySelector(".gui-plugin-components") === null).toBe(false);
+		expect(document.querySelector(".gui-plugin-component-row [role='switch']") === null).toBe(false);
+		expect(document.querySelector(".gui-plugin-config-desc") === null).toBe(true);
 		expect(document.querySelector(".gui-dialog-head .gui-ext-item-tag--experimental")?.textContent).toBe(
 			"Experimental",
 		);

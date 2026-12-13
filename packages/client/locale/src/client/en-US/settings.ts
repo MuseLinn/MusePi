@@ -1,6 +1,51 @@
 import type { SettingsKey } from "../zh-CN/settings.js";
 
 export const settings = {
+	// ── Schema-label entries (mirrors of the zh-CN additions) ──
+	"Bot code mode (default)": "Bot code mode (default)",
+	"Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.":
+		"Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.",
+	"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows, macOS, or Linux/X11)":
+		"How the global shortcut triggers dictation: tap to toggle, hold to talk, double-tap for hands-free, or hold with double-tap lock (hold modes need Windows, macOS, or Linux/X11)",
+	"Word replacements": "Word replacements",
+	"One replacement per line, heard text => replacement text (e.g. 扣子聘 => Cordis). Applied to finished dictation after cleanup, before it lands in the editor.":
+		"One replacement per line, heard text => replacement text (e.g. 扣子聘 => Cordis). Applied to finished dictation after cleanup, before it lands in the editor.",
+	"Clean up fillers": "Clean up fillers",
+	"Remove spoken fillers, immediate repeats, and simple self-corrections from finished dictation.":
+		"Remove spoken fillers, immediate repeats, and simple self-corrections from finished dictation.",
+	"Auto-enhance dictation": "Auto-enhance dictation",
+	"Rewrite finished dictation with the session model automatically (numbers, code, and very short text skip; failures keep the original). The manual Enhance button still works.":
+		"Rewrite finished dictation with the session model automatically (numbers, code, and very short text skip; failures keep the original). The manual Enhance button still works.",
+	"Dictation history": "Dictation history",
+	"Keep finished dictations (raw and final text) so they can be searched and reused. Audio is never stored.":
+		"Keep finished dictations (raw and final text) so they can be searched and reused. Audio is never stored.",
+	"History retention (days)": "History retention (days)",
+	"Days to keep dictation history entries. 0 keeps them until cleared manually.":
+		"Days to keep dictation history entries. 0 keeps them until cleared manually.",
+	"Off, MuseMem summaries, Mnemopi SQLite, Hindsight remote memory, or Sharpshooter. Bot and room sessions always use MuseMem — their identity memory is the file store regardless of this setting.":
+		"Off, MuseMem summaries, Mnemopi SQLite, Hindsight remote memory, or Sharpshooter. Bot and room sessions always use MuseMem — their identity memory is the file store regardless of this setting.",
+	"Sandbox Mode": "Sandbox Mode",
+	"Process confinement independent of approval level. 'Auto' derives it from the approval level (review confines to workspace-write; other levels run unconfined). 'Read-only' confines processes read-only and refuses file-tool writes everywhere. 'Workspace-write' confines writes to the workspace. 'Danger-full-access' disables confinement.":
+		"Process confinement independent of approval level. 'Auto' derives it from the approval level (review confines to workspace-write; other levels run unconfined). 'Read-only' confines processes read-only and refuses file-tool writes everywhere. 'Workspace-write' confines writes to the workspace. 'Danger-full-access' disables confinement.",
+	"Auto (from approval)": "Auto (from approval)",
+	"Derive confinement from the approval level.": "Derive confinement from the approval level.",
+	"Read only": "Read only",
+	"Processes cannot write anywhere; file tools refuse all writes.":
+		"Processes cannot write anywhere; file tools refuse all writes.",
+	"Workspace write": "Workspace write",
+	"Processes may write only inside the workspace (and private temp).":
+		"Processes may write only inside the workspace (and private temp).",
+	"Full access": "Full access",
+	"No process confinement.": "No process confinement.",
+	Bots: "Bots",
+	"Goal Display": "Goal Display",
+	"Goal Surface": "Goal Surface",
+	"Where an active workbench goal is managed: the composer goal card, or a pod on the agent island (the composer chip and card then hide)":
+		"Where an active workbench goal is managed: the composer goal card, or a pod on the agent island (the composer chip and card then hide)",
+	"Composer card": "Composer card",
+	"Goal chip and detail card in the composer, as today": "Goal chip and detail card in the composer, as today",
+	"Agent island": "Agent island",
+	"Goal pod on the island; the composer chip and card hide": "Goal pod on the island; the composer chip and card hide",
 	// ── Memory + Files & LSP settings (schema-driven; keys = schema ui labels) ──
 	"settings.memory.general.backend": "Memory Backend",
 	// Schema options whose label is literal text rather than a key.

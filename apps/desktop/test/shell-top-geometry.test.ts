@@ -351,11 +351,11 @@ describe("shell top css contract", () => {
 	it("declares the sidebar keeper as the drag region and the card as no-drag", () => {
 		// One owner (gui-window-drag.css) lists both sides of the contract.
 		const bandList = WINDOW_DRAG_CSS.match(/\[data-gui-window-drag="band"\],[\s\S]*?\{[^}]*\}/);
-		expect(bandList).not.toBeNull();
+		expect(bandList === null).toBe(false);
 		expect(bandList![0]).toContain(".gui-side-keeper");
 		expect(bandList![0]).toContain("-webkit-app-region: drag");
 		const optOuts = WINDOW_DRAG_CSS.match(/\[data-gui-window-drag="off"\],[\s\S]*?\{[^}]*\}/);
-		expect(optOuts).not.toBeNull();
+		expect(optOuts === null).toBe(false);
 		expect(optOuts![0]).toContain(".gui-side-keeper > .gui-pane-side");
 		expect(optOuts![0]).toContain("-webkit-app-region: no-drag");
 		// The component sheet keeps geometry only.
@@ -364,6 +364,6 @@ describe("shell top css contract", () => {
 
 	it("folds only the chat surface's top window gutter", () => {
 		const rule = CHAT_CSS.match(/\.gui-chat-surface\s*\{[^}]*margin-top:\s*0\s*!important;[^}]*\}/);
-		expect(rule).not.toBeNull();
+		expect(rule === null).toBe(false);
 	});
 });

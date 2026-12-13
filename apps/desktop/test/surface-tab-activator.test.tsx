@@ -74,7 +74,7 @@ describe("SurfaceTabStrip drag activator", () => {
 		expect(tabs.length).toBe(2);
 		for (const tab of tabs) {
 			const props = reactProps(tab);
-			expect(props).not.toBeNull();
+			expect(props === null).toBe(false);
 			expect(typeof props?.onPointerDown).toBe("function");
 		}
 	});

@@ -159,9 +159,9 @@ describe("desktop pet bubble state transitions", () => {
 		const bridge = mountBubbles();
 		bridge.push({ sessions: [firstCard, secondCard] });
 		const stackedBody = document.querySelector<HTMLElement>(".pet-bubbles--stacked .pet-bubble__body");
-		expect(stackedBody).not.toBeNull();
+		expect(stackedBody === null).toBe(false);
 		act(() => stackedBody!.click());
-		expect(document.querySelector(".pet-bubbles--expanded")).not.toBeNull();
+		expect(document.querySelector(".pet-bubbles--expanded") === null).toBe(false);
 
 		const expandedBody = document.querySelector<HTMLElement>(
 			".pet-bubbles--expanded .pet-bubble--session .pet-bubble__body",
@@ -169,25 +169,25 @@ describe("desktop pet bubble state transitions", () => {
 		act(() => expandedBody!.click());
 
 		expect(bridge.opens).toEqual(["main-session"]);
-		expect(document.querySelector(".pet-bubbles--expanded")).not.toBeNull();
+		expect(document.querySelector(".pet-bubbles--expanded") === null).toBe(false);
 	});
 
 	test("the pet-side toggle advances expanded, stacked and count in one place", () => {
 		const bridge = mountBubbles();
 		bridge.push({ sessions: [firstCard, secondCard] });
-		expect(document.querySelector(".pet-bubbles--stacked")).not.toBeNull();
+		expect(document.querySelector(".pet-bubbles--stacked") === null).toBe(false);
 
 		bridge.advance();
 		expect(listIsEmpty()).toBe(true);
 		expect(bridge.visibility.at(-1)).toBe(false);
 
 		bridge.advance();
-		expect(document.querySelector(".pet-bubbles--stacked")).not.toBeNull();
+		expect(document.querySelector(".pet-bubbles--stacked") === null).toBe(false);
 		act(() => document.querySelector<HTMLElement>(".pet-bubbles--stacked .pet-bubble__body")!.click());
-		expect(document.querySelector(".pet-bubbles--expanded")).not.toBeNull();
+		expect(document.querySelector(".pet-bubbles--expanded") === null).toBe(false);
 
 		bridge.advance();
-		expect(document.querySelector(".pet-bubbles--stacked")).not.toBeNull();
+		expect(document.querySelector(".pet-bubbles--stacked") === null).toBe(false);
 	});
 
 	test("a new activity takes priority once without repeated snapshots stealing it", () => {
@@ -217,7 +217,7 @@ describe("desktop pet bubble state transitions", () => {
 		bridge.push({ sessions: [firstTurn] });
 		expect(listIsEmpty()).toBe(true);
 		bridge.push({ sessions: [{ ...firstTurn, activityKey: "turn-2" }] });
-		expect(document.querySelector(".pet-bubbles--stacked")).not.toBeNull();
+		expect(document.querySelector(".pet-bubbles--stacked") === null).toBe(false);
 	});
 
 	test("clear all suppresses the current activities without reads or approvals", () => {
@@ -244,14 +244,14 @@ describe("desktop pet bubble state transitions", () => {
 		// the session card sits below it; the stack says so.
 		// The approval is the newest item, so it takes the top of the stack;
 		// the session card and the approval that was cleared sit below it.
-		expect(document.querySelector(".pet-bubbles--stacked > .pet-bubble--question")).not.toBeNull();
+		expect(document.querySelector(".pet-bubbles--stacked > .pet-bubble--question") === null).toBe(false);
 		expect(document.querySelector(".pet-bubble__more")?.textContent).toContain("2");
 		// Clicking the top card with more cards below expands the stack
 		// rather than acting on the card that was clicked.
 		const clickTarget = document.querySelector<HTMLElement>(
 			".pet-bubbles--stacked > .pet-bubble:not([data-exiting])",
 		);
-		expect(clickTarget).not.toBeNull();
+		expect(clickTarget === null).toBe(false);
 		act(() => clickTarget!.click());
 		expect(document.querySelectorAll(".pet-bubbles--expanded .pet-bubble").length).toBe(3);
 		expect(bridge.reads).toEqual([]);
@@ -278,7 +278,7 @@ describe("desktop pet bubble state transitions", () => {
 		bridge.push({ sessions: [firstTurn] });
 		expect(listIsEmpty()).toBe(true);
 		bridge.push({ sessions: [{ ...firstTurn, activityKey: "turn-2" }] });
-		expect(document.querySelector(".pet-bubbles--stacked")).not.toBeNull();
+		expect(document.querySelector(".pet-bubbles--stacked") === null).toBe(false);
 		expect(bridge.reads).toEqual([]);
 	});
 

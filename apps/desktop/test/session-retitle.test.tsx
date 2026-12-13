@@ -170,12 +170,12 @@ describe("AI rename row feedback", () => {
 		try {
 			await openMenu("Some task");
 			const item = menuItem("AI 重命名");
-			expect(item).toBeDefined();
+			expect(item === undefined).toBe(false);
 			await act(async () => {
 				item!.click();
 			});
 			await flush();
-			expect(rowEl("重命名后的标题")).toBeDefined();
+			expect(rowEl("重命名后的标题") === undefined).toBe(false);
 			expect(document.body.textContent).not.toContain("Some task");
 		} finally {
 			cleanup();
@@ -259,10 +259,10 @@ describe("AI rename row feedback", () => {
 			});
 			await flush();
 			const row = rowEl("Some task");
-			expect(row.querySelector("[data-ai-retitling]")).not.toBeNull();
+			expect(row.querySelector("[data-ai-retitling]") === null).toBe(false);
 			expect(row.getAttribute("aria-busy")).toBe("true");
 			// Only the row being renamed is busy.
-			expect(rowEl("Other task").querySelector("[data-ai-retitling]")).toBeNull();
+			expect(rowEl("Other task").querySelector("[data-ai-retitling]") === null).toBe(true);
 			expect(document.querySelector("#app [role=status]")?.textContent).toContain("Some task");
 			await openMenu("Some task");
 			expect(menuItem("AI 重命名中…")?.disabled).toBe(true);
@@ -272,8 +272,8 @@ describe("AI rename row feedback", () => {
 				await gate;
 			});
 			await flush();
-			expect(rowEl("Some task").querySelector("[data-ai-retitling]")).toBeNull();
-			expect(document.querySelector("#app [role=status]")).toBeNull();
+			expect(rowEl("Some task").querySelector("[data-ai-retitling]") === null).toBe(true);
+			expect(document.querySelector("#app [role=status]") === null).toBe(true);
 			await openMenu("Some task");
 			expect(menuItem("AI 重命名")?.disabled).toBe(false);
 		} finally {
@@ -291,8 +291,8 @@ describe("AI rename row feedback", () => {
 				menuItem("AI 重命名")!.click();
 			});
 			await flush();
-			expect(document.querySelector("#app [role=status]")).toBeNull();
-			expect(rowEl("Some task").querySelector("[data-ai-retitling]")).toBeNull();
+			expect(document.querySelector("#app [role=status]") === null).toBe(true);
+			expect(rowEl("Some task").querySelector("[data-ai-retitling]") === null).toBe(true);
 			await openMenu("Some task");
 			expect(menuItem("AI 重命名")?.disabled).toBe(false);
 			expect(getToasts()[0]?.message).toContain("AI 重命名失败");
@@ -312,7 +312,7 @@ describe("AI rename row feedback", () => {
 				menuItem("AI 重命名")!.click();
 			});
 			await flush();
-			expect(rowEl("Some task").querySelector("[data-ai-retitling]")).toBeNull();
+			expect(rowEl("Some task").querySelector("[data-ai-retitling]") === null).toBe(true);
 			await openMenu("Some task");
 			expect(menuItem("AI 重命名")?.disabled).toBe(false);
 			expect(getToasts()[0]?.message).toContain("AI 重命名失败");

@@ -107,7 +107,7 @@ describe("marketplace detail view", () => {
 		await openDetails();
 
 		const dialog = document.querySelector(".gui-marketplace-detail");
-		expect(dialog).not.toBeNull();
+		expect(dialog === null).toBe(false);
 		expect(dialog?.textContent).toContain("Modern Web Guidance");
 		expect(dialog?.textContent).toContain("Complete browser compatibility guidance from Google Chrome.");
 		expect(dialog?.textContent).toContain("chrome-extensions");
@@ -129,7 +129,7 @@ describe("marketplace detail view", () => {
 		await openDetails();
 
 		const dialog = document.querySelector(".gui-marketplace-detail");
-		expect(dialog).not.toBeNull();
+		expect(dialog === null).toBe(false);
 		expect(dialog?.textContent).toContain("Loading details…");
 		expect(dialog?.textContent).not.toContain("Complete browser compatibility guidance");
 	});

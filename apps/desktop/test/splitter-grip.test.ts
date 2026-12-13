@@ -85,7 +85,7 @@ describe("splitter grip primitive", () => {
 	test("gui-settings.css defines the vertical pill and the horizontal variant", () => {
 		const css = read(SETTINGS);
 		const grip = rule(css, ".gui-split-grip {");
-		expect(grip, ".gui-split-grip rule missing").not.toBeNull();
+		expect(grip, ".gui-split-grip rule missing" === null).toBe(false);
 		// Centred inside its hit band; the band owns the seam coordinate.
 		expect(grip).toContain("position: absolute;");
 		expect(grip).toContain("top: 50%;");
@@ -100,7 +100,7 @@ describe("splitter grip primitive", () => {
 		expect(grip).toContain("transition:");
 
 		const row = rule(css, ".gui-split-grip--row {");
-		expect(row, ".gui-split-grip--row rule missing").not.toBeNull();
+		expect(row, ".gui-split-grip--row rule missing" === null).toBe(false);
 		expect(row).toContain("width: var(--gui-grip-length);");
 		expect(row).toContain("height: var(--gui-grip-thickness);");
 	});
@@ -133,11 +133,11 @@ describe("splitter grip primitive", () => {
 	test("the horizontal grip promotes the length axis, not the thickness axis", () => {
 		const css = read(SETTINGS);
 		const row = rule(css, ".gui-split-grip--row {");
-		expect(row, "row grip base rule missing").not.toBeNull();
+		expect(row, "row grip base rule missing" === null).toBe(false);
 		expect(row).toContain("width: var(--gui-grip-length);");
 		expect(row).toContain("height: var(--gui-grip-thickness);");
 		const rowHot = rule(css, ".gui-split-grip--row[data-hot] {");
-		expect(rowHot, "row hover state missing").not.toBeNull();
+		expect(rowHot, "row hover state missing" === null).toBe(false);
 		expect(rowHot).toContain("width: var(--gui-grip-length-active);");
 		expect(rowHot).toContain("height: var(--gui-grip-thickness-active);");
 	});
@@ -149,13 +149,13 @@ describe("splitter grip primitive", () => {
 		// it lit every seam at once.
 		expect(css.includes("body.gui-resizing .gui-split-grip"), "drag state is still global").toBe(false);
 		const drag = rule(css, ".gui-split-grip[data-resizing] {");
-		expect(drag, "per-seam drag state missing").not.toBeNull();
+		expect(drag, "per-seam drag state missing" === null).toBe(false);
 		expect(drag).toContain("background: var(--gui-grip-drag);");
 		expect(drag).toContain("width: var(--gui-grip-thickness-active);");
 		expect(drag).toContain("height: var(--gui-grip-length-active);");
 
 		const dragRow = rule(css, ".gui-split-grip--row[data-resizing] {");
-		expect(dragRow, "row drag state missing").not.toBeNull();
+		expect(dragRow, "row drag state missing" === null).toBe(false);
 		expect(dragRow).toContain("width: var(--gui-grip-length-active);");
 		expect(dragRow).toContain("height: var(--gui-grip-thickness-active);");
 	});
@@ -170,7 +170,7 @@ describe("splitter grip primitive", () => {
 describe("sidebar seam geometry", () => {
 	test("the hit band centres on the gap BETWEEN the two cards", () => {
 		const band = rule(read(SETTINGS), ".gui-resize-x--side {");
-		expect(band, ".gui-resize-x--side rule missing").not.toBeNull();
+		expect(band, ".gui-resize-x--side rule missing" === null).toBe(false);
 
 		// The keeper's right edge is the panel card's right edge. The chat card is
 		// TWO gutters away — the surface's window gutter plus the column's card
@@ -202,7 +202,7 @@ describe("sidebar seam geometry", () => {
 		const start = chatCss.search(/\n\.gui-pane-resize-x \{\n/);
 		expect(start, "right-panel band missing").toBeGreaterThan(-1);
 		const band = chatCss.slice(chatCss.indexOf("{", start), chatCss.indexOf("}", start) + 1);
-		expect(band, "right-panel band missing").not.toBeNull();
+		expect(band, "right-panel band missing" === null).toBe(false);
 		expect(band).toContain("position: fixed;");
 		expect(band).toContain("left: var(--gui-pane-resize-seam");
 		expect(band).toContain("top: var(--gui-pane-resize-seam-y");

@@ -239,7 +239,7 @@ describe("connector settings", () => {
 		const use = [...detail.querySelectorAll("button")].find(
 			candidate => candidate.getAttribute("aria-label") === "写入输入框",
 		);
-		expect(use).toBeDefined();
+		expect(use === undefined).toBe(false);
 		await act(async () => use!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 		expect(applied).toEqual(["汇总等着我审的拉取请求"]);
 	});
@@ -319,7 +319,7 @@ describe("connector settings", () => {
 		expect(fake.calls("mcp.oauth.start")).toEqual([]);
 		expect(fake.calls("mcp.oauth.device.start")).toEqual([{ name: "connector:device-only" }]);
 		expect(document.body.textContent).toContain("WXYZ-9876");
-		expect(host.querySelector(".gui-dialog--connector")).toBeNull();
+		expect(host.querySelector(".gui-dialog--connector") === null).toBe(true);
 	});
 
 	test("skips OAuth for an open connector and disconnects an enabled one", async () => {
@@ -398,7 +398,7 @@ describe("connector settings", () => {
 		// open rather than an inline expansion under the row.
 		const detail = detailDialog();
 		const input = detail.querySelector("input") as HTMLInputElement;
-		expect(input).toBeDefined();
+		expect(input === undefined).toBe(false);
 		await act(async () => typeInto(input, "secret"));
 		await act(async () => button(detail, "保存并连接").dispatchEvent(new MouseEvent("click", { bubbles: true })));
 		await flush(4);

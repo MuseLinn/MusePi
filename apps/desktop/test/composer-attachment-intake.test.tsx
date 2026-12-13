@@ -58,6 +58,6 @@ describe("useAttachments intake modes", () => {
 		await act(async () => {
 			await api.current!.addFiles([NOTES]);
 		});
-		expect(api.current!.attachments[0]!.staged).toBeDefined();
+		expect(api.current!.attachments[0]!.staged === undefined).toBe(false);
 	});
 });

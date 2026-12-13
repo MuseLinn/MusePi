@@ -24,12 +24,12 @@ describe("clampThinkingChipLevel", () => {
 	});
 
 	it("drops auto and any rung when the model has no controllable thinking", () => {
-		expect(clampThinkingChipLevel("auto", [])).toBeNull();
-		expect(clampThinkingChipLevel("medium", [])).toBeNull();
+		expect(clampThinkingChipLevel("auto", []) === null).toBe(true);
+		expect(clampThinkingChipLevel("medium", []) === null).toBe(true);
 	});
 
 	it("off stays off unless the session reports a canonical level", () => {
-		expect(clampThinkingChipLevel(null, ["low", "high"])).toBeNull();
+		expect(clampThinkingChipLevel(null, ["low", "high"]) === null).toBe(true);
 		expect(clampThinkingChipLevel(null, ["low", "high"], "low")).toBe("low");
 	});
 });

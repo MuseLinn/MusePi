@@ -65,8 +65,8 @@ describe("workspace project registry helpers", () => {
 		expect(rpc.calls.filter(call => call.method === "workspace.create")).toEqual([
 			{ method: "workspace.create", params: { root: "/work/a" } },
 		]);
-		expect(storage.getItem(LEGACY_PROJECTS_KEY)).toBeNull();
-		expect(storage.getItem(LEGACY_DISMISSED_KEY)).toBeNull();
+		expect(storage.getItem(LEGACY_PROJECTS_KEY) === null).toBe(true);
+		expect(storage.getItem(LEGACY_DISMISSED_KEY) === null).toBe(true);
 		expect(storage.getItem(LEGACY_MIGRATION_KEY)).toBe("1");
 
 		// A second mount must not import anything again.
@@ -86,7 +86,7 @@ describe("workspace project registry helpers", () => {
 		expect(result.failed).toHaveLength(1);
 		expect(result.failed[0]).toContain("/work/b");
 		expect(storage.getItem(LEGACY_PROJECTS_KEY)).toContain("/work/b");
-		expect(storage.getItem(LEGACY_MIGRATION_KEY)).toBeNull();
+		expect(storage.getItem(LEGACY_MIGRATION_KEY) === null).toBe(true);
 	});
 
 	it("mirrors registry roots for surfaces that still read the legacy key", () => {

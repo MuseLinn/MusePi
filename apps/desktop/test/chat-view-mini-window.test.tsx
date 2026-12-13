@@ -63,10 +63,10 @@ async function renderChatView(mini: boolean): Promise<{ host: HTMLElement; root:
 describe("ChatView mini window", () => {
 	it("renders the welcome surface without the rail or the panel shell", async () => {
 		const { host, root } = await renderChatView(true);
-		expect(host.querySelector(".gui-welcome")).not.toBeNull();
-		expect(host.querySelector(".gui-chat-surface")).not.toBeNull();
-		expect(host.querySelector(".gui-right-rail")).toBeNull();
-		expect(host.querySelector(".gui-pane-right")).toBeNull();
+		expect(host.querySelector(".gui-welcome") === null).toBe(false);
+		expect(host.querySelector(".gui-chat-surface") === null).toBe(false);
+		expect(host.querySelector(".gui-right-rail") === null).toBe(true);
+		expect(host.querySelector(".gui-pane-right") === null).toBe(true);
 		await act(async () => root.unmount());
 		host.remove();
 	});
@@ -75,7 +75,7 @@ describe("ChatView mini window", () => {
 		const { host, root } = await renderChatView(false);
 		const rail = host.querySelector(".gui-right-rail");
 		const scenes = host.querySelector(".gui-scenes");
-		expect(rail).not.toBeNull();
+		expect(rail === null).toBe(false);
 		expect(rail?.parentElement).toBe(scenes?.parentElement);
 		await act(async () => root.unmount());
 		host.remove();

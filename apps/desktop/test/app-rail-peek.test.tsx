@@ -80,13 +80,13 @@ describe("AppRail hover-peek", () => {
 			[3, "capability"],
 		] as const) {
 			const enter = reactHandler(buttons[index]!, "onPointerEnter");
-			expect(enter).toBeDefined();
+			expect(enter === undefined).toBe(false);
 			await act(async () => enter!());
 			expect(peeked.at(-1)).toBe(expected);
 		}
 
 		// A destination without a panel must not start a peek.
-		expect(buttons[2]?.getAttribute("data-rail-panel")).toBeNull();
+		expect(buttons[2]?.getAttribute("data-rail-panel") === null).toBe(true);
 		expect(reactHandler(buttons[2]!, "onPointerEnter")).toBeUndefined();
 		expect(peeked).toEqual(["home", "scheduled", "capability"]);
 	});
@@ -95,7 +95,7 @@ describe("AppRail hover-peek", () => {
 		let ends = 0;
 		const container = await mount(renderRail({ onPeekEnd: () => ends++ }));
 		const buttons = [...container.querySelectorAll<HTMLElement>("[data-rail-destination]")];
-		expect(reactHandler(buttons[0]!, "onPointerLeave")).toBeDefined();
+		expect(reactHandler(buttons[0]!, "onPointerLeave") === undefined).toBe(false);
 		expect(reactHandler(buttons[2]!, "onPointerLeave")).toBeUndefined();
 		await act(async () => reactHandler(buttons[0]!, "onPointerLeave")!());
 		expect(ends).toBe(1);

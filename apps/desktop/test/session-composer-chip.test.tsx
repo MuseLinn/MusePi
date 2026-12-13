@@ -72,21 +72,21 @@ afterAll(() => {
 describe("session composer model chip", () => {
 	it("keeps the model chip by default (a side session has no capsule)", async () => {
 		const { host, unmount } = await mount();
-		expect(host.querySelector(".gui-model-capsule")).not.toBeNull();
+		expect(host.querySelector(".gui-model-capsule") === null).toBe(false);
 		await unmount();
 	});
 
 	it("keeps only the model segment when the host passes no thinking setter", async () => {
 		const { host, unmount } = await mount(undefined, false);
-		expect(host.querySelector(".gui-model-capsule")).not.toBeNull();
-		expect(host.querySelector(".gui-model-capsule-sep")).toBeNull();
+		expect(host.querySelector(".gui-model-capsule") === null).toBe(false);
+		expect(host.querySelector(".gui-model-capsule-sep") === null).toBe(true);
 		await unmount();
 	});
 
 	it("drops the chip when the host owns it elsewhere (the active chat)", async () => {
 		const { host, unmount } = await mount(false);
-		expect(host.querySelector(".gui-model-capsule")).toBeNull();
-		expect(host.querySelector(".gui-composer-send")).not.toBeNull();
+		expect(host.querySelector(".gui-model-capsule") === null).toBe(true);
+		expect(host.querySelector(".gui-composer-send") === null).toBe(false);
 		expect(host.querySelectorAll(".gui-composer-ico").length).toBeGreaterThan(0);
 		await unmount();
 	});

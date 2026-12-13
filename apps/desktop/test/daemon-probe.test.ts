@@ -22,14 +22,14 @@ describe("daemon.cjs probeWeb (desktop shell discovery)", () => {
 
 	it("returns null when web.port is absent (shell uses the local bundle)", async () => {
 		await fs.rm(WEB_PORT_FILE, { force: true });
-		expect(probeWeb()).toBeNull();
+		expect(probeWeb() === null).toBe(true);
 	});
 
 	it("ignores a malformed web.port", async () => {
 		await fs.mkdir(path.dirname(WEB_PORT_FILE), { recursive: true });
 		await fs.writeFile(WEB_PORT_FILE, "not-a-port", "utf8");
 		try {
-			expect(probeWeb()).toBeNull();
+			expect(probeWeb() === null).toBe(true);
 		} finally {
 			await fs.rm(WEB_PORT_FILE, { force: true });
 		}

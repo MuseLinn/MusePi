@@ -107,11 +107,11 @@ describe("朗读模型卡 (TtsModelPickerCard)", () => {
 		const kokoro = rows[0]!;
 		const melotts = rows[1]!;
 		// Cached tier → ready marker + delete action, never a download button.
-		expect(kokoro.querySelector(".gui-stt-row-ready")).not.toBeNull();
+		expect(kokoro.querySelector(".gui-stt-row-ready") === null).toBe(false);
 		expect(kokoro.querySelector("button.gui-btn")?.textContent).toContain("删除模型");
 		// Uncached tier → an enabled download button.
 		const downloadBtn = melotts.querySelector<HTMLButtonElement>("button.gui-btn");
-		expect(downloadBtn).not.toBeNull();
+		expect(downloadBtn === null).toBe(false);
 		expect(downloadBtn!.disabled).toBe(false);
 		// Real registry values surface as the row labels.
 		expect(melotts.textContent).toContain("MeloTTS 中文");
@@ -152,13 +152,13 @@ describe("朗读模型卡 (TtsModelPickerCard)", () => {
 		});
 		expect(fake.calls("tts.modelDownload")).toEqual([{ modelKey: "melotts-zh" }]);
 		// The row immediately switches to its progress presentation.
-		expect(melotts.querySelector(".gui-stt-row-progress")).not.toBeNull();
+		expect(melotts.querySelector(".gui-stt-row-progress") === null).toBe(false);
 		// A later progress tick advances the bar (event-stream channel).
 		act(() => {
 			fake.emit({ type: "tts.downloadProgress", modelKey: "melotts-zh", percent: 42 });
 		});
 		const progressRow = melotts.querySelector(".gui-stt-row-progress");
-		expect(progressRow).not.toBeNull();
+		expect(progressRow === null).toBe(false);
 		expect(progressRow!.textContent).toContain("42%");
 	});
 
@@ -172,7 +172,7 @@ describe("朗读模型卡 (TtsModelPickerCard)", () => {
 		});
 		const kokoro = host.querySelectorAll(".gui-stt-row")[0]!;
 		const group = kokoro.querySelector<HTMLDivElement>(".gui-stt-voices");
-		expect(group).not.toBeNull();
+		expect(group === null).toBe(false);
 		expect(group!.getAttribute("role")).toBe("radiogroup");
 		const radios = group!.querySelectorAll<HTMLInputElement>("input[type=radio]");
 		expect(radios.length).toBe(2);
@@ -184,7 +184,7 @@ describe("朗读模型卡 (TtsModelPickerCard)", () => {
 		expect(fake.calls("settings.set")).toEqual([{ key: "tts.localVoice", value: "am_michael" }]);
 		// Unselected tiers never show a voice list.
 		const melotts = host.querySelectorAll(".gui-stt-row")[1]!;
-		expect(melotts.querySelector(".gui-stt-voices")).toBeNull();
+		expect(melotts.querySelector(".gui-stt-voices") === null).toBe(true);
 	});
 
 	test("selecting the MeloTTS row expands its single-speaker catalog as the voice default", async () => {
@@ -202,7 +202,7 @@ describe("朗读模型卡 (TtsModelPickerCard)", () => {
 		// The voice sub-list appears on the newly selected row, seeded to the
 		// catalog's first (only) voice — melotts-zh is a single-speaker model.
 		const group = melotts.querySelector(".gui-stt-voices");
-		expect(group).not.toBeNull();
+		expect(group === null).toBe(false);
 		const radios = group!.querySelectorAll<HTMLInputElement>("input[type=radio]");
 		expect(radios.length).toBe(1);
 		expect(radios[0]!.checked).toBe(true);
@@ -220,11 +220,11 @@ describe("语音测试共用模拟会话视图", () => {
 			root.render(createElement(MockUserRow, { markdown: "帮我总结一下 **测试** 结果" }));
 		});
 		const row = host.querySelector(".tr-row--user");
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		// The bubble styling hook (.tr-row--user .tr-body > .tr-md) applies:
 		// the markdown root is a DIRECT tr-md child of tr-body.
 		const md = row!.querySelector(".tr-body > .tr-md");
-		expect(md).not.toBeNull();
+		expect(md === null).toBe(false);
 		expect(md!.textContent).toContain("帮我总结一下");
 		expect(md!.textContent).toContain("测试");
 	});
@@ -233,10 +233,10 @@ describe("语音测试共用模拟会话视图", () => {
 		act(() => {
 			root.render(createElement(MockConversationPreview, null));
 		});
-		expect(host.querySelector(".tr-row--user")).not.toBeNull();
-		expect(host.querySelector(".tr-round-fold")).not.toBeNull();
-		expect(host.querySelector(".tr-row--assistant")).not.toBeNull();
-		expect(host.querySelector(".gui-effect-preview-composer")).not.toBeNull();
+		expect(host.querySelector(".tr-row--user") === null).toBe(false);
+		expect(host.querySelector(".tr-round-fold") === null).toBe(false);
+		expect(host.querySelector(".tr-row--assistant") === null).toBe(false);
+		expect(host.querySelector(".gui-effect-preview-composer") === null).toBe(false);
 	});
 
 	test("read-aloud action on the assistant row synthesizes via tts.synthesize with live schema values", async () => {
@@ -256,7 +256,7 @@ describe("语音测试共用模拟会话视图", () => {
 		// Read-aloud entry = the message-stream button (tr-action), which
 		// reads live schema values then synthesizes through the daemon.
 		const speakBtn = host.querySelector<HTMLButtonElement>("button.tr-action");
-		expect(speakBtn).not.toBeNull();
+		expect(speakBtn === null).toBe(false);
 		act(() => {
 			speakBtn!.click();
 		});
@@ -299,7 +299,7 @@ describe("语音测试共用模拟会话视图", () => {
 		// Error presentation contract: red state class, warning icon, reason in title.
 		expect(speakBtn.classList.contains("tr-action--error")).toBe(true);
 		expect(speakBtn.title).toBe("Failed to download model.onnx: HTTP 404");
-		expect(speakBtn.querySelector("svg path")).not.toBeNull();
+		expect(speakBtn.querySelector("svg path") === null).toBe(false);
 	});
 });
 
@@ -473,7 +473,7 @@ describe("global dictation trigger setting", () => {
 		const options = host.querySelectorAll<HTMLButtonElement>('[role="radio"]');
 		expect(options.length).toBe(4);
 		const hold = [...options].find(option => option.textContent === "按住");
-		expect(hold).toBeDefined();
+		expect(hold === undefined).toBe(false);
 		await act(async () => hold!.click());
 		expect(fake.calls("settings.set")).toContainEqual({ key: "dictation.globalTrigger", value: "hold" });
 		act(() => root.unmount());

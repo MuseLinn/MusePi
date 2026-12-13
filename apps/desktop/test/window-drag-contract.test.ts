@@ -662,7 +662,7 @@ describe("window drag — one owner for the property", () => {
 		const guiHeader = path.join(SRC, "components/GuiHeader.tsx");
 		const headerTags = jsxTags(fs.readFileSync(guiHeader, "utf8"), "GuiHeader.tsx");
 		const header = headerTags.find(tag => tag.text.includes('"gui-header'));
-		expect(header).toBeDefined();
+		expect(header === undefined).toBe(false);
 		// The regex at line 399 used to swallow everything after it.
 		expect(headerTags.length).toBeGreaterThan(100);
 		expect(headerTags.some(tag => tag.text.includes('"gui-header-spacer"'))).toBe(true);

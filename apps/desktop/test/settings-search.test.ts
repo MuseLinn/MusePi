@@ -60,7 +60,7 @@ describe("settingSectionFor", () => {
 	});
 
 	it("returns null for tabs no page owns", () => {
-		expect(settingSectionFor("extension-tab")).toBeNull();
+		expect(settingSectionFor("extension-tab") === null).toBe(true);
 	});
 });
 

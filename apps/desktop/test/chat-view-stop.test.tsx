@@ -63,13 +63,13 @@ describe("composer stop", () => {
 		);
 		await act(async () => Bun.sleep(60));
 		const stop = host.querySelector<HTMLButtonElement>(".gui-composer-send--working");
-		expect(stop).not.toBeNull();
+		expect(stop === null).toBe(false);
 
 		await act(async () => stop!.click());
 		await act(async () => Bun.sleep(20));
 
 		expect(stops).toBe(1);
-		expect(document.querySelector(".gui-dialog--confirm")).toBeNull();
+		expect(document.querySelector(".gui-dialog--confirm") === null).toBe(true);
 		store.dispose();
 	});
 });

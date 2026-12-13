@@ -349,16 +349,16 @@ describe("managed row decisions", () => {
 		expect(managedFailureText(status({ status: "failed", stderr: "  ", error: "ssh exited with code 255" }))).toBe(
 			"ssh exited with code 255",
 		);
-		expect(managedFailureText(status({ status: "failed", stderr: "", error: null }))).toBeNull();
-		expect(managedFailureText(status({ status: "running" }))).toBeNull();
+		expect(managedFailureText(status({ status: "failed", stderr: "", error: null })) === null).toBe(true);
+		expect(managedFailureText(status({ status: "running" })) === null).toBe(true);
 	});
 
 	test("only a forwarded kind with its parameter can be managed", () => {
 		const ssh = createTarget({ id: "s", label: "s", url: "ws://127.0.0.1:8300", kind: "ssh", sshHost: "h" });
-		expect(managedStartBlocker(ssh, "darwin")).toBeNull();
+		expect(managedStartBlocker(ssh, "darwin") === null).toBe(true);
 		expect(managedStartBlocker({ ...ssh, sshHost: undefined }, "darwin")).toBe("missing-host");
 		const wsl = createTarget({ id: "w", label: "w", url: "ws://127.0.0.1:8300", kind: "wsl", distro: "Ubuntu" });
-		expect(managedStartBlocker(wsl, "win32")).toBeNull();
+		expect(managedStartBlocker(wsl, "win32") === null).toBe(true);
 		expect(managedStartBlocker(wsl, "darwin")).toBe("not-this-platform");
 		expect(managedStartBlocker({ ...wsl, distro: undefined }, "win32")).toBe("missing-distro");
 		const manual = createTarget({ id: "m", label: "m", url: "wss://h", kind: "manual" });

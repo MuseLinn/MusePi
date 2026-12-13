@@ -29,8 +29,8 @@ function work(over: Partial<WorkSnapshot>): WorkSnapshot {
 
 describe("workTransition", () => {
 	it("stays silent before the seed and on no-change", () => {
-		expect(workTransition(undefined, work({ status: "done" }), false)).toBeNull();
-		expect(workTransition(work({}), work({}), true)).toBeNull();
+		expect(workTransition(undefined, work({ status: "done" }), false) === null).toBe(true);
+		expect(workTransition(work({}), work({}), true) === null).toBe(true);
 		expect(workFingerprint(work({ question: "尺寸？" }))).toBe("running|尺寸？");
 	});
 
@@ -43,8 +43,8 @@ describe("workTransition", () => {
 			event: "error",
 			dedupeKey: "work:w1:failed",
 		});
-		expect(workTransition(undefined, work({ status: "cancelled" }), true)).toBeNull();
-		expect(workTransition(undefined, work({}), true)).toBeNull();
+		expect(workTransition(undefined, work({ status: "cancelled" }), true) === null).toBe(true);
+		expect(workTransition(undefined, work({}), true) === null).toBe(true);
 	});
 
 	it("a fresh blocking question outranks everything, per-question key", () => {
@@ -61,7 +61,7 @@ describe("workTransition", () => {
 		});
 		expect(workTransition(running, work({ status: "failed" }), true)?.event).toBe("error");
 		expect(workTransition(running, work({ status: "abandoned" }), true)?.event).toBe("error");
-		expect(workTransition(running, work({ status: "cancelled" }), true)).toBeNull();
+		expect(workTransition(running, work({ status: "cancelled" }), true) === null).toBe(true);
 		expect(
 			workTransition(work({ status: "abandoned" }), work({ status: "running", updatedAt: 300 }), true),
 		).toBeNull();

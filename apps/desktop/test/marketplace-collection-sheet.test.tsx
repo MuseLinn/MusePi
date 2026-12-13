@@ -66,7 +66,7 @@ describe("marketplace collection sheet", () => {
 	test("portals to the body, owns Escape/focus, and returns focus to its card", async () => {
 		const { host, unmount } = await renderMarket();
 		const card = document.querySelector<HTMLButtonElement>(".mpc-card--hero");
-		expect(card).not.toBeNull();
+		expect(card === null).toBe(false);
 
 		await act(async () => {
 			card!.click();
@@ -74,7 +74,7 @@ describe("marketplace collection sheet", () => {
 		await flush();
 
 		const layer = document.querySelector<HTMLElement>(".mpc-sheet-layer");
-		expect(layer).not.toBeNull();
+		expect(layer === null).toBe(false);
 		// Portal: the layer's parent is the body, not the render host — a
 		// transformed/scrolling ancestor can no longer trap `fixed`.
 		expect(layer!.parentElement).toBe(document.body);
@@ -83,7 +83,7 @@ describe("marketplace collection sheet", () => {
 
 		// Focus moved into the sheet on open.
 		const closeButton = document.querySelector<HTMLButtonElement>(".mpc-sheet-close");
-		expect(closeButton).not.toBeNull();
+		expect(closeButton === null).toBe(false);
 		expect(document.activeElement).toBe(closeButton);
 
 		await act(async () => {
@@ -91,7 +91,7 @@ describe("marketplace collection sheet", () => {
 		});
 		await flush();
 
-		expect(document.querySelector(".mpc-sheet-layer")).toBeNull();
+		expect(document.querySelector(".mpc-sheet-layer") === null).toBe(true);
 		// Focus returned to the card that opened the sheet.
 		expect(document.activeElement).toBe(card);
 
@@ -109,8 +109,8 @@ describe("marketplace collection sheet", () => {
 
 		const list = document.querySelector<HTMLElement>(".mpc-sheet-list");
 		const head = document.querySelector<HTMLElement>(".mpc-sheet-head");
-		expect(list).not.toBeNull();
-		expect(head).not.toBeNull();
+		expect(list === null).toBe(false);
+		expect(head === null).toBe(false);
 
 		const wheel = new window.WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
 		await act(async () => {

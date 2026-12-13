@@ -87,7 +87,7 @@ describe("dev-server candidates", () => {
 			directory: "D:/Projects/app",
 		});
 		expect(placed[0]?.outsideWork).toBe(true);
-		expect(placed[0]?.folderName).toBeNull();
+		expect(placed[0]?.folderName === null).toBe(true);
 	});
 
 	test("an announced candidate is never marked outside the work", () => {

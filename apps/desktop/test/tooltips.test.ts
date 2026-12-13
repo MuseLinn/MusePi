@@ -222,7 +222,7 @@ describe("global tooltips", () => {
 
 		expect(tooltip().getAttribute("aria-hidden")).toBe("true");
 		expect(element.title).toBe("");
-		expect(element.getAttribute("aria-describedby")).toBeNull();
+		expect(element.getAttribute("aria-describedby") === null).toBe(true);
 		pointer(element, "pointerup", { pointerType: "touch", pointerId: 7 });
 		expect(element.title).toBe("");
 	});
@@ -496,7 +496,7 @@ describe("RailTooltip accessibility", () => {
 		advance(499);
 		expect(host.querySelector(".gui-rail-tooltip") === null).toBe(true);
 		advance(1);
-		expect(host.querySelector(".gui-rail-tooltip")).not.toBeNull();
+		expect(host.querySelector(".gui-rail-tooltip") === null).toBe(false);
 		pointer(buttons[0]!, "pointerup", { pointerType: "touch", pointerId: 7 });
 
 		expect(host.querySelector(".gui-rail-tooltip") === null).toBe(true);
@@ -521,7 +521,7 @@ describe("RailTooltip accessibility", () => {
 		const { host, buttons } = renderRail();
 		act(() => buttons[0]!.focus());
 		advance(150);
-		expect(host.querySelector(".gui-rail-tooltip")).not.toBeNull();
+		expect(host.querySelector(".gui-rail-tooltip") === null).toBe(false);
 
 		act(() => window.dispatchEvent(new Event("musepi-ui-dismiss")));
 
@@ -533,7 +533,7 @@ describe("RailTooltip accessibility", () => {
 		const { host, buttons } = renderRail();
 		act(() => buttons[0]!.focus());
 		advance(150);
-		expect(host.querySelector(".gui-rail-tooltip")).not.toBeNull();
+		expect(host.querySelector(".gui-rail-tooltip") === null).toBe(false);
 
 		act(() => window.dispatchEvent(new Event("blur")));
 
@@ -545,7 +545,7 @@ describe("RailTooltip accessibility", () => {
 		const { host, buttons } = renderRail();
 		act(() => buttons[0]!.focus());
 		advance(150);
-		expect(host.querySelector(".gui-rail-tooltip")).not.toBeNull();
+		expect(host.querySelector(".gui-rail-tooltip") === null).toBe(false);
 		buttons[0]!.remove();
 
 		act(() => document.dispatchEvent(new Event("scroll")));

@@ -80,8 +80,8 @@ describe("empty-state thinking level follows the selected model", () => {
 		await flush();
 
 		const capsule = container.querySelector(".gui-model-capsule");
-		expect(capsule).not.toBeNull();
-		expect(capsule!.querySelector('use[href="#oc-arrow-down-s"]')).toBeNull();
-		expect(capsule!.querySelector('use[href="#oc-brain"]')).toBeNull();
+		expect(capsule === null).toBe(false);
+		expect(capsule!.querySelector('use[href="#oc-arrow-down-s"]') === null).toBe(true);
+		expect(capsule!.querySelector('use[href="#oc-brain"]') === null).toBe(true);
 	});
 });

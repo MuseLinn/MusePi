@@ -108,7 +108,7 @@ async function mountSidebar(rows: ProjectRow[], nodes: SessionListNode[]): Promi
 
 async function hoverBlock(container: HTMLElement): Promise<void> {
 	const block = container.querySelector<HTMLElement>(".gui-project-block");
-	expect(block).not.toBeNull();
+	expect(block === null).toBe(false);
 	await act(async () => {
 		// React synthesizes mouseenter from the delegated `mouseover`.
 		block?.querySelector(".gui-project-head")?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
@@ -122,11 +122,11 @@ describe("project hover card", () => {
 			[project("/work/alpha", "alpha", ["/refs/alpha-docs", "/refs/shared"])],
 			[node("s1", "alpha", "/work/alpha")],
 		);
-		expect(container.querySelector(".gui-project-hover-card")).toBeNull();
+		expect(container.querySelector(".gui-project-hover-card") === null).toBe(true);
 		await hoverBlock(container);
 
 		const card = document.querySelector<HTMLElement>(".gui-project-hover-card");
-		expect(card).not.toBeNull();
+		expect(card === null).toBe(false);
 		// The recipe class is the whole surface (position, padding, glass,
 		// shadow). Dropping it from the component would leave this card with no
 		// style at all while every child-class query above still passed.
@@ -182,27 +182,27 @@ describe("project hover card", () => {
 
 	it("stays closed for a single-directory project until hover, and closes on Escape", async () => {
 		const container = await mountSidebar([project("/work/solo", "solo")], [node("s1", "solo", "/work/solo")]);
-		expect(container.querySelector(".gui-project-hover-card")).toBeNull();
+		expect(container.querySelector(".gui-project-hover-card") === null).toBe(true);
 		await hoverBlock(container);
-		expect(document.querySelector(".gui-project-hover-card")).not.toBeNull();
+		expect(document.querySelector(".gui-project-hover-card") === null).toBe(false);
 		await act(async () => {
 			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		});
 		await flush();
-		expect(document.querySelector(".gui-project-hover-card")).toBeNull();
+		expect(document.querySelector(".gui-project-hover-card") === null).toBe(true);
 	});
 
 	it("closes once the pointer leaves the block for somewhere outside it", async () => {
 		const container = await mountSidebar([project("/work/solo", "solo")], [node("s1", "solo", "/work/solo")]);
 		await hoverBlock(container);
 		const block = container.querySelector<HTMLElement>(".gui-project-block");
-		expect(block).not.toBeNull();
+		expect(block === null).toBe(false);
 		// A real pointer exit: `relatedTarget` outside the block and its card.
 		await act(async () => {
 			block?.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
 		});
 		await flush(20);
-		expect(document.querySelector(".gui-project-hover-card")).toBeNull();
+		expect(document.querySelector(".gui-project-hover-card") === null).toBe(true);
 	});
 
 	// The structural contracts the placement bug broke. Asserting the card exists
@@ -221,12 +221,12 @@ describe("project hover card", () => {
 		await hoverBlock(container);
 		const block = container.querySelector<HTMLElement>(".gui-project-block");
 		const card = document.querySelector<HTMLElement>(".gui-project-hover-card");
-		expect(block).not.toBeNull();
-		expect(card).not.toBeNull();
+		expect(block === null).toBe(false);
+		expect(card === null).toBe(false);
 		// Escaped the scroller: no clipping, no `top: 100%` resolved against the
 		// scroll frame.
 		expect(block!.contains(card!)).toBe(false);
-		expect(card!.closest(".gui-sessions-list")).toBeNull();
+		expect(card!.closest(".gui-sessions-list") === null).toBe(true);
 		expect(card!.parentElement).toBe(document.body);
 	});
 
@@ -237,7 +237,7 @@ describe("project hover card", () => {
 		);
 		await hoverBlock(container);
 		const card = document.querySelector<HTMLElement>(".gui-project-hover-card");
-		expect(card).not.toBeNull();
+		expect(card === null).toBe(false);
 		// happy-dom has no layout, so the rects are zeros; what this pins is that
 		// the component wrote the placement it computed (the number itself is
 		// the pure function's business, covered below and in Chromium).
@@ -253,7 +253,7 @@ describe("project hover card", () => {
 		await hoverBlock(container);
 		const block = container.querySelector<HTMLElement>(".gui-project-block");
 		const card = document.querySelector<HTMLElement>(".gui-project-hover-card");
-		expect(card).not.toBeNull();
+		expect(card === null).toBe(false);
 		// (b) Moving onto the card fires `mouseout` on the block child with the
 		// card as relatedTarget — the browser's own block→card transition.
 		await act(async () => {
@@ -262,7 +262,7 @@ describe("project hover card", () => {
 				?.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: card }));
 		});
 		await flush(20);
-		expect(document.querySelector(".gui-project-hover-card")).not.toBeNull();
+		expect(document.querySelector(".gui-project-hover-card") === null).toBe(false);
 	});
 
 	it("keeps the card open when focus moves to one of its buttons", async () => {
@@ -273,7 +273,7 @@ describe("project hover card", () => {
 		await hoverBlock(container);
 		const block = container.querySelector<HTMLElement>(".gui-project-block");
 		const open = document.querySelector<HTMLButtonElement>(".gui-project-hover-card-row");
-		expect(open).not.toBeNull();
+		expect(open === null).toBe(false);
 		// (c) Tab into the card: focusout's relatedTarget is a card button, which
 		// the block contains, so the 120ms grace must not start.
 		await act(async () => {
@@ -282,19 +282,19 @@ describe("project hover card", () => {
 				?.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: open }));
 		});
 		await flush(20);
-		expect(document.querySelector(".gui-project-hover-card")).not.toBeNull();
+		expect(document.querySelector(".gui-project-hover-card") === null).toBe(false);
 		expect(block!.contains(document.activeElement === open ? open : block)).toBe(true);
 	});
 
 	it("closes when the session list scrolls under it", async () => {
 		const container = await mountSidebar([project("/work/solo", "solo")], [node("s1", "solo", "/work/solo")]);
 		await hoverBlock(container);
-		expect(document.querySelector(".gui-project-hover-card")).not.toBeNull();
+		expect(document.querySelector(".gui-project-hover-card") === null).toBe(false);
 		await act(async () => {
 			container.querySelector(".gui-sessions-list")?.dispatchEvent(new Event("scroll", { bubbles: false }));
 		});
 		await flush();
-		expect(document.querySelector(".gui-project-hover-card")).toBeNull();
+		expect(document.querySelector(".gui-project-hover-card") === null).toBe(true);
 	});
 
 	it("survives a scroll of its own directory list", async () => {
@@ -310,7 +310,7 @@ describe("project hover card", () => {
 		);
 		await hoverBlock(container);
 		const list = document.querySelector<HTMLElement>(".gui-project-hover-card-list");
-		expect(list).not.toBeNull();
+		expect(list === null).toBe(false);
 		// One card, one list: a stray card from a previous test would make the
 		// row count below meaningless.
 		expect(document.querySelectorAll(".gui-project-hover-card")).toHaveLength(1);
@@ -318,7 +318,7 @@ describe("project hover card", () => {
 			list?.dispatchEvent(new Event("scroll", { bubbles: false }));
 		});
 		await flush(20);
-		expect(document.querySelector(".gui-project-hover-card")).not.toBeNull();
+		expect(document.querySelector(".gui-project-hover-card") === null).toBe(false);
 		// Root + 11 additional.
 		expect(document.querySelectorAll(".gui-hover-card-row")).toHaveLength(12);
 	});
@@ -343,7 +343,7 @@ describe("project hover card", () => {
 			document.querySelector(".gui-project-hover-card-list")?.dispatchEvent(new Event("scroll", { bubbles: false }));
 		});
 		await flush(20);
-		expect(document.querySelector(".gui-project-hover-card")).not.toBeNull();
+		expect(document.querySelector(".gui-project-hover-card") === null).toBe(false);
 		expect(last.isConnected).toBe(true);
 	});
 });
@@ -396,7 +396,7 @@ describe("keyboard bridge — portal moves the card out of the Tab order", () =>
 		host.innerHTML = '<ul><li><span>a</span></li></ul><button id="first">1</button><button>2</button>';
 		document.body.appendChild(host);
 		expect(firstCardFocusable(host)?.id).toBe("first");
-		expect(firstCardFocusable(document.createElement("div"))).toBeNull();
+		expect(firstCardFocusable(document.createElement("div")) === null).toBe(true);
 	});
 });
 
@@ -454,7 +454,7 @@ describe("ProjectHoverCard component", () => {
 		// dead buttons.
 		expect(document.querySelectorAll(".gui-project-hover-card")).toHaveLength(2);
 		expect(noAction.contains(document.querySelector(".gui-project-hover-card"))).toBe(false);
-		expect(container.querySelector(".gui-project-hover-card-row")).toBeNull();
+		expect(container.querySelector(".gui-project-hover-card-row") === null).toBe(true);
 	});
 });
 
@@ -589,12 +589,12 @@ describe("ProjectHoverCard flip rendering", () => {
 	it("renders the flip modifier when the row sits near the bottom", async () => {
 		// Row at 740 of an 800px-tall viewport: 60px below it, 740 above.
 		await render({ count: 3, rowTop: 740, rowBottom: 768 });
-		expect(document.querySelector(".gui-project-hover-card--above")).not.toBeNull();
+		expect(document.querySelector(".gui-project-hover-card--above") === null).toBe(false);
 	});
 
 	it("stays anchored below when there is room", async () => {
 		await render({ count: 3, rowTop: 40, rowBottom: 68 });
-		expect(document.querySelector(".gui-project-hover-card--above")).toBeNull();
+		expect(document.querySelector(".gui-project-hover-card--above") === null).toBe(true);
 	});
 
 	it("bounds the list by the room on the chosen side so the last row is reachable", async () => {
@@ -602,7 +602,7 @@ describe("ProjectHoverCard flip rendering", () => {
 		// flips and the list is clamped by the room above instead.
 		await render({ count: 11, rowTop: 660, rowBottom: 688 });
 		const cardEl = document.querySelector<HTMLElement>(".gui-project-hover-card");
-		expect(cardEl).not.toBeNull();
+		expect(cardEl === null).toBe(false);
 		const raw = cardEl!.style.getPropertyValue("--gui-project-list-max");
 		expect(raw).toMatch(/px$/);
 		const listMax = Number.parseFloat(raw);
@@ -636,7 +636,7 @@ describe("mount-time measurement", () => {
 		);
 		await flush();
 		const card = document.querySelector<HTMLElement>(".gui-project-hover-card");
-		expect(card).not.toBeNull();
+		expect(card === null).toBe(false);
 		// happy-dom reports zero geometry, so the real measurement is the
 		// browser's job; here we pin the contract that unmeasurable DOM yields
 		// null (the component then keeps the estimate) rather than garbage.
@@ -645,9 +645,9 @@ describe("mount-time measurement", () => {
 	});
 
 	it("returns null instead of bogus numbers when there is nothing to measure", () => {
-		expect(measureCard(null)).toBeNull();
+		expect(measureCard(null) === null).toBe(true);
 		const empty = document.createElement("div");
-		expect(measureCard(empty)).toBeNull();
+		expect(measureCard(empty) === null).toBe(true);
 	});
 });
 

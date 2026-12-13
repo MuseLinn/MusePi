@@ -218,7 +218,7 @@ describe("SettingsNav interaction", () => {
 		// renders nothing rather than pinning the roster.)
 		expect(rows.length).toBeGreaterThanOrEqual(20);
 		const extensionsRow = rows.find(b => b.querySelector(".gui-settings-nav-label")?.textContent === "扩展与诊断");
-		expect(extensionsRow).toBeDefined();
+		expect(extensionsRow === undefined).toBe(false);
 		act(() => {
 			extensionsRow!.click();
 		});
@@ -257,9 +257,9 @@ describe("SettingsNav interaction", () => {
 		const railCount = host.querySelectorAll(".gui-settings-nav").length;
 		const fab = host.querySelector<HTMLButtonElement>(".gui-settings-search-fab")!;
 		act(() => fab.click());
-		expect(host.querySelector(".gui-settings-search-pop")).toBeNull();
+		expect(host.querySelector(".gui-settings-search-pop") === null).toBe(true);
 		const popup = document.body.querySelector(".gui-settings-search-pop");
-		expect(popup).not.toBeNull();
+		expect(popup === null).toBe(false);
 		const input = popup!.querySelector<HTMLInputElement>("input")!;
 		const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"))!;
 		const props = (input as unknown as Record<string, { onChange(event: unknown): void }>)[propsKey]!;
@@ -270,12 +270,12 @@ describe("SettingsNav interaction", () => {
 		act(() => result.click());
 		expect(picked).toContain("model");
 		await act(async () => Bun.sleep(150));
-		expect(document.body.querySelector(".gui-settings-search-pop")).toBeNull();
+		expect(document.body.querySelector(".gui-settings-search-pop") === null).toBe(true);
 		act(() => fab.click());
 		const reopenedInput = document.body.querySelector<HTMLInputElement>(".gui-settings-search-pop input")!;
 		act(() => reopenedInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
 		await act(async () => Bun.sleep(150));
-		expect(document.body.querySelector(".gui-settings-search-pop")).toBeNull();
+		expect(document.body.querySelector(".gui-settings-search-pop") === null).toBe(true);
 		expect(document.activeElement).toBe(fab);
 	});
 
@@ -300,12 +300,12 @@ describe("SettingsNav interaction", () => {
 		);
 		const fab = host.querySelector<HTMLButtonElement>(".gui-settings-search-fab")!;
 		act(() => fab.click());
-		expect(document.body.querySelector(".gui-settings-search-pop")).not.toBeNull();
+		expect(document.body.querySelector(".gui-settings-search-pop") === null).toBe(false);
 		await act(async () => {
 			window.dispatchEvent(new Event("resize"));
 			await Bun.sleep(150);
 		});
 		expect(fab.getAttribute("aria-expanded")).toBe("false");
-		expect(document.body.querySelector(".gui-settings-search-pop")).toBeNull();
+		expect(document.body.querySelector(".gui-settings-search-pop") === null).toBe(true);
 	});
 });

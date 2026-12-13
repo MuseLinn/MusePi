@@ -27,8 +27,11 @@ const css = stripComments(CSS);
 
 describe("the settings list geometry matches the other shell", () => {
 	test("list cards use the 22px settings radius, not the generic card step", () => {
+		// Literal px radii are banned repo-wide (check-radius-tokens), so the
+		// 22px HarmonyOS-parity step lives in the --radius-3xl token; the
+		// contract is unchanged: settings lists do not use the generic step.
 		const group = /\.sh-setting-group\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-		expect(group).toContain("border-radius: 22px");
+		expect(group).toContain("border-radius: var(--radius-3xl)");
 		expect(group).not.toContain("--radius-2xl");
 	});
 });
@@ -38,7 +41,7 @@ describe("every destination carries its own coloured disc", () => {
 		const tile = /\.sh-setting-tile\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
 		expect(tile).toMatch(/width:\s*20px/);
 		expect(tile).toMatch(/height:\s*20px/);
-		expect(tile).toMatch(/border-radius:\s*20px/);
+		expect(tile).toMatch(/border-radius:\s*50%/);
 	});
 
 	test("hues are declared per destination, never from the accent", () => {

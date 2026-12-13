@@ -115,7 +115,7 @@ function chipButton(label: string): HTMLButtonElement {
 	const btn = [...document.body.querySelectorAll<HTMLButtonElement>(".gui-creation-chip")].find(
 		b => b.textContent === label,
 	);
-	expect(btn).toBeDefined();
+	expect(btn === undefined).toBe(false);
 	return btn!;
 }
 
@@ -129,7 +129,7 @@ async function typeAndSend(text: string): Promise<void> {
 		setComposerDoc(text);
 	});
 	const sendBtn = document.body.querySelector<HTMLButtonElement>(".gui-send-btn");
-	expect(sendBtn).not.toBeNull();
+	expect(sendBtn === null).toBe(false);
 	await act(async () => {
 		sendBtn!.click();
 	});
@@ -209,7 +209,7 @@ describe("M3.7a 模式页 chip 排(欢迎页内联形态)", () => {
 		await settle(); // 等模板列表 RPC 回填并渲染 rail
 		// opendesign 铁律：composer 是创建页永久锚点——template chip 选中时
 		// 输入框常驻可输入，不再被 rail 替换/卸载。
-		expect(document.body.querySelector(".gui-composer-editor .cm-content")).not.toBeNull();
+		expect(document.body.querySelector(".gui-composer-editor .cm-content") === null).toBe(false);
 		// rail 落在 composer 之下、设计体系 rail 之上（DOM 顺序断言）。
 		const form = document.body.querySelector(".gui-welcome-form")!;
 		const rail = document.body.querySelector("[data-testid='gui-template-rail']")!;
@@ -217,7 +217,7 @@ describe("M3.7a 模式页 chip 排(欢迎页内联形态)", () => {
 		const dsRail = document.body.querySelector("[data-testid='gui-design-system-rail']")!;
 		expect(rail.compareDocumentPosition(dsRail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		const row = rail.querySelector<HTMLButtonElement>(".gui-creation-template-main");
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		expect(row!.textContent).toContain("我的演示稿");
 		await act(async () => {
 			row!.click();
@@ -264,7 +264,7 @@ describe("M3.7a 模式页 chip 排(欢迎页内联形态)", () => {
 		expect(rail.textContent).toContain(t("creation.creationTemplatesEmpty"));
 		// 空白起步等价路径：点击聚焦 composer，直接输入发送即可建会话。
 		const blank = rail.querySelector<HTMLButtonElement>(".gui-creation-template-blank");
-		expect(blank).not.toBeNull();
+		expect(blank === null).toBe(false);
 		await act(async () => {
 			blank!.click();
 		});
@@ -310,12 +310,12 @@ describe("M3.7a 模式页骨架契约", () => {
 		const root = await renderWelcome(makeRpc());
 		await settle();
 		// DOM 侧:无底栏、无项目名输入框(复活即红)。
-		expect(document.body.querySelector(".gui-creation-foot")).toBeNull();
-		expect(document.body.querySelector("#gui-creation-name")).toBeNull();
+		expect(document.body.querySelector(".gui-creation-foot") === null).toBe(true);
+		expect(document.body.querySelector("#gui-creation-name") === null).toBe(true);
 		// v2 内联形态:无居中弹层残留(backdrop/panel 复活即红),输入框
 		// 只有一个(欢迎页 composer 本体)。
-		expect(document.body.querySelector(".gui-creation-backdrop")).toBeNull();
-		expect(document.body.querySelector(".gui-creation-panel")).toBeNull();
+		expect(document.body.querySelector(".gui-creation-backdrop") === null).toBe(true);
+		expect(document.body.querySelector(".gui-creation-panel") === null).toBe(true);
 		expect(document.body.querySelectorAll(".gui-composer-editor")).toHaveLength(1);
 		// 词表侧:creation 域不再持有这两个字段的键。
 		expect("creation project name" in creationZh).toBe(false);

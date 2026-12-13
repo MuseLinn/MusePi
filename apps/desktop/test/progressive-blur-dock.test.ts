@@ -49,12 +49,12 @@ describe("progressive-blur edge bands", () => {
 		expect(block, "progressive-blur block missing").not.toBe("");
 		for (const edge of ["top", "end"]) {
 			const band = rule(block, `.gui-chat-fade--${edge} {`);
-			expect(band, `${edge} band missing`).not.toBeNull();
+			expect(band, `${edge} band missing` === null).toBe(false);
 			expect(band).toContain("mask-image: linear-gradient(");
 			expect(band).toContain(edge === "top" ? "to bottom" : "to top");
 			for (const step of [1, 2, 3]) {
 				const body = rule(block, `.gui-chat-fade--${edge} .gui-chat-fade-layer--${step}`);
-				expect(body, `${edge} layer ${step} missing`).not.toBeNull();
+				expect(body, `${edge} layer ${step} missing` === null).toBe(false);
 				expect(body).toContain(`blur(var(--gui-blur-progressive-${step}))`);
 				// The mask lives on the band: masking a backdrop-filter element
 				// makes Chromium skip the sampling and paint only its tint.
@@ -76,7 +76,7 @@ describe("progressive-blur edge bands", () => {
 	test("the chat head floats over the transcript without its own surface", () => {
 		const chat = read(CHAT);
 		const head = rule(chat, ".gui-chat-head {");
-		expect(head, ".gui-chat-head rule missing").not.toBeNull();
+		expect(head, ".gui-chat-head rule missing" === null).toBe(false);
 		// Immersive head: no background of its own, hit-transparent so the row
 		// under it stays selectable; the transcript's top fade is the surface.
 		expect(head).toContain("background: none;");
@@ -106,7 +106,7 @@ describe("collapsed terminal dock paints no hairline", () => {
 		const css = read(GLASS);
 		const selector = ".gui-terminal-dock:not(.gui-terminal-dock--open)";
 		const body = rule(css, selector);
-		expect(body, "closed-dock override missing from gui-glass.css").not.toBeNull();
+		expect(body, "closed-dock override missing from gui-glass.css" === null).toBe(false);
 		expect(body).toContain("border-width: 0;");
 		expect(body).toContain("background: none;");
 		expect(body).toContain("box-shadow: none;");

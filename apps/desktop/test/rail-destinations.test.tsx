@@ -95,7 +95,7 @@ describe("a plugin destination can carry the selection in its glyph", () => {
 		);
 		// The pair is icon DATA, not a name: `MorphIcon` reads geometry the
 		// sprite cannot supply.
-		expect(item.morphIcon).toBeDefined();
+		expect(item.morphIcon === undefined).toBe(false);
 		expect(item.morphIcon?.idle).not.toBe(item.morphIcon?.current);
 	});
 

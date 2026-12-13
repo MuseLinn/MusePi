@@ -133,7 +133,7 @@ for (const c of cases) {
 			});
 			// 抽屉 portal 到 document.body（视口锚定），断言从弹层本身取。
 			const dialog = document.querySelector('[role="dialog"]');
-			expect(dialog).not.toBeNull();
+			expect(dialog === null).toBe(false);
 			expect(dialog?.textContent).not.toContain("正在加载预览");
 			expect(dialog?.textContent).toContain(c.expectDesc);
 			// 描述只渲染一处：detail 与 entry 同文时不得叠两段。
@@ -167,14 +167,14 @@ describe("SkillPreviewDialog 外壳 = 技能详情抽屉", () => {
 			await Promise.resolve();
 		});
 		const rootEl = document.querySelector(".gui-cap-drawer-root");
-		expect(rootEl).not.toBeNull();
+		expect(rootEl === null).toBe(false);
 		// portal：抽屉不在挂载点里，而在 body 直下。
-		expect(host.querySelector(".gui-cap-drawer-root")).toBeNull();
-		expect(rootEl?.querySelector(".gui-cap-drawer-backdrop")).not.toBeNull();
-		expect(rootEl?.querySelector(".gui-cap-drawer .gui-cap-drawer-head")).not.toBeNull();
-		expect(rootEl?.querySelector(".gui-cap-drawer .gui-cap-drawer-actions")).not.toBeNull();
+		expect(host.querySelector(".gui-cap-drawer-root") === null).toBe(true);
+		expect(rootEl?.querySelector(".gui-cap-drawer-backdrop") === null).toBe(false);
+		expect(rootEl?.querySelector(".gui-cap-drawer .gui-cap-drawer-head") === null).toBe(false);
+		expect(rootEl?.querySelector(".gui-cap-drawer .gui-cap-drawer-actions") === null).toBe(false);
 		expect(rootEl?.querySelectorAll(".gui-cap-drawer-tabs .gui-cap-drawer-tab").length).toBeGreaterThanOrEqual(2);
-		expect(rootEl?.querySelector(".gui-cap-drawer-body")).not.toBeNull();
+		expect(rootEl?.querySelector(".gui-cap-drawer-body") === null).toBe(false);
 		await act(async () => root.unmount());
 		host.remove();
 	});

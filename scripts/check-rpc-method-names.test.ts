@@ -66,7 +66,7 @@ ${hostRoutes.map(route => `			case "${route}":`).join("\n") || '			case "ping":'
 	);
 	writeFile(path.join(root, "apps/desktop/src/components/Calls.tsx"), clientSource);
 	writeFile(
-		path.join(root, "apps/desktop/src/lib/daemon-version.ts"),
+		path.join(root, "packages/client-core/src/lib/daemon-version.ts"),
 		`/** Methods the GUI probes before trusting the daemon. */
 export const REQUIRED_DAEMON_METHODS: readonly string[] = [
 ${requiredMethods.map(route => `	"${route}",`).join("\n")}
@@ -168,14 +168,14 @@ rpc.request(method, {});
 		);
 		const [miss] = unroutedMethods(root);
 		expect(miss?.method).toBe("settings.sessionSetmodel");
-		expect(miss?.places[0]).toContain("apps/desktop/src/lib/daemon-version.ts");
+		expect(miss?.places[0]).toContain("packages/client-core/src/lib/daemon-version.ts");
 		expect(miss?.places[0]).toContain("REQUIRED_DAEMON_METHODS");
 	});
 
 	test("does not read quoted words from the probe list's comments", () => {
 		const root = fixture(`rpc.request("session.setModel", {});`);
 		writeFile(
-			path.join(root, "apps/desktop/src/lib/daemon-version.ts"),
+			path.join(root, "packages/client-core/src/lib/daemon-version.ts"),
 			`export const REQUIRED_DAEMON_METHODS: readonly string[] = [
 	// the daemon answered "not-a-route" in a comment
 	"session.setModel",

@@ -163,6 +163,6 @@ describe("ArtifactsPanel design outputs", () => {
 			root.render(<ArtifactsPanel rpc={single} cwd="/w" />);
 		});
 		await flush();
-		expect(host.querySelector(".gui-art-filters")).toBeNull();
+		expect(host.querySelector(".gui-art-filters") === null).toBe(true);
 	});
 });

@@ -80,7 +80,7 @@ describe("DialogFrame", () => {
 				<button type="button">Detail action</button>
 			</DialogFrame>,
 		);
-		expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+		expect(document.querySelector('[role="dialog"]') === null).toBe(false);
 
 		// The shared-surface transition (morphSurfaceFrom/morphSurfaceBack) adds
 		// this marker before flushing its update; running the 180ms exit as well
@@ -98,7 +98,7 @@ describe("DialogFrame", () => {
 			document.documentElement.classList.remove("gui-view-transition");
 		}
 
-		expect(document.querySelector('[role="dialog"]')).toBeNull();
+		expect(document.querySelector('[role="dialog"]') === null).toBe(true);
 	});
 
 	test("a dialog that mounts inside a one-take never runs its own entrance", async () => {
@@ -131,6 +131,6 @@ describe("DialogFrame", () => {
 				</DialogFrame>,
 			),
 		);
-		expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+		expect(document.querySelector('[role="dialog"]') === null).toBe(false);
 	});
 });

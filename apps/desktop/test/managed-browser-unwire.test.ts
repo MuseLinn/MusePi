@@ -38,7 +38,7 @@ test("unwiring withdraws the advertised port and releases every listener", async
 	expect(getHostState().port).toBe(9235);
 
 	unwireHost();
-	expect(getHostState().port).toBeNull();
+	expect(getHostState().port === null).toBe(true);
 	expect(clearIntervalSpy).toHaveBeenCalledTimes(1);
 	for (const dispose of disposers) expect(dispose).toHaveBeenCalledTimes(1);
 });
@@ -85,5 +85,5 @@ test("a snapshot that lands after unmount cannot resurrect the port", async () =
 	resolveState({ port: 9235, activity: null, busyTabIds: [] });
 	await Bun.sleep(0);
 
-	expect(getHostState().port).toBeNull();
+	expect(getHostState().port === null).toBe(true);
 });

@@ -49,7 +49,7 @@ describe("resolveSidebarPanel", () => {
 	});
 
 	test("a page destination that owns no panel leaves the slot empty", () => {
-		expect(resolveSidebarPanel({ ...docked, pageDestinationActive: true })).toBeNull();
+		expect(resolveSidebarPanel({ ...docked, pageDestinationActive: true }) === null).toBe(true);
 	});
 
 	test("a plugin destination's panel is addressed by its own id", () => {
@@ -57,13 +57,13 @@ describe("resolveSidebarPanel", () => {
 	});
 
 	test("a folded panel stays hidden until a rail button reports its panel", () => {
-		expect(resolveSidebarPanel({ ...docked, sideCollapsed: true })).toBeNull();
+		expect(resolveSidebarPanel({ ...docked, sideCollapsed: true }) === null).toBe(true);
 		expect(resolveSidebarPanel({ ...docked, sideCollapsed: true, peekPanel: "home" })).toBe("home");
 		expect(resolveSidebarPanel({ ...docked, sideCollapsed: true, peekPanel: "bot" })).toBe("bot");
 	});
 
 	test("settings takes the slot back from every docked or floating panel", () => {
-		expect(resolveSidebarPanel({ ...docked, settingsActive: true })).toBeNull();
+		expect(resolveSidebarPanel({ ...docked, settingsActive: true }) === null).toBe(true);
 		expect(
 			resolveSidebarPanel({
 				...docked,

@@ -7,7 +7,7 @@ beforeEach(() => localStorage.clear());
 describe("remote access consent", () => {
 	test("requires an explicit grant for the current disclaimer version", () => {
 		expect(hasRemoteAccessConsent()).toBe(false);
-		expect(localStorage.getItem("musepi-gui-remote-access-consent")).toBeNull();
+		expect(localStorage.getItem("musepi-gui-remote-access-consent") === null).toBe(true);
 	});
 
 	test("persists a grant that can be read on a later launch", () => {

@@ -1,0 +1,9 @@
+fix(lint): comment provenance rewrites, dead deps, rpc list path
+
+- slot-host-engine / extension-slots: nine upstream-name comment
+  annotations rewritten as behaviour descriptions (names belong in
+  review records, not code comments); slot catalog regenerated.
+- ui-settings-form: drop unreferenced lucide/morphicons deps
+  (dead-code checker).
+- check-rpc-method-names: ROUTE_LISTS follows daemon-version.ts to
+  its post-split home in client-core.

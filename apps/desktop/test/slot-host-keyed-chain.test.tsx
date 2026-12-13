@@ -180,7 +180,7 @@ describe("electChainWinner", () => {
 
 	test("no match elects nobody", () => {
 		const a = item();
-		expect(electChainWinner([a], new Map([[a, () => undefined]]), owner)).toBeNull();
+		expect(electChainWinner([a], new Map([[a, () => undefined]]), owner) === null).toBe(true);
 	});
 });
 
@@ -237,7 +237,7 @@ describe("SlotComponentHost chain election (shell.overlay)", () => {
 		// marker — set before its throw — then for the boundary's fallback.)
 		await until(() => document.body.hasAttribute("data-probe-b"));
 		await until(() => container!.querySelector('[data-probe="fallback"]') !== null);
-		expect(document.body.getAttribute("data-probe-a")).toBeNull();
+		expect(document.body.getAttribute("data-probe-a") === null).toBe(true);
 		expect(document.body.getAttribute("data-probe-b")).toBe(JSON.stringify({ via: "b" }));
 	});
 });

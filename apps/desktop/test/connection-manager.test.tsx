@@ -50,7 +50,7 @@ async function chooseTransport(
 	const card = Array.from(host.querySelectorAll<HTMLElement>(".gui-conn-transport-card")).find(
 		node => (node.querySelector(".gui-conn-transport-label")?.textContent ?? "") === labels[transport],
 	);
-	expect(card).toBeDefined();
+	expect(card === undefined).toBe(false);
 	await act(async () => {
 		card?.click();
 		await Bun.sleep(20);
@@ -59,12 +59,12 @@ async function chooseTransport(
 	const group = Array.from(host.querySelectorAll<HTMLElement>('.gui-conn-form [role="radiogroup"]')).find(
 		node => node.getAttribute("aria-label") === t("settings.instanceLocation"),
 	);
-	expect(group).toBeDefined();
+	expect(group === undefined).toBe(false);
 	const wanted = location === "local" ? t("settings.locationThisComputer") : t("settings.locationRemoteHost");
 	const chip = Array.from(group!.querySelectorAll<HTMLButtonElement>('button[role="radio"]')).find(
 		button => (button.textContent ?? "").trim() === wanted,
 	);
-	expect(chip).toBeDefined();
+	expect(chip === undefined).toBe(false);
 	await act(async () => {
 		chip?.click();
 		await Bun.sleep(20);
@@ -115,7 +115,7 @@ const text = (host: HTMLElement): string => host.textContent ?? "";
 describe("connection manager surfaces", () => {
 	test("a deliberate disconnect shows the manager, never the failure copy", () => {
 		const host = render({ state: "disconnected-by-user" });
-		expect(q(host, '.gui-conn[data-state="disconnected-by-user"]')).not.toBeNull();
+		expect(q(host, '.gui-conn[data-state="disconnected-by-user"]') === null).toBe(false);
 		expect(text(host)).toContain(t("settings.connectionDisconnected"));
 		expect(text(host)).not.toContain(t("settings.cannotReachLocalDaemon"));
 		// 导出诊断 / 重启 are the failure surface's business only.
@@ -143,7 +143,7 @@ describe("connection manager surfaces", () => {
 
 	test("a live connection keeps the manager calm with the row marked current", () => {
 		const host = render({ state: "connected" });
-		expect(q(host, '.gui-conn-status[data-status="connected"]')).not.toBeNull();
+		expect(q(host, '.gui-conn-status[data-status="connected"]') === null).toBe(false);
 		expect(text(host)).toContain(t("settings.currentInstanceBadge"));
 	});
 
@@ -177,7 +177,7 @@ describe("connection manager rows", () => {
 			activeTargetId: "s1",
 		});
 		const failed = q(host, '.gui-conn-row[data-status="failed"]');
-		expect(failed).not.toBeNull();
+		expect(failed === null).toBe(false);
 		// Rows survive; the error belongs to the row, not to the surface.
 		expect(host.querySelectorAll(".gui-conn-row").length).toBe(2);
 		expect(host.textContent).not.toContain(t("settings.cannotReachLocalDaemon"));
@@ -185,7 +185,7 @@ describe("connection manager rows", () => {
 
 	test("an untouched target reads as not tried yet", () => {
 		const host = render({ targets: [localTarget(), ssh], activeTargetId: null });
-		expect(q(host, '.gui-conn-row[data-status="unknown"]')).not.toBeNull();
+		expect(q(host, '.gui-conn-row[data-status="unknown"]') === null).toBe(false);
 	});
 
 	test("a past success reads as last used, never as a live connection", () => {
@@ -200,7 +200,7 @@ describe("connection manager rows", () => {
 		expect(!!q(host, '.gui-conn-row[data-status="connected"]')).toBe(false);
 		expect(!!q(host, '.gui-conn-status[data-status="connected"]')).toBe(false);
 		expect(text(host)).not.toContain(t("settings.connectionStatusConnected"));
-		expect(q(host, '.gui-conn-row[data-status="last-used"]')).not.toBeNull();
+		expect(q(host, '.gui-conn-row[data-status="last-used"]') === null).toBe(false);
 		expect(text(host)).toContain(t("settings.connectionDisconnected"));
 	});
 
@@ -535,7 +535,7 @@ describe("connection manager list scrolling", () => {
 			],
 		});
 		const list = q(host, ".gui-conn-list");
-		expect(list).not.toBeNull();
+		expect(list === null).toBe(false);
 		// Inline styles carry no scroller either — a nested scroller is the
 		// failure this asserts against (M80 overflow contract).
 		expect((list as HTMLElement).style.overflowY).toBe("");
@@ -616,7 +616,7 @@ describe("connection manager managed rows", () => {
 		});
 		await expandFirstRow(host);
 		const row = q(host, '.gui-conn-row[data-kind="ssh"]');
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		expect(row?.getAttribute("data-managed")).toBe("failed");
 		const detail = row?.querySelector(".gui-conn-managed-error");
 		expect(detail?.textContent).toContain("Permission denied (publickey).");
@@ -637,7 +637,7 @@ describe("connection manager managed rows", () => {
 			managed: { s1: status({ status: "stopped" }) },
 			onStartManaged: () => {},
 		});
-		expect(q(host, '.gui-conn-row[data-managed="failed"]')).toBeNull();
+		expect(q(host, '.gui-conn-row[data-managed="failed"]') === null).toBe(true);
 		expect(text(host)).not.toContain(t("settings.connectionManagedFailed"));
 	});
 
@@ -670,7 +670,7 @@ describe("connection manager managed rows", () => {
 		// No onStartManaged: the shell has no process bridge, so the row must not
 		// pretend it can start anything — it offers the command instead.
 		const host = render({ targets: [localTarget(), ssh] });
-		expect(q(host, ".gui-conn-manage")).toBeNull();
+		expect(q(host, ".gui-conn-manage") === null).toBe(true);
 		await expandFirstRow(host);
 		expect(text(host)).toContain(t("settings.connectionManagedNoBridge"));
 		expect(text(host)).toContain("ssh -N");

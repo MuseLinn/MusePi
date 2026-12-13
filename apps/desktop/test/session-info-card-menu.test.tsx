@@ -174,7 +174,7 @@ describe("SessionInfoCard 溢出菜单", () => {
 		const link = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button =>
 			button.textContent?.includes(t("sessionInfo.viewRemovedContent")),
 		);
-		expect(link).toBeDefined();
+		expect(link === undefined).toBe(false);
 		await act(async () => {
 			link!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 		});

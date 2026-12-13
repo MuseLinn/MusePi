@@ -252,7 +252,7 @@ describe("notify (notification config + dispatch contract)", () => {
 			question: { title: "", message: "" },
 		});
 		const out = buildNotification("completion", { lastMessage: "resize fix done", agentName: "agent" });
-		expect(out).not.toBeNull();
+		expect(out === null).toBe(false);
 		expect(out?.title).toBe("done");
 		expect(out?.body).toBe("agent: resize fix done");
 		saveNotifyTemplates({

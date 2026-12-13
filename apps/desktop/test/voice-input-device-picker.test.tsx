@@ -181,7 +181,7 @@ describe("VoiceInputDevicePicker", () => {
 		act(() => media.emitDeviceChange());
 		await flush();
 
-		expect(localStorage.getItem("musepi-voice-input-device")).toBeNull();
+		expect(localStorage.getItem("musepi-voice-input-device") === null).toBe(true);
 		expect(host.querySelector(".gui-voice-device-label")?.textContent).toBe("System default");
 		expect(media.getUserMedia).toHaveBeenLastCalledWith({ audio: true });
 		act(() => host.querySelector<HTMLButtonElement>(".gui-voice-device > button")!.click());

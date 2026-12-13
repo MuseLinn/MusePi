@@ -339,7 +339,7 @@ describe("P1-2 — keyboard traversal is reachable and works", () => {
 			}
 			return null;
 		});
-		expect(blank).not.toBeNull();
+		expect(blank === null).toBe(false);
 		// Drag DOWNWARD: the world moves down, so the tail leaves the viewport
 		// through the bottom edge. (Dragging up moves the tail further into view.)
 		await page.mouse.move(blank!.x, blank!.y);
@@ -389,7 +389,7 @@ describe("P1-2 — keyboard traversal is reachable and works", () => {
 				},
 			};
 		});
-		expect(fit).not.toBeNull();
+		expect(fit === null).toBe(false);
 		expect(fit!.turn).toBe("30");
 		expect(fit!.inside).toBe(true);
 	});
@@ -502,7 +502,7 @@ describe("P2-1 — the off-path tag is legible", () => {
 			const rect = tag.getBoundingClientRect();
 			return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 		});
-		expect(box).not.toBeNull();
+		expect(box === null).toBe(false);
 		const px = await pixels();
 		// Text is the darkest cluster inside the pill; the pill surface is the
 		// lighter cluster. Sample both from the real pixels.

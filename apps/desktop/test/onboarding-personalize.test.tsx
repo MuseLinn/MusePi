@@ -58,12 +58,12 @@ describe("onboarding pet personalization", () => {
 		showPersonalize();
 		// The default style is vector, so the grid offers the sphere and Aora.
 		expect(companionOptions()).toHaveLength(2);
-		expect(companionOptions()[0]?.querySelector(".gui-pet svg")).not.toBeNull();
+		expect(companionOptions()[0]?.querySelector(".gui-pet svg") === null).toBe(false);
 		expect(companionOptions()[1]?.textContent).toContain("Aora");
 
 		act(() => companionOptions()[0]?.click());
 		expect(localStorage.getItem("musepi-gui-pet-id")).toBe(BUILTIN_VECTOR_ART_ID);
-		expect(host.querySelector(".gui-obo-pers-pet .gui-pet svg")).not.toBeNull();
+		expect(host.querySelector(".gui-obo-pers-pet .gui-pet svg") === null).toBe(false);
 
 		act(() => companionOptions()[1]?.click());
 		expect(localStorage.getItem("musepi-gui-pet-id")).toBe(BUILTIN_AORA_ART_ID);
@@ -72,7 +72,7 @@ describe("onboarding pet personalization", () => {
 		act(() => button("Spritesheet").click());
 		expect(localStorage.getItem("musepi-gui-pet-id")).toBe(DEFAULT_SPRITE_ART_ID);
 		expect(companionOptions().length).toBeGreaterThan(1);
-		expect(host.querySelector(".gui-obo-pers-pet .gui-petdex-sprite")).not.toBeNull();
+		expect(host.querySelector(".gui-obo-pers-pet .gui-petdex-sprite") === null).toBe(false);
 
 		act(() => {
 			companionOptions()[0]?.dispatchEvent(
@@ -95,8 +95,8 @@ describe("onboarding pet personalization", () => {
 		act(() => companionOptions()[0]?.click());
 		act(() => button("Music note").click());
 		expect(JSON.parse(localStorage.getItem(COMPANION_DECOR_KEY) ?? "{}")).toMatchObject({ accessory: "note" });
-		expect(companionOptions()[0]?.querySelector(".gui-pet-svg__accessory")).not.toBeNull();
-		expect(host.querySelector(".gui-obo-pers-pet .gui-pet-svg__accessory")).not.toBeNull();
+		expect(companionOptions()[0]?.querySelector(".gui-pet-svg__accessory") === null).toBe(false);
+		expect(host.querySelector(".gui-obo-pers-pet .gui-pet-svg__accessory") === null).toBe(false);
 	});
 
 	test("shows the selected pet and a glass message bubble in desktop mode", () => {
@@ -105,14 +105,14 @@ describe("onboarding pet personalization", () => {
 		act(() => button("On desktop").click());
 
 		const preview = host.querySelector(".gui-obo-pers-desktop");
-		expect(preview).not.toBeNull();
-		expect(preview?.querySelector(".gui-obo-pers-desktop-pet .gui-pet svg")).not.toBeNull();
+		expect(preview === null).toBe(false);
+		expect(preview?.querySelector(".gui-obo-pers-desktop-pet .gui-pet svg") === null).toBe(false);
 		expect(preview?.querySelector(".gui-obo-pers-desktop-bubble")?.textContent).toContain("1 messages total");
-		expect(host.querySelector(".gui-obo-pers-composer")).toBeNull();
+		expect(host.querySelector(".gui-obo-pers-composer") === null).toBe(true);
 		expect(localStorage.getItem("musepi-gui-pet-mode")).toBe("desktop");
 
 		act(() => button("Spritesheet").click());
-		expect(preview?.querySelector(".gui-obo-pers-desktop-pet .gui-petdex-sprite")).not.toBeNull();
-		expect(host.querySelector(".gui-obo-pers-desktop-bubble")).not.toBeNull();
+		expect(preview?.querySelector(".gui-obo-pers-desktop-pet .gui-petdex-sprite") === null).toBe(false);
+		expect(host.querySelector(".gui-obo-pers-desktop-bubble") === null).toBe(false);
 	});
 });

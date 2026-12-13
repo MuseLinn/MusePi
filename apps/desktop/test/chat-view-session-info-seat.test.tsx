@@ -97,12 +97,12 @@ describe("ChatView 会话卡顶部行与停靠座", () => {
 		await act(async () => root.render(view(store, true)));
 
 		const head = host.querySelector<HTMLElement>(".gui-chat-head");
-		expect(head).not.toBeNull();
+		expect(head === null).toBe(false);
 		// The switch and the toggle share the header row, and the row is NOT part
 		// of the scroller — as an overlay it covered the first row's corner.
-		expect(head?.querySelector(".gui-surface-mode")).not.toBeNull();
-		expect(head?.querySelector(".gui-chat-info-toggle")).not.toBeNull();
-		expect(host.querySelector(".gui-transcript .gui-chat-head")).toBeNull();
+		expect(head?.querySelector(".gui-surface-mode") === null).toBe(false);
+		expect(head?.querySelector(".gui-chat-info-toggle") === null).toBe(false);
+		expect(host.querySelector(".gui-transcript .gui-chat-head") === null).toBe(true);
 		expect(head?.nextElementSibling?.classList.contains("gui-chat-body")).toBe(true);
 
 		await act(async () => root.unmount());
@@ -121,23 +121,23 @@ describe("ChatView 会话卡顶部行与停靠座", () => {
 
 		await act(async () => root.render(view(store, true)));
 		const seat = host.querySelector<HTMLElement>(".gui-session-info-seat");
-		expect(seat).not.toBeNull();
+		expect(seat === null).toBe(false);
 		expect(seat?.classList.contains("gui-session-info-seat--closed")).toBe(false);
-		expect(seat?.querySelector(".gui-session-info--dock")).not.toBeNull();
+		expect(seat?.querySelector(".gui-session-info--dock") === null).toBe(false);
 
 		await act(async () => root.render(view(store, false)));
 		// Same seat node, folded: unmounting it here re-laid the flex row out in
 		// one frame and snapped the transcript 288px wider.
 		expect(seat?.isConnected).toBe(true);
 		expect(seat?.classList.contains("gui-session-info-seat--closed")).toBe(true);
-		expect(seat?.getAttribute("inert")).not.toBeNull();
+		expect(seat?.getAttribute("inert") === null).toBe(false);
 		// The card stays through the exit animation, then unmounts.
-		expect(seat?.querySelector(".gui-session-info")).not.toBeNull();
+		expect(seat?.querySelector(".gui-session-info") === null).toBe(false);
 		await act(async () => {
 			await sleep(240);
 		});
 		expect(seat?.isConnected).toBe(true);
-		expect(seat?.querySelector(".gui-session-info")).toBeNull();
+		expect(seat?.querySelector(".gui-session-info") === null).toBe(true);
 
 		await act(async () => root.unmount());
 		host.remove();

@@ -84,11 +84,11 @@ describe("mobile session sheet read state", () => {
 		await mountSheet(client, [session("s1", "Unread row"), session("s2", "Failed row"), session("s3", "Read row")]);
 
 		expect(calls[0]).toEqual({ method: "sessionStatus.list", params: undefined });
-		expect(rowOf("Unread row").querySelector(".ss-item-dot--unread")).not.toBeNull();
-		expect(rowOf("Failed row").querySelector(".ss-item-dot--failed")).not.toBeNull();
+		expect(rowOf("Unread row").querySelector(".ss-item-dot--unread") === null).toBe(false);
+		expect(rowOf("Failed row").querySelector(".ss-item-dot--failed") === null).toBe(false);
 		// The two states are exclusive and a read session keeps the idle dot.
-		expect(rowOf("Failed row").querySelector(".ss-item-dot--unread")).toBeNull();
-		expect(rowOf("Read row").querySelector(".ss-item-dot--unread, .ss-item-dot--failed")).toBeNull();
+		expect(rowOf("Failed row").querySelector(".ss-item-dot--unread") === null).toBe(true);
+		expect(rowOf("Read row").querySelector(".ss-item-dot--unread, .ss-item-dot--failed") === null).toBe(true);
 		// The dot is decorative; the row's accessible name carries the state.
 		const failedStatus = rowOf("Failed row").querySelector(".ss-item-status");
 		const unreadStatus = rowOf("Unread row").querySelector(".ss-item-status");

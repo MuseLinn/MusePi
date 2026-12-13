@@ -217,12 +217,12 @@ describe("the instance menu", () => {
 		const { calls, trigger } = renderPill();
 		const menu = await openMenu(trigger);
 		const row = menu.querySelector<HTMLButtonElement>('[data-instance-host="h1"]');
-		expect(row).not.toBeNull();
+		expect(row === null).toBe(false);
 		expect(row?.tagName).toBe("BUTTON");
 		await act(async () => row?.click());
 		expect(calls.switchHost).toEqual([HOSTS[0]]);
 		await settleMenuExit();
-		expect(document.querySelector(".gui-instance-menu")).toBeNull();
+		expect(document.querySelector(".gui-instance-menu") === null).toBe(true);
 	});
 
 	test("the active host row is disabled — you are already there", async () => {
@@ -240,9 +240,9 @@ describe("the instance menu", () => {
 		const { calls, trigger } = renderPill();
 		const menu = await openMenu(trigger);
 		const remove = menu.querySelector<HTMLButtonElement>('[data-instance-remove="h2"]');
-		expect(remove).not.toBeNull();
+		expect(remove === null).toBe(false);
 		expect(remove?.tagName).toBe("BUTTON");
-		expect(remove?.closest("[data-instance-host]")).toBeNull();
+		expect(remove?.closest("[data-instance-host]") === null).toBe(true);
 		await act(async () => remove?.click());
 		expect(calls.remove).toEqual(["h2"]);
 		expect(calls.switchHost).toEqual([]);
@@ -264,7 +264,7 @@ describe("the instance menu", () => {
 		const addRemote = [...menu.querySelectorAll<HTMLButtonElement>("button")].find(b =>
 			(b.textContent ?? "").includes(t("settings.addRemoteInstance")),
 		);
-		expect(addRemote).toBeDefined();
+		expect(addRemote === undefined).toBe(false);
 		await act(async () => addRemote?.click());
 		expect(calls.manager).toBe(1);
 		await settleMenuExit();
@@ -273,11 +273,11 @@ describe("the instance menu", () => {
 		const settings = [...menu2.querySelectorAll<HTMLButtonElement>("button")].find(
 			b => (b.textContent ?? "").trim() === t("settings.settings"),
 		);
-		expect(settings).toBeDefined();
+		expect(settings === undefined).toBe(false);
 		await act(async () => settings?.click());
 		expect(calls.settings).toBe(1);
 		await settleMenuExit();
-		expect(document.querySelector(".gui-instance-menu")).toBeNull();
+		expect(document.querySelector(".gui-instance-menu") === null).toBe(true);
 	});
 
 	test("manager, disclaimer, reconnect and quit rows fire their callbacks", async () => {
@@ -355,17 +355,17 @@ describe("the instance menu", () => {
 		const manage = [...menu.querySelectorAll<HTMLButtonElement>("button")].find(b =>
 			(b.textContent ?? "").includes(t("settings.addRemoteInstance")),
 		);
-		expect(manage).toBeDefined();
+		expect(manage === undefined).toBe(false);
 		await act(async () => manage?.click());
 		await settleMenuExit();
 		// The popover that owned the click is gone; the dialog it opened is
 		// a shell sibling, so its inner clicks do not unmount with the menu.
-		expect(document.querySelector(".gui-instance-menu")).toBeNull();
+		expect(document.querySelector(".gui-instance-menu") === null).toBe(true);
 		const dialog = document.querySelector<HTMLElement>(".gui-dialog--instance-manager");
-		expect(dialog).not.toBeNull();
+		expect(dialog === null).toBe(false);
 		const add = dialog?.querySelector<HTMLButtonElement>(".gui-loc-add");
 		await act(async () => add?.click());
-		expect(dialog?.querySelector(".gui-conn-form")).not.toBeNull();
+		expect(dialog?.querySelector(".gui-conn-form") === null).toBe(false);
 	});
 });
 
@@ -411,14 +411,14 @@ describe("the pill in the header", () => {
 			);
 		});
 		const pill = host.querySelector<HTMLButtonElement>('[data-header-trigger="instance"]');
-		expect(pill).not.toBeNull();
+		expect(pill === null).toBe(false);
 		expect(pill?.textContent).toContain("build-box");
 		// The pill seats in the fixed leading cluster (hamburger row), over
 		// the shared 48px band — not in the chat column's flow.
 		expect(host.querySelector(".gui-header-menu")?.contains(pill)).toBe(true);
 		// The pill precedes the session switcher in the header row.
 		const title = host.querySelector<HTMLButtonElement>('[data-header-trigger="switcher"]');
-		expect(title).not.toBeNull();
+		expect(title === null).toBe(false);
 		expect(pill && title && (pill.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(
 			true,
 		);
@@ -426,7 +426,7 @@ describe("the pill in the header", () => {
 		expect(menu.textContent ?? "").toContain("build-box");
 		await act(async () => pill?.click());
 		await settleMenuExit();
-		expect(document.querySelector(".gui-instance-menu")).toBeNull();
+		expect(document.querySelector(".gui-instance-menu") === null).toBe(true);
 		expect(pill?.getAttribute("aria-expanded")).toBe("false");
 	});
 
@@ -470,8 +470,8 @@ describe("the pill in the header", () => {
 		});
 		const back = host.querySelector<HTMLButtonElement>('[data-header-nav="back"]');
 		const forward = host.querySelector<HTMLButtonElement>('[data-header-nav="forward"]');
-		expect(back).not.toBeNull();
-		expect(forward).not.toBeNull();
+		expect(back === null).toBe(false);
+		expect(forward === null).toBe(false);
 		// Both arrows sit in the fixed cluster with the hamburger.
 		expect(host.querySelector(".gui-header-menu")?.contains(back)).toBe(true);
 		expect(host.querySelector(".gui-header-menu")?.contains(forward)).toBe(true);
@@ -563,9 +563,9 @@ describe("the pill in the settings shell", () => {
 	test("the pill leads the settings drag strip and its menu switches hosts", async () => {
 		const { container, calls } = await mountSettings(true);
 		const strip = container.querySelector<HTMLElement>(".gui-settings-drag");
-		expect(strip).not.toBeNull();
+		expect(strip === null).toBe(false);
 		const pill = strip?.querySelector<HTMLButtonElement>('[data-header-trigger="instance"]');
-		expect(pill).not.toBeNull();
+		expect(pill === null).toBe(false);
 		expect(pill?.textContent).toContain("build-box");
 		const menu = await openMenu(() => pill!);
 		const row = menu.querySelector<HTMLButtonElement>('[data-instance-host="h2"]');
@@ -576,8 +576,8 @@ describe("the pill in the settings shell", () => {
 	test("without the slot the strip is bell-only, exactly as before", async () => {
 		const { container } = await mountSettings(false);
 		const strip = container.querySelector<HTMLElement>(".gui-settings-drag");
-		expect(strip).not.toBeNull();
-		expect(strip?.querySelector('[data-header-trigger="instance"]')).toBeNull();
+		expect(strip === null).toBe(false);
+		expect(strip?.querySelector('[data-header-trigger="instance"]') === null).toBe(true);
 	});
 });
 
@@ -628,7 +628,7 @@ describe("the manager dialog matches the pill's model", () => {
 		const disconnect = Array.from(foot?.querySelectorAll<HTMLButtonElement>("button") ?? []).find(b =>
 			(b.textContent ?? "").includes(t("settings.disconnectCurrent")),
 		);
-		expect(disconnect).toBeDefined();
+		expect(disconnect === undefined).toBe(false);
 		expect(disconnect?.disabled).toBe(true);
 	});
 });

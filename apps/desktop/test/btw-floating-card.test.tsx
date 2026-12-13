@@ -42,7 +42,7 @@ describe("BtwFloatingCard 定位与渲染契约", () => {
 			await Promise.resolve();
 		});
 		const card = document.body.querySelector<HTMLElement>(".gui-btw-card");
-		expect(card).not.toBeNull();
+		expect(card === null).toBe(false);
 		// 逃出 transform/filter 链：fixed 参照盒回到视口，不再飘到消息流中部。
 		expect(host.contains(card)).toBe(false);
 		expect(document.body.contains(card)).toBe(true);

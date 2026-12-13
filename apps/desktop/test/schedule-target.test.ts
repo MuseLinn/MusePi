@@ -23,8 +23,8 @@ describe("schedule target editing", () => {
 	test("choosing this_chat with nothing to pin to is refused", () => {
 		// Writing it anyway would arm a task whose destination cannot resolve,
 		// and it would run somewhere the editor never showed.
-		expect(targetForChoice("this_chat", undefined)).toBeNull();
-		expect(targetForChoice("this_chat", { kind: "new" })).toBeNull();
+		expect(targetForChoice("this_chat", undefined) === null).toBe(true);
+		expect(targetForChoice("this_chat", { kind: "new" }) === null).toBe(true);
 	});
 
 	test("choosing this_chat keeps the conversation the task already names", () => {

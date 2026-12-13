@@ -19,7 +19,7 @@ describe("session selection reveal", () => {
 	it("does not reveal unrelated or stale session ids", () => {
 		const tree = [node("root", [node("child")]), node("other")];
 
-		expect(sessionAncestorIds(tree, "missing")).toBeNull();
+		expect(sessionAncestorIds(tree, "missing") === null).toBe(true);
 		expect(sessionAncestorIds(tree, "other")).toEqual([]);
 	});
 });

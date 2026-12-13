@@ -53,7 +53,7 @@ describe("closeTabAndActivateNeighbour", () => {
 	it("closing a background tab only removes it", () => {
 		const { ids, nextId } = closeTabAndActivateNeighbour(["a", "b", "c"], "a", "b", allRenderable);
 		expect(ids).toEqual(["b", "c"]);
-		expect(nextId).toBeNull();
+		expect(nextId === null).toBe(true);
 	});
 
 	it("closing the active tab activates the right neighbour first", () => {
@@ -66,7 +66,7 @@ describe("closeTabAndActivateNeighbour", () => {
 	});
 
 	it("reports null when the last tab closed, so the caller opens a new draft", () => {
-		expect(closeTabAndActivateNeighbour(["a"], "a", "a", allRenderable).nextId).toBeNull();
+		expect(closeTabAndActivateNeighbour(["a"], "a", "a", allRenderable).nextId === null).toBe(true);
 	});
 
 	it("unknown sessions never become neighbours", () => {
@@ -94,8 +94,8 @@ describe("adjacentTabId", () => {
 	});
 
 	it("returns null for a current session that has no tab", () => {
-		expect(adjacentTabId(["a", "b"], "zzz", 1, allRenderable)).toBeNull();
-		expect(adjacentTabId(["a"], "a", 1, allRenderable)).toBeNull();
+		expect(adjacentTabId(["a", "b"], "zzz", 1, allRenderable) === null).toBe(true);
+		expect(adjacentTabId(["a"], "a", 1, allRenderable) === null).toBe(true);
 	});
 });
 
@@ -103,7 +103,7 @@ describe("tabIdAtIndex", () => {
 	it("counts only rendered tabs and bounds-checks", () => {
 		const renderable = (id: string) => id !== "ghost";
 		expect(tabIdAtIndex(["a", "ghost", "b"], 1, renderable)).toBe("b");
-		expect(tabIdAtIndex(["a", "b"], 5, allRenderable)).toBeNull();
+		expect(tabIdAtIndex(["a", "b"], 5, allRenderable) === null).toBe(true);
 	});
 });
 
@@ -153,7 +153,7 @@ describe("persistence", () => {
 		expect(loadTabIds(storage)).toEqual(["a", "b"]);
 		expect(loadPreviewTabId(storage)).toBe("b");
 		savePreviewTabId(clearPreviewTab("b", "b"), storage);
-		expect(loadPreviewTabId(storage)).toBeNull();
+		expect(loadPreviewTabId(storage) === null).toBe(true);
 		expect(loadTabIds(storage)).toEqual(["a", "b"]);
 		expect(mem.has(SESSION_PREVIEW_TAB_ID_KEY)).toBe(true);
 	});
@@ -170,7 +170,7 @@ describe("preview tabs", () => {
 
 	it("keeps a reopened preview as preview until the user pins it", () => {
 		expect(openPreviewTab(["a", "b"], "b", "b")).toEqual({ ids: ["a", "b"], previewTabId: "b" });
-		expect(pinPreviewTab("b", "b")).toBeNull();
+		expect(pinPreviewTab("b", "b") === null).toBe(true);
 		expect(pinPreviewTab("b", "a")).toBe("b");
 	});
 
@@ -183,6 +183,6 @@ describe("preview tabs", () => {
 
 	it("clears preview only when its own tab closes", () => {
 		expect(clearPreviewTab("b", "a")).toBe("b");
-		expect(clearPreviewTab("b", "b")).toBeNull();
+		expect(clearPreviewTab("b", "b") === null).toBe(true);
 	});
 });

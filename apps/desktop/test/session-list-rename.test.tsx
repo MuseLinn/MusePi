@@ -47,14 +47,14 @@ describe("SessionList title affordances", () => {
 
 		expect(document.querySelector(".gui-session-emoji")?.textContent).toBe("🚀");
 		const title = document.querySelector<HTMLElement>(".gui-session-title");
-		expect(title).not.toBeNull();
+		expect(title === null).toBe(false);
 		await act(async () => {
 			title?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
 		});
 		await flush(2);
 
 		const input = document.querySelector<HTMLInputElement>(".gui-session-title-input");
-		expect(input).not.toBeNull();
+		expect(input === null).toBe(false);
 		await act(async () => {
 			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "Renamed");
 			const propsKey = Object.keys(input!).find(key => key.startsWith("__reactProps$"));

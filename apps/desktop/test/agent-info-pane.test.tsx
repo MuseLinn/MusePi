@@ -174,13 +174,13 @@ function key(target: HTMLElement, name: string): void {
 
 function card(host: HTMLElement): HTMLButtonElement {
 	const button = host.querySelector<HTMLButtonElement>(".gui-agent-model-card");
-	expect(button).not.toBeNull();
+	expect(button === null).toBe(false);
 	return button!;
 }
 
 function disclosure(host: HTMLElement): HTMLElement {
 	const collapse = host.querySelector<HTMLElement>(".gui-agent-info .gui-collapse");
-	expect(collapse).not.toBeNull();
+	expect(collapse === null).toBe(false);
 	return collapse!;
 }
 
@@ -190,7 +190,7 @@ async function expand(host: HTMLElement): Promise<void> {
 
 function slider(host: HTMLElement): HTMLElement {
 	const track = host.querySelector<HTMLElement>('[role="slider"]');
-	expect(track).not.toBeNull();
+	expect(track === null).toBe(false);
 	return track!;
 }
 
@@ -214,7 +214,7 @@ function stubTrackWidth(track: HTMLElement, width = 200, knob = 18): void {
 		}) as DOMRect;
 	track.getBoundingClientRect = () => rect(0, width);
 	const rail = track.querySelector<HTMLElement>(".gui-slider-rail");
-	expect(rail).not.toBeNull();
+	expect(rail === null).toBe(false);
 	const inset = knob / 2;
 	rail!.getBoundingClientRect = () => rect(inset, width - inset * 2);
 }
@@ -310,8 +310,8 @@ describe("agent info pane", () => {
 		const { rpc, calls } = makeRpc();
 		const { host, unmount } = await mount(rpc);
 		await expand(host);
-		expect(host.querySelector(".gui-model-menu--inline")).not.toBeNull();
-		expect(host.querySelector(".gui-model-menu-input")).not.toBeNull();
+		expect(host.querySelector(".gui-model-menu--inline") === null).toBe(false);
+		expect(host.querySelector(".gui-model-menu-input") === null).toBe(false);
 		const rows = host.querySelectorAll(".gui-model-opt");
 		expect(rows.length).toBe(2);
 		const thinkingReads = calls.filter(call => call.method === "session.thinkingInfo").length;
@@ -363,7 +363,7 @@ describe("agent info pane", () => {
 				.querySelectorAll(".gui-model-opt")[0]
 				.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 7, clientY: 7 }));
 		});
-		expect(host.querySelector(".gui-model-opt--kbd")).toBeNull();
+		expect(host.querySelector(".gui-model-opt--kbd") === null).toBe(true);
 		await act(async () => key(input, "ArrowUp"));
 		expect(host.querySelector(".gui-model-opt--kbd")?.getAttribute("data-kbd-idx")).toBe("1");
 		await act(async () => key(input, "ArrowUp"));
@@ -411,7 +411,7 @@ describe("agent info pane", () => {
 			retryButton.click();
 			await new Promise(resolve => setTimeout(resolve, 0));
 		});
-		expect(host.querySelector(".gui-agent-info-error")).toBeNull();
+		expect(host.querySelector(".gui-agent-info-error") === null).toBe(true);
 		expect(card(host).textContent).toContain("prov/m1");
 		await unmount();
 	});
@@ -524,7 +524,7 @@ describe("agent info pane", () => {
 		expect(dots[3]?.getAttribute("title")).toBe(track.getAttribute("aria-valuetext"));
 		expect(host.querySelector(".gui-slider-value")?.textContent).toBe(track.getAttribute("aria-valuetext"));
 		expect(dots[3]?.classList.contains("gui-slider-dot--on")).toBe(true);
-		expect(host.querySelector(".gui-slider-ticks")).toBeNull();
+		expect(host.querySelector(".gui-slider-ticks") === null).toBe(true);
 		await act(async () => pointer(track, "pointercancel", 172));
 		await unmount();
 	});

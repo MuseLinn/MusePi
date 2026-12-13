@@ -1,0 +1,4 @@
+packages/client-core/src/lib/slot-host-engine.tsx
+packages/client/ui-settings-form/package.json
+packages/collab-proto/src/extension-slots.ts
+scripts/check-rpc-method-names.ts

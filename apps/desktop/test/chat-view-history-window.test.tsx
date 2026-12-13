@@ -91,7 +91,7 @@ describe("ChatView history window", () => {
 		expect(host.textContent).toContain("latest map entry");
 
 		const loadOlder = host.querySelector<HTMLButtonElement>(".tm-load-older");
-		expect(loadOlder).not.toBeNull();
+		expect(loadOlder === null).toBe(false);
 		await act(async () => loadOlder?.click());
 		await act(async () => Bun.sleep(20));
 		expect(historyCalls).toHaveLength(1);

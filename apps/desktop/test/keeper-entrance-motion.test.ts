@@ -49,13 +49,13 @@ describe("keeper display toggles and entrance animations", () => {
 
 	test("the chat-column keeper carries no animation of its own", () => {
 		const body = ruleBody(css, ".gui-chat-col-keeper");
-		expect(body).toBeDefined();
+		expect(body === undefined).toBe(false);
 		expect(body).not.toContain("animation");
 	});
 
 	test("the sidebar keeper next to it carries none either", () => {
 		const body = ruleBody(css, ".gui-side-keeper");
-		expect(body).toBeDefined();
+		expect(body === undefined).toBe(false);
 		expect(body).not.toContain("animation");
 	});
 

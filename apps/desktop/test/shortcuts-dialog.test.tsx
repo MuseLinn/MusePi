@@ -139,14 +139,14 @@ describe("ShortcutsDialog", () => {
 	test("labels the dialog for assistive tech", async () => {
 		const host = await render();
 		const dialog = host.querySelector('[role="dialog"]');
-		expect(dialog).not.toBeNull();
+		expect(dialog === null).toBe(false);
 		expect(dialog?.getAttribute("aria-label")).toBeTruthy();
 	});
 
 	test("the fixed Esc entry renders as a word, not a glyph", async () => {
 		// ⎋ is the canonical binding; ⎋ alone in a <kbd> reads as a box glyph on
 		// Windows/Linux, where the key is labelled "Esc".
-		expect(getEntry("stop")).toBeDefined();
+		expect(getEntry("stop") === undefined).toBe(false);
 		expect(bindingLabel("stop")).toBe("Esc");
 		const host = await render();
 		const keys = [...host.querySelectorAll(".gui-shortcut-key")].map(k => k.textContent);

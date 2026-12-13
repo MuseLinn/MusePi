@@ -89,7 +89,7 @@ function menuButton(label: string): HTMLButtonElement {
 	const button = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-browser-menu button")).find(
 		candidate => candidate.textContent === label,
 	);
-	expect(button).toBeDefined();
+	expect(button === undefined).toBe(false);
 	return button!;
 }
 
@@ -98,12 +98,12 @@ describe("managed browser pane menu regressions", () => {
 		openMenu();
 		act(() => menuButton("Hide device toolbar").click());
 		expect(window.localStorage.getItem("musepi-gui-browser-device-toolbar")).toBe("hidden");
-		expect(host.querySelector(".gui-browser-toolbar")).toBeNull();
+		expect(host.querySelector(".gui-browser-toolbar") === null).toBe(true);
 
 		openMenu();
 		act(() => menuButton("Show device toolbar").click());
-		expect(host.querySelector(".gui-browser-toolbar")).not.toBeNull();
-		expect(window.localStorage.getItem("musepi-gui-browser-device-toolbar")).toBeNull();
+		expect(host.querySelector(".gui-browser-toolbar") === null).toBe(false);
+		expect(window.localStorage.getItem("musepi-gui-browser-device-toolbar") === null).toBe(true);
 	});
 
 	it("reports clear-data success through the success toast shape", async () => {
@@ -157,7 +157,7 @@ describe("managed browser pane menu regressions", () => {
 
 	it("opens managed extensions without offering external Relay or shared-Chromium content", async () => {
 		const trigger = host.querySelector<HTMLButtonElement>('[aria-label="Extensions"]');
-		expect(trigger).not.toBeNull();
+		expect(trigger === null).toBe(false);
 		await act(async () => {
 			trigger!.click();
 			await Bun.sleep(0);
@@ -178,8 +178,8 @@ describe("managed browser pane menu regressions", () => {
 
 	it("keeps new-tab, annotation, and developer tools available in the overflow menu", () => {
 		openMenu();
-		expect(menuButton("New tab")).toBeDefined();
-		expect(menuButton("Annotate")).toBeDefined();
-		expect(menuButton("Developer tools")).toBeDefined();
+		expect(menuButton("New tab") === undefined).toBe(false);
+		expect(menuButton("Annotate") === undefined).toBe(false);
+		expect(menuButton("Developer tools") === undefined).toBe(false);
 	});
 });

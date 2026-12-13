@@ -42,8 +42,8 @@ describe("RemoteAccessDisclaimerDialog", () => {
 		expect(harness.dialog.textContent).toContain("未同意");
 		const agree = Array.from(harness.dialog.querySelectorAll("button")).find(el => el.textContent === "同意并继续");
 		const decline = Array.from(harness.dialog.querySelectorAll("button")).find(el => el.textContent === "不同意");
-		expect(agree).not.toBeUndefined();
-		expect(decline).not.toBeUndefined();
+		expect(agree === undefined).toBe(false);
+		expect(decline === undefined).toBe(false);
 		act(() => (agree as HTMLButtonElement).click());
 		expect(harness.calls).toEqual(["agree"]);
 		await harness.unmount();

@@ -130,7 +130,7 @@ describe("tts.inputMode enum labels", () => {
 		);
 		// Both the group Reveal and the per-row Reveal must stay collapsed;
 		// a row-level fallback to CONDITIONS would leave this open.
-		expect(el.querySelector(".gui-collapse--open")).toBeNull();
+		expect(el.querySelector(".gui-collapse--open") === null).toBe(true);
 		act(() => root.unmount());
 		el.remove();
 	});

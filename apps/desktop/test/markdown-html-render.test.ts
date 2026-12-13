@@ -56,9 +56,9 @@ describe("visual Markdown editor raw HTML", () => {
 			// The bridge answer lands in a microtask.
 			await new Promise(resolve => setTimeout(resolve, 0));
 			const image = mounted.root.querySelector<HTMLImageElement>('img[alt="MusePi"]');
-			expect(image).not.toBeNull();
+			expect(image === null).toBe(false);
 			expect(image?.getAttribute("width")).toBe("1280");
-			expect(mounted.root.querySelector('p[align="center"]')).not.toBeNull();
+			expect(mounted.root.querySelector('p[align="center"]') === null).toBe(false);
 			expect(requested).toEqual(["D:/repo/docs/banner.png"]);
 			expect(image?.src).toBe("data:image/png;base64,AAAA");
 			// The atom still serializes the original source verbatim.
@@ -75,8 +75,8 @@ describe("visual Markdown editor raw HTML", () => {
 			async () => ({}),
 		);
 		try {
-			expect(mounted.root.querySelector("script")).toBeNull();
-			expect(mounted.root.querySelector('img[alt="bad"]')?.getAttribute("src")).toBeNull();
+			expect(mounted.root.querySelector("script") === null).toBe(true);
+			expect(mounted.root.querySelector('img[alt="bad"]')?.getAttribute("src") === null).toBe(true);
 			expect(mounted.root.textContent).toContain("safe");
 		} finally {
 			await mounted.destroy();

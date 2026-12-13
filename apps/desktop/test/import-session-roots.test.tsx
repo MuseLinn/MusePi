@@ -112,7 +112,7 @@ describe("import session reference roots", () => {
 	test("leaves a single-directory session without the hint", async () => {
 		await mountAllSessions();
 
-		expect(rootsHint(sessionRow("Single-root session"))).toBeNull();
+		expect(rootsHint(sessionRow("Single-root session")) === null).toBe(true);
 		expect(sessionRow("Single-root session").textContent).not.toContain("directory(s)");
 	});
 });

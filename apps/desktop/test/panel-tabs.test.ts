@@ -488,7 +488,7 @@ describe("duplicatePanelTab", () => {
 	it("never collides while duplicating a copy", () => {
 		const once = duplicatePanelTab(oneFileTab(), "files::/a.md");
 		const copy = once.tabs.find(t => t.id !== "files::/a.md");
-		expect(copy).toBeDefined();
+		expect(copy === undefined).toBe(false);
 		const twice = duplicatePanelTab(once, copy!.id);
 
 		expect(twice.tabs.map(t => t.target)).toEqual(["/a.md", "/a.md", "/a.md"]);
@@ -503,8 +503,8 @@ describe("duplicatePanelTab", () => {
 		const out = duplicatePanelTab(s, "files::/a.md");
 		const source = out.tabs.find(t => t.id === "files::/a.md");
 		const copy = out.tabs.find(t => t.id !== "files::/a.md" && t.surface === "files");
-		expect(source).toBeDefined();
-		expect(copy).toBeDefined();
+		expect(source === undefined).toBe(false);
+		expect(copy === undefined).toBe(false);
 		expect(copy!.column).toBe(source!.column);
 		expect(out.columnActive[copy!.column]).toBe(copy!.id);
 	});
@@ -573,7 +573,7 @@ describe("upsertPanelTab forceNew", () => {
 		// The copy joins the source's column, not the focused tab's — those
 		// differ under split, which is the case this covers.
 		const copy = out.tabs.find(t => t.surface === "notes" && t.id !== "notes::");
-		expect(copy).toBeDefined();
+		expect(copy === undefined).toBe(false);
 		expect(copy!.column).toBe(0);
 		expect(out.columnActive[0]).toBe(copy!.id);
 		// The flat array stays column-grouped: every column-0 tab before every
@@ -622,7 +622,7 @@ describe("toolPanelTabDescriptor", () => {
 			},
 		} as const;
 		expect(toolPanelTabDescriptor(entry)).toEqual(entry.message.details.panelTab);
-		expect(toolPanelTabDescriptor({ ...entry, message: { ...entry.message, isError: true } })).toBeNull();
+		expect(toolPanelTabDescriptor({ ...entry, message: { ...entry.message, isError: true } }) === null).toBe(true);
 		expect(
 			toolPanelTabDescriptor({
 				...entry,

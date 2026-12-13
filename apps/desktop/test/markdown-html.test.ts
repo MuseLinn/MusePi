@@ -47,7 +47,7 @@ describe("Markdown raw HTML rendering", () => {
 		expect(markdownImagePath("/workspace/docs/README.md", "../assets/cover.webp?raw=1")).toBe(
 			"/workspace/assets/cover.webp",
 		);
-		expect(markdownImagePath("/workspace/README.md", "https://img.shields.io/badge.svg")).toBeNull();
+		expect(markdownImagePath("/workspace/README.md", "https://img.shields.io/badge.svg") === null).toBe(true);
 	});
 
 	it("resolves relative links without requiring an image extension", () => {

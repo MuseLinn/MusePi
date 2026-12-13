@@ -131,7 +131,7 @@ describe("import source marks", () => {
 		const unknown = pickerGlyph("mystery").querySelector("svg");
 		expect(unknown?.getAttribute("fill")).toBe("none");
 		expect(unknown?.getAttribute("stroke")).toBe("currentColor");
-		expect(unknown?.querySelector("path")?.getAttribute("d")).not.toBeNull();
+		expect(unknown?.querySelector("path")?.getAttribute("d") === null).toBe(false);
 	});
 
 	test("uses the same brand marks in the scanned result group headers", async () => {

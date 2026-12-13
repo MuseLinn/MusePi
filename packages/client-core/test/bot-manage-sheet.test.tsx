@@ -57,13 +57,20 @@ describe("BotManageSheet", () => {
 			expect(document.querySelector("[data-bot-manage-sheet]")).not.toBeNull();
 			expect(card?.textContent).toContain("Hagen");
 			expect(card?.textContent).toContain(t("agents.botsMemory"));
-			expect(card?.textContent).toContain(t("agents.botsPersona"));
-			expect(card?.querySelector("[data-bot-manage-persona]")).not.toBeNull();
+			// Persona editing lives on the settings page (DS-hierarchy details
+			// home): the workspace row on the peer sheet is its door.
 			expect(card?.textContent).not.toContain("MEMORY.md");
 			const memory = document.querySelector<HTMLButtonElement>("[data-bot-manage-memory]");
 			await act(async () => memory?.click());
 			await flush();
 			expect(document.querySelector("[data-bot-manage-page='memory']")?.textContent).toContain("MEMORY.md");
+			await act(async () => document.querySelector<HTMLButtonElement>("[data-bot-manage-back]")?.click());
+			await flush();
+			await act(async () => document.querySelector<HTMLButtonElement>("[data-bot-manage-workspace]")?.click());
+			await flush();
+			const settingsText = document.querySelector("[data-bot-manage-page='settings']")?.textContent ?? "";
+			expect(settingsText).toContain(t("agents.botsPersona"));
+			expect(document.querySelector("[data-bot-manage-page='settings'] textarea") === null).toBe(false);
 		} finally {
 			await act(async () => root.unmount());
 			host.remove();

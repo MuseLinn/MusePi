@@ -135,7 +135,7 @@ describe("plugin entrances", () => {
 		const sessionCard = Array.from(view.host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")).find(
 			button => button.textContent?.startsWith("Session plugins"),
 		);
-		expect(sessionCard).toBeDefined();
+		expect(sessionCard === undefined).toBe(false);
 
 		await act(async () => {
 			sessionCard!.click();
@@ -158,14 +158,14 @@ describe("plugin entrances", () => {
 		const addButton = Array.from(view.host.querySelectorAll<HTMLButtonElement>("button")).find(button =>
 			button.textContent?.includes("Add plugin"),
 		);
-		expect(addButton).toBeDefined();
+		expect(addButton === undefined).toBe(false);
 		await act(async () => {
 			addButton!.click();
 		});
 		const creatorItem = Array.from(document.querySelectorAll<HTMLButtonElement>("[role=menuitem]")).find(item =>
 			item.textContent?.includes("Let the Agent create a plugin"),
 		);
-		expect(creatorItem).toBeDefined();
+		expect(creatorItem === undefined).toBe(false);
 		await act(async () => {
 			creatorItem!.click();
 		});

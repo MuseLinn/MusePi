@@ -6,6 +6,6 @@ describe("orb ink tint", () => {
 		expect(parseHexRgb("#ef4444")).toEqual([239, 68, 68]);
 		expect(parseHexRgb("2563eb")).toEqual([37, 99, 235]);
 		expect(parseHexRgb("#0ea")).toEqual([0, 238, 170]);
-		expect(parseHexRgb("not-a-color")).toBeNull();
+		expect(parseHexRgb("not-a-color") === null).toBe(true);
 	});
 });

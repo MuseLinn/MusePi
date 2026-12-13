@@ -68,7 +68,7 @@ function renderStrip(): { host: HTMLElement; strip: HTMLElement } {
 		);
 	});
 	const strip = host.querySelector<HTMLElement>(".gui-session-tabs-scroll");
-	expect(strip).not.toBeNull();
+	expect(strip === null).toBe(false);
 	return { host, strip: strip! };
 }
 
@@ -135,7 +135,7 @@ describe("SessionTabsStrip wheel scrolling", () => {
 		// The class contract lives in gui-chat.css; the element must be the
 		// scroll container the CSS rules target (not a wrapper around it).
 		expect(strip.className).toContain("gui-session-tabs-scroll");
-		expect(strip.getAttribute("role")).toBeNull();
+		expect(strip.getAttribute("role") === null).toBe(true);
 		expect(strip.querySelectorAll("[role='tab']")).toHaveLength(3);
 	});
 });
