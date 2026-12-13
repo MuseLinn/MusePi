@@ -53,7 +53,7 @@ describe("BotAppearancePicker", () => {
 		expect(colors).toEqual([BOT_TINTS[1]]);
 	});
 
-	it("offers concrete Aora body styles once that family is selected", async () => {
+	it("offers every Aora body style in the one flat grid, tinted by the current colour", async () => {
 		const picked: string[] = [];
 		const container = await mount(
 			<BotAppearancePicker
@@ -76,7 +76,7 @@ describe("BotAppearancePicker", () => {
 		expect(picked.length).toBe(1);
 	});
 
-	it("hides the Aora style grid on a non-Aora family", async () => {
+	it("flattens every family into one grid — styled tiles are always offered", async () => {
 		const container = await mount(
 			<BotAppearancePicker
 				preset="orbs"
@@ -87,11 +87,15 @@ describe("BotAppearancePicker", () => {
 				onRandom={() => {}}
 			/>,
 		);
-		expect(container.querySelectorAll("[data-bot-aora-shape]")).toHaveLength(0);
-		expect(container.querySelectorAll("[data-bot-pet-body]")).toHaveLength(0);
+		// No second step: a non-Aora selection still shows every styled tile.
+		expect(container.querySelectorAll("[data-bot-aora-shape]").length).toBe(71);
+		expect(container.querySelectorAll("[data-bot-pet-body]").length).toBe(7);
+		// 4 style-less faces (orbs/hex/spark/punk) + 7 pet bodies + 71 aora shapes.
+		expect(container.querySelectorAll("[data-bot-face-id]").length).toBe(4);
+		expect(container.querySelectorAll(".gui-bot-look-flat [role='radio']").length).toBe(82);
 	});
 
-	it("offers the r22 companion bodies once the pet family is selected", async () => {
+	it("offers the r22 companion bodies in the flat grid", async () => {
 		const picked: string[] = [];
 		const container = await mount(
 			<BotAppearancePicker
@@ -132,7 +136,7 @@ describe("BotAppearancePicker", () => {
 				onRandom={() => {}}
 			/>,
 		);
-		const pet = container.querySelector<HTMLElement>('[data-bot-face-id="pet"] .gui-avatar-pet');
+		const pet = container.querySelector<HTMLElement>('[data-bot-pet-body="sphere"] .gui-avatar-pet');
 		expect(pet).toBeTruthy();
 		const shell = pet?.style.getPropertyValue("--gui-pet-shell-b") ?? "";
 		expect(shell).toMatch(/^oklch\(/);
@@ -237,7 +241,7 @@ describe("BotAppearancePicker", () => {
 		expect(container.querySelector("[data-bot-tint].gui-bot-color--active") === null).toBe(true);
 		const shellBefore =
 			container
-				.querySelector<HTMLElement>('[data-bot-face-id="pet"] .gui-avatar-pet')
+				.querySelector<HTMLElement>('[data-bot-pet-body="sphere"] .gui-avatar-pet')
 				?.style.getPropertyValue("--gui-pet-shell-b") ?? "";
 		expect(shellBefore).toMatch(/^oklch\(/);
 		const hueBefore = Number(/([\d.]+)deg/.exec(shellBefore)?.[1]);
@@ -255,7 +259,7 @@ describe("BotAppearancePicker", () => {
 		await flush(2);
 		const shell =
 			container
-				.querySelector<HTMLElement>('[data-bot-face-id="pet"] .gui-avatar-pet')
+				.querySelector<HTMLElement>('[data-bot-pet-body="sphere"] .gui-avatar-pet')
 				?.style.getPropertyValue("--gui-pet-shell-b") ?? "";
 		const hue = Number(/([\d.]+)deg/.exec(shell)?.[1]);
 		// Jade #44b782 is green (~150°), still far from champagne gold.
