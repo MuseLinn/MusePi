@@ -586,14 +586,21 @@ export const SETTINGS_SCHEMA = {
 		},
 	},
 	"bots.codeMode": {
-		type: "boolean",
-		default: false,
+		type: "enum",
+		values: ["off", "hybrid", "script", "code-only"] as const,
+		default: "off",
 		ui: {
 			tab: "model",
 			group: "Bots",
 			label: "Bot code mode (default)",
 			description:
-				"Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.",
+				"Default code-mode tier for bots that do not pin their own: off = bot-lane denylist applies; hybrid = full coding toolset plus the run_code script channel; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. Legacy boolean values migrate true→hybrid, false→off.",
+			options: [
+				{ value: "off", label: "Off" },
+				{ value: "hybrid", label: "Hybrid" },
+				{ value: "script", label: "Script" },
+				{ value: "code-only", label: "Code only" },
+			],
 		},
 	},
 	"advisor.enabled": {

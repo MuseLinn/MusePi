@@ -1406,6 +1406,9 @@ describe("BotSettingsDialog", () => {
 			t("agents.botsFieldModel"),
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
+			// Code mode is the lane-policy exception, shown to existing bots
+			// only (creation asks identity, not restrictions).
+			t("agents.botCodeModeSection"),
 			t("agents.botsPersona"),
 			// What the bot remembers: the reference's Memory panel, read-only
 			// because the bot is the writer.
@@ -1591,6 +1594,126 @@ describe("BotSettingsDialog", () => {
 		);
 		expect(cancel?.classList.contains("gui-btn")).toBe(true);
 		expect(cancel?.classList.contains("gui-btn-primary")).toBe(false);
+	});
+
+	it("code mode echoes an absent pin as Default (follow the global)", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return fullIdentity({ id: "marvin" });
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
+			</PromptProvider>,
+		);
+		const seg = document.querySelector<HTMLElement>(".gui-bot-settings-row .gui-seg")!;
+		const checked = [...seg.querySelectorAll<HTMLElement>(".gui-seg-item")].filter(
+			b => b.getAttribute("aria-checked") === "true",
+		);
+		expect(checked.map(b => b.textContent?.trim())).toEqual([t("agents.botCodeModeDefault")]);
+	});
+
+	it("code mode writes an explicit false when Off is picked from no pin", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return fullIdentity({ id: "marvin" });
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
+			</PromptProvider>,
+		);
+		const seg = document.querySelector<HTMLElement>(".gui-bot-settings-row .gui-seg")!;
+		const pickOff = [...seg.querySelectorAll<HTMLElement>(".gui-seg-item")].find(
+			b => b.textContent?.trim() === t("agents.botCodeModeOff"),
+		)!;
+		await click(pickOff);
+		await flush(4);
+		// 分段点击后脏状态必须亮起确认钮，否则再长的等待也点不动 Save。
+		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+			button => button.textContent?.trim() === t("settings.confirm"),
+		)!;
+		expect((save as HTMLButtonElement).disabled).toBe(false);
+		await click(save);
+		await flush(6);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert).toBeTruthy();
+		// 无 pin 时选「关闭」必须写显式 false（对冲全局开启），不是删字段。
+		expect((upsert!.params as Record<string, unknown>).codeMode).toBe(false);
+	});
+
+	it("code mode echoes a stored off pin as Off, not Default", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return fullIdentity({ id: "marvin", codeMode: false });
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "marvin", codeMode: false })}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		const seg = document.querySelector<HTMLElement>(".gui-bot-settings-row .gui-seg")!;
+		const checked = [...seg.querySelectorAll<HTMLElement>(".gui-seg-item")].filter(
+			b => b.getAttribute("aria-checked") === "true",
+		);
+		expect(checked.map(b => b.textContent?.trim())).toEqual([t("agents.botCodeModeOff")]);
+	});
+
+	it("code mode back to following the global clears the pin", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return fullIdentity({ id: "marvin", codeMode: true });
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "marvin", codeMode: true })}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		const seg = document.querySelector<HTMLElement>(".gui-bot-settings-row .gui-seg")!;
+		expect(seg !== null).toBe(true);
+		const pickDefault = [...seg.querySelectorAll<HTMLElement>(".gui-seg-item")].find(
+			b => b.textContent?.trim() === t("agents.botCodeModeDefault"),
+		)!;
+		await click(pickDefault);
+		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+			button => button.textContent?.trim() === t("settings.confirm"),
+		)!;
+		await click(save);
+		await flush(6);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert).toBeTruthy();
+		// 跟随=删 pin：upsert 的 params 里没有 codeMode（store 读回即 undefined）。
+		expect(Object.hasOwn(upsert!.params, "codeMode")).toBe(false);
 	});
 });
 

@@ -38,7 +38,7 @@
 
 import type { Settings } from "../config/settings";
 import type { SettingPath } from "../config/settings-schema";
-import type { BotIdentity, BotPermission } from "./store";
+import { type BotCodeMode, type BotIdentity, type BotPermission, parseBotCodeMode } from "./store";
 
 /**
  * Built-in tools a bot session never offers.
@@ -87,17 +87,26 @@ export const BOT_DENIED_TOOL_NAMES: readonly string[] = [
  */
 /**
  * Whether a bot session runs in code mode (DS-Bot parity): the identity's own
- * pin wins; absent, the global `bots.codeMode` default decides (off when
- * unset). Code mode lifts exactly the lane restrictions this module exists to
- * impose — the denied coding tools and the advisor lock — and nothing else:
- * memory still resolves to the identity-scoped store.
+ * pin wins; absent, the global `bots.codeMode` default decides ("off" when
+ * unset). Returns the mode tier, not a boolean: every non-off tier (hybrid /
+ * script / code-only) lifts exactly the lane restrictions this module exists
+ * to impose — the denied coding tools and the advisor lock — and nothing
+ * else: memory still resolves to the identity-scoped store. Legacy boolean
+ * values (identity files or settings written before the enum) parse through
+ * the same migration rule as the store (`true` → hybrid, `false` → off).
  */
-export function resolveBotCodeMode(identity: Pick<BotIdentity, "codeMode">, inherited: Pick<Settings, "get">): boolean {
-	return identity.codeMode ?? inherited.get("bots.codeMode") === true;
+export function resolveBotCodeMode(
+	identity: Pick<BotIdentity, "codeMode">,
+	inherited: Pick<Settings, "get">,
+): BotCodeMode {
+	return parseBotCodeMode(identity.codeMode) ?? parseBotCodeMode(inherited.get("bots.codeMode")) ?? "off";
 }
 
-export function botLaneSettings(inherited: Pick<Settings, "get">, codeModeOn = false): Array<[SettingPath, unknown]> {
-	if (codeModeOn) {
+export function botLaneSettings(
+	inherited: Pick<Settings, "get">,
+	codeMode: BotCodeMode = "off",
+): Array<[SettingPath, unknown]> {
+	if (codeMode !== "off") {
 		// Full coding toolset (the person's own tools.disabled still applies
 		// through the normal settings path — we just add nothing to it), and
 		// the inherited advisor setting stands.

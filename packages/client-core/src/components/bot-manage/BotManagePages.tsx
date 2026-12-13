@@ -30,7 +30,10 @@ export type BotManageIdentity = {
 	model?: string;
 	preset?: string;
 	workspace?: string;
-	codeMode?: boolean;
+	// Legacy boolean (`true` migrated daemon-side to "hybrid") plus the
+	// code-mode tier enum; the five-tier editor is a later batch — display
+	// maps every non-off tier to "on" for now.
+	codeMode?: boolean | "off" | "hybrid" | "script" | "code-only";
 	pinned?: boolean;
 	main?: boolean;
 	hidden?: boolean;
@@ -892,7 +895,13 @@ export function BotManagePages({
 						<select
 							className="bm-input bm-select"
 							data-bot-code-mode=""
-							value={bot.codeMode === undefined ? "default" : bot.codeMode ? "on" : "off"}
+							value={
+								bot.codeMode === undefined || bot.codeMode === false || bot.codeMode === "off"
+									? bot.codeMode === undefined
+										? "default"
+										: "off"
+									: "on"
+							}
 							disabled={readOnly}
 							aria-label={t("agents.botCodeModeSection")}
 							onChange={event =>

@@ -1,5 +1,6 @@
 import { t } from "@musepi/client-core";
 import { orderedWeekdayKeys, weekStartIndex } from "@musepi/client-core/src/lib/appearance";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useState } from "react";
 
@@ -201,7 +202,7 @@ export function TaskCalendarView({
 					onClick={() => setCursor(new Date(year, month - 1, 1))}
 					aria-label={t("settings.previousMonth")}
 				>
-					‹
+					<Icon name="arrow-left-s" className="h-4 w-4" />
 				</button>
 				<span className="gui-taskcal-title">{t("settings.taskCalendarMonth", { year, month: month + 1 })}</span>
 				<button
@@ -210,7 +211,7 @@ export function TaskCalendarView({
 					onClick={() => setCursor(new Date(year, month + 1, 1))}
 					aria-label={t("settings.nextMonth")}
 				>
-					›
+					<Icon name="arrow-right-s" className="h-4 w-4" />
 				</button>
 			</div>
 			{tasks.length === 0 && <p className="gui-taskcal-empty">{t("settings.taskCalendarEmpty")}</p>}
@@ -300,7 +301,11 @@ export function TaskBoardView({
 											title={task.enabled ? t("settings.boardPause") : t("settings.boardResume")}
 											aria-label={task.enabled ? t("settings.boardPause") : t("settings.boardResume")}
 										>
-											{task.enabled ? "⏸" : "▶"}
+											{task.enabled ? (
+												<Icon name="pause" className="h-3.5 w-3.5" />
+											) : (
+												<Icon name="play" className="h-3.5 w-3.5" />
+											)}
 										</button>
 										<button
 											type="button"
@@ -308,7 +313,7 @@ export function TaskBoardView({
 											title={t("settings.boardDelete")}
 											aria-label={t("settings.boardDelete")}
 										>
-											🗑
+											<Icon name="delete-bin" className="h-3.5 w-3.5" />
 										</button>
 									</div>
 								</div>
@@ -391,7 +396,7 @@ export function TaskRunsView({
 								title={t("settings.scheduledOpenSession")}
 								onClick={() => onOpenSession(run.sessionId!)}
 							>
-								↗
+								<Icon name="external-link" className="h-4 w-4" />
 							</button>
 						)}
 					</div>

@@ -545,6 +545,9 @@
 }
 
 .gui-taskcal-nav {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	width: 28px;
 	height: 28px;
 	border: none;
@@ -626,11 +629,11 @@
 }
 
 .gui-taskcal-dots--done .gui-taskcal-dot {
-	background: #34d399;
+	background: var(--color-ok);
 }
 
 .gui-taskcal-dots--fail .gui-taskcal-dot {
-	background: #f87171;
+	background: var(--color-danger);
 }
 
 .gui-taskcal-more {
@@ -712,7 +715,7 @@
 }
 
 .gui-taskboard-col--fail .gui-taskboard-col-head {
-	color: #f87171;
+	color: var(--color-danger);
 }
 
 .gui-taskboard-col-head {
@@ -804,7 +807,7 @@
 .gui-taskboard-card-err {
 	display: block;
 	font-size: 11px;
-	color: #f87171;
+	color: var(--color-danger);
 	margin-top: 3px;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -818,6 +821,9 @@
 }
 
 .gui-taskboard-card-actions button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	width: 26px;
 	height: 24px;
 	border: 1px solid color-mix(in oklab, var(--color-border) 50%, transparent);
@@ -935,17 +941,18 @@
 .gui-task-templates {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-	gap: 10px;
+	gap: var(--space-3);
 	width: 100%;
 	max-width: 920px;
-	margin-top: 22px;
+	margin-top: var(--space-6);
 	text-align: left;
 }
 
 .gui-task-template {
 	display: flex;
-	flex-direction: column;
-	gap: 5px;
+	flex-direction: row;
+	align-items: flex-start;
+	gap: 10px;
 	padding: 14px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
@@ -958,6 +965,25 @@
 
 .gui-task-template:hover {
 	border-color: var(--border-strong);
+}
+
+.gui-task-template-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text-muted);
+}
+
+.gui-task-template-body {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
 }
 
 .gui-task-template-name {

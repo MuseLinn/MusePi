@@ -214,7 +214,8 @@ export const agents = {
 	"agents.botAboutPlaceholder": "这个 Bot 负责什么…",
 	"agents.botSettingsProfile": "资料",
 	"agents.botCodeModeSection": "代码模式",
-	"agents.botCodeModeDesc": "跟随配置默认设置（未启用时关闭）。",
+	"agents.botCodeModeDesc":
+		"开启后，这个 bot 自己跑时不再受 lane 名单限制：goal/task/workflow/send_message 等六个工具与 advisor 的强制关闭都会放开，就像普通编码会话一样用完整工作台工具面。这不是在脚本里编排工具调用。选「默认」则跟随全局配置（未启用时关闭）；「关闭」是固定关，即使全局开启也不跟随。",
 	"agents.botCodeModeDefault": "默认",
 	"agents.botCodeModeOn": "开启",
 	"agents.botCodeModeOff": "关闭",
