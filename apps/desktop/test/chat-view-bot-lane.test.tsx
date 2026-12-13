@@ -1,5 +1,6 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
+import { t } from "@musepi/client-core";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { ChatView, resolveMessageLayout } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
@@ -73,7 +74,11 @@ async function render(
 		settings?: Record<string, unknown>;
 		opening?: { ok: true; started: boolean } | "throw";
 	} = {},
-): Promise<{ html: string; openingCalls: Array<Record<string, unknown>> }> {
+): Promise<{
+	html: string;
+	openingCalls: Array<Record<string, unknown>>;
+	assistantActionTitles: string[];
+}> {
 	const openingCalls: Array<Record<string, unknown>> = [];
 	const rpc = {
 		request: async (method: string, params?: Record<string, unknown>) => {
@@ -137,10 +142,13 @@ async function render(
 		for (let index = 0; index < 6; index++) await Bun.sleep(10);
 	});
 	const html = host.innerHTML;
+	const assistantActionTitles = [
+		...host.querySelectorAll<HTMLElement>(".tr-row--assistant .tr-action, .tr-row--assistant .tr-bot-react"),
+	].map(b => b.title || b.getAttribute("aria-label") || "");
 	await act(async () => root.unmount());
 	host.remove();
 	store.dispose();
-	return { html, openingCalls };
+	return { html, openingCalls, assistantActionTitles };
 }
 
 describe("ChatView lane", () => {
@@ -287,5 +295,43 @@ describe("message layout fallback chain", () => {
 
 		const botDefault = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
 		expect(botDefault.html).toContain('data-message-layout="bubble"');
+	});
+});
+
+describe("botChat wiring (all hosts share ChatView)", () => {
+	it("bot and room lanes get the reaction button, workbench does not", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
+		expect(bot.html).toContain("data-bot-reaction-button");
+
+		const group = await render({ id: "group", name: "Room", ownerId: "room-1" });
+		expect(group.html).toContain("data-bot-reaction-button");
+
+		const coder = await render({ id: "coder" });
+		expect(coder.html).not.toContain("data-bot-reaction-button");
+	});
+
+	it("bot lane hides fork/edit/retry/revert and keeps quote primary; workbench keeps them", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
+		const titles = bot.assistantActionTitles.join(" | ");
+		expect(titles).toContain(t("settings.botReact"));
+		expect(titles).toContain(t("settings.quoteReply"));
+		expect(titles).not.toContain(t("settings.retry"));
+		expect(titles).not.toContain(t("settings.editResend"));
+		expect(titles).not.toContain(t("general.forkSessionMessage"));
+		expect(titles).not.toContain(t("general.revertMessage"));
+
+		const coder = await render({ id: "coder" });
+		const coderTitles = coder.assistantActionTitles.join(" | ");
+		expect(coderTitles).toContain(t("settings.retry"));
+		expect(coderTitles).toContain(t("general.forkSessionMessage"));
+		expect(coderTitles).not.toContain(t("settings.botReact"));
+	});
+
+	it("bot rows show the timestamp outside the hover actions; workbench rows do not", async () => {
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
+		expect(bot.html).toContain("tr-bot-time");
+
+		const coder = await render({ id: "coder" });
+		expect(coder.html).not.toContain("tr-bot-time");
 	});
 });

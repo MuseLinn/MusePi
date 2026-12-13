@@ -318,12 +318,13 @@ export interface TranscriptProps {
 	/** Which lane this transcript belongs to (default `workbench`). The host
 	 *  knows the session's kind; the transcript does not. */
 	lane?: ToolLane;
-	/** Bot-chat treatment (set by the mobile shell only): rows answer like
-	 *  messages — emoji reactions beside the bubble, quote-reply primary,
-	 *  secondary actions under a "more" menu, and no branch/edit/retry/resend
-	 *  surgery. The transcript does not decide this itself; the host owns the
-	 *  lane fact and the surface, so desktop readings keep the full workbench
-	 *  action bar. */
+	/** Bot-chat treatment: rows answer like messages — emoji reactions beside
+	 *  the bubble, quote-reply primary, secondary actions under a "more"
+	 *  menu, no branch/edit/retry/resend surgery, and a permanently visible
+	 *  timestamp. The host owns the lane fact (ChatView derives it from the
+	 *  session's agentRole lane, so every shell — desktop, mobile, harmony
+	 *  web bundle — gets the same reading); the workbench keeps the full
+	 *  flat action bar. */
 	botChat?: boolean;
 	/** How messages are drawn: `bubble` (rounded surfaces) or `flat` (edge to
 	 *  edge in the column). Defaults to the workbench's flat reading. */
@@ -871,9 +872,10 @@ function Row({
 	const hasSecondaryActions = Boolean(
 		quoteText || (onSpeak && kind === "assistant") || (onSaveImage && kind === "assistant"),
 	);
+	const timeText = title ? new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
 	return (
 		<div
-			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}`}
+			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}${botChat ? " tr-row--botchat" : ""}`}
 			data-turn-start={turnStart ? "" : undefined}
 			data-turn-start-ts={turnStart ? title : undefined}
 		>
@@ -885,11 +887,7 @@ function Row({
 			</div>
 			{(onQuote || onEdit || onRetry || onRevert || onSpeak || onSaveImage || quoteText) && kind !== "marker" && (
 				<div className="tr-actions">
-					{title && (
-						<span className="tr-action-time">
-							{new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-						</span>
-					)}
+					{!botChat && timeText && <span className="tr-action-time">{timeText}</span>}
 					{!botChat && onRevert && kind === "user" && id && (
 						<button
 							type="button"
@@ -1099,6 +1097,10 @@ function Row({
 					)}
 				</div>
 			)}
+			{/* Bot-chat timestamp: permanently visible below the body (outside
+			 * the hover-only action row) — a room conversation's chronology is
+			 * part of reading it, so it never waits for hover. */}
+			{botChat && timeText && <span className="tr-bot-time">{timeText}</span>}
 		</div>
 	);
 }
