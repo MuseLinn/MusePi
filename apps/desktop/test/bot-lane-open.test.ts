@@ -97,6 +97,25 @@ describe("interface follows the conversation", () => {
 		expect(selectedSessionLaneKind({ selectedId: null, roleId: undefined, metaKnown: false })).toBe("unknown");
 	});
 
+	it("reads a seeded lane before the row lands, and the row wins once known", () => {
+		// The opener that minted the session knows its lane synchronously
+		// (seedAgentRole); the shell must not wait for the list row to
+		// learn it — that wait is the workbench flash on a bot open.
+		expect(
+			selectedSessionLaneKind({ selectedId: "s1", roleId: undefined, metaKnown: false, seedRoleId: "bot" }),
+		).toBe("lane");
+		expect(
+			selectedSessionLaneKind({ selectedId: "s1", roleId: undefined, metaKnown: false, seedRoleId: "group" }),
+		).toBe("lane");
+		expect(
+			selectedSessionLaneKind({ selectedId: "s1", roleId: undefined, metaKnown: false, seedRoleId: "coder" }),
+		).toBe("unknown");
+		// The published row is authoritative over the seed.
+		expect(selectedSessionLaneKind({ selectedId: "s1", roleId: "coder", metaKnown: true, seedRoleId: "bot" })).toBe(
+			"coder",
+		);
+	});
+
 	it("syncs a lane chat opened from anywhere into the bot interface", () => {
 		const base = { kind: "lane" as const, destinationId: null, laneRegistered: true, blocked: false };
 		expect(destinationForSelectedSession(base)).toBe("bot");

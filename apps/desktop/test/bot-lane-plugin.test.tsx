@@ -5,6 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { t } from "@musepi/client-core";
 import { dismissActionToast, getToasts } from "@musepi/client-core/src/lib/action-toast";
+import { peekAgentRoleSeed } from "@musepi/client-core/src/lib/agent-role";
 import { identityFromImport } from "@musepi/client-core/src/lib/bot-identity";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { type BotChoiceOption, BotChoicePicker } from "@musepi/client-ui-agents/src/client/model-picker";
@@ -1014,6 +1015,18 @@ describe("BotLanePanel main bot landing", () => {
 		expect(tiles.map(tile => tile.dataset.botId)).toEqual(["chief"]);
 		// The row list is what is left; a main bot must not also be a row.
 		expect(container.querySelector(".gui-side-panel-section [data-bot-id='chief']") === null).toBe(true);
+	});
+});
+
+describe("bot chat role seeding", () => {
+	it("startBotChat seeds the bot lane before the shell switches sessions", async () => {
+		// The panel's open/create doors mint the session themselves; without
+		// the seed the first frame reads the coder fallback (workbench
+		// chrome) until the session.list row lands.
+		const rpc = { request: async () => ({ sessionId: "s-seed-1" }) };
+		const sessionId = await startBotChat(rpc as never, "bot-1");
+		expect(sessionId).toBe("s-seed-1");
+		expect(peekAgentRoleSeed("s-seed-1")).toEqual({ id: "bot", ownerId: "bot-1" });
 	});
 });
 
