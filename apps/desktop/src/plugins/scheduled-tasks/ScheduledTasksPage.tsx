@@ -87,6 +87,17 @@ const EMPTY_TASK: CronTask = {
 	state: { createdAt: 0 },
 };
 
+/** An editable copy of a task for the editor. `schedule` is shallow-copied
+ *  and its arrays cloned, so typing in the form never writes through to the
+ *  source — the starter templates are module constants, and a shared
+ *  `times`/`weekdays` array would leak one open into the next. */
+function seedTask(task: CronTask): CronTask {
+	const schedule: CronSchedule = { ...task.schedule };
+	if (task.schedule.times) schedule.times = [...task.schedule.times];
+	if (task.schedule.weekdays) schedule.weekdays = [...task.schedule.weekdays];
+	return { ...task, schedule };
+}
+
 interface CronRun {
 	id: string;
 	taskId: string;
@@ -975,11 +986,22 @@ function CronEditor({
 	onCancel(): void;
 	onSave(task: CronTask): void;
 }): ReactNode {
-	const [draft, setDraft] = useState<CronTask>(() => ({
-		...task,
-		schedule: { ...task.schedule, times: task.schedule.times ? [...task.schedule.times] : undefined },
-	}));
+	const [draft, setDraft] = useState<CronTask>(() => seedTask(task));
 	const [models, setModels] = useState<Array<{ id: string; provider: string; name?: string }>>([]);
+	// DialogFrame stays mounted so it can play its exit animation, so this
+	// editor outlives a close and its `useState` seed only runs once. Every
+	// open hands in a NEW task object (a template, a fresh draft, an edit
+	// copy); without re-seeding, the second open — and the very first template
+	// card — shows whatever the form held before. That is the "clicking a
+	// template opens unrelated content" report. Seed whenever a new identity
+	// arrives while open; a re-render of the SAME object (poll, list update)
+	// keeps the reader's in-progress typing.
+	const seededTask = useRef<CronTask | null>(null);
+	useEffect(() => {
+		if (!open || seededTask.current === task) return;
+		seededTask.current = task;
+		setDraft(seedTask(task));
+	}, [open, task]);
 	const [cronPreview, setCronPreview] = useState<string[]>([]);
 	const patch = (p: Partial<CronTask>): void => setDraft(prev => ({ ...prev, ...p }));
 	const patchSchedule = (p: Partial<CronSchedule>): void =>
