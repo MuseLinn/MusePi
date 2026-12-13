@@ -262,6 +262,40 @@ function markSeen(
 	}
 }
 
+/**
+ * The delete confirm's consequence lines, built from what deleting THIS bot
+ * actually removes (the daemon's whole-footprint teardown): identity, every
+ * owned conversation, memory and routines, the avatar asset when it has a
+ * photo face, and its workspace — kept files named when the folder is the
+ * person's own explicit path, removed when it is the daemon-assigned one.
+ * A private bot's conversations are deleted too: privacy here is a
+ * reachability flag, not a retention promise, so nothing is archived.
+ * `sessionCount` is the exact owned-session count when the caller read it;
+ * null (or 0) lists the surface by name rather than inventing a number.
+ */
+export function deleteConsequenceLines(
+	bot: Pick<BotRow, "workspace" | "private">,
+	sessionCount: number | null,
+	hasPhoto: boolean,
+): string[] {
+	const lines = [
+		t("agents.botsDeleteConsequenceIdentity"),
+		sessionCount !== null && sessionCount > 0
+			? t("agents.botsDeleteConsequenceSessionsCount", { count: String(sessionCount) })
+			: t("agents.botsDeleteConsequenceSessions"),
+	];
+	if (bot.private === true) lines.push(t("agents.botsDeleteConsequencePrivate"));
+	lines.push(t("agents.botsDeleteConsequenceMemoryRoutines"));
+	if (hasPhoto) lines.push(t("agents.botsDeleteConsequenceAvatar"));
+	const workspace = bot.workspace?.trim();
+	lines.push(
+		workspace
+			? t("agents.botsDeleteConsequenceWorkspaceKept", { path: workspace })
+			: t("agents.botsDeleteConsequenceWorkspace"),
+	);
+	return lines;
+}
+
 /** The row's second line: what it is doing, else what it is for, else nothing
  *  to say yet. */
 export function rowSubtitle(bot: Pick<BotRow, "activity" | "purpose">): string {
@@ -1193,10 +1227,12 @@ export default function BotLanePanel({
 	/**
 	 * Delete a bot, after asking.
 	 *
-	 * The confirm names what survives: the workspace is left alone, because a bot
-	 * may work in one of the person's own folders and deleting it is not a
-	 * "remove the files" verb. The main bot is refused here rather than only in
-	 * the menu that hides the action, so the rule holds for any caller.
+	 * The confirm lists what this bot's delete actually removes (see
+	 * {@link deleteConsequenceLines}): an explicit workspace folder — possibly
+	 * the person's own project — is kept and named as kept, while the
+	 * daemon-assigned one goes with the bot. The main bot is refused here
+	 * rather than only in the menu that hides the action, so the rule holds
+	 * for any caller.
 	 *
 	 * A refused delete (the host will not tear down a streaming session) leaves
 	 * the row in place and reports why; the row is removed only once the daemon
@@ -1209,30 +1245,52 @@ export default function BotLanePanel({
 				pushActionToast({ kind: "error", message: t("agents.botsDeleteMain") });
 				return;
 			}
+			// Read the bot's sessions before the confirm: the count makes the
+			// consequence list exact, and the rows still name the chat tab to
+			// close after teardown (bot.delete removes them daemon-side).
+			// A list failure must not block delete; the list then names the
+			// surface without a count.
+			let sessionRows: Array<{
+				id: string;
+				owner?: { kind?: string; id?: string };
+				agentRole?: { id?: string; ownerId?: string };
+			}> = [];
+			let sessionCount: number | null = null;
+			try {
+				const rows = await rpc.request<typeof sessionRows>("session.list");
+				sessionRows = Array.isArray(rows) ? rows : [];
+				sessionCount = sessionRows.filter(
+					row =>
+						(row.agentRole?.id === "bot" && row.agentRole.ownerId === target.id) ||
+						(row.owner?.kind === "bot" && row.owner.id === target.id),
+				).length;
+			} catch {
+				sessionRows = [];
+			}
+			const hasPhoto = target.avatar?.trim().split(":")[0] === "photo" || botPhotos[target.id] !== undefined;
+			const body = `${t("agents.botsDeleteConsequenceIntro")}\n${deleteConsequenceLines(
+				target,
+				sessionCount,
+				hasPhoto,
+			)
+				.map(line => `• ${line}`)
+				.join("\n")}`;
 			const ok = await confirm(t("agents.botsDeleteConfirm", { name: target.name }), t("agents.botsDelete"), {
 				destructive: true,
-				body: t("agents.botsDeleteBody"),
+				body,
 			});
 			if (!ok) return;
 			setBusy(true);
 			try {
-				// Capture the chat tab before teardown: bot.delete removes the
-				// session on the daemon, and session.list will no longer name it.
 				let sessionId: string | null = null;
-				try {
-					const rows =
-						await rpc.request<Array<{ id: string; agentRole?: { id?: string; ownerId?: string } }>>(
-							"session.list",
-						);
-					for (const row of Array.isArray(rows) ? rows : []) {
-						if (row.agentRole?.id === "bot" && row.agentRole.ownerId === target.id) {
-							sessionId = row.id;
-							break;
-						}
+				for (const row of sessionRows) {
+					if (
+						(row.agentRole?.id === "bot" && row.agentRole.ownerId === target.id) ||
+						(row.owner?.kind === "bot" && row.owner.id === target.id)
+					) {
+						sessionId = row.id;
+						break;
 					}
-				} catch {
-					// A list failure must not block delete; the tab may linger until
-					// the next refresh.
 				}
 				await deleteBot(rpc, target.id);
 				setBots(previous => previous?.filter(bot => bot.id !== target.id) ?? null);
@@ -1244,7 +1302,7 @@ export default function BotLanePanel({
 				setBusy(false);
 			}
 		},
-		[rpc, busy, confirm, selectedId, onCloseSession],
+		[rpc, busy, confirm, selectedId, onCloseSession, botPhotos],
 	);
 
 	/**

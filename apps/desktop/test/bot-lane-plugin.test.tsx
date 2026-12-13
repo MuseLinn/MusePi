@@ -1555,6 +1555,77 @@ describe("BotLanePanel delete and first run", () => {
 		// opening that menu must still offer no delete.
 		expect(container.querySelector("[data-bot-id='chief'] [data-bot-action='more']") !== null).toBe(true);
 		expect(container.querySelector(".gui-bot-row-main") !== null).toBe(true);
+		await click(container.querySelector<HTMLElement>("[data-bot-id='chief'] [data-bot-action='more']")!);
+		await flush(4);
+		expect(document.querySelector("[data-bot-action='menu-delete']") === null).toBe(true);
+	});
+
+	it("lists the actual consequences in the delete confirm (photo, kept workspace, session count)", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list"
+					? [fullIdentity({ id: "b", name: "B", avatar: "photo", workspace: "/tmp/b-work" })]
+					: method === "session.list"
+						? [
+								{ id: "session-b1", agentRole: { id: "bot", ownerId: "b", name: "B" } },
+								{ id: "session-b2", agentRole: { id: "bot", ownerId: "b", name: "B" } },
+								{ id: "session-x", agentRole: { id: "bot", ownerId: "other", name: "Other" } },
+							]
+						: { ok: true },
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} />
+			</PromptProvider>,
+		);
+		await chooseMenuAction(container, "b", "menu-delete");
+		const body = document.querySelector(".gui-dialog-body")?.textContent ?? "";
+		expect(body).toContain(t("agents.botsDeleteConsequenceIdentity"));
+		expect(body).toContain(t("agents.botsDeleteConsequenceSessionsCount", { count: "2" }));
+		expect(body).toContain(t("agents.botsDeleteConsequenceMemoryRoutines"));
+		expect(body).toContain(t("agents.botsDeleteConsequenceAvatar"));
+		expect(body).toContain(t("agents.botsDeleteConsequenceWorkspaceKept", { path: "/tmp/b-work" }));
+		expect(body).not.toContain(t("agents.botsDeleteConsequencePrivate"));
+		const cancel = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button => button.textContent?.trim() === t("settings.cancel"),
+		)!;
+		await click(cancel);
+		await flush(20);
+	});
+
+	it("notes on a private bot that its conversations are deleted too, nothing archived", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list"
+					? [
+							fullIdentity({
+								id: "vault",
+								name: "Vault",
+								private: true,
+								avatar: "punk:notes",
+								workspace: undefined,
+							}),
+						]
+					: method === "session.list"
+						? [{ id: "session-v", agentRole: { id: "bot", ownerId: "vault", name: "Vault" } }]
+						: { ok: true },
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} />
+			</PromptProvider>,
+		);
+		await chooseMenuAction(container, "vault", "menu-delete");
+		const body = document.querySelector(".gui-dialog-body")?.textContent ?? "";
+		expect(body).toContain(t("agents.botsDeleteConsequencePrivate"));
+		// No photo face and no explicit workspace: neither line is claimed.
+		expect(body).not.toContain(t("agents.botsDeleteConsequenceAvatar"));
+		expect(body).toContain(t("agents.botsDeleteConsequenceWorkspace"));
+		const cancel = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button => button.textContent?.trim() === t("settings.cancel"),
+		)!;
+		await click(cancel);
+		await flush(20);
 	});
 
 	it("points at the column's first run when the lane has no bots", async () => {
