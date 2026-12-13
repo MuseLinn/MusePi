@@ -813,7 +813,7 @@ export class DaemonServer {
 				botActivity: botId => this.#host.botActivity(botId),
 				onChanged: () => this.#services.get<EventService>("events").broadcastBotsChanged(),
 				onBotModelWritten: botId => {
-					void this.#host.refreshBotSessionModel(botId);
+					void this.#host.refreshBotSessionModel?.(botId);
 				},
 				ensureBotSession: async botId => (await this.#host.createSession({ botId })).sessionId,
 				startBotPart: botId => this.#host.startNewBotPart(botId, "manual"),
@@ -4578,11 +4578,6 @@ export class DaemonServer {
 				// reactivated session has no in-flight events, so there is no
 				// catch-up gap to fill here.
 				await this.#host.subscribe(p.sessionId, conn);
-				// A bot chat runs the identity's CURRENT model: re-apply before
-				// this turn so a panel-side switch (or any out-of-band identity
-				// write) takes effect on the very next message. No-op for
-				// non-bot sessions and when the model already matches.
-				await this.#host.refreshBotModelForSession(p.sessionId);
 				// Send idempotency: cancellation/retry on the same device must
 				// not append a second user message. The identity and fingerprint
 				// are persisted on the user message itself, so the map can be
@@ -4673,6 +4668,15 @@ export class DaemonServer {
 				// sends. The GUI passes the raw shortcut and the daemon is the
 				// single authority for the directive text.
 				const sendContent = p.deliverAs === "continue" ? manualContinuePrompt : content;
+				// A bot chat runs the identity's CURRENT model: re-apply only for
+				// a send that will actually dispatch — duplicate acks, conflicts
+				// and expired-attachment failures above have already returned or
+				// thrown, so the refresh can neither perturb the idempotency
+				// short-circuit nor mask a pre-dispatch failure. Optional-chained:
+				// partial session-host doubles without the bot-model surface skip
+				// it; the real host implements it and never throws (compare-and-
+				// apply, no-op for non-bot sessions and when already matching).
+				await this.#host.refreshBotModelForSession?.(p.sessionId);
 				this.#host.touch(p.sessionId);
 				// TUI parity: auto-generate the session title from the first
 				// user message (input-controller calls maybeStartTitleGeneration
