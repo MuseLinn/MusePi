@@ -99,6 +99,19 @@ async function open(shape: "linear" | "nested", turns = 3): Promise<void> {
 	if (page) await page.close().catch(() => {});
 	page = await browser.newPage();
 	await page.setViewport({ width: 1100, height: 800, deviceScaleFactor: 1 });
+	// Pin a desktop pointer environment. Headless Chrome's default media
+	// varies by host: with no pointing device attached (CI runners) it
+	// reports `(hover: none)` / `(pointer: coarse)`, and the touch block in
+	// gui-workspace.css then rightly keeps the action strip visible and
+	// clickable — the P1-4 hidden-state assertions read opacity "1" and a
+	// button hit there. That contract is a MOUSE contract (hover reveals,
+	// resting state intercepts nothing), so the fixture pins the desktop
+	// media instead of inheriting whatever the runner defaults to.
+	await page.emulate({
+		viewport: { width: 1100, height: 800, deviceScaleFactor: 1, isMobile: false, hasTouch: false },
+		userAgent:
+			"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+	});
 	pageErrors = [];
 	page.on("pageerror", (error: unknown) => pageErrors.push(String(error)));
 	await page.setContent(
