@@ -7342,6 +7342,7 @@ button.traj-error-note:hover {
 	 * the grid row and the whole page scrolls instead. */
 	min-height: 0;
 	overflow-y: auto;
+	overflow-x: clip;
 	overscroll-behavior: contain;
 	scrollbar-gutter: stable;
 }
