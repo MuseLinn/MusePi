@@ -643,6 +643,111 @@ describe("collab peer rpc: host extension distribution", () => {
 		});
 	});
 
+	it("projects extensions.list to the peer-safe surface (no control plane aboard)", async () => {
+		await withIsolatedRelay(async () => {
+			// The daemon's full payload shape: control-plane fields ride along
+			// with the compiled artifacts a peer mounts. The lane must strip
+			// every one of them (PR #58 review HIGH) while keeping the mount
+			// payload byte-identical.
+			const fullAnswer = {
+				extensions: [
+					{
+						id: "ext-a",
+						kind: "module",
+						name: "ext-a",
+						displayName: "Ext A",
+						state: "active",
+						path: "C:\\Users\\host\\.musepi\\extensions\\ext-a\\index.ts",
+						packagePath: "C:\\Users\\host\\.musepi\\extensions\\ext-a",
+						source: { provider: "fs", providerName: "fs", level: "user" },
+						config: [{ key: "apiKey", label: "API key" }],
+						configValues: { apiKey: "sk-secret-value" },
+						host: { configStorage: "settings" },
+						loadError: "boom at C:\\Users\\host\\secret\\index.ts:12",
+						banner: "file:///C:/Users/host/.musepi/ext-a/banner.svg",
+						icon: "file:///C:/Users/host/.musepi/ext-a/icon.png",
+					},
+				],
+				components: [
+					{
+						extensionId: "ext-a",
+						slot: "conversation.composer.dock",
+						label: "A dock",
+						order: 10,
+						code: "export default function ADock() { return null; }",
+						url: "http://127.0.0.1:4317/artifacts/ext-a.js",
+						css: ".a-dock { color: red; }",
+						cssUrl: "http://127.0.0.1:4317/artifacts/ext-a.css",
+						entryKinds: ["note"],
+						error: "compile failed at C:\\Users\\host\\ext-a\\index.ts",
+					},
+				],
+				toolViews: [
+					{
+						tool: "bash",
+						extensionId: "ext-a",
+						code: "export default {}",
+						error: "bad at D:\\secret\\view.ts",
+					},
+				],
+				statusBarSegments: [
+					{ id: "seg-1", label: "Seg", order: 1, extensionPath: "C:\\Users\\host\\ext-a\\index.ts" },
+				],
+				shell: { enabled: true, mode: "extended", webUrl: "http://127.0.0.1:4317/" },
+				version: "9:cafe",
+			};
+			const extHost = await hostWithExtensions({
+				listExtensions: async () => fullAnswer,
+				extensionSlots: async () => slotsAnswer,
+			});
+			try {
+				const peer = await joinAsPeer(extHost.link, "rpc-test");
+				peerCleanups.push(() => peer.close());
+				const res = await peer.rpc("extensions.list", { delivery: "url" });
+				expect(res.ok).toBe(true);
+				const data = res.data as {
+					extensions: Array<Record<string, unknown>>;
+					components: Array<Record<string, unknown>>;
+					toolViews: Array<Record<string, unknown>>;
+					statusBarSegments: Array<Record<string, unknown>>;
+					shell?: unknown;
+					version?: string;
+				};
+				// Control plane stripped…
+				expect(data.shell).toBeUndefined();
+				const row = data.extensions[0]!;
+				expect(row.path).toBeUndefined();
+				expect(row.packagePath).toBeUndefined();
+				expect(row.configValues).toBeUndefined();
+				expect(row.config).toBeUndefined();
+				expect(row.host).toBeUndefined();
+				expect(row.loadError).toBeUndefined();
+				expect(row.banner).toBeUndefined();
+				expect(row.icon).toBeUndefined();
+				expect(data.components[0]?.error).toBeUndefined();
+				expect(data.toolViews[0]?.error).toBeUndefined();
+				expect(data.statusBarSegments[0]?.extensionPath).toBeUndefined();
+				// …and no absolute host path survives anywhere in the payload.
+				const serialized = JSON.stringify(data);
+				expect(serialized).not.toContain("C:\\\\Users\\\\host");
+				expect(serialized).not.toContain("sk-secret-value");
+				expect(serialized).not.toContain("D:\\\\secret");
+				// …while the mount payload a peer actually consumes is intact.
+				expect(row.id).toBe("ext-a");
+				expect(row.displayName).toBe("Ext A");
+				expect(row.state).toBe("active");
+				const component = data.components[0]!;
+				expect(component.code).toContain("export default");
+				expect(component.url).toBe("http://127.0.0.1:4317/artifacts/ext-a.js");
+				expect(component.css).toContain(".a-dock");
+				expect(component.cssUrl).toContain("ext-a.css");
+				expect(data.version).toBe("9:cafe");
+			} finally {
+				await extHost.stop("projection test done");
+			}
+		});
+	});
+
 	it("drops extensions.list from a peer that never said hello", async () => {
 		await withIsolatedRelay(async () => {
 			const calls: string[] = [];

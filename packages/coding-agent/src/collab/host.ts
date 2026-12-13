@@ -197,8 +197,9 @@ export interface CollabWorkspaceContext {
 	runCronNow?(taskId: string): Promise<unknown>;
 	/**
 	 * The host's extension registry (`extensions.list`), forwarded from the
-	 * same service the daemon RPC serves, so a peer and the desktop read one
-	 * inventory. Read-only; absent on hosts with no extension service.
+	 * same service the daemon RPC serves — through the peer-safe projection
+	 * at dispatch (peerSafeExtensionsList), never the raw control-plane
+	 * payload. Read-only; absent on hosts with no extension service.
 	 */
 	listExtensions?(params: Record<string, unknown>): Promise<unknown>;
 	/** Read-only slot seat snapshot (`extensions.slots`): placement only, no code. */
@@ -212,6 +213,160 @@ export interface CollabApprovalProvider {
 	list(): ToolApprovalRequest[];
 	resolve(requestId: string, approved: boolean): boolean;
 	subscribe(listener: () => void): () => void;
+}
+
+/**
+ * Peer-safe projection of `extensions.list` — the ONE shape a collab peer
+ * (any hello-admitted share-link holder, read-only included) may receive.
+ *
+ * The daemon RPC serves the full control-plane payload; this lane must not.
+ * Kept, field-allowlisted per entry (a field added daemon-side later cannot
+ * reach a peer by accident — the same discipline as `extensions.slots`):
+ * - compiled artifact surfaces a peer actually mounts/renders: slot
+ *   `components` (code/css inline or artifact-origin url/cssUrl, entryKinds),
+ *   `toolViews`, `widgets`, `markdownBlocks`, `statusBarSegments`,
+ *   `scrollbarSkins`, `destinations`;
+ * - display metadata: projected extension rows (id/kind/name/display text/
+ *   icon/state/preset flags — never paths), `tabs`, `providers`, `presets`,
+ *   the slots contract, and `version`.
+ *
+ * Stripped, with reasons:
+ * - `shell` (enabled/mode/webUrl): daemon control-plane config plus the
+ *   served origin — no peer surface consumes it (PR #58 review HIGH).
+ * - per-extension `configValues` / `config` / `configErrors`: stored plugin
+ *   configuration values a read-only peer must never read.
+ * - absolute filesystem paths everywhere they hide: extension `path` /
+ *   `packagePath`, segment/skin `extensionPath`, compile `error` texts
+ *   (they embed host paths), `source`, `loadError`, `runtime`, `host`,
+ *   `components` (toggle descriptors), `resources`, banner/artwork `file:`
+ *   icon URIs (non-file icons — glyph/emoji/https — pass).
+ *
+ * Artifact `url`/`cssUrl` stay as served: they are the existing
+ * artifact-origin distribution URLs the peer fetches modules from, not
+ * filesystem paths. The dynamic-import mount itself is the established
+ * hybrid-mode design (peer holds the room key) — this projection removes
+ * the control plane around it, not the mount.
+ */
+const PEER_SAFE_EXTENSION_ROW_FIELDS = [
+	"id",
+	"kind",
+	"name",
+	"displayName",
+	"displayNameI18n",
+	"description",
+	"descriptionI18n",
+	"experimental",
+	"icon",
+	"presetOnly",
+	"packageName",
+	"listedByDefault",
+	"state",
+	"builtin",
+	"readonly",
+	"version",
+	"enabledInPresets",
+] as const;
+
+const PEER_SAFE_COMPONENT_FIELDS = [
+	"extensionId",
+	"slot",
+	"label",
+	"order",
+	"code",
+	"url",
+	"css",
+	"cssUrl",
+	"entryKinds",
+	"id",
+	"key",
+	"availability",
+	"icon",
+	"keywords",
+] as const;
+
+function peerSafePick(source: unknown, fields: readonly string[]): Record<string, unknown> | null {
+	if (!source || typeof source !== "object") return null;
+	const record = source as Record<string, unknown>;
+	const out: Record<string, unknown> = {};
+	for (const field of fields) {
+		if (record[field] !== undefined) out[field] = record[field];
+	}
+	// A file: artwork URI is an absolute host path in URL clothing.
+	if (typeof out.icon === "string" && out.icon.startsWith("file:")) delete out.icon;
+	return out;
+}
+
+function peerSafeProjectList<T>(items: unknown, fields: readonly string[]): T[] | undefined {
+	if (!Array.isArray(items)) return undefined;
+	return items
+		.map(item => peerSafePick(item, fields))
+		.filter((item): item is Record<string, unknown> => item !== null) as T[];
+}
+
+export function peerSafeExtensionsList(answer: unknown): unknown {
+	if (!answer || typeof answer !== "object") return answer;
+	const a = answer as Record<string, unknown>;
+	const out: Record<string, unknown> = {};
+	if (Array.isArray(a.extensions)) {
+		out.extensions = peerSafeProjectList(a.extensions, PEER_SAFE_EXTENSION_ROW_FIELDS);
+	}
+	if (Array.isArray(a.tabs)) out.tabs = peerSafeProjectList(a.tabs, ["id", "label", "enabled", "count"]);
+	if (Array.isArray(a.providers)) out.providers = peerSafeProjectList(a.providers, ["id", "displayName", "enabled"]);
+	if (a.version !== undefined) out.version = a.version;
+	if (Array.isArray(a.components)) out.components = peerSafeProjectList(a.components, PEER_SAFE_COMPONENT_FIELDS);
+	if (Array.isArray(a.toolViews)) {
+		out.toolViews = peerSafeProjectList(a.toolViews, [
+			"tool",
+			"extensionId",
+			"label",
+			"code",
+			"url",
+			"cssUrl",
+			"css",
+		]);
+	}
+	if (Array.isArray(a.widgets)) {
+		out.widgets = peerSafeProjectList(a.widgets, [
+			"type",
+			"label",
+			"description",
+			"fields",
+			"defaults",
+			"tone",
+			"code",
+		]);
+	}
+	if (Array.isArray(a.markdownBlocks)) {
+		out.markdownBlocks = peerSafeProjectList(a.markdownBlocks, ["kind", "label", "description", "code"]);
+	}
+	if (Array.isArray(a.statusBarSegments)) {
+		out.statusBarSegments = peerSafeProjectList(a.statusBarSegments, ["id", "label", "order", "renderKey"]);
+	}
+	if (Array.isArray(a.scrollbarSkins)) {
+		out.scrollbarSkins = peerSafeProjectList(a.scrollbarSkins, [
+			"id",
+			"displayName",
+			"base",
+			"colors",
+			"size",
+			"pacGlyph",
+		]);
+	}
+	if (Array.isArray(a.destinations)) {
+		out.destinations = peerSafeProjectList(a.destinations, [
+			"id",
+			"label",
+			"icon",
+			"morphIcon",
+			"panelId",
+			"keepsLane",
+			"order",
+		]);
+	}
+	if (a.presets !== undefined) out.presets = a.presets;
+	if (a.slots !== undefined) out.slots = a.slots;
+	// `shell` is deliberately absent: see the contract note above.
+	return out;
 }
 
 export class CollabHost {
@@ -1477,14 +1632,18 @@ export class CollabHost {
 			// so a read-only (no write token) peer may call them like board.list,
 			// but no mutating extensions.* method (setEnabled, remove, …) is
 			// forwarded — those stay daemon-RPC-only and fall through to the
-			// unknown-method error below. This adds no file or code-execution
-			// surface beyond the compiled components the host already serves its
-			// own renderer through extensions.list.
+			// unknown-method error below.
+			//
+			// `extensions.list` answers through the peer-safe projection
+			// (peerSafeExtensionsList): the peer receives the compiled artifact
+			// surfaces it mounts plus display metadata, never the daemon control
+			// plane (shell config, stored configValues, absolute paths) that the
+			// full payload carries. The daemon's own RPC keeps the full shape.
 			case "extensions.list": {
 				if (!this.#ctx.workspace?.listExtensions) {
 					throw new Error("extensions.list: workspace mode required");
 				}
-				return this.#ctx.workspace.listExtensions(p);
+				return peerSafeExtensionsList(await this.#ctx.workspace.listExtensions(p));
 			}
 			case "extensions.slots": {
 				if (!this.#ctx.workspace?.extensionSlots) {
