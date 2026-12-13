@@ -1,13 +1,13 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
-import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { ContextRing } from "@musepi/client-ui-composer/src/composer/ContextRing";
 import {
 	AutoCompactThresholdControl,
 	type CompactionThresholdView,
 } from "@musepi/client-ui-composer/src/composer/auto-compact-threshold";
+import { ContextRing } from "@musepi/client-ui-composer/src/composer/ContextRing";
 import { ContextUsageCard } from "@musepi/client-ui-composer/src/composer/context-dialog";
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 const mounted = new Set<Root>();
 

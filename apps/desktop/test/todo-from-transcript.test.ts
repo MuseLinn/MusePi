@@ -2,8 +2,8 @@
 // source wins, a failed `todo` call is skipped, and the panel's own edits
 // outrank the tool results they follow.
 import { describe, expect, test } from "bun:test";
-import type { SessionEntry } from "@musepi/pi-wire";
 import { todoPhasesFromEntries } from "@musepi/client-ui-composer/src/composer/todo-from-transcript";
+import type { SessionEntry } from "@musepi/pi-wire";
 
 function todoResult(phases: unknown, options: { isError?: boolean; toolName?: string } = {}): SessionEntry {
 	return {

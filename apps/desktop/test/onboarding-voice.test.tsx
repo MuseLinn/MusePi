@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
+import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import type { RpcClient } from "../src/lib/rpc";
 
 class FakeRpc {

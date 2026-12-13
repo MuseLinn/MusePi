@@ -8,13 +8,13 @@ import {
 	setLocale,
 	t,
 } from "@musepi/client-core";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { apply } from "../src/plugins/session-manager/index";
 import SessionManagerPage from "../src/plugins/session-manager/page";
 import type { SessionListRow, SessionMessage } from "../src/plugins/session-manager/types";
+import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
 
 type RpcRequest = (method: string, params?: unknown) => Promise<unknown>;
 

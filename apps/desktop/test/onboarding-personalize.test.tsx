@@ -1,11 +1,15 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
+import {
+	BUILTIN_AORA_ART_ID,
+	BUILTIN_VECTOR_ART_ID,
+	DEFAULT_SPRITE_ART_ID,
+} from "@musepi/client-core/src/lib/companion";
+import { COMPANION_DECOR_KEY } from "@musepi/client-core/src/lib/companion-decor";
+import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
-import { BUILTIN_AORA_ART_ID, BUILTIN_VECTOR_ART_ID, DEFAULT_SPRITE_ART_ID } from "@musepi/client-core/src/lib/companion";
-import { COMPANION_DECOR_KEY } from "@musepi/client-core/src/lib/companion-decor";
 
 let root: Root;
 let host: HTMLDivElement;

@@ -2,9 +2,9 @@ import "./happy-dom-shim";
 import { afterEach, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
 
 const roots = new Set<Root>();
 afterEach(async () => {

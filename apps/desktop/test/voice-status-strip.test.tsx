@@ -1,9 +1,13 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
+import {
+	DictationRunNotice,
+	VoiceButton,
+	VoiceStatusStrip,
+} from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { DictationRunNotice, VoiceButton, VoiceStatusStrip } from "@musepi/client-ui-composer/src/composer/action-buttons";
 
 const originalLocale = getLocaleSnapshot();
 const mounted: { host: HTMLElement; root: ReturnType<typeof createRoot> }[] = [];

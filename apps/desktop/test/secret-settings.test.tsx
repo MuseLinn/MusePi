@@ -1,12 +1,12 @@
 import "./happy-dom-shim"; // MUST be first: installs the DOM globals.
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { RpcClient } from "../src/lib/rpc";
 import { resolveActiveSection } from "../src/lib/settings-nav";
+import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
 import SecretsSettingsPage from "../src/plugins/ui-secrets/page";
 
 setLocale("zh-CN");

@@ -1,8 +1,8 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
-import type { RpcClient, StreamEvent } from "../src/lib/rpc";
 import { sanitizeForSpeech, speak, splitSpeakableSentences } from "@musepi/client-core/src/lib/voice";
+import type { RpcClient, StreamEvent } from "../src/lib/rpc";
 
 /**
  * Read-aloud contracts (2026-09-28, MeloTTS latency/pause pass):

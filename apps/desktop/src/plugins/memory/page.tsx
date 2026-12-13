@@ -1,10 +1,10 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
-import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

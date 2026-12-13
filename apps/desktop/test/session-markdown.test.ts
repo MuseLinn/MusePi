@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import type { SessionEntry } from "@musepi/pi-wire";
 import {
 	buildSessionMarkdown,
 	finalAssistantText,
@@ -7,6 +6,7 @@ import {
 	type MarkdownLabels,
 	markdownFileName,
 } from "@musepi/client-core/src/lib/session-markdown";
+import type { SessionEntry } from "@musepi/pi-wire";
 
 /**
  * Session → Markdown export.

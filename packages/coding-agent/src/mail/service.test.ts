@@ -372,7 +372,11 @@ describe("OAuth plumbing", () => {
 		const secrets = await readConnectorSecrets(`mail:${record.id}`, agentDir);
 		expect(secrets?.refreshToken).toBe("rt-2");
 		// Expire it again in the vault; ensureFresh on a re-read refreshes again.
-		await saveOAuthTokens(record.id, { accessToken: "at-fresh", refreshToken: "rt-2", expiresAt: Date.now() - 1000 }, agentDir);
+		await saveOAuthTokens(
+			record.id,
+			{ accessToken: "at-fresh", refreshToken: "rt-2", expiresAt: Date.now() - 1000 },
+			agentDir,
+		);
 		const again = await svc.ensureFresh(await resolveMailAccount(record, agentDir));
 		expect(again.auth.kind === "oauth" && again.auth.accessToken).toBe("at-fresh");
 		expect(refreshes).toBe(2);

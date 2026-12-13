@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
-import { act, type ReactNode, useState } from "react";
-import { createRoot } from "react-dom/client";
 import type { ComposerAttachment } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { useDraftPersistence } from "@musepi/client-ui-composer/src/composer/use-draft-persistence";
+import { act, type ReactNode, useState } from "react";
+import { createRoot } from "react-dom/client";
 
 /** Minimal host: the hook only needs text/attachments state and a session id. */
 function Harness({

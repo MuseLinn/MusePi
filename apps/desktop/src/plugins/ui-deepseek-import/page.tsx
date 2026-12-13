@@ -9,11 +9,11 @@
  */
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { SourceGlyph } from "@musepi/client-core/src/components/source-glyph";
 import { Check, TriangleAlert } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { SourceGlyph } from "@musepi/client-core/src/components/source-glyph";
 
 interface SlotProps {
 	rpc?: RpcClient | null;

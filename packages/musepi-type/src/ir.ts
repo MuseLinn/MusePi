@@ -740,7 +740,7 @@ function parseGeneric(src: string, resolve?: AliasResolver): IR | undefined {
 let isAssignable: (source: IR, target: IR) => boolean = () => false;
 
 /** Install the assignability comparator used by `Extract`/`Exclude`. */
-export function useAssignability(compare: (source: IR, target: IR) => boolean): void {
+export function registerAssignability(compare: (source: IR, target: IR) => boolean): void {
 	isAssignable = compare;
 }
 

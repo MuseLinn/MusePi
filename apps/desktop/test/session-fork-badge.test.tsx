@@ -1,10 +1,18 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
+import {
+	isUserFork,
+	reportSessionHover,
+	SessionHoverCard,
+} from "@musepi/client-ui-sidebar/src/client/SessionHoverCard";
+import {
+	SessionList,
+	type SessionListEntry,
+	type SessionListNode,
+} from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { isUserFork, reportSessionHover, SessionHoverCard } from "@musepi/client-ui-sidebar/src/client/SessionHoverCard";
-import { SessionList, type SessionListEntry, type SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 
 const mounted = new Set<Root>();
 

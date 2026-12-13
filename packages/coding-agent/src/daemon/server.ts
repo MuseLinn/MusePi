@@ -3874,7 +3874,7 @@ export class DaemonServer {
 				// oauth/api/custom union above missed the last three and told
 				// users with a working model that none was connected. The
 				// detail fields stay as the diagnostic breakdown.
-				const model: "ready" | "none" = registry !== null && registry.hasAnyAvailableModel() ? "ready" : "none";
+				const model: "ready" | "none" = registry?.hasAnyAvailableModel() ? "ready" : "none";
 				const { listModeIds, ensureModeTemplates } = await import("../presets/resolve");
 				const modesDir = this.#modesDir();
 				ensureModeTemplates(modesDir);

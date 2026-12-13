@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, expect, it, vi } from "bun:test";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 
 const roots = new Set<Root>();

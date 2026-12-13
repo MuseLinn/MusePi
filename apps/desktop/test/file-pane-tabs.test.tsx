@@ -1,7 +1,5 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import {
 	discardFilePreviewBuffer,
 	filePreviewBuffers,
@@ -10,6 +8,8 @@ import {
 	restoreFilePreviewBuffer,
 	stashFilePreviewBuffer,
 } from "@musepi/client-core/src/lib/file-workspace";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import * as monacoLsp from "../src/lib/monaco-lsp";
 import type { RpcClient } from "../src/lib/rpc";
 import { buildTree, FilePane, type WorkspaceEntry } from "../src/plugins/file-workspace/FilePane";

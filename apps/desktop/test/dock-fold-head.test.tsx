@@ -7,9 +7,9 @@ import "./happy-dom-shim";
  * header itself rather than once per card.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { FoldHead } from "@musepi/client-core/src/components/DockFold";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { FoldHead } from "@musepi/client-core/src/components/DockFold";
 
 const mounted = new Set<Root>();
 

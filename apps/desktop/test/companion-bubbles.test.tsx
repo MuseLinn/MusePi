@@ -1,9 +1,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { CompanionActivity, CompanionSessionCard } from "@musepi/client-core/src/lib/companion";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { CompanionBubbles as CompanionBubblesComponent } from "../src/companion-bubbles";
-import type { CompanionActivity, CompanionSessionCard } from "@musepi/client-core/src/lib/companion";
 import { defineGlobal } from "./define-global";
 
 type ActivityListener = (payload: CompanionActivity) => void;

@@ -9,10 +9,10 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, tLoose } from "@musepi/client-core";
+import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { SttHistoryEntry, SttHistoryListResponse } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
 
 const RETENTION_OPTIONS = [
 	{ value: "1", label: "1 day" },

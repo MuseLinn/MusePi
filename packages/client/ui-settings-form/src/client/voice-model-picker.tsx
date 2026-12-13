@@ -8,7 +8,6 @@
 import { t, tLoose } from "@musepi/client-core";
 import {
 	isSttDownloadEvent,
-	isTtsDownloadEvent,
 	type SttDownloadEvent,
 	type SttModelRow,
 	type SttModelStatusResponse,
@@ -17,16 +16,11 @@ import {
 	type TtsModelStatusResponse,
 } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "@musepi/client-ui-composer/src/i18n-voice";
 import type { RpcClient } from "@musepi/client-core";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
-import { sfxFor } from "@musepi/client-core/src/lib/sfx";
-import { getVoiceInputDevice, type VoiceActivity } from "@musepi/client-core/src/lib/voice";
-import { VoiceInputDevicePicker } from "@musepi/client-ui-composer/src/composer/VoiceInputDevicePicker";
 import { Icon } from "@musepi/client-ui-primitives";
-import { TriangleAlert as TriangleAlertIconData } from "lucide";
-import { MorphIcon } from "morphicons/react";
 
 /** Either wire download-event union — the picker normalizes both STT
  *  (percent + bytes + file label) and TTS (percent + stage label) ticks

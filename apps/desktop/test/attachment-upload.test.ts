@@ -1,6 +1,10 @@
 import "./happy-dom-shim";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { markSketchChip, nextSketchFileName, uploadAttachmentFiles } from "@musepi/client-ui-composer/src/composer/use-attachments";
+import {
+	markSketchChip,
+	nextSketchFileName,
+	uploadAttachmentFiles,
+} from "@musepi/client-ui-composer/src/composer/use-attachments";
 
 /**
  * `readFileAsBase64` goes through FileReader, which bun's test runtime does

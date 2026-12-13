@@ -6,9 +6,9 @@ import {
 	declaredProvide,
 	resolvePluginEntry,
 } from "../../../packages/coding-agent/src/extensibility/plugins/runtime/cordis-entry";
-import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
 import * as memoryPlugin from "../src/plugins/memory/index";
 import { apply } from "../src/plugins/memory/index";
+import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
 
 const previousLocale = getLocaleSnapshot();
 setLocale("zh-CN");

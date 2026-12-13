@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { MemoryModeChip, type SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryModeChip, type SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 
 let host: HTMLDivElement;
 let root: Root;

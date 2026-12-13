@@ -17,16 +17,7 @@
  * previews exactly what chat will look and sound like.
  */
 import { t, tLoose } from "@musepi/client-core";
-import {
-	isSttDownloadEvent,
-	isTtsDownloadEvent,
-	type SttDownloadEvent,
-	type SttModelRow,
-	type SttModelStatusResponse,
-	type TtsDownloadEvent,
-	type TtsModelRow,
-	type TtsModelStatusResponse,
-} from "@musepi/pi-wire";
+import { isTtsDownloadEvent } from "@musepi/pi-wire";
 import { TriangleAlert as TriangleAlertIconData, Volume2 as Volume2IconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -34,7 +25,6 @@ import "@musepi/client-ui-composer/src/i18n-voice";
 import type { RpcClient } from "@musepi/client-core";
 import { useAvatarPreference } from "@musepi/client-core/src/lib/avatar-preference";
 import { applyDictationPostprocess } from "@musepi/client-core/src/lib/dictation-postprocess";
-import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import {
 	createIncrementalSpeaker,
@@ -60,7 +50,6 @@ import {
 	SpeechModelPicker,
 	STT_COMPONENT_TIERS,
 	SttModelPickerCard,
-	TIER_META,
 	TTS_COMPONENT_TIERS,
 	TTS_TIER_META,
 } from "@musepi/client-ui-settings-form/src/client/voice-model-picker";

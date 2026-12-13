@@ -14,11 +14,11 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t, tLoose } from "@musepi/client-core";
+import { applyDictationPostprocess, parseWordReplacements } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { X as CloseIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { applyDictationPostprocess, parseWordReplacements } from "@musepi/client-core/src/lib/dictation-postprocess";
 
 interface PairRow {
 	id: number;

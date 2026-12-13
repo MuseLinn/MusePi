@@ -1,11 +1,11 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
 import { openExternalUrl } from "../../lib/electron";
-import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 
 /**
  * A device-grant sign-in.

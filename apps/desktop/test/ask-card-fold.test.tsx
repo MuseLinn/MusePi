@@ -4,9 +4,9 @@ import "./happy-dom-shim";
  * one-line header so a tall dialog does not cover the transcript.
  */
 import { describe, expect, it, vi } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { AskCard } from "@musepi/client-core/src/components/AskCard";
+import { renderToStaticMarkup } from "react-dom/server";
 
 function dialogAsk(overrides: Partial<AskRequest> = {}): AskRequest {
 	return {

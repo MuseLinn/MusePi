@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import type { RpcClient } from "../src/lib/rpc";
 
 /**

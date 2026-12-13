@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "bun:test";
-import { GlobalDictation } from "../electron/global-dictation.cjs";
 import { registerGlobalDictationTarget } from "@musepi/client-core/src/lib/global-dictation-target";
+import { GlobalDictation } from "../electron/global-dictation.cjs";
 
 function mainHarness() {
 	let externalStarts = 0;

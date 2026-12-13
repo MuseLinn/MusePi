@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
+import { SpeakerEnrollment } from "@musepi/client-ui-composer/src/composer/speaker-enrollment";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { SpeakerEnrollment } from "@musepi/client-ui-composer/src/composer/speaker-enrollment";
 import type { RpcClient } from "../src/lib/rpc";
 
 class FakeRpc {

@@ -1806,9 +1806,7 @@ export class SelectorController {
 			// are left untouched. The refresh runs in the background: the credential
 			// is already stored, and a slow discovery fetch must not hold the login
 			// dialog open after the user approved in the browser.
-			void this.ctx.session.modelRegistry
-				.refreshProvider(providerId, "online")
-				.catch(() => {});
+			void this.ctx.session.modelRegistry.refreshProvider(providerId, "online").catch(() => {});
 			const block = new TranscriptBlock();
 			// Name the account (and Anthropic organization) that was stored so a
 			// login that lands on an unintended account/subscription is visible

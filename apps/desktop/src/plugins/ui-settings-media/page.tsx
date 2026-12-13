@@ -15,11 +15,11 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t } from "@musepi/client-core";
+import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
+import { logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
 import { Reveal } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
-import { logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -27,8 +27,8 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 }
 
-import { Icon } from "@musepi/client-ui-primitives";
 import { useProviderCatalog, useProviderEvents } from "@musepi/client-core/src/lib/use-provider-catalog";
+import { Icon } from "@musepi/client-ui-primitives";
 
 interface MediaProviderEntry {
 	id: string;

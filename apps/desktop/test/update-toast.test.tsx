@@ -1,9 +1,9 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
+import type { UpdateCheckResult } from "@musepi/client-core/src/lib/electron";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { UpdateCheckResult } from "@musepi/client-core/src/lib/electron";
 
 /**
  * The update notice arrives over the Electron bridge; capture its callback

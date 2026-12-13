@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import type { SessionSummary } from "@musepi/pi-wire";
 import {
 	collectNeedsMe,
 	needsMeView,
@@ -7,6 +6,7 @@ import {
 	recapSentence,
 	splitApprovalPrompt,
 } from "@musepi/client-ui-sidebar/src/client/needs-me-card";
+import type { SessionSummary } from "@musepi/pi-wire";
 
 /**
  * 悬浮卡「需要你」区块的数据规则。

@@ -1,11 +1,11 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import { DONE_KEY } from "@musepi/client-core/src/lib/onboarding";
 import { SESSION_TABS_CHANGED_EVENT, SESSION_TABS_ENABLED_KEY } from "@musepi/client-core/src/lib/session-tabs";
+import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 let root: Root;
 let host: HTMLDivElement;

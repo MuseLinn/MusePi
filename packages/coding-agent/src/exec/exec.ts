@@ -9,11 +9,7 @@ import { ptree } from "@musepi/pi-utils";
 import type { ConfinedArgv, SandboxMode, SessionId } from "@musepi/sandbox";
 import { Settings } from "../config/settings";
 import { resolveApprovalMode } from "../tools/approval-mode";
-import {
-	ConfinementRequiredError,
-	needsConfinement,
-	resolveSandboxMode,
-} from "../tools/execution/confine";
+import { ConfinementRequiredError, needsConfinement, resolveSandboxMode } from "../tools/execution/confine";
 import { type ConfinementHost, confineArgv } from "../tools/execution/sandbox-provider";
 
 /**

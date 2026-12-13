@@ -5,11 +5,11 @@ import "./happy-dom-shim"; // MUST be first: component module graphs define HTML
 import "@lobehub/icons";
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { useSessionDesignSystem } from "@musepi/client-ui-composer/src/composer/use-session-design-system";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
-import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { RpcClient } from "../src/lib/rpc";
 import { setComposerDoc } from "./composer-test-utils";
 
