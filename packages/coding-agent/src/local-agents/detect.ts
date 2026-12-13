@@ -1,0 +1,237 @@
+/**
+ * Local-agent detection: find the executable, read its version, probe its
+ * sign-in state. Daemon-side only (the CLIs live on this machine).
+ *
+ * Three search paths, in order (dsbot `discover.js` parity):
+ * 1. the inherited PATH,
+ * 2. the login shell's PATH (a GUI-launched daemon inherits a stripped PATH;
+ *    the login shell rebuilds the user's real one),
+ * 3. well-known per-user install directories.
+ *
+ * Version probes reuse the connector CLI runner (`connectors/cli.ts`
+ * `runCliCommand`): argv tokenization, Windows `.cmd`/`.bat` shimming,
+ * timeout-kill and PATH handling are already solved there — this module
+ * never spawns bare. The 5 s probe budget and the output cap are enforced
+ * on top (the runner bounds time only; output is truncated here, and a
+ * truncated-to-empty tail never invents a version).
+ *
+ * Sign-in state is three-state: the credential file existing reads
+ * signed-in, its known location missing reads signed-out, and no known
+ * location (or an unresolvable home) reads unknown.
+ */
+
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { planSpawn } from "../connectors/cli";
+import type { LocalAgentEngine } from "./registry";
+
+/** Version-probe budget (dsbot discover discipline: 5 s, then kill). */
+export const VERSION_PROBE_TIMEOUT_MS = 5_000;
+/** Version-probe output cap in characters (matches the connector artifact cap order). */
+export const VERSION_OUTPUT_MAX_CHARS = 8_192;
+
+export type SignInState = boolean | null;
+
+export interface LocalAgentDetection {
+	id: string;
+	name: string;
+	kind: string;
+	/** Resolved executable path (absolute), when found. */
+	command?: string;
+	version?: string;
+	signedIn: SignInState;
+	/** Version probe failed or timed out (executable found, `--version` unusable). */
+	versionUnknown?: boolean;
+}
+
+export interface DetectDeps {
+	/** Inherited PATH string (defaults to process.env.PATH). */
+	pathEnv?: string;
+	/** Login-shell PATH, when resolvable on this platform. */
+	loginShellPath?: () => string | undefined;
+	homeDir?: string;
+	/** Executable existence+readability probe (tests inject a virtual FS). */
+	fileExists?: (candidate: string) => boolean;
+	/** Run the version probe; argv in, captured output out. */
+	runVersion?: (argv: readonly string[]) => Promise<{ stdout: string; stderr: string; ok: boolean }>;
+	platform?: NodeJS.Platform;
+}
+
+/** Split a PATH value into directories, dropping empties and duplicates. */
+export function splitPathDirs(value: string | undefined): string[] {
+	if (!value) return [];
+	const seen = new Set<string>();
+	const dirs: string[] = [];
+	for (const dir of value.split(path.delimiter)) {
+		if (!dir || seen.has(dir)) continue;
+		seen.add(dir);
+		dirs.push(dir);
+	}
+	return dirs;
+}
+
+/** Per-user install directories a GUI-launched daemon's PATH often misses. */
+export function commonInstallDirs(homeDir: string, platform: NodeJS.Platform): string[] {
+	const dirs = [
+		path.join(homeDir, ".local", "bin"),
+		path.join(homeDir, ".cargo", "bin"),
+		path.join(homeDir, ".bun", "bin"),
+	];
+	if (platform === "darwin") {
+		dirs.push("/opt/homebrew/bin", "/usr/local/bin", path.join(homeDir, ".volta", "bin"));
+	} else if (platform === "win32") {
+		const localAppData = process.env["LOCALAPPDATA"] ?? path.join(homeDir, "AppData", "Local");
+		dirs.push(
+			path.join(localAppData, "Programs"),
+			path.join(localAppData, "Microsoft", "WindowsApps"),
+			path.join(homeDir, "scoop", "shims"),
+		);
+	} else {
+		dirs.push(path.join(homeDir, ".volta", "bin"), "/usr/local/bin");
+	}
+	return dirs;
+}
+
+function defaultFileExists(candidate: string): boolean {
+	try {
+		return fs.statSync(candidate).isFile();
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Resolve `command` to an absolute executable path across the three search
+ * paths, or undefined. A command already carrying a separator is treated as
+ * a direct path and only accepted when that file exists.
+ */
+export function findExecutable(command: string, deps: DetectDeps = {}): string | undefined {
+	const fileExists = deps.fileExists ?? defaultFileExists;
+	const platform = deps.platform ?? process.platform;
+	if (/[/\\]/.test(command)) {
+		const direct = path.isAbsolute(command) ? command : path.resolve(command);
+		return fileExists(direct) ? direct : undefined;
+	}
+	const dirs: string[] = [
+		...splitPathDirs(deps.pathEnv ?? process.env["PATH"]),
+		...(deps.loginShellPath?.() ? splitPathDirs(deps.loginShellPath()) : []),
+	];
+	const home = deps.homeDir ?? os.homedir();
+	dirs.push(...commonInstallDirs(home, platform));
+	const seen = new Set<string>();
+	for (const dir of dirs) {
+		if (seen.has(dir)) continue;
+		seen.add(dir);
+		const candidates =
+			platform === "win32"
+				? [
+						path.join(dir, `${command}.exe`),
+						path.join(dir, `${command}.cmd`),
+						path.join(dir, `${command}.bat`),
+						path.join(dir, command),
+					]
+				: [path.join(dir, command)];
+		for (const candidate of candidates) {
+			if (fileExists(candidate)) return candidate;
+		}
+	}
+	return undefined;
+}
+
+/** Version strings the CLIs print: semver-ish, optionally `v`-prefixed. */
+export function parseCliVersion(text: string): string | undefined {
+	const match = /\bv?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b/.exec(text);
+	return match?.[1];
+}
+
+export function truncateProbeOutput(text: string): string {
+	return text.length > VERSION_OUTPUT_MAX_CHARS ? text.slice(0, VERSION_OUTPUT_MAX_CHARS) : text;
+}
+
+/** Default version runner: the connector spawn discipline via planSpawn. */
+export async function defaultRunVersion(
+	argv: readonly string[],
+): Promise<{ stdout: string; stderr: string; ok: boolean }> {
+	const env = { ...process.env } as Record<string, string | undefined>;
+	const searchPath = env["PATH"] ?? "";
+	const plan = planSpawn([...argv], searchPath);
+	let timedOut = false;
+	let proc: ReturnType<typeof Bun.spawn> | undefined;
+	const timer = setTimeout(() => {
+		timedOut = true;
+		proc?.kill();
+	}, VERSION_PROBE_TIMEOUT_MS);
+	try {
+		proc = Bun.spawn({
+			cmd: plan.argv,
+			windowsVerbatimArguments: plan.verbatim,
+			stdout: "pipe",
+			stderr: "pipe",
+			env: env as Record<string, string>,
+		});
+		const [stdout, stderr, exitCode] = await Promise.all([
+			new Response(proc.stdout as ReadableStream).text(),
+			new Response(proc.stderr as ReadableStream).text(),
+			proc.exited,
+		]);
+		if (timedOut) return { stdout: "", stderr: "version probe timed out", ok: false };
+		return {
+			stdout: truncateProbeOutput(stdout),
+			stderr: truncateProbeOutput(stderr),
+			ok: exitCode === 0,
+		};
+	} catch (error) {
+		return {
+			stdout: "",
+			stderr: timedOut ? "version probe timed out" : error instanceof Error ? error.message : String(error),
+			ok: false,
+		};
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
+ * Sign-in tripwire: any known credential file existing → true; known paths
+ * all missing → false; no known paths (or no home) → null (unknown).
+ */
+export function detectSignIn(
+	engine: Pick<LocalAgentEngine, "credentialPaths">,
+	homeDir: string | undefined,
+	fileExists: (candidate: string) => boolean = defaultFileExists,
+): SignInState {
+	if (!homeDir || !engine.credentialPaths || engine.credentialPaths.length === 0) return null;
+	return engine.credentialPaths.some(rel => fileExists(path.join(homeDir, rel))) ? true : false;
+}
+
+/** Detect one engine end to end. Never throws: probe failures degrade to
+ *  `versionUnknown` / unknown sign-in rather than failing the whole scan. */
+export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDeps = {}): Promise<LocalAgentDetection> {
+	const home = deps.homeDir ?? os.homedir();
+	const fileExists = deps.fileExists ?? defaultFileExists;
+	const executable = findExecutable(engine.command, deps);
+	const signedIn = detectSignIn(engine, home, fileExists);
+	if (!executable) {
+		return { id: engine.id, name: engine.name, kind: engine.kind, signedIn };
+	}
+	const runVersion = deps.runVersion ?? defaultRunVersion;
+	let version: string | undefined;
+	let versionUnknown = false;
+	try {
+		const result = await runVersion([executable, ...(engine.versionArgs ?? ["--version"])]);
+		version = parseCliVersion(`${result.stdout}\n${result.stderr}`);
+		versionUnknown = !version;
+	} catch {
+		versionUnknown = true;
+	}
+	return {
+		id: engine.id,
+		name: engine.name,
+		kind: engine.kind,
+		command: executable,
+		...(version ? { version } : {}),
+		signedIn,
+		...(versionUnknown ? { versionUnknown: true } : {}),
+	};
+}

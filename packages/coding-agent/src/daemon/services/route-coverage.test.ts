@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PluginRuntime } from "../../extensibility/plugin-runtime/plugin-api";
+import { LocalAgentsService } from "../../local-agents/service";
 import { BlobStore } from "../../session/blob-store";
 import { ViewStore } from "../view-store";
 import { AgentsService } from "./agents-service";
@@ -128,6 +129,13 @@ function buildRegistry(): HostServices {
 		new BotService(join(mkdtempSync(join(tmpdir(), "musepi-bots-")), "agent"), {
 			botSession: () => null,
 			deleteSession: async () => {},
+		}),
+	);
+	// LocalAgentsService：只认领路由（本测试不探测、设置面桩化）。
+	services.register(
+		new LocalAgentsService({
+			settings: { get: async () => [], set: async () => {} },
+			detectDeps: { fileExists: () => false, runVersion: async () => ({ stdout: "", stderr: "", ok: false }) },
 		}),
 	);
 	// MailDaemonService：只认领路由（本测试不触网、账号目录用隔离 temp）。
