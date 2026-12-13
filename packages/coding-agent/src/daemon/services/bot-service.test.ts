@@ -145,11 +145,13 @@ describe("BotService", () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin", preset: "chat", workspace: tmpdir() });
+		// The first created bot also becomes the main bot (bot.upsert invariant).
 		expect(readBot("marvin", agentDir)).toEqual({
 			id: "marvin",
 			name: "Marvin",
 			preset: "chat",
 			workspace: tmpdir(),
+			main: true,
 		});
 	});
 
@@ -197,10 +199,13 @@ describe("BotService", () => {
 			preset: "chat",
 			model: "mock/mock-model",
 			workspace: tmpdir(),
+			main: true,
 		});
 
 		service.upsert({ id: "marvin", name: "Marvin Prime" });
-		expect(readBot("marvin", agentDir)).toEqual({ id: "marvin", name: "Marvin Prime" });
+		// The main mark is carried over like the other flags, never cleared by
+		// an identity write that does not mention it.
+		expect(readBot("marvin", agentDir)).toEqual({ id: "marvin", name: "Marvin Prime", main: true });
 	});
 
 	it("refuses an optional field that is not a string instead of dropping it on read", () => {
@@ -243,8 +248,12 @@ describe("BotService", () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
+		// The first created bot is the main bot and cannot be deleted; hand
+		// the mark to a second bot so marvin is deletable.
+		service.upsert({ id: "chief", name: "Chief" });
+		service.flags({ id: "chief", main: true });
 		expect(await service.delete({ id: "marvin" })).toEqual({ ok: true });
-		expect(service.list()).toEqual([]);
+		expect(service.list().map(bot => bot.id)).toEqual(["chief"]);
 		expect(existsSync(join(botsDir(agentDir), "marvin"))).toBe(false);
 	});
 
@@ -286,6 +295,7 @@ describe("BotService", () => {
 				scrubbed.push(botId);
 			},
 		});
+		service.upsert({ id: "chief", name: "Chief" });
 		service.upsert({ id: "marvin", name: "Marvin" });
 		expect(await service.delete({ id: "marvin" })).toEqual({ ok: true });
 		expect(scrubbed).toEqual(["marvin"]);
@@ -308,7 +318,8 @@ describe("BotService flags", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin", preset: "chat" });
-		expect(service.flags({ id: "marvin", pinned: true })).toMatchObject({ ok: true, pinned: true, main: false });
+		// Sole created bot: auto-main, and pinning does not move that mark.
+		expect(service.flags({ id: "marvin", pinned: true })).toMatchObject({ ok: true, pinned: true, main: true });
 		const pinned = service.get({ id: "marvin" });
 		expect(pinned?.pinned).toBe(true);
 		// The rename gesture must not silently unpin: the flag survives a write
@@ -322,6 +333,7 @@ describe("BotService flags", () => {
 	it("keeps a put-away bot out of the list across an identity write", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief" });
 		service.upsert({ id: "shy", name: "Shy", preset: "chat" });
 		service.flags({ id: "shy", hidden: true });
 
@@ -341,6 +353,7 @@ describe("BotService flags", () => {
 	it("marks a bot private, refuses it for the main bot, and carries it across upserts", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief" });
 		service.upsert({ id: "vault", name: "Vault", preset: "chat" });
 		expect(service.flags({ id: "vault", private: true })).toMatchObject({ private: true });
 		// A whole-identity write that never mentions privacy must not quietly
@@ -366,6 +379,7 @@ describe("BotService hidden flag", () => {
 	it("hides and unhides without touching the rest of the identity", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief" });
 		service.upsert({ id: "marvin", name: "Marvin", preset: "chat" });
 		expect(service.flags({ id: "marvin", hidden: true })).toMatchObject({ ok: true, hidden: true });
 		// Hidden is not deleted: the list keeps returning it, which is what lets
@@ -379,8 +393,10 @@ describe("BotService hidden flag", () => {
 	it("refuses to hide the main bot, and unhides a bot it promotes", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
-		service.upsert({ id: "marvin", name: "Marvin" });
+		// Trillian is created first, so she is the auto-main; marvin is the
+		// hideable one.
 		service.upsert({ id: "trillian", name: "Trillian" });
+		service.upsert({ id: "marvin", name: "Marvin" });
 		service.flags({ id: "marvin", hidden: true });
 		// Hiding the one the lane opens on would leave it opening on nothing.
 		expect(() => service.flags({ id: "trillian", main: true, hidden: true })).toThrow(/cannot be hidden/);
@@ -396,6 +412,7 @@ describe("BotService hidden flag", () => {
 	it("writes one mark without clearing the others", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief" });
 		service.upsert({ id: "marvin", name: "Marvin" });
 		service.flags({ id: "marvin", pinned: true });
 		service.flags({ id: "marvin", hidden: true });
@@ -427,11 +444,15 @@ describe("BotService main bot", () => {
 		service.flags({ id: "marvin", pinned: true });
 		service.flags({ id: "marvin", main: true });
 		// Two independent facts: the main bot may also be pinned, and clearing
-		// one must not silently clear the other.
+		// one must not silently clear the other. The mark moves by promotion
+		// first — the only main bot cannot be unset outright.
 		expect(readBot("marvin", agentDir)).toMatchObject({ main: true, pinned: true });
+		service.upsert({ id: "trillian", name: "Trillian" });
+		service.flags({ id: "trillian", main: true });
 		service.flags({ id: "marvin", main: false });
 		expect(readBot("marvin", agentDir)?.main).toBeUndefined();
 		expect(readBot("marvin", agentDir)?.pinned).toBe(true);
+		expect(readBot("trillian", agentDir)?.main).toBe(true);
 	});
 
 	it("keeps both flags across an upsert that only renames", () => {

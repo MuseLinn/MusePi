@@ -196,6 +196,11 @@ export interface BotSettingsDialogProps {
 	 *  shape — inferring it from a missing field would break on the first
 	 *  optional field the store starts omitting. */
 	draft?: boolean;
+	/** Bots currently carrying the main mark, so the dialog can show the
+	 *  only-main state (its switch disabled — the daemon floor refuses the
+	 *  unset anyway). Absent = unknown: the switch stays live and a refusal
+	 *  surfaces as a toast. */
+	mainCount?: number;
 	open: boolean;
 	onClose(): void;
 	/** The identity as written, so the list can show the change without a poll. */
@@ -206,6 +211,7 @@ export function BotSettingsDialog({
 	rpc,
 	bot,
 	draft = false,
+	mainCount,
 	open,
 	onClose,
 	onSaved,
@@ -278,6 +284,7 @@ export function BotSettingsDialog({
 	const [hidden, setHidden] = useState(bot?.hidden === true);
 	const [isPrivate, setPrivate] = useState(bot?.private === true);
 	const [pinned, setPinned] = useState(bot?.pinned === true);
+	const [main, setMainState] = useState(bot?.main === true);
 	const [persona, setPersona] = useState<BotPersona>({ identity: "", soul: "", user: "" });
 	/** What the persona held when loaded: save writes only parts that differ,
 	 *  so an untouched note is never resent (and a cleared one still writes). */
@@ -308,6 +315,7 @@ export function BotSettingsDialog({
 		setHidden(bot?.hidden === true);
 		setPrivate(bot?.private === true);
 		setPinned(bot?.pinned === true);
+		setMainState(bot?.main === true);
 		setPendingPhoto(null);
 		setTemplateId("");
 		setAppliedTemplate(null);
@@ -686,13 +694,14 @@ export function BotSettingsDialog({
 	 * rather than being pre-empted here.
 	 */
 	const toggleFlag = useCallback(
-		async (flag: "pinned" | "hidden" | "private", next: boolean): Promise<void> => {
+		async (flag: "pinned" | "hidden" | "private" | "main", next: boolean): Promise<void> => {
 			if (!rpc || !bot || busy) return;
 			setBusy(true);
 			try {
 				await writeBotFlags(rpc, bot.id, { [flag]: next });
 				if (flag === "hidden") setHidden(next);
 				else if (flag === "private") setPrivate(next);
+				else if (flag === "main") setMainState(next);
 				else setPinned(next);
 				onSaved?.({ ...bot, [flag]: next });
 			} catch (error) {
@@ -715,6 +724,9 @@ export function BotSettingsDialog({
 
 	const heroTint = resolvedColor ? ({ "--bot-tint": resolvedColor } as CSSProperties) : undefined;
 	const faceIds = AVATAR_PRESETS.map(option => option.id);
+	/** The lane's only main bot: its switch rests (the daemon floor refuses
+	 *  the unset regardless), and the hint says how to hand the role over. */
+	const onlyMain = main && mainCount === 1;
 
 	return (
 		<DialogFrame
@@ -1139,6 +1151,27 @@ export function BotSettingsDialog({
 							 *  main bot is still a real statement ("reach for this first"). */}
 							<div className="gui-field gui-bot-settings-row">
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsPlacement")}</span>
+								{!isDraft && (
+									<div className="gui-bot-settings-switchrow">
+										<span className="gui-bot-settings-switchcopy">
+											<span className="gui-bot-settings-switchlabel">{t("agents.botsMain")}</span>
+											<span className="gui-field-hint gui-bot-settings-hint">
+												{onlyMain
+													? t("agents.botsMainOnlyHint")
+													: isPrivate
+														? t("agents.botsMainPrivateHint")
+														: t("agents.botsMainHint")}
+											</span>
+										</span>
+										<Switch
+											checked={main}
+											ariaLabel={t("agents.botsMain")}
+											dataAttrs={{ "data-bot-main": main ? "true" : "false" }}
+											disabled={busy || onlyMain || isPrivate}
+											onChange={next => void toggleFlag("main", next)}
+										/>
+									</div>
+								)}
 								<div className="gui-bot-settings-switchrow">
 									<span className="gui-bot-settings-switchcopy">
 										<span className="gui-bot-settings-switchlabel">{t("agents.botsPin")}</span>

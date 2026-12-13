@@ -1533,6 +1533,73 @@ describe("BotSettingsDialog", () => {
 		expect(calls.some(call => call.method === "bot.upsert")).toBe(false);
 	});
 
+	it("offers the main switch, writing bot.flags on its own", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return fullIdentity({ id: "marvin", main: undefined });
+				if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+				if (method === "models.list" || method === "presets.list") return [];
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "marvin", main: undefined })}
+					mainCount={2}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		const mainSwitch = container.ownerDocument.querySelector<HTMLButtonElement>("[data-bot-main]");
+		expect(mainSwitch !== null).toBe(true);
+		expect(mainSwitch!.getAttribute("data-bot-main")).toBe("false");
+		await click(mainSwitch!);
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
+			{ method: "bot.flags", params: { id: "marvin", main: true } },
+		]);
+	});
+
+	it("disables the main switch for the only main bot and for a private bot", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return fullIdentity({ id: "marvin" });
+				if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+				return { ok: true };
+			},
+		};
+		const sole = await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "marvin", main: true })}
+					mainCount={1}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		const soleSwitch = sole.ownerDocument.querySelector<HTMLButtonElement>("[data-bot-main]");
+		expect(soleSwitch?.disabled).toBe(true);
+		const priv = await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "marvin", main: undefined, private: true })}
+					mainCount={1}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		const privateSwitch = priv.ownerDocument.querySelector<HTMLButtonElement>("[data-bot-main]");
+		expect(privateSwitch?.disabled).toBe(true);
+	});
+
 	it("writes the WHOLE identity, so saving one field cannot drop the others", async () => {
 		const { rpc, calls } = settingsRpc();
 		await mount(

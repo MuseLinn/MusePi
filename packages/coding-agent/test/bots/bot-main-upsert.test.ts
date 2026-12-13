@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { listBots, readBot } from "../../src/bots/store";
+import { deleteBot, ensureMainBot, listBots, readBot, writeBot } from "../../src/bots/store";
 import { BotService } from "../../src/daemon/services/bot-service";
 
 /**
@@ -43,17 +43,49 @@ describe("bot.upsert main-bot invariant", () => {
 		expect(mains(agentDir)).toEqual(["beta"]);
 	});
 
-	test("a deliberate unset is respected by edits, and the next create re-mains", () => {
+	test("a deliberate unset needs another main first, and edits never re-main", () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "alpha", name: "Alpha" });
-		service.flags({ id: "alpha", main: false });
-		expect(mains(agentDir)).toEqual([]);
-		// An edit (rename) of an existing bot must not quietly re-main it.
+		// The floor: the only main bot cannot be unset (the lane would have
+		// no default entry).
+		expect(() => service.flags({ id: "alpha", main: false })).toThrow(/only main|at least one/);
+		expect(mains(agentDir)).toEqual(["alpha"]);
+		service.upsert({ id: "beta", name: "Beta" });
+		service.flags({ id: "beta", main: true });
+		expect(mains(agentDir)).toEqual(["beta"]);
+		// An edit (rename) of a non-main bot must not quietly re-main it.
 		service.upsert({ id: "alpha", name: "Alpha Renamed" });
 		expect(readBot("alpha", agentDir)?.main).toBeUndefined();
-		// But the next CREATE fills the vacant seat again.
-		service.upsert({ id: "beta", name: "Beta" });
 		expect(mains(agentDir)).toEqual(["beta"]);
+	});
+});
+
+describe("main floor and delete guard", () => {
+	test("the main bot cannot be deleted at the service or the store layer", async () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "alpha", name: "Alpha" });
+		service.upsert({ id: "beta", name: "Beta" });
+		await expect(service.delete({ id: "alpha" })).rejects.toThrow(/main/);
+		expect(readBot("alpha", agentDir)).not.toBeNull();
+		expect(() => deleteBot("alpha", agentDir)).toThrow(/main/);
+		expect(readBot("alpha", agentDir)).not.toBeNull();
+		await expect(service.delete({ id: "beta" })).resolves.toEqual({ ok: true });
+		expect(readBot("beta", agentDir)).toBeNull();
+	});
+
+	test("ensureMainBot promotes the first bot of a main-less lane (the tool door)", () => {
+		const agentDir = tempAgentDir();
+		expect(ensureMainBot(agentDir)).toBeNull();
+		writeBot({ id: "tool-two", name: "Tool Two" }, agentDir);
+		writeBot({ id: "tool-one", name: "Tool One" }, agentDir);
+		const promoted = ensureMainBot(agentDir);
+		// Id order — the same order the lane lists in.
+		expect(promoted?.id).toBe("tool-one");
+		expect(mains(agentDir)).toEqual(["tool-one"]);
+		// Already has a main: untouched, and reports so.
+		expect(ensureMainBot(agentDir)).toBeNull();
+		expect(mains(agentDir)).toEqual(["tool-one"]);
 	});
 });

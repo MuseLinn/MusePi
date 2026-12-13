@@ -794,6 +794,9 @@ export class BotService implements DaemonService {
 		// row another window already removed. Read before any teardown so an
 		// unknown id never deletes a lookalike session.
 		if (!readBot(botId, agentDir)) return { ok: false };
+		// Refused before any teardown: deleting the main bot mid-flight would
+		// strand the lane without its default entry (the store refuses too).
+		if (readBot(botId, agentDir)?.main === true) throw new Error("bot.delete: the main bot cannot be deleted");
 		if (this.#deps.deleteBotEverywhere) {
 			// The host scrubs the whole footprint (all owned sessions, routines,
 			// memory, works, group references, default workspace, identity) and

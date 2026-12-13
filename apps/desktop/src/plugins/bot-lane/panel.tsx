@@ -1374,12 +1374,26 @@ export default function BotLanePanel({
 			await rpc.request("bot.upsert", { id, ...identity });
 			setReloadToken(token => token + 1);
 			setSelectedId(id);
+			// Import lands the same way every other creation door does: the
+			// new bot's conversation opens (the first-run import already did;
+			// this door left the person on whatever was open before).
+			try {
+				const sessionId = await startBotChat(rpc, id);
+				if (onOpenSession) onOpenSession(sessionId);
+				else setStartedId({ kind: "bot", id });
+			} catch (error) {
+				pushActionToast({
+					kind: "error",
+					message: t("agents.botsStartFailed"),
+					details: errorText(error),
+				});
+			}
 		} catch (error) {
 			pushActionToast({ kind: "error", message: t("agents.botsImportFailed"), details: errorText(error) });
 		} finally {
 			setBusy(false);
 		}
-	}, [rpc, bots, busy]);
+	}, [rpc, bots, busy, onOpenSession]);
 
 	/** Take this bot back out as a file — the mirror of {@link importBot}.
 	 *
@@ -2372,6 +2386,7 @@ export default function BotLanePanel({
 				// A bot that is not in the list has not been written yet: this dialog
 				// is the create step, and its commit button must be live.
 				draft={settingsFor !== null && !(bots ?? []).some(bot => bot.id === settingsFor.id)}
+				mainCount={(bots ?? []).filter(bot => bot.main === true).length}
 				open={settingsFor !== null}
 				onClose={() => setSettingsFor(null)}
 				onSaved={identity => {
