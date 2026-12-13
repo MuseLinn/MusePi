@@ -48,7 +48,7 @@ function botFaceIds(): readonly string[] {
 	return botFaceIdsCache;
 }
 
-function faceFor(member: RoomFace): { preset?: string; seed: string; style?: string; tint: string } {
+export function faceForRoomMember(member: RoomFace): { preset?: string; seed: string; style?: string; tint: string } {
 	const face = botFace({ id: member.id, avatar: member.avatar }, botFaceIds());
 	return { ...face, tint: member.color ?? tintFromText(member.name) };
 }
@@ -107,7 +107,7 @@ export function RoomFaceStack({
 	return (
 		<span className={`gui-room-faces gui-room-faces--${layout.kind}`} aria-hidden={direct ? undefined : "true"}>
 			{shown.map((member, index) => {
-				const face = faceFor(member);
+				const face = faceForRoomMember(member);
 				const avatar = (
 					<AgentAvatar
 						state="listening"

@@ -21,6 +21,7 @@ import { type RoomSettingsValue, roomAdmins } from "@musepi/client-core/src/lib/
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
+import { faceForRoomMember } from "./RoomFaceStack";
 
 export function GroupDetailPanel({
 	room,
@@ -32,7 +33,7 @@ export function GroupDetailPanel({
 	room: RoomSettingsValue | null;
 	/** Every bot that could be a member — a member still listed opens their
 	 *  conversation; one missing here renders as a plain row. */
-	bots?: ReadonlyArray<{ id: string; name: string }>;
+	bots?: ReadonlyArray<{ id: string; name: string; avatar?: string; color?: string }>;
 	onClose(): void;
 	/** The gear, and the empty notice/goal rows: settings is its own page. */
 	onOpenSettings(): void;
@@ -55,7 +56,7 @@ export function GroupDetailPanel({
 		);
 	}
 
-	const byId = new Map<string, { id: string; name: string }>();
+	const byId = new Map<string, { id: string; name: string; avatar?: string; color?: string }>();
 	for (const member of room.members ?? []) byId.set(member.id, member);
 	for (const bot of bots) if (!byId.has(bot.id)) byId.set(bot.id, bot);
 	const members = room.memberIds
@@ -111,15 +112,21 @@ export function GroupDetailPanel({
 			<div className="gui-room-settings-body">
 				<div className="gui-room-settings-hero">
 					<span className="gui-room-settings-faces" aria-hidden="true">
-						{members.slice(0, 3).map(member => (
-							<span key={member.id} className="gui-room-settings-face">
-								<AgentAvatar
-									state={room.busyBotId === member.id ? "working" : "listening"}
-									size={32}
-									seed={member.id}
-								/>
-							</span>
-						))}
+						{members.slice(0, 3).map(member => {
+							const face = faceForRoomMember(member);
+							return (
+								<span key={member.id} className="gui-room-settings-face">
+									<AgentAvatar
+										state={room.busyBotId === member.id ? "working" : "listening"}
+										size={32}
+										seed={face.seed}
+										preset={face.preset}
+										style={face.style}
+										tint={face.tint}
+									/>
+								</span>
+							);
+						})}
 					</span>
 					<span className="gui-room-settings-name">{displayName}</span>
 					<span className="gui-room-settings-sub">
@@ -160,7 +167,19 @@ export function GroupDetailPanel({
 							const inner = (
 								<>
 									<span className="gui-room-settings-member-face" aria-hidden="true">
-										<AgentAvatar state={busy ? "working" : "listening"} size={20} seed={member.id} />
+										{(() => {
+											const face = faceForRoomMember(member);
+											return (
+												<AgentAvatar
+													state={busy ? "working" : "listening"}
+													size={20}
+													seed={face.seed}
+													preset={face.preset}
+													style={face.style}
+													tint={face.tint}
+												/>
+											);
+										})()}
 									</span>
 									<span className="gui-room-settings-member-name">{member.name}</span>
 									{busy ? (

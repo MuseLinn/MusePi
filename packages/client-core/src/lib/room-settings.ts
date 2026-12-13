@@ -18,7 +18,7 @@ export interface RoomSettingsValue {
 	/** Member bots who can change this room's setup. Absent = the first member
 	 *  administers (the daemon's own resolution, mirrored for display). */
 	adminIds?: string[];
-	members?: Array<{ id: string; name: string }>;
+	members?: Array<{ id: string; name: string; avatar?: string; color?: string }>;
 	bulletin?: string;
 	goal?: { objective: string; status: "active" | "paused" | "done"; byBotId?: string; updatedAt?: number };
 	goalRun?: {
