@@ -90,4 +90,39 @@ describe("slot snapshot failure policy", () => {
 		expect(seen).toEqual([0]);
 		expect(slotSnapshot().seats).toEqual([]);
 	});
+
+	test("a slow pre-reset read cannot pollute the post-reset cache, listeners, or in-flight slot", async () => {
+		let resolveOld: (value: unknown) => void = () => {};
+		const oldClient = fakeClient(
+			() =>
+				new Promise<unknown>(resolve => {
+					resolveOld = resolve;
+				}),
+		);
+		const seen: string[] = [];
+		const unsubscribe = subscribeSlotSnapshot(snapshot => {
+			seen.push(snapshot.seats.map(seat => seat.extensionId).join(",") || "empty");
+		});
+		const stale = loadSlotSnapshot(oldClient);
+		resetSlotSnapshot();
+		let newCalls = 0;
+		const newClient = fakeClient(async () => {
+			newCalls++;
+			return { slots: [{ slot: "new.slot", extensionId: "ext-new" }], version: "2" };
+		});
+		const fresh = loadSlotSnapshot(newClient);
+		const freshAgain = loadSlotSnapshot(newClient);
+		resolveOld(seatReply);
+		await stale;
+		const freshResult = await fresh;
+		await freshAgain;
+		unsubscribe();
+		// One fetch for the new host (its in-flight slot survived the stale
+		// read landing), the cache holds only the new host's seats, and
+		// listeners never heard the previous host's ext-1.
+		expect(newCalls).toBe(1);
+		expect(freshResult.seats.map(seat => seat.extensionId)).toEqual(["ext-new"]);
+		expect(slotSnapshot().seats.map(seat => seat.extensionId)).toEqual(["ext-new"]);
+		expect(seen).toEqual(["empty", "ext-new"]);
+	});
 });
