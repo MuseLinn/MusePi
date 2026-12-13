@@ -3352,6 +3352,14 @@ html.gui-vt-bot-pin .gui-bot-list {
  * a pane needs beyond it: a head with its own close, a scrolling body, and a
  * foot that keeps the commit where the walk ends. */
 .gui-room-settings {
+	/* The pane is its own layout column: when a bounded slot (the right
+	 * panel) or a capped card (the bot lane) hosts it, height:100% +
+	 * min-height:0 give the body a real box to scroll in — without them the
+	 * body's flex:1 was dead and overflow:clip just cut the tail off. */
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
 	overflow: clip;
 }
 
