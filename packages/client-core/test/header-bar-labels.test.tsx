@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
-import type { AgentSnapshot, SessionHeader, SessionState } from "@musepi/pi-wire";
+import type { AgentSnapshot, SessionHeader, SessionState, WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HeaderBar } from "../src/components/shell/HeaderBar";
 import { setLocale } from "../src/i18n/index.js";
@@ -100,5 +100,44 @@ describe("HeaderBar renders reader copy, not wire vocabulary", () => {
 		setLocale("zh-CN");
 		const html = renderToStaticMarkup(<HeaderBar {...props(clientWith({ thinkingLevel: "low" }))} />);
 		expect(html).toContain("低");
+	});
+});
+
+describe("HeaderBar mobile session list entry", () => {
+	// isMobileSurface: (hover: none) + innerWidth < 1100 — mock both.
+	function mockMobileSurface(): void {
+		(globalThis as Record<string, unknown>).window = {
+			innerWidth: 390,
+			matchMedia: () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }),
+		};
+	}
+
+	const SESSIONS = [{ id: "s1" }, { id: "s2" }] as unknown as WorkspaceSessionInfo[];
+
+	it("renders the session list button beside the island when sessions exist", () => {
+		setLocale("en-US");
+		mockMobileSurface();
+		const html = renderToStaticMarkup(
+			<HeaderBar {...props(clientWith())} sessions={SESSIONS} focusedSessionId="s1" />,
+		);
+		expect(html).toContain("gui-agent-island");
+		expect(html).toContain('title="Sessions"');
+	});
+
+	it("renders no session list button without a session list", () => {
+		setLocale("en-US");
+		mockMobileSurface();
+		const html = renderToStaticMarkup(<HeaderBar {...props(clientWith())} sessions={null} focusedSessionId="s1" />);
+		expect(html).toContain("gui-agent-island");
+		expect(html).not.toContain('title="Sessions"');
+	});
+
+	it("hides the button on the settings panel (the desktop title button's gate)", () => {
+		setLocale("en-US");
+		mockMobileSurface();
+		const html = renderToStaticMarkup(
+			<HeaderBar {...props(clientWith())} sessions={SESSIONS} focusedSessionId="s1" activePanel="settings" />,
+		);
+		expect(html).not.toContain('title="Sessions"');
 	});
 });

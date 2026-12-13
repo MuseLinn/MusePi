@@ -9,6 +9,7 @@ import {
 	LayoutDashboard,
 	LogOut,
 	MessageSquare,
+	MessagesSquare,
 	MoreHorizontal,
 	Package,
 	Palette,
@@ -429,16 +430,31 @@ export function HeaderBar({
 				{/* Mobile seat of the agent island (same identity/notice/deck as
 				 * the desktop ChatView island — see MobileAgentIsland): the
 				 * capsule carries avatar + session title + live state, so the
-				 * plain title and cwd chip give way to it on a phone. Session
-				 * switching stays one tap away on the grid button; the title
-				 * morph targets simply have no element on this surface. */}
+				 * plain title and cwd chip give way to it on a phone. The
+				 * capsule click only toggles its deck, so the session list
+				 * keeps its own button beside it (the desktop title button's
+				 * mobile seat, same canSwitch gate); the title morph targets
+				 * simply have no element on this surface. */}
 				{mobile ? (
-					<MobileAgentIsland
-						client={client}
-						sessionId={focusedSessionId}
-						sessionTitle={title}
-						readOnly={readOnly}
-					/>
+					<>
+						<MobileAgentIsland
+							client={client}
+							sessionId={focusedSessionId}
+							sessionTitle={title}
+							readOnly={readOnly}
+						/>
+						{canSwitch && (
+							<button
+								type="button"
+								className={iconClass(sheetOpen || nativeSheetOpen)}
+								onClick={openSessionList}
+								title={t("general.sessions")}
+								aria-label={t("general.sessions")}
+							>
+								<MessagesSquare size={14} />
+							</button>
+						)}
+					</>
 				) : canSwitch ? (
 					<button
 						type="button"
