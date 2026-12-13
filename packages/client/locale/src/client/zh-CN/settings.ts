@@ -2018,6 +2018,7 @@ export const settings = {
 	"settings.petQuickbarFileUploadFailed": "文件上传失败，消息未发送",
 	"settings.petQuickbarPreparingImages": "正在准备附件…",
 	"settings.petQuickbarVoiceFailed": "无法唤起语音，主窗口未连接",
+	"settings.petQuickbarVoiceError": "语音输入失败",
 	"settings.dictationDisabled": "语音输入已关闭，请在设置中开启。",
 	"settings.petQuickbarOpen": "打开主窗口",
 	"settings.petQuickbarPlaceholder": "问点什么…",

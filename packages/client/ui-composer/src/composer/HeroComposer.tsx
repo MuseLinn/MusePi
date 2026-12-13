@@ -55,6 +55,10 @@ import {
 } from "@musepi/client-ui-composer/src/composer/connector-panel";
 import { DesignStyleSelect } from "@musepi/client-ui-composer/src/composer/design-styles";
 import { DesignSystemRail } from "@musepi/client-ui-composer/src/composer/design-system-rail";
+import {
+	registerDictationSurface,
+	reportDictationSnapshot,
+} from "@musepi/client-ui-composer/src/composer/dictation-surface";
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
@@ -554,13 +558,26 @@ export function HeroComposer({
 	const voiceSetup = useVoiceSetupGate({ rpc, onProceed: dictation.toggle, enabled: sttEnabled });
 	// The desktop pet's quick bar asks for dictation through this same gate, so
 	// the welcome state answers the capsule exactly like an open session does.
+	// Registration (not a window broadcast) keeps a pet click single-target:
+	// the surface registry dispatches to the one active surface and forwards
+	// its live phase to the pet button (composer/dictation-surface).
+	const voiceToggleRef = useRef(voiceSetup.onToggle);
+	voiceToggleRef.current = voiceSetup.onToggle;
+	useEffect(
+		() =>
+			registerDictationSurface("hero", () => {
+				void voiceToggleRef.current();
+			}),
+		[],
+	);
+	const voiceDialogOpen = voiceSetup.dialog !== null;
 	useEffect(() => {
-		const onDictate = (): void => {
-			void voiceSetup.onToggle();
-		};
-		window.addEventListener("musepi-gui-dictate-start", onDictate);
-		return () => window.removeEventListener("musepi-gui-dictate-start", onDictate);
-	}, [voiceSetup]);
+		reportDictationSnapshot("hero", {
+			phase: dictation.phase,
+			error: dictation.error,
+			starting: voiceDialogOpen,
+		});
+	}, [dictation.phase, dictation.error, voiceDialogOpen]);
 	// 上手就绪态（setup.status，欢迎页状态感知空态）：null = 未加载；
 	// true = 模型未配置 → 渲染恢复引导卡。刷新源 = 挂载 + onboarding 内
 	// 供应商动作广播（musepi-gui-providers-changed）+ onboarding 完成 +

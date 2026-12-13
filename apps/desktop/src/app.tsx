@@ -147,6 +147,11 @@ import { createChatQuoteContext, createFileQuoteContext } from "@musepi/client-c
 import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
 import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
+import {
+	DICTATE_NO_SURFACE_ERROR,
+	dispatchDictateToggle,
+	subscribeDictationSnapshots,
+} from "@musepi/client-ui-composer/src/composer/dictation-surface";
 import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
 import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
@@ -5276,6 +5281,23 @@ function AppInner(): ReactNode {
 		[refreshSessions],
 	);
 
+	// Pet voice button state: forward the active dictation surface's live
+	// snapshot (phase/error/starting) to the pet window so its mic button
+	// renders the engine's real state instead of a locally guessed pulse.
+	useEffect(() => {
+		const electronAPI = (
+			window as unknown as {
+				electronAPI?: { petActivity?(payload: unknown): Promise<unknown> };
+			}
+		).electronAPI;
+		if (!electronAPI?.petActivity) return;
+		return subscribeDictationSnapshots(update => {
+			void electronAPI.petActivity?.({
+				dictation: { phase: update.phase, error: update.error, starting: update.starting },
+			});
+		});
+	}, []);
+
 	// ── Agent companion pet bridge (伙伴): forward the live session mood
 	// and activity bubbles to the floating pet window over Electron IPC.
 	// Pref changes (settings page dispatches omp-pet-changed) show/hide the
@@ -5773,8 +5795,15 @@ function AppInner(): ReactNode {
 			} else if (cmd.type === "dictate") {
 				// Pet quick bar mic. The composer owns the dictation lifecycle
 				// and its first-use download gate, so the request goes through
-				// its event instead of duplicating the flow here.
-				window.dispatchEvent(new CustomEvent("musepi-gui-dictate-start"));
+				// the surface registry's single active surface instead of
+				// duplicating the flow here. No surface mounted (the main
+				// window is on a page without a composer): report the failure
+				// to the pet instead of letting its button fake-acknowledge.
+				if (!dispatchDictateToggle()) {
+					void electronAPI?.petActivity?.({
+						dictation: { phase: "idle", error: DICTATE_NO_SURFACE_ERROR, starting: false },
+					});
+				}
 			} else if (cmd.type === "mark-read" && typeof cmd.sessionId === "string") {
 				// Pet bubble ✓: the user acknowledged that notification — clear
 				// the host's unread record so no poll or other client resurrects

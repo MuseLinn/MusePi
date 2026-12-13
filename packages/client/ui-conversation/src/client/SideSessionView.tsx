@@ -419,6 +419,7 @@ function SideSessionBody({
 						thinkingLevel={snap.state?.thinkingLevel ?? null}
 						quotes={quotes}
 						onQuotesChange={setQuotes}
+						dictateSurfaceKind="side"
 					/>
 				)
 			) : null}
