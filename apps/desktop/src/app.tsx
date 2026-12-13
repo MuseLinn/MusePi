@@ -1632,6 +1632,7 @@ function AppInner(): ReactNode {
 	const [boardJumpId, setBoardJumpId] = useState<string | null>(null);
 	/** 任务中心跳转目标任务 id（会话内 schedule_task 卡片 → 任务中心）。 */
 	const [scheduledJumpId, setScheduledJumpId] = useState<string | null>(null);
+	const [scheduledNewBot, setScheduledNewBot] = useState<{ botId: string; nonce: number } | null>(null);
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [boardOpen, setBoardOpen] = useState(false);
 	const [scheduledOpen, setScheduledOpen] = useState(false);
@@ -1887,9 +1888,15 @@ function AppInner(): ReactNode {
 		window.addEventListener("musepi-open-board", onOpenBoard);
 		// 会话内 schedule_task 卡片（issue #11）：跳到任务中心并选中该任务。
 		const onOpenScheduledTask = (e: Event) => {
-			const id = (e as CustomEvent<{ id?: string }>).detail?.id;
-			if (!id) return;
-			setScheduledJumpId(id);
+			const detail = (e as CustomEvent<{ id?: string; newBotId?: string; nonce?: number }>).detail;
+			if (detail?.newBotId) {
+				setScheduledNewBot({ botId: detail.newBotId, nonce: detail.nonce ?? Date.now() });
+				setScheduledJumpId(null);
+			} else if (detail?.id) {
+				setScheduledJumpId(detail.id);
+			} else {
+				return;
+			}
 			viewSwapRef.current("scheduled");
 		};
 		window.addEventListener("musepi-open-scheduled-task", onOpenScheduledTask);
@@ -7504,6 +7511,7 @@ function AppInner(): ReactNode {
 														page={{
 															onBack: () => viewSwapRef.current("chat"),
 															initialTaskId: scheduledJumpId,
+															newForBot: scheduledNewBot,
 															onOpenSession: id => void openSession(id),
 														}}
 													/>
@@ -7518,6 +7526,7 @@ function AppInner(): ReactNode {
 														page={{
 															onBack: () => viewSwapRef.current("chat"),
 															initialTaskId: scheduledJumpId,
+															newForBot: scheduledNewBot,
 															onOpenSession: id => void openSession(id),
 														}}
 													/>

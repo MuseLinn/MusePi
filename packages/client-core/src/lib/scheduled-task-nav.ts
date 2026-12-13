@@ -22,6 +22,8 @@ interface TaskNavItem {
 	 *  OWNER rather than by folder: a bot's routines are the bot's, and it uses
 	 *  one folder no matter where it works. */
 	botId?: string;
+	/** Epoch ms end bound; the panel marks the row ended once it passes. */
+	endsAt?: number;
 }
 
 export interface TaskNavSnapshot {
@@ -100,4 +102,12 @@ const OPEN_SCHEDULED_TASK_EVENT = "musepi-open-scheduled-task";
 export function openScheduledTask(id: string): void {
 	if (typeof window === "undefined") return;
 	window.dispatchEvent(new CustomEvent(OPEN_SCHEDULED_TASK_EVENT, { detail: { id } }));
+}
+
+/** Same event, creation flavor: show the task center with a fresh editor
+ *  whose destination bot is already chosen (a bot surface's "new routine"
+ *  jump). The nonce lets a repeat click on the same bot reopen the editor. */
+export function openScheduledTaskNewForBot(botId: string): void {
+	if (typeof window === "undefined") return;
+	window.dispatchEvent(new CustomEvent(OPEN_SCHEDULED_TASK_EVENT, { detail: { newBotId: botId, nonce: Date.now() } }));
 }

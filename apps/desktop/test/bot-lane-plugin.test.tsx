@@ -35,6 +35,7 @@ import BotLanePanel, {
 	tiledBots,
 } from "../src/plugins/bot-lane/panel";
 import { pinRoom } from "../src/plugins/bot-lane/room-flags";
+import { RoutineList } from "../src/plugins/bot-lane/routines";
 import { BotSettingsDialog } from "../src/plugins/bot-lane/settings";
 
 /**
@@ -1591,6 +1592,23 @@ describe("BotSettingsDialog", () => {
 		);
 		expect(cancel?.classList.contains("gui-btn")).toBe(true);
 		expect(cancel?.classList.contains("gui-btn-primary")).toBe(false);
+	});
+});
+
+describe("bot routines new entry", () => {
+	it("draws the create jump only when the caller knows the owner", async () => {
+		let clicks = 0;
+		await mount(<RoutineList routines={[]} emptyHint="none yet" onNew={() => clicks++} />);
+		const button = document.querySelector<HTMLElement>("[data-routine-new]")!;
+		expect(button !== null).toBe(true);
+		expect(button.textContent).toContain(t("agents.botRoutinesNew"));
+		await click(button);
+		expect(clicks).toBe(1);
+	});
+
+	it("stays read-only without onNew (the room pane passes none)", async () => {
+		await mount(<RoutineList routines={[]} emptyHint="none yet" />);
+		expect(document.querySelector("[data-routine-new]") === null).toBe(true);
 	});
 });
 

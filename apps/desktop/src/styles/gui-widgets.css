@@ -768,6 +768,31 @@
 	font-size: var(--ui-font-size-sm);
 	opacity: 0.7;
 }
+/* Sub-head line: the task id at hint weight (never competing with the
+ * schedule line above it) plus the ended mark when the bound has passed. */
+.gui-scheduled-detail-sub {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.gui-scheduled-detail-id {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-scheduled-detail-ended {
+	flex-shrink: 0;
+	padding: 1px 8px;
+	border-radius: var(--radius-full);
+	background: var(--color-warning-soft);
+	color: var(--color-warning);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+}
 .gui-scheduled-detail-status {
 	display: flex;
 	flex-direction: column;
@@ -877,6 +902,22 @@
 	white-space: nowrap;
 	font-size: 12px;
 	opacity: 0.62;
+}
+/* Which trigger fired the run: a quiet source word before the status pill. */
+.gui-scheduled-run-source {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+/* What changed, on watch runs — cause first, then what the run said. */
+.gui-scheduled-run-note {
+	min-width: 0;
+	flex: 1 1 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--color-text-muted);
 }
 .gui-scheduled-detail-actions {
 	display: flex;

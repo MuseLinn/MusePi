@@ -12,6 +12,7 @@ export default function ScheduledTasksPageMount({ rpc, page }: SlotComponentProp
 			onBack={nav?.onBack ?? (() => {})}
 			onOpenSession={nav?.onOpenSession}
 			initialTaskId={nav?.initialTaskId}
+			newForBot={nav?.newForBot}
 		/>
 	);
 }
