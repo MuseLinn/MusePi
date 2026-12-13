@@ -1205,8 +1205,11 @@ export const settings = {
 	"settings.scheduledWatchCommand": "Command output changes",
 	"settings.scheduledWatchHttp": "Web page changes",
 	"settings.scheduledWatchPaths": "File paths (one per line)",
+	"settings.scheduledWatchPathsPlaceholder": "/repo/CHANGELOG.md",
 	"settings.scheduledWatchCommandLabel": "Command",
+	"settings.scheduledWatchCommandPlaceholder": "git status --porcelain",
 	"settings.scheduledWatchUrl": "URL (https only, no credentials)",
+	"settings.scheduledWatchUrlPlaceholder": "https://example.com/health",
 	"settings.scheduledEveryMinutes": "Check every (minutes)",
 	"settings.scheduledTriggerRemove": "Remove trigger",
 	"settings.scheduledTriggersInvalid":

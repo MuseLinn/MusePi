@@ -1559,7 +1559,7 @@ export function CronEditor({
 											rows={3}
 											value={watchPathsText}
 											onChange={e => setWatchPathsText(e.target.value)}
-											placeholder={"/repo/CHANGELOG.md"}
+											placeholder={t("settings.scheduledWatchPathsPlaceholder")}
 										/>
 									)}
 									{watchKind === "command" && (
@@ -1567,7 +1567,7 @@ export function CronEditor({
 											className="gui-task-input"
 											value={watchCommand}
 											onChange={e => setWatchCommand(e.target.value)}
-											placeholder="git status --porcelain"
+											placeholder={t("settings.scheduledWatchCommandPlaceholder")}
 										/>
 									)}
 									{watchKind === "http" && (
@@ -1575,7 +1575,7 @@ export function CronEditor({
 											className="gui-task-input"
 											value={watchUrl}
 											onChange={e => setWatchUrl(e.target.value)}
-											placeholder="https://example.com/health"
+											placeholder={t("settings.scheduledWatchUrlPlaceholder")}
 										/>
 									)}
 									<div className="gui-cron-trigger-watch-row">
