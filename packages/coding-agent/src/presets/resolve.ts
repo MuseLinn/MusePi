@@ -442,6 +442,21 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 			],
 		},
 	},
+	ptc: {
+		id: "ptc",
+		label: "PTC",
+		description: "程序化工具调用模式:全部工具只经 run_code 脚本入口调用(全量工具面)",
+		// dsh ptc parity (web-app/presets/ptc.patch.yml, order 3): the full
+		// standard slate with the tool registry root swapped for the
+		// run_code entrypoint — every tool is reached only from inside a
+		// script. MusePi's assembly bridge reads this template setting at
+		// session creation (pin > template > global), and code-only
+		// leaves run_code as the only direct tool. No denylist: the
+		// bridge gating inside run_code is the control surface.
+		settings: {
+			"bots.codeMode": "code-only",
+		},
+	},
 	minimal: {
 		id: "minimal",
 		label: "Minimal",
@@ -535,7 +550,7 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 };
 
 /** 内置模板修订号:内置模板内容变更后递增(见 ensureModeTemplates 的升级规则)。 */
-export const BUILTIN_TEMPLATE_REVISION = 18;
+export const BUILTIN_TEMPLATE_REVISION = 19;
 
 /**
  * 历史修订的形状 —— 升级比对链。ensureModeTemplates 只在"文件内容仍等于
@@ -1362,6 +1377,169 @@ export const LEGACY_TEMPLATES: Record<number, Record<string, ModeDefinition>> = 
 					"workflow",
 					"request_login",
 					"settings",
+					"mail_list",
+					"mail_search",
+					"mail_read",
+					"mail_draft",
+					"mail_send",
+					"mail_connect",
+				],
+			},
+		},
+	},
+	// v18 存档:minimal 已加入、ptc 未加入的内置集。chat 沿 rev17 形态。
+	18: {
+		chat: {
+			id: "chat",
+			label: "Chat",
+			description: "对话模式:联网搜索 + 固定 prompt + 日期提醒 + 压缩",
+			modelRole: "fast",
+			extensions: [],
+			promptComplete: true,
+			runtimeContext: false,
+			plugins: [{ name: "musepi-preset-chat" }],
+			settings: {
+				// DSH chat-preset parity (web-app/presets/chat.patch.yml): a chat is
+				// defined by what it removes from the workspace slate, but it keeps
+				// the web and compaction a long conversation needs. The keep-set is
+				// the shell, the one tool a heads-down conversation can need (ask)
+				// and web_search; everything else in the builtin slate is denied
+				// through the per-tool denylist, which the mode-settings override
+				// reaches before createTools builds the slate. The date line itself
+				// is the preset-chat plugin's per-turn reminder, not a setting.
+				"tools.disabled": [
+					"read",
+					"edit",
+					"ast_grep",
+					"ast_edit",
+					"debug",
+					"eval",
+					"run_code",
+					"github",
+					"glob",
+					"grep",
+					"lsp",
+					"inspect_image",
+					"browser",
+					"computer",
+					"computer_handoff",
+					"checkpoint",
+					"rewind",
+					"security_scan",
+					"task",
+					"process",
+					"job_list",
+					"job_kill",
+					"job_output",
+					"terminal_open",
+					"terminal_send",
+					"terminal_read",
+					"terminal_list",
+					"terminal_close",
+					"terminal_signal",
+					"user_terminal_list",
+					"user_terminal_read",
+					"send_message",
+					"list_agents",
+					"check_inbox",
+					"knowledge",
+					"notify_user",
+					"todo",
+					"write",
+					"board",
+					"widget",
+					"memory_edit",
+					"retain",
+					"recall",
+					"reflect",
+					"learn",
+					"manage_skill",
+					"connector_catalog",
+					"request_secret",
+					"list_secrets",
+					"present",
+					"office_render",
+					"office_convert",
+					"office_recalculate",
+					"workflow",
+					"request_login",
+					"settings",
+					"mail_list",
+					"mail_search",
+					"mail_read",
+					"mail_draft",
+					"mail_send",
+					"mail_connect",
+				],
+			},
+		},
+		minimal: {
+			id: "minimal",
+			label: "Minimal",
+			description: "极简模式:一句话 persona + 只读看图 + 持久终端 + 压缩(无运行时上下文)",
+			// dsh minimal parity (web-app/presets/minimal.patch.yml, order 4): a
+			// complete one-line persona, no runtime context, tool-fs narrowed to
+			// readImage only (read/write/edit off), compaction on, and the
+			// persistent terminal group as the only shell surface. The narrowing
+			// rides the same tools.disabled denylist override chat uses, with a
+			// SMALLER keep-set: the image reader and the terminal family survive
+			// (bash included — the persistent shell's non-PTY sibling); glob/grep
+			// (fs-search) do not exist in dsh minimal and stay denied here too.
+			promptComplete: true,
+			runtimeContext: false,
+			plugins: [{ name: "musepi-preset-minimal" }],
+			settings: {
+				"compaction.enabled": true,
+				"tools.disabled": [
+					"read",
+					"ask",
+					"edit",
+					"ast_grep",
+					"ast_edit",
+					"debug",
+					"eval",
+					"run_code",
+					"github",
+					"glob",
+					"grep",
+					"lsp",
+					"browser",
+					"computer",
+					"computer_handoff",
+					"checkpoint",
+					"rewind",
+					"security_scan",
+					"task",
+					"process",
+					"send_message",
+					"list_agents",
+					"check_inbox",
+					"knowledge",
+					"notify_user",
+					"todo",
+					"write",
+					"board",
+					"widget",
+					"memory_edit",
+					"retain",
+					"recall",
+					"reflect",
+					"learn",
+					"manage_skill",
+					"connector_catalog",
+					"request_secret",
+					"list_secrets",
+					"present",
+					"office_render",
+					"office_convert",
+					"office_recalculate",
+					"workflow",
+					"request_login",
+					"settings",
+					"web_search",
+					"job_list",
+					"job_kill",
+					"job_output",
 					"mail_list",
 					"mail_search",
 					"mail_read",

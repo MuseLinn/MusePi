@@ -12,6 +12,7 @@ import {
 	LEGACY_TEMPLATES,
 	modeFilePath,
 } from "../../src/presets/resolve";
+import { directToolNamesForMode } from "../../src/tools/run-code";
 
 /**
  * The `minimal` builtin (dsh `minimal` preset parity) and the template
@@ -37,9 +38,9 @@ const KEEP = [
 ] as const;
 
 describe("builtin template inventory", () => {
-	it("carries work/chat/minimal/design/creator in seat order", () => {
-		expect(Object.keys(BUILTIN_MODE_TEMPLATES)).toEqual(["work", "chat", "minimal", "design", "creator"]);
-		expect(BUILTIN_TEMPLATE_REVISION).toBe(18);
+	it("carries work/chat/ptc/minimal/design/creator in seat order", () => {
+		expect(Object.keys(BUILTIN_MODE_TEMPLATES)).toEqual(["work", "chat", "ptc", "minimal", "design", "creator"]);
+		expect(BUILTIN_TEMPLATE_REVISION).toBe(19);
 	});
 
 	it("minimal is a complete-persona, no-runtime-context preset", () => {
@@ -97,6 +98,32 @@ describe("template seeding upgrades", () => {
 		}
 	});
 
+	it("seeds ptc at revision 19 and upgrades a stock rev18 minimal file", () => {
+		const dir = mkdtempSync(path.join(os.tmpdir(), "musepi-ptc-seed-"));
+		try {
+			const rev18Minimal = LEGACY_TEMPLATES[18]?.minimal;
+			if (!rev18Minimal) throw new Error("revision 18 minimal snapshot is missing");
+			writeFileSync(
+				modeFilePath(dir, "minimal"),
+				`${JSON.stringify({ ...rev18Minimal, builtinRevision: 18 }, null, 2)}\n`,
+				"utf8",
+			);
+
+			ensureModeTemplates(dir);
+
+			const minimal = JSON.parse(readFileSync(modeFilePath(dir, "minimal"), "utf8")) as { builtinRevision: number };
+			expect(minimal.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
+			const ptc = JSON.parse(readFileSync(modeFilePath(dir, "ptc"), "utf8")) as {
+				builtinRevision: number;
+				settings: Record<string, unknown>;
+			};
+			expect(ptc.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
+			expect(ptc.settings["bots.codeMode"]).toBe("code-only");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("upgrades an unedited rev17 chat file but never overwrites a user-edited one", () => {
 		const dir = mkdtempSync(path.join(os.tmpdir(), "musepi-minimal-upgrade-"));
 		try {
@@ -125,17 +152,49 @@ describe("template seeding upgrades", () => {
 	});
 });
 
-describe("ptc mechanism gap (pinned, not silently papered over)", () => {
-	it("a template settings override cannot switch code mode on", () => {
-		// resolveBotCodeMode reads identity pin > global bots.codeMode only.
-		// A preset's settings fragment (however it spells bots.codeMode)
-		// never reaches that resolution at session creation, so a ptc
-		// template cannot express code-only through settings alone — the
-		// mechanism hand-off (preset -> session codeMode) does not exist.
-		const inherited = {
-			get: ((key: string) => (key === "bots.codeMode" ? undefined : undefined)) as never,
-		};
-		expect(resolveBotCodeMode({}, inherited as never)).toBe("off");
-		expect(resolveBotCodeMode({ codeMode: "code-only" }, inherited as never)).toBe("code-only");
+describe("ptc template + code-mode bridge", () => {
+	it("ptc pins bots.codeMode=code-only in its settings fragment", () => {
+		expect(BUILTIN_MODE_TEMPLATES.ptc?.settings?.["bots.codeMode"]).toBe("code-only");
+		// Full slate: ptc carries no denylist of its own.
+		expect(BUILTIN_MODE_TEMPLATES.ptc?.settings?.["tools.disabled"]).toBeUndefined();
+	});
+
+	it("bridge priority: identity pin > template > global, each cell", () => {
+		const inherited = (value: unknown) =>
+			({
+				get: ((key: string) => (key === "bots.codeMode" ? value : undefined)) as never,
+			}) as never;
+		const ptcSettings = { "bots.codeMode": "code-only" };
+		// Template present, nothing else: code-only.
+		expect(resolveBotCodeMode({}, inherited(undefined), ptcSettings)).toBe("code-only");
+		// Identity pin beats the template.
+		expect(resolveBotCodeMode({ codeMode: "off" }, inherited(undefined), ptcSettings)).toBe("off");
+		expect(resolveBotCodeMode({ codeMode: "hybrid" }, inherited(undefined), ptcSettings)).toBe("hybrid");
+		// Template beats the global default.
+		expect(resolveBotCodeMode({}, inherited("script"), ptcSettings)).toBe("code-only");
+		// No template: global decides, as before the bridge.
+		expect(resolveBotCodeMode({}, inherited("script"), undefined)).toBe("script");
+		expect(resolveBotCodeMode({}, inherited(undefined), undefined)).toBe("off");
+		// Template off is a real pin against a non-off global.
+		expect(resolveBotCodeMode({}, inherited("hybrid"), { "bots.codeMode": "off" })).toBe("off");
+		// Legacy booleans migrate through the same rule in the template slot.
+		expect(resolveBotCodeMode({}, inherited(undefined), { "bots.codeMode": true })).toBe("hybrid");
+	});
+
+	it("ptc session assembles run_code as the only direct tool", async () => {
+		const settings = Settings.isolated({} as never);
+		const session = {
+			cwd: os.tmpdir(),
+			settings,
+			enableLsp: false,
+			codeMode: resolveBotCodeMode({}, settings as never, BUILTIN_MODE_TEMPLATES.ptc?.settings),
+		} as unknown as ToolSession;
+		expect(session.codeMode).toBe("code-only");
+		const tools = (await createTools(session)).map(tool => tool.name);
+		// run_code is assembled because the tier is non-off; the direct-set
+		// narrowing itself lives in session-tools' tier assembly (the
+		// single source in tools/run-code.ts), asserted here through it.
+		expect(tools).toContain("run_code");
+		expect(directToolNamesForMode(tools, "code-only")).toEqual(["run_code"]);
 	});
 });
