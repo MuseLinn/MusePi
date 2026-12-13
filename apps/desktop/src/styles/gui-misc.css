@@ -683,6 +683,11 @@
 	background: color-mix(in oklab, var(--color-text) 6%, transparent);
 }
 
+/* A chosen primary reads as a value, not a placeholder. */
+.gui-new-project-path[data-filled="true"] {
+	color: var(--color-text);
+}
+
 /* New blank project dialog fields (kimiwork parity): label above control
  * (the settings-pane .gui-settings-field two-column grid is too wide for
  * a compact dialog). Required asterisk in the accent-danger tone. */
@@ -695,20 +700,6 @@
 /* Where-a-project-runs axis pairs. Same chip primitive as the instance form
    (`.gui-conn-kind-btn`), so one control language covers both surfaces; only
    the label column and host row are new here. */
-.gui-proj-axis {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	min-height: 28px;
-}
-
-.gui-proj-axis-label {
-	flex: none;
-	width: 72px;
-	font-size: var(--ui-font-size-sm);
-	color: var(--color-text-muted);
-}
-
 .gui-proj-hosts {
 	display: flex;
 	flex-wrap: wrap;
@@ -716,6 +707,9 @@
 }
 
 .gui-proj-host {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 	padding: 3px 9px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-full);
@@ -727,6 +721,12 @@
 		border-color var(--duration-quick) ease-out,
 		color var(--duration-quick) ease-out,
 		background var(--duration-quick) ease-out;
+}
+
+.gui-proj-host-addr {
+	font-family: var(--font-mono);
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-faint);
 }
 
 .gui-proj-host:hover {
@@ -802,6 +802,13 @@
 	font-size: 11px;
 	line-height: 1.5;
 	color: var(--color-text-faint);
+}
+
+/* One reserved error slot above the footer: validation and save failures
+ * swap inside it instead of appearing as stacked lines that shove the
+ * footer (and each other) around. */
+.gui-project-dialog-errors {
+	min-height: 18px;
 }
 
 .gui-project-dialog-error {

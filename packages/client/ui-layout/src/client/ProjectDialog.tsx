@@ -284,77 +284,71 @@ export function ProjectDialog({
 						 * container resolves the path, and the folder picker below has to
 						 * ask the same machine. */}
 						<div className="gui-new-project-field">
-							<div className="gui-proj-axis">
-								<span className="gui-proj-axis-label">{t("settings.instanceLocation")}</span>
-								<div className="gui-conn-kinds" role="radiogroup" aria-label={t("settings.instanceLocation")}>
-									{(["local", "remote"] as const).map(location => (
+							<div className="gui-new-project-label">{t("settings.instanceLocation")}</div>
+							<div className="gui-conn-kinds" role="radiogroup" aria-label={t("settings.instanceLocation")}>
+								{(["local", "remote"] as const).map(location => (
+									<button
+										key={location}
+										type="button"
+										role="radio"
+										aria-checked={locationProp.location === location}
+										disabled={busy}
+										className="gui-conn-kind-btn"
+										onClick={() =>
+											onLocationChange({
+												...locationProp,
+												location,
+												// WSL is a local Windows feature, so moving to a remote
+												// host has nowhere to put it and falls back to the host.
+												environment:
+													location === "remote" && locationProp.environment === "wsl"
+														? "system"
+														: locationProp.environment,
+											})
+										}
+									>
+										<Icon name={location === "local" ? "computer" : "server"} className="h-3.5 w-3.5" />
+										{location === "local"
+											? t("settings.locationThisComputer")
+											: t("settings.locationRemoteHost")}
+									</button>
+								))}
+							</div>
+						</div>
+						<div className="gui-new-project-field">
+							<div className="gui-new-project-label">{t("settings.instanceEnvironment")}</div>
+							<div className="gui-conn-kinds" role="radiogroup" aria-label={t("settings.instanceEnvironment")}>
+								{(["system", "container", "wsl"] as const).map(environment => {
+									const reachable = !(locationProp.location === "remote" && environment === "wsl");
+									return (
 										<button
-											key={location}
+											key={environment}
 											type="button"
 											role="radio"
-											aria-checked={locationProp.location === location}
-											disabled={busy}
+											aria-checked={locationProp.environment === environment}
+											disabled={busy || !reachable}
+											title={reachable ? undefined : t("settings.environmentRemoteUnsupported")}
 											className="gui-conn-kind-btn"
-											onClick={() =>
-												onLocationChange({
-													...locationProp,
-													location,
-													// WSL is a local Windows feature, so moving to a remote
-													// host has nowhere to put it and falls back to the host.
-													environment:
-														location === "remote" && locationProp.environment === "wsl"
-															? "system"
-															: locationProp.environment,
-												})
-											}
+											onClick={() => reachable && onLocationChange({ ...locationProp, environment })}
 										>
-											<Icon name={location === "local" ? "computer" : "server"} className="h-3.5 w-3.5" />
-											{location === "local"
-												? t("settings.locationThisComputer")
-												: t("settings.locationRemoteHost")}
+											<Icon
+												name={
+													environment === "wsl"
+														? "terminal-box"
+														: environment === "container"
+															? "stack"
+															: "computer"
+												}
+												className="h-3.5 w-3.5"
+											/>
+											{environment === "system"
+												? t("settings.environmentSystem")
+												: environment === "container"
+													? t("settings.environmentContainer")
+													: t("settings.connectionKindWsl")}
 										</button>
-									))}
-								</div>
-							</div>
-							<div className="gui-proj-axis">
-								<span className="gui-proj-axis-label">{t("settings.instanceEnvironment")}</span>
-								<div
-									className="gui-conn-kinds"
-									role="radiogroup"
-									aria-label={t("settings.instanceEnvironment")}
-								>
-									{(["system", "container", "wsl"] as const).map(environment => {
-										const reachable = !(locationProp.location === "remote" && environment === "wsl");
-										return (
-											<button
-												key={environment}
-												type="button"
-												role="radio"
-												aria-checked={locationProp.environment === environment}
-												disabled={busy || !reachable}
-												title={reachable ? undefined : t("settings.environmentRemoteUnsupported")}
-												className="gui-conn-kind-btn"
-												onClick={() => reachable && onLocationChange({ ...locationProp, environment })}
-											>
-												<Icon
-													name={
-														environment === "wsl"
-															? "terminal-box"
-															: environment === "container"
-																? "stack"
-																: "computer"
-													}
-													className="h-3.5 w-3.5"
-												/>
-												{environment === "system"
-													? t("settings.environmentSystem")
-													: environment === "container"
-														? t("settings.environmentContainer")
-														: t("settings.connectionKindWsl")}
-											</button>
-										);
-									})}
-								</div>
+									);
+								})}
 							</div>
 							{locationProp.location === "remote" && (
 								<>
@@ -369,11 +363,16 @@ export function ProjectDialog({
 													className="gui-proj-host"
 													onClick={() => onLocationChange({ ...locationProp, host: host.host })}
 												>
+													<Icon name="server" className="h-3.5 w-3.5" />
 													{host.label}
+													<span className="gui-proj-host-addr">{host.host}</span>
 												</button>
 											))}
 										</div>
 									)}
+									<div className="gui-new-project-label">
+										{t("settings.connectionSshHost")} <span className="gui-new-project-req">*</span>
+									</div>
 									<input
 										className="gui-input w-full font-mono"
 										value={locationProp.host}
@@ -397,6 +396,7 @@ export function ProjectDialog({
 						<button
 							type="button"
 							className="gui-new-project-path"
+							data-filled={primary ? "true" : "false"}
 							disabled={busy}
 							onClick={() => void choosePrimary()}
 						>
@@ -446,13 +446,17 @@ export function ProjectDialog({
 					<p className="gui-project-dialog-hint">{t("projectDialog.inheritHint")}</p>
 				</div>
 
-				{locationIncomplete && <p className="gui-project-dialog-hint">{t("settings.connectionHostRequired")}</p>}
-				{blockedByMissing && <p className="gui-project-dialog-error">{t("projectDialog.missingBlocksSave")}</p>}
-				{error && (
-					<p className="gui-project-dialog-error" role="alert">
-						{error}
-					</p>
-				)}
+				<div className="gui-project-dialog-errors" aria-live="polite">
+					{error ? (
+						<p className="gui-project-dialog-error" role="alert">
+							{error}
+						</p>
+					) : blockedByMissing ? (
+						<p className="gui-project-dialog-error">{t("projectDialog.missingBlocksSave")}</p>
+					) : locationIncomplete ? (
+						<p className="gui-project-dialog-error">{t("settings.connectionHostRequired")}</p>
+					) : null}
+				</div>
 
 				<div className="gui-project-dialog-footer">
 					<button type="button" className="gui-btn" disabled={busy} onClick={onClose}>
@@ -464,6 +468,7 @@ export function ProjectDialog({
 						disabled={!canSave}
 						onClick={() => void save()}
 					>
+						{busy && <Icon name="refresh" className="h-3.5 w-3.5 oc-icon-spin" />}
 						{busy ? t("settings.saving") : t(mode === "create" ? "projectDialog.create" : "projectDialog.save")}
 					</button>
 				</div>
