@@ -6445,6 +6445,14 @@ const MODELS_DEV_PROVIDER_DESCRIPTORS_CODING_PLANS: readonly ModelsDevProviderDe
 			},
 		},
 	),
+	// --- Command Code (Goat subscription gateway) ---
+	// Stencil keys it `commandcode`; the gateway serves official vendor ids
+	// (`deepseek/deepseek-v4-flash`, `claude-sonnet-5`, …) whose metadata lives
+	// on models.dev under their own providers. Bundling the stencil rows is
+	// what lets the unauthenticated provider card show a catalog; at runtime
+	// the descriptor's dynamicModelsAuthoritative flag keeps the logged-in
+	// `/v1/models` discovery authoritative over these rows.
+	openAiCompletionsDescriptor("commandcode", "command-code", "https://api.commandcode.ai/provider/v1"),
 	// --- Zhipu Coding Plan ---
 	openAiCompletionsDescriptor(
 		"zhipuai-coding-plan",
