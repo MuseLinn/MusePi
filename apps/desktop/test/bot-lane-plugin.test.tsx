@@ -1324,25 +1324,31 @@ describe("BotLanePanel drag", () => {
 			tileA.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
 		});
 		await flush(2);
-		expect(container.querySelector("[data-bot-tile-preview]") === null).toBe(true);
+		expect(document.querySelector("[data-bot-tile-preview]") === null).toBe(true);
 		await flush(40);
-		const preview = container.querySelector<HTMLElement>("[data-bot-tile-preview]");
+		// The card renders through the floating-menu portal: it must NOT live
+		// inside the tile button or the tiles grid (both clip it — the grid
+		// is its own scroll box), it floats in the portal layer instead.
+		const preview = document.querySelector<HTMLElement>("[data-bot-tile-preview]");
 		expect(preview !== null).toBe(true);
 		expect(preview?.textContent).toContain("latest reply text");
+		expect(preview?.closest("[data-bot-zone='tiles']") === null).toBe(true);
+		expect(tileA.contains(preview)).toBe(false);
+		expect(preview?.closest(".gui-bot-tile-preview-shell") !== null).toBe(true);
 
 		// Leaving clears it; re-entering and starting a drag never settles one.
 		await act(async () => {
 			tileA.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
 		});
 		await flush(2);
-		expect(container.querySelector("[data-bot-tile-preview]") === null).toBe(true);
+		expect(document.querySelector("[data-bot-tile-preview]") === null).toBe(true);
 		const into = transfer();
 		await act(async () => {
 			tileA.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
 			tileA.dispatchEvent(drag("dragstart", into));
 		});
 		await flush(40);
-		expect(container.querySelector("[data-bot-tile-preview]") === null).toBe(true);
+		expect(document.querySelector("[data-bot-tile-preview]") === null).toBe(true);
 	});
 
 	it("keeps the ghost preview until the pin write lands, so the row never re-centres twice", async () => {

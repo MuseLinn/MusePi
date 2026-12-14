@@ -1027,14 +1027,24 @@ html.gui-vt-bot-pin .gui-bot-list {
 	box-shadow: 0 0 0 2px var(--color-bg, var(--color-surface));
 }
 
-/* Settled-hover preview card: the tile is its positioning context. It drops
- * below the tile over the list rather than growing the tile row, and never
- * takes pointer events (the tile's own click/drag stays live underneath). */
+/* Settled-hover preview card: painted by the floating-menu portal anchored
+ * to the tile (fixed-positioned, flip/clamped by the shared helper), NOT
+ * inside the tile button — the tiles grid is its own scroll box
+ * (`overflow-y: auto`, max-height 40vh), so an in-tile absolute card was
+ * clipped at the grid's bottom edge to a sliver instead of floating over
+ * the list. The portal shell below carries no surface of its own; this card
+ * is the surface, and it never takes pointer events (the tile's own
+ * click/drag stays live underneath, and the wheel still reaches the grid
+ * scroller behind the card). */
+.gui-bot-tile-preview-shell.gui-menu-popup {
+	overflow: visible;
+}
+
+.gui-bot-tile-preview-shell.gui-menu-popup--entered {
+	pointer-events: none;
+}
+
 .gui-bot-tile-preview {
-	position: absolute;
-	top: calc(100% + 6px);
-	left: 0;
-	z-index: 30;
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
