@@ -334,6 +334,18 @@ describe("BotService flags", () => {
 		expect(service.get({ id: "marvin" })?.preset).toBe("chat");
 	});
 
+	it("the person's upsert still round-trips a preset change", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", preset: "chat" });
+		expect(service.get({ id: "marvin" })?.preset).toBe("chat");
+		// The user settings face writes through this same route; only the
+		// model-facing update_bot tool loses its preset key.
+		service.upsert({ id: "marvin", name: "Marvin", preset: "work" });
+		expect(service.get({ id: "marvin" })?.preset).toBe("work");
+		expect(readBot("marvin", agentDir)?.preset).toBe("work");
+	});
+
 	it("keeps a put-away bot out of the list across an identity write", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
@@ -827,6 +839,16 @@ second line`,
 		// No note is "no purpose", not an empty string: the client falls back to
 		// its own placeholder only when the field is absent.
 		expect(service.list().find(bot => bot.id === "leo")?.purpose).toBeUndefined();
+	});
+
+	it("prefers the description field over the identity note's first line", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "hagen", name: "Hagen", description: "keeps the release notes current" });
+		writeBotPersonaPart("hagen", "identity", "an older prose claim about this bot", agentDir);
+		// description is the row's职能句; IDENTITY.md's first line only
+		// survives as the fallback for identities written before it existed.
+		expect(service.list().find(bot => bot.id === "hagen")?.purpose).toBe("keeps the release notes current");
 	});
 
 	it("caps a long line so a row stays one line", () => {

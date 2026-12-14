@@ -22,6 +22,8 @@ function seed(
 	agentDir: string,
 	patch: Partial<{
 		name: string;
+		title: string;
+		description: string;
 		avatar: string;
 		color: string;
 		preset: string;
@@ -140,6 +142,67 @@ describe("manage_bot_profile", () => {
 			color: "#22c55e",
 			preset: "work",
 		});
+	});
+
+	test("get returns title and description, update writes them, and empty clears", async () => {
+		const agentDir = tempAgentDir();
+		seed(agentDir, { title: "画师", description: "负责视觉设计" });
+		const got = await run(agentDir, { action: "get" });
+		expect(got.title).toBe("画师");
+		expect(got.description).toBe("负责视觉设计");
+
+		const updated = await run(agentDir, {
+			action: "update",
+			title: "  代码审查员  ",
+			description: "  审查代码并指出风险  ",
+		});
+		expect(updated.ok).toBe(true);
+		expect(updated.title).toBe("代码审查员");
+		expect(updated.description).toBe("审查代码并指出风险");
+		expect(readBot("marvin", agentDir)).toMatchObject({
+			title: "代码审查员",
+			description: "审查代码并指出风险",
+			preset: "work",
+			model: "mock/mock-model",
+		});
+
+		const cleared = await run(agentDir, { action: "update", title: "", description: "   " });
+		expect(cleared.ok).toBe(true);
+		expect(cleared.title).toBe("");
+		expect(cleared.description).toBe("");
+		expect(readBot("marvin", agentDir)?.title).toBeUndefined();
+		expect(readBot("marvin", agentDir)?.description).toBeUndefined();
+	});
+
+	test("schema declares title and description, and no preset or engine key", () => {
+		const tool = createManageBotProfileTool({ botId: "marvin", agentDir: () => tempAgentDir() });
+		const toJsonSchema = (tool.parameters as { toJsonSchema?: () => unknown }).toJsonSchema;
+		expect(typeof toJsonSchema).toBe("function");
+		const schema = toJsonSchema!.call(tool.parameters) as { properties?: Record<string, unknown> };
+		expect(schema.properties).toHaveProperty("title");
+		expect(schema.properties).toHaveProperty("description");
+		expect(schema.properties).not.toHaveProperty("preset");
+		expect(schema.properties).not.toHaveProperty("engine");
+	});
+
+	test("rejects an overlong title or description without writing", async () => {
+		const agentDir = tempAgentDir();
+		seed(agentDir, { title: "画师", description: "负责视觉设计" });
+		// Caps follow the settings fields' own caliber: title 24, description 80.
+		const badTitle = await run(agentDir, { action: "update", title: "x".repeat(25) });
+		expect(badTitle.ok).toBe(false);
+		expect(String(badTitle.error)).toMatch(/title must be at most 24 characters/);
+		const badDescription = await run(agentDir, { action: "update", description: "x".repeat(81) });
+		expect(badDescription.ok).toBe(false);
+		expect(String(badDescription.error)).toMatch(/description must be at most 80 characters/);
+		// Boundary values pass.
+		const atLimit = await run(agentDir, {
+			action: "update",
+			title: "x".repeat(24),
+			description: "y".repeat(80),
+		});
+		expect(atLimit.ok).toBe(true);
+		expect(readBot("marvin", agentDir)).toMatchObject({ title: "x".repeat(24), description: "y".repeat(80) });
 	});
 
 	test("rejects an empty or overlong name, and a no-op update", async () => {
