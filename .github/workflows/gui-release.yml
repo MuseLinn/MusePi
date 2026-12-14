@@ -121,7 +121,7 @@ jobs:
          - uses: dtolnay/rust-toolchain@stable
            if: matrix.builder == 'win'
            with:
-              toolchain: nightly-2026-07-28
+              toolchain: nightly-2026-11-08
 
          - name: Build native addon (cargo, win32)
            if: matrix.builder == 'win'
