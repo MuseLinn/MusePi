@@ -510,7 +510,7 @@ export interface EngineOptionLabels {
  *  or undriven. Undetected engines stay visible as placeholders. */
 export function localEngineOptions(rows: readonly LocalEngineRowView[], labels: EngineOptionLabels): BotChoiceOption[] {
 	return rows.map(row => {
-		const drivable = row.kind === "acp" || row.kind === "codex";
+		const drivable = row.kind === "acp" || row.kind === "codex" || row.kind === "claude";
 		const dot = !row.detected ? "off" : row.loginState ? "ok" : row.loginState === false ? "warn" : "off";
 		const stateWord = !row.detected
 			? labels.notDetected

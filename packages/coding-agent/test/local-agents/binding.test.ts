@@ -7,9 +7,9 @@ import { BotService } from "../../src/daemon/services/bot-service";
 import { type BindableEngine, parseEngineBinding, validateEngineBinding } from "../../src/local-agents/binding";
 
 /**
- * Binding rules: only detected acp-kind engines bind; unknown, undetected
- * and not-yet-drivable (codex/claude) engines are refused at the write —
- * never silently dropped, never fallen back to a built-in model.
+ * Binding rules: only detected drivable-kind engines bind; unknown and
+ * undetected engines are refused at the write — never silently dropped,
+ * never fallen back to a built-in model.
  */
 
 const engines: BindableEngine[] = [
@@ -40,9 +40,9 @@ describe("validateEngineBinding", () => {
 		expect(() => validateEngineBinding("local:kimi", engines)).toThrow(/not detected/);
 	});
 
-	it("accepts a detected codex engine (driver landed); claude still pending", () => {
+	it("accepts detected codex and claude engines (drivers landed)", () => {
 		expect(validateEngineBinding("local:codex", engines)).toEqual({ engineId: "codex", kind: "codex" });
-		expect(() => validateEngineBinding("local:claude", engines)).toThrow(/no driver yet/);
+		expect(validateEngineBinding("local:claude", engines)).toEqual({ engineId: "claude", kind: "claude" });
 	});
 });
 

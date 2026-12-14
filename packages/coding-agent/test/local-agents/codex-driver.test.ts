@@ -102,13 +102,13 @@ describe("codex detection degradation (no binary on this machine)", () => {
 });
 
 describe("codex binding gate", () => {
-	it("binds when detected; claude still refused as pending-driver", async () => {
+	it("binds when detected (claude driver landed in phase three)", async () => {
 		const { bindableEngines, validateEngineBinding } = await import("../../src/local-agents/binding");
 		const engines = bindableEngines({
 			builtinExecutable: command => command === "codex" || command === "claude" || command === "opencode",
 		});
 		expect(validateEngineBinding("local:codex", engines)).toEqual({ engineId: "codex", kind: "codex" });
-		expect(() => validateEngineBinding("local:claude", engines)).toThrow(/no driver yet/);
+		expect(validateEngineBinding("local:claude", engines)).toEqual({ engineId: "claude", kind: "claude" });
 		expect(() => validateEngineBinding("local:kimi", engines)).toThrow(/not detected/);
 	});
 });
