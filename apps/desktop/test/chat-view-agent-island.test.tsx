@@ -24,33 +24,44 @@ import type { RpcClient } from "../src/lib/rpc";
 interface FakeRpcOptions {
 	/** One `agentRole` payload returned by `session.list`, or a failure. */
 	role?: { id: string; name?: string; ownerId?: string } | "fail";
+	/** The session id the `session.list` row answers for (default session-1). */
+	sessionId?: string;
 	/** One room row returned by `group.list` (the room this session belongs to). */
 	room?: Record<string, unknown>;
 	/** Rows returned by `bot.list` (the roster the room faces enrich from). */
 	bots?: unknown[];
 	/** Rows returned by `bot.works` (the delegations the works pod reads). */
 	works?: unknown[];
+	/** Payload returned by `bot.get` (default `{}` — no identity resolves). */
+	botGet?: unknown;
 }
 
-function makeRpc(options: FakeRpcOptions = {}): { rpc: RpcClient; calls: string[] } {
+function makeRpc(options: FakeRpcOptions = {}): {
+	rpc: RpcClient;
+	calls: string[];
+	requests: Array<{ method: string; params: unknown }>;
+} {
 	const calls: string[] = [];
+	const requests: Array<{ method: string; params: unknown }> = [];
 	const rpc = {
-		request: async (method: string) => {
+		request: async (method: string, params?: unknown) => {
 			calls.push(method);
+			requests.push({ method, params });
 			if (method.startsWith("models.list")) return [];
 			if (method === "git.branches") return { error: "not a repository" };
 			if (method === "session.list") {
 				if (options.role === "fail") throw new Error("daemon unreachable");
-				return [{ id: "session-1", agentRole: options.role ?? { id: "coder" } }];
+				return [{ id: options.sessionId ?? "session-1", agentRole: options.role ?? { id: "coder" } }];
 			}
 			if (method === "group.list") return options.room ? [options.room] : [];
 			if (method === "bot.list") return options.bots ?? [];
 			if (method === "bot.works") return options.works ?? [];
+			if (method === "bot.get") return options.botGet ?? {};
 			return {};
 		},
 		addEventListener: () => () => {},
 	} as unknown as RpcClient;
-	return { rpc, calls };
+	return { rpc, calls, requests };
 }
 
 const entries = [
@@ -77,12 +88,17 @@ const entries = [
 function view(
 	store: GuiSessionStore,
 	rpc: RpcClient,
-	{ focusMode = false, readOnly = false }: { focusMode?: boolean; readOnly?: boolean } = {},
+	{
+		focusMode = false,
+		readOnly = false,
+		onOpenSession,
+	}: { focusMode?: boolean; readOnly?: boolean; onOpenSession?(sessionId: string): void } = {},
 ) {
 	return (
 		<ChatView
 			store={store}
 			rpc={rpc}
+			onOpenSession={onOpenSession}
 			readOnly={readOnly}
 			onSend={() => {}}
 			onStop={() => {}}
@@ -441,7 +457,7 @@ describe("agent island", () => {
 			{ id: "hagen", name: "Hagen·统筹", avatar: "hex", color: "#0ea371" },
 			{ id: "leo", name: "Leo", color: "#4f7cff" },
 		];
-		const { rpc, calls } = makeRpc({
+		const { rpc, calls, requests } = makeRpc({
 			role: { id: "group", name: "我 ↔ Leo", ownerId: "dm-hagen-leo" },
 			room: {
 				id: "dm-hagen-leo",
@@ -461,11 +477,23 @@ describe("agent island", () => {
 		document.body.appendChild(host);
 		const root = createRoot(host);
 		const botStore = new GuiSessionStore("session-bot", { entries, cursor: 0 }, "C:/workspace");
-		const { rpc: botRpc } = makeRpc({ role: { id: "bot", name: "Leo", ownerId: "leo" }, bots });
-		await act(async () => root.render(view(botStore, botRpc)));
+		const { rpc: botRpc } = makeRpc({
+			sessionId: "session-bot",
+			role: { id: "bot", name: "Leo", ownerId: "leo" },
+			botGet: { id: "leo", name: "Leo" },
+			bots,
+		});
+		// The host applies onOpenSession by swapping back to Leo's bot
+		// session; the callback only records the landing (#W235 acceptance),
+		// and the test body performs the swap below, like the real page.
+		let landed = false;
+		const recordLanding = (): void => {
+			landed = true;
+		};
+		await act(async () => root.render(view(botStore, botRpc, { onOpenSession: recordLanding })));
 		await act(async () => {});
 		const store = new GuiSessionStore("session-1", { entries: dmEntries, cursor: 0 }, "C:/workspace");
-		await act(async () => root.render(view(store, rpc)));
+		await act(async () => root.render(view(store, rpc, { onOpenSession: recordLanding })));
 		await act(async () => {});
 		await act(async () => {});
 		const unmount = async (): Promise<void> => {
@@ -490,7 +518,29 @@ describe("agent island", () => {
 		);
 		expect(quoteBtn !== undefined).toBe(true);
 		await act(async () => quoteBtn?.click());
+		await act(async () => {});
+		await act(async () => {});
 		expect(calls).toContain("session.create");
+		// The landing session is created for the VIEWING bot (Leo), and the
+		// quote arrives in that lane's composer as a chip carrying the
+		// speaker's name + the quoted body (nothing is sent).
+		expect(requests.filter(request => request.method === "session.create")).toEqual([
+			{ method: "session.create", params: { botId: "leo" } },
+		]);
+		expect(landed).toBe(true);
+		// The host lands the same ChatView instance in Leo's lane; the quote
+		// state rides the swap, so the chip shows in that lane's composer.
+		await act(async () => root.render(view(botStore, botRpc, { onOpenSession: recordLanding })));
+		for (let tick = 0; tick < 6; tick++) await act(async () => {});
+		const composer = host.querySelector(".gui-composer");
+		expect(composer !== null).toBe(true);
+		// The quote rides as a grouped chip in the landed composer; opening
+		// it shows the quoted entry, speaker name + body included.
+		const chip = host.querySelector<HTMLButtonElement>('.gui-quote-chip[data-quote-kind="chat-quote"]');
+		expect(chip !== null).toBe(true);
+		await act(async () => chip?.click());
+		await act(async () => {});
+		expect(document.body.textContent ?? "").toContain("Hagen·统筹：已经按裁决改完，结论见附件。");
 		await unmount();
 
 		// Control: the same lines in a plain group room keep today's

@@ -19,7 +19,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { BotDmCapsule, DmCloseCapsule } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useRef, useState } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 
@@ -168,6 +168,111 @@ const dmRoomView = () =>
 	);
 
 const botLaneView = () => probeChat({ id: "bot", name: "Hagen·统筹", ownerId: "hagen" }, null, laneEntries);
+
+/** RPC calls recorded by the quote-exit switch probe (#W235). */
+const quoteProbeCalls: Array<{ method: string; params: unknown }> = [];
+const quoteDiag = { enteredDm: false, quoteBtnFound: false };
+
+/**
+ * Two-phase ChatView at ONE tree position (#W235): Leo's bot lane first
+ * (so the viewing bot is known), a probe button flips it into the DM room,
+ * and quoting a DM line must exit back to Leo's lane with the quote chip
+ * in its composer. The button stays mounted in both phases so ChatView
+ * keeps its instance (and its quotes state) across the flips.
+ */
+function DmQuoteSwitch() {
+	const [phase, setPhase] = useState<"bot" | "dm">("bot");
+	const boxRef = useRef<{
+		rpc: RpcClient;
+		botStore: GuiSessionStore;
+		dmStore: GuiSessionStore;
+		phase: "bot" | "dm";
+	} | null>(null);
+	if (!boxRef.current) {
+		const box = boxRef as { current: { phase: "bot" | "dm" } | null };
+		const rpc = {
+			request: async (method: string, params?: unknown) => {
+				quoteProbeCalls.push({ method, params });
+				if (method.startsWith("models.list")) return [];
+				if (method === "session.list") {
+					// One row for the CURRENT phase: ChatView reads its role from
+					// the list, and a two-row answer pins it to the first row.
+					return box.current?.phase === "dm"
+						? [{ id: "session-1", agentRole: { id: "group", name: "我 ↔ Hagen·统筹", ownerId: "dm-hagen-leo" } }]
+						: [{ id: "session-bot", agentRole: { id: "bot", name: "Leo", ownerId: "leo" } }];
+				}
+				if (method === "group.list") {
+					return [
+						{
+							id: "dm-hagen-leo",
+							name: "我 ↔ Hagen·统筹",
+							dm: true,
+							members: [
+								{ id: "hagen", name: "Hagen·统筹" },
+								{ id: "leo", name: "Leo" },
+							],
+						},
+					];
+				}
+				if (method === "bot.list") {
+					return [
+						{ id: "hagen", name: "Hagen·统筹", avatar: "hex", color: "#0ea371" },
+						{ id: "leo", name: "Leo", avatar: "punk:notes", color: "#4f7cff" },
+					];
+				}
+				if (method === "bot.get") return { id: "leo", name: "Leo", avatar: "punk:notes", color: "#4f7cff" };
+				if (method === "session.create") return { sessionId: "session-bot" };
+				if (method === "settings.get") return {};
+				if (method === "git.status") return { error: "not a repository" };
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+		boxRef.current = {
+			rpc,
+			botStore: new GuiSessionStore("session-bot", { entries: laneEntries, cursor: 0 }, "C:/workspace"),
+			dmStore: new GuiSessionStore("session-1", { entries: dmEntries, cursor: 0 }, "C:/workspace"),
+			phase: "bot",
+		};
+	}
+	boxRef.current.phase = phase;
+	const { rpc, botStore, dmStore } = boxRef.current;
+	const commonProps = {
+		onSend: () => {},
+		onStop: () => {},
+		onDecideApproval: () => {},
+		busy: false,
+		project: "C:/workspace",
+		onProject: () => {},
+		onSubmitNewSession: () => {},
+		rightPanelOpen: false,
+		terminalOpen: false,
+		focusMode: false,
+		onToggleFocus: () => {},
+		sessionInfoOpen: false,
+		onToggleSessionInfo: () => {},
+	};
+	return (
+		<div
+			className="gui-dm-probe-chat"
+			style={{ width: 900, height: 640, display: "flex", flexDirection: "column", background: "var(--color-background)" } as CSSProperties}
+		>
+			<button
+				type="button"
+				data-probe-enter-dm=""
+				style={{ display: phase === "bot" ? undefined : "none" }}
+				onClick={() => setPhase("dm")}
+			>
+				进 DM（探针）
+			</button>
+			{phase === "bot" ? (
+				<ChatView store={botStore} rpc={rpc} onOpenSession={() => setPhase("bot")} {...commonProps} />
+			) : (
+				<ChatView store={dmStore} rpc={rpc} onOpenSession={() => setPhase("bot")} {...commonProps} />
+			)}
+		</div>
+	);
+}
 
 export default {
 	"dm-capsule-segments": {
@@ -360,6 +465,58 @@ export default {
 			islandCloseCount: 0,
 			capsuleCount: 0,
 			bottomCapsuleCount: 0,
+		},
+	},
+	// #W235 acceptance, end to end in the real cascade: Leo lane → DM →
+	// quote a DM line → back in Leo's lane with the quote chip (speaker
+	// name + quoted body) sitting in the composer, nothing sent.
+	"dm-quote-exit": {
+		capture: ".gui-dm-probe-chat",
+		async render(root: HTMLElement) {
+			quoteProbeCalls.length = 0;
+			await mount(<DmQuoteSwitch />, root);
+			await new Promise(resolve => setTimeout(resolve, 800));
+			root.querySelector<HTMLElement>("[data-probe-enter-dm]")?.click();
+			await new Promise(resolve => setTimeout(resolve, 1200));
+			quoteDiag.enteredDm = root.querySelector("[data-bot-dm-capsule]") !== null;
+			const quoteBtn = [...root.querySelectorAll<HTMLButtonElement>(".tr-row--custom .tr-actions button")].find(
+				button => button.title.includes("引用"),
+			);
+			quoteDiag.quoteBtnFound = quoteBtn !== undefined;
+			quoteBtn?.click();
+			// Landing re-resolves the lane role and remounts the composer slot;
+			// poll for the composer instead of guessing one fixed wait.
+			for (let tick = 0; tick < 25; tick++) {
+				if (root.querySelector(".gui-composer")) break;
+				await new Promise(resolve => setTimeout(resolve, 200));
+			}
+			// The quote rides as a grouped chip; open it to show its entry.
+			root
+				.querySelector<HTMLElement>('.gui-quote-chip[data-quote-kind="chat-quote"]')
+				?.click();
+			await new Promise(resolve => setTimeout(resolve, 500));
+		},
+		async measure(body: ParentNode) {
+			const creates = quoteProbeCalls.filter(call => call.method === "session.create");
+			return {
+				enteredDm: quoteDiag.enteredDm,
+				quoteBtnFound: quoteDiag.quoteBtnFound,
+				islandName: body.querySelector(".gui-agent-island-name")?.textContent ?? null,
+				composerCount: body.querySelectorAll(".gui-composer").length,
+				chipHasQuote: (body.textContent ?? "").includes("Hagen·统筹：已经按裁决改完，结论见附件。"),
+				createForLeo: creates.some(
+					call =>
+						call.params !== null &&
+						typeof call.params === "object" &&
+						(call.params as { botId?: unknown }).botId === "leo",
+				),
+			};
+		},
+		expect: {
+			islandName: "Leo",
+			composerCount: { min: 1 },
+			chipHasQuote: true,
+			createForLeo: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
