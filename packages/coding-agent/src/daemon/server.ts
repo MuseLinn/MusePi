@@ -833,6 +833,7 @@ export class DaemonServer {
 					if (agent.isStreaming) await agent.followUp(text, undefined, { synthetic: true });
 					else await agent.prompt(text, { synthetic: true });
 				},
+				listAllRoutines: () => this.#services.get<ScheduleService>("schedule").list().tasks,
 				cancelBotWork: workId => this.#host.cancelWorkById(workId),
 				resumeBotWork: workId => this.#host.resumeWorkById(workId),
 				abandonBotWork: workId => this.#host.abandonWorkById(workId),
@@ -7597,6 +7598,14 @@ export class DaemonServer {
 			}
 			case "bot.skills": {
 				return this.#services.get<BotService>("bots").skills((params ?? {}) as { id?: unknown });
+			}
+			case "bot.exportPackage": {
+				return this.#services.get<BotService>("bots").exportPackage((params ?? {}) as { id?: unknown });
+			}
+			case "bot.importSkills": {
+				return this.#services
+					.get<BotService>("bots")
+					.importSkills((params ?? {}) as { id?: unknown; skills?: unknown });
 			}
 			case "mail.accounts": {
 				return this.#services.get<MailDaemonService>("mail").accounts();

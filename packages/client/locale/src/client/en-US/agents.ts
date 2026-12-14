@@ -370,6 +370,10 @@ export const agents = {
 	"agents.botsImportFailed": "Could not import the bot",
 	"agents.botsImportUnreadable": "That file could not be read",
 	"agents.botsImportNotJson": "That file is not a bot in JSON",
+	"agents.botsImportExtras":
+		"Imported — {skills} skill(s) parked for your review, {routines} routine(s) created paused",
+	"agents.botsImportAppsPending":
+		"{count} connected app(s) in the file were not imported; connect them from the connector page",
 	"agents.groupsCreateNeedsTwo": "A group needs at least two bots",
 	"agents.groupsDirect": "DM",
 	"agents.botDirectOpen": "Open the chat with {name}",

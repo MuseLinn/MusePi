@@ -355,6 +355,9 @@ export const agents = {
 	"agents.botsImportFailed": "无法导入 bot",
 	"agents.botsImportUnreadable": "这个文件读不出来",
 	"agents.botsImportNotJson": "这个文件不是 bot 的 JSON",
+	"agents.botsImportExtras": "已导入 — {skills} 个技能待你审阅、{routines} 条例行已暂停创建",
+	"agents.botsImportAppsPending": "文件里的 {count} 个连接应用未导入，请到连接器页手动连接",
+
 	"agents.groupsCreateNeedsTwo": "群聊至少需要两个 bot",
 	"agents.groupsDirect": "私聊",
 	"agents.botDirectOpen": "打开与 {name} 的对话",

@@ -8,7 +8,7 @@ interface MigrationSettingsProps {
 	rpc?: RpcClient | null;
 }
 
-/** Settings tab: 数据迁移. The daemon's
+/** Settings tab: 导入与导出. The daemon's
  *  agent has file tools, so packing/unpacking runs as a prompted workflow:
  *  copy the archive prompt into any MusePi session on the source machine,
  *  then the restore prompt on the target.
@@ -76,9 +76,29 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 	return (
 		<div className="flex flex-col gap-4">
 			<p className="text-[13px] text-[var(--color-text-faint)]">
-				数据迁移 = 从一台电脑把 MusePi 数据搬到另一台：会话、扩展、记忆、技能、配置。打包/解包由 Agent
-				完成——在源机器粘贴「创建压缩包」提示词，目标机器粘贴「恢复」提示词。
+				导入与导出有两层：单个 bot 的导出包（bot 面板菜单导出/导入，见下方清单），以及整台电脑的数据迁移（会话、扩展、记忆、技能、配置，打包/解包由
+				Agent 完成——在源机器粘贴「创建压缩包」提示词，目标机器粘贴「恢复」提示词）。
 			</p>
+
+			<div className="rounded-lg border border-[var(--border)] p-3">
+				<div className="mb-1 text-[13px] font-semibold">Bot 导出包包含什么</div>
+				<ul className="mb-2 list-disc pl-5 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
+					<li>身份：名称、角色标签、一句介绍、头像、颜色、预设、模型、工作目录、置顶。</li>
+					<li>记忆三件全文：IDENTITY / SOUL / USER 三份人格笔记原文。</li>
+					<li>技能：该 bot 已批准技能的名与全文（SKILL.md 正文）。</li>
+					<li>例行任务：定义全文（触发器、提示词、目标），不含运行历史与状态。</li>
+				</ul>
+				<div className="mb-1 text-[13px] font-semibold">不包含什么</div>
+				<ul className="mb-2 list-disc pl-5 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
+					<li>登录信息与凭据：API 密钥、OAuth 登录态、连接器密钥、令牌一律不进导出包。</li>
+					<li>会话记录与对话历史、运行状态、主 bot 标记。</li>
+				</ul>
+				<p className="text-[12px] leading-relaxed text-[var(--color-text-muted)]">
+					导入口径：技能默认待审阅（先进待批队列）、例行任务默认暂停、文件里出现密钥键整包拒绝；新 bot
+					ID 重新分配，不覆盖本机已有 bot。导出文件就是单个 JSON，可直接转发或粘贴传递；口令保护为后续可选层，
+					本页不提供未生效（无实现背书）的密码开关。
+				</p>
+			</div>
 
 			<div className="rounded-lg border border-[var(--border)] p-3">
 				<div className="mb-1 text-[13px] font-semibold">① 源机器：创建压缩包</div>

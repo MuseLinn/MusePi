@@ -2312,7 +2312,7 @@ export const settings = {
 	"settings.indexTruncated": "超过 50,000 文件上限，已截断",
 	"settings.indexUnavailable": "索引服务不可用",
 	"settings.indexing": "索引中",
-	"settings.dataMigration": "数据迁移",
+	"settings.dataMigration": "导入与导出",
 	"settings.noMessages": "该会话暂无消息",
 	"settings.hooksDescription":
 		"工具执行前/后的钩子脚本（pre/post hooks）——与其他扩展一样来自扩展目录，可在此启用或禁用",

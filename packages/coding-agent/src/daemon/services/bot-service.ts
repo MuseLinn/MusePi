@@ -55,6 +55,7 @@ import {
 	botSkillsDir,
 	listBotSkillNames,
 	type PendingLearning,
+	parkPendingLearning,
 	readPendingLearnings,
 	removePendingLearning,
 } from "../../bots/learnings";
@@ -95,6 +96,7 @@ import { type BotTemplate, listBotTemplates } from "../../bots/templates";
 import { type BotWork, isValidWorkId, listBotWorks } from "../../bots/work";
 import { bindableEngines, validateEngineBinding } from "../../local-agents/binding";
 import { sanitizeCustomLocalAgents } from "../../local-agents/custom";
+import { type CronTask, createSpecOf, targetOf } from "../crons";
 import type { DaemonService } from "./types";
 
 /** The host surface delete needs; structural so the service stays unit-testable. */
@@ -134,6 +136,10 @@ export interface BotServiceDeps {
 	 *  Injected by the host (presets enumeration); absent = no check, the
 	 *  pre-enumeration behaviour. */
 	presetUsable?(presetId: string): Promise<boolean>;
+	/** Every scheduled task in the daemon, for `bot.exportPackage`'s
+	 *  routine section (the service owns the owned-filter). Absent =
+	 *  exports carry no routines (identity-only hosts). */
+	listAllRoutines?(): readonly CronTask[];
 	/**
 	 * Start (or resume) the bot's one conversation. Required for
 	 * {@link BotService.opening}; identity-only hosts leave it unset.
@@ -201,6 +207,36 @@ export interface BotWorkView extends BotWork {
 function assertWorkId(route: string, id: unknown): string {
 	if (typeof id !== "string" || !isValidWorkId(id)) throw new Error(`${route}: invalid work id "${String(id)}"`);
 	return id;
+}
+
+/** Split a managed SKILL.md into its frontmatter description and body. */
+function splitSkillFrontmatter(raw: string): { description?: string; body: string } {
+	const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
+	if (!match) return { body: raw };
+	const description = /^description:[ \t]*(.+)$/m
+		.exec(match[1] ?? "")?.[1]
+		?.trim()
+		.replace(/^["']|["']$/g, "");
+	return { ...(description ? { description } : {}), body: match[2] ?? "" };
+}
+
+/** A routine as it may travel: definition fields only — run history, next-run
+ *  stamps and session pointers are this machine's runtime state. */
+function portableRoutine(task: CronTask): Record<string, unknown> {
+	return {
+		name: task.name,
+		enabled: task.enabled,
+		triggers: task.triggers,
+		...(task.endsAt !== undefined ? { endsAt: task.endsAt } : {}),
+		prompt: task.prompt,
+		cwd: task.cwd,
+		...(task.model ? { model: task.model } : {}),
+		...(task.thinkingLevel ? { thinkingLevel: task.thinkingLevel } : {}),
+		...(task.target ? { target: task.target } : {}),
+		...(task.create ? { create: task.create } : {}),
+		...(task.silent === true ? { silent: true } : {}),
+		...(task.botId ? { botId: task.botId } : {}),
+	};
 }
 
 /** First non-empty line of a note, trimmed to a row's worth. */
@@ -355,6 +391,8 @@ export class BotService implements DaemonService {
 		"bot.learnings": "learnings",
 		"bot.learningDecide": "learningDecide",
 		"bot.skills": "skills",
+		"bot.exportPackage": "exportPackage",
+		"bot.importSkills": "importSkills",
 		"bot.works": "works",
 		"bot.workCancel": "workCancel",
 		"bot.workResume": "workResume",
@@ -831,6 +869,96 @@ export class BotService implements DaemonService {
 				description: learning.description,
 			})),
 		};
+	}
+
+	/**
+	 * Everything one bot's package carries, gathered daemon-side: identity,
+	 * persona three-part texts, approved skills as name+full text (the
+	 * pending queue is NOT exported — unapproved proposals are not the
+	 * person's settled setup), and its routine definitions (runtime state
+	 * stripped). No credentials, tokens or chat history exist in this shape.
+	 */
+	exportPackage(params: { id?: unknown } = {}): {
+		identity: BotIdentity;
+		persona: { identity: string; soul: string; user: string };
+		skills: Array<{ name: string; description?: string; instructions: string }>;
+		routines: Array<Record<string, unknown>>;
+	} {
+		const botId = assertBotId("bot.exportPackage", params.id);
+		const agentDir = this.#dir();
+		const identity = readBot(botId, agentDir);
+		if (!identity) throw new Error(`bot.exportPackage: unknown bot "${botId}"`);
+		const skills: Array<{ name: string; description?: string; instructions: string }> = [];
+		const rootDir = botSkillsDir(botId, agentDir);
+		if (rootDir) {
+			for (const name of listBotSkillNames(botId, agentDir)) {
+				try {
+					const raw = readFileSync(join(rootDir, name, "SKILL.md"), "utf8");
+					const { description, body } = splitSkillFrontmatter(raw);
+					if (body.trim())
+						skills.push({ name, ...(description ? { description } : {}), instructions: body.trim() });
+				} catch {
+					// An unreadable skill file is skipped rather than failing the
+					// whole export; the person still gets the rest of the bot.
+				}
+			}
+		}
+		const owned = (task: CronTask): boolean => {
+			if (createSpecOf(task).botId === botId || task.botId === botId) return true;
+			const target = targetOf(task);
+			return target.kind === "session" && target.sessionId === `bot:${botId}`;
+		};
+		const routines = (this.#deps.listAllRoutines?.() ?? []).filter(owned).map(task => portableRoutine(task));
+		return { identity, persona: readBotPersona(botId, agentDir), skills, routines };
+	}
+
+	/**
+	 * Park imported skills in the bot's pending-learning queue — the review
+	 * surface. Imported skill text lands NOWHERE active: approval writes it
+	 * into the bot's own skills dir, rejection drops it, exactly like a bot
+	 * proposal. Per-row failures are reported, not fatal to the batch.
+	 */
+	importSkills(params: { id?: unknown; skills?: unknown } = {}): {
+		parked: string[];
+		skipped: Array<{ name: string; reason: string }>;
+	} {
+		const botId = assertBotId("bot.importSkills", params.id);
+		const agentDir = this.#dir();
+		if (!readBot(botId, agentDir)) throw new Error(`bot.importSkills: unknown bot "${botId}"`);
+		if (!Array.isArray(params.skills)) throw new Error("bot.importSkills: skills must be an array");
+		const approved = new Set(listBotSkillNames(botId, agentDir));
+		const parked: string[] = [];
+		const skipped: Array<{ name: string; reason: string }> = [];
+		for (const row of params.skills) {
+			const record = row !== null && typeof row === "object" ? (row as Record<string, unknown>) : {};
+			const name = typeof record.name === "string" ? record.name.trim() : "";
+			const body =
+				typeof record.instructions === "string"
+					? record.instructions
+					: typeof record.content === "string"
+						? record.content
+						: typeof record.body === "string"
+							? record.body
+							: "";
+			if (!name || !body.trim()) {
+				skipped.push({ name: name || "(unnamed)", reason: "skill needs a name and instructions" });
+				continue;
+			}
+			const description =
+				typeof record.description === "string" && record.description.trim() ? record.description.trim() : name;
+			try {
+				const queued = parkPendingLearning(
+					botId,
+					{ action: approved.has(name) ? "update" : "create", name, description, body },
+					agentDir,
+				);
+				parked.push(queued.name);
+			} catch (error) {
+				skipped.push({ name, reason: error instanceof Error ? error.message : String(error) });
+			}
+		}
+		if (parked.length > 0) this.#notifyChanged();
+		return { parked, skipped };
 	}
 
 	/**

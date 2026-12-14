@@ -2426,7 +2426,7 @@ export const settings = {
 	"settings.indexTruncated": "Exceeds the 50,000-file limit; truncated",
 	"settings.indexUnavailable": "Index service unavailable",
 	"settings.indexing": "Indexing",
-	"settings.dataMigration": "Data migration",
+	"settings.dataMigration": "Import & export",
 	"settings.noMessages": "This session has no messages",
 	"settings.hooksDescription":
 		"Pre/post tool execution hook scripts — like other extensions, they come from the extensions directory and can be enabled or disabled here",

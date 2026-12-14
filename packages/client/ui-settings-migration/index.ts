@@ -32,10 +32,10 @@ export function apply(ctx: SettingsPagePluginApi): void {
 		slot: "settings.section",
 		id: "migration",
 		moduleUrl: "./page.tsx",
-		label: "数据迁移",
+		label: "导入与导出",
 		icon: "download",
 		order: 15,
-		keywords: ["迁移", "migration", "导入", "import", "数据", "data", "安装", "install"],
+		keywords: ["迁移", "migration", "导入", "import", "导出", "export", "数据", "data", "安装", "install"],
 		availability: "always",
 	});
 }
