@@ -1,4 +1,5 @@
 import { getAgentDir } from "@musepi/pi-utils";
+import { importGrokAppDrafts } from "../../connectors/import";
 import { readConnectorState, setConnectorBotOff } from "../../connectors/state";
 import { connectorIdFromServerName } from "../../connectors/types";
 import type { ConnectorServerInfo } from "../session-host";
@@ -43,6 +44,7 @@ export class ConnectorService implements DaemonService {
 		"connectors.list": "list",
 		"connectors.setSelected": "setSelected",
 		"connectors.setBotOff": "setBotOff",
+		"connectors.importAppDrafts": "importAppDrafts",
 	} as const;
 
 	readonly #deps: ConnectorServiceDeps;
@@ -101,6 +103,24 @@ export class ConnectorService implements DaemonService {
 		}
 		const servers = raw == null ? null : raw.filter((s): s is string => typeof s === "string" && s.length > 0);
 		return this.#deps.setSelection(sessionId, servers);
+	}
+
+	/**
+	 * RPC connectors.importAppDrafts：Grok-style imported `apps` → pending
+	 * review drafts. Entries with a URL become disabled catalog entries
+	 * (no credential material, no auto-connect); the rest are recorded
+	 * names in the result for the import report.
+	 */
+	async importAppDrafts(params: { apps?: unknown }): Promise<{ created: string[]; recordedOnly: string[] }> {
+		const rows = Array.isArray(params?.apps) ? params.apps : [];
+		const apps = rows.flatMap(row => {
+			if (row === null || typeof row !== "object" || Array.isArray(row)) return [];
+			const record = row as Record<string, unknown>;
+			const name = typeof record.name === "string" ? record.name.trim() : "";
+			const url = typeof record.url === "string" && record.url.trim() ? record.url.trim() : undefined;
+			return name ? [{ name, ...(url ? { url } : {}) }] : [];
+		});
+		return importGrokAppDrafts(apps, { agentDir: getAgentDir() });
 	}
 
 	/**

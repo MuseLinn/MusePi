@@ -393,8 +393,9 @@ export const agents = {
 	"agents.botsImportNotJson": "That file is not a bot in JSON",
 	"agents.botsImportExtras":
 		"Imported — {skills} skill(s) parked for your review, {routines} routine(s) created paused",
-	"agents.botsImportAppsPending":
-		"{count} connected app(s) in the file were not imported; connect them from the connector page",
+	"agents.botsImportAppsPending": "{count} app(s) in the file had no URL and were only recorded",
+	"agents.botsImportAppsDrafted": "{count} app draft(s) created on the Connectors page, disabled pending your review",
+	"agents.botsImportViewDrafts": "Review drafts",
 	"agents.groupsCreateNeedsTwo": "A group needs at least two bots",
 	"agents.groupsDirect": "DM",
 	"agents.botDirectOpen": "Open the chat with {name}",

@@ -100,11 +100,11 @@ export interface ParsedBotPackage {
 	persona?: { identity?: string; soul?: string; user?: string };
 	skills: Array<BotPackageSkill & { enabled: false; review: true }>;
 	routines: Array<Record<string, unknown>>;
-	/** Connector app declarations seen in a source file (e.g. Grok `apps`
-	 *  with `mcp_url`). Recorded for the person's review only: creating
-	 *  connectors from an imported file would bypass the per-connector
-	 *  approval gate, so import never applies them. */
-	pendingApps: Array<{ name: string }>;
+	/** Connector app declarations seen in a source file (e.g. Grok `apps`).
+	 *  Entries carrying an `mcp_url` land as disabled pending-review connector
+	 *  drafts (daemon-side, `connectors.importAppDrafts`); entries without a
+	 *  URL stay recorded names only. Nothing auto-connects either way. */
+	pendingApps: Array<{ name: string; url?: string }>;
 }
 
 const SECRET_KEY_PATTERNS: readonly RegExp[] = [
@@ -276,8 +276,9 @@ export function parseBotPackage(raw: unknown, taken: readonly string[]): ParsedB
 	if (Array.isArray(source.apps)) {
 		for (const row of source.apps) {
 			const record = asRecord(row);
-			const name = textOf(record?.name) ?? textOf(record?.mcp_url) ?? textOf(record?.url);
-			if (name) pendingApps.push({ name });
+			const url = textOf(record?.mcp_url) ?? textOf(record?.url);
+			const name = textOf(record?.name) ?? url;
+			if (name) pendingApps.push({ name, ...(url ? { url } : {}) });
 		}
 	}
 	// Grok single-JSON field spellings (only when the package sections above
@@ -325,7 +326,7 @@ export interface BotPackageRpc {
 export async function applyBotPackage(
 	rpc: BotPackageRpc,
 	parsed: ParsedBotPackage,
-): Promise<{ skillsParked: number; routinesCreated: number; warnings: string[] }> {
+): Promise<{ skillsParked: number; routinesCreated: number; appDraftsCreated: number; warnings: string[] }> {
 	const warnings: string[] = [];
 	await rpc.request("bot.upsert", { id: parsed.id, ...parsed.identity });
 	if (parsed.persona) {
@@ -348,6 +349,16 @@ export async function applyBotPackage(
 		skillsParked = result.parked.length;
 		for (const skipped of result.skipped) warnings.push(`skill ${skipped.name}: not parked`);
 	}
+	let appDraftsCreated = 0;
+	const appDrafts = parsed.pendingApps.filter(app => app.url);
+	if (appDrafts.length > 0) {
+		try {
+			const result = await rpc.request<{ created: string[] }>("connectors.importAppDrafts", { apps: appDrafts });
+			appDraftsCreated = result.created.length;
+		} catch (error) {
+			warnings.push(`apps: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
 	let routinesCreated = 0;
 	for (const routine of parsed.routines) {
 		try {
@@ -357,5 +368,5 @@ export async function applyBotPackage(
 			warnings.push(`routine ${String(routine.name)}: ${error instanceof Error ? error.message : String(error)}`);
 		}
 	}
-	return { skillsParked, routinesCreated, warnings };
+	return { skillsParked, routinesCreated, appDraftsCreated, warnings };
 }

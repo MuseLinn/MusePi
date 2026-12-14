@@ -1639,9 +1639,14 @@ export default function BotLanePanel({
 			);
 			const id = pack.id;
 			const applied = await applyBotPackage(rpc, pack);
-			if (pack.pendingApps.length > 0)
-				applied.warnings.push(t("agents.botsImportAppsPending", { count: String(pack.pendingApps.length) }));
-			if (applied.skillsParked > 0 || applied.routinesCreated > 0) {
+			const recordedOnly = pack.pendingApps.filter(app => !app.url).length;
+			if (applied.appDraftsCreated > 0)
+				applied.warnings.push(
+					t("agents.botsImportAppsDrafted", { count: String(applied.appDraftsCreated) }),
+				);
+			if (recordedOnly > 0)
+				applied.warnings.push(t("agents.botsImportAppsPending", { count: String(recordedOnly) }));
+			if (applied.skillsParked > 0 || applied.routinesCreated > 0 || applied.appDraftsCreated > 0) {
 				pushActionToast({
 					kind: "success",
 					message: t("agents.botsImportExtras", {
@@ -1649,6 +1654,15 @@ export default function BotLanePanel({
 						routines: String(applied.routinesCreated),
 					}),
 					...(applied.warnings.length > 0 ? { details: applied.warnings.join("\n") } : {}),
+					...(applied.appDraftsCreated > 0
+						? {
+								actionLabel: t("agents.botsImportViewDrafts"),
+								onAction: () =>
+									window.dispatchEvent(
+										new CustomEvent("musepi-gui-open-settings-section", { detail: "connectors" }),
+									),
+							}
+						: {}),
 				});
 			} else if (applied.warnings.length > 0) {
 				pushActionToast({

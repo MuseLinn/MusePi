@@ -3145,6 +3145,10 @@ export class DaemonServer {
 				// the connector state and re-derives the bot's live selection.
 				return this.#services.get<ConnectorService>("connectors").setBotOff(params ?? {});
 			}
+			case "connectors.importAppDrafts": {
+				// Grok-style imported apps → disabled pending-review drafts.
+				return this.#services.get<ConnectorService>("connectors").importAppDrafts(params ?? {});
+			}
 			case "mcp.servers.list": {
 				// 用户级 mcp.json 清单（集成页安装态）；摘要不含 token。
 				return this.#services.get<McpServersService>("mcpServers").list();

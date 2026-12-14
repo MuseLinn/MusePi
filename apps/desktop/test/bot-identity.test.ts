@@ -175,7 +175,7 @@ describe("parseBotPackage (conservative import)", () => {
 		});
 		expect(parsed.skills[0]).toMatchObject({ name: "grok-skill", enabled: false, review: true });
 		expect(parsed.routines[0]).toMatchObject({ name: "daily", enabled: false });
-		expect(parsed.pendingApps).toEqual([{ name: "notes" }]);
+		expect(parsed.pendingApps).toEqual([{ name: "notes", url: "https://example.com/mcp" }]);
 	});
 
 	test("applyBotPackage writes identity, persona, parked skills, paused routines in order", async () => {
@@ -188,7 +188,7 @@ describe("parseBotPackage (conservative import)", () => {
 			},
 		};
 		const summary = await applyBotPackage(rpc, parseBotPackage(pkg, []));
-		expect(summary).toEqual({ skillsParked: 1, routinesCreated: 1, warnings: [] });
+		expect(summary).toEqual({ skillsParked: 1, routinesCreated: 1, appDraftsCreated: 0, warnings: [] });
 		expect(calls.map(c => c[0])).toEqual([
 			"bot.upsert",
 			"bot.personaWrite",
