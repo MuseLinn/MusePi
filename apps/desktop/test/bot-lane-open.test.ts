@@ -6,6 +6,7 @@ import {
 	botOwnerOfSession,
 	destinationForSelectedSession,
 	EMPTY_SCENES,
+	groupOwnerOfSession,
 	type InterfaceScenes,
 	isLaneRoleId,
 	laneNameOf,
@@ -68,11 +69,50 @@ describe("bootRestoreAction", () => {
 	});
 
 	it("clears the persisted id only when it exists nowhere", () => {
-		// Both lists loaded and neither holds the id (deleted elsewhere):
+		// All lists loaded and none holds the id (deleted elsewhere):
 		// forgetting it is the established semantics, kept.
-		expect(bootRestoreAction({ inMeta: false, metaLoaded: true, botOwnerId: null, botListLoaded: true })).toBe(
-			"clear",
-		);
+		expect(
+			bootRestoreAction({
+				inMeta: false,
+				metaLoaded: true,
+				botOwnerId: null,
+				botListLoaded: true,
+				groupOwnerId: null,
+				groupListLoaded: true,
+			}),
+		).toBe("clear");
+	});
+
+	it("restores a room session the other lists cannot prove", () => {
+		// The W286 follow-up: a room timeline persisted at quit is in neither
+		// the workbench meta table nor any bot's parts, so the two-source
+		// check still erased it. Group-side ownership restores it (the
+		// caller seeds the group role, landing the shell in the lane).
+		expect(
+			bootRestoreAction({
+				inMeta: false,
+				metaLoaded: true,
+				botOwnerId: null,
+				botListLoaded: true,
+				groupOwnerId: "design",
+				groupListLoaded: true,
+			}),
+		).toBe("restore-group");
+	});
+
+	it("waits until the group list has also answered before clearing", () => {
+		// A room id read as absent because group.list had not landed yet is
+		// the same false-clear as W285's, one lane over.
+		expect(
+			bootRestoreAction({
+				inMeta: false,
+				metaLoaded: true,
+				botOwnerId: null,
+				botListLoaded: true,
+				groupOwnerId: null,
+				groupListLoaded: false,
+			}),
+		).toBe("wait");
 	});
 
 	it("waits while either list is still in flight", () => {
@@ -87,6 +127,30 @@ describe("bootRestoreAction", () => {
 		expect(bootRestoreAction({ inMeta: false, metaLoaded: false, botOwnerId: "kimi", botListLoaded: true })).toBe(
 			"wait",
 		);
+	});
+});
+
+describe("groupOwnerOfSession", () => {
+	const groups = [
+		{ id: "design", sessionId: "sess-room-cur", currentSessionId: "sess-room-cur", parts: ["sess-room-old"] },
+		// A pre-parts room: no recorded pointer, only the resolved sessionId
+		// the daemon's owner scan picked (group.list's `sessionId` field).
+		{ id: "legacy", sessionId: "sess-room-legacy" },
+		{ id: "empty-room", sessionId: null },
+	];
+
+	it("finds the owner by the resolved session pointer", () => {
+		expect(groupOwnerOfSession(groups, "sess-room-cur")).toBe("design");
+		expect(groupOwnerOfSession(groups, "sess-room-legacy")).toBe("legacy");
+	});
+
+	it("finds the owner by an archived part", () => {
+		expect(groupOwnerOfSession(groups, "sess-room-old")).toBe("design");
+	});
+
+	it("answers null for a session no room owns", () => {
+		expect(groupOwnerOfSession(groups, "sess-bot")).toBeNull();
+		expect(groupOwnerOfSession([], "sess-room-cur")).toBeNull();
 	});
 });
 
