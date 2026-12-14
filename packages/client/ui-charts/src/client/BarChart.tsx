@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { ChartTip, tipRowsFor, tipStyleFor } from "./chart-tip";
 
 /**
  * Zero-dependency responsive stacked bar chart.
@@ -34,6 +35,19 @@ export interface BarChartProps {
 	/** Gap between bars, 0–1 as a fraction of the bar slot (default 0.25). */
 	gap?: number;
 	className?: string;
+	/** Opt-in hover detail layer (default off): pointer over a column dims
+	 *  the others and opens the glass tooltip (bucket title, per-series
+	 *  values + share, total). Touch taps land on the same layer. */
+	hover?: boolean;
+	/** Series name kept at full strength while others dim to 20%
+	 *  (legend-hover cross-highlight, host-owned state). */
+	highlight?: string | null;
+	/** Tooltip row formatter (default `formatY`). */
+	formatTipValue?: (n: number) => string;
+	/** Tooltip total label (default: grouped integer). */
+	tipTotalLabel?: (total: number) => ReactNode;
+	/** Hovered column index changes (null on leave). */
+	onHoverIndex?: (index: number | null) => void;
 }
 
 const PAD = { top: 10, right: 8, bottom: 20, left: 44 } as const;
@@ -56,10 +70,20 @@ export function BarChart({
 	formatY = String,
 	gap = 0.25,
 	className,
+	hover = false,
+	highlight = null,
+	formatTipValue,
+	tipTotalLabel,
+	onHoverIndex,
 }: BarChartProps): ReactNode {
 	const uid = useId().replace(/:/g, "");
 	const wrapRef = useRef<HTMLDivElement | null>(null);
 	const [width, setWidth] = useState(0);
+	const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+	const setHover = (index: number | null): void => {
+		setHoverIndex(index);
+		onHoverIndex?.(index);
+	};
 	// Top-corner radius from the design token (--radius-sm), read off the
 	// measured element so the chart follows the theme instead of a guess.
 	const [radiusPx, setRadiusPx] = useState(4);
@@ -93,8 +117,40 @@ export function BarChart({
 
 	const labelStep = Math.max(1, Math.ceil(n / 6));
 
+	const onPointer = (event: React.PointerEvent): void => {
+		if (!hover || n === 0) return;
+		const rect = wrapRef.current?.getBoundingClientRect();
+		if (!rect) return;
+		const localX = event.clientX - rect.left;
+		const idx = Math.min(n - 1, Math.max(0, Math.floor((localX - PAD.left) / slotW)));
+		if (idx !== hoverIndex) setHover(idx);
+	};
+	const segOpacity = (i: number, name: string): number | undefined => {
+		if (highlight && highlight !== name) return 0.2;
+		if (hoverIndex != null && i !== hoverIndex) return 0.3;
+		return undefined;
+	};
+	const tip =
+		hover && hoverIndex != null && hoverIndex < n
+			? (() => {
+					const { rows, total } = tipRowsFor(
+						series.map(se => ({ name: se.name, color: se.color, value: se.data[hoverIndex] ?? 0 })),
+						formatTipValue ?? formatY,
+					);
+					return { rows, total, title: labels?.[hoverIndex] ?? "" };
+				})()
+			: null;
+
 	return (
-		<div ref={wrapRef} className={className} style={{ width: "100%", height }}>
+		<div
+			ref={wrapRef}
+			className={className}
+			data-hover-index={hoverIndex ?? undefined}
+			style={{ width: "100%", height, position: "relative" }}
+			onPointerMove={hover ? onPointer : undefined}
+			onPointerDown={hover ? onPointer : undefined}
+			onPointerLeave={hover ? () => setHover(null) : undefined}
+		>
 			{width > 0 && n > 0 && (
 				<svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${n} bars`}>
 					{[0, 0.25, 0.5, 0.75, 1].map(f => {
@@ -139,7 +195,15 @@ export function BarChart({
 							const title = `${se.name} · ${labels?.[i] ?? ""} ${formatY(v)}`.trim();
 							if (si !== topSi) {
 								return (
-									<rect key={`${i}-${si}`} x={x} y={segTop} width={barW} height={segH} fill={se.color}>
+									<rect
+										key={`${i}-${si}`}
+										x={x}
+										y={segTop}
+										width={barW}
+										height={segH}
+										fill={se.color}
+										opacity={segOpacity(i, se.name)}
+									>
 										<title>{title}</title>
 									</rect>
 								);
@@ -148,7 +212,7 @@ export function BarChart({
 							const f2 = (v2: number): string => v2.toFixed(2);
 							const d = `M${f2(x)},${f2(segBottom)} L${f2(x)},${f2(segTop + r)} Q${f2(x)},${f2(segTop)} ${f2(x + r)},${f2(segTop)} L${f2(x + barW - r)},${f2(segTop)} Q${f2(x + barW)},${f2(segTop)} ${f2(x + barW)},${f2(segTop + r)} L${f2(x + barW)},${f2(segBottom)} Z`;
 							return (
-								<path key={`${i}-${si}`} d={d} fill={se.color}>
+								<path key={`${i}-${si}`} d={d} fill={se.color} opacity={segOpacity(i, se.name)}>
 									<title>{title}</title>
 								</path>
 							);
@@ -169,6 +233,14 @@ export function BarChart({
 						) : null,
 					)}
 				</svg>
+			)}
+			{tip && hoverIndex != null && (
+				<ChartTip
+					title={tip.title}
+					totalLabel={tipTotalLabel ? tipTotalLabel(tip.total) : Math.round(tip.total).toLocaleString("en-US")}
+					rows={tip.rows}
+					style={tipStyleFor(hoverIndex, n, xAt(hoverIndex) + barW / 2, W)}
+				/>
 			)}
 		</div>
 	);
