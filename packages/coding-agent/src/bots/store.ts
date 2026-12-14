@@ -436,6 +436,44 @@ export function revokeBotMcpToken(id: string, agentDir: string = getAgentDir()):
 	}
 }
 
+/**
+ * Per-bot webhook secret — same sidecar discipline as the MCP token: its
+ * own file beside `bot.json`, never a `BotIdentity` field, so whole-identity
+ * writes and `musepi.package` exports can never carry it. The webhook gate
+ * reads it fresh per delivery: rotation takes effect on the very next
+ * request (the old secret stops verifying immediately) — the minimal
+ * concurrent-rotation protection for a single-file store.
+ */
+const WEBHOOK_SECRET_FILE = "webhook-secret";
+
+/** The bot's current webhook secret, or null when none was issued. */
+export function readBotWebhookSecret(id: string, agentDir: string = getAgentDir()): string | null {
+	try {
+		const secret = readFileSync(join(botDir(id, agentDir), WEBHOOK_SECRET_FILE), "utf8").trim();
+		return secret || null;
+	} catch {
+		return null;
+	}
+}
+
+/** Issue/rotate the bot's webhook secret (one write call replaces it). */
+export function rotateBotWebhookSecret(id: string, agentDir: string = getAgentDir()): string {
+	const secret = `wh_${randomBytes(24).toString("base64url")}`;
+	const dir = botDir(id, agentDir);
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, WEBHOOK_SECRET_FILE), `${secret}\n`, { encoding: "utf8", mode: 0o600 });
+	return secret;
+}
+
+/** Revoke the bot's webhook secret; deliveries then answer the unified 401. */
+export function revokeBotWebhookSecret(id: string, agentDir: string = getAgentDir()): void {
+	try {
+		rmSync(join(botDir(id, agentDir), WEBHOOK_SECRET_FILE), { force: true });
+	} catch {
+		// Already gone (or never issued): revocation is idempotent.
+	}
+}
+
 /** 只保留已知字段并丢掉 `undefined`，让盘上文件与接口一一对应。 */
 function pickIdentity(identity: BotIdentity): BotIdentity {
 	const picked: BotIdentity = { id: identity.id, name: identity.name };

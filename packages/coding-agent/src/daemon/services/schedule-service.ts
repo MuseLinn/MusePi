@@ -13,6 +13,8 @@ import {
 	computeNextRun,
 	createSpecOf,
 	defaultWatchDeps,
+	gitTriggerMatches,
+	type InboundEventLike,
 	isCronTaskEnded,
 	loadCronRuns,
 	loadCronTasks,
@@ -25,8 +27,14 @@ import {
 	targetOf,
 	validateCronSchedule,
 	validateCronTask,
+	webhookTriggerMatches,
 	watchKey,
 } from "../crons";
+
+/** How many routines one inbound delivery may start (rakazo
+ *  INBOUND_ROUTINE_MAX caliber): matched first, then capped, so routines
+ *  this delivery does not start never crowd out one it does. */
+export const INBOUND_ROUTINE_MAX = 5;
 import type { DaemonService } from "./types";
 
 /** How much of a run's own answer the task record keeps. A routine's report can
@@ -278,6 +286,44 @@ export class ScheduleService implements DaemonService {
 	}
 
 	/**
+	 * A verified webhook/git delivery for one bot (#W282): fire every
+	 * enabled routine OF THAT BOT whose matching-kind trigger matches, in
+	 * stored order, capped at INBOUND_ROUTINE_MAX after narrowing. The
+	 * run record's note carries the source label + payload excerpt; the
+	 * prompt sent into the conversation prepends the delivery context so
+	 * the bot can see what arrived. Returns the fired task ids.
+	 */
+	deliverInbound(input: {
+		botId: string;
+		kind: "git" | "webhook";
+		event: InboundEventLike;
+		note: string;
+		promptExtra: string;
+	}): string[] {
+		const fired: string[] = [];
+		for (const task of this.#cronTasks) {
+			if (fired.length >= INBOUND_ROUTINE_MAX) break;
+			if (!task.enabled || this.#cronStarting.has(task.id) || task.state.lastStatus === "running") continue;
+			if (isCronTaskEnded(task, Date.now())) continue;
+			if (targetBotIdOf(task) !== input.botId) continue;
+			const triggers = task.triggers.filter(t => t.kind === input.kind);
+			if (triggers.length === 0) continue;
+			const matches =
+				input.kind === "git"
+					? triggers.some(t => t.kind === "git" && gitTriggerMatches(t, input.event))
+					: triggers.some(t => t.kind === "webhook" && webhookTriggerMatches(t, input.event));
+			if (!matches) continue;
+			fired.push(task.id);
+			void this.#cronRun(task, {
+				label: input.kind,
+				note: input.note,
+				promptExtra: input.promptExtra,
+			});
+		}
+		return fired;
+	}
+
+	/**
 	 * The conversation this occurrence runs in, honouring the task's target.
 	 *
 	 * `session` reuses a conversation the reader may already be working in, so
@@ -330,7 +376,10 @@ export class ScheduleService implements DaemonService {
 
 	/** Execute one scheduled task in a fresh session bound to its cwd.
 	 *  `origin` stamps the firing trigger onto the run record. */
-	async #cronRun(task: CronTask, origin?: { label: string; note?: string }): Promise<void> {
+	async #cronRun(
+		task: CronTask,
+		origin?: { label: string; note?: string; promptExtra?: string },
+	): Promise<void> {
 		if (this.#cronStarting.has(task.id)) return;
 		this.#cronStarting.add(task.id);
 		const startedAt = Date.now();
@@ -401,7 +450,9 @@ export class ScheduleService implements DaemonService {
 					finish("success", undefined, said || undefined);
 				}
 			});
-			await live.agentSession.sendUserMessage(task.prompt);
+			await live.agentSession.sendUserMessage(
+				origin?.promptExtra ? `${origin.promptExtra}\n\n${task.prompt}` : task.prompt,
+			);
 		} catch (err) {
 			run.status = "error";
 			run.finishedAt = Date.now();

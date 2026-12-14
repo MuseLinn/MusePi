@@ -355,7 +355,9 @@ import { openPath } from "../utils/open";
 import { installWindowsSpawnGuard } from "../utils/windows-spawn-guard";
 import { type ArtifactServerHandle, startArtifactServer, tryStartArtifactServer } from "./artifact-server";
 import { applyPluginChangeToSessions, type LiveApplySummary, type LiveApplyTarget } from "./live-plugin-apply";
+import type { InboundEventLike } from "./crons";
 import { startBotMcpServer } from "./mcp-server";
+import { startBotWebhookServer } from "./webhook-server";
 import { readPauseSidecar } from "./pause-sidecar";
 import { AgentsService } from "./services/agents-service";
 import { ApprovalService } from "./services/approval-service";
@@ -534,6 +536,10 @@ export class DaemonServer {
 	 *  binds; null when it could not). Reported to the settings face so the
 	 *  person can point an MCP client at this bot. */
 	#botMcpUrl: string | null = null;
+	/** Loopback bot-webhook base URL (set by startDaemon after the webhook
+	 *  listener binds; null when it could not). Reported to the settings
+	 *  face next to each bot's inbound path. */
+	#botWebhookUrl: string | null = null;
 	/** Plugin-contributed HTTP route table (set once the web server is up). */
 	#webRoutes: WebRouteRegistry | null = null;
 	/** Loopback origin serving compiled extension artifacts as resources. */
@@ -549,6 +555,27 @@ export class DaemonServer {
 
 	getBotMcpUrl(): string | null {
 		return this.#botMcpUrl;
+	}
+
+	setBotWebhookUrl(url: string | null): void {
+		this.#botWebhookUrl = url;
+	}
+
+	getBotWebhookUrl(): string | null {
+		return this.#botWebhookUrl;
+	}
+
+	/** A verified inbound delivery from the webhook listener: fire the
+	 *  bot's matching routines through the schedule service (the one
+	 *  occurrence path). */
+	deliverRoutineInbound(input: {
+		botId: string;
+		kind: "git" | "webhook";
+		event: InboundEventLike;
+		note: string;
+		promptExtra: string;
+	}): string[] {
+		return this.#services.get<ScheduleService>("schedule").deliverInbound(input);
 	}
 
 	/**
@@ -848,6 +875,7 @@ export class DaemonServer {
 				},
 				listAllRoutines: () => this.#services.get<ScheduleService>("schedule").list().tasks,
 				mcpEndpoint: () => this.#botMcpUrl,
+				webhookEndpoint: () => this.#botWebhookUrl,
 				cancelBotWork: workId => this.#host.cancelWorkById(workId),
 				resumeBotWork: workId => this.#host.resumeWorkById(workId),
 				abandonBotWork: workId => this.#host.abandonWorkById(workId),
@@ -7766,6 +7794,18 @@ export class DaemonServer {
 			case "bot.mcpEndpoint": {
 				return this.#services.get<BotService>("bots").mcpEndpoint();
 			}
+			case "bot.webhookSecret": {
+				return this.#services.get<BotService>("bots").webhookSecret((params ?? {}) as { id?: unknown });
+			}
+			case "bot.webhookSecretRotate": {
+				return this.#services.get<BotService>("bots").webhookSecretRotate((params ?? {}) as { id?: unknown });
+			}
+			case "bot.webhookSecretRevoke": {
+				return this.#services.get<BotService>("bots").webhookSecretRevoke((params ?? {}) as { id?: unknown });
+			}
+			case "bot.webhookEndpoint": {
+				return this.#services.get<BotService>("bots").webhookEndpoint();
+			}
 			case "bot.localDiscovery": {
 				return this.#services.get<BotService>("bots").localDiscovery();
 			}
@@ -8133,6 +8173,17 @@ export async function startDaemon(
 		return null;
 	});
 	server.setBotMcpUrl(botMcp?.url ?? null);
+	// Bot webhook surface: loopback-only trigger endpoints (per-bot secrets,
+	// bot.webhookSecret* routes). Public reachability is the person's own
+	// tunnel; the listener itself never binds wide. Non-fatal when unbindable.
+	const botWebhook = await startBotWebhookServer({
+		agentDir: () => host.agentDir(),
+		deliver: input => server.deliverRoutineInbound(input),
+	}).catch(error => {
+		logger.warn("bot webhook server unavailable", { error: String(error) });
+		return null;
+	});
+	server.setBotWebhookUrl(botWebhook?.url ?? null);
 	let unregisterArtifacts: (() => void) | undefined;
 	if (webHandle && artifacts) {
 		artifacts.setOrigin(webHandle.url);
@@ -8233,6 +8284,7 @@ export async function startDaemon(
 			}
 			unregisterArtifacts?.();
 			if (botMcp) await botMcp.close();
+			if (botWebhook) await botWebhook.close();
 			if (wsHandle) await wsHandle.close();
 			if (webHandle) await webHandle.close();
 			if (artifacts) await artifacts.close();
