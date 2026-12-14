@@ -355,6 +355,7 @@ import { openPath } from "../utils/open";
 import { installWindowsSpawnGuard } from "../utils/windows-spawn-guard";
 import { type ArtifactServerHandle, startArtifactServer, tryStartArtifactServer } from "./artifact-server";
 import { applyPluginChangeToSessions, type LiveApplySummary, type LiveApplyTarget } from "./live-plugin-apply";
+import { startBotMcpServer } from "./mcp-server";
 import { readPauseSidecar } from "./pause-sidecar";
 import { AgentsService } from "./services/agents-service";
 import { ApprovalService } from "./services/approval-service";
@@ -529,6 +530,10 @@ export class DaemonServer {
 	 *  desktop-shell extension reports it so the GUI shell knows where the
 	 *  runtime-served content lives. */
 	#webUrl: string | null = null;
+	/** Loopback bot-MCP endpoint (set by startDaemon after the MCP listener
+	 *  binds; null when it could not). Reported to the settings face so the
+	 *  person can point an MCP client at this bot. */
+	#botMcpUrl: string | null = null;
 	/** Plugin-contributed HTTP route table (set once the web server is up). */
 	#webRoutes: WebRouteRegistry | null = null;
 	/** Loopback origin serving compiled extension artifacts as resources. */
@@ -536,6 +541,14 @@ export class DaemonServer {
 
 	setWebUrl(url: string | null): void {
 		this.#webUrl = url;
+	}
+
+	setBotMcpUrl(url: string | null): void {
+		this.#botMcpUrl = url;
+	}
+
+	getBotMcpUrl(): string | null {
+		return this.#botMcpUrl;
 	}
 
 	/**
@@ -833,6 +846,8 @@ export class DaemonServer {
 					if (agent.isStreaming) await agent.followUp(text, undefined, { synthetic: true });
 					else await agent.prompt(text, { synthetic: true });
 				},
+				listAllRoutines: () => this.#services.get<ScheduleService>("schedule").list().tasks,
+				mcpEndpoint: () => this.#botMcpUrl,
 				cancelBotWork: workId => this.#host.cancelWorkById(workId),
 				resumeBotWork: workId => this.#host.resumeWorkById(workId),
 				abandonBotWork: workId => this.#host.abandonWorkById(workId),
@@ -7599,6 +7614,26 @@ export class DaemonServer {
 			case "bot.skills": {
 				return this.#services.get<BotService>("bots").skills((params ?? {}) as { id?: unknown });
 			}
+			case "bot.exportPackage": {
+				return this.#services.get<BotService>("bots").exportPackage((params ?? {}) as { id?: unknown });
+			}
+			case "bot.importSkills": {
+				return this.#services
+					.get<BotService>("bots")
+					.importSkills((params ?? {}) as { id?: unknown; skills?: unknown });
+			}
+			case "bot.mcpToken": {
+				return this.#services.get<BotService>("bots").mcpToken((params ?? {}) as { id?: unknown });
+			}
+			case "bot.mcpTokenRotate": {
+				return this.#services.get<BotService>("bots").mcpTokenRotate((params ?? {}) as { id?: unknown });
+			}
+			case "bot.mcpTokenRevoke": {
+				return this.#services.get<BotService>("bots").mcpTokenRevoke((params ?? {}) as { id?: unknown });
+			}
+			case "bot.mcpEndpoint": {
+				return this.#services.get<BotService>("bots").mcpEndpoint();
+			}
 			case "mail.accounts": {
 				return this.#services.get<MailDaemonService>("mail").accounts();
 			}
@@ -7949,6 +7984,17 @@ export async function startDaemon(
 	// module URL directly instead of evaluating a blob. Otherwise they get a
 	// loopback port of their own (stable across daemons, see artifacts.port).
 	const artifacts = webHandle ? startArtifactServer({ bind: false }) : await tryStartArtifactServer();
+	// Bot MCP surface: loopback-only streamable HTTP, per-bot bearer tokens
+	// (bot.mcpToken* routes). Non-fatal when unbindable — the daemon's own
+	// transports do not depend on it.
+	const botMcp = await startBotMcpServer({
+		agentDir: () => host.agentDir(),
+		handlesFor: botId => host.botMcpToolHandles(botId),
+	}).catch(error => {
+		logger.warn("bot MCP server unavailable", { error: String(error) });
+		return null;
+	});
+	server.setBotMcpUrl(botMcp?.url ?? null);
 	let unregisterArtifacts: (() => void) | undefined;
 	if (webHandle && artifacts) {
 		artifacts.setOrigin(webHandle.url);
@@ -8048,6 +8094,7 @@ export async function startDaemon(
 				// already gone
 			}
 			unregisterArtifacts?.();
+			if (botMcp) await botMcp.close();
 			if (wsHandle) await wsHandle.close();
 			if (webHandle) await webHandle.close();
 			if (artifacts) await artifacts.close();

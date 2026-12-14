@@ -134,6 +134,100 @@ describe("BotService learnings", () => {
 	});
 });
 
+describe("BotService exportPackage / importSkills", () => {
+	it("exports identity, persona texts, approved skill bodies, and owned routine definitions only", async () => {
+		const agentDir = tempAgentDir();
+		const workspace = join(agentDir, "workspace", "chief2");
+		mkdirSync(workspace, { recursive: true });
+		const routine = {
+			id: "cron-1",
+			name: "nightly",
+			enabled: true,
+			triggers: [{ kind: "daily", time: "22:00" }],
+			prompt: "Run checks",
+			cwd: workspace,
+			botId: "chief2",
+			state: { createdAt: 1, lastRunAt: 999, lastSessionId: "sess-old" },
+		};
+		const other = { ...routine, id: "cron-2", botId: "someone-else" };
+		const service = new BotService(agentDir, {
+			botSession: () => null,
+			deleteSession: async () => {},
+			listAllRoutines: () => [routine, other] as never,
+		});
+		service.upsert({ id: "chief2", name: "Chief2", workspace, title: "Lead" });
+		service.personaWrite({ id: "chief2", part: "identity", text: "I lead" });
+		const queued = parkPendingLearning(
+			"chief2",
+			{ action: "create", name: "poster-flow", description: "画海报的流程", body: "# 步骤一" },
+			agentDir,
+			1_000,
+		);
+		await service.learningDecide({ id: "chief2", learningId: queued.id, approve: true });
+
+		const packed = service.exportPackage({ id: "chief2" });
+		expect(packed.identity).toMatchObject({ id: "chief2", name: "Chief2", title: "Lead" });
+		expect(packed.persona.identity).toBe("I lead");
+		expect(packed.skills).toEqual([{ name: "poster-flow", description: "画海报的流程", instructions: "# 步骤一" }]);
+		expect(packed.routines).toHaveLength(1);
+		expect(packed.routines[0]).toMatchObject({ name: "nightly", prompt: "Run checks" });
+		expect(packed.routines[0]).not.toHaveProperty("state");
+		expect(() => service.exportPackage({ id: "nobody" })).toThrow(/unknown bot/);
+	});
+
+	it("importSkills parks rows for review (create vs update) and reports invalid rows without writing them active", async () => {
+		const agentDir = tempAgentDir();
+		const workspace = join(agentDir, "workspace", "chief3");
+		mkdirSync(workspace, { recursive: true });
+		const service = new BotService(agentDir);
+		service.upsert({ id: "chief3", name: "Chief3", workspace });
+		const result = service.importSkills({
+			id: "chief3",
+			skills: [
+				{ name: "new-skill", description: "New", instructions: "Do it" },
+				{ name: "no-body" },
+				{ name: "poster-flow", instructions: "Updated body" },
+			],
+		});
+		expect(result.parked).toEqual(["new-skill", "poster-flow"]);
+		expect(result.skipped).toEqual([{ name: "no-body", reason: "skill needs a name and instructions" }]);
+		const pending = readPendingLearnings("chief3", agentDir);
+		expect(pending.map(entry => [entry.name, entry.action])).toEqual([
+			["new-skill", "create"],
+			["poster-flow", "create"],
+		]);
+		// Parked is not active: nothing on disk in the bot's skills dir yet.
+		expect(service.skills({ id: "chief3" }).approved).toEqual([]);
+		expect(() => service.importSkills({ id: "chief3", skills: "nope" })).toThrow(/must be an array/);
+		expect(() => service.importSkills({ id: "nobody", skills: [] })).toThrow(/unknown bot/);
+	});
+});
+
+describe("BotService MCP token", () => {
+	it("issues, reads, rotates and revokes the per-bot bearer token", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir, {
+			botSession: () => null,
+			deleteSession: async () => {},
+			mcpEndpoint: () => "http://127.0.0.1:9/mcp",
+		});
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(service.mcpToken({ id: "marvin" })).toEqual({ token: null });
+		const first = service.mcpTokenRotate({ id: "marvin" }).token;
+		expect(first).toMatch(/^mp_/);
+		expect(service.mcpToken({ id: "marvin" })).toEqual({ token: first });
+		const second = service.mcpTokenRotate({ id: "marvin" }).token;
+		expect(second).not.toBe(first);
+		expect(service.mcpToken({ id: "marvin" })).toEqual({ token: second });
+		// The token is a sidecar file, never an identity field.
+		expect(service.get({ id: "marvin" })).not.toHaveProperty("mcpToken");
+		expect(service.mcpTokenRevoke({ id: "marvin" })).toEqual({ ok: true });
+		expect(service.mcpToken({ id: "marvin" })).toEqual({ token: null });
+		expect(service.mcpEndpoint()).toEqual({ url: "http://127.0.0.1:9/mcp" });
+		expect(() => service.mcpToken({ id: "nobody" })).toThrow(/unknown bot/);
+	});
+});
+
 describe("BotService", () => {
 	it("lists, upserts and gets through the store", () => {
 		const service = new BotService(tempAgentDir());

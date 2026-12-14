@@ -312,6 +312,15 @@ export const agents = {
 	"agents.botCodeModeCodeOnly": "Code only",
 	"agents.botCodeModeCodeOnlyDesc": "Every visible tool runs inside run_code",
 	"agents.botComputerSection": "Computer",
+	"agents.botMcpSection": "MCP access",
+	"agents.botMcpEndpoint": "Endpoint",
+	"agents.botMcpToken": "Bearer token",
+	"agents.botMcpCopy": "Copy",
+	"agents.botMcpRotate": "Rotate",
+	"agents.botMcpRevoke": "Revoke",
+	"agents.botMcpIssue": "Issue token",
+	"agents.botMcpHint":
+		"External MCP clients on this machine authenticate as this bot with this token. Rotating replaces it everywhere; revoking cuts access immediately.",
 	"agents.botComputerTitle": "{name}'s computer",
 	"agents.botComputerEntryIdle": "Idle",
 	"agents.botComputerEntryRunning": "In use",
@@ -372,6 +381,10 @@ export const agents = {
 	"agents.botsImportFailed": "Could not import the bot",
 	"agents.botsImportUnreadable": "That file could not be read",
 	"agents.botsImportNotJson": "That file is not a bot in JSON",
+	"agents.botsImportExtras":
+		"Imported — {skills} skill(s) parked for your review, {routines} routine(s) created paused",
+	"agents.botsImportAppsPending":
+		"{count} connected app(s) in the file were not imported; connect them from the connector page",
 	"agents.groupsCreateNeedsTwo": "A group needs at least two bots",
 	"agents.groupsDirect": "DM",
 	"agents.botDirectOpen": "Open the chat with {name}",

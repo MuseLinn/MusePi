@@ -14,7 +14,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
-import { freeBotId, identityFromImport } from "@musepi/client-core/src/lib/bot-identity";
+import { applyBotPackage, freeBotId, parseBotPackage } from "@musepi/client-core/src/lib/bot-identity";
 import { pickFile } from "@musepi/client-core/src/lib/electron";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
@@ -91,11 +91,15 @@ export function BotLaneFirstRun({
 				throw new Error(t("agents.botsImportNotJson"));
 			}
 			const existing = await rpc.request<BotIdentity[]>("bot.list", {});
-			const { id, identity } = identityFromImport(
+			// Same conservative package apply as the panel door: secret-shaped
+			// keys refuse the file whole, skills park for review, routines
+			// land paused.
+			const pack = parseBotPackage(
 				parsed,
 				(existing ?? []).map(bot => bot.id),
 			);
-			await rpc.request("bot.upsert", { id, ...identity });
+			const id = pack.id;
+			await applyBotPackage(rpc, pack);
 			const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId: id });
 			// Seed before the shell switches: first frame must be the bot lane.
 			seedAgentRole(sessionId, { id: "bot", ownerId: id });

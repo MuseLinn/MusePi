@@ -170,7 +170,7 @@ import {
 } from "../tools/bot-team";
 import type { CollabToolHandle } from "../tools/collab";
 import { createManageBotProfileTool } from "../tools/manage-bot-profile";
-import { createMessageBotTool } from "../tools/message-bot";
+import { createMessageBotTool, type MessageBotHandle } from "../tools/message-bot";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
 import type { ScheduledTaskHandle } from "../tools/schedule-task";
 import type { TodoPhase } from "../tools/todo";
@@ -5911,6 +5911,32 @@ export class DaemonSessionHost {
 	 * first real session reuses these instances instead of running the factories
 	 * again; `mountPlugin` records the modes in the host registry.
 	 */
+	/**
+	 * The tool handles behind the loopback MCP surface, acting as `botId`:
+	 * the same team/message/schedule handles a live bot session gets, so
+	 * MCP calls run through the identical permission and privacy gates —
+	 * no MCP-only write path exists. `schedule` is null when no scheduled
+	 * -task provider is wired (host-only tests).
+	 */
+	botMcpToolHandles(botId: string): {
+		team: BotTeamHandle;
+		message: MessageBotHandle;
+		schedule: ScheduledTaskHandle | null;
+	} {
+		const identity = readBot(botId, this.agentDir());
+		const workspace = identity ? resolveBotWorkspace(identity, this.agentDir()) : null;
+		const cwd = workspace && !("error" in workspace) ? workspace.path : this.cwd();
+		return {
+			team: this.#botTeamHandle(botId),
+			message: {
+				sender: () => botId,
+				resolve: target => this.#resolveBotTargetFor(target, botId),
+				send: input => this.sendBotMessage({ ...input, fromBotId: botId }),
+			},
+			schedule: this.#scheduledTaskProvider?.(cwd, botId, () => undefined) ?? null,
+		};
+	}
+
 	async preloadExtensionModes(cwd: string = this.cwd()): Promise<void> {
 		const discovery = await this.#discoveryFor(cwd, getAgentDir());
 		const { loadSessionPluginsCached } = await import("../extensibility/plugins/runtime/session-loader");

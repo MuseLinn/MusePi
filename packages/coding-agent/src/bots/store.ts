@@ -7,6 +7,7 @@
  *
  * 目录名就是身份：读写都以调用方给的 id 为准，`bot.json` 里的 id 只是副本。
  */
+import { randomBytes } from "node:crypto";
 import {
 	type Dirent,
 	existsSync,
@@ -14,6 +15,7 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
@@ -372,6 +374,43 @@ export function botsDir(agentDir: string = getAgentDir()): string {
 function botDir(id: string, agentDir: string): string {
 	assertBotId(id);
 	return join(botsDir(agentDir), id);
+}
+
+/**
+ * Per-bot MCP bearer token — its own file beside `bot.json`, never a
+ * `BotIdentity` field: `pickIdentity` would carry it into every
+ * whole-identity write (and anyone's export), while a sidecar file stays
+ * exactly where the MCP gate reads it and nowhere else.
+ */
+const MCP_TOKEN_FILE = "mcp-token";
+
+/** The bot's current MCP bearer token, or null when none was issued. */
+export function readBotMcpToken(id: string, agentDir: string = getAgentDir()): string | null {
+	try {
+		const token = readFileSync(join(botDir(id, agentDir), MCP_TOKEN_FILE), "utf8").trim();
+		return token || null;
+	} catch {
+		return null;
+	}
+}
+
+/** Issue a fresh MCP token (rotation replaces the old one atomically-enough
+ *  for a local file: write-then-swap is one write call). */
+export function rotateBotMcpToken(id: string, agentDir: string = getAgentDir()): string {
+	const token = `mp_${randomBytes(24).toString("base64url")}`;
+	const dir = botDir(id, agentDir);
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, MCP_TOKEN_FILE), `${token}\n`, { encoding: "utf8", mode: 0o600 });
+	return token;
+}
+
+/** Revoke the bot's MCP token; the MCP gate then refuses it everywhere. */
+export function revokeBotMcpToken(id: string, agentDir: string = getAgentDir()): void {
+	try {
+		rmSync(join(botDir(id, agentDir), MCP_TOKEN_FILE), { force: true });
+	} catch {
+		// Already gone (or never issued): revocation is idempotent.
+	}
 }
 
 /** 只保留已知字段并丢掉 `undefined`，让盘上文件与接口一一对应。 */

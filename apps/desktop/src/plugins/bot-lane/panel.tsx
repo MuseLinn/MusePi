@@ -8,7 +8,7 @@ import {
 	orbStateFromSignals,
 } from "@musepi/client-core/src/lib/agent-signals";
 import { type BotFace, botFace } from "@musepi/client-core/src/lib/bot-face";
-import { freeBotId, identityFromImport } from "@musepi/client-core/src/lib/bot-identity";
+import { applyBotPackage, freeBotId, parseBotPackage } from "@musepi/client-core/src/lib/bot-identity";
 import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
@@ -350,20 +350,35 @@ export async function renameBot(rpc: BotRpc, botId: string, name: string): Promi
  * slug is folded to that shape; a collision takes a numeric suffix. A name that
  * slugs to nothing (all emoji, say) falls back to the lane's own prefix.
  */
+/** The extra sections an export can carry beside the identity: persona
+ *  notes, approved skills (name + full text) and routine definitions.
+ *  Gathered daemon-side (`bot.exportPackage`); login state, credentials and
+ *  chat history never travel in any of them. */
+export interface BotExportSections {
+	memories?: { identity?: string; soul?: string; user?: string };
+	skills?: Array<{ name: string; description?: string; instructions: string }>;
+	routines?: Array<Record<string, unknown>>;
+}
+
 /**
- * A bot's identity as an importable file.
+ * A bot as one portable file (`musepi.package` v1).
  *
- * The same shape {@link identityFromImport} reads back, so an export followed
- * by an import is a round trip. `main` is deliberately absent — it is not
- * importable, so carrying it in the file would promise something the import
- * will drop. The id goes in for readability only; import mints a fresh one.
+ * The identity round-trips through {@link identityFromImport} exactly as
+ * before (`bot` wrapper kept for legacy readers); the sections beside it
+ * are read back by `parseBotPackage` on import. `main` is deliberately
+ * absent — it is not importable, so carrying it would promise something the
+ * import drops. The id never travels: import mints a fresh one.
  */
-export function exportPayload(bot: BotRow): Record<string, unknown> {
-	// `bot` wrapper, the shape a person is most likely to open and read: the
-	// import accepts both, and a keyed object says what the file is.
+export function exportPayload(bot: BotRow, sections: BotExportSections = {}): Record<string, unknown> {
+	const memories = sections.memories ?? {};
+	const personaPresent = memories.identity?.trim() || memories.soul?.trim() || memories.user?.trim();
 	return {
+		format: "musepi.package",
+		version: 1,
 		bot: {
 			name: bot.name,
+			...(bot.title ? { title: bot.title } : {}),
+			...(bot.description ? { description: bot.description } : {}),
 			...(bot.avatar ? { avatar: bot.avatar } : {}),
 			...(bot.color ? { color: bot.color } : {}),
 			...(bot.preset ? { preset: bot.preset } : {}),
@@ -371,6 +386,17 @@ export function exportPayload(bot: BotRow): Record<string, unknown> {
 			...(bot.workspace ? { workspace: bot.workspace } : {}),
 			...(bot.pinned === true ? { pinned: true } : {}),
 		},
+		...(personaPresent
+			? {
+					memories: {
+						...(memories.identity?.trim() ? { identity: memories.identity } : {}),
+						...(memories.soul?.trim() ? { soul: memories.soul } : {}),
+						...(memories.user?.trim() ? { user: memories.user } : {}),
+					},
+				}
+			: {}),
+		...(sections.skills?.length ? { skills: sections.skills } : {}),
+		...(sections.routines?.length ? { routines: sections.routines } : {}),
 	};
 }
 
@@ -1502,11 +1528,33 @@ export default function BotLanePanel({
 			} catch {
 				throw new Error(t("agents.botsImportNotJson"));
 			}
-			const { id, identity } = identityFromImport(
+			// Whole-package parse first (secret-shaped keys refuse the file
+			// before anything is written), then the conservative apply:
+			// identity, persona, skills parked for review, routines paused.
+			const pack = parseBotPackage(
 				parsed,
 				(bots ?? []).map(bot => bot.id),
 			);
-			await rpc.request("bot.upsert", { id, ...identity });
+			const id = pack.id;
+			const applied = await applyBotPackage(rpc, pack);
+			if (pack.pendingApps.length > 0)
+				applied.warnings.push(t("agents.botsImportAppsPending", { count: String(pack.pendingApps.length) }));
+			if (applied.skillsParked > 0 || applied.routinesCreated > 0) {
+				pushActionToast({
+					kind: "success",
+					message: t("agents.botsImportExtras", {
+						skills: String(applied.skillsParked),
+						routines: String(applied.routinesCreated),
+					}),
+					...(applied.warnings.length > 0 ? { details: applied.warnings.join("\n") } : {}),
+				});
+			} else if (applied.warnings.length > 0) {
+				pushActionToast({
+					kind: "error",
+					message: t("agents.botsImportFailed"),
+					details: applied.warnings.join("\n"),
+				});
+			}
 			setReloadToken(token => token + 1);
 			setSelectedId(id);
 			// Import lands the same way every other creation door does: the
@@ -1539,10 +1587,27 @@ export default function BotLanePanel({
 		async (bot: BotRow): Promise<void> => {
 			if (rpc === null || rpc === undefined) return;
 			try {
-				const current = await rpc.request<BotIdentity | null>("bot.get", { id: bot.id });
-				if (current === null || current === undefined) throw new Error(t("agents.botsExportMissing"));
+				const packed = await rpc.request<{
+					identity: BotIdentity;
+					persona: { identity: string; soul: string; user: string };
+					skills: BotExportSections["skills"];
+					routines: BotExportSections["routines"];
+				} | null>("bot.exportPackage", { id: bot.id });
+				if (packed === null || packed === undefined) throw new Error(t("agents.botsExportMissing"));
+				const current = packed.identity;
 				const result = await saveText({
-					text: JSON.stringify(exportPayload({ ...bot, ...current }), null, "\t").concat("\n"),
+					text: JSON.stringify(
+						exportPayload(
+							{ ...bot, ...current },
+							{
+								memories: packed.persona,
+								skills: packed.skills,
+								routines: packed.routines,
+							},
+						),
+						null,
+						"\t",
+					).concat("\n"),
 					defaultName: exportFileName(current),
 					accept: ["json"],
 				});
