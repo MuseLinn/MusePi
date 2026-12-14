@@ -82,8 +82,6 @@ export default function ShortcutsSettingsPage(): ReactNode {
 
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("general.shortcuts")}</h2>
-			<p className="gui-settings-page-desc">{t("general.shortcutsSettings")}</p>
 			<div className="mb-3 mt-2.5">
 				<SearchField
 					value={query}

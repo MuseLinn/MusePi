@@ -173,7 +173,6 @@ export function SessionMemorySection({
 	const contributed = contentFor(group);
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.sessionMemory")}</h2>
 			<p className="gui-settings-page-desc">{t("settings.sessionMemoryDescription")}</p>
 			<div className="gui-settings-subnav">
 				<Segmented

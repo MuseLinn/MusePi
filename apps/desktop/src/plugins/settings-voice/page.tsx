@@ -502,8 +502,6 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("voice settings")}</h2>
-
 			{/* All voice schema rows share one tab and group with the TUI.
 			 * stt.modelName and tts.localModel are excluded: the picker cards
 			 * own them (a bare enum dropdown buried in the list made the four

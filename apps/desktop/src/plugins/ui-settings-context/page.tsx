@@ -92,7 +92,6 @@ function WorkspaceDirectoriesSection({ rpc }: { rpc: RpcClient | null }): ReactN
 export default function ContextSettingsPage({ rpc }: SlotProps): ReactNode {
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.context")}</h2>
 			<WorkspaceDirectoriesSection rpc={rpc ?? null} />
 			<SchemaTabSection rpc={rpc ?? null} tabs={["context"]} excludeKeys={["workspace.additionalDirectories"]} />
 		</>

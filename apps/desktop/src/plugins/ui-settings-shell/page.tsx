@@ -1,5 +1,4 @@
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 
@@ -16,7 +15,6 @@ import { ShellMinimizerStatsCard } from "./shell-minimizer-stats";
 export default function ShellSettingsPage({ rpc }: SlotProps): ReactNode {
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.shell")}</h2>
 			<SchemaTabSection rpc={rpc ?? null} tabs={["shell"]} />
 			<ShellMinimizerStatsCard rpc={rpc ?? null} />
 		</>

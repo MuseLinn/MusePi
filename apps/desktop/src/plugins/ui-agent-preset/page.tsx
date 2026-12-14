@@ -323,7 +323,6 @@ export default function ModesSettingsPage({ rpc, onCreateChat }: SlotProps): Rea
 
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.modesTitle")}</h2>
 			<p className="gui-settings-page-desc">{t("settings.modesDescription")}</p>
 			{errors.length > 0 && (
 				<div className="gui-settings-row text-[12px] text-[var(--color-danger)]">{errors.join("; ")}</div>

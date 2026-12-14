@@ -81,12 +81,18 @@ function groupMeasure() {
 	const second = fields[1];
 	const carrier = second?.closest(".gui-collapse--open") ?? second;
 	const before = carrier ? getComputedStyle(carrier, "::before").content : "";
+	const firstLabel = document.querySelector<HTMLElement>(".gui-settings-group-label");
 	return {
 		cardCount: cards.length,
 		cardRadius: Math.round(radius),
 		rowCountInFirst: fields.length,
 		secondRowHairline: before !== "none" && before !== "",
 		labels: [...document.querySelectorAll(".gui-settings-group-label")].map(el => el.textContent?.trim() ?? ""),
+		// #W283 spacing: first group label's distance from the frame top
+		// (probe Frame padding 28 + label margin-top 18 = 46 when the label
+		// opens the page directly).
+		firstLabelTop: firstLabel ? Math.round(firstLabel.getBoundingClientRect().top) : -1,
+		pageTitleCount: document.querySelectorAll(".gui-settings-page-title").length,
 	};
 }
 
@@ -110,6 +116,7 @@ export default {
 			cardRadius: { min: 11, max: 13 },
 			rowCountInFirst: { min: 5 },
 			secondRowHairline: true,
+			pageTitleCount: 0,
 		},
 	},
 	"settings grouping general": {
@@ -133,6 +140,7 @@ export default {
 			// autostart/close-to-tray rows are platform-conditional.
 			rowCountInFirst: { min: 2 },
 			secondRowHairline: true,
+			pageTitleCount: 0,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

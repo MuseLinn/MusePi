@@ -210,8 +210,6 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 	const versions = projectRuntimeVersions({ appVersion: shellVersion, meta: info, update: updateResult });
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.general2")}</h2>
-			<p className="gui-settings-page-desc">{t("settings.generalSettings")}</p>
 			{/* Schema-driven settings on the general tab (settings.schema
 			 * ui.tab = "general", group Power). The lid-open levels are the
 			 * daemon's power.sleepPrevention; the lid-closed switch is

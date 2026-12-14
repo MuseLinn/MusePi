@@ -344,7 +344,6 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("general.gitSettings")}</h2>
 			<p className="gui-settings-page-desc">{t("general.gitSettingsDescription")}</p>
 
 			<div className="gui-settings-section">

@@ -63,10 +63,13 @@ function cardMeasure() {
 	const cards = [...document.querySelectorAll<HTMLElement>(".gui-settings-group-card")];
 	const first = cards[0];
 	const radius = first ? Number.parseFloat(getComputedStyle(first).borderTopLeftRadius) : -1;
+	const firstLabel = document.querySelector<HTMLElement>(".gui-settings-group-label");
 	return {
 		cardCount: cards.length,
 		cardRadius: Math.round(radius),
 		labels: [...document.querySelectorAll(".gui-settings-group-label")].map(el => el.textContent?.trim() ?? ""),
+		firstLabelTop: firstLabel ? Math.round(firstLabel.getBoundingClientRect().top) : -1,
+		pageTitleCount: document.querySelectorAll(".gui-settings-page-title").length,
 	};
 }
 
@@ -82,6 +85,7 @@ function scenario(node: ReactNode, minCards: number) {
 		expect: {
 			cardCount: { min: minCards },
 			cardRadius: { min: 11, max: 13 },
+			pageTitleCount: 0,
 		},
 	};
 }

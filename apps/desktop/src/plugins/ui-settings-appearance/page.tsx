@@ -360,9 +360,6 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 	};
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.appearance")}</h2>
-			<p className="gui-settings-page-desc">{t("settings.appearanceSettings")}</p>
-
 			{/* ── 头图预览 — the app scene itself, not a swatch. Theme, accent,
 			 * fonts, spacing, transparency and the avatar switches reach it through
 			 * the same components and tokens the app uses, so it answers every row

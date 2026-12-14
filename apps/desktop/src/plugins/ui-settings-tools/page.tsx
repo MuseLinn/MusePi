@@ -62,7 +62,6 @@ export default function ToolsSettingsPage({ rpc }: SlotProps): ReactNode {
 
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.tools")}</h2>
 			<ComputerPermissionsSection rpc={rpc ?? null} />
 			{/* computer.glow lives in 浏览器与桌面 (its custom row live-applies
 			 * via the omp-glow-setting event) — the schema copy would duplicate

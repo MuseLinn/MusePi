@@ -1307,7 +1307,6 @@ ${connector.category ?? ""}`.toLowerCase();
 	return (
 		<>
 			<div className="min-w-0">
-				<h2 className="gui-settings-page-title">{t("settings.connectors")}</h2>
 				<p className="gui-settings-page-desc">{t("settings.connectorsDesc")}</p>
 			</div>
 

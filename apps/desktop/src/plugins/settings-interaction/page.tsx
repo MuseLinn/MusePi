@@ -1,5 +1,4 @@
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 
@@ -11,12 +10,7 @@ import type { ReactNode } from "react";
  *  外观 tab (its picker dual-writes GUI locale + settings.locale). The
  *  end-to-end speech test lives in the 语音 tab — not duplicated here. */
 export function InteractionSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
-	return (
-		<>
-			<h2 className="gui-settings-page-title">{t("settings.interaction")}</h2>
-			<SchemaTabSection rpc={rpc} tabs={["interaction"]} excludeGroups={["Speech", "Approvals", "Language"]} />
-		</>
-	);
+	return <SchemaTabSection rpc={rpc} tabs={["interaction"]} excludeGroups={["Speech", "Approvals", "Language"]} />;
 }
 
 /** Plugin entry: the settings.section mount renders the default export. */

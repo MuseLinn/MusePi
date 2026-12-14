@@ -190,7 +190,6 @@ export default function BotSettingsPage({ rpc, onOpenSession, settingsSection }:
 	return (
 		<div className="gui-bot-settings-page">
 			<div className="gui-settings-page-head">
-				<h2 className="gui-settings-page-title">{t("settings.botManagement")}</h2>
 				<p className="gui-settings-page-desc">{t("settings.botManagementDesc")}</p>
 			</div>
 			<div className="gui-bot-settings-layout">
