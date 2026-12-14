@@ -255,6 +255,7 @@ import {
 	botOwnerOfSession,
 	destinationForSelectedSession,
 	EMPTY_SCENES,
+	groupOwnerOfSession,
 	type InterfaceScenes,
 	laneNameOf,
 	laneOpenLeavesLane,
@@ -2735,14 +2736,14 @@ function AppInner(): ReactNode {
 	// once a list proves it still exists (an unfinished/interrupted run
 	// reopens on its journaled transcript — the in-flight generation is gone
 	// with the old process, the conversation and drafts are not). The
-	// workbench meta table proves coder sessions; a bot chat quit from the
-	// lane is not in it, so its existence is proven bot-side instead
-	// (`bot.list` currentSessionId/parts — `bootRestoreAction` owns the
-	// decision): proven there, the restore seeds the lane role first so the
-	// interface-follows-conversation sync lands on the Bot destination, and
-	// only an id neither list holds is forgotten. OTA idle restarts reload
-	// the renderer and re-read the same persisted id through this same
-	// effect, so they inherit the bot restore for free.
+	// workbench meta table proves coder sessions; a bot chat or room timeline
+	// quit from the lane is not in it, so existence is proven lane-side
+	// instead (`bot.list` currentSessionId/parts, `group.list` session
+	// pointers — `bootRestoreAction` owns the decision): proven there, the
+	// restore seeds the lane role first so the interface-follows-conversation
+	// sync lands on the Bot destination, and only an id no list holds is
+	// forgotten. OTA idle restarts reload the renderer and re-read the same
+	// persisted id through this same effect, so they inherit the restore.
 	// Skipped in the mini window (it has its own deep-link session) and when
 	// a session is already selected by faster boot paths.
 	useEffect(() => {
@@ -2755,14 +2756,18 @@ function AppInner(): ReactNode {
 		}
 		if (!persisted || selectedIdRef.current) return;
 		let stopped = false;
-		// Bot-side proof, filled by the first successful `bot.list` read the
-		// tick loop issues once the meta table has loaded without the id. A
-		// failed read leaves `botListLoaded` false (retry next tick, bounded
-		// by the 30s timeout): an unreadable roster must never erase a live
-		// bot id the way the old meta-only check did.
+		// Lane-side proof, filled by the first successful `bot.list` /
+		// `group.list` reads the tick loop issues once the meta table has
+		// loaded without the id. A failed read leaves its loaded flag false
+		// (retry next tick, bounded by the 30s timeout): an unreadable
+		// roster must never erase a live lane id the way the old meta-only
+		// check did.
 		let botListLoaded = false;
 		let botOwnerId: string | null = null;
 		let botCheckInFlight = false;
+		let groupListLoaded = false;
+		let groupOwnerId: string | null = null;
+		let groupCheckInFlight = false;
 		const timer = setInterval(() => {
 			if (stopped || selectedIdRef.current) {
 				clearInterval(timer);
@@ -2774,6 +2779,8 @@ function AppInner(): ReactNode {
 				metaLoaded: meta.size > 0,
 				botOwnerId,
 				botListLoaded,
+				groupOwnerId,
+				groupListLoaded,
 			});
 			if (action === "restore") {
 				clearInterval(timer);
@@ -2789,10 +2796,19 @@ function AppInner(): ReactNode {
 				restoreSessionRef.current(persisted);
 				return;
 			}
+			if (action === "restore-group") {
+				clearInterval(timer);
+				// Same seed-before-open order as the lane's own room opener
+				// (`startGroupChat`): the group role lands the shell in the
+				// lane and gives ChatView its room surface on the first frame.
+				seedAgentRole(persisted, { id: "group", ownerId: groupOwnerId ?? undefined });
+				restoreSessionRef.current(persisted);
+				return;
+			}
 			if (action === "clear") {
-				// Both lists loaded and neither holds the id (deleted
+				// Every list loaded and none holds the id (deleted
 				// elsewhere): forget the stale id instead of retrying every
-				// launch — the established semantics, now bot-aware.
+				// launch — the established semantics, now lane-aware.
 				clearInterval(timer);
 				try {
 					localStorage.removeItem("musepi-gui-active-session");
@@ -2801,8 +2817,8 @@ function AppInner(): ReactNode {
 				}
 				return;
 			}
-			// "wait": if the meta table has loaded but the bot roster has not
-			// been read yet, ask once per tick until it answers.
+			// "wait": if the meta table has loaded but a lane roster has not
+			// been read yet, ask once per tick until each answers.
 			if (meta.size > 0 && !botListLoaded && !botCheckInFlight) {
 				botCheckInFlight = true;
 				void rpc
@@ -2815,6 +2831,23 @@ function AppInner(): ReactNode {
 					})
 					.catch(() => {
 						botCheckInFlight = false;
+					});
+			}
+			if (meta.size > 0 && !groupListLoaded && !groupCheckInFlight) {
+				groupCheckInFlight = true;
+				void rpc
+					.request<Array<{ id: string; sessionId?: string | null; currentSessionId?: string; parts?: string[] }>>(
+						"group.list",
+						{},
+					)
+					.then(list => {
+						groupCheckInFlight = false;
+						if (stopped) return;
+						groupListLoaded = true;
+						groupOwnerId = groupOwnerOfSession(Array.isArray(list) ? list : [], persisted);
+					})
+					.catch(() => {
+						groupCheckInFlight = false;
 					});
 			}
 		}, 500);

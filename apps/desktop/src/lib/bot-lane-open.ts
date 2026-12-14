@@ -165,22 +165,58 @@ export function botOwnerOfSession(bots: readonly BotSessionOwnerRow[], sessionId
 	return null;
 }
 
-/** What one boot-restore tick should do with the persisted session id. */
-export type BootRestoreAction = "restore" | "restore-bot" | "clear" | "wait";
+/** The group facts boot restore needs: which room timeline a session is. */
+export interface GroupSessionOwnerRow {
+	id: string;
+	/** The room's resolved timeline session (`group.list`'s `sessionId` —
+	 *  the daemon's owner-scan pick, present even for pre-parts rooms). */
+	sessionId?: string | null;
+	/** The room's recorded current part, when parts are recorded. */
+	currentSessionId?: string;
+	/** Archived timeline parts, oldest first, excluding the current. */
+	parts?: readonly string[];
+}
 
 /**
- * Boot restore's per-tick decision (W285).
+ * Which room owns a session id, per the `group.list` rows.
+ *
+ * A room has one shared timeline session; the open chat can be its current
+ * part or one since archived into `parts`. The resolved `sessionId` pointer
+ * (the daemon's `findGroupSession` pick over the owner scan) covers rooms
+ * written before parts existed, whose identity records no pointer yet.
+ */
+export function groupOwnerOfSession(groups: readonly GroupSessionOwnerRow[], sessionId: string): string | null {
+	if (!sessionId) return null;
+	for (const group of groups) {
+		if (
+			group.sessionId === sessionId ||
+			group.currentSessionId === sessionId ||
+			(group.parts ?? []).includes(sessionId)
+		) {
+			return group.id;
+		}
+	}
+	return null;
+}
+
+/** What one boot-restore tick should do with the persisted session id. */
+export type BootRestoreAction = "restore" | "restore-bot" | "restore-group" | "clear" | "wait";
+
+/**
+ * Boot restore's per-tick decision (W285, three sources since W286).
  *
  * The persisted id was last opened in whichever interface; the workbench
  * meta table proves coder sessions but a bot chat quit from the lane is not
  * in it, and the old two-way check read that absence as "deleted": it
- * landed on the welcome page and erased the id, so the bot chat could
- * never come back. Now absence from the meta table only clears the id once
- * the BOT roster has also been read and neither side owns it — a deleted
- * bot's session clears exactly as before. `restore-bot` additionally
- * carries the owner so the caller can seed the lane role before opening:
- * the interface-follows-conversation sync then lands the shell on the Bot
- * destination instead of flashing the workbench.
+ * landed on the welcome page and erased the id, so the chat could never
+ * come back. Now absence from the meta table only clears the id once BOTH
+ * lane rosters have also been read and no source owns it — a deleted bot's
+ * or room's session clears exactly as before. `restore-bot`/`restore-group`
+ * additionally carry the owner so the caller can seed the lane role before
+ * opening: the interface-follows-conversation sync then lands the shell on
+ * the Bot destination instead of flashing the workbench. Group fields are
+ * optional so older callers keep the two-source reading; the boot tick
+ * always passes them.
  */
 export function bootRestoreAction(input: {
 	/** The session list already proves the persisted id. */
@@ -191,11 +227,16 @@ export function bootRestoreAction(input: {
 	botOwnerId: string | null;
 	/** A `bot.list` read has completed (successfully) at least once. */
 	botListLoaded: boolean;
+	/** Room owner of the persisted id, or null when none/not read yet. */
+	groupOwnerId?: string | null;
+	/** A `group.list` read has completed (successfully) at least once. */
+	groupListLoaded?: boolean;
 }): BootRestoreAction {
 	if (input.inMeta) return "restore";
 	if (!input.metaLoaded) return "wait";
 	if (input.botOwnerId !== null) return "restore-bot";
-	return input.botListLoaded ? "clear" : "wait";
+	if ((input.groupOwnerId ?? null) !== null) return "restore-group";
+	return input.botListLoaded && (input.groupListLoaded ?? false) ? "clear" : "wait";
 }
 
 /** A header tab is a coder-interface affordance; lane chats never tab. */
