@@ -5479,7 +5479,12 @@ a.tr-tool-search-title:hover {
  * The reaction buttons ride .tr-action, so the coarse-pointer 44px targets
  * above govern them; the menu opens upward from the action row, over the
  * message just read. The timestamp sits OUTSIDE the hover-only action row
- * so bot/room chronology is always readable. */
+ * so bot/room chronology is always readable — in flat layout. The bubble
+ * form carries no per-row clock at all (#W230, dsbot parity): each bubble
+ * already reads as its own turn, and the gutter title still names the time. */
+.tr-root[data-message-layout="bubble"] .tr-bot-time {
+	display: none;
+}
 .tr-bot-time {
 	display: block;
 	margin-top: 2px;
@@ -6633,7 +6638,21 @@ a.tr-tool-search-title:hover {
 .bot-marker-row {
 	display: flex;
 	justify-content: center;
+	/* The body column is flex-start on the cross axis, so without stretch
+	 * this row shrink-wraps to the pill and justify-center has nothing to
+	 * center in — the pill sat at the column's left edge (#W230 measured
+	 * 147px off the body centre). */
+	align-self: stretch;
 	padding: 4px 0;
+}
+/* Centered in the ROW, not just the body column: the row grid reserves a
+ * gutter track (and an actions track in bot lanes) the body column excludes,
+ * which put the pill ~37px right of the transcript's own centre. A marker
+ * row's body spans the full row width so the pill lands on the root centre.
+ * The double :has keeps this above the empty-gutter placement rules
+ * (`:has(> .tr-gutter:empty) … grid-column: 2`) that would otherwise win. */
+.tr-row--custom:has(> .tr-gutter:empty):has(.bot-marker-row) .tr-body {
+	grid-column: 1 / -1;
 }
 .bot-marker {
 	display: inline-flex;
