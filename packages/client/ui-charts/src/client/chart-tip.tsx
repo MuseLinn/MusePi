@@ -46,38 +46,94 @@ export function ChartTip({
 				...style,
 			}}
 		>
-			<div style={{ fontSize: "var(--ui-font-size-xs)", color: "var(--color-text-muted)", marginBottom: 2 }}>
+			{/* Hierarchy (quiet → loud): bucket title faintest, total loudest,
+			    series rows in between — one step each, never two voices at
+			    the same size fighting for the same line. */}
+			<div
+				data-chart-tip-title=""
+				style={{
+					fontSize: "var(--ui-font-size-xs)",
+					fontWeight: 500,
+					lineHeight: 1.4,
+					color: "var(--color-text-faint)",
+					marginBottom: 4,
+				}}
+			>
 				{title}
 			</div>
 			<div
-				style={{ fontSize: "var(--ui-font-size-sm)", fontWeight: 600, color: "var(--color-text)", marginBottom: 6 }}
+				data-chart-tip-total=""
+				style={{
+					fontSize: "var(--ui-font-size-sm)",
+					fontWeight: 600,
+					lineHeight: 1.4,
+					color: "var(--color-text)",
+					...(rows.length > 0
+						? { paddingBottom: 6, marginBottom: 6, borderBottom: "1px solid var(--border)" }
+						: null),
+				}}
 			>
 				{totalLabel}
 			</div>
 			{rows.map(row => (
 				<div
 					key={row.name}
+					data-chart-tip-row=""
 					style={{
 						display: "flex",
 						alignItems: "center",
-						gap: 6,
+						gap: 8,
 						fontSize: "var(--ui-font-size-xs)",
+						lineHeight: 1.5,
 						color: "var(--color-text-muted)",
-						padding: "1px 0",
+						padding: "2px 0",
 					}}
 				>
 					<span
 						aria-hidden="true"
-						style={{ width: 8, height: 8, borderRadius: 999, background: row.color, flex: "none" }}
+						data-chart-tip-dot=""
+						style={{
+							width: 8,
+							height: 8,
+							borderRadius: "var(--radius-full)",
+							background: row.color,
+							flex: "none",
+						}}
 					/>
-					<span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+					<span
+						data-chart-tip-name=""
+						style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+					>
 						{row.name}
 					</span>
-					<b style={{ color: "var(--color-text)", fontVariantNumeric: "tabular-nums" }}>{row.valueLabel}</b>
+					{/* Fixed-width right-aligned numeric columns: every row's
+					    value and share land on the same right edges instead of
+					    ragging with label length. Same size class as the name —
+					    <b>/<small> used to shout/shrink inside the row. */}
+					<span
+						data-chart-tip-value=""
+						style={{
+							minWidth: 48,
+							textAlign: "right",
+							fontWeight: 600,
+							color: "var(--color-text)",
+							fontVariantNumeric: "tabular-nums",
+						}}
+					>
+						{row.valueLabel}
+					</span>
 					{row.shareLabel ? (
-						<small style={{ minWidth: 30, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+						<span
+							data-chart-tip-share=""
+							style={{
+								minWidth: 36,
+								textAlign: "right",
+								color: "var(--color-text-faint)",
+								fontVariantNumeric: "tabular-nums",
+							}}
+						>
 							{row.shareLabel}
-						</small>
+						</span>
 					) : null}
 				</div>
 			))}
