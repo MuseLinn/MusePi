@@ -5404,6 +5404,15 @@ export class DaemonServer {
 							// near-miss string silently degrades to a generic abort.
 							await live.agentSession.abort({ reason: USER_INTERRUPT_LABEL });
 						},
+						// Message search for peers, same ViewStoreService the daemon
+						// RPC uses (including its bounded repair), so the phone's
+						// find surface and the desktop's answer from one store.
+						searchWorkspaceSessions: async (params: Record<string, unknown>) =>
+							this.#services
+								.get<ViewStoreService>("views")
+								.searchRepairing(params, async () =>
+									(await this.#host.knownSessions()).map(row => row.sessionId),
+								),
 						// The lane, for peers. Same service the RPC surface uses, so a
 						// phone and the desktop never answer "which bots are there"
 						// differently; opening one goes through the same create path as

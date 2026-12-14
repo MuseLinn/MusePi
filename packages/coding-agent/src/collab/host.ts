@@ -163,6 +163,12 @@ export interface CollabWorkspaceContext {
 	/** Stop the running agent turn in a session. */
 	abortWorkspaceSession?(sessionId: string): Promise<void>;
 	/**
+	 * Cross-session message search for a peer (the phone's find surface calls
+	 * `session.search`, same params/result as the daemon RPC). Read-only;
+	 * absent on hosts without a view store.
+	 */
+	searchWorkspaceSessions?(params: Record<string, unknown>): Promise<unknown>;
+	/**
 	 * The lane's identities, for a client that has no `bot.list`.
 	 *
 	 * A phone never speaks the daemon RPC; it speaks this one, so without these
@@ -1564,6 +1570,12 @@ export class CollabHost {
 				if (!sessionId) throw new Error("session.abort: sessionId required");
 				await this.#ctx.workspace.abortWorkspaceSession(sessionId);
 				return { ok: true };
+			}
+			case "session.search": {
+				if (!this.#ctx.workspace?.searchWorkspaceSessions) {
+					throw new Error("session.search: workspace mode required");
+				}
+				return this.#ctx.workspace.searchWorkspaceSessions(p);
 			}
 			// Queue RPCs always target the host's currently focused session. A
 			// peer-provided sessionId is deliberately ignored.

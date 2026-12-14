@@ -1420,6 +1420,11 @@ const BOT_PART_HARD_PERCENT = 95;
 
 export class DaemonSessionHost {
 	readonly #sessions = new Map<string, LiveSession>();
+	/** Workspace-directory subscribers (collab peers). Notified on live-session
+	 *  open/close in addition to agent activity — an idle new session emits no
+	 *  agent_start, so without this a peer's directory stays stale until it
+	 *  reconnects (measured on Android: created session invisible in the list). */
+	readonly #workspaceChangeListeners = new Set<() => void>();
 	/** Per-session turn-change recorders (review snapshots). Bounded:
 	 *  creating a 33rd recorder evicts the oldest session's, matching the
 	 *  per-recorder turn cap. */
@@ -3651,6 +3656,7 @@ export class DaemonSessionHost {
 		// session" forever. Force the file now, exactly as ACP `session/new`
 		// does for the same reason.
 		if (bot) await live.agentSession.sessionManager.ensureOnDisk();
+		this.#notifyWorkspaceChanged();
 		return { sessionId: live.sessionId };
 	}
 
@@ -5695,6 +5701,7 @@ export class DaemonSessionHost {
 	 * agent starts/ends (working flips) and on live-session open/close.
 	 */
 	subscribeWorkspaceChanges(cb: () => void): () => void {
+		this.#workspaceChangeListeners.add(cb);
 		const onEvent = (event: unknown): void => {
 			if (
 				(event as { type?: string })?.type === "agent_start" ||
@@ -5703,7 +5710,23 @@ export class DaemonSessionHost {
 				cb();
 			}
 		};
-		return this.#eventBus.on("event", onEvent);
+		const offBus = this.#eventBus.on("event", onEvent);
+		return () => {
+			this.#workspaceChangeListeners.delete(cb);
+			offBus();
+		};
+	}
+
+	/** Wake workspace-directory subscribers after a live-session open/close.
+	 *  Listener failures must never break session lifecycle paths. */
+	#notifyWorkspaceChanged(): void {
+		for (const cb of [...this.#workspaceChangeListeners]) {
+			try {
+				cb();
+			} catch {
+				// advisory directory refresh; a broken subscriber must not fail create/close
+			}
+		}
 	}
 
 	/** Shared model registry (from the first live session). */
@@ -6182,6 +6205,7 @@ export class DaemonSessionHost {
 			live.idleTimer = null;
 		}
 		this.#sessions.delete(sessionId);
+		this.#notifyWorkspaceChanged();
 		this.#projections.clear(sessionId);
 		// A tool call parked on a browser grant must not outlive its session: the
 		// flow's callback listener would keep a dead conversation waiting.
