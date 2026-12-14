@@ -156,6 +156,16 @@ describe("ChatView lane", () => {
 		expect((await render({ id: "coder" })).html).toContain(TOOL_LABEL);
 	});
 
+	it("shows the turn navigator on the workbench, never on the bot lane", async () => {
+		// The marker rail is a workbench turn axis: bot 1v1 chats and rooms
+		// (both `toolLaneOf === "bot"`) carry no rail at all, while the
+		// workbench keeps it. The fixture entries carry a user turn, so the
+		// rail has marks to draw whenever it is mounted.
+		expect((await render({ id: "coder" })).html).toContain("gui-turn-nav");
+		expect((await render({ id: "bot", name: "Kimi", ownerId: "kimi" })).html).not.toContain("gui-turn-nav");
+		expect((await render({ id: "group", name: "设计组", ownerId: "design" })).html).not.toContain("gui-turn-nav");
+	});
+
 	it("keeps a bot session's tool card out of the conversation", async () => {
 		expect((await render({ id: "bot", name: "Kimi", ownerId: "kimi" })).html).not.toContain(TOOL_LABEL);
 	});

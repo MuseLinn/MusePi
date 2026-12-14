@@ -4056,8 +4056,13 @@ export function ChatView({
 	const FIND_RAIL_GAP_PX = 10;
 	const chatBodyRef = useRef<HTMLDivElement | null>(null);
 	// TurnNavigator returns null for an empty turn list, so its presence tracks the
-	// same source it is fed; re-measure when that flips.
-	const findRailMounted = ((viewMode === "canvas" ? canvasRail.turns : turnsData?.turns)?.length ?? 0) > 0;
+	// same source it is fed; re-measure when that flips. The bot lane never
+	// renders the rail (see the mount below), so it never counts as mounted
+	// either — the sync falls back to the plain edge inset with no rail to
+	// measure and no fake clearance left behind.
+	const findRailMounted =
+		toolLaneOf(agentRole) !== "bot" &&
+		((viewMode === "canvas" ? canvasRail.turns : turnsData?.turns)?.length ?? 0) > 0;
 	useEffect(() => {
 		const host = chatBodyRef.current;
 		if (!host) return;
@@ -6461,15 +6466,21 @@ export function ChatView({
 											 * the prompt, click jumps to that turn. In canvas mode
 											 * the transcript scroller does not exist, so the rail
 											 * switches to the active-path source below and clicks
-											 * hand the node over to the map. */}
-											<TurnNavigator
-												rootRef={transcriptRef}
-												nodeTurns={viewMode === "canvas" ? canvasRail.turns : undefined}
-												activeTurnIndex={viewMode === "canvas" ? canvasRail.activeIdx : null}
-												onSelectNode={id => setCanvasFocus(prev => ({ id, nonce: (prev?.nonce ?? 0) + 1 }))}
-												turnsData={viewMode === "canvas" ? undefined : turnsData}
-												onJumpToTurn={entryId => requestJump({ entryId })}
-											/>
+											 * hand the node over to the map. The bot lane (1v1 and
+											 * rooms alike, per `toolLaneOf`) never carries it: a
+											 * bot conversation has no workbench turn axis to walk. */}
+											{toolLaneOf(agentRole) === "bot" ? null : (
+												<TurnNavigator
+													rootRef={transcriptRef}
+													nodeTurns={viewMode === "canvas" ? canvasRail.turns : undefined}
+													activeTurnIndex={viewMode === "canvas" ? canvasRail.activeIdx : null}
+													onSelectNode={id =>
+														setCanvasFocus(prev => ({ id, nonce: (prev?.nonce ?? 0) + 1 }))
+													}
+													turnsData={viewMode === "canvas" ? undefined : turnsData}
+													onJumpToTurn={entryId => requestJump({ entryId })}
+												/>
+											)}
 										</div>
 										{/* ⌘F find bar: floats over the conversation's
 										 * top edge. It is a child of .gui-chat-body — the chat column's own
