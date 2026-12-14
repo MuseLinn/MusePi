@@ -125,6 +125,40 @@ describe("BotAppearancePicker", () => {
 		expect(picked).toEqual(["bean"]);
 	});
 
+	it("writes a cross-family pick in one look write (the create-host contract)", async () => {
+		// Regression (W192): the create dialog used to split a cross-family
+		// click into onPickPreset + onPickStyle, and the style write read the
+		// pre-click preset from its closure — Aora shapes bounced back to the
+		// old family and could never be selected from anywhere else. The
+		// picker must prefer the host's one-write onPickLook when offered.
+		const looks: Array<[string, string | undefined]> = [];
+		const presets: string[] = [];
+		const styles: string[] = [];
+		const container = await mount(
+			<BotAppearancePicker
+				preset="pet"
+				style="heart"
+				seed="hagen"
+				color={BOT_TINTS[6]!}
+				onPickPreset={id => presets.push(id)}
+				onPickLook={(presetId, styleId) => looks.push([presetId, styleId])}
+				onPickStyle={id => styles.push(id)}
+				onPickColor={() => {}}
+				onRandom={() => {}}
+			/>,
+		);
+		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-aora-shape='circle']")?.click());
+		await act(async () => container.querySelector<HTMLButtonElement>('[data-bot-face-id="orbs"]')?.click());
+		await act(async () => container.querySelector<HTMLButtonElement>('[data-bot-face-id="orbs"]')?.click());
+		expect(looks).toEqual([
+			["aora", "circle"],
+			["orbs", undefined],
+			["orbs", undefined],
+		]);
+		expect(presets).toEqual([]);
+		expect(styles).toEqual([]);
+	});
+
 	it("tints the companion shell from the colour dot, not champagne gold", async () => {
 		const container = await mount(
 			<BotAppearancePicker

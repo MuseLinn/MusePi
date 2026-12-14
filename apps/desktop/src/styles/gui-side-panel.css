@@ -4599,6 +4599,15 @@ button.gui-group-detail-member:hover {
 	margin-top: var(--gui-space-3);
 }
 
+/* Offscreen family sections (the 71-tile Aora block especially) stay in
+ * the DOM and in the tab order but skip layout/paint until scrolled near;
+ * `auto` remembers each section's real height after its first render, so
+ * the scrollbar settles instead of jumping on every visit. */
+.gui-bot-look-section {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 180px;
+}
+
 .gui-bot-look-flat {
 	display: grid;
 	grid-template-columns: repeat(5, 1fr);
@@ -4652,6 +4661,14 @@ button.gui-group-detail-member:hover {
 	height: 28px;
 	pointer-events: none;
 	transition: filter var(--duration-quick) var(--ease-appear-snappy);
+}
+
+/* Tint switches cross-fade instead of snapping: the art's painted fills
+ * and strokes transition over 200ms when the colour dot changes. */
+.gui-bot-look-family-stage svg :is(path, circle, polygon, rect, ellipse) {
+	transition:
+		fill 200ms ease,
+		stroke 200ms ease;
 }
 
 /* The uploaded photo: its thumbnail is a seventh face cell, ringed like the
@@ -4770,6 +4787,7 @@ button.gui-group-detail-member:hover {
 	background: none;
 	box-sizing: border-box;
 	cursor: pointer;
+	transition: border-color 200ms ease;
 }
 
 .gui-bot-color span {
@@ -4824,6 +4842,13 @@ button.gui-group-detail-member:hover {
 	flex-wrap: wrap;
 	justify-content: center;
 	gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-bot-look-family-stage svg :is(path, circle, polygon, rect, ellipse),
+	.gui-bot-color {
+		transition: none;
+	}
 }
 
 /* The edit-side look popover (BotManagePane): the picker wears the shared
