@@ -1,12 +1,18 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t } from "@musepi/client-core";
+import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
 import { BarChart, LineChart } from "@musepi/client-ui-charts/client";
+import {
+	fmtQuotaDuration,
+	type UsageLimitView,
+	type UsageReportsData,
+	type UsageReportView,
+} from "@musepi/client-ui-composer/src/composer/usage-panel";
 import { LoaderCircle as LoaderCircleIconData, RefreshCw as RefreshCwIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -86,6 +92,20 @@ interface ModelUsagePoint {
 	requests: number;
 	tokens: number;
 }
+/** Per-bot aggregate — backend aggregation in flight (补漏单); the field is
+ *  OPTIONAL until that RPC lands, and every Bot-dimension surface hides
+ *  itself while it is absent (skeleton, not a second data face). */
+interface UsageBotRow extends UsageAggregated {
+	botId: string;
+	name?: string;
+}
+/** Per-bot daily series point (same skeleton contract as {@link UsageBotRow}). */
+interface BotUsagePoint {
+	timestamp: number;
+	botId: string;
+	requests: number;
+	tokens: number;
+}
 interface UsageDashboard {
 	overall: UsageAggregated;
 	byModel: UsageModel[];
@@ -94,6 +114,118 @@ interface UsageDashboard {
 	timeSeries: UsagePoint[];
 	modelSeries: ModelUsagePoint[];
 	sessionCount: number;
+	/** Backend-in-flight extensions (absent today): per-bot breakdown/series
+	 *  and the previous equal-length window for the overview delta. */
+	byBot?: UsageBotRow[];
+	botSeries?: BotUsagePoint[];
+	previousOverall?: UsageAggregated;
+}
+
+/** UI ranges; 12w/12m ride the backend's nearest trailing buckets (90d/1y).
+ *  Custom is the skeleton slot for a backend from/to window: its control
+ *  stays disabled until the RPC accepts one — never a silently-wrong range. */
+export type UsageRange = "24h" | "7d" | "30d" | "12w" | "12m" | "custom";
+
+export function backendRangeFor(range: UsageRange): string {
+	switch (range) {
+		case "24h":
+			return "24h";
+		case "30d":
+			return "30d";
+		case "12w":
+			return "90d";
+		case "12m":
+			return "1y";
+		case "custom":
+			return "custom";
+		default:
+			return "7d";
+	}
+}
+
+/** Cache-hit rate: cache reads over prompt input (input + cache reads). */
+export function cacheHitRatePct(overall: UsageAggregated | null | undefined): number | null {
+	if (!overall) return null;
+	const denom = overall.totalInputTokens + overall.totalCacheReadTokens;
+	return denom > 0 ? Math.round((overall.totalCacheReadTokens / denom) * 1000) / 10 : null;
+}
+
+export const TOP_SERIES = 7;
+
+export interface TrendPoint {
+	timestamp: number;
+	key: string;
+	tokens: number;
+}
+
+/** Fold a per-key daily series to the top N keys plus one aggregated rest
+ *  series (dsbot TOP_SERIES parity). Buckets keep caller order (ascending). */
+export function buildTrendSeries(
+	points: readonly TrendPoint[],
+	buckets: readonly number[],
+	topN = TOP_SERIES,
+	otherLabel = "Other",
+): Array<{ key: string; name: string; data: number[] }> {
+	const totals = new Map<string, number>();
+	for (const p of points) totals.set(p.key, (totals.get(p.key) ?? 0) + p.tokens);
+	const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([key]) => key);
+	const top = ranked.slice(0, topN);
+	const rest = new Set(ranked.slice(topN));
+	const byBucket = new Map<number, Map<string, number>>();
+	for (const p of points) {
+		let day = byBucket.get(p.timestamp);
+		if (!day) {
+			day = new Map();
+			byBucket.set(p.timestamp, day);
+		}
+		day.set(p.key, (day.get(p.key) ?? 0) + p.tokens);
+	}
+	const series = top.map(key => ({
+		key,
+		name: key,
+		data: buckets.map(b => byBucket.get(b)?.get(key) ?? 0),
+	}));
+	if (rest.size > 0) {
+		series.push({
+			key: "__other",
+			name: otherLabel,
+			data: buckets.map(b => {
+				let sum = 0;
+				for (const [key, value] of byBucket.get(b) ?? []) if (rest.has(key)) sum += value;
+				return sum;
+			}),
+		});
+	}
+	return series;
+}
+
+/** Number tween for the overview total (dsbot useTween parity): ease-out
+ *  450ms toward the target, snap under reduced motion. */
+function useTweenNumber(target: number): number {
+	const [value, setValue] = useState(target);
+	const currentRef = useRef(target);
+	useEffect(() => {
+		const from = currentRef.current;
+		if (from === target || !Number.isFinite(target)) return;
+		if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+			currentRef.current = target;
+			setValue(target);
+			return;
+		}
+		let raf = 0;
+		const t0 = performance.now();
+		const step = (now: number): void => {
+			const p = Math.min(1, (now - t0) / 450);
+			const eased = 1 - (1 - p) ** 3;
+			const next = from + (target - from) * eased;
+			currentRef.current = next;
+			setValue(next);
+			if (p < 1) raf = requestAnimationFrame(step);
+		};
+		raf = requestAnimationFrame(step);
+		return () => cancelAnimationFrame(raf);
+	}, [target]);
+	return value;
 }
 
 /** localStorage key for the persisted usage dashboard snapshot. */
@@ -102,11 +234,16 @@ const DASHBOARD_CACHE_KEY = "musepi-gui-usage-stats";
 /** localStorage key for the 7d/30d range preference (survives restarts). */
 const RANGE_PREF_KEY = "musepi-gui-usage-range";
 
-/** Seed the range from the persisted preference; anything but a stored
- * "30d" (unset, garbage, private-mode) falls back to 7 days. */
-function loadPersistedRange(): "7d" | "30d" {
+/** Seed the range from the persisted preference; anything unrecognised
+ * (unset, garbage, private-mode, or the skeleton-only custom) falls back
+ * to 7 days. */
+const USAGE_RANGES: readonly UsageRange[] = ["24h", "7d", "30d", "12w", "12m", "custom"];
+function loadPersistedRange(): UsageRange {
 	try {
-		return localStorage.getItem(RANGE_PREF_KEY) === "30d" ? "30d" : "7d";
+		const stored = localStorage.getItem(RANGE_PREF_KEY);
+		return stored && (USAGE_RANGES as readonly string[]).includes(stored) && stored !== "custom"
+			? (stored as UsageRange)
+			: "7d";
 	} catch {
 		return "7d";
 	}
@@ -114,7 +251,7 @@ function loadPersistedRange(): "7d" | "30d" {
 
 /** Persist the range preference. Failure is silent — the pref only saves a
  * click after restart; the session keeps the in-memory value. */
-function persistRange(range: "7d" | "30d"): void {
+function persistRange(range: UsageRange): void {
 	try {
 		localStorage.setItem(RANGE_PREF_KEY, range);
 	} catch {
@@ -122,7 +259,7 @@ function persistRange(range: "7d" | "30d"): void {
 	}
 }
 
-type DashboardCache = Partial<Record<"7d" | "30d", { main: UsageDashboard; yearly: UsageDashboard }>>;
+type DashboardCache = Partial<Record<UsageRange, { main: UsageDashboard; yearly: UsageDashboard }>>;
 
 /** Restore the last dashboard from localStorage so a full GUI restart still
  * renders instantly instead of blanking while stats.sync + the RPC run. */
@@ -157,14 +294,62 @@ const dashboardCache: DashboardCache = loadPersistedDashboard();
  * aggregation over every session file) + stats.sync (incremental rescan).
  * The CLI `omp stats` dashboard is the parity reference; here the same
  * numbers render natively in the settings surface. */
+
+/** Used fraction 0..1 (or >1 overage) from a wire limit, mirroring pi-ai's
+ *  resolveUsedFraction precedence on the plain view shape. */
+function quotaUsedFraction(limit: UsageLimitView): number | null {
+	const amount = limit.amount;
+	if (amount.usedFraction !== undefined) return amount.usedFraction;
+	if (amount.used !== undefined && amount.limit !== undefined && amount.limit > 0) return amount.used / amount.limit;
+	if (amount.unit === "percent" && amount.used !== undefined) return amount.used / 100;
+	if (amount.remainingFraction !== undefined) return Math.max(0, 1 - amount.remainingFraction);
+	return null;
+}
+
 export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [stats, setStats] = useState<UsageDashboard | null>(null);
 	const [heatSeries, setHeatSeries] = useState<UsageDashboard["timeSeries"]>([]);
-	const [range, setRange] = useState<"7d" | "30d">(loadPersistedRange);
+	const [range, setRange] = useState<UsageRange>(loadPersistedRange);
+	const [trendBy, setTrendBy] = useState<"model" | "bot">("model");
+	const [trendKey, setTrendKey] = useState<string | null>(null);
+	const [quotaReports, setQuotaReports] = useState<UsageReportView[]>([]);
+	const [quotaNow, setQuotaNow] = useState(() => Date.now());
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	// Quota reports (usage.reports pool): auto-fetch on mount, then only
+	// while the page is visible — hidden means zero polling, and a failed
+	// refresh keeps the last good cards on screen.
+	const loadQuota = useCallback(async (): Promise<void> => {
+		if (!rpc) return;
+		try {
+			const res = await rpc.request<UsageReportsData>("usage.reports", {});
+			if (res?.reports) setQuotaReports(res.reports);
+		} catch {
+			// Keep last good values; the section simply stays as rendered.
+		}
+	}, [rpc]);
+	useEffect(() => {
+		void loadQuota();
+		const tick = window.setInterval(() => {
+			if (document.visibilityState === "visible") {
+				setQuotaNow(Date.now());
+				void loadQuota();
+			}
+		}, 30_000);
+		const onVisible = (): void => {
+			if (document.visibilityState === "visible") {
+				setQuotaNow(Date.now());
+				void loadQuota();
+			}
+		};
+		document.addEventListener("visibilitychange", onVisible);
+		return () => {
+			window.clearInterval(tick);
+			document.removeEventListener("visibilitychange", onVisible);
+		};
+	}, [loadQuota]);
 	const load = useCallback(
-		async (doSync: boolean, rng: "7d" | "30d", manual = false): Promise<void> => {
+		async (doSync: boolean, rng: UsageRange, manual = false): Promise<void> => {
 			if (!rpc) return;
 			const cached = dashboardCache[rng];
 			// Serve the cached dashboard immediately (no blank "…" on tab
@@ -181,7 +366,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 			try {
 				if (doSync) await rpc.request("stats.sync");
 				const [main, yearly] = await Promise.all([
-					rpc.request<UsageDashboard>("stats.dashboard", { range: rng }),
+					rpc.request<UsageDashboard>("stats.dashboard", { range: backendRangeFor(rng) }),
 					// Yearly view for the contribution-graph heatmap — the range
 					// toggle only refocuses which days are highlighted.
 					rpc.request<UsageDashboard>("stats.dashboard", { range: "1y" }),
@@ -250,7 +435,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	// buckets that only contain days with activity; they are mapped onto
 	// the calendar window rather than compressed.
 	const DAY_MS = 86400000;
-	const rangeDays = range === "30d" ? 30 : 7;
+	const rangeDays = range === "24h" ? 1 : range === "30d" ? 30 : range === "12w" ? 84 : range === "12m" ? 365 : 7;
 	const keyOf = (ts: number): string => new Date(ts).toDateString();
 	const dayIndex = new Map<string, (typeof series)[number]>();
 	for (const p of series) {
@@ -291,28 +476,73 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	const heatRowLabels = ["一", "三", "五"];
 	const fmtDay = (ts: number): string =>
 		new Date(ts).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
-	// ── Per-model daily token trend (stacked bars) ───────────────────────
-	const trendModels: string[] = [];
-	for (const p of modelSeries) if (!trendModels.includes(p.model)) trendModels.push(p.model);
+	// ── Token trend (stacked bars): by model today, by bot when the backend
+	// aggregation lands. Top-7 keys stay individual; the rest fold into one
+	// "Other" series (dsbot TOP_SERIES parity). ────────────────────────────
 	const MODEL_COLORS = ["#4c8dff", "#34b97c", "#9b7bff", "#f5a742", "#e0688a", "#3ec6c8", "#8a9db5"];
-	const byDay = new Map<string, Map<string, number>>();
-	for (const p of modelSeries) {
-		const k = keyOf(p.timestamp);
-		let day = byDay.get(k);
-		if (!day) {
-			day = new Map();
-			byDay.set(k, day);
-		}
-		day.set(p.model, (day.get(p.model) ?? 0) + p.tokens);
-	}
 	const days = windowDays;
-	// One stacked serie per model, value per day (0 when the model is absent).
-	const trendSeries = trendModels.map((m, i) => ({
-		name: m,
-		color: MODEL_COLORS[i % MODEL_COLORS.length],
-		data: days.map(d => byDay.get(keyOf(d))?.get(m) ?? 0),
+	const trendPoints: TrendPoint[] =
+		trendBy === "model"
+			? modelSeries.map(point => ({ timestamp: point.timestamp, key: point.model, tokens: point.tokens }))
+			: (stats?.botSeries ?? []).map(point => ({
+					timestamp: point.timestamp,
+					key: point.botId,
+					tokens: point.tokens,
+				}));
+	const trendBuckets = [...new Set(trendPoints.map(point => point.timestamp))]
+		.sort((a, b) => a - b)
+		.filter(ts => (range === "24h" ? ts >= Date.now() - 86400000 : inWindow(ts)));
+	const botNameOf = new Map((stats?.byBot ?? []).map(row => [row.botId, row.name ?? row.botId]));
+	const foldedTrend = buildTrendSeries(
+		trendPoints.filter(point => trendBuckets.includes(point.timestamp)),
+		trendBuckets,
+		TOP_SERIES,
+		t("settings.usageOther"),
+	);
+	const trendSeriesAll = foldedTrend.map((serie, i) => ({
+		key: serie.key,
+		name:
+			trendBy === "bot"
+				? serie.key === "__other"
+					? serie.name
+					: (botNameOf.get(serie.key) ?? serie.name)
+				: serie.name,
+		color: serie.key === "__other" ? "#6b7280" : MODEL_COLORS[i % MODEL_COLORS.length],
+		data: serie.data,
 	}));
-	const trendLabels = days.map(d => fmtDay(d));
+	const trendSeries = trendKey
+		? trendSeriesAll.filter(serie => serie.key === trendKey || serie.name === trendKey)
+		: trendSeriesAll;
+	const trendLabels =
+		range === "24h"
+			? trendBuckets.map(ts => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))
+			: trendBuckets.map(d => fmtDay(d));
+	const heroBarValues =
+		range === "24h"
+			? series.slice(-24).map(point => point.tokens ?? 0)
+			: days.map(d => dayIndex.get(keyOf(d))?.tokens ?? 0);
+	const rangeLabelKey =
+		range === "24h"
+			? "settings.usageRange24h"
+			: range === "30d"
+				? "settings.last30Days"
+				: range === "12w"
+					? "settings.usageRange12w"
+					: range === "12m"
+						? "settings.usageRange12m"
+						: "settings.last7Days";
+	const tweenedTotal = useTweenNumber(tokensTotal);
+	const prevTokensTotal = stats?.previousOverall
+		? stats.previousOverall.totalInputTokens +
+			stats.previousOverall.totalOutputTokens +
+			stats.previousOverall.totalCacheReadTokens +
+			stats.previousOverall.totalCacheWriteTokens
+		: null;
+	const totalDeltaPct =
+		prevTokensTotal && prevTokensTotal > 0
+			? Math.round(((tokensTotal - prevTokensTotal) / prevTokensTotal) * 100)
+			: null;
+	const cacheHitPct = cacheHitRatePct(overall);
 	// Hero strip (dsbot usage-card parity): today's tokens and the per-day
 	// average behind the range total, from the same day buckets the bars use.
 	const todayTokens = series
@@ -333,13 +563,16 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 			<h2 className="gui-settings-page-title">{t("settings.usageStatistics")}</h2>
 			<p className="gui-settings-page-desc">{t("settings.usageStatisticsDescription")}</p>
 			<div className="flex items-center justify-between">
-				<Segmented<"7d" | "30d">
+				<Segmented<UsageRange>
 					className="gui-seg--compact"
 					ariaLabel={t("settings.usageStatistics")}
 					value={range}
 					options={[
+						{ value: "24h", label: t("settings.usageRange24h") },
 						{ value: "7d", label: t("settings.last7Days") },
 						{ value: "30d", label: t("settings.last30Days") },
+						{ value: "12w", label: t("settings.usageRange12w") },
+						{ value: "12m", label: t("settings.usageRange12m") },
 					]}
 					onChange={r => {
 						setRange(r);
@@ -367,6 +600,64 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					<span>{t("settings.refresh")}</span>
 				</button>
 			</div>
+			<div className="gui-usage-custom-range" title={t("settings.usageCustomPending")}>
+				<input type="date" disabled aria-label={t("settings.usageRangeCustom")} />
+				<span aria-hidden="true">–</span>
+				<input type="date" disabled aria-label={t("settings.usageRangeCustom")} />
+				<span className="gui-usage-custom-note">
+					{t("settings.usageRangeCustom")} · {t("settings.usageCustomPending")}
+				</span>
+			</div>
+			{quotaReports.length > 0 ? (
+				<div className="gui-settings-section gui-usage-panel">
+					<div className="gui-settings-section-title">{t("settings.usageQuotaTitle")}</div>
+					<div className="gui-usage-quota-grid">
+						{quotaReports.map(report => (
+							<div key={report.provider} className="gui-usage-quota-card">
+								<div className="gui-usage-quota-head">
+									<ModelBrandIcon provider={report.provider} modelId="" size={16} />
+									<span>{report.provider}</span>
+								</div>
+								{report.limits.map(limit => {
+									const fraction = quotaUsedFraction(limit);
+									const pct = fraction == null ? null : Math.min(100, Math.max(0, Math.round(fraction * 100)));
+									const resetsIn = limit.window?.resetsAt
+										? fmtQuotaDuration(limit.window.resetsAt - quotaNow)
+										: null;
+									return (
+										<div key={limit.id} className="gui-usage-quota-limit">
+											<div className="gui-usage-quota-limit-head">
+												<span>{limit.label}</span>
+												{pct != null ? <span className="tabular-nums">{pct}%</span> : null}
+											</div>
+											{pct != null ? (
+												<div className="gui-usage-share" aria-hidden="true">
+													<span
+														style={{
+															width: `${pct}%`,
+															...(limit.status === "exhausted"
+																? { background: "var(--color-danger)" }
+																: {}),
+														}}
+													/>
+												</div>
+											) : null}
+											{resetsIn ? (
+												<div className="gui-usage-quota-meta">
+													{t("settings.usageResetsIn", {
+														label: limit.window?.label ?? limit.label,
+														value: resetsIn,
+													})}
+												</div>
+											) : null}
+										</div>
+									);
+								})}
+							</div>
+						))}
+					</div>
+				</div>
+			) : null}
 			{error ? (
 				<div className="gui-settings-row text-[13px] text-[var(--color-error)]">{error}</div>
 			) : !stats || !overall ? (
@@ -378,7 +669,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					<div className="gui-usage-hero">
 						<div className="flex items-center gap-2 text-[12px] font-medium text-[var(--color-text-muted)]">
 							<Icon name="bar-chart-box" className="h-3.5 w-3.5" />
-							<span>{t(range === "7d" ? "settings.last7Days" : "settings.last30Days")}</span>
+							<span>{t(rangeLabelKey as never)}</span>
 							<span className="ml-auto tabular-nums" title={t("settings.cost")}>
 								{fmtCost(overall.totalCost)}
 							</span>
@@ -395,18 +686,57 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 								</div>
 							</div>
 							<div className="gui-overview-bars" style={{ height: 40 }} aria-hidden="true">
-								{windowDays.map(d => {
-									const v = dayIndex.get(keyOf(d))?.tokens ?? 0;
-									const max = Math.max(1, ...windowDays.map(w => dayIndex.get(keyOf(w))?.tokens ?? 0));
+								{heroBarValues.map((v, i) => {
+									const max = Math.max(1, ...heroBarValues);
 									return (
 										<span
-											key={d}
+											key={i}
 											className={`gui-overview-bar${v <= 0 ? " gui-overview-bar--zero" : ""}`}
 											style={{ height: v > 0 ? `${Math.max(10, (v / max) * 100)}%` : undefined }}
 										/>
 									);
 								})}
 							</div>
+						</div>
+					</div>
+					{/* Overview metrics (dsbot Stats parity): total with previous-window
+					    delta when the backend supplies it, cache hit rate, output, calls. */}
+					<div className="gui-usage-metrics">
+						<div className="gui-stats-card">
+							<div className="flex items-baseline gap-2">
+								<span className="font-mono text-[20px] font-semibold tabular-nums">
+									{fmtCompact(tweenedTotal)}
+								</span>
+								<span className="text-[11px] text-[var(--color-text-faint)]">Token</span>
+								{totalDeltaPct != null ? (
+									<span
+										className="gui-usage-delta"
+										data-up={totalDeltaPct >= 0 ? "true" : "false"}
+										title={t("settings.usageComparePrev")}
+									>
+										{totalDeltaPct >= 0 ? "↑" : "↓"} {Math.abs(totalDeltaPct)}%
+									</span>
+								) : null}
+							</div>
+							<div className="text-[11px] text-[var(--color-text-faint)]">{t(rangeLabelKey as never)}</div>
+						</div>
+						<div className="gui-stats-card">
+							<div className="font-mono text-[20px] font-semibold tabular-nums">
+								{cacheHitPct == null ? "—" : `${cacheHitPct}%`}
+							</div>
+							<div className="text-[11px] text-[var(--color-text-faint)]">{t("settings.usageCacheHitRate")}</div>
+						</div>
+						<div className="gui-stats-card">
+							<div className="font-mono text-[20px] font-semibold tabular-nums">
+								{fmtCompact(overall.totalOutputTokens)}
+							</div>
+							<div className="text-[11px] text-[var(--color-text-faint)]">{t("settings.usageOutput")}</div>
+						</div>
+						<div className="gui-stats-card">
+							<div className="font-mono text-[20px] font-semibold tabular-nums">
+								{overall.totalRequests.toLocaleString()}
+							</div>
+							<div className="text-[11px] text-[var(--color-text-faint)]">{t("settings.usageCalls")}</div>
 						</div>
 					</div>
 					<div className="grid grid-cols-2 gap-2 pt-3 sm:grid-cols-3">
@@ -701,65 +1031,167 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 							</div>
 						</div>
 					)}
-					{/* Daily token trend, stacked per model — shared <BarChart>.
-					 * No more hand-rolled flex bars + FLIP morph: the component
-					 * measures its container and renders stacked SVG rects. */}
-					{days.length > 0 && (
+					{/* Token trend, stacked — shared <BarChart>. The By-bot dimension rides
+					    the backend botSeries when it lands; until then that mode shows its
+					    pending note instead of an empty chart. Top-7 + folded rest. */}
+					{trendBuckets.length > 0 || trendBy === "bot" ? (
 						<div className="gui-settings-section gui-usage-panel">
-							<div className="gui-settings-section-title">{t("settings.dailyTokenTrend")}</div>
-							<BarChart
-								className="mt-2"
-								height={140}
-								series={trendSeries}
-								labels={trendLabels}
-								formatY={n => fmtCompact(n)}
-							/>
-							{trendModels.length > 1 && (
-								<div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-									{trendModels.map((m, i) => (
-										<span
-											key={m}
-											className="flex items-center gap-1 text-[11px] text-[var(--color-text-muted)]"
-										>
-											<span
-												className="h-2 w-2 rounded-full"
-												style={{ background: MODEL_COLORS[i % MODEL_COLORS.length] }}
-											/>
-											<span className="max-w-[140px] truncate">{m}</span>
-										</span>
-									))}
-								</div>
+							<div className="gui-usage-trend-head">
+								<div className="gui-settings-section-title">{t("settings.dailyTokenTrend")}</div>
+								<Segmented<"model" | "bot">
+									className="gui-seg--compact"
+									ariaLabel={t("settings.dailyTokenTrend")}
+									value={trendBy}
+									options={[
+										{ value: "model", label: t("settings.usageByModel") },
+										{ value: "bot", label: t("settings.usageByBot") },
+									]}
+									onChange={next => {
+										setTrendBy(next);
+										setTrendKey(null);
+									}}
+								/>
+							</div>
+							{trendBy === "bot" && !stats.botSeries?.length ? (
+								<div className="gui-usage-trend-pending">{t("settings.usageByBotPending")}</div>
+							) : (
+								<>
+									{trendKey ? (
+										<div className="gui-usage-drill-row">
+											<span className="gui-usage-drill-chip">{trendKey}</span>
+											<button
+												type="button"
+												className="gui-btn gui-btn--small"
+												onClick={() => setTrendKey(null)}
+											>
+												{t("settings.usageShowAll")}
+											</button>
+										</div>
+									) : null}
+									<BarChart
+										className="mt-2"
+										height={140}
+										series={trendSeries}
+										labels={trendLabels}
+										formatY={n => fmtCompact(n)}
+									/>
+									{trendSeries.length > 1 && (
+										<div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+											{trendSeries.map(serie => (
+												<span
+													key={serie.key}
+													className="flex items-center gap-1 text-[11px] text-[var(--color-text-muted)]"
+												>
+													<span className="h-2 w-2 rounded-full" style={{ background: serie.color }} />
+													<span className="max-w-[140px] truncate">{serie.name}</span>
+												</span>
+											))}
+										</div>
+									)}
+								</>
 							)}
 						</div>
-					)}
-					{(stats.byModel?.length ?? 0) > 0 && (
-						<div className="gui-settings-section">
-							<div className="gui-settings-section-title">{t("settings.byModel")}</div>
-							{stats.byModel.map(m => (
-								<div key={`${m.provider}:${m.model}`} className="gui-agent-card">
-									<div className="min-w-0 flex-1">
-										<div className="truncate text-[13px] font-medium">{m.model}</div>
-										<div className="truncate text-[12px] text-[var(--color-text-muted)]">
-											{m.provider} · {fmtCompact(m.totalRequests)} {t("settings.requests")} ·{" "}
-											{fmtCompact(m.totalInputTokens + m.totalOutputTokens)} tok · {fmtCost(m.totalCost)}
+					) : null}
+					{/* Dual leaderboards with share bars; rows drill into the trend above. */}
+					<div className="gui-usage-leaderboards">
+						{(stats.byModel?.length ?? 0) > 0 ? (
+							<div className="gui-settings-section">
+								<div className="gui-settings-section-title">{t("settings.byModel")}</div>
+								{stats.byModel.map(m => {
+									const selected = trendBy === "model" && trendKey === m.model;
+									return (
+										<div
+											key={`${m.provider}:${m.model}`}
+											className={`gui-agent-card gui-usage-row${selected ? " gui-usage-row--active" : ""}`}
+											role="button"
+											tabIndex={0}
+											aria-pressed={selected}
+											data-usage-model-row={m.model}
+											onClick={() => {
+												setTrendBy("model");
+												setTrendKey(selected ? null : m.model);
+											}}
+											onKeyDown={event => {
+												if (event.key === "Enter" || event.key === " ") {
+													event.preventDefault();
+													setTrendBy("model");
+													setTrendKey(selected ? null : m.model);
+												}
+											}}
+										>
+											<div className="min-w-0 flex-1">
+												<div className="truncate text-[13px] font-medium">{m.model}</div>
+												<div className="truncate text-[12px] text-[var(--color-text-muted)]">
+													{m.provider} · {fmtCompact(m.totalRequests)} {t("settings.requests")} ·{" "}
+													{fmtCompact(m.totalInputTokens + m.totalOutputTokens)} tok ·{" "}
+													{fmtCost(m.totalCost)}
+												</div>
+												<div className="gui-usage-share" aria-hidden="true">
+													<span
+														style={{
+															width: `${overall.totalRequests > 0 ? Math.max(2, (m.totalRequests / overall.totalRequests) * 100) : 0}%`,
+														}}
+													/>
+												</div>
+											</div>
+											<div className="text-right font-mono text-[12px] text-[var(--color-text-muted)]">
+												{fmtMs(m.avgDuration)}
+											</div>
 										</div>
-										{/* Request share of the range, so the roster reads as a
-										 * ranking at a glance, not only in the numbers. */}
-										<div className="gui-usage-share" aria-hidden="true">
-											<span
-												style={{
-													width: `${overall.totalRequests > 0 ? Math.max(2, (m.totalRequests / overall.totalRequests) * 100) : 0}%`,
-												}}
-											/>
+									);
+								})}
+							</div>
+						) : null}
+						{(stats.byBot?.length ?? 0) > 0 ? (
+							<div className="gui-settings-section">
+								<div className="gui-settings-section-title">{t("settings.usageLeaderboardBots")}</div>
+								{(stats.byBot ?? []).map(row => {
+									const selected = trendBy === "bot" && trendKey === row.botId;
+									const rowTokens =
+										row.totalInputTokens +
+										row.totalOutputTokens +
+										row.totalCacheReadTokens +
+										row.totalCacheWriteTokens;
+									return (
+										<div
+											key={row.botId}
+											className={`gui-agent-card gui-usage-row${selected ? " gui-usage-row--active" : ""}`}
+											role="button"
+											tabIndex={0}
+											aria-pressed={selected}
+											data-usage-bot-row={row.botId}
+											onClick={() => {
+												setTrendBy("bot");
+												setTrendKey(selected ? null : row.botId);
+											}}
+											onKeyDown={event => {
+												if (event.key === "Enter" || event.key === " ") {
+													event.preventDefault();
+													setTrendBy("bot");
+													setTrendKey(selected ? null : row.botId);
+												}
+											}}
+										>
+											<div className="min-w-0 flex-1">
+												<div className="truncate text-[13px] font-medium">{row.name ?? row.botId}</div>
+												<div className="truncate text-[12px] text-[var(--color-text-muted)]">
+													{fmtCompact(row.totalRequests)} {t("settings.requests")} ·{" "}
+													{fmtCompact(rowTokens)} tok · {fmtCost(row.totalCost)}
+												</div>
+												<div className="gui-usage-share" aria-hidden="true">
+													<span
+														style={{
+															width: `${tokensTotal > 0 ? Math.max(2, (rowTokens / tokensTotal) * 100) : 0}%`,
+														}}
+													/>
+												</div>
+											</div>
 										</div>
-									</div>
-									<div className="text-right font-mono text-[12px] text-[var(--color-text-muted)]">
-										{fmtMs(m.avgDuration)}
-									</div>
-								</div>
-							))}
-						</div>
-					)}
+									);
+								})}
+							</div>
+						) : null}
+					</div>
 					{(stats.byFolder?.length ?? 0) > 0 && (
 						<div className="gui-settings-section">
 							<div className="gui-settings-section-title">{t("settings.byFolder")}</div>
