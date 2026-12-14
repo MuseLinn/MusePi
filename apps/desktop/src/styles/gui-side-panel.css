@@ -260,8 +260,14 @@
 .gui-bot-capsule-row-face {
 	display: flex;
 	flex-shrink: 0;
-	border-radius: 9999px;
-	overflow: hidden;
+	/* No clip on the wrapper (the straddling crown disc would lose its
+	 * ring to it); the circular art clip moves onto the avatar's art
+	 * children, mirroring the tile face. */
+}
+
+/* Circular art clip for the capsule row face (badge excluded). */
+.gui-bot-capsule-row-face .gui-agent-avatar > *:not(.gui-agent-avatar-badge) {
+	clip-path: inset(0 round 9999px);
 }
 
 .gui-bot-capsule-row-text {
@@ -938,13 +944,19 @@ html.gui-vt-bot-pin .gui-bot-list {
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	/* A ROUNDED SQUARE, not a circle: the pixel face is drawn edge to edge in
-	 * a square canvas, so a circular clip cuts the outer columns of the art
-	 * and the face reads as damaged. */
-	border-radius: var(--radius-lg);
-	overflow: hidden;
-	/* Tint is painted into the art itself (orb ink, Aora fill). A coloured
-	 * box around the tile was the old signal and read as a frame, not a look. */
+	/* The wrapper itself no longer clips: the crown disc straddles the
+	 * face's top-left corner from OUTSIDE the art box, and an overflow-
+	 * hidden wrapper would slice the disc and its ring at the tile edge.
+	 * The rounded-square art clip (a ROUNDED SQUARE, not a circle: the
+	 * pixel face is drawn edge to edge in a square canvas, so a circular
+	 * clip cuts the outer columns of the art) moves onto the art children
+	 * below — every direct child of the avatar except the badge. */
+}
+
+/* Tint is painted into the art itself (orb ink, Aora fill). A coloured
+ * box around the tile was the old signal and read as a frame, not a look. */
+.gui-bot-tile-face .gui-agent-avatar > *:not(.gui-agent-avatar-badge) {
+	clip-path: inset(0 round var(--radius-lg));
 }
 
 .gui-bot-tile-face img {
@@ -962,17 +974,20 @@ html.gui-vt-bot-pin .gui-bot-list {
 	white-space: nowrap;
 }
 
-/* Unread on a tile: the same dot as a row's. It sits at the tile's
- * top-right because the top-left corner of the face now carries the main
- * bot's crown disc (drawn by AgentAvatar itself). */
+/* Unread on a tile: a fixed 7px accent disc straddling the FACE's
+ * bottom-right corner (anchored to `.gui-bot-tile-mark`, the face's own
+ * positioning context), ringed in the surface colour exactly like the
+ * crown disc at the opposite corner — one corner-mark system, fixed
+ * sizes, no corner ever carries two marks. */
 .gui-bot-tile-unread {
 	position: absolute;
-	top: 8px;
-	right: 10px;
-	width: 6px;
-	height: 6px;
+	right: -4px;
+	bottom: -4px;
+	width: 7px;
+	height: 7px;
 	border-radius: 999px;
 	background: var(--color-accent);
+	box-shadow: 0 0 0 2px var(--color-bg, var(--color-surface));
 }
 
 /* Settled-hover preview card: the tile is its positioning context. It drops
@@ -1549,7 +1564,9 @@ html.gui-vt-bot-pin .gui-bot-list {
 	justify-content: center;
 	width: 32px;
 	height: 32px;
-	overflow: hidden;
+	/* No clip: the art is drawn at exactly this 32px box, and the crown
+	 * disc straddles its top-left corner from outside — an overflow-hidden
+	 * face box would slice the disc and its ring (see the tile face). */
 }
 
 .gui-bot-row-text {

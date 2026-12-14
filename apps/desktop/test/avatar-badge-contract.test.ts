@@ -3,14 +3,19 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * Contract: the crown and the pinned mood reach every bot host face
- * through AgentAvatar — hosts pass props, none draws its own chief mark.
+ * Contract: the crown and the pinned mood reach every IDENTITY surface
+ * (tiles, rows, panes, settings heads) through AgentAvatar — hosts pass
+ * props, none draws its own chief mark. Conversation chrome (the island
+ * pill, its transcript tail echo, the room face stack, the DM capsule)
+ * carries NO corner marks at all: those faces are wayfinding, not
+ * identity badges, and the island is where the crown visibly crowded the
+ * small face (user report, #W231).
  *
  * The tile used to hand-draw a star at the picture's bottom-right; the
- * crown is now the avatar's own badge (top-left), so a second host-drawn
- * mark would double the identity signal. Wide rows keep their existing
- * "main bot" text pill as the auxiliary label; the corner crown is the
- * primary mark and no row draws a second crown beside the name.
+ * crown is now the avatar's own badge (straddling the top-left), so a
+ * second host-drawn mark would double the identity signal. Wide rows keep
+ * their existing "main bot" text pill as the auxiliary label; the corner
+ * crown is the primary mark and no row draws a second crown beside the name.
  */
 const DESKTOP_SRC = join(import.meta.dir, "../src");
 const PANEL = readFileSync(join(DESKTOP_SRC, "plugins/bot-lane/panel.tsx"), "utf8");
@@ -38,9 +43,9 @@ describe("the crown badge is passed, not drawn per host", () => {
 		expect(occurrences(MANAGE, "pinnedMood={bot.defaultMood}")).toBe(2);
 	});
 
-	test("the conversation island and tail faces carry the session bot's pin and crown", () => {
+	test("the conversation island and tail faces carry the pin but no crown", () => {
 		expect(occurrences(CHAT_VIEW, "pinnedMood={sessionBot?.defaultMood}")).toBe(2);
-		expect(occurrences(CHAT_VIEW, 'badge={sessionBot?.main === true ? "crown" : undefined}')).toBe(2);
+		expect(occurrences(CHAT_VIEW, 'badge={sessionBot?.main === true ? "crown" : undefined}')).toBe(0);
 	});
 });
 

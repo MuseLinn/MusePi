@@ -1953,18 +1953,19 @@ export default function BotLanePanel({
 										/>
 									</span>
 									{/* The main bot's crown rides the avatar itself (AgentAvatar
-									 *  badge="crown" at the picture's top-left) — one mark drawn
-									 *  by the face component everywhere it appears, replacing
-									 *  the star this tile used to draw by hand at bottom-right. */}
+									 *  badge="crown" straddling the picture's top-left corner) —
+									 *  one mark drawn by the face component everywhere it
+									 *  appears, replacing the star this tile used to draw by
+									 *  hand at bottom-right. */}
+									{/* Unread: pinned to the FACE's bottom-right corner inside
+									 *  this same mark context (the reference's activity-dot
+									 *  corner), ringed like the crown so the two corner marks
+									 *  read as one system and never share a corner. */}
+									{unread.has(bot.id) ? (
+										<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
+									) : null}
 								</span>
 								<span className="gui-bot-tile-name">{bot.name}</span>
-								{/* The dot follows the bot, not the row: pinning one with unread
-								 *  lines must not hide them, which is what a row-only marker
-								 *  did. It sits top-right now: the crown owns the face's
-								 *  top-left corner. */}
-								{unread.has(bot.id) ? (
-									<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
-								) : null}
 								{/* Settled-hover preview: name plus the latest activity
 								 *  text the row already carries (no extra read), falling
 								 *  back to a status word when the bot has not spoken. */}
