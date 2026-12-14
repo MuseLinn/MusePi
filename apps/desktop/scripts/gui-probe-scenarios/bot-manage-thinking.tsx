@@ -1,7 +1,8 @@
 /**
  * The bot manage pane's inline thinking ladder: a real BotManagePane whose
  * model carries a four-rung ladder (models.detail stubbed), showing the
- * restored standalone slider row under the model picker. Dark and light.
+ * two-line layout under the model picker — label left / rung (Max) right
+ * on the first line, the slider full-width on the second. Dark and light.
  */
 import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
@@ -72,15 +73,43 @@ async function renderAndSettle(root: HTMLElement, dark: boolean): Promise<void> 
 
 function measureThinking() {
 	const row = document.querySelector("[data-bot-manage-thinking]");
+	const label = row?.querySelector(".bm-thinking-label");
 	const value = document.querySelector("[data-bot-manage-thinking-value]");
+	const sliderBlock = row?.querySelector(".gui-model-think");
+	const rect = (el: Element | null | undefined) => (el instanceof HTMLElement ? el.getBoundingClientRect() : null);
+	const rowBox = rect(row);
+	const labelBox = rect(label);
+	const valueBox = rect(value);
+	const sliderBox = rect(sliderBlock);
 	return {
 		elements: {
 			thinkingRow: readElement(row instanceof HTMLElement ? row : null),
 			thinkingValue: readElement(value instanceof HTMLElement ? value : null),
 			slider: readElement(document.querySelector("[data-bot-manage-thinking] [role='slider']")),
 		},
+		// Two-line geometry (the layout this scenario exists to pin): the
+		// rung readout shares the label's line and ends flush with the row's
+		// right edge, and the slider block sits below it full-width. Any
+		// regression to the old single squeezed flex row breaks these.
+		labelValueTopGap:
+			labelBox && valueBox ? Math.round(Math.abs(labelBox.top - valueBox.top)) : -1,
+		sliderBelowValueGap:
+			valueBox && sliderBox ? Math.round(sliderBox.top - valueBox.bottom) : -1,
+		valueRightGap: rowBox && valueBox ? Math.round(rowBox.right - valueBox.right) : -1,
+		sliderWidthShare:
+			rowBox && sliderBox && rowBox.width > 0 ? Math.round((sliderBox.width / rowBox.width) * 100) : 0,
+		sliderRightGap: rowBox && sliderBox ? Math.round(rowBox.right - sliderBox.right) : -1,
 	};
 }
+
+const thinkingExpect = {
+	thinkingRow: { "box.h": { min: 20 } },
+	labelValueTopGap: { max: 2 },
+	sliderBelowValueGap: { min: 0 },
+	valueRightGap: { min: 0, max: 2 },
+	sliderWidthShare: { min: 98 },
+	sliderRightGap: { min: 0, max: 2 },
+};
 
 export default {
 	"bot manage thinking dark": {
@@ -90,9 +119,7 @@ export default {
 			return undefined;
 		},
 		measure: measureThinking,
-		expect: {
-			thinkingRow: { "box.h": { min: 20 } },
-		},
+		expect: thinkingExpect,
 	},
 	"bot manage thinking light": {
 		capture: "viewport",
@@ -101,8 +128,6 @@ export default {
 			return undefined;
 		},
 		measure: measureThinking,
-		expect: {
-			thinkingRow: { "box.h": { min: 20 } },
-		},
+		expect: thinkingExpect,
 	},
 } satisfies Record<string, GuiScenario>;

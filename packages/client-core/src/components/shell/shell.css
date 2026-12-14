@@ -10020,12 +10020,15 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	width: 100%;
 }
 
-/* Inline thinking ladder under the model picker (DS pane parity): label
-   left, current rung beside it, slider filling the rest of the row. */
+/* Inline thinking ladder under the model picker (DS pane parity): first
+   line is label left / current rung right, the slider takes the full
+   second line below them. */
 .bm-thinking-row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
+	column-gap: 8px;
+	row-gap: 6px;
 	margin-top: 8px;
 }
 
@@ -10036,14 +10039,15 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 }
 
 .bm-thinking-value {
-	color: var(--color-text);
+	margin-left: auto;
+	color: var(--color-accent);
 	font-size: var(--ui-font-size-sm);
 	font-weight: 600;
 	white-space: nowrap;
 }
 
 .bm-thinking-row .gui-model-think {
-	flex: 1;
+	flex: 1 1 100%;
 	min-width: 0;
 }
 
