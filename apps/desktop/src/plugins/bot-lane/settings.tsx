@@ -27,6 +27,8 @@ import {
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { openScheduledTaskNewForBot } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
+import { BotAvatarLibrary } from "@musepi/client-ui-agents/src/client/BotAvatarLibrary";
+import { BotLookTabs } from "@musepi/client-ui-agents/src/client/bot-look-tabs";
 import {
 	type BotThinkingSuffix,
 	joinBotModel,
@@ -1091,55 +1093,75 @@ export function BotSettingsDialog({
 					{isDraft ? (
 						<div className="gui-field gui-bot-settings-row">
 							<span className="gui-field-label gui-bot-settings-label">{t("agents.botsLookEdit")}</span>
-							<BotAppearancePicker
-								preset={face.preset}
-								style={face.style}
-								seed={previewSeed}
-								color={resolvedColor}
+							<BotLookTabs
+								botTab={
+									<BotAppearancePicker
+										preset={face.preset}
+										style={face.style}
+										seed={previewSeed}
+										color={resolvedColor}
+										onPickPreset={id => {
+											if (id !== "photo") setPendingPhoto(null);
+											setAvatar(
+												encodeBotAvatar(
+													id,
+													previewSeed,
+													fallbackId,
+													id === face.preset ? face.style : undefined,
+												),
+											);
+										}}
+										// One-write look pick: the two-step preset→style write
+										// raced (onPickStyle read the pre-click face.preset
+										// from its closure and overwrote a cross-family pick
+										// back to the old family), which made Aora shapes
+										// unselectable from any other family.
+										onPickLook={(presetId, styleId) => {
+											setPendingPhoto(null);
+											setAvatar(encodeBotAvatar(presetId, previewSeed, fallbackId, styleId));
+										}}
+										onPickStyle={id => setAvatar(encodeBotAvatar(face.preset, previewSeed, fallbackId, id))}
+										onPickColor={hex => {
+											setColorTouched(true);
+											setColor(hex);
+										}}
+										onRandom={() => {
+											setPendingPhoto(null);
+											setColorTouched(true);
+											const nextColor = randomTint(resolvedColor);
+											const nextPreset = randomPreset(faceIds, face.preset);
+											const nextStyle = randomStyleFor(
+												nextPreset,
+												nextPreset === face.preset ? face.style : undefined,
+											);
+											setColor(nextColor);
+											setAvatar(encodeBotAvatar(nextPreset, previewSeed, fallbackId, nextStyle));
+										}}
+									/>
+								}
+								libraryTab={
+									<BotAvatarLibrary
+										rpc={rpc}
+										botId={fallbackId}
+										busy={busy}
+										draft
+										onApplyPhoto={dataUrl => {
+											setPendingPhoto(dataUrl);
+											setAvatar("photo");
+										}}
+										onError={message => pushActionToast({ kind: "error", message })}
+									/>
+								}
 								photoSrc={previewPhoto}
-								onPickPhoto={dataUrl => {
-									setPendingPhoto(dataUrl);
-									setAvatar("photo");
-								}}
+								photoActive={face.preset === "photo"}
+								onPickCurrentPhoto={() => setAvatar("photo")}
 								onRemovePhoto={() => {
-									// A draft has no stored photo to delete; dropping the
-									// pending pick and returning to the first face is the
-									// whole removal. (Existing bots remove theirs from the
-									// right-hand appearance editor.)
 									setPendingPhoto(null);
 									setAvatar(encodeBotAvatar(AVATAR_PRESETS[0]?.id, previewSeed, fallbackId));
 								}}
-								onPickPreset={id => {
-									if (id !== "photo") setPendingPhoto(null);
-									setAvatar(
-										encodeBotAvatar(id, previewSeed, fallbackId, id === face.preset ? face.style : undefined),
-									);
-								}}
-								// One-write look pick: the two-step preset→style write
-								// raced (onPickStyle read the pre-click face.preset
-								// from its closure and overwrote a cross-family pick
-								// back to the old family), which made Aora shapes
-								// unselectable from any other family.
-								onPickLook={(presetId, styleId) => {
-									setPendingPhoto(null);
-									setAvatar(encodeBotAvatar(presetId, previewSeed, fallbackId, styleId));
-								}}
-								onPickStyle={id => setAvatar(encodeBotAvatar(face.preset, previewSeed, fallbackId, id))}
-								onPickColor={hex => {
-									setColorTouched(true);
-									setColor(hex);
-								}}
-								onRandom={() => {
-									setPendingPhoto(null);
-									setColorTouched(true);
-									const nextColor = randomTint(resolvedColor);
-									const nextPreset = randomPreset(faceIds, face.preset);
-									const nextStyle = randomStyleFor(
-										nextPreset,
-										nextPreset === face.preset ? face.style : undefined,
-									);
-									setColor(nextColor);
-									setAvatar(encodeBotAvatar(nextPreset, previewSeed, fallbackId, nextStyle));
+								onUploadPhoto={dataUrl => {
+									setPendingPhoto(dataUrl);
+									setAvatar("photo");
 								}}
 							/>
 						</div>

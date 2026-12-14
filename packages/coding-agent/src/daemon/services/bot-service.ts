@@ -811,7 +811,11 @@ export class BotService implements DaemonService {
 		params: { id?: unknown; prompt?: unknown; count?: unknown } = {},
 	): Promise<{ candidates: string[]; failures: string[] }> {
 		const botId = assertBotId("bot.avatarGenerate", params.id);
-		this.#libraryDir(botId, "bot.avatarGenerate");
+		// No existence gate here (unlike the library routes below): generation
+		// writes nothing — candidates return for preview — so the create
+		// dialog may generate under a draft id before the identity exists.
+		// The chosen candidate lands via the draft-tolerant avatarWrite at
+		// save; library read/write keeps the owner check (#libraryDir).
 		if (typeof params.prompt !== "string" || !params.prompt.trim()) {
 			throw new Error("bot.avatarGenerate: prompt must be a non-empty string");
 		}
