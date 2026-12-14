@@ -753,6 +753,8 @@ export const tools = {
 	"tools.extPluginsMoreOfficialHint": "可选的随应用插件默认收在这里，启用后进入上方主列表。",
 	"tools.pluginsModeManage": "管理面",
 	"tools.pluginsModeInventory": "全部库存",
+	"tools.pluginsModeManageWithCount": "管理面 · {count}",
+	"tools.pluginsModeInventoryWithCount": "全部库存 · {count}",
 	// 插件列表按 Agent 预设分组（预设 = 一组插件组合）
 	"tools.extPluginsPresetGroup": "预设「{name}」",
 	// bundle/profile 组合面（能力中心「组合」tab）
@@ -828,8 +830,10 @@ export const tools = {
 	"tools.extReadonlyTag": "只读",
 	"tools.extConfigCount": "配置 ×{count}",
 	"tools.extPresetProvidedDetail": "由 Agent 预设按会话提供",
-	"tools.pluginsListScopeHint": "插件在这里启停与配置；下方按内置插件配置、实验性插件、已安装插件分组。",
-	"tools.pluginsInventoryScopeHint": "只读库存：按会话插件与全局插件分组，显示技术身份与状态；启停与配置在能力中心。",
+	"tools.pluginsListScopeHint":
+		"可启停与可配置的插件在这里管理；下方按内置插件配置、实验性插件、随应用提供与已安装插件分组。",
+	"tools.pluginsInventoryScopeHint":
+		"只读库存：按会话插件、全局插件与已安装插件分组，显示技术身份与状态；启停、卸载与配置在管理面。",
 	"tools.extSearchPlugins": "搜索插件",
 	"tools.extFullName": "完整名称",
 	"tools.extensionType": "类型",

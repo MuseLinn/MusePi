@@ -68,6 +68,9 @@ export function CapabilityCenterPage({
 	// （官方 manage 层 + 插件包 + 未归属模块），不再用 plugins.packages 的
 	// 安装包数量冒充——那个值在没有市场安装时是 0，与页面内容不符。
 	const [pluginCount, setPluginCount] = useState(0);
+	// 全部库存页签的计数（库存模式下由 UnifiedPluginsView 上报完整库存口径）：
+	// 两页签各带计数时，管理面是库存子集这件事不用打开就看得见（#W189）。
+	const [inventoryCount, setInventoryCount] = useState(0);
 	// The sticky tool row is opaque and owns the top edge, so only the end band
 	// needs a scroll state (it must not fade the pagination at the bottom).
 	const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -220,8 +223,8 @@ export function CapabilityCenterPage({
 					<Segmented<CapabilityPluginsMode>
 						value={pluginsMode}
 						options={[
-							{ value: "manage", label: t("tools.pluginsModeManage") },
-							{ value: "inventory", label: t("tools.pluginsModeInventory") },
+							{ value: "manage", label: t("tools.pluginsModeManageWithCount", { count: pluginCount }) },
+							{ value: "inventory", label: t("tools.pluginsModeInventoryWithCount", { count: inventoryCount }) },
 						]}
 						onChange={next => onPluginsModeChange?.(next)}
 						ariaLabel={t("tools.capabilityCenter")}
@@ -248,7 +251,10 @@ export function CapabilityCenterPage({
 						{/* 唯一插件管理面：manage 模式是可启停/可配置层，inventory 模式是
 						 * 原设置里的全部库存（只读包、预设专用 persona）。侧栏计数锚在
 						 * 管理面口径，库存模式下不回写。 */}
+						{/* key 按模式隔离：搜索词、范围筛选等视图状态各自独立，
+						 * 切页签不串扰（#W189）。插件包数据在父级 state，切模式不丢。 */}
 						<UnifiedPluginsView
+							key={pluginsMode}
 							rpc={rpc}
 							plugins={plugins}
 							pluginsError={pluginsError}
@@ -257,6 +263,7 @@ export function CapabilityCenterPage({
 							onOpenMarketplace={() => onTabChange("marketplace")}
 							onError={reportPluginsError}
 							onCountChange={pluginsMode === "manage" ? setPluginCount : undefined}
+							onInventoryCountChange={setInventoryCount}
 						/>
 					</div>
 					<div className={`gui-capability-pane${tab === "marketplace" ? " gui-capability-pane--on" : ""}`}>

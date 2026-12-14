@@ -209,7 +209,7 @@ describe("capability-center Cordis plugin", () => {
 		});
 		// Inventory variant renders its scope hint; the mode toggle leads back to manage.
 		expect(host.textContent).toContain(t("tools.pluginsInventoryScopeHint"));
-		const manageButton = [...host.querySelectorAll<HTMLButtonElement>(".gui-capability-subtab")].find(b =>
+		const manageButton = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b =>
 			b.textContent?.includes(t("tools.pluginsModeManage")),
 		);
 		expect(manageButton === undefined).toBe(false);
