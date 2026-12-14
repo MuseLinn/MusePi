@@ -20,6 +20,8 @@ const engine: LocalAgentEngine = {
 	id: "sleeper",
 	name: "Sleeper",
 	kind: "acp",
+	driver: "acp",
+	badge: { glyph: "SL", ink: "muted" },
 	command: "bun",
 	credentialPaths: [],
 };

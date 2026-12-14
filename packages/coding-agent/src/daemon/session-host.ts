@@ -3588,7 +3588,7 @@ export class DaemonSessionHost {
 						};
 					}
 					const engine = builtinLocalAgent(id);
-					return engine ? { id: engine.id, command: engine.command, args: engine.versionArgs, cwd } : undefined;
+					return engine ? { id: engine.id, command: engine.command, args: engine.args, cwd } : undefined;
 				},
 				session: live.agentSession as never,
 				permissionBridge: live.agentSession.clientBridge,

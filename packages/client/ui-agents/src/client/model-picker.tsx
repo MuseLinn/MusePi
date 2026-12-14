@@ -455,6 +455,10 @@ export interface LocalEngineRowView {
 	loginState: boolean | null;
 	models?: string[];
 	modelsSource?: string;
+	/** Daemon-computed: a driver exists for this row (kind + attribution). */
+	drivable?: boolean;
+	driver?: string;
+	badge?: { glyph: string; ink: string };
 }
 
 /** The minimal RPC surface the engine surface needs. */
@@ -484,6 +488,9 @@ export function useLocalEngineRows(
 						loginState: row.loginState ?? null,
 						models: row.models,
 						modelsSource: row.modelsSource,
+						drivable: row.drivable,
+						driver: row.driver,
+						badge: row.badge,
 					})),
 				);
 			})
@@ -510,7 +517,7 @@ export interface EngineOptionLabels {
  *  or undriven. Undetected engines stay visible as placeholders. */
 export function localEngineOptions(rows: readonly LocalEngineRowView[], labels: EngineOptionLabels): BotChoiceOption[] {
 	return rows.map(row => {
-		const drivable = row.kind === "acp" || row.kind === "codex" || row.kind === "claude";
+		const drivable = row.drivable ?? (row.kind === "acp" || row.kind === "codex" || row.kind === "claude");
 		const dot = !row.detected ? "off" : row.loginState ? "ok" : row.loginState === false ? "warn" : "off";
 		const stateWord = !row.detected
 			? labels.notDetected

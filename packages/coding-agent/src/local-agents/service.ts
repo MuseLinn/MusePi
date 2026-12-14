@@ -123,7 +123,10 @@ export class LocalAgentsService implements DaemonService {
 		const rows: LocalAgentRow[] = [];
 		for (const engine of engines) {
 			const detected = await detectLocalAgent(engine, this.#detectDeps);
-			rows.push({ ...detected, drivable: DRIVABLE_KINDS.includes(engine.kind) });
+			rows.push({
+				...detected,
+				drivable: DRIVABLE_KINDS.includes(engine.kind) && engine.driver !== "none",
+			});
 		}
 		for (const custom of await this.customList()) {
 			rows.push(await this.#detectCustom(custom));
@@ -136,7 +139,17 @@ export class LocalAgentsService implements DaemonService {
 			id: custom.id,
 			name: custom.name,
 			kind: custom.kind,
+			driver: custom.kind === "acp" ? "acp" : "native",
+			badge: {
+				glyph:
+					custom.name
+						.replace(/[^A-Za-z0-9]/g, "")
+						.slice(0, 2)
+						.toUpperCase() || "CU",
+				ink: "muted",
+			},
 			command: expandHome(custom.command, this.#detectDeps.homeDir),
+			args: custom.args,
 			credentialPaths: [],
 		};
 		const detected = await detectLocalAgent(engine, this.#detectDeps);

@@ -24,20 +24,23 @@
 import type { CustomLocalAgent } from "./custom";
 import { findExecutable } from "./detect";
 import { LOCAL_ENGINE_PREFIX, localEngineIdOf } from "./provider";
-import { builtinLocalAgent, type LocalAgentKind } from "./registry";
+import { BUILTIN_LOCAL_AGENTS, type LocalAgentDriver, type LocalAgentKind } from "./registry";
 
 export interface BindableEngine {
 	id: string;
 	name: string;
 	kind: LocalAgentKind;
+	/** Driving attribution (registry `driver`); `none` refuses at bind. */
+	driver?: LocalAgentDriver;
 	/** Detection state at bind time. */
 	detected: boolean;
 }
 
 /**
- * Kinds with a driver today `validateEngineBinding` admits. Codex landed
- * (#W242); claude has none yet and stays refused here. The GUI picker reads
- * the same set to grey out undriven rows instead of hiding them.
+ * Kinds with a driver today `validateEngineBinding` admits (ACP seam,
+ * Codex app-server, Claude stream-json). The GUI picker reads the same
+ * set to grey out undriven rows instead of hiding them; an entry whose
+ * registry `driver` is `none` refuses even inside a drivable kind.
  */
 export const DRIVABLE_KINDS: readonly LocalAgentKind[] = ["acp", "codex", "claude"];
 
@@ -62,7 +65,7 @@ export function validateEngineBinding(
 	if (!found) {
 		throw new Error(`unknown local agent "${engineId}": register or detect it first`);
 	}
-	if (!DRIVABLE_KINDS.includes(found.kind)) {
+	if (!DRIVABLE_KINDS.includes(found.kind) || found.driver === "none") {
 		throw new Error(
 			`local agent "${engineId}" (${found.kind}) has no driver yet — only acp/codex/claude agents can be bound`,
 		);
@@ -83,20 +86,12 @@ export interface EngineCatalogInput {
 /** The engines a binding may target, with detection folded in. */
 export function bindableEngines(input: EngineCatalogInput = {}): BindableEngine[] {
 	const out: BindableEngine[] = [];
-	for (const engine of [
-		builtinLocalAgent("copilot"),
-		builtinLocalAgent("antigravity"),
-		builtinLocalAgent("opencode"),
-		builtinLocalAgent("kimi"),
-		builtinLocalAgent("codebuddy"),
-		builtinLocalAgent("codex"),
-		builtinLocalAgent("claude"),
-	]) {
-		if (!engine) continue;
+	for (const engine of BUILTIN_LOCAL_AGENTS) {
 		out.push({
 			id: engine.id,
 			name: engine.name,
 			kind: engine.kind,
+			driver: engine.driver,
 			detected: input.builtinExecutable
 				? input.builtinExecutable(engine.command)
 				: findExecutable(engine.command) !== undefined,
@@ -107,6 +102,7 @@ export function bindableEngines(input: EngineCatalogInput = {}): BindableEngine[
 			id: custom.id,
 			name: custom.name,
 			kind: custom.kind,
+			driver: custom.kind === "acp" ? "acp" : "native",
 			detected: findExecutable(custom.command) !== undefined,
 		});
 	}

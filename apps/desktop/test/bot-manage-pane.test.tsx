@@ -4,6 +4,7 @@ import { t } from "@musepi/client-core";
 import { BOT_TINTS } from "@musepi/client-core/src/lib/bot-tints";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
+import { localEngineOptions } from "@musepi/client-ui-agents/src/client/model-picker";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -62,6 +63,33 @@ const bot = {
 	workspace: "/tmp/hagen",
 	main: true,
 };
+
+describe("localEngineOptions route isolation (modelsFor caliber)", () => {
+	it("children stay prefixed by their own engine route only", () => {
+		const labels = {
+			notDetected: "ND",
+			signedIn: "IN",
+			signInNeeded: "OUT",
+			loginUnknown: "UNK",
+			noDriver: "NoDriver",
+			defaultSource: "fallback",
+		};
+		const options = localEngineOptions(
+			[
+				{ id: "codex", name: "Codex", kind: "codex", detected: true, loginState: true, models: ["gpt-5-codex"] },
+				{ id: "opencode", name: "OpenCode", kind: "acp", detected: true, loginState: true, models: ["glm-5"] },
+				{ id: "kimi", name: "Kimi", kind: "acp", detected: true, loginState: true, drivable: false },
+			],
+			labels,
+		);
+		const byId = new Map(options.map(option => [option.value, option]));
+		expect(byId.get("codex")?.children?.map(c => c.value)).toEqual(["local:codex/gpt-5-codex"]);
+		expect(byId.get("opencode")?.children?.map(c => c.value)).toEqual(["local:opencode/glm-5"]);
+		// Daemon-computed drivable=false greys the row even for a drivable kind.
+		expect(byId.get("kimi")?.disabled).toBe(true);
+		expect(byId.get("kimi")?.description).toContain("NoDriver");
+	});
+});
 
 describe("BotManagePane", () => {
 	it("shows the bot's face, name and identity facts", async () => {

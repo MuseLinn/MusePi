@@ -1,16 +1,18 @@
 /**
- * Built-in local coding-agent registry (DS-Bot `engines.js` parity, detection
- * half only — driving is a later phase).
+ * Built-in local coding-agent registry (DS-Bot `engines.js` / AGENT_BADGES
+ * parity: the same 24 CLIs, absorbed as registry shape + test caliber —
+ * drivers stay our own three lines: ACP, Codex app-server, Claude
+ * stream-json).
  *
  * Each entry names a CLI the daemon detects on this machine: the real
- * executable name, the `--version` probe, and credential-file probes for the
- * sign-in tripwire. Entries were verified against the vendors' CLIs as
- * installed (version output shapes below are the evidence); an entry whose
- * probe could not be verified is marked `probe: "none"` / unknown sign-in
- * rather than inventing a command. `kind` registers what phase two may
- * drive: `acp` agents speak the Agent Client Protocol over stdio; `codex`
- * and `claude` need their own drivers (app-server / stream-json) and are
- * registered here for detection only.
+ * executable name, the `--version` probe, and credential-file probes for
+ * the sign-in tripwire. `driver` is the driving attribution per entry:
+ * `native` (claude/codex own drivers), `acp` (every long-tail CLI rides
+ * the one ACP seam with its ACP server-mode `args`), or `none`
+ * (detection/display only — binding refuses). Entries verified against a
+ * real binary on this machine say so; the rest carry their probe layouts
+ * from the vendors' documented homes and are marked unverified rather
+ * than invented.
  *
  * Sign-in detection is deliberate about its limits: `signedIn` reports the
  * existence of the CLI's own credential state (its auth file), which the
@@ -21,14 +23,37 @@
 
 export type LocalAgentKind = "acp" | "codex" | "claude";
 
+/** Which driver line drives an entry: its own native protocol, the shared
+ *  ACP seam, or none (detection/display only, binding refuses). */
+export type LocalAgentDriver = "acp" | "native" | "none";
+
+/** Badge ink as one of OUR design tokens (never a copied palette);
+ *  the client maps the name to its token variable. */
+export type AgentBadgeInk = "accent" | "success" | "warning" | "danger" | "muted";
+
+/** Two-letter monogram + token ink (dsbot AGENT_BADGES field shape). */
+export interface AgentBadge {
+	glyph: string;
+	ink: AgentBadgeInk;
+}
+
 export interface LocalAgentEngine {
 	/** Engine id (dsbot `local-` route prefix minus the prefix). */
 	id: string;
 	/** Display name. */
 	name: string;
 	kind: LocalAgentKind;
+	/** Driving attribution: native (own protocol driver), acp (shared ACP
+	 *  seam), or none (detection/display only — binding refuses). */
+	driver: LocalAgentDriver;
+	/** Monogram badge (glyph + our ink token) for picker/pane rows. */
+	badge: AgentBadge;
 	/** Executable name to resolve through the three-way search. */
 	command: string;
+	/** ACP server-mode spawn args for the shared driver (acp entries).
+	 *  Native entries leave this unset — their drivers insert their own
+	 *  protocol flags. */
+	args?: readonly string[];
 	/** Extra args for the version probe (`--version` by default). */
 	versionArgs?: readonly string[];
 	/** CLI subcommand that lists concrete model ids (acp kinds whose CLI
@@ -47,8 +72,10 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		id: "claude",
 		name: "Claude Code",
 		kind: "claude",
+		driver: "native",
+		badge: { glyph: "CC", ink: "accent" },
 		command: "claude",
-		// `claude --version` → "2.1.340 (Claude Code)".
+		// `claude --version` → "2.1.340 (Claude Code)" (verified on this machine).
 		credentialPaths: [".claude/.credentials.json"],
 		installHints: [".local/bin"],
 	},
@@ -56,6 +83,8 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		id: "codex",
 		name: "Codex",
 		kind: "codex",
+		driver: "native",
+		badge: { glyph: "CX", ink: "success" },
 		command: "codex",
 		// `codex --version` → "codex-cli 0.x.y".
 		credentialPaths: [".codex/auth.json"],
@@ -66,21 +95,65 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		notes: "Driven over `codex app-server --stdio` when the CLI is installed; the desktop app's ~/.codex directory alone is not an executable.",
 	},
 	{
+		id: "devin",
+		name: "Devin CLI",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "DV", ink: "accent" },
+		command: "devin",
+		args: ["acp"],
+		// Documented layouts (unverified here): %APPDATA%\devin\credentials.toml
+		// on Windows, ~/.local/share/devin/credentials.toml elsewhere.
+		credentialPaths: ["AppData/Roaming/devin/credentials.toml", ".local/share/devin/credentials.toml"],
+		installHints: [],
+		notes: "Probe layout unverified on this machine.",
+	},
+	{
+		id: "cursor",
+		name: "Cursor CLI",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "CU", ink: "accent" },
+		command: "cursor-agent",
+		args: ["acp"],
+		credentialPaths: [".cursor/auth.json", "AppData/Roaming/Cursor/auth.json", ".config/cursor/auth.json"],
+		installHints: [],
+		notes: "Probe layout unverified on this machine.",
+	},
+	{
 		id: "copilot",
 		name: "Muse",
 		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "GH", ink: "muted" },
 		command: "copilot",
+		args: ["--acp"],
 		// The VS Code shim prints its install hint when the real CLI is absent.
 		credentialPaths: [".copilot/config.json"],
 		installHints: [],
 	},
 	{
+		id: "gemini",
+		name: "Gemini CLI",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "GM", ink: "warning" },
+		command: "gemini",
+		args: ["--acp"],
+		credentialPaths: [".gemini/oauth_creds.json"],
+		installHints: [],
+		notes: "Probe layout unverified on this machine.",
+	},
+	{
 		id: "antigravity",
 		name: "Antigravity",
 		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "AG", ink: "accent" },
 		command: "agy",
-		// `agy --version` → "1.5.25". The vendor renamed the binary (agy);
-		// `antigravity` as a command name was not verified anywhere reliable.
+		args: ["acp"],
+		// `agy --version` → "1.5.25" (verified). The vendor renamed the binary
+		// (agy); `antigravity` as a command name was not verified anywhere reliable.
 		credentialPaths: [],
 		installHints: ["AppData/Local/agy/bin"],
 		// `agy models` lists the same concrete ids the ACP session advertises;
@@ -92,33 +165,216 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		id: "opencode",
 		name: "OpenCode",
 		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "OC", ink: "accent" },
 		command: "opencode",
-		// `opencode --version` → "opencode v2.4.6".
+		args: ["acp"],
+		// `opencode --version` → "opencode v2.4.6" (verified).
 		credentialPaths: [".local/share/opencode/auth.json"],
 		installHints: [],
+	},
+	{
+		id: "cline",
+		name: "Cline",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "CL", ink: "accent" },
+		command: "cline",
+		args: ["--acp"],
+		credentialPaths: [],
+		installHints: [],
+		notes: "Credential location unverified — sign-in state stays unknown.",
+	},
+	{
+		id: "kilo",
+		name: "Kilo CLI",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "KL", ink: "warning" },
+		command: "kilo",
+		args: ["acp"],
+		credentialPaths: [],
+		installHints: [],
+		notes: "Also installs as `kilocode`; credential location unverified identical-name binaries may shadow.",
+	},
+	{
+		id: "goose",
+		name: "Goose",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "GS", ink: "accent" },
+		command: "goose",
+		args: ["acp"],
+		credentialPaths: [],
+		installHints: [],
+		notes: "Credential location unverified — sign-in state stays unknown.",
+	},
+	{
+		id: "grok",
+		name: "Grok CLI",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "GX", ink: "muted" },
+		command: "grok",
+		args: ["agent", "stdio"],
+		credentialPaths: [".grok/auth.json"],
+		installHints: [],
+		notes: "Probe layout unverified on this machine.",
 	},
 	{
 		id: "kimi",
 		name: "Kimi Code",
 		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "KM", ink: "muted" },
 		command: "kimi",
-		// `kimi --version` → "2.5.3".
+		args: ["acp"],
+		// `kimi --version` → "2.5.3" (verified).
 		credentialPaths: [".kimi-code/config.toml", ".kimi/credentials.json"],
 		installHints: [".kimi-code/bin"],
 		notes: "Two probe roots kept: the binary installs under .kimi-code/bin while older layouts used .kimi/.",
 	},
 	{
+		id: "qwen",
+		name: "Qwen Code",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "QW", ink: "accent" },
+		command: "qwen",
+		args: ["--acp"],
+		credentialPaths: [".qwen/oauth_creds.json"],
+		installHints: [],
+		notes: "Probe layout unverified on this machine.",
+	},
+	{
 		id: "codebuddy",
 		name: "CodeBuddy",
 		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "CB", ink: "accent" },
 		command: "codebuddy",
-		// `codebuddy --version` → "2.189.0".
+		args: ["--acp"],
+		// `codebuddy --version` → "2.189.0" (verified).
 		credentialPaths: [".codebuddy/auth.json"],
 		installHints: [],
 		notes: "Credential path is the documented ~/.codebuddy layout; unverified in this environment.",
+	},
+	{
+		id: "qoder",
+		name: "Qoder CLI",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "QD", ink: "success" },
+		command: "qodercli",
+		args: ["--acp"],
+		credentialPaths: [],
+		installHints: [],
+		notes: "Also installs as `qoder` and regional variants; credential location unverified — sign-in state stays unknown.",
+	},
+	{
+		id: "minimax",
+		name: "MiniMax Code",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "MM", ink: "accent" },
+		command: "mcode",
+		args: ["acp"],
+		credentialPaths: [],
+		installHints: [],
+		notes: "Credential location unverified — sign-in state stays unknown.",
+	},
+	{
+		id: "glm",
+		name: "GLM Agent",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "GL", ink: "accent" },
+		command: "glm-acp-agent",
+		args: [],
+		credentialPaths: [],
+		installHints: [],
+		notes: "Credential location unverified — sign-in state stays unknown.",
+	},
+	{
+		id: "kiro",
+		name: "Kiro CLI",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "KR", ink: "accent" },
+		command: "kiro-cli",
+		args: ["acp"],
+		credentialPaths: [],
+		installHints: [],
+		notes: "Credential location unverified — sign-in state stays unknown.",
+	},
+	{
+		id: "factory-droid",
+		name: "Factory Droid",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "DR", ink: "accent" },
+		command: "droid",
+		args: ["exec", "--output-format", "acp-daemon"],
+		credentialPaths: [],
+		installHints: [],
+		notes: "Credential location unverified — sign-in state stays unknown.",
+	},
+	{
+		id: "auggie",
+		name: "Auggie CLI",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "AU", ink: "accent" },
+		command: "auggie",
+		args: ["--acp"],
+		credentialPaths: [],
+		installHints: [],
+		notes: "Credential location unverified — sign-in state stays unknown.",
+	},
+	{
+		id: "mistral-vibe",
+		name: "Mistral Vibe",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "MV", ink: "accent" },
+		command: "vibe-acp",
+		args: [],
+		credentialPaths: [],
+		installHints: [],
+		notes: "Credential location unverified — sign-in state stays unknown.",
+	},
+	{
+		id: "junie",
+		name: "Junie",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "JN", ink: "success" },
+		command: "junie",
+		args: ["--acp=true"],
+		credentialPaths: [],
+		installHints: [],
+		notes: "Credential location unverified — sign-in state stays unknown.",
+	},
+	{
+		id: "iflow",
+		name: "iFlow CLI",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "IF", ink: "accent" },
+		command: "iflow",
+		args: ["--experimental-acp"],
+		credentialPaths: [],
+		installHints: [],
+		notes: "Credential location unverified — sign-in state stays unknown.",
 	},
 ];
 
 export function builtinLocalAgent(id: string): LocalAgentEngine | undefined {
 	return BUILTIN_LOCAL_AGENTS.find(engine => engine.id === id);
+}
+
+/** The badge a picker/pane row shows for an engine id (mirrors dsbot
+ *  `badgeOf` caliber over our own registry). */
+export function badgeOf(engineId: string): AgentBadge | undefined {
+	return builtinLocalAgent(engineId)?.badge;
 }
