@@ -1,5 +1,6 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { t } from "@musepi/client-core";
 import { BOT_TINTS } from "@musepi/client-core/src/lib/bot-tints";
 import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import { act } from "react";
@@ -222,5 +223,151 @@ describe("BotManagePane", () => {
 		await flush();
 		expect(container.querySelector('[data-bot-manage-page="settings"]') === null).toBe(false);
 		expect(document.querySelector(".gui-dialog--bot-settings") === null).toBe(true);
+	});
+
+	describe("inline identity editing", () => {
+		function setFieldValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+			const desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value");
+			desc?.set?.call(el, value);
+			el.dispatchEvent(new Event("input", { bubbles: true }));
+		}
+
+		function inlineRpc(failUpsert = false) {
+			const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+			// Fresh record differs from the prop: the model changed elsewhere.
+			const fresh = { ...bot, model: "mock/fresh" };
+			const rpc = {
+				request: async (method: string, params: Record<string, unknown> = {}) => {
+					calls.push({ method, params });
+					if (method === "bot.get") return { ...fresh };
+					if (method === "bot.list") return [{ ...fresh }];
+					if (method === "bot.upsert") {
+						if (failUpsert) throw new Error("daemon refused");
+						return params;
+					}
+					if (method === "memory.workspace") return { supported: true, files: [] };
+					return {};
+				},
+			};
+			return { rpc: rpc as never, calls };
+		}
+
+		it("edits the name inline and preserves fields changed elsewhere (fresh merge)", async () => {
+			const { rpc, calls } = inlineRpc();
+			const container = await mount(<BotManagePane rpc={rpc} bot={bot} />);
+			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-name-edit]")?.click());
+			await flush();
+			const input = container.querySelector<HTMLInputElement>("[data-bot-manage-name-input]")!;
+			expect(input).toBeTruthy();
+			await act(async () => setFieldValue(input, "Hagen II"));
+			await act(async () => {
+				input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+			});
+			await flush(10);
+			const upsert = calls.find(call => call.method === "bot.upsert");
+			expect(upsert?.params).toMatchObject({ id: "hagen", name: "Hagen II", model: "mock/fresh" });
+			expect(container.querySelector("[data-bot-manage-name-input]")).toBeNull();
+		});
+
+		it("cancels the name edit with Escape and writes nothing", async () => {
+			const { rpc, calls } = inlineRpc();
+			const container = await mount(<BotManagePane rpc={rpc} bot={bot} />);
+			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-name-edit]")?.click());
+			await flush();
+			const input = container.querySelector<HTMLInputElement>("[data-bot-manage-name-input]")!;
+			await act(async () => setFieldValue(input, "Discarded"));
+			await act(async () => {
+				input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+			});
+			await flush(6);
+			expect(calls.some(call => call.method === "bot.upsert")).toBe(false);
+			expect(container.querySelector("[data-bot-manage-name-input]")).toBeNull();
+			expect(container.textContent).toContain("Hagen");
+		});
+
+		it("keeps the draft and shows an inline error when the name is emptied", async () => {
+			const { rpc, calls } = inlineRpc();
+			const container = await mount(<BotManagePane rpc={rpc} bot={bot} />);
+			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-name-edit]")?.click());
+			await flush();
+			const input = container.querySelector<HTMLInputElement>("[data-bot-manage-name-input]")!;
+			await act(async () => setFieldValue(input, "   "));
+			await act(async () => {
+				input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+			});
+			await flush(6);
+			expect(calls.some(call => call.method === "bot.upsert")).toBe(false);
+			expect(container.querySelector("[data-bot-manage-name-input]")).toBeTruthy();
+			expect(container.textContent).toContain(t("agents.botsNameRequired"));
+		});
+
+		it("keeps the draft inline when the save is refused", async () => {
+			const { rpc } = inlineRpc(true);
+			const container = await mount(<BotManagePane rpc={rpc} bot={bot} />);
+			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-name-edit]")?.click());
+			await flush();
+			const input = container.querySelector<HTMLInputElement>("[data-bot-manage-name-input]")!;
+			await act(async () => setFieldValue(input, "Hagen II"));
+			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-name-save]")?.click());
+			await flush(10);
+			const again = container.querySelector<HTMLInputElement>("[data-bot-manage-name-input]")!;
+			expect(again).toBeTruthy();
+			expect(again.value).toBe("Hagen II");
+			expect(container.textContent).toContain("daemon refused");
+		});
+
+		it("edits the short role label inline", async () => {
+			const { rpc, calls } = inlineRpc();
+			const container = await mount(<BotManagePane rpc={rpc} bot={bot} />);
+			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-title-edit]")?.click());
+			await flush();
+			const input = container.querySelector<HTMLInputElement>("[data-bot-manage-title-input]")!;
+			expect(input).toBeTruthy();
+			await act(async () => setFieldValue(input, "Lead"));
+			await act(async () => {
+				input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+			});
+			await flush(10);
+			const upsert = calls.find(call => call.method === "bot.upsert");
+			expect(upsert?.params).toMatchObject({ id: "hagen", title: "Lead", model: "mock/fresh" });
+		});
+
+		it("edits the description behind its pencil with explicit save, preserving fresh fields", async () => {
+			const { rpc, calls } = inlineRpc();
+			const container = await mount(<BotManagePane rpc={rpc} bot={{ ...bot, description: "Old brief" }} />);
+			await flush(8);
+			expect(container.querySelector("[data-bot-manage-about-input]")).toBeNull();
+			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-about-edit]")?.click());
+			await flush();
+			const area = container.querySelector<HTMLTextAreaElement>("[data-bot-manage-about-input]")!;
+			expect(area).toBeTruthy();
+			await act(async () => setFieldValue(area, "New brief\nsecond line"));
+			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-about-save]")?.click());
+			await flush(12);
+			const upsert = calls.find(call => call.method === "bot.upsert");
+			expect(upsert?.params).toMatchObject({
+				id: "hagen",
+				description: "New brief\nsecond line",
+				model: "mock/fresh",
+			});
+			expect(container.querySelector("[data-bot-manage-about-input]")).toBeNull();
+		});
+
+		it("cancels the description edit with Escape and writes nothing", async () => {
+			const { rpc, calls } = inlineRpc();
+			const container = await mount(<BotManagePane rpc={rpc} bot={{ ...bot, description: "Old brief" }} />);
+			await flush(8);
+			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-about-edit]")?.click());
+			await flush();
+			const area = container.querySelector<HTMLTextAreaElement>("[data-bot-manage-about-input]")!;
+			await act(async () => setFieldValue(area, "Discarded"));
+			await act(async () => {
+				area.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+			});
+			await flush(6);
+			expect(calls.some(call => call.method === "bot.upsert")).toBe(false);
+			expect(container.querySelector("[data-bot-manage-about-input]")).toBeNull();
+			expect(container.textContent).toContain("Old brief");
+		});
 	});
 });

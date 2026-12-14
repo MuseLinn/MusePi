@@ -9,7 +9,7 @@
  * desktop slot — a phone has no orb kit, so it uses a colour disc.
  */
 
-import { BookOpen, Brain, CalendarClock, ChevronRight, Play } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, Check, ChevronRight, Pencil, Play, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -198,6 +198,10 @@ export function BotManagePages({
 	const [nameDraft, setNameDraft] = useState(bot.name);
 	const [titleDraft, setTitleDraft] = useState(bot.title ?? "");
 	const [descriptionDraft, setDescriptionDraft] = useState(bot.description ?? "");
+	/** About-field inline editing: display text + pencil until clicked, then
+	 *  a textarea with explicit Save/Cancel and a row-local error. */
+	const [aboutEditing, setAboutEditing] = useState(false);
+	const [aboutError, setAboutError] = useState<string | null>(null);
 	const [folderDraft, setFolderDraft] = useState(bot.workspace ?? "");
 	const [busy, setBusy] = useState(false);
 	/** Catalog rows for the pushed model/preset pages; null until loaded. */
@@ -445,6 +449,37 @@ export function BotManagePages({
 		},
 		[busy, currentIdentity, onSaved, readOnly, rpc],
 	);
+
+	const cancelAboutEdit = (): void => {
+		setDescriptionDraft(bot.description ?? "");
+		setAboutError(null);
+		setAboutEditing(false);
+	};
+
+	/** Save the About draft over a FRESH read (bot.list), replacing only the
+	 *  description — a field changed elsewhere meanwhile is never rewound.
+	 *  Failure stays inline and keeps the draft in the editor. */
+	const saveAboutEdit = async (): Promise<void> => {
+		if (readOnly || busy) return;
+		const nextDescription = descriptionDraft.trim();
+		if (nextDescription === (bot.description ?? "")) {
+			cancelAboutEdit();
+			return;
+		}
+		setAboutError(null);
+		setBusy(true);
+		try {
+			const current = await currentIdentity();
+			const next = { ...current, description: nextDescription || undefined };
+			await rpc.call("bot.upsert", next);
+			onSaved?.(next);
+			setAboutEditing(false);
+		} catch (error) {
+			setAboutError(error instanceof Error && error.message ? error.message : t("agents.botsSaveFailed"));
+		} finally {
+			setBusy(false);
+		}
+	};
 
 	const writeFlags = useCallback(
 		async (flag: "pinned" | "hidden", next: boolean): Promise<boolean> => {
@@ -1070,18 +1105,79 @@ export function BotManagePages({
 			</section>
 			<section className="bm-section">
 				<div className="bm-section-label">{t("agents.botAbout")}</div>
-				<textarea
-					className="bm-textarea"
-					data-bot-manage-about=""
-					value={descriptionDraft}
-					disabled={readOnly}
-					placeholder={t("agents.botAboutPlaceholder")}
-					onChange={event => setDescriptionDraft(event.target.value)}
-					onBlur={() => {
-						const next = descriptionDraft.trim();
-						if (next !== (bot.description ?? "")) void writeIdentity({ description: next || undefined });
-					}}
-				/>
+				{aboutEditing ? (
+					<div className="bm-inline-edit-area" data-bot-manage-about="">
+						<textarea
+							className="bm-textarea"
+							data-bot-manage-about-input=""
+							value={descriptionDraft}
+							disabled={busy}
+							autoFocus
+							placeholder={t("agents.botAboutPlaceholder")}
+							aria-label={t("agents.botAbout")}
+							onChange={event => setDescriptionDraft(event.target.value)}
+							onKeyDown={event => {
+								if (event.key === "Escape") {
+									event.stopPropagation();
+									cancelAboutEdit();
+								} else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+									event.preventDefault();
+									event.stopPropagation();
+									void saveAboutEdit();
+								}
+							}}
+						/>
+						{aboutError ? (
+							<span role="alert" className="bm-inline-error">
+								{aboutError}
+							</span>
+						) : null}
+						<div className="bm-inline-actions">
+							<button
+								type="button"
+								className="bm-inline-btn"
+								data-bot-manage-about-cancel=""
+								disabled={busy}
+								onClick={cancelAboutEdit}
+							>
+								<X size={13} aria-hidden />
+								<span>{t("settings.cancel")}</span>
+							</button>
+							<button
+								type="button"
+								className="bm-inline-btn bm-inline-btn--primary"
+								data-bot-manage-about-save=""
+								disabled={busy}
+								onClick={() => void saveAboutEdit()}
+							>
+								<Check size={13} aria-hidden />
+								<span>{t("general.save")}</span>
+							</button>
+						</div>
+					</div>
+				) : (
+					<div className="bm-inline-line bm-about-display" data-bot-manage-about="">
+						<span className={bot.description?.trim() ? "bm-about-text" : "bm-inline-placeholder"}>
+							{bot.description?.trim() || t("agents.botAboutPlaceholder")}
+						</span>
+						{readOnly ? null : (
+							<button
+								type="button"
+								className="bm-inline-edit-btn"
+								data-bot-manage-about-edit=""
+								aria-label={t("settings.edit")}
+								title={t("settings.edit")}
+								disabled={busy}
+								onClick={() => {
+									setAboutError(null);
+									setAboutEditing(true);
+								}}
+							>
+								<Pencil size={12} aria-hidden />
+							</button>
+						)}
+					</div>
+				)}
 			</section>
 			{/* Memory + knowledge: one unlabeled card. The memory row opens the
 			 * summary dialog where the host has one (DS: the row is a count and

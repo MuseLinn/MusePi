@@ -41,7 +41,7 @@ import {
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import { ChevronLeft, ChevronRight, Settings } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Pencil, Settings, X } from "lucide-react";
 import {
 	type CSSProperties,
 	type KeyboardEvent,
@@ -204,6 +204,14 @@ export function BotManagePane({
 	const [computerPlace, setComputerPlace] = useState<ComputerPlace>("auto");
 	const [page, setPage] = useState<BotManagePage>({ id: "home" });
 	const [memoryDialogOpen, setMemoryDialogOpen] = useState(false);
+	/** Inline identity editing (name / short title) in the hero: which field
+	 *  is being edited, its draft, and the row-local error. Saves merge over
+	 *  a FRESH bot.get (saveIdentity), so a field changed elsewhere meanwhile
+	 *  (model, persona…) is never overwritten by this pane's stale copy. */
+	const [editingField, setEditingField] = useState<"name" | "title" | null>(null);
+	const [inlineDraft, setInlineDraft] = useState("");
+	const [inlineError, setInlineError] = useState<string | null>(null);
+	const [inlineSaving, setInlineSaving] = useState(false);
 	/** The memory row the dialog morphed from, for the morph back on close. */
 	const memoryOriginRef = useRef<HTMLElement | null>(null);
 	/** The computer page pushed over details (OMB: entry row on page one). */
@@ -426,10 +434,53 @@ export function BotManagePane({
 	};
 
 	const onHeadKey = (event: KeyboardEvent<HTMLElement>): void => {
+		// Typing in the inline editors (or tabbing through their buttons) must
+		// never read as the head's own Enter/Space toggle.
+		if ((event.target as HTMLElement).closest("input, textarea")) return;
 		if (event.key !== "Enter" && event.key !== " ") return;
 		event.preventDefault();
 		if (appearOpen) setAppearOpen(false);
 		else openAppear();
+	};
+
+	const startInlineEdit = (field: "name" | "title"): void => {
+		setInlineDraft(field === "name" ? bot.name : (bot.title ?? ""));
+		setInlineError(null);
+		setEditingField(field);
+	};
+
+	const cancelInlineEdit = (): void => {
+		setEditingField(null);
+		setInlineError(null);
+	};
+
+	const saveInlineEdit = async (): Promise<void> => {
+		if (!editingField || inlineSaving) return;
+		const field = editingField;
+		const trimmed = inlineDraft.trim();
+		if (field === "name" && !trimmed) {
+			setInlineError(t("agents.botsNameRequired"));
+			return;
+		}
+		const current = field === "name" ? bot.name : (bot.title ?? "");
+		if (trimmed === current) {
+			cancelInlineEdit();
+			return;
+		}
+		setInlineSaving(true);
+		setInlineError(null);
+		try {
+			// Fresh merge inside saveIdentity: only this field replaces, every
+			// other field comes from the record as it stands NOW.
+			const identity = await saveIdentity(rpc, bot.id, { [field]: trimmed || undefined });
+			onSaved?.(identity);
+			setEditingField(null);
+		} catch (error) {
+			// Stay in edit mode with the draft intact; the row says why.
+			setInlineError(error instanceof Error && error.message ? error.message : t("agents.botsSaveFailed"));
+		} finally {
+			setInlineSaving(false);
+		}
 	};
 
 	const pickPreset = (id: string): void => {
@@ -545,10 +596,155 @@ export function BotManagePane({
 				photoSrc={photoSrc}
 			/>
 			<div className="gui-agent-info-identity">
-				<span className="gui-agent-info-name" title={bot.name}>
-					{bot.name}
-				</span>
+				{editingField === "name" ? (
+					<span className="bm-inline-field" onClick={event => event.stopPropagation()}>
+						<input
+							className="bm-input bm-inline-input"
+							data-bot-manage-name-input=""
+							value={inlineDraft}
+							maxLength={40}
+							autoFocus
+							disabled={inlineSaving}
+							aria-label={t("agents.botsFieldName")}
+							onChange={event => setInlineDraft(event.target.value)}
+							onKeyDown={event => {
+								if (event.key === "Escape") {
+									event.stopPropagation();
+									cancelInlineEdit();
+								} else if (
+									event.key === "Enter" &&
+									!event.nativeEvent.isComposing &&
+									event.nativeEvent.keyCode !== 229
+								) {
+									event.preventDefault();
+									event.stopPropagation();
+									void saveInlineEdit();
+								}
+							}}
+						/>
+						<button
+							type="button"
+							className="bm-inline-action"
+							data-bot-manage-name-save=""
+							aria-label={t("general.save")}
+							title={t("general.save")}
+							disabled={inlineSaving}
+							onClick={() => void saveInlineEdit()}
+						>
+							<Check size={13} aria-hidden />
+						</button>
+						<button
+							type="button"
+							className="bm-inline-action"
+							data-bot-manage-name-cancel=""
+							aria-label={t("settings.cancel")}
+							title={t("settings.cancel")}
+							disabled={inlineSaving}
+							onClick={cancelInlineEdit}
+						>
+							<X size={13} aria-hidden />
+						</button>
+					</span>
+				) : (
+					<span className="bm-inline-line" data-bot-manage-name="">
+						<span className="gui-agent-info-name" title={bot.name}>
+							{bot.name}
+						</span>
+						<button
+							type="button"
+							className="bm-inline-edit-btn"
+							data-bot-manage-name-edit=""
+							aria-label={t("settings.edit")}
+							title={t("settings.edit")}
+							disabled={busy}
+							onClick={event => {
+								event.stopPropagation();
+								startInlineEdit("name");
+							}}
+							onKeyDown={event => event.stopPropagation()}
+						>
+							<Pencil size={12} aria-hidden />
+						</button>
+					</span>
+				)}
+				{editingField === "title" ? (
+					<span className="bm-inline-field" onClick={event => event.stopPropagation()}>
+						<input
+							className="bm-input bm-inline-input"
+							data-bot-manage-title-input=""
+							value={inlineDraft}
+							maxLength={40}
+							placeholder={t("agents.botsTitlePlaceholder")}
+							autoFocus
+							disabled={inlineSaving}
+							aria-label={t("agents.botsFieldTitle")}
+							onChange={event => setInlineDraft(event.target.value)}
+							onKeyDown={event => {
+								if (event.key === "Escape") {
+									event.stopPropagation();
+									cancelInlineEdit();
+								} else if (
+									event.key === "Enter" &&
+									!event.nativeEvent.isComposing &&
+									event.nativeEvent.keyCode !== 229
+								) {
+									event.preventDefault();
+									event.stopPropagation();
+									void saveInlineEdit();
+								}
+							}}
+						/>
+						<button
+							type="button"
+							className="bm-inline-action"
+							data-bot-manage-title-save=""
+							aria-label={t("general.save")}
+							title={t("general.save")}
+							disabled={inlineSaving}
+							onClick={() => void saveInlineEdit()}
+						>
+							<Check size={13} aria-hidden />
+						</button>
+						<button
+							type="button"
+							className="bm-inline-action"
+							data-bot-manage-title-cancel=""
+							aria-label={t("settings.cancel")}
+							title={t("settings.cancel")}
+							disabled={inlineSaving}
+							onClick={cancelInlineEdit}
+						>
+							<X size={13} aria-hidden />
+						</button>
+					</span>
+				) : (
+					<span className="bm-inline-line" data-bot-manage-title="">
+						<span className={bot.title?.trim() ? "bm-inline-title-text" : "bm-inline-placeholder"}>
+							{bot.title?.trim() || t("agents.botsTitlePlaceholder")}
+						</span>
+						<button
+							type="button"
+							className="bm-inline-edit-btn"
+							data-bot-manage-title-edit=""
+							aria-label={t("settings.edit")}
+							title={t("settings.edit")}
+							disabled={busy}
+							onClick={event => {
+								event.stopPropagation();
+								startInlineEdit("title");
+							}}
+							onKeyDown={event => event.stopPropagation()}
+						>
+							<Pencil size={12} aria-hidden />
+						</button>
+					</span>
+				)}
 				{badges.length > 0 ? <span className="gui-agent-role-tag">{badges.join(" · ")}</span> : null}
+				{inlineError && editingField ? (
+					<span role="alert" className="bm-inline-error">
+						{inlineError}
+					</span>
+				) : null}
 			</div>
 			{/* Settings entry (DS parity): the gear at the pane's top corner,
 			 * inside the sticky head so it stays while the body scrolls. Its

@@ -10470,6 +10470,145 @@ button.bm-row:focus-visible {
 	resize: vertical;
 }
 
+/* Inline identity editing (hero name/title, About description): the pencil
+ * appears on row hover or its own focus, never :focus-within. */
+.bm-inline-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.bm-inline-edit-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease-out;
+}
+
+.bm-inline-line:hover .bm-inline-edit-btn,
+.bm-inline-edit-btn:focus-visible {
+	opacity: 1;
+}
+
+.bm-inline-edit-btn:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
+	color: var(--color-text);
+}
+
+.bm-inline-edit-btn:disabled {
+	opacity: 0;
+	cursor: default;
+}
+
+.bm-inline-field {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+}
+
+.bm-inline-input {
+	flex: 1;
+	min-width: 0;
+}
+
+.bm-inline-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	cursor: pointer;
+}
+
+.bm-inline-action:hover:not(:disabled) {
+	border-color: var(--color-accent-bd);
+}
+
+.bm-inline-title-text {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+}
+
+.bm-inline-placeholder {
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-sm);
+}
+
+.bm-inline-error {
+	display: block;
+	margin-top: 4px;
+	color: var(--color-danger);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+}
+
+.bm-inline-edit-area {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.bm-inline-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.bm-inline-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 5px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	cursor: pointer;
+}
+
+.bm-inline-btn:hover:not(:disabled) {
+	border-color: var(--color-accent-bd);
+}
+
+.bm-inline-btn--primary {
+	border-color: var(--color-accent);
+	background: var(--color-accent);
+	color: var(--color-accent-fg, #fff);
+	font-weight: 600;
+}
+
+.bm-about-display {
+	align-items: flex-start;
+}
+
+.bm-about-text {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.55;
+}
+
 .bm-tabs {
 	display: flex;
 	gap: 4px;
