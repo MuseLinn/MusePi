@@ -1783,13 +1783,146 @@ describe("BotSettingsDialog", () => {
 			"codeMode",
 			"computerLevel",
 		]);
-		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual([
-			"mock/old-model",
-			"builtin",
-			"value-preset",
-			"",
-			"",
-		]);
+		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "", "value-preset", "", ""]);
+	});
+
+	it("engine picker: dual tabs land on the current engine, local rows expand, undetected rows stay greyed", async () => {
+		const rows = [
+			{
+				id: "opencode",
+				name: "OpenCode",
+				kind: "acp",
+				command: "/usr/bin/opencode",
+				detected: true,
+				loginState: true,
+			},
+			{ id: "codex", name: "Codex", kind: "codex", command: "/usr/bin/codex", detected: true, loginState: false },
+			{ id: "kimi", name: "Kimi", kind: "acp", detected: false, loginState: null },
+			{
+				id: "claude",
+				name: "Claude Code",
+				kind: "claude",
+				command: "/usr/bin/claude",
+				detected: true,
+				loginState: true,
+			},
+		];
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return fullIdentity({ id: "marvin", engine: "local:opencode" });
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list" || method === "localAgents.refresh") return rows;
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "marvin", engine: "local:opencode" })}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		const trigger = document.querySelector<HTMLElement>('[data-bot-picker="engine"]')!;
+		expect(trigger).toBeTruthy();
+		await click(trigger);
+		await flush(4);
+		// Opens on the local tab because the stored engine is local.
+		const activeTab = document.querySelector<HTMLElement>(".gui-bot-picker-tab--active");
+		expect(activeTab?.dataset.engineTab).toBe("local");
+		const groupRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
+			r => r.dataset.botPickerValue === "opencode",
+		)!;
+		expect(groupRow).toBeTruthy();
+		await click(groupRow);
+		await flush(4);
+		const child = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].find(
+			r => r.dataset.botPickerValue === "local:opencode",
+		);
+		expect(child?.textContent).toContain("CLI default");
+		const kimiRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
+			r => r.dataset.botPickerValue === "kimi",
+		)!;
+		expect(kimiRow.getAttribute("disabled")).not.toBeNull();
+		const claudeRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
+			r => r.dataset.botPickerValue === "claude",
+		)!;
+		expect(claudeRow.textContent).toContain(t("agents.botEngineNoDriver"));
+	});
+
+	it("engine switch asks confirmation and clears the effort suffix on save", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return fullIdentity({ id: "marvin", model: "mock/alpha:high" });
+				if (method === "models.listAvailable")
+					return [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" }];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list")
+					return [
+						{
+							id: "opencode",
+							name: "OpenCode",
+							kind: "acp",
+							command: "/usr/bin/opencode",
+							detected: true,
+							loginState: true,
+						},
+					];
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "marvin", model: "mock/alpha:high" })}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		// Switch to the local engine through the picker.
+		const trigger = document.querySelector<HTMLElement>('[data-bot-picker="engine"]')!;
+		await click(trigger);
+		await flush(4);
+		const localTab = document.querySelector<HTMLElement>('[data-engine-tab="local"]')!;
+		await click(localTab);
+		await flush(4);
+		const groupRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
+			r => r.dataset.botPickerValue === "opencode",
+		)!;
+		await click(groupRow);
+		await flush(4);
+		const child = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].find(
+			r => r.dataset.botPickerValue === "local:opencode",
+		)!;
+		await click(child);
+		await flush(4);
+		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+			button => button.textContent?.trim() === t("settings.confirm"),
+		)!;
+		await click(save);
+		await flush(6);
+		// Confirmation card names the new-conversation effect.
+		const confirmBtn = [...document.querySelectorAll<HTMLElement>("button")].find(
+			button => button.textContent?.trim() === t("agents.botEngineConfirmOk"),
+		);
+		expect(confirmBtn).toBeTruthy();
+		expect(document.body.textContent).toContain(t("agents.botEngineConfirmHistory"));
+		await click(confirmBtn!);
+		// The confirm dialog animates out (180ms) before its promise settles.
+		await Bun.sleep(400);
+		await flush(10);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert).toBeTruthy();
+		const params = upsert!.params as Record<string, unknown>;
+		expect(params.engine).toBe("local:opencode");
+		expect(params.model).toBe("mock/alpha");
 	});
 
 	it("writes a chat background color through Confirm", async () => {
