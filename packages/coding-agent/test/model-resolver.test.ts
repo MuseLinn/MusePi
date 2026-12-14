@@ -6,10 +6,13 @@ import {
 	expandRoleAlias,
 	extractExplicitThinkingSelector,
 	filterAvailableModelsByEnabledPatterns,
+	findSlowModel,
+	findSmolModel,
 	isModelRoleAliasValue,
 	parseModelPattern,
 	parseModelString,
 	pickDefaultAvailableModel,
+	resolveAdvisorRoleSelection,
 	resolveAgentAdvisorSelection,
 	resolveAgentModelPatterns,
 	resolveAgentModelSelection,
@@ -819,6 +822,95 @@ describe("resolveModelRoleValue", () => {
 
 		expect(result.thinkingLevel).toBe("auto");
 		expect(result.explicitThinkingLevel).toBe(true);
+	});
+});
+
+describe("unset role defaults follow the catalog default model (#W187)", () => {
+	function fakeModel(provider: string, id: string, name = id): Model<Api> {
+		return buildModel({
+			id,
+			name,
+			api: "openai-completions",
+			provider,
+			baseUrl: "https://example.test",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+		}) as Model<Api>;
+	}
+
+	// Catalog order for the agnes provider lists the oldest flash first.
+	const agnesFlashes = () => [
+		fakeModel("agnes", "agnes-2.0-flash", "Agnes 2.0 Flash"),
+		fakeModel("agnes", "agnes-2.5-flash", "Agnes 2.5 Flash"),
+		fakeModel("agnes", "agnes-3.0-flash", "Agnes 3.0 Flash"),
+	];
+
+	test("unset advisor resolves to the catalog default, not the first-listed old flash", () => {
+		const settings = Settings.isolated({});
+		// The slow priority chain (advisor's alias target) matches nothing in
+		// this set, so the unset role must follow the catalog provider default
+		// (agnes → agnes-3.0-flash) instead of landing on available[0].
+		const result = resolveModelRoleValue("pi/advisor", agnesFlashes(), { settings });
+		expect(result.model?.provider).toBe("agnes");
+		expect(result.model?.id).toBe("agnes-3.0-flash");
+	});
+
+	test("GUI daemon form and TUI auto-role form resolve the same unset default", () => {
+		const settings = Settings.isolated({});
+		// GUI: settings-service resolvedRoleModels passes `value ?? pi/<role>`;
+		// TUI: model-browser auto roles pass `pi/<role>` directly. Same chain.
+		const unsetValue: string | undefined = undefined;
+		const guiForm = resolveModelRoleValue(unsetValue ?? "pi/advisor", agnesFlashes(), { settings });
+		const tuiForm = resolveModelRoleValue("pi/advisor", agnesFlashes(), { settings });
+		const aliasForm = resolveModelRoleValue("@advisor", agnesFlashes(), { settings });
+		expect(guiForm.model?.provider).toBe("agnes");
+		expect(tuiForm.model?.provider).toBe(guiForm.model?.provider);
+		expect(tuiForm.model?.id).toBe(guiForm.model?.id);
+		expect(aliasForm.model?.id).toBe(guiForm.model?.id);
+	});
+
+	test("unset advisor follows the catalog default when the available set changes", () => {
+		const settings = Settings.isolated({});
+		const available = [fakeModel("agnes", "agnes-2.0-flash", "Agnes 2.0 Flash"), fakeModel("zai", "glm-5.3")];
+		const result = resolveModelRoleValue("pi/advisor", available, { settings });
+		expect(result.model?.provider).toBe("zai");
+		expect(result.model?.id).toBe("glm-5.3");
+	});
+
+	test("resolveAdvisorRoleSelection follows the catalog default when advisor is unset", () => {
+		const result = resolveAdvisorRoleSelection(Settings.isolated({}), agnesFlashes());
+		expect(result?.model.id).toBe("agnes-3.0-flash");
+	});
+
+	test("an explicitly stored advisor value always wins, even when it is old", () => {
+		const settings = Settings.isolated({ modelRoles: { advisor: "agnes/agnes-2.0-flash" } });
+		const result = resolveModelRoleValue("pi/advisor", agnesFlashes(), { settings });
+		expect(result.model?.id).toBe("agnes-2.0-flash");
+	});
+
+	test("an explicitly stored but unresolvable advisor surfaces no model instead of substituting", () => {
+		const settings = Settings.isolated({ modelRoles: { advisor: "magpie/auto/hy4-flash-free" } });
+		const result = resolveModelRoleValue("pi/advisor", agnesFlashes(), { settings });
+		expect(result.model).toBeUndefined();
+	});
+
+	test("findSlowModel falls back to the catalog default instead of the first available model", async () => {
+		const registry = { getAvailable: () => agnesFlashes() };
+		const model = await findSlowModel(registry as never);
+		expect(model?.provider).toBe("agnes");
+		expect(model?.id).toBe("agnes-3.0-flash");
+	});
+
+	test("findSmolModel falls back to the catalog default instead of the first available model", async () => {
+		const registry = {
+			getAvailable: () => [fakeModel("agnes", "agnes-2.5-pro", "Agnes 2.5 Pro"), fakeModel("zai", "glm-5.3")],
+		};
+		const model = await findSmolModel(registry as never);
+		expect(model?.provider).toBe("zai");
+		expect(model?.id).toBe("glm-5.3");
 	});
 });
 

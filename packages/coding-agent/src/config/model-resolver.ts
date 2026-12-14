@@ -1378,6 +1378,32 @@ export interface ResolvedModelRoleValue {
 	warning: string | undefined;
 }
 
+/**
+ * Catalog-default terminal for an UNSET builtin role addressed by alias
+ * (`pi/advisor`, `@advisor`): when the role has no explicit assignment and
+ * its priority chain matched nothing, the role follows the current catalog
+ * default model ({@link pickDefaultAvailableModel}) instead of landing on
+ * whichever model happens to be listed first (catalog order put the oldest
+ * agnes flash first — the stale landing behind #W187) or surfacing no model
+ * at all. A configured-but-unresolvable value never reaches this helper:
+ * it keeps surfacing no model so a bad override is visible, not silently
+ * substituted.
+ */
+function unsetRoleCatalogDefault(
+	normalized: string,
+	lookup: ModelRoleLookup | Settings | undefined,
+	availableModels: Model<Api>[],
+): Model<Api> | undefined {
+	const prefixLength = modelRoleAliasPrefixLength(normalized);
+	if (prefixLength === undefined) return undefined;
+	const { base } = splitThinkingSuffix(normalized, prefixLength, MAX_THINKING_SUFFIX_OPTIONS);
+	const aliasRole = getModelRoleAlias(base, lookup);
+	if (!aliasRole || !isModelRole(aliasRole)) return undefined;
+	const configured = lookup?.getModelRole(aliasRole);
+	if (configured !== undefined && configured.trim() !== "") return undefined;
+	return pickDefaultAvailableModel(availableModels);
+}
+
 export function resolveModelRoleValue(
 	roleValue: string | undefined,
 	availableModels: Model<Api>[],
@@ -1394,7 +1420,12 @@ export function resolveModelRoleValue(
 
 	const effectivePatterns = resolveConfiguredModelPatterns(normalized, options?.roleLookup ?? options?.settings);
 	if (!effectivePatterns || effectivePatterns.length === 0) {
-		return { model: undefined, thinkingLevel: undefined, explicitThinkingLevel: false, warning: undefined };
+		const catalogDefault = unsetRoleCatalogDefault(
+			normalized,
+			options?.roleLookup ?? options?.settings,
+			availableModels,
+		);
+		return { model: catalogDefault, thinkingLevel: undefined, explicitThinkingLevel: false, warning: undefined };
 	}
 
 	let warning: string | undefined;
@@ -1423,7 +1454,12 @@ export function resolveModelRoleValue(
 		}
 	}
 
-	return { model: undefined, thinkingLevel: undefined, explicitThinkingLevel: false, warning };
+	const catalogDefault = unsetRoleCatalogDefault(
+		normalized,
+		options?.roleLookup ?? options?.settings,
+		availableModels,
+	);
+	return { model: catalogDefault, thinkingLevel: undefined, explicitThinkingLevel: false, warning };
 }
 
 interface ExplicitThinkingSelectorOptions {
@@ -1513,7 +1549,7 @@ export function resolveModelFromSettings(options: {
 		const resolved = resolveModelFromString(expanded, availableModels, matchPreferences);
 		if (resolved) return resolved;
 	}
-	return sawConfiguredRole ? undefined : availableModels[0];
+	return sawConfiguredRole ? undefined : pickDefaultAvailableModel(availableModels);
 }
 
 /**
@@ -1636,8 +1672,9 @@ export function resolveRoleSelection(
  * wins outright (a bad override surfaces as no model rather than silently
  * running something else); when unset it falls back to the `slow` priority
  * chain via {@link ROLE_PRIORITY_ALIAS} — a strong reasoning model that, unlike
- * the `slow` role itself, never inherits the primary's model. Returns undefined
- * only when no candidate in the resolved chain is available.
+ * the `slow` role itself, never inherits the primary's model. When no
+ * candidate in that chain is available either, the unset role follows the
+ * catalog default model ({@link pickDefaultAvailableModel}).
  */
 export function resolveAdvisorRoleSelection(
 	settings: Settings,
@@ -2269,8 +2306,9 @@ export async function findSmolModel(
 		if (fuzzyMatch) return fuzzyMatch;
 	}
 
-	// 3. Fallback to first available (same as default)
-	return availableModels[0];
+	// 3. Fallback to the catalog default model (provider-default aware;
+	// first available only when no provider default is available).
+	return pickDefaultAvailableModel(availableModels);
 }
 
 /**
@@ -2305,6 +2343,7 @@ export async function findSlowModel(
 		if (fuzzyMatch) return fuzzyMatch;
 	}
 
-	// 3. Fallback to first available (same as default)
-	return availableModels[0];
+	// 3. Fallback to the catalog default model (provider-default aware;
+	// first available only when no provider default is available).
+	return pickDefaultAvailableModel(availableModels);
 }
