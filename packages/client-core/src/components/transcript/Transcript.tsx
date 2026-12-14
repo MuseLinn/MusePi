@@ -674,6 +674,7 @@ function OmittedPayloadRestorer({ entryId, restore }: { entryId: string; restore
 function Row({
 	kind,
 	id,
+	className,
 	gutter,
 	rail,
 	title,
@@ -698,6 +699,8 @@ function Row({
 }: {
 	kind: "user" | "assistant" | "custom" | "marker" | "bash";
 	id?: string;
+	/** Extra root classes (room-chain states, #W253). */
+	className?: string;
 	gutter: ReactNode;
 	/** Keep the gutter's width even when this row shows nothing in it.
 	 *  A turn paints its orb on ONE anchor row; without this the remaining
@@ -905,7 +908,7 @@ function Row({
 	const timeText = title ? new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
 	return (
 		<div
-			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}${botChat ? " tr-row--botchat" : ""}${directRoom ? " tr-row--dm" : ""}`}
+			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}${botChat ? " tr-row--botchat" : ""}${directRoom ? " tr-row--dm" : ""}${className ? ` ${className}` : ""}`}
 			data-turn-start={turnStart ? "" : undefined}
 			data-turn-start-ts={turnStart ? title : undefined}
 		>
@@ -1141,6 +1144,10 @@ interface EntryRowProps {
 	roomAvatar?(botId: string): ReactNode;
 	/** A room line's name tint, by bot id + display name (see TranscriptProps). */
 	roomSpeakerTint?(botId: string, name: string): string | undefined;
+	/** Room-speaker chain flags (#W253): this line continues the previous
+	 *  same-bot line / is continued by the next one. */
+	roomChainPrev?: boolean;
+	roomChainNext?: boolean;
 	userGutter?: ReactNode;
 	agentGutter?: ReactNode;
 	/** True when this row is the live-streaming assistant message. */
@@ -1382,6 +1389,14 @@ function entryRowEqual(prev: EntryRowProps, next: EntryRowProps): boolean {
  * be tested without building a transcript: a room line with no attribution is
  * the failure a reader notices, and it is a data question, not a styling one.
  */
+/** Chain identity of a room line: its bot speaker, or null for every other
+ *  entry (any non-bot line breaks a chain, dsbot parity). */
+function roomSpeakerKeyOf(entry: SessionEntry): string | null {
+	if (entry.type !== "custom_message" || entry.customType !== "room-message") return null;
+	const speaker = roomSpeakerOf(entry.details);
+	return speaker.kind === "bot" && speaker.botId ? speaker.botId : null;
+}
+
 export function roomSpeakerOf(details: unknown): {
 	kind: "person" | "bot";
 	name: string;
@@ -1418,6 +1433,9 @@ function renderCustomMessage({
 	onSaveImage,
 	speaking,
 	onStopSpeak,
+	onOpenBot,
+	roomChainPrev = false,
+	roomChainNext = false,
 }: {
 	/** Entry id — the quote action reports it back with the quoted text. */
 	id?: string;
@@ -1446,6 +1464,14 @@ function renderCustomMessage({
 	onSaveImage?(text: string, element: HTMLElement | null): void | Promise<void>;
 	speaking?: boolean;
 	onStopSpeak?(): void;
+	/** Open one bot's own chat by name (the lead avatar button, #W253;
+	 *  the mention opener's name-based face). */
+	onOpenBot?(botName: string): void;
+	/** Consecutive same-speaker room lines (#W253, dsbot chain parity): the
+	 *  name row hides on chained lines; the lead avatar shows only on the
+	 *  chain's last line (its column stays reserved on chained lines). */
+	roomChainPrev?: boolean;
+	roomChainNext?: boolean;
 }): ReactNode {
 	if (customType === "collab-prompt") {
 		const from =
@@ -1485,12 +1511,15 @@ function renderCustomMessage({
 		// text alone would not say which bot in the DM said it.
 		const dmQuote = (text: string, messageId?: string): void =>
 			onQuote?.(speaker.kind === "bot" && speaker.name ? `${speaker.name}：${text}` : text, messageId);
+		const isBot = speaker.kind === "bot";
+		const hasFace = isBot && !!speaker.botId && !!roomAvatar;
 		return (
 			<Row
 				// A DM room's bot lines draw as assistant rows (#W236): left
 				// bubbles under the speaker head, both voices on the same
 				// side — never split by viewer. Group rooms keep custom rows.
 				kind={speaker.kind === "person" ? "user" : directRoom ? "assistant" : "custom"}
+				className={`tr-room${roomChainPrev ? " tr-room-chain-prev" : ""}${roomChainNext ? " tr-room-chain-next" : ""}`}
 				gutter=""
 				title={timestamp}
 				{...(directRoom
@@ -1507,21 +1536,42 @@ function renderCustomMessage({
 						}
 					: {})}
 			>
-				{speaker.name || (speaker.kind === "bot" && speaker.botId && roomAvatar) ? (
-					<span className="tr-room-head" data-speaker-kind={speaker.kind}>
-						{speaker.kind === "bot" && speaker.botId && roomAvatar ? (
-							<span className="tr-room-face" aria-hidden="true">
+				{/* Lead column (#W253, dsbot parity): the speaker's face sits
+				    beside the bubble (bottom-aligned), the name row carries
+				    only the tinted name. Chained lines hide the name row and
+				    reserve the lead column invisibly, so bubbles stay aligned
+				    and the face lands on the chain's last line. */}
+				<div className="tr-room-line">
+					{hasFace ? (
+						roomChainNext ? (
+							<span className="tr-room-lead tr-room-lead--hidden" aria-hidden="true">
 								{roomAvatar(speaker.botId)}
 							</span>
-						) : null}
-						{speaker.name ? (
-							<span className="tr-room-speaker" style={tint ? { color: tint } : undefined}>
-								{speaker.name}
+						) : onOpenBot ? (
+							<button
+								type="button"
+								className="tr-room-lead"
+								aria-label={t("agents.botDirectOpen", { name: speaker.name || speaker.botId })}
+								title={speaker.name || speaker.botId}
+								onClick={() => onOpenBot(speaker.name || speaker.botId)}
+							>
+								{roomAvatar(speaker.botId)}
+							</button>
+						) : (
+							<span className="tr-room-lead">{roomAvatar(speaker.botId)}</span>
+						)
+					) : null}
+					<div className="tr-room-main">
+						{speaker.name && !roomChainPrev ? (
+							<span className="tr-room-head" data-speaker-kind={speaker.kind}>
+								<span className="tr-room-speaker" style={tint ? { color: tint } : undefined}>
+									{speaker.name}
+								</span>
 							</span>
 						) : null}
-					</span>
-				) : null}
-				<MsgContent content={content} onPreviewImage={onPreviewImage} />
+						<MsgContent content={content} onPreviewImage={onPreviewImage} />
+					</div>
+				</div>
 			</Row>
 		);
 	}
@@ -1816,6 +1866,8 @@ const EntryRow = memo(function EntryRow({
 	reactionKey,
 	unread = false,
 	ircContinued = false,
+	roomChainPrev = false,
+	roomChainNext = false,
 	renderTranscriptNode,
 	errorAttempt,
 }: EntryRowProps): ReactNode {
@@ -1840,6 +1892,9 @@ const EntryRow = memo(function EntryRow({
 						ircContinued,
 						roomAvatar,
 						roomSpeakerTint,
+						onOpenBot,
+						roomChainPrev,
+						roomChainNext,
 					});
 				}
 				// A turn that produced no reply at all is a fact about the request, not
@@ -1992,6 +2047,9 @@ const EntryRow = memo(function EntryRow({
 					ircContinued,
 					roomAvatar,
 					roomSpeakerTint,
+					onOpenBot,
+					roomChainPrev,
+					roomChainNext,
 					// A DM room's lines keep the row actions (quote primary, more
 					// menu) like a 1v1 lane's — the reaction bar stays gated off by
 					// directRoom inside Row (#W229). Group rooms keep today's
@@ -3600,6 +3658,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// line. The pair key is direction-free, so a reply continues the route.
 		const ircPair = ircPairKeyOf(entry);
 		const ircContinued = ircPair !== null && ircPair === (before ? ircPairKeyOf(before) : null);
+		// Room-speaker chains (#W253, dsbot syncGroupChains parity): adjacent
+		// room-message lines from the same bot form one chain — the name row
+		// shows on its head, the lead avatar on its tail.
+		const roomKey = roomSpeakerKeyOf(entry);
+		const roomChainPrev = roomKey !== null && roomKey === (before ? roomSpeakerKeyOf(before) : null);
+		const afterEntry = entries[absIdx + 1];
+		const roomChainNext = roomKey !== null && roomKey === (afterEntry ? roomSpeakerKeyOf(afterEntry) : null);
 		// Orb ownership is TURN-scoped (orbAnchorByTurnStart): exactly one row
 		// per turn carries the avatar, whether that row is the fold header, the
 		// collapsed reply, or the first agent body of an unfolded turn. Rows
@@ -3788,6 +3853,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 								entry.id !== undefined ? errorPlan.ownedByAssistant.get(entry.id)?.attempt : undefined
 							}
 							ircContinued={ircContinued}
+							roomChainPrev={roomChainPrev}
+							roomChainNext={roomChainNext}
 							thinkingLevel={thinkingLevel}
 							streamingLast={streamingLast}
 							working={working}
