@@ -6,6 +6,7 @@ import UsageSettingsPage, {
 	backendRangeFor,
 	buildTrendSeries,
 	cacheHitRatePct,
+	ledgerParamsFor,
 } from "../src/plugins/ui-settings-usage/page";
 
 /**
@@ -118,7 +119,35 @@ function dashboard(withBotExtension: boolean) {
 	};
 }
 
-function rpcFor(withBotExtension: boolean) {
+const LEDGER_OWNERS = [
+	{
+		key: "hagen",
+		ownerKind: "bot",
+		input: 600,
+		cacheRead: 200,
+		cacheWrite: 100,
+		output: 400,
+		calls: 30,
+		total: 1300,
+		buckets: [
+			{ start: today - DAY, calls: 5, total: 300 },
+			{ start: today, calls: 5, total: 300 },
+		],
+	},
+	{
+		key: "room-1",
+		ownerKind: "room",
+		input: 999,
+		cacheRead: 0,
+		cacheWrite: 0,
+		output: 1,
+		calls: 2,
+		total: 1000,
+		buckets: [],
+	},
+];
+
+function rpcFor(withBotExtension: boolean, ledgerMode: "ok" | "fail" | "empty" = withBotExtension ? "ok" : "fail") {
 	return {
 		request: async (method: string, params: Record<string, unknown> = {}) => {
 			if (method === "stats.sync") return {};
@@ -127,6 +156,14 @@ function rpcFor(withBotExtension: boolean) {
 					? { ...dashboard(false), timeSeries: [], modelSeries: [] }
 					: dashboard(withBotExtension);
 			}
+			if (method === "usage.overview" || method === "usage.byOwner") {
+				if (ledgerMode === "fail") throw new Error("ledger down");
+				if (method === "usage.overview") {
+					return { previous: ledgerMode === "empty" ? 0 : 1000, buckets: [], total: {} };
+				}
+				return { owners: ledgerMode === "empty" ? [] : LEDGER_OWNERS };
+			}
+			if (method === "bot.list") return [{ id: "hagen", name: "Hagen" }];
 			if (method === "usage.reports") {
 				return {
 					reports: [
@@ -198,6 +235,51 @@ describe("UsageSettingsPage", () => {
 		// Bot leaderboard (skeleton field present).
 		expect(text).toContain("Hagen");
 		expect(container.querySelector("[data-usage-bot-row='hagen']")).toBeTruthy();
+	});
+
+	it("maps preset and custom ranges onto ledger params", () => {
+		expect(ledgerParamsFor("7d")).toEqual({ range: "7d" });
+		expect(ledgerParamsFor("12w")).toEqual({ range: "12w" });
+		expect(ledgerParamsFor("custom", { from: "2026-01-01", to: "2026-01-31" })).toEqual({
+			from: "2026-01-01",
+			to: "2026-01-31",
+		});
+		expect(ledgerParamsFor("custom", null)).toEqual({ range: "30d" });
+	});
+
+	it("wires ledger endpoints into the bot leaderboard, trend and delta (#W206)", async () => {
+		// Dashboard payload WITHOUT the skeleton extension: everything bot-side
+		// must come from usage.overview/byOwner + bot.list enrichment.
+		const container = await mount(<UsageSettingsPage rpc={rpcFor(false, "ok")} />);
+		await flush(12);
+		expect(container.querySelector("[data-usage-bot-row='hagen']")).toBeTruthy();
+		expect(container.textContent).toContain("Hagen");
+		// Delta vs ledger previous (1300 current vs 1000 previous = +30%).
+		expect(container.textContent).toContain("30%");
+		// By-bot trend: switching the dimension shows the chart, not the pending note.
+		const byBotTab = [...container.querySelectorAll("button")].find(
+			button => button.textContent?.trim() === "By bot",
+		);
+		expect(byBotTab).toBeTruthy();
+		await act(async () => byBotTab?.click());
+		await flush(8);
+		expect(container.querySelector(".gui-usage-trend-pending") === null).toBe(true);
+	});
+
+	it("falls back to dashboard-only faces when the ledger endpoints fail", async () => {
+		const container = await mount(<UsageSettingsPage rpc={rpcFor(false, "fail")} />);
+		await flush(12);
+		expect(container.querySelector("[data-usage-bot-row]") === null).toBe(true);
+		expect(container.querySelector("[data-usage-model-row]")).toBeTruthy();
+		expect(container.textContent).toContain("opencode-go");
+	});
+
+	it("hides bot faces when the ledger is empty", async () => {
+		const container = await mount(<UsageSettingsPage rpc={rpcFor(false, "empty")} />);
+		await flush(12);
+		expect(container.querySelector("[data-usage-bot-row]") === null).toBe(true);
+		expect(container.querySelector("[data-usage-model-row]")).toBeTruthy();
+		expect(container.textContent).not.toContain("30%");
 	});
 
 	it("hides bot-dimension surfaces while the backend extension is absent, without breaking the page", async () => {

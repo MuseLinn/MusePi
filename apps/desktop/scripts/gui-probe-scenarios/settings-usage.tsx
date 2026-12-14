@@ -97,6 +97,65 @@ const usageRpc = {
 	},
 } as unknown as RpcClient;
 
+/** #W206 ledger wiring: dashboard WITHOUT the skeleton extension — the
+ *  per-bot faces and the previous-span delta must arrive via
+ *  usage.overview + usage.byOwner (+ bot.list name enrichment). */
+const ledgerDayStart = (daysAgo: number): number => {
+	const d = new Date(today - daysAgo * DAY);
+	return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+};
+const ledgerRpc = {
+	request: async (method: string, params?: { range?: string }) => {
+		if (method === "stats.sync") return {};
+		if (method === "stats.dashboard") return params?.range === "1y" ? { ...dashboard, timeSeries: series } : dashboard;
+		if (method === "usage.overview") {
+			return {
+				range: { id: "7d", unit: "day", count: 7, stride: 1 },
+				buckets: [],
+				total: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, calls: 0, total: 0 },
+				// +30% vs the dashboard overall total (1,234,567 tokens).
+				previous: 949668,
+			};
+		}
+		if (method === "usage.byOwner") {
+			return {
+				range: { id: "7d", unit: "day", count: 7, stride: 1 },
+				owners: [
+					{
+						key: "hagen",
+						ownerKind: "bot",
+						input: 700_000,
+						cacheRead: 20_000,
+						cacheWrite: 4_567,
+						output: 280_000,
+						calls: 90,
+						total: 1_004_567,
+						buckets: Array.from({ length: 7 }, (_, i) => ({
+							start: ledgerDayStart(6 - i),
+							calls: 10,
+							total: 100_000,
+						})),
+					},
+					{
+						key: "room-1",
+						ownerKind: "room",
+						input: 50_000,
+						cacheRead: 0,
+						cacheWrite: 0,
+						output: 5_000,
+						calls: 3,
+						total: 55_000,
+						buckets: [],
+					},
+				],
+			};
+		}
+		if (method === "bot.list") return [{ id: "hagen", name: "Hagen" }];
+		if (method === "usage.reports") return { reports: [], unreportedAccounts: [], disabledCredentials: [], reloginDeadlines: [] };
+		throw new Error(`unexpected ${method}`);
+	},
+} as unknown as RpcClient;
+
 export default {
 	"settings-usage": {
 		capture: ".gui-usage-page",
@@ -141,7 +200,8 @@ export default {
 			};
 		},
 		expect: {
-			segCount: 1,
+			// Range segmented + trend-dimension segmented (model/bot).
+			segCount: 2,
 			panelCount: { min: 4 },
 			shareBarCount: 2,
 			cardHasInsetEdge: 1,
@@ -149,6 +209,33 @@ export default {
 			panelRightDelta: { max: 0 },
 			hero: { "box.h": { min: 72 } },
 			root: { "box.w": { min: 800 } },
+		},
+	},
+	// #W206: ledger-fed bot leaderboard + previous-span delta on the real
+	// backend shapes. Run with `--height 2100` like the base scenario.
+	"settings-usage-ledger": {
+		capture: ".gui-usage-page",
+		async render(root) {
+			await mount(
+				<div style={{ width: 840 }}>
+					<UsageSettingsPage rpc={ledgerRpc} />
+				</div>,
+				root,
+			);
+			await sleep(300);
+		},
+		async measure(body) {
+			const text = body.querySelector(".gui-usage-page")?.textContent ?? "";
+			return {
+				botRows: countAll(body, "[data-usage-bot-row]"),
+				hasDelta30: text.includes("30%") ? 1 : 0,
+				hasBotName: text.includes("Hagen") ? 1 : 0,
+			};
+		},
+		expect: {
+			botRows: 1,
+			hasDelta30: 1,
+			hasBotName: 1,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

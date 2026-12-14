@@ -202,6 +202,25 @@ describe("UsageService ledger endpoints (#W204)", () => {
 		const owners = await service.byOwner({ range: "7d" });
 		expect(owners.owners[0]).toMatchObject({ key: "room-1", ownerKind: "room", total: 240 });
 		expect(owners.owners[1]).toMatchObject({ key: "marvin", ownerKind: "bot", total: 195 });
+		// Per-owner buckets ride the same assignment as the overview: 7 day
+		// buckets (Jan 9–15), zero-filled outside each owner's own days.
+		const roomBuckets = owners.owners[0]?.buckets ?? [];
+		expect(roomBuckets).toHaveLength(7);
+		expect(roomBuckets[5]).toMatchObject({ key: "2026-01-14", input: 200, output: 40, calls: 1, total: 240 });
+		expect(roomBuckets[6]).toMatchObject({ key: "2026-01-15", total: 0, calls: 0 });
+		const marvinBuckets = owners.owners[1]?.buckets ?? [];
+		expect(marvinBuckets[6]).toMatchObject({
+			key: "2026-01-15",
+			input: 150,
+			cacheRead: 10,
+			cacheWrite: 5,
+			output: 30,
+			calls: 2,
+			total: 195,
+		});
+		expect(marvinBuckets[0]).toMatchObject({ key: "2026-01-09", total: 0, calls: 0 });
+		// Bucket starts line up with the overview's bucket starts.
+		expect(marvinBuckets.map(bucket => bucket.start)).toEqual(overview.buckets.map(bucket => bucket.start));
 
 		const models = await service.byModel({ range: "30d" });
 		expect(models.models[0]).toMatchObject({ key: "openai/gpt-5.5", total: 1100 });
