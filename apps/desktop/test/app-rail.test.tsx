@@ -30,13 +30,7 @@ afterAll(() => {
 });
 
 function renderRail(
-	overrides: {
-		activeId?: string;
-		unreadId?: string;
-		panelAvailable?: boolean;
-		footerActions?: ReactNode;
-		hidden?: boolean;
-	} = {},
+	overrides: { activeId?: string; unreadId?: string; panelAvailable?: boolean; footerActions?: ReactNode } = {},
 ) {
 	const calls: string[] = [];
 	let toggles = 0;
@@ -59,7 +53,6 @@ function renderRail(
 				// prepared node, exactly like footer actions.
 				account: createElement("button", { type: "button", "data-rail-account": "user" }, "U"),
 				footerActions: overrides.footerActions,
-				hidden: overrides.hidden,
 				panelAvailable: overrides.panelAvailable ?? true,
 				onTogglePanel: () => {
 					toggles += 1;
@@ -94,24 +87,6 @@ describe("AppRail", () => {
 		expect(rail.nav.getAttribute("aria-label")).toBe("应用导航");
 		expect(rail.nav.className).toContain("gui-rail");
 		rail.unmount();
-	});
-
-	test("hidden folds the rail inert instead of unmounting it", () => {
-		// Bot mode: the rail collapses on its own width transition but stays
-		// mounted (destinations, thumb and account survive the round trip).
-		// Inert + aria-hidden keep its buttons out of tab order and the
-		// accessibility tree while folded.
-		const rail = renderRail({ hidden: true });
-		expect(rail.nav.className).toContain("gui-rail--hidden");
-		expect(rail.nav.getAttribute("aria-hidden")).toBe("true");
-		expect(rail.nav.hasAttribute("inert")).toBe(true);
-		expect(rail.nav.querySelectorAll("[data-rail-destination]").length).toBe(2);
-		rail.unmount();
-		const shown = renderRail();
-		expect(shown.nav.className).not.toContain("gui-rail--hidden");
-		expect(shown.nav.hasAttribute("inert")).toBe(false);
-		expect(shown.nav.hasAttribute("aria-hidden")).toBe(false);
-		shown.unmount();
 	});
 
 	test("only the active destination is aria-current", () => {

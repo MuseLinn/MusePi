@@ -39,7 +39,6 @@ export const agents = {
 	"agents.subagentUnavailableHint": "Open it in the main chat to keep browsing its transcript.",
 	// Bot lane second-tier panel: list, start chat, rename failure notices.
 	"agents.botsTitle": "Bots",
-	"agents.botsBackToSessions": "Back to sessions",
 	"agents.botsLoading": "Loading bots…",
 	"agents.botsLoadFailed": "Could not load bots",
 	"agents.botsNoActivity": "No messages yet",

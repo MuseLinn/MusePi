@@ -2,7 +2,6 @@ import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import {
 	botFirstRunVisible,
-	botLaneHidesRail,
 	destinationForSelectedSession,
 	EMPTY_SCENES,
 	type InterfaceScenes,
@@ -29,26 +28,6 @@ import {
  *  - a named bot chat fell back to the tree label, which excludes bot rows, and
  *    read as 未命名会话.
  */
-
-describe("botLaneHidesRail", () => {
-	it("folds the rail while the bot destination is active", () => {
-		// Bot mode owns the whole left edge; the lane panel's own back
-		// action (not the rail) is the way back to 会话.
-		expect(botLaneHidesRail({ destinationId: "bot", settingsActive: false })).toBe(true);
-	});
-
-	it("exempts the settings shell", () => {
-		// Settings reuses the workspace layout with the rail standing; folding
-		// it there would strand the account/settings entries.
-		expect(botLaneHidesRail({ destinationId: "bot", settingsActive: true })).toBe(false);
-	});
-
-	it("keeps the rail on every other destination", () => {
-		expect(botLaneHidesRail({ destinationId: null, settingsActive: false })).toBe(false);
-		expect(botLaneHidesRail({ destinationId: "scheduled", settingsActive: false })).toBe(false);
-		expect(botLaneHidesRail({ destinationId: "pages", settingsActive: false })).toBe(false);
-	});
-});
 
 describe("laneOpenLeavesLane", () => {
 	it("keeps a lane that owns its conversations", () => {

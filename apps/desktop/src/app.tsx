@@ -251,7 +251,6 @@ import { flushSync } from "react-dom";
 import { Composer } from "./components/Composer";
 import {
 	botFirstRunVisible,
-	botLaneHidesRail,
 	destinationForSelectedSession,
 	EMPTY_SCENES,
 	type InterfaceScenes,
@@ -2153,19 +2152,12 @@ function AppInner(): ReactNode {
 	const secondTierPanelVisible = scheduledPanelVisible || capabilityPanelVisible || contributedDestinationId !== null;
 	// A floating panel is only meaningful while the docked one is closed.
 	// Clearing the state here (not in a render branch) keeps hook order stable.
-	// The bot interface owns the whole left edge: while its destination is
-	// active (settings exempt) the app rail folds away and the lane panel's
-	// own 返回会话 action is the way back (bot-lane-open). A folded rail has
-	// no buttons to hover, so peek is ineligible too.
-	const railHidden = botLaneHidesRail({ destinationId: contributedDestinationId, settingsActive });
-	const peekEligible =
-		!railHidden &&
-		railPeekEligible({
-			sideCollapsed,
-			settingsActive,
-			narrowSidebarOpen,
-			narrowSidebar: sidebarDrawer,
-		});
+	const peekEligible = railPeekEligible({
+		sideCollapsed,
+		settingsActive,
+		narrowSidebarOpen,
+		narrowSidebar: sidebarDrawer,
+	});
 	useEffect(() => {
 		if (!peekEligible) dispatchPeek({ type: "dismiss" });
 	}, [peekEligible]);
@@ -4365,11 +4357,9 @@ function AppInner(): ReactNode {
 	 *
 	 *  Whether that leaves the lane is the destination's decision, not the
 	 *  opener's: a contribution that declares `keepsLane` (the bot lane) shows
-	 *  its conversations in its own column, so the destination must stay
-	 *  latched on it (the rail folds away in bot mode — `botLaneHidesRail` —
-	 *  but the lane still owns the shell) — clearing the destination there
-	 *  detached the bot chat from its lane and left the header, island and
-	 *  right pane describing the workbench. A
+	 *  its conversations in its own column, so the rail must stay on it —
+	 *  clearing the destination there detached the bot chat from its lane and
+	 *  left the header, island and right pane describing the workbench. A
 	 *  "place" contribution (a page that merely lists sessions) still hands the
 	 *  conversation to the workbench, one definition of "open a session".
 	 */
@@ -6892,36 +6882,6 @@ function AppInner(): ReactNode {
 		// dot. Ordered after everything a plugin is likely to contribute.
 		{ id: "notifications", label: "shell.notificationInbox", icon: "notification-3", order: 1000 },
 	];
-	/** Go home: the rail's 会话 destination AND the bot panel's 返回会话
-	 *  action while the rail is folded away share this ONE path, so the
-	 *  panel exit lands exactly where the rail button would. */
-	const goHomeDestination = (): void => {
-		closeSettings();
-		viewSwapRef.current("chat");
-		// Leaving a plugin lane is part of going home: `viewSwap` clears
-		// the latched destination only when it swaps a BUILT-IN page, and
-		// the lane is not one — without this the rail kept the bot lane
-		// selected and the column kept the lane's empty state, so 会话
-		// appeared to do nothing at all.
-		setContributedDestinationId(null);
-		// Going home restores the workbench's own scene (bot-lane-open):
-		// the coder chat it last showed, or the welcome page when it
-		// showed none. It used to land on the newest coder chat by
-		// timestamp — cold-opening a session nobody had activated and
-		// stalling the switch — and parked a bot transcript in the
-		// workbench when the workbench had been left empty. A coder
-		// chat already showing (or a fresh pick not yet published)
-		// is the person's own place: leave it.
-		if (selectedLaneKind === "lane" || selectedId === null) {
-			const scene = resolveLandingScene(interfaceScenesRef.current.coder, rememberedSessionExists);
-			if (scene.kind === "session") {
-				if (scene.id !== selectedId) void openSession(scene.id);
-			} else if (selectedLaneKind === "lane") {
-				startNewTask();
-			}
-		}
-		revealSidePanel();
-	};
 	/** Built-in presentation the wire descriptor cannot carry: icon geometry and
 	 *  selection/unread behaviour stay host-owned; the descriptor owns `panelId`
 	 *  (and id/label/icon), so the join cannot drop one side. */
@@ -6930,7 +6890,33 @@ function AppInner(): ReactNode {
 			// Named for what it shows: the session list, not a marketing "home".
 			morphIcon: { idle: HouseNode, current: HousePlus },
 			active: !pageDestinationActive && !settingsActive && contributedDestinationId === null,
-			onSelect: goHomeDestination,
+			onSelect: () => {
+				closeSettings();
+				viewSwapRef.current("chat");
+				// Leaving a plugin lane is part of going home: `viewSwap` clears
+				// the latched destination only when it swaps a BUILT-IN page, and
+				// the lane is not one — without this the rail kept the bot lane
+				// selected and the column kept the lane's empty state, so 会话
+				// appeared to do nothing at all.
+				setContributedDestinationId(null);
+				// Going home restores the workbench's own scene (bot-lane-open):
+				// the coder chat it last showed, or the welcome page when it
+				// showed none. It used to land on the newest coder chat by
+				// timestamp — cold-opening a session nobody had activated and
+				// stalling the switch — and parked a bot transcript in the
+				// workbench when the workbench had been left empty. A coder
+				// chat already showing (or a fresh pick not yet published)
+				// is the person's own place: leave it.
+				if (selectedLaneKind === "lane" || selectedId === null) {
+					const scene = resolveLandingScene(interfaceScenesRef.current.coder, rememberedSessionExists);
+					if (scene.kind === "session") {
+						if (scene.id !== selectedId) void openSession(scene.id);
+					} else if (selectedLaneKind === "lane") {
+						startNewTask();
+					}
+				}
+				revealSidePanel();
+			},
 		},
 		scheduled: {
 			morphIcon: { idle: ListTodo, current: CalendarClock },
@@ -7095,7 +7081,6 @@ function AppInner(): ReactNode {
 				<div
 					className="gui-main relative flex min-h-0 flex-1"
 					data-narrow-sidebar={sidebarDrawer ? "true" : undefined}
-					data-bot-lane={railHidden ? "true" : undefined}
 				>
 					{/* Two-tier left column: the rail is a real flex child (not an
 					 * overlay), so the panel slot and the chat column are pushed
@@ -7104,7 +7089,6 @@ function AppInner(): ReactNode {
 					 * it also survives the settings round-trip, when the sidebar
 					 * itself is display:none. */}
 					<AppRail
-						hidden={railHidden}
 						destinations={railDestinations}
 						account={railAccount}
 						footerActions={
@@ -7316,10 +7300,6 @@ function AppInner(): ReactNode {
 								// bot.delete tears the session down on the daemon; the lane then
 								// asks the host to drop the matching header tab.
 								onCloseSession={handleCloseTab}
-								// The rail is folded while this lane shows, so
-								// the panel's own 返回会话 action exits through
-								// the same go-home path as the rail's 会话 button.
-								onExitLane={goHomeDestination}
 							/>
 						) : null}
 					</div>
