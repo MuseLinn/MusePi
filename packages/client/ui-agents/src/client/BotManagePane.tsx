@@ -229,6 +229,12 @@ export function BotManagePane({
 	const [mcpToken, setMcpToken] = useState<string | null>(null);
 	const [mcpEndpoint, setMcpEndpoint] = useState<string | null>(null);
 	const [mcpBusy, setMcpBusy] = useState(false);
+	/** Webhook inbound (loopback bot webhook): this bot's secret + inbound
+	 *  paths, masked until revealed; rotate/revoke write through. */
+	const [webhookSecret, setWebhookSecret] = useState<string | null>(null);
+	const [webhookBase, setWebhookBase] = useState<string | null>(null);
+	const [webhookBusy, setWebhookBusy] = useState(false);
+	const [webhookRevealed, setWebhookRevealed] = useState(false);
 	useEffect(() => {
 		if (!rpc) return;
 		let alive = true;
@@ -242,6 +248,18 @@ export function BotManagePane({
 			.request<{ url: string | null }>("bot.mcpEndpoint", {})
 			.then(res => {
 				if (alive) setMcpEndpoint(res.url);
+			})
+			.catch(() => {});
+		void rpc
+			.request<{ secret: string | null }>("bot.webhookSecret", { id: bot.id })
+			.then(res => {
+				if (alive) setWebhookSecret(res.secret);
+			})
+			.catch(() => {});
+		void rpc
+			.request<{ url: string | null }>("bot.webhookEndpoint", {})
+			.then(res => {
+				if (alive) setWebhookBase(res.url);
 			})
 			.catch(() => {});
 		return () => {
@@ -990,6 +1008,120 @@ export function BotManagePane({
 		</section>
 	);
 
+	/** Webhook inbound entry: endpoint paths (webhook + GitHub) and this
+	 *  bot's secret, masked until revealed (point then copy); generate /
+	 *  rotate / revoke write through the same RPCs. */
+	const webhookSection = (
+		<section className="bm-section" data-bot-webhook="">
+			<div className="bm-section-label">{t("agents.botWebhookSection")}</div>
+			<div className="bm-card">
+				{webhookBase ? (
+					<>
+						<div className="bm-row">
+							<span className="bm-row-label">{t("agents.botWebhookEndpoint")}</span>
+							<span className="bm-row-value" data-bot-webhook-endpoint="">
+								{webhookBase}/api/v1/bots/{bot.id}/webhook
+							</span>
+						</div>
+						<div className="bm-row">
+							<span className="bm-row-label">{t("agents.botWebhookGithubEndpoint")}</span>
+							<span className="bm-row-value" data-bot-webhook-github-endpoint="">
+								{webhookBase}/api/v1/bots/{bot.id}/github
+							</span>
+						</div>
+					</>
+				) : null}
+				{webhookSecret ? (
+					<>
+						<div className="bm-row">
+							<span className="bm-row-label">{t("agents.botWebhookSecret")}</span>
+							<code className="bm-row-value" data-bot-webhook-secret="">
+								{webhookRevealed ? webhookSecret : "••••••••••••"}
+							</code>
+						</div>
+						<div className="flex gap-2 px-2.5 py-1.5">
+							<button
+								type="button"
+								className="gui-btn gui-btn--sm"
+								data-bot-webhook-reveal=""
+								onClick={() => setWebhookRevealed(v => !v)}
+							>
+								{webhookRevealed ? t("agents.botWebhookHide") : t("agents.botWebhookReveal")}
+							</button>
+							<button
+								type="button"
+								className="gui-btn gui-btn--sm"
+								disabled={mcpBusy || webhookBusy}
+								onClick={() => void navigator.clipboard?.writeText(webhookSecret).catch(() => {})}
+							>
+								{t("agents.botMcpCopy")}
+							</button>
+							<button
+								type="button"
+								className="gui-btn gui-btn--sm"
+								disabled={!rpc || webhookBusy}
+								onClick={() => {
+									setWebhookBusy(true);
+									void rpc
+										.request<{ secret: string }>("bot.webhookSecretRotate", { id: bot.id })
+										.then(res => {
+											setWebhookSecret(res.secret);
+											setWebhookRevealed(true);
+										})
+										.catch(() => {})
+										.finally(() => setWebhookBusy(false));
+								}}
+							>
+								{t("agents.botMcpRotate")}
+							</button>
+							<button
+								type="button"
+								className="gui-btn gui-btn--sm"
+								disabled={!rpc || webhookBusy}
+								onClick={() => {
+									setWebhookBusy(true);
+									void rpc
+										.request("bot.webhookSecretRevoke", { id: bot.id })
+										.then(() => {
+											setWebhookSecret(null);
+											setWebhookRevealed(false);
+										})
+										.catch(() => {})
+										.finally(() => setWebhookBusy(false));
+								}}
+							>
+								{t("agents.botMcpRevoke")}
+							</button>
+						</div>
+					</>
+				) : (
+					<div className="flex gap-2 px-2.5 py-1.5">
+						<button
+							type="button"
+							className="gui-btn gui-btn--sm"
+							data-bot-webhook-issue=""
+							disabled={!rpc || webhookBusy}
+							onClick={() => {
+								setWebhookBusy(true);
+								void rpc
+									.request<{ secret: string }>("bot.webhookSecretRotate", { id: bot.id })
+									.then(res => {
+										setWebhookSecret(res.secret);
+										setWebhookRevealed(true);
+									})
+									.catch(() => {})
+									.finally(() => setWebhookBusy(false));
+							}}
+						>
+							{t("agents.botWebhookIssue")}
+						</button>
+					</div>
+				)}
+				<p className="px-2.5 py-1.5 text-[12px] text-[var(--color-text-faint)]">{t("agents.botWebhookHint")}</p>
+			</div>
+		</section>
+	);
+
 	/** Engine switch from the panel: same confirmation notes and part-roll
 	 *  sequence as the settings dialog (shared helpers in model-picker);
 	 *  the write itself rides this pane's existing whole-identity merge. */
@@ -1384,6 +1516,7 @@ export function BotManagePane({
 								permissionSection={permissionSection}
 								computerSection={computerSection}
 								mcpSection={mcpSection}
+								webhookSection={webhookSection}
 								settingsIdentity={settingsIdentity}
 								modelField={modelField}
 								presetField={presetField}

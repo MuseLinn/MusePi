@@ -380,6 +380,26 @@ bot 的例行任务是 `session` 目标的一个特例：宿主把 `botId` 幂�
 
 任务中心按**归属**分组而不是按文件夹：bot 的例行任务挂在 bot 名字下、带 bot 图标，其余任务保持按 `cwd` 的项目分组。bot 在哪儿干活都用同一个文件夹，既按名字又按路径列两次会读成两个不相关的地方。
 
+### Webhook 与 GitHub 触发
+
+例行任务也可以由外部世界点火：`webhook` 触发命中已验签的通用投递，`git` 触发命中 GitHub 事件。两个端点都只接受 POST，挂在 daemon 的回环监听上，需要每 bot 一份密钥（bot 设置 → Webhook：生成/轮换/撤销；密钥默认掩码显示、不进任何导出包）：
+
+| 端点 | 鉴权 |
+| --- | --- |
+| `POST /api/v1/bots/<botId>/webhook` | `Authorization: Bearer <密钥>`，或 Standard Webhooks / Svix 签名（`webhook-*` / `svix-*` 头，±5 分钟） |
+| `POST /api/v1/bots/<botId>/github` | `X-Hub-Signature-256: sha256=<HMAC-SHA256(密钥, 原始 body)>` |
+
+超过 64 KiB 的 body 先于任何 bot 查询回 413；bot 不存在、密钥缺失、凭据错误统一回同一份 401，bot id 不可经此面枚举。验签通过的投递按对应 kind 的启用例行做收窄匹配（`contains` 短语搜投递文本；`where` 字段整值匹配——git 字段为 `action`、`repository`、`pull_request`、`from`、`branch`、`result`），至多点火 5 条；无命中回 `{ ok: true, ignored: true }`，发送方不会重试。已知清单外的 GitHub 事件同样处理（读作普通 `event`）。重复投递进程内去重（有界集合、10 分钟 TTL——daemon 重启即遗忘）。
+
+监听只绑回环；从外网够到它靠你自己的隧道，不内置中继。端口在 `~/.musepi/run/webhook.port`（daemon 启动时写入），然后任选：
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:<端口>
+ngrok http <端口>
+```
+
+GitHub 侧：新建 webhook 指向 `https://<你的隧道域名>/api/v1/bots/<botId>/github`，密钥填该 bot 的 webhook 密钥，Content type 选 `application/json`，事件勾选你的例行实际匹配的那些（`where.action` 等再收窄）。密钥不要外泄——持有它的人就能点火这个 bot 的例行任务。
+
 ## 访客端
 
 移动端与网页端访客不读 `session.list`；它们渲染宿主推送的 `workspace` 帧，行类型是 `WorkspaceSessionInfo`。该类型带同样的可选 `kind` 与 `owner`，宿主用喂给 `session.list` 的同一批列填充它们。早于该字段的访客、或早于该字段的宿主，都只是看不到这两项，照旧按 `cwd` 分组。
