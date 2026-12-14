@@ -1,6 +1,6 @@
 {
 	"name": "@musepi/client-ui-brand",
-	"version": "0.8.0",
+	"version": "0.8.1",
 	"private": true,
 	"license": "Apache-2.0",
 	"description": "Brand surfaces: the dot-matrix welcome backdrop, contributed into the hero frame seat.",

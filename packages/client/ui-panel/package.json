@@ -1,7 +1,7 @@
 {
 	"type": "module",
 	"name": "@musepi/client-ui-panel",
-	"version": "0.8.0",
+	"version": "0.8.1",
 	"private": true,
 	"license": "Apache-2.0",
 	"description": "Right-panel shell: the context panel hosting panel.tab surfaces, section bodies and side sessions.",

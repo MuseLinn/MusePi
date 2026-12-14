@@ -1,6 +1,6 @@
 {
   "name": "@musepi/win32-process",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Win32 process control over koffi FFI: restricted tokens, SID construction and confined child spawn.",
   "type": "module",
   "main": "./src/index.ts",
