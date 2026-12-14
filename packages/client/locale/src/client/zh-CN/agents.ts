@@ -152,6 +152,8 @@ export const agents = {
 	"agents.botsFieldName": "名字",
 	"agents.botsFieldModel": "模型",
 	"agents.botsModelPlaceholder": "默认模型",
+	"agents.botsModelNone": "无可用模型",
+
 	"agents.botsModelHint": "它固定跑在这个模型上；选「跟随默认」则用全局默认。",
 	"agents.botOpeningSkipped": "还不能主动开场：先在右侧面板选好模型，或直接打字开始。",
 	"agents.islandNoticeLearned": "记忆已更新",
@@ -326,6 +328,8 @@ export const agents = {
 	"agents.localAgentsDesc": "在本机检测到的编码 CLI 与你自行登记的 Agent。本期只做检测，驱动能力后续落地。",
 	"agents.localAgentsRefresh": "刷新",
 	"agents.localAgentsSignedIn": "已登录",
+	"agents.localAgentsDrivable": "驱动可用",
+
 	"agents.localAgentsSignedOut": "未登录",
 	"agents.localAgentsSignInUnknown": "登录状态未知",
 	"agents.localAgentsNotFound": "未找到",

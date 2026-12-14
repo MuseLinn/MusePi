@@ -38,8 +38,18 @@ export const LOCAL_ENGINE_PREFIX = "local:";
 
 export function localEngineIdOf(engine: string | undefined): string | undefined {
 	if (!engine?.startsWith(LOCAL_ENGINE_PREFIX)) return undefined;
-	const id = engine.slice(LOCAL_ENGINE_PREFIX.length).trim();
+	// An enumerated model selection stores `local:<engineId>/<modelId>`; the
+	// engine id is the first segment (ids never contain "/").
+	const id = engine.slice(LOCAL_ENGINE_PREFIX.length).trim().split("/")[0]?.trim();
 	return id || undefined;
+}
+
+/** The enumerated model id stored after the engine id, when present. */
+export function localEngineModelOf(engine: string | undefined): string | undefined {
+	if (!engine?.startsWith(LOCAL_ENGINE_PREFIX)) return undefined;
+	const rest = engine.slice(LOCAL_ENGINE_PREFIX.length).trim();
+	const model = rest.slice(rest.indexOf("/") + 1).trim();
+	return model || undefined;
 }
 
 export function isLocalEngineBinding(engine: string | undefined): boolean {

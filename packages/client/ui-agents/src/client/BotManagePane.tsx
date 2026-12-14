@@ -28,6 +28,7 @@ import { encodeBotAvatar, randomPreset, randomStyleFor, tintFromText } from "@mu
 import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
 import type { ComputerPlace } from "@musepi/client-core/src/lib/computer-place";
 import { currentFrame, findComputerTool } from "@musepi/client-core/src/lib/computer-viewer";
+import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { BotLibraryPane } from "@musepi/client-ui-agents/src/client/BotLibraryPane";
 import { type ComputerTabId, ComputerWindow } from "@musepi/client-ui-agents/src/client/ComputerWindow";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
@@ -57,7 +58,18 @@ import { BotAvatarLibrary } from "./BotAvatarLibrary";
 import { BotComputerPane } from "./BotComputerPane";
 import { BotPermissionPane } from "./BotPermissionPane";
 import { joinBotModel, splitBotModel } from "./bot-model-level";
-import { type BotChoiceOption, BotChoicePicker } from "./model-picker";
+import {
+	addCustomLocalAgentViaPrompts,
+	type BotChoiceOption,
+	BotChoicePicker,
+	EngineTabs,
+	engineSwitchNotes,
+	inheritLabel,
+	localEngineOptions,
+	resolvedDefaultOption,
+	rollPartForEngineSwitch,
+	useLocalEngineRows,
+} from "./model-picker";
 import { useModelLadder } from "./use-model-ladder";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
@@ -110,6 +122,7 @@ interface ModelRow {
 	name?: string;
 	provider: string;
 	providerLabel?: string;
+	isDefault?: boolean;
 }
 
 interface PresetRow {
@@ -128,6 +141,7 @@ function modelChoices(models: readonly ModelRow[]): BotChoiceOption[] {
 			value: `${model.provider}/${model.id}`,
 			label: model.name ?? model.id,
 			group: model.providerLabel || model.provider,
+			...(model.isDefault ? { isDefault: true } : {}),
 		}));
 }
 
@@ -146,18 +160,6 @@ async function saveIdentity(rpc: RpcClient, botId: string, patch: Partial<BotIde
 	const next = { ...current, ...patch, id: botId } as BotIdentity;
 	await rpc.request("bot.upsert", next);
 	return next;
-}
-
-function inheritLabel(base: string, resolved: string | null): string {
-	const name = resolved?.trim();
-	return name ? `${base} · ${name}` : base;
-}
-
-function roleModelLabel(roleValue: string | null | undefined, options: readonly BotChoiceOption[]): string | null {
-	const raw = roleValue?.trim();
-	if (!raw) return null;
-	const bare = raw.split(":")[0] ?? raw;
-	return options.find(option => option.value === bare || option.value === raw)?.label ?? bare;
 }
 
 export function BotManagePane({
@@ -261,7 +263,13 @@ export function BotManagePane({
 	}, [computerEnabled]);
 	const [models, setModels] = useState<BotChoiceOption[]>([]);
 	const [presets, setPresets] = useState<BotChoiceOption[]>([]);
-	const [defaultModelLabel, setDefaultModelLabel] = useState<string | null>(null);
+	const [defaultRole, setDefaultRole] = useState<string | null>(null);
+	const resolvedDefault = resolvedDefaultOption(defaultRole, models);
+	const defaultModelLabel = resolvedDefault?.label ?? null;
+	const { rows: localEngineRows, reload: reloadLocalEngines } = useLocalEngineRows(rpc, true);
+	const [engineTab, setEngineTab] = useState<"model" | "local">(() => (bot.engine ? "local" : "model"));
+	const { confirm } = useConfirm();
+	const { prompt } = usePrompt();
 	const snapshot = useRef<{ avatar: string; color: string }>({ avatar: bot.avatar ?? "", color: bot.color ?? "" });
 	const face = useMemo(() => botFace(bot, FACE_IDS), [bot]);
 	const photoSrc = useBotPhoto(rpc, bot.id, face.preset === "photo");
@@ -386,23 +394,13 @@ export function BotManagePane({
 			.request<{ modelRoles?: Record<string, string> }>("settings.get", { keys: ["modelRoles"] })
 			.then(res => {
 				if (!alive) return;
-				setDefaultModelLabel(roleModelLabel(res?.modelRoles?.default, []));
+				setDefaultRole(res?.modelRoles?.default ?? null);
 			})
 			.catch(() => {});
 		return () => {
 			alive = false;
 		};
 	}, [rpc]);
-
-	useEffect(() => {
-		if (models.length === 0) return;
-		void rpc
-			.request<{ modelRoles?: Record<string, string> }>("settings.get", { keys: ["modelRoles"] })
-			.then(res => {
-				setDefaultModelLabel(roleModelLabel(res?.modelRoles?.default, models));
-			})
-			.catch(() => {});
-	}, [rpc, models]);
 
 	// The badge on the library tab: how many memory files this bot keeps. One
 	// count, fetched once per bot — the tab itself reads the contents when it
@@ -993,19 +991,168 @@ export function BotManagePane({
 		</section>
 	);
 
+	/** Engine switch from the panel: same confirmation notes and part-roll
+	 *  sequence as the settings dialog (shared helpers in model-picker);
+	 *  the write itself rides this pane's existing whole-identity merge. */
+	const applyEngineSwitch = async (nextRoute: string, nextModel: string | undefined): Promise<void> => {
+		if (busy) return;
+		const notes = engineSwitchNotes(
+			{
+				history: t("agents.botEngineConfirmHistory"),
+				memory: t("agents.botEngineConfirmMemory"),
+				rooms: t("agents.botEngineConfirmRooms"),
+				localMcp: t("agents.botEngineConfirmLocalMcp"),
+				signIn: t("agents.botEngineConfirmSignIn"),
+				privateSide: t("agents.botEngineConfirmPrivate"),
+			},
+			localEngineRows,
+			nextRoute,
+		).join("\n");
+		const ok = await confirm(
+			`${t("agents.botEngineConfirmTitle", { name: bot.name })}\n\n${notes}`,
+			t("agents.botEngineConfirmOk"),
+		);
+		if (!ok) return;
+		setBusy(true);
+		try {
+			const identity = await saveIdentity(rpc, bot.id, {
+				engine: nextRoute || undefined,
+				model: nextModel,
+			});
+			onSaved?.(identity);
+			const rolled = await rollPartForEngineSwitch(rpc, bot.id);
+			if (!rolled.ok) {
+				pushActionToast({
+					kind: "warning",
+					message: t("agents.botEnginePartPending"),
+					details: rolled.reason ?? "",
+				});
+			}
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("agents.botsSaveFailed"),
+				details: errorText(error),
+			});
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const addPanelCustomAgent = useCallback(async (): Promise<void> => {
+		await addCustomLocalAgentViaPrompts({
+			rpc,
+			prompt: title => prompt({ title }),
+			labels: {
+				name: t("agents.botEngineAddName"),
+				command: t("agents.botEngineAddCommand"),
+				kind: t("agents.botEngineAddKind"),
+			},
+			onAdded: entryId => {
+				reloadLocalEngines(true);
+				pushActionToast({ kind: "success", message: t("agents.botEngineAdded"), details: entryId });
+			},
+			onBadKind: () => pushActionToast({ kind: "error", message: t("agents.botEngineAddBadKind") }),
+			onFailed: message => pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: message }),
+		});
+	}, [rpc, prompt, reloadLocalEngines]);
+
 	const modelField = (
 		<div className="bm-field-block" data-bot-manage-model="">
 			<BotChoicePicker
 				field="model"
-				value={modelState.model}
-				options={models}
-				onChange={value => void writeField({ model: value || undefined })}
-				inheritLabel={inheritLabel(t("agents.botsModelInherit"), defaultModelLabel)}
-				placeholder={t("agents.botsModelPlaceholder")}
+				value={engineTab === "local" ? (bot.engine ?? "") : modelState.model}
+				options={
+					engineTab === "local"
+						? localEngineOptions(localEngineRows, {
+								notDetected: t("agents.botEngineNotDetected"),
+								signedIn: t("agents.botEngineSignedIn"),
+								signInNeeded: t("agents.botEngineSignInNeeded"),
+								loginUnknown: t("agents.botEngineLoginUnknown"),
+								noDriver: t("agents.botEngineNoDriver"),
+								defaultSource: t("agents.botEngineDefaultSource"),
+							})
+						: models
+				}
+				onChange={value => {
+					if (engineTab === "local") {
+						const route = value ? `local:${value.replace(/^local:/, "")}` : "";
+						if (route !== (bot.engine ?? ""))
+							void applyEngineSwitch(route, splitBotModel(bot.model).model || undefined);
+						return;
+					}
+					if (bot.engine) {
+						void applyEngineSwitch("", value || undefined);
+						return;
+					}
+					void writeField({ model: value || undefined });
+				}}
+				inheritLabel={
+					engineTab === "local"
+						? t("agents.botEngineBuiltin")
+						: inheritLabel(t("agents.botsModelInherit"), defaultModelLabel)
+				}
+				placeholder={
+					engineTab === "local"
+						? t("agents.botEnginePick")
+						: resolvedDefault
+							? inheritLabel(t("agents.botsModelPlaceholder"), resolvedDefault.value)
+							: models.length === 0
+								? t("agents.botsModelNone")
+								: t("agents.botsModelPlaceholder")
+				}
 				searchPlaceholder={t("agents.botsModelSearch")}
 				emptyLabel={t("agents.botsModelEmpty")}
 				ariaLabel={t("agents.botsFieldModel")}
 				disabled={busy}
+				tabs={
+					<EngineTabs
+						tab={engineTab}
+						onTab={setEngineTab}
+						modelLabel={t("agents.botEngineTabModel")}
+						localLabel={t("agents.botEngineTabLocal")}
+						ariaLabel={t("agents.botEngineSection")}
+					/>
+				}
+				footer={
+					engineTab === "local" ? (
+						<div className="gui-bot-picker-footer">
+							<button
+								type="button"
+								className="gui-btn gui-btn--sm"
+								disabled={busy}
+								onClick={() => reloadLocalEngines(true)}
+							>
+								{t("agents.botEngineRefresh")}
+							</button>
+							<button
+								type="button"
+								className="gui-btn gui-btn--sm"
+								data-bot-engine-add=""
+								disabled={busy}
+								onClick={() => void addPanelCustomAgent()}
+							>
+								{t("agents.botEngineAddLocal")}
+							</button>
+							{localEngineRows.some(row => row.detected && row.loginState === false) ? (
+								<button
+									type="button"
+									className="gui-btn gui-btn--sm"
+									disabled={busy}
+									onClick={() => {
+										const target = localEngineRows.find(row => row.detected && row.loginState === false);
+										if (target)
+											void navigator.clipboard
+												?.writeText(`${target.command ?? target.name} login`)
+												.catch(() => {});
+									}}
+								>
+									{t("agents.botEngineSignIn")}
+								</button>
+							) : null}
+						</div>
+					) : null
+				}
 				trailing={
 					modelState.level ? (
 						<span className="gui-bot-picker-level" data-bot-picker-level={modelState.level}>

@@ -21,9 +21,17 @@ afterEach(async () => {
 
 function fakeRpc() {
 	const detected = [
-		{ id: "claude", name: "Claude Code", kind: "claude", command: "/bin/claude", version: "2.1.340", signedIn: true },
-		{ id: "codex", name: "Codex", kind: "codex", signedIn: false },
-		{ id: "agy", name: "Antigravity", kind: "acp", signedIn: null },
+		{
+			id: "claude",
+			name: "Claude Code",
+			kind: "claude",
+			command: "/bin/claude",
+			version: "2.1.340",
+			signedIn: true,
+			drivable: false,
+		},
+		{ id: "codex", name: "Codex", kind: "codex", signedIn: false, drivable: true },
+		{ id: "agy", name: "Antigravity", kind: "acp", signedIn: null, drivable: true },
 	];
 	let custom: unknown[] = [];
 	const calls: string[] = [];
@@ -96,6 +104,10 @@ describe("LocalAgentsPane", () => {
 		const text = host.textContent ?? "";
 		expect(text).toContain("2.1.340");
 		expect(text).toContain("Claude Code");
+		// Kind + driver-availability are spelled per row from the list row.
+		expect(text).toContain("Codex");
+		expect(text).toContain("Driver available");
+		expect(text).toContain("No driver yet");
 		expect(host.querySelector("[data-local-agent-refresh]") !== null).toBe(true);
 	});
 

@@ -21,6 +21,14 @@ interface DetectedRow {
 	signedIn: boolean | null;
 	versionUnknown?: boolean;
 	custom?: boolean;
+	/** A driver exists for this kind today (daemon-computed). */
+	drivable?: boolean;
+}
+
+function kindLabel(kind: string): string {
+	if (kind === "codex") return t("agents.localAgentsKindCodex");
+	if (kind === "claude") return t("agents.localAgentsKindClaude");
+	return t("agents.localAgentsKindAcp");
 }
 
 interface CustomEntry {
@@ -179,10 +187,14 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 							}}
 						/>
 						<span className="font-medium">{row.name}</span>
+						<span className="text-[var(--color-text-faint)]">{kindLabel(row.kind)}</span>
 						<span className="text-[var(--color-text-faint)]">
 							{row.command
 								? (row.version ?? t("agents.localAgentsVersionUnknown"))
 								: t("agents.localAgentsNotFound")}
+						</span>
+						<span className={row.drivable === false ? "text-[var(--color-text-faint)]" : ""}>
+							{row.drivable === false ? t("agents.botEngineNoDriver") : t("agents.localAgentsDrivable")}
 						</span>
 						<span className={`ml-auto ${signInToneClass(row)}`}>{signInLabel(row)}</span>
 					</li>
@@ -281,6 +293,12 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						return (
 							<li key={entry.id} className="flex items-center gap-3 text-[13px]" data-local-agent-row={entry.id}>
 								<span className="font-medium">{entry.name}</span>
+								<span className="text-[var(--color-text-faint)]">{kindLabel(entry.kind)}</span>
+								<span className={detected?.drivable === false ? "text-[var(--color-text-faint)]" : ""}>
+									{detected?.drivable === false
+										? t("agents.botEngineNoDriver")
+										: t("agents.localAgentsDrivable")}
+								</span>
 								<span className="text-[var(--color-text-faint)]">
 									{detected?.command
 										? (detected.version ?? t("agents.localAgentsVersionUnknown"))
