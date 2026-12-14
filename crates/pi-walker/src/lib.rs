@@ -2577,13 +2577,10 @@ impl<H> WalkContext<'_, H> {
 			}
 		}
 
-		let stopped =
-			if root_entry.file_type == FileType::Dir && self.options.max_depth > 0 && decision.descend
-			{
-				self.walk_dir(0, root_ignore, false, visitor)?
-			} else {
-				false
-			};
+		let stopped = root_entry.file_type == FileType::Dir
+			&& self.options.max_depth > 0
+			&& decision.descend
+			&& self.walk_dir(0, root_ignore, false, visitor)?;
 
 		if stopped {
 			return Ok(WalkStatus::Stopped);
@@ -2939,11 +2936,10 @@ impl<H> WalkContext<'_, H> {
 			}
 		}
 
-		let child_stopped = if descend && next_depth < self.options.max_depth && decision.descend {
-			self.walk_dir(next_depth, dir_ignore, true, visitor)?
-		} else {
-			false
-		};
+		let child_stopped = descend
+			&& next_depth < self.options.max_depth
+			&& decision.descend
+			&& self.walk_dir(next_depth, dir_ignore, true, visitor)?;
 
 		if child_stopped {
 			return Ok(true);
