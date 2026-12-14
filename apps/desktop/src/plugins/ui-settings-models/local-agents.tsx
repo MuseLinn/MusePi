@@ -23,6 +23,43 @@ interface DetectedRow {
 	custom?: boolean;
 	/** A driver exists for this kind today (daemon-computed). */
 	drivable?: boolean;
+	driver?: string;
+	badge?: { glyph: string; ink: string };
+}
+
+const INK_VARS: Record<string, string> = {
+	accent: "var(--color-accent)",
+	success: "var(--color-success)",
+	warning: "var(--color-warning)",
+	danger: "var(--color-danger)",
+	muted: "var(--color-text-faint)",
+};
+
+function BadgeChip({ badge }: { badge?: { glyph: string; ink: string } }): ReactNode {
+	if (!badge) return null;
+	return (
+		<span
+			aria-hidden="true"
+			data-local-agent-badge={badge.glyph}
+			style={{
+				display: "inline-flex",
+				alignItems: "center",
+				justifyContent: "center",
+				minWidth: 24,
+				height: 24,
+				padding: "0 4px",
+				borderRadius: 6,
+				fontSize: 10,
+				fontWeight: 700,
+				letterSpacing: 0.5,
+				color: INK_VARS[badge.ink] ?? INK_VARS.accent,
+				background: "var(--color-surface-sunken)",
+				flexShrink: 0,
+			}}
+		>
+			{badge.glyph}
+		</span>
+	);
 }
 
 function kindLabel(kind: string): string {
@@ -186,6 +223,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								flexShrink: 0,
 							}}
 						/>
+						<BadgeChip badge={row.badge} />
 						<span className="font-medium">{row.name}</span>
 						<span className="text-[var(--color-text-faint)]">{kindLabel(row.kind)}</span>
 						<span className="text-[var(--color-text-faint)]">
@@ -292,6 +330,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						const detected = customRows.find(row => row.id === entry.id);
 						return (
 							<li key={entry.id} className="flex items-center gap-3 text-[13px]" data-local-agent-row={entry.id}>
+								<BadgeChip badge={detected?.badge} />
 								<span className="font-medium">{entry.name}</span>
 								<span className="text-[var(--color-text-faint)]">{kindLabel(entry.kind)}</span>
 								<span className={detected?.drivable === false ? "text-[var(--color-text-faint)]" : ""}>

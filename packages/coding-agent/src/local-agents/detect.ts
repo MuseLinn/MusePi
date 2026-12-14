@@ -59,6 +59,10 @@ export interface LocalAgentDetection {
 	/** Where `models` came from ("config" | "command"), for the fallback
 	 *  row's source label. Absent with `models`. */
 	modelsSource?: "config" | "command";
+	/** Driving attribution from the registry entry (acp/native/none). */
+	driver?: string;
+	/** Monogram badge from the registry entry, for picker/pane rows. */
+	badge?: { glyph: string; ink: string };
 }
 
 export interface DetectDeps {
@@ -285,7 +289,16 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 	const executable = findExecutable(engine.command, deps);
 	const signedIn = detectSignIn(engine, home, fileExists);
 	if (!executable) {
-		return { id: engine.id, name: engine.name, kind: engine.kind, detected: false, signedIn, loginState: signedIn };
+		return {
+			id: engine.id,
+			name: engine.name,
+			kind: engine.kind,
+			detected: false,
+			signedIn,
+			loginState: signedIn,
+			driver: engine.driver,
+			badge: engine.badge,
+		};
 	}
 	const runVersion = deps.runVersion ?? defaultRunVersion;
 	let version: string | undefined;
@@ -304,6 +317,8 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 		kind: engine.kind,
 		command: executable,
 		detected: true,
+		driver: engine.driver,
+		badge: engine.badge,
 		...(version ? { version } : {}),
 		signedIn,
 		loginState: signedIn,

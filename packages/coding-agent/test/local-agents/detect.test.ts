@@ -38,6 +38,8 @@ const claudeEngine: LocalAgentEngine = {
 	id: "claude",
 	name: "Claude Code",
 	kind: "claude",
+	driver: "native",
+	badge: { glyph: "CC", ink: "accent" },
 	command: "claude",
 	credentialPaths: [join(".claude", ".credentials.json")],
 };
@@ -156,6 +158,8 @@ describe("detectEngineModels", () => {
 			id: "codex",
 			name: "Codex",
 			kind: "codex" as const,
+			driver: "native" as const,
+			badge: { glyph: "CX", ink: "success" as const },
 			command: "codex",
 		};
 		const missing = await detectEngineModels(codex, "/usr/bin/codex", { homeDir: home, platform: "linux" });
@@ -168,6 +172,8 @@ describe("detectEngineModels", () => {
 			id: "antigravity",
 			name: "Antigravity",
 			kind: "acp" as const,
+			driver: "acp" as const,
+			badge: { glyph: "AG", ink: "accent" as const },
 			command: "agy",
 			modelsArgs: ["models"],
 		};
