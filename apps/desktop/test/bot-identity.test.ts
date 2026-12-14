@@ -14,6 +14,8 @@ import {
 	freeBotId,
 	identityFromImport,
 	parseBotPackage,
+	previewBotPackage,
+	recoverImportDocuments,
 } from "@musepi/client-core/src/lib/bot-identity";
 
 describe("freeBotId", () => {
@@ -176,6 +178,87 @@ describe("parseBotPackage (conservative import)", () => {
 		expect(parsed.skills[0]).toMatchObject({ name: "grok-skill", enabled: false, review: true });
 		expect(parsed.routines[0]).toMatchObject({ name: "daily", enabled: false });
 		expect(parsed.pendingApps).toEqual([{ name: "notes", url: "https://example.com/mcp" }]);
+	});
+
+	test("recoverImportDocuments tolerates surrounding text, curly quotes, trailing commas, and split parts", () => {
+		const doc = {
+			format: "grok-bot-export",
+			version: 1,
+			bots: [
+				{
+					name: "Desk",
+					instructions: "Helps with desks",
+					handover: "Drafting the deck.",
+					skills: [{ name: "s1", instructions: "step one" }],
+					routines: [{ name: "r1", instruction: "check", schedule_cron: "0 9 * * *" }],
+					apps: [{ name: "notes", mcp_url: "https://example.com/mcp" }],
+				},
+			],
+		};
+		const part2 = {
+			format: "grok-bot-export",
+			version: 1,
+			bots: [
+				{
+					name: "Desk",
+					skills: [{ name: "s2", instructions: "step two" }],
+					memories: ["likes tea"],
+				},
+			],
+		};
+		// Surrounding chat text + curly quotes (whole-text parse fails, the
+		// repaired pass recovers the braced object).
+		const curly = `Here is the file you asked for:\n${JSON.stringify(doc).replace(/"/g, "“")}\nHope that helps,`;
+		expect(recoverImportDocuments(curly)).toHaveLength(1);
+		// Trailing comma after the document (outside any string).
+		expect(recoverImportDocuments(`${JSON.stringify(doc)},\n`)).toHaveLength(1);
+		// Multi-part: two documents in one paste merge through parseBotPackage.
+		const docs = recoverImportDocuments(`${JSON.stringify(doc)}\n${JSON.stringify(part2)}`);
+		expect(docs).toHaveLength(2);
+		// Split parts merge by name: both skills land in one plan.
+		const mergedDoc = { ...doc, bots: [...doc.bots, ...part2.bots] };
+		const merged = parseBotPackage(mergedDoc, []);
+		expect(merged.skills.map(s => s.name)).toEqual(["s1", "s2"]);
+		expect(merged.handover).toBe("Drafting the deck.");
+		// Cut-off text fails explicitly with a position, never silently empty.
+		expect(() => recoverImportDocuments("Sure! {not closed")).toThrow(/first/);
+		expect(() => recoverImportDocuments("no json here")).toThrow(/No bot document/);
+	});
+
+	test("preview counts sections, handover presence, name collision, and rejected fields", () => {
+		const parsed = parseBotPackage(
+			{
+				format: "grok-bot-export",
+				version: 1,
+				bots: [
+					{
+						name: "Desk",
+						instructions: "Helps",
+						handover: "Deck drafted.",
+						memories: ["likes tea"],
+						skills: [{ name: "s1", instructions: "step" }],
+						routines: [{ name: "r1", instruction: "check", schedule_cron: "0 9 * * *" }],
+						apps: [{ name: "notes", mcp_url: "https://example.com/mcp" }, { name: "local-thing" }],
+					},
+				],
+			},
+			[],
+		);
+		const preview = previewBotPackage(parsed, ["Desk"]);
+		expect(preview).toMatchObject({
+			botName: "Desk",
+			skills: 1,
+			routines: 1,
+			appsToConnect: 1,
+			appsRecordedOnly: 1,
+			hasHandover: true,
+			nameTaken: true,
+		});
+		expect(preview.memories).toBeGreaterThanOrEqual(1);
+		expect(preview.rejectedFields).toEqual([]);
+		// Grok routine spelling maps onto a paused MusePi task.
+		expect(parsed.routines[0]).toMatchObject({ name: "r1", prompt: "check", enabled: false });
+		expect(parsed.handover).toBe("Deck drafted.");
 	});
 
 	test("applyBotPackage writes identity, persona, parked skills, paused routines in order", async () => {
