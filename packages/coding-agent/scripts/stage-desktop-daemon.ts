@@ -244,7 +244,15 @@ export async function stageDaemon(options: StageDaemonOptions): Promise<void> {
 		// packages by their `package.json`, and a staged release should not carry
 		// the source tree's domain grouping into every install. Domains stay a
 		// source-layout concern, which is where they carry meaning.
-		const packages = pluginPackageDirs(tree.source);
+		// Only packages that declare themselves plugins via a `musepi` manifest
+		// stage as plugins (same filter build-plugins applies). The client tree
+		// also holds library packages bundled into the host itself; staging one
+		// would fail its missing extensions declaration.
+		const packages = [];
+		for (const entry of pluginPackageDirs(tree.source)) {
+			const manifest = await readManifest(entry.dir);
+			if (manifest.musepi) packages.push(entry);
+		}
 		if (packages.length === 0) throw new Error(`No bundled plugin packages found in ${tree.source}`);
 		// Two source trees stage into `desktop-plugins`; clearing per tree
 		// would wipe the previous tree's packages. Clear each destination once.
