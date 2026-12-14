@@ -639,15 +639,22 @@ fn apply_hangul_compat_jamo_delta(width: usize, c: char) -> usize {
 	if !is_hangul_compat_jamo(c) {
 		return width;
 	}
+	let unicode_width = xutf::width_char(c);
+	// The filler (U+3164 HANGUL FILLER) is an invisible placeholder. xutf 2.x
+	// classifies it as wide, but only the narrow correction (target 1)
+	// applies; otherwise it contributes 0, never the wide target.
+	if c == '\u{3164}' {
+		let want =
+			usize::from(hangul_compat_jamo_target_width() == Some(HANGUL_COMPAT_JAMO_NARROW_WIDTH));
+		return if unicode_width > want {
+			width.saturating_sub(unicode_width - want)
+		} else {
+			width.saturating_add(want - unicode_width)
+		};
+	}
 	let Some(target) = hangul_compat_jamo_target_width() else {
 		return width;
 	};
-	let unicode_width = xutf::width_char(c);
-	// The zero-width filler (U+3164 HANGUL FILLER) is an invisible placeholder.
-	// The target is set for *visible* jamo, so only the narrow correction
-	// (target 1) applies to the filler; a wide terminal renders it at its
-	// Unicode width (0), not the wide target. Never widen a
-	// zero-width jamo past the narrow correction.
 	if unicode_width == 0 && target > 1 {
 		return width;
 	}
@@ -665,12 +672,16 @@ fn char_width_corrected(c: char) -> usize {
 	// (Ghostty, most Linux terminals). The width is resolved at runtime from the
 	// terminal identity and applied through the override; absent an override we
 	// fall back to the compile-time platform default.
+	// Filler (U+3164): invisible placeholder — only the narrow correction
+	// applies. See apply_hangul_compat_jamo_delta.
+	if c == '\u{3164}' {
+		return usize::from(
+			hangul_compat_jamo_target_width() == Some(HANGUL_COMPAT_JAMO_NARROW_WIDTH),
+		);
+	}
 	if is_hangul_compat_jamo(c)
 		&& let Some(target) = hangul_compat_jamo_target_width()
 	{
-		// Zero-width filler (U+3164): only the narrow correction applies — a
-		// wide terminal renders it at its Unicode width (0), not the effective
-		// wide target set for visible jamo. See apply_hangul_compat_jamo_delta.
 		let unicode_width = xutf::width_char(c);
 		if unicode_width == 0 && target > 1 {
 			return unicode_width;
